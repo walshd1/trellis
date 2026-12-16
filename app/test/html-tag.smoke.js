@@ -158,6 +158,10 @@
  *         Flow my day and the Plan panel (open with Show more, and closed), and the year mode's toolbar, at a held clock
  *   HT-88 js/projects/places.js: the Nearby page (off, no geolocation, no places, idle, finding, denied, unavailable, too
  *         slow, near two places with a farther one, far from all) and the place editor (a place, an odd radius, none)
+ *   HT-89 js/whiteboard/edgeless-templates.js: the Templates dialog with and without templates of the user's, Save as
+ *         template and the whiteboards list (and an empty one), on a board with hostile names
+ *   HT-90 js/whiteboard/edgeless-inspector.js: a board's top bar (minimap off and on), tool bar, each tool's sub-toolbar,
+ *         zoom bar, the inspector for each kind of element and for several, and the board's menus
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2619,6 +2623,53 @@ const SNAP_PLC = ([pid]) => {
   }
   return out;
 };
+/* Edgeless whiteboards (HT-89, HT-90): a board with a hostile title, a second one and templates of the user's with hostile
+   names (seed); the snapshot opens the board, inserts the four built-in templates once (shapes, sticky notes, a connector,
+   frames, a mind map) and reads the chrome (top bar with the minimap off and on, tool bar, each tool's sub-toolbar, zoom
+   bar), the inspector for each kind of element and for all of them, the board's menu with and without a selection, the
+   align and layer menus, the Templates dialog with and without the user's templates, Save as template and the whiteboards
+   list (and with no boards). Each copy pushes its own R.hooks entries; compare() puts the old copy's in the current ones'
+   places (see EDG_HOOKS). */
+const SEED_EDG = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  const p = AFP.create({ title: "Board " + X }); AFP.update(p.id, { mode: "edgeless", edgeless: [] });
+  const q = AFP.create({ title: "Second " + X }); AFP.update(q.id, { mode: "edgeless", edgeless: [] });
+  S.settings.edgTemplates = [{ id: "t1" + X, name: "Mine " + X, els: [], updatedAt: 1 }, { id: "t2", name: "Plain", els: [], updatedAt: 2 }];
+  return { pid: p.id };
+};
+const SNAP_EDG = ([pid]) => {
+  const R = Edgeless._, out = {}, at = { getBoundingClientRect: () => ({ left: 10, bottom: 10 }) };
+  if (location.hash !== "#page-" + pid) go("page-" + pid);
+  if (!(R.st && R.st.host.isConnected && R.st.host.querySelector(".edg-top"))) return { wait: ">Loading…<" }; // not drawn yet: stable() asks again
+  if (!R.st.els.size) ["flowchart", "kanban", "mindmap", "retro"].forEach(k => ACT["edg-tpl"](null, null, { v: "b:" + k }));
+  const host = R.st.host, q = s => host.querySelector(s).innerHTML, modal = () => document.querySelector("#modalWrap .modal").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const sel = ids => { R.st.sel = new Set(ids); R.renderInspector(); };
+  const keepMini = R.st.mini, keepTpl = S.settings.edgTemplates;
+  try {
+    sel([]); R.st.view.s = 1; R.renderChrome(); out.top = q(".edg-top"); out.tools = q(".edg-tools"); out.zoom = q(".edg-zoom");
+    R.st.mini = !keepMini; R.renderChrome(); out["top minimap " + R.st.mini] = q(".edg-top"); R.st.mini = keepMini;
+    Object.keys(R.tools).filter(n => R.tools[n].sub).forEach(n => { R.setTool(n); R.renderChrome(); out["sub " + n] = q(".edg-sub"); });
+    R.setTool("select"); R.renderChrome();
+    const els = [...R.st.els.values()], kinds = [...new Set(els.map(e => e.type))].sort();
+    kinds.forEach(k => { sel([els.find(e => e.type === k).id]); out["inspector " + k] = q(".edg-insp"); });
+    sel(els.filter(e => e.type !== "mmnode").map(e => e.id)); out["inspector all"] = q(".edg-insp");
+    ACT["edg-menu"](at); out["menu selection"] = q(".edg-menu"); R.closeMenus();
+    ACT["edg-align-m"](at); out["menu align"] = q(".edg-menu"); R.closeMenus();
+    ACT["edg-layer-m"](at); out["menu layer"] = q(".edg-menu"); R.closeMenus();
+    ACT["edg-tpl-save"](); out["save as template"] = modal(); closeModal();
+    sel([]); ACT["edg-menu"](at); out["menu empty"] = q(".edg-menu"); R.closeMenus();
+    ACT["edg-templates"](); out.templates = modal(); closeModal();
+    S.settings.edgTemplates = []; ACT["edg-templates"](); out["templates none of yours"] = modal(); closeModal(); S.settings.edgTemplates = keepTpl;
+    out.list = String(BODY["edg-list"]());
+  } finally { R.st.mini = keepMini; S.settings.edgTemplates = keepTpl; }
+  return out;
+};
+/* The R.hooks entries a whiteboard file pushes are the same functions in the old copy (their source did not change):
+   each one the old copy pushes takes the place of the current one with the same source, so the markup keeps its order. */
+const EDG_HOOKS = {
+  before: () => Object.fromEntries(Object.entries(Edgeless._.hooks).map(([k, a]) => [k, a.length])),
+  after: n => Object.entries(n).forEach(([k, len]) => { const a = Edgeless._.hooks[k]; a.splice(len).forEach(f => { const i = a.findIndex(g => String(g) === String(f)); if (i < 0) throw Error("no hook " + k + " like " + String(f).slice(0, 80)); a[i] = f; }); }),
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2734,6 +2785,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "drawer-ui" ? [SEED_DRW, SNAP_DRW, "drawer"]
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
+    : files[0].startsWith("edgeless-") ? [SEED_EDG, SNAP_EDG, "whiteboard"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -2743,11 +2795,13 @@ const compare = async (p, ev, ok, which, files) => {
   const now = await stable(ev, snap, [pid, which]);
   const k0 = home ? await ev(() => [PLH.kinds.length, AFTER.length]) : null;
   if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
+  const hooks = files[0].startsWith("edgeless-") ? await ev(EDG_HOOKS.before) : null;
   for (const f of files) {
     if (!LOAD_AS[f]) { await p.addScriptTag({ url: fixture(f, p) }); continue; }
     const src = LOAD_AS[f](require("fs").readFileSync(path.join(__dirname, "fixtures", "html-tag", f + ".before.js"), "utf8"));
     await ev(code => new Promise((res, rej) => { const s = document.createElement("script"); s.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); s.onload = res; s.onerror = rej; document.head.appendChild(s); }), src); // the page's CSP allows blob: scripts, not inline ones
   }
+  if (hooks) await ev(EDG_HOOKS.after, hooks);
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
   const keys = Object.keys(now);
@@ -3206,5 +3260,19 @@ run(async () => {
       && /Nothing nearby/.test(now["far from all"]) && /data-form="plc-edit"/.test(now["editor odd"]) && /value="333" selected/.test(now["editor odd"])
       && /plc-clear/.test(Object.keys(now).filter(k => /^editor near/.test(k)).map(k => now[k]).join("")) && !/plc-clear/.test(Object.keys(now).filter(k => /^editor none/.test(k)).map(k => now[k]).join("")),
     "the checked markup holds each state of the Nearby page and the place editor with and without a place");
+  }, O);
+  await T("HT-89", async ({ p, ev, ok }) => { // js/whiteboard/edgeless-templates.js
+    const now = await compare(p, ev, ok, "edg", ["edgeless-templates"]);
+    ok(/data-v="b:kanban"/.test(now.templates) && /edg-tpl-del/.test(now.templates) && /Mine &lt;img/.test(now.templates) && !/edg-tpl-del/.test(now["templates none of yours"])
+      && /id="edg-tpl-name"/.test(now["save as template"]) && (now.list.match(/class="afp-ix"/g) || []).length >= 2 && /Board &lt;img/.test(now.list) && /edg-templates/.test(now.top),
+    "the checked markup holds both template lists, Save as template, the whiteboards list and the Templates button");
+  }, O);
+  await T("HT-90", async ({ p, ev, ok }) => { // js/whiteboard/edgeless-inspector.js
+    const now = await compare(p, ev, ok, "edg", ["edgeless-inspector"]);
+    const k = Object.keys(now);
+    ok(/data-edg-title/.test(now.top) && /value="Board &lt;img/.test(now.top) && /aria-pressed="true"/.test(now.top) && /edg-tool/.test(now.tools) && /edg-zpct/.test(now.zoom) && /100%/.test(now.zoom)
+      && k.some(x => x.startsWith("sub ")) && ["shape", "sticky", "connector", "frame", "mindmap"].every(t => k.includes("inspector " + t)) && /edg-swatch/.test(now["inspector shape"]) && /edg-selc/.test(now["inspector all"])
+      && /aria-haspopup="menu"/.test(now["inspector all"]) && /role="menuitem"/.test(now["menu selection"]) && /<hr>/.test(now["menu selection"]) && /edg-zoom|edg-paste/.test(now["menu empty"]) && /role="menuitem"/.test(now["menu align"]),
+    "the checked markup holds the top bar, tool bar, sub-toolbars, zoom bar, the inspector for each kind and the menus");
   }, O);
 });

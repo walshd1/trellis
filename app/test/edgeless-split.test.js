@@ -60,6 +60,7 @@ ok("EDS-03 on a stub page the files run in order and leave the core's whole R su
     LXP: () => (k, fb) => fb, LX: (k, fb) => fb, $: el(), esc: String, ic: () => "", lsGetJSON: () => null, lsSetJSON: noop, TrellisIds: { newId: () => "x" },
     TrellisEdgeless: { SHAPES: [], framesToSlides: () => [] }, TrellisEdgelessGeom: { f2: String, union: () => null }, AFP: { get: () => null }, Hooks: { on: noop }, Layers: { add: noop }, Store: { on: noop, intercept: noop }, S: { settings: {}, ready: false }, whenReady: noop, actLayers: noop, bodyLayers: noop, entryLayers: () => noop, clone: o => JSON.parse(JSON.stringify(o)) });
   vm.runInContext('var Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolbar: [], hooks: { resolve: [], normalize: [], drawUI: [], inspector: [], topbar: [], keys: [], menu: [], select: [], afterDraw: [], mounted: [], dblclick: [], paste: [], commit: [] } } };', ctx);
+  vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" }); // as Lazy.load does first: edgeless-inspector.js builds its markup with the html tag
   ORDER.forEach(f => vm.runInContext(read(f), ctx, { filename: f }));
   const R = vm.runInContext("Edgeless._", ctx);
   // the names the core exported before the split (other whiteboard files and tests use them)

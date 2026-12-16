@@ -5,16 +5,21 @@
  * js/whiteboard/whiteboard.js Lazy.group("whiteboard"), right after edgeless.js, in the order geometry, render, inspector,
  * input). It takes what it uses from the core's shared object Edgeless._ (R) when it runs — names of files after it at
  * call time (R.x) — and puts what the core and the later files call on R. No globals of its own.
- * CONTRACT.md "Edgeless whiteboards". Tests: test/edgeless.smoke.js (EDG-xx), test/edgeless-*.smoke.js, test/edgeless-split.test.js. */
+ * CONTRACT.md "Edgeless whiteboards". Tests: test/edgeless.smoke.js (EDG-xx), test/edgeless-*.smoke.js, test/edgeless-split.test.js,
+ * test/html-tag.smoke.js (HT-90). */
 "use strict";
 (() => {
   const R = Edgeless._;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const { $q, IT, M, MARK, colour, commit, copyData, destroy, drawMini, duplicate, fitAll, fitSel, hook, lsSet, page, pasteEls, remove, ro, selected: selEls, typeLabel, undoRedo, viewCentre, zoomBy } = R;
 
   /* ======================================================================
      CHROME: top bar, toolbar, zoom bar, inspector
      ====================================================================== */
-  const btn = (act, icon, label, o = {}) => `<button type="button" class="edg-b${o.on ? " on" : ""}${o.cls ? " " + o.cls : ""}" data-act="${act}"${o.v != null ? ` data-v="${esc(o.v)}"` : ""} aria-label="${esc(label)}" title="${esc(o.title || label)}"${o.pressed != null ? ` aria-pressed="${!!o.pressed}"` : ""}${o.disabled ? " disabled" : ""}${o.extra || ""}>${icon ? ic(icon) : ""}${o.text ? `<span>${esc(o.text)}</span>` : ""}</button>`;
+  /** A toolbar button; o: {on, cls, v, title, pressed, disabled, extra (attribute markup, e.g. ' aria-haspopup="menu"'), text}. */
+  const btnH = (act, icon, label, o = {}) => html`<button type="button" class="edg-b${o.on ? " on" : ""}${o.cls ? " " + o.cls : ""}" data-act="${act}"${o.v != null ? html` data-v="${o.v}"` : ""} aria-label="${label}" title="${o.title || label}"${o.pressed != null ? html` aria-pressed="${!!o.pressed}"` : ""}${o.disabled ? " disabled" : ""}${raw(o.extra || "")}>${icon ? icH(icon) : ""}${o.text ? html`<span>${o.text}</span>` : ""}</button>`;
+  const btn = (...a) => String(btnH(...a)); // a string: the other whiteboard files add it to their own markup strings
   R.btn = btn;
   /** Rebuild part of the chrome without losing keyboard focus: the same control (data-act + data-v) or the board keeps it. */
   function keepFocus(fn) {
@@ -30,13 +35,13 @@
   /** Draw the board's top bar (title, Page / Edgeless switch, plug-in buttons), the tool bar with the current tool's sub-toolbar and the zoom bar. */
   function renderChrome0() {
     if (!R.st) return; const p = page(); if (!p) return; const h = R.st.host;
-    $q(".edg-top", h).innerHTML = `<div class="edg-tl"><input class="edg-title" data-edg-title="${esc(p.id)}" value="${esc(p.title || "")}" placeholder="${esc(IT("untitled", "Untitled board"))}" aria-label="${esc(IT("titleAria", "Board title"))}" maxlength="300" ${ro() ? "readonly" : ""}>
-      <div class="edg-seg" role="group" aria-label="${esc(IT("modeAria", "Page mode"))}">${btn("edg-mode", "edgPage", IT("pageMode", "Page"), { v: "doc", text: IT("pageMode", "Page"), pressed: false })}${btn("edg-mode", "edgBoard", IT("edgelessMode", "Edgeless"), { v: "edgeless", text: IT("edgelessMode", "Edgeless"), pressed: true, on: true })}</div></div>
-      <div class="edg-tr">${btn("edg-undo", "edgUndo", IT("undo", "Undo") + " (Ctrl+Z)", { disabled: !R.st.undo.length })}${btn("edg-redo", "edgRedo", IT("redo", "Redo") + " (Ctrl+Shift+Z)", { disabled: !R.st.redo.length })}${hook("topbar").filter(Boolean).join("")}${btn("edg-mini", "edgMini", IT("minimapT", "Minimap"), { pressed: R.st.mini, on: R.st.mini })}</div>`;
+    $q(".edg-top", h).innerHTML = String(html`<div class="edg-tl"><input class="edg-title" data-edg-title="${p.id}" value="${p.title || ""}" placeholder="${IT("untitled", "Untitled board")}" aria-label="${IT("titleAria", "Board title")}" maxlength="300" ${ro() ? "readonly" : ""}>
+      <div class="edg-seg" role="group" aria-label="${IT("modeAria", "Page mode")}">${btnH("edg-mode", "edgPage", IT("pageMode", "Page"), { v: "doc", text: IT("pageMode", "Page"), pressed: false })}${btnH("edg-mode", "edgBoard", IT("edgelessMode", "Edgeless"), { v: "edgeless", text: IT("edgelessMode", "Edgeless"), pressed: true, on: true })}</div></div>
+      <div class="edg-tr">${btnH("edg-undo", "edgUndo", IT("undo", "Undo") + " (Ctrl+Z)", { disabled: !R.st.undo.length })}${btnH("edg-redo", "edgRedo", IT("redo", "Redo") + " (Ctrl+Shift+Z)", { disabled: !R.st.redo.length })}${raw(hook("topbar").filter(Boolean).join(""))}${btnH("edg-mini", "edgMini", IT("minimapT", "Minimap"), { pressed: R.st.mini, on: R.st.mini })}</div>`);
     const tools = R.toolbar.filter(n => R.tools[n]).map(n => { const t = R.tools[n]; const lab = t.label() + (t.key ? ` (${t.shift ? "Shift+" : ""}${t.key})` : ""); return btn("edg-tool", t.icon, lab, { v: n, pressed: R.st.tool === n, on: R.st.tool === n, disabled: ro() && !t.readOnly }); }).join("");
     $q(".edg-tools", h).innerHTML = tools;
     const sub = R.tools[R.st.tool] && R.tools[R.st.tool].sub ? R.tools[R.st.tool].sub() : ""; const sb = $q(".edg-sub", h); sb.hidden = !sub; sb.innerHTML = sub;
-    $q(".edg-zoom", h).innerHTML = btn("edg-zoom", "edgMinus", IT("zoomOut", "Zoom out") + " (Ctrl+-)", { v: "out" }) + `<button type="button" class="edg-b edg-zpct" data-act="edg-zoom" data-v="100" aria-label="${esc(IT("zoom100", "Zoom to 100%"))}" title="${esc(IT("zoom100", "Zoom to 100%"))} (Ctrl+0)">${Math.round(R.st.view.s * 100)}%</button>` + btn("edg-zoom", "edgPlus", IT("zoomIn", "Zoom in") + " (Ctrl+=)", { v: "in" }) + btn("edg-zoom", "edgFit", IT("zoomFit", "Zoom to fit") + " (Shift+1)", { v: "fit" });
+    $q(".edg-zoom", h).innerHTML = String(html`${btnH("edg-zoom", "edgMinus", IT("zoomOut", "Zoom out") + " (Ctrl+-)", { v: "out" })}<button type="button" class="edg-b edg-zpct" data-act="edg-zoom" data-v="100" aria-label="${IT("zoom100", "Zoom to 100%")}" title="${IT("zoom100", "Zoom to 100%")} (Ctrl+0)">${Math.round(R.st.view.s * 100)}%</button>${btnH("edg-zoom", "edgPlus", IT("zoomIn", "Zoom in") + " (Ctrl+=)", { v: "in" })}${btnH("edg-zoom", "edgFit", IT("zoomFit", "Zoom to fit") + " (Shift+1)", { v: "fit" })}`);
     renderInspector0();
   }
   R.renderChrome = renderChrome;
@@ -54,8 +59,8 @@
   }
   R.renderInspector = renderInspector;
   /** A colour picker: swatches for every palette colour (popover). */
-  R.swatches = (k, cur, label) => `<span class="edg-pick"><button type="button" class="edg-b edg-swb" data-act="edg-pop" data-v="sw-${esc(k)}" aria-label="${esc(label)}" title="${esc(label)}" aria-haspopup="true"><span class="edg-sw" style="background:${cur && cur !== "none" ? colour(cur, k === "fill" ? "fill" : "stroke") : "transparent"}"></span></button><span class="edg-popv" data-pop="sw-${esc(k)}" hidden>${M.PALETTE.map(c => `<button type="button" class="edg-swatch${c === cur ? " on" : ""}" data-act="edg-set" data-k="${esc(k)}" data-v="${c}" aria-label="${esc(IT("c." + c, c))}" title="${esc(IT("c." + c, c))}" style="background:${c === "none" ? "transparent" : colour(c, k === "fill" ? "fill" : "stroke")}">${c === "none" ? "⌀" : ""}</button>`).join("")}</span></span>`;
-  R.selectBox = (k, cur, opts, label) => `<select class="edg-selc" data-act-change="edg-setsel" data-k="${esc(k)}" aria-label="${esc(label)}" title="${esc(label)}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(cur) ? " selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+  R.swatches = (k, cur, label) => String(html`<span class="edg-pick"><button type="button" class="edg-b edg-swb" data-act="edg-pop" data-v="sw-${k}" aria-label="${label}" title="${label}" aria-haspopup="true"><span class="edg-sw" style="background:${cur && cur !== "none" ? colour(cur, k === "fill" ? "fill" : "stroke") : "transparent"}"></span></button><span class="edg-popv" data-pop="sw-${k}" hidden>${M.PALETTE.map(c => html`<button type="button" class="edg-swatch${c === cur ? " on" : ""}" data-act="edg-set" data-k="${k}" data-v="${c}" aria-label="${IT("c." + c, c)}" title="${IT("c." + c, c)}" style="background:${c === "none" ? "transparent" : colour(c, k === "fill" ? "fill" : "stroke")}">${c === "none" ? "⌀" : ""}</button>`)}</span></span>`);
+  R.selectBox = (k, cur, opts, label) => String(html`<select class="edg-selc" data-act-change="edg-setsel" data-k="${k}" aria-label="${label}" title="${label}">${opts.map(([v, l]) => html`<option value="${v}"${String(v) === String(cur) ? " selected" : ""}>${l}</option>`)}</select>`);
   /* the core's inspector part: colours, stroke, text size (for elements that have them) */
   R.hooks.inspector.push(els => {
     const styled = els.filter(e => ["shape", "text", "sticky", "connector", "stroke", "frame", "mindmap"].includes(e.type)); if (!styled.length) return "";
@@ -85,7 +90,7 @@
   /** A popup menu at screen point (x, y) (relative to the board). items: [[label, act, v?] | "-"] */
   function menuAt(x, y, items, label) {
     closeMenus(); const m = document.createElement("div"); m.className = "edg-menu"; m.setAttribute("role", "menu"); m.setAttribute("aria-label", label || IT("menu", "Actions"));
-    m.innerHTML = items.filter(Boolean).map(it => (it === "-" ? '<hr>' : `<button type="button" role="menuitem" class="edg-mi" data-act="${esc(it[1])}"${it[2] != null ? ` data-v="${esc(it[2])}"` : ""}${it[3] ? " disabled" : ""}>${esc(it[0])}</button>`)).join("");
+    m.innerHTML = String(html`${items.filter(Boolean).map(it => (it === "-" ? html`<hr>` : html`<button type="button" role="menuitem" class="edg-mi" data-act="${it[1]}"${it[2] != null ? html` data-v="${it[2]}"` : ""}${it[3] ? " disabled" : ""}>${it[0]}</button>`))}`);
     R.st.host.appendChild(m); const r = R.st.host.getBoundingClientRect();
     const left = Math.max(4, Math.min(x - r.left, r.width - m.offsetWidth - 4)), top = Math.max(4, Math.min(y - r.top, r.height - m.offsetHeight - 4));
     m.style.left = left + "px"; m.style.top = top + "px"; const f = m.querySelector("button:not([disabled])"); if (f) f.focus();

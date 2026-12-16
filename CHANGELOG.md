@@ -144,6 +144,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the whiteboard's Templates dialog and list (js/whiteboard/edgeless-templates.js) and its top bar, tool bar, zoom
+  bar, inspector controls and menus (js/whiteboard/edgeless-inspector.js) build their markup with the `html` tag; all 21
+  and 26 of their `esc()` calls are gone. R.btn, R.swatches and R.selectBox still return strings, because the other
+  whiteboard files add them to their own markup. Both load in the whiteboard Lazy group, so no loader changed;
+  test/edgeless-split.test.js now runs js/core/html-tag.js first, as the group does. HT-89 and HT-90 compare 24 pieces
+  of markup each before and after, on a board holding the four built-in templates.
 - App: the Nearby page and the place editor (js/projects/places.js) build their markup with the `html` tag; 21 of its 30
   `esc()` calls are gone, and the 9 left escape text for emptyHTML and groupHTML, which take markup. It loads in the
   places Lazy group, so no loader changed. HT-88 compares 13 pieces of markup before and after, with a stand-in

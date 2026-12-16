@@ -1,5 +1,5 @@
 /* Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless
- * whiteboards"; test EDG-70. Clean-room (AFFiNE behaviour only).
+ * whiteboards"; tests EDG-70, test/html-tag.smoke.js HT-89. Clean-room (AFFiNE behaviour only).
  *   - Templates: kanban board, flowchart, mind map, retrospective (lib/edgeless-model.js TEMPLATES) and the user's own,
  *     saved from a selection (settings.edgTemplates = [{id, name, els, updatedAt}], at most 30 of at most 300 elements;
  *     they sync with the settings and are checked with the element schema when used).
@@ -7,6 +7,8 @@
 "use strict";
 (() => {
   const R = Edgeless._, M = R.M, G = R.G, IT = R.IT;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const st = () => R.st;
   ICONS.edgTpl = '<rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/>';
   const MAX_TPL = 30, MAX_TPL_ELS = 300;
@@ -19,11 +21,11 @@
   function openTemplates() {
     if (!st() || R.ro()) return;
     const mine = userTpls();
-    openModal(`<h2>${esc(IT("templates", "Templates"))}</h2><p class="sub">${esc(IT("templatesSub", "Insert a template at the centre of the view."))}</p>
-      <div class="choice-grid">${BUILT().map(([k, l, d]) => `<button type="button" class="choice" data-act="edg-tpl" data-v="b:${k}"><b>${esc(l)}</b><span>${esc(d)}</span></button>`).join("")}</div>
-      <div class="lbl" style="margin-top:12px">${esc(IT("myTemplates", "Your templates"))}</div>
-      ${mine.length ? `<div class="stack">${mine.map(t => `<div class="edg-pp"><button type="button" class="choice" style="flex:1" data-act="edg-tpl" data-v="u:${esc(t.id)}"><b>${esc(t.name)}</b><span>${esc(IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: t.els.length }))}</span></button><button type="button" class="icon-btn" data-act="edg-tpl-del" data-v="${esc(t.id)}" aria-label="${esc(IT("delTpl", "Delete template {name}", { name: t.name }))}">${ic("trash")}</button></div>`).join("")}</div>` : `<p class="muted">${esc(IT("noTemplates", "Select elements and choose “Save as template” to add your own."))}</p>`}
-      <div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    openModal(String(html`<h2>${IT("templates", "Templates")}</h2><p class="sub">${IT("templatesSub", "Insert a template at the centre of the view.")}</p>
+      <div class="choice-grid">${BUILT().map(([k, l, d]) => html`<button type="button" class="choice" data-act="edg-tpl" data-v="b:${k}"><b>${l}</b><span>${d}</span></button>`)}</div>
+      <div class="lbl" style="margin-top:12px">${IT("myTemplates", "Your templates")}</div>
+      ${mine.length ? html`<div class="stack">${mine.map(t => html`<div class="edg-pp"><button type="button" class="choice" style="flex:1" data-act="edg-tpl" data-v="u:${t.id}"><b>${t.name}</b><span>${IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: t.els.length })}</span></button><button type="button" class="icon-btn" data-act="edg-tpl-del" data-v="${t.id}" aria-label="${IT("delTpl", "Delete template {name}", { name: t.name })}">${icH("trash")}</button></div>`)}</div>` : html`<p class="muted">${IT("noTemplates", "Select elements and choose “Save as template” to add your own.")}</p>`}
+      <div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   }
   R.openTemplates = openTemplates;
   ACT["edg-templates"] = () => openTemplates();
@@ -40,7 +42,7 @@
   /** Save the selection (with what it carries) as a template of the user's. */
   ACT["edg-tpl-save"] = () => {
     R.closeMenus(); const s = st(); if (!s || !s.sel.size) return;
-    openModal(`<h2>${esc(IT("saveTpl", "Save as template"))}</h2><label class="lbl">${esc(IT("tplName", "Name"))}<input class="ctl" id="edg-tpl-name" maxlength="80" value="${esc(IT("myTpl", "My template"))}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary" data-act="edg-tpl-save-do">${esc(IT("save", "Save"))}</button></div>`);
+    openModal(String(html`<h2>${IT("saveTpl", "Save as template")}</h2><label class="lbl">${IT("tplName", "Name")}<input class="ctl" id="edg-tpl-name" maxlength="80" value="${IT("myTpl", "My template")}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button class="btn primary" data-act="edg-tpl-save-do">${IT("save", "Save")}</button></div>`));
     setTimeout(() => { const i = document.getElementById("edg-tpl-name"); if (i) { i.focus(); i.select(); } }, 30);
   };
   ACT["edg-tpl-save-do"] = () => {
@@ -64,7 +66,7 @@
   BODY["edg-list"] = () => {
     const ps = AFP.pages().filter(p => p.mode === "edgeless").sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     if (!ps.length) return emptyHTML("edgBoard", IT("noBoards", "No whiteboards yet"), IT("noBoardsSub", "A whiteboard is a page you draw on: shapes, sticky notes, connectors, mind maps and frames you can present."));
-    return `<div class="afp-index">${ps.map(p => `<div class="afp-ix"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${ic("edgBoard")}<span>${esc(AFP.titleOf(p))}</span></button><span class="muted afp-small">${esc(IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: Array.isArray(p.edgeless) ? p.edgeless.length : 0 }))} · ${esc(fmtAgo(p.updatedAt || p.createdAt))}</span></div>`).join("")}</div>`;
+    return String(html`<div class="afp-index">${ps.map(p => html`<div class="afp-ix"><button type="button" class="afp-kid" data-act="nav" data-route="page-${p.id}">${icH("edgBoard")}<span>${AFP.titleOf(p)}</span></button><span class="muted afp-small">${IT("nEls", "{n, plural, one {# element} other {# elements}}", { n: Array.isArray(p.edgeless) ? p.edgeless.length : 0 })} · ${fmtAgo(p.updatedAt || p.createdAt)}</span></div>`)}</div>`);
   };
   // the route, its sidebar entry and the palette items are in js/whiteboard/whiteboard.js (start-up)
 })();

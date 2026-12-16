@@ -378,7 +378,7 @@ The html tagged template (global HtmlTag
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`, `js/plane/home-widgets.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, link-checks.test.js, qc-omniproject.test.js, w13-native.test.js
+- Tests: edgeless-split.test.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, link-checks.test.js, qc-omniproject.test.js, w13-native.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js
@@ -2728,7 +2728,7 @@ Folder: `app/js/whiteboard`. Contract: [CONTRACT.md, whiteboard](../app/CONTRACT
 | [`js/whiteboard/edgeless-present.js`](#f-js-whiteboard-edgeless-present-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Edgeless whiteboards: presentation mode (prefix edg) — edgeless-present.js. CONTRACT.md "Edgeless whiteboards"; test EDG-50. Clean-room (AFFiNE behaviour only). Plays … |
 | [`js/whiteboard/edgeless-quick-connect.js`](#f-js-whiteboard-edgeless-quick-connect-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Whiteboard quick connect |
 | [`js/whiteboard/edgeless-render.js`](#f-js-whiteboard-edgeless-render-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Edgeless whiteboards, drawing |
-| [`js/whiteboard/edgeless-templates.js`](#f-js-whiteboard-edgeless-templates-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless whiteboards"; test EDG-70. Clean-room (AFFiNE … |
+| [`js/whiteboard/edgeless-templates.js`](#f-js-whiteboard-edgeless-templates-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless whiteboards"; tests EDG-70, test/html-tag.smoke.js … |
 | [`js/whiteboard/edgeless.js`](#f-js-whiteboard-edgeless-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Edgeless whiteboards, canvas core |
 | [`lib/edgeless-geom.js`](#f-lib-edgeless-geom-js) | lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")` | Trellis edgeless whiteboards |
 
@@ -2812,7 +2812,7 @@ Edgeless whiteboards, input
 Edgeless whiteboards, chrome and inspector
 
 - Loads: lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")`
-- Tests: edgeless-split.test.js, features.smoke.js
+- Tests: edgeless-split.test.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-whiteboard-edgeless-mindmap-js"></a>
 ### js/whiteboard/edgeless-mindmap.js
@@ -2865,10 +2865,10 @@ Edgeless whiteboards, drawing
 <a id="f-js-whiteboard-edgeless-templates-js"></a>
 ### js/whiteboard/edgeless-templates.js
 
-Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless whiteboards"; test EDG-70. Clean-room (AFFiNE …
+Edgeless whiteboards: templates and the whiteboards list (prefix edg) — edgeless-templates.js. CONTRACT.md "Edgeless whiteboards"; tests EDG-70, test/html-tag.smoke.js …
 
 - Loads: lazy, loaded by `js/whiteboard/whiteboard.js Lazy.group("whiteboard")`
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-whiteboard-edgeless-js"></a>
 ### js/whiteboard/edgeless.js
