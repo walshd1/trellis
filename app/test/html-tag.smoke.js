@@ -102,6 +102,8 @@
  *         permission; watched, with the last change and each option)
  *   HT-63 js/notes/wikilinks.js the [[ picker (pages, Create, headings, blocks, notices) and the Aliases row
  *   HT-64 js/projects/activity-log-ui.js the Activity page (each Show filter, a project, Show older activity, no events)
+ *   HT-65 js/ai/ramble.js the Ramble dialog in each state (idle, recording, transcribing, finding tasks, the review) and
+ *         the quick-add bar's Ramble button
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1668,6 +1670,36 @@ const SNAP_ACT = ([pid]) => {
   return out;
 };
 
+/* Ramble (HT-65): the dialog in each state, drawn by its own Open action while the state's fields are pinned (the action
+   resets them): idle, an error, recording (a pinned start, so the timer reads the same), transcribing, finding tasks, the
+   review with a hostile transcript and tasks (dates, a project with a hostile name), no tasks found and not searched yet;
+   and the quick-add bar's Ramble button. The AI provider's status is a stand-in. */
+const SEED_RB = () => { createProject({ name: "Ramble " + `<img src=x onerror="alert(1)">'&amp;"` }); return {}; };
+const SNAP_RB = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, A = AFA, keep = A.status, RB = W9A.test.RB, K = ["state", "transcript", "items", "error", "started"];
+  const pid = Object.values(S.projects).find(q => q.name === "Ramble " + X).id;
+  const draw = (v, name) => {
+    const pin = Object.assign({ state: "idle", transcript: "", items: null, error: "", started: 0 }, v);
+    K.forEach(k => Object.defineProperty(RB, k, { configurable: true, get: () => (k === "started" ? Date.now() - 5500 : pin[k]), set() { /* pinned */ } }));
+    ACT["w9a-ramble"](); out[name] = document.querySelector("#modalWrap .modal").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  };
+  A.status = () => ({ ok: true, stt: true });
+  try {
+    draw({}, "idle"); draw({ error: "Broke " + X }, "error");
+    draw({ state: "recording" }, "recording"); draw({ state: "transcribing" }, "transcribing"); draw({ state: "extracting", error: X }, "extracting");
+    const items = [{ title: "Buy " + X, due: "2026-11-20" }, { title: X, projectId: pid }, { title: "Plain", projectId: "gone" }];
+    draw({ state: "review", transcript: "I said " + X, items }, "review");
+    draw({ state: "review", transcript: X, items: [] }, "review none"); draw({ state: "review", transcript: "" }, "review not searched");
+    const old = document.getElementById("w9aRambleBtn"); if (old) old.remove();
+    [...AFTER].reverse().forEach(f => { try { f(); } catch (e) { /* another page part */ } });
+    const b = document.getElementById("w9aRambleBtn"); out.button = b ? b.outerHTML : "";
+  } finally {
+    K.forEach(k => { delete RB[k]; }); Object.assign(RB, { state: "idle", transcript: "", items: null, error: "", started: 0 });
+    A.status = keep; closeModal();
+  }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1720,6 +1752,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "obsidian-watch" ? [() => ({}), SNAP_OBS, "obsidian"]
     : files[0] === "wikilinks" ? [SEED_WL, SNAP_WL, "editor"]
     : files[0] === "activity-log-ui" ? [SEED_ACT, SNAP_ACT, "activity"]
+    : files[0] === "ramble" ? [SEED_RB, SNAP_RB, "ai"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1970,5 +2003,11 @@ run(async () => {
     const now = await compare(p, ev, ok, "act", ["activity-log-ui"]);
     ok((now.all.match(/class="group"/g) || []).length >= 2 && /Task &lt;img/.test(now.all) && /Old &lt;img/.test(now.all) && /Ann &lt;img/.test(now.all) && /ox-act-proj/.test(now.all) && /<span class="ox-act-name">Gone/.test(now.deleted)
       && /Note &lt;img/.test(now.comments) && /more-toggle/.test(now.older) && /class="empty"/.test(now.empty) && /Act &lt;img/.test(now.project), "the checked markup holds the filters, each day's events, their tasks, projects and people, Show older and the empty feed");
+  }, O);
+  await T("HT-65", async ({ p, ev, ok }) => { // js/ai/ramble.js
+    const now = await compare(p, ev, ok, "rb", ["ramble"]);
+    ok(/w9a-rb-start/.test(now.idle) && /Broke &lt;img/.test(now.error) && /0:05/.test(now.recording) && /data-w13c-tx/.test(now.transcribing) && !/data-w13c-tx/.test(now.extracting)
+      && /I said &lt;img/.test(now.review) && (now.review.match(/data-w9a-rb=/g) || []).length === 3 && /Ramble &lt;img/.test(now.review) && /w9a-rb-add/.test(now.review) && !/w9a-rb-add/.test(now["review none"]) && /w9aRambleBtn/.test(now.button),
+    "the checked markup holds each state, the transcript, the tasks with their dates and projects, and the Ramble button");
   }, O);
 });

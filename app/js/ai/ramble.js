@@ -3,11 +3,12 @@
  * Inbox. Needs an AI provider with speech to text and a microphone (rambleOK). Loads lazily, in the "ai" Lazy group
  * (js/settings/ai-switch.js).
  * Registers: ACT w9a-ramble, w9a-rb-start / -stop / -cancel / -reset / -extract / -add; AFTER (the Ramble button).
- * Tests: test/wave9-ai.smoke.js, test/wave10-ai.smoke.js. */
+ * Tests: test/wave9-ai.smoke.js, test/wave10-ai.smoke.js, test/html-tag.smoke.js (HT-65). */
 "use strict";
 (() => {
   if (!W9A.test) return;
   const IT = LXP("w9a.");
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const W = window;
   const T = W9A.test;
 
@@ -23,17 +24,17 @@
   /** The Ramble dialog for its state: recording timer, transcript to edit, the extracted tasks with boxes, errors. */
   function rambleHTML() {
     const el = Math.floor((Date.now() - RB.started) / 1000);
-    let h = `<h2>${esc(IT("rbTitle", "Ramble"))}</h2><p class="sub">${esc(IT("rbSub", "Talk through everything on your mind. AI turns it into separate tasks for you to check before they go to the Inbox."))}</p>`;
-    if (RB.error) h += `<p class="afa-err" role="alert">${esc(RB.error)}</p>`;
-    if (RB.state === "idle") h += `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("rbClose", "Close"))}</button><button type="button" class="btn primary" data-act="w9a-rb-start">${esc(IT("rbStart", "Start recording"))}</button></div>`;
-    else if (RB.state === "recording") h += `<p class="w9a-rb-live" role="status"><span class="w9a-rb-dot"></span>${esc(IT("rbRec", "Recording… {time}", { time: mmss(el) }))}</p><div class="row-btns"><button type="button" class="btn" data-act="w9a-rb-cancel">${esc(IT("rbCancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="w9a-rb-stop">${esc(IT("rbStop", "Stop and transcribe"))}</button></div>`;
-    else if (RB.state === "transcribing" || RB.state === "extracting") h += `<p class="muted" role="status">${esc(RB.state === "transcribing" ? IT("rbTx", "Transcribing…") : IT("rbEx", "Finding tasks…"))}</p>${RB.state === "transcribing" ? `<div data-w13c-tx></div>` : ""}`; // offline transcription fills in progress + Cancel (js/ai/stt-offline.js)
+    const h = [html`<h2>${IT("rbTitle", "Ramble")}</h2><p class="sub">${IT("rbSub", "Talk through everything on your mind. AI turns it into separate tasks for you to check before they go to the Inbox.")}</p>`];
+    if (RB.error) h.push(html`<p class="afa-err" role="alert">${RB.error}</p>`);
+    if (RB.state === "idle") h.push(html`<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("rbClose", "Close")}</button><button type="button" class="btn primary" data-act="w9a-rb-start">${IT("rbStart", "Start recording")}</button></div>`);
+    else if (RB.state === "recording") h.push(html`<p class="w9a-rb-live" role="status"><span class="w9a-rb-dot"></span>${IT("rbRec", "Recording… {time}", { time: mmss(el) })}</p><div class="row-btns"><button type="button" class="btn" data-act="w9a-rb-cancel">${IT("rbCancel", "Cancel")}</button><button type="button" class="btn primary" data-act="w9a-rb-stop">${IT("rbStop", "Stop and transcribe")}</button></div>`);
+    else if (RB.state === "transcribing" || RB.state === "extracting") h.push(html`<p class="muted" role="status">${RB.state === "transcribing" ? IT("rbTx", "Transcribing…") : IT("rbEx", "Finding tasks…")}</p>${RB.state === "transcribing" ? html`<div data-w13c-tx></div>` : ""}`); // offline transcription fills in progress + Cancel (js/ai/stt-offline.js)
     else if (RB.state === "review") {
-      h += `<label class="lbl">${esc(IT("rbTranscript", "What you said (you can edit it)"))}<textarea class="ctl w9a-rb-tx" id="w9aRbTx" rows="4">${esc(RB.transcript)}</textarea></label>`;
-      if (RB.items) h += RB.items.length ? `<div class="lbl">${esc(IT("rbFound", "{count, plural, one {# task found} other {# tasks found}}", { count: RB.items.length }))}</div><div class="stack w9a-rb-items">${RB.items.map((x, i) => `<label class="switch"><input type="checkbox" checked data-w9a-rb="${i}"><span>${esc(x.title)}${x.due ? ` <span class="chip">${esc(fmtDate(x.due))}</span>` : ""}${x.projectId && S.projects[x.projectId] ? ` <span class="chip">${esc(S.projects[x.projectId].name)}</span>` : ""}</span></label>`).join("")}</div>` : `<p class="muted">${esc(IT("rbNone", "No tasks found in what you said."))}</p>`;
-      h += `<div class="row-btns"><button type="button" class="btn" data-act="w9a-rb-reset">${esc(IT("rbAgain", "Record again"))}</button><button type="button" class="btn ${RB.items ? "" : "primary"}" data-act="w9a-rb-extract">${esc(RB.items ? IT("rbRefind", "Find tasks again") : IT("rbFind", "Find tasks"))}</button>${RB.items && RB.items.length ? `<button type="button" class="btn primary" data-act="w9a-rb-add">${esc(IT("rbAdd", "Add to Inbox"))}</button>` : ""}</div>`;
+      h.push(html`<label class="lbl">${IT("rbTranscript", "What you said (you can edit it)")}<textarea class="ctl w9a-rb-tx" id="w9aRbTx" rows="4">${RB.transcript}</textarea></label>`);
+      if (RB.items) h.push(RB.items.length ? html`<div class="lbl">${IT("rbFound", "{count, plural, one {# task found} other {# tasks found}}", { count: RB.items.length })}</div><div class="stack w9a-rb-items">${RB.items.map((x, i) => html`<label class="switch"><input type="checkbox" checked data-w9a-rb="${i}"><span>${x.title}${x.due ? html` <span class="chip">${fmtDate(x.due)}</span>` : ""}${x.projectId && S.projects[x.projectId] ? html` <span class="chip">${S.projects[x.projectId].name}</span>` : ""}</span></label>`)}</div>` : html`<p class="muted">${IT("rbNone", "No tasks found in what you said.")}</p>`);
+      h.push(html`<div class="row-btns"><button type="button" class="btn" data-act="w9a-rb-reset">${IT("rbAgain", "Record again")}</button><button type="button" class="btn ${RB.items ? "" : "primary"}" data-act="w9a-rb-extract">${RB.items ? IT("rbRefind", "Find tasks again") : IT("rbFind", "Find tasks")}</button>${RB.items && RB.items.length ? html`<button type="button" class="btn primary" data-act="w9a-rb-add">${IT("rbAdd", "Add to Inbox")}</button>` : ""}</div>`);
     }
-    return h;
+    return String(html`${h}`);
   }
   /** Redraw the Ramble dialog in place (keeping the edited transcript), or open it. */
   function rbRender() {
@@ -108,7 +109,7 @@
     const f = $("#qaForm"); if (!f) return; const b = $("#w9aRambleBtn", f); const ok = rambleOK();
     if (!ok) { if (b) b.remove(); return; } if (b) return;
     const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div");
-    tmp.innerHTML = `<button type="button" class="icon-btn w9a-rb-btn" id="w9aRambleBtn" data-act="w9a-ramble" aria-label="${esc(IT("rbBtn", "Ramble: speak several tasks"))}" title="${esc(IT("rbBtn", "Ramble: speak several tasks"))}">${typeof pxIc === "function" && typeof PX_MIC !== "undefined" ? pxIc(PX_MIC) : ic("spark")}<span class="w9a-rb-plus">+</span></button>`;
+    tmp.innerHTML = String(html`<button type="button" class="icon-btn w9a-rb-btn" id="w9aRambleBtn" data-act="w9a-ramble" aria-label="${IT("rbBtn", "Ramble: speak several tasks")}" title="${IT("rbBtn", "Ramble: speak several tasks")}">${raw(typeof pxIc === "function" && typeof PX_MIC !== "undefined" ? pxIc(PX_MIC) : ic("spark"))}<span class="w9a-rb-plus">+</span></button>`);
     f.insertBefore(tmp.firstChild, help || null);
   }
 

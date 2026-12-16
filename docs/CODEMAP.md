@@ -3575,7 +3575,7 @@ Voice dictation outside claude.ai
 Ramble (W9A; prefix w9a, strings w9a.rb*): speak several tasks at once outside claude.ai; the recording is transcribed by the AI provider's speech model and split by the …
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/wave9-ai.js (step 3), at its slot in section order. Stays at wave9-ai.js's slot (the plan's ai/dictation.js loads at #64, earlier: AFA is defined between). Ends with wave9-ai.js's one AFTER entry (Ramble button, then W9A.menCheck).
-- Tests: d-ai.smoke.js, features.smoke.js, wave10-data.smoke.js, wave9-ai.smoke.js
+- Tests: d-ai.smoke.js, features.smoke.js, html-tag.smoke.js, wave10-data.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-ai-speech-and-suggestions-js"></a>
 ### js/ai/speech-and-suggestions.js
@@ -3931,7 +3931,7 @@ Leftover strings in the UI language
 
 - Loads: start-up; From js/wave9-ai.js (step 3), at its slot in section order. Creates W9A (the merged test hook; {} in Node) and relabels preview chips through Pipes "quickadd:chips" (step 5). Also the AI provider settings rules (w9a-model, w9a-extra, w9a-trlang).
 - Defines (main: `W9A`): `W9A`
-- Tests: d-ai.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, wave10-data.smoke.js, wave12-ui.smoke.js*, wave9-ai.smoke.js
+- Tests: d-ai.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, wave10-data.smoke.js, wave12-ui.smoke.js*, wave9-ai.smoke.js
 
 <a id="f-js-i18n-i18n-en-js"></a>
 ### js/i18n/i18n-en.js
