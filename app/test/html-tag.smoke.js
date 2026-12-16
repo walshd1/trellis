@@ -94,6 +94,8 @@
  *         and note; recordings kept or not)
  *   HT-59 js/tasks/email-reminders-ui.js the e-mail reminders section (not loaded; settings; an address not confirmed
  *         yet; a call in progress; a message)
+ *   HT-60 js/integrations/slack.js the Slack section (not loaded; no webhook; reminders; capture on or off; the request
+ *         URL shown once; a message)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -1540,6 +1542,25 @@ const SNAP_MAIL = async () => {
   return out;
 };
 
+/* Slack (HT-60): the section before the server's hook settings are loaded (idle and loading, with a message), then no
+   webhook, a webhook with reminders on or off, capture on or off, a hostile request URL shown once and a message. */
+const SNAP_SLACK = async () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, out = {}, W = W10IUI, keep = { hooks: W.hooks, url: W.slackCapUrl, busy: W.busy.hooks };
+  const H = () => W.slackHTML(), say = (m, k) => W._h.say("slk", m, k);
+  try {
+    W.hooks = null; W.slackCapUrl = null; W.busy.hooks = false; out.unloaded = H();
+    W.busy.hooks = true; say("Broke " + X, "err"); out.loading = H(); W.busy.hooks = false; say("", "");
+    W.hooks = {}; out["no slack"] = H();
+    W.hooks = { slack: { configured: false } }; out["no webhook"] = H();
+    W.hooks = { slack: { configured: true, reminders: true } }; out.reminders = H();
+    W.hooks = { slack: { configured: true, reminders: false, capture: true } }; out.capture = H();
+    W.slackCapUrl = "https://sync.test/v1/slack/" + X; out["capture url"] = H();
+    W.hooks = { slack: { configured: false, capture: true } }; say("Saved " + X, "ok"); out["capture no webhook"] = H();
+    W.slackCapUrl = null; W.hooks = { slack: { configured: true } }; out["webhook only"] = H();
+  } finally { W.hooks = keep.hooks; W.slackCapUrl = keep.url; W.busy.hooks = keep.busy; say("", ""); }
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -1587,6 +1608,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "plugin-runner" ? [() => ({}), SNAP_PRUN, "plugins"]
     : files[0] === "voice-capture" ? [() => ({}), SNAP_VOICE, "ai"]
     : files[0] === "email-reminders-ui" ? [() => ({}), SNAP_MAIL, "w5d-mail"]
+    : files[0] === "slack" ? [() => ({}), SNAP_SLACK, "slack"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -1811,5 +1833,10 @@ run(async () => {
     const now = await compare(p, ev, ok, "mail", ["email-reminders-ui"]);
     ok(/w5d-mail-load/.test(now.unloaded) && /disabled/.test(now.loading) && /value="a&lt;img/.test(now.confirmed) && !/w5d-unconf/.test(now.confirmed) && /w5d-unconf/.test(now.unconfirmed) && /b&lt;img/.test(now.unconfirmed)
       && /c&lt;img/.test(now.pending) && /Sent &lt;img/.test(now.message) && /name="reminders" checked/.test(now.confirmed), "the checked markup holds the address, the switches, the confirm step, the buttons and the message");
+  }, O);
+  await T("HT-60", async ({ p, ev, ok }) => { // js/integrations/slack.js
+    const now = await compare(p, ev, ok, "slack", ["slack"]);
+    ok(/w10i-slk-load/.test(now.unloaded) && /disabled/.test(now.loading) && /Broke &lt;img/.test(now.loading) && /w10i-slk-rem" checked/.test(now.reminders) && /w10i-slk-cap-off/.test(now.capture) && !/w10i-slk-cap-off/.test(now.reminders)
+      && /data-w10i-slkurl>https:\/\/sync\.test\/v1\/slack\/&lt;img/.test(now["capture url"]) && /Saved &lt;img/.test(now["capture no webhook"]), "the checked markup holds the reminders switch, the capture form, the request URL and the message");
   }, O);
 });

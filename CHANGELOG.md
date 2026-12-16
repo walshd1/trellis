@@ -144,6 +144,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Slack section in Settings (js/integrations/slack.js) builds its markup with the `html` tag; 13 `esc()` calls
+  gone. New test HT-60.
 - App: the e-mail reminders section in Settings (js/tasks/email-reminders-ui.js) builds its markup with the `html` tag;
   16 `esc()` calls gone. New test HT-59.
 - App: the Voice capture section and Ramble's keep-the-recording switch (js/ai/voice-capture.js) build their markup with

@@ -3236,7 +3236,7 @@ Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins sha
 Slack beyond the daily digest, through the Trellis Sync server
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("slack")`; Deferred-items wave (d-integrations): Slack reminders, capture setup and Send to Slack; the Lazy group "slack" registered by js/integrations/automation.js.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-integrations-sources-cal-js"></a>
 ### js/integrations/sources-cal.js
