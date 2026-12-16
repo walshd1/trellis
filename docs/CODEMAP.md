@@ -2650,7 +2650,7 @@ Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M
 Slip-box note tools (W12N
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; Lazy, in the Lazy group "editor" (d-notes split): W12N's note tools, out of js/notes/zettel-tools.js, which keeps W12N and the #tag key listener.
-- Tests: d-notes.smoke.js, features.smoke.js
+- Tests: d-notes.smoke.js, features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-notes-zettel-views-js"></a>
 ### js/notes/zettel-views.js

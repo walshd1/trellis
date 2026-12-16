@@ -8,11 +8,14 @@
  * (defined at start-up by js/notes/zettel-tools.js). Registers: ACT w12n-copy-id, -copy-link, -edit-id, form:w12n-id, w12n-goal,
  * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd.
  * Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page, and so a note, is drawn once that group is in).
- * Tests: test/wave12-notes.smoke.js (W12N-xx), test/zk-more.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/wave12-notes.smoke.js (W12N-xx), test/zk-more.smoke.js, test/d-notes.smoke.js, test/html-tag.smoke.js (HT-28:
+ * the markup is the same as before the html tag). */
 "use strict";
 (() => {
   if (!W12N) return;
   const W = W12N;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
   const IT = LXP("w12n.");
   const $q = $; // core.js
   const $qa = $$;
@@ -75,7 +78,7 @@
   W.changeId = changeId;
   ACT["w12n-edit-id"] = (el, e, c) => {
     const p = AFP.get(c.v); if (!isNote(p)) return;
-    openModal(`<h2>${esc(IT("idTitle", "Change the note ID"))}</h2><p class="sub">${esc(IT("idSub", "Links that use the ID, like [[{id}]] or [[{id} Title]], change with it in every note.", { id: p.zk.id }))}</p><form data-form="w12n-id" data-v="${esc(p.id)}" autocomplete="off"><label class="lbl">${esc(IT("idNew", "New ID"))}<input class="ctl mono" name="id" value="${esc(p.zk.id)}" maxlength="40" spellcheck="false" aria-describedby="w12n-id-err"></label><p id="w12n-id-err" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("idSave", "Change ID"))}</button></div></form>`);
+    openModal(String(html`<h2>${IT("idTitle", "Change the note ID")}</h2><p class="sub">${IT("idSub", "Links that use the ID, like [[{id}]] or [[{id} Title]], change with it in every note.", { id: p.zk.id })}</p><form data-form="w12n-id" data-v="${p.id}" autocomplete="off"><label class="lbl">${IT("idNew", "New ID")}<input class="ctl mono" name="id" value="${p.zk.id}" maxlength="40" spellcheck="false" aria-describedby="w12n-id-err"></label><p id="w12n-id-err" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button class="btn primary">${IT("idSave", "Change ID")}</button></div></form>`));
     setTimeout(() => { const i = $q('#modalWrap input[name="id"]'); if (i) { i.focus(); i.select(); } }, 30);
   };
   ACT["form:w12n-id"] = f => {
@@ -103,7 +106,7 @@
       TAC.el = document.createElement("div"); TAC.el.className = "w12n-tac afe-pop"; TAC.el.id = "w12n-tac"; TAC.el.setAttribute("role", "listbox"); TAC.el.setAttribute("aria-label", IT("tagsAria", "Tags"));
       TAC.el.addEventListener("mousedown", e => { const b = e.target.closest("[data-k]"); e.preventDefault(); if (b) tacPick(+b.dataset.k); }); document.body.appendChild(TAC.el);
     }
-    TAC.el.innerHTML = TAC.items.map((x, k) => `<button type="button" role="option" class="w12n-tac-i${k === TAC.i ? " on" : ""}" aria-selected="${k === TAC.i}" data-k="${k}"><span>#${esc(x.t)}</span><span class="muted">${x.n}</span></button>`).join("") + `<div class="w12n-tac-f">${esc(IT("tagsHint", "↑ ↓ choose · Enter or Tab insert · Esc close"))}</div>`;
+    TAC.el.innerHTML = String(html`${TAC.items.map((x, k) => html`<button type="button" role="option" class="w12n-tac-i${k === TAC.i ? " on" : ""}" aria-selected="${k === TAC.i}" data-k="${k}"><span>#${x.t}</span><span class="muted">${x.n}</span></button>`)}<div class="w12n-tac-f">${IT("tagsHint", "↑ ↓ choose · Enter or Tab insert · Esc close")}</div>`);
     const r = TAC.cx.rect; const w = Math.min(280, window.innerWidth - 16); TAC.el.style.width = w + "px"; TAC.el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
     const h = TAC.el.offsetHeight; TAC.el.style.top = (r.bottom + 4 + h > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
     W.tagPop = { open: true, items: TAC.items.map(x => x.t), i: TAC.i };
@@ -162,16 +165,16 @@
   const goalText = (n, g) => IT("goalProg", "{n} / {goal} words", { n, goal: g });
   /** The note head's word-goal control: "Word goal" when none is set, else the words written against the target with a progress bar. @param {object} p note */
   const goalHTML = p => {
-    const g = +p.zk.goal || 0; if (!g) return `<button type="button" class="btn sm w12n-goalb" data-act="w12n-goal" data-v="${esc(p.id)}" title="${esc(IT("goalSetTip", "Set a writing target (word goal) for this note"))}">${ic("w12ngoal")}<span>${esc(IT("goalSet", "Word goal"))}</span></button>`;
+    const g = +p.zk.goal || 0; if (!g) return html`<button type="button" class="btn sm w12n-goalb" data-act="w12n-goal" data-v="${p.id}" title="${IT("goalSetTip", "Set a writing target (word goal) for this note")}">${icH("w12ngoal")}<span>${IT("goalSet", "Word goal")}</span></button>`;
     const n = wordsOf(p.body); const pc = Math.min(100, Math.round((n / g) * 100));
-    return `<button type="button" class="w12n-goal${n >= g ? " done" : ""}" data-act="w12n-goal" data-v="${esc(p.id)}" data-w12n-goal="${esc(p.id)}" title="${esc(IT("goalTip", "Writing target: {goal} words. Click to change.", { goal: g }))}"><progress max="100" value="${pc}" aria-label="${esc(IT("goalAria", "Word goal progress"))}"></progress><span>${esc(goalText(n, g))}</span></button>`;
+    return html`<button type="button" class="w12n-goal${n >= g ? " done" : ""}" data-act="w12n-goal" data-v="${p.id}" data-w12n-goal="${p.id}" title="${IT("goalTip", "Writing target: {goal} words. Click to change.", { goal: g })}"><progress max="100" value="${pc}" aria-label="${IT("goalAria", "Word goal progress")}"></progress><span>${goalText(n, g)}</span></button>`;
   };
-  ZK.headExtra.push(p => `<span class="w12n-idtools"><button type="button" class="icon-btn sm" data-act="w12n-copy-id" data-v="${esc(p.id)}" aria-label="${esc(IT("copyId", "Copy note ID"))}" title="${esc(IT("copyId", "Copy note ID"))}">${ic("copy")}</button><button type="button" class="icon-btn sm" data-act="w12n-copy-link" data-v="${esc(p.id)}" aria-label="${esc(IT("copyLink", "Copy [[link]] to this note"))}" title="${esc(IT("copyLink", "Copy [[link]] to this note"))}">${ic("link")}</button><button type="button" class="icon-btn sm" data-act="w12n-edit-id" data-v="${esc(p.id)}" aria-label="${esc(IT("editId", "Change note ID"))}" title="${esc(IT("editId", "Change note ID"))}">${ic("edit")}</button></span>`
+  ZK.headExtra.push(p => "" + html`<span class="w12n-idtools"><button type="button" class="icon-btn sm" data-act="w12n-copy-id" data-v="${p.id}" aria-label="${IT("copyId", "Copy note ID")}" title="${IT("copyId", "Copy note ID")}">${icH("copy")}</button><button type="button" class="icon-btn sm" data-act="w12n-copy-link" data-v="${p.id}" aria-label="${IT("copyLink", "Copy [[link]] to this note")}" title="${IT("copyLink", "Copy [[link]] to this note")}">${icH("link")}</button><button type="button" class="icon-btn sm" data-act="w12n-edit-id" data-v="${p.id}" aria-label="${IT("editId", "Change note ID")}" title="${IT("editId", "Change note ID")}">${icH("edit")}</button></span>`
     + goalHTML(p)
-    + `<button type="button" class="btn sm w12n-srcb${S.ui.w12nSrc === p.id ? " on" : ""}" data-act="w12n-src" data-v="${esc(p.id)}" aria-pressed="${S.ui.w12nSrc === p.id}" title="${esc(IT("srcTip", "Show the note as plain Markdown text"))}">${ic("w12nsrc")}<span>${esc(IT("src", "Source"))}</span></button>`);
+    + html`<button type="button" class="btn sm w12n-srcb${S.ui.w12nSrc === p.id ? " on" : ""}" data-act="w12n-src" data-v="${p.id}" aria-pressed="${S.ui.w12nSrc === p.id}" title="${IT("srcTip", "Show the note as plain Markdown text")}">${icH("w12nsrc")}<span>${IT("src", "Source")}</span></button>`);
   ACT["w12n-goal"] = (el, e, c) => {
     const p = AFP.get(c.v); if (!isNote(p)) return;
-    openModal(`<h2>${esc(IT("goalTitle", "Word goal"))}</h2><p class="sub">${esc(IT("goalSub", "A writing target for this note. The note head shows your progress. 0 removes it."))}</p><form data-form="w12n-goal" data-v="${esc(p.id)}"><label class="lbl">${esc(IT("goalWords", "Words"))}<input class="ctl" type="number" name="goal" min="0" max="100000" step="1" value="${esc(String(+p.zk.goal || ""))}" style="max-width:160px"></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button class="btn primary">${esc(IT("save", "Save"))}</button></div></form>`);
+    openModal(String(html`<h2>${IT("goalTitle", "Word goal")}</h2><p class="sub">${IT("goalSub", "A writing target for this note. The note head shows your progress. 0 removes it.")}</p><form data-form="w12n-goal" data-v="${p.id}"><label class="lbl">${IT("goalWords", "Words")}<input class="ctl" type="number" name="goal" min="0" max="100000" step="1" value="${String(+p.zk.goal || "")}" style="max-width:160px"></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button class="btn primary">${IT("save", "Save")}</button></div></form>`));
   };
   ACT["form:w12n-goal"] = f => { const v = Math.max(0, Math.min(100000, Math.round(+f.goal.value) || 0)); ZK.setZk(f.dataset.v, { goal: v || undefined }); flush(); closeModal(); renderBody(); };
   let goalT = null;
@@ -191,7 +194,7 @@
   /** Source mode: replace the open note's editor with a text area of its Markdown (saved as it is typed). @param {string} pid @returns {boolean} */
   function mountSource(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); const body = doc && $q(".afp-body", doc); const p = AFP.get(pid); if (!body || !p) return false;
-    body.innerHTML = `<textarea class="ctl w12n-srcta mono" data-w12n-src="${esc(pid)}" spellcheck="true" dir="auto" aria-label="${esc(IT("srcAria", "Note text as Markdown"))}"></textarea><p class="muted w12n-small">${esc(IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted."))}</p>`;
+    body.innerHTML = String(html`<textarea class="ctl w12n-srcta mono" data-w12n-src="${pid}" spellcheck="true" dir="auto" aria-label="${IT("srcAria", "Note text as Markdown")}"></textarea><p class="muted w12n-small">${IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted.")}</p>`);
     const ta = $q("textarea", body); ta.value = String(p.body || ""); const fit = () => { ta.style.height = "auto"; ta.style.height = Math.max(240, ta.scrollHeight + 4) + "px"; }; fit();
     ta.addEventListener("input", () => { AFP.update(pid, { body: ta.value }, true); fit(); });
     return true;
@@ -212,9 +215,9 @@
   ZK.panelTop.push(p => {
     if (!lookSide()) return "";
     const hs = headings(p.body); const min = hs.length ? Math.min(...hs.map(h => h.level)) : 1;
-    const outline = `<div class="zk-sub w12n-outline"><h3>${esc(IT("outline", "Outline"))} <span class="muted">${hs.length}</span></h3>${hs.length ? `<nav aria-label="${esc(IT("outline", "Outline"))}">${hs.map(h => `<button type="button" class="w12n-oh" style="--l:${h.level - min}" data-act="w12n-jump" data-v="${esc(p.id)}" data-h="${esc(h.text)}">${esc(h.text)}</button>`).join("")}</nav>` : `<p class="muted zk-small">${esc(IT("noHeadings", "No headings in this note."))}</p>`}</div>`;
-    const lg = `<div class="zk-sub w12n-lgs"><h3>${esc(IT("localGraph", "Local graph"))}</h3><canvas class="w12n-lg" data-w12n-lg="${esc(p.id)}" role="img" tabindex="0" aria-label="${esc(IT("lgAria", "Notes linked to this note. Click one to open it."))}"></canvas><button type="button" class="btn sm" data-act="zk-local" data-v="${esc(p.id)}">${esc(IT("lgOpen", "Open in the graph"))}</button></div>`;
-    return outline + lg;
+    const outline = html`<div class="zk-sub w12n-outline"><h3>${IT("outline", "Outline")} <span class="muted">${hs.length}</span></h3>${hs.length ? html`<nav aria-label="${IT("outline", "Outline")}">${hs.map(h => html`<button type="button" class="w12n-oh" style="--l:${h.level - min}" data-act="w12n-jump" data-v="${p.id}" data-h="${h.text}">${h.text}</button>`)}</nav>` : html`<p class="muted zk-small">${IT("noHeadings", "No headings in this note.")}</p>`}</div>`;
+    const lg = html`<div class="zk-sub w12n-lgs"><h3>${IT("localGraph", "Local graph")}</h3><canvas class="w12n-lg" data-w12n-lg="${p.id}" role="img" tabindex="0" aria-label="${IT("lgAria", "Notes linked to this note. Click one to open it.")}"></canvas><button type="button" class="btn sm" data-act="zk-local" data-v="${p.id}">${IT("lgOpen", "Open in the graph")}</button></div>`;
+    return "" + outline + lg;
   });
   ACT["w12n-jump"] = (el, e, c) => { if (window.W11N && W11N.jump) W11N.jump(c.v, el.dataset.h, ""); };
   const LG = new WeakMap();
@@ -281,9 +284,9 @@
     $qa('.afe-code[data-lang="query"]', root).forEach(box => {
       if (box.closest(".w11n-embed")) return; const pre = $q(":scope > pre", box); const q = pre ? pre.textContent.replace(/​/g, "").trim() : ""; let res = $q(":scope > .w12n-qres", box);
       if (res && res.dataset.q === q) return; const hits = queryHits(q).filter(p => p.id !== pid);
-      const html = `<div class="w12n-qh">${esc(IT("qResults", "{count, plural, =0 {No notes match} one {# note matches} other {# notes match}}", { count: hits.length }))}</div>${hits.slice(0, 20).map(p => `<button type="button" class="w12n-qi" data-act="nav" data-route="page-${esc(p.id)}" data-zk-prev="${esc(p.id)}">${p.zk && p.zk.id ? `<span class="zk-id mono">${esc(p.zk.id)}</span> ` : ""}${esc(titleOf(p))}</button>`).join("")}${hits.length > 20 ? `<div class="muted w12n-small">${esc(IT("qMore", "and {n} more", { n: hits.length - 20 }))}</div>` : ""}`;
+      const qh = html`<div class="w12n-qh">${IT("qResults", "{count, plural, =0 {No notes match} one {# note matches} other {# notes match}}", { count: hits.length })}</div>${hits.slice(0, 20).map(p => html`<button type="button" class="w12n-qi" data-act="nav" data-route="page-${p.id}" data-zk-prev="${p.id}">${p.zk && p.zk.id ? html`<span class="zk-id mono">${p.zk.id}</span> ` : ""}${titleOf(p)}</button>`)}${hits.length > 20 ? html`<div class="muted w12n-small">${IT("qMore", "and {n} more", { n: hits.length - 20 })}</div>` : ""}`;
       if (!res) { res = document.createElement("div"); res.className = "w12n-qres afe-ui"; res.contentEditable = "false"; res.setAttribute("role", "region"); res.setAttribute("aria-label", IT("qAria", "Search results")); box.appendChild(res); }
-      res.dataset.q = q; res.innerHTML = html; n++;
+      res.dataset.q = q; res.innerHTML = String(qh); n++;
     });
     return n;
   }

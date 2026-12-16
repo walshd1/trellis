@@ -31,6 +31,8 @@
  *         Add property, Extract heading, Export, Compile and whiteboard dialogs and the focus bar
  *   HT-27 js/tasks/template-gallery-categories.js the Templates page's gallery and the gallery dialog (all, a search, a
  *         category, nothing found), the preview and the Use dialog, dated and undated
+ *   HT-28 js/notes/zettel-note-tools.js the note head's tools (word goal set or not, source mode), the sidebar outline and
+ *         local graph, the ID and word goal dialogs, ```query results, source mode and the #tag list
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -509,6 +511,49 @@ const SNAP_GALLERY = ([id]) => {
   return out;
 };
 
+/* Slip-box note tools (HT-28): Zettelkasten mode on with the Obsidian notes look (so the sidebar shows the outline), a
+   note with a hostile title, headings, tags, a word goal and a query block, a second note it finds and an empty one. The
+   note head's tools, the sidebar outline and local graph, the ID and goal dialogs, query results, source mode and the
+   #tag list are drawn. The hooks are taken by their source text, the last match being the copy that loaded last. */
+const SEED_ZKTOOLS = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  ZK.setCfg({ on: true }); ZK.test.popDelay = 0; ZK.test.noDownload = true; if (window.LF && LF.setNotesLook) LF.setNotesLook("obsidian"); else S.settings.notesLook = "obsidian";
+  const a = ZK.createNote({ title: "Tools " + X, type: "permanent", body: "# Head " + X + "\nText #ai/ml and #aim\n## Sub " + X + "\nEnd" });
+  ZK.setZk(a.id, { goal: 5 });
+  const b = ZK.createNote({ title: "Hub " + X, type: "permanent", body: "Hub text #ai" });
+  const c = ZK.createNote({ title: "Empty", type: "permanent", body: "" });
+  W9P.flush(); ZK._h.ixDirty();
+  return { pid: [a.id, b.id, c.id] };
+};
+const SNAP_ZKTOOLS = async ([[a, b, c]]) => {
+  const out = {}, tick = ms => new Promise(r => setTimeout(r, ms || 30));
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  const last = (list, s) => list.filter(f => String(f).includes(s)).pop();
+  const head = last(ZK.headExtra, "w12n-idtools"), side = last(ZK.panelTop, "w12n-outline");
+  for (const [k, id] of [["a", a], ["b", b], ["c", c]]) { out["head " + k] = String(head(AFP.get(id))); out["side " + k] = String(side(AFP.get(id))); }
+  S.ui.w12nSrc = a; out["head source"] = String(head(AFP.get(a))); S.ui.w12nSrc = null;
+  ACT["w12n-edit-id"](null, null, { v: a }); out.id = wrap(); closeModal();
+  ACT["w12n-goal"](null, null, { v: a }); out.goal = wrap(); closeModal(); ACT["w12n-goal"](null, null, { v: c }); out["goal none"] = wrap(); closeModal();
+  const root = document.createElement("div");
+  root.innerHTML = '<div class="afe-code" data-lang="query"><pre>Hub</pre></div><div class="afe-code" data-lang="query"><pre>zzz</pre></div>';
+  W12N.queries(root, a); out.query = root.innerHTML;
+  const body0 = AFP.get(a).body;
+  go("page-" + a); await tick(100);
+  S.ui.w12nSrc = a; renderBody(); await tick(60);
+  const bd = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-body`); out.source = bd ? bd.innerHTML : "";
+  S.ui.w12nSrc = null; renderBody(); await tick(100);
+  const ed = document.querySelector(`#viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg [contenteditable="true"], #viewBody .afp-doc[data-afp-page="${CSS.escape(a)}"] .afp-seg[contenteditable="true"]`);
+  if (ed) {
+    const blk = ed.querySelector("p") || ed, t = document.createTextNode(" #ai"); blk.appendChild(t);
+    const sel = getSelection(), rg = document.createRange(); rg.setStart(t, t.length); rg.collapse(true); sel.removeAllRanges(); sel.addRange(rg);
+    blk.dispatchEvent(new InputEvent("input", { bubbles: true })); await tick(60);
+    const tacs = [...document.querySelectorAll(".w12n-tac")]; out.tags = tacs.length ? tacs[tacs.length - 1].innerHTML : "";
+    tacs.forEach(el => el.remove()); t.remove(); sel.removeAllRanges();
+  }
+  AFP.update(a, { body: body0 }, true); W9P.flush(); go("home"); await tick(60);
+  return out;
+};
+
 /* Renders with the current files, swaps in the fixtures (for the Home files, dropping the current file's widget kind and
    Add a widget bar so the fixture's own are the ones used) and renders again. */
 /** snap(arg) once what it draws has stopped changing: a page part another Lazy group draws shows "Loading…" first. */
@@ -526,6 +571,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "zettel-views" ? [SEED_ZK, SNAP_ZK, "zkview"]
     : files[0] === "zettel-more-ui" ? [SEED_ZKX, SNAP_ZKX, "zettelkasten"]
     : files[0] === "template-gallery-categories" ? [SEED_GALLERY, SNAP_GALLERY, "gallery", PRE_GALLERY]
+    : files[0] === "zettel-note-tools" ? [SEED_ZKTOOLS, SNAP_ZKTOOLS, "editor"]
     : [SEED_PAGES, SNAP_PAGES, "planepages"];
   const { pid } = await ev(seed);
   await ev(g => Lazy.load(g), group);
@@ -596,5 +642,9 @@ run(async () => {
   await T("HT-27", async ({ p, ev, ok }) => { // js/tasks/template-gallery-categories.js
     const now = await compare(p, ev, ok, "gallery", ["template-gallery-categories"]);
     ok(/w7u-gal-card/.test(now["page all"]) && /w10a-gal-row/.test(now["dialog all"]) && /w10a-gal-none/.test(now["page none"]) && /<span class="chip">Day 14<\/span>/.test(now.preview) && /2 checklist items/.test(now.preview) && /name="anchor"/.test(now.use) && !/name="anchor"/.test(now["use undated"]), "the checked markup holds the cards, the dialog rows, the empty line, the preview with days and steps and both Use dialogs");
+  }, O);
+  await T("HT-28", async ({ p, ev, ok }) => { // js/notes/zettel-note-tools.js
+    const now = await compare(p, ev, ok, "zktools", ["zettel-note-tools"]);
+    ok(/w12n-idtools/.test(now["head a"]) && /<progress/.test(now["head a"]) && /w12n-goalb/.test(now["head c"]) && /w12n-oh/.test(now["side a"]) && /No headings/.test(now["side c"]) && /w12n-qi/.test(now.query) && /No notes match/.test(now.query) && /w12n-srcta/.test(now.source) && /w12n-tac-i/.test(now.tags) && /name="goal"/.test(now.goal), "the checked markup holds the note head, the outline, both dialogs, query results, source mode and the tag list");
   }, O);
 });
