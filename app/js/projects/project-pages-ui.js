@@ -243,16 +243,16 @@
   /** The section columns of a project board: No section, then each section that is not archived. */
   const secBuckets = R => [{ id: "sec:", name: LX("r10v.kbNoSec", "No section"), limit: 0 }].concat((R.o.sections || []).filter(x => !x.archived).map(x => ({ id: "sec:" + x.id, name: x.title || x.name || "", limit: 0, sec: x })));
   /** The board's column source switch (Status columns / Sections) above a project board. */
-  const colSourceHTML = (R, v) => R.kind !== "project" || R.ro ? "" : `<div class="filters pj-kbsrc"><span class="lbl">${esc(LX("r10v.kbCols", "Columns"))}</span><span class="seg sm" role="group" aria-label="${esc(LX("r10v.kbCols", "Columns"))}">${[["", LX("r10v.kbStatus", "Status")], ["sections", LX("r10v.kbSections", "Sections")]].map(([m, l]) => `<button type="button" class="${(v.bucketMode === "sections") === !!m ? "on" : ""}" data-act="pj-kb-src" data-v="${m}" aria-pressed="${(v.bucketMode === "sections") === !!m}">${esc(l)}</button>`).join("")}</span></div>`;
+  const colSourceHTML = (R, v) => R.kind !== "project" || R.ro ? "" : html`<div class="filters pj-kbsrc"><span class="lbl">${LX("r10v.kbCols", "Columns")}</span><span class="seg sm" role="group" aria-label="${LX("r10v.kbCols", "Columns")}">${[["", LX("r10v.kbStatus", "Status")], ["sections", LX("r10v.kbSections", "Sections")]].map(([m, l]) => html`<button type="button" class="${(v.bucketMode === "sections") === !!m ? "on" : ""}" data-act="pj-kb-src" data-v="${m}" aria-pressed="${(v.bucketMode === "sections") === !!m}">${l}</button>`)}</span></div>`;
   /** A section-columns board: one column per section (No section first), its cards, an add-card box each and "+ Add a section". */
   function secKanbanHTML(R, v, groups, canAdd) {
     const cols = secBuckets(R).map(b => {
       const list = groups[b.id] || [];
-      const add = canAdd ? `<form class="kb-add" data-form="pj-add-card" data-v="${esc(b.id)}"><input class="ctl sm" name="t" placeholder="${esc(LX("r10v.kbAddCard", "+ Add a card"))}" aria-label="${esc(LX("r10v.kbAddTo", "Add a card to {name}", { name: b.name }))}"></form>` : "";
-      return `<div class="kb-col" data-bucket="${esc(b.id)}"><div class="kb-h"><span class="kb-name">${esc(b.name)}</span><span class="n kb-count">${list.length}</span></div><div class="kb-body" data-bucket="${esc(b.id)}">${list.map(t => cardHTML(t, R)).join("")}</div>${add}</div>`;
-    }).join("");
-    const addSec = R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-sec"><input class="ctl sm" name="name" placeholder="${esc(LX("r10v.kbAddSec", "+ Add a section"))}" aria-label="${esc(LX("r10v.kbAddSec", "+ Add a section"))}"></form></div>`;
-    return colSourceHTML(R, v) + `<div class="kanban-wrap"><div class="kb kb-secs" data-vid="${esc(v.id)}">${cols}${addSec}</div></div>`;
+      const add = canAdd ? html`<form class="kb-add" data-form="pj-add-card" data-v="${b.id}"><input class="ctl sm" name="t" placeholder="${LX("r10v.kbAddCard", "+ Add a card")}" aria-label="${LX("r10v.kbAddTo", "Add a card to {name}", { name: b.name })}"></form>` : "";
+      return html`<div class="kb-col" data-bucket="${b.id}"><div class="kb-h"><span class="kb-name">${b.name}</span><span class="n kb-count">${list.length}</span></div><div class="kb-body" data-bucket="${b.id}">${list.map(t => raw(cardHTML(t, R)))}</div>${add}</div>`;
+    });
+    const addSec = R.ro ? "" : html`<div class="kb-col kb-new"><form data-form="pj-add-sec"><input class="ctl sm" name="name" placeholder="${LX("r10v.kbAddSec", "+ Add a section")}" aria-label="${LX("r10v.kbAddSec", "+ Add a section")}"></form></div>`;
+    return String(html`${colSourceHTML(R, v)}<div class="kanban-wrap"><div class="kb kb-secs" data-vid="${v.id}">${cols}${addSec}</div></div>`);
   }
 
   /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
@@ -269,16 +269,16 @@
     const T = today(), done = isDoneStatus(t), over = isOpen(t) && t.due && dateOf(t.due) < T;
     const cover = t.coverId && (t.attachments || []).find(a => a.id === t.coverId);
     const p = S.projects[t.projectId], meta = [];
-    if (t.due) meta.push(`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${over ? ic("clock") : ic("today")}${esc(fmtWhen(t.due))}</span>`);
-    if (t.priority && S.settings.priorities !== false && t.priority >= 2) meta.push(`<span class="prio ${prioClass(t.priority)}">${esc(prioLabel(t.priority))}</span>`);
-    (t.tags || []).forEach(l => meta.push(`<span class="m-label" style="color:${esc(tagInk(l))};--tc:${esc(tagColor(l))}">#${esc(l)}</span>`));
-    if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(`<span class="${d === t.steps.length ? "m-today" : ""}">${ic("steps")}${d}/${t.steps.length}</span>`); }
-    if (t.percent && !done) meta.push(`<span>${t.percent}%</span>`);
-    if ((t.comments || []).length) meta.push(`<span title="Comments">${ic("note")}${t.comments.length}</span>`);
-    if (t.assignee) meta.push(`<span>${ic("person")}${esc(t.assignee)}</span>`);
-    if (R.kind === "filter" && p) meta.push(`<span><span class="dot" style="background:${esc(p.color || "var(--muted)")};margin:0;width:8px;height:8px"></span>${esc(p.name)}</span>`);
-    const ref = p && p.identifier && t.num ? `<span class="mono kb-ref">${esc(p.identifier)}-${esc(t.num)}</span>` : "";
-    return `<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${esc(t.id)}" data-kb-card="${esc(t.id)}" ${R.ro || window.Sortable ? "" : `draggable="true"`} ${t.color ? `style="--tc:${esc(safeColor(t.color))}"` : ""}>${cover ? `<img class="kb-cover" src="${esc(attSrc(cover, t))}" alt="">` : ""}<div class="kb-title">${ref}${done ? ic("check", "i kb-done") : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta.length ? `<div class="row-meta">${meta.join("")}</div>` : ""}</div>`;
+    if (t.due) meta.push(html`<span class="${over ? "m-over" : dateOf(t.due) === T ? "m-today" : ""}">${over ? icH("clock") : icH("today")}${fmtWhen(t.due)}</span>`);
+    if (t.priority && S.settings.priorities !== false && t.priority >= 2) meta.push(html`<span class="prio ${prioClass(t.priority)}">${prioLabel(t.priority)}</span>`);
+    (t.tags || []).forEach(l => meta.push(html`<span class="m-label" style="color:${tagInk(l)};--tc:${tagColor(l)}">#${l}</span>`));
+    if ((t.steps || []).length) { const d = t.steps.filter(s => s.done).length; meta.push(html`<span class="${d === t.steps.length ? "m-today" : ""}">${icH("steps")}${d}/${t.steps.length}</span>`); }
+    if (t.percent && !done) meta.push(html`<span>${t.percent}%</span>`);
+    if ((t.comments || []).length) meta.push(html`<span title="Comments">${icH("note")}${t.comments.length}</span>`);
+    if (t.assignee) meta.push(html`<span>${icH("person")}${t.assignee}</span>`);
+    if (R.kind === "filter" && p) meta.push(html`<span><span class="dot" style="background:${p.color || "var(--muted)"};margin:0;width:8px;height:8px"></span>${p.name}</span>`);
+    const ref = p && p.identifier && t.num ? html`<span class="mono kb-ref">${p.identifier}-${t.num}</span>` : "";
+    return String(html`<div class="kb-card ${done ? "is-done" : ""} ${t.color ? "has-color" : ""}" data-act="open" data-id="${t.id}" data-kb-card="${t.id}" ${R.ro || window.Sortable ? "" : raw(`draggable="true"`)} ${t.color ? html`style="--tc:${safeColor(t.color)}"` : ""}>${cover ? html`<img class="kb-cover" src="${attSrc(cover, t)}" alt="">` : ""}<div class="kb-title">${ref}${done ? icH("check", "i kb-done") : ""}${t.title || html`<em>Untitled</em>`}</div>${meta.length ? html`<div class="row-meta">${meta}</div>` : ""}</div>`);
   }
   /** The kanban view: bucket columns with counts and limits (full columns marked), cards, the column menus, add-card and add-column inputs, done / default bucket marks. */
   function kanbanHTML(R, v, tasks) {
@@ -290,21 +290,22 @@
     const cols = v.buckets.map((b, i) => {
       const list = groups[b.id] || [], n = list.length, lim = +b.limit || 0, full = lim > 0 && n >= lim;
       const count = lim > 0 ? `${n}/${lim}` : always ? String(n) : "";
-      if (b.collapsed) return `<div class="kb-col collapsed" data-bucket="${esc(b.id)}"><button class="kb-collapsed-btn" data-act="pj-b-collapse" data-v="${esc(b.id)}" title="Expand column"><span>${esc(b.name)}</span><span class="n ${full ? "full" : ""}">${esc(count)}</span></button></div>`;
+      if (b.collapsed) return html`<div class="kb-col collapsed" data-bucket="${b.id}"><button class="kb-collapsed-btn" data-act="pj-b-collapse" data-v="${b.id}" title="Expand column"><span>${b.name}</span><span class="n ${full ? "full" : ""}">${count}</span></button></div>`;
       const pop = `pop-b:${b.id}`;
       const renaming = u.rename === "b:" + b.id;
-      const menu = popHTML(pop, `<form data-form="pj-b-limit" data-v="${esc(b.id)}" class="pj-limit"><label class="lbl">WIP limit <input class="ctl sm" type="number" min="0" name="limit" value="${lim || ""}" placeholder="None" aria-label="WIP limit"></label><button class="btn sm">Set</button></form>
-        ${mi("pj-b-rename", "Rename", "edit", `data-v="${esc(b.id)}"`)}${mi("pj-b-done", v.doneBucket === b.id ? "Unmark as done column" : "Mark as done column", "done", `data-v="${esc(b.id)}"`)}${def === b.id && v.defaultBucket === b.id ? "" : mi("pj-b-default", "Make default column", "inbox", `data-v="${esc(b.id)}"`)}${mi("pj-b-collapse", "Collapse", "arrowd", `data-v="${esc(b.id)}"`)}
-        ${i > 0 ? mi("pj-b-move", "Move left", "", `data-v="${esc(b.id)}" data-d="-1"`) : ""}${i < v.buckets.length - 1 ? mi("pj-b-move", "Move right", "", `data-v="${esc(b.id)}" data-d="1"`) : ""}
-        ${BUCKET_MENU.map(f => { try { return f(R, v, b) || ""; } catch (e) { console.error(e); return ""; } }).join("")}<div class="pj-sep"></div>${v.buckets.length > 1 ? (u.confirm === "bdel:" + b.id ? `<p class="pj-confirm">Its ${n} task${n === 1 ? "" : "s"} move to the default column.</p><button class="btn danger sm" data-act="pj-b-del" data-v="${esc(b.id)}">Delete column</button>` : mi("pj-b-del-ask", "Delete", "trash", `data-v="${esc(b.id)}"`)) : `<p class="muted pj-confirm">The last column can't be deleted.</p>`}`);
-      return `<div class="kb-col ${full ? "is-full" : ""}" data-bucket="${esc(b.id)}">
-        <div class="kb-h">${renaming ? `<form data-form="pj-b-name" data-v="${esc(b.id)}" class="pj-inline"><input class="ctl sm" name="name" value="${esc(b.name)}" aria-label="Column name"></form>` : `<button class="kb-name" ${R.ro ? "disabled" : `data-act="pj-b-rename" data-v="${esc(b.id)}"`} title="Rename">${esc(b.name)}</button>`}
-          ${count ? `<span class="n kb-count ${full ? "full" : ""}" title="${lim ? `Limit ${lim}` : "Tasks"}">${esc(count)}</span>` : ""}${v.doneBucket === b.id ? `<span class="kb-role" title="Tasks moved here are marked done">${ic("check")}Done</span>` : ""}${def === b.id ? `<span class="kb-role" title="New tasks land here">Default</span>` : ""}
-          <span class="sp"></span>${R.ro ? "" : `<span class="pj-popwrap"><button class="icon-btn sm" data-act="pj-pop" data-v="${esc(pop)}" aria-label="Column options">${ic("dots")}</button>${menu}</span>`}</div>
-        <div class="kb-body" data-bucket="${esc(b.id)}">${typeof W11P !== "undefined" ? W11P.win(list, t => cardHTML(t, R), { kind: "card" }) : list.map(t => cardHTML(t, R)).join("")}</div>
-        ${canAdd ? `<form class="kb-add" data-form="pj-add-card" data-v="${esc(b.id)}"><input class="ctl sm" name="t" placeholder="${full ? `Full (limit ${lim})` : "+ Add a card"}" ${full ? "disabled" : ""} aria-label="Add a card to ${esc(b.name)}"></form>` : ""}</div>`;
-    }).join("");
-    return colSourceHTML(R, v) + `<div class="kanban-wrap"><div class="kb" data-vid="${esc(v.id)}">${cols}${R.ro ? "" : `<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`;
+      const miH = (...a) => raw(mi(...a)), at = `data-v="${esc(b.id)}"`; // mi() takes its extra attributes as markup
+      const menu = popHTML(pop, String(html`<form data-form="pj-b-limit" data-v="${b.id}" class="pj-limit"><label class="lbl">WIP limit <input class="ctl sm" type="number" min="0" name="limit" value="${lim || ""}" placeholder="None" aria-label="WIP limit"></label><button class="btn sm">Set</button></form>
+        ${miH("pj-b-rename", "Rename", "edit", at)}${miH("pj-b-done", v.doneBucket === b.id ? "Unmark as done column" : "Mark as done column", "done", at)}${def === b.id && v.defaultBucket === b.id ? "" : miH("pj-b-default", "Make default column", "inbox", at)}${miH("pj-b-collapse", "Collapse", "arrowd", at)}
+        ${i > 0 ? miH("pj-b-move", "Move left", "", `${at} data-d="-1"`) : ""}${i < v.buckets.length - 1 ? miH("pj-b-move", "Move right", "", `${at} data-d="1"`) : ""}
+        ${BUCKET_MENU.map(f => { try { return raw(f(R, v, b) || ""); } catch (e) { console.error(e); return ""; } })}<div class="pj-sep"></div>${v.buckets.length > 1 ? (u.confirm === "bdel:" + b.id ? html`<p class="pj-confirm">Its ${n} task${n === 1 ? "" : "s"} move to the default column.</p><button class="btn danger sm" data-act="pj-b-del" data-v="${b.id}">Delete column</button>` : miH("pj-b-del-ask", "Delete", "trash", at)) : html`<p class="muted pj-confirm">The last column can't be deleted.</p>`}`));
+      return html`<div class="kb-col ${full ? "is-full" : ""}" data-bucket="${b.id}">
+        <div class="kb-h">${renaming ? html`<form data-form="pj-b-name" data-v="${b.id}" class="pj-inline"><input class="ctl sm" name="name" value="${b.name}" aria-label="Column name"></form>` : html`<button class="kb-name" ${R.ro ? "disabled" : html`data-act="pj-b-rename" data-v="${b.id}"`} title="Rename">${b.name}</button>`}
+          ${count ? html`<span class="n kb-count ${full ? "full" : ""}" title="${lim ? `Limit ${lim}` : "Tasks"}">${count}</span>` : ""}${v.doneBucket === b.id ? html`<span class="kb-role" title="Tasks moved here are marked done">${icH("check")}Done</span>` : ""}${def === b.id ? html`<span class="kb-role" title="New tasks land here">Default</span>` : ""}
+          <span class="sp"></span>${R.ro ? "" : html`<span class="pj-popwrap"><button class="icon-btn sm" data-act="pj-pop" data-v="${pop}" aria-label="Column options">${icH("dots")}</button>${raw(menu)}</span>`}</div>
+        <div class="kb-body" data-bucket="${b.id}">${raw(typeof W11P !== "undefined" ? W11P.win(list, t => cardHTML(t, R), { kind: "card" }) : list.map(t => cardHTML(t, R)).join(""))}</div>
+        ${canAdd ? html`<form class="kb-add" data-form="pj-add-card" data-v="${b.id}"><input class="ctl sm" name="t" placeholder="${full ? `Full (limit ${lim})` : "+ Add a card"}" ${full ? "disabled" : ""} aria-label="Add a card to ${b.name}"></form>` : ""}</div>`;
+    });
+    return String(html`${colSourceHTML(R, v)}<div class="kanban-wrap"><div class="kb" data-vid="${v.id}">${cols}${R.ro ? "" : html`<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`);
   }
   /** Move a card. Returns true when the move was applied, false when refused (full column, read-only). */
   function kanbanMove(kind, oid, vid, taskId, toBucket, index) {
@@ -359,13 +360,13 @@
     const sort = tableSort(v);
     let rows = shownTasks(R, v, tasks);
     rows = rows.sort(sort.length ? cmpBy(sort.map(([c, d]) => [TCOLS[c].val, d])) : (a, b) => +isDoneStatus(a) - +isDoneStatus(b) || (R.kind === "project" ? manualCmp(v.id)(a, b) : byDefault(a, b)));
-    const picker = popHTML("cols", `<div class="pj-colpick">${Object.keys(TCOLS).map(k => `<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${esc(TCOLS[k].label)}</label>`).join("")}</div>`);
-    const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return `<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${esc(TCOLS[c].label)}${s ? `<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? `<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; }).join("");
-    const trOf = t => `<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""}">${cols.map(c => `<td class="tc-${c}">${TCOLS[c].html(t)}</td>`).join("")}</tr>`;
+    const picker = popHTML("cols", String(html`<div class="pj-colpick">${Object.keys(TCOLS).map(k => html`<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${TCOLS[k].label}</label>`)}</div>`));
+    const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return html`<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${TCOLS[c].label}${s ? html`<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? html`<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; });
+    const trOf = t => String(html`<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""}">${cols.map(c => html`<td class="tc-${c}">${raw(TCOLS[c].html(t))}</td>`)}</tr>`);
     const body = typeof W11P !== "undefined" ? W11P.win(rows, trOf, { kind: "tr", cols: cols.length }) : rows.map(trOf).join(""); // wave 11: long tables in windows (js/core/render-perf.js)
-    return `<div class="filters pj-toolbar"><span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${u.pop === "cols"}">${ic("table")}Columns</button>${picker}</span>${sort.length ? `<button class="btn sm" data-act="pj-tsort-clear">Clear sort</button><span class="muted">${sort.map(([c, d]) => `${esc(TCOLS[c].label)} ${d === "asc" ? "↑" : "↓"}`).join(", then ")}</span>` : ""}</div>
-      <div class="tb-wrap"><table class="tb"><thead><tr>${th}</tr></thead><tbody>${body || `<tr><td colspan="${cols.length}" class="muted">No tasks to show.</td></tr>`}</tbody></table></div>
-      ${R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="+ Add a task" aria-label="Add a task"></form>` : ""}`;
+    return String(html`<div class="filters pj-toolbar"><span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${u.pop === "cols"}">${icH("table")}Columns</button>${raw(picker)}</span>${sort.length ? html`<button class="btn sm" data-act="pj-tsort-clear">Clear sort</button><span class="muted">${sort.map(([c, d], j) => html`${j ? ", then " : ""}${TCOLS[c].label} ${d === "asc" ? "↑" : "↓"}`)}</span>` : ""}</div>
+      <div class="tb-wrap"><table class="tb"><thead><tr>${th}</tr></thead><tbody>${body ? raw(body) : html`<tr><td colspan="${cols.length}" class="muted">No tasks to show.</td></tr>`}</tbody></table></div>
+      ${R.kind === "project" && !R.ro ? html`<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="+ Add a task" aria-label="Add a task"></form>` : ""}`);
   }
 
   /* ---------- binding after render (drag & drop) ---------- */

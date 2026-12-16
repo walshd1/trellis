@@ -1647,7 +1647,7 @@ AppFlowy-style database features for projects, start-up part (package C of docs/
 
 - Loads: start-up
 - Defines (main: `AFDB`): `PROP_TYPES`, `AFDB`, `PROJECT_WIDE_KINDS`, `PROJECT_VIEW_EXT`
-- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, collab.smoke.js*, extension-order.smoke.js*, features.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, inbound-coverage.test.js, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
+- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, collab.smoke.js*, extension-order.smoke.js*, features.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, inbound-coverage.test.js, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
 
 <a id="f-js-projects-project-cover-js"></a>
 ### js/projects/project-cover.js

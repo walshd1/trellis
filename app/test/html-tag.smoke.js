@@ -126,7 +126,8 @@
  *         width, with registered extras; task pages; and the page dialogs (More, Move, Turn into, the page picker, Linked
  *         view, the layout picker, Icon, Cover, Reposition, Import)
  *   HT-76 js/projects/project-pages-ui.js the Projects page (each status, tags, areas, search, empty) and its rows, and the
- *         project and saved filter page headers (menu, archived, complete and delete confirms), and the list view
+ *         project and saved filter page headers (menu, archived, complete and delete confirms), and the list, board and
+ *         table views
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2012,7 +2013,9 @@ const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
    favourite) plain, with its menu open, archived, and asking to complete; a saved filter's header plain, home, a
    favourite with its delete confirm; and the list view: sections (notes, flow, reorder), loose tasks, references (a
    shared tag's too), the sort menu, renaming, deleting and adding to a section, a folded section, a sort by title, a
-   filter with a problem, no tasks, no view, archived, and a saved filter's list. */
+   filter with a problem, no tasks, no view, archived, and a saved filter's list; the board (cards with every mark,
+   limits, a folded column, the column menu with a registered item, delete confirms, renaming, sections as columns, a
+   saved filter's, archived) and the table (sorted, the column picker, empty, archived). */
 const SEED_PJX = () => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, st = S.settings;
   st.areas = (st.areas || []).concat([{ id: "ar1", name: "Area " + X, color: "#a3c" }, { id: "ar2", name: "Folded " + X, color: "" }]);
@@ -2029,6 +2032,9 @@ const SEED_PJX = () => {
   const lv = createProject({ name: "Lists " + X }); Object.assign(lv, { flow: "per-section", tags: ["shared"], sections: [{ id: "sa" + X.length, title: "Sec " + X, notes: "Sec notes " + X, flow: "sequential" }, { id: "sb", name: "" }] });
   if (!lv.views) { lv.views = defaultViews(); lv.viewId = lv.views[0].id; }
   [["One " + X, "sa" + X.length, "next"], ["Two", "sa" + X.length, "next"], ["Loose " + X, null, "next"], ["Ref " + X, null, "reference"], ["Old", null, "done"]].forEach(([title, sec, status]) => { const t = createTask({ title, projectId: lv.id }); Object.assign(t, { status, sectionId: sec }); S.tasks[t.id] = t; });
+  lv.identifier = "LV";
+  const rich = createTask({ title: "Rich " + X, projectId: lv.id }); Object.assign(rich, { status: "next", due: "2020-01-02", priority: 3, tags: ["t" + X], steps: [{ title: "s", done: true }, { title: "u" }], percent: 40, comments: [{ text: "c" }], assignee: "Ann " + X, color: "#3a6", num: 7, sectionId: "sb" }); S.tasks[rich.id] = rich;
+  const nt = createTask({ title: "x", projectId: lv.id }); Object.assign(nt, { title: "", status: "next" }); S.tasks[nt.id] = nt;
   const r = createTask({ title: "Shared ref " + X }); Object.assign(r, { status: "reference", tags: ["shared"] }); S.tasks[r.id] = r;
   const em = createProject({ name: "Empty " + X }); if (!em.views) { em.views = defaultViews(); em.viewId = em.views[0].id; }
   return { pid: [a.id, c.id, x1.id, f.id, lv.id, em.id] };
@@ -2059,6 +2065,21 @@ const SNAP_PJX = ([[aid, cid, xid, fid, lid, eid]]) => {
     out["list empty"] = list(S.projects[eid]); out["list no view"] = PU.projectViewHTML(Object.assign({}, lp, { kind: "project" }), null, []);
     lp.status = "archived"; out["list archived"] = list(lp); lp.status = "active";
     out["list filter"] = list(f, f.views.find(v => v.kind === "list") || f.views[0], "filter");
+    const kv = lp.views.find(v => v.kind === "kanban"), tv = lp.views.find(v => v.kind === "table"), b0 = kv.buckets[0].id;
+    const board = (o = lp, v = kv, kind = "project") => list(o, JSON.parse(JSON.stringify(v)), kind), keepAlways = S.settings.alwaysShowBucketCount;
+    out["board plain"] = board();
+    S.settings.alwaysShowBucketCount = true; out["board limits"] = board(lp, Object.assign({}, kv, { buckets: kv.buckets.map((b, i) => Object.assign({}, b, i === 0 ? { limit: 1 } : i === 1 ? { collapsed: true, limit: 3 } : {})) })); S.settings.alwaysShowBucketCount = keepAlways;
+    BUCKET_MENU.push((R, v, b) => `<span class="htpj-bm">${R.kind}</span>`);
+    try { U.pop = "pop-b:" + b0; out["board menu"] = board(); U.confirm = "bdel:" + b0; out["board delete column"] = board(); U.confirm = null; out["board last column"] = board(lp, Object.assign({}, kv, { buckets: [kv.buckets[0]] })); U.pop = null; } finally { BUCKET_MENU.pop(); }
+    U.rename = "b:" + b0; out["board renaming"] = board(); U.rename = null;
+    out["board sections"] = board(lp, Object.assign({}, kv, { bucketMode: "sections" })); out["board filter"] = board(f, f.views.find(v => v.kind === "kanban"), "filter");
+    lp.status = "archived"; out["board archived"] = board(); lp.status = "active";
+    const dbExt = window.PROJECT_VIEW_EXT; window.PROJECT_VIEW_EXT = undefined; // the file's own table, not js/projects/database.js's grid
+    try {
+      lp.status = "archived"; out["table archived"] = list(lp, tv); lp.status = "active";
+      out["table plain"] = list(lp, tv); U.pop = "cols"; out["table columns"] = list(lp, Object.assign({}, tv, { sort: [["title", "desc"], ["due", "asc"]] })); U.pop = null;
+      out["table one sort"] = list(lp, Object.assign({}, tv, { sort: [["priority", "asc"]] })); out["table empty"] = list(S.projects[eid], S.projects[eid].views.find(v => v.kind === "table"));
+    } finally { window.PROJECT_VIEW_EXT = dbExt; }
   } finally { Object.assign(L, keepL); Object.assign(U, keepU); if (keepE === undefined) delete S.ui.expanded["pjl-a-ar2"]; else S.ui.expanded["pjl-a-ar2"] = keepE; S.settings.homeRoute = keepHome; }
   return out;
 };
@@ -2497,7 +2518,10 @@ run(async () => {
       && /pj-pop/.test(now["head menu"]) && /data-parent=/.test(now["head menu"]) && /pj-unarchive|pj-reactivate/.test(now["head menu archived"]) && /pj-confirm/.test(now["head complete"])
       && /<br>/.test(now.filter) && /pj-ficon/.test(now.filter) && /disabled/.test(now["filter home"]) && /btn danger/.test(now["filter home"])
       && /pj-secgrip/.test(now["list plain"]) && /pj-secflow/.test(now["list plain"]) && /pj-refs/.test(now["list plain"]) && /Shared ref/.test(now["list plain"]) && /pj-sortrow/.test(now["list sort menu"]) && /pj-inline/.test(now["list renaming"]) && /pj-sec-del"/.test(now["list delete section"])
-      && /pj-secaddform/.test(now["list adding"]) && now["list folded"] !== now["list plain"] && now["list by title"] !== now["list plain"] && /banner/.test(now["list bad filter"]) && /No tasks yet/.test(now["list empty"]) && /No views/.test(now["list no view"]) && !/pj-secgrip/.test(now["list archived"]) && /data-ok="filter"/.test(now["list filter"]),
+      && /pj-secaddform/.test(now["list adding"]) && now["list folded"] !== now["list plain"] && now["list by title"] !== now["list plain"] && /banner/.test(now["list bad filter"]) && /No tasks yet/.test(now["list empty"]) && /No views/.test(now["list no view"]) && !/pj-secgrip/.test(now["list archived"]) && /data-ok="filter"/.test(now["list filter"])
+      && /kb-card/.test(now["board plain"]) && /<em>Untitled<\/em>/.test(now["board plain"]) && /kb-ref">LV-7/.test(now["board plain"]) && /m-over/.test(now["board plain"]) && /prio /.test(now["board plain"]) && /--tc:/.test(now["board plain"]) && /kb-role/.test(now["board plain"]) && /is-full/.test(now["board limits"]) && /kb-col collapsed/.test(now["board limits"])
+      && /htpj-bm">project/.test(now["board menu"]) && /pj-limit/.test(now["board menu"]) && /pj-b-del"/.test(now["board delete column"]) && /can't be deleted/.test(now["board last column"]) && /pj-inline/.test(now["board renaming"]) && /kb-secs/.test(now["board sections"]) && /pj-kbsrc/.test(now["board sections"])
+      && !/kb-new/.test(now["board archived"]) && /class="dot"/.test(now["board filter"]) && /<th /.test(now["table plain"]) && /pj-colpick/.test(now["table columns"]) && /, then /.test(now["table columns"]) && /<sub>2/.test(now["table columns"]) && /tb-arrow/.test(now["table one sort"]) && /No tasks to show/.test(now["table empty"]) && !/pj-add-row/.test(now["table archived"]),
     "the checked markup holds the rows, tags, areas, search and empty states, and each header with its menu and confirms");
   }, O);
 });
