@@ -5,6 +5,8 @@
 "use strict";
 (() => {
   if (!W9A.test) return;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const IT = LXP("w9a.");
   const T = W9A.test;
 
@@ -40,7 +42,7 @@ Tags: ${tags.join(", ") || "none"}`;
     const chips = [];
     if (s) { s.contexts.forEach(v => chips.push(["context", v, "@" + v])); s.tags.forEach(v => chips.push(["tag", v, "#" + v])); if (s.estimate) chips.push(["estimate", s.estimate, "~" + fmtEst(s.estimate)]); }
     const busy = COP.id === t.id && COP.busy; const err = COP.id === t.id && COP.err;
-    return `<span class="lbl">${ic("spark", "i mini")}${esc(IT("copTitle", "Suggestions"))}</span>${chips.map(([k, v, l]) => `<button type="button" class="chip btnchip w9a-sugg" data-act="w9a-cop" data-k="${k}" data-v="${esc(String(v))}" title="${esc(IT("copAdd", "Add {what}", { what: l }))}">${esc(l)}</button>`).join("")}${busy ? `<span class="muted w9a-small">${esc(IT("copBusy", "Thinking…"))}</span>` : err ? `<span class="muted w9a-small">${esc(err)}</span>` : s && !chips.length ? `<span class="muted w9a-small">${esc(IT("copNone", "Nothing to add"))}</span>` : ""}${busy ? "" : `<button type="button" class="btn sm w9a-cop-go" data-act="w9a-cop-go">${esc(s ? IT("copAgain", "Suggest again") : IT("copGo", "Suggest contexts, tags and time"))}</button>`}`;
+    return String(html`<span class="lbl">${icH("spark", "i mini")}${IT("copTitle", "Suggestions")}</span>${chips.map(([k, v, l]) => html`<button type="button" class="chip btnchip w9a-sugg" data-act="w9a-cop" data-k="${k}" data-v="${String(v)}" title="${IT("copAdd", "Add {what}", { what: l })}">${l}</button>`)}${busy ? html`<span class="muted w9a-small">${IT("copBusy", "Thinking…")}</span>` : err ? html`<span class="muted w9a-small">${err}</span>` : s && !chips.length ? html`<span class="muted w9a-small">${IT("copNone", "Nothing to add")}</span>` : ""}${busy ? "" : html`<button type="button" class="btn sm w9a-cop-go" data-act="w9a-cop-go">${s ? IT("copAgain", "Suggest again") : IT("copGo", "Suggest contexts, tags and time")}</button>`}`);
   }
   /** Draw, update or remove the copilot box in the open drawer (none for done, archived or reference tasks, or with the copilot off). */
   function copPaint() {

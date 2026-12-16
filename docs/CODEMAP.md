@@ -3559,7 +3559,7 @@ AI chat: answer actions (add to page, copy, make tasks, regenerate) and saved ch
 Copilot in the task editor (W9A
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/wave9-ai.js (step 3), at its slot in section order. Its DRAWER_AFTER entry sits at wave9-ai.js's place.
-- Tests: ai-gate.smoke.js, d-ai.smoke.js, features.smoke.js, wave10-data.smoke.js, wave9-ai.smoke.js
+- Tests: ai-gate.smoke.js, d-ai.smoke.js, features.smoke.js, html-tag.smoke.js, wave10-data.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-ai-dictation-js"></a>
 ### js/ai/dictation.js
