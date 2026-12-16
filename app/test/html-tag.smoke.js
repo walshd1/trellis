@@ -156,6 +156,8 @@
  *   HT-87 js/calendar/calendar-page.js: the calendar page in each mode (month with a busy, an empty and today's day; week
  *         of 7 and 3 days; day; schedule) with timed and all-day items, blocks, repeats, done tasks, working hours, capacity,
  *         Flow my day and the Plan panel (open with Show more, and closed), and the year mode's toolbar, at a held clock
+ *   HT-88 js/projects/places.js: the Nearby page (off, no geolocation, no places, idle, finding, denied, unavailable, too
+ *         slow, near two places with a farther one, far from all) and the place editor (a place, an odd radius, none)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2581,6 +2583,41 @@ const SNAP_CALP = ([pid]) => {
   }
   return out;
 };
+/* Nearby (HT-88): the Nearby page (BODY "plc-near") with the feature off, without geolocation, without places, idle,
+   finding the position, each kind of failure (denied, unavailable, too slow), a position near two tagged places (one with
+   tasks, one without) with a farther one listed, and a position far from all of them; and the place editor for a tag with
+   a place, one with an odd radius and one without. A stand-in navigator.geolocation answers at once; renderBody is held
+   while it draws (any other route's AFTER entry forgets the position). */
+const SEED_PLC = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`, near = "near" + X, st = S.settings;
+  st.featPlaces = true;
+  st.tagMeta = Object.assign(st.tagMeta || {}, { [near]: { place: { lat: 48.8584, lng: 2.2945, r: 500 } }, ["quiet" + X]: { place: { lat: 48.8586, lng: 2.2948, r: 1000 } },
+    ["far" + X]: { place: { lat: 40.7128, lng: -74.006, r: 250 } }, odd: { place: { lat: 51.5, lng: -0.12, r: 333 } } });
+  ["Near one " + X, "Near two"].forEach((title, i) => { const t = createTask({ title, tags: [near], status: "next", priority: i }); S.tasks[t.id] = t; });
+  return { pid: JSON.stringify({ near, quiet: "quiet" + X, none: "none" + X }) };
+};
+const SNAP_PLC = ([pid]) => {
+  const I = JSON.parse(pid), out = {}, st = S.settings, nav = navigator, rb = window.renderBody, keepFeat = st.featPlaces, keepMeta = st.tagMeta;
+  let mode = "ok", pos = { latitude: 48.8585, longitude: 2.2946 };
+  const geo = { watchPosition(ok, err) { if (mode === "ok") ok({ coords: pos }); else if (mode !== "wait") err({ code: mode }); return 1; }, clearWatch() {}, getCurrentPosition() {} };
+  const setGeo = v => Object.defineProperty(nav, "geolocation", { configurable: true, value: v });
+  const body = name => { out[name] = String(BODY["plc-near"]()); };
+  try {
+    window.renderBody = () => {}; Object.defineProperty(nav, "permissions", { configurable: true, value: { query: () => new Promise(() => {}) } });
+    st.featPlaces = false; body("off"); st.featPlaces = true;
+    setGeo(undefined); body("no geolocation"); setGeo(geo);
+    st.tagMeta = {}; body("no places"); st.tagMeta = keepMeta;
+    ACT["plc-stop"](); body("idle");
+    mode = "wait"; ACT["plc-locate"](); body("finding"); ACT["plc-stop"]();
+    [[1, "denied"], [2, "unavailable"], [3, "too slow"]].forEach(([code, name]) => { mode = code; ACT["plc-locate"](); body(name); ACT["plc-stop"](); });
+    mode = "ok"; ACT["plc-locate"](); body("near"); ACT["plc-stop"]();
+    pos = { latitude: 0, longitude: 0 }; ACT["plc-locate"](); body("far from all"); ACT["plc-stop"]();
+    [I.near, "odd", I.none].forEach(v => { ACT["plc-edit"]({ dataset: {} }, null, { v }); out["editor " + v] = document.querySelector("#modalWrap .modal").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); closeModal(); });
+  } finally {
+    window.renderBody = rb; delete nav.geolocation; delete nav.permissions; st.featPlaces = keepFeat; st.tagMeta = keepMeta;
+  }
+  return out;
+};
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
 const LOAD_AS = {
@@ -2588,6 +2625,7 @@ const LOAD_AS = {
   "objects-ui": src => src.replace(/^const OMUI = /m, "globalThis.OMUI = ").replace(/^globalThis\.OMUI = OMUI;.*$/m, "")
     + "\nObject.keys(OMUI).forEach(k => { if (!(k in globalThis.OMUI)) globalThis.OMUI[k] = OMUI[k]; }); globalThis.OMUI.ready = true;\n", // OMUI here is the current copy's
   "drawer-ui": src => "(() => {\n" + src + "\nglobalThis.__oldDrawerUI = { drawTask, linkTaskPicker };\n})();\n", // every declaration is top-level: kept inside a function
+  places: src => src.replace(/^const Places = /m, "globalThis.Places = ").replace(/^if \(typeof module === "object" && module\.exports\) module\.exports = Places;$/m, ""),
   "calendar-page": src => "(() => {\n" + src + "\nglobalThis.calToolbar = calToolbar;\n})();\n", // top-level declarations, kept inside a function; it sets BODY.calendar itself, and the year mode (js/tasks/todoist-ticktick-extras.js) reads calToolbar
   importers: src => src.replace(/^const PLI = /m, "globalThis.PLI = ").replace(/^try \{ module\.exports = PLI; \}.*$/m, "").replace(/^if \(globalThis\.document\) PLI\.viaServer = .*$/m, ""),
   "jira-omni": src => src.replace(/^const Integrations = /m, "globalThis.Integrations = ").replace(/^if \(typeof module !== "undefined"\) module\.exports = Integrations;$/m, ""),
@@ -2694,6 +2732,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "importers" ? [() => ({}), SNAP_PLI, "planeimport"]
     : files[0] === "drawer-ui" ? [SEED_DRW, SNAP_DRW, "drawer"]
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
+    : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3157,5 +3196,14 @@ run(async () => {
       && /tc-ad/.test(now.day) && !/tc-off/.test(now["day no work hours"]) && /tc-agenda/.test(now.schedule) && /tc-gap/.test(now.schedule) && /ghost/.test(now.schedule) && /tc-ag-k/.test(now.schedule)
       && /data-mode="year"/.test(now.year) && /aria-label="Previous year"/.test(now.year) && /title="Next year"/.test(now.year),
     "the checked markup holds the toolbar, each grid, chips, blocks (one carried past midnight), due flags, working hours, capacity, Flow my day, the Plan panel, the schedule and the year mode's Previous year / Next year labels");
+  }, O);
+  await T("HT-88", async ({ p, ev, ok }) => { // js/projects/places.js
+    const now = await compare(p, ev, ok, "plc", ["places"]);
+    ok(/class="empty"/.test(now.off) && /class="empty"/.test(now["no geolocation"]) && /data-route="contexts"/.test(now["no places"]) && /plc-locate/.test(now.idle)
+      && /role="status"/.test(now.finding) && /plc-msg/.test(now.denied) && /plc-msg/.test(now.unavailable) && /took too long/.test(now["too slow"])
+      && (now.near.match(/class="group"/g) || []).length === 2 && /Near one/.test(now.near) && /plc-far/.test(now.near) && /plc-stop/.test(now.near)
+      && /Nothing nearby/.test(now["far from all"]) && /data-form="plc-edit"/.test(now["editor odd"]) && /value="333" selected/.test(now["editor odd"])
+      && /plc-clear/.test(Object.keys(now).filter(k => /^editor near/.test(k)).map(k => now[k]).join("")) && !/plc-clear/.test(Object.keys(now).filter(k => /^editor none/.test(k)).map(k => now[k]).join("")),
+    "the checked markup holds each state of the Nearby page and the place editor with and without a place");
   }, O);
 });

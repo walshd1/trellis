@@ -101,6 +101,8 @@ if (typeof module === "object" && module.exports) module.exports = Places;
   if (typeof document === "undefined" || !globalThis.OrgWs) return; // Node
   const { setTagMeta, tagMeta, rerender } = OrgWs._h;
   const T = LXP("plc.");
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const geo = () => (typeof navigator !== "undefined" && navigator.geolocation) || null;
   /* The position: memory only, while the Nearby page is on screen (never stored, synced or sent). */
   let here = null, watchId = null, state = "idle", paused = false; // state: idle | asking | ok | denied | unavailable | error; paused: "Stop using my location" until the page is left
@@ -130,31 +132,31 @@ if (typeof module === "object" && module.exports) module.exports = Places;
   const fmtDist = m => (m < 1000 ? T("m", "{n} m", { n: String(Math.round(m)) }) : T("km", "{n} km", { n: (m / 1000).toFixed(m < 10000 ? 1 : 0) }));
   /** Whether task t carries tag or a tag nested under it (own, project or area tags), as the tag's own list counts it. */
   const hasTag = (t, tag, meta) => { const fam = OrgX.tagFamily(tag, meta); return [...window.effectiveTags(t)].some(x => fam.has(x) || [...fam].some(f => x.startsWith(f + "/"))); };
-  const note = (txt, cls = "") => `<p class="muted plc-note ${cls}">${esc(txt)}</p>`;
+  const note = (txt, cls = "") => html`<p class="muted plc-note ${cls}">${txt}</p>`;
 
   BODY["plc-near"] = () => {
     if (!Lazy.on("places")) return emptyHTML("plc", esc(T("offT", "Nearby is off")), esc(T("off", "Turn it on in Settings → Choose how Trellis works → Features.")));
     const priv = note(T("privacy", "Your location stays on this device. Trellis reads it only while this page is open and doesn't save or sync it."));
     if (!geo()) return emptyHTML("plc", esc(T("noGeoT", "Location isn't available")), esc(T("noGeo", "This browser can't share your location with Trellis, so Nearby can't work here.")));
     const meta = tagMeta(); const placed = Object.keys(meta).filter(t => Places.valid(meta[t] && meta[t].place));
-    if (!placed.length) return emptyHTML("plc", esc(T("noneT", "No places yet")), esc(T("none", "Open a tag's Details and choose Place… to give it a place."))) + `<p class="plc-row"><button type="button" class="btn" data-act="nav" data-route="contexts">${esc(T("toTags", "Open Tags"))}</button></p>`;
-    if (state === "denied") return `<div class="plc-msg" role="alert">${esc(T("denied", "Trellis isn't allowed to use your location. Allow it for this site in the browser's settings, then open Nearby again."))}</div>` + priv;
+    if (!placed.length) return emptyHTML("plc", esc(T("noneT", "No places yet")), esc(T("none", "Open a tag's Details and choose Place… to give it a place."))) + String(html`<p class="plc-row"><button type="button" class="btn" data-act="nav" data-route="contexts">${T("toTags", "Open Tags")}</button></p>`);
+    if (state === "denied") return String(html`<div class="plc-msg" role="alert">${T("denied", "Trellis isn't allowed to use your location. Allow it for this site in the browser's settings, then open Nearby again.")}</div>${priv}`);
     if (!here) {
       autoWatch();
       const err = state === "unavailable" ? T("unavail", "Your location isn't available right now.") : state === "error" ? T("timeout", "Finding your location took too long. Try again.") : "";
-      return (err ? `<div class="plc-msg" role="alert">${esc(err)}</div>` : "") + (state === "asking" ? `<p class="muted" role="status">${esc(T("finding", "Finding your location…"))}</p>` : `<p class="plc-row"><button type="button" class="btn primary" data-act="plc-locate">${ic("plc")}${esc(T("locate", "Show what's nearby"))}</button></p>`) + priv;
+      return String(html`${err ? html`<div class="plc-msg" role="alert">${err}</div>` : ""}${state === "asking" ? html`<p class="muted" role="status">${T("finding", "Finding your location…")}</p>` : html`<p class="plc-row"><button type="button" class="btn primary" data-act="plc-locate">${icH("plc")}${T("locate", "Show what's nearby")}</button></p>`}${priv}`);
     }
     const list = Places.nearby(meta, here); const near = list.filter(x => x.near), far = list.filter(x => !x.near);
     const c = ctx(); const later = Engine.laterMap(S.projects, all(), c);
     const avail = areaFiltered(all()).filter(t => Engine.isAvailable(t, c, later)); const seen = new Set();
-    let h = "";
+    const h = [];
     near.forEach(x => { // a task under the nearest of its tags only
       const ts = avail.filter(t => !seen.has(t.id) && hasTag(t, x.tag, meta)).sort(byDefault); ts.forEach(t => seen.add(t.id));
-      h += groupHTML(`${ic("plc")} #${esc(x.tag)} <span class="muted plc-d">${esc(T("away", "{dist} away", { dist: fmtDist(x.d) }))}</span>`, ts, { key: "plc-" + x.tag, always: true, emptyText: esc(T("emptyTag", "No available tasks with this tag.")) });
+      h.push(raw(groupHTML(String(html`${icH("plc")} #${x.tag} <span class="muted plc-d">${T("away", "{dist} away", { dist: fmtDist(x.d) })}</span>`), ts, { key: "plc-" + x.tag, always: true, emptyText: esc(T("emptyTag", "No available tasks with this tag.")) })));
     });
-    if (!near.length) h += emptyHTML("plc", esc(T("nothingT", "Nothing nearby")), esc(T("nothing", "None of your tagged places is within its radius right now.")));
-    if (far.length) h += note(T("farther", "Farther away: {list}", { list: far.slice(0, 12).map(x => "#" + x.tag + " " + fmtDist(x.d)).join(", ") }), "plc-far");
-    return h + `<p class="plc-row"><button type="button" class="btn sm" data-act="plc-stop">${esc(T("stop", "Stop using my location"))}</button></p>` + priv;
+    if (!near.length) h.push(raw(emptyHTML("plc", esc(T("nothingT", "Nothing nearby")), esc(T("nothing", "None of your tagged places is within its radius right now.")))));
+    if (far.length) h.push(note(T("farther", "Farther away: {list}", { list: far.slice(0, 12).map(x => "#" + x.tag + " " + fmtDist(x.d)).join(", ") }), "plc-far"));
+    return String(html`${h}<p class="plc-row"><button type="button" class="btn sm" data-act="plc-stop">${T("stop", "Stop using my location")}</button></p>${priv}`);
   };
   ACT["plc-locate"] = () => { paused = false; state = "asking"; watch(); renderBody(); };
   ACT["plc-stop"] = () => { stop(true); paused = true; renderBody(); };
@@ -175,14 +177,14 @@ if (typeof module === "object" && module.exports) module.exports = Places;
     const tag = (ctxv && ctxv.v) || el.dataset.v; if (!tag) return;
     const cur = Places.valid((tagMeta()[tag] || {}).place); edHere = null;
     const r = cur ? cur.r : 250; const radii = Places.RADII.includes(r) ? Places.RADII : Places.RADII.concat(r).sort((a, b) => a - b);
-    openModal(`<h2>${esc(T("edTitle", "Place for #{tag}", { tag }))}</h2><p class="sub">${esc(T("edIntro", "Nearby lists this tag's available tasks while you are inside the circle. Paste coordinates such as 48.8584, 2.2945, a geo: link or a map link that contains coordinates, or use your current location. No map is loaded from the internet."))}</p>
-      <form class="stack" data-form="plc-edit" data-v="${esc(tag)}" autocomplete="off" novalidate>
-      <label class="lbl">${esc(T("coords", "Coordinates (latitude, longitude)"))}<input class="ctl" name="where" maxlength="2048" spellcheck="false" value="${cur ? esc(cur.lat.toFixed(6) + ", " + cur.lng.toFixed(6)) : ""}" placeholder="48.8584, 2.2945"></label>
-      <div class="plc-row"><button type="button" class="btn sm" data-act="plc-here">${ic("plc")}${esc(T("here", "Use my current location"))}</button><span class="muted plc-st" role="status"></span></div>
-      <label class="lbl">${esc(T("radius", "Radius"))}<select class="ctl" name="r">${radii.map(x => `<option value="${x}" ${x === r ? "selected" : ""}>${esc(fmtDist(x))}</option>`).join("")}</select></label>
+    openModal(String(html`<h2>${T("edTitle", "Place for #{tag}", { tag })}</h2><p class="sub">${T("edIntro", "Nearby lists this tag's available tasks while you are inside the circle. Paste coordinates such as 48.8584, 2.2945, a geo: link or a map link that contains coordinates, or use your current location. No map is loaded from the internet.")}</p>
+      <form class="stack" data-form="plc-edit" data-v="${tag}" autocomplete="off" novalidate>
+      <label class="lbl">${T("coords", "Coordinates (latitude, longitude)")}<input class="ctl" name="where" maxlength="2048" spellcheck="false" value="${cur ? cur.lat.toFixed(6) + ", " + cur.lng.toFixed(6) : ""}" placeholder="48.8584, 2.2945"></label>
+      <div class="plc-row"><button type="button" class="btn sm" data-act="plc-here">${icH("plc")}${T("here", "Use my current location")}</button><span class="muted plc-st" role="status"></span></div>
+      <label class="lbl">${T("radius", "Radius")}<select class="ctl" name="r">${radii.map(x => html`<option value="${x}" ${x === r ? "selected" : ""}>${fmtDist(x)}</option>`)}</select></label>
       <div class="plc-box"><div class="plc-prev"></div><p class="muted plc-sum" aria-live="polite"></p></div>
       <p class="plc-err" role="alert" hidden></p>
-      <div class="row-btns"><button class="btn primary">${esc(T("save", "Save place"))}</button>${cur ? `<button type="button" class="btn" data-act="plc-clear" data-v="${esc(tag)}">${esc(T("remove", "Remove place"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(T("cancel", "Cancel"))}</button></div></form>`);
+      <div class="row-btns"><button class="btn primary">${T("save", "Save place")}</button>${cur ? html`<button type="button" class="btn" data-act="plc-clear" data-v="${tag}">${T("remove", "Remove place")}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${T("cancel", "Cancel")}</button></div></form>`));
     const f = form(); if (!f) return;
     const upd = () => { showErr(f, ""); refresh(f); };
     f.where.addEventListener("input", upd); f.r.addEventListener("change", upd); refresh(f);

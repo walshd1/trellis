@@ -144,6 +144,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Nearby page and the place editor (js/projects/places.js) build their markup with the `html` tag; 21 of its 30
+  `esc()` calls are gone, and the 9 left escape text for emptyHTML and groupHTML, which take markup. It loads in the
+  places Lazy group, so no loader changed. HT-88 compares 13 pieces of markup before and after, with a stand-in
+  geolocation for each state of the page.
 - App: the calendar page (js/calendar/calendar-page.js: the month, week, day and schedule grids, the toolbar, capacity,
   Flow my day and the Plan panel) builds its markup with the `html` tag; all 44 of its `esc()` calls are gone. It loads
   in the calendar Lazy group, so no loader changed; like the task drawer its code runs at the top level and takes the tag

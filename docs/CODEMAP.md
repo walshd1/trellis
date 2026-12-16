@@ -1713,7 +1713,7 @@ Places on tags and the Nearby list while Trellis is open (gap G14, OmniFocus 9 w
 
 - Loads: lazy, loaded by `js/projects/tags.js Lazy.group("places")`; Places on tags and the Nearby list while open (G14): the "places" Lazy group of js/projects/tags.js, off by default (featPlaces).
 - Defines (main: `Places`): `Places`
-- Tests: features.smoke.js, inbound-coverage.test.js*, places.smoke.js, places.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js*, places.smoke.js, places.test.js
 
 <a id="f-js-projects-project-gantt-js"></a>
 ### js/projects/project-gantt.js
