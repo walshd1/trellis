@@ -4111,7 +4111,7 @@ Settings → Choose how Trellis works → Presets
 The Settings page (prefix fl, part of Flows): the category list and the open category's sections (SETTINGS_SECTIONS filed by SETTINGS_CATEGORY_OF), the built-in sections …
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("settingspage")`; The Settings page (sections, targeted redraws, redraw guards, refreshSettings), moved out of js/review/flows.js; the Lazy group "settingspage" of js/review/flows.js.
-- Tests: choices.smoke.js, features.smoke.js, g-notes.smoke.js, settings-redraw.smoke.js, settings-setters.test.js
+- Tests: choices.smoke.js, features.smoke.js, g-notes.smoke.js, html-tag.smoke.js, settings-redraw.smoke.js, settings-setters.test.js
 
 <a id="area-taskwarrior"></a>
 ## taskwarrior: Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers

@@ -170,6 +170,8 @@
  *         row selected and the cursor on it, empty and read-only, and the inline editor of every column
  *   HT-93 js/projects/database-ui.js, its other views: a board (with swimlanes, a lane closed, read-only, empty), a gallery,
  *         a feed, a form (filling in, editing, sent, outside a project), charts (bar, line, pie, empty) and a calendar
+ *   HT-94 js/settings/settings-page.js: every Settings category (hostile setting values, a hostile section title) and
+ *         About's update check (an error, a newer version, the latest, busy)
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2738,6 +2740,26 @@ const SNAP_VIEWS = ([pid]) => {
   } finally { Object.keys(v).forEach(k => delete v[k]); Object.assign(v, keep); Object.assign(t, keepT); delete st.formEdit[v.id]; delete st.formDone[v.id]; delete st.cal[v.id]; }
   return out;
 };
+/* The Settings page (HT-94): hostile values in the settings its own controls show (start page, a due time, a number,
+   the weekly reminder), a section of another file's with a hostile title, and each About state of the update check
+   (an error, a newer version with a hostile address, the latest). The snapshot draws every category's page. */
+const SEED_SET = () => {
+  const X = `<img src=x onerror="alert(1)">'&amp;"`;
+  Object.assign(S.settings, { homeRoute: "nowhere" + X, defaultDueTime: "09:00" + X, focusLimit: "7" + X, quickAddMode: "todoist", digests: { morning: X, weeklyDay: 2, weeklyTime: "18:00" }, gcal: true, estimates: true });
+  SETTINGS_SECTIONS.push({ id: "htx-sec", title: () => "Section " + X, html: () => "<p>section body</p>" });
+  return {};
+};
+const SNAP_SET = () => {
+  const out = {}, keepRoute = S.route, u = Flows.U(), keepUp = u.update, X = `<img src=x onerror="alert(1)">'&amp;"`;
+  try {
+    Flows.SETTINGS_CATS.forEach(([c]) => { S.route = "settings/" + c; out[c] = BODY.settings(); });
+    S.route = "settings"; out.list = BODY.settings();
+    S.route = "settings/about";
+    [["error", { error: "Failed " + X }], ["newer", { newer: true, latest: "9" + X, url: "https://example.org/?a=1&b=" + X }], ["latest", { latest: "1" }], ["busy", "busy"]].forEach(([k, v]) => {
+      u.update = v; out["about " + k] = (BODY.settings().match(/<section[^>]*data-sec="about"[\s\S]*?<\/section>/) || ["no about"])[0]; });
+  } finally { S.route = keepRoute; u.update = keepUp; }
+  return out;
+};
 /* Edgeless whiteboards (HT-89, HT-90): a board with a hostile title, a second one and templates of the user's with hostile
    names (seed); the snapshot opens the board, inserts the four built-in templates once (shapes, sticky notes, a connector,
    frames, a mind map) and reads the chrome (top bar with the minimap off and on, tool bar, each tool's sub-toolbar, zoom
@@ -2901,6 +2923,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
     : files[0].startsWith("edgeless-") ? [SEED_EDG, SNAP_EDG, "whiteboard"]
+    : files[0] === "settings-page" ? [SEED_SET, SNAP_SET, "settingspage"]
     : files[0] === "database-ui" ? [SEED_DBUI, which === "grid" ? SNAP_GRID : which === "views" ? SNAP_VIEWS : SNAP_DBUI, "database"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
@@ -3414,5 +3437,12 @@ run(async () => {
       && /afd-colpick/.test(now["form editing"]) && /afd-form-done/.test(now["form sent"]) && /callout/.test(now["form outside a project"]) && /<path class="afd-mark"/.test(now["chart bar"])
       && /<polyline/.test(now["chart line, sum"]) && /afd-legend/.test(now["chart pie"]) && /afd-cchip/.test(now.calendar) && /draggable="true"/.test(now.calendar) && !/draggable/.test(now["calendar read-only"]),
     "the checked markup holds each view kind and its states");
+  }, O);
+  await T("HT-94", async ({ p, ev, ok }) => { // js/settings/settings-page.js: the Settings page
+    const now = await compare(p, ev, ok, "settings", ["settings-page"]);
+    ok(/st-cats/.test(now.list) && /data-sec="home"/.test(now.general) && /data-sec="qa"/.test(now.quickadd) && /fl-ex/.test(now.quickadd) && /theme-seg/.test(now.appearance)
+      && /data-act-change="nav-hide"/.test(Object.values(now).join("")) && /about-upd/.test(now["about error"]) && /example\.org/.test(now["about newer"]) && /about-upd/.test(now["about latest"]) && !/about-upd/.test(now["about busy"])
+      && /Section &lt;img/.test(Object.values(now).join("")),
+    "the checked markup holds every category, the extra section and each update state");
   }, O);
 });

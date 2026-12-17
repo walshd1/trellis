@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the Settings page (js/settings/settings-page.js: each category's frame, the built-in sections and their
+  select, number and time controls, the theme, sidebar and About sections) builds its markup with the `html` tag;
+  33 of its 35 `esc()` calls are gone. The two left escape labels handed to Flows' swc, which writes them as they
+  are. A section is still a string, since the targeted redraw compares sections as text. HT-94 compares every
+  category, a section of another file's with a hostile title and each state of About's update check.
 - App: the other database views (js/projects/database-ui.js, last part: the board with swimlanes, gallery, feed,
   form, chart and calendar) build their markup with the `html` tag; the file's last 133 `esc()` calls are gone. Each
   view and a card still return strings. The feed's avatar initial is now escaped after it is upper-cased, so a `<`
