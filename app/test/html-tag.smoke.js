@@ -168,6 +168,8 @@
  *   HT-92 js/projects/database-ui.js, its grid: the table view (every column, Plane's included) plain, sorted by two
  *         columns, with the column picker open and widths set, grouped with a group closed, with calculations, with a
  *         row selected and the cursor on it, empty and read-only, and the inline editor of every column
+ *   HT-93 js/projects/database-ui.js, its other views: a board (with swimlanes, a lane closed, read-only, empty), a gallery,
+ *         a feed, a form (filling in, editing, sent, outside a project), charts (bar, line, pie, empty) and a calendar
  * Each test renders with the current files, then runs app/test/fixtures/html-tag/<file>.before.js (the file before the
  * conversion) in the same page over the same data, hostile names, colours and addresses included (ids with markup are dropped when settings load), and requires
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
@@ -2707,6 +2709,35 @@ const SNAP_GRID = ([pid]) => {
   } finally { Object.keys(v).forEach(k => delete v[k]); Object.assign(v, keep); pu.pop = keepPop; st.edit = null; st.cursor = null; S.sel.delete(t.id); }
   return out;
 };
+/* The database views (HT-93): HT-91's project (SEED_DBUI) drawn through window.PROJECT_VIEW_EXT as a board (grouped by a
+   property, with swimlanes and one lane closed, read-only, empty), a gallery, a feed, a form (filling in, editing, sent,
+   outside a project), a chart (bar, line, pie, by a sum, empty) and a calendar (a month with tasks, weekends hidden). */
+const SNAP_VIEWS = ([pid]) => {
+  const I = JSON.parse(pid), out = {}, W = AFDB, st = W._h.st(), pr = S.projects[I.pid], t = S.tasks[I.full];
+  const v = pr.views.find(x => x.kind === "table"), keep = JSON.parse(JSON.stringify(v)), keepT = { assignee: t.assignee, due: t.due, comments: t.comments, notes: t.notes, coverId: t.coverId };
+  const tasks = Object.values(S.tasks).filter(x => x.projectId === pr.id && !x.deletedAt);
+  const R = { kind: "project", o: pr, ro: false }, draw = (r = R, list = tasks) => String(window.PROJECT_VIEW_EXT(r, v, list));
+  try {
+    Object.assign(t, { assignee: "'<b>Zed &amp;" /* an initial whose escape has no letters: the old copy upper-cased esc()'s output */, due: "2026-03-05", comments: [{ id: "k1", text: "c" }], notes: "# Head <i>x</i> & *more*", coverId: "a1" });
+    v.kind = "kanban"; v.groupBy = "cf:" + I.F.select; v.cardProps = ["due", "priority", "tags", "assignee", "cf:" + I.F.select, "cf:" + I.F.multi, "cf:" + I.F.htx];
+    out.board = draw(); out["board read-only"] = draw({ kind: "project", o: pr, ro: true }); out["board empty"] = draw(R, []);
+    v.subGroupBy = "cf:" + I.F.multi; const sw = draw(), lanes = [...sw.matchAll(/data-act="afd-gtwist" data-v="([^"]+)"/g)].map(m => m[1]);
+    out.swimlanes = sw; if (lanes[0]) S.ui.expanded[lanes[0]] = false; out["swimlanes, one closed"] = draw(); out["swimlanes empty"] = draw(R, []); lanes.forEach(k => delete S.ui.expanded[k]); delete v.subGroupBy;
+    v.kind = "gallery"; out.gallery = draw(); out["gallery empty"] = draw(R, []); out["gallery read-only"] = draw({ kind: "project", o: pr, ro: true });
+    v.kind = "feed"; out.feed = draw(); out["feed empty"] = draw(R, []);
+    v.kind = "form"; v.form = { title: "Form " + pr.name, desc: "Desc " + pr.name, fields: ["notes", "due", "priority", "tags", "assignee"].concat(pr.fields.map(f => "cf:" + f.id)) };
+    out.form = draw(); out["form read-only"] = draw({ kind: "project", o: pr, ro: true });
+    st.formEdit[v.id] = true; out["form editing"] = draw(); delete st.formEdit[v.id]; delete v.form; out["form default"] = draw();
+    st.formDone[v.id] = t.id; out["form sent"] = draw(); st.formDone[v.id] = "gone"; out["form sent, task gone"] = draw(); delete st.formDone[v.id];
+    out["form outside a project"] = String(window.PROJECT_VIEW_EXT({ kind: "area", o: { id: "ar", name: "Area" }, ro: false }, v, tasks));
+    v.kind = "chart"; v.chart = { type: "bar", by: "cf:" + I.F.select, metric: "count" }; out["chart bar"] = draw();
+    v.chart = { type: "line", by: "cf:" + I.F.select, metric: "sum:cf:" + I.F.number }; out["chart line, sum"] = draw();
+    v.chart = { type: "pie", by: "tags", metric: "count" }; out["chart pie"] = draw(); out["chart empty"] = draw(R, []);
+    v.kind = "calendar"; delete v.chart; st.cal[v.id] = "2026-03"; out.calendar = draw();
+    v.dateProp = "cf:" + I.F.daterange; v.hideWeekends = true; out["calendar by a range, no weekends"] = draw(); out["calendar read-only"] = draw({ kind: "project", o: pr, ro: true });
+  } finally { Object.keys(v).forEach(k => delete v[k]); Object.assign(v, keep); Object.assign(t, keepT); delete st.formEdit[v.id]; delete st.formDone[v.id]; delete st.cal[v.id]; }
+  return out;
+};
 /* Edgeless whiteboards (HT-89, HT-90): a board with a hostile title, a second one and templates of the user's with hostile
    names (seed); the snapshot opens the board, inserts the four built-in templates once (shapes, sticky notes, a connector,
    frames, a mind map) and reads the chrome (top bar with the minimap off and on, tool bar, each tool's sub-toolbar, zoom
@@ -2870,7 +2901,7 @@ const compare = async (p, ev, ok, which, files) => {
     : files[0] === "calendar-page" ? [SEED_CALP, SNAP_CALP, "calendar"]
     : files[0] === "places" ? [SEED_PLC, SNAP_PLC, "places"]
     : files[0].startsWith("edgeless-") ? [SEED_EDG, SNAP_EDG, "whiteboard"]
-    : files[0] === "database-ui" ? [SEED_DBUI, which === "grid" ? SNAP_GRID : SNAP_DBUI, "database"]
+    : files[0] === "database-ui" ? [SEED_DBUI, which === "grid" ? SNAP_GRID : which === "views" ? SNAP_VIEWS : SNAP_DBUI, "database"]
     : files[0] === "project-pages-ui" ? [SEED_PJX, SNAP_PJX, "pjpages"]
     : files[0] === "pages-view" ? [SEED_PV, SNAP_PV, "editor"]
     : files[0] === "shortcuts" ? [() => { S.settings.featTaskwarrior = true; return {}; }, SNAP_USC, "taskwarrior"]
@@ -3375,5 +3406,13 @@ run(async () => {
       && /afd-grow/.test(now.grouped) && now["grouped, one closed"] !== now.grouped && /afd-calcv/.test(now.calculations) && /afd-cur/.test(now["selected, cursor"]) && /picked/.test(now["selected, cursor"])
       && /No tasks to show/.test(now.empty) && !/afd-addcol/.test(now["read-only"]) && eds.length >= 15 && eds.some(x => /<select/.test(now[x])) && eds.some(x => /<datalist/.test(now[x])),
     "the checked markup holds each state of the grid and " + eds.length + " inline editors");
+  }, O);
+  await T("HT-93", async ({ p, ev, ok }) => { // js/projects/database-ui.js: the board, gallery, feed, form, chart and calendar views
+    const now = await compare(p, ev, ok, "views", ["database-ui"]);
+    ok(/data-afd-board/.test(now.board) && /kb-add/.test(now.board) && !/kb-add/.test(now["board read-only"]) && /afd-lane/.test(now.swimlanes) && now["swimlanes, one closed"] !== now.swimlanes
+      && /afd-gcard/.test(now.gallery) && /kb-cover/.test(now.gallery) && /afd-post/.test(now.feed) && /afd-av/.test(now.feed) && /afd-feedadd/.test(now.feed) && /afd-q/.test(now.form) && /afd-mopt/.test(now.form)
+      && /afd-colpick/.test(now["form editing"]) && /afd-form-done/.test(now["form sent"]) && /callout/.test(now["form outside a project"]) && /<path class="afd-mark"/.test(now["chart bar"])
+      && /<polyline/.test(now["chart line, sum"]) && /afd-legend/.test(now["chart pie"]) && /afd-cchip/.test(now.calendar) && /draggable="true"/.test(now.calendar) && !/draggable/.test(now["calendar read-only"]),
+    "the checked markup holds each view kind and its states");
   }, O);
 });

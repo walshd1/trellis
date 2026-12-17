@@ -17,7 +17,7 @@
  *   views' style rules (appended to database.js's style element, so the cascade order is unchanged).
  * Lazy (not at start-up). Tests: appflowy-db.smoke.js (AFD-xx), wave9-ui.smoke.js, wave9-ai.smoke.js, objects.smoke.js,
  *   r2-bugs.smoke.js, plane-a.smoke.js, wave12-ui.smoke.js, features.smoke.js, html-tag.smoke.js (HT-91: the editors; HT-92:
- *   the grid). Design notes: CONTRACT.md, projects chapter. */
+ *   the grid; HT-93: the other views). Design notes: CONTRACT.md, projects chapter. */
 "use strict";
 (() => {
   if (typeof window === "undefined") return;
@@ -167,7 +167,7 @@
   function cardHTML(t, v, R, draggable) {
     const cover = coverOf(t, v) || ((t.coverId && (t.attachments || []).find(a => a.id === t.coverId)) ? (typeof attSrc === "function" ? attSrc(t.attachments.find(a => a.id === t.coverId), t) : "/_blob/" + t.coverId) : "");
     const props = cardPropsHTML(t, { cardProps: Array.isArray(v.cardProps) ? v.cardProps : Array.isArray(v.displayProps) ? v.displayProps : (W.defaultProps && W.defaultProps(R, v)) || ["due", "priority", "tags", "assignee"] }, R); // displayProps: the Plane Display menu (js/plane/views.js)
-    return `<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" ${draggable ? `draggable="true"` : ""} tabindex="0">${cover ? `<img class="kb-cover" src="${esc(cover)}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? ic("check", "i kb-done") : ""}${esc(t.title) || `<em>${esc(IT("untitled", "Untitled"))}</em>`}</div>${props ? `<div class="row-meta afd-cprops">${props}</div>` : ""}</div>`;
+    return String(html`<div class="kb-card afd-card ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${t.id}" data-afd-card="${t.id}" ${draggable ? html`draggable="true"` : ""} tabindex="0">${cover ? html`<img class="kb-cover" src="${cover}" alt="">` : ""}<div class="kb-title">${isDoneStatus(t) ? icH("check", "i kb-done") : ""}${t.title ? String(t.title) : html`<em>${IT("untitled", "Untitled")}</em>`}</div>${props ? html`<div class="row-meta afd-cprops">${raw(props)}</div>` : ""}</div>`);
   }
 
   /* ================================================================ Grid (table view): editing, reorder, resize, hide, calculations, grouping */
@@ -387,26 +387,26 @@
 
   /* ================================================================ Board grouped by a property */
   /** A board column / lane header: the group's icon or colour dot, its label and its card count, plus extra HTML. */
-  const gHead = (g, extra = "") => `${W.groupIcon ? W.groupIcon(g) : g.color ? `<span class="afd-gdot" style="background:${esc(safeColor(g.color))}"></span>` : ""}<b>${esc(g.label)}</b><span class="n kb-count">${g.items.length}</span>${extra}`;
+  const gHead = (g, extra = "") => html`${W.groupIcon ? raw(W.groupIcon(g)) : g.color ? html`<span class="afd-gdot" style="background:${safeColor(g.color)}"></span>` : ""}<b>${g.label}</b><span class="n kb-count">${g.items.length}</span>${raw(extra)}`;
   /** The board view: columns by the group key (optional swimlanes by a sub-group), cards in order, add-card inputs, collapsed and hidden groups. */
   function boardHTML(R, v, tasks) {
     const key = gkey(R, v), sub = v.subGroupBy && v.subGroupBy !== key && canGroup(v.subGroupBy, R) ? v.subGroupBy : "";
     const shown = viewTasks(R, v, tasks); const groups = shownGroups(key, shown, R, v); const cmp = orderCmp(v);
     const canAdd = R.kind === "project" && !R.ro;
-    const cell = (g, lane) => `<div class="afd-kbbody" data-afd-group="${esc(g.id)}">${g.items.slice().sort(cmp).map(t => cardHTML(t, v, R, !R.ro)).join("")}</div>`;
+    const cell = (g, lane) => html`<div class="afd-kbbody" data-afd-group="${g.id}">${g.items.slice().sort(cmp).map(t => raw(cardHTML(t, v, R, !R.ro)))}</div>`;
     if (sub) { // swimlanes: one row per sub-group, one cell per group; a card dropped in a cell takes both values
       const lanes = shownGroups(sub, shown, R, v);
-      const head = `<div class="kb afd-kb afd-swim-head">${groups.map(g => `<div class="kb-col afd-kbcol afd-kbhonly" style="${g.color ? `--gc:${esc(safeColor(g.color))}` : ""}"><div class="afd-kbh">${gHead(g)}</div></div>`).join("")}</div>`;
+      const head = html`<div class="kb afd-kb afd-swim-head">${groups.map(g => html`<div class="kb-col afd-kbcol afd-kbhonly" style="${g.color ? `--gc:${safeColor(g.color)}` : ""}"><div class="afd-kbh">${gHead(g)}</div></div>`)}</div>`;
       const rows = lanes.map(l => {
         const k = "afdl-" + v.id + "-" + l.id, shut = S.ui.expanded[k] === false, ids = new Set(l.items.map(t => t.id));
-        return `<div class="afd-lane" data-afd-lane="${esc(l.id)}"><div class="afd-lane-h"><button class="twisty ${shut ? "" : "open"}" data-act="afd-gtwist" data-v="${esc(k)}" aria-label="${esc(IT("toggleGroup", "Show or hide {name}", { name: l.label }))}">${ic("arrowr")}</button>${gHead(l)}</div>${shut ? "" : `<div class="kb afd-kb afd-lane-row">${groups.map(g => `<div class="kb-col afd-kbcol" data-afd-group="${esc(g.id)}" data-afd-sub="${esc(l.id)}">${cell({ id: g.id, items: g.items.filter(t => ids.has(t.id)) })}</div>`).join("")}</div>`}</div>`;
-      }).join("");
-      return `<div class="kanban-wrap afd-swim-wrap"><div class="afd-swim" data-vid="${esc(v.id)}" data-afd-board="${esc(key)}" data-afd-sub="${esc(sub)}">${head}${rows || `<p class="muted">${esc(IT("noGroups", "Nothing to group yet."))}</p>`}</div></div>`;
+        return html`<div class="afd-lane" data-afd-lane="${l.id}"><div class="afd-lane-h"><button class="twisty ${shut ? "" : "open"}" data-act="afd-gtwist" data-v="${k}" aria-label="${IT("toggleGroup", "Show or hide {name}", { name: l.label })}">${icH("arrowr")}</button>${gHead(l)}</div>${shut ? "" : html`<div class="kb afd-kb afd-lane-row">${groups.map(g => html`<div class="kb-col afd-kbcol" data-afd-group="${g.id}" data-afd-sub="${l.id}">${cell({ id: g.id, items: g.items.filter(t => ids.has(t.id)) })}</div>`)}</div>`}</div>`;
+      });
+      return String(html`<div class="kanban-wrap afd-swim-wrap"><div class="afd-swim" data-vid="${v.id}" data-afd-board="${key}" data-afd-sub="${sub}">${head}${rows.length ? rows : html`<p class="muted">${IT("noGroups", "Nothing to group yet.")}</p>`}</div></div>`);
     }
-    const cols = groups.map(g => `<div class="kb-col afd-kbcol" data-afd-group="${esc(g.id)}" style="${g.color ? `--gc:${esc(safeColor(g.color))}` : ""}"><div class="afd-kbh">${gHead(g)}</div>
+    const cols = groups.map(g => html`<div class="kb-col afd-kbcol" data-afd-group="${g.id}" style="${g.color ? `--gc:${safeColor(g.color)}` : ""}"><div class="afd-kbh">${gHead(g)}</div>
       ${cell(g)}
-      ${canAdd && !g.id.startsWith("m:") && g.drop !== false ? `<form class="kb-add" data-form="afd-kb-add" data-v="${esc(g.id)}"><input class="ctl sm" name="t" placeholder="${esc(IT("addCard", "+ Add a card"))}" aria-label="${esc(IT("addCardTo", "Add a card to {name}", { name: g.label }))}"></form>` : ""}</div>`).join("");
-    return `<div class="kanban-wrap"><div class="kb afd-kb" data-vid="${esc(v.id)}" data-afd-board="${esc(key)}">${cols || `<p class="muted">${esc(IT("noGroups", "Nothing to group yet."))}</p>`}</div></div>`;
+      ${canAdd && !g.id.startsWith("m:") && g.drop !== false ? html`<form class="kb-add" data-form="afd-kb-add" data-v="${g.id}"><input class="ctl sm" name="t" placeholder="${IT("addCard", "+ Add a card")}" aria-label="${IT("addCardTo", "Add a card to {name}", { name: g.label })}"></form>` : ""}</div>`);
+    return String(html`<div class="kanban-wrap"><div class="kb afd-kb" data-vid="${v.id}" data-afd-board="${key}">${cols.length ? cols : html`<p class="muted">${IT("noGroups", "Nothing to group yet.")}</p>`}</div></div>`);
   }
   ACT["form:afd-kb-add"] = form => {
     const c = viewOf(form); const text = form.t.value; if (!c || c.ro || c.kind !== "project" || !text.trim()) return; const gid = form.dataset.v;
@@ -433,60 +433,58 @@
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar */
   function galleryHTML(R, v, tasks) {
     const rows = viewTasks(R, v, tasks).sort((a, b) => isDoneStatus(a) - isDoneStatus(b) || (R.kind === "project" ? PU().manualCmp(v.id)(a, b) : byDefault(a, b)));
-    const bar = `<div class="filters afd-bar">${cardPicker(R, v)}${propsBtn(R)}</div>`;
-    return bar + (rows.length ? `<div class="afd-gallery">${rows.map(t => cardHTML(t, v, R, false).replace('class="kb-card afd-card', 'class="kb-card afd-card afd-gcard')).join("")}</div>` : emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show.")))
-      + (R.kind === "project" && !R.ro ? `<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="${esc(IT("addRow", "+ Add a task"))}" aria-label="${esc(IT("addRowA", "Add a task"))}"></form>` : "");
+    return String(html`<div class="filters afd-bar">${raw(cardPicker(R, v))}${raw(propsBtn(R))}</div>${rows.length ? html`<div class="afd-gallery">${rows.map(t => raw(cardHTML(t, v, R, false).replace('class="kb-card afd-card', 'class="kb-card afd-card afd-gcard')))}</div>` : raw(emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show.")))}${R.kind === "project" && !R.ro ? html`<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="${IT("addRow", "+ Add a task")}" aria-label="${IT("addRowA", "Add a task")}"></form>` : ""}`);
   }
   /** The feed view: posts newest first (title, plain-text excerpt, properties, comments count), with a post form for projects. */
   function feedHTML(R, v, tasks) {
     const rows = viewTasks(R, v, tasks).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
     const plain = s => String(s || "").replace(/[#*_>`[\]()]/g, " ").replace(/\s+/g, " ").trim();
     const props = ownerFields(R);
-    const post = R.kind === "project" && !R.ro ? `<form class="afd-feedadd card" data-form="afd-feed-add"><input class="ctl" name="t" placeholder="${esc(IT("feedPh", "Share an update or add a task"))}" aria-label="${esc(IT("feedPh", "Share an update or add a task"))}"><textarea class="ctl" name="n" rows="2" placeholder="${esc(IT("feedNotes", "Details (optional)"))}" aria-label="${esc(IT("feedNotes", "Details (optional)"))}"></textarea><div class="row-btns"><button class="btn primary sm">${esc(IT("post", "Post"))}</button></div></form>` : "";
-    return `<div class="afd-feed">${post}${rows.map(t => { const who = t.assignee || IT("you", "You"); const ex = plain(t.notes).slice(0, 280);
-      const chips = props.map(f0 => { const f = fieldFor(t, "cf:" + f0.id, f0); if (!f) return ""; const h = typeOf(f).render(t, f); return h && !(f.type === "checkbox" && !getV(t, f)) ? `<span class="afd-cprop"><span class="afd-cplab">${esc(f.name)}</span>${h}</span>` : ""; }).join("");
-      return `<article class="afd-post card" data-id="${esc(t.id)}"><div class="afd-ph"><span class="afd-av" aria-hidden="true">${esc([...who][0] || "?").toUpperCase()}</span><b>${esc(who)}</b><span class="muted">${esc(t.createdAt ? new Date(t.createdAt).toLocaleString() : "")}</span></div><h3><button class="afd-ptitle" data-act="open" data-id="${esc(t.id)}">${isDoneStatus(t) ? ic("check") : ""}${esc(t.title || IT("untitled", "Untitled"))}</button></h3>${ex ? `<p>${esc(ex)}</p>` : ""}${chips ? `<div class="row-meta">${chips}</div>` : ""}<div class="afd-pf muted">${(t.comments || []).length ? `${ic("note")}${esc(IT("comments", "{n, plural, one {# comment} other {# comments}}", { n: t.comments.length }))}` : ""}${t.due ? `<span>${ic("today")}${esc(fmtWhen(t.due))}</span>` : ""}</div></article>`; }).join("") || emptyHTML("note", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
+    const post = R.kind === "project" && !R.ro ? html`<form class="afd-feedadd card" data-form="afd-feed-add"><input class="ctl" name="t" placeholder="${IT("feedPh", "Share an update or add a task")}" aria-label="${IT("feedPh", "Share an update or add a task")}"><textarea class="ctl" name="n" rows="2" placeholder="${IT("feedNotes", "Details (optional)")}" aria-label="${IT("feedNotes", "Details (optional)")}"></textarea><div class="row-btns"><button class="btn primary sm">${IT("post", "Post")}</button></div></form>` : "";
+    return String(html`<div class="afd-feed">${post}${rows.length ? rows.map(t => { const who = t.assignee || IT("you", "You"); const ex = plain(t.notes).slice(0, 280);
+      const chips = props.map(f0 => { const f = fieldFor(t, "cf:" + f0.id, f0); if (!f) return ""; const h = typeOf(f).render(t, f); return h && !(f.type === "checkbox" && !getV(t, f)) ? html`<span class="afd-cprop"><span class="afd-cplab">${f.name}</span>${raw(h)}</span>` : ""; }).filter(Boolean);
+      return html`<article class="afd-post card" data-id="${t.id}"><div class="afd-ph"><span class="afd-av" aria-hidden="true">${([...who][0] || "?").toUpperCase()}</span><b>${who}</b><span class="muted">${t.createdAt ? new Date(t.createdAt).toLocaleString() : ""}</span></div><h3><button class="afd-ptitle" data-act="open" data-id="${t.id}">${isDoneStatus(t) ? icH("check") : ""}${t.title || IT("untitled", "Untitled")}</button></h3>${ex ? html`<p>${ex}</p>` : ""}${chips.length ? html`<div class="row-meta">${chips}</div>` : ""}<div class="afd-pf muted">${(t.comments || []).length ? html`${icH("note")}${IT("comments", "{n, plural, one {# comment} other {# comments}}", { n: t.comments.length })}` : ""}${t.due ? html`<span>${icH("today")}${fmtWhen(t.due)}</span>` : ""}</div></article>`; }) : raw(emptyHTML("note", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show.")))}</div>`);
   }
 
   const FORM_BUILTIN = ["notes", "due", "priority", "tags", "assignee"];
   const formLabel = (k, R) => (k === "notes" ? IT("notes", "Notes") : (colDef(k, R) || {}).label || k);
   /** The form view of a project: the form editor (title, description, fields, required, after-submit) and its preview, or the filled-in form; projects only. */
   function formHTML(R, v) {
-    if (R.kind !== "project") return `<div class="callout">${esc(IT("formProjectOnly", "A form adds tasks to one project. Add Form views to a project."))}</div>`;
+    if (R.kind !== "project") return String(html`<div class="callout">${IT("formProjectOnly", "A form adds tasks to one project. Add Form views to a project.")}</div>`);
     const u = st(), fm = v.form || {}; const keys = (Array.isArray(fm.fields) ? fm.fields : FORM_BUILTIN.slice(0, 2).concat(fieldsOf(R.o).filter(f => !typeOf(f).computed).map(f => "cf:" + f.id))).filter(k => k === "notes" || colDef(k, R));
     const editing = u.formEdit[v.id] && !R.ro; const done = u.formDone[v.id];
     const title = fm.title || R.o.name; const desc = fm.desc || IT("formDesc", "Fill in the form to add a task to {name}.", { name: R.o.name });
     if (editing) {
       const avail = FORM_BUILTIN.concat(fieldsOf(R.o).filter(f => !typeOf(f).computed).map(f => "cf:" + f.id));
-      return `<div class="afd-form card"><div class="filters"><b>${esc(IT("formEditT", "Edit form"))}</b><span class="sp"></span><button class="btn sm primary" data-act="afd-form-edit">${esc(IT("done", "Done"))}</button></div>
-        <label class="lbl">${esc(IT("formTitle", "Form title"))}<input class="ctl" data-act-change="afd-form-meta" data-v="title" value="${esc(fm.title || "")}" placeholder="${esc(R.o.name)}"></label><label class="lbl">${esc(IT("formDescL", "Description"))}<textarea class="ctl" data-act-change="afd-form-meta" data-v="desc" rows="2">${esc(fm.desc || "")}</textarea></label>
-        <div class="lbl">${esc(IT("formFields", "Questions (the task name is always asked)"))}</div><div class="afd-colpick">${avail.map(k => `<label><input type="checkbox" data-act-change="afd-form-field" data-v="${esc(k)}" ${keys.includes(k) ? "checked" : ""}> ${esc(formLabel(k, R))}</label>`).join("")}</div></div>`;
+      return String(html`<div class="afd-form card"><div class="filters"><b>${IT("formEditT", "Edit form")}</b><span class="sp"></span><button class="btn sm primary" data-act="afd-form-edit">${IT("done", "Done")}</button></div>
+        <label class="lbl">${IT("formTitle", "Form title")}<input class="ctl" data-act-change="afd-form-meta" data-v="title" value="${fm.title || ""}" placeholder="${R.o.name}"></label><label class="lbl">${IT("formDescL", "Description")}<textarea class="ctl" data-act-change="afd-form-meta" data-v="desc" rows="2">${fm.desc || ""}</textarea></label>
+        <div class="lbl">${IT("formFields", "Questions (the task name is always asked)")}</div><div class="afd-colpick">${avail.map(k => html`<label><input type="checkbox" data-act-change="afd-form-field" data-v="${k}" ${keys.includes(k) ? "checked" : ""}> ${formLabel(k, R)}</label>`)}</div></div>`);
     }
-    if (done) { const t = S.tasks[done]; return `<div class="afd-form card afd-form-done" role="status"><h2>${esc(IT("formThanks", "Response added"))}</h2><p>${esc(IT("formAdded", "“{name}” is now a task in {project}.", { name: t ? t.title : "", project: R.o.name }))}</p><div class="row-btns">${t ? `<button class="btn" data-act="open" data-id="${esc(t.id)}">${esc(IT("openRowT", "Open"))}</button>` : ""}<button class="btn primary" data-act="afd-form-again">${esc(IT("formAgain", "Submit another response"))}</button></div></div>`; }
+    if (done) { const t = S.tasks[done]; return String(html`<div class="afd-form card afd-form-done" role="status"><h2>${IT("formThanks", "Response added")}</h2><p>${IT("formAdded", "“{name}” is now a task in {project}.", { name: t ? t.title : "", project: R.o.name })}</p><div class="row-btns">${t ? html`<button class="btn" data-act="open" data-id="${t.id}">${IT("openRowT", "Open")}</button>` : ""}<button class="btn primary" data-act="afd-form-again">${IT("formAgain", "Submit another response")}</button></div></div>`); }
     const q = k => {
-      const id = "afdq-" + v.id + "-" + k.replace(/[^\w-]/g, "_"); const lab = esc(formLabel(k, R));
-      if (k === "notes") return `<label class="lbl" for="${id}">${lab}</label><textarea class="ctl" id="${id}" name="${esc(k)}" rows="3"></textarea>`;
-      if (k === "due") return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="date" id="${id}" name="due">`;
-      if (k === "priority") return `<label class="lbl" for="${id}">${lab}</label><select class="ctl" id="${id}" name="priority">${PRIOS.map(p => `<option value="${p}">${esc(p ? prioLabel(p) : IT("noPriority", "No priority"))}</option>`).join("")}</select>`;
-      if (k === "tags") return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="tags" placeholder="${esc(IT("tagsPh", "Comma-separated"))}">`;
-      if (k === "assignee") return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="assignee" list="afd-people">${peopleList()}`;
+      const id = "afdq-" + v.id + "-" + k.replace(/[^\w-]/g, "_"); const lab = formLabel(k, R);
+      if (k === "notes") return html`<label class="lbl" for="${id}">${lab}</label><textarea class="ctl" id="${id}" name="${k}" rows="3"></textarea>`;
+      if (k === "due") return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="date" id="${id}" name="due">`;
+      if (k === "priority") return html`<label class="lbl" for="${id}">${lab}</label><select class="ctl" id="${id}" name="priority">${PRIOS.map(p => html`<option value="${p}">${p ? prioLabel(p) : IT("noPriority", "No priority")}</option>`)}</select>`;
+      if (k === "tags") return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="tags" placeholder="${IT("tagsPh", "Comma-separated")}">`;
+      if (k === "assignee") return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="assignee" list="afd-people">${peopleList()}`;
       const f = fieldsOf(R.o).find(x => "cf:" + x.id === k); if (!f) return "";
       switch (f.type) {
-        case "number": return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="number" step="any" id="${id}" name="${esc(k)}">`;
-        case "select": return `<label class="lbl" for="${id}">${lab}</label><select class="ctl" id="${id}" name="${esc(k)}"><option value=""></option>${(f.options || []).map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join("")}</select>`;
-        case "multi": return `<fieldset class="afd-fs"><legend class="lbl">${lab}</legend>${(f.options || []).map(o => `<label class="afd-mopt" style="--oc:${esc(safeColor(o.color, OPT_COLORS[0]))}"><input type="checkbox" name="${esc(k)}" value="${esc(o.id)}"><span>${esc(o.name)}</span></label>`).join("")}</fieldset>`;
-        case "date": return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="${f.format && f.format.time ? "datetime-local" : "date"}" id="${id}" name="${esc(k)}">`;
-        case "daterange": return `<fieldset class="afd-fs"><legend class="lbl">${lab}</legend><input class="ctl" type="date" name="${esc(k)}:start" aria-label="${esc(IT("rangeStart", "{name} start", { name: f.name }))}"> → <input class="ctl" type="date" name="${esc(k)}:end" aria-label="${esc(IT("rangeEnd", "{name} end", { name: f.name }))}"></fieldset>`;
-        case "checkbox": return `<label class="switch"><input type="checkbox" name="${esc(k)}" id="${id}"><span>${lab}</span></label>`;
-        case "url": return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="url" id="${id}" name="${esc(k)}" placeholder="https://">`;
-        case "person": return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${esc(k)}" list="afd-people">${peopleList()}`;
-        case "checklist": case "files": case "relation": return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${esc(k)}" placeholder="${esc(IT("listPh", "Separate items with commas"))}">`;
-        default: return `<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${esc(k)}">`;
+        case "number": return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="number" step="any" id="${id}" name="${k}">`;
+        case "select": return html`<label class="lbl" for="${id}">${lab}</label><select class="ctl" id="${id}" name="${k}"><option value=""></option>${(f.options || []).map(o => html`<option value="${o.id}">${o.name}</option>`)}</select>`;
+        case "multi": return html`<fieldset class="afd-fs"><legend class="lbl">${lab}</legend>${(f.options || []).map(o => html`<label class="afd-mopt" style="--oc:${safeColor(o.color, OPT_COLORS[0])}"><input type="checkbox" name="${k}" value="${o.id}"><span>${o.name}</span></label>`)}</fieldset>`;
+        case "date": return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="${f.format && f.format.time ? "datetime-local" : "date"}" id="${id}" name="${k}">`;
+        case "daterange": return html`<fieldset class="afd-fs"><legend class="lbl">${lab}</legend><input class="ctl" type="date" name="${k}:start" aria-label="${IT("rangeStart", "{name} start", { name: f.name })}"> → <input class="ctl" type="date" name="${k}:end" aria-label="${IT("rangeEnd", "{name} end", { name: f.name })}"></fieldset>`;
+        case "checkbox": return html`<label class="switch"><input type="checkbox" name="${k}" id="${id}"><span>${lab}</span></label>`;
+        case "url": return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" type="url" id="${id}" name="${k}" placeholder="https://">`;
+        case "person": return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${k}" list="afd-people">${peopleList()}`;
+        case "checklist": case "files": case "relation": return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${k}" placeholder="${IT("listPh", "Separate items with commas")}">`;
+        default: return html`<label class="lbl" for="${id}">${lab}</label><input class="ctl" id="${id}" name="${k}">`;
       }
     };
-    return `<form class="afd-form card stack" data-form="afd-form-submit" data-afd-form="${esc(v.id)}"><div class="afd-fhead"><h2>${esc(title)}</h2>${R.ro ? "" : `<button type="button" class="btn sm" data-act="afd-form-edit">${ic("edit")}${esc(IT("formEditT", "Edit form"))}</button>`}</div><p class="sub">${esc(desc)}</p>
-      <label class="lbl" for="afdq-${esc(v.id)}-title">${esc(IT("formName", "Task name"))} *</label><input class="ctl" id="afdq-${esc(v.id)}-title" name="__title" required>
-      ${keys.map(k => `<div class="afd-q">${q(k)}</div>`).join("")}<div class="row-btns"><button class="btn primary" ${R.ro ? "disabled" : ""}>${esc(IT("submit", "Submit"))}</button></div></form>`;
+    return String(html`<form class="afd-form card stack" data-form="afd-form-submit" data-afd-form="${v.id}"><div class="afd-fhead"><h2>${title}</h2>${R.ro ? "" : html`<button type="button" class="btn sm" data-act="afd-form-edit">${icH("edit")}${IT("formEditT", "Edit form")}</button>`}</div><p class="sub">${desc}</p>
+      <label class="lbl" for="afdq-${v.id}-title">${IT("formName", "Task name")} *</label><input class="ctl" id="afdq-${v.id}-title" name="__title" required>
+      ${keys.map(k => html`<div class="afd-q">${q(k)}</div>`)}<div class="row-btns"><button class="btn primary" ${R.ro ? "disabled" : ""}>${IT("submit", "Submit")}</button></div></form>`);
   }
   ACT["afd-form-edit"] = el => { const c = viewOf(el); if (!c) return; st().formEdit[c.view.id] = !st().formEdit[c.view.id]; renderBody(); };
   ACT["afd-form-again"] = el => { const c = viewOf(el); if (!c) return; delete st().formDone[c.view.id]; renderBody(); };
@@ -517,20 +515,20 @@
     const total = parts.reduce((a, b) => a + b.v, 0); let ang = -Math.PI / 2; const R0 = 90, r0 = 52, cx = 110, cy = 110;
     const arcs = parts.map((d, i) => { const a = (d.v / total) * Math.PI * 2; const a2 = ang + a; const large = a > Math.PI ? 1 : 0; const p = (r, t) => `${cx + r * Math.cos(t)},${cy + r * Math.sin(t)}`; const col = SERIES[i % 8]; d.col = col;
       const path = a >= Math.PI * 2 - 1e-6 ? `M${p(R0, 0)}A${R0},${R0} 0 1 1 ${p(R0, Math.PI)}A${R0},${R0} 0 1 1 ${p(R0, 0)}M${p(r0, 0)}A${r0},${r0} 0 1 0 ${p(r0, Math.PI)}A${r0},${r0} 0 1 0 ${p(r0, 0)}Z` : `M${p(R0, ang)}A${R0},${R0} 0 ${large} 1 ${p(R0, a2)}L${p(r0, a2)}A${r0},${r0} 0 ${large} 0 ${p(r0, ang)}Z`; ang = a2;
-      return `<path class="afd-mark" d="${path}" fill="${col}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(d))} (${Math.round((d.v / total) * 100)}%)</title></path>`; }).join("");
-    return `<div class="afd-pie"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: IT("chPie", "Pie"), value: metricLabel, by: byLabel }))}">${arcs}<text x="110" y="106" text-anchor="middle" class="afd-ctot">${esc(fmtV(total))}</text><text x="110" y="124" text-anchor="middle" class="afd-csub">${esc(metricLabel)}</text></svg><ul class="afd-legend">${parts.map(d => `<li><span class="afd-gdot" style="background:${d.col}"></span>${esc(d.label)} <b>${esc(fmtV(d.v))}</b></li>`).join("")}</ul></div>`;
+      return html`<path class="afd-mark" d="${path}" fill="${col}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${tip(d)} (${Math.round((d.v / total) * 100)}%)</title></path>`; });
+    return String(html`<div class="afd-pie"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${IT("chartAria", "{type} chart of {value} by {by}", { type: IT("chPie", "Pie"), value: metricLabel, by: byLabel })}">${arcs}<text x="110" y="106" text-anchor="middle" class="afd-ctot">${fmtV(total)}</text><text x="110" y="124" text-anchor="middle" class="afd-csub">${metricLabel}</text></svg><ul class="afd-legend">${parts.map(d => html`<li><span class="afd-gdot" style="background:${d.col}"></span>${d.label} <b>${fmtV(d.v)}</b></li>`)}</ul></div>`);
   }
   /** A bar chart, or with c.line a line chart, over a value axis of three ticks. c: {fmtV, metricLabel, byLabel, line}. */
   function axisChartHTML(data, { fmtV, metricLabel, byLabel, line }) {
     const max = Math.max(...data.map(d => d.v), 1); const tip = d => chartTip(d, fmtV);
     const n = data.length, bw = Math.max(28, Math.min(72, Math.floor(560 / n))), gap = 8, H = 200, L = 12 + 6.5 * Math.max(fmtV(max).length, fmtV(max / 2).length, 1), Wd = L + n * (bw + gap) + 10;
     const y = val => H - (val / max) * (H - 20); const ticks = [0, max / 2, max];
-    const grid = ticks.map(tk => `<line x1="${L}" x2="${Wd}" y1="${y(tk)}" y2="${y(tk)}" class="afd-gridl"/><text x="${L - 6}" y="${y(tk) + 4}" text-anchor="end" class="afd-axis">${esc(fmtV(tk))}</text>`).join("");
-    const labels = data.map((d, i) => `<text x="${L + i * (bw + gap) + bw / 2}" y="${H + 16}" text-anchor="middle" class="afd-axis">${esc(d.label.length > 12 ? d.label.slice(0, 11) + "…" : d.label)}<title>${esc(d.label)}</title></text>`).join("");
+    const grid = ticks.map(tk => html`<line x1="${L}" x2="${Wd}" y1="${y(tk)}" y2="${y(tk)}" class="afd-gridl"/><text x="${L - 6}" y="${y(tk) + 4}" text-anchor="end" class="afd-axis">${fmtV(tk)}</text>`);
+    const labels = data.map((d, i) => html`<text x="${L + i * (bw + gap) + bw / 2}" y="${H + 16}" text-anchor="middle" class="afd-axis">${d.label.length > 12 ? d.label.slice(0, 11) + "…" : d.label}<title>${d.label}</title></text>`);
     let marks;
-    if (line) { const pts = data.map((d, i) => [L + i * (bw + gap) + bw / 2, y(d.v)]); marks = `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${SERIES[0]}" stroke-width="2"/>` + pts.map((p, i) => `<circle class="afd-mark" cx="${p[0]}" cy="${p[1]}" r="5" fill="${SERIES[0]}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${esc(tip(data[i]))}</title></circle>`).join(""); }
-    else marks = data.map((d, i) => { const x = L + i * (bw + gap), h = Math.max(0, H - y(d.v)); const r = Math.min(4, h); return `<path class="afd-mark" d="M${x},${H}V${H - h + r}Q${x},${H - h} ${x + r},${H - h}H${x + bw - r}Q${x + bw},${H - h} ${x + bw},${H - h + r}V${H}Z" fill="${SERIES[0]}" tabindex="0"><title>${esc(tip(d))}</title></path>${d.v ? `<text x="${x + bw / 2}" y="${H - h - 5}" text-anchor="middle" class="afd-val">${esc(fmtV(d.v))}</text>` : ""}`; }).join("");
-    return `<div class="afd-chartwrap"><svg viewBox="0 0 ${Wd} ${H + 26}" width="${Wd}" height="${H + 26}" role="img" aria-label="${esc(IT("chartAria", "{type} chart of {value} by {by}", { type: line ? IT("chLine", "Line") : IT("chBar", "Bar"), value: metricLabel, by: byLabel }))}">${grid}${marks}${labels}</svg></div>`;
+    if (line) { const pts = data.map((d, i) => [L + i * (bw + gap) + bw / 2, y(d.v)]); marks = html`<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${SERIES[0]}" stroke-width="2"/>${pts.map((p, i) => html`<circle class="afd-mark" cx="${p[0]}" cy="${p[1]}" r="5" fill="${SERIES[0]}" stroke="var(--surface)" stroke-width="2" tabindex="0"><title>${tip(data[i])}</title></circle>`)}`; }
+    else marks = data.map((d, i) => { const x = L + i * (bw + gap), h = Math.max(0, H - y(d.v)); const r = Math.min(4, h); return html`<path class="afd-mark" d="M${x},${H}V${H - h + r}Q${x},${H - h} ${x + r},${H - h}H${x + bw - r}Q${x + bw},${H - h} ${x + bw},${H - h + r}V${H}Z" fill="${SERIES[0]}" tabindex="0"><title>${tip(d)}</title></path>${d.v ? html`<text x="${x + bw / 2}" y="${H - h - 5}" text-anchor="middle" class="afd-val">${fmtV(d.v)}</text>` : ""}`; });
+    return String(html`<div class="afd-chartwrap"><svg viewBox="0 0 ${Wd} ${H + 26}" width="${Wd}" height="${H + 26}" role="img" aria-label="${IT("chartAria", "{type} chart of {value} by {by}", { type: line ? IT("chLine", "Line") : IT("chBar", "Bar"), value: metricLabel, by: byLabel })}">${grid}${marks}${labels}</svg></div>`);
   }
   /** The chart view: a bar, line or pie chart of a metric (count, sum or average of a number column) by a group key, with its settings and an accessible table. */
   function chartHTML(R, v, tasks) {
@@ -543,14 +541,14 @@
     const data = groups.map((g, i) => ({ id: g.id, label: g.label, v: valOf(g), color: g.color })).filter(d => ch.type !== "pie" || d.v > 0);
     const fmtV = x => (mc && mc.prop ? fmtNum(x, mc.prop) : mc && mc.key === "estimate" ? fmtEst(Math.round(x)) : String(Math.round(x * 100) / 100));
     const metricLabel = mc ? `${CALC_LABEL()[agg] || agg} · ${mc.label}` : IT("c.count", "Count");
-    const bar = `<div class="filters afd-bar"><span class="seg sm" role="group" aria-label="${esc(IT("chartType", "Chart type"))}">${[["bar", IT("chBar", "Bar")], ["pie", IT("chPie", "Pie")], ["line", IT("chLine", "Line")]].map(([k, l]) => `<button class="${ch.type === k ? "on" : ""}" data-act="afd-chart" data-k="type" data-v="${k}" aria-pressed="${ch.type === k}">${esc(l)}</button>`).join("")}</span>
-      <label class="lbl afd-lbl">${esc(IT("chartBy", "By"))}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="by">${gb.map(([k, l]) => `<option value="${esc(k)}" ${by === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      <label class="lbl afd-lbl">${esc(IT("chartValue", "Value"))}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="metric"><option value="count">${esc(IT("c.count", "Count"))}</option>${nums.map(([k, l]) => ["sum", "avg"].map(a => `<option value="${a}:${esc(k)}" ${ch.metric === a + ":" + k ? "selected" : ""}>${esc((a === "sum" ? IT("c.sum", "Sum") : IT("c.avg", "Average")) + " · " + l)}</option>`).join("")).join("")}</select></label>${propsBtn(R)}</div>`;
-    if (!data.length || !data.some(d => d.v)) return bar + emptyHTML("chart", IT("chartEmpty", "Nothing to chart"), IT("chartEmptySub", "No tasks in this view have a value for this property."));
+    const bar = html`<div class="filters afd-bar"><span class="seg sm" role="group" aria-label="${IT("chartType", "Chart type")}">${[["bar", IT("chBar", "Bar")], ["pie", IT("chPie", "Pie")], ["line", IT("chLine", "Line")]].map(([k, l]) => html`<button class="${ch.type === k ? "on" : ""}" data-act="afd-chart" data-k="type" data-v="${k}" aria-pressed="${ch.type === k}">${l}</button>`)}</span>
+      <label class="lbl afd-lbl">${IT("chartBy", "By")}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="by">${gb.map(([k, l]) => html`<option value="${k}" ${by === k ? "selected" : ""}>${l}</option>`)}</select></label>
+      <label class="lbl afd-lbl">${IT("chartValue", "Value")}<select class="ctl sm" data-act-change="afd-chart-sel" data-k="metric"><option value="count">${IT("c.count", "Count")}</option>${nums.map(([k, l]) => ["sum", "avg"].map(a => html`<option value="${a}:${k}" ${ch.metric === a + ":" + k ? "selected" : ""}>${(a === "sum" ? IT("c.sum", "Sum") : IT("c.avg", "Average")) + " · " + l}</option>`))}</select></label>${raw(propsBtn(R))}</div>`;
+    if (!data.length || !data.some(d => d.v)) return String(bar) + emptyHTML("chart", IT("chartEmpty", "Nothing to chart"), IT("chartEmptySub", "No tasks in this view have a value for this property."));
     const c = { fmtV, metricLabel, byLabel: colDef(by, R).label, line: ch.type === "line" };
     const svg = ch.type === "pie" ? pieChartHTML(data, c) : axisChartHTML(data, c);
-    const table = `<details class="afd-ctable"><summary>${esc(IT("asTable", "Show as a table"))}</summary><table class="tb"><thead><tr><th>${esc(c.byLabel)}</th><th>${esc(metricLabel)}</th></tr></thead><tbody>${data.map(d => `<tr><td>${esc(d.label)}</td><td>${esc(fmtV(d.v))}</td></tr>`).join("")}</tbody></table></details>`;
-    return bar + `<div class="afd-chart card" data-afd-chart="${esc(ch.type)}"><div class="afd-ctitle">${esc(metricLabel)} · ${esc(c.byLabel)}</div>${svg}</div>` + table;
+    const table = html`<details class="afd-ctable"><summary>${IT("asTable", "Show as a table")}</summary><table class="tb"><thead><tr><th>${c.byLabel}</th><th>${metricLabel}</th></tr></thead><tbody>${data.map(d => html`<tr><td>${d.label}</td><td>${fmtV(d.v)}</td></tr>`)}</tbody></table></details>`;
+    return String(html`${bar}<div class="afd-chart card" data-afd-chart="${ch.type}"><div class="afd-ctitle">${metricLabel} · ${c.byLabel}</div>${raw(svg)}</div>${table}`);
   }
   ACT["afd-chart"] = el => vset(el, v => { v.chart = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart, { [el.dataset.k]: el.dataset.v }); });
   ACT["afd-chart-sel"] = el => vset(el, v => { v.chart = Object.assign({ type: "bar", by: "", metric: "count" }, v.chart, { [el.dataset.k]: el.value }); });
@@ -582,13 +580,13 @@
     const rows = viewTasks(R, v, tasks); const by = {}; const undated = [];
     rows.forEach(t => { const r = calRange(t, key, R); if (!r) { undated.push(t); return; } let d = r.s; for (let i = 0; i < 62 && d <= r.e; i++) { (by[d] = by[d] || []).push(t); d = addDays(d, 1); } });
     const days = Array.from({ length: 7 }, (_, i) => addDays(start, i)).filter(d => !hide || ![0, 6].includes(parseYmd(d).getDay()));
-    const wd = days.map(d => `<div class="afd-cwd">${esc(parseYmd(d).toLocaleDateString(undefined, { weekday: "short" }))}</div>`).join("");
-    let cells = ""; for (let i = 0; i < 42; i++) { const d = addDays(start, i); if (hide && [0, 6].includes(parseYmd(d).getDay())) continue; const its = (by[d] || []).sort(byDefault);
-      cells += `<div class="afd-cday ${d.slice(0, 7) !== cur ? "out" : ""} ${d === T ? "is-today" : ""}" data-afd-day="${d}" aria-label="${esc(fmtDate(d))}"><span class="afd-cdn">${+d.slice(8)}</span>${its.map(t => `<div role="button" tabindex="0" class="afd-cchip ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" data-afd-cal="1" ${R.ro ? "" : `draggable="true"`}>${esc(t.title || IT("untitled", "Untitled"))}</div>`).join("")}</div>`; }
+    const wd = days.map(d => html`<div class="afd-cwd">${parseYmd(d).toLocaleDateString(undefined, { weekday: "short" })}</div>`);
+    const cells = []; for (let i = 0; i < 42; i++) { const d = addDays(start, i); if (hide && [0, 6].includes(parseYmd(d).getDay())) continue; const its = (by[d] || []).sort(byDefault);
+      cells.push(html`<div class="afd-cday ${d.slice(0, 7) !== cur ? "out" : ""} ${d === T ? "is-today" : ""}" data-afd-day="${d}" aria-label="${fmtDate(d)}"><span class="afd-cdn">${+d.slice(8)}</span>${its.map(t => html`<div role="button" tabindex="0" class="afd-cchip ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${t.id}" data-afd-card="${t.id}" data-afd-cal="1" ${R.ro ? "" : html`draggable="true"`}>${t.title || IT("untitled", "Untitled")}</div>`)}</div>`); }
     const title = parseYmd(first).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-    const bar = `<div class="filters afd-bar"><button class="icon-btn" data-act="afd-cal-nav" data-v="-1" aria-label="${esc(IT("prevMonth", "Previous month"))}">‹</button><b class="afd-ctitle">${esc(title)}</b><button class="icon-btn" data-act="afd-cal-nav" data-v="1" aria-label="${esc(IT("nextMonth", "Next month"))}">›</button><button class="btn sm" data-act="afd-cal-nav" data-v="0">${esc(IT("today", "Today"))}</button>${calSettingsHTML(R, v)}</div>`;
-    return `${bar}<div class="afd-calwrap"><div class="afd-cal" style="--cd:${days.length}">${wd}${cells}</div></div>
-      <div class="afd-tray" data-afd-tray><div class="group-h">${esc(IT("noDateT", "No date"))} <span class="n">${undated.length}</span></div>${undated.slice(0, 50).map(t => `<div role="button" tabindex="0" class="afd-cchip" data-act="open" data-id="${esc(t.id)}" data-afd-card="${esc(t.id)}" data-afd-cal="1" ${R.ro ? "" : `draggable="true"`}>${esc(t.title || IT("untitled", "Untitled"))}</div>`).join("")}</div>`;
+    const bar = html`<div class="filters afd-bar"><button class="icon-btn" data-act="afd-cal-nav" data-v="-1" aria-label="${IT("prevMonth", "Previous month")}">‹</button><b class="afd-ctitle">${title}</b><button class="icon-btn" data-act="afd-cal-nav" data-v="1" aria-label="${IT("nextMonth", "Next month")}">›</button><button class="btn sm" data-act="afd-cal-nav" data-v="0">${IT("today", "Today")}</button>${raw(calSettingsHTML(R, v))}</div>`;
+    return String(html`${bar}<div class="afd-calwrap"><div class="afd-cal" style="--cd:${days.length}">${wd}${cells}</div></div>
+      <div class="afd-tray" data-afd-tray><div class="group-h">${IT("noDateT", "No date")} <span class="n">${undated.length}</span></div>${undated.slice(0, 50).map(t => html`<div role="button" tabindex="0" class="afd-cchip" data-act="open" data-id="${t.id}" data-afd-card="${t.id}" data-afd-cal="1" ${R.ro ? "" : html`draggable="true"`}>${t.title || IT("untitled", "Untitled")}</div>`)}</div>`);
   }
   ACT["afd-cal-nav"] = el => { const c = viewOf(el); if (!c) return; const u = st(); const cur = u.cal[c.view.id] || today().slice(0, 7); const [y, m] = cur.split("-").map(Number); const d = +el.dataset.v; u.cal[c.view.id] = !d ? today().slice(0, 7) : ymd(new Date(y, m - 1 + d, 1)).slice(0, 7); renderBody(); };
   W.calMove = (vid, taskId, day) => { const c = viewOf(document.querySelector(`[data-pv][data-vid="${CSS.escape(vid)}"]`)); if (c && S.tasks[taskId]) calMove(S.tasks[taskId], c, day); };

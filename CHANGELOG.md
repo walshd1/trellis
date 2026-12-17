@@ -144,6 +144,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the other database views (js/projects/database-ui.js, last part: the board with swimlanes, gallery, feed,
+  form, chart and calendar) build their markup with the `html` tag; the file's last 133 `esc()` calls are gone. Each
+  view and a card still return strings. The feed's avatar initial is now escaped after it is upper-cased, so a `<`
+  or `&` reads `&lt;` / `&amp;` rather than `&LT;` / `&AMP;` (the same text in the page). HT-93 compares 25 pieces
+  of markup before and after, every view kind in its states.
 - App: the database grid (js/projects/database-ui.js, second part: the table view, its inline editors, column picker,
   groups and calculations) builds its markup with the `html` tag; 81 more of the file's `esc()` calls are gone (133
   left, in the other views). A row is still a string for W11P.win's windows. Fixed on the way, before it shipped:
