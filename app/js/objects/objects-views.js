@@ -245,12 +245,10 @@
     inp.addEventListener("blur", () => commit(true));
   }
   /* kanban drag and drop */
-  let dragId = null;
-  document.addEventListener("dragstart", e => { const c = e.target && e.target.closest && e.target.closest("[data-om-card]"); if (!c) return; dragId = c.dataset.omCard; try { e.dataTransfer.setData("text/plain", "om:" + dragId); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* old browser */ } });
-  document.addEventListener("dragover", e => { if (!dragId) return; const col = e.target && e.target.closest && e.target.closest("[data-om-col]"); if (col) { e.preventDefault(); col.classList.add("om-over"); } });
-  document.addEventListener("dragleave", e => { const col = e.target && e.target.closest && e.target.closest("[data-om-col]"); if (col) col.classList.remove("om-over"); });
-  document.addEventListener("drop", e => { const col = e.target && e.target.closest && e.target.closest("[data-om-col]"); if (!col || !dragId) return; e.preventDefault(); const o = owner(col.dataset.o); const rw = OM.row(dragId); dragId = null; if (!o || !rw) return; applyGroup(rw, curView(o).group || "type", col.dataset.omCol); refresh(o.key); });
-  document.addEventListener("dragend", () => { dragId = null; });
+  dragDrop({
+    src: "[data-om-card]", dst: "[data-om-col]", over: ["om-over"], pre: "om:", start: c => c.dataset.omCard,
+    drop: (id, col) => { const o = owner(col.dataset.o), rw = OM.row(id); if (!o || !rw) return; applyGroup(rw, curView(o).group || "type", col.dataset.omCol); refresh(o.key); }
+  });
 
   /** A query's page (set-<id>): its source types and conditions, then its objects in its views. */
   function setBody(id) {

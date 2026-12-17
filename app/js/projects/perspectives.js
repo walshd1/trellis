@@ -35,18 +35,12 @@
   });
 
   /* 12. Drag to reorder (tags on the Tags page and in the sidebar; perspectives in the sidebar) */
-  let dragKey = null;
-  document.addEventListener("dragstart", e => { const el = e.target && e.target.closest && e.target.closest("[data-ox-drag]"); if (!el) return; dragKey = el.dataset.oxDrag; try { e.dataTransfer.setData("text/x-ox", dragKey); e.dataTransfer.effectAllowed = "move"; } catch (x) {} e.stopPropagation(); }, true);
-  document.addEventListener("dragover", e => { if (!dragKey) return; const el = e.target && e.target.closest && e.target.closest("[data-ox-drop]"); if (el && el.dataset.oxDrop.split(":")[0] === dragKey.split(":")[0]) { e.preventDefault(); el.classList.add("ox-over"); } }, true);
-  document.addEventListener("dragleave", e => { const el = e.target && e.target.closest && e.target.closest("[data-ox-drop]"); if (el) el.classList.remove("ox-over"); }, true);
-  document.addEventListener("drop", e => {
-    if (!dragKey) return; const el = e.target && e.target.closest && e.target.closest("[data-ox-drop]"); const k = dragKey; dragKey = null;
-    if (!el) return; const [kind, from] = [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)]; const to = el.dataset.oxDrop.slice(kind.length + 1);
-    if (el.dataset.oxDrop.slice(0, kind.length + 1) !== kind + ":" || from === to) return;
-    e.preventDefault(); e.stopPropagation();
-    if (kind === "tag") { moveTag(from, to); rerender(); } else if (kind === "filter") moveFilter(from, to);
-  }, true);
-  document.addEventListener("dragend", () => { dragKey = null; $$(".ox-over").forEach(x => x.classList.remove("ox-over")); }, true);
+  dragDrop({
+    src: "[data-ox-drag]", dst: "[data-ox-drop]", over: ["ox-over"], cap: true, types: ["text/x-ox"],
+    start: (el, e) => { e.stopPropagation(); return el.dataset.oxDrag; },
+    ok: (k, el) => el.dataset.oxDrop.split(":")[0] === k.split(":")[0],
+    drop: (k, el) => { const i = k.indexOf(":"), from = k.slice(i + 1), to = el.dataset.oxDrop.slice(i + 1); if (from === to) return; if (k.slice(0, i) === "tag") { moveTag(from, to); rerender(); } else moveFilter(from, to); }
+  });
 
   addStyle(`
   .ox-avail{margin-left:6px;flex-wrap:wrap}

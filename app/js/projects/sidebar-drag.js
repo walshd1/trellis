@@ -55,7 +55,6 @@
 
   /* 7b. Areas reorder by drag too (Things #66, round 10): an area header is draggable; dropping it on the top or bottom half
      of another area header puts it before or after that area (the order of settings.areas, which the sidebar follows). */
-  let adrag = null;
   /** Move area id before or after area targetId in settings.areas; saves and re-renders the sidebar. → whether it moved */
   function areaReorder(id, targetId, after) {
     const list = (S.settings.areas || []).slice(); const a = list.find(x => x && x.id === id); if (!a || id === targetId || !list.some(x => x && x.id === targetId)) return false;
@@ -65,21 +64,18 @@
     return true;
   }
   W.areaReorder = areaReorder;
-  const areaHead = t => t && t.closest && t.closest('#side .area-name[data-area-drop]:not([data-area-drop=""])');
+  const AH = '#side .area-name[data-area-drop]:not([data-area-drop=""])'; // an area header that can be dragged
   /** Make every area header in the sidebar draggable (once), with a hint. */
-  const markAreas = () => $all('#side .area-name[data-area-drop]:not([data-area-drop=""])').forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
+  const markAreas = () => $all(AH).forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
   SIDE_AFTER.push(() => { try { markAreas(); } catch (e) {} });
   AFTER.push(() => { try { markAreas(); } catch (e) {} });
-  document.addEventListener("dragstart", e => { const el = areaHead(e.target); adrag = el && e.target === el ? el.dataset.areaDrop : null; if (adrag) try { e.dataTransfer.setData("text/plain", "area:" + adrag); e.dataTransfer.effectAllowed = "move"; } catch (err) {} }, true);
-  document.addEventListener("dragover", e => {
-    if (!adrag) return; const el = areaHead(e.target); clearSide(); if (!el || el.dataset.areaDrop === adrag) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); el.classList.add(e.clientY > r.top + r.height / 2 ? "w6u-sd-after" : "w6u-sd-before");
-  }, true);
-  document.addEventListener("drop", e => {
-    if (!adrag) return; const el = areaHead(e.target); clearSide(); const id = adrag; adrag = null; if (!el || el.dataset.areaDrop === id) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); areaReorder(id, el.dataset.areaDrop, e.clientY > r.top + r.height / 2);
-  }, true);
-  document.addEventListener("dragend", () => { adrag = null; }, true);
+  const half = (el, e) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+  dragDrop({
+    src: AH, dst: AH,
+    over: ["w6u-sd-before", "w6u-sd-after"], cap: true, stop: true, pre: "area:",
+    start: (el, e) => (e.target === el ? el.dataset.areaDrop : null), ok: (k, el) => el.dataset.areaDrop !== k,
+    mark: (el, e) => (half(el, e) ? "w6u-sd-after" : "w6u-sd-before"), drop: (id, el, e) => areaReorder(id, el.dataset.areaDrop, half(el, e))
+  });
 
   /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
   let phCanvas = null;

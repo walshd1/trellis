@@ -70,19 +70,11 @@
   function fixDeadline(id, d) { const x = S.tasks[id]; if (x && x.due && dateOf(x.due) < d && typeof upcomingDay === "function" && upcomingDay(x, today()) !== d) updateTask(id, { due: d + String(x.due).slice(10) }); }
   W.planOn = planOn;
   // drag & drop of cards between day columns (planner, Today/Upcoming boards, project calendar)
-  let dragCard = null;
-  document.addEventListener("dragstart", e => {
-    const c = e.target.closest && e.target.closest("[data-vx-card]"); if (!c) return;
-    dragCard = c.dataset.vxCard; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragCard); e.dataTransfer.setData("application/x-trellis-task", dragCard); } catch (err) {}
-    S.dragging = true;
+  dragDrop({
+    src: "[data-vx-card]", dst: "[data-vx-col]", over: ["vx-over"], busy: true, types: ["text/plain", "application/x-trellis-task"],
+    start: c => c.dataset.vxCard, ok: (k, col) => !col.dataset.vxNodrop,
+    drop: (id, col) => { planOn(S.tasks[id], col.dataset.vxDay || null); scheduleRender(); }, miss: scheduleRender, end: scheduleRender
   });
-  document.addEventListener("dragover", e => { if (!dragCard) return; const col = e.target.closest && e.target.closest("[data-vx-col]"); $all(".vx-over").forEach(x => x !== col && x.classList.remove("vx-over")); if (!col || col.dataset.vxNodrop) return; e.preventDefault(); col.classList.add("vx-over"); });
-  document.addEventListener("drop", e => {
-    if (!dragCard) return; const col = e.target.closest && e.target.closest("[data-vx-col]"); const id = dragCard; dragCard = null; S.dragging = false; $all(".vx-over").forEach(x => x.classList.remove("vx-over"));
-    if (!col || col.dataset.vxNodrop) { scheduleRender(); return; }
-    e.preventDefault(); e.stopPropagation(); planOn(S.tasks[id], col.dataset.vxDay || null); scheduleRender();
-  });
-  document.addEventListener("dragend", () => { if (dragCard) { dragCard = null; S.dragging = false; $all(".vx-over").forEach(x => x.classList.remove("vx-over")); scheduleRender(); } });
 
   /* ---------- free time and capacity (work hours, timed tasks, calendar events) ---------- */
   const workHours = () => (typeof calWH === "function" ? calWH() : Object.assign({ enabled: true, start: "09:00", end: "17:00", lunch: false }, S.settings.workHours || {}));

@@ -226,8 +226,8 @@ Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the
 Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, addStyle, the shell icons and the per-device layout preferences (lpGet / lpSet, …
 
 - Loads: start-up; Part 3 of the UI shell (split out of js/core/ui-base.js, CORE-03): L / LX / LXP, srSay, addStyle, the shell icons and the per-device layout preferences.
-- Defines (main: `LP`): `addStyle`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
-- Tests: ui-flows.smoke.js
+- Defines (main: `LP`): `addStyle`, `dragDrop`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
+- Tests: drag-drop.smoke.js, ui-flows.smoke.js
 
 <a id="f-js-core-ui-render-js"></a>
 ### js/core/ui-render.js
@@ -5186,6 +5186,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `downGhost` | `js/tasks/planning.js` |
 | `dPart` | `js/tasks/drawer-ui.js` |
 | `dr` | `js/tasks/drawer.js` |
+| `dragDrop` | `js/core/ui-helpers.js` |
 | `DRAWER_AFTER` | `js/tasks/drawer.js` |
 | `DRAWER_BEFORE` | `js/tasks/drawer.js` |
 | `DRAWER_ON` | `js/tasks/drawer-ui.js` |

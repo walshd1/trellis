@@ -1,7 +1,7 @@
 /* Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, addStyle, the shell icons and the
- * per-device layout preferences (lpGet / lpSet, finePointer, isPhone).
+ * per-device layout preferences (lpGet / lpSet, finePointer, isPhone), and dragDrop, the one document-level drag and drop.
  * Loaded by a classic script tag in index.html after js/core/ui-lazy.js. Tests: test/i18n-extra.build.test.js,
- * test/ui-layout.smoke.js, test/globals.smoke.js. */
+ * test/ui-layout.smoke.js, test/globals.smoke.js, test/drag-drop.smoke.js. */
 "use strict";
 const areaSw = () => lpGet("areaSwitcher", S.settings.lookFeel === "mindwtr" ? "switcher" : "buttons") === "switcher"; // js/settings/look-and-feel.js: the Mindwtr look defaults to the switcher
 const L = tx; // shell i18n shorthand (js/core/core.js; see js/i18n/i18n.js)
@@ -11,6 +11,35 @@ const LXP = p => (k, fb, v) => LX(p + k, fb, v); // LX for one strings prefix: c
 /** Say m to screen readers through the one shared live region (js/core/a11y.js A11y.announce; loads its group). */
 const srSay = m => Lazy.load("a11y").then(() => A11y.announce(m), () => {});
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
+/** One document-level HTML drag and drop (FEA-06): a drag from an element matching o.src onto one matching o.dst.
+ * o.start(el, e) → the dragged key (null: not this drag); o.ok(key, el, e) → whether el takes it (default yes);
+ * o.drop(key, el, e) acts on a drop; o.miss() runs on a drop anywhere else; o.end(key) on a drag that ended without a drop.
+ * o.over: the hover classes (o.mark(el, e) picks one; default the first), cleared on every dragover, drop and dragend;
+ * o.types and o.pre: the dataTransfer types the key is set as (default text/plain) and its prefix there;
+ * o.cap: capture-phase listeners; o.stop: stopImmediatePropagation on a taken dragover and drop (else stopPropagation on
+ * the drop); o.busy: S.dragging is true while the drag lasts. Users: js/views/planner.js, js/projects/perspectives.js,
+ * js/projects/sidebar-drag.js (areas), js/objects/objects-views.js. Tests: test/drag-drop.smoke.js. */
+function dragDrop(o) {
+  let k = null;
+  const at = (e, s) => e.target.closest && e.target.closest(s), on = (t, f) => document.addEventListener(t, f, o.cap);
+  const ok = (el, e) => el && (!o.ok || o.ok(k, el, e)), clr = () => o.over.forEach(c => $$("." + c).forEach(x => x.classList.remove(c)));
+  on("dragstart", e => {
+    const el = at(e, o.src); k = el ? o.start(el, e) : null; if (k == null) return;
+    try { e.dataTransfer.effectAllowed = "move"; (o.types || ["text/plain"]).forEach(t => e.dataTransfer.setData(t, (o.pre || "") + k)); } catch (x) { /* old browser */ }
+    if (o.busy) S.dragging = true;
+  });
+  on("dragover", e => {
+    if (k == null) return; const el = at(e, o.dst); clr(); if (!ok(el, e)) return;
+    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); el.classList.add(o.mark ? o.mark(el, e) : o.over[0]);
+  });
+  on("dragleave", e => { const el = k != null && at(e, o.dst); if (el) el.classList.remove(...o.over); });
+  on("drop", e => {
+    if (k == null) return; const el = at(e, o.dst), y = ok(el, e), id = k; k = null; clr(); if (o.busy) S.dragging = false;
+    if (!y) { if (o.miss) o.miss(); return; }
+    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); else e.stopPropagation(); o.drop(id, el, e);
+  });
+  on("dragend", () => { const id = k; if (id == null) return; k = null; clr(); if (o.busy) S.dragging = false; if (o.end) o.end(id); });
+}
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',

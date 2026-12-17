@@ -144,6 +144,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: one drag-and-drop helper, `dragDrop` (js/core/ui-helpers.js), replaces four copies of the same five document
+  listeners (dragstart, dragover, dragleave, drop, dragend). The planner's day columns, the tag and perspective reorder,
+  the sidebar's area reorder and the objects kanban now pass it the source and target selectors, the hover class and
+  what a drop does; it sets the drag data, clears the hover marks, keeps `S.dragging` and resets its state. Small
+  differences that went away: every one of them now clears its hover mark when the pointer leaves a target or the drop
+  lands, and a kanban card dropped off the columns no longer leaves its drag pending until dragend. Start-up code fell
+  by 1,279 B. Clean code audit FEA-06, step 1 (the project rows in the sidebar, the board columns and the database
+  views still have their own listeners); drag-drop.smoke.js covers the helper, the users' own smokes cover each drag.
 - App: the quick-add parser (js/core/parse-quickadd.js) is easier to follow. Each of the six token styles (trellis,
   mindwtr, vikunja, todoist, superprod, ticktick) is one documented function in a table instead of a branch of an
   if / else chain. The section lookup, the reminders and the chips moved out of parse() into resolveSection,
