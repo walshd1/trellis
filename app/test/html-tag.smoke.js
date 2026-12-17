@@ -2802,10 +2802,15 @@ const SNAP_EDG = ([pid]) => {
   return out;
 };
 /* The R.hooks entries a whiteboard file pushes are the same functions in the old copy (their source did not change):
-   each one the old copy pushes takes the place of the current one with the same source, so the markup keeps its order. */
+   each one the old copy pushes takes the place of the current one with the same source, so the markup keeps its order.
+   The sources are compared without comments and white space: a bundled build (run-tests.js --bundled) serves the
+   current file stripped and minified (scripts/bundle.js minify), the old copy as written. */
 const EDG_HOOKS = {
   before: () => Object.fromEntries(Object.entries(Edgeless._.hooks).map(([k, a]) => [k, a.length])),
-  after: n => Object.entries(n).forEach(([k, len]) => { const a = Edgeless._.hooks[k]; a.splice(len).forEach(f => { const i = a.findIndex(g => String(g) === String(f)); if (i < 0) throw Error("no hook " + k + " like " + String(f).slice(0, 80)); a[i] = f; }); }),
+  after: n => {
+    const src = f => String(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:\\])\/\/[^\n]*/g, "$1").replace(/\s+/g, "");
+    Object.entries(n).forEach(([k, len]) => { const a = Edgeless._.hooks[k]; a.splice(len).forEach(f => { const i = a.findIndex(g => src(g) === src(f)); if (i < 0) throw Error("no hook " + k + " like " + String(f).slice(0, 80)); a[i] = f; }); });
+  },
 };
 /* Files with a top-level declaration that the old copy would declare again: the copy is loaded, from a blob: address, with
    it rewritten. */
