@@ -208,18 +208,8 @@ const QuickAdd = (() => {
       while ((m = keyRe.exec(s))) {
         const key = m[1].toLowerCase(), start = m.index, vStart = start + m[0].length, after = s.slice(vStart);
         if (key === "due" || key === "start" || key === "review") {
-          const words = []; const wr = /\S+/g; let w;
-          while ((w = wr.exec(after)) && words.length < 6) {
-            if (words.length && TOKCH.includes(w[0][0])) break;
-            if (!words.length && w.index > 0) break; // value must follow the colon directly
-            words.push({ end: w.index + w[0].length, text: w[0] });
-          }
-          let got = null;
-          for (let k = words.length; k >= 1 && !got; k--) {
-            const v = parseDatePhrase(after.slice(0, words[k - 1].end), C);
-            if (v) got = { v, end: words[k - 1].end };
-          }
-          if (!got) { warn(`Couldn't read the ${key} date "${words.length ? words[0].text : ""}"`); keyRe.lastIndex = vStart; continue; }
+          const got = readDate(after); // as /planned: reads it, so "/due:friday, then" works too
+          if (!got.v) { warn(`Couldn't read the ${key} date "${got.first}"`); keyRe.lastIndex = vStart; continue; }
           if (key === "due") setDue(got.v);
           else if (key === "start") r.start = valStr(got.v, false);
           else r.reviewAt = valStr(got.v, false);
@@ -368,99 +358,116 @@ const QuickAdd = (() => {
     };
     twAttrTokens();
     commonTokens();
-    if (mode === "mindwtr") {
-      mindwtrCommands();
-      statusTokens();
-      // Quoted names: +"X" !"X" @"x" #"x" %"X"
-      take(/(?<=\s)([+!@#%])"([^"]+)"(?=[\s,;:!?.)]|$)/g, mm => {
-        const v = mm[2].trim();
-        if (mm[1] === "+") { const p = findBy(projects, v); if (p) r.projectId = p.id; else r.newProjectName = v; }
-        else if (mm[1] === "!") { const a = findBy(areas, v); if (a) r.areaId = a.id; else { warn(`Unknown area "${v}"`); return false; } }
-        else if (mm[1] === "@") addCtx(v);
-        else if (mm[1] === "#") addTag(v);
-        else r.assignee = v;
-      });
-      // A +Name that matches no project names a new one (Mindwtr capture creates it on save); a single word unless quoted.
-      takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; delete r.newProjectName; }, w => { if (!/^\p{L}/u.test(w) || r.projectId || r.newProjectName) return false; r.newProjectName = w; });
-      takeGreedy("!", areas.map(a => a.name), n => { r.areaId = findBy(areas, n).id; }, w => { if (!/^\p{L}/u.test(w)) return false; warn(`Unknown area "${w}"`); return false; });
-      takeGreedy("%", people, n => { r.assignee = n; }, w => { r.assignee = w; });
-      take(/(?<=\s)@([\p{L}\p{N}_\-/.]+)/gu, mm => addCtx(mm[1]));
-      take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
-      trailing();
-    } else if (mode === "trellis") {
-      mindwtrCommands();
-      hashProject();
-      if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
-      take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addCtx(mm[1]));
-      take(/(?<=\s)\+([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
-      take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
-      take(/(?<=\s)\*(?=\s)/, () => { r.starred = true; });
-      take(/(?<=\s)~(\S+)(?=\s)/g, mm => { const d = parseDur(mm[1], true); if (d) { r.estimate = d; return; } warn(`Couldn't read the estimate "~${mm[1]}"`); return false; });
-      take(/(?<=\s)w(?:aiting)?:(\S+)(?=\s)/i, mm => { r.assignee = mm[1].replace(/_/g, " "); r.status = "waiting"; });
-      statusTokens(["myday", "focus"]);
-      take(/(?<=\s)!(low|med|medium|high)(?=\s)/i, mm => { r.energy = ENERGY[mm[1].toLowerCase()]; });
-      take(/(?<=\s)r:(\S+)(?=\s)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1], raw: mm[0] }); });
-      caretPlanned();
-      scanRepeat();
-      repeatModifiers();
-      scanDates();
-    } else if (mode === "vikunja") {
-      take(/(?<=\s)\*"([^"]+)"/g, mm => addTag(mm[1].trim()));
-      take(/(?<=\s)\*([^\s"*]+)/g, mm => addTag(mm[1]));
-      take(/(?<=\s)\+"([^"]+)"/g, mm => { const p = findBy(projects, mm[1]); if (p) r.projectId = p.id; else { warn(`Unknown project "${mm[1]}"`); return false; } });
-      takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown project "${w}"`); return false; });
-      take(/(?<=\s)@([^\s@]+)/g, mm => { if (r.assignee) { warn(`Only one assignee is supported; ignored "${mm[1]}"`); return; } r.assignee = mm[1]; });
-      take(/(?<=\s)!([1-5])(?=\s)/, mm => { r.priority = +mm[1]; });
-      scanRepeat();
-      // Vikunja's default repeat mode adds the interval to the task's current dates ("exact").
-      if (repeatRule && repeatRule.strategy !== "fluid" && !/^(strict|exact|fluid|defer)$/.test(opts.repeatStrategy)) repeatRule = Object.assign({}, repeatRule, { strategy: "exact" });
-      repeatModifiers();
-      scanDates();
-    } else if (mode === "superprod") {
-      // SP "!deadline" (opt-in in SP): "!friday" sets a hard deadline separate from the @ date.
-      { let m; const re = /(?<=\s)!(?=\S)/g; while ((m = re.exec(s))) { const at = m.index, got = readDate(s.slice(at + 1)); if (!got.v) { re.lastIndex = at + 1; continue; } deadlineVal = got.v; splice(at, at + 1 + got.end); re.lastIndex = at; } }
-      superprod();
-    } else if (mode === "ticktick") {
-      // TickTick smart recognition (behaviour from TickTick's help): ~List, ^Section, #tag, !high/!medium/!low/!none,
-      // natural dates and times, and a time range ("3pm-4pm", "15:00-16:30") that blocks the time on the calendar.
-      take(/(?<=\s)~"([^"]+)"/g, mm => { const p = findBy(projects, mm[1]); if (p) r.projectId = p.id; else { warn(`Unknown list "${mm[1]}"`); return false; } });
-      takeGreedy("~", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown list "${w}"`); return false; });
-      {
-        const secs = r.projectId ? ((projects.find(x => x.id === r.projectId) || {}).sections || []).map(x => Object.assign({ pid: r.projectId }, x)) : [].concat(...projects.map(p => (p.sections || []).map(x => Object.assign({ pid: p.id }, x))));
-        takeGreedy("^", secs.map(x => x.name), n => { const hits = secs.filter(x => x.name === n); if (hits.length === 1 || r.projectId) { r.sectionId = hits[0].id; r.projectId = hits[0].pid; } else warn(`Section "${n}" exists in several lists; add the list too`); }, w => { warn(`Unknown section "${w}"`); return false; });
-      }
-      take(/(?<=\s)!(high|medium|med|low|none)(?=\s)/gi, mm => { r.priority = { high: 3, medium: 2, med: 2, low: 1, none: 0 }[mm[1].toLowerCase()]; });
-      take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
-      const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?", TM1 = "(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(am|pm|a|p))?";
-      take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM1}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
-        const [, h1, m1, a1, h2, m2, a2] = mm;
-        if (!a1 && !a2 && !m1 && !m2) return false; // "2-3" stays text
-        const to24 = (h, ap) => { h = +h; if (!ap) return h; ap = ap[0].toLowerCase(); return ap === "p" ? (h % 12) + 12 : h % 12; };
-        let s1 = to24(h1, a1 || a2) * 60 + +(m1 || 0); const s2 = to24(h2, a2 || a1) * 60 + +(m2 || 0);
-        if (!a1 && a2 && s1 >= s2) s1 -= 12 * 60; // "11-1pm" → 11am to 1pm
-        if (s1 < 0 || s2 > 24 * 60 || s2 <= s1 || +h1 > 24 || +h2 > 24) return false;
-        r.__range = [s1, s2];
-      });
-      scanRepeat();
-      repeatModifiers();
-      scanDates();
-    } else { // todoist
-      hashProject();
-      if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
-      // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
-      if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = (secs.find(x => x.name === n) || {}).id; }, () => false); }
-      take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
-      takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = byFirstName(w) || w.replace(/_/g, " "); });
-      take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
-      // Reminders: "!3pm", "!15:30", "!30 min before", "!1h before" (before the task's time)
-      take(/(?<=\s)!(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)(\s+before)?(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1] + mm[2][0].toLowerCase(), raw: mm[0], before: true }); });
-      take(/(?<=\s)!(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1].replace(/\s+/g, "").toLowerCase(), raw: mm[0] }); });
-      // Duration: "for 45 min", "for 1h", "for 1h 30m" (sets the estimate)
-      take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
-      scanRepeat();
-      repeatModifiers();
-      scanDates();
-    }
+    /* One function per dialect: its own tokens after the shared ones above (CORE-04 step 5). */
+    const DIALECT = {
+      /** Mindwtr: /key:value commands, status words, quoted names, +Project (a new one when unknown), !Area, %person,
+       *  @context, #tag, and a date only at the very end. */
+      mindwtr() {
+        mindwtrCommands();
+        statusTokens();
+        // Quoted names: +"X" !"X" @"x" #"x" %"X"
+        take(/(?<=\s)([+!@#%])"([^"]+)"(?=[\s,;:!?.)]|$)/g, mm => {
+          const v = mm[2].trim();
+          if (mm[1] === "+") { const p = findBy(projects, v); if (p) r.projectId = p.id; else r.newProjectName = v; }
+          else if (mm[1] === "!") { const a = findBy(areas, v); if (a) r.areaId = a.id; else { warn(`Unknown area "${v}"`); return false; } }
+          else if (mm[1] === "@") addCtx(v);
+          else if (mm[1] === "#") addTag(v);
+          else r.assignee = v;
+        });
+        // A +Name that matches no project names a new one (Mindwtr capture creates it on save); a single word unless quoted.
+        takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; delete r.newProjectName; }, w => { if (!/^\p{L}/u.test(w) || r.projectId || r.newProjectName) return false; r.newProjectName = w; });
+        takeGreedy("!", areas.map(a => a.name), n => { r.areaId = findBy(areas, n).id; }, w => { if (!/^\p{L}/u.test(w)) return false; warn(`Unknown area "${w}"`); return false; });
+        takeGreedy("%", people, n => { r.assignee = n; }, w => { r.assignee = w; });
+        take(/(?<=\s)@([\p{L}\p{N}_\-/.]+)/gu, mm => addCtx(mm[1]));
+        take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
+        trailing();
+      },
+      /** Trellis: the Mindwtr commands as aliases, #Project, @context, +tag, p1-p4, * starred, ~estimate, w:person
+       *  (waiting), status words, !energy, r: reminders, ^planned, repeats and dates anywhere. */
+      trellis() {
+        mindwtrCommands();
+        hashProject();
+        if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
+        take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addCtx(mm[1]));
+        take(/(?<=\s)\+([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
+        take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
+        take(/(?<=\s)\*(?=\s)/, () => { r.starred = true; });
+        take(/(?<=\s)~(\S+)(?=\s)/g, mm => { const d = parseDur(mm[1], true); if (d) { r.estimate = d; return; } warn(`Couldn't read the estimate "~${mm[1]}"`); return false; });
+        take(/(?<=\s)w(?:aiting)?:(\S+)(?=\s)/i, mm => { r.assignee = mm[1].replace(/_/g, " "); r.status = "waiting"; });
+        statusTokens(["myday", "focus"]);
+        take(/(?<=\s)!(low|med|medium|high)(?=\s)/i, mm => { r.energy = ENERGY[mm[1].toLowerCase()]; });
+        take(/(?<=\s)r:(\S+)(?=\s)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1], raw: mm[0] }); });
+        caretPlanned();
+        scanRepeat();
+        repeatModifiers();
+        scanDates();
+      },
+      /** Vikunja: *label, +project (known ones only), @assignee (one), !1-!5, repeats ("exact" by default) and dates. */
+      vikunja() {
+        take(/(?<=\s)\*"([^"]+)"/g, mm => addTag(mm[1].trim()));
+        take(/(?<=\s)\*([^\s"*]+)/g, mm => addTag(mm[1]));
+        take(/(?<=\s)\+"([^"]+)"/g, mm => { const p = findBy(projects, mm[1]); if (p) r.projectId = p.id; else { warn(`Unknown project "${mm[1]}"`); return false; } });
+        takeGreedy("+", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown project "${w}"`); return false; });
+        take(/(?<=\s)@([^\s@]+)/g, mm => { if (r.assignee) { warn(`Only one assignee is supported; ignored "${mm[1]}"`); return; } r.assignee = mm[1]; });
+        take(/(?<=\s)!([1-5])(?=\s)/, mm => { r.priority = +mm[1]; });
+        scanRepeat();
+        // Vikunja's default repeat mode adds the interval to the task's current dates ("exact").
+        if (repeatRule && repeatRule.strategy !== "fluid" && !/^(strict|exact|fluid|defer)$/.test(opts.repeatStrategy)) repeatRule = Object.assign({}, repeatRule, { strategy: "exact" });
+        repeatModifiers();
+        scanDates();
+      },
+      /** Super Productivity: !deadline, then its short syntax (superprod above). */
+      superprod() {
+        // SP "!deadline" (opt-in in SP): "!friday" sets a hard deadline separate from the @ date.
+        { let m; const re = /(?<=\s)!(?=\S)/g; while ((m = re.exec(s))) { const at = m.index, got = readDate(s.slice(at + 1)); if (!got.v) { re.lastIndex = at + 1; continue; } deadlineVal = got.v; splice(at, at + 1 + got.end); re.lastIndex = at; } }
+        superprod();
+      },
+      /** TickTick: ~List, ^Section, !priority, #tag, a time range, repeats and dates. */
+      ticktick() {
+        // TickTick smart recognition (behaviour from TickTick's help): ~List, ^Section, #tag, !high/!medium/!low/!none,
+        // natural dates and times, and a time range ("3pm-4pm", "15:00-16:30") that blocks the time on the calendar.
+        take(/(?<=\s)~"([^"]+)"/g, mm => { const p = findBy(projects, mm[1]); if (p) r.projectId = p.id; else { warn(`Unknown list "${mm[1]}"`); return false; } });
+        takeGreedy("~", projects.map(p => p.name), n => { r.projectId = findBy(projects, n).id; }, w => { warn(`Unknown list "${w}"`); return false; });
+        {
+          const secs = r.projectId ? ((projects.find(x => x.id === r.projectId) || {}).sections || []).map(x => Object.assign({ pid: r.projectId }, x)) : [].concat(...projects.map(p => (p.sections || []).map(x => Object.assign({ pid: p.id }, x))));
+          takeGreedy("^", secs.map(x => x.name), n => { const hits = secs.filter(x => x.name === n); if (hits.length === 1 || r.projectId) { r.sectionId = hits[0].id; r.projectId = hits[0].pid; } else warn(`Section "${n}" exists in several lists; add the list too`); }, w => { warn(`Unknown section "${w}"`); return false; });
+        }
+        take(/(?<=\s)!(high|medium|med|low|none)(?=\s)/gi, mm => { r.priority = { high: 3, medium: 2, med: 2, low: 1, none: 0 }[mm[1].toLowerCase()]; });
+        take(/(?<=\s)#([\p{L}\p{N}_\-/.]+)/gu, mm => addTag(mm[1]));
+        const TM = "(\\d{1,2})(?:[:.](\\d{2}))?\\s*(am|pm|a|p)?", TM1 = "(\\d{1,2})(?:[:.](\\d{2}))?(?:\\s*(am|pm|a|p))?";
+        take(new RegExp(`(?<=\\s)(?:from\\s+)?${TM1}\\s*(?:-|–|to|until)\\s*${TM}(?=[\\s,.;]|$)`, "gi"), mm => {
+          const [, h1, m1, a1, h2, m2, a2] = mm;
+          if (!a1 && !a2 && !m1 && !m2) return false; // "2-3" stays text
+          const to24 = (h, ap) => { h = +h; if (!ap) return h; ap = ap[0].toLowerCase(); return ap === "p" ? (h % 12) + 12 : h % 12; };
+          let s1 = to24(h1, a1 || a2) * 60 + +(m1 || 0); const s2 = to24(h2, a2 || a1) * 60 + +(m2 || 0);
+          if (!a1 && a2 && s1 >= s2) s1 -= 12 * 60; // "11-1pm" → 11am to 1pm
+          if (s1 < 0 || s2 > 24 * 60 || s2 <= s1 || +h1 > 24 || +h2 > 24) return false;
+          r.__range = [s1, s2];
+        });
+        scanRepeat();
+        repeatModifiers();
+        scanDates();
+      },
+      /** Todoist: #Project and /Section, @label, +person, p1-p4, ! reminders, "for 45 min", repeats and dates. */
+      todoist() {
+        hashProject();
+        if (!r.projectId) take(/(?<=\s)#([^\s#@+]+)/, mm => { const p = findProjectPrefix(mm[1]); if (p) r.projectId = p.id; else r.newProjectName = mm[1].replace(/_/g, " "); });
+        // "/Section" after "#Project": only names of that project's sections count (other "/words" stay in the title).
+        if (r.projectId) { const pj = projects.find(x => x.id === r.projectId); const secs = (pj && pj.sections) || []; if (secs.length) takeGreedy("/", secs.map(x => x.name), n => { r.sectionId = (secs.find(x => x.name === n) || {}).id; }, () => false); }
+        take(/(?<=\s)@([\p{L}\p{N}_\-/]+)/gu, mm => addTag(mm[1]));
+        takeGreedy("+", people, n => { r.assignee = n; }, w => { r.assignee = byFirstName(w) || w.replace(/_/g, " "); });
+        take(/(?<=\s)[pP]([1-4])(?=\s)/, mm => { r.priority = TODOIST_P[mm[1]]; });
+        // Reminders: "!3pm", "!15:30", "!30 min before", "!1h before" (before the task's time)
+        take(/(?<=\s)!(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)(\s+before)?(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1] + mm[2][0].toLowerCase(), raw: mm[0], before: true }); });
+        take(/(?<=\s)!(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1].replace(/\s+/g, "").toLowerCase(), raw: mm[0] }); });
+        // Duration: "for 45 min", "for 1h", "for 1h 30m" (sets the estimate)
+        take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
+        scanRepeat();
+        repeatModifiers();
+        scanDates();
+      },
+    };
+    DIALECT[mode]();
 
     // ---- resolve due + repeat ----
     if (repeatRule) r.recurrence = repeatRule;
@@ -504,26 +511,45 @@ const QuickAdd = (() => {
       delete r.due;
     }
     if (plannedVal) r.planned = valStr(plannedVal, mode === "todoist");
-    // Section: within the chosen project, or the one project that has a section of that name.
-    if (sectionReq) {
-      const want = norm(sectionReq.name), secsOf = p => (p && p.sections) || [];
-      const pick = list => list.find(x => norm(x.name) === want) || list.find(x => norm(x.name).startsWith(want));
-      if (r.projectId) { const sec = pick(secsOf(projects.find(p => p.id === r.projectId))); if (sec) r.sectionId = sec.id; else { warn(`Unknown section "${sectionReq.name}" in this project`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); } }
-      else {
-        let hits = []; projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name) === want); if (sec) hits.push([p, sec]); });
-        if (!hits.length) projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name).startsWith(want)); if (sec) hits.push([p, sec]); });
-        if (hits.length === 1) { r.projectId = hits[0][0].id; r.sectionId = hits[0][1].id; }
-        else { warn(hits.length ? `Section "${sectionReq.name}" exists in several projects; add the project too` : `Unknown section "${sectionReq.name}"`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); }
-      }
-    }
-
+    if (sectionReq) resolveSection(r, sectionReq, projects);
     // TickTick time range: start and end on the typed day (today if none); the task is due that day.
     if (r.__range) {
       const [a, b] = r.__range; delete r.__range;
       const day = r.due ? r.due.slice(0, 10) : ymd(C.today), hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
       r.start = `${day}T${hhmm(a)}`; r.end = `${day}T${hhmm(b)}`; r.estimate = b - a; r.due = day;
     }
-    // ---- reminders ----
+    const putBack = remindersOf(r, pendingRem, C);
+    if (r.__putBack) { putBack.push(...r.__putBack); delete r.__putBack; }
+    r.title = restore((s + " " + putBack.join(" ")).replace(/\s+/g, " ").trim());
+    if (r.notes != null) r.notes = restore(r.notes);
+    r.links.forEach(l => { l.url = restore(l.url); l.title = restore(l.title); });
+    r.contexts = r.contexts.map(restore); r.tags = r.tags.map(restore);
+    if (r.assignee) r.assignee = restore(r.assignee);
+
+    r.chips = chipsOf(r, projects, areas, deadlineVal, C).concat(r.chips);
+    return r;
+  }
+
+  /** The section a /section: token names (req {name, raw}): within r's project, or the one project that has a section of
+   *  that name (the name in full first, then by its start). Sets r.sectionId (and r.projectId); otherwise a warning and
+   *  the token goes back into the title. */
+  function resolveSection(r, sectionReq, projects) {
+    const warn = w => r.warnings.push(w);
+    const want = norm(sectionReq.name), secsOf = p => (p && p.sections) || [];
+    const pick = list => list.find(x => norm(x.name) === want) || list.find(x => norm(x.name).startsWith(want));
+    if (r.projectId) { const sec = pick(secsOf(projects.find(p => p.id === r.projectId))); if (sec) r.sectionId = sec.id; else { warn(`Unknown section "${sectionReq.name}" in this project`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); } }
+    else {
+      let hits = []; projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name) === want); if (sec) hits.push([p, sec]); });
+      if (!hits.length) projects.forEach(p => { const sec = secsOf(p).find(x => norm(x.name).startsWith(want)); if (sec) hits.push([p, sec]); });
+      if (hits.length === 1) { r.projectId = hits[0][0].id; r.sectionId = hits[0][1].id; }
+      else { warn(hits.length ? `Section "${sectionReq.name}" exists in several projects; add the project too` : `Unknown section "${sectionReq.name}"`); r.__putBack = (r.__putBack || []).concat([sectionReq.raw]); }
+    }
+  }
+  /** The reminders the tokens asked for (pending: {kind: "r" | "remind-due" | "remind-start", val, raw, before?}), added to
+   *  r.reminders against r's due, planned or start time (warnings for those that cannot apply). → the raw tokens to put
+   *  back into the title */
+  function remindersOf(r, pendingRem, C) {
+    const warn = w => r.warnings.push(w);
     const dueTimed = r.due && r.due.length > 10, startTimed = r.start && r.start.length > 10;
     const putBack = [];
     for (const p of pendingRem) {
@@ -559,16 +585,13 @@ const QuickAdd = (() => {
         if (!startTimed) { warn("/remind-start needs a start date with a time"); putBack.push(p.raw); continue; }
         r.reminders.push({ id: rid(), type: "rel", anchor: "start", offsetMin: -+m[1] });
       }
-    }
+  }
 
-    if (r.__putBack) { putBack.push(...r.__putBack); delete r.__putBack; }
-    r.title = restore((s + " " + putBack.join(" ")).replace(/\s+/g, " ").trim());
-    if (r.notes != null) r.notes = restore(r.notes);
-    r.links.forEach(l => { l.url = restore(l.url); l.title = restore(l.title); });
-    r.contexts = r.contexts.map(restore); r.tags = r.tags.map(restore);
-    if (r.assignee) r.assignee = restore(r.assignee);
-
-    // ---- chips (deterministic order) ----
+    return putBack;
+  }
+  /** The chips of a parsed task r, in a fixed order (project, area, section, dates, repeat, …, notes, links); deadlineVal:
+   *  the deadline token's date, when the due date came from one (its chip then reads "Deadline …"). */
+  function chipsOf(r, projects, areas, deadlineVal, C) {
     const ch = [];
     const nameOf = (list, id) => (list.find(x => x.id === id) || {}).name;
     if (r.projectId) ch.push({ kind: "project", label: nameOf(projects, r.projectId) });
@@ -595,8 +618,7 @@ const QuickAdd = (() => {
     if (r.status && !(r.status === "waiting" && r.assignee)) ch.push({ kind: "status", label: STATUS_LABEL[r.status] });
     if (r.notes) ch.push({ kind: "note", label: r.notes.length > 30 ? r.notes.slice(0, 29) + "…" : r.notes });
     r.links.forEach(l => ch.push({ kind: "link", label: l.title }));
-    r.chips = ch.concat(r.chips);
-    return r;
+    return ch;
   }
 
   /* ---------- batch ---------- */

@@ -144,6 +144,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the quick-add parser (js/core/parse-quickadd.js) is easier to follow. Each of the six token styles (trellis,
+  mindwtr, vikunja, todoist, superprod, ticktick) is one documented function in a table instead of a branch of an
+  if / else chain. The section lookup, the reminders and the chips moved out of parse() into resolveSection,
+  remindersOf and chipsOf, which take only what they read. parse() is 482 lines instead of 557, and the file has 7
+  fewer type errors. Fixed on the way: the Mindwtr /due:, /start: and /review: tokens used their own copy of the
+  date reader that /planned: uses, without its handling of a trailing comma, so "Call /due:friday, then" warned
+  "Couldn't read the due date"; they now share the reader. Start-up code fell by 32 B. Clean code audit CORE-04
+  steps 2, 3 and 5; parse.test.js covers the comma case, parse-golden.test.js shows no other result changed.
 - App: the Settings page (js/settings/settings-page.js: each category's frame, the built-in sections and their
   select, number and time controls, the theme, sidebar and About sections) builds its markup with the `html` tag;
   33 of its 35 `esc()` calls are gone. The two left escape labels handed to Flows' swc, which writes them as they
