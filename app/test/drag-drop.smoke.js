@@ -16,7 +16,7 @@ const playground = () => {
 };
 const T = (id, fn) => S_.T(id, async ({ ev, ok }) => { await ev(playground); await fn({ ev, ok }); });
 const basic = extra => `dragDrop(Object.assign({ src: "[data-dd-src]", dst: "[data-dd-dst]", over: ["dd-over"], start: el => el.dataset.ddSrc,
-  ok: (k, el) => el.dataset.ddDst !== "no", drop: (k, el) => ddLog.push("drop " + k + " " + el.id), miss: () => ddLog.push("miss"), end: k => ddLog.push("end " + k) }, ${extra || "{}"}))`;
+  ok: (k, el) => el.dataset.ddDst !== "no", drop: (k, el) => ddLog.push("drop " + k + " " + el.id), miss: () => ddLog.push("miss"), end: (k, d) => ddLog.push("end " + k + (d ? " dropped" : "")) }, ${extra || "{}"}))`;
 
 S_.run(async () => {
   /* DD-01 a drag from a source (or a child of one) onto a target: the key goes on the drag data as text/plain with the
@@ -26,22 +26,23 @@ S_.run(async () => {
     const r = await ev(() => { fire("dragstart", "s2i"); const data = ddDT.getData("text/plain"); const o = fire("dragover", "t1"); return { data, prev: o.prevented, mark: has("t1", "dd-over") }; });
     ok(r.data === "x:b", "dragstart sets the prefixed key as text/plain (got " + r.data + ")"); // a synthetic DataTransfer keeps effectAllowed "none" outside a real drag
     ok(r.prev && r.mark, "dragover on a target is taken (preventDefault) and marked");
-    const d = await ev(() => { fire("dragover", "t2"); const moved = !has("t1", "dd-over") && has("t2", "dd-over"); const o = fire("drop", "t2"); fire("dragend", "s2"); return { moved, prev: o.prevented, log: ddLog.join("|"), left: document.querySelectorAll(".dd-over").length }; });
+    const d = await ev(() => { fire("dragover", "t2"); const moved = !has("t1", "dd-over") && has("t2", "dd-over"); const o = fire("drop", "t2"); const late = fire("dragover", "t1").prevented || has("t1", "dd-over"); fire("dragend", "s2"); return { moved, late, prev: o.prevented, log: ddLog.join("|"), left: document.querySelectorAll(".dd-over").length }; });
     ok(d.moved, "moving to another target moves the mark");
-    ok(d.prev && d.log === "drop b t2", "the drop calls drop(key, target) once, and no end after a drop");
+    ok(d.prev && d.log === "drop b t2|end b dropped", "the drop calls drop(key, target) once, then end(key, true) at dragend (got " + d.log + ")");
+    ok(!d.late, "after the drop, a dragover is not taken until the next dragstart");
     ok(d.left === 0, "no hover marks are left");
   });
 
   /* DD-02 a target that refuses (ok false) and a drop elsewhere: no preventDefault, no mark, miss() runs, then a later drag
-     works again; a drag that ends without a drop calls end(key) */
+     works again; a drag that ends without a drop calls end(key, false) */
   await T("DD-02", async ({ ev, ok }) => {
     await ev(basic());
     const r = await ev(() => { fire("dragstart", "s1"); const o = fire("dragover", "t3"); const o2 = fire("dragover", "off"); const d = fire("drop", "off"); fire("dragend", "s1"); return { prev: o.prevented || o2.prevented || d.prevented, mark: has("t3", "dd-over"), log: ddLog.join("|") }; });
     ok(!r.prev && !r.mark, "a refused target and a non-target are not taken or marked");
-    ok(r.log === "miss", "a drop off the targets calls miss() only");
+    ok(r.log === "miss|end a dropped", "a drop off the targets calls miss(), then end(key, true) (got " + r.log + ")");
     const e = await ev(() => { ddLog.length = 0; fire("dragstart", "s1"); fire("dragover", "t1"); fire("dragleave", "t1"); const left = has("t1", "dd-over"); fire("dragend", "s1"); return { left, log: ddLog.join("|"), marks: document.querySelectorAll(".dd-over").length }; });
     ok(!e.left, "dragleave takes the mark off");
-    ok(e.log === "end a" && e.marks === 0, "a drag ended without a drop calls end(key) and clears the marks");
+    ok(e.log === "end a" && e.marks === 0, "a drag ended without a drop calls end(key, false) and clears the marks");
   });
 
   /* DD-03 options: busy sets S.dragging for the length of the drag; types sets each type; mark picks the class; start
@@ -60,7 +61,7 @@ S_.run(async () => {
     ok(r.busy && !r.after, "busy: S.dragging is true during the drag and false after the drop");
     ok(r.both, "types: the key is set as each type");
     ok(r.a && r.b2, "mark picks the hover class; the other is cleared");
-    ok(r.log === "drop b t2", "the drop still lands");
+    ok(r.log === "drop b t2|end b dropped", "the drop still lands");
   });
 
   /* DD-04 cap and stop: capture-phase listeners run before a target's own listener, and stop keeps a later document
@@ -72,7 +73,15 @@ S_.run(async () => {
       document.addEventListener("dragover", () => seen.push("later"), true); document.addEventListener("drop", () => seen.push("later-drop"), true);
       fire("dragstart", "s1"); fire("dragover", "t1"); fire("drop", "t1"); fire("dragend", "s1"); return seen.join("|") + " / " + ddLog.join("|");
     });
-    ok(r === " / drop a t1", "a taken dragover and drop stop there (got " + r + ")");
+    ok(r === " / drop a t1|end a dropped", "a taken dragover and drop stop there (got " + r + ")");
   });
 
+  /* DD-05 a target chosen by a function of the drop target and the key, and a mark that places its own classes ("" adds
+     nothing to the target): the drag of b goes to the next target along */
+  await T("DD-05", async ({ ev, ok }) => {
+    await ev(basic('{ dst: (t, k) => (t.closest("[data-dd-dst]") ? document.getElementById(k === "b" ? "t2" : "t1") : null), mark: (el, e, k) => { document.getElementById("t3").classList.add("dd-over"); return k === "b" ? "" : "dd-over"; } }'));
+    const r = await ev(() => { fire("dragstart", "s2"); fire("dragover", "t1"); const m = [has("t1", "dd-over"), has("t2", "dd-over"), has("t3", "dd-over")].join(); fire("drop", "t1"); fire("dragend", "s2"); return { m, log: ddLog.join("|"), left: document.querySelectorAll(".dd-over").length }; });
+    ok(r.m === "false,false,true", "mark placed its own class and nothing went on the target (got " + r.m + ")");
+    ok(r.log === "drop b t2|end b dropped" && r.left === 0, "the drop lands on the target the function chose, and the marks are cleared");
+  });
 });

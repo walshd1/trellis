@@ -73,7 +73,7 @@
   dragDrop({
     src: "[data-vx-card]", dst: "[data-vx-col]", over: ["vx-over"], busy: true, types: ["text/plain", "application/x-trellis-task"],
     start: c => c.dataset.vxCard, ok: (k, col) => !col.dataset.vxNodrop,
-    drop: (id, col) => { planOn(S.tasks[id], col.dataset.vxDay || null); scheduleRender(); }, miss: scheduleRender, end: scheduleRender
+    drop: (id, col) => { planOn(S.tasks[id], col.dataset.vxDay || null); scheduleRender(); }, miss: scheduleRender, end: (id, dropped) => dropped || scheduleRender()
   });
 
   /* ---------- free time and capacity (work hours, timed tasks, calendar events) ---------- */

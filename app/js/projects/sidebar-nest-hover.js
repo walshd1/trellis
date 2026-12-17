@@ -1,4 +1,5 @@
-/* Sidebar nesting needs a short hover (or Alt); Convert-to-project default explained (w7u).
+/* The "hold to nest" hint text and style of the sidebar drag (js/projects/sidebar-drag.js); Convert-to-project default
+ * explained (w7u).
  * Loads at start-up (an index.html script).
  * ACT handlers: w7u-tp-set. Registers: AFTER, Layers: act:d-to-project.
  * Tests: wave7-ui.smoke.js.
@@ -12,34 +13,7 @@
   /* ======================================================================
      THINGS: NESTING NEEDS A SHORT HOVER (OR ALT); CONVERT-TO-PROJECT DEFAULT EXPLAINED
      ====================================================================== */
-  const NEST_MS = 600;
-  const sd = { id: null, el: null, since: 0, timer: null };
-  const middle = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; return y >= r.height * 0.3 && y <= r.height * 0.7; };
-  const clearHints = () => $all("#side .w7u-sd-wait").forEach(x => x.classList.remove("w7u-sd-wait"));
-  window.addEventListener("dragstart", e => { const el = e.target.closest && e.target.closest(".pnav[data-proj-drag]"); sd.id = el ? el.dataset.projDrag : null; sd.el = null; }, true);
-  window.addEventListener("dragover", e => {
-    if (!sd.id) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]");
-    if (!el || el.dataset.projDrag === sd.id) { sd.el = null; clearHints(); return; }
-    if (sd.el !== el) { sd.el = el; sd.since = Date.now(); clearHints(); }
-    if (e.altKey || !middle(el, e)) { el.classList.remove("w7u-sd-wait"); return; } // edges: reorder (js/projects/sidebar-drag.js); Alt: nest now
-    if (Date.now() - sd.since >= NEST_MS) { el.classList.remove("w7u-sd-wait"); return; } // hovered long enough: nesting offered (dashed outline)
-    // not yet: show the reorder line for the nearer half, plus a "hold to nest" hint
-    e.preventDefault(); e.stopImmediatePropagation();
-    $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in, #side .pj-over").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in", "pj-over"));
-    const r = el.getBoundingClientRect(); el.classList.add(e.clientY - r.top < r.height / 2 ? "w6u-sd-before" : "w6u-sd-after", "w7u-sd-wait");
-    try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
-    clearTimeout(sd.timer); sd.timer = setTimeout(() => { if (sd.el === el && el.classList.contains("w7u-sd-wait")) { el.classList.remove("w6u-sd-before", "w6u-sd-after", "w7u-sd-wait"); el.classList.add("w6u-sd-in"); } }, NEST_MS + 20);
-  }, true);
-  window.addEventListener("drop", e => {
-    if (!sd.id) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearTimeout(sd.timer); clearHints();
-    if (!el || el.dataset.projDrag === sd.id || e.altKey || !middle(el, e)) return;
-    const dwell = sd.el === el ? Date.now() - sd.since : 0; if (dwell >= NEST_MS) return; // nest (js/projects/project-pages.js)
-    e.preventDefault(); e.stopImmediatePropagation();
-    $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in, .pj-over").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in", "pj-over"));
-    const r = el.getBoundingClientRect(); const id = sd.id; sd.id = null;
-    if (window.W6U && W6U.sideReorder) W6U.sideReorder(id, el.dataset.projDrag, e.clientY - r.top >= r.height / 2);
-  }, true);
-  window.addEventListener("dragend", () => { sd.id = null; sd.el = null; clearTimeout(sd.timer); clearHints(); }, true);
+  // the drag itself (the hold, the hint class w7u-sd-wait and the switch to nesting) is in js/projects/sidebar-drag.js
   AFTER.push(() => { $all("#side [data-proj-drag]").forEach(el => { const h = IT("sideHold", "Hold to make a sub-project"); if (el.getAttribute("data-w7u-hold") !== h) el.setAttribute("data-w7u-hold", h); }); });
   // Convert to project: say where the default comes from.
   if (ACT["d-to-project"]) {

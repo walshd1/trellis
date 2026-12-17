@@ -13,32 +13,36 @@ const srSay = m => Lazy.load("a11y").then(() => A11y.announce(m), () => {});
 function addStyle(css) { const s = document.createElement("style"); s.textContent = css; document.head.appendChild(s); }
 /** One document-level HTML drag and drop (FEA-06): a drag from an element matching o.src onto one matching o.dst.
  * o.start(el, e) → the dragged key (null: not this drag); o.ok(key, el, e) → whether el takes it (default yes);
- * o.drop(key, el, e) acts on a drop; o.miss() runs on a drop anywhere else; o.end(key) on a drag that ended without a drop.
- * o.over: the hover classes (o.mark(el, e) picks one; default the first), cleared on every dragover, drop and dragend;
+ * o.drop(key, el, e) acts on a drop; o.miss() runs on a drop anywhere else; o.end(key, dropped) when the drag ends.
+ * o.dst may be a function (target, key) → the drop target or null, for targets that depend on the drag.
+ * o.over: the hover classes, cleared on every dragover, drop and dragend and on a target the pointer leaves; o.mark(el,
+ * e, key) → the class to add to a taken target (default the first of o.over; "" when mark placed the classes itself);
  * o.types and o.pre: the dataTransfer types the key is set as (default text/plain) and its prefix there;
  * o.cap: capture-phase listeners; o.stop: stopImmediatePropagation on a taken dragover and drop (else stopPropagation on
- * the drop); o.busy: S.dragging is true while the drag lasts. Users: js/views/planner.js, js/projects/perspectives.js,
- * js/projects/sidebar-drag.js (areas), js/objects/objects-views.js. Tests: test/drag-drop.smoke.js. */
+ * the drop); o.busy: S.dragging is true while the drag lasts. After a drop the drag takes no more dragover or drop
+ * until the next dragstart. Users: js/views/planner.js, js/projects/perspectives.js, js/projects/sidebar-drag.js,
+ * js/projects/project-pages.js, js/projects/project-tools.js, js/projects/database-ui.js, js/objects/objects-views.js.
+ * Tests: test/drag-drop.smoke.js. */
 function dragDrop(o) {
-  let k = null;
-  const at = (e, s) => e.target.closest && e.target.closest(s), on = (t, f) => document.addEventListener(t, f, o.cap);
-  const ok = (el, e) => el && (!o.ok || o.ok(k, el, e)), clr = () => o.over.forEach(c => $$("." + c).forEach(x => x.classList.remove(c)));
+  let k = null, done = false;
+  const at = (e, s) => e.target.closest && (s.call ? s(e.target, k) : e.target.closest(s)), on = (t, f) => document.addEventListener(t, f, o.cap);
+  const ok = (el, e) => el && (!o.ok || o.ok(k, el, e)), clr = () => o.over.forEach(c => $$("." + c).forEach(x => x.classList.remove(c))), live = () => k != null && !done;
   on("dragstart", e => {
-    const el = at(e, o.src); k = el ? o.start(el, e) : null; if (k == null) return;
+    const el = at(e, o.src); k = el ? o.start(el, e) : null; done = false; if (k == null) return;
     try { e.dataTransfer.effectAllowed = "move"; (o.types || ["text/plain"]).forEach(t => e.dataTransfer.setData(t, (o.pre || "") + k)); } catch (x) { /* old browser */ }
     if (o.busy) S.dragging = true;
   });
   on("dragover", e => {
-    if (k == null) return; const el = at(e, o.dst); clr(); if (!ok(el, e)) return;
-    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); el.classList.add(o.mark ? o.mark(el, e) : o.over[0]);
+    if (!live()) return; const el = at(e, o.dst); clr(); if (!ok(el, e)) return;
+    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); const c = o.mark ? o.mark(el, e, k) : o.over[0]; if (c) el.classList.add(c);
   });
-  on("dragleave", e => { const el = k != null && at(e, o.dst); if (el) el.classList.remove(...o.over); });
+  on("dragleave", e => { const el = live() && at(e, o.dst); if (el) el.classList.remove(...o.over); });
   on("drop", e => {
-    if (k == null) return; const el = at(e, o.dst), y = ok(el, e), id = k; k = null; clr(); if (o.busy) S.dragging = false;
+    if (!live()) return; const el = at(e, o.dst), y = ok(el, e); done = true; clr(); if (o.busy) S.dragging = false;
     if (!y) { if (o.miss) o.miss(); return; }
-    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); else e.stopPropagation(); o.drop(id, el, e);
+    e.preventDefault(); if (o.stop) e.stopImmediatePropagation(); else e.stopPropagation(); o.drop(k, el, e);
   });
-  on("dragend", () => { const id = k; if (id == null) return; k = null; clr(); if (o.busy) S.dragging = false; if (o.end) o.end(id); });
+  on("dragend", () => { const id = k; if (id == null) return; k = null; clr(); if (o.busy) S.dragging = false; if (o.end) o.end(id, done); });
 }
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {

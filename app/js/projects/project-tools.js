@@ -82,23 +82,22 @@ W13B = (() => {
   ACT["w13b-colsel"] = el => { colPick[el.dataset.v] = el.value; renderBody(); };
   ACT["w13b-colmi"] = (el, e, c) => { if (S.ui.pj) S.ui.pj.pop = null; const f = ACT[el.dataset.a]; if (f) f(el, e, c); scheduleRender(); };
   // a column header dragged onto another column reorders the sections (the list view's section order)
-  let cd = null;
-  const clearCol = () => $$(".w13b-over-l,.w13b-over-r").forEach(x => x.classList.remove("w13b-over-l", "w13b-over-r"));
-  const colAt = e => { const c = e.target.closest && e.target.closest(".w13b-col:not(.w13b-none)"); return c && c.closest("[data-pv]") ? c : null; };
-  document.addEventListener("dragstart", e => {
-    const b = e.target.closest && e.target.closest(".w13b-cols"); if (!b) return;
-    b.classList.add("w13b-drag"); const hd = e.target.closest("[data-w13b-coldrag]"); if (!hd) return;
-    cd = hd.dataset.w13bColdrag; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cd); } catch (x) { /* */ }
+  // any drag inside a board marks it (w13b-drag); a column header drags its column (dragDrop, js/core/ui-helpers.js)
+  document.addEventListener("dragstart", e => { const b = e.target.closest && e.target.closest(".w13b-cols"); if (b) b.classList.add("w13b-drag"); });
+  document.addEventListener("dragend", () => $$(".w13b-drag").forEach(x => x.classList.remove("w13b-drag")));
+  const half = (c, e) => { const r = c.getBoundingClientRect(); return e.clientX >= r.left + r.width / 2; };
+  dragDrop({
+    src: ".w13b-cols [data-w13b-coldrag]", dst: ".w13b-col:not(.w13b-none)", over: ["w13b-over-l", "w13b-over-r"],
+    start: hd => { S.dragging = true; return hd.dataset.w13bColdrag; }, // S.dragging: the redraw waits for dragend
+    ok: (k, c) => !!c.closest("[data-pv]"), mark: (c, e) => (half(c, e) ? "w13b-over-r" : "w13b-over-l"),
+    drop: (cd, c, e) => {
+      const p = CO && S.projects[c.closest("[data-pv]").dataset.oid]; if (!p) return;
+      const ids = (p.sections || []).map(s => s.id).filter(x => x !== cd); let j = ids.indexOf(c.dataset.col); if (j < 0) return;
+      if (half(c, e)) j++;
+      CO.secReorder(p.id, cd, j);
+    },
+    end: () => { S.dragging = false; renderBody(); }
   });
-  document.addEventListener("dragover", e => { if (!cd) return; clearCol(); const c = colAt(e); if (!c) return; e.preventDefault(); const r = c.getBoundingClientRect(); c.classList.add(e.clientX < r.left + r.width / 2 ? "w13b-over-l" : "w13b-over-r"); });
-  document.addEventListener("drop", e => {
-    if (!cd) return; const c = colAt(e); clearCol(); if (!c || !CO) return;
-    const p = S.projects[c.closest("[data-pv]").dataset.oid]; if (!p) return; e.preventDefault();
-    const r = c.getBoundingClientRect(), ids = (p.sections || []).map(s => s.id).filter(x => x !== cd); let j = ids.indexOf(c.dataset.col); if (j < 0) return;
-    if (e.clientX >= r.left + r.width / 2) j++;
-    CO.secReorder(p.id, cd, j);
-  });
-  document.addEventListener("dragend", () => { $$(".w13b-drag").forEach(x => x.classList.remove("w13b-drag")); clearCol(); if (cd) { cd = null; S.dragging = false; renderBody(); } });
   // pan: middle button drag, Shift+wheel
   document.addEventListener("mousedown", e => {
     const b = e.button === 1 && e.target.closest && e.target.closest(".w13b-board"); if (!b) return;

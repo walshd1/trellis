@@ -364,16 +364,15 @@
     if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { const g = gridCtx(td); if (g && g.col && (g.col.inline === "text" || g.col.inline === "number" || g.col.inline === "url" || g.col.inline === "person" || g.col.inline === "list")) { e.preventDefault(); e.stopPropagation(); startEdit(td, e.key); } }
   };
   /* --- column drag to reorder, drag edge to resize --- */
-  let colDrag = null;
-  EV.colDragstart = e => { const th = e.target.closest && e.target.closest("th[data-afd-col]"); if (!th || e.target.closest(".col-resize")) return; colDrag = th.dataset.afdCol; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", colDrag); } catch (err) {} th.classList.add("afd-dragging"); };
-  EV.colDragover = e => { if (!colDrag) return; const th = e.target.closest && e.target.closest("th[data-afd-col]"); document.querySelectorAll(".afd-over-l,.afd-over-r").forEach(x => x.classList.remove("afd-over-l", "afd-over-r")); if (!th || th.dataset.afdCol === colDrag) return; e.preventDefault(); const r = th.getBoundingClientRect(); th.classList.add(e.clientX < r.left + r.width / 2 ? "afd-over-l" : "afd-over-r"); };
-  /** Drop a dragged column header before or after the header under the pointer (the view's column order is saved). */
-  EV.colDrop = e => {
-    if (!colDrag) return; const th = e.target.closest && e.target.closest("th[data-afd-col]"); const k = colDrag; colDrag = null; document.querySelectorAll(".afd-over-l,.afd-over-r,.afd-dragging").forEach(x => x.classList.remove("afd-over-l", "afd-over-r", "afd-dragging"));
-    if (!th || th.dataset.afdCol === k) return; e.preventDefault(); const r = th.getBoundingClientRect(); const after = e.clientX >= r.left + r.width / 2;
-    vset(th, (v, c) => { const a = gridCols({ kind: c.kind, o: c.o }, v).filter(x => x !== k); let j = a.indexOf(th.dataset.afdCol); if (j < 0) return; if (after) j++; a.splice(j, 0, k); v.cols = a; });
-  };
-  EV.colDragend = () => { colDrag = null; document.querySelectorAll(".afd-dragging,.afd-over-l,.afd-over-r").forEach(x => x.classList.remove("afd-dragging", "afd-over-l", "afd-over-r")); };
+  const right = (th, e) => { const r = th.getBoundingClientRect(); return e.clientX >= r.left + r.width / 2; };
+  /** Drag a column header onto another: before or after it by the half (the view's column order is saved). */
+  dragDrop({
+    src: "th[data-afd-col]", dst: "th[data-afd-col]", over: ["afd-over-l", "afd-over-r"],
+    start: (th, e) => { if (e.target.closest(".col-resize")) return null; th.classList.add("afd-dragging"); return th.dataset.afdCol; },
+    ok: (k, th) => th.dataset.afdCol !== k, mark: (th, e) => (right(th, e) ? "afd-over-r" : "afd-over-l"),
+    drop: (k, th, e) => { const after = right(th, e); vset(th, (v, c) => { const a = gridCols({ kind: c.kind, o: c.o }, v).filter(x => x !== k); let j = a.indexOf(th.dataset.afdCol); if (j < 0) return; if (after) j++; a.splice(j, 0, k); v.cols = a; }); },
+    end: () => document.querySelectorAll(".afd-dragging").forEach(x => x.classList.remove("afd-dragging"))
+  });
   /** Drag a column header's right edge to resize the column (48 to 800 px, saved in the view's colW; a click right after doesn't sort). */
   EV.colResize = e => {
     const h = e.target.closest && e.target.closest("[data-afd-resize]"); if (!h || e.button !== 0) return;
@@ -413,22 +412,21 @@
     const t = quickAdd(text, { projectId: c.o.id, status: "next" }, { silent: true }); if (t && gid) applyGroup(S.tasks[t.id] || t, gkey({ kind: c.kind, o: c.o }, c.view), { kind: c.kind, o: c.o }, "", gid);
     form.t.value = ""; renderBody(); const el = document.querySelector(`#viewBody [data-form="afd-kb-add"][data-v="${CSS.escape(gid)}"] input`); if (el) el.focus();
   };
-  let cardDrag = null;
-  /** Start dragging a board card or calendar chip (remembers its group, swimlane and whether it came from a calendar). */
-  EV.cardDragstart = e => { const card = e.target.closest && e.target.closest("[data-afd-card]"); if (!card) return; const col = card.closest("[data-afd-group]"); const cell = card.closest("[data-afd-sub]"); cardDrag = { id: card.dataset.afdCard, from: col ? col.dataset.afdGroup : "", fromSub: cell ? cell.dataset.afdSub : null, cal: card.closest("[data-afd-cal]") ? 1 : 0 }; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", cardDrag.id); } catch (err) {} card.classList.add("pj-dragging"); };
-  EV.cardDragover = e => { if (!cardDrag) return; const col = e.target.closest && e.target.closest(".afd-kbcol[data-afd-group], [data-afd-day]"); document.querySelectorAll(".afd-kbcol.pj-over,[data-afd-day].pj-over").forEach(x => x !== col && x.classList.remove("pj-over")); if (!col) return; e.preventDefault(); col.classList.add("pj-over"); };
-  /** Drop a card on a calendar day (moves its date) or a board column / swimlane cell (sets its group values). */
-  EV.cardDrop = e => {
-    if (!cardDrag) return; const d = cardDrag; cardDrag = null; S.dragging = false; document.querySelectorAll(".pj-over,.pj-dragging").forEach(x => x.classList.remove("pj-over", "pj-dragging"));
-    const day = e.target.closest && e.target.closest("[data-afd-day]"); const col = e.target.closest && e.target.closest(".afd-kbcol[data-afd-group]");
-    const t = S.tasks[d.id]; const c = viewOf(day || col); if (!t || !c || c.ro) return; e.preventDefault();
-    if (day) { calMove(t, c, day.dataset.afdDay); renderBody(); return; }
-    if (!col) return; const R = { kind: c.kind, o: c.o }; let moved = false;
-    if (col.dataset.afdGroup !== d.from) moved = applyGroup(t, gkey(R, c.view), R, d.from, col.dataset.afdGroup) || moved;
-    if (col.dataset.afdSub != null && d.fromSub != null && col.dataset.afdSub !== d.fromSub) moved = applyGroup(S.tasks[d.id], c.view.subGroupBy, R, d.fromSub, col.dataset.afdSub) || moved;
-    if (moved) renderBody();
-  };
-  EV.cardDragend = () => { if (cardDrag) { cardDrag = null; S.dragging = false; renderBody(); } };
+  let from = null; // the dragged card's group, swimlane and whether it came from a calendar
+  /** Drag a board card or calendar chip onto a calendar day (moves its date) or a board column / swimlane cell (sets its group values). */
+  dragDrop({
+    src: "[data-afd-card]", dst: ".afd-kbcol[data-afd-group], [data-afd-day]", over: ["pj-over"], busy: true,
+    start: card => { const col = card.closest("[data-afd-group]"), cell = card.closest("[data-afd-sub]"); from = { g: col ? col.dataset.afdGroup : "", sub: cell ? cell.dataset.afdSub : null, cal: card.closest("[data-afd-cal]") ? 1 : 0 }; card.classList.add("pj-dragging"); return card.dataset.afdCard; },
+    drop: (id, el) => {
+      const t = S.tasks[id], c = viewOf(el); if (!t || !c || c.ro) return;
+      if (el.dataset.afdDay != null) { calMove(t, c, el.dataset.afdDay); renderBody(); return; }
+      const R = { kind: c.kind, o: c.o }; let moved = false;
+      if (el.dataset.afdGroup !== from.g) moved = applyGroup(t, gkey(R, c.view), R, from.g, el.dataset.afdGroup) || moved;
+      if (el.dataset.afdSub != null && from.sub != null && el.dataset.afdSub !== from.sub) moved = applyGroup(S.tasks[id], c.view.subGroupBy, R, from.sub, el.dataset.afdSub) || moved;
+      if (moved) renderBody();
+    },
+    end: (id, dropped) => { document.querySelectorAll(".pj-dragging").forEach(x => x.classList.remove("pj-dragging")); if (!dropped) renderBody(); }
+  });
 
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar */
   function galleryHTML(R, v, tasks) {

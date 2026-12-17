@@ -144,6 +144,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: the rest of the app's drags use `dragDrop` too (clean code audit FEA-06, step 2): the project pages (sections,
+  list rows, kanban cards, the projects list and dropping a project on an area or another project), the sidebar's
+  project rows, the board view's columns and the database views (column headers, board cards and calendar chips). The
+  sidebar's "hold to nest" timer moved from js/projects/sidebar-nest-hover.js into the sidebar drag it changes, so one
+  call decides before, after, wait or nest. The helper gained what they needed: a target chosen by a function of the
+  drag, a mark that places its own classes, and `end(key, dropped)` at every dragend. database.js no longer forwards
+  eight drag listeners to the lazy database code; the lazy code registers its drags when it loads. Start-up code fell by
+  4,812 B. drag-drop.smoke.js has a fifth case for the new options; the smokes of each drag pass unchanged.
 - App: one drag-and-drop helper, `dragDrop` (js/core/ui-helpers.js), replaces four copies of the same five document
   listeners (dragstart, dragover, dragleave, drop, dragend). The planner's day columns, the tag and perspective reorder,
   the sidebar's area reorder and the objects kanban now pass it the source and target selectors, the hover class and

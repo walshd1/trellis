@@ -323,89 +323,55 @@
   ACT["tl-today"] = () => { tlState().center = true; centerTimeline(true); };
   AFTER.push(m => { if (m && m.kind === "timeline") centerTimeline(); });
 
-  // HTML5 drag & drop: list rows, kanban cards (when Sortable is absent), sidebar projects
-  const dnd = { kind: null, id: null, over: null };
-  const clearOver = () => { $$(".pj-over,.pj-over-before,.pj-over-after").forEach(x => x.classList.remove("pj-over", "pj-over-before", "pj-over-after")); };
-  /** Where a drop at height y lands among container's items (the dragged one left out): {i, items}. */
-  function dropIndex(container, itemSel, y, selfId) {
-    const items = [...container.querySelectorAll(itemSel)].filter(x => (x.dataset.dragTask || x.dataset.kbCard) !== selfId);
+  // HTML5 drag & drop (dragDrop, js/core/ui-helpers.js): sections, the projects list, list rows, kanban cards (when
+  // Sortable is absent) and projects (onto an area header, or nested by js/projects/sidebar-drag.js's "in" zone)
+  const dnd = { kind: null, area: null };
+  /** Where a drop at height y lands among container's items sel (the dragged one left out): {i, items}. */
+  function dropIndex(container, sel, y, selfId) {
+    const items = [...container.querySelectorAll(sel)].filter(x => (x.dataset.dragTask || x.dataset.kbCard || x.dataset.pjlDrag) !== selfId);
     let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (y > r.top + r.height / 2) i++; else break; }
     return { i, items };
   }
-  document.addEventListener("dragstart", e => {
-    const row = e.target.closest && e.target.closest(".pj-list [data-drag-task]");
-    const card = e.target.closest && e.target.closest(".kb-card[data-kb-card]");
-    const proj = e.target.closest && e.target.closest("[data-proj-drag]");
-    const pl = e.target.closest && e.target.closest("[data-pjl-drag]");
-    const sg = e.target.closest && e.target.closest("[data-sec-drag]");
-    if (sg) { dnd.kind = "sec"; dnd.id = sg.dataset.secDrag; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {} const g = sg.closest(".pj-sec"); if (g) g.classList.add("pj-dragging"); return; }
-    if (pl) { dnd.kind = "pjl"; dnd.id = pl.dataset.pjlDrag; dnd.area = pl.closest("[data-pjl-area]").dataset.pjlArea; S.dragging = true; try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {} pl.classList.add("pj-dragging"); return; }
-    if (row) { dnd.kind = "row"; dnd.id = row.dataset.dragTask; S.dragging = true; }
-    else if (card && !window.Sortable) { dnd.kind = "card"; dnd.id = card.dataset.kbCard; S.dragging = true; }
-    else if (proj) { dnd.kind = "proj"; dnd.id = proj.dataset.projDrag; }
-    else return;
-    try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dnd.id); } catch (err) {}
-    (row || card || proj).classList.add("pj-dragging");
-  });
-  document.addEventListener("dragover", e => {
-    if (!dnd.kind) return;
-    clearOver();
-    if (dnd.kind === "sec") {
-      const g = e.target.closest(".pj-list .pj-sec"); const h = g && g.querySelector("[data-sec-head]"); if (!h) return;
-      e.preventDefault(); const r = g.getBoundingClientRect(); h.classList.add(e.clientY < r.top + Math.min(r.height, 60) / 2 ? "pj-over-before" : "pj-over-after"); return;
-    }
-    if (dnd.kind === "row") {
-      const list = e.target.closest(".pj-sec-list"); if (!list) return;
-      e.preventDefault(); const { i, items } = dropIndex(list, "[data-drag-task]", e.clientY, dnd.id);
-      if (items[i]) items[i].classList.add("pj-over-before"); else if (items.length) items[items.length - 1].classList.add("pj-over-after"); else list.classList.add("pj-over");
-    } else if (dnd.kind === "card") {
-      const body = e.target.closest(".kb-col:not(.kb-new)"); if (!body) return;
-      e.preventDefault(); body.classList.add("pj-over");
-    } else if (dnd.kind === "pjl") {
-      const list = e.target.closest("[data-pjl-area]"); if (!list || list.dataset.pjlArea !== dnd.area) return;
-      e.preventDefault(); const items = [...list.querySelectorAll("[data-pjl-drag]")].filter(x => x.dataset.pjlDrag !== dnd.id && !x.hidden);
-      let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) i++; else break; }
-      if (items[i]) items[i].classList.add("pj-over-before"); else if (items.length) items[items.length - 1].classList.add("pj-over-after");
-    } else if (dnd.kind === "proj") {
-      const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
-      if (area) { e.preventDefault(); area.classList.add("pj-over"); }
-      else if (proj && proj.dataset.projDrag !== dnd.id) { e.preventDefault(); proj.classList.add("pj-over"); }
-    }
-  });
-  document.addEventListener("drop", e => {
-    if (!dnd.kind) return;
-    const k = dnd.kind, id = dnd.id; clearOver();
-    if (k === "sec") {
-      const g = e.target.closest(".pj-list .pj-sec"); const h = g && g.querySelector("[data-sec-head]"); const root = e.target.closest("[data-pv]"); if (!h || !root) return;
-      e.preventDefault(); const p = S.projects[root.dataset.oid]; if (!p) return;
-      const r = g.getBoundingClientRect(); const after = !(e.clientY < r.top + Math.min(r.height, 60) / 2);
-      const ids = (p.sections || []).map(s => s.id).filter(x => x !== id); let j = ids.indexOf(h.dataset.secHead); if (j < 0) return; if (after) j++;
-      sectionsReorder(p.id, id, j);
-    } else if (k === "row") {
-      const list = e.target.closest(".pj-sec-list"), root = e.target.closest("[data-pv]"); if (!list || !root) return;
-      e.preventDefault(); const { i } = dropIndex(list, "[data-drag-task]", e.clientY, id);
-      listReorder(root.dataset.oid, root.dataset.vid, id, list.dataset.sec || null, i);
-    } else if (k === "card") {
-      const col = e.target.closest(".kb-col:not(.kb-new)"), root = e.target.closest("[data-pv]"); if (!col || !root) return;
-      e.preventDefault(); const body = col.querySelector(".kb-body"); const { i } = body ? dropIndex(body, ".kb-card", e.clientY, id) : { i: 0 };
-      kanbanMove(root.dataset.ok, root.dataset.oid, root.dataset.vid, id, col.dataset.bucket, i);
-    } else if (k === "pjl") {
-      const list = e.target.closest("[data-pjl-area]"); if (!list || list.dataset.pjlArea !== dnd.area) return;
-      e.preventDefault(); const items = [...list.querySelectorAll("[data-pjl-drag]")].filter(x => x.dataset.pjlDrag !== id && !x.hidden);
-      let i = 0; for (const it of items) { const r = it.getBoundingClientRect(); if (e.clientY > r.top + r.height / 2) i++; else break; }
-      const before = items[i] ? items[i].dataset.pjlDrag : null; const st = pjlStatus(S.projects[id]);
-      const vis = Object.values(S.projects).filter(x => !x.deletedAt && pjlStatus(x) === st && (x.areaId && areaById(x.areaId) ? x.areaId : "") === (dnd.area || "")).sort(pjlOrder).map(x => x.id).filter(x => x !== id);
-      projectsReorder(id, dnd.area || null, before ? vis.indexOf(before) : vis.length);
-    } else if (k === "proj") {
-      const area = e.target.closest("[data-area-drop]"), proj = e.target.closest("[data-proj-drag]");
-      if (area) { e.preventDefault(); moveProjectToArea(id, area.dataset.areaDrop || null); }
-      else if (proj) { e.preventDefault(); nestProject(id, proj.dataset.projDrag); }
-    }
-  });
-  document.addEventListener("dragend", () => {
-    const was = dnd.kind; dnd.kind = null; dnd.id = null; clearOver();
-    $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging"));
-    if (was === "row" || was === "card" || was === "pjl" || was === "sec") { S.dragging = false; renderBody(); }
+  /** Mark the gap a drop at y would fill: before items[i], after the last item, or (none) the list itself. */
+  const markGap = ({ i, items }, list) => { if (items[i]) items[i].classList.add("pj-over-before"); else if (items.length) items[items.length - 1].classList.add("pj-over-after"); else if (list) list.classList.add("pj-over"); return ""; };
+  /** A section head's drop half: after when y is below the middle of its first 60 px. */
+  const secAfter = (g, e) => { const r = g.getBoundingClientRect(); return e.clientY >= r.top + Math.min(r.height, 60) / 2; };
+  dragDrop({
+    src: "[data-sec-drag], [data-pjl-drag], .pj-list [data-drag-task], .kb-card[data-kb-card], [data-proj-drag]", over: ["pj-over", "pj-over-before", "pj-over-after"],
+    start: (el, e) => { // the first that fits, in this order
+      const t = e.target, sg = t.closest("[data-sec-drag]"), pl = t.closest("[data-pjl-drag]"), row = t.closest(".pj-list [data-drag-task]"), card = !window.Sortable && t.closest(".kb-card[data-kb-card]"), proj = t.closest("[data-proj-drag]");
+      const [kind, id, held] = sg ? ["sec", sg.dataset.secDrag, sg.closest(".pj-sec")] : pl ? ["pjl", pl.dataset.pjlDrag, pl] : row ? ["row", row.dataset.dragTask, row] : card ? ["card", card.dataset.kbCard, card] : proj ? ["proj", proj.dataset.projDrag, proj] : [];
+      if (!kind) return null; dnd.kind = kind; if (pl) dnd.area = pl.closest("[data-pjl-area]").dataset.pjlArea; if (kind !== "proj") S.dragging = true; if (held) held.classList.add("pj-dragging");
+      return id;
+    },
+    dst: t => {
+      const k = dnd.kind; if (k === "sec") { const g = t.closest(".pj-list .pj-sec"); return g && g.querySelector("[data-sec-head]") ? g : null; }
+      return t.closest(k === "row" ? ".pj-sec-list" : k === "card" ? ".kb-col:not(.kb-new)" : k === "pjl" ? "[data-pjl-area]" : "[data-area-drop], [data-proj-drag]");
+    },
+    ok: (id, el) => (dnd.kind === "pjl" ? el.dataset.pjlArea === dnd.area : dnd.kind !== "proj" || el.dataset.areaDrop != null || el.dataset.projDrag !== id),
+    mark: (el, e, id) => {
+      const k = dnd.kind;
+      if (k === "sec") { el.querySelector("[data-sec-head]").classList.add(secAfter(el, e) ? "pj-over-after" : "pj-over-before"); return ""; }
+      if (k === "row") return markGap(dropIndex(el, "[data-drag-task]", e.clientY, id), el);
+      if (k === "pjl") return markGap(dropIndex(el, "[data-pjl-drag]:not([hidden])", e.clientY, id));
+      return "pj-over";
+    },
+    drop: (id, el, e) => {
+      const k = dnd.kind, root = el.closest("[data-pv]");
+      if (k === "sec") {
+        const p = root && S.projects[root.dataset.oid]; if (!p) return;
+        const ids = (p.sections || []).map(s => s.id).filter(x => x !== id); let j = ids.indexOf(el.querySelector("[data-sec-head]").dataset.secHead); if (j < 0) return; if (secAfter(el, e)) j++;
+        sectionsReorder(p.id, id, j);
+      } else if (k === "row") { if (root) listReorder(root.dataset.oid, root.dataset.vid, id, el.dataset.sec || null, dropIndex(el, "[data-drag-task]", e.clientY, id).i); }
+      else if (k === "card") { if (!root) return; const body = el.querySelector(".kb-body"); kanbanMove(root.dataset.ok, root.dataset.oid, root.dataset.vid, id, el.dataset.bucket, body ? dropIndex(body, ".kb-card", e.clientY, id).i : 0); }
+      else if (k === "pjl") {
+        const { i, items } = dropIndex(el, "[data-pjl-drag]:not([hidden])", e.clientY, id), before = items[i] ? items[i].dataset.pjlDrag : null, st = pjlStatus(S.projects[id]);
+        const vis = Object.values(S.projects).filter(x => !x.deletedAt && pjlStatus(x) === st && (x.areaId && areaById(x.areaId) ? x.areaId : "") === (dnd.area || "")).sort(pjlOrder).map(x => x.id).filter(x => x !== id);
+        projectsReorder(id, dnd.area || null, before ? vis.indexOf(before) : vis.length);
+      } else if (el.dataset.areaDrop != null) moveProjectToArea(id, el.dataset.areaDrop || null);
+      else nestProject(id, el.dataset.projDrag);
+    },
+    end: () => { const was = dnd.kind; dnd.kind = null; $$(".pj-dragging").forEach(x => x.classList.remove("pj-dragging")); if (was && was !== "proj") { S.dragging = false; renderBody(); } }
   });
   /** Move project pid to area areaId (or out of any area), leaving its parent project; saves and toasts. → whether it moved */
   function moveProjectToArea(pid, areaId) {

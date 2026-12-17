@@ -1458,7 +1458,7 @@ Folder: `app/js/projects`. Contract: [CONTRACT.md, projects](../app/CONTRACT.md#
 | [`js/projects/picker-groups.js`](#f-js-projects-picker-groups-js) | start-up | Project pickers: active first, Someday / Waiting grouped (w6u). Loads at start-up (an index.html script). Tests: wave6-ui.smoke.js. |
 | [`js/projects/sections.js`](#f-js-projects-sections-js) | start-up | Insert a heading from the keyboard (W6U.insertHeading |
 | [`js/projects/sidebar-drag.js`](#f-js-projects-sidebar-drag-js) | start-up | Sidebar drag reorders and nests projects and reorders areas |
-| [`js/projects/sidebar-nest-hover.js`](#f-js-projects-sidebar-nest-hover-js) | start-up | Sidebar nesting needs a short hover (or Alt) |
+| [`js/projects/sidebar-nest-hover.js`](#f-js-projects-sidebar-nest-hover-js) | start-up | The "hold to nest" hint text and style of the sidebar drag (js/projects/sidebar-drag.js) |
 | [`js/projects/database.js`](#f-js-projects-database-js) | start-up | AppFlowy-style database features for projects, start-up part (package C of docs/benchmarks/FULL-APPFLOWY.md |
 | [`js/projects/project-cover.js`](#f-js-projects-project-cover-js) | start-up | Project cover banner (colour, gradient or image, like pages), set from the project's ⋯ menu |
 | [`js/projects/nested-areas.js`](#f-js-projects-nested-areas-js) | start-up | Nested project folders |
@@ -1479,7 +1479,7 @@ Trellis project & saved-filter pages
 
 - Loads: start-up
 - Defines (main: `ProjectUI`): `projectViewHTML`, `ProjectUI`
-- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, inbound-coverage.test.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
+- Tests: appflowy-db.smoke.js*, area-split.test.js, bugs.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
 
 <a id="f-js-projects-project-menu-js"></a>
 ### js/projects/project-menu.js
@@ -1630,15 +1630,15 @@ Insert a heading from the keyboard (W6U.insertHeading
 Sidebar drag reorders and nests projects and reorders areas
 
 - Loads: start-up; From js/wave6-ui.js (step 3). Loads last of wave6-ui.js's files: it ends with wave6-ui.js's tail (quick-add placeholder fit, the nest hint, the renderSide wrapper), whose AFTER entries keep their order.
-- Tests: inbound-coverage.test.js, r10-views.smoke.js, wave6-ui.smoke.js
+- Tests: r10-views.smoke.js, wave6-ui.smoke.js
 
 <a id="f-js-projects-sidebar-nest-hover-js"></a>
 ### js/projects/sidebar-nest-hover.js
 
-Sidebar nesting needs a short hover (or Alt)
+The "hold to nest" hint text and style of the sidebar drag (js/projects/sidebar-drag.js)
 
 - Loads: start-up; From js/wave7-ui.js (step 3). The sidebar drag itself (wave6-ui.js) stays at #58.
-- Tests: inbound-coverage.test.js, wave7-ui.smoke.js
+- Tests: wave7-ui.smoke.js
 
 <a id="f-js-projects-database-js"></a>
 ### js/projects/database.js
@@ -1647,7 +1647,7 @@ AppFlowy-style database features for projects, start-up part (package C of docs/
 
 - Loads: start-up
 - Defines (main: `AFDB`): `PROP_TYPES`, `AFDB`, `PROJECT_WIDE_KINDS`, `PROJECT_VIEW_EXT`
-- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, collab.smoke.js*, extension-order.smoke.js*, features.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, inbound-coverage.test.js, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
+- Tests: appflowy-ai.smoke.js*, appflowy-db.smoke.js, collab.smoke.js*, extension-order.smoke.js*, features.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, objects.smoke.js*, plane-b.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, taskwarrior-b.smoke.js*, wave9-ai.smoke.js, wave9-ui.smoke.js
 
 <a id="f-js-projects-project-cover-js"></a>
 ### js/projects/project-cover.js
@@ -1738,7 +1738,7 @@ Wave 13 B (clean-room build)
 
 - Loads: lazy, loaded by `js/core/ui-lazy.js`; lazy (ui-base.js lzJS / w13b / w13h); one lazy unit: project delete chooser, Columns layout, area switcher, bulk estimate, review look-back
 - Defines (main: `W13B`): `W13B`
-- Tests: inbound-coverage.test.js, mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js
+- Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js
 
 <a id="area-views"></a>
 ## views: Lists and boards over many tasks: Focus, Today / Upcoming boards, planner, filters, reports, history, quick open

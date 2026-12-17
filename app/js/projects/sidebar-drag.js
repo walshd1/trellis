@@ -1,7 +1,7 @@
 /* Sidebar drag reorders and nests projects and reorders areas; 400 px quick-add placeholder (w6u).
  * Loads at start-up (an index.html script).
  * Registers: AFTER ×3, SIDE_AFTER ×2.
- * Tests: wave6-ui.smoke.js, r10-views.smoke.js.
+ * Tests: wave6-ui.smoke.js, wave7-ui.smoke.js (hold to nest), r10-views.smoke.js, drag-drop.smoke.js (the helper).
  */
 "use strict";
 (() => {
@@ -13,7 +13,6 @@
   /* ======================================================================
      SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
      ====================================================================== */
-  let sdrag = null;
   const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);
   /** Move project pid before or after targetId in the sidebar (same parent and area as the target, order renumbered), refusing a move into its own sub-projects. → whether it moved */
   function sideReorder(pid, targetId, after) {
@@ -32,26 +31,29 @@
     return true;
   }
   W.sideReorder = sideReorder;
-  /** Where a sidebar drag over el lands: "before" (top 30%), "after" (bottom 30%) or "in" (the middle, or anywhere with Alt). */
-  const sideZone = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; if (e.altKey) return "in"; return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : "in"; };
-  const clearSide = () => $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in"));
-  document.addEventListener("dragstart", e => { // the row may have been re-rendered (detached) between mousedown and dragstart
-    const el = e.target.closest && e.target.closest(".pnav[data-proj-drag]"); sdrag = el && (el.closest("#side") || !el.isConnected) ? el.dataset.projDrag : null;
-  }, true);
-  document.addEventListener("dragover", e => {
-    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
-    if (!el || el.dataset.projDrag === sdrag) return;
-    const z = sideZone(el, e); if (z === "in") { el.classList.add("w6u-sd-in"); return; } // js/projects/project-pages.js shows its outline and nests on drop
-    e.preventDefault(); e.stopImmediatePropagation(); el.classList.add(z === "before" ? "w6u-sd-before" : "w6u-sd-after");
-    try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
-  }, true);
-  document.addEventListener("drop", e => {
-    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
-    if (!el || el.dataset.projDrag === sdrag) return; const z = sideZone(el, e); if (z === "in") return;
-    e.preventDefault(); e.stopImmediatePropagation(); const id = sdrag; sdrag = null; $all(".pj-over").forEach(x => x.classList.remove("pj-over"));
-    sideReorder(id, el.dataset.projDrag, z === "after");
-  }, true);
-  document.addEventListener("dragend", () => { sdrag = null; clearSide(); }, true);
+  /* Nesting needs a short hover (Things; it was js/projects/sidebar-nest-hover.js): over the middle of a row the drop
+     reorders by the nearer half, with a "hold to nest" hint, until the pointer has rested there NEST_MS; then (or at once
+     with Alt) the row is offered for nesting, which js/projects/project-pages.js shows and does on drop. */
+  const NEST_MS = 600; let hov = null, since = 0, timer = 0;
+  /** Where a sidebar drag over el lands: "before" / "after" (top / bottom 30 %), "in" (the middle after the rest, or
+   *  anywhere with Alt) or "wait-before" / "wait-after" (the middle before it: the nearer half). */
+  const sideZone = (el, e) => {
+    const r = el.getBoundingClientRect(), y = e.clientY - r.top; if (e.altKey) return "in";
+    return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : Date.now() - since >= NEST_MS ? "in" : y < r.height / 2 ? "wait-before" : "wait-after";
+  };
+  dragDrop({ // the row may have been re-rendered (detached) between mousedown and dragstart
+    src: ".pnav[data-proj-drag]", over: ["w6u-sd-before", "w6u-sd-after", "w6u-sd-in", "w7u-sd-wait", "pj-over"], cap: true, stop: true,
+    start: el => (el.closest("#side") || !el.isConnected ? el.dataset.projDrag : null),
+    dst: (t, k) => { let el = t.closest("#side [data-proj-drag]"); if (el && el.dataset.projDrag === k) el = null; if (el !== hov) { hov = el; since = Date.now(); clearTimeout(timer); } return el; },
+    ok: (k, el, e) => sideZone(el, e) !== "in" || (el.classList.add("w6u-sd-in"), false), // "in": not taken here, outlined and nested by project-pages.js
+    mark: (el, e) => {
+      const z = sideZone(el, e); try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
+      if (z[0] === "w") { el.classList.add("w7u-sd-wait"); clearTimeout(timer); timer = setTimeout(() => { if (hov === el && el.classList.contains("w7u-sd-wait")) { el.classList.remove("w6u-sd-before", "w6u-sd-after", "w7u-sd-wait"); el.classList.add("w6u-sd-in"); } }, NEST_MS + 20); }
+      return /before$/.test(z) ? "w6u-sd-before" : "w6u-sd-after";
+    },
+    drop: (id, el, e) => sideReorder(id, el.dataset.projDrag, /after$/.test(sideZone(el, e))),
+    end: () => { hov = null; clearTimeout(timer); }
+  });
 
   /* 7b. Areas reorder by drag too (Things #66, round 10): an area header is draggable; dropping it on the top or bottom half
      of another area header puts it before or after that area (the order of settings.areas, which the sidebar follows). */

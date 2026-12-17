@@ -517,27 +517,19 @@ const PROP_TYPES = {};
       return { name: v.title || o.name || "", filter: true, columns: cols.map(c => ({ label: c.label, type: type(c), px: +((v.colW || {})[c.key]) || 0 })), rows: rows.map(t => cols.map(c => sheetValue(t, c))) };
     });
   };
-  /* --- grid cell interaction, column drag to reorder and drag edge to resize (database-ui.js) --- */
+  /* --- grid cell interaction and drag edge to resize (database-ui.js; its drags are dragDrop calls there) --- */
   Lazy.act("database", "afd-cell");
   AFTER.push(m => { if (Lazy.loaded("database")) W._ui.afterGrid(m); }); // focus the inline editor / the cell under the cursor
   document.addEventListener("focusin", ev("focusin"));
   document.addEventListener("focusout", ev("focusout"));
   document.addEventListener("change", ev("change"));
   document.addEventListener("keydown", ev("keydown"), true);
-  document.addEventListener("dragstart", ev("colDragstart"));
-  document.addEventListener("dragover", ev("colDragover"));
-  document.addEventListener("drop", ev("colDrop"));
-  document.addEventListener("dragend", ev("colDragend"));
   document.addEventListener("pointerdown", ev("colResize"));
 
   /* ================================================================ Board grouped by a property */
   /** Groups of a view, without empty ones when the view hides them (Plane "Show empty groups" off). */
   const shownGroups = (key, list, R, v) => { const g = groupsFor(key, list, R) || []; return v.showEmpty === false ? g.filter(x => x.items.length) : g; };
   Lazy.act("database", "form:afd-kb-add");
-  document.addEventListener("dragstart", ev("cardDragstart")); // board cards and calendar chips (database-ui.js)
-  document.addEventListener("dragover", ev("cardDragover"));
-  document.addEventListener("drop", ev("cardDrop"));
-  document.addEventListener("dragend", ev("cardDragend"));
   /* bucket boards (project-pages.js) keep their renderer; chosen card properties and the cover are added after render */
   AFTER.push(m => {
     if (!m || (m.kind !== "project" && m.kind !== "savedfilter")) return;

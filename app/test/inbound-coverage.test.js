@@ -59,13 +59,7 @@ const ALLOW = {
   "js/tasks/todoist-ticktick-extras.js#drop#1": "dragId(e) there is TrellisInbound.dragId; the task is looked up as an own key",
   "js/notes/editor.js#paste#1": "onPaste reads the clipboard with TrellisInbound.pasteText (text and HTML; HTML then through the sanitiser)",
   // ---- drops whose data is the app's own drag state (module variables set by its dragstart), never dataTransfer ----
-  "js/projects/sidebar-nest-hover.js#drop#1": "in-app drag state only",
-  "js/projects/database.js#drop#1": "in-app drag state only (colDrop)",
-  "js/projects/database.js#drop#2": "in-app drag state only (cardDrop)",
-  "js/projects/project-pages.js#drop#1": "in-app drag state only (dnd)",
-  "js/projects/sidebar-drag.js#drop#1": "in-app drag state only",
   "js/core/ui-helpers.js#drop#1": "dragDrop acts on the key its own dragstart recorded, never on the dropped data",
-  "js/projects/project-tools.js#drop#1": "in-app drag state only (cd)",
   "js/tasks/interact.js#drop#1": "in-app drag state only (S.dragging / the row being dragged)",
   "js/tasks/row-order.js#drop#1": "in-app drag state only",
   "js/tasks/row-order.js#drop#2": "in-app drag state only",
@@ -140,7 +134,7 @@ ok("IBC-01 the scan finds the known entry points (it is not looking at nothing)"
   const keys = new Set(found.map(f => f.key));
   for (const k of ["js/platform/platform.js#tauri#1", "js/platform/web-push.js#push#1", "js/platform/web-push.js#notificationclick#1", "js/integrations/plugin-runner.js#message#3",
     "js/core/main.js#hashchange#1", "js/io/trello-handoff.js#storage#1", "js/security/applock.js#onmessage#1", "js/spaces/peer-rtc.js#onmessage#2", "js/tasks/attachments.js#drop#1"]) assert.ok(keys.has(k), "found " + k);
-  assert.ok(found.length >= 80, "at least 80 places (" + found.length + ")");
+  assert.ok(found.length >= 75, "at least 75 places (" + found.length + ")"); // 84 until the drag listeners became dragDrop calls (FEA-06)
 });
 
 ok("IBC-02 every listener for outside data passes it through the shared validator, or is allowed with a reason", () => {
