@@ -227,7 +227,7 @@ Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, a
 
 - Loads: start-up; Part 3 of the UI shell (split out of js/core/ui-base.js, CORE-03): L / LX / LXP, srSay, addStyle, the shell icons and the per-device layout preferences.
 - Defines (main: `LP`): `addStyle`, `dragDrop`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
-- Tests: drag-drop.smoke.js, ui-flows.smoke.js
+- Tests: drag-drop.smoke.js, inbound-coverage.test.js, ui-flows.smoke.js
 
 <a id="f-js-core-ui-render-js"></a>
 ### js/core/ui-render.js
@@ -1556,7 +1556,7 @@ Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags
 Saved perspectives: sidebar order and an availability switch; drag to reorder tags and perspectives (prefix ox). Loads at start-up (an index.html script). ACT handlers: …
 
 - Loads: start-up; From js/org-extra.js (step 3), at its slot in section order. Section 12 (drag to reorder tags and perspectives) moves up here, after section 5 whose moveFilter it calls; sections 6 to 11 between them add no drag listeners.
-- Tests: inbound-coverage.test.js, org-extra.smoke.js
+- Tests: org-extra.smoke.js
 
 <a id="f-js-projects-inbox-sections-js"></a>
 ### js/projects/inbox-sections.js
@@ -1786,7 +1786,7 @@ Day-column cards, Filters popover, Today / Upcoming boards, Planner (VX
 
 - Loads: start-up; From js/views-extra.js (step 3), at its slot in section order. Creates window.VX (the merged test hook; helpers shared as VX._h). Sections 0 to 3 and the card keys: the plan's views/cards.js, views/filters.js, views/today-board.js and views/planner.js, kept as one file at views-extra.js's slot to stay inside the start-up weight; ROUTES, NAV_EXTRA, BODY and AFTER entries keep their order.
 - Defines (main: `VX`): `VX`
-- Tests: inbound-coverage.test.js, views-extra.smoke.js
+- Tests: views-extra.smoke.js
 
 <a id="f-js-views-boards-js"></a>
 ### js/views/boards.js
@@ -2962,7 +2962,7 @@ Object model UI (object-model wave
 Views over any objects (object-model wave, item 3
 
 - Loads: lazy, loaded by `js/objects/objects.js`
-- Tests: html-tag.smoke.js, inbound-coverage.test.js
+- Tests: html-tag.smoke.js
 
 <a id="f-lib-fileobj-js"></a>
 ### lib/fileobj.js
