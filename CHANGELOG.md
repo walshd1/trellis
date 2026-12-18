@@ -153,6 +153,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   guard count from 1,407 to 1,186. No behaviour changes; the unit and smoke tiers cover it.
 
 ### Clean code: shared helpers
+- Server: the Web Push key pair the server makes is stamped with the app's clock, like every other stored time (clean
+  code audit EXT-14; SRV-22 moved the limits and the audit log). The GOV.UK Notify token keeps real time on purpose,
+  since Notify checks its issue time against its own clock; a comment there now says so. Test: W10I-02 checks the
+  stamp.
 - Server: the store's lock names are one table, `src/lock-keys.js` (clean code audit SRV-18). The 43 places that built
   a key by joining strings ("ns:" + ns, "secrets", "billing-seats:" + id …) now call `lockKey(kind, id)` or use a
   listed global name, and `Store.withLock` refuses any other key, so a misspelt key fails at once instead of quietly

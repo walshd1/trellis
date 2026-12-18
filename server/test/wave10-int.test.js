@@ -84,6 +84,8 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(bad.status, 400);
     const sub = await h.api("POST", "/v1/push/subscriptions", { body: { subscription: push.subscription("dev1"), label: "Phone", labels: { complete: "Erledigt", snooze: "Später", due: "Fällig" } } });
     assert.equal(sub.status, 201); assert.equal(sub.json.subscriptions.length, 1); assert.equal(sub.json.subscriptions[0].label, "Phone");
+    // the generated key pair is stamped with the app's clock (EXT-14), not the machine's
+    assert.equal(JSON.parse(require("node:fs").readFileSync(require("node:path").join(h.dataDir, "_vapid.json"), "utf8")).createdAt, new Date(2026, 10, 17, 8, 0).toISOString());
     assert.equal(JSON.stringify(sub.json).includes(push.subscription("dev1").keys.auth), false, "keys are never returned");
     const t = (await h.api("POST", "/v1/tasks", { body: { title: "Call the dentist", props: { due: "2026-11-17T08:30", reminders: [{ id: "r1", type: "rel", anchor: "due", offsetMin: -10 }] } } })).json;
     now = new Date(2026, 10, 17, 8, 19);

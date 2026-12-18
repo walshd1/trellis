@@ -70,6 +70,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
     if (!enabled) throw new HttpError(501, "GOV.UK Notify isn't configured on this server (TRELLIS_SYNC_NOTIFY_API_KEY)");
     let r;
     try {
+      // the token carries real time, not clock(): Notify checks its iat against its own clock (within 30 s)
       r = await doFetch(`${baseUrl}/v2/notifications/${kind}`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + notifyJwt(key, Math.floor(Date.now() / 1000)) }, body: JSON.stringify(payload) });
     } catch (e) {

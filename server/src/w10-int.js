@@ -89,7 +89,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (config.vapidPublicKey && config.vapidPrivateKey) return (vapid = { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey, subject });
     const f = path.join(config.dataDir, "_vapid.json");
     let k = null; try { k = JSON.parse(fs.readFileSync(f, "utf8")); } catch { k = null; }
-    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: new Date().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
+    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: clock().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
     return (vapid = { publicKey: k.publicKey, privateKey: k.privateKey, subject });
   }
   function signKey() {
