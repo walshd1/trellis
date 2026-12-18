@@ -242,6 +242,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `r19-files`, `r3-affine` and `w13-native`. DN-03, DXE-01, DXE-05, DXE-05b, DXH-01 and DXP-01/02/03/06 keep their
   sleeps. Each suite passed every run (two to six) with six or seven running at once. The fixed-sleep baseline falls
   from 4,337 to 4,168.
+- Tests: six suites with their own `wait` helper settle too (TST-01, step 5): `appflowy-pages`, `plane-a`,
+  `taskwarrior-b`, `wave9-ui`, `wave11-notes` and `wave12-notes`. AFP-05, AFP-12, TWB-41, W9U-08, W11N-01/02/03/05/06,
+  W12N-01 and W12N-06 keep their sleeps. TWB-41 also fails now and then on a loaded machine without this change (a
+  sandboxed plug-in's time budget). The fixed-sleep baseline falls from 4,168 to 3,809.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their

@@ -171,11 +171,11 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
   }, {});
 
   /* W11N-04 (rows 26, 35): unresolved links look different; a click creates the note (slip-box note in Zettelkasten mode). */
-  await T("W11N-04", async ({ p, ev, ok, wait, go }) => {
-    const host = await ev(() => { const t = ZK.createNote({ title: "Target note", type: "permanent" }); const h = ZK.createNote({ title: "Source", body: "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", type: "permanent" }); go("page-" + h.id); return h.id; }); await wait(500);
+  await T("W11N-04", async ({ p, ev, ok, go }) => {
+    const host = await ev(() => { const t = ZK.createNote({ title: "Target note", type: "permanent" }); const h = ZK.createNote({ title: "Source", body: "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", type: "permanent" }); go("page-" + h.id); return h.id; }); await settle(p);
     const s = await ev(() => { const u = document.querySelector("#viewBody .w11n-unres"); const k = document.querySelector("#viewBody .zk-atom"); const cu = getComputedStyle(u), ck = getComputedStyle(k); return { n: document.querySelectorAll("#viewBody .w11n-unres").length, t: [...document.querySelectorAll("#viewBody .w11n-unres")].map(x => x.textContent), ub: cu.borderBottomStyle, kb: ck.borderBottomStyle, uc: cu.color, kc: ck.color, fs: cu.fontStyle }; });
     ok(s.n === 2 && s.t.join("|") === "Missing idea|shown text" && s.ub === "dotted" && s.kb !== "dotted" && s.fs === "italic" && (s.uc !== s.kc || s.ub !== s.kb), "unresolved links are dotted, italic, muted chips (resolved ones are not): " + JSON.stringify(s));
-    await p.click("#viewBody .w11n-unres >> nth=0"); await wait(500);
+    await p.click("#viewBody .w11n-unres >> nth=0"); await settle(p);
     const made = await ev(() => { const p = AFP.get(String(S.route).slice(5)); return { title: p.title, zk: p.zk && p.zk.id, type: p.zk && p.zk.type }; });
     ok(made.title === "Missing idea" && made.zk && made.type === "fleeting", "a click creates the slip-box note with that title and opens it: " + JSON.stringify(made));
     await go("page-" + host);
@@ -183,9 +183,9 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(await body(ev, host) === "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", "the Markdown is unchanged");
     // outside Zettelkasten mode on an ordinary page: same style, the click makes a page
     await ev(() => ZK.setCfg({ on: false }));
-    const ph = await ev(() => { const h = AFP.create({ title: "Plain", body: "Go to [[Garden plan]]." }); go("page-" + h.id); return h.id; }); await wait(400);
+    const ph = await ev(() => { const h = AFP.create({ title: "Plain", body: "Go to [[Garden plan]]." }); go("page-" + h.id); return h.id; }); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-unres")), "unresolved links are styled on ordinary pages too");
-    await p.click("#viewBody .w11n-unres"); await wait(400);
+    await p.click("#viewBody .w11n-unres"); await settle(p);
     ok(await ev(ph => { const p = AFP.get(String(S.route).slice(5)); return p.title === "Garden plan" && !p.zk && p.parentId === ph; }, ph), "outside Zettelkasten mode the click makes a sub-page");
   }, { zk: true });
 
@@ -283,55 +283,55 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
   }, { zk: true });
 
   /* W11N-08 (row 22): the alias editor in the note panel. */
-  await T("W11N-08", async ({ p, ev, ok, wait, go }) => {
-    const id = await ev(() => { const n = ZK.createNote({ title: "Spaced repetition", type: "permanent" }); go("page-" + n.id); return n.id; }); await wait(400);
+  await T("W11N-08", async ({ p, ev, ok, go }) => {
+    const id = await ev(() => { const n = ZK.createNote({ title: "Spaced repetition", type: "permanent" }); go("page-" + n.id); return n.id; }); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-alias input")), "the note panel has an alias editor");
-    await p.fill("#viewBody .w11n-alias input", "SRS"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
-    await p.fill("#viewBody .w11n-alias input", "Leitner [[box]]"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
-    await p.fill("#viewBody .w11n-alias input", "srs"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
+    await p.fill("#viewBody .w11n-alias input", "SRS"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
+    await p.fill("#viewBody .w11n-alias input", "Leitner [[box]]"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
+    await p.fill("#viewBody .w11n-alias input", "srs"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
     const al = await ev(id => ({ a: AFP.get(id).zk.aliases, chips: [...document.querySelectorAll("#viewBody .w11n-al-chip")].map(c => c.firstChild.textContent), focus: document.activeElement && document.activeElement.matches(".w11n-al-in") }), id);
     ok(al.a.join("|") === "SRS|Leitner box" && al.chips.join("|") === "SRS|Leitner box" && al.focus, "Enter adds aliases (link characters removed, duplicates refused), focus stays: " + JSON.stringify(al));
     ok(await ev(id => W11N.resolveBase("leitner box") && W11N.resolveBase("leitner box").id === id && ZK.index().byAlias.get("srs").id === id, id), "the aliases resolve links");
     await p.click('#viewBody .w11n-al-x[data-a="SRS"]');
     ok(await until(p, id => AFP.get(id).zk.aliases.join() === "Leitner box", id), "× removes an alias");
-    await p.click('#viewBody .w11n-al-x[data-a="Leitner box"]'); await wait(300);
+    await p.click('#viewBody .w11n-al-x[data-a="Leitner box"]'); await settle(p);
     ok(await ev(id => AFP.get(id).zk.aliases === undefined, id), "removing the last alias clears the list");
   }, { zk: true });
 
   /* W11N-09 (FULL-APPFLOWY 170): paragraph and heading alignment from the block menu and the floating toolbar, saved in Markdown. */
-  await T("W11N-09", async ({ p, ev, ok, wait, go }) => {
-    const id = await ev(() => { const g = AFP.create({ title: "Align", body: "# Title\n\nFirst paragraph\n\nSecond paragraph ^keep01" }); go("page-" + g.id); return g.id; }); await wait(400);
-    const blockMenu = async (sel, item) => { await p.hover(sel); await wait(120); await p.click("#viewBody .afe-grip"); await wait(150); await p.click(`#viewBody .afe-block-menu .afe-mi:has-text("${item}")`); await wait(200); };
+  await T("W11N-09", async ({ p, ev, ok, go }) => {
+    const id = await ev(() => { const g = AFP.create({ title: "Align", body: "# Title\n\nFirst paragraph\n\nSecond paragraph ^keep01" }); go("page-" + g.id); return g.id; }); await settle(p);
+    const blockMenu = async (sel, item) => { await p.hover(sel); await settle(p); await p.click("#viewBody .afe-grip"); await settle(p); await p.click(`#viewBody .afe-block-menu .afe-mi:has-text("${item}")`); await settle(p); };
     await blockMenu("#viewBody .afe-ed > h1", "Align centre");
     await blockMenu("#viewBody .afe-ed > p:nth-of-type(2)", "Align right");
-    await blur(p); await wait(500);
+    await blur(p); await settle(p);
     let md = await body(ev, id);
     ok(md === "# Title <!-- align:center -->\n\nFirst paragraph\n\nSecond paragraph <!-- align:right --> ^keep01", "the block menu aligns a heading and a paragraph; saved as a trailing comment before the block id: " + JSON.stringify(md));
     // floating toolbar on a selection
-    await p.click("#viewBody .afe-ed > p:nth-of-type(1)", { clickCount: 3 }); await wait(250);
-    await p.click('#viewBody .afe-float [data-fv="al-center"]'); await wait(200); await blur(p); await wait(500);
+    await p.click("#viewBody .afe-ed > p:nth-of-type(1)", { clickCount: 3 }); await settle(p);
+    await p.click('#viewBody .afe-float [data-fv="al-center"]'); await settle(p); await blur(p); await settle(p);
     md = await body(ev, id); ok(md.includes("First paragraph <!-- align:center -->"), "the floating toolbar aligns the selected paragraph: " + JSON.stringify(md));
-    await go("inbox"); await go("page-" + id); await wait(300);
+    await go("inbox"); await go("page-" + id); await settle(p);
     const css = await ev(() => [...document.querySelectorAll("#viewBody .afe-ed > h1, #viewBody .afe-ed > p")].map(e => e.dataset.align + ":" + getComputedStyle(e).textAlign + ":" + e.textContent));
     ok(css.join("|") === "center:center:Title|center:center:First paragraph|right:right:Second paragraph", "after a reload the blocks render aligned, without the comment in the text: " + css.join("|"));
     ok(await ev(() => AFE.roundTrip("## H <!-- align:right -->\n\npara <!-- align:center --> ^ab12cd\n\n- list") === "## H <!-- align:right -->\n\npara <!-- align:center --> ^ab12cd\n\n- list"), "Markdown round trip keeps alignment and block ids");
-    await blockMenu("#viewBody .afe-ed > h1", "Align left"); await blur(p); await wait(500);
+    await blockMenu("#viewBody .afe-ed > h1", "Align left"); await blur(p); await settle(p);
     ok((await body(ev, id)).startsWith("# Title\n\n"), "Align left (the default) removes the marker");
-    await blockMenu("#viewBody .afe-ed > p:nth-of-type(1)", "Turn into: Heading 2"); await blur(p); await wait(500);
+    await blockMenu("#viewBody .afe-ed > p:nth-of-type(1)", "Turn into: Heading 2"); await blur(p); await settle(p);
     ok((await body(ev, id)).includes("## First paragraph <!-- align:center -->"), "turning a block into another type keeps its alignment");
     ok(await ev(() => /<!--/.test(AFE.renderHTML("x <!-- align:center -->")) === false && /data-align="center"/.test(AFE.renderHTML("x <!-- align:center -->"))), "read-only rendering applies it too");
   });
 
   /* W11N-10: layout at 400 px in light and dark: the picker, daily notes, embeds and the alias editor fit without horizontal scroll. */
-  for (const dark of [false, true]) await T("W11N-10" + (dark ? "d" : "l"), async ({ p, ev, ok, wait, go }) => {
+  for (const dark of [false, true]) await T("W11N-10" + (dark ? "d" : "l"), async ({ p, ev, ok, go }) => {
     await ev(() => { W11N.addStarters(); createTask({ title: "A long planned task title that wraps on a phone screen", planned: "2026-11-17" }); });
-    await p.keyboard.press("Alt+Shift+J"); await wait(500);
+    await p.keyboard.press("Alt+Shift+J"); await settle(p);
     ok(await noHScroll(ev), "today's note with its tasks fits at 400 px");
     await p.click('#viewBody .w11n-daybar [data-act="w11n-cal"]');
     ok(await until(p, () => { const c = document.querySelector("#w11n-cal").getBoundingClientRect(); return c.right <= innerWidth && c.left >= 0; }), "the calendar picker fits");
-    await p.keyboard.press("Escape"); await ev(() => closeModal()); await wait(200);
-    const id = await ev(() => { const a = ZK.createNote({ title: "A note with a rather long title for the embed header", type: "permanent", body: "Body text that is long enough to wrap across several lines on a narrow phone screen." }); const h = ZK.createNote({ title: "Host", type: "permanent", body: "![[" + a.zk.id + "]]\n\nText" }); go("page-" + h.id); return h.id; }); await wait(400);
-    await p.click("#viewBody .afe-ed > p:last-of-type"); await p.keyboard.press("End"); await p.keyboard.type(" [[a", { delay: 20 }); await wait(250);
+    await p.keyboard.press("Escape"); await ev(() => closeModal()); await settle(p);
+    const id = await ev(() => { const a = ZK.createNote({ title: "A note with a rather long title for the embed header", type: "permanent", body: "Body text that is long enough to wrap across several lines on a narrow phone screen." }); const h = ZK.createNote({ title: "Host", type: "permanent", body: "![[" + a.zk.id + "]]\n\nText" }); go("page-" + h.id); return h.id; }); await settle(p);
+    await p.click("#viewBody .afe-ed > p:last-of-type"); await p.keyboard.press("End"); await p.keyboard.type(" [[a", { delay: 20 }); await settle(p);
     const lp = await ev(() => { const r = document.querySelector("#w11n-lp").getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
     ok(lp.l >= 0 && lp.r <= lp.w, "the inline picker stays inside the screen: " + JSON.stringify(lp));
     ok(await noHScroll(ev), "a note with an embed and the alias editor fits at 400 px");
