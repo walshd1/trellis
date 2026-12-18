@@ -26,7 +26,7 @@ const T = async (id, fn, o = {}) => {
     await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
-    const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(300));
+    const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => settle(p));
     const loaded = () => p.waitForFunction(() => !!W13B, null, { timeout: 5000 });
     await fn({ p, ctx, ev, wait, ok, go, loaded });
     if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));

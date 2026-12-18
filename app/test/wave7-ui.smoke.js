@@ -101,7 +101,9 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
   });
 
   /* W7U-05 Mindwtr A23: checklist item menu (Move to top / bottom, Add item below) and keys */
-  await T("W7U-05", async ({ p, ev, ok }) => {
+  await T("W7U-05", async ({ p, ev, ok, wait }) => {
+    // the step actions focus the moved item again 0 and 60 ms later (js/tasks/checklist.js focusStep), so they keep a
+    // fixed wait: focusing another item sooner would have its keys stolen (WebKit, CI cross-browser webkit 3/4)
     const id = await ev(() => createTask({ title: "Trip prep", status: "next", steps: [{ id: "k1", text: "Alpha", done: false }, { id: "k2", text: "Bravo", done: true }, { id: "k3", text: "Charlie", done: false }, { id: "k4", text: "Delta", done: false }] }).id);
     await ev(id => openDrawer(id), id); await settle(p);
     const order = () => ev(id => S.tasks[id].steps.map(s => s.text + (s.done ? "✓" : "")).join(","), id);
@@ -112,19 +114,19 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
     ok(await ev(() => document.activeElement && document.activeElement.classList.contains("w7u-smi") && document.querySelector('#drawer .w7u-stepmore[data-v="k3"]').getAttribute("aria-expanded") === "true"), "focus moves into the menu");
     await p.keyboard.press("Escape"); await settle(p);
     ok(await ev(() => !document.querySelector("#drawer .w7u-stepmenu") && document.activeElement && document.activeElement.dataset.v === "k3" && !!S.openId), "Esc closes the menu, focus back on its button, drawer stays open");
-    await p.click('#drawer .w7u-stepmore[data-v="k3"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="top"]'); await settle(p);
+    await p.click('#drawer .w7u-stepmore[data-v="k3"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="top"]'); await wait(200);
     ok(await order() === "Charlie,Alpha,Bravo✓,Delta", "Move to top: " + await order());
-    await p.click('#drawer .w7u-stepmore[data-v="k1"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="bottom"]'); await settle(p);
+    await p.click('#drawer .w7u-stepmore[data-v="k1"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="bottom"]'); await wait(200);
     ok(await order() === "Charlie,Bravo✓,Delta,Alpha", "Move to bottom (checkmark stays with its item): " + await order());
-    await p.focus('#drawer .w6u-grip[data-v="k4"]'); await p.keyboard.press("Alt+Shift+ArrowUp"); await settle(p);
+    await p.focus('#drawer .w6u-grip[data-v="k4"]'); await p.keyboard.press("Alt+Shift+ArrowUp"); await wait(200);
     ok(await order() === "Delta,Charlie,Bravo✓,Alpha" && await ev(() => document.activeElement && document.activeElement.dataset.v === "k4"), "Alt+Shift+↑ on the handle moves to the top and keeps focus: " + await order());
-    await p.focus('#drawer input[data-f="stepText"][data-sid="k3"]'); await p.keyboard.press("Alt+Shift+ArrowDown"); await settle(p);
+    await p.focus('#drawer input[data-f="stepText"][data-sid="k3"]'); await p.keyboard.press("Alt+Shift+ArrowDown"); await wait(200);
     ok(await order() === "Delta,Bravo✓,Alpha,Charlie", "Alt+Shift+↓ in the item text moves to the bottom: " + await order());
-    await p.focus('#drawer input[data-f="stepText"][data-sid="k4"]'); await p.keyboard.press("Alt+Enter"); await settle(p);
+    await p.focus('#drawer input[data-f="stepText"][data-sid="k4"]'); await p.keyboard.press("Alt+Enter"); await wait(200);
     ok(await ev(id => { const st = S.tasks[id].steps; const a = document.activeElement; return st.length === 5 && st[1].text === "" && a && a.dataset.sid === st[1].id; }, id), "Alt+Enter adds an empty item below and focuses it");
     await p.keyboard.type("Echo"); await settle(p); await p.keyboard.press("Tab"); await settle(p);
     ok(await order() === "Delta,Echo,Bravo✓,Alpha,Charlie", "the new item keeps its text: " + await order());
-    await p.click('#drawer .w7u-stepmore[data-v="k1"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="below"]'); await settle(p);
+    await p.click('#drawer .w7u-stepmore[data-v="k1"]'); await settle(p); await p.click('#drawer .w7u-smi[data-v="below"]'); await wait(200);
     await ev(() => document.activeElement.blur()); await settle(p);
     ok(await order() === "Delta,Echo,Bravo✓,Alpha,Charlie", "an added item left empty goes away again: " + await order());
   });

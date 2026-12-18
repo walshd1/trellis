@@ -19,7 +19,7 @@ const T = async (id, fn, o = {}) => {
   await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W6U !== "undefined");
   if (!o.noExamples) { await p.evaluate(() => ACT.examples()); await p.waitForTimeout(250); }
   await p.addStyleTag({ content: "#alerts .toasts,.toasts{display:none!important}" });
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => { S.search = ""; go(r); }, r).then(() => wait(250));
+  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => { S.search = ""; go(r); }, r).then(() => settle(p));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const blur = () => ev(() => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); });
   try { await fn({ p, ctx, ev, wait, ok, go, blur }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }

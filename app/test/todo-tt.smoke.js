@@ -16,7 +16,7 @@ const T = async (id, fn, o = {}) => {
   if (o.examples !== false) { await p.evaluate(() => ACT.examples()); await p.waitForTimeout(200); }
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
   await p.evaluate(() => { TTX.noNav = true; });
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => wait(250));
+  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms); const go = r => ev(r => go(r), r).then(() => settle(p));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try { await fn({ p, ev, wait, ok, go }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }

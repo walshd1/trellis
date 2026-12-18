@@ -267,6 +267,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: six more suites settle (TST-01, step 9): `edgeless`, `r10-views`, `taskwarrior-r2`, `taskwarrior-r3`,
   `w13-tasks` and `wave6-data`. EDG-12, R10V-10 and W6D-04 keep their sleeps; `views-extra` and `wave10-int` were tried
   and left as they were. The fixed-sleep baseline falls from 2,934 to 2,757.
+- Tests: W7U-05 keeps a fixed wait after each checklist step action again (TST-01 fix). The app focuses the moved item
+  once more 0 and 60 ms later (`js/tasks/checklist.js` `focusStep`), so a test that focused another item sooner had its
+  key press go to the moved one; it failed twice in CI's WebKit job. The navigation helper `go` of nine suites settles
+  instead of sleeping, so the count still falls (2,757 to 2,754).
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
