@@ -5,7 +5,7 @@
    project/view, Upcoming range, include-nulls default, habit scheduling, bucket-count setting, hover preview.
    Run: node test/bench-features.smoke.js */
 const path = require("path");
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
@@ -18,12 +18,12 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.route(/^https?:\/\//, r => r.abort());
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 120) => p.waitForTimeout(ms);
-  await ev(() => ACT.examples()); await wait(300);
+  await ev(() => ACT.examples()); await settle(p);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
   const T = await ev(() => today());
   const plus = d => ev(d => addDays(today(), d), d);
   const blur = () => ev(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
-  const qaAdd = async text => { await ev(() => go("inbox")); await wait(); await p.fill("#qa", text); await p.press("#qa", "Enter"); await wait(150); return ev(t => Object.values(S.tasks).filter(x => !x.deletedAt).sort((a, b) => b.createdAt - a.createdAt)[0], text); };
+  const qaAdd = async text => { await ev(() => go("inbox")); await wait(); await p.fill("#qa", text); await p.press("#qa", "Enter"); await settle(p); return ev(t => Object.values(S.tasks).filter(x => !x.deletedAt).sort((a, b) => b.createdAt - a.createdAt)[0], text); };
 
   /* ---------- 1. Calendar events inside Today and Upcoming ---------- */
   const T1 = await plus(1), T3 = await plus(3);
@@ -33,7 +33,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
     { id: "e0", title: "Holiday", start: T, end: T1, allDay: true, source: "Work ICS" },
     { id: "e3", title: "Flight", start: T3 + "T07:30", end: T3 + "T09:00", source: "Work ICS" },
   ]), [T, T1, T3]);
-  await ev(() => go("today")); await wait(200);
+  await ev(() => go("today")); await settle(p);
   const todayRows = await ev(() => $$("#viewBody .ev-group .ev-row .ev-title").map(e => e.textContent));
   ok(JSON.stringify(todayRows) === JSON.stringify(["Holiday", "Standup", "Dentist"]), "Today shows calendar events at the top: all-day first, then timed in time order");
   ok(await ev(() => !document.querySelector("#viewBody .ev-row[data-id]") && $("#viewBody .group").classList.contains("ev-group")), "event rows are read-only (not task rows) and come before the task groups");
@@ -42,7 +42,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click("#viewBody .ev-toggle"); await wait();
   await ev(() => { S.settings.gcalOverlay = true; PX.gcal.events = [{ id: "g1", title: "Lunch with Ana", start: today() + "T12:30", end: today() + "T13:30", allDay: false, url: "" }]; renderBody(); });
   ok(await until(p, () => $$("#viewBody .ev-row .ev-title").map(e => e.textContent).join("|") === "Holiday|Standup|Lunch with Ana|Dentist" && /Google Calendar/.test($("#viewBody .ev-group").textContent)), "Google Calendar overlay events join the ICS events in time order");
-  await ev(() => go("upcoming")); await wait(200);
+  await ev(() => go("upcoming")); await settle(p);
   ok(await ev(T3 => { const l = $(`#viewBody .ev-list[data-ev-day="${T3}"]`); return !!l && /Flight/.test(l.textContent) && /\d/.test(l.closest(".group").querySelector(".group-h").textContent); }, T3), "Upcoming shows events under their day's heading, even on a day without tasks");
   ok(await ev(T1 => !!$(`#viewBody .ev-list[data-ev-day="${T1}"]`) === false, T1), "an all-day event ends on its exclusive end date");
   await ev(() => { S.settings.gcalOverlay = false; window.TRELLIS_CALENDAR_OVERLAYS = []; renderBody(); });
@@ -53,7 +53,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
     const c = createTask({ title: "Buy sunscreen", status: "next", due: addDays(T, 1) });
     relateTasks(t.id, c.id, "subtask"); return t.id;
   }, T);
-  await ev(id => openDrawer(id), rootId); await wait(200);
+  await ev(id => openDrawer(id), rootId); await settle(p);
   await p.click('#drawer [data-act="tpl-save-task"]');
   ok(await until(p, () => /2 tasks · 1 subtask · 2 checklist items/.test($("#modalWrap").textContent)), "Save as template (drawer) summarises the task, its subtask and checklist");
   await p.fill('#modalWrap [name="name"]', "Trip kit"); await p.click('#modalWrap button.primary');
@@ -66,13 +66,13 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click('#viewBody [data-act="tpl-apply"]'); await wait();
   const anchor = await plus(10);
   await p.fill('#modalWrap [name="title"]', "Pack for Lisbon"); await p.fill('#modalWrap [name="anchor"]', anchor); await p.click('#modalWrap input[name="kind"][value="due"]');
-  await p.click('#modalWrap button.primary'); await wait(200);
+  await p.click('#modalWrap button.primary'); await settle(p);
   const made = await ev(() => { const r = Object.values(S.tasks).find(t => t.title === "Pack for Lisbon" && !t.deletedAt); const kids = (r.relations || []).filter(x => x.kind === "subtask").map(x => S.tasks[x.taskId]); return { r, kids }; });
   ok(made.r.due === anchor + "T18:00" && made.r.steps.map(s => s.text + s.done).join() === "Passportfalse,Chargerfalse" && made.r.tags.includes("travel") && made.r.contexts.includes("home") && made.r.estimate === 45 && made.r.notes === "Check the weather" && made.r.recurrence && made.r.recurrence.freq === "month", "applying with a due anchor recreates the task: dates, checklist (unchecked), tags, contexts, estimate, notes, repeat");
   ok(made.kids.length === 1 && made.kids[0].title === "Buy sunscreen" && made.kids[0].due === await plus(9), "the subtask comes back as a subtask, its date keeping the same 1-day gap");
   // project template
   const pid = await ev(T => { const p = createProject({ name: "Launch plan", sections: [{ id: "sa", name: "Prep" }, { id: "sb", name: "Go live" }] }); createTask({ title: "Write brief", projectId: p.id, sectionId: "sa", status: "next", start: T }); createTask({ title: "Ship", projectId: p.id, sectionId: "sb", status: "next", due: addDays(T, 14) }); return p.id; }, T);
-  await ev(id => go("project-" + id), pid); await wait(200);
+  await ev(id => go("project-" + id), pid); await settle(p);
   await ev(() => closeDrawer()); await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait();
   await p.click('[data-act="tpl-save-project"]'); await wait();
   ok(await ev(() => /2 tasks · 2 sections · dates span 14 days/.test($("#modalWrap").textContent)), "Save as template (project menu) keeps sections and the date span");
@@ -118,7 +118,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await ev(id => updateTask(id, { tags: ["diy"], priority: 3 }), t.id);
   await p.fill("#search", "*diy !3"); await p.dispatchEvent("#search", "input");
   ok(await until(p, () => /1 result/.test($("#viewBody .sub").textContent) && /Sweep/.test($("#viewBody").textContent)), "the search box understands Vikunja scoped prefixes (*label !3)");
-  await p.fill("#search", "+\"Launch v2\""); await p.dispatchEvent("#search", "input"); await wait(200);
+  await p.fill("#search", "+\"Launch v2\""); await p.dispatchEvent("#search", "input"); await settle(p);
   ok(await ev(() => /Ship/.test($("#viewBody").textContent) && !/Sweep/.test($("#viewBody").textContent)), "+\"Project\" narrows search to a project in Vikunja mode");
   await ev(() => { $("#search").value = ""; S.search = ""; S.settings.quickAddMode = "trellis"; saveSettings(); go("inbox"); });
 
@@ -133,7 +133,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click('#viewBody [data-act="ei-create"]');
   ok(await until(p, () => $("#viewBody .ei-url").value === "https://sync.example.com/v1/email-in/tmail_SECRET" && window.__calls[0][0] === "POST" && /\/v1\/email-in$/.test(window.__calls[0][1]) && window.__calls[0][2] === "Bearer tok-123"), "Copy my capture URL creates the secret URL on the server and shows it: " + JSON.stringify(await ev(() => ({ u: $("#viewBody .ei-url") && $("#viewBody .ei-url").value, c: window.__calls, t: $("#viewBody [data-sec='emailin']").textContent.slice(0, 300) }))));
   ok(await ev(() => /subject is the title/.test($("#viewBody [data-sec='emailin']").textContent)), "the section explains the field mapping (subject, body, sender)");
-  await p.click('#viewBody [data-act="ei-revoke"]'); await wait(50); await p.click('#viewBody [data-act="ei-revoke"]'); await wait(300);
+  await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p); await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p);
   ok(await ev(() => window.__calls.some(c => c[0] === "DELETE") && !$("#viewBody .ei-url")), "Turn off (confirmed) revokes the URL");
   await ev(() => { delete window.TrellisPlatform; go("settings/integrations"); }); await wait();
   ok(await ev(() => /need a Trellis Sync Server/.test($("#viewBody [data-sec='emailin']").textContent)), "without a server the section explains what is needed");
@@ -169,7 +169,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await ev(() => { closeDrawer(); S.settings.keyPreset = "things"; go("inbox"); }); await wait(); await blur();
   await p.keyboard.press("Alt+2");
   ok(await until(p, () => S.route === "today"), "Things Alt+2 goes to Today");
-  await blur(); await p.keyboard.press("w"); await wait(150);
+  await blur(); await p.keyboard.press("w"); await settle(p);
   ok(await ev(() => !!$("#pl-pal-q") && $("#pl-pal-q").value === "w"), "Things Type Travel: a letter opens the palette with it typed");
   await ev(() => closeModal());
   await ev(() => { S.settings.keyPreset = "superprod"; go("inbox"); }); await wait(); await blur();
@@ -187,7 +187,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await ev(id => updateTask(id, { due: today() }), spT);
   await ev(() => go("today")); await wait();
   ok(await ev(id => !$(`#viewBody .row[data-id="${id}"]`), spT), "a backlog task due today stays out of Today");
-  await ev(id => go("project-" + S.tasks[id].projectId), spT); await ev(() => { const p = S.projects[S.route.slice(8)]; p.viewId = p.views.find(v => v.kind === "list").id; renderBody(); }); await wait(200);
+  await ev(id => go("project-" + S.tasks[id].projectId), spT); await ev(() => { const p = S.projects[S.route.slice(8)]; p.viewId = p.views.find(v => v.kind === "list").id; renderBody(); }); await settle(p);
   ok(await ev(id => { const g = $("#viewBody .bl-group"); return !!g && g.querySelector(`.row[data-id="${id}"]`) && g.querySelector(".bl-list").hidden; }, spT), "the project page shows a collapsed Backlog section");
   await p.click("#viewBody .bl-group .twisty"); await wait();
   ok(await ev(() => !$("#viewBody .bl-list").hidden), "B / the twisty opens it");
@@ -195,7 +195,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click(".pj-head .ic-btn"); await wait();
   await p.click('#modalWrap .ic-pick[data-v="🏠"]');
   ok(await until(p, id => { const pid = S.tasks[id].projectId; return S.projects[pid].icon === "🏠" && /🏠/.test($(`#side .nav[data-route="project-${pid}"]`).textContent); }, spT), "a project gets an emoji icon shown in the sidebar and header");
-  await ev(() => go("filter-f-quick")); await wait(200);
+  await ev(() => go("filter-f-quick")); await settle(p);
   await p.click(".pj-actions .ic-btn"); await wait(); await p.fill('#modalWrap [name="icon"]', "⚡"); await p.click('#modalWrap form[data-form="icon-set"] button.primary');
   ok(await until(p, () => S.settings.filters.find(f => f.id === "f-quick").icon === "⚡" && /⚡/.test($('#side .nav[data-route="filter-f-quick"]').textContent)), "saved filters (lists) get icons too");
   // accent + tint (per device)
@@ -207,7 +207,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await ev(() => { ACT["acc-set"](null, null, { v: "green" }); ACT["acc-tint"]({ checked: false }); });
   // weekly goal, days off, vacation
   const yd = await plus(-1), d2 = await plus(-2);
-  await ev(([T, yd, d2]) => { S.settings.dailyGoal = 2; S.settings.log = { [T]: 2, [d2]: 3 }; S.settings.daysOff = [parseYmd(yd).getDay()]; S.settings.weeklyGoal = 4; saveSettings(); go("progress"); }, [T, yd, d2]); await wait(200);
+  await ev(([T, yd, d2]) => { S.settings.dailyGoal = 2; S.settings.log = { [T]: 2, [d2]: 3 }; S.settings.daysOff = [parseYmd(yd).getDay()]; S.settings.weeklyGoal = 4; saveSettings(); go("progress"); }, [T, yd, d2]); await settle(p);
   ok(await ev(() => /Goal streak\s*2/.test($("#viewBody .stats").textContent.replace(/\s+/g, " "))), "a day off neither breaks nor extends the goal streak");
   ok(await ev(() => /Weekly goal/.test($("#viewBody .pg-week").textContent) && $('#viewBody [data-act-change="pg-weekly"]').value === "4"), "Progress shows the weekly goal with its setting");
   await ev(() => { S.settings.daysOff = []; saveSettings(); renderBody(); }); await wait();
@@ -242,9 +242,9 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click('#viewBody [data-act="up-days"][data-v="7"]'); await wait();
   ok(await ev(() => !S.ui.upcoming.from && !/Far away task/.test($("#viewBody").textContent)), "a preset clears the custom range");
   // include-nulls default
-  await ev(() => { S.search = "priority >= 3 && done = false"; ACT["save-search"](); }); await wait(100);
+  await ev(() => { S.search = "priority >= 3 && done = false"; ACT["save-search"](); }); await settle(p);
   ok(await ev(() => { const f = S.settings.filters[S.settings.filters.length - 1]; return f.query === "priority >= 3 && done = false" && !f.includeNulls; }), "a Vikunja-dialect filter saved from search starts with 'include tasks without a value' off (Plane audit bug 3)");
-  await ev(() => { S.search = "@home"; ACT["save-search"](); }); await wait(100);
+  await ev(() => { S.search = "@home"; ACT["save-search"](); }); await settle(p);
   ok(await ev(() => S.settings.filters[S.settings.filters.length - 1].includeNulls === undefined), "other dialects are left alone");
   await ev(() => closeModal());
   // habits
@@ -265,20 +265,20 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await until(p, () => /Felt great/.test($("#viewBody").textContent)), "a note can be logged for the day");
   // planned date in My Day and the Calendar
   const plId = await ev(() => createTask({ title: "Planned thing", status: "next", planned: today(), due: addDays(today(), 5) }).id);
-  await ev(() => go("myday")); await wait(150);
+  await ev(() => go("myday")); await settle(p);
   ok(await ev(id => !!$(`#viewBody .row[data-id="${id}"]`), plId), "My Day includes tasks planned for today");
-  await ev(() => { S.ui.calMode = "month"; S.ui.calDay = today(); go("calendar"); }); await wait(200);
+  await ev(() => { S.ui.calMode = "month"; S.ui.calDay = today(); go("calendar"); }); await settle(p);
   ok(await ev(id => !!document.querySelector(`.tc-chip.planned[data-id="${id}"]`) && !!document.querySelector(`.tc-chip:not(.planned)[data-id="${id}"]`), plId), "the Calendar shows a planned marker distinct from the due chip");
   // hover preview
   const hid = await ev(() => createTask({ title: "Hover me", status: "next", notes: "First line\nSecond line\nThird line\nFourth line", tags: ["travel"] }).id);
-  await ev(() => go("next")); await wait(200);
+  await ev(() => go("next")); await settle(p);
   await p.hover(`#viewBody .row[data-id="${hid}"] .row-title`); await wait(700);  ok(await ev(() => { const h = $("#hoverPrev"); return h && !h.hidden && /Hover me/.test(h.textContent) && /Third line/.test(h.textContent) && !/Fourth line/.test(h.textContent) && /#travel/.test(h.textContent); }), "hovering a row for 500 ms shows a preview: title, first notes lines and meta");
   await p.mouse.move(5, 5); await p.mouse.down(); await p.mouse.up();
   ok(await until(p, () => $("#hoverPrev").hidden), "the preview hides again");
 
   /* ---------- phone width: new pages don't scroll sideways ---------- */
   await p.setViewportSize({ width: 400, height: 800 });
-  for (const r of ["templates", "progress", "upcoming", "habits", "settings/integrations"]) { await ev(r => go(r), r); await wait(150); ok(await ev(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no horizontal scroll at 400px on ${r}`); }
+  for (const r of ["templates", "progress", "upcoming", "habits", "settings/integrations"]) { await ev(r => go(r), r); await settle(p); ok(await ev(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `no horizontal scroll at 400px on ${r}`); }
 
   ok(!errs.length, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close();

@@ -5,7 +5,7 @@
    contexts · 120 project bars (Gantt + Timeline) · 204 Board manual order without SortableJS.
    Run: node test/parity3.smoke.js */
 const path = require("path");
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
@@ -19,7 +19,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.route("**/vendor/{Sortable,marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 120) => p.waitForTimeout(ms);
-  await ev(() => ACT.examples()); await wait(300);
+  await ev(() => ACT.examples()); await settle(p);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
   const T = await ev(() => today());
   const plus = d => ev(d => addDays(today(), d), d);
@@ -43,14 +43,14 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await until(p, i => S.tasks[i].contexts.includes("home") && S.tasks[i].title === "Fix the gate" && $("#d-title").value === "Fix the gate", tid), "accepting puts @home into Contexts and the token leaves the title");
   await p.click("#d-title"); await p.keyboard.press("End"); await p.keyboard.type(" #Refresh"); await wait();
   ok(await p.isVisible("#qaTokens") && /Refresh/.test(await p.textContent("#qaTokens")), "typing # in the task title suggests projects");
-  await p.keyboard.press("Tab"); await wait(200);
+  await p.keyboard.press("Tab"); await settle(p);
   ok(await ev(i => { const t = S.tasks[i]; const pr = S.projects[t.projectId]; return pr && pr.name === "Refresh the kitchen" && t.title === "Fix the gate"; }, tid), "Tab accepts a project: the task moves and the title stays clean");
   await p.click("#d-title"); await p.keyboard.press("End"); await p.keyboard.type(" 100% sure"); await wait();
   ok(await ev(() => document.getElementById("qaTokens").hidden), "text without a token opens no suggestions");
   await p.keyboard.press("Enter"); await wait();
   ok(await ev(i => S.tasks[i].title === "Fix the gate 100% sure", tid), "unaccepted text stays in the title as written");
   await ev(() => closeDrawer()); await wait();
-  await ev(() => { go("inbox"); ACT.process(); }); await wait(250);
+  await ev(() => { go("inbox"); ACT.process(); }); await settle(p);
   ok(await ev(() => !!$("#flClTitle") && $("#flClTitle").matches(Interact.SUGGEST_SEL)), "the clarify title field is wired to the suggestions");
   await p.click("#flClTitle"); await p.keyboard.press("End"); await p.keyboard.type(" @err"); await wait();
   ok(await p.isVisible("#qaTokens") && /@errands/.test(await p.textContent("#qaTokens")), "typing @ in the clarify title suggests contexts");
@@ -70,7 +70,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await until(p, ([k, s]) => { const t = all().find(x => x.title === "Buy sandpaper"); return t && t.projectId === k && t.sectionId === s; }, [kitchen, buy]), "the task lands in the chosen project and section");
   await ev(() => go("inbox")); await wait();
   await ev(() => { const st = S.ui.qaCap || (S.ui.qaCap = {}); st.dest = "none"; st.sec = ""; render(); }); await wait();
-  await p.fill("#qa", "Loose idea #Refresh_the_kitchen"); await p.press("#qa", "Enter"); await wait(200);
+  await p.fill("#qa", "Loose idea #Refresh_the_kitchen"); await p.press("#qa", "Enter"); await settle(p);
   ok(await ev(() => { const t = all().find(x => /^Loose idea/.test(x.title)); return t && !t.projectId && !t.areaId && !t.sectionId; }), "None clears the destination explicitly: no Area and no project, even from the title");
 
   /* ---------- 64: Details shows the first description line ---------- */
@@ -113,17 +113,17 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(() => { try { return !JSON.parse(localStorage.getItem("trellis-layout-v1") || "{}").focusOnly; } catch (e) { return false; } }), "turning it off is remembered too");
 
   /* ---------- 118: reorder project sections (buttons + drag grip) ---------- */
-  await ev(k => go("project-" + k), kitchen); await wait(200);
+  await ev(k => go("project-" + k), kitchen); await settle(p);
   const names = () => ev(k => S.projects[k].sections.map(s => s.title || s.name), kitchen);
   ok(JSON.stringify(await names()) === '["Plan","Buy","Paint"]', "sections start as Plan, Buy, Paint");
   ok(await p.locator('.pj-sec-h [data-act="pj-sec-move"][data-d="-1"]').first().isDisabled(), "the first section cannot move up");
-  await p.click('.pj-sec-h [data-act="pj-sec-move"][data-d="1"] >> nth=0'); await wait(200);
+  await p.click('.pj-sec-h [data-act="pj-sec-move"][data-d="1"] >> nth=0'); await settle(p);
   ok(JSON.stringify(await names()) === '["Buy","Plan","Paint"]', "Move down swaps the first two sections and saves the order");
   ok(await ev(() => /^Buy/.test(document.querySelector(".pj-sec-h").innerText.replace(/^\W+/, ""))), "the list redraws in the new order");
-  await p.focus('.pj-sec-h >> nth=1 >> [data-act="pj-sec-move"][data-d="-1"]'); await p.keyboard.press("Enter"); await wait(200);
+  await p.focus('.pj-sec-h >> nth=1 >> [data-act="pj-sec-move"][data-d="-1"]'); await p.keyboard.press("Enter"); await settle(p);
   ok(JSON.stringify(await names()) === '["Plan","Buy","Paint"]', "the keyboard Move up button works");
   const paint = await ev(k => S.projects[k].sections[2].id, kitchen);
-  await synthDrag(`[data-sec-drag="${paint}"]`, ".pj-list .pj-sec", { yFrac: 0.1 }); await wait(200);
+  await synthDrag(`[data-sec-drag="${paint}"]`, ".pj-list .pj-sec", { yFrac: 0.1 }); await settle(p);
   ok(JSON.stringify(await names()) === '["Paint","Plan","Buy"]', "dragging a section's grip above the first section moves it to the top");
 
   /* ---------- 150: date quick picks include +2 and +3 days ---------- */
@@ -158,7 +158,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(() => !window.Sortable), "SortableJS is absent (CDN blocked)");
   const col = await p.$$eval('[data-board-body="next"] [data-board-card]', e => e.map(x => x.dataset.boardCard));
   const last = col[col.length - 1];
-  await synthDrag(`[data-board-card="${last}"]`, `[data-board-body="next"] [data-board-card="${col[0]}"]`, { yFrac: 0.1 }); await wait(200);
+  await synthDrag(`[data-board-card="${last}"]`, `[data-board-body="next"] [data-board-card="${col[0]}"]`, { yFrac: 0.1 }); await settle(p);
   const col2 = await p.$$eval('[data-board-body="next"] [data-board-card]', e => e.map(x => x.dataset.boardCard));
   ok(col2[0] === last && await ev(i => S.tasks[i].pos.board === 0, last), "dragging a card above the first one puts it first and saves its position");
   await synthDrag(`[data-board-card="${last}"]`, '[data-board-body="waiting"]', { yFrac: 0.95 });
@@ -169,21 +169,21 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(i => S.tasks[i].pos.board == null, last), "a status change elsewhere clears the card's manual position (Mindwtr)");
 
   /* ---------- 303: About shows the version, a feedback link and updates ---------- */
-  await ev(() => go("settings/about")); await wait(200);
+  await ev(() => go("settings/about")); await settle(p);
   const pkgVer = require("../../package.json").version;
   ok((await p.textContent("#viewBody .about-ver")).trim() === pkgVer && await ev(() => TRELLIS_VERSION) === pkgVer, "About shows the app version from package.json (" + pkgVer + ")");
   ok(await p.getAttribute("#viewBody a.about-issue", "href") === "https://github.com/walshd1/trellis/issues", "About links to Report a problem");
   ok(await p.locator('#viewBody a[href="https://github.com/walshd1/trellis/releases"]').count() === 1 && await p.locator('#viewBody [data-act="about-update"]').count() === 0, "on the page, updates link to the releases list");
   await ev(() => { window.TrellisPlatform = { env: () => ({ app: true, kind: "desktop" }), checkForUpdates: async () => ({ current: "2.0.0", latest: "9.1.0", newer: true, url: "https://github.com/walshd1/trellis/releases/tag/v9.1.0" }) }; renderBody(); }); await wait();
   ok(await p.locator('#viewBody [data-act="about-update"]').count() === 1, "native builds get a Check for updates button");
-  await p.click('#viewBody [data-act="about-update"]'); await wait(250);
+  await p.click('#viewBody [data-act="about-update"]'); await settle(p);
   ok(/Version 9\.1\.0 is available/.test(await p.textContent("#viewBody .about-upd")), "Check for updates reports a newer release");
   await ev(() => { delete window.TrellisPlatform; S.ui.fl.update = null; }); await wait();
 
   /* ---------- 319: long-press starts selection in lists, sets a start date in Focus; the menu stays on a button ---------- */
   const lp = (id) => ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"] .row-title`); const bb = r.getBoundingClientRect(); r.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch", clientX: bb.left + 5, clientY: bb.top + 5 })); }, id);
   const lpUp = () => ev(() => document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
-  await ev(() => { S.sel.clear(); go("next"); }); await wait(200);
+  await ev(() => { S.sel.clear(); go("next"); }); await settle(p);
   const nx = await p.$$eval("#viewBody .row[data-id]", e => e.map(x => x.dataset.id));
   await lp(nx[0]); await wait(650); await lpUp();
   ok(await ev(i => S.sel.size === 1 && S.sel.has(i), nx[0]) && await p.isVisible("#bulkbar .bulkbar") && await ev(() => document.getElementById("ctxMenu") ? document.getElementById("ctxMenu").hidden : true), "long-press in a list starts selecting (bulk bar, no menu)");
@@ -192,7 +192,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(i => S.sel.size === 2 && S.sel.has(i) && !S.openId, nx[1]), "then tapping another task adds it to the selection");
   await p.click('#bulkbar [data-act="bulk-clear"]'); await wait();
   const fid = await ev(() => { const t = createTask({ title: "Start me later", status: "next" }); return t.id; });
-  await ev(() => go("focus")); await wait(200);
+  await ev(() => go("focus")); await settle(p);
   await lp(fid); await wait(650); await lpUp();
   ok(await ev(() => !document.getElementById("ctxMenu").hidden && /Start date/.test(document.getElementById("ctxMenu").textContent) && !!document.querySelector('#ctxMenu [data-cm-date="start"]')), "long-press in Focus offers Today / Tomorrow / Next week / custom start dates");
   await p.mouse.click(5, 5); await wait();
@@ -200,7 +200,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click(`#ctxMenu [data-cm="date"][data-v="start:${await plus(1)}"]`); await wait();
   ok(await ev(i => dateOf(S.tasks[i].start || ""), fid) === await plus(1) && await ev(i => !S.tasks[i].focused, fid), "Tomorrow sets the start date without starring the task");
   const dueToday = await ev(() => createTask({ title: "Due today now", status: "next", due: today() }).id);
-  await ev(() => { Interact.closeMenu(); go("focus"); }); await wait(200);
+  await ev(() => { Interact.closeMenu(); go("focus"); }); await settle(p);
   await ev(([i, x]) => Interact.longPress(i, x, x), [dueToday, 100]); await wait();
   ok(await ev(() => document.getElementById("ctxMenu").hidden && S.sel.size === 0), "a task due today gets no start-date menu");
   await ev(() => go("next")); await wait();
@@ -209,14 +209,14 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.keyboard.press("Escape"); await wait();
 
   /* ---------- 114: drag a task row onto a sidebar project / context ---------- */
-  await ev(() => { S.sel.clear(); go("inbox"); }); await wait(200);
+  await ev(() => { S.sel.clear(); go("inbox"); }); await settle(p);
   const inboxRow = await p.$eval("#viewBody .row[data-id]", e => e.dataset.id);
   ok(await p.getAttribute(`#viewBody .row[data-id="${inboxRow}"]`, "draggable") === "true", "Inbox rows are draggable with a mouse");
   await p.locator(`#viewBody .row[data-id="${inboxRow}"]`).dragTo(p.locator(`#side [data-proj-drag="${news}"]`));
   ok(await until(p, ([i, n]) => S.tasks[i].projectId === n, [inboxRow, news]), "dragging an Inbox row onto a sidebar project moves it there");
   await ev(() => S.lastUndo && S.lastUndo()); await wait();
   ok(await ev(i => !S.tasks[i].projectId, inboxRow), "the Moved toast's Undo puts it back");
-  await ev(() => go("next")); await wait(200);
+  await ev(() => go("next")); await settle(p);
   const nextRow = await p.$eval("#viewBody .row[data-id]", e => e.dataset.id);
   const ctxName = await ev(i => allContexts().find(c => !S.tasks[i].contexts.includes(c)), nextRow);
   const hl = await ev(([i, c]) => { const s = document.querySelector(`#viewBody .row[data-id="${i}"]`); const dt = new DataTransfer();
@@ -227,25 +227,25 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
     const lit = d.classList.contains("td-over");
     d.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: dt })); s.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer: dt }));
     return { vis, lit, after: getComputedStyle(document.querySelector(".nav-ctx-drops")).display };
-  }, [nextRow, ctxName]); await wait(200);
+  }, [nextRow, ctxName]); await settle(p);
   ok(hl.vis && hl.lit && hl.after === "none", "while dragging, sidebar contexts appear as drop targets and highlight under the pointer");
   ok(await ev(([i, c]) => S.tasks[i].contexts.includes(c), [nextRow, ctxName]), "dropping on a sidebar context adds that context");
-  await ev(() => go("focus")); await wait(200);
+  await ev(() => go("focus")); await settle(p);
   const focusRow = await p.$eval("#viewBody .row[data-id]", e => e.dataset.id);
   await synthDrag(`#viewBody .row[data-id="${focusRow}"]`, `#side [data-proj-drag="${kitchen}"]`);
   ok(await until(p, ([i, k]) => S.tasks[i].projectId === k, [focusRow, kitchen]), "Focus rows can be dropped on a sidebar project too");
 
   /* ---------- 120: project bars in the Gantt view and the cross-project Timeline ---------- */
   await ev(k => { const pr = S.projects[k]; pr.start = addDays(today(), -3); pr.due = addDays(today(), 20); saveProject(pr); }, kitchen);
-  await ev(k => { const pr = S.projects[k]; const g = pr.views.find(v => v.kind === "gantt"); pr.viewId = g.id; saveProject(pr); go("project-" + k); }, kitchen); await wait(250);
+  await ev(k => { const pr = S.projects[k]; const g = pr.views.find(v => v.kind === "gantt"); pr.viewId = g.id; saveProject(pr); go("project-" + k); }, kitchen); await settle(p);
   ok(await p.locator(`.pv-gantt .g-pbar[data-gpbar="${kitchen}"]`).count() === 1, "the project Gantt draws the project's own bar above its tasks");
   const w = await p.$eval(`.g-pbar[data-gpbar="${kitchen}"]`, e => parseFloat(e.style.width));
   ok(w === 24 * 30, "the bar spans start to due (24 days)");
-  await ev(() => go("timeline")); await wait(250);
+  await ev(() => go("timeline")); await settle(p);
   ok(await p.locator(`#viewBody [data-tl] .g-pbar[data-gpbar="${kitchen}"]`).count() === 1 && await p.locator("#viewBody [data-tl] .g-today").count() === 1, "Timeline shows project bars and a today line");
   ok(await p.locator('#viewBody [data-tl] .g-bar[data-tlbar]').count() >= 1, "dated tasks appear as bars under their project");
   ok(await ev(() => { const w = document.querySelector("#viewBody [data-tl]"); return w.scrollLeft > 0; }), "Timeline opens scrolled to today");
-  await p.click('[data-act="tl-zoom"][data-v="week"]'); await wait(200);
+  await p.click('[data-act="tl-zoom"][data-v="week"]'); await settle(p);
   ok(await p.locator('#viewBody [data-tl][data-zoom="week"]').count() === 1, "zoom switches to weeks");
   await p.click(`#viewBody [data-tl] .g-pname[data-route="project-${kitchen}"]`);
   ok(await until(p, k => S.route === "project-" + k, kitchen), "a project's name opens the project");

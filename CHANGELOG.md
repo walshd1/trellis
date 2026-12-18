@@ -285,6 +285,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the photo upload, the quick-add highlights (UX-04), the browser-reserved key check and the 500 ms long-press keep their
   sleeps. Each suite passed three or more runs with three at once (`ui-extra` also fails "no page errors" on a machine
   that cannot reach the script CDNs, with or without this change). The fixed-sleep baseline falls from 2,450 to 2,246.
+- Tests: `bench-features`, `parity3` and `redteam-client2` settle after each action (TST-01, step 14); the 500 ms
+  hover preview and the long presses keep their sleeps. Each suite passed three runs with three at once. The fixed-sleep
+  baseline falls from 2,246 to 2,191.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
