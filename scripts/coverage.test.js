@@ -120,6 +120,14 @@ t("COV-08 per-file floors: a file named in the baseline fails on its own fall, e
   assert.deepEqual(C.compare(sum, { folders: base.folders }, 0.5).fell, [], "no files listed: the folders alone");
 });
 
+t("COV-10 the function share is checked too, where the baseline records it (TST-15)", () => {
+  const sum = { folders: { a: { pctLines: 80, pctBranches: 70, pctFunctions: 60 }, b: { pctLines: 80, pctBranches: 70, pctFunctions: 90 } } };
+  const base = { folders: { a: { lines: 80, branches: 70, functions: 61 }, b: { lines: 80, branches: 70 } } };
+  const { fell, rose } = C.compare(sum, base, 0.5);
+  assert.deepEqual(fell, ["a: functions 60% < 61% (more than 0.5 points below the baseline)"]);
+  assert.deepEqual(rose, [], "no functions in b's baseline: not compared");
+});
+
 t("COV-07 a failed suite's report names the failed tests, wherever they are in the output", () => {
   const filler = Array.from({ length: 500 }, (_, i) => `ok ${i + 3} - fine ${i}`).join("\n");
   const tap = `ok 1 - first\n    not ok 2 - the changes feed answers\n      ---\n      error: 'expected 2, got 1'\n      ...\n${filler}\n# fail 1`;

@@ -6,7 +6,7 @@
  *
  *   node scripts/coverage.js                     run both suites, print the per-folder table, write the JSON summary
  *   node scripts/coverage.js --files             ... and the per-file table (with the uncovered line ranges: --lines)
- *   node scripts/coverage.js --check             ... and fail if a folder's (or a file's named in the baseline's "files") line or branch share fell by more than
+ *   node scripts/coverage.js --check             ... and fail if a folder's (or a file's named in the baseline's "files") line, branch or function share fell by more than
  *                                                TOLERANCE points below scripts/coverage-baseline.json (the ratchet)
  *   node scripts/coverage.js --write-baseline    ... and write the baseline (after coverage rose; never to hide a fall)
  *   --only=server|unit  one suite      --from=DIR  reuse raw V8 coverage in DIR (no run)    --keep=DIR  keep the raw files
@@ -242,7 +242,8 @@ function compare(summary, base, tol = TOLERANCE, files = {}) {
   const fell = [], rose = [];
   const check = (k, a, b) => {
     if (!a) { fell.push(`${k}: no longer measured`); return; }
-    for (const [what, key] of [["lines", "pctLines"], ["branches", "pctBranches"]]) {
+    for (const [what, key] of [["lines", "pctLines"], ["branches", "pctBranches"], ["functions", "pctFunctions"]]) {
+      if (typeof b[what] !== "number" || typeof a[key] !== "number") continue; // functions: only where the baseline has them (TST-15)
       if (a[key] < b[what] - tol) fell.push(`${k}: ${what} ${a[key]}% < ${b[what]}% (more than ${tol} points below the baseline)`);
       else if (a[key] > b[what]) rose.push(`${k}: ${what} ${b[what]}% -> ${a[key]}%`);
     }

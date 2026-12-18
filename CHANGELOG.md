@@ -191,6 +191,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   or × `TRELLIS_TEST_TIME_SCALE`, so a slow runner no longer fails them. The 25 bounds that tell a deadline from a longer
   one keep their plain number; SLP-03 in `app/test/sleep-ratchet.test.js` lets that count only fall. Test: WTL-07 in
   `app/test/wait-lib.test.js`.
+- Tests: the coverage ratchet is current again and checks functions too (clean code audit TST-15). Its baseline dated
+  from 13 December, and coverage had risen since (server/src lines 93.15% → 94.68%, branches 76.93% → 78.14%), so the
+  ratchet would have let that rise be lost without failing. The folder and file floors are now the CI run of 18
+  December (never lower than before), and `--check` compares the function share as well as lines and branches. Test:
+  COV-10 in `scripts/coverage.test.js` (fails without the change).
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

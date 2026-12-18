@@ -430,8 +430,9 @@ return a stale value (`app/test/sync-split.test.js` hits it). When a unit test f
 again without coverage. If it passes then, the summary lists it as a note, not as a failure.
 
 **The ratchet.** `scripts/coverage-baseline.json` holds the line, branch and function share of each folder. `--check`
-fails when a folder's line or branch share is more than 0.5 points below its baseline. Functions are reported but not
-checked. An optional `files` block in the baseline (path to `lines`, `branches`, `functions`) adds the same floor
+fails when a folder's line, branch or function share is more than 0.5 points below its baseline (functions since
+TST-15, COV-10). When the CI job prints "coverage rose", raise the baseline to its numbers: a stale baseline lets
+coverage fall by the whole rise without failing (on 2026-12-18 that was 1.5 points of server lines). An optional `files` block in the baseline (path to `lines`, `branches`, `functions`) adds the same floor
 for single files, so a drop in one of them cannot hide inside its folder's share (COV-08). It names the state
 machines whose refusal tests pin every check: `app/js/spaces/spaces-e2e.js`, `app/js/spaces/peer-sync.js`,
 `app/js/sync/sync-delta.js` and `app/js/integrations/sources.js`.
