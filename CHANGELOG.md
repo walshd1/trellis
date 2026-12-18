@@ -233,6 +233,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (36) and `r10-notes` (51). The tests whose sleeps stand for real time or background work (a fading trail, key
   derivation, the canvas redraw, the translated lock screen, a second tab) keep their sleeps. Each suite passed 4 to 12
   runs with six running at once. The fixed-sleep baseline falls from 4,777 to 4,641.
+- Tests: eight more suites on that harness wait for the app (TST-01, step 3): `pages-parity`, `r2-bugs`, `r2-plane`,
+  `r2-anytype`, `ai-build`, `g-notes`, `files` and `docs-ai`. The tests that needed their sleeps keep them (PGS-103,
+  R2B-04, R2B-06, R2B-09, R2B-12, R2P-01). With eight or nine suites running at once each passed every run (two to
+  four). The fixed-sleep baseline falls from 4,641 to 4,337.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the
