@@ -143,6 +143,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   form's header with textContent, since innerText leaves out text WebKit has not rendered yet while the modal opens,
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
+### Clean code: always-true guards
+- App: 221 `typeof X === "function"` / `typeof X !== "undefined"` checks are gone, each on a name that a script loaded
+  earlier at start-up always defines (clean code audit CORE-02): the guarded call or value stays, and the fallback that
+  could never run goes. They were folded with a parser, not by hand: only names declared unconditionally at the top level
+  of an earlier start-up file (a function, a class, or a `const` holding a function or an object), never a name the file
+  declares itself, and never in a file that also runs outside the page (loaded by the Node tests, the server or a
+  worker, or one that checks for Node itself). 83 files change; start-up code fell by 6,356 B and the arch ratchet's
+  guard count from 1,407 to 1,186. No behaviour changes; the unit and smoke tiers cover it.
+
 ### Clean code: shared helpers
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier

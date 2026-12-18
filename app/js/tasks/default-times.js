@@ -11,11 +11,11 @@
   /** @type {any} open namespace: other code adds members (window.W9D is any in app/types/globals.d.ts) */ const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
   const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
   /** Redraw after a change: Settings while a Settings page is open, else the body. */
-  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
+  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const $q = $; // js/core/core.js
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
-  const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
+  const deviceName = () => META().get("deviceName", "") || defaultDeviceName() || "";
   const live = t => !!(t && !t.deletedAt);
   const sec = (id, title, html, c) => { SETTINGS_SECTIONS.push({ id, title, html }); cat(id, c); };
   /** A switch row (checkbox with label and optional sub-line) bound to ACT act. */

@@ -29,7 +29,7 @@
     }
     return true;
   }
-  if (typeof SP !== "undefined" && SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
+  if (SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
   W.extraMatch = extraMatch;
   /** The extra board panel rules: [key, label, input kind] (estimate and time spent above / below, …). */
   const RULE_LABELS = () => [["estMin", VT("estAbove", "Estimate above (min)"), "num"], ["estMax", VT("estBelow", "Estimate below (min)"), "num"], ["spentMin", VT("spentAbove", "Time spent above (min)"), "num"], ["spentMax", VT("spentBelow", "Time spent below (min)"), "num"],

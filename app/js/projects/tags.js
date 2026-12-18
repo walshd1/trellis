@@ -181,7 +181,7 @@
   // Only available actions (OmniFocus): a deferred action (own start later, or a deferred project) or one later in a sequence stays out.
   const forecastTagged = T => {
     const g = S.settings.forecastTag; if (!g) return [];
-    const later = Engine.laterMap(S.projects, all()); const now = typeof nowStr === "function" ? nowStr() : T;
+    const later = Engine.laterMap(S.projects, all()); const now = nowStr();
     const deferred = t => !!t.start && (t.start.length > 10 ? t.start > now : t.start > T);
     return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && tagHas(t, g) && !deferred(t) && !later.has(t.id) && !(later.deferred && later.deferred.has(t.id))));
   };

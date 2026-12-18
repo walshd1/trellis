@@ -22,10 +22,10 @@
   const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   /** Locale week rule: {first: 0..6 (0 = Sunday), minDays: 1..7}. */
   function localeWeekRule() {
-    const first = typeof calWeekStart === "function" ? calWeekStart() : 1;
+    const first = calWeekStart();
     let minDays = null;
     try {
-      const lang = (typeof I18n !== "undefined" && I18n.lang) || navigator.language || "en-US";
+      const lang = I18n.lang || navigator.language || "en-US";
       const loc = new Intl.Locale(lang.includes("-") ? lang : (navigator.language && navigator.language.startsWith(lang) ? navigator.language : lang));
       const wi = typeof loc.getWeekInfo === "function" ? loc.getWeekInfo() : loc.weekInfo;
       if (wi && wi.minimalDays) minDays = wi.minimalDays;
@@ -49,7 +49,7 @@
   function weekOfRow(rowStart) {
     const m = wkMode(); if (m === "off") return null;
     const rule = m === "iso" ? ISO : localeWeekRule();
-    const ws = typeof calWeekStart === "function" ? calWeekStart() : 1;
+    const ws = calWeekStart();
     const dt = pd(rowStart); const off = (rule.first - ws + 7) % 7;
     return weekNumber(ymd(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + off)), rule);
   }
@@ -66,10 +66,10 @@
       c.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-m"));
     });
     const gut = $1("#viewBody .tc-wk-head > .tc-gut:first-child"); const dh = $1("#viewBody .tc-wk-head .tc-dh[data-v]");
-    if (gut && dh && !gut.querySelector(".w7u-wknum")) { const ws = typeof calStartOfWeek === "function" ? calStartOfWeek(dh.dataset.v) : dh.dataset.v; const n = weekOfRow(ws); if (n != null) gut.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-g")); }
+    if (gut && dh && !gut.querySelector(".w7u-wknum")) { const ws = calStartOfWeek(dh.dataset.v); const n = weekOfRow(ws); if (n != null) gut.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-g")); }
     let last = null;
     $all("#viewBody .tc-agenda .tc-ag-day[data-day] > h3").forEach(h => {
-      const d = h.parentElement.dataset.day; const ws = typeof calStartOfWeek === "function" ? calStartOfWeek(d) : d;
+      const d = h.parentElement.dataset.day; const ws = calStartOfWeek(d);
       if (ws === last) return; last = ws; if (h.querySelector(".w7u-wknum")) return; const n = weekOfRow(ws); if (n != null) h.insertAdjacentHTML("beforeend", " " + wkSpan(n, "w7u-wk-a"));
     });
   }

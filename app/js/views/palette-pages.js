@@ -32,6 +32,6 @@
   });
   window.qoExtraItems = () => {
     const A = window.AFP; if (!A || typeof A.pages !== "function") return [];
-    return A.pages().map(p => ({ kind: "page", label: A.titleOf(p), route: "page-" + p.id, hint: IT("qoPage", "Page"), icon: typeof ic === "function" ? ic("afpage") : "" }));
+    return A.pages().map(p => ({ kind: "page", label: A.titleOf(p), route: "page-" + p.id, hint: IT("qoPage", "Page"), icon: ic("afpage") }));
   };
 })();

@@ -20,7 +20,7 @@
   function bannerHTML() {
     const head = SV.still ? IT("sbStill") : IT("sbHead");
     const body = SV.quota ? IT("sbQuota") : IT("sbBody");
-    return `<div class="w10u-sb-t"><b>${esc(head)}</b> <span>${esc(body)}</span></div><div class="w10u-sb-b"><button type="button" class="btn sm primary" data-act="w10u-save-retry" ${SV.busy ? "disabled" : ""}>${esc(SV.busy ? IT("sbBusy") : IT("sbRetry"))}</button><button type="button" class="icon-btn" data-act="w10u-save-hide" aria-label="${esc(IT("sbHide"))}" title="${esc(IT("sbHide"))}">${typeof ic === "function" ? ic("x") : "×"}</button></div>`;
+    return `<div class="w10u-sb-t"><b>${esc(head)}</b> <span>${esc(body)}</span></div><div class="w10u-sb-b"><button type="button" class="btn sm primary" data-act="w10u-save-retry" ${SV.busy ? "disabled" : ""}>${esc(SV.busy ? IT("sbBusy") : IT("sbRetry"))}</button><button type="button" class="icon-btn" data-act="w10u-save-hide" aria-label="${esc(IT("sbHide"))}" title="${esc(IT("sbHide"))}">${ic("x")}</button></div>`;
   }
   /** Show the save-failure banner (created once, role alert). */
   function showBanner() {
@@ -48,7 +48,7 @@
     try {
       Object.values(S.tasks || {}).forEach(t => persistTask(t));
       Object.values(S.projects || {}).forEach(p => persistProject(p));
-      if (typeof persistPage === "function") Object.values(S.pages || {}).forEach(g => persistPage(g));
+      Object.values(S.pages || {}).forEach(g => persistPage(g));
       persistSettings();
     } catch (e) { SV.errAt = Date.now(); }
     const st = curStore();
@@ -58,7 +58,7 @@
         SV.busy = false;
         if (SV.errAt >= t0) { SV.failing = true; SV.still = !silent || SV.still; showBanner(); return false; }
         const was = SV.failing; SV.failing = false; SV.still = false; hideBanner();
-        if (was && typeof toast === "function") toast(IT("sbSaved"));
+        if (was) toast(IT("sbSaved"));
         return true;
       });
   }

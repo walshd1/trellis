@@ -49,7 +49,7 @@
   function tokensHTML() {
     if (!srvKnown) { probeServer().then(s => { if (s) { TK.loadedFor = null; loadTokens(); } }); return `<p class="muted w9p-small">${esc(IT("tokNoSrv", "API tokens let scripts, shortcuts and other apps use your tasks through your Trellis Sync server. Connect a Trellis Sync server above to create them."))}</p>`; }
     if (TK.loadedFor !== srvKnown.base && !TK.busy) loadTokens();
-    const projs = (typeof activeProjects === "function" ? activeProjects() : Object.values(S.projects).filter(p => !p.deletedAt)).sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    const projs = activeProjects().sort((a, b) => String(a.name).localeCompare(String(b.name)));
     const pName = id => (S.projects[id] && S.projects[id].name) || id;
     const rows = (TK.list || []).map(t => {
       const exp = t.expiresAt ? Date.parse(t.expiresAt) : null; const expired = exp && exp < Date.now();
@@ -71,10 +71,8 @@
         <button class="btn sm primary" ${TK.busy ? "disabled" : ""}>${esc(IT("tokCreate", "Create token"))}</button>
       </form>`;
   }
-  if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "w9p-tokens", title: () => IT("tokTitle", "API tokens"), html: tokensHTML });
+  SETTINGS_SECTIONS.push({ id: "w9p-tokens", title: () => IT("tokTitle", "API tokens"), html: tokensHTML });
     if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF["w9p-tokens"] = "sync";
-  }
   ACT["form:w9p-tok-new"] = async f => {
     const scopes = [...f.querySelectorAll('input[name="scope"]:checked')].map(i => i.value);
     const projects = [...f.querySelectorAll('select[name="projects"] option:checked')].map(o => o.value);

@@ -13,7 +13,7 @@
   /* ======================================================================
      SUMMARY AS A SMART LIST (TickTick)
      ====================================================================== */
-  try { if (typeof SMART_NAV_ALL !== "undefined" && !SMART_NAV_ALL.includes("summary")) { SMART_NAV_ALL.push("summary"); SMART_NAV_DEFAULT.push("summary"); } } catch (e) {}
+  try { if (!SMART_NAV_ALL.includes("summary")) { SMART_NAV_ALL.push("summary"); SMART_NAV_DEFAULT.push("summary"); } } catch (e) {}
 
   /* ======================================================================
      QUICK OPEN: PROJECTS, TAGS AND PERSPECTIVES ONLY (OmniFocus, Ctrl/Cmd+O)
@@ -25,9 +25,9 @@
   function qoAll() {
     const out = []; const label = (k, fb) => { const v = LX(k, fb); return v === k ? fb : v; };
     activeProjects().filter(p => p.status !== "done" && p.status !== "completed").forEach(p => out.push({ kind: "project", label: p.name, route: "project-" + p.id, hint: PARKED.has(p.status) ? IT("qoParked", "Project · {status}", { status: p.status }) : IT("qoProject", "Project") }));
-    (typeof allTags === "function" ? allTags() : []).forEach(tg => out.push({ kind: "tag", label: "#" + tg, route: "tag-" + encodeURIComponent(tg), hint: IT("qoTag", "Tag") }));
+    allTags().forEach(tg => out.push({ kind: "tag", label: "#" + tg, route: "tag-" + encodeURIComponent(tg), hint: IT("qoTag", "Tag") }));
     (S.settings.filters || []).forEach(f => out.push({ kind: "perspective", label: f.name, route: "filter-" + f.id, hint: IT("qoPersp", "Perspective") }));
-    PERSPECTIVES().forEach(([r, k, fb]) => { if (typeof routeMeta === "function" && !routeMeta(r)) return; out.push({ kind: "perspective", label: label(k, fb), route: r, hint: IT("qoBuiltin", "Built-in perspective") }); });
+    PERSPECTIVES().forEach(([r, k, fb]) => { if (!routeMeta(r)) return; out.push({ kind: "perspective", label: label(k, fb), route: r, hint: IT("qoBuiltin", "Built-in perspective") }); });
     if (typeof window.qoExtraItems === "function") try { out.push(...window.qoExtraItems()); } catch (e) {} // pages and more (js/views/palette-pages.js)
     return out;
   }

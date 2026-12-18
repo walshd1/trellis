@@ -40,7 +40,7 @@
   /** {"YYYY-MM-DD": name} for one country and year: the rule days, observed substitutes, and the user's own holiday dates. */
   function holidayNames(country, year) {
     const key = country + year; if (hmemo[key]) return hmemo[key];
-    const out = {}; const OX = typeof OrgX !== "undefined" ? OrgX : null; const C = OX && OX.COUNTRIES && OX.COUNTRIES[country];
+    const out = {}; const OX = OrgX; const C = OX && OX.COUNTRIES && OX.COUNTRIES[country];
     if (C) {
       const names = HN[country] || [];
       C.rules.forEach(([fn, , from], i) => { if (from && year < from) return; try { const d = OX.ymd(fn(year)); out[d] = names[i] ? holName(names[i]) : IT("holiday", "Holiday"); } catch (e) {} });
@@ -94,7 +94,7 @@
   /** The "Holidays and lunar dates in the calendar" Settings section (its Lazy.settings stub is in js/calendar/calendar.js). */
   W.calSettingsHTML = () => {
     const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "" };
-    const cn = cfg.country && typeof OrgX !== "undefined" && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
+    const cn = cfg.country && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
     return String(html`<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${IT("calHol", "Show public holidays")}</span></label>
       <p class="muted w6u-small">${cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays.")}</p>
       <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${IT("calLunar", "Show Chinese lunar dates")}</span></label>`);

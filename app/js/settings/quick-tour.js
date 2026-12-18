@@ -65,8 +65,8 @@
    * the focused element, adds the overlay and marks the tour as seen in localStorage. */
   function startTour(from) {
     if (TS.on) endTour(false);
-    if (typeof closeModal === "function" && $("#modalWrap") && !$("#modalWrap").hidden) closeModal();
-    if (typeof S !== "undefined" && S.ui) { const mw = $("#side"); if (mw && document.body.classList.contains("side-open")) document.body.classList.remove("side-open"); }
+    if ($("#modalWrap") && !$("#modalWrap").hidden) closeModal();
+    if (S.ui) { const mw = $("#side"); if (mw && document.body.classList.contains("side-open")) document.body.classList.remove("side-open"); }
     TS.on = true; TS.i = 0; TS.back = document.activeElement && document.activeElement !== document.body ? document.activeElement : null; TS.from = from || "help";
     const d = document.createElement("div"); d.id = "w7u-tour"; d.className = "w7u-tour";
     d.innerHTML = `<div class="w7u-tour-back" data-act="w7u-tour" data-v="noop"></div><div id="w7u-tour-spot" class="w7u-tour-spot" aria-hidden="true"></div><div id="w7u-tour-card" class="w7u-tour-card" role="dialog" aria-modal="true" aria-labelledby="w7u-tour-h" aria-describedby="w7u-tour-p"></div>`;
@@ -82,7 +82,7 @@
   ACT["w7u-tour"] = (el, e, c) => {
     const v = c.v; const n = TOUR().length;
     if (v === "noop") return;
-    if (v === "start") { if (typeof closeModal === "function") closeModal(); setTimeout(() => startTour("help"), 0); return; }
+    if (v === "start") { closeModal(); setTimeout(() => startTour("help"), 0); return; }
     if (v === "skip") return endTour();
     if (v === "back") { TS.i = Math.max(0, TS.i - 1); return tourRender(); }
     if (v === "next") { if (TS.i >= n - 1) return endTour(); TS.i++; return tourRender(); }
@@ -120,7 +120,7 @@
     } catch (e) {}
   }
   W.maybeAutoTour = maybeAutoTour;
-  (function waitReady(n) { if (typeof S !== "undefined" && S.ready) setTimeout(maybeAutoTour, 700); else if (n < 200) setTimeout(() => waitReady(n + 1), 100); })(0);
+  (function waitReady(n) { if (S.ready) setTimeout(maybeAutoTour, 700); else if (n < 200) setTimeout(() => waitReady(n + 1), 100); })(0);
 
   addStyle(`
   .w7u-tour{position:fixed;inset:0;z-index:1000}

@@ -33,7 +33,7 @@
   }
   W.areaOrder = areaOrder; W.descendants = descendants;
   const nested = () => areasAll().some(a => a.parentId && parentOf(a));
-  const folded = () => (typeof lpGet === "function" ? lpGet("w9dFold", {}) : {}) || {};
+  const folded = () => lpGet("w9dFold", {}) || {};
   /** Sidebar (SIDE_AFTER): indent nested area blocks under their parent area and give each a twisty, in depth-first order; nothing while nesting is off. */
   function nestSide() {
     if (!nested()) return;
@@ -58,7 +58,7 @@
   }
   W.nestSide = nestSide;
   SIDE_AFTER.push(() => nestSide());
-  ACT["w9d-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); if (f[el.dataset.v]) delete f[el.dataset.v]; else f[el.dataset.v] = true; lpSet("w9dFold", f); if (typeof renderSide === "function") renderSide(); };
+  ACT["w9d-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); if (f[el.dataset.v]) delete f[el.dataset.v]; else f[el.dataset.v] = true; lpSet("w9dFold", f); renderSide(); };
   AFTER.push(meta => {
     if (!meta || meta.kind !== "projects" || !nested()) return;
     const root = $q("#viewBody .pjl"); if (!root) return;

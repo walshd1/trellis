@@ -40,7 +40,7 @@
   function rbRender() {
     const mw = $("#modalWrap"); const m = mw && !mw.hidden && $(".modal.w9a-rb", mw);
     if (m) { const ta = $("#w9aRbTx"); if (ta) RB.transcript = ta.value; m.innerHTML = rambleHTML(); return; }
-    if (typeof openModal === "function") { openModal(rambleHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("w9a-rb"); }
+    openModal(rambleHTML()); const mm = $("#modalWrap .modal"); if (mm) mm.classList.add("w9a-rb");
   }
   const rbStopTracks = () => { try { (RB.stream && RB.stream.getTracks() || []).forEach(x => x.stop()); } catch (e) {} RB.stream = null; clearInterval(RB.tick); RB.tick = null; };
   function openRamble() { RB.state = "idle"; RB.transcript = ""; RB.items = null; RB.error = ""; rbRender(); }
@@ -93,7 +93,7 @@
     const made = picks.map(x => createTask(Object.assign({ title: x.title, status: "inbox" }, x.due ? { [dk]: x.due } : {}, x.projectId ? { projectId: x.projectId } : {}), { implicitStatus: true }));
     RB.state = "idle"; RB.items = null; RB.transcript = ""; closeModal();
     toast(IT("rbMade", "{count, plural, one {Added # task to the Inbox} other {Added # tasks to the Inbox}}", { count: made.length }));
-    if (typeof scheduleRender === "function") scheduleRender();
+    scheduleRender();
     return made;
   }
   ACT["w9a-ramble"] = () => { if (!rambleOK()) { toast(IT("rbOff", "Ramble needs an OpenAI-compatible AI provider with speech to text (Settings → AI) and a microphone.")); return; } openRamble(); };
@@ -109,7 +109,7 @@
     const f = $("#qaForm"); if (!f) return; const b = $("#w9aRambleBtn", f); const ok = rambleOK();
     if (!ok) { if (b) b.remove(); return; } if (b) return;
     const help = f.querySelector('[data-act="qa-help"]'); const tmp = document.createElement("div");
-    tmp.innerHTML = String(html`<button type="button" class="icon-btn w9a-rb-btn" id="w9aRambleBtn" data-act="w9a-ramble" aria-label="${IT("rbBtn", "Ramble: speak several tasks")}" title="${IT("rbBtn", "Ramble: speak several tasks")}">${raw(typeof pxIc === "function" && typeof PX_MIC !== "undefined" ? pxIc(PX_MIC) : ic("spark"))}<span class="w9a-rb-plus">+</span></button>`);
+    tmp.innerHTML = String(html`<button type="button" class="icon-btn w9a-rb-btn" id="w9aRambleBtn" data-act="w9a-ramble" aria-label="${IT("rbBtn", "Ramble: speak several tasks")}" title="${IT("rbBtn", "Ramble: speak several tasks")}">${raw(pxIc(PX_MIC))}<span class="w9a-rb-plus">+</span></button>`);
     f.insertBefore(tmp.firstChild, help || null);
   }
 

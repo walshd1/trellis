@@ -24,8 +24,8 @@
   /** Load js/tasks/template-gallery-data.js once (the 40 extra templates); a failed load can be retried. */
   const galLoad = () => galP || (galP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/template-gallery-data.js"; s.onload = () => (GAL ? res(GAL) : rej(new Error("gallery"))); s.onerror = () => { galP = null; rej(new Error("gallery")); }; document.head.appendChild(s); }).then(g => { scheduleRender(); return g; }));
   const D0 = "2000-01-03";
-  const addD = (s, n) => (typeof Template !== "undefined" ? Template.pure.addD(s, n) : s);
-  const dayOf = d => (typeof Template !== "undefined" && d ? Template.pure.diff(D0, d) : 0);
+  const addD = (s, n) => Template.pure.addD(s, n);
+  const dayOf = d => (d ? Template.pure.diff(D0, d) : 0);
   const baseGallery = W.W7U && typeof W.W7U.galleryTemplates === "function" ? W.W7U.galleryTemplates : () => [];
   /** The 40 extra templates in the template format, translated (dated ones count from a reference Monday); [] until the data file has loaded, which this starts. */
   function extraTemplates() {
@@ -42,7 +42,7 @@
   W.galleryTemplates = allTemplates; if (W.W7U) W.W7U.galleryTemplates = allTemplates;
   const galById = id => allTemplates().find(t => t.id === id);
   /** A template's size: "{tasks} tasks · {sections} sections". */
-  const gSum = t => { const s = typeof Template !== "undefined" ? Template.pure.summary(t) : { tasks: t.tasks.length, sections: 0 }; return LX("w7u.gSum", "{tasks} tasks · {sections} sections", { tasks: s.tasks, sections: s.sections }); };
+  const gSum = t => { const s = Template.pure.summary(t); return LX("w7u.gSum", "{tasks} tasks · {sections} sections", { tasks: s.tasks, sections: s.sections }); };
   const GS = () => (S.ui.w10aGal = S.ui.w10aGal || { q: "", cat: "" });
   const galText = t => [t.name, t.project.notes, catLabel(t.cat), t.project.sections.map(s => s.name).join(" "), t.tasks.map(x => x.f.title).join(" ")].join(" ").toLowerCase();
   const galMatch = (t, st) => (!st.cat || t.cat === st.cat) && (!st.q || st.q.toLowerCase().split(/\s+/).filter(Boolean).every(w => galText(t).includes(w)));
@@ -101,7 +101,7 @@
   ACT["form:w7u-gal"] = f => {
     const t = galById(f.dataset.id); if (!t || typeof W.applyTemplate !== "function") return closeModal();
     const r = W.applyTemplate(t, { name: f.name.value.trim() || t.name, anchor: f.anchor ? f.anchor.value || null : null, kind: "start" }); closeModal();
-    toast(LX("w7u.galMade", "Created “{name}” from the gallery", { name: r.project ? r.project.name : t.name }), () => { r.made.forEach(x => purgeTask(x.id)); if (r.project && typeof purgeProject === "function") purgeProject(r.project.id); });
+    toast(LX("w7u.galMade", "Created “{name}” from the gallery", { name: r.project ? r.project.name : t.name }), () => { r.made.forEach(x => purgeTask(x.id)); if (r.project) purgeProject(r.project.id); });
     if (r.project) go("project-" + r.project.id);
   };
   ACT["w7u-gal-copy"] = (el, e, c) => {

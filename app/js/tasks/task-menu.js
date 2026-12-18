@@ -46,7 +46,7 @@
   /** The tasks Quick Move acts on: the selection, else the keyboard / open task. */
   function qmTargets() {
     if (S.sel && S.sel.size) return [...S.sel].filter(id => S.tasks[id]);
-    const t = typeof kbTask === "function" ? kbTask() : (S.openId && S.tasks[S.openId]); return t ? [t.id] : [];
+    const t = kbTask(); return t ? [t.id] : [];
   }
   /** Quick Move's destinations: the lists (Inbox, Today, Next, Waiting, Someday…), then active projects with their sections, then areas. */
   function qmAll() {
@@ -116,7 +116,7 @@
     if (!qmTargets().length) return;
     e.preventDefault(); quickMove();
   });
-  if (typeof KP !== "undefined" && KP.P && KP.P.things) {
+  if (KP.P && KP.P.things) {
     KP.P.things.keys["Alt+Shift+m"] = () => { if (!qmTargets().length) return false; quickMove(); };
     (KP.P.things.help || []).forEach(h => { if (/Alt\+Shift\+M/i.test(h[0])) h[1] = FX("qmHelp", "Quick Move: type a list or project name (Things uses Shift+Cmd+M)"); });
   }

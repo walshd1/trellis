@@ -25,7 +25,7 @@
     if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.selfHostedClient) {
       try { const cl = await TrellisPlatform.selfHostedClient(); if (cl && typeof cl.request === "function") return { kind: "http", client: cl }; } catch (e) { /* not set up in the apps */ }
     }
-    const m = typeof syncGetMcp === "function" ? await syncGetMcp() : (window.claude && window.claude.use ? await Promise.resolve(window.claude.use("mcp")).catch(() => null) : null);
+    const m = await syncGetMcp();
     if (m && typeof m.callTool === "function") return { kind: "mcp", mcp: m };
     return null;
   }

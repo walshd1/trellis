@@ -24,7 +24,7 @@
   const dayName = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short" });
   const dayShort = d => parseYmd(d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   const typing = isTypingEl;
-  const spentMin = t => (typeof SP !== "undefined" && SP.tsdOf ? SP.sumTsd(SP.tsdOf(t)) / 60 : t.timeSpent || 0);
+  const spentMin = t => (SP.tsdOf ? SP.sumTsd(SP.tsdOf(t)) / 60 : t.timeSpent || 0);
   const leftMin = t => Math.max(0, (t.estimate || 0) - spentMin(t));
   const curRoute = () => (S.search ? "search" : String(S.route || ""));
   /** Copy text to the clipboard and toast msg, or toast that copying failed. */
@@ -36,14 +36,14 @@
      ====================================================================== */
   function cardHTML(t, o = {}) {
     const tm = minOf(t.start) != null && dateOf(t.start) === o.day ? minOf(t.start) : minOf(t.due) != null && dateOf(t.due) === o.day ? minOf(t.due) : null;
-    const meta = typeof rowMeta === "function" ? rowMeta(t, { noProject: !!o.noProject }).slice(0, 3).join("") : "";
+    const meta = rowMeta(t, { noProject: !!o.noProject }).slice(0, 3).join("");
     return `<div class="vx-card kcard ${isDoneStatus(t) ? "is-done" : ""}" data-act="open" data-id="${t.id}" data-board-card="${t.id}" tabindex="0" draggable="true" data-vx-card="${t.id}" role="listitem" aria-label="${esc(t.title || "Untitled")}">
       <button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="${esc(isDoneStatus(t) ? VT("reopen", "Mark not done") : VT("complete", "Complete"))}">${ic("check")}</button>
       <div class="row-main"><div class="row-title">${tm != null ? `<span class="mono vx-tm">${esc(fmtTime(`${pad(Math.floor(tm / 60))}:${pad(tm % 60)}`))}</span> ` : ""}${VS(t, "pinned") ? `<span class="vx-pinic" title="${esc(VT("pinned", "Pinned"))}">${icn("pin")}</span>` : ""}${esc(t.title) || "<em>Untitled</em>"}</div>${meta ? `<div class="row-meta">${meta}</div>` : ""}</div></div>`;
   }
   /** The calendar events on day d (listCalEvents, filtered by calEventsOn), or [] when the calendar is not there. */
   function eventsOn(d) {
-    try { const list = typeof listCalEvents === "function" ? listCalEvents(d, d) : []; return typeof calEventsOn === "function" ? calEventsOn(d, list) : []; } catch (e) { return []; }
+    try { const list = listCalEvents(d, d); return calEventsOn(d, list); } catch (e) { return []; }
   }
   /** A calendar event chip for day d: its time (All day, its start, or Continues) and title. */
   const evChip = (e, d) => { const allDay = e.allDay || String(e.start).length === 10; const tm = allDay ? VT("allDay", "All day") : String(e.start).slice(0, 10) === d ? fmtTime(String(e.start).slice(11, 16)) : VT("continues", "Continues"); return `<div class="vx-ev" role="listitem" title="${esc(`${tm} · ${e.title} (${e.source || "Calendar"})`)}">${ic("cal")}<span class="mono">${esc(tm)}</span><span class="vx-ev-t">${esc(e.title)}</span></div>`; };
@@ -67,7 +67,7 @@
     return true;
   }
   /** A planned day after the deadline still shows on the deadline (Engine.plannedDay): move the deadline along. */
-  function fixDeadline(id, d) { const x = S.tasks[id]; if (x && x.due && dateOf(x.due) < d && typeof upcomingDay === "function" && upcomingDay(x, today()) !== d) updateTask(id, { due: d + String(x.due).slice(10) }); }
+  function fixDeadline(id, d) { const x = S.tasks[id]; if ((x && x.due && dateOf(x.due) < d) && upcomingDay(x, today()) !== d) updateTask(id, { due: d + String(x.due).slice(10) }); }
   W.planOn = planOn;
   // drag & drop of cards between day columns (planner, Today/Upcoming boards, project calendar)
   dragDrop({
@@ -77,7 +77,7 @@
   });
 
   /* ---------- free time and capacity (work hours, timed tasks, calendar events) ---------- */
-  const workHours = () => (typeof calWH === "function" ? calWH() : Object.assign({ enabled: true, start: "09:00", end: "17:00", lunch: false }, S.settings.workHours || {}));
+  const workHours = () => calWH();
   /** Merge overlapping [start, end] minute intervals into a sorted list of disjoint ones. */
   function merge(iv) { const s = iv.filter(x => x[1] > x[0]).sort((a, b) => a[0] - b[0]); const out = []; s.forEach(x => { const l = out[out.length - 1]; if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]); else out.push(x.slice()); }); return out; }
   const overlap = (iv, a, b) => merge(iv).reduce((n, x) => n + Math.max(0, Math.min(b, x[1]) - Math.max(a, x[0])), 0);
@@ -90,7 +90,7 @@
   }
   /** The minutes taken by time blocks on day d (the calendar's blocks, else timed task starts with their estimates), as intervals. */
   function taskIntervals(d) {
-    if (typeof calItems === "function") { try { return calItems(d, d).filter(i => i.kind === "block" && !i.ghost).map(i => [i.min, i.min + i.dur]); } catch (e) {} }
+    try { return calItems(d, d).filter(i => i.kind === "block" && !i.ghost).map(i => [i.min, i.min + i.dur]); } catch (e) {}
     return all().filter(t => isOpen(t) && t.start && hasTime(t.start) && dateOf(t.start) === d).map(t => { const m = minOf(t.start); return [m, m + Math.max(15, t.estimate || 30)]; });
   }
   /** {total, free, events, tasks} minutes inside the work window of day d (today: from now on). */
@@ -172,10 +172,10 @@
      ====================================================================== */
   function todaySets(scope) {
     return withFilter(scope, () => {
-      const T = today(); const eve = typeof eveningList === "function" ? eveningList() : []; const notEve = t => !eve.includes(t);
+      const T = today(); const eve = eveningList(); const notEve = t => !eve.includes(t);
       const ts = heldOut(areaFiltered(all()).filter(t => t.due && dateOf(t.due) <= T && !["someday", "reference"].includes(t.status)));
       const pod = (typeof plannedOverdueTasks === "function" ? plannedOverdueTasks() : []).filter(notEve);
-      const plan = (typeof plannedTodayList === "function" ? plannedTodayList() : []).filter(t => notEve(t) && !pod.includes(t));
+      const plan = plannedTodayList().filter(t => notEve(t) && !pod.includes(t));
       const over = ts.filter(t => isOpen(t) && dateOf(t.due) < T && notEve(t)).concat(pod).sort(byDefault);
       const tod = ts.filter(t => isOpen(t) && dateOf(t.due) === T && notEve(t)).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b));
       return { over, tod, plan, eve };
@@ -197,9 +197,9 @@
       const bar = barHTML("upcoming");
       if (layoutOf("upcoming") !== "board") return bar + withFilter("vx-upcoming", () => inner(a));
       return bar + withFilter("vx-upcoming", () => {
-        const u = S.ui.upcoming || { days: 7 }; const T = today(); const rs = (typeof upRange === "function" && upRange()) || { from: T, to: addDays(T, u.days || 7) };
+        const u = S.ui.upcoming || { days: 7 }; const T = today(); const rs = upRange() || { from: T, to: addDays(T, u.days || 7) };
         const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => t.status !== "reference"));
-        const upDay = t => (typeof upcomingDay === "function" ? upcomingDay(t, T) : t.due ? dateOf(t.due) : null);
+        const upDay = t => upcomingDay(t, T);
         let cols = "";
         if (u.overdue) cols += dayColHTML(T, ts.filter(t => (t.due && dateOf(t.due) < T) || (typeof isPlannedOverdue === "function" && isPlannedOverdue(t))).sort(byDefault), { title: VT("overdue", "Overdue"), cls: "overdue", noDrop: true, empty: "" });
         for (let d = rs.from, n = 0; d <= rs.to && n < 62; d = addDays(d, 1), n++) cols += dayColHTML(d, ts.filter(t => upDay(t) === d).sort((a, b) => (a.due || "").localeCompare(b.due || "") || byDefault(a, b)), { cap: true });
@@ -225,7 +225,7 @@
     const T = today();
     if (d === T) { const s = todaySets(null); return [...new Set(s.over.concat(s.tod, s.plan, s.eve))]; }
     const ts = heldOut(areaFiltered(all()).filter(isOpen).filter(t => !["reference", "someday"].includes(t.status)));
-    return ts.filter(t => (typeof upcomingDay === "function" ? upcomingDay(t, T) : t.due && dateOf(t.due)) === d).sort((a, b) => (minOf(a.start) ?? 9999) - (minOf(b.start) ?? 9999) || byDefault(a, b));
+    return ts.filter(t => upcomingDay(t, T) === d).sort((a, b) => (minOf(a.start) ?? 9999) - (minOf(b.start) ?? 9999) || byDefault(a, b));
   }
   /** The Planner tray: available next actions with no due or planned date and not in My Day, sorted as Next. */
   function trayTasks() {
@@ -248,7 +248,7 @@
   AFTER.push(m => {
     if (!m || m.kind !== "calendar") return;
     const sub = $1("#calPlan .tc-plan-sub"); if (!sub || $1("#calPlan .vx-free")) return;
-    const d = typeof calDay === "function" ? calDay() : today(); const c = dayCapacity(d);
+    const d = calDay(); const c = dayCapacity(d);
     sub.insertAdjacentHTML("afterend", `<p class="vx-cap vx-free tc-plan-sub" role="status">${esc(d === today() ? VT("freeLeftToday", "Free time left today: {time}", { time: fmtM(c.free) }) : VT("freeOn", "Free time on {day}: {time}", { day: fmtDate(d), time: fmtM(c.free) }))}${c.events ? ` <span class="muted">${esc(VT("eventsTake", "(calendar events take {time})", { time: fmtM(c.events) }))}</span>` : ""}</p>`);
   });
 

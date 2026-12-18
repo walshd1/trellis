@@ -28,7 +28,7 @@
   }
   const mpWanted = m => S.settings.magicPlus !== false && !!m && !m.noQuickAdd && !NO_PIN.test(String(S.route || "")) && !!$("#viewBody .list .row[data-id]");
   AFTER.push(m => { try { const b = mpEl(); b.hidden = !mpWanted(m); } catch (e) { console.error(e); } });
-  ACT["magic-plus"] = () => { if (mpDrag && mpDrag.moved) return; const q = $("#qa"); if (q) { q.focus(); q.scrollIntoView({ block: "nearest" }); } else if (typeof openCapture === "function") openCapture(); };
+  ACT["magic-plus"] = () => { if (mpDrag && mpDrag.moved) return; const q = $("#qa"); if (q) { q.focus(); q.scrollIntoView({ block: "nearest" }); } else openCapture(); };
   /** Where a Magic Plus drag at (x, y) would insert: the row under it, above or below its middle, or a heading when dropped on the gap; null off the list. */
   function mpTarget(x, y) {
     const els = document.elementsFromPoint(x, y).filter(el => !el.closest || !el.closest(".magic-plus, .w5u-mp-line"));
@@ -94,7 +94,7 @@
   }
   /** Set task id's When from typed text (today, this evening, tomorrow, someday, anytime, or a date quick add reads). → whether it was understood */
   function whenTyped(id, txt) {
-    txt = String(txt || "").trim(); if (!txt || !S.tasks[id] || typeof setWhen !== "function") return false; const k = norm(txt);
+    txt = String(txt || "").trim(); if (!txt || !S.tasks[id]) return false; const k = norm(txt);
     const words = { today: "today", tonight: "evening", "this evening": "evening", evening: "evening", tomorrow: "tomorrow", someday: "someday", anytime: "anytime" };
     if (words[k]) { setWhen(id, words[k]); return true; }
     const v = typeof QuickAdd !== "undefined" ? QuickAdd.parseDate(txt, wallNow(), { weekStart: calWeekStart(), dateFormat: S.settings.dateFormat }) : null;
@@ -102,10 +102,10 @@
     setWhen(id, dateOf(v)); return true;
   }
   W.whenTyped = whenTyped;
-  ACT["w5u-when-nl"] = el => { if (whenTyped(el.dataset.id, el.value)) { el.value = ""; if (typeof renderDrawer === "function") renderDrawer(); } };
+  ACT["w5u-when-nl"] = el => { if (whenTyped(el.dataset.id, el.value)) { el.value = ""; renderDrawer(); } };
   document.addEventListener("keydown", e => { const el = e.target; if (e.key === "Enter" && el && el.classList && el.classList.contains("w5u-when-nl")) { e.preventDefault(); ACT["w5u-when-nl"](el); } }, true);
   /* 8c. Things preset: Ctrl/Cmd+E = This Evening, Ctrl/Cmd+Shift+M = Move (the Alt keys keep working). */
-  if (typeof KP !== "undefined" && KP.P && KP.P.things) {
+  if (KP.P && KP.P.things) {
     const k = KP.P.things.keys;
     if (k["Alt+e"] && !k["Ctrl+e"]) k["Ctrl+e"] = k["Alt+e"];
     if (k["Alt+Shift+m"] && !k["Ctrl+Shift+m"]) k["Ctrl+Shift+m"] = k["Alt+Shift+m"];

@@ -31,13 +31,13 @@
    * encryption is locked; edits made during the upload schedule one more. */
   function flushUpload() {
     timer = null; if (!U.pending) return;
-    if (!live() || !provider() || typeof syncNow !== "function") { U.pending = false; return; }
+    if (!live() || !provider()) { U.pending = false; return; }
     // uploads at least 1.5 s apart, and further apart when a sync takes long (a large library): never back to back
     const minGap = Math.max(U.minGap, 2 * (U.lastMs || 0)); const gap = Date.now() - U.last; if (gap < minGap) { timer = setTimeout(flushUpload, minGap - gap); return; }
-    if (typeof SyncEnc !== "undefined" && SyncEnc.state().on && !SyncEnc.state().unlocked) { U.skipped++; return; } // paused until the passphrase is entered
+    if (SyncEnc.state().on && !SyncEnc.state().unlocked) { U.skipped++; return; } // paused until the passphrase is entered
     U.pending = false; U.last = Date.now(); U.runs++; U.state = "uploading";
     const t0 = Date.now();
-    Promise.resolve().then(() => syncNow(provider())).then(() => { U.state = "idle"; U.lastMs = Date.now() - t0; if (typeof scheduleRender === "function") scheduleRender(); }, e => { U.state = "error"; U.lastMs = Date.now() - t0; U.lastError = String((e && (e.message || e.code)) || e); })
+    Promise.resolve().then(() => syncNow(provider())).then(() => { U.state = "idle"; U.lastMs = Date.now() - t0; scheduleRender(); }, e => { U.state = "error"; U.lastMs = Date.now() - t0; U.lastError = String((e && (e.message || e.code)) || e); })
       .then(() => { if (U.pending && !timer) timer = setTimeout(flushUpload, U.delay); }); // edits made during the upload: one more
   }
   W.flushUpload = flushUpload;

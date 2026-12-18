@@ -13,7 +13,7 @@
      ====================================================================== */
   const CARD_STYLES = [["reflection", () => FX("cardReflection", "Reflection")], ["minimal", () => FX("cardMinimal", "Minimal")], ["ripple", () => FX("cardRipple", "Ripple")]];
   /** The chosen reflection card style (layout pref cardStyle), or the default when it is unknown. */
-  const cardStyle = () => { const s = typeof lpGet === "function" ? lpGet("cardStyle", "reflection") : "reflection"; return CARD_STYLES.some(x => x[0] === s) ? s : "reflection"; };
+  const cardStyle = () => { const s = lpGet("cardStyle", "reflection"); return CARD_STYLES.some(x => x[0] === s) ? s : "reflection"; };
   const noteNow = () => String((($("#flReflect") || {}).value || "")).trim().slice(0, 140);
   /** Draw the reflection card (style, note text wrapped to fit, theme colours read from the page) on a size × size canvas. → the canvas, or null without a 2D context */
   function drawCard(style, note, size = 1080) {
@@ -72,7 +72,7 @@
   let cardT = null;
   document.addEventListener("input", e => { if (e.target && e.target.id === "flReflect") { clearTimeout(cardT); cardT = setTimeout(() => paintPreview(e.target.closest("#viewBody, #modalWrap") || document), 120); } });
   /** Pick a reflection card style: saved as a layout pref, the buttons and the preview updated in place. */
-  ACT["fx-card-style"] = el => { if (typeof lpSet === "function") lpSet("cardStyle", el.dataset.v); const box = el.closest(".fx-card"); if (box) box.querySelectorAll("[data-act='fx-card-style']").forEach(b => { const on = b.dataset.v === el.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); }); paintPreview(el.closest("#viewBody, #modalWrap") || document); };
+  ACT["fx-card-style"] = el => { lpSet("cardStyle", el.dataset.v); const box = el.closest(".fx-card"); if (box) box.querySelectorAll("[data-act='fx-card-style']").forEach(b => { const on = b.dataset.v === el.dataset.v; b.classList.toggle("on", on); b.setAttribute("aria-checked", on); }); paintPreview(el.closest("#viewBody, #modalWrap") || document); };
   /** The reflection card as a PNG blob (a style and note, or the saved ones). → Promise of the Blob, or null without canvas
    * support */
   window.reflectionCard = (style, note) => { const c = drawCard(style || cardStyle(), note != null ? String(note).slice(0, 140) : noteNow()); return c ? new Promise(res => c.toBlob(b => res(b), "image/png")) : null; };

@@ -19,7 +19,7 @@
     const before = moving.map(t => [t.id, { planned: t.planned || null, status: t.status, evening: t.evening || null }]);
     moving.forEach(t => { const patch = { planned: day + (t.planned && t.planned.length > 10 ? t.planned.slice(10) : "") }; if (t.status === "inbox" || t.status === "someday") patch.status = "next"; if (t.evening && t.evening !== day) patch.evening = null; updateTask(t.id, patch); });
     toast(FX("plannedOn", "Planned {count} for {when}", { count: moving.length, when: label || fmtDate(day).toLowerCase() }), () => before.forEach(([id, b]) => { if (S.tasks[id]) updateTask(id, b); }));
-    if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
+    if (S.openId && S.tasks[S.openId]) renderDrawer();
     scheduleRender(); return true;
   }
   /** The "Plan for…" dialog after a drop on Upcoming: tomorrow, this weekend, next week or a date. */
@@ -37,7 +37,7 @@
   /** Hand the first open task of a drop on Calendar to the calendar (a view with a time grid) to place it by dragging. → false without one */
   function calendarHand(ts) {
     const t = openTasks(ts)[0]; if (!t) return false;
-    const mode = typeof calMode === "function" ? calMode() : "day";
+    const mode = calMode();
     const m = mode === "schedule" ? "week" : mode === "month" ? "day" : mode; // a view with a time grid to drop on
     S.ui.calHand = { id: t.id, start: t.start || null }; S.ui.calPanelClosed = false;
     go(`calendar-${m}-${T0()}`);
@@ -56,13 +56,13 @@
     const root = $("#viewBody .tcal"); if (!root || root.querySelector(".fx-hand")) return;
     root.insertAdjacentHTML("afterbegin", `<div class="callout fx-hand" role="status"><span class="fx-hand-t" draggable="true" data-cal-plan="${esc(t.id)}" title="${esc(FX("handDrag", "Drag onto a time"))}">${ic("cal")}<b>${esc(t.title || FX("untitled", "Untitled"))}</b></span><span class="muted">${esc(FX("handSub", "In hand: drag it onto a time or click a time slot."))}</span><span class="sp"></span><button type="button" class="btn sm" data-act="fx-hand-slot">${esc(FX("handSlot", "Next free slot"))}</button><button type="button" class="btn sm" data-act="fx-hand-drop">${esc(FX("handDrop", "Put down"))}</button></div>`);
   });
-  ACT["fx-hand-slot"] = () => { const h = S.ui.calHand; if (!h) return; S.ui.calHand = null; if (typeof calScheduleTask === "function") calScheduleTask(h.id, typeof calDay === "function" ? calDay() : T0()); scheduleRender(); };
+  ACT["fx-hand-slot"] = () => { const h = S.ui.calHand; if (!h) return; S.ui.calHand = null; calScheduleTask(h.id, calDay()); scheduleRender(); };
   ACT["fx-hand-drop"] = () => { S.ui.calHand = null; scheduleRender(); };
   document.addEventListener("click", e => {
     const h = S.ui.calHand; if (!h || !e.target.closest) return;
     const col = e.target.closest("#viewBody [data-cal-col]"); if (!col || e.target.closest("[data-cal-block], button, a, input")) return;
     e.preventDefault(); e.stopPropagation();
-    const t = S.tasks[h.id]; if (!t || typeof calMoveBlock !== "function") return;
+    const t = S.tasks[h.id]; if (!t) return;
     const prev = { start: t.start || null, relStart: t.relStart || null }; S.ui.calHand = null;
     calMoveBlock(h.id, col.dataset.calCol, typeof calMinAt === "function" ? calMinAt(col, e.clientY) : 9 * 60);
     toast(FX("handPlaced", "Scheduled “{title}”", { title: (t.title || "").slice(0, 40) }), () => updateTask(h.id, prev));

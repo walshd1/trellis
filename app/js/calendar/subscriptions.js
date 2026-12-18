@@ -35,7 +35,7 @@
     const i = list.indexOf(vxOverlay); const want = feeds().some(f => icsCache[f.id] && (icsCache[f.id].events || []).length);
     if (want && i < 0) list.push(vxOverlay); else if (!want && i >= 0) list.splice(i, 1);
     if (want && !IX) ixLoad().catch(() => {});
-    if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null;
+    calEventsDayHTML.cache = null;
     scheduleRender();
   }
   const saveCache = () => { lsSet(ICS_KEY, icsCache); syncOverlay(); };
@@ -77,7 +77,7 @@
   // Calendar capacity chips: events take time away from the day.
   Pipes.add("cal:cap", (own, d, by, flow) => {
     if (own != null) return own;
-    const ev = dayCapacityEventsOnly(d); if (!ev || typeof calAvailMin !== "function") return null;
+    const ev = dayCapacityEventsOnly(d); if (!ev) return null;
     const avail = Math.max(0, calAvailMin() - ev); const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + ((flow || {})[d] || []).reduce((a, x) => a + x.end - x.start, 0);
     const h = m => (Math.round(m / 6) / 10) + "h";
     return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="${esc(VT("capCal", "Planned {planned} of {avail} available ({events} in calendar events)", { planned: h(planned), avail: h(avail), events: h(ev) }))}">${h(planned)} / ${h(avail)} (${avail ? Math.round(planned / avail * 100) : 100}%)</span>`;

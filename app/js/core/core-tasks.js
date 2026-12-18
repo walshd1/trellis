@@ -205,7 +205,7 @@ function duplicateTaskAction(id) {
 /** Skip the current occurrence of a fixed repeating task (Recur.skip; refused for fluid repeats): moves it to its next
  * date or creates the next copy, with an Undo toast. */
 function skipOccurrence(id) {
-  const t = S.tasks[id]; if (!t || !t.recurrence || typeof Recur === "undefined") return;
+  const t = S.tasks[id]; if (!t || !t.recurrence) return;
   if (t.recurrence.strategy === "fluid") { toast(tx("toast.skipFixedOnly")); return; }
   const r = Recur.skip(t, { now: new Date() });
   const before = clone(t); let nxt = null;

@@ -111,8 +111,8 @@ function pxEventsOn(d) {
 }
 /** The date range the calendar views show (a week either side of the shown day or month). → {lo, hi} */
 function pxCalRange() {
-  const d = typeof calDay === "function" ? calDay() : today();
-  const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
+  const d = calDay();
+  const lo = calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7);
   return { lo, hi: addDays(lo, 70) };
 }
 ACT["px-gcal-toggle"] = () => { setSetting("gcalOverlay", !S.settings.gcalOverlay); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
@@ -135,7 +135,7 @@ ACT["px-gcal-refresh"] = async () => {
 };
 const pxEvLabel = e => `${e.allDay ? I7s("All day") : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, ${I7("readOnlyLc", "read-only")})`;
 /** An overlay event as a chip (a link to Google Calendar when it has a safe URL). */
-const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
+const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(calShort(calMinOf(e.start)))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
 /** The calendar toolbar's Google Calendar toggle and refresh buttons, with the last error. */
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;

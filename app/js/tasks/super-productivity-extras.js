@@ -13,9 +13,9 @@
      SUPER PRODUCTIVITY
      ====================================================================== */
   /* 6a. SP task keys become rebindable (js/settings/key-rebinding.js Customise shortcuts). */
-  const spKey = k => () => { const f = typeof KP !== "undefined" && KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
+  const spKey = k => () => { const f = KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
   /** The Super Productivity tags key: Vikunja's labels picker when its preset is loaded, else the drawer of the current task. → false with no task */
-  const spTags = () => { const t = curTask(); if (!t) return false; const f = typeof KP !== "undefined" && KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
+  const spTags = () => { const t = curTask(); if (!t) return false; const f = KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
   const spMove = where => () => { const t = curTask(); if (!t || typeof spvMoveTask !== "function") return false; spvMoveTask(t, where); };
   const SP_ACTIONS = [
     ["spTrack", "Start or stop time tracking", () => { const t = curTask(); if (t && typeof spToggle === "function") spToggle(t.id); else if (S.settings.tracking && typeof spStop === "function") spStop(); else return false; scheduleRender(); }],
@@ -29,7 +29,7 @@
     standard: Object.assign({ spTrack: "y", spEstimate: "t" }, MOVES), vim: { spTrack: "Y", spEstimate: "T" },
     superprod: { spTrack: "y", spEstimate: "t", spSchedule: "s", spTags: "g", spMoveProject: "e", spSubtask: "a", spNotes: "n", spBacklog: "B" },
   });
-  if (typeof KP !== "undefined" && KP.P && KP.P.superprod) {
+  if (KP.P && KP.P.superprod) {
     if (!KP.P.superprod.keys.g) KP.P.superprod.keys.g = spTags;
     KP.P.superprod.help.push(["G", IT("spTagsHelp", "Edit tags")], ["", IT("spRebindHelp", "Every task key can be changed in Settings → Keyboard → Customise shortcuts")]);
   }
@@ -53,12 +53,12 @@
     if (kind === "bell") return tone([[880, 0, 1.6], [1760, 0, 1.2], [2640, 0.01, 0.8]], "sine", 0.16);
     if (kind === "gong") return tone([[196, 0, 2.4], [294, 0.02, 2], [392, 0.04, 1.6]], "sine", 0.2);
     if (kind === "soft") return tone([[523, 0, 0.9], [659, 0.35, 1.1]], "sine", 0.12);
-    return typeof chime === "function" ? chime() : null;
+    return chime();
   }
   window.spBreakAlertFx = hm => {
     const st = spS(); breakSound(st.breakSound || "chime");
     const msg = Pipes.run("break:msg", st.breakMsg || "", hm).trim();
-    if (typeof sysNotify === "function") sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
+    sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
   };
   ALERT_AFTER.push(() => { // the break card (js/tasks/time-tracking.js) gets the custom message
     const msg = (spS().breakMsg || "").trim();
@@ -126,7 +126,7 @@
       if (S.projects[p.id] && S.projects[p.id].status === "archived") openModal(summaryHTML(p, projStats(p), moved, dest));
       return r;
   });
-  ACT["w5u-sum-undo"] = (el, e, c) => { closeModal(); if (typeof reactivateProject === "function") reactivateProject(c.id); };
+  ACT["w5u-sum-undo"] = (el, e, c) => { closeModal(); reactivateProject(c.id); };
 
   addStyle(`
   .w5u-brkmsg{font-weight:600;margin:2px 0}

@@ -11,7 +11,7 @@
   /* ======================================================================
      RICH-TEXT NOTES EDITOR (round-trips to Markdown)
      ====================================================================== */
-  const inl1 = s => (typeof mdInline === "function" ? mdInline(s) : esc(s));
+  const inl1 = s => mdInline(s);
   /* Images (js/tasks/rich-notes.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
   const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   /** An escaped <img> for Markdown image alt / src: an attachment: source becomes the attachment's data (with data-att to write it back). */

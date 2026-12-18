@@ -15,7 +15,7 @@
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const plural = (n, one, many) => I7p(n, one, many);
   const MGX = LXP("mg.");
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
@@ -29,7 +29,7 @@
   });
   /** Keep the address bar's hash in step with the calendar's mode and day (calendar-<mode>-<day>), without a history entry. */
   function calSyncHash() {
-    if (typeof calMode !== "function" || !/^calendar(-|$)/.test(S.route || "")) return;
+    if (!/^calendar(-|$)/.test(S.route || "")) return;
     const r = `calendar-${calMode()}-${calDay()}`; if (S.route === r) return;
     S.route = r; CALH.applied = r;
     try { history.replaceState(null, "", "#" + r); } catch (e) { location.hash = r; }
@@ -38,7 +38,7 @@
   ["tc-nav", "tc-mode", "tc-day"].forEach(n => Layers.add("act:" + n, (a, inner) => { const r = inner(a); calSyncHash(); return r; }));
   window.calDayStart = lo => { const v = S.settings.defaultScheduleTime; if (!/^\d{2}:\d{2}$/.test(v || "")) return lo; const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
   /** The calendar events on day d, filtered by calEventsOn when it is there. */
-  function eventsFor(d) { return typeof listCalEvents === "function" ? (typeof calEventsOn === "function" ? calEventsOn(d, listCalEvents(d, d)) : listCalEvents(d, d)) : []; }
+  function eventsFor(d) { return calEventsOn(d, listCalEvents(d, d)); }
   /** A new task from a calendar event: its title, notes and link, and its date (all day) or start and end times. */
   function eventToTask(e) {
     const allDay = e.allDay || String(e.start).length === 10;
@@ -51,7 +51,7 @@
   }
   // Hooks "event:toTask" (not for the Make task button below)
   window.eventToTask = e => { const t = eventToTask(e); Hooks.emit("event:toTask", { event: e, task: t }); return t; };
-  ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t && typeof openDrawer === "function") openDrawer(t.id); };
+  ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t) openDrawer(t.id); };
   actLayers("ev-task");
   AFTER.push(m => {
     if (!m || m.kind !== "calendar") return;
@@ -120,7 +120,7 @@
           try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
           S.dragging = false; bar.classList.remove("dragging");
           if (cancelled) return;
-          if (!moved) { if (typeof openDrawer === "function") openDrawer(id); return; }
+          if (!moved) { openDrawer(id); return; }
           if (!tlApply(id, resize ? "resize" : "move", days)) renderBody();
         };
         bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
@@ -182,7 +182,7 @@
     const f = filterState("search");
     // Search leaves completed items out unless the query asks for them; Include Done / Archived adds the matching ones (Mindwtr).
     if ((f.incDone || f.incArch) && q) {
-      let test = null; try { test = (typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q)).test; } catch (e) {}
+      let test = null; try { test = compileSearchQuery(q).test; } catch (e) {}
       const have = new Set(list.map(t => t.id)); const w = q.toLowerCase();
       all().filter(t => !have.has(t.id) && ((f.incDone && t.status === "done") || (f.incArch && t.status === "archived"))).forEach(t => {
         const live = Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null });
@@ -340,7 +340,7 @@
       c.attachments = (c.attachments || []).concat([{ id: newId(), name: file.name.slice(0, 200), size: file.size, type: file.type || "application/octet-stream", data, addedAt: Date.now() }]);
       if (kind === "project") saveProject(c); else saveTask(c);
     }
-    if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
+    if (kind === "task" && S.openId === owner.id) renderDrawer();
   };
   /* Project links and files (edit-project dialog). */
   function projAttHTML(p) {
@@ -508,7 +508,7 @@
   ACT["form:mg-toproj"] = f => {
     const t = S.tasks[f.dataset.id]; if (!t) return closeModal(); const name = f.name.value.trim() || t.title;
     const area = t.areaId || null; if (Object.values(S.projects).some(p => !p.deletedAt && p.name.toLowerCase() === name.toLowerCase() && (p.areaId || null) === area)) { toast(MGX("tpDup", "A project named {name} already exists there. Choose another name.", { name })); return; }
-    const expand = !!(f.expand && f.expand.checked); closeModal(); if (typeof closeDrawer === "function") closeDrawer(); toProject(t, expand, name);
+    const expand = !!(f.expand && f.expand.checked); closeModal(); closeDrawer(); toProject(t, expand, name);
   };
 
   /* Export as TaskNotes (Mindwtr): a ZIP with one Markdown file per task and YAML frontmatter, for Obsidian TaskNotes. */
@@ -535,7 +535,7 @@
     });
   };
   ACT["export-tasknotes"] = async () => {
-    if (typeof Zip === "undefined" || !Zip.write) return;
+    if (!Zip.write) return;
     recoverySnapshot("Before TaskNotes export");
     const files = taskNotesFiles();
     await saveDownload(`trellis-tasknotes-${today()}.zip`, new Blob([Zip.write(files)], { type: "application/zip" }), "application/zip");

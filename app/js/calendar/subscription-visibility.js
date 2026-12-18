@@ -30,7 +30,7 @@
   });
   ACT["w9d-cal-show"] = el => {
     const h = Object.assign({}, calHide()); if (el.checked) delete h[el.dataset.v]; else h[el.dataset.v] = true;
-    S.settings.w9dCalHide = h; if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; saveSettings();
+    S.settings.w9dCalHide = h; calEventsDayHTML.cache = null; saveSettings();
   };
 
   addStyle(`.w9d-calshow{font-size:12px;margin-left:auto}`);

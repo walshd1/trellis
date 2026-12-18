@@ -11,7 +11,7 @@
   /* ======================================================================
      MICROSOFT PLANNER: default plan + bucket (new tasks are created in Planner)
      ====================================================================== */
-  const plannerDef = () => (typeof GX !== "undefined" && GX.SOURCES && GX.SOURCES.planner) || null;
+  const plannerDef = () => (GX.SOURCES && GX.SOURCES.planner) || null;
   /** Microsoft Graph options for Planner calls: the network function and the gxMs account's auth. */
   const graphOpts = () => ({ fetch: (window.GXUI && GXUI.net && GXUI.net()) || (typeof fetch === "function" ? fetch.bind(window) : null), auth: window.GXUI && GXUI.authFor ? GXUI.authFor("gxMs", "microsoft") : null });
   const graphP = src => { const a = window.GXUI && GXUI.acct ? GXUI.acct("gxMs") : {}; return Object.assign({}, src, a.graphBase ? { graphBase: a.graphBase } : {}); };

@@ -76,7 +76,7 @@
       if (q.due) patch.due = q.due;
       if (q.rem) patch.reminders = (t.reminders || []).concat([{ id: newId(), type: "abs", at: q.rem }]);
       if (q.rep) { const r = REPS().find(x => x[0] === q.rep); if (r) { patch.recurrence = QuickAdd.repeatDefaults(Object.assign({ interval: 1, strategy: "strict", ends: { type: "never" } }, r[2]), S.settings); if (!patch.due && !t.due) patch.due = today(); } }
-      updateTask(id, patch); if (patch.reminders && typeof remindersChanged === "function") remindersChanged(S.tasks[id]);
+      updateTask(id, patch); if (patch.reminders) remindersChanged(S.tasks[id]);
     });
     S.ui.w5uQa = {}; qaInject();
   }

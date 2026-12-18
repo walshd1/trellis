@@ -26,7 +26,7 @@ function dateField(label, f, t, hint, quick) {
   return html`<label for="d-${f}">${label}</label><div class="${quick ? "d-datecol" : "hstack"}">${quick ? html`<div class="hstack">` : ""}<input id="d-${f}" type="date" class="ctl" data-f="${f}" data-part="date" value="${dPart(t[f])}" ${hint ? html`title="${hint}"` : ""}><input type="time" class="ctl" data-f="${f}" data-part="time" value="${tPart(t[f])}" aria-label="${I7("fieldTime", "{label} time", { label: I7s(label) })}" style="flex:0 1 112px;min-width:96px">${t[f] ? html`<button class="icon-btn sm" data-act="d-clear" data-v="${f}" aria-label="${I7("clearField", "Clear {label}", { label: I7s(label) })}">${icH("x")}</button>` : ""}</div>${quick ? html`${qdateChips(f, t)}</div>` : ""}`;
 }
 /* i18n with English fallback (strings are listed for the i18n owner; missing keys fall back here) */
-const DT = (k, fb, v) => { let r = null; try { const tf = /** @type {any} */ (globalThis).t; if (typeof tf === "function") r = tf(k, v); else if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
+const DT = (k, fb, v) => { let r = null; try { const tf = /** @type {any} */ (globalThis).t; if (typeof tf === "function") r = tf(k, v); else r = I18n.t(k, v); } catch (e) {} return r && r !== k ? r : String(fb || k).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
 /* Mindwtr-style quick date picks beside date fields */
 const QDATES = [["today", "drawer.q.today", "Today"], ["tomorrow", "drawer.q.tomorrow", "Tomorrow"], ["d2", "drawer.q.plus2", "+2 days"], ["d3", "drawer.q.plus3", "+3 days"], ["week", "drawer.q.nextWeek", "Next week"], ["month", "drawer.q.nextMonth", "Next month"], ["clear", "drawer.q.clear", "Clear"]];
 /** The value a quick-date chip k (today, tomorrow, d2, d3, week, month) sets, keeping the time of cur; null for other keys. */
@@ -63,7 +63,7 @@ function recurEditor(t) {
   const ends = (r && r.ends) || { type: "never" }; // round 11 (Taskwarrior bug 6): a rule stored without ends (API, sync) never ends
   if (!r) return html`<div class="hstack"><select class="ctl" data-f="rec-preset" aria-label="Repeat"><option value="">Doesn't repeat</option><option value="day">Daily</option><option value="weekday">Weekdays</option><option value="week">Weekly</option><option value="month">Monthly</option><option value="year">Yearly</option><option value="custom">${I7s("Custom…")}</option></select></div>`;
   const monthMode = r.freq !== "month" ? "" : r.nthWeekday ? "nth" : r.lastWeekdayOfMonth ? "lastwd" : (r.byMonthDay && r.byMonthDay.length) ? "days" : "same";
-  const occ = typeof Recur !== "undefined" && (t.due || t.start || t.reviewAt) ? Recur.occurrences(t, today(), addDays(today(), 400), 3) : [];
+  const occ = (t.due || t.start || t.reviewAt) ? Recur.occurrences(t, today(), addDays(today(), 400), 3) : [];
   return html`<div class="sec-row">
     <div class="hstack"><span>${I7s("Every")}</span><input type="number" min="1" max="999" class="ctl" style="flex:0 0 64px;min-width:0" data-f="rec-interval" value="${r.interval || 1}" aria-label="Interval"><select class="ctl" data-f="rec-freq" aria-label="Unit">${["hour", "day", "week", "month", "year"].map(u => html`<option value="${u}" ${r.freq === u ? "selected" : ""}>${typeof W9A !== "undefined" && W9A.unitLabel ? W9A.unitLabel(u, r.interval) : u + ((r.interval || 1) > 1 ? "s" : "")}</option>`)}</select><button class="icon-btn sm" data-act="rec-clear" aria-label="${I7s("Stop repeating")}">${icH("x")}</button></div>
     ${r.freq === "week" ? html`<div class="hstack">${[1, 2, 3, 4, 5, 6, 0].map(d => html`<button class="chip btnchip ${(r.byDay || []).includes(d) ? "on" : ""}" data-act="rec-day" data-v="${d}">${WD_SHORT[d]}</button>`)}</div>` : ""}
@@ -74,8 +74,8 @@ function recurEditor(t) {
     <div class="hstack"><select class="ctl" data-f="rec-ends" aria-label="${I7s("Ends")}"><option value="never" ${ends.type === "never" ? "selected" : ""}>${I7s("Never ends")}</option><option value="on" ${ends.type === "on" ? "selected" : ""}>${I7s("Ends on date")}</option><option value="after" ${ends.type === "after" ? "selected" : ""}>${I7s("Ends after")}</option></select>
       ${ends.type === "on" ? html`<input type="date" class="ctl" data-f="rec-until" value="${ends.date || ""}" aria-label="End date">` : ""}${ends.type === "after" ? html`<input type="number" min="1" class="ctl" style="flex:0 0 70px;min-width:0" data-f="rec-count" value="${ends.count || 5}" aria-label="${I7s("Occurrences")}"><span>${I7s("times")}</span>` : ""}</div>
     <label class="switch"><input type="checkbox" data-f="rec-reset" ${r.resetChecklist !== false ? "checked" : ""}><span>${I7s("Reset checklist for the next occurrence")}</span></label>
-    <div class="muted" style="font-size:12px">${typeof Recur !== "undefined" ? raw(Recur.describe(r)) : ""}${typeof W9A !== "undefined" && W9A.recurTail ? W9A.recurTail(r.occurrence, occ.map(fmtDate)) : `${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}`}</div>
-    <div class="hstack">${r.strategy !== "fluid" ? html`<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}${typeof repeatControlsHTML === "function" ? raw(repeatControlsHTML(t)) : ""}<button class="btn sm" data-act="d-cancel-series">${I7s("Cancel series")}</button></div></div>`;
+    <div class="muted" style="font-size:12px">${raw(Recur.describe(r))}${typeof W9A !== "undefined" && W9A.recurTail ? W9A.recurTail(r.occurrence, occ.map(fmtDate)) : `${r.occurrence ? ` · occurrence ${r.occurrence}` : ""}${occ.length ? ` · then ${occ.map(fmtDate).join(", ")}` : ""}`}</div>
+    <div class="hstack">${r.strategy !== "fluid" ? html`<button class="btn sm" data-act="d-skip">Skip this occurrence</button>` : ""}${raw(repeatControlsHTML(t))}<button class="btn sm" data-act="d-cancel-series">${I7s("Cancel series")}</button></div></div>`;
 }
 /** The drawer's Reminders editor: active reminder times, quick presets (in 1 hour, tomorrow 9:00, next week), relative and absolute reminders and nag settings. */
 function remindersEditor(t) {
@@ -195,7 +195,7 @@ function drawTask(t, dr) {
           details: true,
         };
         return html`<div class="dsecs">${dsec("basic", DT("drawer.sec.basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling"), filled.scheduling, sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization"), filled.organization, org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details"), filled.details, [steps, notes, files, rels, cmts], dsecSummary("details", t))}</div>
-        ${typeof integrationDrawerHTML === "function" ? raw(integrationDrawerHTML(t)) : ""}
+        ${raw(integrationDrawerHTML(t))}
         ${raw(DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join(""))}`;
       })()}
     </div>
@@ -371,7 +371,7 @@ function actValue(field, v) {
   if (["due", "start", "end", "reviewAt"].includes(field)) return fmtWhen(v);
   if (field === "estimate") return fmtEst(v);
   if (field === "completedAt") return new Date(v).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  if (field === "recurrence") return typeof Recur !== "undefined" ? Recur.describe(v) : "repeats";
+  if (field === "recurrence") return Recur.describe(v);
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "object") return "changed";
   return String(v).slice(0, 60);
@@ -421,7 +421,7 @@ DRAWER_H["d-done-save"] = () => {
     let ms = Engine.toDate(v.slice(0, 16)).getTime(); if (ms > Date.now()) ms = Date.now();
     const prev = t.completedAt; logActivity(t, "completedAt", prev, ms); t.completedAt = ms; saveTask(t);
     toast(DT("drawer.completedChanged", 0, { when: new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) }), () => { t.completedAt = prev; saveTask(t); });
-    if (typeof sweep === "function") sweep();
+    sweep();
   }
   renderDrawer();
 };

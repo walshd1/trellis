@@ -16,7 +16,7 @@
      ====================================================================== */
   /* 7a. Archive a habit: hidden from Habits, Focus chips and reminders; history kept; unarchive any time. */
   const withLive = fn => { const all0 = S.settings.counters; if (!Array.isArray(all0) || !all0.some(c => c.archived)) return fn(); S.settings.counters = all0.filter(c => !c.archived); try { return fn(); } finally { const live = S.settings.counters; S.settings.counters = all0.map(c => (c.archived ? c : live.find(x => x.id === c.id) || c)).concat(live.filter(x => !all0.some(c => c.id === x.id))); } };
-  if (typeof BODY !== "undefined" && BODY.habits) Layers.add("body:habits", (args, inner) => {
+  if (BODY.habits) Layers.add("body:habits", (args, inner) => {
       const m = args[0]; const arch = (S.settings.counters || []).filter(c => c.archived);
       let h = withLive(() => inner([m]));
       if (arch.length) h += `<div class="w5u-harch"><button type="button" class="more-toggle" data-act="w5u-habit-showarch" aria-expanded="${!!S.ui.w5uHabitArch}">${ic("archive")}${esc(IT("habitArchived", "Archived habits ({count})", { count: arch.length }))}</button>${S.ui.w5uHabitArch ? `<div class="stack w5u-harch-list">${arch.map(c => `<div class="w5u-harch-row"><span class="sp-cbadge" style="background:${esc(c.color || "var(--accent)")}">${esc(c.icon || (c.title || "").slice(0, 2))}</span><span class="w5u-grow">${esc(c.title)}<span class="muted w5u-small"> · ${esc(IT("habitArchivedOn", "archived {date}", { date: new Date(c.archived).toLocaleDateString() }))}</span></span><button type="button" class="btn sm" data-act="w5u-habit-unarchive" data-v="${esc(c.id)}">${esc(IT("habitUnarchive", "Unarchive"))}</button></div>`).join("")}</div>` : ""}</div>`;
@@ -65,7 +65,7 @@
     const m = metrics()[day] = Object.assign({}, metrics()[day]); m.focusSessions = (m.focusSessions || []).concat([rec]).sort((a, b) => (a.start || 0) - (b.start || 0));
     saveSettings(); closeModal(); toast(old ? IT("frecSaved", "Focus record updated") : IT("frecAdded", "Focus record added")); scheduleRender();
   };
-  if (typeof BODY !== "undefined" && BODY["tt-focus"]) Layers.add("body:tt-focus", (args, inner) => { const m = args[0]; return `<div class="filters w5u-frec-bar"><button type="button" class="btn sm" data-act="w5u-frec-add">${ic("plus")}${esc(IT("frecAdd", "Add focus record"))}</button></div>` + inner([m]); });
+  if (BODY["tt-focus"]) Layers.add("body:tt-focus", (args, inner) => { const m = args[0]; return `<div class="filters w5u-frec-bar"><button type="button" class="btn sm" data-act="w5u-frec-add">${ic("plus")}${esc(IT("frecAdd", "Add focus record"))}</button></div>` + inner([m]); });
   AFTER.push(m => {
     if (!m || m.kind !== "tt-focus") return;
     $$('#viewBody .tt-rec [data-act="tt-fnote"]').forEach(b => { if (b.parentElement.querySelector('[data-act="w5u-frec-edit"]')) return; b.insertAdjacentHTML("afterend", `<button type="button" class="icon-btn sm" data-act="w5u-frec-edit" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecEdit", "Edit focus record"))}" title="${esc(IT("frecEdit", "Edit focus record"))}">${ic("edit")}</button><button type="button" class="icon-btn sm" data-act="w5u-frec-del" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecDel", "Delete focus record"))}" title="${esc(IT("frecDel", "Delete focus record"))}">${ic("trash")}</button>`); });
@@ -115,7 +115,7 @@
     return buf;
   };
   W.noiseKinds = () => MORE_NOISE().map(x => x[0]);
-  const ttp = typeof SETTINGS_SECTIONS !== "undefined" && SETTINGS_SECTIONS.find(x => x.id === "tt-pomo");
+  const ttp = SETTINGS_SECTIONS.find(x => x.id === "tt-pomo");
   if (ttp) Layers.add("settings:tt-pomo.html", (args, inner) => {
       const h = inner(args); const i = h.indexOf('data-k="noise"'); if (i < 0) return h; const j = h.indexOf("</select>", i); if (j < 0) return h;
       const cur = (S.settings.pomo || {}).noise || "";

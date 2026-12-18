@@ -14,7 +14,7 @@
      COPILOT IN THE TASK EDITOR
      ====================================================================== */
   const COP = { id: null, sugg: null, busy: false, timer: null, seq: 0, err: "" };
-  const copOn = () => !!(S.settings.aiSuggest && typeof CAP !== "undefined" && CAP.sample);
+  const copOn = () => !!(S.settings.aiSuggest && CAP.sample);
   /** Ask the model for contexts, tags and an estimate for task id's title (existing names preferred); a newer request wins. Fills COP and repaints. */
   async function copSuggest(id) {
     const t = S.tasks[id]; if (!t || !copOn()) return;
@@ -66,7 +66,7 @@ Tags: ${tags.join(", ") || "none"}`;
     if (k === "context") { updateTask(t.id, { contexts: [...new Set([...(t.contexts || []), v])] }); COP.sugg.contexts = COP.sugg.contexts.filter(x => x !== v); }
     else if (k === "tag") { updateTask(t.id, { tags: [...new Set([...(t.tags || []), v])] }); COP.sugg.tags = COP.sugg.tags.filter(x => x !== v); }
     else if (k === "estimate") { updateTask(t.id, { estimate: +v }); COP.sugg.estimate = null; }
-    if (typeof renderDrawer === "function") renderDrawer();
+    renderDrawer();
   };
   W9A.copSuggest = copSuggest;
 

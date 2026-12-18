@@ -181,7 +181,7 @@ function toast(msg, undo, keep) {
   const c = { msg, undo, keep }; if (!Hooks.ask("toast:show", c)) { if (c.error) throw c.error; return; } // c.error: a guard that failed
   if (undo) undo = UNDO_WRAP.reduce((u, w) => w(u), undo);
   if (undo && window.lpGet && lpGet("undoToasts") === false) { S.lastUndo = undo; if (!keep) return; undo = null; } // Undo notices off: Ctrl+Z / z still undo; keep: a notice to show anyway, without the button
-  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc(typeof msg === "string" && typeof I7s === "function" ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
+  const el = document.createElement("div"); el.className = "toast"; el.innerHTML = `<span>${esc((typeof msg === "string") ? I7s(msg) : msg)}</span>${undo ? `<button>${esc(tx("toast.undo"))}</button>` : ""}`;
   if (undo) { S.lastUndo = () => { undo(); el.remove(); }; el.querySelector("button").onclick = () => { undo(); el.remove(); S.lastUndo = null; }; }
   $("#toasts").appendChild(el); setTimeout(() => el.remove(), undo ? 7000 : 3800);
   while ($("#toasts").children.length > 3) $("#toasts").firstChild.remove();

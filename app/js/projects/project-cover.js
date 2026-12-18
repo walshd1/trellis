@@ -38,7 +38,7 @@
   // "Cover…" in the project page's ⋯ menu (its slot, js/projects/project-pages-ui.js; after the Theme item, which loads first)
   Pipes.add("menu:project", (h, p) => h + `<button type="button" class="pj-mi" role="menuitem" data-act="w9u-cover" data-v="${esc(p.id)}">${ic("afpcover") || ic("palette")}${esc(p.cover ? IT("changeCover", "Change cover") : IT("addCover", "Add cover…"))}</button>`);
   /** Set (or remove, with null) project pid's cover, save, close the dialog and redraw. */
-  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); closeModal(); if (typeof renderBody === "function") renderBody(); };
+  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); closeModal(); renderBody(); };
   W.setCover = setCover;
   ACT["w9u-cover"] = (el, e, c) => {
     const p = S.projects[c.v || (el && el.dataset.v) || routePid()]; if (!p) return;

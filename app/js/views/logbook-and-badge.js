@@ -36,7 +36,7 @@
   const badgeMode = () => S.settings.badgeCount || "today";
   /** The app badge number for Settings → Badge: off, inbox, today and inbox, overdue, due soon or flagged. */
   function badgeCount() {
-    const m = badgeMode(); if (m === "off") return 0; const c = typeof counts === "function" ? counts() : { today: 0, inbox: 0 };
+    const m = badgeMode(); if (m === "off") return 0; const c = counts();
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
     if (m === "overdue") { const T = today(); return heldOut(all().filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))).length; }
     // OmniFocus badge options (wave 5, js/views/karma-and-filter-colors.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.

@@ -12,7 +12,7 @@
      BREAK MESSAGE ${duration} (Super Productivity SP-I09)
      ====================================================================== */
   const DUR = "${duration}";
-  const workedText = () => { try { return typeof SPX !== "undefined" && typeof SP !== "undefined" ? SP.fmtHM(SPX.noBreak) : ""; } catch (e) { return ""; } };
+  const workedText = () => { try { return (typeof SPX !== "undefined") ? SP.fmtHM(SPX.noBreak) : ""; } catch (e) { return ""; } };
   W.fillBreak = (msg, dur) => String(msg || "").split(DUR).join(dur == null ? workedText() : dur);
   Pipes.add("break:msg", (msg, hm) => (msg.includes(DUR) ? W.fillBreak(msg, hm) : msg)); // the notification text (js/tasks/super-productivity-extras.js spBreakAlertFx)
   ALERT_AFTER.push(() => {

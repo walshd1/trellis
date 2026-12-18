@@ -17,7 +17,7 @@
   // ends select mode. (x, Ctrl/Cmd-click, Shift-click and long-press keep working as before.)
   const selOn = () => !!S.ui.w9uSel;
   /** Turn select mode on or off (off clears the selection), redraw and focus the Select button. */
-  function setSel(on) { S.ui.w9uSel = !!on; if (!on && S.sel) S.sel.clear(); if (typeof render === "function") render(); const b = $("#viewHead .w9u-selbtn"); if (b && on) b.focus(); }
+  function setSel(on) { S.ui.w9uSel = !!on; if (!on && S.sel) S.sel.clear(); render(); const b = $("#viewHead .w9u-selbtn"); if (b && on) b.focus(); }
   W.setSelectMode = setSel;
   ACT["w9u-select"] = () => setSel(!selOn());
   ACT["w9u-sel-all"] = () => { $$("#viewBody .row[data-id]").forEach(r => S.sel.add(r.dataset.id)); render(); };
@@ -25,10 +25,10 @@
   if (ACT["bulk-clear"]) Layers.add("act:bulk-clear", (args, inner) => { S.ui.w9uSel = false; return inner(args); });
   Hooks.on("route:change", ({ to }) => { if (to !== S.route) S.ui.w9uSel = false; }, -10);
   window.addEventListener("keydown", e => { if (e.key === "Escape" && selOn() && !(S.sel && S.sel.size) && $("#modalWrap") && $("#modalWrap").hidden && !S.openId) { e.preventDefault(); setSel(false); } });
-  if (typeof AFTER !== "undefined") AFTER.push(() => {
+  AFTER.push(() => {
     const acts = $("#viewHead .vh-actions"); const rows = $$("#viewBody .row[data-id]");
     let btn = acts && acts.querySelector(".w9u-selbtn");
-    if (acts && !btn && (rows.length || selOn()) && S.route !== "trash") { acts.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm w9u-selbtn" data-act="w9u-select" aria-pressed="false" title="${esc(IT("selT", "Select several tasks for bulk actions (x, Ctrl/Cmd-click or long-press also select)"))}">${typeof ic === "function" ? ic("check") : ""}<span>${esc(IT("select", "Select"))}</span></button>`); btn = acts.querySelector(".w9u-selbtn"); }
+    if (acts && !btn && (rows.length || selOn()) && S.route !== "trash") { acts.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm w9u-selbtn" data-act="w9u-select" aria-pressed="false" title="${esc(IT("selT", "Select several tasks for bulk actions (x, Ctrl/Cmd-click or long-press also select)"))}">${ic("check")}<span>${esc(IT("select", "Select"))}</span></button>`); btn = acts.querySelector(".w9u-selbtn"); }
     if (btn) { btn.setAttribute("aria-pressed", String(selOn())); btn.classList.toggle("on", selOn()); const sp = btn.querySelector("span"); if (sp) sp.textContent = selOn() ? IT("selDone", "Done") : IT("select", "Select"); }
     document.body.classList.toggle("w9u-selmode", selOn());
     if (selOn() && !S.sel.size) rows.forEach(r => { if (r.querySelector(".pick")) return; const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "pick"; cb.dataset.act = "pick"; cb.dataset.id = r.dataset.id; cb.setAttribute("aria-label", IT("selTask", "Select task")); r.insertBefore(cb, r.firstChild); });

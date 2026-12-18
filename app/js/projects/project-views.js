@@ -18,7 +18,7 @@
     const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = calWeekStart();
     const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
     const ts = applyVx(all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference"), "vx-project");
-    const dayOf = t => (typeof upcomingDay === "function" && upcomingDay(t, T)) || (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : t.start ? dateOf(t.start) : null);
+    const dayOf = t => upcomingDay(t, T) || (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : t.start ? dateOf(t.start) : null);
     const by = {}; const undated = []; ts.forEach(t => { const d = dayOf(t); if (d) (by[d] = by[d] || []).push(t); else undated.push(t); });
     const wd = Array.from({ length: 7 }, (_, i) => parseYmd(addDays(start, i)).toLocaleDateString(undefined, { weekday: "short" }));
     let cells = ""; for (let i = 0; i < 42; i++) { const d = addDays(start, i); const its = (by[d] || []).sort(byDefault); cells += `<div class="vx-pc-cell ${d.slice(0, 7) !== cur ? "out" : ""} ${d === T ? "is-today" : ""}" data-vx-col data-vx-day="${d}" aria-label="${esc(fmtDate(d))}"><span class="vx-pc-d">${+d.slice(8)}</span>${its.map(t => cardHTML(t, { day: d, noProject: true })).join("")}</div>`; }

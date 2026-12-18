@@ -45,7 +45,7 @@
   } });
   ACT["dlog-toggle"] = el => { lpSet("debugLog", el.checked ? true : null); if (el.checked) dlog("info", "Debug log turned on"); refreshSettingsPage(); };
   ACT["dlog-view"] = () => openModal(`<h2>${esc(MGX("debugTitle", "Debug log"))}</h2><p class="sub">${esc(dlogOn() ? MGX("debugOnNow", "Recording on this device.") : MGX("debugOffNow", "Recording is off. Turn it on in Settings → About to collect entries."))}</p><pre class="mg-log" tabindex="0">${esc(dlogText())}</pre><div class="row-btns"><button class="btn" data-act="dlog-copy">${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button class="btn" data-act="dlog-clear">${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`);
-  ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
+  ACT["dlog-copy"] = () => { const t = dlogText(); copyText(t, MGX("debugCopied", "Debug log copied")); };
   ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$("#modalWrap").hidden && $("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
 
   /* ---------- Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
@@ -132,7 +132,7 @@
     MG.orphMsg = MGX("orphBusy", "Looking for unused attachments…"); refreshSettingsPage();
     const refs = new Set(); Object.values(S.tasks).concat(Object.values(S.projects)).forEach(o => (o.attachments || []).forEach(a => { refs.add(a.id); if (a.url) refs.add(a.url); }));
     try {
-      const srv = typeof emailInServer === "function" ? emailInServer() : null;
+      const srv = emailInServer();
       if (srv) {
         const token = srv.P.secrets && srv.P.secrets.get ? await srv.P.secrets.get("selfhosted-token") : null;
         const f = srv.P.nativeFetch || fetch; const h = { Authorization: "Bearer " + token };

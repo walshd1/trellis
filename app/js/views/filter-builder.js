@@ -60,7 +60,7 @@
       return html`<input class="ctl sm" ${k === "number" ? raw('type="number" step="any"') : ""} data-vx-fb="v" data-i="${i}" value="${r.v || ""}" aria-label="${VT("fbValue", "Value")}">`;
     }
     if (r.f === "done") return sel([["false", VT("fbNo", "no")], ["true", VT("fbYes", "yes")]]);
-    if (r.f === "priority") return sel([1, 2, 3, 4, 5].map(v => [String(v), (typeof prioLabel === "function" && prioLabel(v)) || String(v)]));
+    if (r.f === "priority") return sel([1, 2, 3, 4, 5].map(v => [String(v), prioLabel(v) || String(v)]));
     if (/Date$/.test(r.f)) return sel(DATE_VALS());
     if (r.f === "labels") return sel(allTags().map(x => [x, "#" + x]));
     if (r.f === "project") return sel(activeProjects().map(p => [p.name, p.name]));

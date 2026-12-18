@@ -21,14 +21,14 @@
     return `<img class="w6u-nimg" src="${esc(real)}" alt="${esc(alt)}" loading="lazy">`;
   }
   /** Inline Markdown with images rendered through imgTag (mdInline for the rest, else escaped). */
-  const inl = s => { s = String(s || ""); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += (typeof mdInline === "function" ? mdInline(s.slice(last, i)) : esc(s.slice(last, i))) + imgTag(alt, src); last = i + m.length; return m; }); return out + (typeof mdInline === "function" ? mdInline(s.slice(last)) : esc(s.slice(last))); };
+  const inl = s => { s = String(s || ""); let out = "", last = 0; s.replace(IMG_RE, (m, alt, src, i) => { out += mdInline(s.slice(last, i)) + imgTag(alt, src); last = i + m.length; return m; }); return out + mdInline(s.slice(last)); };
   /** A pipe table as HTML (header alignment kept), cells through inl, in a scroll wrapper. */
   const tableHTML = tb => `<div class="w6u-tblwrap"><table class="w6u-tbl"><thead><tr>${tb.head.map((c, i) => `<th${tb.align && tb.align[i] ? ` style="text-align:${tb.align[i]}"` : ""}>${inl(c)}</th>`).join("")}</tr></thead><tbody>${tb.rows.map(r => `<tr>${tb.head.map((_, i) => `<td${tb.align && tb.align[i] ? ` style="text-align:${tb.align[i]}"` : ""}>${inl(r[i] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   /** MD_LAYERS layer: pipe tables and attachment images taken out as blocks, the rest rendered by the inner layers, then put back. */
   function previewHTML(orig, src) {
     let text = String(src || ""); const parts = [];
     const tok = h => { parts.push(h); return `W6UBLK${parts.length - 1}X`; };
-    if (text.includes("|") && typeof W5B !== "undefined" && W5B.splitTables) {
+    if (text.includes("|") && W5B.splitTables) {
       const segs = W5B.splitTables(text); if (segs.some(s => s.table)) text = segs.map(s => (s.table ? "\n\n" + tok(tableHTML(s.table)) + "\n\n" : s.text)).join("\n");
     }
     if (text.includes("![")) {

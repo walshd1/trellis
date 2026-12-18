@@ -56,7 +56,7 @@
   async function loadUrls() {
     const me = deviceId(); let n = 0;
     for (const [, a] of allAtts()) { if (!isBig(a) || a.device !== me || urls.has(a.id)) continue; try { const b = await getFile(a.id); if (b) { urls.set(a.id, URL.createObjectURL(b)); n++; } } catch (e) {} }
-    if (n && S.openId && typeof renderDrawer === "function") renderDrawer();
+    if (n && S.openId) renderDrawer();
     return n;
   }
   W.loadUrls = loadUrls;
@@ -79,7 +79,7 @@
         try { const b = await getFile(id); if (b) urls.set(id, URL.createObjectURL(b)); } catch (e) {}
         toast(IT("attLocal", "{name} ({size}) is kept on this device only: files over 5 MB don't sync.", { name: file.name, size: fmtSize(file.size) })); W.lastAttMsg = "local";
       }
-      if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
+      if (kind === "task" && S.openId === owner.id) renderDrawer();
     } });
   DRAWER_SECTIONS.push(t => {
     const big = ((t && t.attachments) || []).filter(a => isBig(a) && !a.dbx && !(window.W10D && W10D.blobHandles && W10D.blobHandles(a))); // Dropbox: js/sync/dropbox-files.js dbxDrawer if (!big.length) return ""; // files on the sync server: js/tasks/attachments-server.js
@@ -97,7 +97,7 @@
     for (const id of ids) if (!keep.has(id)) await delFile(id);
   }
   W.sweepFiles = sweepFiles;
-  if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => { sweepFiles().catch(() => {}); });
+  SWEEP_HOOKS.push(() => { sweepFiles().catch(() => {}); });
   const bootFiles = () => { if (S.ready) loadUrls().catch(() => {}); else setTimeout(bootFiles, 300); };
   bootFiles();
 })();

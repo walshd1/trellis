@@ -150,7 +150,7 @@
     try { placeEditor(); } catch (e) { console.error(e); }
   });
   /** Merge patch into the editor layout setting, save, re-place and redraw the editor and refresh Settings. */
-  const setEL = patch => { setSetting("editorLayout", Object.assign({}, EL(), patch)); placeEditor(); if (S.openId && typeof renderDrawer === "function" && !$1("#drawer").hidden) renderDrawer(); refresh(); };
+  const setEL = patch => { setSetting("editorLayout", Object.assign({}, EL(), patch)); placeEditor(); if (S.openId && !$1("#drawer").hidden) renderDrawer(); refresh(); };
   ACT["ux-el-mode"] = (el, e, c) => setEL({ mode: c.v });
   ACT["ux-el-notes"] = (el, e, c) => setEL({ notes: c.v });
   ACT["ux-el-dock"] = el => { setEL({ dock: !!el.checked || undefined }); LF.applyClasses(); }; // round 11 (Taskwarrior row 192): details beside the list

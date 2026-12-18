@@ -102,8 +102,7 @@
     chips.push(html`<span class="chip">${I7("openPct", "{open} open · {pct}% done", { open, pct })}</span>`);
     projTags(p).forEach(l => chips.push(html`<button class="chip btnchip pj-tagchip" data-act="pj-tag-filter" data-v="${l}" style="color:${tagInk(l)}" title="${PT("projects.showTagged", "Show projects tagged #{tag}", { tag: l })}">#${l}</button>`));
     if (p.status === "active" && !Engine.projectHasNextAction(p, all())) chips.push(html`<span class="chip warnchip" title="Add a next action so this project keeps moving">${icH("next")}No next action</span>`);
-    if (typeof projectReviewChipHTML === "function") chips.push(raw(projectReviewChipHTML(p, ro))); // js/tasks/outline.js: review interval + Mark reviewed
-    else if (p.reviewAt) chips.push(html`<span class="chip ${dateOf(p.reviewAt) <= T ? "warnchip" : ""}">${icH("review")}Review ${fmtDate(p.reviewAt)}</span>`);
+    chips.push(raw(projectReviewChipHTML(p, ro)));
     if (p.due) chips.push(html`<span class="chip ${dateOf(p.due) < T && !ro ? "warnchip" : ""}">${icH("today")}Due ${fmtDate(p.due)}</span>`);
     if (p.focused) chips.push(html`<span class="chip on">${icH("focus")}Priority</span>`);
     let menu = "";
@@ -112,7 +111,7 @@
       if (!ro) menu += mi("pj-complete-ask", "Complete project", "done") + mi("pj-cancel", "Cancel project", "x");
       if (ro && (p.completedAt || p.cancelled)) menu += mi("pj-reactivate", "Reactivate", "review");
       menu += ro ? (p.completedAt || p.cancelled ? "" : mi("pj-unarchive", "Unarchive", "archive")) : mi("pj-archive", "Archive", "archive");
-      menu += `<div class="pj-sep"></div>` + Pipes.run("menu:project", "", p) + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + mi("xo-open-project", esc(LX("xo.export", "Export…")), "archive", `data-id="${esc(p.id)}"`) + (!ro && typeof convertToSectionAsk === "function" ? mi("pj-to-section", "Convert to section…", "list") : "") + (typeof Template !== "undefined" ? mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`) : "");
+      menu += `<div class="pj-sep"></div>` + Pipes.run("menu:project", "", p) + mi("pj-views", "Manage views", "table") + (!ro ? mi("new-project", "Create sub-project", "folder", `data-parent="${esc(p.id)}"`) : "") + mi("pj-dup", "Duplicate", "copy") + mi("xo-open-project", esc(LX("xo.export", "Export…")), "archive", `data-id="${esc(p.id)}"`) + (!ro && typeof convertToSectionAsk === "function" ? mi("pj-to-section", "Convert to section…", "list") : "") + mi("tpl-save-project", "Save as template", "copy", `data-id="${esc(p.id)}"`);
       menu += mi("pj-focus", p.focused ? "Unstar priority project" : "Star as priority project", "focus") + mi("pj-fav", p.favorite ? "Remove from favourites" : "Add to favourites", "star");
       menu += `<div class="pj-sep"></div>` + mi("pj-del-ask", "Delete", "trash", `class="pj-mi danger"`);
     }
@@ -608,7 +607,7 @@
         <div class="pj-grid2"><label class="lbl">Identifier<input class="ctl mono" name="identifier" value="${p.identifier || ""}" maxlength="10" placeholder="e.g. MOVE" data-pj-upper><span class="pj-err" data-err="identifier"></span></label>
         <label class="lbl">Status<select class="ctl" name="status">${[["active", "Active"], ["waiting", "Waiting"], ["someday", "Someday"]].map(([k, l]) => html`<option value="${k}" ${st === k ? "selected" : ""}>${l}</option>`)}</select></label></div>
         <label class="lbl">${I7("flowLbl", "Flow")}<select class="ctl" name="flow">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>
-        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${p.start ? dateOf(p.start) : ""}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${p.due ? dateOf(p.due) : ""}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${p.reviewAt ? dateOf(p.reviewAt) : ""}"></label></div>${typeof reviewEveryFieldHTML === "function" ? raw(reviewEveryFieldHTML(p)) : ""}
+        <div class="pj-grid3"><label class="lbl">Start<input class="ctl" type="date" name="start" value="${p.start ? dateOf(p.start) : ""}"></label><label class="lbl">Due<input class="ctl" type="date" name="due" value="${p.due ? dateOf(p.due) : ""}"></label><label class="lbl">Review on<input class="ctl" type="date" name="reviewAt" value="${p.reviewAt ? dateOf(p.reviewAt) : ""}"></label></div>${raw(reviewEveryFieldHTML(p))}
         <label class="lbl">${PT("projects.tagsField", "Tags")}<input class="ctl" name="tags" value="${projTags(p).join(", ")}" placeholder="${PT("projects.tagsPh", "e.g. client, q3 (comma separated)")}" list="pjTagList" autocomplete="off"><datalist id="pjTagList">${[...new Set(Object.values(S.projects).flatMap(projTags).concat(allTags()))].sort().map(x => html`<option value="${x}">`)}</datalist></label>
         <label class="lbl">Support notes<textarea class="ctl" name="notes" rows="4" placeholder="Planning notes and reference material (markdown)">${p.notes || ""}</textarea></label>
         <label class="pj-check"><input type="checkbox" name="favorite" ${p.favorite ? "checked" : ""}> Favourite (shown at the top of the sidebar)</label>
@@ -642,7 +641,7 @@
     if (p && parentId && (parentId === p.id || projectDescendants(p.id).includes(parentId))) parentId = p.parentId || null;
     const colorEl = form.querySelector('[name="color"]:checked');
     const inherit = !!(colorEl && colorEl.value === "__area"); // Mindwtr "Use Area colour": follows the area's colour from now on
-    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: p ? EditMerge.rebase(form.notes.defaultValue, form.notes.value, p.notes || "") : form.notes.value /* the notes as shown when the dialog opened, rebased on the stored ones: a sync meanwhile keeps its blocks (js/sync/edit-merge.js) */, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, ...(typeof reviewEveryFromForm === "function" ? reviewEveryFromForm(form) : {}), favorite: form.favorite.checked,
+    const fields = { name, parentId, areaId, inheritColor: inherit, color: inherit ? (areaColor(areaId) || (p && p.color) || PALETTE[0]) : colorEl ? colorEl.value : (p ? p.color : undefined), identifier: ident, notes: p ? EditMerge.rebase(form.notes.defaultValue, form.notes.value, p.notes || "") : form.notes.value /* the notes as shown when the dialog opened, rebased on the stored ones: a sync meanwhile keeps its blocks (js/sync/edit-merge.js) */, flow: form.flow.value, start: form.start.value || null, due: form.due.value || null, reviewAt: form.reviewAt.value || null, ...reviewEveryFromForm(form), favorite: form.favorite.checked,
       tags: [...new Set((form.tags ? form.tags.value : "").split(",").map(x => x.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase()).filter(Boolean))] };
     fields.tags.forEach(x => ensureTag(x));
     const st = form.status.value;

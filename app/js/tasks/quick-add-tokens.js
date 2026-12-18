@@ -139,7 +139,7 @@
   /** Redraw the chips preview of the quick-add box (single-line text only) or of the capture dialog. */
   function refreshPreview(el) {
     if (el.id === "qa") { const pv = $1("#qaPreview"); const v = el.value; if (pv && v.trim() && !/\n\s*\S/.test(v.trim())) pv.innerHTML = previewChips(parseQuick(v)); }
-    else if (el.id === "capText" && typeof capturePreview === "function") capturePreview();
+    else if (el.id === "capText") capturePreview();
   }
   document.addEventListener("input", e => { const el = e.target; if (el && QA_IDS.includes(el.id)) { trackEdit(el); requestAnimationFrame(() => renderHL(el)); } }, true);
   document.addEventListener("scroll", e => { const el = e.target; if (el && QA_IDS.includes(el.id)) { const ov = el.parentElement && el.parentElement.querySelector(":scope > .ux-hl"); if (ov) ov.scrollTop = el.scrollTop; } }, true);

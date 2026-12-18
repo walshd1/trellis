@@ -42,7 +42,7 @@
   }, true);
   ACT["w10u-paste"] = (el, e, c) => {
     const P = IP; IP = null; if (!P) return;
-    if (P.inModal) { const box = el.closest(".w10u-pinl"); if (box) box.remove(); } else if (typeof closeModal === "function") closeModal();
+    if (P.inModal) { const box = el.closest(".w10u-pinl"); if (box) box.remove(); } else closeModal();
     const live = () => { const f = document.querySelector(P.sel); return f && f.isConnected ? f : P.form; };
     const submit = text => { const f = live(); const inp = f[P.field] || f.querySelector(`[name="${P.field}"]`); if (!inp) return; inp.value = text; const h = ACT["form:" + P.name]; if (typeof h === "function") h(f, new Event("submit")); };
     if (c.v === "edit") {
@@ -56,7 +56,7 @@
     P.lines.forEach(l => {
       const before = new Set(Object.keys(S.tasks)); submit(l.trim());
       const nid = Object.keys(S.tasks).find(id => !before.has(id)); if (!nid) return; made.push(nid);
-      if (/^\s+/.test(l) && parent && P.name !== "kp-subtask" && typeof relateTasks === "function") relateTasks(parent, nid, "subtask"); else parent = nid;
+      if (/^\s+/.test(l) && parent && P.name !== "kp-subtask") relateTasks(parent, nid, "subtask"); else parent = nid;
     });
     if (P.before) { const f = live(); const inp = f[P.field]; if (inp && !inp.value) inp.value = P.before; }
     W.lastPaste = made;

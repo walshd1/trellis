@@ -17,7 +17,7 @@ applyTheme();
 ACT["set-theme"] = el => { const v = el.value || el.dataset.v || "system"; lpSet("theme", v === "system" ? null : v); applyTheme(v); if (typeof refreshSettings === "function") refreshSettings(); };
 
 /* Mindwtr densities: Comfortable, Compact, Condensed (one line per task). Trellis keeps Spacious too. */
-if (typeof DENSITIES !== "undefined" && !DENSITIES.includes("condensed")) DENSITIES.splice(2, 0, "condensed");
+if (!DENSITIES.includes("condensed")) DENSITIES.splice(2, 0, "condensed");
 
 /* ---------- phone tab bar ---------- */
 let tabHTML = "";
@@ -88,7 +88,7 @@ function saveCapture(opts = {}) {
   const t = quickAdd(v, { status: "inbox" });
   if (opts.keep) { ta.value = ""; ta.style.height = ""; capturePreview(); ta.focus(); return; }
   closeCapture();
-  if (opts.open && t && typeof openDrawer === "function") openDrawer(t.id);
+  if (opts.open && t) openDrawer(t.id);
 }
 /** Quick-add Enter keys (Mindwtr add dialog): Enter saves; Shift+Enter saves and keeps the field open; Ctrl/Cmd+Enter saves and
     opens the editor. Shift+Enter still adds a line once the text already has several lines (pasted lists stay editable).

@@ -53,7 +53,7 @@
       window.removeEventListener("pointermove", mv, true); window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", cancel, true);
       if (ghost) { ghost.remove(); chip.classList.remove("pj-dragging"); S.dragging = false; clear(); }
     };
-    const up = ev => { const had = !!ghost; const d = had ? dayAt(ev.clientX, ev.clientY) : null; end(); if (!had) return; chipSwallow = Date.now() + 400; if (d && d.dataset.afdDay !== (chip.closest("[data-afd-day]") || {}).dataset?.afdDay) dropChip(chip, d); else if (typeof renderBody === "function") renderBody(); };
+    const up = ev => { const had = !!ghost; const d = had ? dayAt(ev.clientX, ev.clientY) : null; end(); if (!had) return; chipSwallow = Date.now() + 400; if (d && d.dataset.afdDay !== (chip.closest("[data-afd-day]") || {}).dataset?.afdDay) dropChip(chip, d); else renderBody(); };
     const cancel = () => { end(); scheduleRender(); };
     window.addEventListener("pointermove", mv, { capture: true, passive: false }); window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", cancel, true);
   };

@@ -26,7 +26,7 @@
     saveDownload(filename, data, type).then(ok => toast(ok ? IT("zipSaved", "Saved {name}", { name: filename }) : IT("zipNotSaved", "The file wasn't saved.")));
   }
   ACT["w9d-zip"] = async () => {
-    if (W.busy.zip || typeof Zip === "undefined" || !Zip.write) return;
+    if (W.busy.zip || !Zip.write) return;
     W.busy.zip = true; say("zip", IT("zipBusy", "Collecting tasks and files…"));
     try {
       const { bytes, manifest } = await buildZip();

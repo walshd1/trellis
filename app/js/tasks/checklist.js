@@ -27,7 +27,7 @@
     closeStepMenu();
     if (what === "below") {
       const id = newId(); const ns = t.steps.slice(); ns.splice(i + 1, 0, { id, text: "", done: false }); newStepIds.add(id);
-      updateTask(t.id, { steps: ns }); if (typeof renderDrawer === "function") renderDrawer(); focusStep(id, false);
+      updateTask(t.id, { steps: ns }); renderDrawer(); focusStep(id, false);
       say(IT("stepAdded", "New item added below")); return true;
     }
     const to = what === "top" ? 0 : st.length - 1; if (to === i) { focusStep(sid, focusGrip); return false; }
@@ -93,7 +93,7 @@
     const sid = el.dataset.sid; setTimeout(() => {
       const t = S.tasks[S.openId]; if (!t) return; const cur = $(`#drawer input[data-f="stepText"][data-sid="${CSS.escape(sid)}"]`); if (cur && document.activeElement === cur) return;
       const s = (t.steps || []).find(x => x.id === sid); newStepIds.delete(sid);
-      if (s && !String((cur ? cur.value : s.text) || "").trim()) { updateTask(t.id, { steps: t.steps.filter(x => x.id !== sid) }); if (typeof renderDrawer === "function") renderDrawer(); }
+      if (s && !String((cur ? cur.value : s.text) || "").trim()) { updateTask(t.id, { steps: t.steps.filter(x => x.id !== sid) }); renderDrawer(); }
     }, 0);
   });
 

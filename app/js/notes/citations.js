@@ -88,7 +88,7 @@
     A.update(pid, { body }); if (window.W9P && W9P.flush) try { W9P.flush(); } catch (e) { /* saved by the next flush */ } return true;
   }
   W.insertRefs = insertRefs;
-  ACT["w11s-refs-insert"] = (el, e, c) => { if (insertRefs(c.v)) { toast(IT("inserted", "Added a References section to the note.")); if (typeof renderBody === "function") renderBody(); } };
+  ACT["w11s-refs-insert"] = (el, e, c) => { if (insertRefs(c.v)) { toast(IT("inserted", "Added a References section to the note.")); renderBody(); } };
   ACT["w11s-refs-copy"] = (el, e, c) => { const p = AF() && AFP.get(c.v); if (!p) return; const t = refsMd(p.body); W.lastCopy = t; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(IT("copied", "Copied the references.")), () => toast(IT("copied", "Copied the references."))); };
   /** Save an exported Markdown file (W.files keeps it for the tests; W.test.noDownload skips the download); toasts once saved. @param {string} name @param {string} text */
   function deliver(name, text) {
@@ -210,11 +210,11 @@
     return String(html`<p class="muted">${IT("howto", "Type [@ in a note to cite a reference; citations show as (Author Year) and the note lists its references.")}</p>${importHTML()}<div class="filters w11s-bibbar"><input id="w11s-bibq" class="ctl" type="search" value="${S.ui.w11sBibQ || ""}" placeholder="${IT("filterPh", "Filter references")}" aria-label="${IT("filterPh", "Filter references")}"><span class="muted">${IT("count", "{count, plural, one {# reference} other {# references}}", { count: n })}</span><select class="ctl sm" data-act-change="w11s-style" aria-label="${IT("style", "Citation style")}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${IT("chicago", "Chicago author-date")}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${IT("apa", "APA")}</option></select></div><div id="w11s-biblist">${bibListHTML()}</div>`);
   };
   document.addEventListener("input", e => { if (!e.target || e.target.id !== "w11s-bibq") return; S.ui.w11sBibQ = e.target.value; const b = $q("#w11s-biblist"); if (b) b.innerHTML = String(bibListHTML()); });
-  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += importText(await f.text()).found; } catch (x) { console.error(x); } } importToast(r); if (typeof renderBody === "function") renderBody(); };
-  ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found && typeof renderBody === "function") renderBody(); };
+  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += importText(await f.text()).found; } catch (x) { console.error(x); } } importToast(r); renderBody(); };
+  ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found) renderBody(); };
   ACT["w11s-bibdel"] = (el, e, c) => {
     if (el && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const s = el.querySelector("span"); if (s) s.textContent = IT("delConfirm", "Confirm delete"); return; }
-    const cur = Object.assign({}, lib()); delete cur[c.v]; setSetting("w11sBib", cur); if (typeof renderBody === "function") renderBody();
+    const cur = Object.assign({}, lib()); delete cur[c.v]; setSetting("w11sBib", cur); renderBody();
   };
 
   addStyle(`

@@ -19,7 +19,7 @@
     moving.forEach(t => { if (st === "done") completeTask(t.id); else if (isDoneStatus(t)) { reopenTask(t.id); updateTask(t.id, { status: st }); } else updateTask(t.id, { status: st }); });
     const made = Object.keys(S.tasks).filter(id => !ids0.has(id)); // recurring successors
     toast(MGX("droppedStatus", "Moved {count} to {where}", { count: moving.length, where: st === "done" ? "Done" : STATUS[st] }), () => { made.forEach(id => purgeTask(id)); before.forEach(b => { Store.place("tasks", b); saveTask(b); }); });
-    if (S.openId && typeof renderDrawer === "function") renderDrawer();
+    if (S.openId) renderDrawer();
     scheduleRender(); return true;
   };
 
@@ -81,7 +81,7 @@
   /* Convert a simple project into a section of another project (Mindwtr): its tasks move there, the project goes to Trash. */
   function convertToSectionAsk(pid) {
     const p = S.projects[pid]; if (!p) return;
-    const kids = typeof projectDescendants === "function" ? projectDescendants(pid) : [];
+    const kids = projectDescendants(pid);
     const simple = !kids.length && !(p.sections || []).length;
     const dests = activeProjects().filter(x => x.id !== pid && !kids.includes(x.id)).sort((a, b) => a.name.localeCompare(b.name));
     openModal(`<h2>${esc(MGX("tsTitle", "Convert “{name}” to a section", { name: p.name }))}</h2>
@@ -107,7 +107,7 @@
     const secName = (f.section && f.section.value.trim()) || p.name;
     const sec = { id: newId(), title: secName }; if (p.notes) sec.notes = p.notes;
     dest.sections = (dest.sections || []).concat([sec]); saveProject(dest);
-    moved.forEach(t => { const x = S.tasks[t.id]; x.projectId = dest.id; x.sectionId = sec.id; x.buckets = {}; if (typeof placeInBuckets === "function") placeInBuckets(x, "new"); saveTask(x); });
+    moved.forEach(t => { const x = S.tasks[t.id]; x.projectId = dest.id; x.sectionId = sec.id; x.buckets = {}; placeInBuckets(x, "new"); saveTask(x); });
     p.deletedAt = Date.now(); p.trashedWith = pid; saveProject(p);
     closeModal(); go("project-" + dest.id);
     toast(MGX("tsDone", "“{name}” is now a section of {dest}", { name: secName, dest: dest.name }), () => { Store.place("projects", beforeDest); saveProject(beforeDest); Store.place("projects", beforeP); saveProject(beforeP); beforeTasks.forEach(b => { Store.place("tasks", b); saveTask(b); }); go("project-" + pid); });

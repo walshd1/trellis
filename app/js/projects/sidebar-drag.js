@@ -13,11 +13,11 @@
   /* ======================================================================
      SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
      ====================================================================== */
-  const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);
+  const sideArea = x => (x.areaId && areaById(x.areaId) ? x.areaId : null);
   /** Move project pid before or after targetId in the sidebar (same parent and area as the target, order renumbered), refusing a move into its own sub-projects. → whether it moved */
   function sideReorder(pid, targetId, after) {
     const p = S.projects[pid], t = S.projects[targetId]; if (!p || !t || pid === targetId) return false;
-    if (typeof projectDescendants === "function" && projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
+    if (projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
     const parentId = t.parentId && S.projects[t.parentId] && !S.projects[t.parentId].deletedAt ? t.parentId : null;
     const areaId = parentId ? (S.projects[parentId].areaId || null) : sideArea(t);
     const sibs = activeProjects().filter(x => x.id !== pid && (x.parentId && S.projects[x.parentId] && !S.projects[x.parentId].deletedAt ? x.parentId : null) === parentId && (parentId || sideArea(x) === areaId))
@@ -27,7 +27,7 @@
     p.parentId = parentId; p.areaId = areaId;
     sibs.forEach((id, k) => { const x = S.projects[id]; if (x.order !== k || id === pid) { x.order = k; saveProject(x); } });
     // after the drag has ended: re-rendering the sidebar mid-drop would detach the drag source (no dragend)
-    setTimeout(() => { if (typeof renderSide === "function") renderSide(); scheduleRender(); }, 0);
+    setTimeout(() => { renderSide(); scheduleRender(); }, 0);
     return true;
   }
   W.sideReorder = sideReorder;

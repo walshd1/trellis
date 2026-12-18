@@ -15,7 +15,7 @@
     const t = S.tasks[tid]; if (!t) return false; const st = (t.steps || []).slice(); const i = st.findIndex(s => s.id === sid); if (i < 0) return false;
     to = Math.max(0, Math.min(st.length - 1, to)); if (to === i) return false;
     const [s] = st.splice(i, 1); st.splice(to, 0, s); updateTask(tid, { steps: st });
-    if (typeof renderDrawer === "function") renderDrawer();
+    renderDrawer();
     return true;
   }
   W.moveStep = moveStep;

@@ -25,7 +25,7 @@
   }
   W.pagePdf = pagePdf;
   ACT["w9p-pdf"] = (el, e, c) => {
-    const id = (c && c.v) || (el && el.dataset.v); if (typeof closeModal === "function") closeModal();
+    const id = (c && c.v) || (el && el.dataset.v); closeModal();
     const r = pagePdf(id); if (!r) return;
     if (r.bad.length) { W.pdfFallback = (W.pdfFallback || 0) + 1; toast(IT("pdfFallback", "This page has characters the built-in PDF writer can't draw ({chars}), so the print dialog opens instead: choose “Save as PDF” there.", { chars: r.bad.slice(0, 6).join(" ") })); if (ACT["afp-print"]) ACT["afp-print"](el, e, c); return; }
     const A = window.AFP; deliver(Zip.safeName(A.titleOf(A.get(id)), "page") + ".pdf", r.bytes, "application/pdf");

@@ -432,7 +432,7 @@ const Flows = (() => {
     mk({ title: "Visit Lisbon in the spring", status: "someday" });
     mk({ title: "Cabin Wi-Fi details", status: "reference", areaId: home, notes: "Network: cabin-guest\nThe router is behind the bookshelf." });
     // Safety net: mark any example reminder moment that is already due as fired, so loading examples never raises "Missed" alerts.
-    if (typeof activeReminderTimes === "function") { const now = nowStr(); liveTasks().filter(t => (t.tags || []).includes("example")).forEach(t => { const past = activeReminderTimes(t).filter(x => x.at <= now); if (!past.length) return; t.firedKeys = Object.assign({}, t.firedKeys); past.forEach(x => { t.firedKeys[`${x.key}@${x.at}`] = true; }); saveTask(t); }); }
+    const now = nowStr(); liveTasks().filter(t => (t.tags || []).includes("example")).forEach(t => { const past = activeReminderTimes(t).filter(x => x.at <= now); if (!past.length) return; t.firedKeys = Object.assign({}, t.firedKeys); past.forEach(x => { t.firedKeys[`${x.key}@${x.at}`] = true; }); saveTask(t); });
     toast("Example tasks loaded. They're tagged #example.");
     refreshPage();
   }

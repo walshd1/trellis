@@ -33,7 +33,7 @@
     node.connect(gain); src.start(); SND.src = src; return true;
   }
   W.sndStart = sndStart; W.sndStop = sndStop;
-  const focusRunning = () => typeof POMO !== "undefined" && POMO.running && POMO.mode === "work";
+  const focusRunning = () => POMO.running && POMO.mode === "work";
   setInterval(() => { const c = sndCfg(); const want = c.kind !== "off" && (SND.manual || (c.auto && focusRunning())); if (want && SND.kind !== c.kind) sndStart(c.kind, c.vol); else if (!want && SND.kind) sndStop(); }, 1000);
   ACT["vx-snd"] = el => { const c = sndCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : el.dataset.k === "vol" ? +el.value : el.value; setSetting("vxSound", c); if (SND.kind) { if (c.kind === "off") { SND.manual = false; sndStop(); } else sndStart(c.kind, c.vol); } };
   ACT["vx-snd-play"] = () => { const c = sndCfg(); if (SND.kind) { SND.manual = false; sndStop(); } else { if (c.kind === "off") { c.kind = "brown"; setSetting("vxSound", c); } SND.manual = true; sndStart(c.kind, c.vol); } renderBody(); };
@@ -54,7 +54,7 @@
   // The sound controls are always reachable (SP-F07): the full card with a task in focus, a timer, a sound playing, the Super
   // Productivity look or after "Focus sound" is pressed; otherwise that one small button above the list.
   const sndBtn = () => `<div class="vx-snd-open"><button type="button" class="btn sm" data-act="vx-snd-open" aria-expanded="false">${icn("sound", "bell")}${esc(VT("focusSound", "Focus sound"))}</button></div>`;
-  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind || S.ui.vxSndOpen || S.settings.lookFeel === "superprod"; return (show ? focusCompanionHTML() : sndBtn()) + h; }); // js/views/views.js
+  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || timerShown() || SND.kind || S.ui.vxSndOpen || S.settings.lookFeel === "superprod"; return (show ? focusCompanionHTML() : sndBtn()) + h; }); // js/views/views.js
   ACT["vx-snd-open"] = () => { S.ui.vxSndOpen = true; renderBody(); setTimeout(() => { const el = document.querySelector('#viewBody select[data-k="kind"]'); if (el) el.focus(); }, 0); };
   // Time tracking switch: when off, row/drawer play buttons go away and tracking can't start.
   const trackingOn = () => S.settings.timeTracking !== false;
