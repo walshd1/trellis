@@ -1,7 +1,7 @@
 /* Wave-6 data / sync / integration fixes (wave6-data.js (now js/calendar/ics-fetch.js, js/integrations/planner-plan-bucket.js, js/integrations/plugin-api-folders.js, js/review/next-action-fed.js, js/sync/http-banner.js) and targeted fixes in earlier modules). Test ids W6D-xx are
    cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave6-data.smoke.js */
 "use strict";
-const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const http = require("http");
@@ -334,7 +334,8 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       ok(q.host === "trello.com" && q.searchParams.get("key") === "0123456789abcdef0123456789abcdef" && q.searchParams.get("response_type") === "token" && q.searchParams.get("callback_method") === "fragment" && q.searchParams.get("scope") === "read" && q.searchParams.get("return_url") === base + "/index.html", "authorize request: " + authReq);
       const st = await ev(() => ({ token: (TrellisStorage.meta.get("w5bTrello", {}) || {}).token, hash: location.hash, pending: sessionStorage.getItem("w5bTrelloPending") }));
       ok(st.token && st.token.length === TOKEN.length && !/token=/.test(st.hash) && !st.pending, "the token from the #token= fragment is stored and the fragment removed: " + JSON.stringify({ len: (st.token || "").length, hash: st.hash }));
-      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]'); await settle(p);
+      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]');
+      await until(p, () => /1 boards found|Roadmap/.test(document.querySelector("#viewBody").textContent), null, 8000); // the list comes from the fake server
       ok(/1 boards found|Roadmap/.test(await p.textContent("#viewBody")), "boards load with the new token");
     }, {
       url: base + "/index.html", hash: "settings/data", clock: false, allowLocal: true,

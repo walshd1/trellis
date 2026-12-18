@@ -128,7 +128,8 @@ const until = async (p, fn, arg, ms = 5000) => { try { await p.waitForFunction(f
       const popState = await pop.evaluate(() => ({ token: (TrellisStorage.meta.get("w5bTrello", {}) || {}).token, banner: (document.querySelector("#w7dTrDone") || {}).textContent || "", hash: location.hash }));
       ok(popState.token && /close this tab/i.test(popState.banner) && !/token/.test(popState.hash), "the new tab accepts the token and says to go back: " + popState.banner.slice(0, 80));
       ok(await until(p, t => (TrellisStorage.meta.get("w5bTrello", {}) || {}).token === t, TOKEN), "the original tab got the token without a reload (hand-off)");
-      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]'); await settle(p);
+      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]');
+      await until(p, () => /1 boards found|Roadmap/.test(document.querySelector("#viewBody").textContent), null, 8000); // the list comes from the fake server
       ok(/1 boards found|Roadmap/.test(await p.textContent("#viewBody")), "boards load in the original tab with the handed-back token");
       await pop.close(); await p.reload(); await ready(p);
       ok(await ev(t => (TrellisStorage.meta.get("w5bTrello", {}) || {}).token === t && !localStorage.getItem("w5bTrelloPendingAt"), TOKEN), "token survives a reload; the marker is cleared");
