@@ -27,10 +27,7 @@ pub fn supported() -> bool {
 }
 
 fn utc_stamp() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0) as i64;
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // civil-from-days (Howard Hinnant)
     let z = days + 719_468;
@@ -133,7 +130,7 @@ mod imp {
         for (uid, k) in &all {
             let Some(cal) = k.get("Calendar") else { continue };
             let ds = k.get("Data Source").cloned().unwrap_or_default();
-            if ds.get("Enabled").map(|v| v == "false").unwrap_or(false) {
+            if ds.get("Enabled").is_some_and(|v| v == "false") {
                 continue;
             }
             let backend = cal.get("BackendName").cloned().unwrap_or_default();

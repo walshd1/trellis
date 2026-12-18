@@ -55,3 +55,13 @@ opt-level = "s"
 # then reports itself down); a panic on the main thread still ends the app, as before. Costs a few hundred KB.
 panic = "unwind"
 strip = true
+
+# TOOL-20: lints beyond clippy's default set that CI enforces (`cargo clippy -- -D warnings` fails on any of them).
+# A lock guard held in an `if let` scrutinee stays locked for the whole block; the rest are needless clones and
+# closures.
+[lints.clippy]
+significant_drop_in_scrutinee = "warn"
+redundant_clone = "warn"
+redundant_closure_for_method_calls = "warn"
+assigning_clones = "warn"
+map_unwrap_or = "warn"

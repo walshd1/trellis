@@ -669,7 +669,10 @@ impl Lan {
                 // backpressure: stop reading while the web app has not taken what arrived
                 let mut b = c.buf.locked();
                 while !b.closed && b.inq.len() >= self.limits.in_cap {
-                    b = c.cv.wait_timeout(b, Duration::from_millis(250)).unwrap_or_else(|e| e.into_inner()).0;
+                    b =
+                        c.cv.wait_timeout(b, Duration::from_millis(250))
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .0;
                 }
                 if b.closed {
                     break;
@@ -710,7 +713,10 @@ impl Lan {
             let data: Vec<u8> = {
                 let mut b = c.buf.locked();
                 while !b.closed && b.outq.is_empty() {
-                    b = c.cv.wait_timeout(b, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0;
+                    b =
+                        c.cv.wait_timeout(b, Duration::from_millis(500))
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .0;
                 }
                 if b.closed {
                     break;
@@ -746,10 +752,9 @@ impl Lan {
         if !s.on || inst == s.inst {
             return None;
         }
-        let existing = s.peers.iter().find(|(_, p)| p.fullname == fullname).map(|(h, _)| h.clone());
+        let existing = s.peers.iter_mut().find(|(_, p)| p.fullname == fullname);
         let handle = match existing {
-            Some(h) => {
-                let p = s.peers.get_mut(&h).unwrap();
+            Some((h, p)) => {
                 for c in new {
                     if p.cands.len() < 4 && !p.cands.contains(&c) {
                         p.cands.push(c);
@@ -758,7 +763,7 @@ impl Lan {
                 p.tag = tag.into();
                 p.ptag = ptag.into();
                 p.seen = Instant::now();
-                h
+                h.clone()
             }
             None => {
                 if s.peers.len() >= self.limits.max_discovered {
@@ -992,7 +997,7 @@ impl Mdns {
                         mdns_sd::ServiceEvent::ServiceResolved(info) => {
                             let tag = info.get_property_val_str("t").unwrap_or("").to_string();
                             let ptag = info.get_property_val_str("p").unwrap_or("").to_string();
-                            let addrs: Vec<IpAddr> = info.get_addresses().iter().map(|a| a.to_ip_addr()).collect();
+                            let addrs: Vec<IpAddr> = info.get_addresses().iter().map(mdns_sd::ScopedIp::to_ip_addr).collect();
                             lan.add_discovered(info.get_fullname(), &tag, &ptag, &addrs, info.get_port());
                         }
                         mdns_sd::ServiceEvent::ServiceRemoved(_, fullname) => lan.remove_discovered(&fullname),
@@ -1055,7 +1060,9 @@ struct Service {
 impl Service {
     /// Everything off: mDNS unregistered and shut down, listener closed, connections closed.
     fn reset(&self) {
-        if let Some(md) = self.mdns.locked().take() {
+        // taken out first, so the lock is not held while mDNS shuts down
+        let md = self.mdns.locked().take();
+        if let Some(md) = md {
             md.stop();
         }
         self.lan.stop();
@@ -1351,10 +1358,7 @@ mod tests {
         b.send(&cb, &b64_encode(b"\x00\x00\x00\x05\x01{bad")).unwrap(); // malformed for the protocol: still just bytes here
         assert_eq!(read_n(&a, &ca, 9, 2000), b"\x00\x00\x00\x05\x01{bad");
         b.close(&cb);
-        assert!(
-            wait(|| a.recv(&ca).map(|(_, closed)| closed).unwrap_or(true), 2000),
-            "the other end sees the close"
-        );
+        assert!(wait(|| a.recv(&ca).map_or(true, |(_, closed)| closed), 2000), "the other end sees the close");
         assert_eq!(a.recv(&ca).unwrap_err(), "unknown connection", "a closed connection is forgotten once read");
         a.stop();
         b.stop();
@@ -1424,7 +1428,7 @@ mod tests {
         assert!(matches!(s3.read(&mut x), Ok(0) | Err(_)), "the third is closed at once");
         // connections that never send a byte are closed after first_byte
         assert!(
-            wait(|| got.iter().all(|id| b.recv(id).map(|(_, c)| c).unwrap_or(true)), 3000),
+            wait(|| got.iter().all(|id| b.recv(id).map_or(true, |(_, c)| c)), 3000),
             "silent inbound connections close"
         );
         drop((s1, s2));
@@ -1633,7 +1637,7 @@ mod tests {
         ));
         b.stop();
         assert!(b.recv(&inc[0]).is_err(), "b forgot its connections");
-        assert!(wait(|| a.recv(&ca).map(|(_, c)| c).unwrap_or(true), 2000), "a sees b's side close");
+        assert!(wait(|| a.recv(&ca).map_or(true, |(_, c)| c), 2000), "a sees b's side close");
         assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_some());
         a.stop();
         assert!(a.discover().is_empty());

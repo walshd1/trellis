@@ -139,11 +139,11 @@ pub(crate) struct CaptureInfo {
 pub(crate) fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
     let Some(req) = read_request(&mut s) else { return };
     // NET-04: exact Host (127.0.0.1:<port> or localhost:<port>), no Origin, constant-time token check (native13::capture_check)
-    let port = s.local_addr().map(|a| a.port()).unwrap_or(0);
+    let port = s.local_addr().map_or(0, |a| a.port());
     let bearer = req.headers.get("authorization").and_then(|v| v.strip_prefix("Bearer ")).map(str::to_string);
     let supplied = bearer.or_else(|| query_param(&req.target, "token")).unwrap_or_default();
     if let Err((status, body)) = native13::capture_check(
-        req.headers.get("host").map(|v| v.as_str()),
+        req.headers.get("host").map(String::as_str),
         req.headers.contains_key("origin"),
         port,
         &supplied,
@@ -160,7 +160,7 @@ pub(crate) fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
                 query_param(&req.target, "text").unwrap_or_default()
             } else {
                 let raw = String::from_utf8_lossy(&req.body).to_string();
-                let is_json = req.headers.get("content-type").map(|c| c.contains("json")).unwrap_or(false);
+                let is_json = req.headers.get("content-type").is_some_and(|c| c.contains("json"));
                 if is_json {
                     serde_json::from_str::<serde_json::Value>(&raw)
                         .ok()
@@ -193,7 +193,7 @@ pub(crate) fn capture_server_start(app: AppHandle, state: tauri::State<'_, AppSt
     let real_port = listener.local_addr().map_err(|e| e.to_string())?.port();
     let token = token.filter(|t| t.len() >= 16).unwrap_or_else(random_token);
     let stop = Arc::new(AtomicBool::new(false));
-    let (stop2, token2, app2) = (stop.clone(), token.clone(), app.clone());
+    let (stop2, token2, app2) = (stop.clone(), token.clone(), app);
     std::thread::spawn(move || {
         while !stop2.load(Ordering::SeqCst) {
             match listener.accept() {
@@ -323,7 +323,7 @@ pub(crate) fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream
         Ok(r) => r,
         Err(code) => return api_error(&mut s, code, if code == 413 { "too_large" } else { "bad_request" }),
     };
-    let h = |k: &str| req.headers.get(k).map(|v| v.as_str());
+    let h = |k: &str| req.headers.get(k).map(String::as_str);
     if let Err((code, err)) = native13::api_precheck(&req.method, &req.target, h("host"), h("origin"), h("authorization"), cfg) {
         return api_error(&mut s, code, err);
     }
@@ -518,7 +518,8 @@ pub(crate) fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, 
 
 #[tauri::command]
 pub(crate) fn local_api_reply(state: tauri::State<'_, AppState>, id: String, status: u16, headers: Option<HashMap<String, String>>, body: String) {
-    if let Some(tx) = state.api_pending.locked().remove(&id) {
+    let tx = state.api_pending.locked().remove(&id);
+    if let Some(tx) = tx {
         let _ = tx.send(ApiReply {
             status: if (100..600).contains(&status) { status } else { 500 },
             headers: headers.unwrap_or_default(),

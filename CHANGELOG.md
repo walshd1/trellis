@@ -219,6 +219,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Desktop: the loopback servers are their own module too, `desktop/src-tauri/src/loopback.rs` (TOOL-09, step 2): the
   small HTTP reader and writer they share, the OAuth loopback for Google sign-in, the local capture endpoint and the
   local REST API, moved unchanged (`lib.rs` 1,829 → 1,307 lines). Command names and capabilities are unchanged.
+- Desktop: shorter lock scopes and five more clippy lints (clean code audit TOOL-20). Turning off local network sync
+  no longer holds the mDNS lock while mDNS shuts down, a local API reply no longer holds the pending-request lock while
+  it is sent, and finding the sync folder no longer holds the config lock while it creates the folder. A discovered
+  peer is updated in place, without a second lookup and an `unwrap`. `Cargo.toml` now turns on
+  `significant_drop_in_scrutinee`, `redundant_clone`, `redundant_closure_for_method_calls`, `assigning_clones` and
+  `map_unwrap_or`, which CI's `cargo clippy -- -D warnings` enforces; the clones and closures they found are gone.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

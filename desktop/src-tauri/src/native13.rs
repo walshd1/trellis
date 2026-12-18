@@ -841,7 +841,7 @@ mod tests {
         let rw = LocalApiConfig {
             allow_changes: true,
             origin: "http://localhost:3000".into(),
-            ..cfg.clone()
+            ..cfg
         };
         assert_eq!(api_precheck("POST", "/tasks", Some("127.0.0.1:47821"), None, Some(&auth), &rw), Ok(()));
         assert_eq!(

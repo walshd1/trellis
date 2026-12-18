@@ -37,8 +37,7 @@ pub(crate) fn host_group(host: &str) -> Vec<String> {
     HOST_GROUPS
         .iter()
         .find(|g| g.contains(&host))
-        .map(|g| g.iter().map(|h| h.to_string()).collect())
-        .unwrap_or_else(|| vec![host.to_string()])
+        .map_or_else(|| vec![host.to_string()], |g| g.iter().map(ToString::to_string).collect())
 }
 
 /// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document
@@ -214,7 +213,7 @@ pub(crate) async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, S
     if let Ok(ip) = host.parse::<IpAddr>() {
         return Ok(vec![std::net::SocketAddr::new(ip, port)]);
     }
-    tauri::async_runtime::spawn_blocking(move || (host.as_str(), port).to_socket_addrs().map(|i| i.collect::<Vec<_>>()))
+    tauri::async_runtime::spawn_blocking(move || (host.as_str(), port).to_socket_addrs().map(Iterator::collect::<Vec<_>>))
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| format!("DNS: {e}"))
@@ -224,7 +223,7 @@ pub(crate) async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, S
 pub(crate) fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
     let st = app.state::<AppState>();
     let cfg = st.config.locked();
-    let has = |l: &Option<Vec<String>>| l.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false);
+    let has = |l: &Option<Vec<String>>| l.as_ref().is_some_and(|v| v.iter().any(|h| h == host));
     has(&cfg.trusted_hosts) || (purpose != Purpose::Any && has(&cfg.trusted_feed_hosts))
 }
 

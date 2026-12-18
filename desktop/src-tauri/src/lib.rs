@@ -43,7 +43,7 @@ pub(crate) trait LockExt<T> {
 }
 impl<T> LockExt<T> for Mutex<T> {
     fn locked(&self) -> std::sync::MutexGuard<'_, T> {
-        self.lock().unwrap_or_else(|e| e.into_inner())
+        self.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -126,7 +126,7 @@ struct AppState {
 }
 
 fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 fn data_file(app: &AppHandle, name: &str) -> Option<PathBuf> {
@@ -212,7 +212,7 @@ fn open_capture(app: &AppHandle) {
 #[tauri::command]
 fn set_reminders(app: AppHandle, state: tauri::State<'_, AppState>, items: Vec<Reminder>) -> Result<usize, String> {
     let n = items.len();
-    *state.reminders.locked() = items.clone();
+    state.reminders.locked().clone_from(&items);
     save_json(&app, "reminders.json", &items)?;
     Ok(n)
 }
@@ -288,10 +288,10 @@ fn secret_delete(key: String) -> Result<(), String> {
 /* ---------------------------------------------------------------- sync folder (scoped) */
 
 fn sync_dir(state: &AppState) -> Result<PathBuf, String> {
-    let cfg = state.config.locked();
-    let base = cfg.sync_folder.clone().ok_or("No sync folder chosen")?;
+    // the config lock is not held over the directory creation below
+    let base = state.config.locked().sync_folder.clone().ok_or("No sync folder chosen")?;
     let base = PathBuf::from(base);
-    let dir = if base.file_name().map(|n| n == SYNC_SUBDIR).unwrap_or(false) {
+    let dir = if base.file_name().is_some_and(|n| n == SYNC_SUBDIR) {
         base
     } else {
         base.join(SYNC_SUBDIR)
@@ -349,7 +349,7 @@ fn sync_folder_list(state: tauri::State<'_, AppState>) -> Result<Vec<SyncFile>, 
     let dir = sync_dir(&state)?;
     let mut out: Vec<SyncFile> = std::fs::read_dir(dir)
         .map_err(|e| e.to_string())?
-        .filter_map(|e| e.ok())
+        .filter_map(Result::ok)
         .filter_map(|e| {
             let name = e.file_name().to_string_lossy().to_string();
             if !valid_sync_name(&name) {
@@ -360,8 +360,7 @@ fn sync_folder_list(state: tauri::State<'_, AppState>) -> Result<Vec<SyncFile>, 
                 .ok()
                 .and_then(|m| m.modified().ok())
                 .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as i64)
-                .unwrap_or(0);
+                .map_or(0, |d| d.as_millis() as i64);
             Some(SyncFile { name, modified_ms })
         })
         .collect();
@@ -423,8 +422,7 @@ async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, St
     let expanded = if let Some(rest) = raw.strip_prefix("~/") {
         std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
-            .map(|h| PathBuf::from(h).join(rest))
-            .unwrap_or_else(|_| PathBuf::from(&raw))
+            .map_or_else(|_| PathBuf::from(&raw), |h| PathBuf::from(h).join(rest))
     } else {
         PathBuf::from(&raw)
     };
@@ -438,7 +436,7 @@ async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, St
     if kind == OpenKind::Refuse {
         return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
     }
-    let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded.clone());
+    let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded);
     let msg = if kind == OpenKind::Reveal {
         format!(
             "This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}",
@@ -827,7 +825,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         Menu::with_items(app, &[&open, &capture, &sep, &quit])?
     };
     if cfg!(target_os = "linux") {
-        *app.state::<AppState>().summary_item.locked() = Some(summary.clone());
+        *app.state::<AppState>().summary_item.locked() = Some(summary);
     }
     let mut tb = TrayIconBuilder::with_id("trellis")
         .tooltip("Trellis")
@@ -903,7 +901,7 @@ pub fn run() {
 
             // round 10 (301): window frame (read once at start), tray icon; (249) the local API when it is on
             let prefs = native13::parse_window_prefs(state.config.locked().window.as_ref());
-            *state.active_frame.locked() = prefs.frame.clone();
+            state.active_frame.locked().clone_from(&prefs.frame);
             if prefs.frame == "builtin" {
                 if let Some(w) = handle.get_webview_window("main") {
                     let _ = w.set_decorations(false);
@@ -932,7 +930,7 @@ pub fn run() {
                 let _ = app.deep_link().register_all();
                 let h = handle.clone();
                 app.deep_link().on_open_url(move |event| {
-                    let urls: Vec<String> = event.urls().iter().map(|u| u.to_string()).collect();
+                    let urls: Vec<String> = event.urls().iter().map(ToString::to_string).collect();
                     let _ = h.emit_to("main", "trellis://deeplink", urls);
                     show_main(&h);
                 });
@@ -1095,7 +1093,7 @@ mod tests {
         assert!(!p.exists());
         let kept: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(Result::ok)
             .map(|e| e.file_name().to_string_lossy().to_string())
             .filter(|n| n.starts_with("desktop.damaged-"))
             .collect();

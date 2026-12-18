@@ -474,8 +474,7 @@ fn has_scheme(v: &str) -> bool {
     match s.find(':') {
         Some(i) if i > 0 => {
             let sch = &s[..i];
-            sch.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false)
-                && sch.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
+            sch.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && sch.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
         }
         _ => false,
     }
@@ -507,7 +506,7 @@ fn office_scheme(v: &str) -> bool {
 }
 fn safe_href(v: &str, names: &[String], link: bool) -> bool {
     let t = v.trim();
-    if t.is_empty() || t.chars().any(|c| c.is_control()) {
+    if t.is_empty() || t.chars().any(char::is_control) {
         return false;
     }
     let p = t.strip_prefix("./").unwrap_or(t);
@@ -647,7 +646,7 @@ fn check_markup(xml: &str, names: &[String]) -> Result<(), String> {
             }
             if acn == "text:url" {
                 let l = v.trim().to_ascii_lowercase();
-                if (l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")) && !v.chars().any(|c| c.is_control()) {
+                if (l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")) && !v.chars().any(char::is_control) {
                     continue;
                 }
                 return refuse();
@@ -1067,7 +1066,7 @@ mod tests {
         }
         let script = "urn:oasis:names:tc:opendocument:xmlns:script:1.0";
         for (body, extra) in [
-            ("<text:p>x</text:p>".to_string(), xl.clone()), // an unused alias
+            ("<text:p>x</text:p>".to_string(), xl), // an unused alias
             (format!(r#"<text:p><draw:frame><draw:image xmlns:q="{XL}" q:href="file:///etc/passwd"/></draw:frame></text:p>"#), String::new()),
             (r#"<text:p><draw:frame xmlns:xlink="urn:evil"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>"#.to_string(), String::new()),
             (r#"<text:p xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><draw:span>x</draw:span></text:p>"#.to_string(), String::new()),
@@ -1263,7 +1262,7 @@ printf '%%PDF-fake' > "$out/input.pdf""#,
         let out = run(&bin, &root, &pkg, "odt", "pdf", Duration::from_secs(120));
         let left = std::fs::read_dir(&root).unwrap().count();
         let _ = std::fs::remove_dir_all(&root);
-        assert!(out.as_ref().map(|b| b.starts_with(b"%PDF-")).unwrap_or(false), "{:?}", out.as_ref().err());
+        assert!(out.as_ref().is_ok_and(|b| b.starts_with(b"%PDF-")), "{:?}", out.as_ref().err());
         assert_eq!(left, 0);
     }
 
