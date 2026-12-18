@@ -79,7 +79,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   const failure = e => { if (logger && isBlocked(e)) logger.warn("outgoing request refused", { reason: "private address" }); return { ok: false, status: 0, error: UNREACHABLE }; };
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["w10i.json"]; // signing secrets sealed at rest (src/sealed-secrets.js)
   const shape = c => { c.push = Object.assign(DEFAULT().push, c.push); c.hooks = Object.assign(DEFAULT().hooks, c.hooks); c.slack = Object.assign(DEFAULT().slack, c.slack); return c; };
-  const { load, update } = createNsState({ store, name: "w10i.json", lock: "w10i", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
+  const { load, update } = createNsState({ store, name: "w10i.json", lock: SEALED.lock, defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
 
   /* ---------- keys ---------- */
   let vapid = null, actKey = null;

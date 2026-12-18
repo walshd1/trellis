@@ -18,6 +18,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
 const { requestGuard } = require("./security");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const HASH_RE = /^[0-9a-f]{64}$/;
 const GB = 1024 * 1024 * 1024;
@@ -64,7 +65,7 @@ function createBlobStore({ store, config, env = process.env, quota = null }) {
     // a parallel upload of the same blob: the replaced size and the rename under the namespace lock, so each upload counts
     // exactly what it replaced (src/app.js attachment PUT does the same)
     let replaced = 0;
-    await store.withLock("ns:" + ns, async () => { replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } await fsp.rename(tmp, full); });
+    await store.withLock(lockKey("ns", ns), async () => { replaced = 0; try { replaced = (await fsp.stat(full)).size; } catch (e) { /* new */ } await fsp.rename(tmp, full); });
     require("./ha-feed").noteWrite(full); // replication (package n-ha)
     if (held) await held.commit(size, replaced);
     return send(res, 201, { ok: true, dedup: false, path: "blobs/" + hash, size });

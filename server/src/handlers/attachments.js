@@ -18,6 +18,7 @@ const { markWrote } = require("../store");
 const { isEncrypted } = require("../service");
 const { send, sendFile, openFile, HttpError } = require("../http-util");
 const { requestContext, requestGuard, safeJsonParse } = require("../security");
+const { lockKey } = require("../lock-keys"); // the lock names (SRV-18)
 
 const ORPHAN_GRACE_MS = 5 * 60 * 1000;
 const MIME = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".pdf": "application/pdf",
@@ -132,7 +133,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
           // clean-up must not change a library a move has paused (its final copy taken) or that moved away meanwhile
           let gone = 0; // measured under the lock (see DELETE below)
           const unlink = async () => { try { gone = (await fsp.stat(f.full)).size; await fsp.unlink(f.full); } catch (e) { if (e.code !== "ENOENT") throw e; gone = 0; return; } HAF.noteDelete(f.full); };
-          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
+          if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock(lockKey("ns", ns), unlink)); else await store.withLock(lockKey("ns", ns), unlink);
           markWrote(); deleted.push(f.rel); await quota.freed(ns, gone);
         }
       }
@@ -177,8 +178,8 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
         // they really replaced (a size read before the body streamed was subtracted once per upload: the budget drifted down)
         const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); oldSize = 0; try { const o = await fsp.stat(full); if (o.isFile()) oldSize = o.size; } catch (e) { /* new file */ } await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
         // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
-        if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock("ns:" + ns, put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
-        else { try { await store.withLock("ns:" + ns, put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
+        if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock(lockKey("ns", ns), put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
+        else { try { await store.withLock(lockKey("ns", ns), put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
       } catch (e) {
         await held.release(); req.resume();
         await requestGuard(ns); // the folder went with a conversion's wipe mid-upload: answer that (409), not a path error
@@ -198,7 +199,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
       // a cluster node: the unlink passes the move guard under the namespace lock, so a freeze waits for it (src/store.js
       // _guarded; a guard passed before the pause with the unlink after the final copy would lose the delete)
       // under the namespace lock as an upload's rename is, so the size freed is the size of the file this unlink removed
-      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock("ns:" + ns, unlink)); else await store.withLock("ns:" + ns, unlink);
+      if (store.clusterGuard) await store._guarded(ns, "write", () => store.withLock(lockKey("ns", ns), unlink)); else await store.withLock(lockKey("ns", ns), unlink);
       await quota.freed(ns, gone);
       return send(res, 200, { ok: true });
     }

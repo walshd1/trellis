@@ -68,6 +68,7 @@ const { createMapClient } = require("./map-client");
 const { createNsPuller } = require("./move-pull");
 const { createPeer } = require("./peer");
 const { optionalLog } = require("../log");
+const { lockKey } = require("../lock-keys"); // the lock names (SRV-18)
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const MOVE_RE = /^[A-Za-z0-9_-]{8,40}$/;
@@ -338,7 +339,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     }
     // writers that passed the guard before the pause are queued on these locks: the barrier waits for them
     const keys = ["secrets", "published-index", "spaces-index"];
-    for (const ns of group) keys.push("ns:" + ns, "devices:" + ns, "space:" + ns);
+    for (const ns of group) keys.push(lockKey("ns", ns), lockKey("devices", ns), lockKey("space", ns));
     await Promise.all(keys.map(k => store.withLock(k, () => null)));
     // the change feed: every write noted so far is hashed (its seq ready)
     const feed = ha && ha.feed;

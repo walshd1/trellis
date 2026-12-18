@@ -44,6 +44,7 @@ const { sha256, atomicWrite } = require("./store");
 const { HttpError } = require("./trellis");
 const { createLimiter, ipKey, safeJsonParse, coarseIp } = require("./security"); // coarseIp: IPv4 /24, IPv6 /48
 const { readState } = require("./durable-file");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a device's public id: 16 bytes, base64url
 const CRED_RE = /^tdv_[A-Za-z0-9_-]{43}$/; // a device credential: 32 bytes, base64url
@@ -125,7 +126,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   /** ns's devices.json: {wipe, activity: [newest last]}. */
   function readFile(ns) { try { const j = safeJsonParse(fs.readFileSync(setFile(ns), "utf8")); return { wipe: j.wipe !== false, activity: Array.isArray(j.activity) ? j.activity : [] }; } catch (e) { return { wipe: true, activity: [] }; } }
   /** Change ns's devices.json under its lock (fn edits the object in place). */
-  const editFile = (ns, fn) => store.withLock("devices:" + ns, async () => { const j = readFile(ns); fn(j); await atomicWrite(setFile(ns), JSON.stringify(j)); return j; });
+  const editFile = (ns, fn) => store.withLock(lockKey("devices", ns), async () => { const j = readFile(ns); fn(j); await atomicWrite(setFile(ns), JSON.stringify(j)); return j; });
   /** ns's device settings: {wipe} ("Erase removed devices", on unless turned off). */
   const settings = ns => ({ wipe: readFile(ns).wipe });
   const ACT_MAX = 100; // activity entries kept per library
@@ -217,7 +218,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     if (!CRED_RE.test(String(d.credential || ""))) throw new HttpError(400, "`credential` must be a device credential (tdv_ + 43 characters)");
     const pk = d.proofKey ? proofKeyOf(d.proofKey) : null;
     // the count and the creation under one lock per library: registrations in flight together cannot all pass the limit
-    return store.withLock("device-add:" + ns, () => register1(ns, d, pk, opts));
+    return store.withLock(lockKey("device-add", ns), () => register1(ns, d, pk, opts));
   }
   /** register under the library's devices lock. opts.max: a lower limit (a hosted plan's), opts.maxError(): its refusal. */
   async function register1(ns, d, pk, opts) {

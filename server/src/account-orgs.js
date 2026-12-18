@@ -35,6 +35,7 @@ const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
 const U = require("./account-util");
 const HAF = require("./ha-feed");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
@@ -72,7 +73,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     const hit = await load(id).catch(() => null);
     return hit ? { hit } : { r: await remote(id, op, args) };
   }
-  const edit = (ns, fn) => store.withLock("org:" + ns, async () => {
+  const edit = (ns, fn) => store.withLock(lockKey("org", ns), async () => {
     const o = await readOrg(ns); if (!o) throw new HttpError(404, "organisation not found");
     const r = await fn(o); await atomicWrite(file(ns), JSON.stringify(o)); return r === undefined ? o : r;
   });
@@ -135,7 +136,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     await beforeDelete("org", { id: org.id, ns });
     await store.revokeWhere(e => e && e.ns === ns);
     for (const [aid, m] of Object.entries(org.members)) if (m && NS_RE.test(String(m.ns))) await editAccount(m.ns, x => { if (x.id === aid) delete x.orgs[org.id]; }).catch(() => {});
-    await store.withLock("org:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); HAF.noteDelete(store.nsDir(ns)); });
+    await store.withLock(lockKey("org", ns), async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); HAF.noteDelete(store.nsDir(ns)); });
     audit("org.delete", { target: "org:" + org.id, by });
     emit("org.deleted", { id: org.id });
   }

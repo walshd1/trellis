@@ -19,11 +19,13 @@ const path = require("node:path");
 const { atomicWrite } = require("./store");
 const { safeJsonParse } = require("./security");
 const { openFields, sealedText } = require("./sealed-secrets");
+const { lockKey, KINDS } = require("./lock-keys"); // the lock names (SRV-18)
 
 /** @param {{store: any, name: string, lock: string, defaults: () => any, shape?: (c: any) => any, sealed?: string[], sealer?: any, maxDepth?: number}} o */
 function createNsState({ store, name, lock, defaults, shape = c => c, sealed = [], sealer = null, maxDepth }) {
   if (!/^[a-z0-9-]+\.json$/.test(String(name))) throw new Error("ns-state: a state file is named <word>.json");
   if (sealed.length && !sealer) throw new Error("ns-state: sealed fields need a sealer");
+  if (!KINDS.includes(lock)) throw new Error("ns-state: lock must be a lock kind of src/lock-keys.js");
   const file = ns => path.join(store.nsDir(ns), name);
   async function load(ns) {
     let text;
@@ -32,7 +34,7 @@ function createNsState({ store, name, lock, defaults, shape = c => c, sealed = [
     return sealed.length ? openFields(c, ns, sealed, sealer, name) : c;
   }
   const text = (ns, c) => (sealed.length ? sealedText(c, ns, sealed, sealer) : JSON.stringify(c));
-  const update = (ns, fn) => store.withLock(lock + ":" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), text(ns, c)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock(lockKey(lock, ns), async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), text(ns, c)); return r === undefined ? c : r; });
   return { file, load, update };
 }
 

@@ -40,6 +40,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { writeDurable } = require("./durable-file");
 const { safeJsonParse } = require("./security");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const KEY_FILE = "_imap.key";
 
@@ -90,14 +91,16 @@ function sealerFor(dataDir) {
   return sealers.get(k);
 }
 
-/* The sealed fields of each per-namespace state file. A path is dot-separated; "*" walks every element of an array. */
+/* The sealed fields of each per-namespace state file. A path is dot-separated; "*" walks every element of an array. lock
+   is the lock kind (src/lock-keys.js) of the file's writer: the module that writes the file takes its lock from this row,
+   so migrate() below and that writer always hold the same lock. */
 const SEALED_FILES = Object.freeze({
-  "dav-accounts.json": { lock: "dav:", paths: ["accounts.*.secret"] },
-  "workspace.json": { lock: "ws:", paths: ["microsoft.accessToken", "microsoft.refreshToken", "google.accessToken", "google.refreshToken"] },
-  "integrations.json": { lock: "int:", paths: ["sources.*.token", "sources.*.refreshToken"] },
-  "chat-notify.json": { lock: "chat:", paths: ["talk.secret", "matrix.accessToken"] },
-  "omniproject.json": { lock: "omni:", paths: ["notify.secret", "webhook.secret"] },
-  "w10i.json": { lock: "w10i:", paths: ["hooks.out.*.secret", "hooks.before.secret", "slack.signingSecret"] },
+  "dav-accounts.json": { lock: "dav", paths: ["accounts.*.secret"] },
+  "workspace.json": { lock: "ws", paths: ["microsoft.accessToken", "microsoft.refreshToken", "google.accessToken", "google.refreshToken"] },
+  "integrations.json": { lock: "int", paths: ["sources.*.token", "sources.*.refreshToken"] },
+  "chat-notify.json": { lock: "chat", paths: ["talk.secret", "matrix.accessToken"] },
+  "omniproject.json": { lock: "omni", paths: ["notify.secret", "webhook.secret"] },
+  "w10i.json": { lock: "w10i", paths: ["hooks.out.*.secret", "hooks.before.secret", "slack.signingSecret"] },
 });
 
 /** Call fn(holder, key) for every place path names in obj (missing steps are skipped). */
@@ -152,7 +155,7 @@ async function migrate({ dataDir, store = null, logger = null }) {
         try { require("./ha-feed").noteWrite(file); } catch (e) { /* no standby */ }
         files++; fields += n;
       };
-      if (store && store.withLock) await store.withLock(spec.lock + ns, run); else await run();
+      if (store && store.withLock) await store.withLock(lockKey(spec.lock, ns), run); else await run();
     }
   }
   if (files && logger) logger.info("sealed stored integration credentials", { files, fields });

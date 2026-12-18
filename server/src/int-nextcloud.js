@@ -67,7 +67,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["dav-accounts.json"]; // app passwords sealed at rest (src/sealed-secrets.js)
   const flows = new Map(); // flowId → {ns, server, endpoint, token, at}
 
-  const { load, update } = createNsState({ store, name: "dav-accounts.json", lock: "dav", defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 10 });
+  const { load, update } = createNsState({ store, name: "dav-accounts.json", lock: SEALED.lock, defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 10 });
   const acctView = a => ({ id: a.id, kind: a.kind, label: a.label || null, server: a.server, user: a.user, hasSecret: !!a.secret, connectedAt: a.connectedAt || null,
     calendars: (a.calendars || []).map(c => ({ url: c.url, name: c.name, comps: c.comps, color: c.color || null, mode: c.mode || "off", projectId: c.projectId || null })),
     events: Object.assign({ projects: [], inbox: false, importNew: false, importProjectId: null }, a.events), auto: a.auto || 0, files: a.kind === "nextcloud",

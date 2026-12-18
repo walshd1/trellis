@@ -22,7 +22,7 @@ function setup(opts = {}) {
   fs.mkdirSync(store.nsDir(NS), { recursive: true });
   const defaults = () => ({ on: false, inner: { a: 1 }, list: [] });
   const shape = c => { c.inner = Object.assign({ a: 1 }, c.inner); return c; };
-  const st = createNsState(Object.assign({ store, name: "thing.json", lock: "thing", defaults, shape }, opts));
+  const st = createNsState(Object.assign({ store, name: "thing.json", lock: "govnotify", defaults, shape }, opts));
   return { dir, store, st, file: path.join(store.nsDir(NS), "thing.json"), done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 
@@ -57,7 +57,7 @@ test("NSS-03 sealed fields are sealed on disk and opened on load; a lost key sto
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nss-"));
   try {
     const store = new Store(dir); fs.mkdirSync(store.nsDir(NS), { recursive: true });
-    const mk = () => createNsState({ store, name: "thing.json", lock: "thing", defaults: () => ({ secret: "", inner: {} }), sealed: ["secret", "inner.token"], sealer: createSealer(dir) });
+    const mk = () => createNsState({ store, name: "thing.json", lock: "govnotify", defaults: () => ({ secret: "", inner: {} }), sealed: ["secret", "inner.token"], sealer: createSealer(dir) });
     const st = mk();
     await st.update(NS, c => { c.secret = "hunter2-app-password"; c.inner.token = "tok-123456"; });
     const disk = fs.readFileSync(st.file(NS), "utf8");
@@ -89,7 +89,8 @@ test("NSS-05 updates of one library run one at a time; a bad name or sealed fiel
   try {
     await Promise.all(Array.from({ length: 10 }, () => s.st.update(NS, async c => { const n = c.list.length; await new Promise(r => setTimeout(r, 2)); c.list[n] = n; })));
     assert.deepStrictEqual((await s.st.load(NS)).list, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    assert.throws(() => createNsState({ store: s.store, name: "../x.json", lock: "x", defaults: () => ({}) }), /named/);
-    assert.throws(() => createNsState({ store: s.store, name: "x.json", lock: "x", defaults: () => ({}), sealed: ["a"] }), /sealer/);
+    assert.throws(() => createNsState({ store: s.store, name: "../x.json", lock: "dav", defaults: () => ({}) }), /named/);
+    assert.throws(() => createNsState({ store: s.store, name: "x.json", lock: "dav", defaults: () => ({}), sealed: ["a"] }), /sealer/);
+    assert.throws(() => createNsState({ store: s.store, name: "x.json", lock: "thing", defaults: () => ({}) }), /lock kind/); // SRV-18: an unknown lock name stops at start
   } finally { s.done(); }
 });

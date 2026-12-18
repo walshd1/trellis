@@ -65,7 +65,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   const slackFetch = fetchImpl || hookFetch(config, lookup).fetch;
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["omniproject.json"]; // secrets sealed at rest (src/sealed-secrets.js)
   const shape = c => { c.notify = Object.assign(DEFAULT().notify, c.notify); c.webhook = Object.assign(DEFAULT().webhook, c.webhook); return c; };
-  const { load, update } = createNsState({ store, name: "omniproject.json", lock: "omni", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
+  const { load, update } = createNsState({ store, name: "omniproject.json", lock: SEALED.lock, defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
   const sourceOf = ic => (ic.sources || []).find(s => s.type === TYPE) || null;
   // a private address, a name that does not resolve and one that does not answer read alike (src/safe-fetch.js isUnreachable)
   const UNREACHABLE = "the OmniProject address could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";

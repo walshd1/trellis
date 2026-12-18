@@ -153,6 +153,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   guard count from 1,407 to 1,186. No behaviour changes; the unit and smoke tiers cover it.
 
 ### Clean code: shared helpers
+- Server: the store's lock names are one table, `src/lock-keys.js` (clean code audit SRV-18). The 43 places that built
+  a key by joining strings ("ns:" + ns, "secrets", "billing-seats:" + id …) now call `lockKey(kind, id)` or use a
+  listed global name, and `Store.withLock` refuses any other key, so a misspelt key fails at once instead of quietly
+  taking a lock nobody else takes. The integration state files that `src/sealed-secrets.js` re-seals take their writer's
+  lock from the same row of `SEALED_FILES`, so the migration and the writer cannot drift onto different keys. Keys are
+  unchanged, so no lock changes behaviour. `createNsState` refuses an unknown lock kind when a module sets it up, not at
+  its first write. Tests: `server/test/lock-keys.test.js` LK-01 to LK-03 (LK-02 fails without the check in `withLock`)
+  and NSS-05 in `ns-state.test.js`, whose made-up lock name now uses a listed kind.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

@@ -42,6 +42,7 @@ const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { HttpError } = require("./http-util");
 const { noteDelete } = require("./ha-feed");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const KEEP = new Set(["space.json"]);
 const PUB_RE = /^[A-Za-z0-9+/=_-]{40,600}$/;
@@ -112,7 +113,7 @@ function createSpaceConvert({ store, now, load, persist, authMember, update, loo
       current(sp, auth);
       if (auth.memberId !== sp.ownerId) throw new HttpError(403, "only the space's owner turns on end-to-end encryption", { code: "space_forbidden" });
       if (sp.e2e && sp.wipePending) { // a conversion whose wipe failed half-way (a disk error): the owner's retry finishes it
-        gone = await store.withLock("ns:" + ns, () => wipe(ns));
+        gone = await store.withLock(lockKey("ns", ns), () => wipe(ns));
         delete sp.wipePending; record(sp, ns, "convert.wipe", { by: auth.memberId, removed: gone.length });
         return { ok: true, e2e: true, kid: sp.members[sp.ownerId].kid, keyEpoch: sp.keyEpoch, removed: gone, members: 0 };
       }
@@ -130,7 +131,7 @@ function createSpaceConvert({ store, now, load, persist, authMember, update, loo
       // the namespace lock too: no write of the plain library lands between the switch and the wipe. space.json says e2e
       // BEFORE the wipe, so a plain writer that waited for the lock finds the space encrypted in its guard (src/spaces.js
       // guard: a request the gate let in as plain stores nothing) and src/store.js refuses a plain snapshot for it
-      gone = await store.withLock("ns:" + ns, async () => { await persist(ns, sp); return wipe(ns); });
+      gone = await store.withLock(lockKey("ns", ns), async () => { await persist(ns, sp); return wipe(ns); });
       delete sp.wipePending;
       record(sp, ns, "convert", { by: auth.memberId, removed: gone.length });
       return { ok: true, e2e: true, kid: keys.kid, keyEpoch: 1, removed: gone, members: u.members };

@@ -22,6 +22,7 @@ const { safeJsonParse } = require("./security");
 const UNREACHABLE = "the source could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
 let GX = null;
 try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
@@ -146,7 +147,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
     try { return openFields(Object.assign(DEFAULT(), JSON.parse(await fsp.readFile(file(ns), "utf8"))), ns, SEALED.paths, sealer, "integrations.json"); }
     catch (e) { if (e.code !== "ENOENT") throw e; return DEFAULT(); }
   }
-  const update = (ns, fn) => store.withLock("int:" + ns, async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
+  const update = (ns, fn) => store.withLock(lockKey(SEALED.lock, ns), async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
 
   /** A label map as stored: at most 50 {label, to} rows whose target reads (vendor/tracker-sources.js labelTarget). */
   const labelMapOf = list => list.filter(x => x && typeof x.label === "string" && typeof x.to === "string" && x.label.trim() && (!TPL || TPL.labelTarget(x.to))).slice(0, 50).map(x => ({ label: x.label.trim().slice(0, 100), to: x.to.trim().slice(0, 200) }));

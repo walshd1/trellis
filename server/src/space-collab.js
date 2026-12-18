@@ -57,6 +57,7 @@ const MID_RE = /^m[0-9a-f]{16}$/, MSG_RE = /^[A-Za-z0-9_-]{6,40}$/, RID_RE = /^[
 const COLLS = new Set(["tasks", "projects", "pages"]), WHERE = new Set(["notes", "comment", "body", "title", "chat"]);
 const { isObj } = require("./obj");
 const { extraField, channelOk, counterOk, sealOk, signedOk } = require("./space-e2e"); // the parts a sealed box shares with sealed batches and comments
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 /** Text a member typed: no control or bidi-override characters (new lines kept), trimmed, bounded. */
 const cleanText = (v, max) => (typeof v === "string" ? v.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f‪-‮⁦-⁩]/g, "").trim().slice(0, max) : "");
 /** One emoji (or a short symbol): 1-8 characters, no letters, digits, spaces or markup. */
@@ -87,7 +88,7 @@ function createSpaceCollab({ store, config, now, lookup, recheck, getLive, getPu
   const file = (ns, f) => path.join(store.nsDir(ns), f);
   const chatRate = createLimiter(60000, config.chatRate == null ? 30 : config.chatRate, now);
   const noteRate = createLimiter(60000, config.notifyRate == null ? 60 : config.notifyRate, now);
-  const lock = (ns, fn) => store.withLock("collab:" + ns, fn);
+  const lock = (ns, fn) => store.withLock(lockKey("collab", ns), fn);
   async function read(ns, f, empty) {
     try { const o = safeJsonParse(await fsp.readFile(file(ns, f), "utf8")); if (o && o.v === 1) return Object.assign(empty(), o); } catch (e) { if (e.code !== "ENOENT") throw e; }
     return empty();

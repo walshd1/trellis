@@ -36,6 +36,7 @@ const { readBody, send, HttpError } = require("./http-util");
 const { createLimiter, requestContext, safeJsonParse } = require("./security");
 const { atomicWrite } = require("./store");
 const CP = require("./connect-providers");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const MAX_BODY = 64 * 1024;
 const MAX_CONNECTIONS = 20;
@@ -64,7 +65,7 @@ function createConnect({ store, service, config = {}, clock = () => new Date(), 
     try { const v = safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 4 }); return { enabled: v && v.enabled === true, changedAt: v && typeof v.changedAt === "string" ? v.changedAt : null }; }
     catch (e) { if (e.code === "ENOENT") return { enabled: false, changedAt: null }; throw e; }
   }
-  const writeState = (ns, st) => store.withLock("connect:" + ns, async () => { await fsp.mkdir(store.nsDir(ns), { recursive: true, mode: 0o700 }); await atomicWrite(file(ns), JSON.stringify(st)); });
+  const writeState = (ns, st) => store.withLock(lockKey("connect", ns), async () => { await fsp.mkdir(store.nsDir(ns), { recursive: true, mode: 0o700 }); await atomicWrite(file(ns), JSON.stringify(st)); });
 
   /* ---------- a connection's effective definition ---------- */
   function definition(e) {

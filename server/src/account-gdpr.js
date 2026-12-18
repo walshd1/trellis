@@ -25,6 +25,7 @@ const { atomicWrite } = require("./store");
 const U = require("./account-util");
 const AuditLog = require("./audit-log");
 const HAF = require("./ha-feed");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const NS_RE = /^[a-f0-9]{64}$/;
 const SPACE_ID_RE = /^[A-Za-z0-9_-]{22}$/;
@@ -127,7 +128,7 @@ async function purgeLibrary({ store, config, ns, spaces = null, quota = null, se
     detach.delete(id);
     await store.revokeWhere(e => e && e.ns === sns);
     if (live && live.closeSpace) { try { live.closeSpace(sns, "deleted"); } catch (e) { /* closed */ } }
-    await store.withLock("ns:" + sns, async () => { await fsp.rm(path.join(dataDir, sns), { recursive: true, force: true }); HAF.noteDelete(path.join(dataDir, sns)); });
+    await store.withLock(lockKey("ns", sns), async () => { await fsp.rm(path.join(dataDir, sns), { recursive: true, force: true }); HAF.noteDelete(path.join(dataDir, sns)); });
     if (spaces && spaces.forget) spaces.forget(sns);
     if (quota) quota.reset(sns);
     if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(sns);
@@ -144,7 +145,7 @@ async function purgeLibrary({ store, config, ns, spaces = null, quota = null, se
   const secrets = await store.revokeWhere(e => !!e && (e.ns === ns || (typeof e.viaDevice === "string" && e.viaDevice.startsWith(pre)) || e.viaRecovery === ns || (e.kind === "member" && e.lib === ns)));
   // the folder: data, attachments, blobs, delta log, devices.json, account.json
   let files = 0;
-  await store.withLock("ns:" + ns, async () => { const d = path.join(dataDir, ns); try { files = (await walk(d)).length; } catch (e) { files = -1; } await fsp.rm(d, { recursive: true, force: true }); HAF.noteDelete(d); });
+  await store.withLock(lockKey("ns", ns), async () => { const d = path.join(dataDir, ns); try { files = (await walk(d)).length; } catch (e) { files = -1; } await fsp.rm(d, { recursive: true, force: true }); HAF.noteDelete(d); });
   if (quota) quota.reset(ns);
   if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(ns);
   return { secrets, spaces: nSpaces, files };

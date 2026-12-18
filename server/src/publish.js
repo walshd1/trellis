@@ -57,6 +57,7 @@ const { HttpError } = require("./http-util");
 const { atomicWrite, sha256 } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { createLimiter } = require("./security");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("../../app/lib/doc-render.js"); }
 
 const KINDS = ["page", "view", "form"];
@@ -199,7 +200,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       if (!KINDS.includes(b.kind)) throw new HttpError(400, "kind must be page, view or form");
       const doc = cleanDoc(b.kind, b.doc); const expiresAt = cleanExpiry(b.expiresAt);
       if (personal) await checkPersonal(b, b.ref, spaceRecord);
-      return store.withLock("publish:" + ns, async () => {
+      return store.withLock(lockKey("publish", ns), async () => {
         if ((await list(ns)).length >= MAX_ITEMS) throw new HttpError(409, `this server keeps at most ${MAX_ITEMS} published items per sync space; unpublish one first`);
         const it = { id: crypto.randomBytes(16).toString("hex"), slug: newSlug(), kind: b.kind, ref: str(b.ref, 200), title: str(b.title, 300) || "Untitled", doc, createdAt: now(), updatedAt: now(), expiresAt, views: 0, enc: !!encrypted };
         if (b.alias !== undefined && b.alias !== null && (typeof b.alias !== "string" || !ALIAS_RE.test(b.alias))) throw new HttpError(400, "a custom address is 3-60 lower-case letters, digits and single hyphens (not at the start or end)", { code: "alias_invalid" });
@@ -213,14 +214,14 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (seg.length === 2 && (M === "GET" || M === "PUT" || M === "DELETE")) {
       const it = await getItem(ns, id);
       if (M === "GET") return send(res, 200, view(it, base));
-      if (M === "DELETE") return store.withLock("publish:" + ns, async () => { await remove(ns, it); return send(res, 200, { ok: true }); }); // (no view count writes the item back after it)
+      if (M === "DELETE") return store.withLock(lockKey("publish", ns), async () => { await remove(ns, it); return send(res, 200, { ok: true }); }); // (no view count writes the item back after it)
       const b = await readJson(req, maxBytes + 64 * 1024);
       if (personal) await checkPersonal(b, it.ref, spaceRecord);
       const doc = b.doc !== undefined ? cleanDoc(it.kind, b.doc) : undefined;
       // read, change and write the item under the namespace's publish lock, which a visitor's view count also takes: before,
       // a page view that read the item before this write and wrote its count after put the old copy back, and the update
       // was lost until the next one (test/publish.test.js PUB-RACE; app/test/docs-publish.smoke.js DXP-06)
-      return store.withLock("publish:" + ns, async () => {
+      return store.withLock(lockKey("publish", ns), async () => {
         const cur = await getItem(ns, id);
         if (doc !== undefined) cur.doc = doc;
         if (b.title !== undefined) cur.title = str(b.title, 300) || "Untitled";
@@ -232,7 +233,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       });
     }
     if (seg.length === 3 && seg[2] === "rotate" && M === "POST") {
-      return store.withLock("publish:" + ns, async () => { // (the same lock as above)
+      return store.withLock(lockKey("publish", ns), async () => { // (the same lock as above)
         const it = await getItem(ns, id); const old = it.slug; const gone = aliasesOf(it); it.slug = newSlug(); it.updatedAt = now(); it.alias = null; it.oldAliases = [];
         await atomicWrite(file(ns, it.id), JSON.stringify(it));
         await editIndex(ix => { delete ix[sha256(old)]; for (const a of gone) delete ix[sha256(a)]; ix[sha256(it.slug)] = { ns, id: it.id }; });
@@ -244,7 +245,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       if (M === "GET") return send(res, 200, { items: await readJsonFile(subsFile(ns, it.id), []) }, { "Cache-Control": "no-store" });
       if (M === "DELETE") {
         const ids = new Set(String((req.url.split("?")[1] || "").split("&").map(kv => kv.split("=")).find(([k]) => k === "ids")?.[1] || "").split(",").map(x => { try { return decodeURIComponent(x); } catch { throw new HttpError(400, "invalid ids"); } }).filter(Boolean));
-        const n = await store.withLock("subs:" + it.id, async () => { const cur = await readJsonFile(subsFile(ns, it.id), []); const keep = cur.filter(s => !ids.has(s.id)); await atomicWrite(subsFile(ns, it.id), JSON.stringify(keep)); return cur.length - keep.length; });
+        const n = await store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ns, it.id), []); const keep = cur.filter(s => !ids.has(s.id)); await atomicWrite(subsFile(ns, it.id), JSON.stringify(keep)); return cur.length - keep.length; });
         return send(res, 200, { ok: true, removed: n });
       }
     }
@@ -263,7 +264,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
   async function loadTalk(ns, id) { const t = await readJsonFile(talkFile(ns, id), null); return { c: t && Array.isArray(t.c) ? t.c : [], v: t && t.v && typeof t.v === "object" && !Array.isArray(t.v) ? t.v : {} }; }
   /** Change a view's talk file under its lock; the file counts against the namespace's storage budget (src/quota.js: 507 past it). */
   async function editTalk(ns, id, fn) {
-    return store.withLock("talk:" + id, async () => {
+    return store.withLock(lockKey("talk", id), async () => {
       let old = 0; try { old = (await fsp.stat(talkFile(ns, id))).size; } catch (e) { /* new */ }
       const tk = await loadTalk(ns, id); const r = fn(tk); const json = JSON.stringify(tk); const size = Buffer.byteLength(json);
       const grow = quota && size > old ? await quota.reserve(ns, size - old) : null;
@@ -386,7 +387,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       if (config.abuseReports) html = html.replace("</footer>", ` · <a href="/p/${R.esc(slugv)}/report" rel="nofollow">Report abuse</a></footer>`); // package p-edge: src/edge-reports.js
       const body = Buffer.from(html);
       // count the view before answering, so the owner's list never trails a view that has already been served
-      await store.withLock("publish:" + ent.ns, async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
+      await store.withLock(lockKey("publish", ent.ns), async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
       res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
       return true;
     }
@@ -411,7 +412,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     const sub = { id: crypto.randomBytes(9).toString("base64url"), at: now(), fields: fields.filter(f => f.value).map(({ label, value, role }) => (role ? { label, value, role } : { label, value })) };
     const { snapshot } = await store.read(ent.ns);
     if (snapshot && snapshot.format === "trellis-sync-enc") {
-      const full = await store.withLock("subs:" + it.id, async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return true; cur.push(sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return false; });
+      const full = await store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return true; cur.push(sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return false; });
       if (full) return answer(507, "Form is full", "This form can't take more answers right now.");
     } else {
       await service.formIn(ent.ns, { form: it, sub });

@@ -35,6 +35,7 @@ const { isBlocked } = require("./safe-fetch");
 const { imapFetch } = require("./fetch-profiles");
 const { parseRaw, decodeWords, inertImages } = require("./email-in");
 const T = require("./trellis");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
 
 const MAX_MESSAGE = 5 * 1024 * 1024;
@@ -238,7 +239,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
 
   async function load(ns) { try { return JSON.parse(await fsp.readFile(file(ns), "utf8")); } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
   const save = (ns, c) => atomicWrite(file(ns), JSON.stringify(c));
-  const update = (ns, fn) => store.withLock("imap:" + ns, async () => { const c = await load(ns); const r = await fn(c); if (r && r.__write) await save(ns, r.__write); return r && r.__write ? r.__write : r; });
+  const update = (ns, fn) => store.withLock(lockKey("imap", ns), async () => { const c = await load(ns); const r = await fn(c); if (r && r.__write) await save(ns, r.__write); return r && r.__write ? r.__write : r; });
 
   /** Public view: never the password. */
   function view(c) {
@@ -433,7 +434,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       receipts: keepReceipts ? prev.receipts : { uidvalidity: box.uidvalidity, lastUid: c.importExisting ? 0 : Math.max(0, (box.uidnext || 1) - 1), messageIds: (prev && prev.receipts && prev.receipts.messageIds) || [] },
       status: { lastCheck: now, lastError: null, imported: (prev && prev.status && prev.status.imported) || 0 },
     };
-    await store.withLock("imap:" + ns, () => save(ns, next));
+    await store.withLock(lockKey("imap", ns), () => save(ns, next));
     return next;
   }
 
@@ -441,7 +442,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     if (seg.length === 2) {
       if (M === "GET") return send(res, 200, view(await load(ns)), { "Cache-Control": "no-store" });
       if (M === "PUT") { const body = await readJson(req, config.maxJsonBody); const c = await configure(ns, body); stopWatcher(ns); return send(res, 200, Object.assign({ verified: true }, view(c))); }
-      if (M === "DELETE") { stopWatcher(ns); await store.withLock("imap:" + ns, async () => { await fsp.rm(file(ns), { force: true }); require("./ha-feed").noteDelete(file(ns)); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
+      if (M === "DELETE") { stopWatcher(ns); await store.withLock(lockKey("imap", ns), async () => { await fsp.rm(file(ns), { force: true }); require("./ha-feed").noteDelete(file(ns)); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
       throw new HttpError(405, "method not allowed");
     }
     if (seg.length === 3 && seg[2] === "check" && M === "POST") { const r = await check(ns); const c = await load(ns); return send(res, r.error ? 502 : 200, Object.assign({}, r, { status: view(c).status || null })); }

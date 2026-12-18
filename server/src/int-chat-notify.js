@@ -51,7 +51,7 @@ function digestLines(snapshot, now) {
 
 function createChatNotify({ store, service, config, clock = () => new Date(), fetchImpl, logger = null, audit = () => {} }) {
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["chat-notify.json"]; // secrets sealed at rest (src/sealed-secrets.js)
-  const { load, update } = createNsState({ store, name: "chat-notify.json", lock: "chat", defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 8 });
+  const { load, update } = createNsState({ store, name: "chat-notify.json", lock: SEALED.lock, defaults: DEFAULT, sealed: SEALED.paths, sealer, maxDepth: 8 });
   function view(c) {
     const t = c.talk, m = c.matrix;
     return {

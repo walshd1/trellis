@@ -61,6 +61,7 @@ const { safeJsonParse } = require("./security");
 const { createStripe, verifySignature } = require("./billing-stripe");
 const { FREE, LIMIT_KEYS } = require("./billing-plans");
 const { optionalLog } = require("./log");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SEEN_TTL = 7 * DAY, SEEN_MAX = 20000, LOG_MAX = 20;
@@ -122,7 +123,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
    * "no billing state", so edit() never writes a fresh record over it. */
   const read = ns => readStateAsync(file(ns), { missing: null, parse: t => safeJsonParse(t, { maxDepth: 8 }), valid: b => !!b && typeof b === "object" && b.v === 1 });
   /** Change ns's billing.json under its lock (fn edits it in place; created for subject on first use) → fn's answer or it. */
-  const edit = (ns, subject, fn) => store.withLock("billing:" + ns, async () => {
+  const edit = (ns, subject, fn) => store.withLock(lockKey("billing", ns), async () => {
     let b = await read(ns); const fresh = !b;
     if (!b) b = { v: 1, kind: subject.kind, id: subject.id, customer: null, subscription: null, status: null, plan: null, interval: null, priceId: null, itemId: null, quantity: null, currentPeriodEnd: null, cancelAtPeriodEnd: false, pastDueSince: null, graceUntil: null, downgradedAt: null, comp: null, lastSubEventAt: 0, updatedAt: null, log: [] };
     const r = await fn(b);
@@ -435,7 +436,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   /** Make org id's subscription item quantity equal its seats in use: members plus open invitations (at least 1) → the
    * quantity, or null when nothing to do. An invitation that expires unanswered drops out at the next hourly sweep. */
   function syncSeats(id) {
-    return store.withLock("billing-seats:" + id, async () => { // one sync at a time per organisation
+    return store.withLock(lockKey("billing-seats", id), async () => { // one sync at a time per organisation
       try {
         const s = await subjectOf("org", id); if (!s) return null;
         const b = await read(s.ns);
@@ -461,7 +462,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   });
   /** Run fn after the previous deletion-related call of account id (one at a time per account, so a request and its
    * withdrawal stay in order) → fn's promise. */
-  const inOrder = (id, fn) => store.withLock("billing-del:" + id, fn);
+  const inOrder = (id, fn) => store.withLock(lockKey("billing-del", id), fn);
   /** An account asked to be deleted: its subscription ends with the paid period (no renewal). */
   async function cancelAtEnd(id) {
     const s = await subjectOf("account", id); if (!s) return;

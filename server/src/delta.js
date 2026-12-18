@@ -40,6 +40,7 @@ try { DL = require("../vendor/sync-delta.js"); SM = require("../vendor/sync-merg
 
 const SRV = "_srv"; // the node of every write that is not a device's delta push (not a valid HLC node id: no device can claim it)
 const { isObj } = require("./obj");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const J = v => JSON.stringify(v === undefined ? null : v);
 const COLLS = ["tasks", "projects", "pages"];
 const NODE_RE = /^(?:[0-9a-z]{1,16}|_srv)$/;
@@ -763,7 +764,7 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
       it takes the snapshot exchange, which its revoked token cannot) and their node keys go. Runs under the namespace lock,
       so it is ordered with every delta request of the namespace. Returns how many nodes it dropped. */
   function dropNodes(ns, nodes) {
-    return store.withLock("ns:" + ns, async () => {
+    return store.withLock(lockKey("ns", ns), async () => {
       const log = await readLog(ns); if (!log) return 0;
       const now = clock().getTime(); let n = 0;
       const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);

@@ -18,6 +18,7 @@
 const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { HttpError } = require("./http-util");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const GB = 1024 * 1024 * 1024;
 
@@ -53,7 +54,7 @@ function createQuota({ store, config, env = process.env }) {
     return budget();
   }
   const setBudgetFor = fn => { budgetFor = typeof fn === "function" ? fn : null; };
-  const lock = (ns, fn) => store.withLock("quota:" + ns, fn);
+  const lock = (ns, fn) => store.withLock(lockKey("quota", ns), fn);
   async function entry(ns) {
     let e = totals.get(ns);
     if (!e) { e = { used: await diskUsage(path.resolve(store.attachmentsDir(ns))) + await talkUsage(ns), reserved: 0 }; totals.set(ns, e); }

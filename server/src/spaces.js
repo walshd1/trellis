@@ -40,6 +40,7 @@ const { createSpaceE2E } = require("./space-e2e"); // step S8: end-to-end encryp
 const { createSpaceCollab } = require("./space-collab"); // round "collab": the space's chat, members' notices (mentions), push to members
 const { createSpaceShare, RID_RE } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
 const { createSpaceConvert } = require("./space-convert"); // WS4 G9/G10: turning on end-to-end encryption, device keys, re-joining
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -92,7 +93,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   // WS4 G9: whoever writes, a converted (or e2e) space's data.json only ever holds a sealed envelope (src/store.js update)
   store.e2eNs = ns => e2eSet.has(ns) || !!(cache.get(ns) || {}).e2e;
   if (service && service.setNsWorkspace) service.setNsWorkspace(ns => wsOf.get(ns) || null);
-  const lock = (ns, fn) => store.withLock("space:" + ns, fn);
+  const lock = (ns, fn) => store.withLock(lockKey("space", ns), fn);
   /** read → fn(copy) → write, under the space lock. fn returns the answer; the copy is written when fn does not throw. */
   function update(ns, fn) {
     return lock(ns, async () => {
@@ -411,7 +412,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       try { audit("space.delete", { ns, space: id, by: auth.memberId }); } catch (e) { /* never fail */ }
       cache.set(ns, null); // the gate and every guard refuse from here on
       await store.revokeSecret(ns, "member");
-      await store.withLock("ns:" + ns, async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); require("./ha-feed").noteDelete(store.nsDir(ns)); });
+      await store.withLock(lockKey("ns", ns), async () => { await fsp.rm(store.nsDir(ns), { recursive: true, force: true }); require("./ha-feed").noteDelete(store.nsDir(ns)); });
       cache.delete(ns); wsOf.delete(ns);
       if (quota) quota.reset(ns);
       if (service && service.deltaLog && service.deltaLog.forget) service.deltaLog.forget(ns);

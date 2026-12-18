@@ -74,6 +74,7 @@ const { createOrgs } = require("./account-orgs");
 const G = require("./account-gdpr");
 const { optionalLog } = require("./log");
 const { readState, writeState } = require("./durable-file");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const MIN = 60 * 1000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FLUSH = 5 * MIN;
@@ -161,7 +162,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     return a;
   }
   /** Change ns's account.json under its lock (fn edits it in place; its answer is returned). */
-  const editAccount = (ns, fn) => store.withLock("account:" + ns, async () => {
+  const editAccount = (ns, fn) => store.withLock(lockKey("account", ns), async () => {
     const a = await loadAccount(ns); if (!a) throw new HttpError(404, "no such account");
     const r = await fn(a); await atomicWrite(acctFile(ns), JSON.stringify(a)); return r === undefined ? a : r;
   });

@@ -113,7 +113,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   /* ---------- per-account state ---------- */
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["workspace.json"]; // tokens sealed at rest (src/sealed-secrets.js)
   const shape = c => { c.notify = { teams: Object.assign(chatDefault(), c.notify && c.notify.teams), gchat: Object.assign(chatDefault(), c.notify && c.notify.gchat) }; return c; };
-  const { load, update } = createNsState({ store, name: "workspace.json", lock: "ws", defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
+  const { load, update } = createNsState({ store, name: "workspace.json", lock: SEALED.lock, defaults: DEFAULT, shape, sealed: SEALED.paths, sealer });
 
   /** The public view: who is connected, which features, sync state; never a token, a secret or a webhook address. */
   function view(c) {

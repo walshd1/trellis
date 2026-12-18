@@ -15,6 +15,7 @@ const { emptySnapshot } = require("./merge");
 const { requestGuard, requestContext, safeJsonParse } = require("./security");
 const { noteWrite, noteDelete } = require("./ha-feed"); // replication change feed (package n-ha)
 const LC = require("./lib-cache"); // the libraries this process wrote last, in memory (SRV-DATA-01)
+const { lockKey, isLockKey } = require("./lock-keys"); // the lock names (SRV-18)
 
 const sha256 = s => crypto.createHash("sha256").update(s).digest("hex");
 const randomSecret = (prefix, bytes = 24) => prefix + crypto.randomBytes(bytes).toString("base64url");
@@ -88,8 +89,10 @@ class Store {
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
   }
 
-  /** Run fn while holding the mutex for `key`; calls on the same key run one at a time. */
+  /** Run fn while holding the mutex for `key`; calls on the same key run one at a time. key comes from src/lock-keys.js
+   * (lockKey(kind, id) or a GLOBAL name): any other key is refused, so a misspelt one cannot quietly skip the lock. */
   withLock(key, fn) {
+    if (!isLockKey(key)) return Promise.reject(new Error("withLock: unknown lock key " + JSON.stringify(String(key)).slice(0, 80)));
     const prev = this.locks.get(key) || Promise.resolve();
     const run = prev.then(() => fn());
     const tail = run.catch(() => {});
@@ -165,7 +168,7 @@ class Store {
   onUpdated(fn) { this.updateHooks.push(fn); }
   _update(ns, mutate) {
     // a move's write pause or a namespace moved away (cluster mode) is checked before the lock (see _guarded)
-    return this._guarded(ns, "write", () => this.withLock("ns:" + ns, async () => {
+    return this._guarded(ns, "write", () => this.withLock(lockKey("ns", ns), async () => {
       await requestGuard(ns); // a shared-space member's request re-checks its membership under the lock (src/spaces.js)
       const cur = await this.readRaw(ns);
       const out = await mutate(cur);
