@@ -271,6 +271,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   once more 0 and 60 ms later (`js/tasks/checklist.js` `focusStep`), so a test that focused another item sooner had its
   key press go to the moved one; it failed twice in CI's WebKit job. The navigation helper `go` of nine suites settles
   instead of sleeping, so the count still falls (2,757 to 2,754).
+- Tests: six more suites settle (TST-01, step 10): `d-ai`, `io-extra`, `lookfeel`, `r10-tasks`, `wave9-data` and
+  `workspaces-scope`. `l-atrest` was tried and left as it was (its passphrase checks wait for the key derivation, and
+  three of them failed). Each suite passed three runs with six at once. The fixed-sleep baseline falls from 2,754 to
+  2,638.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their

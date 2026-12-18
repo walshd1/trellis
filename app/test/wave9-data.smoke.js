@@ -2,7 +2,7 @@
    js/tasks/time-tracking.js). Test ids W9D-xx are cited in docs/benchmarks/FULL-*.md.
    Run: node app/test/wave9-data.smoke.js */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -35,7 +35,7 @@ const J = JSON.stringify;
 
   /* W9D-01 OmniFocus 60 + gap 10: the plug-in object model reads and sets flags, repeat rules, reminders, review dates and
      attachment metadata; unsupported / read-only fields are errors (nothing applied); per-item and per-call limits. */
-  await T("W9D-01", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-01", async ({ p, ev, ok, go }) => {
     const tid = await ev(() => {
       createProject({ name: "Reviewed project" });
       const t = createTask({ title: "Model probe", status: "next", starred: true, due: "2026-11-18", recurrence: { freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } },
@@ -43,7 +43,7 @@ const J = JSON.stringify;
       return t.id;
     });
     await go("settings/integrations");
-    await p.locator('input[data-act-change="ox-plg-enable"]').check(); await wait(200);
+    await p.locator('input[data-act-change="ox-plg-enable"]').check(); await settle(p);
     const code = `trellis.command("probe", "Probe", async () => {
   const out = {}; const E = async (k, f) => { try { const r = await f(); out[k] = r === undefined ? "ok" : r; } catch (e) { out[k] = "err " + e.message; } };
   const t = (await trellis.tasks.list("Model probe"))[0]; out.keys = Object.keys(t).sort(); out.rec0 = t.recurrence; out.flag0 = t.flagged; out.att0 = t.attachments;
@@ -73,7 +73,7 @@ const J = JSON.stringify;
 });
 function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     await p.fill('form[data-form="ox-plg-add"] input[name="name"]', "Probe"); await p.fill('form[data-form="ox-plg-add"] textarea[name="code"]', code);
-    await p.click('form[data-form="ox-plg-add"] button.primary'); await wait(900);
+    await p.click('form[data-form="ox-plg-add"] button.primary'); await settle(p);
     await p.locator('[data-act="ox-plg-run"][data-v="probe"]').first().click();
     await p.waitForFunction(() => all().some(t => t.title === "probe-result"), null, { timeout: 15000 });
     const out = await ev(() => JSON.parse(all().find(t => t.title === "probe-result").notes));
@@ -96,18 +96,18 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-02 OmniFocus 80: default due / defer / planned times apply wherever a date is set. */
-  await T("W9D-02", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-02", async ({ p, ev, ok, go }) => {
     await go("settings/general");
     const fields = await ev(() => [...document.querySelectorAll('#viewBody input[type=time][data-act-change="w9d-time"]')].map(x => x.dataset.k));
     ok(J(fields) === J(["defaultDueTime", "defaultStartTime", "defaultPlannedTime"]), "Settings → General has default due, defer and planned times: " + J(fields));
     for (const [k, v] of [["defaultDueTime", "17:00"], ["defaultStartTime", "08:00"], ["defaultPlannedTime", "09:30"]]) { const el = p.locator(`input[data-k="${k}"]`); await el.fill(v); await el.dispatchEvent("change"); }
     ok(await ev(() => S.settings.defaultStartTime === "08:00" && S.settings.defaultPlannedTime === "09:30"), "saved");
     const id = await ev(() => createTask({ title: "Drawer date", status: "next" }).id);
-    await ev(id => { S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await wait(300);
-    for (const [f, d] of [["due", "2026-11-20"], ["start", "2026-11-19"], ["planned", "2026-11-18"]]) { const el = p.locator(`#drawer input[data-f="${f}"][data-part="date"]`); await el.fill(d); await el.dispatchEvent("change"); await wait(150); }
+    await ev(id => { S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await settle(p);
+    for (const [f, d] of [["due", "2026-11-20"], ["start", "2026-11-19"], ["planned", "2026-11-18"]]) { const el = p.locator(`#drawer input[data-f="${f}"][data-part="date"]`); await el.fill(d); await el.dispatchEvent("change"); await settle(p); }
     let t = await ev(id => S.tasks[id], id);
     ok(t.due === "2026-11-20T17:00" && t.start === "2026-11-19T08:00" && t.planned === "2026-11-18T09:30", "dates picked in the drawer get the default times: " + J([t.due, t.start, t.planned]));
-    const tm = p.locator('#drawer input[data-f="due"][data-part="time"]'); await tm.fill(""); await tm.dispatchEvent("change"); await wait(150);
+    const tm = p.locator('#drawer input[data-f="due"][data-part="time"]'); await tm.fill(""); await tm.dispatchEvent("change"); await settle(p);
     t = await ev(id => S.tasks[id], id);
     ok(t.due === "2026-11-20", "clearing the time of the same day keeps it date-only: " + t.due);
     await ev(id => updateTask(id, { planned: "2026-11-25" }), id);
@@ -144,7 +144,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-04 VK-S01: export everything as one ZIP with attachment files (inline and large IndexedDB files); restore from it. */
-  await T("W9D-04", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-04", async ({ p, ev, ok, go }) => {
     const r = await ev(async () => {
       const big = new Uint8Array(70000); for (let i = 0; i < big.length; i++) big[i] = i % 251;
       await W7D.files.putFile("attbig", new Blob([big], { type: "application/octet-stream" }));
@@ -165,7 +165,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     ok(J(r.missing) === J(["away.mov:on Laptop"]), "a file kept on another device is listed as missing: " + J(r.missing));
     await go("settings/data");
     const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
-    await p.click('[data-act="w9d-zip"]'); const d = await dl; await wait(300);
+    await p.click('[data-act="w9d-zip"]'); const d = await dl; await settle(p);
     ok(d && /^trellis-export-2026-11-16\.zip$/.test(d.suggestedFilename()), "Settings → Data → Export ZIP downloads trellis-export-<date>.zip: " + (d && d.suggestedFilename()));
     // restore on a device that lost the large file
     const back = await ev(async () => {
@@ -179,9 +179,9 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-05 VK-TR05: 30-day trash preset (survives the old 30 → 90 migration). */
-  await T("W9D-05", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-05", async ({ p, ev, ok, go }) => {
     await go("settings/data");
-    await p.click('[data-act="w9d-trash"][data-v="30"]'); await wait(200);
+    await p.click('[data-act="w9d-trash"][data-v="30"]'); await settle(p);
     ok(await ev(() => S.settings.trashDays === 30 && S.settings.trashDaysSet === true), "the 30-day preset sets trashDays 30 as an explicit choice");
     await p.reload(); await ready(p);
     ok(await ev(() => S.settings.trashDays === 30), "still 30 after a reload (not migrated to 90)");
@@ -206,7 +206,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-07 SP-R04 and VK-D09: repeat modes. */
-  await T("W9D-07", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-07", async ({ p, ev, ok, go }) => {
     // VK-D09: the same task moves forward
     const a = await ev(() => {
       const t = createTask({ title: "Water plants", status: "next", due: "2026-11-16", recurrence: { freq: "week", interval: 1, strategy: "exact", ends: { type: "never" }, mode: "inPlace" }, steps: [{ id: "s1", text: "ferns", done: true }], comments: [{ id: "c1", text: "kept", at: 1 }], reminders: [{ id: "r1", type: "abs", at: "2026-11-16T08:00" }] });
@@ -220,7 +220,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     const e = await ev(() => { const r = Engine.complete({ id: "x", title: "x", status: "next", due: "2026-11-16", recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" }, mode: "inPlace" }, steps: [] }, { now: new Date(), newId }); const r2 = Engine.complete({ id: "y", title: "y", status: "next", due: "2026-11-16", recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" }, mode: "byDate" } }, { now: new Date(), newId }); return [r.inPlace, r.task.id, r.task.due, r.next, r2.byDate, r2.next, r2.task.status]; });
     ok(J(e) === J([true, "x", "2026-11-17", null, true, null, "done"]), "Engine.complete (also used by the sync server) handles both modes: " + J(e));
     // drawer select
-    await ev(id => openDrawer(id), await ev(() => all().find(t => t.title === "Water plants").id)); await wait(300);
+    await ev(id => openDrawer(id), await ev(() => all().find(t => t.title === "Water plants").id)); await settle(p);
     const opts = await ev(() => [...document.querySelectorAll('#drawer select[data-act-change="w9d-rmode"] option')].map(o => o.value + (o.selected ? "*" : "") + (o.disabled ? "!" : "")));
     ok(J(opts) === J(["copy", "inPlace*", "byDate!"]), "the drawer offers the repeat mode (by date only for fixed schedules): " + J(opts));
     await ev(() => closeDrawer());
@@ -237,36 +237,36 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     });
     ok(b.made === 1 && J(b.l1) === J(["2026-11-14:next", "2026-11-16:next"]), "by date: today's instance is added although the earlier one is still open (missed days not back-filled): " + J(b.l1));
     ok(J(b.l2) === J(["2026-11-14:next", "2026-11-16:done"]) && b.again === 0, "completing adds nothing ahead of its date: " + J(b.l2));
-    await p.clock.fastForward(24 * 3600e3); await wait(100);
+    await p.clock.fastForward(24 * 3600e3); await settle(p);
     const c = await ev(() => { W9D.spawnByDate(); return { again: W9D.spawnByDate(), l: all().filter(x => x.title === "Stand-up notes" && !x.deletedAt).map(x => x.due + ":" + x.status).sort() }; });
     ok(c.again === 0 && J(c.l) === J(["2026-11-14:next", "2026-11-16:done", "2026-11-17:next"]), "the next day the next instance appears on its own: " + J(c.l));
   });
 
   /* W9D-08 SP-A14: nested project folders (areas inside areas). */
-  await T("W9D-08", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-08", async ({ p, ev, ok, go }) => {
     await ev(() => { S.settings.areas = [{ id: "aw", name: "Work", color: "#3366cc" }, { id: "ah", name: "Home", color: "#33aa66" }]; saveSettings(); createProject({ name: "Budget", areaId: "aw" }); createProject({ name: "Garden", areaId: "ah" }); render(); });
     await ev(() => ACT["new-area"]()); // the area dialog is drawn by the lazy project pages group
     await p.waitForSelector('#modalWrap select[name="w9dParent"]', { timeout: 10000 }).catch(() => {});
     ok((await p.locator('#modalWrap select[name="w9dParent"]').count()) === 1, "the area dialog has an Inside (folder) choice");
     await p.fill('#modalWrap form[data-form="pj-area"] input[name="name"]', "Clients"); await p.selectOption('#modalWrap select[name="w9dParent"]', "aw");
-    await p.click('#modalWrap form[data-form="pj-area"] button.primary'); await wait(200);
+    await p.click('#modalWrap form[data-form="pj-area"] button.primary'); await settle(p);
     const cl = await ev(() => S.settings.areas.find(a => a.name === "Clients"));
     ok(cl && cl.parentId === "aw", "Clients is inside Work");
     const pid = await ev(id => { const pr = createProject({ name: "Acme site", areaId: id }); createTask({ title: "Acme kickoff", status: "next", projectId: pr.id }); createTask({ title: "Mow lawn", status: "next", projectId: Object.values(S.projects).find(x => x.name === "Garden").id }); render(); return pr.id; }, cl.id);
-    await wait(200);
+    await settle(p);
     const side = await ev(() => [...document.querySelectorAll('#side [data-nav-group="projects"] .nav-items > *')].map(el => (el.classList.contains("area-name") ? "#" : "") + el.innerText.trim().split("\n")[0] + (el.style.marginInlineStart ? "@" + el.style.marginInlineStart : "")));
     const iW = side.indexOf("#Work"), iC = side.findIndex(x => /^#Clients@12px/.test(x)), iH = side.indexOf("#Home");
     ok(iW >= 0 && iC > iW && iH > iC && side.some(x => /^Acme site@12px/.test(x)), "sidebar: Clients (and its projects) sit under Work, indented, before Home: " + J(side));
-    await p.click(`#side [data-act="w9d-fold"][data-v="aw"]`); await wait(200);
+    await p.click(`#side [data-act="w9d-fold"][data-v="aw"]`); await settle(p);
     ok(await ev(() => { const h = document.querySelector('#side [data-area-drop]:not([data-area-drop="aw"])'); return [...document.querySelectorAll('#side [data-area-drop]')].find(x => x.dataset.areaDrop !== "aw" && /Clients/.test(x.innerText)).hidden === true; }), "folding Work hides the folders inside it");
-    await p.click(`#side [data-act="w9d-fold"][data-v="aw"]`); await wait(100);
+    await p.click(`#side [data-act="w9d-fold"][data-v="aw"]`); await settle(p);
     await go("next");
     const f = await ev(() => { S.ui.areaFilter = { aw: "in" }; const r = areaFiltered(all()).map(t => t.title); S.ui.areaFilter = {}; return r; });
     ok(f.includes("Acme kickoff") && !f.includes("Mow lawn"), "the Area filter on Work includes the folders inside it: " + J(f));
     await go("projects");
     const groups = await ev(() => [...document.querySelectorAll("#viewBody .pjl > .pjl-group")].map(g => g.dataset.pjlGroup + (g.style.marginInlineStart ? "@" + g.style.marginInlineStart : "")));
     ok(groups[0] === "aw" && /@16px$/.test(groups[1]) && groups[2] === "ah", "Projects page lists folders depth-first, indented: " + J(groups));
-    await ev(() => ACT["edit-area"]({ dataset: { id: "aw" } })); await wait(150);
+    await ev(() => ACT["edit-area"]({ dataset: { id: "aw" } })); await settle(p);
     const opts = await ev(() => [...document.querySelectorAll('#modalWrap select[name="w9dParent"] option')].map(o => o.textContent.trim()));
     ok(!opts.includes("Work") && !opts.includes("Clients"), "an area can't be put inside itself or its own folders: " + J(opts));
     await ev(() => { ACT["pj-area-del"]({ dataset: { id: "aw" } }); ACT["pj-area-del"]({ dataset: { id: "aw" } }); });
@@ -275,7 +275,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
   });
 
   /* W9D-09 MS To Do 48 / 11: Planner plan and bucket on imported tasks; Assigned to me; unassigned plan tasks only on opt-in. */
-  await T("W9D-09", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-09", async ({ p, ev, ok, go }) => {
     await ev(() => {
       const G = window.__G = { calls: [], me: "U-me", n: 0, tasks: [
         { id: "P1", title: "Q4 plan", percentComplete: 0, planId: "PL1", bucketId: "B1", createdDateTime: "2026-11-10T07:00:00Z", "@odata.etag": 'W/"e1"', assignments: { "U-me": {} } },
@@ -295,7 +295,7 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
         return Jr({ error: { code: "NotFound" } }, 404);
       };
     });
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     const imp = await ev(() => all().filter(t => t.ext && t.ext.system === "planner").map(t => t.title + "|" + t.ext.ref.plan + "|" + t.ext.ref.bucket + "|" + t.ext.ref.mine));
     ok(J(imp) === J(["Q4 plan|Marketing launch|To do|true"]), "with a default plan, only tasks assigned to me import (unassigned and others' stay out); plan and bucket names ride along: " + J(imp));
     const pj = await ev(() => all().find(t => t.title === "Q4 plan").projectId);
@@ -305,30 +305,30 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
     await go("settings/integrations");
     const box = p.locator('input[data-act-change="w9d-pl-un"]');
     ok((await box.count()) === 1 && !(await box.isChecked()), "the Planner card offers “Also import the plan's unassigned tasks”, off by default");
-    await box.check(); await wait(100);
+    await box.check(); await settle(p);
     ok(await ev(() => GXUI.srcList()[0].includeUnassigned === true), "opt-in saved on the source");
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     const imp2 = await ev(() => all().filter(t => t.ext && t.ext.system === "planner").map(t => t.title).sort());
     ok(J(imp2) === J(["Q4 plan", "Unassigned plan task"]), "after opting in the unassigned plan task imports, other people's still don't: " + J(imp2));
     await ev(() => { createTask({ title: "Call the printer", status: "next", assignee: "Sam" }); createTask({ title: "Waiting on Kim", status: "waiting", assignee: "Kim" }); });
     await go("assigned");
     let txt = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Q4 plan/.test(txt) && !/Unassigned plan task/.test(txt) && !/Call the printer/.test(txt) && /Marketing launch · To do/.test(txt), "Assigned to me lists Planner tasks assigned to me, grouped by plan and bucket");
-    await p.fill('form[data-form="w9d-me"] input[name="me"]', "Sam"); await p.click('form[data-form="w9d-me"] button'); await wait(200);
+    await p.fill('form[data-form="w9d-me"] input[name="me"]', "Sam"); await p.click('form[data-form="w9d-me"] button'); await settle(p);
     txt = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Call the printer/.test(txt) && !/Waiting on Kim/.test(txt), "with your name set, tasks with you as the person show too");
     ok(await ev(() => (typeof SMART_NAV_ALL !== "undefined" && SMART_NAV_ALL.includes("assigned")) && !!document.querySelector('#side [data-route="assigned"], #side [href="#assigned"], #side [data-v="assigned"]') || navCatalog().items.assigned), "it is a sidebar list (Extras, can be moved to Smart lists)");
   });
 
   /* W9D-10 SP-X05: presence moves sooner: publish on start / stop at once; light sync polling while another device tracks. */
-  await T("W9D-10", async ({ p, ev, ok, go, wait }) => {
+  await T("W9D-10", async ({ p, ev, ok, go }) => {
     await ev(() => { window.__syncs = 0; syncNow = () => { window.__syncs++; return Promise.resolve(); }; TrellisStorage.meta.set("sync", { provider: "test" }); }); // eslint-disable-line no-global-assign
     ok(await ev(() => { W9D.pollTick(); return window.__syncs; }) === 0, "nobody tracking: no polling");
     await ev(() => { S.settings.trackPresence = { "dev-b": { device: "Laptop", taskId: null, title: "Deck", since: Date.now() - 60000, on: true, updatedAt: Date.now() } }; S.settings.trackPresence["dev-b"].taskId = createTask({ title: "Deck", status: "next" }).id; saveSettings(); });
-    await wait(50);
+    await settle(p);
     const a = await ev(async () => { W9D.pollTick(); await Promise.resolve(); const one = window.__syncs; W9D.pollTick(); return [one, window.__syncs]; });
     ok(a[0] === 1 && a[1] === 1, "another device tracking: a light sync runs, and not again right away: " + J(a));
-    await p.clock.fastForward(21000); await wait(50);
+    await p.clock.fastForward(21000); await settle(p);
     ok(await ev(() => { W9D.pollTick(); return window.__syncs; }) >= 2, "…and again after 20 seconds");
     const pub = await ev(() => { S.settings.trackPresence = {}; const id = createTask({ title: "Mine", status: "next" }).id; spStart(id, { silent: true }); const e = (S.settings.trackPresence || {})[TrellisStorage.deviceId()]; return e && e.on && e.taskId === id; });
     ok(pub, "starting a timer publishes presence at once (not on the next periodic check)");
@@ -338,9 +338,9 @@ function J2(r) { return JSON.stringify([r.reviewAt, r.reviewEvery]); }`;
 
   /* W9D-11 the drawer's "Repeat mode" select fits a 400 px window (light and dark); it used to end at 428 px. */
   for (const scheme of ["light", "dark"]) {
-    await T("W9D-11", async ({ ev, ok, wait }) => {
+    await T("W9D-11", async ({ p, ev, ok }) => {
       const id = await ev(() => createTask({ title: "Rep layout", status: "next", due: today(), recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } } }).id);
-      await ev(id => openDrawer(id), id); await wait(400);
+      await ev(id => openDrawer(id), id); await settle(p);
       const m = await ev(() => { const s = document.querySelector('#drawer select[data-act-change="w9d-rmode"]'); const b = s && s.getBoundingClientRect(); const d = document.querySelector("#drawer"); return { sw: document.documentElement.scrollWidth, vw: innerWidth, sel: b ? [Math.round(b.left), Math.round(b.right)] : null, dsw: d ? d.scrollWidth - d.clientWidth : null }; });
       ok(m.sel && m.sel[0] >= 0 && m.sel[1] <= m.vw && m.sw <= m.vw && m.dsw <= 0, `${scheme}: the repeat mode select stays inside the 400 px window: ${J(m)}`);
     }, { width: 400, ctx: { colorScheme: scheme } });
