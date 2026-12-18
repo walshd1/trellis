@@ -2,7 +2,7 @@
    Run: node test/taskwarrior.smoke.js */
 const path = require("path");
 const fs = require("fs");
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
@@ -17,7 +17,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   await p.evaluate(() => Lazy.load("importers")); // the importers and Settings → Data sections (Lazy group "importers")
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
-  await ev(() => ACT.examples()); await wait(300);
+  await ev(() => ACT.examples()); await settle(p);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
   const go = async r => { await ev(r => { S.search = ""; go(r); render(); }, r); await wait(); };
   const rowIds = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => r.dataset.id));
@@ -26,9 +26,9 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await go("inbox");
   const before = await ev(() => Object.keys(S.tasks));
   await ev(() => { S.settings.quickAddMode = "trellis"; saveSettings(); });
-  await p.fill("#qa", "Mowed the lawn /done"); await wait(80);
+  await p.fill("#qa", "Mowed the lawn /done"); await settle(p);
   if (await ev(() => { const s = document.getElementById("qaTokens"); return !!s && !s.hidden; })) await p.press("#qa", "Escape");
-  await p.press("#qa", "Enter"); await wait(300);
+  await p.press("#qa", "Enter"); await settle(p);
   const lg = await ev(b => { const t = Object.values(S.tasks).find(x => !b.includes(x.id)); return t ? { title: t.title, status: t.status, completedAt: t.completedAt } : null; }, before);
   ok(lg && lg.title === "Mowed the lawn" && lg.status === "done" && typeof lg.completedAt === "number" && lg.completedAt > 0, "TWS-01: quick add /done sets completedAt");
 
@@ -55,11 +55,11 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
 
   /* TWS-04 (gap 2): import the Taskwarrior fixture through Settings → Data, then import it again */
   const fixture = path.resolve(__dirname, "fixtures", "tw-export.json");
-  await go("settings/data"); await wait(200);
+  await go("settings/data"); await settle(p);
   ok(await p.locator('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]').count() === 1 && await p.locator('[data-sec="twa"]').count() === 1, "TWS-04: More importers and the Taskwarrior section offer the importer");
-  await p.setInputFiles('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]', fixture); await wait(300);
+  await p.setInputFiles('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]', fixture); await settle(p);
   ok(/Import from Taskwarrior/.test(await p.textContent("#modalWrap")) && /Repeating series/.test(await p.textContent("#modalWrap")), "TWS-04: the preview names the source and the series / dependency notes");
-  await p.click('#modalWrap [data-act="io-apply"]'); await wait(300);
+  await p.click('#modalWrap [data-act="io-apply"]'); await settle(p);
   const im = await ev(() => {
     const tw = Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "taskwarrior");
     const by = n => tw.find(t => t.title === n);
@@ -73,8 +73,8 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(im.n === 5 && im.tree === "Home.Garden" && im.blocked && im.ann[0] === "Check the colour with Sam" && im.rec === "month/on" && im.rents === 1 && im.done && im.est === "select:large" && im.tags === "weekend,outdoor" && im.prio === 3 && /^2026-11-20/.test(im.start || ""),
     "TWS-04: tasks, nested projects, depends, annotations, one repeating task per series, completion, UDA property, tags, priority, wait " + JSON.stringify(im));
   await ev(() => closeModal());
-  await p.setInputFiles('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]', fixture); await wait(300);
-  await p.click('#modalWrap [data-act="io-apply"]'); await wait(300); await ev(() => closeModal());
+  await p.setInputFiles('[data-sec="io-import"] input[data-act-change="io-import-taskwarrior"]', fixture); await settle(p);
+  await p.click('#modalWrap [data-act="io-apply"]'); await settle(p); await ev(() => closeModal());
   ok(await ev(() => Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "taskwarrior").length) === 5, "TWS-04: importing the same file again updates by uuid (no duplicates)");
 
   /* TWS-05 (gap 2): export Taskwarrior JSON and compare with the fixture (urgency, id, modified are computed) */
@@ -87,16 +87,16 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
 
   /* TWS-06 (gap 15): short working-set ids, Quick Open #n / n-m, filters */
   await ev(() => { S.settings.twaShortIds = true; saveSettings(); });
-  await go("next"); await wait(150);
+  await go("next"); await settle(p);
   const sids = await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].slice(0, 4).map(r => [r.dataset.id, (r.querySelector(".twa-sid") || {}).textContent]));
   ok(sids.length >= 3 && sids.every((x, i) => x[1] === String(i + 1)), "TWS-06: rows are numbered 1, 2, 3… " + JSON.stringify(sids));
-  await ev(() => openQuickOpen()); await wait(100);
-  await p.fill("#w6u-qo-q", "#2"); await wait(100);
+  await ev(() => openQuickOpen()); await settle(p);
+  await p.fill("#w6u-qo-q", "#2"); await settle(p);
   ok(await p.locator("#w6u-qo-list .twa-qo").count() === 1, "TWS-06: Quick Open offers task #2");
-  await p.press("#w6u-qo-q", "Enter"); await wait(200);
+  await p.press("#w6u-qo-q", "Enter"); await settle(p);
   ok(await ev(() => S.openId) === sids[1][0], "TWS-06: Enter opens it");
   await ev(() => closeDrawer());
-  await ev(() => openQuickOpen()); await wait(100); await p.fill("#w6u-qo-q", "1-3"); await wait(100); await p.press("#w6u-qo-q", "Enter"); await wait(200);
+  await ev(() => openQuickOpen()); await settle(p); await p.fill("#w6u-qo-q", "1-3"); await settle(p); await p.press("#w6u-qo-q", "Enter"); await settle(p);
   ok(await ev(ids => S.sel.size === 3 && ids.every(id => S.sel.has(id)), sids.slice(0, 3).map(x => x[0])), "TWS-06: 1-3 selects three tasks for bulk actions");
   await ev(() => { S.sel = new Set(); });
   const f13 = await ev(() => { const f = compileSearchQuery("#1,#3"); return Object.values(S.tasks).filter(t => f.test(t)).map(t => t.id); });
@@ -120,12 +120,12 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   /* TWS-08 (gap 13): N occurrences ahead create real tasks, bounded */
   const s8 = await ev(() => createTask({ title: "Standup TW", status: "next", due: "2026-11-16", recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } } }).id);
   await ev(id => { openDrawer(id); }, s8); await wait();
-  await p.fill(`#drawer input[data-act-change="twa-ahead"]`, "3"); await p.locator(`#drawer input[data-act-change="twa-ahead"]`).dispatchEvent("change"); await wait(200);
+  await p.fill(`#drawer input[data-act-change="twa-ahead"]`, "3"); await p.locator(`#drawer input[data-act-change="twa-ahead"]`).dispatchEvent("change"); await settle(p);
   const open8 = () => ev(() => Object.values(S.tasks).filter(t => t.title === "Standup TW" && !t.deletedAt && isOpen(t)).map(t => t.due).sort());
   let o8 = await open8();
   ok(o8.join() === "2026-11-16,2026-11-17,2026-11-18,2026-11-19", "TWS-08: 3 occurrences ahead are real open tasks " + o8.join());
   await ev(() => closeDrawer());
-  await ev(() => { const t = Object.values(S.tasks).find(t => t.title === "Standup TW" && t.due === "2026-11-18"); completeTask(t.id); }); await wait(100);
+  await ev(() => { const t = Object.values(S.tasks).find(t => t.title === "Standup TW" && t.due === "2026-11-18"); completeTask(t.id); }); await settle(p);
   o8 = await open8();
   ok(o8.length === 4 && o8.includes("2026-11-20") && !o8.includes("2026-11-18"), "TWS-08: completing one early keeps three ahead " + o8.join());
   ok(await ev(() => TWAUI.fillAhead()) === 0, "TWS-08: a second pass adds nothing");
@@ -142,9 +142,9 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   /* TWS-10 (gap 4): Taskwarrior date words in the quick-add box and in the date field */
   await go("inbox");
   const b10 = await ev(() => Object.keys(S.tasks));
-  await p.fill("#qa", "Pay invoice due eom+2d"); await wait(80);
+  await p.fill("#qa", "Pay invoice due eom+2d"); await settle(p);
   if (await ev(() => { const s = document.getElementById("qaTokens"); return !!s && !s.hidden; })) await p.press("#qa", "Escape");
-  await p.press("#qa", "Enter"); await wait(300);
+  await p.press("#qa", "Enter"); await settle(p);
   const t10 = await ev(b => Object.values(S.tasks).find(x => !b.includes(x.id)), b10);
   ok(t10 && t10.title === "Pay invoice" && t10.due === "2026-12-02", "TWS-10: quick add reads due eom+2d " + JSON.stringify(t10 && [t10.title, t10.due]));
 
