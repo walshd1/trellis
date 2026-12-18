@@ -1,7 +1,7 @@
 /* Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"): the browser parts. Ids TW2S-xx.
    Run: node app/test/taskwarrior-r2.smoke.js   (ONLY=TW2S-01 runs one). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -41,7 +41,7 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
   browser = await chromium.launch();
 
   /* ---------------- bug 2 / bug 3: one priority table; a context's new tasks match the context ---------------- */
-  await T("TW2S-01", async ({ ev, wait, ok }) => {
+  await T("TW2S-01", async ({ p, ev, ok }) => {
     await ev(() => Lazy.load("importers")); // TWA.toPlan: js/taskwarrior/tw-format.js loads with the importers since the start-up split
     const r = await ev(() => {
       const recs = [{ uuid: "11111111-0000-4000-8000-000000000001", description: "Hot import", priority: "H", status: "pending", entry: "20261101T000000Z" }, { uuid: "11111111-0000-4000-8000-000000000002", description: "Low import", priority: "L", status: "pending", entry: "20261101T000000Z" }];
@@ -58,7 +58,7 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
       const filters = ["priority:H", "priority:M", "priority:L", "+work", "project:Job", "+work priority:H", "@phone", "project:Job +work priority:L", "size:large"];
       return filters.map(f => { const c = TWC.define("C " + f, f); const okSelf = TWC.selfCheck(c); TWC.activate(c.id); const t = quickAdd("Made in context " + filters.indexOf(f)); const shown = !!t && Object.keys(S.tasks).includes(t.id); TWC.activate(null); return { f, okSelf, shown, priority: t && Store.get("tasks", t.id) && Store.get("tasks", t.id).priority }; });
     });
-    await wait(100);
+    await settle(p);
     ok(rt.every(x => x.okSelf && x.shown), "a task quick-added in each context is created and still shown (C2-implied-priority): " + JSON.stringify(rt));
     const warn = await ev(() => { const c = TWC.define("Odd", "priority:H OR +x"); return TWC.selfCheck(c); });
     ok(warn === false, "a filter its defaults cannot satisfy (alternatives) is reported: new tasks would be hidden");
@@ -96,68 +96,68 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
   /* ---------------- bug 7: colour rules follow the theme right after the switch ---------------- */
   const lum = c => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  await T("TW2S-04", async ({ p, ev, wait, ok, go }) => {
+  await T("TW2S-04", async ({ p, ev, ok, go }) => {
     const id = await ev(() => { const t = createTask({ title: "Tinted row", status: "next", priority: 4 }); S.settings.colorRules = { merge: false, rules: [{ id: "r1", kind: "filter", value: "priority >= 4", fg: "", bg: "#2a78d6", on: true }].concat(TWK.rules().filter(r => r.kind === "state")) }; saveSettings(); return t.id; });
-    await go("next"); await wait(200);
+    await go("next"); await settle(p);
     const read = () => ev(id => { const row = document.querySelector(`#viewBody .row[data-id="${id}"]`); const t = row && (row.querySelector(".title,.t-title,.row-title") || row); return row ? { bg: getComputedStyle(row).backgroundColor, fg: getComputedStyle(t).color } : null; }, id);
     const light = await read();
     await ev(() => ACT["set-theme"]({ value: "dark", dataset: {} })); // no render after the switch
     const dark = await read();
     ok(light && dark && ratio(light.bg, light.fg) >= 4.5 && ratio(dark.bg, dark.fg) >= 4.5, "the tint is recomputed at once on an app theme switch (K2-theme-switch-stale): light " + ratio(light.bg, light.fg).toFixed(2) + ", dark " + ratio(dark.bg, dark.fg).toFixed(2));
     await ev(() => ACT["set-theme"]({ value: "system", dataset: {} }));
-    await p.emulateMedia({ colorScheme: "dark" }); await wait(150);
+    await p.emulateMedia({ colorScheme: "dark" }); await settle(p);
     const sys = await read();
     ok(ratio(sys.bg, sys.fg) >= 4.5 && sys.bg !== light.bg, "and when the system colour scheme changes in system mode: " + ratio(sys.bg, sys.fg).toFixed(2));
   });
 
   /* ---------------- bug 10 / row 68: virtual-tag names are not tags ---------------- */
-  await T("TW2S-05", async ({ p, ev, wait, ok }) => {
+  await T("TW2S-05", async ({ p, ev, ok }) => {
     const r = await ev(() => { const x = QuickAdd.parse("Paint fence +OVERDUE +garden", { mode: "trellis", now: new Date(), projects: [], settings: S.settings }); return { tags: x.tags, warnings: x.warnings, title: x.title }; });
     ok(!r.tags.includes("overdue") && r.tags.includes("garden") && r.warnings.some(w => /virtual tag/.test(w)), "quick add leaves +OVERDUE out and says why (QA2-virtual-tag-add): " + JSON.stringify(r));
     const lower = await ev(() => QuickAdd.parse("Paint fence +overdue", { mode: "trellis", now: new Date(), projects: [], settings: S.settings }).tags);
     ok(lower.includes("overdue"), "lower-case words stay ordinary tags (Taskwarrior's virtual tags are upper case)");
     const id = await ev(() => createTask({ title: "Tag me", status: "next" }).id);
-    await ev(id => openDrawer(id), id); await wait(250);
-    await p.fill("#d-newtag", "BLOCKED"); await p.press("#d-newtag", "Enter"); await wait(200);
+    await ev(id => openDrawer(id), id); await settle(p);
+    await p.fill("#d-newtag", "BLOCKED"); await p.press("#d-newtag", "Enter"); await settle(p);
     const st = await ev(id => ({ tags: S.tasks[id].tags, toast: document.getElementById("toasts").textContent }), id);
     ok(!st.tags.includes("blocked") && /virtual tag/.test(st.toast), "the tag editor refuses it with a message: " + JSON.stringify(st));
   });
 
   /* ---------------- rows 9, 134, 200, 201: several timers, a timer without a task, intervals ---------------- */
-  await T("TW2S-06", async ({ p, ev, wait, ok, go }) => {
+  await T("TW2S-06", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { S.settings.sp = Object.assign({}, S.settings.sp, { idleOn: false, breakOn: false }); saveSettings(); return { a: createTask({ title: "Write", status: "next" }).id, b: createTask({ title: "Call", status: "next" }).id }; });
     await ev(ids => spStart(ids.a, { silent: true }), ids);
-    await ev(id => openDrawer(id), ids.b); await wait(250);
-    await p.click('#drawer [data-act="tw2-along"]'); await wait(150);
+    await ev(id => openDrawer(id), ids.b); await settle(p);
+    await p.click('#drawer [data-act="tw2-along"]'); await settle(p);
     const act = await ev(ids => ({ timers: TW2.timers().length, active: Object.values(ids).map(id => compileSearchQuery("+ACTIVE").test(S.tasks[id])), urg: TWU.facts(S.tasks[ids.b]).active }), ids);
     ok(act.timers === 1 && act.active.every(Boolean) && act.urg, "a second task tracks alongside: both are +ACTIVE and count as active for urgency: " + JSON.stringify(act));
     await ev(() => closeDrawer()); await p.clock.runFor(30 * 60000); // half an hour
-    await go("twactive"); await wait(400);
+    await go("twactive"); await settle(p);
     ok(await ev(() => document.querySelectorAll("#viewBody .tw2-t tbody tr").length >= 2), "the Active timers page lists both running timers");
     await p.fill('form[data-form="tw2-free"] input[name="note"]', "Reading the mail"); await p.fill('form[data-form="tw2-free"] input[name="tags"]', "admin");
-    await p.click('form[data-form="tw2-free"] button'); await wait(200);
+    await p.click('form[data-form="tw2-free"] button'); await settle(p);
     ok(await ev(() => TW2.timers().some(x => !x.taskId && x.note === "Reading the mail" && x.tags[0] === "admin")), "a timer without a task starts with a note and tags");
     await p.clock.runFor(15 * 60000);
     const st = await ev(ids => { TW2.timers().forEach(x => TW2.stopTimer(x.id, { silent: true })); spStop({ silent: true }); return null; }, ids);
-    await wait(150);
+    await settle(p);
     const r = await ev(ids => ({ ivA: (S.tasks[ids.a].intervals || []).length, ivB: (S.tasks[ids.b].intervals || []).map(x => Math.round((x.e - x.s) / 60000)), secB: Object.values(S.tasks[ids.b].tsd || {}).reduce((a, b) => a + b, 0), log: TW2.timeLog().map(x => [x.note, Math.round((x.e - x.s) / 60000)]) }), ids);
     ok(r.ivA === 1 && r.ivB.length === 1 && r.ivB[0] >= 44 && r.secB >= 44 * 60 && r.log.length === 1 && r.log[0][1] === 15, "stopping leaves start/end intervals per task, the time on the task's day, and the task-less interval in the time log: " + JSON.stringify(r));
-    await ev(id => openDrawer(id), ids.b); await wait(250);
+    await ev(id => openDrawer(id), ids.b); await settle(p);
     ok(await ev(() => document.querySelectorAll("#drawer .tw2-ivl li").length === 1), "the drawer lists the task's intervals");
-    await go("twactive"); await wait(300);
+    await go("twactive"); await settle(p);
     ok(await ev(() => /Reading the mail/.test(document.getElementById("viewBody").textContent) && /Write/.test(document.getElementById("viewBody").textContent)), "today's intervals list tasks and task-less time");
-    const sw = await ev(ids => { TW2.startTimer(ids.a, { silent: true }); spStart(ids.a, { silent: true }); return null; }, ids); await wait(100);
+    const sw = await ev(ids => { TW2.startTimer(ids.a, { silent: true }); spStart(ids.a, { silent: true }); return null; }, ids); await settle(p);
     ok(await ev(ids => TW2.timers().length === 0 && S.settings.tracking.taskId === ids.a, ids), "starting the main timer on a task with an extra timer takes it over (no double count)");
     void st; void sw;
   });
 
   /* ---------------- row 53: limit:N; rows 65, 67: +TEMPLATE / +INSTANCE / +ORPHAN ---------------- */
-  await T("TW2S-07", async ({ p, ev, wait, ok, go }) => {
+  await T("TW2S-07", async ({ p, ev, ok, go }) => {
     await ev(() => { for (let i = 1; i <= 6; i++) createTask({ title: "Lim " + i, status: "next", tags: ["lim"] }); S.settings.filters = (S.settings.filters || []).concat([{ id: "flim", name: "Limited", query: "#lim limit:2" }]); saveSettings(); });
-    await go("filter-flim"); await wait(300);
+    await go("filter-flim"); await settle(p);
     const vis = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].filter(r => r.style.display !== "none").length);
     ok(await vis() === 2 && await ev(() => !!document.querySelector(".tw2-more")), "a saved filter with limit:2 shows two rows and Show more");
-    await p.click(".tw2-more"); await wait(100);
+    await p.click(".tw2-more"); await settle(p);
     ok(await vis() === 4, "Show more shows the next two");
     const lim = await ev(() => [Filter.limitOf("#lim limit:2"), compileSearchQuery("#lim limit:page").limit]);
     ok(lim[0].limit === 2 && lim[0].query === "#lim" && lim[1] === "page", "limit:N / limit:page leave the filter and set the cap");
@@ -172,40 +172,40 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
   });
 
   /* ---------------- rows 144, 145: stats and udas reports ---------------- */
-  await T("TW2S-08", async ({ ev, wait, ok, go }) => {
+  await T("TW2S-08", async ({ p, ev, ok, go }) => {
     await ev(() => { createTask({ title: "S1", status: "next", tags: ["x"] }); const d = createTask({ title: "S2", status: "next" }); completeTask(d.id); TWP.define({ name: "size", type: "text" }); createTask({ title: "S3", status: "next", cf: { lost99: "v" } }); });
-    await go("twstats"); await wait(500);
+    await go("twstats"); await settle(p);
     const s = await ev(() => document.getElementById("viewBody").textContent);
     ok(/Average age of open tasks/.test(s) && /Average time to complete/.test(s) && /Data size/.test(s) && /By status/.test(s), "the Statistics page shows counts, averages and the data size");
-    await go("twudas"); await wait(400);
+    await go("twudas"); await settle(p);
     const u = await ev(() => document.getElementById("viewBody").textContent);
     ok(/size/.test(u) && /Global/.test(u) && /lost99/.test(u), "the Properties report lists properties and orphan values");
   });
 
   /* ---------------- row 151: a saved filter can ignore the context ---------------- */
-  await T("TW2S-09", async ({ p, ev, wait, ok, go }) => {
+  await T("TW2S-09", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { const w = createTask({ title: "Work thing", status: "next", tags: ["work"] }); const h = createTask({ title: "Home thing", status: "next", tags: ["home"] });
       S.settings.filters = (S.settings.filters || []).concat([{ id: "fall", name: "All things", query: "thing" }]); saveSettings(); const c = TWC.define("Work", "+work"); TWC.activate(c.id); return { w: w.id, h: h.id }; });
-    await go("filter-fall"); await wait(300);
+    await go("filter-fall"); await settle(p);
     const rows = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => S.tasks[r.dataset.id] ? S.tasks[r.dataset.id].title : Store.get("tasks", r.dataset.id).title).sort().join(","));
     ok(await rows() === "Work thing", "the context narrows the saved filter");
-    await p.click(".tw2-ctx"); await wait(300);
+    await p.click(".tw2-ctx"); await settle(p);
     ok(await rows() === "Home thing,Work thing" && await ev(() => document.querySelector(".tw2-ctx").getAttribute("aria-pressed") === "true"), "Ignore context shows every task in that filter");
-    await go("next"); await wait(300);
+    await go("next"); await settle(p);
     ok(await ev(ids => !Object.keys(S.tasks).includes(ids.h), ids), "other lists keep the context");
   });
 
   /* ---------------- row 106: bulk confirmation above a threshold ---------------- */
-  await T("TW2S-10", async ({ p, ev, wait, ok, go }) => {
+  await T("TW2S-10", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => [1, 2, 3, 4, 5].map(i => createTask({ title: "Bulk " + i, status: "next" }).id));
-    await go("next"); await wait(200);
-    await ev(ids => { S.settings.twBulkConfirm = 3; saveSettings(); ids.forEach(id => S.sel.add(id)); renderBulkBar(); }, ids); await wait(150);
-    await p.selectOption('#bulkbar [data-act-change="bulk-status"]', "someday"); await wait(200);
+    await go("next"); await settle(p);
+    await ev(ids => { S.settings.twBulkConfirm = 3; saveSettings(); ids.forEach(id => S.sel.add(id)); renderBulkBar(); }, ids); await settle(p);
+    await p.selectOption('#bulkbar [data-act-change="bulk-status"]', "someday"); await settle(p);
     ok(await ev(ids => ids.every(id => S.tasks[id].status === "next") && !!document.querySelector('#modalWrap form[data-form="tw2-bulk"]'), ids), "changing 5 tasks with the limit at 3 asks first");
-    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await wait(200);
+    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await settle(p);
     ok(await ev(ids => ids.every(id => Store.get("tasks", id).status === "someday"), ids), "confirming applies the change");
-    await ev(ids => { S.sel.clear(); ids.slice(0, 2).forEach(id => S.sel.add(id)); renderBulkBar(); }, ids); await wait(150);
-    await p.selectOption('#bulkbar [data-act-change="bulk-status"]', "next"); await wait(200);
+    await ev(ids => { S.sel.clear(); ids.slice(0, 2).forEach(id => S.sel.add(id)); renderBulkBar(); }, ids); await settle(p);
+    await p.selectOption('#bulkbar [data-act-change="bulk-status"]', "next"); await settle(p);
     ok(await ev(ids => ids.slice(0, 2).every(id => Store.get("tasks", id).status === "next") && !document.querySelector('#modalWrap form[data-form="tw2-bulk"]'), ids), "two tasks change without asking");
   });
 

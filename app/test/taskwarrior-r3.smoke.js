@@ -1,7 +1,7 @@
 /* Taskwarrior round-3 fixes (docs/benchmarks/FULL-TASKWARRIOR.md "Round-3 fixes"): the browser parts. Ids TW3S-xx.
    Run: node app/test/taskwarrior-r3.smoke.js   (ONLY=TW3S-01 runs one). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -31,24 +31,24 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
   browser = await chromium.launch();
 
   /* ---------------- bug 1 / bug 12: limit:N acts on the rows it shows ---------------- */
-  await T("TW3S-01", async ({ p, ev, wait, ok, go }) => {
+  await T("TW3S-01", async ({ p, ev, ok, go }) => {
     await ev(() => { for (let i = 1; i <= 6; i++) createTask({ title: "Lim " + i, status: "next", tags: ["lim"] }); S.settings.filters = (S.settings.filters || []).concat([{ id: "flim", name: "Limited", query: "#lim limit:2" }, { id: "fzero", name: "Zero", query: "#lim limit:0" }]); saveSettings(); });
     await go("filter-flim");
     const rows = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => r.dataset.id));
     ok((await rows()).length === 2 && await ev(() => /hidden by limit: 4/.test((document.querySelector(".tw2-more") || {}).textContent || "")), "two rows and Show more (4 hidden)");
     const first = (await rows())[0];
-    await ev(id => { S.sel.add(id); render(); }, first); await wait(200);
-    await p.keyboard.press("Control+a"); await wait(250);
+    await ev(id => { S.sel.add(id); render(); }, first); await settle(p);
+    await p.keyboard.press("Control+a"); await settle(p);
     ok(await ev(() => S.sel.size) === 2, "Ctrl+A selects the 2 rows the limit shows, not 6");
-    await p.click('#bulkbar [data-act="bulk-done"]'); await wait(300);
+    await p.click('#bulkbar [data-act="bulk-done"]'); await settle(p);
     ok(await ev(() => Object.values(Store.all("tasks")).filter(t => /^Lim /.test(t.title) && t.status === "done").length) === 2, "bulk Done completes the 2 shown tasks only");
-    await ev(() => { S.sel.clear(); render(); }); await wait(200);
+    await ev(() => { S.sel.clear(); render(); }); await settle(p);
     // j / k stay on the rows the limit shows
     await p.mouse.click(5, 400); await ev(() => { S.kb = -1; });
-    for (let i = 0; i < 5; i++) { await p.keyboard.press("j"); await wait(60); }
+    for (let i = 0; i < 5; i++) { await p.keyboard.press("j"); await settle(p); }
     const kb = await ev(() => { const r = document.querySelector("#viewBody .row.kb[data-id]"); return r ? { id: r.dataset.id, n: [...document.querySelectorAll("#viewBody .row[data-id]")].indexOf(r), rows: document.querySelectorAll("#viewBody .row[data-id]").length } : null; });
     ok(!kb || (kb.n < kb.rows && kb.rows === 2), "j never walks onto a hidden row: " + JSON.stringify(kb));
-    await p.click(".tw2-more"); await wait(300);
+    await p.click(".tw2-more"); await settle(p);
     ok((await rows()).length === 4, "Show more adds the next rows to the list");
     await go("filter-fzero");
     const z = { more: await ev(() => !!document.querySelector(".tw2-more")), banner: await ev(() => [...document.querySelectorAll("#viewBody .banner")].map(b => b.textContent).join(" | ")), cons: p.cons.slice(0, 2) };
@@ -58,33 +58,33 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
   });
 
   /* ---------------- bug 2: every multi-task change goes through the one gate ---------------- */
-  await T("TW3S-02", async ({ p, ev, wait, ok, go }) => {
+  await T("TW3S-02", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { S.settings.twBulkConfirm = 3; saveSettings(); return [1, 2, 3, 4, 5].map(i => createTask({ title: "Bulk " + i, status: "next" }).id); });
     await go("next");
-    const sel = async () => { await ev(ids => { closeModal(); S.sel.clear(); ids.forEach(id => S.sel.add(id)); render(); renderBulkBar(); }, ids); await wait(200); };
+    const sel = async () => { await ev(ids => { closeModal(); S.sel.clear(); ids.forEach(id => S.sel.add(id)); render(); renderBulkBar(); }, ids); await settle(p); };
     const count = f => ev(([ids, f]) => ids.filter(id => new Function("t", "return " + f)(Store.get("tasks", id) || {})).length, [ids, f]);
     // right-click menu → Priority: asks; Cancel changes nothing; Change all changes all five
-    await sel(); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await wait(250);
-    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await wait(150); await p.click('#ctxMenu [data-cm="prio"][data-v="3"]'); await wait(250);
+    await sel(); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await settle(p);
+    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await settle(p); await p.click('#ctxMenu [data-cm="prio"][data-v="3"]'); await settle(p);
     ok(await modal(ev) && await count("t.priority === 3") === 0, "the right-click menu asks before changing 5 tasks");
-    await p.click('#modalWrap [data-act="close-modal"]'); await wait(200);
+    await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
     ok(await count("t.priority === 3") === 0, "Cancel changes nothing");
-    await sel(); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await wait(250);
-    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await wait(150); await p.click('#ctxMenu [data-cm="prio"][data-v="3"]'); await wait(250);
-    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await wait(250);
+    await sel(); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await settle(p);
+    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await settle(p); await p.click('#ctxMenu [data-cm="prio"][data-v="3"]'); await settle(p);
+    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await settle(p);
     ok(await count("t.priority === 3") === 5 && !await ev(() => { const m = document.getElementById("ctxMenu"); return m && !m.hidden; }), "Change all applies it to all five and closes the menu");
     // the bulk-bar Archive button (Plane) and the trash button ask too
     await sel(); ok(await ev(() => !!document.querySelector('#bulkbar [data-act="plv-b-archive"]')), "the bulk bar has Archive");
-    await p.click('#bulkbar [data-act="plv-b-archive"]'); await wait(250);
+    await p.click('#bulkbar [data-act="plv-b-archive"]'); await settle(p);
     ok(await modal(ev) && await count("t.status === 'archived'") === 0, "Archive asks before archiving 5 tasks");
-    await sel(); await p.click('#bulkbar [data-act="bulk-trash"]'); await wait(250);
+    await sel(); await p.click('#bulkbar [data-act="bulk-trash"]'); await settle(p);
     ok(await modal(ev) && await count("!!t.deletedAt") === 0, "the trash button asks before trashing 5 tasks");
-    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await wait(250);
+    await p.click('#modalWrap form[data-form="tw2-bulk"] button.primary'); await settle(p);
     ok(await count("!!t.deletedAt") === 5, "confirming trashes them");
     // under the limit nothing asks
-    await ev(ids => { ids.forEach(restoreTask); S.sel.clear(); ids.slice(0, 2).forEach(id => S.sel.add(id)); render(); renderBulkBar(); }, ids); await wait(250);
-    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await wait(250);
-    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await wait(150); await p.click('#ctxMenu [data-cm="prio"][data-v="2"]'); await wait(250);
+    await ev(ids => { ids.forEach(restoreTask); S.sel.clear(); ids.slice(0, 2).forEach(id => S.sel.add(id)); render(); renderBulkBar(); }, ids); await settle(p);
+    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await settle(p);
+    await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await settle(p); await p.click('#ctxMenu [data-cm="prio"][data-v="2"]'); await settle(p);
     ok(!await modal(ev) && await count("t.priority === 2") === 2, "two tasks change without asking");
   });
 
@@ -99,7 +99,7 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
   });
 
   /* ---------------- bug 9: +ORPHAN after a global property is deleted ---------------- */
-  await T("TW3S-04", async ({ p, ev, wait, ok, go }) => {
+  await T("TW3S-04", async ({ p, ev, ok, go }) => {
     const r = await ev(async () => {
       const sl = ms => new Promise(res => setTimeout(res, ms));
       const size = TWP.define({ name: "size", type: "select", options: [{ id: "o1", name: "small" }, { id: "o3", name: "large" }] });
@@ -116,7 +116,7 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
     ok(r.marked, "project copies of a global property are marked");
     ok(r.orph === "AB", "+ORPHAN matches the loose task and the task in a project alike: " + r.orph);
     ok(r.copyGone && r.kept, "the project copy is taken out; the values stay on the tasks");
-    await go("twudas"); await wait(800);
+    await go("twudas"); await settle(p);
     ok(await ev(id => [...document.querySelectorAll("#viewBody td.mono")].some(td => td.textContent.trim() === id), r.size), "the Properties report lists the orphaned values");
     const back = await ev(async r => { const rec = Store.get("pages", r.size); delete rec.deletedAt; rec.updatedAt = Date.now(); Store.put("pages", rec); TWP.ensure(); await new Promise(res => setTimeout(res, 60)); return { copy: (S.projects[r.pj].fields || []).some(f => f.id === r.size), orph: Object.values(S.tasks).filter(t => compileSearchQuery("+ORPHAN").test(t)).length }; }, r);
     ok(back.copy && back.orph === 0, "restoring the property brings the copy and the values back: " + JSON.stringify(back));
@@ -176,12 +176,12 @@ const modal = ev => ev(() => !!document.querySelector('#modalWrap form[data-form
   });
 
   /* ---------------- bug 8: virtual-tag names in quick add ---------------- */
-  await T("TW3S-07", async ({ p, ev, wait, ok, go }) => {
+  await T("TW3S-07", async ({ p, ev, ok, go }) => {
     await go("inbox");
     for (const src of ["Paint fence +OVERDUE", "Paint shed #OVERDUE"]) {
-      const qa = await p.$("#qa"); await qa.fill(src); await wait(250);
+      const qa = await p.$("#qa"); await qa.fill(src); await settle(p);
       const chip = await ev(() => [...document.querySelectorAll(".warnchip")].map(x => x.textContent).join(" "));
-      await qa.press("Enter"); await wait(300);
+      await qa.press("Enter"); await settle(p);
       const r = await ev(t => ({ toast: (document.getElementById("toasts") || {}).textContent || "", task: (Object.values(S.tasks).find(x => x.title === t) || null), proj: Object.values(S.projects).some(x => /overdue/i.test(x.name)) }), src.replace(/ [#+]OVERDUE$/, ""));
       ok(/virtual tag/.test(chip) && /virtual tag/.test(r.toast) && r.task && !(r.task.tags || []).some(x => /overdue/i.test(x)) && !r.proj, `${src}: refused with the warning (preview chip and a toast on adding), no tag, no project (${JSON.stringify({ chip, toast: r.toast.slice(0, 80) })})`);
     }

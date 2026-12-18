@@ -12,7 +12,7 @@
            12 px under its row (plain In-row mode and the Mindwtr look).
    Run: node app/test/w13-tasks.smoke.js   (ONLY=W13A-01 runs one). */
 "use strict";
-const { browserType: chromium, onLoad, appPath, bundled } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -47,34 +47,34 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
 (async () => {
   browser = await chromium.launch();
 
-  await T("W13A-01", async ({ p, ev, ok, wait, go, reload }) => {
+  await T("W13A-01", async ({ p, ev, ok, go, reload }) => {
     const id = await ev(() => createTask({ title: "Undo probe", status: "next" }).id);
     // on (default): an Undo button
     await go("next"); await p.click(`${row(id)} .check`);
     ok(await until(p, () => [...document.querySelectorAll("#toasts .toast")].some(t => t.querySelector("button"))), "on: completing shows a notice with an Undo button");
-    await p.keyboard.press("Control+z"); await wait(200);
+    await p.keyboard.press("Control+z"); await settle(p);
     ok(await ev(i => !isDoneStatus(S.tasks[i]), id), "Ctrl+Z reopens it");
     // the switch in Settings → Keyboard, found by Settings search
-    await go("settings/general"); await p.fill("#viewBody #w10u-ss-q", "undo"); await wait(250);
+    await go("settings/general"); await p.fill("#viewBody #w10u-ss-q", "undo"); await settle(p);
     const hits = await ev(() => [...document.querySelectorAll("#w10u-ss-list .w10u-ss-item")].map(b => b.innerText.replace(/\s+/g, " ")));
     ok(hits.some(h => /Offer Undo after each change/.test(h) && /Keyboard/.test(h)), "Settings search for “undo” finds the switch under Keyboard: " + JSON.stringify(hits.slice(0, 4)));
     await ev(() => { S.ui.w10uSq = ""; }); await go("settings/keyboard");
     const box = p.locator('#viewBody input[data-act-change="w13a.undo"]');
     ok(await box.isChecked(), "the switch is on by default");
-    await box.uncheck(); await wait(100);
+    await box.uncheck(); await settle(p);
     ok(await ev(() => lpGet("undoToasts") === false && !("undoToasts" in S.settings)), "off is stored on this device only");
     // off: no Undo notice, Ctrl+Z still undoes
     await ev(() => { document.querySelectorAll("#toasts .toast").forEach(t => t.remove()); }); await go("next"); await blur(p);
     await p.click(`${row(id)} .check`);
     ok(await until(p, i => isDoneStatus(S.tasks[i]), id), "the task is completed");
     ok(await ev(() => ![...document.querySelectorAll("#toasts .toast")].some(t => t.querySelector("button"))), "off: no notice with an Undo button");
-    await p.keyboard.press("Control+z"); await wait(250);
+    await p.keyboard.press("Control+z"); await settle(p);
     ok(await ev(i => { const t = S.tasks[i]; return t && !t.deletedAt && !isDoneStatus(t); }, id), "off: Ctrl+Z still makes it live and open again");
     // notices without Undo are not affected; an action toast that must be seen passes keep
     await ev(() => { toast("Plain info"); toast("Must see", () => {}, true); });
     ok(await ev(() => { const ts = [...document.querySelectorAll("#toasts .toast")].map(t => [t.innerText, !!t.querySelector("button")]); return ts.some(([x, b]) => /Plain info/.test(x) && !b) && ts.some(([x, b]) => /Must see/.test(x) && !b); }), "informational notices still show; keep shows the text without the button");
     // the z key (Standard preset) too
-    await p.click(`${row(id)} .check`); await wait(200); await blur(p); await p.keyboard.press("z"); await wait(250);
+    await p.click(`${row(id)} .check`); await settle(p); await blur(p); await p.keyboard.press("z"); await settle(p);
     ok(await ev(i => !isDoneStatus(S.tasks[i]), id), "off: z undoes as well");
     await reload();
     ok(await ev(() => lpGet("undoToasts") === false && !("undoToasts" in S.settings)), "kept after a reload, not in S.settings");
@@ -82,7 +82,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     ok(!(await p.locator('#viewBody input[data-act-change="w13a.undo"]').isChecked()), "the switch shows off after the reload");
   });
 
-  await T("W13A-02", async ({ p, ev, ok, wait, go }) => {
+  await T("W13A-02", async ({ p, ev, ok, go }) => {
     await ev(() => Lazy.load("calendar")); // calTitle: the calendar page (the "calendar" Lazy group)
     // weekday names win within the coming week, so the clock sits three weeks before the due date
     const id = await ev(() => createTask({ title: "Persian probe", status: "next", due: "2026-11-21" }).id);
@@ -107,7 +107,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     const fm = await ev(() => { const r = {}; ["dmy", "iso"].forEach(f => { S.settings.dateFormat = f; r[f] = fmtDate("2026-11-21"); }); S.settings.dateFormat = null; return r; });
     ok(fm.dmy === "30/08/1405" && fm.iso === "2026-11-21", "dmy reads the Persian day/month/year; ISO stays Gregorian " + JSON.stringify(fm));
     // calendar month title
-    await go("calendar"); await ev(() => { S.ui.calMode = "month"; S.ui.calDay = "2026-11-17"; render(); }); await wait(200);
+    await go("calendar"); await ev(() => { S.ui.calMode = "month"; S.ui.calDay = "2026-11-17"; render(); }); await settle(p);
     const title = await ev(() => calTitle());
     ok(title !== "November 2026" && /Aban|Azar/.test(title) && /1405/.test(title), `the month view title is in the Persian calendar: ${title} (was ${title0})`);
     // exports and quick add stay Gregorian
@@ -116,7 +116,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     const q = await ev(() => { const r = parseQuick("Pay rent tomorrow"); return r.due || r.start || null; });
     ok(String(q).slice(0, 10) === "2026-11-02", "quick add “tomorrow” sets the Gregorian next day: " + q);
     // back on Gregorian: exactly as before
-    await go("settings/general"); await p.selectOption('#viewBody select[data-act-change="w13a.cal"]', "gregory"); await wait(150);
+    await go("settings/general"); await p.selectOption('#viewBody select[data-act-change="w13a.cal"]', "gregory"); await settle(p);
     ok(await ev(() => S.settings.calendarSystem == null), "Gregorian clears the setting");
     const after = await ev(() => ["2026-11-21", "2026-12-24", "2027-02-03", "2025-06-30", "2026-11-03T14:30"].map(d => [fmtWhen(d), fmtExact(d)]));
     ok(JSON.stringify(after) === JSON.stringify(before), "dates read exactly as before: " + JSON.stringify(after));
@@ -137,16 +137,16 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
   }, { init: () => { const D = Intl.DateTimeFormat; const F = function (l, o) { if (o && o.calendar === "chinese") throw new RangeError("Invalid calendar"); return new D(l, o); }; F.prototype = D.prototype; F.supportedLocalesOf = D.supportedLocalesOf; Intl.DateTimeFormat = F; } });
 
   const FONTS_STUB = () => { window.__fontAsks = 0; window.queryLocalFonts = () => { window.__fontAsks++; return Promise.resolve([{ family: "Fira Sans" }, { family: "Fira Sans" }, { family: "Noto Serif" }]); }; };
-  await T("W13A-03", async ({ p, ev, ok, wait, go, reload }) => {
+  await T("W13A-03", async ({ p, ev, ok, go, reload }) => {
     ok(await ev(() => window.__fontAsks === 0), "the font list is not read before the user asks for it");
     await go("settings/appearance");
     await p.selectOption('#viewBody select[data-act-change="afa-font"]', "custom");
     ok(await until(p, () => document.querySelectorAll("#viewBody .w13a-font-item").length > 0), "choosing “Installed font…” lists the installed fonts");
     const names = await ev(() => [...document.querySelectorAll("#viewBody .w13a-font-item")].map(b => b.textContent));
     ok(JSON.stringify(names) === JSON.stringify(["Fira Sans", "Noto Serif"]), "deduplicated and sorted: " + names.join(", "));
-    await p.fill("#viewBody .w13a-fontq", "not"); await wait(100);
+    await p.fill("#viewBody .w13a-fontq", "not"); await settle(p);
     ok(JSON.stringify(await ev(() => [...document.querySelectorAll("#viewBody .w13a-font-item")].map(b => b.textContent))) === '["Noto Serif"]', "typing narrows the list");
-    await p.click('#viewBody .w13a-font-item[data-v="Noto Serif"]'); await wait(200);
+    await p.click('#viewBody .w13a-font-item[data-v="Noto Serif"]'); await settle(p);
     ok(/^"Noto Serif"/.test(await ev(() => getComputedStyle(document.body).fontFamily)), "picking Noto Serif applies it: " + await ev(() => getComputedStyle(document.body).fontFamily));
     ok(await ev(() => /,\s*\S/.test(getComputedStyle(document.body).fontFamily)), "with the theme font behind it");
     await reload();
@@ -157,23 +157,23 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     await ev(() => AFA.importTheme({ format: "trellis-theme", font: { family: "custom", name: "Surely Not Installed Font Xyz" } }));
     ok(await ev(() => lpGet("afaFontName") === "Noto Serif"), "importing a theme with a missing font.name ignores it");
     // Theme default clears it
-    await go("settings/appearance"); await p.selectOption('#viewBody select[data-act-change="afa-font"]', "theme"); await wait(150);
+    await go("settings/appearance"); await p.selectOption('#viewBody select[data-act-change="afa-font"]', "theme"); await settle(p);
     ok(await ev(() => !lpGet("afaFont") && !lpGet("afaFontName") && !/Noto Serif/.test(getComputedStyle(document.body).fontFamily)), "Theme default clears it");
   }, { init: FONTS_STUB });
 
-  await T("W13A-03b", async ({ p, ev, ok, wait, go }) => {
+  await T("W13A-03b", async ({ p, ev, ok, go }) => {
     await go("settings/appearance");
-    await p.selectOption('#viewBody select[data-act-change="afa-font"]', "custom"); await wait(300);
+    await p.selectOption('#viewBody select[data-act-change="afa-font"]', "custom"); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w13a-fontq") && !document.querySelector("#viewBody .w13a-font-item")), "without the API: a Font name field and no list");
     ok(/theme font/.test(await ev(() => document.querySelector('#viewBody [data-sec="afa-look"]').innerText)), "it says a missing font falls back to the theme font");
-    await p.fill("#viewBody .w13a-fontq", "Georgia"); await p.press("#viewBody .w13a-fontq", "Tab"); await wait(150);
+    await p.fill("#viewBody .w13a-fontq", "Georgia"); await p.press("#viewBody .w13a-fontq", "Tab"); await settle(p);
     ok(/^"?Georgia/.test(await ev(() => getComputedStyle(document.body).fontFamily)), "the typed name applies the same way: " + await ev(() => getComputedStyle(document.body).fontFamily));
-    await p.fill("#viewBody .w13a-fontq", 'x";}body{display:none'); await p.press("#viewBody .w13a-fontq", "Tab"); await wait(150);
+    await p.fill("#viewBody .w13a-fontq", 'x";}body{display:none'); await p.press("#viewBody .w13a-fontq", "Tab"); await settle(p);
     const r = await ev(() => ({ name: lpGet("afaFontName"), css: document.getElementById("afaLook").textContent, disp: getComputedStyle(document.body).display }));
     ok(r.name === "xbodydisplaynone" && !/[;{}]\s*body\s*\{\s*display/.test(r.css.replace(/body,input/g, "")) && r.disp !== "none", "the injection is stripped and the body stays visible: " + JSON.stringify(r.name));
   }, { init: () => { try { delete window.queryLocalFonts; } catch (e) {} } });
 
-  await T("W13A-04", async ({ p, ev, ok, wait, go }) => {
+  await T("W13A-04", async ({ p, ev, ok, go }) => {
     const id = await ev(() => createTask({ title: "Old name", status: "next" }).id);
     const id2 = await ev(() => createTask({ title: "Second row", status: "next" }).id);
     await go("next");
@@ -184,48 +184,48 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     // keys are suspended while renaming
     const kb0 = await ev(() => S.kb);
     await p.keyboard.type("j"); ok(await ev(k => S.kb === k, kb0), "typing j does not move the selection");
-    await p.fill(`${row(id)} input.w13a-rename`, "  New name  "); await p.keyboard.press("Enter"); await wait(250);
+    await p.fill(`${row(id)} input.w13a-rename`, "  New name  "); await p.keyboard.press("Enter"); await settle(p);
     ok(await ev(i => S.tasks[i].title === "New name" && !document.querySelector("#viewBody input.w13a-rename") && document.querySelector(`#viewBody .row[data-id="${i}"] .row-title`).textContent.includes("New name"), id), "Enter saves the trimmed title and the row shows it");
     await blur(p); await p.keyboard.press("Control+z");
     ok(await until(p, i => S.tasks[i].title === "Old name", id), "Ctrl+Z restores the old title");
-    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "X"); await p.keyboard.press("Escape"); await wait(200);
+    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "X"); await p.keyboard.press("Escape"); await settle(p);
     ok(await ev(i => S.tasks[i].title === "Old name" && document.querySelector(`#viewBody .row[data-id="${i}"] .row-title`).offsetParent !== null, id), "Escape keeps the old title and shows it again");
-    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "   "); await p.keyboard.press("Enter"); await wait(200);
+    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "   "); await p.keyboard.press("Enter"); await settle(p);
     ok(await ev(i => S.tasks[i].title === "Old name", id), "an empty title is not saved");
-    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "Clicked away +Proj #tag"); await p.click(`${row(id2)} .row-title`); await wait(300);
+    await rename(); await p.fill(`${row(id)} input.w13a-rename`, "Clicked away +Proj #tag"); await p.click(`${row(id2)} .row-title`); await settle(p);
     ok(await ev(i => S.tasks[i].title === "Clicked away +Proj #tag" && !S.tasks[i].tags.length, id), "clicking another row saves; quick-add tokens are not parsed");
     // the row ⋯ menu has it too
     await ev(() => closeDrawer()); await go("next");
     ok(await ev(i => { Interact.openMenu(i, 100, 100); return !!document.querySelector('#ctxMenu [data-cm="rename"]'); }, id), "the row menu offers Rename");
     await ev(() => Interact.closeMenu());
     // F2: in the editor in the Trellis look (unchanged), in the row with "F2 renames: In its row" and in the Mindwtr look
-    await blur(p); await p.keyboard.press("j"); await wait(50); const sel = await ev(() => kbTask().id);
-    await p.keyboard.press("F2"); await wait(300);
+    await blur(p); await p.keyboard.press("j"); await settle(p); const sel = await ev(() => kbTask().id);
+    await p.keyboard.press("F2"); await settle(p);
     ok(await ev(() => !$("#drawer").hidden && document.activeElement.id === "d-title" && !document.querySelector("#viewBody input.w13a-rename")), "Trellis look: F2 focuses the editor's title as before");
     await ev(() => closeDrawer()); await go("settings/keyboard");
     ok(await ev(() => document.querySelector('#viewBody select[data-act-change="w13a.f2"]').value === "ed"), "the F2 setting shows “In the task editor” by default in the Trellis look");
     await p.selectOption('#viewBody select[data-act-change="w13a.f2"]', "row"); await go("next"); await blur(p);
-    await p.keyboard.press("j"); await wait(50); const sel2 = await ev(() => kbTask().id); await p.keyboard.press("F2");
+    await p.keyboard.press("j"); await settle(p); const sel2 = await ev(() => kbTask().id); await p.keyboard.press("F2");
     ok(await until(p, i => !!document.querySelector(`#viewBody .row[data-id="${i}"] input.w13a-rename`) && $("#drawer").hidden, sel2), "with “In its row”: F2 renames the selected row in place");
-    await p.keyboard.press("Escape"); await wait(100);
+    await p.keyboard.press("Escape"); await settle(p);
     await ev(() => { lpSet("f2Mode", null); LF.setMode("mindwtr"); }); await go("next"); await blur(p);
-    await p.keyboard.press("j"); await wait(50); const sel3 = await ev(() => kbTask().id); await p.keyboard.press("F2");
+    await p.keyboard.press("j"); await settle(p); const sel3 = await ev(() => kbTask().id); await p.keyboard.press("F2");
     ok(await until(p, i => !!document.querySelector(`#viewBody .row[data-id="${i}"] input.w13a-rename`), sel3), "Mindwtr look: F2 renames in the row by default");
     await p.keyboard.type("Mindwtr renamed"); await p.keyboard.press("Enter");
     ok(await until(p, i => S.tasks[i].title === "Mindwtr renamed", sel3), "and Enter saves there too");
     ok(sel && p.scripts.includes(bundled("js/tasks/inline-rename.js")), "js/tasks/inline-rename.js loaded on first use"); // a bundled build: the bundle that holds it
   });
 
-  await T("W13A-05", async ({ p, ev, ok, wait, go }) => {
+  await T("W13A-05", async ({ p, ev, ok, go }) => {
     await ev(() => { S.settings.editorLayout = Object.assign({}, S.settings.editorLayout, { notes: "preview" }); saveSettings(); createTask({ title: "Edit probe", status: "next", notes: "Some **notes**" }); });
     await go("next"); await blur(p);
-    await p.keyboard.press("j"); await wait(50); const id = await ev(() => kbTask().id);
-    await p.keyboard.press("Shift+Enter"); await wait(300);
+    await p.keyboard.press("j"); await settle(p); const id = await ev(() => kbTask().id);
+    await p.keyboard.press("Shift+Enter"); await settle(p);
     const a = await ev(i => ({ open: !$("#drawer").hidden && S.openId === i, focus: document.activeElement && document.activeElement.id, edit: !!document.querySelector("#drawer #d-notes"), prev: !!document.querySelector("#drawer #d-notes-preview") }), id);
     ok(a.open && a.focus === "d-title" && a.edit && !a.prev, "Shift+Enter: the drawer opens in edit state, caret in the title " + JSON.stringify(a));
     ok(await ev(() => { const x = document.activeElement; return x.selectionStart === x.value.length; }), "the caret is at the end of the title");
     await ev(() => { closeDrawer(); S.ui.notesMode = {}; }); await go("next"); await blur(p);
-    await p.keyboard.press("j"); await wait(50); await p.keyboard.press("Enter"); await wait(300);
+    await p.keyboard.press("j"); await settle(p); await p.keyboard.press("Enter"); await settle(p);
     const b = await ev(() => ({ open: !$("#drawer").hidden, focus: document.activeElement && document.activeElement.id, prev: !!document.querySelector("#drawer #d-notes-preview") }));
     ok(b.open && b.prev && b.focus !== "d-title", "Enter: the layout's Preview, title not focused " + JSON.stringify(b));
     await ev(() => closeDrawer()); await go("next"); await blur(p);
@@ -234,45 +234,45 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     await ev(() => closeModal());
     // Vim: e opens for editing
     await ev(() => { S.settings.keyPreset = "vim"; saveSettings(); S.ui.notesMode = {}; }); await go("next"); await blur(p);
-    await p.keyboard.press("j"); await wait(50); await p.keyboard.press("e"); await wait(300);
+    await p.keyboard.press("j"); await settle(p); await p.keyboard.press("e"); await settle(p);
     ok(await ev(() => !$("#drawer").hidden && document.activeElement.id === "d-title" && !!document.querySelector("#drawer #d-notes")), "Vim e opens it for editing too");
     await ev(() => { closeDrawer(); S.settings.keyPreset = "emacs"; saveSettings(); S.ui.notesMode = {}; }); await go("next"); await blur(p);
-    await p.keyboard.press("Alt+n"); await wait(50); await p.keyboard.press("Control+e"); await wait(300);
+    await p.keyboard.press("Alt+n"); await settle(p); await p.keyboard.press("Control+e"); await settle(p);
     ok(await ev(() => !$("#drawer").hidden && document.activeElement.id === "d-title"), "Emacs Ctrl+E opens it for editing");
     await ev(() => { closeDrawer(); S.settings.keyPreset = "standard"; saveSettings(); });
     // quick add keeps its own Shift+Enter (add, keep the destination): nothing opens
-    await p.fill("#qa", "Typed in quick add"); await p.press("#qa", "Shift+Enter"); await wait(300);
+    await p.fill("#qa", "Typed in quick add"); await p.press("#qa", "Shift+Enter"); await settle(p);
     ok(await ev(() => Object.values(S.tasks).some(t => t.title === "Typed in quick add") && $("#drawer").hidden), "Shift+Enter in quick add still adds the task");
   });
 
-  await T("W13A-06", async ({ p, ev, ok, wait, go }) => {
+  await T("W13A-06", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { const pr = createProject({ name: "Home" }); return [createTask({ title: "With notes", status: "next", notes: "line1\n**bold**", projectId: pr.id, due: "2026-11-20", steps: [{ id: "s1", text: "one", done: true }, { id: "s2", text: "two", done: false }] }).id, createTask({ title: "No notes", status: "next" }).id]; });
     await go("next");
     await p.click(`${row(ids[0])} .row-title`, { button: "right" });
     ok(await p.locator('#ctxMenu [data-cm="copy-desc"]').count() === 1 && /Copy notes/.test(await p.locator('#ctxMenu').innerText()) && await p.locator('#ctxMenu [data-cm="copy-title"]').count() === 1, "a task with notes offers Copy notes; Copy title stays");
-    await p.click('#ctxMenu [data-cm="copy-desc"]'); await wait(150);
+    await p.click('#ctxMenu [data-cm="copy-desc"]'); await settle(p);
     ok(await ev(() => window.__clip[window.__clip.length - 1]) === "line1\n**bold**", "the clipboard holds the notes exactly as stored");
     ok(await ev(() => /Notes copied/.test(document.querySelector("#toasts").innerText)), "a “Notes copied” notice");
     await p.click(`${row(ids[1])} .row-title`, { button: "right" });
     ok(await p.locator('#ctxMenu [data-cm="copy-desc"]').count() === 0, "a task without notes does not");
     await p.keyboard.press("Escape");
-    await p.click(`${row(ids[0])} .row-title`, { button: "right" }); await p.click('#ctxMenu [data-cm="copy-details"]'); await wait(150);
+    await p.click(`${row(ids[0])} .row-title`, { button: "right" }); await p.click('#ctxMenu [data-cm="copy-details"]'); await settle(p);
     const fromRow = await ev(() => window.__clip[window.__clip.length - 1]);
-    await ev(i => openDrawer(i), ids[0]); await wait(200); await ev(() => ACT["d-copy-details"]()); await wait(150);
+    await ev(i => openDrawer(i), ids[0]); await settle(p); await ev(() => ACT["d-copy-details"]()); await settle(p);
     const fromDrawer = await ev(() => window.__clip[window.__clip.length - 1]);
     ok(fromRow === fromDrawer && /With notes/.test(fromRow) && /Home/.test(fromRow) && /\[x\] one/.test(fromRow) && /\[ \] two/.test(fromRow) && /\*\*bold\*\*/.test(fromRow), "Copy details from the row and from the drawer give identical text:\n" + fromRow);
   });
 
   /* guard 295 / A37 (round-9 scenario): example data only, a 600 px tall window */
-  await T("W13A-07", async ({ p, ev, ok, wait, go }) => {
-    await ev(() => ACT.examples()); await wait(400);
+  await T("W13A-07", async ({ p, ev, ok, go }) => {
+    await ev(() => ACT.examples()); await settle(p);
     for (const look of ["inrow", "mindwtr"]) {
-      await ev(l => { if (l === "inrow") { LF.setMode("trellis"); S.settings.editorLayout = Object.assign({}, S.settings.editorLayout, { mode: "inrow" }); saveSettings(); } else LF.setMode(l); }, look); await wait(300);
+      await ev(l => { if (l === "inrow") { LF.setMode("trellis"); S.settings.editorLayout = Object.assign({}, S.settings.editorLayout, { mode: "inrow" }); saveSettings(); } else LF.setMode(l); }, look); await settle(p);
       await ev(() => closeDrawer()); await go("next");
       const last = await ev(() => { const rs = [...document.querySelectorAll("#viewBody .row[data-id]")]; return rs.length ? rs[rs.length - 1].dataset.id : null; });
       ok(!!last, `${look}: Next has example tasks`);
-      await ev(() => { const sc = document.querySelector("#scroll"); if (sc) sc.scrollTop = sc.scrollHeight; }); await wait(200);
-      await p.click(`${row(last)} .row-title`); await wait(700);
+      await ev(() => { const sc = document.querySelector("#scroll"); if (sc) sc.scrollTop = sc.scrollHeight; }); await settle(p);
+      await p.click(`${row(last)} .row-title`); await settle(p);
       const g = await ev(i => { const r = document.querySelector(`#viewBody .row[data-id="${i}"]`).getBoundingClientRect(), d = document.querySelector("#drawer").getBoundingClientRect(); return { dy: Math.round(d.top - r.bottom), inrow: document.querySelector("#drawer").classList.contains("ux-inrow") }; }, last);
       ok(g.inrow && g.dy >= 0 && g.dy <= 12, `${look}: the last Next Action's editor starts ${g.dy} px under its row (at most 12)`);
     }

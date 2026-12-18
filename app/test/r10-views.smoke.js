@@ -7,7 +7,7 @@
    In-row) and index.html (viewport meta on the plain page).
    Run: node app/test/r10-views.smoke.js   (ONLY=R10V-03 runs one). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const { lazyIdle, until } = require("./wait-lib"); // R10V-07
@@ -65,23 +65,23 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10V-03 (Things #66): an area header drags before another area in the sidebar. */
-  await T("R10V-03", async ({ p, ev, ok, wait }) => {
-    await ev(() => { S.settings.areas = [{ id: "arH", name: "Home" }, { id: "arW", name: "Work" }]; saveSettings(); createProject({ name: "Garden", areaId: "arH" }); createProject({ name: "Payroll", areaId: "arW" }); render(); }); await wait(300);
+  await T("R10V-03", async ({ p, ev, ok }) => {
+    await ev(() => { S.settings.areas = [{ id: "arH", name: "Home" }, { id: "arW", name: "Work" }]; saveSettings(); createProject({ name: "Garden", areaId: "arH" }); createProject({ name: "Payroll", areaId: "arW" }); render(); }); await settle(p);
     ok(await ev(() => document.querySelector('#side [data-area-drop="arW"]').draggable), "area headers are draggable");
-    await p.locator('#side [data-area-drop="arW"]').dragTo(p.locator('#side [data-area-drop="arH"]'), { targetPosition: { x: 20, y: 2 } }); await wait(400);
+    await p.locator('#side [data-area-drop="arW"]').dragTo(p.locator('#side [data-area-drop="arH"]'), { targetPosition: { x: 20, y: 2 } }); await settle(p);
     const r = await ev(() => ({ st: S.settings.areas.map(a => a.name), side: [...document.querySelectorAll("#side .area-name[data-area-drop]")].map(e => e.innerText.trim().split("\n")[0]) }));
     ok(r.st[0] === "Work" && /Work/.test(r.side[0]), "Work now comes first: " + JSON.stringify(r));
   });
 
   /* R10V-04 (Things #64): Quick Move lists areas; picking one moves the to-do out of its project into the area, with Undo. */
-  await T("R10V-04", async ({ p, ev, ok, go, wait }) => {
+  await T("R10V-04", async ({ p, ev, ok, go }) => {
     const id = await ev(() => { S.settings.areas = [{ id: "arF", name: "Family" }]; saveSettings(); const pr = createProject({ name: "Trip" }); return createTask({ title: "Book flights", status: "next", projectId: pr.id }).id; });
-    await go("next"); await ev(id => { S.sel.clear(); S.sel.add(id); FixesUI.quickMove(); }, id); await wait(200);
-    await p.fill("#modalWrap .fx-qm-q", "fami"); await wait(100);
+    await go("next"); await ev(id => { S.sel.clear(); S.sel.add(id); FixesUI.quickMove(); }, id); await settle(p);
+    await p.fill("#modalWrap .fx-qm-q", "fami"); await settle(p);
     ok(/Family/.test(await ev(() => document.querySelector("#modalWrap .fx-qm-i.on").innerText)), "the area is offered");
-    await p.press("#modalWrap .fx-qm-q", "Enter"); await wait(250);
+    await p.press("#modalWrap .fx-qm-q", "Enter"); await settle(p);
     ok(await ev(id => S.tasks[id].areaId === "arF" && !S.tasks[id].projectId, id), "moved to the area");
-    await p.click("#toasts .toast button"); await wait(200);
+    await p.click("#toasts .toast button"); await settle(p);
     ok(await ev(id => !S.tasks[id].areaId && !!S.tasks[id].projectId, id), "Undo puts it back in its project");
   });
 
@@ -95,7 +95,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10V-06 (Todoist gap 6): a project board can take its columns from the sections; status columns stay the default. */
-  await T("R10V-06", async ({ p, ev, ok, go, wait }) => {
+  await T("R10V-06", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => {
       const pr = createProject({ name: "Kitchen" }); pr.sections = [{ id: "sP", title: "Plan", name: "Plan" }, { id: "sB", title: "Buy", name: "Buy" }]; saveProject(pr);
       const a = createTask({ title: "Measure", status: "next", projectId: pr.id, sectionId: "sP" }); const b = createTask({ title: "Loose", status: "next", projectId: pr.id });
@@ -105,15 +105,15 @@ const T = async (id, fn, o = {}) => {
     await go("project-" + ids.pid);
     const cols = () => ev(() => [...document.querySelectorAll("#viewBody .kb-col:not(.kb-new) .kb-name")].map(e => e.textContent.trim()));
     const c0 = await cols(); ok(!c0.includes("Plan") && (await ev(() => document.querySelector('[data-act="pj-kb-src"][data-v=""]').classList.contains("on"))), "status columns by default: " + c0);
-    await p.click('[data-act="pj-kb-src"][data-v="sections"]'); await wait(250);
+    await p.click('[data-act="pj-kb-src"][data-v="sections"]'); await settle(p);
     const c1 = await cols(); ok(JSON.stringify(c1) === JSON.stringify(["No section", "Plan", "Buy"]), "section columns: " + c1);
     ok(await ev(() => /Measure/.test(document.querySelector('#viewBody .kb-col[data-bucket="sec:sP"]').innerText) && /Loose/.test(document.querySelector('#viewBody .kb-col[data-bucket="sec:"]').innerText)), "cards sit in their section's column");
     ok(await ev(i => ProjectUI.kanbanMove("project", i.pid, i.vid, i.b, "sec:sB", 0) && S.tasks[i.b].sectionId === "sB", ids), "moving a card changes its section");
-    await p.fill('#viewBody [data-form="pj-add-card"][data-v="sec:sP"] input', "Pick tiles"); await p.press('#viewBody [data-form="pj-add-card"][data-v="sec:sP"] input', "Enter"); await wait(300);
+    await p.fill('#viewBody [data-form="pj-add-card"][data-v="sec:sP"] input', "Pick tiles"); await p.press('#viewBody [data-form="pj-add-card"][data-v="sec:sP"] input', "Enter"); await settle(p);
     ok(await ev(() => (all().find(t => t.title === "Pick tiles") || {}).sectionId === "sP"), "a card added in a column joins that section");
-    await p.fill('#viewBody .kb-new [data-form="pj-add-sec"] input', "Install"); await p.press('#viewBody .kb-new [data-form="pj-add-sec"] input', "Enter"); await wait(300);
+    await p.fill('#viewBody .kb-new [data-form="pj-add-sec"] input', "Install"); await p.press('#viewBody .kb-new [data-form="pj-add-sec"] input', "Enter"); await settle(p);
     ok((await cols()).includes("Install"), "+ Add a section adds a column");
-    await p.click('[data-act="pj-kb-src"][data-v=""]'); await wait(250);
+    await p.click('[data-act="pj-kb-src"][data-v=""]'); await settle(p);
     ok(!(await cols()).includes("Plan") && (await ev(i => !S.projects[i.pid].views.find(v => v.id === i.vid).bucketMode, ids)), "back to status columns");
   });
 
@@ -133,32 +133,32 @@ const T = async (id, fn, o = {}) => {
   }, { route: p => p.route(/^https?:\/\//, r => /feed\.example/.test(r.request().url()) ? r.fulfill({ status: 200, contentType: "text/calendar", headers: { "access-control-allow-origin": "*" }, body: ICS }) : r.abort()) });
 
   /* R10V-08 (Mindwtr 54): Someday sections — New section… in the bulk picker, Move to section… in the task menu, Undo. */
-  await T("R10V-08", async ({ p, ev, ok, go, wait }) => {
+  await T("R10V-08", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => [createTask({ title: "SD a", status: "someday" }).id, createTask({ title: "SD b", status: "someday" }).id]);
-    await go("someday"); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { modifiers: ["Control"] }); await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { modifiers: ["Control"] }); await wait(200);
+    await go("someday"); await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { modifiers: ["Control"] }); await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { modifiers: ["Control"] }); await settle(p);
     ok(await ev(() => [...document.querySelector('#bulkbar [data-act-change="bulk-project"]').options].some(o => o.value === "sd:new" && /New section/.test(o.text))), "the bulk picker offers New section…");
-    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "sd:new"); await wait(200);
-    await p.fill('#modalWrap [data-form="fx-sd-new"] input', "Hobbies"); await p.press('#modalWrap [data-form="fx-sd-new"] input', "Enter"); await wait(300);
+    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "sd:new"); await settle(p);
+    await p.fill('#modalWrap [data-form="fx-sd-new"] input', "Hobbies"); await p.press('#modalWrap [data-form="fx-sd-new"] input', "Enter"); await settle(p);
     const sec = await ev(() => (S.settings.somedaySections.find(x => x.name === "Hobbies") || {}).id);
     ok(sec && (await ev(a => a.ids.every(id => S.tasks[id].somedaySection === a.sec), { ids, sec })), "the section is made and both move into it");
     ok(/Hobbies/.test(await ev(() => document.querySelector("#toasts").innerText)), "the notice names it");
-    await p.click("#toasts .toast:last-child button"); await wait(200);
+    await p.click("#toasts .toast:last-child button"); await settle(p);
     ok(await ev(ids => ids.every(id => !S.tasks[id].somedaySection), ids), "Undo takes them back out");
-    await ev(() => { S.sel.clear(); render(); }); await wait(200);
-    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await wait(200);
+    await ev(() => { S.sel.clear(); render(); }); await settle(p);
+    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { button: "right" }); await settle(p);
     const item = p.locator('#ctxMenu [data-cm="fx-sd-move"], #ctxMenu button').filter({ hasText: "Move to section…" });
     ok(await item.count() === 1, "the task menu has Move to section…");
-    await item.click(); await wait(250);
-    await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Hobbies" }).click(); await wait(250);
+    await item.click(); await settle(p);
+    await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Hobbies" }).click(); await settle(p);
     ok(await ev(a => S.tasks[a.ids[0]].somedaySection === a.sec, { ids, sec }), "picked from the menu");
-    await p.keyboard.press("Escape"); await ev(() => { S.sel.clear(); render(); }); await wait(150);
-    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { modifiers: ["Control"] }); await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { modifiers: ["Control"] }); await wait(150);
-    await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { button: "right" }); await wait(200);
+    await p.keyboard.press("Escape"); await ev(() => { S.sel.clear(); render(); }); await settle(p);
+    await p.click(`#viewBody .row[data-id="${ids[0]}"]`, { modifiers: ["Control"] }); await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { modifiers: ["Control"] }); await settle(p);
+    await p.click(`#viewBody .row[data-id="${ids[1]}"]`, { button: "right" }); await settle(p);
     const multi = p.locator("#ctxMenu button").filter({ hasText: "Move to section…" }); ok(await multi.count() === 1, "the menu for a selection of someday tasks has it too");
-    await multi.click(); await wait(250); await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Unsorted" }).click(); await wait(250);
+    await multi.click(); await settle(p); await p.locator("#modalWrap .fx-qm-i").filter({ hasText: "Unsorted" }).click(); await settle(p);
     ok(await ev(ids => ids.every(id => !S.tasks[id].somedaySection), ids), "both moved to Unsorted");
-    await ev(id => { S.tasks[id].status = "next"; saveTask(S.tasks[id]); S.sel.clear(); S.sel.add(id); render(); }, ids[1]); await wait(200);
-    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__none"); await wait(200);
+    await ev(id => { S.tasks[id].status = "next"; saveTask(S.tasks[id]); S.sel.clear(); S.sel.add(id); render(); }, ids[1]); await settle(p);
+    await p.selectOption('#bulkbar [data-act-change="bulk-project"]', "__none"); await settle(p);
     ok(/Undo/.test(await ev(() => document.querySelector("#toasts .toast:last-child").innerText)), "the plain Moved notice has Undo too");
   });
 
@@ -180,21 +180,21 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10V-11 (Mindwtr 12, 103, A37): the Mindwtr preset turns Clean up date text and Pomodoro off; the Mindwtr look card switches to In-row. */
-  await T("R10V-11", async ({ p, ev, ok, go, wait }) => {
+  await T("R10V-11", async ({ p, ev, ok, go }) => {
     await ev(() => lzJS("settings/choices").then(() => lzJS("io/settings-file")).then(() => lzJS("settings/presets")));
     ok(await ev(() => S.settings.cleanDates !== false && S.settings.pomo.enabled !== false), "Trellis defaults: both on");
-    await ev(() => Presets.apply("mindwtr")); await wait(200);
+    await ev(() => Presets.apply("mindwtr")); await settle(p);
     ok(await ev(() => S.settings.cleanDates === false && S.settings.pomo.enabled === false && S.settings.pomo.work === 25), "Mindwtr preset: Clean up off, Pomodoro off (other timer settings kept)");
-    await ev(() => Presets.apply("trellis")); await wait(200);
+    await ev(() => Presets.apply("trellis")); await settle(p);
     ok(await ev(() => S.settings.cleanDates !== false && S.settings.pomo.enabled !== false), "Trellis defaults put them back");
     await ev(() => { LF.setMode("trellis", { force: true }); S.settings.editorLayout = { mode: "panel" }; saveSettings(); }); await go("settings/appearance");
-    await p.locator('.lf-card:has(input[value="mindwtr"])').click(); await wait(400);
+    await p.locator('.lf-card:has(input[value="mindwtr"])').click(); await settle(p);
     ok(await ev(() => document.body.classList.contains("lf-mindwtr") && S.settings.editorLayout.mode === "inrow"), "the Mindwtr look card switches the editor to In-row");
   });
 
   /* R10V-12 (Mindwtr 280): the Vim help sheet lists h / l. */
-  await T("R10V-12", async ({ ev, ok, wait }) => {
-    await ev(() => { S.settings.keyPreset = "vim"; saveSettings(); helpSheet(); }); await wait(200);
+  await T("R10V-12", async ({ p, ev, ok }) => {
+    await ev(() => { S.settings.keyPreset = "vim"; saveSettings(); helpSheet(); }); await settle(p);
     ok(/h \/ l\s*Move between the sidebar and the list/.test(await ev(() => document.querySelector("#modalWrap").innerText)), "h / l listed");
   });
 

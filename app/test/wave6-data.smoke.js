@@ -1,7 +1,7 @@
 /* Wave-6 data / sync / integration fixes (wave6-data.js (now js/calendar/ics-fetch.js, js/integrations/planner-plan-bucket.js, js/integrations/plugin-api-folders.js, js/review/next-action-fed.js, js/sync/http-banner.js) and targeted fixes in earlier modules). Test ids W6D-xx are
    cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave6-data.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const http = require("http");
@@ -34,15 +34,15 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
   browser = await chromium.launch();
 
   /* W6D-01 Todoist 20: a Todoist date (planned) gets the time-zone picker; calendar, row chip and reminders follow the zone */
-  await T("W6D-01", async ({ p, ev, ok, go, wait }) => {
-    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); go("inbox"); }); await wait(200);
+  await T("W6D-01", async ({ p, ev, ok, go }) => {
+    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); go("inbox"); }); await settle(p);
     await qa(p, "Call New York office tomorrow at 9am");
     const id = await ev(() => (all().find(t => t.title === "Call New York office") || {}).id);
     const t0 = await ev(id => [S.tasks[id].planned, S.tasks[id].due], id);
     ok(t0[0] === "2026-11-17T09:00" && !t0[1], "Todoist quick add stores the date as planned: " + JSON.stringify(t0));
-    await ev(id => { S.tasks[id].reminders = [{ id: "r1", type: "abs", at: "2026-11-17T08:30" }]; S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await wait(250);
+    await ev(id => { S.tasks[id].reminders = [{ id: "r1", type: "abs", at: "2026-11-17T08:30" }]; S.ui.dsec = { basic: 1, scheduling: 1, organization: 1, details: 1 }; openDrawer(id); }, id); await settle(p);
     ok(await ev(() => !!document.querySelector('#drawer select[data-act-change="w5b-tz"]')), "the time-zone picker is in its details");
-    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', "America/New_York"); await wait(250);
+    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', "America/New_York"); await settle(p);
     const line = await ev(() => (document.querySelector("#drawer .w5b-tzline") || {}).textContent || "");
     ok(/Date: 9:00 AM in New York = 2:00 PM your time/.test(line), "panel line: " + line);
     const cal = await ev(id => calItems("2026-11-17", "2026-11-17").filter(i => i.id === id).map(i => i.day + " " + i.min), id);
@@ -67,8 +67,8 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
   });
 
   /* W6D-03 Todoist 2: bare weekday abbreviations in the Todoist style */
-  await T("W6D-03", async ({ p, ev, ok, wait }) => {
-    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); go("inbox"); }); await wait(200);
+  await T("W6D-03", async ({ p, ev, ok }) => {
+    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); go("inbox"); }); await settle(p);
     for (const s of ["Dentist wed at 3pm", "Call mum sun", "Buy sun cream", "Update sat nav", "Gym mon 7am"]) await qa(p, s);
     const r = await ev(() => Object.fromEntries(all().map(t => [t.title, t.planned || t.due || null])));
     ok(r["Dentist"] === "2026-11-18T15:00", "“Dentist wed at 3pm” → Wednesday 15:00: " + JSON.stringify(r));
@@ -136,7 +136,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
   }
 
   /* W6D-06 Microsoft To Do 48: Planner default plan + bucket → tasks created in Trellis are created in Planner; deletions too */
-  await T("W6D-06", async ({ p, ev, ok, go, wait }) => {
+  await T("W6D-06", async ({ p, ev, ok, go }) => {
     await ev(() => {
       const G = window.__G = { calls: [], tasks: [{ id: "P1", title: "Q4 plan", percentComplete: 50, priority: 5, createdDateTime: "2026-11-10T07:00:00Z", dueDateTime: "2026-11-25T00:00:00Z", "@odata.etag": 'W/"e1"' }], n: 1 };
       TrellisStorage.meta.set("gxMs", { accessToken: "ms-token" });
@@ -156,32 +156,32 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
         return J({ error: { code: "NotFound", message: pth } }, 404);
       };
     });
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     ok(await ev(() => all().some(t => t.title === "Q4 plan" && S.projects[t.projectId].name === "Planner")), "Planner task imported into the Planner project");
     await go("settings/integrations");
-    await p.click('#viewBody [data-act="w6d-pl-load"][data-v="pl1"]'); await wait(400);
-    await p.selectOption('#viewBody select[data-act-change="w6d-pl-plan"][data-v="pl1"]', "PLAN1"); await wait(400);
-    await p.selectOption('#viewBody select[data-act-change="w6d-pl-bucket"][data-v="pl1"]', "B2"); await wait(200);
+    await p.click('#viewBody [data-act="w6d-pl-load"][data-v="pl1"]'); await settle(p);
+    await p.selectOption('#viewBody select[data-act-change="w6d-pl-plan"][data-v="pl1"]', "PLAN1"); await settle(p);
+    await p.selectOption('#viewBody select[data-act-change="w6d-pl-bucket"][data-v="pl1"]', "B2"); await settle(p);
     const src = await ev(() => TrellisStorage.meta.get("gxSources", [])[0]);
     ok(src.planId === "PLAN1" && src.bucketId === "B2" && src.writeBack === true && src.planTitle === "Marketing", "default plan and bucket saved on the source: " + JSON.stringify(src));
     const id = await ev(() => { const pj = Object.values(S.projects).find(x => x.name === "Planner"); return createTask({ title: "Launch blog post", status: "next", projectId: pj.id, due: "2026-11-30", priority: 3 }).id; });
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     const post = await ev(() => __G.calls.filter(c => c.m === "POST")); const made = await ev(() => __G.tasks.find(t => t.title === "Launch blog post"));
     ok(post.length === 1 && made && made.planId === "PLAN1" && made.bucketId === "B2" && /^2026-11-30/.test(made.dueDateTime) && made.priority === 3, "new Trellis task created in Planner: " + JSON.stringify(made));
     const ext = await ev(id => S.tasks[id].ext, id);
     ok(ext && ext.system === "planner" && ext.id === made.id && ext.ref && ext.ref.etag, "the Trellis task is linked to it: " + JSON.stringify(ext));
-    await ev(() => GXUI.syncSources(null, true)); await wait(200);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     ok(await ev(() => __G.calls.filter(c => c.m === "POST").length === 1 && __G.tasks.filter(t => t.title === "Launch blog post").length === 1 && all().filter(t => t.title === "Launch blog post").length === 1), "no duplicates on the next sync");
-    await ev(id => trashTask(id, { silent: true }), id); await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(id => trashTask(id, { silent: true }), id); await ev(() => GXUI.syncSources(null, true)); await settle(p);
     const del = await ev(() => __G.calls.filter(c => c.m === "DELETE"));
     ok(del.length === 1 && /^W\//.test(del[0].ifMatch) && !(await ev(() => __G.tasks.some(t => t.title === "Launch blog post"))), "deleting it in Trellis deletes it in Planner (If-Match): " + JSON.stringify(del));
     await ev(() => { TrellisStorage.meta.set("gxSources", TrellisStorage.meta.get("gxSources", []).map(s => Object.assign(s, { planId: "" }))); const pj = Object.values(S.projects).find(x => x.name === "Planner"); createTask({ title: "Stays local", status: "next", projectId: pj.id }); });
-    await ev(() => GXUI.syncSources(null, true)); await wait(200);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     ok(await ev(() => !__G.tasks.some(t => t.title === "Stays local")), "without a default plan new tasks stay in Trellis (edits still flow back)");
   });
 
   /* W6D-07 SP gap 6: OneDrive reads files through @microsoft.graph.downloadUrl (no Authorization header), not the 302 /content */
-  await T("W6D-07", async ({ ev, ok, wait }) => {
+  await T("W6D-07", async ({ p, ev, ok }) => {
     const r = await ev(async () => {
       const calls = []; const files = new Map();
       const other = buildSnapshot(); const tpl = createTask({ title: "tmp", status: "next" }); const t = JSON.parse(JSON.stringify(tpl)); purgeTask && purgeTask(tpl.id);
@@ -205,7 +205,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       let err = ""; try { await syncNow("onedrive"); } catch (e) { err = JSON.stringify(e); }
       return { err, calls, got: all().some(x => x.title === "From the other device") };
     });
-    await wait(100);
+    await settle(p);
     ok(!r.err && r.got, "the other device's task arrived through OneDrive: " + r.err);
     ok(r.calls.some(c => /^GET dl\.onedrive\.test\/od-other$/.test(c)) && !r.calls.some(c => /\/content$/.test(c) && /^GET/.test(c)), "download URL fetched without the Authorization header; GET /content never used: " + r.calls.join(" | "));
   });
@@ -246,7 +246,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
   });
 
   /* W6D-08b: a plug-in shared through sync needs approval on the second device (simulated: settings arrive by sync) */
-  await T("W6D-08b", async ({ p, ev, ok, go, wait }) => {
+  await T("W6D-08b", async ({ p, ev, ok, go }) => {
     const code = 'trellis.toast("shared plug-in ran")';
     await ev(code => {
       window.__toasts = []; const o = toast; toast = function (m) { window.__toasts.push(String(m)); return o.apply(this, arguments); }; // eslint-disable-line no-global-assign
@@ -258,26 +258,26 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       if (!(S.settings.syncedPlugins || []).length) { S.settings.syncedPlugins = incoming.settings.syncedPlugins; saveSettings(); }
       OrgPlugins.sync();
     }, code);
-    await wait(1500);
+    await settle(p);
     ok(await ev(() => !OrgPlugins.running.shp1 && !window.__toasts.some(x => /shared plug-in ran/.test(x))), "arrived through sync but does not run before approval");
     await go("settings/integrations");
     ok(/Shared helper/.test(await p.textContent("#viewBody")), "listed under shared plug-ins with its code to read");
-    await p.click('#viewBody [data-act="w5b-plg-allow"][data-v="shp1"]'); await wait(200); await p.click('#viewBody [data-act="w5b-plg-allow"][data-v="shp1"]'); await wait(1500);
+    await p.click('#viewBody [data-act="w5b-plg-allow"][data-v="shp1"]'); await settle(p); await p.click('#viewBody [data-act="w5b-plg-allow"][data-v="shp1"]'); await settle(p);
     ok(await ev(() => !!OrgPlugins.running.shp1 && window.__toasts.some(x => /shared plug-in ran/.test(x))), "allowed on this device (two clicks) → it runs");
     await ev(() => { const c2 = 'trellis.toast("changed code")'; S.settings.syncedPlugins = S.settings.syncedPlugins.map(x => Object.assign({}, x, { code: c2, hash: W5B.fnv(c2), updatedAt: Date.now() + 9000 })); saveSettings(); });
-    await wait(2500);
+    await settle(p);
     ok(await ev(() => !OrgPlugins.running.shp1 && !window.__toasts.some(x => /changed code/.test(x))), "changed code from the other device stops it until approved again");
   }, { clock: false });
 
   /* W6D-09 Mindwtr A19: separate dismissible banner while syncing over plain HTTP (per destination) */
-  await T("W6D-09", async ({ p, ev, ok, go, wait }) => {
+  await T("W6D-09", async ({ p, ev, ok, go }) => {
     await ev(() => { TrellisStorage.meta.set("sync", Object.assign({}, TrellisStorage.meta.get("sync", {}), { provider: "selfhosted-web" })); TrellisStorage.meta.set("w5dServer", { url: "http://nas.tail1234.ts.net:8787", token: "x", allowInsecure: true }); });
     await go("inbox");
     const b = () => ev(() => (document.querySelector("#viewBody > .w6d-http") || {}).innerText || "");
     ok(/nas\.tail1234\.ts\.net:8787/.test(await b()) && /plain HTTP/.test(await b()), "banner on the main views: " + await b());
     await go("next"); ok(!!(await b()), "also on other lists");
-    await p.click('#viewBody [data-act="w6d-http-hide"]'); await wait(150); ok(!(await b()), "dismissed");
-    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins")); await wait(300); await go("inbox");
+    await p.click('#viewBody [data-act="w6d-http-hide"]'); await settle(p); ok(!(await b()), "dismissed");
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins")); await settle(p); await go("inbox");
     ok(!(await b()), "stays dismissed for this server after reload");
     await ev(() => TrellisStorage.meta.set("w5dServer", { url: "http://192.168.1.20:8787", token: "x" })); await go("focus");
     ok(/192\.168\.1\.20/.test(await b()), "a different server shows it again (LAN http is unencrypted too)");
@@ -288,11 +288,11 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
   }, { width: 400 });
 
   /* W6D-10 VK-D04 bug: the e-mail settings form keeps ticked boxes after "Enter the address" */
-  await T("W6D-10", async ({ p, ev, ok, go, wait }) => {
+  await T("W6D-10", async ({ p, ev, ok, go }) => {
     await ev(() => { W5D.mail = { smtpConfigured: true, email: { to: "", reminders: false, digest: false, digestTime: "08:00" } }; });
     await go("settings/reminders");
     await p.check('form[data-form="w5d-mail"] input[name="reminders"]'); await p.check('form[data-form="w5d-mail"] input[name="digest"]'); await p.fill('form[data-form="w5d-mail"] input[name="digestTime"]', "07:30");
-    await p.click('form[data-form="w5d-mail"] button[type="submit"]'); await wait(250);
+    await p.click('form[data-form="w5d-mail"] button[type="submit"]'); await settle(p);
     const r = await ev(() => ({ msg: (document.querySelector('[data-w5d-msg="mail"]') || {}).textContent || "", rem: document.querySelector('form[data-form="w5d-mail"] input[name="reminders"]').checked, dig: document.querySelector('form[data-form="w5d-mail"] input[name="digest"]').checked, time: document.querySelector('form[data-form="w5d-mail"] input[name="digestTime"]').value }));
     ok(/Enter the address/.test(r.msg) && r.rem && r.dig && r.time === "07:30", "error shown, boxes and time kept: " + JSON.stringify(r));
   });
@@ -325,16 +325,16 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
     const base = await listen(stat);
     const TOKEN = "ATTA" + "a1b2c3d4".repeat(8) + "0F1E2D3C";
     let authReq = null;
-    await T("W6D-12", async ({ p, ev, ok, go, wait }) => {
+    await T("W6D-12", async ({ p, ev, ok, go }) => {
       await go("settings/data");
-      await p.fill('form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.click('form[data-form="w5b-tr-key"] button'); await wait(200);
+      await p.fill('form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.click('form[data-form="w5b-tr-key"] button'); await settle(p);
       await Promise.all([p.waitForURL(u => /#settings\/data$|\/index\.html$/.test(String(u)) && !/token=/.test(String(u)), { timeout: 8000 }).catch(() => {}), p.click('#viewBody [data-act="w5b-tr-signin"]')]);
-      await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 8000 }); await wait(500);
+      await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 8000 }); await settle(p);
       const q = new URL(authReq || "https://x/");
       ok(q.host === "trello.com" && q.searchParams.get("key") === "0123456789abcdef0123456789abcdef" && q.searchParams.get("response_type") === "token" && q.searchParams.get("callback_method") === "fragment" && q.searchParams.get("scope") === "read" && q.searchParams.get("return_url") === base + "/index.html", "authorize request: " + authReq);
       const st = await ev(() => ({ token: (TrellisStorage.meta.get("w5bTrello", {}) || {}).token, hash: location.hash, pending: sessionStorage.getItem("w5bTrelloPending") }));
       ok(st.token && st.token.length === TOKEN.length && !/token=/.test(st.hash) && !st.pending, "the token from the #token= fragment is stored and the fragment removed: " + JSON.stringify({ len: (st.token || "").length, hash: st.hash }));
-      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]'); await wait(500);
+      await go("settings/data"); await p.click('#viewBody [data-act="w5b-tr-boards"]'); await settle(p);
       ok(/1 boards found|Roadmap/.test(await p.textContent("#viewBody")), "boards load with the new token");
     }, {
       url: base + "/index.html", hash: "settings/data", clock: false, allowLocal: true,
