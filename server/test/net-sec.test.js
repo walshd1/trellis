@@ -1,4 +1,5 @@
 "use strict";
+const { timeLimit } = require("./helpers"); // TST-14
 /* Network-facing review (findings NET-xx): SMTP sign-in only over TLS, mail images kept inert, link-preview cache per account.
    Local servers and stubs only. Test ids NSS-xx. */
 const { test, describe } = require("node:test");
@@ -102,7 +103,7 @@ describe("NET-02 mail turned into tasks: a sender's images stay text (no read-re
     assert.equal(inertImages("\\![a](h) \\\\![b](h)"), "\\!\\[a](h) \\\\\\!\\[b](h)", "an escaped ! keeps its escape; an escaped backslash is not an escape of the !");
     // a note stored with the old spelling still merges back to the remote's markup
     assert.equal(mergeInert("A ![x](https://t.example/a.gif) B", "A !\\[x](https://t.example/a.gif) B!"), "A ![x](https://t.example/a.gif) B!");
-    const t = Date.now(); inertImages("[<img](https://" + " ".repeat(300000) + 'x "video")'); inertImages("\\".repeat(300000) + "!["); assert.ok(Date.now() - t < 1500, "linear");
+    const t = Date.now(); inertImages("[<img](https://" + " ".repeat(300000) + 'x "video")'); inertImages("\\".repeat(300000) + "!["); assert.ok(Date.now() - t < timeLimit(1500), "linear");
   });
 });
 

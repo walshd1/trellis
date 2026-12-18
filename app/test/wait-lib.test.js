@@ -85,5 +85,17 @@ function fakePage(state) {
     assert.ok(Date.now() - t0 < 1000, "at once");
   });
 
+  await t("WTL-07 timeLimit: × TRELLIS_TEST_TIME_SCALE (at least 1), else × 3 under CI, else the number itself (TST-14)", async () => {
+    const keep = { s: process.env.TRELLIS_TEST_TIME_SCALE, ci: process.env.CI };
+    const set = (k, v) => { if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+    try {
+      set("TRELLIS_TEST_TIME_SCALE", undefined); set("CI", undefined); assert.equal(W.timeLimit(500), 500);
+      set("CI", "true"); assert.equal(W.timeLimit(500), 1500);
+      set("TRELLIS_TEST_TIME_SCALE", "5"); assert.equal(W.timeLimit(500), 2500, "the variable wins over CI");
+      set("TRELLIS_TEST_TIME_SCALE", "0.1"); assert.equal(W.timeLimit(500), 1500, "a scale below 1 never tightens a limit");
+      set("TRELLIS_TEST_TIME_SCALE", "x"); set("CI", undefined); assert.equal(W.timeLimit(500), 500);
+    } finally { set("TRELLIS_TEST_TIME_SCALE", keep.s); set("CI", keep.ci); }
+  });
+
   console.log(`wait-lib.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

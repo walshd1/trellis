@@ -1,4 +1,5 @@
 "use strict";
+const { timeLimit } = require("./helpers"); // TST-14
 /* Wave Q (builder qa): Nextcloud, CalDAV accounts, Talk and Matrix notices, openDesk / La Suite presets (src/int-nextcloud.js,
    src/int-dav.js, src/int-dav-sync.js, src/int-chat-notify.js, src/int-suites.js). Every provider is a local fake
    (test/fakes/nextcloud.js and a Matrix homeserver below); never a real service or real credentials.
@@ -371,7 +372,7 @@ describe("wave Q: security, presets, suites", () => {
     const el = parseXml('<d:multistatus xmlns:d="DAV:"><d:response><d:href>/a&amp;b</d:href></d:response></d:multistatus>');
     assert.equal(el.children[0].children[0].text, "/a&b");
     assert.equal(decodeEntities("&lt;&#65;&#x42;&unknown;"), "<AB&unknown;");
-    const t0 = Date.now(); parseXml("<a>" + "<b>".repeat(60) + "x" + "</b>".repeat(60) + "</a>"); parseXml("<a " + "x='1' ".repeat(20000) + "/>"); assert.ok(Date.now() - t0 < 1000);
+    const t0 = Date.now(); parseXml("<a>" + "<b>".repeat(60) + "x" + "</b>".repeat(60) + "</a>"); parseXml("<a " + "x='1' ".repeat(20000) + "/>"); assert.ok(Date.now() - t0 < timeLimit(1000));
     const ev = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:u1", "SUMMARY:Old", "DTSTART:20261210T090000", "DTEND:20261210T100000", "SEQUENCE:2", "ATTENDEE:mailto:sam@example.org", "BEGIN:VALARM", "TRIGGER:-PT10M", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
     const out = rewriteEvent(ev, { title: "New" }, Date.UTC(2026, 11, 5));
     assert.ok(out.includes("SUMMARY:New") && !out.includes("SUMMARY:Old") && out.includes("SEQUENCE:3") && out.includes("ATTENDEE:mailto:sam@example.org") && out.includes("TRIGGER:-PT10M") && out.includes("DTSTART:20261210T090000"));

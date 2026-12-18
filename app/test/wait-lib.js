@@ -18,6 +18,7 @@
  * poll(fn, {timeout, interval}): the same on the Node side, for a condition the page cannot see (requests a route
  *   logged, a file written, a server's state): calls fn() (sync or async) every interval ms (default 50) until it is
  *   truthy → its value, or the last value after the timeout (default 10 s).
+ * timeLimit(ms): a work-cost check's wall-clock limit, stretched on a slow machine (see the function).
  * settle(page, {timeout}): resolves once the app has drawn what the last action asked for: no lazy file loading
  *   (lzP, js/core/ui-base.js) and no redraw queued (scheduleRender's rq; when one is, it lets two animation frames pass
  *   and looks again). Costs next to nothing when the app is already idle, so a harness can call it after every fixed
@@ -139,4 +140,13 @@ function sleepCount(src) {
   return SLEEPS.reduce((t, re) => t + (code.match(re) || []).length, 0);
 }
 
-module.exports = { until, value, poll, settle, lazyIdle, sleepCount };
+/** A wall-clock limit for a check of how much work something does (clean code audit TST-14): ms, stretched on a slow
+ *  machine: × TRELLIS_TEST_TIME_SCALE when it is a number of at least 1, else × 3 when CI is set, else × 1. Only for
+ *  work-cost checks (ReDoS, linear parsing, merge cost), whose fault is far slower than any of these factors; never for
+ *  a bound that tells a deadline from a longer one (those keep their plain number). */
+function timeLimit(ms) {
+  const s = Number(process.env.TRELLIS_TEST_TIME_SCALE);
+  return ms * (s >= 1 ? s : process.env.CI ? 3 : 1);
+}
+
+module.exports = { until, value, poll, settle, lazyIdle, sleepCount, timeLimit };

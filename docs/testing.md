@@ -256,6 +256,14 @@ may only fall: `app/test/sleep-ratchet.test.js` (unit tier) fails when the smoke
 more fixed sleeps than `app/test/sleep-baseline.json` (4,881 on 2026-12-12, once page wrappers' `X.wait(n)` counted
 too); when it falls, `node app/test/sleep-ratchet.test.js --update` lowers the baseline.
 
+**Timing checks.** A check of how much work something does (a ReDoS guard, a parser that must stay linear, the cost of
+a merge) compares the elapsed time with `timeLimit(ms)` from `app/test/wait-lib.js` or `server/test/helpers.js`, not a
+plain number. The limit is ms on a developer machine, ×3 when `CI` is set, or × `TRELLIS_TEST_TIME_SCALE` (at least 1)
+when that is set, so a slow runner does not fail a check whose fault would be many times slower. A bound that tells a
+deadline from a longer one (answered at the hook's deadline, not per batch; within the grace) keeps its plain number,
+because stretching it would let the slower wrong behaviour pass. SLP-03 in `app/test/sleep-ratchet.test.js` holds the
+number of plain bounds (25), which may only fall.
+
 **Secrets scan.** The CI job "Secrets scan" runs gitleaks with its default rules over the history, then greps for the
 key shapes Trellis handles. `.gitleaks.toml` holds three exceptions, each for a false positive in old commits: the generated
 translation files `app/locales/*.js` (message keys such as `i7.s.CSVsaved` look like API keys to the generic rule; the

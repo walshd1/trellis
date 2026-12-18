@@ -1,4 +1,5 @@
 "use strict";
+const { timeLimit } = require("./helpers"); // TST-14
 /* Server hardening for shared spaces, the merge budget, CalDAV parsing, outbound integrations and the standby gate.
    Each test names the finding it covers (SRV-SPACES-xx, SRV-DATA-xx, SRV-INBOUND-xx, SRV-OUTBOUND-xx, SRV-CLUSTER-xx). */
 const { test, describe, before, after } = require("node:test");
@@ -250,7 +251,7 @@ describe("inbound parsing", () => {
       const r = await fetch(h.base + path, { method: M, headers: { Authorization: basic("me", TOKEN_A), "Content-Type": "application/xml" }, body: evil });
       await r.text();
       assert.ok(r.status < 500, M + " → " + r.status);
-      assert.ok(Date.now() - t0 < 1500, M + " took " + (Date.now() - t0) + " ms");
+      assert.ok(Date.now() - t0 < timeLimit(1500), M + " took " + (Date.now() - t0) + " ms");
     }
     // the colour is still read
     const ok = await fetch(h.base + "/dav/calendars/colored", { method: "MKCALENDAR", headers: { Authorization: basic("me", TOKEN_A), "Content-Type": "application/xml" }, body: '<c:mkcalendar xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/"><d:set xmlns:d="DAV:"><d:prop><a:calendar-color symbolic-color="custom">#336699FF</a:calendar-color></d:prop></d:set></c:mkcalendar>' });

@@ -186,6 +186,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `app/test/smoke-lib.js`: a failed check is logged and the script goes on, and at exit every failure is listed and the
   exit code is 1. An error that stops a script still fails it as before. Tests: SML-11 (the helper) and SML-12 (no
   serial script may stop at its first check again) in `app/test/smoke-lib.test.js`.
+- Tests: timing checks say what they measure (clean code audit TST-14). The 12 checks of how much work something does
+  (ReDoS and linear-time parsing, merge cost, the zip-bomb refusal) compare with `timeLimit(ms)`, which is ×3 under CI
+  or × `TRELLIS_TEST_TIME_SCALE`, so a slow runner no longer fails them. The 25 bounds that tell a deadline from a longer
+  one keep their plain number; SLP-03 in `app/test/sleep-ratchet.test.js` lets that count only fall. Test: WTL-07 in
+  `app/test/wait-lib.test.js`.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

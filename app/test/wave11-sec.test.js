@@ -1,4 +1,5 @@
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 /* node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
    E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback /
    replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), download size caps
@@ -172,7 +173,7 @@ test("W11X-U07 ZIP bombs and entry floods are capped (js/io/zip.js read options;
   const t0 = Date.now();
   await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 150 * 1024 * 1024)])), e => e.code === "zip_limit", "150 MB declared: over the per-file default");
   await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 1000)])), e => e.code === "zip_limit", "150 MB behind a lying directory: the ratio cap stops inflation early");
-  assert.ok(Date.now() - t0 < 3000, "refused quickly: " + (Date.now() - t0) + " ms");
+  assert.ok(Date.now() - t0 < timeLimit(3000), "refused quickly: " + (Date.now() - t0) + " ms");
   await assert.rejects(Zip.read(honest), e => e.code === "zip_limit" && /tightly/.test(e.message), "8 MB from 8 KB (1000:1) is a bomb even under the size caps");
   const ok = zlib.deflateRawSync(Buffer.from(Array.from({ length: 40000 }, (_, i) => `row ${i},${(i * 7919) % 1000},Groceries`).join("\n")));
   const okLen = zlib.inflateRawSync(ok).length;

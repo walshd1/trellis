@@ -57,6 +57,7 @@
             on); lib/sync-merge.js compares the copies without "@" (contentOf)
    Run: node app/test/sync-props.test.js */
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 const assert = require("node:assert");
 const path = require("node:path");
 const P = require("../../scripts/prop/prop.js");
@@ -405,13 +406,13 @@ ok("SPR-R5 (sync-model SMC-01 large-bound trace) a trash made after every write 
 ok("SPR-R3 (found by SPR-15's 20,000-character values) the Markdown block splitter is linear: long runs of newlines, spaces or tabs cost milliseconds, not seconds", () => {
   for (const body of ["\n".repeat(60000) + "x", "a" + " ".repeat(60000) + "x ", "a" + "\t".repeat(60000) + "x", "\r\n".repeat(30000) + "x", "p\n\n" + " \n".repeat(30000) + "q"]) {
     const t0 = Date.now(); const u = SM.pageUnits(body); SM.pageUnits(body, true);
-    assert.ok(Date.now() - t0 < 400, "pageUnits took " + (Date.now() - t0) + " ms on " + JSON.stringify(body.slice(0, 6)) + "…");
+    assert.ok(Date.now() - t0 < timeLimit(400), "pageUnits took " + (Date.now() - t0) + " ms on " + JSON.stringify(body.slice(0, 6)) + "…");
     assert.ok(u.every(x => !/[ \t]$/m.test(x.md)), "trailing spaces and tabs still trimmed per line");
   }
   assert.deepStrictEqual(SM.pageUnits("a  \nb\t\n\n\nc \t\n\n").map(u => [u.md, u.sep]), [["a\nb", ""], ["c", "\n\n\n"]], "the same units as before");
   const page = { id: "g0", createdAt: R.T0, updatedAt: R.T0, title: "t", body: "x" + " ".repeat(60000) + "y \n\nz", blk: { h1: R.T0 } };
   const t0 = Date.now(); merge(Object.assign(R.EMPTY(), { pages: { g0: page } }), Object.assign(R.EMPTY(), { pages: { g0: Object.assign({}, page, { body: page.body + "\n\nw", updatedAt: R.T0 + 5, blk: { h2: R.T0 + 5 } }) } }), R.T0 + 10);
-  assert.ok(Date.now() - t0 < 1000, "a page merge with such a body took " + (Date.now() - t0) + " ms");
+  assert.ok(Date.now() - t0 < timeLimit(1000), "a page merge with such a body took " + (Date.now() - t0) + " ms");
 });
 
 /* ---------- delta sync ---------- */
