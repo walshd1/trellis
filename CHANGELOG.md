@@ -250,7 +250,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: seven more block-harness suites settle (TST-01, step 6): `appflowy-editor`, `mindwtr-gaps`, `zk-more`,
   `wave7-ui`, `wave5-ui`, `plane-b` and `wave5-big`. AFE-01, AFE-08, AFE-10, W7U-06, W5U-14, W5U-15 and PLB-61 keep
   their sleeps; `org-extra` was tried and left as it was, because two of its checks then failed now and then on a busy
-  machine. Each suite passed four runs with seven or eight at once. The fixed-sleep baseline falls from 3,809 to 3,413.
+  machine. Each suite passed four runs with seven or eight at once. W5B-S04's voice note keeps its 1.3 s sleep between
+  starting and stopping the recording, which needs real audio (it failed in CI's bundled build without it). The fixed-sleep baseline falls from 3,809 to 3,413.
 - Tests: seven more suites settle (TST-01, step 7): `appflowy-ai`, `todo-tt`, `w13-org`, `wave10-ai`, `wave12-ui`,
   `wave6-ui` and `zettel`. W6U-07, W10A-02/03/05/06, W12U-10 and ZK-12 keep their sleeps; `wave10-ui` was tried and
   left as it was (new failures under load). AFA-10 also fails now and then on a loaded machine without this change. Each

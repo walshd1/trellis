@@ -28,8 +28,8 @@ const T = async (id, fn, o = {}) => {
   const go = r => ev(r => go(r), r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const flush = () => ev(() => { try { TrellisStorage.current && TrellisStorage.current.flush && TrellisStorage.current.flush(); } catch (e) {} });
-  const reload = async () => { await flush(); await p.reload(); await ready(); await wait(300); };
-  const reloaded = async () => { await p.waitForEvent("load", { timeout: 8000 }); await ready(); await wait(300); };
+  const reload = async () => { await flush(); await p.reload(); await ready(); await settle(p); };
+  const reloaded = async () => { await p.waitForEvent("load", { timeout: 8000 }); await ready(); await settle(p); };
   try { await fn({ p, ev, wait, ok, go, reload, reloaded, flush }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await b.close(); }
@@ -152,7 +152,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* W5B-S04 Todoist 85: comment @mentions (known people), emoji reactions and a voice note inside a comment */
-  await T("W5B-S04", async ({ p, ev, ok }) => {
+  await T("W5B-S04", async ({ p, ev, ok, wait }) => {
     const id = await ev(() => { ensurePerson("Priya Shah"); const t = createTask({ title: "Plan the offsite", status: "next" }); createTask({ title: "Venue", status: "waiting", assignee: "Sam" }); openDrawer(t.id); return t.id; });
     await settle(p);
     const ta = p.locator("#d-cmt"); await ta.click(); await ta.type("Can @pri");
@@ -171,7 +171,7 @@ const T = async (id, fn, o = {}) => {
     if (!isChromium) return skipChromiumOnly("W5B-S04", "fake microphone: voice-note comments");
     const supported = await ev(() => !!(window.fdRecorder && fdRecorder.supported()));
     ok(supported, "audio recording is available (fake microphone)");
-    await p.click('#drawer [data-act="w5b-cmt-voice"]'); await settle(p);
+    await p.click('#drawer [data-act="w5b-cmt-voice"]'); await wait(1300); // a real recording: it needs audio to keep
     await p.click('#drawer [data-act="w5b-cmt-voice"]');
     await p.waitForFunction(id => (S.tasks[id].comments || []).some(c => c.voice), id, { timeout: 8000 }); await settle(p);
     const v = await ev(id => { const t = S.tasks[id]; const c = t.comments.find(x => x.voice); const a = t.attachments.find(x => x.id === c.voice); return { type: a && a.type, flag: a && a.commentVoice, audio: !!document.querySelector("#drawer .cmt .w5b-voice audio") }; }, id);
