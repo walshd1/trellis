@@ -1,5 +1,6 @@
 /* The shared floating-menu helper Menu (js/core/ui-helpers.js, FEA-07) in the real page: a menu the test adds, then the
-   task and project context menus and the quick-add popup that use it. Test ids MENU-xx.
+   task and project context menus and the quick-add popup that use it, and the menus' named slots (Pipes "menu:project",
+   "menu:task"). Test ids MENU-xx.
    Run: node app/test/menu.smoke.js   (ONLY=MENU-01 runs a subset)
    Network is blocked. The menus' own suites still cover what their items do: fixes-ui and fixes-data (task menu), wave5-ui
    (quick-add popup), wave6-ui / wave7-ui (checklist step menu), edgeless (board menu). */
@@ -92,5 +93,36 @@ S_.run(async () => {
     await p.click(btn); await until(p, open); await p.keyboard.press("Escape"); await until(p, () => !document.querySelector(".w5u-qapop"));
     const b = await ev(() => ({ gone: !document.querySelector(".w5u-qapop"), f: document.activeElement && document.activeElement.dataset.act }));
     ok(b.gone && b.f === "w5u-qa-pop", "Escape closes it and returns the focus to its button");
+  });
+
+  /* MENU-06 the project page's ⋯ menu slot (Pipes "menu:project"): Theme and Cover are drawn with the menu, once each,
+     after the first separator; another file's stage lands there too; the "Complete project?" step shows none of them
+     (the Theme item used to be appended to it) */
+  await T("MENU-06", async ({ p, ev, ok }) => {
+    await ev(() => { const pr = createProject({ name: "Shed" }); Pipes.add("menu:project", (h, x) => h + `<button class="pj-mi" data-act="t-slot" data-v="${x.id}">Extra</button>`); go("project-" + pr.id); });
+    const pop = '#viewHead [data-act="pj-pop"][data-v="menu"]', acts = () => [...document.querySelectorAll("#viewHead .pj-pop > *")].map(e => (e.classList.contains("pj-sep") ? "|" : e.dataset.act)).join(" ");
+    await until(p, s => !!document.querySelector(s), pop); await p.click(pop);
+    await until(p, () => !!document.querySelector("#viewHead .pj-pop"));
+    const a = await ev(acts);
+    ok(/^pj-complete-ask pj-cancel pj-archive \| ux-theme w9u-cover t-slot pj-views /.test(a), "the slot's items follow the first separator, in load order (" + a + ")");
+    await ev(() => { render(); }); const b = await ev(acts);
+    ok(b === a, "a redraw draws the same items, none twice");
+    await p.click('#viewHead .pj-pop [data-act="pj-complete-ask"]'); await until(p, () => !!document.querySelector("#viewHead .pj-confirm"));
+    const c = await ev(() => document.querySelectorAll('#viewHead .pj-pop [data-act="ux-theme"], #viewHead .pj-pop [data-act="w9u-cover"]').length);
+    ok(c === 0, "the Complete project step has no Theme or Cover item (" + c + ")");
+  });
+
+  /* MENU-07 the task menu's slot (Pipes "menu:task"): right-clicking a task's complete button opens the menu with
+     "Complete as of an earlier time…" at the top and focused; right-clicking the row does not show it */
+  await T("MENU-07", async ({ p, ev, ok }) => {
+    await ev(() => { createTask({ title: "Water plants", status: "next" }); go("next"); });
+    const tg = '#viewBody .row[data-id] [data-act="toggle"]';
+    await until(p, s => !!document.querySelector(s), tg);
+    await p.click(tg, { button: "right" }); await until(p, () => !document.getElementById("ctxMenu").hidden);
+    const a = await ev(() => { const m = document.getElementById("ctxMenu"), f = m.querySelector("button"); return { first: f && f.dataset.mg, focus: document.activeElement === f }; });
+    ok(a.first === "asof" && a.focus, "the complete button's menu starts with Complete as of …, focused (" + JSON.stringify(a) + ")");
+    await p.keyboard.press("Escape"); await until(p, () => document.getElementById("ctxMenu").hidden);
+    await p.click('#viewBody .row[data-id] .title, #viewBody .row[data-id]', { button: "right", position: { x: 200, y: 10 } }); await until(p, () => !document.getElementById("ctxMenu").hidden);
+    ok(await ev(() => !document.querySelector('#ctxMenu [data-mg="asof"]')), "the row's own menu has no Complete as of item");
   });
 });

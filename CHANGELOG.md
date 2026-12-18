@@ -144,6 +144,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
+  and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
+  time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the
+  task menu that no longer added anything is gone). `Interact.openMenu` takes what opened the menu as a fifth argument.
+  Fixed: the "Complete project?" step of the project menu showed the Theme and Cover items; "Complete as of an earlier
+  time…" now has the focus when its menu opens, instead of the item below it. Start-up code fell by 1,445 B.
+  menu.smoke.js MENU-06 and MENU-07 cover both slots and both fixes. The HT-76 fixture (the projects page before the
+  html tag) runs the same slot, so that check still compares only the html tag change.
 - App: one floating-menu helper, `Menu` (js/core/ui-helpers.js), opens and closes the task menu, the project menu and
   the quick-add date and project popup (clean code audit FEA-07, step 1). It keeps one menu open at a time, focuses
   the first item, moves with the arrow keys (wrapping), closes on Escape, Tab, a press or wheel outside it or a resize,

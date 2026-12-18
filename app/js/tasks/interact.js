@@ -270,7 +270,7 @@
      4. Task context menu (right-click, long-press, Shift+F10 / Menu key)
      === */
   const ROW_SEL = '.row[data-id], .kcard[data-id], .kb-card[data-id], tr[data-act="open"][data-id]';
-  const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0 };
+  const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0, id: null, via: null };
   let menu = null;
   /** The task context menu (#ctxMenu), made on first use: a click on an item runs it, a date input in it sets that date, and it has no browser menu of its own. */
   function menuEl() {
@@ -283,11 +283,12 @@
   }
   const targets = () => CM.ids.map(id => S.tasks[id]).filter(Boolean);
   const closeMenu = () => Menu.close(menu); // js/core/ui-helpers.js: the hiding and the reset are in openMenu's close
-  /** Open the context menu at (x, y) for a task, or for the whole selection when the task is part of a larger one; panel opens a submenu straight away. Focuses the first item. */
-  function openMenu(id, x, y, panel) {
+  /** Open the context menu at (x, y) for a task, or for the whole selection when the task is part of a larger one; panel opens a submenu straight away;
+   * via names what opened it, for the menu's slot (Pipes "menu:task"). Focuses the first item. */
+  function openMenu(id, x, y, panel, via) {
     if (!S.tasks[id]) return;
     CM.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
-    CM.panel = panel || null; CM.x = x; CM.y = y; CM.openedAt = Date.now();
+    CM.panel = panel || null; CM.x = x; CM.y = y; CM.openedAt = Date.now(); CM.id = id; CM.via = via || null;
     drawMenu(); if (!menu || menu.hidden) return;
     Menu.open(menu, { close() { menu.hidden = true; CM.ids = []; CM.panel = null; }, keys: e => { // the arrows, Escape, Tab and the outside press: js/core/ui-helpers.js Menu
       const a = document.activeElement;
@@ -334,6 +335,7 @@
         if (!cs.length && !tg.length) h += `<p class="cm-empty">${esc(IT("interact.noLabels"))}</p>`;
       }
     } else {
+      h = Pipes.run("menu:task", "", { id: CM.id, via: CM.via, tasks: ts }); // the slot at the top (js/views/view-options.js: Complete as of …)
       if (!one) h += `<div class="cm-h">${esc(IT("interact.nSelected", 0, { count: ts.length }))}</div>`;
       if (one) h += mb("open", esc(IT("interact.open")), "edit") + mb("rename", esc(L("tpl.rename")), "");
       h += mb("done", esc(allDone ? IT("interact.reopen") : IT("interact.complete")), allDone ? "review" : "check");

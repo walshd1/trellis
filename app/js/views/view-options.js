@@ -288,10 +288,9 @@
     const b = e.target.closest && e.target.closest('#viewBody .row [data-act="toggle"]'); if (!b) return;
     const row = b.closest(".row[data-id]"); const t = row && S.tasks[row.dataset.id]; if (!t || isDoneStatus(t) || typeof Interact === "undefined") return;
     e.preventDefault(); e.stopPropagation();
-    Interact.openMenu(t.id, e.clientX, e.clientY);
-    const m = $1("#ctxMenu"); if (!m) return;
-    m.insertAdjacentHTML("afterbegin", `<button type="button" role="menuitem" data-mg="asof" data-id="${esc(t.id)}">${ic("history")}<span>${esc(MGX("asOf", "Complete as of an earlier time…"))}</span></button><hr>`);
+    Interact.openMenu(t.id, e.clientX, e.clientY, null, "complete");
   }, true);
+  Pipes.add("menu:task", (h, c) => (c.via === "complete" ? h + `<button type="button" role="menuitem" data-mg="asof" data-id="${esc(c.id)}">${ic("history")}<span>${esc(MGX("asOf", "Complete as of an earlier time…"))}</span></button><hr>` : h));
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest('#ctxMenu [data-mg="asof"]'); if (!b) return;
     e.preventDefault(); e.stopPropagation(); const id = b.dataset.id; if (Interact.closeMenu) Interact.closeMenu();
@@ -361,14 +360,7 @@
     const p = S.projects[e.target.dataset.id]; let url = e.target.value.trim(); if (!p || !url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
     p.links = (p.links || []).concat([{ title: url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveProject(p); reAtt(); const i = $1("#mgPLink"); if (i) i.focus();
   }, true);
-  /* Task menu → Move to project: create a project inline. */
-  const cmObs = new MutationObserver(() => {
-    const m = $1("#ctxMenu"); if (!m || m.hidden || m.querySelector(".mg-newproj") || !m.querySelector('[data-cm="project"]')) return;
-    m.insertAdjacentHTML("beforeend", `<hr><form class="mg-newproj cm-date" data-form="mg-newproj" autocomplete="off"><span>${esc(MGX("newProj", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(MGX("newProjPh", "Create and move here…"))}" aria-label="${esc(MGX("newProjAria", "Create a project and move the task there"))}"></form>`);
-  });
-  let cmWatched = null;
-  const startObs = () => { const m = $1("#ctxMenu"); if (m && m !== cmWatched) { cmWatched = m; cmObs.observe(m, { childList: true }); } };
-  startObs();
+  /* Create a project and move the menu's tasks there (the task menu draws its own form, data-form="cm-newproj"). */
   ACT["form:mg-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return;
     const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
@@ -380,7 +372,7 @@
     toast(targets.length ? MGX("movedNewProj", "Created {name} and moved {count} there", { name, count: targets.length }) : MGX("madeProj", "Created {name}", { name }));
   };
   // Remember which task the menu belongs to (ui-interact keeps its targets private).
-  if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { const id = args[0]; S.ui.cmTarget = id; const r = inner(args); startObs(); const m = $1("#ctxMenu"); if (m && m.querySelector('[data-cm="project"]') && !m.querySelector(".mg-newproj")) cmObs.takeRecords(), m.appendChild(document.createComment("")); return r; });
+  if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { S.ui.cmTarget = args[0]; return inner(args); });
   /* Markdown task checkboxes in notes ([ ] / [x] lines; notes only, never the checklist). */
   Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
   /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */

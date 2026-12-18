@@ -185,19 +185,15 @@
     const sc = $("#scroll"); if (sc && document.body.classList.contains("ux-themed")) sc.style.setProperty("--ux-scrim", `color-mix(in srgb, var(--bg) ${v}%, transparent)`);
     clearTimeout(dimT); const route = e.target.dataset.route; dimT = setTimeout(() => setTheme(route, { dim: v }), 250);
   });
-  /** Add the Theme button to the view header (and a Theme item to the project menu) on routes that can have a theme,
-   * once per render. */
+  /** Add the Theme button to the view header on routes that can have a theme, once per render. */
   function injectThemeControls() {
     const route = String(S.route || "");
     if (!themable(route)) return;
     const acts = $("#viewHead .vh-actions");
     if (acts && !acts.querySelector('[data-act="ux-theme"]')) acts.insertAdjacentHTML("afterbegin", `<button type="button" class="icon-btn ux-theme-btn" data-act="ux-theme" title="${esc(UT("themeBtn", "Theme and background"))}" aria-label="${esc(UT("themeBtn", "Theme and background"))}">${ic("palette")}</button>`);
-    const menu = $('#viewHead .pj-actions .pj-pop[role="menu"]');
-    if (menu && route.startsWith("project-") && !menu.querySelector('[data-act="ux-theme"]')) {
-      const sep = menu.querySelector(".pj-sep"); const html = `<button type="button" class="pj-mi" role="menuitem" data-act="ux-theme">${ic("palette")}${esc(UT("themeMenu", "Theme and background image…"))}</button>`;
-      if (sep) sep.insertAdjacentHTML("afterend", html); else menu.insertAdjacentHTML("beforeend", html);
-    }
   }
+  // the project page's ⋯ menu: Theme and background (its slot, js/projects/project-pages-ui.js)
+  Pipes.add("menu:project", h => h + (themable(String(S.route || "")) ? `<button type="button" class="pj-mi" role="menuitem" data-act="ux-theme">${ic("palette")}${esc(UT("themeMenu", "Theme and background image…"))}</button>` : ""));
   /** Settings → Appearance part: the My Day background with a preview and a button to change it, and the list of photos
    * stored on this device with delete buttons. */
   function lookSettingsHTML() {
