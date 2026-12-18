@@ -196,6 +196,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   ratchet would have let that rise be lost without failing. The folder and file floors are now the CI run of 18
   December (never lower than before), and `--check` compares the function share as well as lines and branches. Test:
   COV-10 in `scripts/coverage.test.js` (fails without the change).
+- App: the Ctrl+K palette's page hits no longer flicker or vanish while you type. Each keystroke drew its hits a moment
+  later for the query as it was at that keystroke, so a fast typist saw hits the whole query excludes, and two handlers
+  (`js/notes/pages.js` and `js/notes/search.js`) each cleared the other's hits, so now and then the list ended empty.
+  The hits are now drawn by `js/notes/search.js` alone (the query language, with snippets; the same items, action and
+  workspace rule as before), for the query in the box when they are drawn. Start-up code 671 B smaller. This was the
+  intermittent W11S-04 failure. Test: W11S-04b in `app/test/wave11-search.smoke.js` (fails without the change); W11S-04
+  waits for the hits instead of sleeping.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

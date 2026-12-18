@@ -4,6 +4,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { until } = require("./wait-lib.js"); // condition waits (W11S-04)
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const BIB = `@string{cs = "CreateSpace"}
@@ -133,11 +134,26 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   /* W11S-04: the Ctrl+K palette lists notes found by the language, with a snippet; Enter opens one. */
   await T("W11S-04", async ({ p, ev, ok, wait }) => {
     const s = await seedNotes(ev);
-    await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type('"memory chunks" -roses'); await wait(350);
+    // wait for the palette's input to have focus before typing, and for the hits of the whole query before reading:
+    // each keystroke draws hits a moment later, and the palette used to draw a keystroke's own (stale) query
+    await p.keyboard.press("Control+k"); await until(p, () => document.activeElement && document.activeElement.id === "pl-pal-q");
+    await p.keyboard.type('"memory chunks" -roses');
+    await until(p, () => /Memory chunks<\/mark>/.test([...document.querySelectorAll("#pl-pal-list .w11s-pal")].map(x => x.innerHTML).join("|")));
     const pal = await ev(() => [...document.querySelectorAll("#pl-pal-list .w11s-pal")].map(x => x.innerHTML).join("|"));
-    ok(/Chunking/.test(pal) && /<mark class="w11s-hl">Memory chunks<\/mark>/.test(pal) && !/Unrelated/.test(pal), "palette page hits use the query language and show a snippet");
+    ok(/Chunking/.test(pal) && /<mark class="w11s-hl">Memory chunks<\/mark>/.test(pal) && !/Unrelated/.test(pal), "palette page hits use the query language and show a snippet: " + pal.slice(0, 600));
     await p.keyboard.press("Enter"); await wait(400);
     ok(await ev(() => S.route) === "page-" + s.b, "Enter opens the note");
+  });
+
+  /* W11S-04b: the palette draws the query in the box when its hits are drawn, not a keystroke's older one: a stale query
+     drawn late showed hits the whole query excludes ("memory" finds the roses note, "-roses" drops it). */
+  await T("W11S-04b", async ({ p, ev, ok }) => {
+    await seedNotes(ev);
+    await p.keyboard.press("Control+k"); await until(p, () => document.activeElement && document.activeElement.id === "pl-pal-q");
+    await ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "memory"; q.dispatchEvent(new Event("input", { bubbles: true })); q.value = '"memory chunks" -roses'; });
+    await until(p, () => !!document.querySelector("#pl-pal-list .w11s-pal"));
+    const pal = await ev(() => document.getElementById("pl-pal-list").innerText);
+    ok(/Chunking/.test(pal) && !/Unrelated/.test(pal), "the hits are the whole query's, not the older keystroke's: " + pal.slice(0, 300));
   });
 
   /* W11S-05: saved searches: save, pin to the sidebar, open, palette entry, slip-box chips, delete; they sync. */

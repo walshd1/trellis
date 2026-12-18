@@ -473,15 +473,7 @@ const AppflowyPages = (() => {
     } catch (e) { return html; }
   });
   ACT["afp-open-hit"] = (el, e, c) => { const p = get(c.v); if (!p) return; if (multiWs() && wsOf(p) !== activeWs()) OrgWs.switchTo(wsOf(p)); closeModal(); go2("page-" + p.id); };
-  document.addEventListener("input", e => {
-    if (!e.target || e.target.id !== "pl-pal-q") return; const q = e.target.value;
-    setTimeout(() => {
-      const box = document.getElementById("pl-pal-list"); if (!box) return; $qa(".afp-pal", box).forEach(x => x.remove());
-      const hits = pageHits(q, { all: searchAllWs() }).slice(0, 6); if (!hits.length) return;
-      if (box.querySelector(".pad")) box.innerHTML = "";
-      box.insertAdjacentHTML("beforeend", `<div class="pl-pal-g afp-pal">${esc(IT("nav", "Pages"))}</div>` + hits.map(p => `<button class="pl-pal-item afp-pal" role="option" data-act="afp-open-hit" data-v="${esc(p.id)}"><span>${esc(titleOf(p))}</span><span class="muted">${esc(IT("page", "Page"))}</span></button>`).join(""));
-    }, 0);
-  });
+  // Ctrl+K palette page hits: js/notes/search.js (the query language, with snippets)
   if (BODY.trash) Layers.add("body:trash", (args, inner) => {
     const tab = S.ui.trashTab || "tasks"; const tp = vals().filter(p => p && p.deletedAt && !p.trashedWith && visible(p)).sort((a, b) => b.deletedAt - a.deletedAt);
     if (tab !== "pages") {

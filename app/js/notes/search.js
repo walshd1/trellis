@@ -159,8 +159,8 @@ const W11S = (() => {
 
   /* ---------- Ctrl+K palette: page hits use the query language and show a snippet ---------- */
   document.addEventListener("input", e => {
-    if (!e.target || e.target.id !== "pl-pal-q") return; const q = e.target.value;
-    setTimeout(() => {
+    if (!e.target || e.target.id !== "pl-pal-q") return;
+    setTimeout(() => { const q = e.target.value; // read when it runs: a keystroke's own value drew stale hits over newer ones
       const box = document.getElementById("pl-pal-list"); if (!box || !q.trim()) return;
       let P; try { P = plan(q); } catch (x) { return; }
       $qa(".afp-pal", box).forEach(x => x.remove()); if (!P.notes || !P.c) return;
