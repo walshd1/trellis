@@ -4,6 +4,7 @@
 "use strict";
 const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { until } = require("./wait-lib.js"); // condition waits (OX-S12)
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
@@ -283,11 +284,14 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     ok(await ev(() => Object.keys(S.settings).filter(k => /holiday/i.test(k)).length >= 0 && holidayConfig().country === "US"), "automatic calendar from the en-US locale");
     await go("settings/calendar");
     ok(/Holidays and workdays/.test(await p.locator("#viewBody").innerText()), "Settings → Calendar has the holiday calendar");
-    await p.selectOption('select[data-act-change="ox-hol-country"]', "none"); await wait(150);
+    // wait for each setting, and for the redraw it asks for, instead of a fixed sleep: a late redraw wiped the date typed
+    // into the form below now and then, and the custom day off was never added
+    await p.selectOption('select[data-act-change="ox-hol-country"]', "none"); await until(p, () => S.settings.holidayCountry === "none");
     ok(await next(rule, "Work2") === "2026-12-25", "None: no skipping");
-    await p.fill('form[data-form="ox-hol-add"] input[name="d"]', "2026-12-25"); await p.click('form[data-form="ox-hol-add"] button'); await wait(150);
+    await p.fill('form[data-form="ox-hol-add"] input[name="d"]', "2026-12-25"); await p.click('form[data-form="ox-hol-add"] button');
+    await until(p, () => (S.settings.holidayDates || []).includes("2026-12-25"));
     ok(await next(rule, "Work3") === "2026-12-28", "custom day off is skipped");
-    await p.selectOption('select[data-act-change="ox-hol-country"]', "GB"); await wait(150);
+    await p.selectOption('select[data-act-change="ox-hol-country"]', "GB"); await until(p, () => S.settings.holidayCountry === "GB");
     ok(await next(rule, "Work4") === "2026-12-29", "GB: Boxing Day substitute Mon 28 → Tue 29");
     const daily = { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } };
     ok(await next(daily, "Daily") === "2026-12-25", "a daily repeat keeps the holiday by default");

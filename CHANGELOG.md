@@ -203,6 +203,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   workspace rule as before), for the query in the box when they are drawn. Start-up code 671 B smaller. This was the
   intermittent W11S-04 failure. Test: W11S-04b in `app/test/wave11-search.smoke.js` (fails without the change); W11S-04
   waits for the hits instead of sleeping.
+- Tests: OX-S12 (holiday-aware repeats) waits for each holiday setting, and for the redraw it asks for, instead of
+  sleeping 150 ms. A late redraw now and then wiped the date typed into "add a day off", so "custom day off is skipped"
+  failed about one run in six; three fixed sleeps fewer.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the
