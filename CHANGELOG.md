@@ -219,6 +219,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Desktop: the loopback servers are their own module too, `desktop/src-tauri/src/loopback.rs` (TOOL-09, step 2): the
   small HTTP reader and writer they share, the OAuth loopback for Google sign-in, the local capture endpoint and the
   local REST API, moved unchanged (`lib.rs` 1,829 → 1,307 lines). Command names and capabilities are unchanged.
+- Desktop: the sync folder and the opening of local files are their own modules (TOOL-09, step 3):
+  `desktop/src-tauri/src/sync_folder.rs` (the chosen folder and its `trellis-sync-*.json` files) and `local_open.rs`
+  (bookmark and attachment paths checked by the file itself, bookmark commands, each behind a native confirmation),
+  moved unchanged (`lib.rs` 1,307 → 1,073 lines). Command names and capabilities are unchanged.
 - Desktop: shorter lock scopes and five more clippy lints (clean code audit TOOL-20). Turning off local network sync
   no longer holds the mDNS lock while mDNS shuts down, a local API reply no longer holds the pending-request lock while
   it is sent, and finding the sync folder no longer holds the config lock while it creates the folder. A discovered

@@ -25,15 +25,19 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuil
 use tauri_plugin_notification::NotificationExt;
 
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
+mod local_open; // opening local files and bookmark commands, behind a native confirmation (TOOL-09)
 mod loopback; // the loopback servers: OAuth sign-in, the capture endpoint, the local REST API (TOOL-09)
 mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
 mod net_fetch; // the guarded native HTTP: http_request, fetch_ics and their address checks (TOOL-09)
 mod office; // local LibreOffice conversion (office_status, office_convert)
 mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
+mod sync_folder; // the chosen sync folder and its trellis-sync-*.json files (TOOL-09)
 use loopback::*; // local_api_apply and the servers' state, used at start-up
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
 #[cfg(test)]
 use net_fetch::*; // the address checks, for the unit tests below
+#[cfg(test)]
+use sync_folder::valid_sync_name; // for its unit test below
 
 /// Lock a mutex and go on if a thread panicked while it held the lock (clean code audit TOOL-19). The data is taken back
 /// as it was, instead of every later command panicking on the poisoned lock until the app restarts. Every lock in this
@@ -285,249 +289,13 @@ fn secret_delete(key: String) -> Result<(), String> {
     }
 }
 
-/* ---------------------------------------------------------------- sync folder (scoped) */
-
-fn sync_dir(state: &AppState) -> Result<PathBuf, String> {
-    // the config lock is not held over the directory creation below
-    let base = state.config.locked().sync_folder.clone().ok_or("No sync folder chosen")?;
-    let base = PathBuf::from(base);
-    let dir = if base.file_name().is_some_and(|n| n == SYNC_SUBDIR) {
-        base
-    } else {
-        base.join(SYNC_SUBDIR)
-    };
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir)
-}
-
-fn valid_sync_name(name: &str) -> bool {
-    let stem = name.strip_prefix("trellis-sync-").and_then(|s| s.strip_suffix(".json"));
-    matches!(stem, Some(s) if !s.is_empty() && s.len() <= 80 && !s.starts_with('.') && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.'))
-}
-
-#[tauri::command]
-async fn sync_folder_pick(app: AppHandle) -> Result<Option<String>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let picked = app.dialog().file().set_title("Choose a folder for Trellis sync").blocking_pick_folder();
-    let Some(path) = picked else { return Ok(None) };
-    let path = path.into_path().map_err(|e| e.to_string())?;
-    let s = path.to_string_lossy().to_string();
-    let state = app.state::<AppState>();
-    let cfg = {
-        let mut c = state.config.locked();
-        c.sync_folder = Some(s.clone());
-        c.clone()
-    };
-    save_json(&app, "desktop.json", &cfg)?;
-    Ok(Some(s))
-}
-
-#[tauri::command]
-fn sync_folder_get(state: tauri::State<'_, AppState>) -> Option<String> {
-    state.config.locked().sync_folder.clone()
-}
-
-#[tauri::command]
-fn sync_folder_clear(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
-    let cfg = {
-        let mut c = state.config.locked();
-        c.sync_folder = None;
-        c.clone()
-    };
-    save_json(&app, "desktop.json", &cfg)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct SyncFile {
-    name: String,
-    modified_ms: i64,
-}
-
-#[tauri::command]
-fn sync_folder_list(state: tauri::State<'_, AppState>) -> Result<Vec<SyncFile>, String> {
-    let dir = sync_dir(&state)?;
-    let mut out: Vec<SyncFile> = std::fs::read_dir(dir)
-        .map_err(|e| e.to_string())?
-        .filter_map(Result::ok)
-        .filter_map(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            if !valid_sync_name(&name) {
-                return None;
-            }
-            let modified_ms = e
-                .metadata()
-                .ok()
-                .and_then(|m| m.modified().ok())
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_millis() as i64);
-            Some(SyncFile { name, modified_ms })
-        })
-        .collect();
-    out.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(out)
-}
-
-#[tauri::command]
-fn sync_folder_remove(state: tauri::State<'_, AppState>, name: String) -> Result<(), String> {
-    if !valid_sync_name(&name) {
-        return Err("Invalid sync file name".into());
-    }
-    let p = sync_dir(&state)?.join(name);
-    match std::fs::remove_file(p) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e.to_string()),
-    }
-}
-
-#[tauri::command]
-fn sync_folder_read(state: tauri::State<'_, AppState>, name: String) -> Result<Option<String>, String> {
-    if !valid_sync_name(&name) {
-        return Err("Invalid sync file name".into());
-    }
-    let p = sync_dir(&state)?.join(name);
-    if !p.exists() {
-        return Ok(None);
-    }
-    std::fs::read_to_string(p).map(Some).map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-fn sync_folder_write(state: tauri::State<'_, AppState>, name: String, contents: String) -> Result<(), String> {
-    if !valid_sync_name(&name) {
-        return Err("Invalid sync file name".into());
-    }
-    write_atomic(&sync_dir(&state)?.join(name), contents.as_bytes()).map_err(|e| e.to_string())
-}
+/* ---------------------------------------------------------------- sync folder: src/sync_folder.rs */
 
 /* ---------------------------------------------------------------- native HTTP: src/net_fetch.rs */
 
 /* ---------------------------------------------------------------- loopback servers: src/loopback.rs */
 
-/* ---------------------------------------------------------------- project bookmarks: files and commands */
-// Super Productivity-style bookmarks (js/wave5-big.js). The web app asks once per bookmark; this shell also shows a native
-// confirmation every time, so nothing opens or runs without the person seeing the exact target here.
-
-/// Round 10 (N8): open a local file or folder after checking the actual file, not its label (native13::classify):
-/// documents, media and folders open with the default app; programs, scripts, shortcuts, bundles, installers and unknown
-/// types are shown in their folder instead; network and device paths are refused. Always behind a native confirmation.
-#[cfg(desktop)]
-async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, String> {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let raw = path.trim().to_string();
-    if native13::classify_str(&raw) == OpenKind::Refuse {
-        return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
-    }
-    let expanded = if let Some(rest) = raw.strip_prefix("~/") {
-        std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map_or_else(|_| PathBuf::from(&raw), |h| PathBuf::from(h).join(rest))
-    } else {
-        PathBuf::from(&raw)
-    };
-    if raw.is_empty() || !expanded.is_absolute() {
-        return Err("Use a full path".into());
-    }
-    if !expanded.exists() {
-        return Err("That file or folder doesn't exist on this computer".into());
-    }
-    let kind = native13::classify(&expanded);
-    if kind == OpenKind::Refuse {
-        return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
-    }
-    let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded);
-    let msg = if kind == OpenKind::Reveal {
-        format!(
-            "This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}",
-            shown.display()
-        )
-    } else {
-        format!("Open this file or folder?\n\n{}", shown.display())
-    };
-    let ok = app
-        .dialog()
-        .message(msg)
-        .title(title)
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancel)
-        .blocking_show();
-    if !ok {
-        return Ok(false);
-    }
-    if kind == OpenKind::Reveal {
-        tauri_plugin_opener::reveal_item_in_dir(&shown).map_err(|e| e.to_string())?;
-    } else {
-        tauri_plugin_opener::open_path(&shown, None::<&str>).map_err(|e| e.to_string())?;
-    }
-    Ok(true)
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String> {
-    open_local(&app, &path, "Trellis bookmark").await
-}
-
-/// Round 10 (N8): a task's file link or local attachment path; the same checks as bookmarks.
-#[cfg(desktop)]
-#[tauri::command]
-async fn attachment_open_path(app: AppHandle, path: String) -> Result<bool, String> {
-    open_local(&app, &path, "Trellis attachment").await
-}
-
-/// Round 10 (N8): what opening this path would do ("open", "reveal" or "refuse"), for the web app's notice.
-#[tauri::command]
-fn path_open_kind(path: String) -> OpenKind {
-    native13::classify(Path::new(path.trim()))
-}
-
-#[cfg(desktop)]
-#[tauri::command]
-async fn bookmark_run(app: AppHandle, program: String, args: Vec<String>) -> Result<bool, String> {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let program = program.trim().to_string();
-    if program.is_empty() || args.len() > 64 {
-        return Err("Enter a command".into());
-    }
-    let shown = std::iter::once(program.clone()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
-    let ok = app
-        .dialog()
-        .message(format!("Run this command?\n\n{}\n\nIt runs with your account's permissions.", shown))
-        .title("Trellis bookmark")
-        .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancel)
-        .blocking_show();
-    if !ok {
-        return Ok(false);
-    }
-    std::process::Command::new(&program)
-        .args(&args)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(true)
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-fn bookmark_open_path(_path: String) -> Result<bool, String> {
-    Err("Not available on this device".into())
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-fn attachment_open_path(_path: String) -> Result<bool, String> {
-    Err("Not available on this device".into())
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-fn bookmark_run(_program: String, _args: Vec<String>) -> Result<bool, String> {
-    Err("Not available on this device".into())
-}
+/* ---------------------------------------------------------------- local files and bookmark commands: src/local_open.rs */
 
 /* ---------------------------------------------------------------- round 10 (301, 26): window options and tray tooltip */
 
@@ -985,19 +753,19 @@ pub fn run() {
             secret_set,
             secret_get,
             secret_delete,
-            sync_folder_pick,
-            sync_folder_get,
-            sync_folder_clear,
-            sync_folder_list,
-            sync_folder_remove,
-            sync_folder_read,
-            sync_folder_write,
+            sync_folder::sync_folder_pick,
+            sync_folder::sync_folder_get,
+            sync_folder::sync_folder_clear,
+            sync_folder::sync_folder_list,
+            sync_folder::sync_folder_remove,
+            sync_folder::sync_folder_read,
+            sync_folder::sync_folder_write,
             net_fetch::http_request,
             net_fetch::fetch_ics,
             loopback::oauth_loopback,
             loopback::open_url,
-            bookmark_open_path,
-            bookmark_run,
+            local_open::bookmark_open_path,
+            local_open::bookmark_run,
             loopback::capture_server_start,
             loopback::capture_server_stop,
             loopback::capture_server_status,
@@ -1011,8 +779,8 @@ pub fn run() {
             show_main_window,
             office::office_status,
             office::office_convert,
-            attachment_open_path,
-            path_open_kind,
+            local_open::attachment_open_path,
+            local_open::path_open_kind,
             loopback::local_api_get,
             loopback::local_api_set,
             loopback::local_api_regenerate,
