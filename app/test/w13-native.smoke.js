@@ -4,6 +4,7 @@
    Run: node app/test/w13-native.smoke.js (from a path without dot folders) */
 "use strict";
 const { harness, PNG } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("w13-native.smoke.js");
 const { T } = H;
 const SVG = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>window.pwned=1</script></svg>').toString("base64");
@@ -25,19 +26,19 @@ H.run(async () => {
 
   /* W13S-02 (N8): an SVG and an HTML attachment are offered as downloads, not shown inline; a PNG still is. A javascript:
      link in notes is not clickable. */
-  await T("W13S-02", async ({ p, ev, ok, wait, go }) => {
-    await go("file-aw1"); await wait(700);
+  await T("W13S-02", async ({ p, ev, ok, go }) => {
+    await go("file-aw1"); await settle(p);
     ok(await ev(() => !!document.querySelector("#foPrev") && !document.querySelector("#foPrev img, #foPrev object, #foPrev iframe") && document.querySelector("#foPrev").dataset.kind === "other"), "image/svg+xml: no inline preview");
     ok(await ev(() => { const a = document.querySelector('.fo-actions [data-act="fo-dl"]'); return !!a && !document.querySelector('.fo-actions [href^="data:"]'); }), "image/svg+xml: Download is offered (wave E5: a button that saves a blob: copy under the file's name, W13E-06)");
-    await go("file-aw2"); await wait(700);
+    await go("file-aw2"); await settle(p);
     ok(await ev(() => !document.querySelector("#foPrev pre, #foPrev iframe, #foPrev object") && document.querySelector("#foPrev").dataset.kind === "other"), "text/html: not rendered inline (not even as text)");
-    await go("file-aw3"); await wait(700);
+    await go("file-aw3"); await settle(p);
     ok(await ev(() => !!document.querySelector("#foPrev img.fo-img")), "image/png still previews inline");
-    await go("files"); await wait(600);
+    await go("files"); await settle(p);
     ok(await ev(() => !document.querySelector('#foRows tr[data-fo="aw1"] img') && !!document.querySelector('#foRows tr[data-fo="aw3"] img')), "the library shows thumbnails for raster images only");
     ok(await ev(() => !window.pwned), "no script from the files ran");
-    await go("next"); await wait(300);
-    await ev(() => openDrawer("tw1")); await wait(500);
+    await go("next"); await settle(p);
+    await ev(() => openDrawer("tw1")); await settle(p);
     const links = await ev(() => [...document.querySelectorAll("#drawer a, .drawer a")].map(a => a.getAttribute("href") || ""));
     ok(!links.some(h => /^\s*javascript:/i.test(h)) && links.some(h => h.startsWith("https://example.org")), "the javascript: link in notes is not clickable: " + JSON.stringify(links.filter(h => !h.startsWith("#"))));
   }, INIT);

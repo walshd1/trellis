@@ -5,6 +5,7 @@
    without dot-folders, because the sync server's static file server refuses them) */
 "use strict";
 const { harness, newPage } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("docs-publish.smoke.js");
 const { T } = H;
 const pubGet = (p, url) => p.evaluate(u => fetch(u).then(async r => ({ status: r.status, text: await r.text(), csp: r.headers.get("content-security-policy") })), url);
@@ -68,18 +69,18 @@ H.run(async () => {
   }, { server: true, clock: false, serverEnv: { TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0" } });
 
   /* DXP-04: no sync server: the dialog explains it and offers a standalone HTML file (no scripts, images inlined). */
-  await T("DXP-04", async ({ p, ev, ok, wait }) => {
+  await T("DXP-04", async ({ p, ev, ok }) => {
     const pid = await newPage(p, "Offline doc", "Hello **world**\n\n<script>alert(1)</script>");
-    await p.click('#viewBody [data-act="afp-more"]'); await wait(200);
-    await p.click('#modalWrap [data-act="dxp-open"]'); await wait(400);
+    await p.click('#viewBody [data-act="afp-more"]'); await settle(p);
+    await p.click('#modalWrap [data-act="dxp-open"]'); await settle(p);
     ok(await ev(() => /needs your own Trellis Sync server/.test(document.querySelector("#modalWrap .dxp").innerText)), "the dialog says publishing needs a sync server");
-    await p.click('#modalWrap [data-act="dxp-html"]'); await wait(200);
+    await p.click('#modalWrap [data-act="dxp-html"]'); await settle(p);
     const f = await ev(() => DX.saved[DX.saved.length - 1]);
     ok(f && /\.html$/.test(f.filename) && /<strong>world<\/strong>/.test(f.text) && !/<script/i.test(f.text) && /&lt;script&gt;/.test(f.text), "the standalone page is saved without scripts: " + (f && f.filename));
   });
 
   /* DXP-05: a project view as a public read-only table. */
-  await T("DXP-05", async ({ p, ev, ok, wait }) => {
+  await T("DXP-05", async ({ p, ev, ok }) => {
     const pid = await ev(() => { const pj = createProject({ name: "Roadmap" }); createTask({ title: "Design review", projectId: pj.id, status: "next" }); createTask({ title: "Ship it", projectId: pj.id, status: "next" }); return pj.id; });
     const it = await ev(pid => DXP.publish("view:project:" + pid), pid);
     const g = await pubGet(p, it.url);

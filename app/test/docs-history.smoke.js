@@ -4,6 +4,7 @@
    Run: node app/test/docs-history.smoke.js   (ONLY=DXH-02 runs one) */
 "use strict";
 const { harness, typeIn, body, newPage } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("docs-history.smoke.js");
 const { T } = H;
 
@@ -43,7 +44,7 @@ H.run(async () => {
 
   /* DXH-02: retention keeps the newest versions and drops the oldest past the per-page limit; versions older than 90 days go;
      the restore is a local edit stamped now (per-block clocks newer than before). */
-  await T("DXH-02", async ({ p, ev, ok, wait }) => {
+  await T("DXH-02", async ({ p, ev, ok }) => {
     const pid = await newPage(p, "Retention", "start");
     const r = await ev(async pid => {
       DXH.cfg.coalesceMs = 0; DXH.cfg.maxPerPage = 6; DXH.cfg.keepMin = 2;
@@ -58,7 +59,7 @@ H.run(async () => {
       return { before, after: JSON.stringify(AFP.get(pid)._clk || {}), body: AFP.get(pid).body, want: l[3].body };
     }, pid);
     ok(clk.body === clk.want && clk.before !== clk.after, "restore writes the old text as a new stamped edit: " + clk.body);
-    await wait(100);
+    await settle(p);
   });
 
   /* DXH-03: synced history: device A's closed version goes to the sync server's blob store and is listed on the page; device B

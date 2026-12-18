@@ -237,6 +237,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `r2-anytype`, `ai-build`, `g-notes`, `files` and `docs-ai`. The tests that needed their sleeps keep them (PGS-103,
   R2B-04, R2B-06, R2B-09, R2B-12, R2P-01). With eight or nine suites running at once each passed every run (two to
   four). The fixed-sleep baseline falls from 4,641 to 4,337.
+- Tests: every other suite on that harness now settles too (TST-01, step 4): `ai-session`, `d-notes`, `docs-comments`,
+  `docs-editor`, `docs-embeds`, `docs-history`, `docs-io`, `docs-org`, `docs-publish`, `io-more`, `r10-presets`,
+  `r19-files`, `r3-affine` and `w13-native`. DN-03, DXE-01, DXE-05, DXE-05b, DXH-01 and DXP-01/02/03/06 keep their
+  sleeps. Each suite passed every run (two to six) with six or seven running at once. The fixed-sleep baseline falls
+  from 4,337 to 4,168.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

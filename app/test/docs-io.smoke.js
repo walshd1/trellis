@@ -4,6 +4,7 @@
    Run: node app/test/docs-io.smoke.js */
 "use strict";
 const { harness, PNG } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const Zip = require("../js/io/zip.js");
 const H = harness("docs-io.smoke.js");
 const { T } = H;
@@ -80,9 +81,9 @@ H.run(async () => {
   });
 
   /* DXI-05: More → Copy as Markdown. */
-  await T("DXI-05", async ({ p, ev, ok, wait }) => {
-    const pid = await ev(() => { const pg = AFP.create({ title: "Memo", body: "Hello **there**" }); W9P.flush(); go("page-" + pg.id); return pg.id; }); await wait(300);
-    await p.click('#viewBody [data-act="afp-more"]'); await wait(200); await p.click('#modalWrap [data-act="dxi-copymd"]'); await wait(200);
+  await T("DXI-05", async ({ p, ev, ok }) => {
+    const pid = await ev(() => { const pg = AFP.create({ title: "Memo", body: "Hello **there**" }); W9P.flush(); go("page-" + pg.id); return pg.id; }); await settle(p);
+    await p.click('#viewBody [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="dxi-copymd"]'); await settle(p);
     ok(await ev(() => DX.copied === "# Memo\n\nHello **there**\n"), "the page is copied as Markdown");
   });
 });
