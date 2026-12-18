@@ -1,6 +1,6 @@
 {
   "note": "Ratchet for app/test/sleep-ratchet.test.js: total = the fixed sleeps in app/test/*.smoke.js and the *-lib.js helpers (app/test/wait-lib.js sleepCount), which may only fall; files = the count per file when the baseline was last written (for the failure message only; the total is what is checked). Lower it with node app/test/sleep-ratchet.test.js --update, which never raises it. First recorded 2026-12-12.",
-  "total": 2450,
+  "total": 2246,
   "files": {
     "a11y-gaps.smoke.js": 8,
     "ai-build.smoke.js": 4,
@@ -139,11 +139,10 @@
     "todo-inert.smoke.js": 1,
     "todo-tt.smoke.js": 1,
     "track-sync.smoke.js": 7,
-    "ui-extra.smoke.js": 103,
+    "ui-extra.smoke.js": 15,
     "ui-flows.smoke.js": 27,
-    "ui-interact.smoke.js": 97,
+    "ui-interact.smoke.js": 68,
     "ui-layout.smoke.js": 30,
-    "ui-plane.smoke.js": 87,
     "ui-project.smoke.js": 27,
     "ui-sp.smoke.js": 1,
     "views-extra.smoke.js": 63,
