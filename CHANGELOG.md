@@ -206,6 +206,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: OX-S12 (holiday-aware repeats) waits for each holiday setting, and for the redraw it asks for, instead of
   sleeping 150 ms. A late redraw now and then wiped the date typed into "add a day off", so "custom day off is skipped"
   failed about one run in six; three fixed sleeps fewer.
+- Desktop: a panic while a lock was held no longer breaks the app until it restarts (clean code audit TOOL-19). The 79
+  `lock().unwrap()` calls and two condition-variable waits in `src/lib.rs` and `src/p2p_lan.rs` now go through one
+  helper, `LockExt::locked()`, which takes the data back from a poisoned lock; before, every later command that took the
+  same lock (settings, reminders, the local API, LAN sync) panicked too. Test: `locked_survives_a_poisoned_lock`
+  (`cargo test --lib`).
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

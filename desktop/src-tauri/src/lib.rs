@@ -30,6 +30,18 @@ mod office; // local LibreOffice conversion (office_status, office_convert)
 mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
 
+/// Lock a mutex and go on if a thread panicked while it held the lock (clean code audit TOOL-19). The data is taken back
+/// as it was, instead of every later command panicking on the poisoned lock until the app restarts. Every lock in this
+/// crate goes through it (`.locked()`, never `.locked()`); tested by `tests::locked_survives_a_poisoned_lock`.
+pub(crate) trait LockExt<T> {
+    fn locked(&self) -> std::sync::MutexGuard<'_, T>;
+}
+impl<T> LockExt<T> for Mutex<T> {
+    fn locked(&self) -> std::sync::MutexGuard<'_, T> {
+        self.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
 const KEYCHAIN_SERVICE: &str = "app.trellis.tasks";
 const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 const SYNC_SUBDIR: &str = "Trellis Sync";
@@ -195,7 +207,7 @@ fn open_capture(app: &AppHandle) {
 #[tauri::command]
 fn set_reminders(app: AppHandle, state: tauri::State<'_, AppState>, items: Vec<Reminder>) -> Result<usize, String> {
     let n = items.len();
-    *state.reminders.lock().unwrap() = items.clone();
+    *state.reminders.locked() = items.clone();
     save_json(&app, "reminders.json", &items)?;
     Ok(n)
 }
@@ -211,8 +223,8 @@ fn scheduler(app: AppHandle) {
         let state = app.state::<AppState>();
         let now = now_ms();
         let due: Vec<Reminder> = {
-            let list = state.reminders.lock().unwrap();
-            let mut fired = state.fired.lock().unwrap();
+            let list = state.reminders.locked();
+            let mut fired = state.fired.locked();
             let due: Vec<Reminder> = list
                 .iter()
                 .filter(|r| r.at_ms <= now && r.at_ms > now - 15 * 60_000 && !fired.contains(&r.id))
@@ -271,7 +283,7 @@ fn secret_delete(key: String) -> Result<(), String> {
 /* ---------------------------------------------------------------- sync folder (scoped) */
 
 fn sync_dir(state: &AppState) -> Result<PathBuf, String> {
-    let cfg = state.config.lock().unwrap();
+    let cfg = state.config.locked();
     let base = cfg.sync_folder.clone().ok_or("No sync folder chosen")?;
     let base = PathBuf::from(base);
     let dir = if base.file_name().map(|n| n == SYNC_SUBDIR).unwrap_or(false) {
@@ -297,7 +309,7 @@ async fn sync_folder_pick(app: AppHandle) -> Result<Option<String>, String> {
     let s = path.to_string_lossy().to_string();
     let state = app.state::<AppState>();
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         c.sync_folder = Some(s.clone());
         c.clone()
     };
@@ -307,13 +319,13 @@ async fn sync_folder_pick(app: AppHandle) -> Result<Option<String>, String> {
 
 #[tauri::command]
 fn sync_folder_get(state: tauri::State<'_, AppState>) -> Option<String> {
-    state.config.lock().unwrap().sync_folder.clone()
+    state.config.locked().sync_folder.clone()
 }
 
 #[tauri::command]
 fn sync_folder_clear(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<(), String> {
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         c.sync_folder = None;
         c.clone()
     };
@@ -602,7 +614,7 @@ async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, String> {
 /// Whether the person approved `host` (for a feed: as a general host or as a calendar source).
 fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
     let st = app.state::<AppState>();
-    let cfg = st.config.lock().unwrap();
+    let cfg = st.config.locked();
     let has = |l: &Option<Vec<String>>| l.as_ref().map(|v| v.iter().any(|h| h == host)).unwrap_or(false);
     has(&cfg.trusted_hosts) || (purpose != Purpose::Any && has(&cfg.trusted_feed_hosts))
 }
@@ -610,7 +622,7 @@ fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
 /// Native dialog: only the person can approve a host; a script can't click it.
 async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpose) -> Result<bool, String> {
     let st = app.state::<AppState>();
-    if st.net_denied.lock().unwrap().contains(host) {
+    if st.net_denied.locked().contains(host) {
         return Ok(false);
     }
     let a = app.clone();
@@ -624,7 +636,7 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpos
     let ok = tauri::async_runtime::spawn_blocking(move || {
         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
         let st = a.state::<AppState>();
-        let _one = st.net_ask.lock().unwrap(); // one prompt at a time
+        let _one = st.net_ask.locked(); // one prompt at a time
         a.dialog()
             .message(msg)
             .title("Trellis network access")
@@ -636,7 +648,7 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpos
     .map_err(|e| e.to_string())?;
     if ok {
         let cfg = {
-            let mut c = st.config.lock().unwrap();
+            let mut c = st.config.locked();
             let list = if feed {
                 c.trusted_feed_hosts.get_or_insert_with(Vec::new)
             } else {
@@ -651,7 +663,7 @@ async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpos
         };
         save_json(app, "desktop.json", &cfg)?;
     } else {
-        st.net_denied.lock().unwrap().insert(host.to_string());
+        st.net_denied.locked().insert(host.to_string());
     }
     Ok(ok)
 }
@@ -1124,7 +1136,7 @@ fn handle_capture(app: &AppHandle, token: &str, mut s: TcpStream) {
 
 #[tauri::command]
 fn capture_server_start(app: AppHandle, state: tauri::State<'_, AppState>, port: Option<u16>, token: Option<String>) -> Result<CaptureInfo, String> {
-    let mut cs = state.capture.lock().unwrap();
+    let mut cs = state.capture.locked();
     if let Some(stop) = cs.stop.take() {
         stop.store(true, Ordering::SeqCst);
     }
@@ -1159,7 +1171,7 @@ fn capture_server_start(app: AppHandle, state: tauri::State<'_, AppState>, port:
 
 #[tauri::command]
 fn capture_server_stop(state: tauri::State<'_, AppState>) {
-    let mut cs = state.capture.lock().unwrap();
+    let mut cs = state.capture.locked();
     if let Some(stop) = cs.stop.take() {
         stop.store(true, Ordering::SeqCst);
     }
@@ -1169,7 +1181,7 @@ fn capture_server_stop(state: tauri::State<'_, AppState>) {
 
 #[tauri::command]
 fn capture_server_status(state: tauri::State<'_, AppState>) -> CaptureInfo {
-    let cs = state.capture.lock().unwrap();
+    let cs = state.capture.locked();
     CaptureInfo {
         running: cs.stop.is_some(),
         port: cs.port,
@@ -1269,7 +1281,7 @@ fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
     }
     let state = app.state::<AppState>();
     {
-        let mut rl = state.api_rate.lock().unwrap();
+        let mut rl = state.api_rate.locked();
         let limiter = rl.get_or_insert_with(|| native13::RateLimiter::new(20));
         if !limiter.allow(Instant::now()) {
             return api_error(&mut s, 429, "too_many_requests");
@@ -1280,7 +1292,7 @@ fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
     }
     let id = random_token();
     let (tx, rx) = std::sync::mpsc::channel::<ApiReply>();
-    state.api_pending.lock().unwrap().insert(id.clone(), tx);
+    state.api_pending.locked().insert(id.clone(), tx);
     let fwd: HashMap<&str, &str> = ["authorization", "host", "origin", "if-match", "if-none-match", "content-type"]
         .iter()
         .filter_map(|k| h(k).map(|v| (*k, v)))
@@ -1292,7 +1304,7 @@ fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
         serde_json::json!({ "id": id, "method": req.method, "target": req.target, "headers": fwd, "body": body }),
     );
     let reply = rx.recv_timeout(Duration::from_secs(5));
-    state.api_pending.lock().unwrap().remove(&id);
+    state.api_pending.locked().remove(&id);
     match reply {
         Ok(r) => respond_api(&mut s, r.status, &r.headers, &r.body),
         Err(_) => api_error(&mut s, 503, "app_did_not_answer"),
@@ -1300,7 +1312,7 @@ fn handle_api(app: &AppHandle, cfg: &LocalApiConfig, mut s: TcpStream) {
 }
 
 fn local_api_cfg(state: &AppState) -> LocalApiConfig {
-    let mut c = state.config.lock().unwrap().local_api.clone().unwrap_or_default();
+    let mut c = state.config.locked().local_api.clone().unwrap_or_default();
     if c.port < 1024 {
         c.port = native13::LOCAL_API_DEFAULT_PORT;
     }
@@ -1308,7 +1320,7 @@ fn local_api_cfg(state: &AppState) -> LocalApiConfig {
 }
 
 fn local_api_stop(state: &AppState) {
-    let mut a = state.api.lock().unwrap();
+    let mut a = state.api.locked();
     if let Some(stop) = a.stop.take() {
         stop.store(true, Ordering::SeqCst);
     }
@@ -1350,7 +1362,7 @@ fn local_api_apply(app: &AppHandle) -> Result<(), String> {
             }
         }
     });
-    *state.api.lock().unwrap() = ApiServer {
+    *state.api.locked() = ApiServer {
         stop: Some(stop),
         port: cfg.port,
     };
@@ -1359,14 +1371,14 @@ fn local_api_apply(app: &AppHandle) -> Result<(), String> {
 
 fn local_api_view(state: &AppState) -> serde_json::Value {
     let c = local_api_cfg(state);
-    let running = state.api.lock().unwrap().stop.is_some();
+    let running = state.api.locked().stop.is_some();
     serde_json::json!({ "enabled": c.enabled, "port": c.port, "token": c.token, "allowChanges": c.allow_changes, "allowArchive": c.allow_archive, "allowDelete": c.allow_delete, "origin": c.origin, "running": running })
 }
 
 fn ensure_api_token(app: &AppHandle) -> Result<(), String> {
     let state = app.state::<AppState>();
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         let mut api = c.local_api.clone().unwrap_or_default();
         if api.token.len() >= 64 {
             return Ok(());
@@ -1402,7 +1414,7 @@ fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Val
     ensure_api_token(&app)?;
     let state = app.state::<AppState>();
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         let mut api = c.local_api.clone().unwrap_or_default();
         if let Some(p) = patch.port {
             if p < 1024 {
@@ -1441,7 +1453,7 @@ fn local_api_set(app: AppHandle, patch: LocalApiPatch) -> Result<serde_json::Val
 fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
     let state = app.state::<AppState>();
     let (prev, cfg) = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         let prev = c.clone();
         let mut api = c.local_api.clone().unwrap_or_default();
         api.token = native13::new_api_token();
@@ -1450,7 +1462,7 @@ fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
     };
     // a token that was not saved would stop working at the next start: keep the old one and report the error
     if let Err(e) = save_json(&app, "desktop.json", &cfg) {
-        *state.config.lock().unwrap() = prev;
+        *state.config.locked() = prev;
         return Err(e);
     }
     Ok(local_api_view(&state))
@@ -1458,7 +1470,7 @@ fn local_api_regenerate(app: AppHandle) -> Result<serde_json::Value, String> {
 
 #[tauri::command]
 fn local_api_reply(state: tauri::State<'_, AppState>, id: String, status: u16, headers: Option<HashMap<String, String>>, body: String) {
-    if let Some(tx) = state.api_pending.lock().unwrap().remove(&id) {
+    if let Some(tx) = state.api_pending.locked().remove(&id) {
         let _ = tx.send(ApiReply {
             status: if (100..600).contains(&status) { status } else { 500 },
             headers: headers.unwrap_or_default(),
@@ -1476,12 +1488,12 @@ fn local_api_ready(state: tauri::State<'_, AppState>) {
 /* ---------------------------------------------------------------- round 10 (301, 26): window options and tray tooltip */
 
 fn window_prefs(state: &AppState) -> WindowPrefs {
-    native13::parse_window_prefs(state.config.lock().unwrap().window.as_ref())
+    native13::parse_window_prefs(state.config.locked().window.as_ref())
 }
 
 fn window_view(state: &AppState) -> serde_json::Value {
     let p = window_prefs(state);
-    serde_json::json!({ "close": p.close, "tray": p.tray, "frame": p.frame, "activeFrame": state.active_frame.lock().unwrap().clone() })
+    serde_json::json!({ "close": p.close, "tray": p.tray, "frame": p.frame, "activeFrame": state.active_frame.locked().clone() })
 }
 
 #[tauri::command]
@@ -1495,7 +1507,7 @@ fn window_prefs_set(app: AppHandle, close: Option<String>, tray: Option<bool>, f
     let mut p = window_prefs(&state);
     p.apply(close, tray, frame)?;
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         c.window = Some(serde_json::to_value(&p).map_err(|e| e.to_string())?);
         c.clone()
     };
@@ -1536,7 +1548,7 @@ fn tray_set_summary(app: AppHandle, text: String) -> Result<(), String> {
     if let Some(t) = app.tray_by_id("trellis") {
         let _ = t.set_tooltip(Some(text.as_str()));
     }
-    if let Some(item) = app.state::<AppState>().summary_item.lock().unwrap().as_ref() {
+    if let Some(item) = app.state::<AppState>().summary_item.locked().as_ref() {
         let _ = item.set_text(native13::tray_first_line(&text));
     }
     Ok(())
@@ -1721,7 +1733,7 @@ fn register_shortcut(app: &AppHandle, accel: &str) -> Result<(), String> {
 fn shortcut_set(app: AppHandle, state: tauri::State<'_, AppState>, accelerator: String) -> Result<String, String> {
     register_shortcut(&app, &accelerator)?;
     let cfg = {
-        let mut c = state.config.lock().unwrap();
+        let mut c = state.config.locked();
         c.shortcut = Some(accelerator.clone());
         c.clone()
     };
@@ -1731,7 +1743,7 @@ fn shortcut_set(app: AppHandle, state: tauri::State<'_, AppState>, accelerator: 
 
 #[tauri::command]
 fn shortcut_get(state: tauri::State<'_, AppState>) -> String {
-    state.config.lock().unwrap().shortcut.clone().unwrap_or_else(|| DEFAULT_SHORTCUT.to_string())
+    state.config.locked().shortcut.clone().unwrap_or_else(|| DEFAULT_SHORTCUT.to_string())
 }
 
 /// Deep links that launched the app (the plugin keeps them until asked).
@@ -1769,7 +1781,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         Menu::with_items(app, &[&open, &capture, &sep, &quit])?
     };
     if cfg!(target_os = "linux") {
-        *app.state::<AppState>().summary_item.lock().unwrap() = Some(summary.clone());
+        *app.state::<AppState>().summary_item.locked() = Some(summary.clone());
     }
     let mut tb = TrayIconBuilder::with_id("trellis")
         .tooltip("Trellis")
@@ -1831,11 +1843,11 @@ pub fn run() {
             let handle = app.handle().clone();
             let state = app.state::<AppState>();
             // a damaged file is kept aside (read_json_file) and the defaults are used; the error goes to the log
-            *state.config.lock().unwrap() = load_json(&handle, "desktop.json").unwrap_or_else(|e| {
+            *state.config.locked() = load_json(&handle, "desktop.json").unwrap_or_else(|e| {
                 eprintln!("trellis: {e}; using the default settings");
                 DesktopConfig::default()
             });
-            *state.reminders.lock().unwrap() = load_json(&handle, "reminders.json").unwrap_or_else(|e| {
+            *state.reminders.locked() = load_json(&handle, "reminders.json").unwrap_or_else(|e| {
                 eprintln!("trellis: {e}; no reminders scheduled until the page sends them again");
                 Vec::new()
             });
@@ -1844,8 +1856,8 @@ pub fn run() {
             scheduler(handle.clone());
 
             // round 10 (301): window frame (read once at start), tray icon; (249) the local API when it is on
-            let prefs = native13::parse_window_prefs(state.config.lock().unwrap().window.as_ref());
-            *state.active_frame.lock().unwrap() = prefs.frame.clone();
+            let prefs = native13::parse_window_prefs(state.config.locked().window.as_ref());
+            *state.active_frame.locked() = prefs.frame.clone();
             if prefs.frame == "builtin" {
                 if let Some(w) = handle.get_webview_window("main") {
                     let _ = w.set_decorations(false);
@@ -1862,7 +1874,7 @@ pub fn run() {
 
             #[cfg(desktop)]
             {
-                let accel = state.config.lock().unwrap().shortcut.clone().unwrap_or_else(|| DEFAULT_SHORTCUT.to_string());
+                let accel = state.config.locked().shortcut.clone().unwrap_or_else(|| DEFAULT_SHORTCUT.to_string());
                 if let Err(e) = register_shortcut(&handle, &accel) {
                     eprintln!("Trellis: couldn't register the quick-capture shortcut {accel}: {e}");
                 }
@@ -1999,6 +2011,23 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn locked_survives_a_poisoned_lock() {
+        let m = Arc::new(Mutex::new(vec![1]));
+        let m2 = Arc::clone(&m);
+        let r = std::thread::spawn(move || {
+            let mut g = m2.locked();
+            g.push(2);
+            panic!("a command panicked while it held the lock");
+        })
+        .join();
+        assert!(r.is_err());
+        assert!(m.is_poisoned(), "the lock is poisoned");
+        assert_eq!(*m.locked(), vec![1, 2], "the data is taken back as it was");
+        m.locked().push(3);
+        assert_eq!(m.locked().len(), 3, "and the lock keeps working");
+    }
 
     #[test]
     fn settings_files_missing_damaged_and_unwritable() {

@@ -46,6 +46,7 @@
 //!   p2p_recv {conn} → {data: base64, closed}                             p2p_close {conn} → null
 //! Event `p2p-lan` (no payload): something changed (a connection, data, a discovered service); the web app also polls.
 
+use crate::LockExt; // poison-tolerant locking (TOOL-19)
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
@@ -383,7 +384,7 @@ struct Conn {
 
 impl Conn {
     fn close(&self) {
-        let mut b = self.buf.lock().unwrap();
+        let mut b = self.buf.locked();
         if !b.closed {
             b.closed = true;
             b.outq.clear();
@@ -392,7 +393,7 @@ impl Conn {
         self.cv.notify_all();
     }
     fn is_closed(&self) -> bool {
-        self.buf.lock().unwrap().closed
+        self.buf.locked().closed
     }
 }
 
@@ -462,9 +463,9 @@ impl Lan {
     }
     /// Read the interfaces again now.
     fn refresh_subnets(&self) {
-        let source = self.subnets.lock().unwrap().source.clone();
+        let source = self.subnets.locked().source.clone();
         let list = own_subnets(&source()); // (outside the lock: the system call may take a moment)
-        let mut sn = self.subnets.lock().unwrap();
+        let mut sn = self.subnets.locked();
         sn.list = list;
         sn.at = Some(Instant::now());
     }
@@ -477,27 +478,27 @@ impl Lan {
         if !matches!(ip, IpAddr::V4(_)) {
             return false;
         }
-        let stale = self.subnets.lock().unwrap().at.map_or(true, |t| t.elapsed() >= self.limits.ifaces_ttl);
+        let stale = self.subnets.locked().at.map_or(true, |t| t.elapsed() >= self.limits.ifaces_ttl);
         if stale {
             self.refresh_subnets();
         }
-        on_own_subnet(ip, &self.subnets.lock().unwrap().list)
+        on_own_subnet(ip, &self.subnets.locked().list)
     }
     pub fn set_notify(&self, f: Notify) {
-        *self.notify.lock().unwrap() = Some(f);
+        *self.notify.locked() = Some(f);
     }
     fn kick(&self) {
-        let f = self.notify.lock().unwrap().clone();
+        let f = self.notify.locked().clone();
         if let Some(f) = f {
             f();
         }
     }
     pub fn is_on(&self) -> bool {
-        self.st.lock().unwrap().on
+        self.st.locked().on
     }
     #[cfg(test)]
     pub fn port(&self) -> Option<u16> {
-        let s = self.st.lock().unwrap();
+        let s = self.st.locked();
         if s.on {
             Some(s.port)
         } else {
@@ -511,7 +512,7 @@ impl Lan {
             return Err("bad instance or tag".into());
         }
         self.refresh_subnets(); // the interfaces as they are at this start
-        let mut s = self.st.lock().unwrap();
+        let mut s = self.st.locked();
         if s.on {
             s.inst = inst.into();
             s.tag = tag.into();
@@ -538,7 +539,7 @@ impl Lan {
     /// Close the listener and every connection, forget discovered services.
     pub fn stop(&self) {
         let (conns, port, was_on): (Vec<Arc<Conn>>, u16, bool) = {
-            let mut s = self.st.lock().unwrap();
+            let mut s = self.st.locked();
             let was_on = s.on;
             let port = s.port;
             s.on = false;
@@ -562,7 +563,7 @@ impl Lan {
         loop {
             let r = listener.accept(); // blocking: stop() wakes it
             {
-                let s = self.st.lock().unwrap();
+                let s = self.st.locked();
                 if !s.on || s.gen != gen {
                     break; // the listener is dropped here: the port closes
                 }
@@ -580,7 +581,7 @@ impl Lan {
             .conns
             .iter()
             .filter(|(_, c)| {
-                let b = c.buf.lock().unwrap();
+                let b = c.buf.locked();
                 b.closed && b.inq.is_empty()
             })
             .map(|(k, _)| k.clone())
@@ -600,7 +601,7 @@ impl Lan {
             return;
         }
         let id = {
-            let mut s = self.st.lock().unwrap();
+            let mut s = self.st.locked();
             let now = Instant::now();
             while s.accepts.front().is_some_and(|t| now.duration_since(*t) > Duration::from_secs(60)) {
                 s.accepts.pop_front();
@@ -666,9 +667,9 @@ impl Lan {
         loop {
             {
                 // backpressure: stop reading while the web app has not taken what arrived
-                let mut b = c.buf.lock().unwrap();
+                let mut b = c.buf.locked();
                 while !b.closed && b.inq.len() >= self.limits.in_cap {
-                    b = c.cv.wait_timeout(b, Duration::from_millis(250)).unwrap().0;
+                    b = c.cv.wait_timeout(b, Duration::from_millis(250)).unwrap_or_else(|e| e.into_inner()).0;
                 }
                 if b.closed {
                     break;
@@ -685,7 +686,7 @@ impl Lan {
                     break;
                 }
                 Ok(n) => {
-                    let mut b = c.buf.lock().unwrap();
+                    let mut b = c.buf.locked();
                     let was_empty = b.inq.is_empty();
                     b.inq.extend(&chunk[..n]);
                     b.got_any = true;
@@ -707,9 +708,9 @@ impl Lan {
     fn write_loop(&self, c: Arc<Conn>, mut wr: TcpStream) {
         loop {
             let data: Vec<u8> = {
-                let mut b = c.buf.lock().unwrap();
+                let mut b = c.buf.locked();
                 while !b.closed && b.outq.is_empty() {
-                    b = c.cv.wait_timeout(b, Duration::from_millis(500)).unwrap().0;
+                    b = c.cv.wait_timeout(b, Duration::from_millis(500)).unwrap_or_else(|e| e.into_inner()).0;
                 }
                 if b.closed {
                     break;
@@ -741,7 +742,7 @@ impl Lan {
             return None;
         }
         let new: Vec<SocketAddr> = list.into_iter().map(|ip| SocketAddr::new(ip, port)).collect();
-        let mut s = self.st.lock().unwrap();
+        let mut s = self.st.locked();
         if !s.on || inst == s.inst {
             return None;
         }
@@ -789,13 +790,13 @@ impl Lan {
         Some(handle)
     }
     pub fn remove_discovered(&self, fullname: &str) {
-        let mut s = self.st.lock().unwrap();
+        let mut s = self.st.locked();
         s.peers.retain(|_, p| p.fullname != fullname);
         drop(s);
         self.kick();
     }
     pub fn discover(&self) -> Vec<PeerOut> {
-        let s = self.st.lock().unwrap();
+        let s = self.st.locked();
         if !s.on {
             return vec![];
         }
@@ -819,7 +820,7 @@ impl Lan {
             return Err("unknown handle".into());
         }
         let peer = {
-            let s = self.st.lock().unwrap();
+            let s = self.st.locked();
             if !s.on {
                 return Err("local network sync is off".into());
             }
@@ -837,7 +838,7 @@ impl Lan {
                 Ok(stream) => {
                     let c = self.spawn_conn(stream, sa.ip(), false).ok_or("socket setup failed")?;
                     let id = new_id();
-                    let mut s = self.st.lock().unwrap();
+                    let mut s = self.st.locked();
                     if !s.on {
                         c.close();
                         return Err("local network sync is off".into());
@@ -853,7 +854,7 @@ impl Lan {
                 Err(e) => {
                     last = e.to_string();
                     // an address that fails moves to the back of the handle's candidates (P2P-11)
-                    let mut s = self.st.lock().unwrap();
+                    let mut s = self.st.locked();
                     if let Some(p) = s.peers.get_mut(handle) {
                         if let Some(i) = p.cands.iter().position(|c| c == sa) {
                             let c = p.cands.remove(i);
@@ -868,7 +869,7 @@ impl Lan {
 
     /// Inbound connections the web app has not taken yet.
     pub fn accept(&self) -> Vec<String> {
-        let mut s = self.st.lock().unwrap();
+        let mut s = self.st.locked();
         s.incoming.drain(..).collect()
     }
 
@@ -876,14 +877,14 @@ impl Lan {
         if !id_ok(id) {
             return Err("unknown connection".into());
         }
-        self.st.lock().unwrap().conns.get(id).cloned().ok_or_else(|| "unknown connection".into())
+        self.st.locked().conns.get(id).cloned().ok_or_else(|| "unknown connection".into())
     }
 
     /// Queue bytes (base64) to send → bytes now queued. `busy` when the queue would pass its cap (retry later).
     pub fn send(&self, id: &str, data: &str) -> Result<usize, String> {
         let c = self.conn(id)?;
         let bytes = b64_decode(data, self.limits.max_send)?;
-        let mut b = c.buf.lock().unwrap();
+        let mut b = c.buf.locked();
         if b.closed {
             return Err("closed".into());
         }
@@ -901,14 +902,14 @@ impl Lan {
     /// (the connection is then forgotten).
     pub fn recv(&self, id: &str) -> Result<(String, bool), String> {
         let c = self.conn(id)?;
-        let mut b = c.buf.lock().unwrap();
+        let mut b = c.buf.locked();
         let n = b.inq.len().min(self.limits.recv_max);
         let data: Vec<u8> = b.inq.drain(..n).collect();
         let done = b.closed && b.inq.is_empty();
         drop(b);
         c.cv.notify_all();
         if done {
-            self.st.lock().unwrap().conns.remove(id);
+            self.st.locked().conns.remove(id);
         }
         Ok((b64_encode(&data), done))
     }
@@ -916,16 +917,16 @@ impl Lan {
     pub fn close(&self, id: &str) {
         if let Ok(c) = self.conn(id) {
             c.close();
-            self.st.lock().unwrap().conns.remove(id);
+            self.st.locked().conns.remove(id);
         }
     }
 
     #[cfg(test)]
     pub fn conn_count(&self) -> usize {
-        self.st.lock().unwrap().conns.len()
+        self.st.locked().conns.len()
     }
     pub fn announce(&self) -> Option<(String, String, String, u16)> {
-        let s = self.st.lock().unwrap();
+        let s = self.st.locked();
         if s.on {
             Some((s.inst.clone(), s.tag.clone(), s.ptag.clone(), s.port))
         } else {
@@ -934,11 +935,11 @@ impl Lan {
     }
     /// Whether the mDNS thread is running (false once it ended while on: a panic there or a closed daemon).
     pub fn mdns_ok(&self) -> bool {
-        let s = self.st.lock().unwrap();
+        let s = self.st.locked();
         s.on && !s.mdns_down
     }
     fn set_mdns_down(&self) {
-        self.st.lock().unwrap().mdns_down = true;
+        self.st.locked().mdns_down = true;
         self.kick();
     }
 }
@@ -1054,7 +1055,7 @@ struct Service {
 impl Service {
     /// Everything off: mDNS unregistered and shut down, listener closed, connections closed.
     fn reset(&self) {
-        if let Some(md) = self.mdns.lock().unwrap().take() {
+        if let Some(md) = self.mdns.locked().take() {
             md.stop();
         }
         self.lan.stop();
@@ -1113,7 +1114,7 @@ pub fn p2p_lan_start(app: tauri::AppHandle, inst: String, tag: String, ptag: Opt
     sv.lan.set_notify(Arc::new(move || {
         let _ = app.emit("p2p-lan", ());
     }));
-    let mut m = sv.mdns.lock().unwrap();
+    let mut m = sv.mdns.locked();
     let r = match (was_on, m.as_mut()) {
         (true, Some(md)) => md.reannounce(&sv.lan),
         _ => Mdns::start(&sv.lan).map(|md| {
@@ -1666,7 +1667,7 @@ mod tests {
                 ..Limits::default()
             },
             false,
-            Arc::new(move || c2.lock().unwrap().clone()),
+            Arc::new(move || c2.locked().clone()),
         );
         (l, cell)
     }
@@ -1736,13 +1737,13 @@ mod tests {
     fn the_rule_follows_the_interfaces_when_they_change() {
         let (l, cell) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
         assert!(l.addr_ok(&ip("203.0.113.50")));
-        *cell.lock().unwrap() = vec![iface("198.51.100.10", "255.255.255.128", false)]; // the laptop moved
+        *cell.locked() = vec![iface("198.51.100.10", "255.255.255.128", false)]; // the laptop moved
         assert!(!l.addr_ok(&ip("203.0.113.50")), "the old segment is gone");
         assert!(l.addr_ok(&ip("198.51.100.100")) && !l.addr_ok(&ip("198.51.100.200")), "the new /25 only");
         // with a long reuse time the list is read at each start
         let (l2, cell2) = lan_on(vec![], Duration::from_secs(3600));
         assert!(!l2.addr_ok(&ip("203.0.113.50")));
-        *cell2.lock().unwrap() = vec![iface("203.0.113.10", "255.255.255.0", false)];
+        *cell2.locked() = vec![iface("203.0.113.10", "255.255.255.0", false)];
         assert!(!l2.addr_ok(&ip("203.0.113.50")), "reused until the next start");
         l2.start("aaaaaa", "00112233aabb", "").unwrap();
         assert!(l2.addr_ok(&ip("203.0.113.50")), "a start reads the interfaces again");
@@ -1751,7 +1752,7 @@ mod tests {
         let (l3, cell3) = lan_on(vec![iface("203.0.113.10", "255.255.255.0", false)], Duration::ZERO);
         l3.start("aaaaaa", "00112233aabb", "").unwrap();
         let h3 = l3.add_discovered(&full("bbbbbb"), "44556677ccdd", "", &[ip("203.0.113.50")], 4000).unwrap();
-        *cell3.lock().unwrap() = vec![];
+        *cell3.locked() = vec![];
         assert_eq!(l3.connect(&h3).unwrap_err(), "no address", "refused before any connection attempt");
         l3.stop();
     }
