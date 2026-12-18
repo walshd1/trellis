@@ -3,7 +3,7 @@
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
    library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const http = require("http");
@@ -48,14 +48,14 @@ const openGap = async (p, ev, id) => {
 
   /* W12U-01 (Mindwtr 295 / A37, Things gap 7): the in-row editor sits right under its row at several scroll positions, in the
      plain In-row mode, the Mindwtr look and the Things look; in the Things look it is a compact card. */
-  await T("W12U-01", async ({ p, ev, ok, wait, go }) => {
-    await ev(() => ACT.examples()); await wait(300);
+  await T("W12U-01", async ({ p, ev, ok, go }) => {
+    await ev(() => ACT.examples()); await settle(p);
     const ids = await ev(() => { const out = []; for (let i = 0; i < 40; i++) out.push(createTask({ title: "Scroll probe " + String(i).padStart(2, "0"), status: "next" }).id); return out; });
     for (const look of ["inrow", "mindwtr", "things"]) {
-      await ev(l => { if (l === "inrow") { LF.setMode("trellis"); S.settings.editorLayout = Object.assign({}, S.settings.editorLayout, { mode: "inrow" }); saveSettings(); } else LF.setMode(l); }, look); await wait(300);
+      await ev(l => { if (l === "inrow") { LF.setMode("trellis"); S.settings.editorLayout = Object.assign({}, S.settings.editorLayout, { mode: "inrow" }); saveSettings(); } else LF.setMode(l); }, look); await settle(p);
       for (const pick of [0, 20, 39]) {
         await ev(() => closeDrawer()); await go("next");
-        await ev(f => { const sc = document.querySelector("#scroll"); sc.scrollTop = f === "top" ? 0 : sc.scrollHeight; }, pick < 20 ? "top" : "bottom"); await wait(200);
+        await ev(f => { const sc = document.querySelector("#scroll"); sc.scrollTop = f === "top" ? 0 : sc.scrollHeight; }, pick < 20 ? "top" : "bottom"); await settle(p);
         const g = await openGap(p, ev, ids[pick]);
         ok(g.inrow && g.dy >= 0 && g.dy <= 12 && Math.abs(g.dx) <= 2, `${look}: task ${pick} — the editor starts ${g.dy} px under its row (scroll ${g.st})`);
         if (look === "things") ok(g.compact && g.h < 600, `things: a compact card (${g.h} px), not the full editor`);
@@ -66,51 +66,51 @@ const openGap = async (p, ev, id) => {
     }
     // Things card: title, notes, checklist, When, Deadline and tags edit the task; All fields opens the full editor
     const id = ids[39];
-    await ev(i => { closeDrawer(); updateTask(i, { notes: "first line", steps: [{ id: "s1", text: "one", done: false }], tags: ["errand"] }); go("next"); }, id); await wait(300);
+    await ev(i => { closeDrawer(); updateTask(i, { notes: "first line", steps: [{ id: "s1", text: "one", done: false }], tags: ["errand"] }); go("next"); }, id); await settle(p);
     await openGap(p, ev, id);
     const txt = await ev(() => document.querySelector("#drawer .w12u-card").innerText);
     ok(/When/.test(txt) && /Deadline/.test(txt) && /#errand/.test(txt) && !!(await p.$("#drawer .w12u-card #d-title")) && (await p.inputValue("#drawer .w12u-c-notes")) === "first line", "card shows title, notes, checklist, When, Deadline and tags");
     ok(await ev(() => getComputedStyle(document.querySelector("#drawer .d-body")).display === "none" && !document.querySelector("#drawer .w12u-card").innerText.includes("Time tracking")), "the long editor sections are hidden");
-    await p.fill("#drawer .w12u-c-notes", "first line\nsecond"); await p.locator("#drawer .w12u-c-notes").blur(); await wait(200);
-    await p.fill("#drawer .w12u-stepadd", "two"); await p.press("#drawer .w12u-stepadd", "Enter"); await wait(250);
+    await p.fill("#drawer .w12u-c-notes", "first line\nsecond"); await p.locator("#drawer .w12u-c-notes").blur(); await settle(p);
+    await p.fill("#drawer .w12u-stepadd", "two"); await p.press("#drawer .w12u-stepadd", "Enter"); await settle(p);
     ok(await ev(() => document.activeElement && document.activeElement.classList.contains("w12u-stepadd")), "after adding a checklist item the add field keeps focus");
-    await p.check('#drawer .w12u-step input[type=checkbox] >> nth=0'); await wait(250);
-    await p.fill('#drawer [data-act-change="w12u-c-when"]', "2026-11-19"); await p.locator('#drawer [data-act-change="w12u-c-when"]').dispatchEvent("change"); await wait(200);
-    await p.fill('#drawer [data-act-change="w12u-c-due"]', "2026-11-21"); await p.locator('#drawer [data-act-change="w12u-c-due"]').dispatchEvent("change"); await wait(200);
-    await p.fill("#drawer .w12u-tagadd", "Home Office"); await p.press("#drawer .w12u-tagadd", "Enter"); await wait(250);
-    await p.click('#drawer [data-act="w12u-c-untag"][data-v="errand"]'); await wait(250);
-    await p.fill("#drawer #d-title", "Renamed in place"); await p.locator("#drawer #d-title").blur(); await wait(300);
+    await p.check('#drawer .w12u-step input[type=checkbox] >> nth=0'); await settle(p);
+    await p.fill('#drawer [data-act-change="w12u-c-when"]', "2026-11-19"); await p.locator('#drawer [data-act-change="w12u-c-when"]').dispatchEvent("change"); await settle(p);
+    await p.fill('#drawer [data-act-change="w12u-c-due"]', "2026-11-21"); await p.locator('#drawer [data-act-change="w12u-c-due"]').dispatchEvent("change"); await settle(p);
+    await p.fill("#drawer .w12u-tagadd", "Home Office"); await p.press("#drawer .w12u-tagadd", "Enter"); await settle(p);
+    await p.click('#drawer [data-act="w12u-c-untag"][data-v="errand"]'); await settle(p);
+    await p.fill("#drawer #d-title", "Renamed in place"); await p.locator("#drawer #d-title").blur(); await settle(p);
     const t = await ev(i => S.tasks[i], id);
     ok(t.notes === "first line\nsecond" && t.steps.map(s => s.text + (s.done ? "✓" : "")).join() === "one✓,two" && t.planned === "2026-11-19" && t.due === "2026-11-21" && t.tags.join() === "home-office" && t.title === "Renamed in place",
       "edits saved: " + JSON.stringify({ notes: t.notes, steps: t.steps.map(s => s.text + s.done), planned: t.planned, due: t.due, tags: t.tags, title: t.title }));
-    await p.click('#drawer [data-act="w12u-c-full"]'); await wait(300);
+    await p.click('#drawer [data-act="w12u-c-full"]'); await settle(p);
     ok(await ev(() => !document.querySelector("#drawer").classList.contains("w12u-compact") && getComputedStyle(document.querySelector("#drawer .d-body")).display !== "none"), "All fields shows the full editor");
-    await p.keyboard.press("Escape"); await wait(200);
+    await p.keyboard.press("Escape"); await settle(p);
     await shot(p, "w12u-01-things-card");
   });
 
   /* W12U-02 (AppFlowy 173): duplicate a database view from Manage views — layout, filter, sort, columns, kanban columns. */
-  await T("W12U-02", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-02", async ({ p, ev, ok, go }) => {
     const pid = await ev(() => { const pr = createProject({ name: "Reno DB" }); ["Paint walls", "Buy tiles", "Call electrician"].forEach((t, i) => createTask({ title: t, projectId: pr.id, status: "next", priority: i + 1 })); return pr.id; });
     await go("project-" + pid);
-    await ev(() => ACT["pj-views"]()); await wait(300);
+    await ev(() => ACT["pj-views"]()); await settle(p);
     await p.fill('#modalWrap form[data-form="pj-add-view"] [name=title]', "Board A"); await p.selectOption('#modalWrap form[data-form="pj-add-view"] [name=kind]', "kanban");
-    await p.fill('#modalWrap form[data-form="pj-add-view"] [name=filter]', "priority >= 2"); await p.click('#modalWrap form[data-form="pj-add-view"] button.primary'); await wait(300);
+    await p.fill('#modalWrap form[data-form="pj-add-view"] [name=filter]', "priority >= 2"); await p.click('#modalWrap form[data-form="pj-add-view"] button.primary'); await settle(p);
     const v0 = await ev(pid => { const pr = S.projects[pid]; const v = pr.views.find(x => x.title === "Board A"); v.sort = [["priority", "desc"]]; const t = Object.values(S.tasks).find(x => x.title === "Paint walls" && x.projectId === pid); t.buckets = Object.assign({}, t.buckets, { [v.id]: v.buckets[1].id }); saveTask(t); saveProject(pr); return v.id; }, pid);
-    await ev(() => ACT["pj-views"]()); await wait(300);
+    await ev(() => ACT["pj-views"]()); await settle(p);
     const btn = await p.$(`#modalWrap [data-act="pj-v-dup"][data-v="${v0}"]`);
     ok(!!btn && /Duplicate view/.test(await btn.getAttribute("aria-label")), "Manage views has Duplicate view on each view");
-    await btn.click(); await wait(300);
+    await btn.click(); await settle(p);
     const r = await ev(([pid, v0]) => { const pr = S.projects[pid]; const i = pr.views.findIndex(x => x.id === v0); const a = pr.views[i], b = pr.views[i + 1]; const t = Object.values(S.tasks).find(x => x.title === "Paint walls" && x.projectId === pid); return { n: pr.views.length, title: b.title, kind: b.kind, filter: b.filter, sort: JSON.stringify(b.sort), buckets: JSON.stringify(b.buckets.map(x => x.name)) === JSON.stringify(a.buckets.map(x => x.name)), sameIds: b.id !== a.id, card: t.buckets[b.id] === a.buckets[1].id, cur: pr.viewId === b.id }; }, [pid, v0]);
     ok(r.title === "Board A (copy)" && r.kind === "kanban" && r.filter === "priority >= 2" && r.sort === '[["priority","desc"]]' && r.buckets && r.sameIds, "the copy keeps layout, filter, sort and columns: " + JSON.stringify(r));
     ok(r.card && r.cur, "kanban cards keep their column in the copy, and the copy is the open view");
     const rows = await ev(() => document.querySelectorAll('#modalWrap .pj-vrow').length); ok(rows === r.n, "the dialog lists the copy");
-    await ev(() => closeModal()); await wait(200);
+    await ev(() => closeModal()); await settle(p);
     ok(/Board A \(copy\)/.test(await ev(() => document.querySelector("#viewBody").innerText + document.querySelector("#viewHead").innerText)), "the copy shows as a view tab");
   });
 
   /* W12U-03 (AppFlowy 171): grid Wrap text per column (Columns popover); kept after reload. */
-  await T("W12U-03", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-03", async ({ p, ev, ok, go }) => {
     const long = "This memo is deliberately long so that it cannot fit on one line of a grid cell at any normal column width, ok";
     const { pid, fid, tid } = await ev(long => {
       const pr = createProject({ name: "Grid wrap" }); const f = { id: newId(), name: "Memo", type: "text" }; pr.fields = [f];
@@ -120,46 +120,46 @@ const openGap = async (p, ev, id) => {
     await go("project-" + pid);
     const cell = () => ev(([t, k]) => { const td = document.querySelector(`#viewBody td[data-r="${t}"][data-c="${k}"]`); const cs = getComputedStyle(td); return { h: td.getBoundingClientRect().height, lh: parseFloat(cs.lineHeight) || 20, ws: cs.whiteSpace, nowrap: td.classList.contains("afd-nowrap") }; }, [tid, "cf:" + fid]);
     const a = await cell(); ok(a.h > a.lh * 1.8 && !a.nowrap, "by default long text wraps (" + Math.round(a.h) + " px)");
-    await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await wait(250);
+    await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await settle(p);
     ok(/Wrap text/.test(await ev(() => document.querySelector("#viewBody .afd-pop").innerText)), "the Columns popover has a Wrap text switch per column");
     const sw = `#viewBody .afd-pop input[data-act-change="w12u-wrap"][data-v="cf:${fid}"]`;
-    ok(await p.isChecked(sw), "Wrap text is on for the column"); await p.uncheck(sw); await wait(300);
+    ok(await p.isChecked(sw), "Wrap text is on for the column"); await p.uncheck(sw); await settle(p);
     const b = await cell(); const one = await ev(t => document.querySelector(`#viewBody td[data-r="${t}"][data-c="title"]`).getBoundingClientRect().height, tid);
     ok(b.nowrap && b.ws === "nowrap" && b.h < a.h / 2 && b.h <= one + 1, "off: the cell stays on one line (" + Math.round(b.h) + " px, like the one-line title cell; was " + Math.round(a.h) + " px)");
     ok(await ev(pid => S.projects[pid].views[0].nowrap && Object.keys(S.projects[pid].views[0].nowrap).length === 1, pid), "stored on the view");
     ok(!(await ev(t => document.querySelector(`#viewBody td[data-r="${t}"][data-c="title"]`).classList.contains("afd-nowrap"), tid)), "other columns are unchanged");
-    await wait(600); await p.reload(); await ready(p); await go("project-" + pid);
+    await settle(p); await p.reload(); await ready(p); await go("project-" + pid);
     ok((await cell()).nowrap, "kept after reload");
-    await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await wait(250); await p.check(sw); await wait(300);
+    await p.click('#viewBody [data-act="pj-pop"][data-v="cols"]'); await settle(p); await p.check(sw); await settle(p);
     ok(!(await cell()).nowrap, "switching it back on wraps again");
   });
 
   /* W12U-04 (AppFlowy 172): archive / unarchive mentions, Archived tab, Archive all. */
-  await T("W12U-04", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-04", async ({ p, ev, ok, go }) => {
     await ev(() => { ensurePerson("Sam Rivera"); createTask({ title: "Mention one", status: "next", notes: "ask @Sam Rivera" }); createTask({ title: "Mention two", status: "next", notes: "tell @Sam Rivera" }); createTask({ title: "Mention three", status: "next", notes: "ping @Sam Rivera" }); });
-    await wait(300); await go("mentions"); await wait(300);
+    await settle(p); await go("mentions"); await settle(p);
     const rows = () => ev(() => [...document.querySelectorAll("#viewBody .w9a-men-row .row-title")].map(x => x.textContent).sort().join(","));
     ok((await rows()) === "Mention one,Mention three,Mention two", "three mentions listed");
     ok(!!(await p.$('#viewBody [data-act="afa-men"][data-v="__arch"]')) && !!(await p.$('#viewBody [data-act="w12u-men-archall"]')), "Archived tab and Archive all");
-    await p.click('#viewBody .w9a-men-row:has-text("Mention one") [data-act="w12u-men-arch"]'); await wait(250);
+    await p.click('#viewBody .w9a-men-row:has-text("Mention one") [data-act="w12u-men-arch"]'); await settle(p);
     ok((await rows()) === "Mention three,Mention two" && S_txt(await ev(() => document.querySelector("#viewBody").innerText), /Archived \(1\)/), "archiving a mention moves it out of the list; the tab counts it");
     ok(await ev(() => S.openId === null || S.openId === undefined), "the archive button doesn't open the task");
-    await p.click('#viewBody [data-act="afa-men"][data-v="__arch"]'); await wait(250);
+    await p.click('#viewBody [data-act="afa-men"][data-v="__arch"]'); await settle(p);
     ok((await rows()) === "Mention one", "the Archived tab lists it");
-    await p.click('#viewBody .w9a-men-row:has-text("Mention one") [data-act="w12u-men-unarch"]'); await wait(250);
+    await p.click('#viewBody .w9a-men-row:has-text("Mention one") [data-act="w12u-men-unarch"]'); await settle(p);
     ok((await rows()) === "", "unarchive brings it back (Archived is empty)");
-    await p.click('#viewBody [data-act="afa-men"][data-v=""]'); await wait(250);
+    await p.click('#viewBody [data-act="afa-men"][data-v=""]'); await settle(p);
     ok((await rows()) === "Mention one,Mention three,Mention two", "all three in the inbox again");
-    await p.click('#viewBody [data-act="w12u-men-archall"]'); await wait(250);
+    await p.click('#viewBody [data-act="w12u-men-archall"]'); await settle(p);
     ok((await rows()) === "" && /Archived \(3\)/.test(await ev(() => document.querySelector("#viewBody").innerText)), "Archive all");
-    await wait(300); await p.reload(); await ready(p); await go("mentions");
+    await settle(p); await p.reload(); await ready(p); await go("mentions");
     ok((await rows()) === "" && /Archived \(3\)/.test(await ev(() => document.querySelector("#viewBody").innerText)), "kept after reload (per device)");
     ok(await ev(() => W9A.unreadKeys().size === 0), "archived mentions aren't unread");
   });
   function S_txt(t, re) { return re.test(t); }
 
   /* W12U-05 (AppFlowy 174): the area page ("space": projects and pages) and Duplicate area. */
-  await T("W12U-05", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-05", async ({ p, ev, ok, go }) => {
     const { aid, pid, pg } = await ev(() => {
       const a = { id: newId(), name: "Work space", color: "#3f76ff" }; S.settings.areas = (S.settings.areas || []).concat([a]); saveSettings();
       const pr = createProject({ name: "Quarterly plan", areaId: a.id }); const sec = { id: newId(), title: "Drafts", order: 0 }; pr.sections = [sec]; saveProject(pr);
@@ -170,11 +170,11 @@ const openGap = async (p, ev, id) => {
       return { aid: a.id, pid: pr.id, pg: page.id, sub: sub.id };
     });
     // the sidebar area name opens the area page
-    await p.click(`#side [data-act="nav"][data-route="area-${aid}"]`); await wait(300);
+    await p.click(`#side [data-act="nav"][data-route="area-${aid}"]`); await settle(p);
     ok(await ev(() => S.route) === "area-" + aid, "the sidebar area name opens the area page");
     const txt = await ev(() => document.querySelector("#viewBody").innerText + "\n" + document.querySelector("#viewHead").innerText);
     ok(/Quarterly plan/.test(txt) && /Hiring/.test(txt) && /Team handbook/.test(txt) && /Duplicate area/.test(txt), "the area page lists its projects and pages and offers Duplicate area");
-    await p.click('#viewHead [data-act="w12u-area-dup"], #viewBody [data-act="w12u-area-dup"]'); await wait(400);
+    await p.click('#viewHead [data-act="w12u-area-dup"], #viewBody [data-act="w12u-area-dup"]'); await settle(p);
     const r = await ev(aid => {
       const na = S.settings.areas.find(a => a.name === "Work space (copy)"); if (!na) return null;
       const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === na.id);
@@ -191,29 +191,29 @@ const openGap = async (p, ev, id) => {
     ok(r.pages === "Team handbook|# Handbook" && r.kids === "Onboarding", "its pages are copied with their sub-pages: " + r.pages + " / " + r.kids);
     ok(String(r.origPlan).startsWith("2:"), "the original area keeps its projects (" + r.origPlan + ")");
     // New page here
-    await p.click('#viewBody [data-act="w12u-area-page"]'); await wait(400);
+    await p.click('#viewBody [data-act="w12u-area-page"]'); await settle(p);
     ok(await ev(() => /^page-/.test(S.route) && AFP.get(S.route.slice(5)).areaId === S.settings.areas.find(a => a.name === "Work space (copy)").id), "New page here makes a page in the area");
   });
 
   /* W12U-06 (AppFlowy 16): code blocks and images inside table cells — stored in the cell, rendered, edited from the table toolbar. */
-  await T("W12U-06", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-06", async ({ p, ev, ok, go }) => {
     const md = "| Item | Detail |\n| --- | --- |\n| ![logo](https://example.com/a.png) | intro<br>```js<br>const x = 1 \\| 2;<br>  return x;<br>```<br>after |\n| Plain | - one<br>- two |";
     ok(await ev(md => AFE.roundTrip(md), md) === md, "Markdown round trip keeps the image, the code block (with its | and indent) and the list in cells");
     const view = await ev(md => AFE.renderHTML(md), md);
     ok(/<td><img referrerpolicy="no-referrer" src="https:\/\/example.com\/a.png" alt="logo"><\/td>/.test(view) && /<pre class="afe-cl-code" data-k="code" data-lang="js"[^>]*><code>const x = 1 \| 2;\n  return x;<\/code><\/pre>after/.test(view) && /data-k="ul">one/.test(view), "read-only render: an image and a code block inside the cells");
-    const id = await ev(md => AFP.create({ title: "Cells", body: md }).id, md); await go("page-" + id); await wait(300);
+    const id = await ev(md => AFP.create({ title: "Cells", body: md }).id, md); await go("page-" + id); await settle(p);
     ok(await ev(() => !!document.querySelector('#viewBody .afe-ed td pre.afe-cl-code') && !!document.querySelector("#viewBody .afe-ed td img")), "the editor shows them inside the cells");
     // toolbar: a code block in the "Plain" cell
-    await p.click('#viewBody .afe-ed td:has-text("Plain")'); await wait(200);
+    await p.click('#viewBody .afe-ed td:has-text("Plain")'); await settle(p);
     ok(!!(await p.$('#viewBody .afe-tbar [data-tv="cellCode"]')) && !!(await p.$('#viewBody .afe-tbar [data-tv="cellImg"]')), "the table toolbar has Code block and Image buttons for the cell");
-    await p.click('#viewBody .afe-tbar [data-tv="cellCode"]'); await wait(200);
-    await p.keyboard.type("SELECT 1;", { delay: 10 }); await wait(800);
+    await p.click('#viewBody .afe-tbar [data-tv="cellCode"]'); await settle(p);
+    await p.keyboard.type("SELECT 1;", { delay: 10 }); await settle(p);
     let b = await ev(id => AFP.get(id).body, id);
     ok(/\| Plain<br>```<br>SELECT 1;<br>``` \|/.test(b), "a code block typed in a cell is saved in the cell: " + (/\| Plain[^\n]*/.exec(b) || [""])[0]);
     // toolbar: an image in the cell by address
-    await p.click('#viewBody .afe-ed td:has-text("Plain")'); await wait(200);
-    await p.click('#viewBody .afe-tbar [data-tv="cellImg"]'); await wait(200);
-    await p.fill('#viewBody .afe-media-pop input[name=url]', "https://example.com/b.png"); await p.press('#viewBody .afe-media-pop input[name=url]', "Enter"); await wait(800);
+    await p.click('#viewBody .afe-ed td:has-text("Plain")'); await settle(p);
+    await p.click('#viewBody .afe-tbar [data-tv="cellImg"]'); await settle(p);
+    await p.fill('#viewBody .afe-media-pop input[name=url]', "https://example.com/b.png"); await p.press('#viewBody .afe-media-pop input[name=url]', "Enter"); await settle(p);
     b = await ev(id => AFP.get(id).body, id);
     ok(/\| Plain<br>```<br>SELECT 1;<br>```<br>!\[[^\]]*\]\(https:\/\/example\.com\/b\.png\) \|/.test(b) || /\| Plain[^\n]*!\[[^\]]*\]\(https:\/\/example\.com\/b\.png\)[^\n]*\|/.test(b), "an image added from the toolbar is stored in the cell: " + (/\| Plain[^\n]*/.exec(b) || [""])[0]);
     ok((b.match(/^\|/gm) || []).length === 4, "still one table with the same rows");
@@ -255,10 +255,10 @@ const openGap = async (p, ev, id) => {
   }
 
   /* W12U-08 (Vikunja VK-X03): label pills in each label's colour with readable text; no Trellis P1–P4 chip. */
-  await T("W12U-08", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-08", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { S.settings.tagColors = Object.assign({}, S.settings.tagColors, { garden: "#e11d48", sun: "#facc15" }); saveSettings(); LF.setMode("vikunja");
       return { hi: createTask({ title: "Urgent probe", status: "next", priority: 4, tags: ["garden", "sun"] }).id, lo: createTask({ title: "Medium probe", status: "next", priority: 2, tags: ["plain"] }).id }; });
-    await go("next"); await wait(300);
+    await go("next"); await settle(p);
     const r = await ev(ids => { const row = id => document.querySelector(`#viewBody .row[data-id="${id}"]`); const pill = (id, i) => { const l = row(id).querySelectorAll(".m-label")[i]; const cs = getComputedStyle(l); return { bg: cs.backgroundColor, c: cs.color }; };
       const vis = el => el && getComputedStyle(el).display !== "none"; return { red: pill(ids.hi, 0), yellow: pill(ids.hi, 1), plain: pill(ids.lo, 0), hiTxt: row(ids.hi).innerText, loTxt: row(ids.lo).innerText, hiP: vis(row(ids.hi).querySelector(".prio")), loP: vis(row(ids.lo).querySelector(".prio")) }; }, ids);
     ok(r.red.bg === "rgb(225, 29, 72)" && /lch\(100 |rgb\(255, 255, 255\)/.test(r.red.c), "a red label is a red pill with white text: " + JSON.stringify(r.red));
@@ -328,10 +328,10 @@ const openGap = async (p, ev, id) => {
   }, { init: () => { window.TRELLIS_PLATFORM = "pwa"; window.TRELLIS_PLATFORM_AUTOSYNC = false; }, clock: false });
 
   /* W12U-11 (SP-D07): ClickUp, Trello and Nextcloud Deck in Settings → Integrations; a web page runs them on the sync server. */
-  await T("W12U-11", async ({ p, ev, ok, wait, go }) => {
+  await T("W12U-11", async ({ p, ev, ok, go }) => {
     const r = await ev(() => ({ have: W12U.providers.slice(), labels: Object.keys(Object.assign({}, ...SOURCE_LABELS.map(f => f()))), server: W12U.SERVER_ONLY }));
     ok(["clickup", "trello", "deck"].every(k => r.have.includes(k) && r.labels.includes(k)), "the three providers are registered and listed: " + r.have.join());
-    await go("settings/integrations"); await wait(400);
+    await go("settings/integrations"); await settle(p);
     const opts = await ev(() => [...document.querySelectorAll('form[data-form="gx-src-add"] select[name=type] option')].map(o => o.value + ":" + o.textContent));
     ok(["clickup", "trello", "deck"].every(k => opts.some(o => o.startsWith(k + ":"))), "Settings offers them as sources: " + opts.filter(o => /clickup|trello|deck/.test(o)).join(" / "));
     ok(/ClickUp: a personal API token/.test(await ev(() => document.querySelector('form[data-form="gx-src-add"]').innerText)), "with a hint on what each needs");
@@ -347,11 +347,11 @@ const openGap = async (p, ev, id) => {
   });
 
   /* W12U-12: the new surfaces at 400 px, light and dark (Things card, area page, mentions, grid popover): no sideways scroll. */
-  for (const dark of [false, true]) await T("W12U-12" + (dark ? "d" : "l"), async ({ p, ev, ok, wait, go }) => {
+  for (const dark of [false, true]) await T("W12U-12" + (dark ? "d" : "l"), async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { const a = { id: newId(), name: "Narrow area" }; S.settings.areas = (S.settings.areas || []).concat([a]); saveSettings(); const pr = createProject({ name: "Narrow project", areaId: a.id }); ensurePerson("Sam Rivera"); createTask({ title: "Narrow mention", status: "next", notes: "hi @Sam Rivera" }); return { a: a.id, t: createTask({ title: "Narrow card task", status: "next", steps: [{ id: "s", text: "step", done: false }], tags: ["x"] }).id }; });
     const wide = () => ev(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await ev(() => LF.setMode("things")); await go("next");
-    await p.click(`#viewBody .row[data-id="${ids.t}"] .row-title`); await wait(500);
+    await p.click(`#viewBody .row[data-id="${ids.t}"] .row-title`); await settle(p);
     ok((await wide()) <= 1 && await ev(() => document.querySelector("#drawer").classList.contains("w12u-compact")), "Things card at 400 px: no sideways scroll");
     await shot(p, "w12u-12-card-" + (dark ? "dark" : "light"));
     await ev(() => closeDrawer()); await go("area-" + ids.a); ok((await wide()) <= 1, "area page: no sideways scroll");

@@ -1,7 +1,7 @@
 /* Zettelkasten mode (js/notes/zettel.js) smoke tests, ids ZK-xx.
    Run: node app/test/zettel.smoke.js   (ZK_SHOTS=<dir> saves screenshots, ONLY=ZK-05 runs one) */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.ZK_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -33,31 +33,31 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   browser = await chromium.launch();
 
   /* ZK-01 (item 1): an optional mode, off by default; Settings and per-workspace switches; the Slip box section and routes only when on. */
-  await T("ZK-01", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-01", async ({ p, ev, ok, go }) => {
     const off = await ev(() => ({ on: ZK.on(), side: !!document.querySelector('[data-nav-group="zk"]'), route: routeMeta("zk"), synced: TrellisSync.SYNC_KEYS.includes("zk") }));
     ok(!off.on && !off.side && !off.route, "off by default: no Slip box section and no zk routes");
     ok(off.synced, "settings.zk is a synced settings key");
-    const pid = await ev(() => { const pg = AFP.create({ title: "Plain page", body: "Hello" }); go("page-" + pg.id); return pg.id; }); await wait(300);
+    const pid = await ev(() => { const pg = AFP.create({ title: "Plain page", body: "Hello" }); go("page-" + pg.id); return pg.id; }); await settle(p);
     ok(await ev(() => !document.querySelector(".zk-head, .zk-boxlink, .zk-panel")), "pages look the same while the mode is off");
-    await go("settings/general"); await wait(200);
-    await p.click('#viewBody input[data-act-change="zk-set-on"]', { force: true }); await wait(300);
+    await go("settings/general"); await settle(p);
+    await p.click('#viewBody input[data-act-change="zk-set-on"]', { force: true }); await settle(p);
     ok(await ev(() => ZK.on() && S.settings.zk.on === true && !!document.querySelector('[data-nav-group="zk"]')), "the Settings switch turns the mode on and adds the Slip box section");
     ok(await ev(() => routeMeta("zk-graph") && routeMeta("zk-graph").title === "Graph"), "zk routes resolve when on");
     await go("page-" + pid);
     ok(await ev(() => !!document.querySelector('[data-act="zk-add"]')), "an ordinary page offers “Add to slip box”");
     const ws = await ev(() => OrgWs.add("Research").id);
-    await ev(ws => { ZK.setCfg({ ws: { [ws]: false } }); OrgWs.switchTo(ws); }, ws); await wait(300);
+    await ev(ws => { ZK.setCfg({ ws: { [ws]: false } }); OrgWs.switchTo(ws); }, ws); await settle(p);
     ok(await ev(() => !ZK.on() && !document.querySelector('[data-nav-group="zk"]') && !routeMeta("zk")), "a workspace can turn the mode off for itself");
-    await ev(ws => { ZK.setCfg({ on: false, ws: { [ws]: true } }); }, ws); await wait(200);
+    await ev(ws => { ZK.setCfg({ on: false, ws: { [ws]: true } }); }, ws); await settle(p);
     ok(await ev(() => ZK.on() && !!document.querySelector('[data-nav-group="zk"]')), "…or on while the global switch is off");
-    await ev(() => OrgWs.switchTo("default")); await wait(300);
+    await ev(() => OrgWs.switchTo("default")); await settle(p);
     ok(await ev(() => !ZK.on()), "the default workspace follows the global switch");
     await go("settings/general");
     ok(await ev(() => document.querySelectorAll('#viewBody select[data-act-change="zk-set-ws"]').length === 2), "Settings lists a per-workspace choice for each workspace");
   }, { on: false });
 
   /* ZK-02 (item 2): unique timestamp IDs, Luhmann Folgezettel IDs, sequence / branch, ID in the title area, [[ID]] links survive renames. */
-  await T("ZK-02", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-02", async ({ p, ev, ok, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "First" }), b = ZK.createNote({ title: "Second" }); return [a.zk.id, b.zk.id]; });
     ok(r[0] === "202611171000" && r[1] === "202611171001", "timestamp IDs YYYYMMDDHHmm, unique (a taken minute moves to the next): " + r);
     const core = await ev(() => { const C = ZK.core, t = new Set(["1", "1a", "2"]); return [C.seqId("1a", t), C.branchId("1a", t), C.seqId("1", t), C.lhNext("1z"), C.lhParent("1a2"), ["1b", "1a1", "10", "1", "2", "1a"].sort(C.natCmp).join(" ")]; });
@@ -72,12 +72,12 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await until(p, () => AFP.get(String(S.route).slice(5)).zk.id === "1d"), "“New branch from this” opens the next free branch ID");
     const ln = await ev(() => { const t = ZK.createNote({ title: "Target", type: "permanent" }); const s1 = ZK.createNote({ title: "Src A", body: `Short form [[${t.zk.id}]].` }); const s2 = ZK.createNote({ title: "Src B", body: `Long form [[${t.zk.id} Target]].` }); const before = ZK.backlinks(t.id).length; AFP.update(t.id, { title: "Renamed target" }); return { before, after: ZK.backlinks(t.id).map(b => b.p.title).sort().join(","), id: t.id }; });
     ok(ln.before === 2 && ln.after === "Src A,Src B", "[[ID]] and [[ID Title]] links resolve, and still do after the title changes");
-    await go("page-" + await ev(() => ZK.index().byTitle.get("src b").id)); await wait(300);
+    await go("page-" + await ev(() => ZK.index().byTitle.get("src b").id)); await settle(p);
     ok(await ev(() => { const a = document.querySelector("#viewBody .zk-atom"); return a && a.textContent === "Renamed target" && a.dataset.md.includes("Target]]"); }), "in the editor the link shows the current title and keeps its Markdown");
   });
 
   /* ZK-03 (item 3): note types, literature sources, type filter, “Process slip-box inbox” with counts. */
-  await T("ZK-03", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-03", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => ["f1", "f2", "f3"].map((t, i) => ZK.createNote({ title: "Fleeting " + i, body: "A quick thought " + i }).id).concat([ZK.createNote({ title: "Perm", type: "permanent" }).id, ZK.createNote({ title: "Hub", type: "structure" }).id]));
     await go("zk");
     ok(await ev(() => document.querySelectorAll("#zk-results .zk-row").length === 5), "the slip box lists every note");
@@ -91,12 +91,12 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(() => document.querySelector(".zk-proc b").textContent === "Fleeting 0"), "it shows the oldest fleeting note first");
     await p.click('#viewBody [data-act="zk-proc"][data-to="permanent"]');
     ok(await until(p, ids => { const z = AFP.get(ids[0]).zk; return z.type === "permanent" && z.processed > 0; }, ids), "fleeting → permanent records when it was processed");
-    await p.click('#viewBody [data-act="zk-proc"][data-to="literature"]'); await wait(250);
+    await p.click('#viewBody [data-act="zk-proc"][data-to="literature"]'); await settle(p);
     await p.fill('[data-zk-inbox-src="author"]', "Sönke Ahrens"); await p.fill('[data-zk-inbox-src="title"]', "How to Take Smart Notes"); await p.fill('[data-zk-inbox-src="year"]', "2017"); await p.fill('[data-zk-inbox-src="url"]', "https://example.com/book"); await p.fill('[data-zk-inbox-src="page"]', "42");
     await p.click('#viewBody [data-act="zk-proc-lit"]');
     ok(await until(p, ids => { const z = AFP.get(ids[1]).zk; return z.type === "literature" && z.src.author === "Sönke Ahrens" && z.src.year === "2017" && z.src.page === "42" && z.src.url === "https://example.com/book"; }, ids), "fleeting → literature with its source (author, title, year, URL, page)");
     ok(await ev(() => [...document.querySelectorAll(".zk-count b")].map(b => b.textContent).join(",") === "1,1,2,1"), "counts update as notes are processed");
-    await p.click('#viewBody [data-act="zk-proc-del"]'); await p.click('#viewBody [data-act="zk-proc-del"]'); await wait(250);
+    await p.click('#viewBody [data-act="zk-proc-del"]'); await p.click('#viewBody [data-act="zk-proc-del"]'); await settle(p);
     ok(await ev(ids => !!AFP.get(ids[2]).deletedAt && !!document.querySelector("#viewBody .empty"), ids), "“Let go” (second click) moves it to the Trash and the inbox is empty");
     await go("page-" + ids[1]);
     ok(await ev(() => document.querySelector('[data-zk-src="author"]').value === "Sönke Ahrens"), "a literature note shows its source fields under the title");
@@ -107,7 +107,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-04 (item 4): backlinks with context, unlinked mentions + one-click link, orphans, Folgezettel tree, hover preview. */
-  await T("ZK-04", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-04", async ({ p, ev, ok, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Spaced repetition", type: "permanent", body: "Reviewing at growing intervals." }); const b = ZK.createNote({ title: "Learning", type: "permanent", body: `Testing beats rereading. See [[${a.zk.id} Spaced repetition]] for timing.` }); const c = ZK.createNote({ title: "Memory", type: "permanent", body: "Spaced repetition helps memory, as many studies show." }); const o = ZK.createNote({ title: "Lonely", type: "permanent", body: "No links." }); return { a: a.id, b: b.id, c: c.id, o: o.id }; });
     await go("page-" + r.a);
     const bl = await ev(() => [...document.querySelectorAll(".zk-panel .zk-bl")].map(x => x.innerText));
@@ -115,7 +115,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(() => !document.querySelector(".afp-back")), "the page's own “Linked from” list is replaced by the backlinks panel");
     const um = await ev(r => ZK.unlinked(r.a).map(u => u.p.id), r);
     ok(um.length === 1 && um[0] === r.c, "unlinked mentions: text matching the title that isn't linked");
-    await p.click(`#viewBody [data-act="zk-link-mention"][data-v="${r.c}"]`); await wait(300);
+    await p.click(`#viewBody [data-act="zk-link-mention"][data-v="${r.c}"]`); await settle(p);
     const body = await ev(r => AFP.get(r.c).body, r);
     ok(/^\[\[202611171000 Spaced repetition\]\] helps memory/.test(body) && (await ev(r => ZK.unlinked(r.a).length === 0 && ZK.backlinks(r.a).length === 2, r)), "one click links the mention as [[ID mention]]: " + body);
     ok(await ev(r => ZK.orphans().map(p => p.id).join() === r.o, r), "orphan notes: no links in or out");
@@ -123,11 +123,11 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(() => !!document.querySelector(".zk-orphan")), "an orphan note says so");
     // hover preview
     await go("page-" + r.a);
-    await p.hover(".zk-panel .zk-bl"); await wait(150);
+    await p.hover(".zk-panel .zk-bl"); await settle(p);
     const pop = await ev(() => { const x = document.getElementById("zk-pop"); return x && !x.hidden ? x.innerText : ""; });
     ok(/Learning/.test(pop) && /See Spaced repetition for timing/.test(pop), "hovering a backlink previews the note with the link's context");
-    await go("page-" + r.b); await wait(200);
-    await p.hover("#viewBody .zk-atom"); await wait(150);
+    await go("page-" + r.b); await settle(p);
+    await p.hover("#viewBody .zk-atom"); await settle(p);
     ok(/Spaced repetition/.test(await ev(() => document.getElementById("zk-pop").innerText)) && /growing intervals/.test(await ev(() => document.getElementById("zk-pop").innerText)), "hovering a link in the text previews the linked note");
     // tree
     const t = await ev(() => { ZK.setCfg({ idStyle: "luhmann" }); const x = ZK.createNote({ title: "Root" }); const y = ZK.newRelated(x.id, "branch"); const z = ZK.newRelated(y.id, "branch"); ZK.newRelated(x.id, "seq"); go("zk-tree"); return [x.zk.id, y.zk.id, z.zk.id]; });
@@ -145,7 +145,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await until(p, () => ZK.graph().cache.nodes.length === 2 && String(S.route) === "zk-graph"), "local graph of a note, depth 1");
     await p.selectOption('#viewBody select[data-act-change="zk-g-depth"]', "2");
     ok(await until(p, () => ZK.graph().cache.nodes.length === 3), "depth 2");
-    await p.click('#viewBody [data-act="zk-g-global"]'); await wait(250);
+    await p.click('#viewBody [data-act="zk-g-global"]'); await settle(p);
     await p.uncheck('#viewBody input[data-act-change="zk-g-type"][data-v="fleeting"]');
     ok(await until(p, () => ZK.graph().cache.nodes.length === 3), "type filter hides fleeting notes");
     await p.selectOption('#viewBody select[data-act-change="zk-g-tag"]', "ai");
@@ -165,7 +165,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await until(p, id => String(S.route) === "page-" + id, r.b), "clicking a note opens it");
     // 1,000 notes
     await ev(() => { S.ui.zkG = null; const ids = []; for (let i = 0; i < 1000; i++) { const t = ["fleeting", "literature", "permanent", "structure"][i % 4]; const lk = i ? `[[${ids[Math.floor(((i * 7919) % 997) / 997 * i)]}]] [[${ids[(i * 31) % i]}]]` : ""; const p = ZK.createNote({ title: "Bulk " + i, type: t, body: lk + ` #t${i % 9}` }); ids.push(p.zk.id); } });
-    const t1 = Date.now(); await go("zk-graph"); await wait(100); const took = Date.now() - t1;
+    const t1 = Date.now(); await go("zk-graph"); await settle(p); const took = Date.now() - t1;
     const perf = await ev(() => ({ layout: ZK.perf.layout, draw: ZK.perf.draw, n: ZK.graph().cache.nodes.length, e: ZK.graph().cache.edges.length }));
     ok(perf.n === 1004 && perf.layout < 4000 && perf.draw < 400, "1,000 notes: layout " + Math.round(perf.layout) + " ms, draw " + Math.round(perf.draw) + " ms, " + perf.e + " links (route shown in " + took + " ms)");
     // timed inside the page (two redraws), not across two round trips to the browser, which a busy runner stretches
@@ -184,12 +184,12 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-06 (item 6): random note, review lists, nested tag browser, search restricted to the slip box. */
-  await T("ZK-06", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-06", async ({ p, ev, ok, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Zebra stripes", body: "#nature/animals Zebra stripes keep flies away." }); const b = ZK.createNote({ title: "Camouflage", body: `#nature [[${a.zk.id}]]` }); const c = ZK.createNote({ title: "Old one", body: "#method" }); AFP.create({ title: "Zebra page outside the box", body: "zebra" }); createTask({ title: "Zebra task", status: "next" }); return { a: a.id, b: b.id, c: c.id }; });
     await ev(() => { ZK.test.rand = () => 0.99; });
     await go("zk"); await p.locator('[data-act="zk-random"]:visible').first().click();
     ok(await until(p, () => /^page-/.test(String(S.route)) && ZK.index().byPid.has(String(S.route).slice(5))), "Random note opens a note from the slip box");
-    const before = String(await ev(() => S.route)); await p.locator('[data-act="zk-random"]:visible').first().click(); await wait(300);
+    const before = String(await ev(() => S.route)); await p.locator('[data-act="zk-random"]:visible').first().click(); await settle(p);
     ok(String(await ev(() => S.route)) !== before, "…never the one you are on");
     await ev(r => { ZK.setZk(r.a, { seen: Date.now() }); ZK.setZk(r.b, { seen: Date.now() - 1000 }); ZK.setZk(r.c, { seen: Date.now() - 30 * 864e5 }); }, r);
     await go("zk-review");
@@ -204,8 +204,8 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(tags.join(",") === "#method1,#nature2,#animals1", "nested tag browser with counts (#nature/animals counts for #nature): " + tags);
     await p.click('#viewBody [data-act="zk-ftag"][data-v="nature"]');
     ok(await until(p, () => S.route === "zk" && document.querySelectorAll("#zk-results .zk-row").length === 2), "clicking a tag lists its notes (sub-tags included)");
-    await p.click('#viewBody [data-act="zk-ftag"][data-v=""]'); await wait(200);
-    await p.fill("#zk-q", "zebra"); await wait(200);
+    await p.click('#viewBody [data-act="zk-ftag"][data-v=""]'); await settle(p);
+    await p.fill("#zk-q", "zebra"); await settle(p);
     const hits = await ev(() => [...document.querySelectorAll("#zk-results .zk-row .row-title")].map(x => x.textContent));
     ok(hits.length === 2 && hits.every(h => !/outside|task/i.test(h)), "full-text search covers only slip-box notes (not other pages or tasks): " + hits.join(" | "));
     await p.fill("#zk-q", "flies");
@@ -213,21 +213,21 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-07 (item 7): word count with a soft limit, split selection into a new note, merge notes. */
-  await T("ZK-07", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-07", async ({ p, ev, ok, go }) => {
     const r = await ev(() => { ZK.setCfg({ wordLimit: 8 }); const a = ZK.createNote({ title: "Long note", type: "permanent", body: "One two three four five.\n\nThe second idea deserves its own note.\n\n#keep" }); const b = ZK.createNote({ title: "Other", type: "permanent", body: "Merge me. #extra" }); const c = ZK.createNote({ title: "Linker", type: "permanent", body: `Points to [[${b.zk.id} Other]] and [[page:${b.id}|Other]].` }); return { a: a.id, b: b.id, c: c.id, bz: b.zk.id, az: a.zk.id }; });
     await go("page-" + r.a);
     ok(await until(p, () => { const w = document.querySelector(".zk-wc"); return w.classList.contains("warn") && /over the 8-word limit/.test(w.textContent); }), "word count warns above the configured limit: " + await ev(() => document.querySelector(".zk-wc").textContent));
-    await ev(() => ZK.setCfg({ wordLimit: 500 })); await wait(200);
+    await ev(() => ZK.setCfg({ wordLimit: 500 })); await settle(p);
     ok(await ev(() => !document.querySelector(".zk-wc").classList.contains("warn") && /^\d+ words$/.test(document.querySelector(".zk-wc").textContent)), "under the limit: just the count");
     // select "The second idea deserves its own note." in the editor
     await ev(() => { const ed = [...document.querySelectorAll('#viewBody .afp-seg [contenteditable="true"]')][0]; const el = [...ed.querySelectorAll("p")].find(x => /second idea/.test(x.textContent)); const rg = document.createRange(); rg.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(rg); });
-    await wait(100); await p.click('#viewBody [data-act="zk-split"]'); await wait(1300);
+    await settle(p); await p.click('#viewBody [data-act="zk-split"]'); await settle(p);
     const sp = await ev(r => { const a = AFP.get(r.a); const n = ZK.index().ns.find(p => p.title.startsWith("The second idea")); return { body: a.body, n: n && { id: n.zk.id, body: n.body, up: n.zk.up, rel: n.zk.rel } }; }, r);
     ok(sp.n && /second idea deserves its own note/.test(sp.n.body) && sp.n.up === r.az && sp.n.rel === "branch", "the selection became a new note (a branch of this one): " + JSON.stringify(sp.n));
     ok(sp.body.includes(`[[${sp.n.id} The second idea deserves its own note.]]`) && !/^The second idea/m.test(sp.body), "…and a link to it replaced the selection: " + JSON.stringify(sp.body));
-    await p.click('#viewBody [data-act="zk-merge"]'); await wait(200);
-    await p.fill("#zk-pick-q", "Other"); await wait(150);
-    await p.click(`#modalWrap [data-act="zk-merge-do"][data-to="${r.b}"]`); await wait(400);
+    await p.click('#viewBody [data-act="zk-merge"]'); await settle(p);
+    await p.fill("#zk-pick-q", "Other"); await settle(p);
+    await p.click(`#modalWrap [data-act="zk-merge-do"][data-to="${r.b}"]`); await settle(p);
     const m = await ev(r => ({ a: AFP.get(r.a), b: AFP.get(r.b), c: AFP.get(r.c).body }), r);
     ok(/## Other\n\nMerge me\./.test(m.a.body) && m.b.deletedAt && m.b.zk.mergedInto === r.az, "merge: the other note's text is appended and it moves to the Trash");
     ok(m.c.includes(`[[${r.az} Other]]`) && m.c.includes(`[[page:${r.a}|Other]]`) && !m.c.includes(r.bz), "links to the merged note now point at the surviving note: " + m.c);
@@ -235,12 +235,12 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-08 (item 8): tasks bridge — a line becomes a task linking back; tasks show their source note; a note lists its open tasks. */
-  await T("ZK-08", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-08", async ({ p, ev, ok, go }) => {
     const pid = await ev(() => ZK.createNote({ title: "Project idea", type: "permanent", body: "Some thinking.\n\n- [ ] Email Ana about the draft\n- Read chapter 3" }).id);
-    await go("page-" + pid); await p.click('#viewBody [data-act="zk-task"]'); await wait(200);
+    await go("page-" + pid); await p.click('#viewBody [data-act="zk-task"]'); await settle(p);
     const lines = await ev(() => [...document.querySelectorAll('#modalWrap [data-act="zk-task-do"]')].map(b => b.innerText.trim()));
     ok(lines.join("|") === "Some thinking.|Email Ana about the draft|Read chapter 3", "the note's lines are offered: " + lines.join("|"));
-    await p.click('#modalWrap [data-act="zk-task-do"]:has-text("Email Ana")'); await wait(300);
+    await p.click('#modalWrap [data-act="zk-task-do"]:has-text("Email Ana")'); await settle(p);
     const t = await ev(pid => { const t = all().find(x => x.title === "Email Ana about the draft"); return t && { zk: t.zkNote, notes: t.notes, status: t.status }; }, pid);
     ok(t && t.zk === pid && t.status === "inbox" && t.notes === `[[page:${pid}|Project idea]]`, "a task in the Inbox that links back to the note: " + JSON.stringify(t));
     ok(await ev(() => /Email Ana/.test(document.querySelector(".zk-panel").innerText)), "the note lists its open tasks");
@@ -257,7 +257,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-09 (item 9): import an Obsidian / Zettlr / The Archive folder; export the slip box as "ID Title.md" files in a ZIP. */
-  await T("ZK-09", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-09", async ({ p, ev, ok, go }) => {
     const files = [
       { name: "vault/202001011200 Atomic notes.md", text: "---\ntags: [method, zk/basics]\n---\n# Atomic notes\n\nOne idea per note. See [[202001011205]] and [[Linking|why links matter]]." },
       { name: "vault/202001011205 Folgezettel.md", text: "Luhmann numbered his notes. Back to [[202001011200 Atomic notes]]. #zk/history" },
@@ -265,11 +265,11 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
       { name: "vault/Ahrens 2017 20200101121500.md", text: "---\nauthor: Sönke Ahrens\nsource: How to Take Smart Notes\nyear: 2017\n---\nWriting is thinking." },
       { name: "vault/.obsidian/workspace.md", text: "ignore me" },
     ];
-    await ev(() => go("zk")); await wait(200);
+    await ev(() => go("zk")); await settle(p);
     await p.click('#viewBody [data-act="zk-random"]').catch(() => {});
-    await ev(() => ACT["zk-import"]()); await wait(150);
+    await ev(() => ACT["zk-import"]()); await settle(p);
     await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', files.filter(f => !f.name.includes("/.")).map(f => ({ name: f.name.split("/").pop(), mimeType: "text/markdown", buffer: Buffer.from(f.text) })));
-    await wait(800);
+    await settle(p);
     const r = await ev(() => { const ix = ZK.index(); const g = id => ix.byZk.get(id); return { n: ix.ns.length, a: g("202001011200") && { t: g("202001011200").title, body: g("202001011200").body, tags: ix.tags.get(g("202001011200").id) }, b: g("202001011205") && g("202001011205").title, l: g("202001011210") && { t: g("202001011210").title, type: g("202001011210").zk.type, body: g("202001011210").body }, z: g("20200101121500") && { t: g("20200101121500").title, type: g("20200101121500").zk.type, src: g("20200101121500").zk.src } }; });
     ok(r.n === 4, "four notes imported from the chosen files");
     ok(await ev(f => ZK.importFiles(f.filter(x => x.name.includes("/."))).length === 0, files), "files in hidden folders (.obsidian) are skipped");
@@ -279,7 +279,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(r.a.tags.includes("method") && r.a.tags.includes("zk/basics"), "front-matter tags: " + r.a.tags);
     ok(r.a.body.includes("[[202001011205]]") && r.a.body.includes("[[202001011210 why links matter]]") && r.l.body.includes("[[202001011200 Atomic]]"), "[[ID]], [[Title|alias]] and [t](file.md) links point at the imported notes: " + r.a.body + " / " + r.l.body);
     ok(await ev(() => ZK.backlinks(ZK.index().byZk.get("202001011200").id).length === 2), "imported links work as backlinks");
-    await ev(() => ACT["zk-export"]()); await wait(300);
+    await ev(() => ACT["zk-export"]()); await settle(p);
     const ex = await ev(async () => { const s = ZK.saved[ZK.saved.length - 1]; const ents = await Zip.read(s.bytes); return { file: s.filename, names: ents.map(e => e.name).sort(), atomic: new TextDecoder().decode(ents.find(e => e.name.startsWith("202001011200")).data) }; });
     ok(/^slip-box-2026-11-17\.zip$/.test(ex.file) && ex.names.join("|") === "202001011200 Atomic notes.md|202001011205 Folgezettel.md|202001011210 Linking.md|20200101121500 Ahrens 2017.md", "export: one “ID Title.md” per note in a ZIP: " + ex.names.join("|"));
     ok(/^---\nid: "202001011200"\ntitle: "Atomic notes"\ntype: permanent\ntags: \[method, zk\/basics\]/.test(ex.atomic) && ex.atomic.includes("[[202001011205]]"), "each file has front matter (id, title, type, tags) and keeps [[links]]");
@@ -289,9 +289,9 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-10 (item 10): command palette entries and keyboard shortcuts. */
-  await T("ZK-10", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-10", async ({ p, ev, ok, go }) => {
     await ev(() => { ZK.createNote({ title: "Key note A" }); ZK.createNote({ title: "Key note B" }); });
-    await ev(() => openPalette()); await wait(150); await p.fill("#pl-pal-q", "slip box"); await wait(150);
+    await ev(() => openPalette()); await settle(p); await p.fill("#pl-pal-q", "slip box"); await settle(p);
     const items = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(b => b.innerText.replace(/\s+/g, " ")));
     ok(["New note", "Random note", "Graph", "Process inbox"].every(k => items.some(i => i.includes("Slip box: " + k))), "palette: New note, Random note, Graph, Process inbox: " + items.join(" | "));
     await p.click('#pl-pal-list .pl-pal-item:has-text("Slip box: Process inbox")');
@@ -304,28 +304,28 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     await go("inbox"); await p.keyboard.press("Alt+Shift+KeyZ");
     ok(await until(p, n => ZK.index().ns.length === n + 1 && /^page-/.test(String(S.route)), nBefore), "Alt+Shift+Z makes a new note and opens it");
     ok(await ev(() => ["zkNew", "zkRandom", "zkGraph", "zkInbox"].every(k => UX.effKey(k))), "the shortcuts can be changed in Settings → Keyboard");
-    await ev(() => ZK.setCfg({ on: false })); await ev(() => openPalette()); await wait(100); await p.fill("#pl-pal-q", "slip box"); await wait(150);
+    await ev(() => ZK.setCfg({ on: false })); await ev(() => openPalette()); await settle(p); await p.fill("#pl-pal-q", "slip box"); await settle(p);
     ok(await ev(() => ![...document.querySelectorAll("#pl-pal-list .pl-pal-item")].some(b => /Slip box:/.test(b.innerText))), "no palette entries while the mode is off");
-    await ev(() => closeModal()); await go("inbox"); await p.keyboard.press("Alt+Shift+KeyG"); await wait(200);
+    await ev(() => closeModal()); await go("inbox"); await p.keyboard.press("Alt+Shift+KeyG"); await settle(p);
     ok(await ev(() => S.route !== "zk-graph"), "…and no shortcuts");
   });
 
   /* ZK-10 layout: 400 px, light and dark, and right-to-left. */
   for (const scheme of ["light", "dark"]) {
-    await T("ZK-10-" + scheme, async ({ p, ev, ok, wait, go }) => {
+    await T("ZK-10-" + scheme, async ({ p, ev, ok, go }) => {
       const id = await ev(() => { const a = ZK.createNote({ title: "A note with a fairly long title that has to wrap at phone width", type: "literature", body: "Body text #tag/with/nesting", src: { author: "Someone", title: "A long source title" } }); ZK.createNote({ title: "Linker", body: `See [[${a.zk.id}]] here.` }); ZK.createNote({ title: "Fleeting", body: "x" }); return a.id; });
       for (const r of ["page-" + id, "zk", "zk-inbox", "zk-graph", "zk-tree", "zk-review", "zk-tags"]) {
-        await go(r); await wait(150); const w = await noHScroll(ev);
+        await go(r); await settle(p); const w = await noHScroll(ev);
         ok(w.sw <= w.cw + 1 && w.bsw <= w.bcw + 1, `${r}: no horizontal scroll at 400 px (${scheme}): ` + JSON.stringify(w));
         if (r === "page-" + id || r === "zk-graph") await shot(p, `zk-400-${scheme}-${r.replace(/^page-.*/, "note")}`);
       }
     }, { width: 400, ctx: { colorScheme: scheme } });
   }
-  await T("ZK-10-rtl", async ({ p, ev, ok, wait, go }) => {
-    await ev(c => ACT["px-lang"]({ value: c }), "ar"); await wait(300);
+  await T("ZK-10-rtl", async ({ p, ev, ok, go }) => {
+    await ev(c => ACT["px-lang"]({ value: c }), "ar"); await settle(p);
     const id = await ev(() => { const a = ZK.createNote({ title: "ملاحظة دائمة", type: "permanent", body: "نص #وسم" }); ZK.createNote({ title: "رابط", body: `انظر [[${a.zk.id}]]` }); return a.id; });
     for (const r of ["page-" + id, "zk", "zk-graph", "zk-tree"]) {
-      await go(r); await wait(150); const w = await noHScroll(ev);
+      await go(r); await settle(p); const w = await noHScroll(ev);
       ok(await ev(() => document.documentElement.dir === "rtl") && w.sw <= w.cw + 1 && w.bsw <= w.bcw + 1, `${r}: right-to-left without horizontal scroll`);
     }
     await go("page-" + id);
@@ -334,7 +334,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   }, { width: 400 });
 
   /* ZK-11: notes are page records — sync snapshots, block merge, trash and workspaces carry the zk data for free. */
-  await T("ZK-11", async ({ ev, ok, wait }) => {
+  await T("ZK-11", async ({ p, ev, ok }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Synced", type: "permanent", body: "x" }); W9P.flush(); const snap = buildSnapshot(); return { id: a.id, zk: snap.pages[a.id] && snap.pages[a.id].zk, coll: !!S.pages[a.id] }; });
     ok(r.coll && r.zk && r.zk.id === "202611171000" && r.zk.type === "permanent", "a note is a page record whose snapshot carries page.zk");
     const merged = await ev(id => { const base = JSON.parse(JSON.stringify(buildSnapshot())); const a = JSON.parse(JSON.stringify(base)), b = JSON.parse(JSON.stringify(base)); a.pages[id] = Object.assign({}, a.pages[id], { zk: Object.assign({}, a.pages[id].zk, { type: "structure" }), updatedAt: a.pages[id].updatedAt + 5000 }); const m = TrellisSync.mergeSnapshots(a, b, { now: Date.now() + 10000, since: 1 }); return m.snapshot.pages[id].zk.type; }, r.id);
@@ -343,10 +343,10 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(await ev(id => !ZK.index().byPid.has(id), r.id), "a trashed note leaves the slip box");
     await ev(id => AFP.restore(id), r.id);
     ok(await ev(id => ZK.index().byPid.has(id), r.id), "restoring brings it back");
-    const ws = await ev(() => OrgWs.add("Thesis").id); await ev(ws => OrgWs.switchTo(ws), ws); await wait(300);
+    const ws = await ev(() => OrgWs.add("Thesis").id); await ev(ws => OrgWs.switchTo(ws), ws); await settle(p);
     const w = await ev(() => { const b = ZK.createNote({ title: "Thesis note" }); return { n: ZK.index().ns.length, box: AFP.get(b.parentId).workspaceId, ws: b.workspaceId }; });
     ok(w.n === 1 && w.ws && w.box === w.ws, "each workspace has its own slip box (notes and box carry the workspace)");
-    await ev(() => OrgWs.switchTo("default")); await wait(300);
+    await ev(() => OrgWs.switchTo("default")); await settle(p);
     ok(await ev(() => ZK.index().ns.map(p => p.title).join() === "Synced"), "the default workspace doesn't see the other workspace's notes");
   });
 
@@ -384,14 +384,14 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-13 (audit rows 21, 22): front-matter aliases are link targets; [[target|alias]] chips show the alias. */
-  await T("ZK-13", async ({ p, ev, ok, wait }) => {
+  await T("ZK-13", async ({ p, ev, ok }) => {
     const made = await ev(() => ZK.importFiles([{ name: "Smart notes.md", text: "---\naliases: [SN, Zettel method]\n---\nbody" }, { name: "User.md", text: "see [[SN]] and [[Zettel method|the method]]" }]).map(p => p.id));
     const r = await ev(() => { const by = t => Object.values(S.pages).find(p => p.title === t); const t = by("Smart notes"), u = by("User"); return { al: t.zk.aliases, body: u.body, bl: ZK.backlinks(t.id).length }; });
     ok(JSON.stringify(r.al) === '["SN","Zettel method"]', "front-matter aliases are kept on the note: " + JSON.stringify(r.al));
     ok(/\[\[\d{12} SN\]\]/.test(r.body) && /\[\[\d{12} the method\]\]/.test(r.body) && r.bl === 1, "[[Alias]] links resolve on import: " + r.body);
     const n = await ev(() => { const t = Object.values(S.pages).find(p => p.title === "Smart notes"); const w = ZK.createNote({ title: "Hand written", body: "Typed [[SN]] and [[zettel method]] later. Also [[Smart notes|short]] and [[" + t.zk.id + "|by id]]." }); W9P.flush(); return { w: w.id, t: t.id, bl: ZK.backlinks(t.id).length }; });
     ok(n.bl === 2, "an alias typed later resolves like a title (case-insensitive)");
-    await ev(id => go("page-" + id), n.w); await wait(500);
+    await ev(id => go("page-" + id), n.w); await settle(p);
     const chips = await ev(id => [...document.querySelectorAll(`.afp-doc[data-afp-page="${id}"] .zk-atom`)].map(x => x.textContent), n.w);
     ok(chips.join("|") === "Smart notes|Smart notes|short|by id", "[[x|alias]] chips show the alias; plain links show the title: " + chips.join("|"));
     const md = await ev(id => ZK.noteMd(AFP.get(id)), n.t);
@@ -422,7 +422,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   });
 
   /* ZK-16 (audit row 109): Obsidian attachments (![[img.png]], ![](img.png), [[file.pdf]]) come across from a vault ZIP or files. */
-  await T("ZK-16", async ({ p, ev, ok, wait, go }) => {
+  await T("ZK-16", async ({ p, ev, ok, go }) => {
     const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP8z4AATEhsPBwAM9EBBzDn4UwAAAAASUVORK5CYII=";
     const bytes = await ev(png => { const bin = Uint8Array.from(atob(png), c => c.charCodeAt(0)); const big = new Uint8Array(2 * 1024 * 1024 + 10);
       return Array.from(Zip.write([
@@ -430,8 +430,8 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
         { name: "Vault/Notes/Diagram note.md", data: "# Diagram note\n\n![[diagram.png]]\n\nInline ![[diagram.png|120]] and ![alt text](../Assets/photo%201.png).\n\n![[paper.pdf]]\n\nSee [[paper.pdf]] and the huge ![[huge.png]]. Missing: ![[nowhere.png]]" },
         { name: "Vault/Assets/diagram.png", data: bin }, { name: "Vault/Assets/photo 1.png", data: bin }, { name: "Vault/Assets/paper.pdf", data: new TextEncoder().encode("%PDF-1.4 tiny") }, { name: "Vault/Assets/huge.png", data: big }])); }, PNG);
     await go("settings/general");
-    await p.click('#viewBody [data-act="zk-import"]'); await wait(250);
-    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', { name: "vault.zip", mimeType: "application/zip", buffer: Buffer.from(bytes) }); await wait(900);
+    await p.click('#viewBody [data-act="zk-import"]'); await settle(p);
+    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', { name: "vault.zip", mimeType: "application/zip", buffer: Buffer.from(bytes) }); await settle(p);
     const r = await ev(() => { const n = Object.values(S.pages).find(p => p.title === "Diagram note"); return { body: n.body, last: ZK.lastImport, toast: document.querySelector("#toasts").innerText, n: ZK.index().ns.length }; });
     const lines = r.body.split("\n");
     ok(r.n === 1 && /^!\[diagram\]\(data:image\/png;base64,iVBOR[^)]+\)$/.test(lines[0]), "![[diagram.png]] on its own line becomes an image block with the file inside: " + lines[0].slice(0, 60));
@@ -439,12 +439,12 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(/^\[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+ "pdf"\)$/.test(lines[4]) && /See \[paper\.pdf\]\(data:application\/pdf;base64,[^)\s]+\)/.test(r.body), "![[paper.pdf]] becomes a PDF block, [[paper.pdf]] a link to the file");
     ok(/!\[huge\]\(attachment:zka\w+\)/.test(r.body) && r.body.includes("![[nowhere.png]]"), "a file over 2 MB goes to the large-file store as attachment:<id> (wave 12, round-9 audit row 109; see W12N-08); a missing file stays as text");
     ok(r.last.attachments === 4 && r.last.skipped === 0 && r.last.large === 1 && /4 attachments/.test(r.toast), "the toast counts the attachments: " + r.toast);
-    await ev(() => go("page-" + Object.values(S.pages).find(p => p.title === "Diagram note").id)); await wait(500);
+    await ev(() => go("page-" + Object.values(S.pages).find(p => p.title === "Diagram note").id)); await settle(p);
     const img = await ev(() => [...document.querySelectorAll(".afp-doc img")].filter(i => /^data:/.test(i.src)).map(i => i.naturalWidth));
     ok(img.length >= 2 && img.every(w => w === 4), "the imported images show in the note: " + img);
     // the same from loose files (Choose files / Choose a folder)
-    await go("settings/general"); await p.click('#viewBody [data-act="zk-import"]'); await wait(250);
-    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', [{ name: "Loose.md", mimeType: "text/markdown", buffer: Buffer.from("Look ![](dot.png)") }, { name: "dot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") }]); await wait(900);
+    await go("settings/general"); await p.click('#viewBody [data-act="zk-import"]'); await settle(p);
+    await p.setInputFiles('#modalWrap input[type=file]:not([webkitdirectory])', [{ name: "Loose.md", mimeType: "text/markdown", buffer: Buffer.from("Look ![](dot.png)") }, { name: "dot.png", mimeType: "image/png", buffer: Buffer.from(PNG, "base64") }]); await settle(p);
     ok(/^Look !\[\]\(data:image\/png;base64,iVBOR/.test(await ev(() => Object.values(S.pages).find(p => p.title === "Loose").body)), "an image chosen with the Markdown files is imported as well");
   });
 

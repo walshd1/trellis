@@ -191,36 +191,36 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
   }, Object.assign({}, MIC, { chromiumOnly: "fake microphone: OpenAI-compatible transcription", init: `const f0 = window.fetch; window.fetch = function (u, i) { if (i && i.body instanceof FormData) window.__fd = [...i.body.entries()].map(([k, v]) => k + "=" + (typeof v === "string" ? v : "(blob " + v.size + ")")); return f0.apply(this, arguments); };`, route: fakeAI(e => e.path === "/v1/audio/transcriptions" ? { text: "Acheter du pain demain." } : { choices: [{ message: { content: JSON.stringify([{ title: "Acheter du pain", due: null, project: null }]) } }] }) }));
 
   /* W10A-04 (Todoist 147): a larger categorised gallery with search and preview. */
-  await T("W10A-04", async ({ p, ev, wait, ok, go, modal }) => {
+  await T("W10A-04", async ({ p, ev, ok, go, modal }) => {
     await ev(() => Lazy.load("gallery")); await go("templates");
     const g = await ev(() => ({ n: document.querySelectorAll("#viewBody .w7u-gal-card").length, cats: [...new Set(W10A.allTemplates().map(t => t.cat))].length, chips: document.querySelectorAll('#viewBody [data-act="w10a-gal-cat"]').length, ids: new Set(W10A.allTemplates().map(t => t.id)).size }));
     ok(g.n === 45 && g.ids === g.n && g.cats === 11 && g.chips === 12, "the Templates page shows " + g.n + " templates in " + g.cats + " categories (unique ids, category chips)");
-    await p.click('#viewBody [data-act="w10a-gal-cat"][data-v="zettel"]'); await wait(150);
+    await p.click('#viewBody [data-act="w10a-gal-cat"][data-v="zettel"]'); await settle(p);
     const z = await ev(() => [...document.querySelectorAll("#viewBody .w7u-gal-card:not([hidden]) b")].map(b => b.textContent));
     ok(z.length === 3 && z.includes("Slip box processing"), "category filter: Zettelkasten → " + z.join(", "));
-    await p.click('#viewBody [data-act="w10a-gal-cat"][data-v=""]'); await p.fill("#viewBody .w10a-gal-q", "passport"); await wait(150);
+    await p.click('#viewBody [data-act="w10a-gal-cat"][data-v=""]'); await p.fill("#viewBody .w10a-gal-q", "passport"); await settle(p);
     const s = await ev(() => [...document.querySelectorAll("#viewBody .w7u-gal-card:not([hidden]) b")].map(b => b.textContent));
     ok(s.includes("Trip planning") && s.includes("Packing list") && s.length <= 4, "search also matches task names: passport → " + s.join(", "));
-    await p.fill("#viewBody .w10a-gal-q", "zzzz-nothing"); await wait(150);
+    await p.fill("#viewBody .w10a-gal-q", "zzzz-nothing"); await settle(p);
     ok(await ev(() => !document.querySelector("#viewBody .w10a-gal-none").hidden), "no-match message");
-    await p.fill("#viewBody .w10a-gal-q", ""); await wait(100);
-    await p.click('#viewBody [data-act="w10a-gal-prev"][data-g="gallery-exam"]'); await wait(150);
+    await p.fill("#viewBody .w10a-gal-q", ""); await settle(p);
+    await p.click('#viewBody [data-act="w10a-gal-prev"][data-g="gallery-exam"]'); await settle(p);
     const pv = await modal();
     ok(/Exam preparation/.test(pv) && /Study/.test(pv) && /Do past papers under timed conditions/.test(pv) && /Day 29/.test(pv), "preview lists sections, tasks and relative days");
-    await p.click('#modalWrap [data-act="w7u-gal-use"]'); await wait(150);
+    await p.click('#modalWrap [data-act="w7u-gal-use"]'); await settle(p);
     await p.fill('#modalWrap form[data-form="w7u-gal"] input[name="name"]', "Physics exam"); await p.fill('#modalWrap form[data-form="w7u-gal"] input[name="anchor"]', "2026-12-01");
-    await p.click('#modalWrap form[data-form="w7u-gal"] button.primary'); await wait(300);
+    await p.click('#modalWrap form[data-form="w7u-gal"] button.primary'); await settle(p);
     const r = await ev(() => { const pr = Object.values(S.projects).find(x => x.name === "Physics exam"); if (!pr) return null; const ts = Object.values(S.tasks).filter(t => t.projectId === pr.id); return { n: ts.length, secs: pr.sections.length, day: (ts.find(t => t.title === "Exam day") || {}).due }; });
     ok(r && r.n === 8 && r.secs === 3 && r.day === "2026-12-29", "Use template creates the project with dates from the start day " + JSON.stringify(r));
     // the New project gallery picker searches too
-    await ev(() => ACT["w7u-gallery"]()); await wait(150);
+    await ev(() => ACT["w7u-gallery"]()); await settle(p);
     ok(await ev(() => document.querySelectorAll("#modalWrap .w7u-gal-pick .choice").length) >= 40, "the gallery dialog lists every template");
-    await p.fill("#modalWrap .w10a-gal-q", "wedding"); await wait(120);
+    await p.fill("#modalWrap .w10a-gal-q", "wedding"); await settle(p);
     ok(await ev(() => [...document.querySelectorAll("#modalWrap .w10a-gal-row:not([hidden]) b")].map(b => b.textContent).join()) === "Wedding planning", "search in the dialog");
     // names and descriptions come from the catalogue (German UI)
     // wave 11: languages load on demand, so load the German catalogue first (file:// page: locales/de.js)
     await ev(() => { I18nX.ensure("de"); return I18nX.fetching.de ? Promise.resolve(I18nX.fetching.de).then(() => null) : null; });
-    await ev(() => { I18n.setLanguage("de"); }); await wait(300);
+    await ev(() => { I18n.setLanguage("de"); }); await settle(p);
     const de = await ev(() => { const t = W10A.allTemplates().find(x => x.id === "gallery-meeting"); return t.name; });
     ok(de && de !== "Meeting agenda and follow-up", "template names are translated (de: " + de + ")");
   }, { clock: false });
@@ -268,13 +268,13 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
   }, { clock: false });
 
   /* W10A-07 (AppFlowy 20): a PDF given by web address embeds where the CSP allows; claude.ai keeps the link. */
-  await T("W10A-07", async ({ p, ev, wait, ok, go }) => {
+  await T("W10A-07", async ({ p, ev, ok, go }) => {
     const id = await ev(() => AFP.create({ title: "Spec", body: 'Intro\n\n[Spec sheet](https://files.example.org/spec.pdf "pdf")\n' }).id);
-    await go("page-" + id); await wait(300);
+    await go("page-" + id); await settle(p);
     ok(await ev(() => !!document.querySelector('.afe-e-pdf object.w10a-pdf[data="https://files.example.org/spec.pdf"]') && !!document.querySelector('.afe-e-pdf a.afe-file-a')), "the PDF is embedded in the page (with the link kept)");
     ok(await ev(() => W10A.pdfUrlOk("https://x.org/a.pdf") && !W10A.pdfUrlOk("javascript:alert(1)")), "only web addresses qualify");
     // claude.ai host: CSP blocks other origins
-    await ev(() => { window.claude = { use: async () => null }; }); await go("inbox"); await go("page-" + id); await wait(300);
+    await ev(() => { window.claude = { use: async () => null }; }); await go("inbox"); await go("page-" + id); await settle(p);
     ok(await ev(() => !document.querySelector(".afe-e-pdf object") && !!document.querySelector(".afe-e-pdf a.afe-file-a")), "inside claude.ai it stays a link");
     ok(await ev(() => { delete window.claude; const m = document.createElement("meta"); m.httpEquiv = "Content-Security-Policy"; m.content = "default-src 'self'"; document.head.appendChild(m); const r = W10A.pdfUrlOk("https://x.org/a.pdf"); m.remove(); return r === false; }), "a page CSP without other origins keeps the link");
   }, { clock: false });
@@ -282,30 +282,30 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
   /* W10A-08 (AppFlowy 21): link preview cards in the desktop app without a sync server (platform HTTP). */
   await T("W10A-08", async ({ p, ev, wait, ok, go }) => {
     for (const f of ["platform-pure.js", "platform-ics.js", "platform-ai.js", "platform.js"]) await p.addScriptTag({ url: "file://" + path.resolve(__dirname, "../js/platform", f) });
-    await wait(100);
+    await settle(p);
     ok(await ev(() => typeof TrellisPlatform !== "undefined" && TrellisPlatform.env().app), "desktop build (platform layer present)");
     const id = await ev(() => AFP.create({ title: "Links", body: '[Example](https://news.example.com/story "card")\n\n[Local](http://192.168.1.10/admin "card")' }).id);
-    await go("page-" + id); await wait(800);
+    await go("page-" + id); await settle(p);
     // zero-click cards wait for the one-time page-lookup question (owner decision): nothing fetched before Yes
     ok(await ev(() => !!document.getElementById("w13cAsk") && window.__http.length === 0), "the one-time question first; no request before the answer");
-    await p.click('#w13cAsk button[data-v="1"]'); await wait(800);
+    await p.click('#w13cAsk button[data-v="1"]'); await settle(p);
     const card = await ev(async () => { const a = document.querySelector('.afe-e-card a[href="https://news.example.com/story"]'); const v = await W10A.appPreview("https://news.example.com/story"); return a && { text: a.innerText, lp: a.classList.contains("w9p-lp"), img: v && v.image }; });
     ok(card && card.lp && /A real headline/.test(card.text) && /What happened today/.test(card.text) && /Example News/.test(card.text) && card.img === "https://news.example.com/pic.jpg", "card shows title, description, site name and picture (relative og:image resolved): " + JSON.stringify(card));
     ok(await ev(() => window.__http.length === 1 && window.__http[0] === "https://news.example.com/story"), "fetched through the platform HTTP layer; the private address was refused");
     ok(await ev(() => !W10A.hostOk("http://localhost:8080") && !W10A.hostOk("http://10.0.0.1") && !W10A.hostOk("http://[::1]/") && !W10A.hostOk("http://printer.local") && W10A.hostOk("https://example.com")), "loopback, private and .local hosts are refused");
-    await go("inbox"); await go("page-" + id); await wait(400);
+    await go("inbox"); await go("page-" + id); await settle(p);
     ok(await ev(() => window.__http.length === 1), "cached on the device");
   }, { clock: false, init: `window.__http = []; window.__TAURI__ = { core: { invoke: async (cmd, a) => { if (cmd === "http_request") { window.__http.push(a.url); return { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" }, body: '<html><head><title>Fallback</title><meta property="og:title" content="A real headline"><meta property="og:description" content="What happened today"><meta property="og:site_name" content="Example News"><meta property="og:image" content="/pic.jpg"></head></html>' }; } return null; } }, event: { listen: async () => () => {} } };` });
 
   /* W10A-09: chat with saved chats and the gallery at 400px in the dark theme (no horizontal scroll). */
-  await T("W10A-09", async ({ p, ev, wait, ok, go }) => {
+  await T("W10A-09", async ({ p, ev, ok, go }) => {
     await ev(() => { localStorage.setItem("w10a-chats-v1", JSON.stringify({ v: 1, list: [{ id: "c1", title: "A fairly long chat title that should be cut off nicely", msgs: [{ role: "user", content: "Hi" }, { role: "assistant", content: "Hello" }], at: Date.now() }] })); });
-    await go("ai-chat"); await wait(200);
+    await go("ai-chat"); await settle(p);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1 && !!document.querySelector(".w10a-acts")), "chat with actions and saved chats fits 400px");
     await saveShot(p, "wave10-ai-chat-400-dark.png");
-    await go("templates"); await wait(200);
+    await go("templates"); await settle(p);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "gallery fits 400px");
-    await ev(() => ACT["w10a-gal-prev"]({ dataset: { g: "gallery-wedding" } })); await wait(150);
+    await ev(() => ACT["w10a-gal-prev"]({ dataset: { g: "gallery-wedding" } })); await settle(p);
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "preview fits 400px");
   }, { width: 400, height: 800, dark: true, init: HOST, clock: false });
 

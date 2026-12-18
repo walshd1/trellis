@@ -251,6 +251,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `wave7-ui`, `wave5-ui`, `plane-b` and `wave5-big`. AFE-01, AFE-08, AFE-10, W7U-06, W5U-14, W5U-15 and PLB-61 keep
   their sleeps; `org-extra` was tried and left as it was, because two of its checks then failed now and then on a busy
   machine. Each suite passed four runs with seven or eight at once. The fixed-sleep baseline falls from 3,809 to 3,413.
+- Tests: seven more suites settle (TST-01, step 7): `appflowy-ai`, `todo-tt`, `w13-org`, `wave10-ai`, `wave12-ui`,
+  `wave6-ui` and `zettel`. W6U-07, W10A-02/03/05/06, W12U-10 and ZK-12 keep their sleeps; `wave10-ui` was tried and
+  left as it was (new failures under load). AFA-10 also fails now and then on a loaded machine without this change. Each
+  suite passed five or more runs with eight at once. The fixed-sleep baseline falls from 3,413 to 3,119.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
