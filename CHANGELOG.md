@@ -241,7 +241,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `docs-editor`, `docs-embeds`, `docs-history`, `docs-io`, `docs-org`, `docs-publish`, `io-more`, `r10-presets`,
   `r19-files`, `r3-affine` and `w13-native`. DN-03, DXE-01, DXE-05, DXE-05b, DXH-01 and DXP-01/02/03/06 keep their
   sleeps. Each suite passed every run (two to six) with six or seven running at once. The fixed-sleep baseline falls
-  from 4,337 to 4,168.
+  from 4,337 to 4,168. In Firefox DXK-04 then read the page before the app had scrolled to the linked block after the
+  reload; it now waits until the block is on screen.
 - Tests: six suites with their own `wait` helper settle too (TST-01, step 5): `appflowy-pages`, `plane-a`,
   `taskwarrior-b`, `wave9-ui`, `wave11-notes` and `wave12-notes`. AFP-05, AFP-12, TWB-41, W9U-08, W11N-01/02/03/05/06,
   W12N-01 and W12N-06 keep their sleeps. TWB-41 also fails now and then on a loaded machine without this change (a

@@ -3,7 +3,7 @@
    Run: node app/test/docs-editor.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, APP } = require("./docs-lib");
-const { settle } = require("./wait-lib.js");
+const { settle, until } = require("./wait-lib.js");
 const H = harness("docs-editor.smoke.js");
 const { T } = H;
 
@@ -65,7 +65,9 @@ H.run(async () => {
     await p.click('.afe-block-menu .afe-mi >> text=Copy link to block'); await settle(p);
     const link = await ev(() => DXK.lastLink);
     ok(/\?docblock=[a-z0-9]{6}#page-/.test(link) && /\^[a-z0-9]{6}$/.test(await body(p, pid)), "the link is an app address with the block id: " + link);
-    await p.goto(link.replace(/^file:\/\/[^?#]*/, APP)); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await settle(p);
+    await p.goto(link.replace(/^file:\/\/[^?#]*/, APP)); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
+    // the app scrolls to the block once the page has drawn after the load (slower in Firefox): wait for it
+    await until(p, () => { const el = DXK.flashed && document.querySelector("#viewBody [data-bid=\"" + DXK.flashed + "\"]"); return !!el && el.getBoundingClientRect().top > 0 && el.getBoundingClientRect().top < 860; });
     const r = await ev(() => ({ route: S.route, flashed: DXK.flashed, top: (() => { const el = document.querySelector("#viewBody [data-bid=\"" + DXK.flashed + "\"]"); return el ? el.getBoundingClientRect().top : -1; })() }));
     ok(r.route === "page-" + pid && r.flashed && r.top > 0 && r.top < 860, "opening the link shows the page with the block on screen: " + JSON.stringify(r));
     await ev(() => { DX.test.noDownload = true; });
