@@ -2,7 +2,7 @@
    ids XO-xx. Every file the UI makes is checked in Node with test/odf-check.js (ODF essentials, strict XML).
    Run: node test/office-export.smoke.js   (ONLY=XO-03 runs one) */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { checkOdf, readZip, parseXml, find, findAll, textOf } = require("./odf-check.js");
 const fs = require("fs");
@@ -70,11 +70,11 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
 
   /* XO-01: a page's More dialog offers OpenDocument Text, Word and OpenDocument Presentation; each download is a valid file
      with the page's headings, lists, callout, table, embedded image and footnote */
-  await T("XO-01", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-01", async ({ p, ev, ok, go, pick }) => {
     const pid = await ev(md => { const pg = AFP.create({ title: "Export plan" }); AFP.update(pg.id, { body: md }); W9P.flush(); return pg.id; }, PAGE_MD);
     await go("page-" + pid);
-    await p.click('.afp-tools [data-act="afp-more"]'); await wait(200);
-    await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(250);
+    await p.click('.afp-tools [data-act="afp-more"]'); await settle(p);
+    await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     const labels = await ev(() => [...document.querySelectorAll("#modalWrap .xo-fmt")].map(b => b.querySelector("b").textContent));
     ok(JSON.stringify(labels) === JSON.stringify(["OpenDocument Text (.odt)", "Word (.docx)", "OpenDocument Presentation (.odp)"]), "the page dialog lists ODT, Word and ODP: " + labels);
     ok(await ev(() => document.querySelector("#modalWrap [data-xo-lo]").hidden), "no LibreOffice options without a converter");
@@ -83,12 +83,12 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     ok(odt.name === "Export plan.odt" && odt.type === "application/vnd.oasis.opendocument.text", "Export plan.odt downloaded");
     ok(texts.includes("Export plan") && texts.includes("Goals") && texts.includes("ODT first") && texts.includes("Short on it") && texts.includes("Docs"), "headings, nested list, callout and table in the ODT");
     ok(r.entries.some(e => e.name === "Pictures/img1.png") && find(r.parts["content.xml"], "text:note"), "the image is embedded and the footnote is a real footnote");
-    await p.click('.afp-tools [data-act="afp-more"]'); await wait(200); await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(200);
+    await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     const docx = await pick("docx"); const ents = readZip(docx.bytes); const dx = ents.find(e => e.name === "word/document.xml").data.toString();
     parseXml(dx);
     ok(docx.name === "Export plan.docx" && dx.includes("Ship the export") && ents.some(e => e.name === "word/media/image1.png") && ents.some(e => e.name === "word/footnotes.xml"), "Word file with the same content, picture and footnotes");
     ok(await ev(() => !document.querySelector("#modalWrap .xo-menu")), "the dialog closes after a download");
-    await p.click('.afp-tools [data-act="afp-more"]'); await wait(200); await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(200);
+    await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     const odp = await pick("odp"); const pr = checkOdf(odp.bytes, "odp");
     const titles = findAll(pr.parts["content.xml"], "draw:frame").filter(f => f.attrs["presentation:class"] === "title").map(textOf);
     ok(JSON.stringify(titles) === JSON.stringify(["Export plan", "Export plan", "Goals", "Risks"]), "one slide per heading after the title slide: " + titles);
@@ -96,7 +96,7 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
 
   /* XO-02: the project menu exports the project's views as spreadsheets (one sheet per view, each view's filter applied),
      the project as a document (sections, tasks) and as slides (one per section) */
-  await T("XO-02", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-02", async ({ p, ev, ok, go, pick }) => {
     const pid = await ev(() => {
       const pj = createProject({ name: "Launch" }); const P = S.projects[pj.id];
       P.sections = [{ id: "s1", title: "Design" }, { id: "s2", title: "Build" }]; saveProject(P);
@@ -108,8 +108,8 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     await go("project-" + pid);
     await ev(pid => { const P = S.projects[pid]; const v = ProjectUI.makeView("Urgent", "table", ""); v.filter = "priority >= 3"; P.views.push(v); saveProject(P); }, pid);
     await go("project-" + pid);
-    await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150);
-    await p.click('[data-act="xo-open-project"]'); await wait(250);
+    await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p);
+    await p.click('[data-act="xo-open-project"]'); await settle(p);
     const labels = await ev(() => [...document.querySelectorAll("#modalWrap .xo-fmt b")].map(b => b.textContent));
     ok(labels.join("|") === "OpenDocument Spreadsheet (.ods)|Excel (.xlsx)|OpenDocument Text (.odt)|Word (.docx)|OpenDocument Presentation (.odp)", "project formats: " + labels.join(", "));
     const ods = await pick("ods"); const r = checkOdf(ods.bytes, "ods"); const c = r.parts["content.xml"];
@@ -124,26 +124,26 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     const evil = cells.find(x => textOf(x).startsWith("=HYPERLINK")); ok(evil.attrs["office:value-type"] === "string" && !r.xml["content.xml"].includes("table:formula"), "a title that looks like a formula stays a text cell");
     ok(cells.some(x => x.attrs["office:value-type"] === "date" && x.attrs["office:date-value"] === "2026-11-20") && cells.some(x => x.attrs["office:date-value"] === "2026-12-01T09:30:00"), "due dates are date cells");
     ok(find(c, "table:database-range") && findAll(urgent, "table:table-header-rows").length === 1, "header rows and autofilter ranges");
-    await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(200);
+    await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('[data-act="xo-open-project"]'); await settle(p);
     const xl = await pick("xlsx"); const ents = readZip(xl.bytes); const wb = parseXml(ents.find(e => e.name === "xl/workbook.xml").data.toString());
     ok(xl.name === "Launch.xlsx" && findAll(wb, "sheet").length === nViews && !ents.some(e => /<f[ >]/.test(e.data.toString())), "Excel: a sheet per view, no formulas");
-    await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(200);
+    await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('[data-act="xo-open-project"]'); await settle(p);
     const odt = await pick("odt"); const t = odtText(checkOdf(odt.bytes, "odt"));
     ok(t.includes("Design") && t.includes("Build") && t.includes("Sketch") && t.some(x => x.startsWith("Code it")), "the project document has its sections and tasks");
-    await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(200);
+    await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('[data-act="xo-open-project"]'); await settle(p);
     const odp = await pick("odp"); const pr = checkOdf(odp.bytes, "odp");
     const titles = findAll(pr.parts["content.xml"], "draw:frame").filter(f => f.attrs["presentation:class"] === "title").map(textOf);
     ok(JSON.stringify(titles) === JSON.stringify(["Launch", "Design", "Build"]), "one slide per section: " + titles);
   });
 
   /* XO-03: the database view toolbar exports the grid; the current view is the first sheet, with its column widths */
-  await T("XO-03", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-03", async ({ p, ev, ok, go, pick }) => {
     const pid = await ev(() => { const pj = createProject({ name: "Grid" }); createTask({ title: "Row one", projectId: pj.id, status: "next", estimate: 30 }); createTask({ title: "Row two", projectId: pj.id, status: "done" }); return pj.id; });
     await go("project-" + pid);
     await ev(pid => { const P = S.projects[pid]; const v = ProjectUI.makeView("Table", "table", ""); v.colW = { title: 240 }; P.views.push(v); P.viewId = v.id; saveProject(P); }, pid);
     await go("project-" + pid);
     ok(await ev(() => !!document.querySelector('.afd-bar [data-act="xo-open-view"]')), "Export… sits next to Export CSV in the grid toolbar");
-    await p.click('.afd-bar [data-act="xo-open-view"]'); await wait(250);
+    await p.click('.afd-bar [data-act="xo-open-view"]'); await settle(p);
     ok((await ev(() => [...document.querySelectorAll("#modalWrap .xo-fmt b")].map(b => b.textContent).join("|"))) === "OpenDocument Spreadsheet (.ods)|Excel (.xlsx)", "the view dialog offers ODS and Excel");
     const ods = await pick("ods"); const r = checkOdf(ods.bytes, "ods"); const c = r.parts["content.xml"];
     const first = findAll(c, "table:table")[0];
@@ -157,31 +157,31 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
   });
 
   /* XO-04: a task's full page exports the task as a document: fields, notes, checklist */
-  await T("XO-04", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-04", async ({ p, ev, ok, go, pick }) => {
     const tid = await ev(() => { const pj = createProject({ name: "Home" }); const t = createTask({ title: "Fix the gate", projectId: pj.id, status: "next", due: "2026-11-21", tags: ["diy"], notes: "Buy **hinges** first.", steps: [{ id: "a", text: "Measure", done: true }, { id: "b", text: "Drill", done: false }] }); return t.id; });
     await go("taskpage-" + tid);
-    await p.click('.afp-tools [data-act="xo-open-task"]'); await wait(250);
+    await p.click('.afp-tools [data-act="xo-open-task"]'); await settle(p);
     ok((await ev(() => [...document.querySelectorAll("#modalWrap .xo-fmt b")].map(b => b.textContent).join("|"))) === "OpenDocument Text (.odt)|Word (.docx)", "the task dialog offers ODT and Word");
     const odt = await pick("odt"); const r = checkOdf(odt.bytes, "odt"); const t = odtText(r);
     ok(odt.name === "Fix the gate.odt" && t.includes("Fix the gate") && t.includes("Buy hinges first.") && t.includes("Measure") && t.includes("Drill") && t.includes("Home") && t.includes("2026-11-21"), "title, project, due date, notes and checklist");
     const done = findAll(r.parts["content.xml"], "text:list-item").find(i => textOf(i) === "Measure");
     ok(!!done.attrs["text:style-override"], "the checked item is drawn as done");
     ok(textOf(find(r.parts["meta.xml"], "meta:keyword")) === "diy", "tags become document keywords");
-    await p.click('.afp-tools [data-act="xo-open-task"]'); await wait(200);
+    await p.click('.afp-tools [data-act="xo-open-task"]'); await settle(p);
     const dx = await pick("docx"); ok(readZip(dx.bytes).find(e => e.name === "word/document.xml").data.toString().includes("Drill"), "the Word file too");
   });
 
   /* XO-05: Settings → Data → Export formats: every task as a spreadsheet, a sheet per project and one for tasks without */
-  await T("XO-05", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-05", async ({ p, ev, ok, go, pick }) => {
     await ev(() => { const a = createProject({ name: "Alpha" }); createTask({ title: "A1", projectId: a.id, status: "next" }); createTask({ title: "Loose one", status: "inbox" }); createTask({ title: "Done one", projectId: a.id, status: "done" }); });
     await go("settings/data");
-    await p.click('[data-act="xo-open-tasks"]'); await wait(250);
+    await p.click('[data-act="xo-open-tasks"]'); await settle(p);
     const xl = await pick("xlsx"); const ents = readZip(xl.bytes); const wb = parseXml(ents.find(e => e.name === "xl/workbook.xml").data.toString());
     const names = findAll(wb, "sheet").map(s => s.attrs.name);
     ok(names.includes("Alpha") && names.includes("No project") && xl.name === "All tasks.xlsx", "a sheet per project plus No project: " + names.join(", "));
     const all = ents.filter(e => /worksheets\/sheet/.test(e.name)).map(e => e.data.toString()).join("");
     ok(all.includes("A1") && all.includes("Loose one") && !all.includes("Done one"), "open tasks only (the Include completed box is off)");
-    await ev(() => { lpSet("ioExpDone", true); }); await p.click('[data-act="xo-open-tasks"]'); await wait(200);
+    await ev(() => { lpSet("ioExpDone", true); }); await p.click('[data-act="xo-open-tasks"]'); await settle(p);
     const ods = await pick("ods"); const r = checkOdf(ods.bytes, "ods");
     ok(r.xml["content.xml"].includes("Done one"), "ticking Include completed tasks adds done ones");
   });
@@ -189,20 +189,20 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
   /* XO-06: with a Trellis Sync server that has LibreOffice, the dialog adds PDF / Word / PowerPoint via LibreOffice; the ODF
      file goes to POST /v1/convert and the answer is downloaded */
   const posts = [];
-  await T("XO-06", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-06", async ({ p, ev, ok, go, pick }) => {
     await ev(() => { W6D.syncServer = async () => ({ base: "https://sync.example", token: "tok-123" }); });
     const pid = await ev(md => { const pg = AFP.create({ title: "Deck" }); AFP.update(pg.id, { body: md }); W9P.flush(); return pg.id; }, PAGE_MD);
-    await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(500);
+    await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     const lo = await ev(() => { const b = document.querySelector("#modalWrap [data-xo-lo]"); return { hidden: b.hidden, text: b.innerText, items: [...b.querySelectorAll(".xo-fmt")].map(x => x.dataset.fmt + ">" + x.dataset.to) }; });
     ok(!lo.hidden && /on your Trellis Sync server/.test(lo.text), "a LibreOffice section names the server");
     ok(JSON.stringify(lo.items) === JSON.stringify(["odt>pdf", "odt>docx", "odp>pptx"]), "PDF, Word and PowerPoint via LibreOffice: " + lo.items);
     ok(/PDF via LibreOffice/.test(lo.text) && /Word via LibreOffice/.test(lo.text) && /PowerPoint via LibreOffice/.test(lo.text), "labels");
-    const pdf = await pick("odt", "pdf"); await wait(200);
+    const pdf = await pick("odt", "pdf"); await settle(p);
     ok(pdf.name === "Deck.pdf" && pdf.bytes.slice(0, 5).toString() === "%PDF-", "the converted PDF is downloaded: " + pdf.name);
     const post = posts.find(x => x.method === "POST");
     ok(post && post.to === "pdf" && post.auth === "Bearer tok-123" && post.type === "application/vnd.oasis.opendocument.text", "POST /v1/convert?to=pdf with the token and the ODF type");
     checkOdf(post.body, "odt"); ok(true, "the uploaded body is a valid ODT");
-    await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(400);
+    await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     const pptx = await pick("odp", "pptx"); ok(pptx.name === "Deck.pptx" && posts.filter(x => x.method === "POST").pop().to === "pptx", "PowerPoint via LibreOffice converts the ODP");
   }, { server: async (r) => {
     const req = r.request(); const u = new URL(req.url()); const h = req.headers();
@@ -212,40 +212,40 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
   } });
 
   /* XO-07: the desktop app's own soffice (CAP.office) is used first; a conversion error is reported, nothing is saved */
-  await T("XO-07", async ({ p, ev, ok, go, wait, pick }) => {
+  await T("XO-07", async ({ p, ev, ok, go, pick }) => {
     await ev(() => {
       window.__calls = [];
       CAP.office = { status: async () => ({ available: true, formats: { odt: ["pdf", "docx"], ods: ["pdf", "xlsx"], odp: ["pdf", "pptx"] } }), convert: async (b, kind, to) => { window.__calls.push([b.length, kind, to]); if (to === "docx") throw new Error("soffice timed out"); return new TextEncoder().encode("%PDF-1.7 desktop"); } };
     });
     const pid = await ev(() => { const pj = createProject({ name: "Desk" }); createTask({ title: "x", projectId: pj.id, status: "next" }); return pj.id; });
-    await go("project-" + pid); await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(400);
+    await go("project-" + pid); await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('[data-act="xo-open-project"]'); await settle(p);
     const lo = await ev(() => document.querySelector("#modalWrap [data-xo-lo]").innerText);
     ok(/on this computer/.test(lo) && /PowerPoint via LibreOffice/.test(lo), "the desktop converter is offered: " + lo.replace(/\n/g, " | "));
     const pdf = await pick("odt", "pdf"); const calls = await ev(() => window.__calls);
     ok(pdf.name === "Desk.pdf" && calls[0][1] === "odt" && calls[0][2] === "pdf", "PDF via LibreOffice converts the project's document (not its sheets): " + JSON.stringify(calls));
     const before = await ev(() => OfficeExport.files.length);
-    await p.click('[data-act="pj-pop"][data-v="menu"]'); await wait(150); await p.click('[data-act="xo-open-project"]'); await wait(400);
-    await p.click('#modalWrap .xo-fmt[data-to="docx"]'); await wait(400);
+    await p.click('[data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('[data-act="xo-open-project"]'); await settle(p);
+    await p.click('#modalWrap .xo-fmt[data-to="docx"]'); await settle(p);
     ok((await ev(() => OfficeExport.files.length)) === before && /couldn't convert the file: soffice timed out/.test(await ev(() => document.body.innerText)), "a failed conversion says why and saves nothing");
   });
 
   /* XO-08: the citations panel's "OpenDocument with citations" writes the rendered citations and the reference list */
-  await T("XO-08", async ({ p, ev, ok, go, wait, last }) => {
+  await T("XO-08", async ({ p, ev, ok, go, last }) => {
     await ev(() => { ZK.setCfg({ on: true }); ZK.test.popDelay = 0; W12N.test.noDownload = true; });
     const pid = await ev(() => {
       S.settings.w11sBib = { clear2018: { id: "clear2018", type: "book", title: "Atomic Habits", author: [{ family: "Clear", given: "James" }], issued: { "date-parts": [[2018]] } } };
       S.settings.w11sStyle = "ieee"; saveSettings(); const nn = ZK.createNote({ title: "Cited", type: "permanent", body: "Habits compound [@clear2018]." }); W9P.flush(); return nn.id;
     });
-    await go("page-" + pid); await wait(300);
-    await p.click('[data-act="xo-cited-odt"]'); await wait(400);
+    await go("page-" + pid); await settle(p);
+    await p.click('[data-act="xo-cited-odt"]'); await settle(p);
     const f = await last(); const r = checkOdf(f.bytes, "odt"); const t = odtText(r);
     ok(f.name === "Cited.odt" && t.includes("Habits compound [1].") && t.some(x => /^\[1\] J\. Clear, Atomic Habits/.test(x)) && t.includes("References"), "citations rendered and a References list: " + JSON.stringify(t));
   });
 
   /* XO-09: the dialog fits 400 px in dark mode (no horizontal scroll) */
-  await T("XO-09", async ({ p, ev, ok, go, wait }) => {
+  await T("XO-09", async ({ p, ev, ok, go }) => {
     const pid = await ev(() => { const pg = AFP.create({ title: "Small screen" }); W9P.flush(); return pg.id; });
-    await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="xo-open-page"]'); await wait(250);
+    await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]'); await settle(p);
     ok(await ev(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth && [...document.querySelectorAll("#modalWrap .xo-fmt")].every(b => b.getBoundingClientRect().right <= innerWidth)), "no horizontal scroll at 400 px");
   }, { width: 400, dark: true });
 
@@ -261,10 +261,10 @@ const odtText = r => findAll(find(r.parts["content.xml"], "office:text"), "text:
     const srv = spawn(process.execPath, [path.resolve(__dirname, "../../server/src/server.js")], { stdio: "ignore", env: Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: tok, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: path.join(tmp, "data"), TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_CORS_ORIGINS: "*", TRELLIS_SYNC_LIBREOFFICE: bin, TRELLIS_SYNC_CONVERT_TMP: tmp, TRELLIS_SYNC_CONVERT_TIMEOUT_MS: "120000", TRELLIS_SYNC_CONVERT_SANDBOX: standIn ? "off" : "auto" }) });
     const base = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 100; i++) { if (await fetch(base + "/health").then(() => true, () => false)) break; await new Promise(r => setTimeout(r, 100)); }
-    await T("XO-10", async ({ p, ev, ok, go, wait, pick }) => {
+    await T("XO-10", async ({ p, ev, ok, go, pick }) => {
       await ev(([b, t]) => { W6D.syncServer = async () => ({ base: b, token: t }); }, [base, tok]);
       const pid = await ev(md => { const pg = AFP.create({ title: "Round trip" }); AFP.update(pg.id, { body: md }); W9P.flush(); return pg.id; }, PAGE_MD);
-      await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="xo-open-page"]');
+      await go("page-" + pid); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="xo-open-page"]');
       await p.waitForSelector('#modalWrap [data-xo-lo]:not([hidden]) .xo-fmt[data-to="pdf"]', { timeout: 10000 });
       await p.click('#modalWrap .xo-fmt[data-fmt="odt"][data-to="pdf"]');
       await p.waitForFunction(() => OfficeExport.files.some(f => f.filename === "Round trip.pdf"), null, { timeout: 120000 });

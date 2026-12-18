@@ -3,7 +3,7 @@
  * requests none of their files; turning one on loads it without a reload; every group's `when` is covered; presets switch
  * groups; the feature keys survive a settings file round trip. Run: node app/test/features.smoke.js (ONLY=FT-03 runs one) */
 "use strict";
-const { browserType: chromium, onLoad, appPath, bundled, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, onLoad, appPath, bundled, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -103,7 +103,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
 (async () => {
   browser = await chromium.launch();
 
-  await T("FT-01", async ({ p, ok, ev, idle, wait }) => {
+  await T("FT-01", async ({ p, ok, ev, idle }) => {
     ok(JSON.stringify(await ev(() => Lazy.list().map(g => g.id).sort())) === JSON.stringify(Object.keys(GROUPS).sort()), "the registered groups are the ones this suite covers: " + Object.keys(GROUPS).join(", "));
     ok(await ev(g => Lazy.list().every(x => JSON.stringify(x.files) === JSON.stringify(g[x.id].files) && x.key === g[x.id].key), GROUPS), "each group's files and key");
     const html = require("fs").readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
@@ -116,7 +116,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await ev(() => go("templates"));
     ok(await until(p, () => document.querySelectorAll("#viewBody .w7u-gal-card").length >= 40), "the Templates page shows the gallery");
     ok(await ev(() => Lazy.loaded("reports") && typeof VX.metricsHTML === "function"), "reports load when the browser is idle");
-    await ev(() => go("progress")); await wait(200);
+    await ev(() => go("progress")); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .vx-metrics") && !!document.querySelector('#side [data-route="summary"]')), "Progress shows the metrics charts; the Summary entry shows");
     await ev(() => go("inbox"));
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "slip box tools do not load while Zettelkasten is off");
@@ -134,21 +134,21 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("database") && typeof AFDB._ui.view === "function" && Lazy.on("database")), "the database views (no switch) load when the browser is idle");
     ok(await ev(() => Lazy.loaded("editor") && typeof AFE.mount === "function" && Lazy.on("editor")), "the block editor's editing part (no switch) loads when the browser is idle");
     ok(await ev(() => ["clarify", "review", "sweep", "flowsdata", "settingspage"].every(id => Lazy.on(id) && Lazy.loaded(id)) && typeof Flows.clarifyStart === "function"), "the review flows and the Settings page (no switch) load when the browser is idle");
-    await ev(() => go("settings/integrations")); await wait(800);
+    await ev(() => go("settings/integrations")); await settle(p);
     await p.waitForFunction(() => Lazy.loaded("connectors") && /OpenProject/.test(document.querySelector("#viewBody").textContent), null, { timeout: 15000 }).catch(() => {}); // a big group; the idle-loaded "ai" group may load beside it
     ok(await ev(() => Lazy.loaded("connectors") && typeof Integrations === "object" && /OpenProject/.test(document.querySelector("#viewBody").textContent)), "opening Settings loads them and shows their Integrations section");
     await ev(() => go("inbox"));
   });
 
-  await T("FT-02", async ({ p, ok, ev, idle, wait }) => {
-    await idle(); await wait(1200); await ev(() => { go("inbox"); go("upcoming"); }); await idle(); await wait(300);
+  await T("FT-02", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p); await ev(() => { go("inbox"); go("upcoming"); }); await idle(); await settle(p);
     ok(requested(p, ALL).length === 0, "a profile with every feature off requests none of their files (network log): " + requested(p, ALL).join(", "));
     ok((await tagsOf(ev, ALL)).length === 0, "and adds none of their script tags");
     ok(await ev(() => typeof OfficeExport === "undefined" && typeof TrellisDocModel === "undefined" && typeof TWRUI === "undefined" && typeof Integrations === "undefined"), "their globals are not defined");
     ok(!(await ev(() => [...document.querySelectorAll("#side [data-route]")].some(a => a.dataset.route === "jira"))), "the Jira sidebar entry is hidden");
     ok(!(await ev(() => /Burndown and history|Active timers|Statistics/.test(document.querySelector("#side").textContent))), "Taskwarrior sidebar entries are hidden");
     ok(!(await ev(() => /Whiteboards/.test(document.querySelector("#side").textContent))) && (await ev(() => typeof Edgeless === "object" && typeof Edgeless.mount)) === "undefined", "the Whiteboards sidebar entry is hidden and the canvas is not loaded");
-    await ev(() => go("settings")); await wait(500);
+    await ev(() => go("settings")); await settle(p);
     ok(!(await ev(() => !!document.querySelector('[data-sec="tw4-usc"], #set-tw4-usc') || /User shortcuts/.test(document.querySelector("#viewBody, #modalWrap").textContent))), "the Taskwarrior settings section is hidden");
     ok(!(await ev(() => ["worklog", "finish-day"].some(r => document.querySelector(`#side [data-route="${r}"]`)))), "the Worklog and Finish day sidebar entries are hidden");
     // Settings → CSS snippets (zkx-css) is drawn by zettel-more-ui.js and Settings → Time tracking, breaks and timers by
@@ -156,16 +156,16 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     const noZk = ALL.filter(f => !GROUPS.zettelkasten.files.includes(f) && !GROUPS.timetracking.files.includes(f));
     ok(requested(p, noZk).length === 0, "opening Settings loads none of the others: " + requested(p, noZk).join(", "));
     ok(!(await ev(() => !!document.querySelector('#side [data-route="activity"]'))), "the Activity sidebar entry is hidden");
-    await ev(() => go("templates")); await wait(300);
+    await ev(() => go("templates")); await settle(p);
     ok(!(await ev(() => !!document.querySelector("#viewBody .w7u-gal"))) && requested(p, GROUPS.gallery.files).length === 0, "the Templates page shows no gallery and loads none of its files");
-    await ev(() => go("progress")); await wait(300);
+    await ev(() => go("progress")); await settle(p);
     ok(!(await ev(() => !!document.querySelector("#viewBody .vx-metrics"))) && !(await ev(() => !!document.querySelector('#side [data-route="summary"]'))), "Progress shows no metrics charts and the Summary entry is hidden");
     ok(requested(p, GROUPS.reports.files).length === 0, "reports.js is not requested");
     await ev(() => go("inbox"));
   }, { settings: { featOffice: false, featTaskwarrior: false, featZettelkasten: false, zk: { on: false }, featActivity: false, featGallery: false, featReports: false, featWhiteboard: false, featConnectors: false, featObsidian: false, featDocsHistory: false, featPublish: false, featDocComments: false, featDocsAI: false, featImporters: false, featCalSync: false, featPlaneHome: false, featTimeTracking: false, featPlugins: false, featAI: false } });
 
-  await T("FT-03", async ({ p, ok, ev, wait }) => {
-    await wait(800);
+  await T("FT-03", async ({ p, ok, ev }) => {
+    await settle(p);
     ok(!(await ev(() => Lazy.loaded("office"))) && requested(p, GROUPS.office.files).length === 0, "off at start: not loaded");
     await ev(() => openSettingsAt("cho")); await p.waitForSelector("#cho-F-office", { timeout: 10000 });
     ok(await ev(() => document.querySelector('.cho-area[data-cho-area="features"]') === document.querySelector(".cho-area")), "Features is the first area of Choose how Trellis works");
@@ -173,7 +173,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await p.click("#cho-F-office"); await p.waitForFunction(() => typeof OfficeExport === "object", null, { timeout: 10000 });
     ok(await ev(() => S.settings.featOffice === true && Lazy.loaded("office")), "turning it on saves featOffice and loads the group without a reload");
     ok(requested(p, GROUPS.office.files).length === 4 && (await tagsOf(ev, GROUPS.office.files)).length === 4, "all four files, once");
-    await p.click("#cho-F-taskwarrior"); await wait(300);
+    await p.click("#cho-F-taskwarrior"); await settle(p);
     ok(await ev(() => S.settings.featTaskwarrior === true && /Burndown and history/.test(document.querySelector("#side").textContent)), "turning Taskwarrior tools on shows its sidebar entries at once");
   }, { settings: { featOffice: false, featTaskwarrior: false } });
 
@@ -210,26 +210,26 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => { const keep = S.settings; const at = s => { S.settings = s; try { return Lazy.on("gtasks"); } finally { S.settings = keep; } }; return [at({}), at({ featCalSync: false }), at({ featCalSync: true })].join(); }) === "true,false,true" && await ev(() => !Lazy.list().find(g => g.id === "gtasks").key), "gtasks: no switch of its own, on unless featCalSync is false");
   });
 
-  await T("FT-05", async ({ ok, ev, wait, idle }) => {
-    await idle(); await wait(300);
+  await T("FT-05", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p);
     // more groups load when idle since the start-up split (the page and tracker groups), so a busy machine can need a few idle turns
     await ev(() => new Promise(r => { const t0 = Date.now(); const f = () => (Lazy.loaded("zettelkasten") || Date.now() - t0 > 8000 ? r() : setTimeout(f, 100)); f(); }));
     ok(await ev(() => Lazy.loaded("zettelkasten")), "with Zettelkasten on (zk.on), slip box tools load when idle");
   }, { settings: { zk: { on: true } } });
 
-  await T("FT-10", async ({ p, ok, ev, wait }) => {
+  await T("FT-10", async ({ p, ok, ev }) => {
     await ev(() => localStorage.setItem("w5b-obs-v1", JSON.stringify({ group: "note", writeBack: true, vault: "Notes" })));
     await p.reload(); await ready(p);
     ok(await until(p, () => Lazy.loaded("obsidian") && typeof W5BUI.writeBack === "function"), "a vault connected on this device loads the watch at start-up");
-    await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await wait(800); await p.reload(); await ready(p); await wait(400);
+    await ev(() => { S.settings.featObsidian = false; saveSettings(); if (window.flushPendingWrites) flushPendingWrites(); }); await settle(p); await p.reload(); await ready(p); await settle(p);
     ok(!(await ev(() => Lazy.loaded("obsidian"))), "switched off, it does not load even with a vault");
   });
 
-  await T("FT-11", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(300);
+  await T("FT-11", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p);
     ok(!(await ev(() => Lazy.loaded("importers"))) && requested(p, GROUPS.importers.files).length === 0, "the importers and export formats load only on first use");
     ok(await ev(() => typeof IOXUI.deliver === "function" && typeof IOXUI.applyPlan === "function" && typeof IOXUI.checkDue === "function"), "saving files, applying plans and backups stay at start-up");
-    await ev(() => go("settings/data")); await wait(600);
+    await ev(() => go("settings/data")); await settle(p);
     ok(await ev(() => /More importers/.test(document.querySelector("#viewBody").textContent) && /Export formats/.test(document.querySelector("#viewBody").textContent)) && !(await ev(() => Lazy.loaded("importers"))) && requested(p, GROUPS.importers.files).length === 0, "Settings → Data shows both sections without loading them");
     await ev(() => ACT["io-export-html"]()); await p.waitForFunction(() => IOXUI.saved.some(f => /\.html$/.test(f.filename)), null, { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("importers") && typeof Importers.backup === "function" && typeof IOXUI.parseKind === "function"), "an export button loads the group and runs the export (parsers and preview are there too)");
@@ -242,10 +242,10 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.use("importers").then(() => Importers.backup(JSON.stringify({ version: 2, tasks: [], projects: [] })).ok)), "a restore still loads the parsers it needs (Lazy.use)");
   }, { settings: { featImporters: false } });
 
-  await T("FT-13", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(300);
+  await T("FT-13", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p);
     ok(!(await ev(() => Lazy.loaded("calsync"))) && requested(p, GROUPS.calsync.files).length === 0, "two-way calendar sync does not load while it isn't set up");
-    await ev(() => go("settings/calendar")); await wait(900);
+    await ev(() => go("settings/calendar")); await settle(p);
     ok(await ev(() => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function" && !!document.querySelector('#viewBody [data-act-change="gx-cal-on"]')), "its Settings section loads it and shows the switch");
   });
 
@@ -253,13 +253,13 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await until(p, () => Lazy.loaded("calsync") && typeof GXUI.calSyncNow === "function"), "switched on in its section (gxCal.on), it loads at start-up (eagerWhen), so its hook and timer run from boot");
   }, { settings: { gxCal: { on: true, provider: "google" } } });
 
-  await T("FT-15", async ({ p, ok, ev, wait }) => {
-    await wait(500); await ev(() => go("settings/calendar")); await wait(500);
+  await T("FT-15", async ({ p, ok, ev }) => {
+    await settle(p); await ev(() => go("settings/calendar")); await settle(p);
     ok(!(await ev(() => Lazy.loaded("calsync"))) && requested(p, GROUPS.calsync.files).length === 0 && !(await ev(() => /Two-way calendar sync/.test(document.querySelector("#viewBody").textContent))), "set up but switched off: it does not load and its section hides");
   }, { settings: { gxCal: { on: true, provider: "google" }, featCalSync: false } });
 
-  await T("FT-16", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(300);
+  await T("FT-16", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p);
     ok(!(await ev(() => Lazy.loaded("planehome"))) && requested(p, GROUPS.planehome.files).length === 0, "Plane Home, widgets and analytics load only on first use");
     ok(await ev(() => ["home", "your-work", "dashboards"].every(r => !!document.querySelector(`#side [data-route="${r}"]`))), "the Home, Your work and Dashboards sidebar entries show by default");
     ok(await ev(() => typeof PLH.kinds.push === "function" && typeof PLH.layout === "function" && typeof Plane.featureOn === "function"), "widget kinds, the layout and per-project features stay at start-up");
@@ -269,15 +269,15 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.loaded("planehome") && !!document.querySelector("#viewBody .plr-addw")), "opening Home loads the group and shows the widgets and the Add a widget bar");
   });
 
-  await T("FT-17", async ({ p, ok, ev, wait }) => {
-    await wait(500);
+  await T("FT-17", async ({ p, ok, ev }) => {
+    await settle(p);
     ok(!(await ev(() => ["home", "your-work", "dashboards"].some(r => !!document.querySelector(`#side [data-route="${r}"]`)))), "switched off: the Home, Your work and Dashboards entries are hidden");
     ok(await ev(() => !!createTask({ title: "Made here", status: "next" }).createdBy), "and new items still record who created them");
     ok(requested(p, GROUPS.planehome.files).length === 0, "nothing of the group is requested");
   }, { settings: { featPlaneHome: false } });
 
-  await T("FT-09", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(600);
+  await T("FT-09", async ({ p, ok, ev, idle }) => {
+    await idle(); await settle(p);
     ok(!(await ev(() => Lazy.loaded("zettelkasten"))) && requested(p, GROUPS.zettelkasten.files).length === 0, "Zettelkasten on but slip box tools switched off: nothing preloads (the slip box still loads them on first use)");
   }, { settings: { zk: { on: true }, featZettelkasten: false } });
 
@@ -310,8 +310,8 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => { const g = TrellisSync.SYNC_GROUPS.find(x => x.id === "choices"); return ["featOffice", "featTaskwarrior", "featZettelkasten", "featWhiteboard"].every(k => g.keys.includes(k)); }), "the feature keys sync in the choices group");
   });
 
-  await T("FT-08", async ({ p, ok, ev, wait }) => {
-    await wait(600);
+  await T("FT-08", async ({ p, ok, ev }) => {
+    await settle(p);
     ok(!(await ev(() => Lazy.loaded("office"))), "office off and not loaded");
     await ev(() => ACT["xo-open-tasks"]()); await p.waitForSelector("#modalWrap .xo-fmt", { timeout: 10000 });
     ok(await ev(() => typeof OfficeExport === "object"), "an office action still loads the group on first use and opens its dialog");
@@ -323,9 +323,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   const BOARD = { wb1: { id: "wb1", title: "Plan board", body: "", mode: "edgeless", edgeless: [{ id: "s1", type: "shape", kind: "rect", x: 10, y: 10, w: 80, h: 40, z: "a0", text: "Kick-off" }], createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" },
     doc1: { id: "doc1", title: "Notes", body: "hello", createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" } };
   await T("FT-10", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(600);
+    await idle(); await settle(p);
     ok(!(await ev(() => Lazy.loaded("whiteboard"))) && requested(p, GROUPS.whiteboard.files).length === 0, "off at start: none of the canvas files is requested");
-    await ev(() => go("page-doc1")); await wait(400);
+    await ev(() => go("page-doc1")); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .afp-doc") && !document.querySelector('#viewBody [data-act="edg-mode"]')), "a doc page has no Page / Edgeless switch while the feature is off");
     ok(await ev(() => { const ps = buildSnapshot().pages; const pg = Array.isArray(ps) ? ps.find(x => x.id === "wb1") : ps && ps.wb1; return !!pg && pg.mode === "edgeless" && pg.edgeless.length === 1 && pg.edgeless[0].text === "Kick-off"; }), "the board's record (mode and elements) is in the backup snapshot");
     await ev(() => go("page-wb1")); await p.waitForSelector("#viewBody .edg", { timeout: 10000 });
@@ -335,9 +335,9 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
   /* FT-11 / FT-12: the docs page features (js/notes/docs-*.js). By default each UI part loads on first use and its menu entries
      show; switched off, they hide and their files are not requested, while what they record (versions) still happens. */
   const DOC = { pg1: { id: "pg1", title: "Spec", body: "First line", createdAt: "2026-01-01T09:00", updatedAt: "2026-01-01T09:00" } };
-  const moreMenu = async (p, ev, wait) => { await ev(() => go("page-pg1")); await wait(400); await p.click('#viewBody [data-act="afp-more"]'); await wait(250); return ev(() => document.querySelector("#modalWrap").textContent); };
+  const moreMenu = async (p, ev, wait) => { await ev(() => go("page-pg1")); await settle(p); await p.click('#viewBody [data-act="afp-more"]'); await settle(p); return ev(() => document.querySelector("#modalWrap").textContent); };
   await T("FT-11", async ({ p, ok, ev, wait, idle }) => {
-    await idle(); await wait(300);
+    await idle(); await settle(p);
     const menu = await moreMenu(p, ev, wait);
     ok(!(await ev(() => Lazy.loaded("history"))) && requested(p, GROUPS.history.files).length === 0, "page history: the history browser is not loaded by a page view");
     ok(await ev(() => Lazy.loaded("comments") && !!document.querySelector("#viewBody .afp-tools .dxc-btn")), "comments: the first page view loads the comment UI and shows the Comments button");
@@ -355,7 +355,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     await moreMenu(p, ev, wait); await p.click('#modalWrap [data-act="dxp-open"]'); await p.waitForSelector("#modalWrap .dxp", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("publish") && typeof TrellisDocRender === "object" && typeof DXP.htmlOf === "function"), "choosing it loads the group and opens the Share dialog");
     await ev(() => closeModal());
-    await ev(() => go("page-pg1")); await wait(300); await p.click('#viewBody [data-act="dxa-open"]'); await p.waitForSelector("#dxa-panel:not([hidden])", { timeout: 10000 });
+    await ev(() => go("page-pg1")); await settle(p); await p.click('#viewBody [data-act="dxa-open"]'); await p.waitForSelector("#dxa-panel:not([hidden])", { timeout: 10000 });
     ok(await ev(() => Lazy.loaded("docsai") && typeof DXA.chat.open === "function"), "Ask AI loads the tools and opens the chat beside the page");
     await ev(() => ACT["dxa-close"]());
   }, { settings: {}, pages: DOC });

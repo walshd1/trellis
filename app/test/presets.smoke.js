@@ -5,7 +5,7 @@
    your own presets and their sync key; PRE-12 the settings file; PRE-13..14 preset files incl. hostile ones; PRE-15 layout,
    keyboard, German. */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const { lazyIdle } = require("./wait-lib");
@@ -66,7 +66,7 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-02: the page ---------- */
-  await T("PRE-02", async ({ p, ev, ok, wait, go, openPresets }) => {
+  await T("PRE-02", async ({ p, ev, ok, go, openPresets }) => {
     await openPresets();
     const r = await ev(() => ({ first: document.querySelector(".st-pane [data-sec]").dataset.sec, title: document.querySelector('[data-sec="pst"] h3').textContent,
       cards: [...document.querySelectorAll(".pst-card")].map(c => ({ id: c.dataset.pst, name: c.querySelector(".pst-nm").textContent, about: (c.querySelector(".sub") || {}).textContent || "", n: c.querySelector(".pst-n").textContent })),
@@ -78,19 +78,19 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
     ok(/^Matches \w[\w ]*: \d+ of \d+ settings$/.test(r.close) && !r.raw, "shows the closest preset: " + r.close);
     ok(r.upgrade, "Start from a tool links to the presets");
     // the command palette reaches it
-    await go("inbox"); await ev(() => W10U.buildIndex(true)); await wait(300);
-    await p.keyboard.press("Control+k"); await wait(250); await p.keyboard.type("Presets", { delay: 20 }); await wait(400);
+    await go("inbox"); await ev(() => W10U.buildIndex(true)); await settle(p);
+    await p.keyboard.press("Control+k"); await settle(p); await p.keyboard.type("Presets", { delay: 20 }); await settle(p);
     const items = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(x => x.innerText.replace(/\s+/g, " ")));
     ok(items.some(x => /^Presets/.test(x)), "the command palette finds it: " + JSON.stringify(items.slice(0, 3)));
     await p.keyboard.press("Escape"); await go("settings/general");
-    await ev(() => ACT["pst-open"]()); await wait(500);
+    await ev(() => ACT["pst-open"]()); await settle(p);
     ok(await ev(() => S.route === "settings/choices" && !!document.querySelector('[data-sec="pst"]')), "pst-open (the Start from a tool button) opens it");
   });
 
   /* ---------- PRE-03: the preview lists the right changes ---------- */
-  await T("PRE-03", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-03", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
-    await p.click('.pst-card[data-pst="plane"] [data-act="pst-preview"]'); await wait(250);
+    await p.click('.pst-card[data-pst="plane"] [data-act="pst-preview"]'); await settle(p);
     const r = await ev(() => ({ title: document.querySelector(".pst-offer h2").textContent, ids: [...document.querySelectorAll("#modalWrap [data-pst-pick]")].map(x => x.dataset.pstPick), plan: Presets.plan("plane").map(c => c.id),
       areas: [...document.querySelectorAll(".pst-area legend")].map(x => x.textContent), qa: [...document.querySelectorAll(".pst-pl")].find(l => l.querySelector('[data-pst-pick="settings:quickAddMode"]')).textContent,
       look: [...document.querySelectorAll(".pst-pl")].find(l => l.querySelector('[data-pst-pick="settings:lookFeel"]')).textContent }));
@@ -99,16 +99,16 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
     ok(/Mindwtr → Trellis/.test(r.qa) && /Trellis → Plane-style/.test(r.look), "current → new: " + r.qa.replace(/\s+/g, " ") + " | " + r.look.replace(/\s+/g, " "));
     ok(r.areas.length >= 4 && r.areas.includes("Look and feel") && r.areas.includes("Keyboard"), "grouped by area: " + r.areas.join(" · "));
     ok(await ev(() => [...document.querySelectorAll("#modalWrap [data-pst-pick]")].every(x => x.checked && x.closest("label"))), "each change has a labelled tick, ticked");
-    await p.click('#modalWrap [data-act="close-modal"]'); await wait(150);
+    await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
     ok(await ev(() => S.settings.quickAddMode !== "trellis" && !S.settings.lookFeel), "nothing changes before Apply");
   });
 
   /* ---------- PRE-04: Plane → quick-add style, keys, look, views ---------- */
-  await T("PRE-04", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-04", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
     const before = await ev(() => QuickAdd.parse("Fix login +errand", qaOpts()));
-    await p.click('.pst-card[data-pst="plane"] [data-act="pst-preview"]'); await wait(250);
-    await p.click('#modalWrap [data-act="pst-apply"]'); await wait(400);
+    await p.click('.pst-card[data-pst="plane"] [data-act="pst-preview"]'); await settle(p);
+    await p.click('#modalWrap [data-act="pst-apply"]'); await settle(p);
     const r = await ev(() => ({ qa: S.settings.quickAddMode, chosen: S.settings.quickAddModeChosen, keys: S.settings.keyPreset, look: S.settings.lookFeel, cls: document.body.classList.contains("lf-plane"), view: S.settings.defaultView, roll: S.settings.cycleAutoRollover,
       density: S.settings.density, ed: (S.settings.editorLayout || {}).mode, parsed: QuickAdd.parse("Fix login +errand", qaOpts()), toast: document.querySelector("#toasts").textContent }));
     ok(r.qa === "trellis" && r.chosen === true, "quick-add style set through the quick-add setter (chosen, never migrated)");
@@ -121,13 +121,13 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-05: Mindwtr → Clarify and the Inbox ---------- */
-  await T("PRE-05", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-05", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
     await ev(() => Presets.apply("todoist"));
     ok(await ev(() => S.settings.clarifyMode === "quick" && S.settings.todayModel === "today" && S.settings.homeRoute === "today"), "Todoist: Quick clarify, a Today list, home is Today");
-    await p.click('.pst-card[data-pst="todoist"] [data-act="pst-preview"]'); await wait(250);
+    await p.click('.pst-card[data-pst="todoist"] [data-act="pst-preview"]'); await settle(p);
     ok(await ev(() => document.querySelectorAll("#modalWrap [data-pst-pick]").length === 0 && /Inbox works as a project \(Todoist\)/.test(document.querySelector(".pst-ibx").textContent)), "the Inbox mode is a workspace record: the step says how Todoist keeps it, links to it, and changes nothing");
-    await p.click('#modalWrap [data-act="close-modal"]'); await wait(100);
+    await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
     await ev(() => Presets.apply("mindwtr"));
     const r = await ev(() => ({ c: S.settings.clarifyMode, tm: S.settings.todayModel, home: S.settings.homeRoute, qa: S.settings.quickAddMode, keys: S.settings.keyPreset || "standard", look: S.settings.lookFeel, rc: S.settings.reviewContexts, nav: [...document.querySelectorAll("#side [data-route]")].map(x => x.dataset.route) }));
     ok(r.c === "guided" && r.rc === true, "Mindwtr: guided Clarify, the contexts step in the weekly review");
@@ -136,24 +136,24 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-06: Taskwarrior → keys and syntax ---------- */
-  await T("PRE-06", async ({ p, ev, ok, wait, load, go }) => {
+  await T("PRE-06", async ({ p, ev, ok, load, go }) => {
     await load(); await go("inbox");
     await ev(() => { createTask({ title: "Mow the lawn", status: "inbox" }); render(); Presets.apply("taskwarrior"); });
     const r = await ev(() => ({ keys: S.settings.keyPreset, qa: S.settings.quickAddMode, fd: filterMode(), order: S.settings.listOrder, badge: S.settings.urgencyBadge, home: S.settings.homeRoute, parsed: QuickAdd.parse("Pay rent +bills", qaOpts()) }));
     ok(r.keys === "vim" && r.qa === "trellis" && r.fd === "mindwtr" && (r.parsed.tags || []).includes("bills"), "vim keys, +tag syntax, attribute filters (attr:value)");
     ok(r.order === "urgency" && r.badge === true && r.home === "next", "urgency order with the badge on rows; home is Next (task next)");
     await go("inbox"); await ev(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });
-    await p.keyboard.press("j"); await wait(150); await p.keyboard.press("x"); await wait(250);
+    await p.keyboard.press("j"); await settle(p); await p.keyboard.press("x"); await settle(p);
     ok(await ev(() => Object.values(S.tasks).find(t => t.title === "Mow the lawn").status === "done"), "x completes the selected task (vim keys)");
   });
 
   /* ---------- PRE-07: partial apply ---------- */
-  await T("PRE-07", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-07", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
-    await p.click('.pst-card[data-pst="things"] [data-act="pst-preview"]'); await wait(250);
+    await p.click('.pst-card[data-pst="things"] [data-act="pst-preview"]'); await settle(p);
     const all = await ev(picks);
     await p.uncheck('#modalWrap [data-pst-pick="settings:lookFeel"]'); await p.uncheck('#modalWrap [data-pst-pick="settings:keyPreset"]'); await p.uncheck('#modalWrap [data-pst-pick="settings:weekStart"]');
-    await p.click('#modalWrap [data-act="pst-apply"]'); await wait(300);
+    await p.click('#modalWrap [data-act="pst-apply"]'); await settle(p);
     const r = await ev(() => ({ look: S.settings.lookFeel || "trellis", keys: S.settings.keyPreset || "standard", ws: S.settings.weekStart, prio: S.settings.priorities, cm: S.settings.clarifyMode, left: Presets.plan("things").map(c => c.id) }));
     ok(r.look === "trellis" && r.keys === "standard" && r.ws !== 0, "unticked changes stay as they were");
     ok(r.prio === false && r.cm === "quick", "ticked ones apply (no priorities, Quick clarify)");
@@ -164,14 +164,14 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-08: one Undo restores everything; the reset preset ---------- */
-  await T("PRE-08", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-08", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
     const snap = () => ev(() => JSON.stringify({ s: S.settings, nav: lpGet("navHidden", null), f2: lpGet("f2Mode", null) }));
     const before = await snap();
-    await p.click('.pst-card[data-pst="mstodo"] [data-act="pst-preview"]'); await wait(250);
-    await p.click('#modalWrap [data-act="pst-apply"]'); await wait(300);
+    await p.click('.pst-card[data-pst="mstodo"] [data-act="pst-preview"]'); await settle(p);
+    await p.click('#modalWrap [data-act="pst-apply"]'); await settle(p);
     ok(await ev(() => S.settings.lookFeel === "mstodo" && (lpGet("navHidden") || []).includes("waiting") && S.settings.confirmDelete === true), "To Do applied (look, sidebar items, Confirm before deleting)");
-    await p.click("#toasts .toast button"); await wait(400);
+    await p.click("#toasts .toast button"); await settle(p);
     const after = await snap();
     const strip = s => { const o = JSON.parse(s); delete o.s.defaultsRev; delete o.s.digestFired; return JSON.stringify(o); }; // timers, not the preset
     if (strip(after) !== strip(before)) { const A = JSON.parse(strip(after)), B = JSON.parse(strip(before)); console.log("DIFF", JSON.stringify(Object.keys(Object.assign({}, A.s, B.s)).filter(k => JSON.stringify(A.s[k]) !== JSON.stringify(B.s[k])).map(k => [k, B.s[k], A.s[k]])), A.nav, B.nav); }
@@ -185,35 +185,35 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-09: which preset the settings are closest to ---------- */
-  await T("PRE-09", async ({ ev, ok, wait, openPresets }) => {
+  await T("PRE-09", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
-    await ev(() => Presets.apply("vikunja")); await wait(300);
+    await ev(() => Presets.apply("vikunja")); await settle(p);
     const r = await ev(() => ({ c: Presets.closest(), text: document.querySelector(".pst-close").textContent, m: Presets.matches("vikunja") }));
     ok(r.c.id === "vikunja" && r.m.n === r.m.total, "after Vikunja every one of its settings matches");
     ok(r.text === `Matches Vikunja: ${r.m.n} of ${r.m.total} settings`, "the page says so: " + r.text);
-    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); window.refreshSettings(); }); await wait(200);
+    await ev(() => { S.settings.quickAddMode = "todoist"; saveSettings(); window.refreshSettings(); }); await settle(p);
     ok(await ev(() => Presets.matches("vikunja").n === Presets.matches("vikunja").total - 1), "one setting changed by hand: one fewer match");
   });
 
   /* ---------- PRE-10: your own presets ---------- */
-  await T("PRE-10", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-10", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
-    await ev(() => Presets.apply("ticktick")); await wait(300); // the apply redraws the dialog: type into the new name box
+    await ev(() => Presets.apply("ticktick")); await settle(p); // the apply redraws the dialog: type into the new name box
     await p.fill("#pst-name", "My TickTick"); await p.press("#pst-name", "Enter");
-    await p.waitForFunction(() => Object.keys(S.settings.userPresets || {}).length > 0, null, { timeout: 5000 }); await wait(100);
+    await p.waitForFunction(() => Object.keys(S.settings.userPresets || {}).length > 0, null, { timeout: 5000 }); await settle(p);
     const s1 = await ev(() => { const m = S.settings.userPresets; const id = Object.keys(m)[0]; return { id, x: m[id], cards: [...document.querySelectorAll(".pst-card")].filter(c => c.querySelector('[data-act="pst-del"]')).map(c => c.querySelector(".pst-nm").textContent) }; });
     ok(s1.x.name === "My TickTick" && s1.x.settings.quickAddMode === "ticktick" && s1.x.settings.lookFeel === "ticktick" && s1.x.updatedAt > 0 && s1.cards.includes("My TickTick"), "Save current settings keeps every preset key (" + Object.keys(s1.x.settings).length + " settings) under its name");
     await ev(() => Presets.apply("trellis"));
-    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-preview"]`); await wait(250);
+    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-preview"]`); await settle(p);
     ok(await ev(() => document.querySelector(".pst-offer h2").textContent === "My TickTick" && document.querySelectorAll("#modalWrap [data-pst-pick]").length > 5), "previews like a built-in one");
-    await p.click('#modalWrap [data-act="pst-apply"]'); await wait(300);
+    await p.click('#modalWrap [data-act="pst-apply"]'); await settle(p);
     ok(await ev(() => S.settings.quickAddMode === "ticktick" && S.settings.lookFeel === "ticktick" && Presets.plan("ticktick").length === 0), "and applies: back to the saved TickTick setup");
-    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-ren"]`); await wait(200);
-    await p.fill('#modalWrap [name="name"]', "Ticky"); await p.press('#modalWrap [name="name"]', "Enter"); await wait(300);
+    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-ren"]`); await settle(p);
+    await p.fill('#modalWrap [name="name"]', "Ticky"); await p.press('#modalWrap [name="name"]', "Enter"); await settle(p);
     ok(await ev(id => S.settings.userPresets[id].name === "Ticky" && !!document.querySelector(`.pst-card[data-pst="${id}"]`) && document.querySelector(`.pst-card[data-pst="${id}"] .pst-nm`).textContent === "Ticky", s1.id), "rename");
-    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-del"]`); await wait(300);
+    await p.click(`.pst-card[data-pst="${s1.id}"] [data-act="pst-del"]`); await settle(p);
     ok(await ev(id => !S.settings.userPresets && !document.querySelector(`.pst-card[data-pst="${id}"]`), s1.id), "delete");
-    await p.click("#toasts .toast:last-child button"); await wait(300);
+    await p.click("#toasts .toast:last-child button"); await settle(p);
     ok(await ev(id => S.settings.userPresets && S.settings.userPresets[id].name === "Ticky", s1.id), "…with Undo");
     ok(await ev(() => { const id = Presets.user.save("  <b>x</b>\u0007  "); return S.settings.userPresets[id].name; }) === "bx/b", "names are plain text (no markup, no control characters)");
     ok(await ev(() => { S.settings.userPresets.uEvil = { name: "Evil", settings: { quickAddMode: "nope", syncToken: "s", lookFeel: "plane" } }; return Presets.user.list().find(p => p.id === "uEvil").settings; }).then(s => JSON.stringify(s) === JSON.stringify({ lookFeel: "plane" })), "a synced preset is read through the same checks (bad values and secrets dropped)");
@@ -252,23 +252,23 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
   });
 
   /* ---------- PRE-13: export / import a preset file ---------- */
-  await T("PRE-13", async ({ p, ev, ok, wait, openPresets }) => {
+  await T("PRE-13", async ({ p, ev, ok, openPresets }) => {
     await openPresets();
-    await ev(() => { Presets.apply("superprod"); Presets.user.save("SP way"); Presets.apply("trellis"); }); await wait(300);
+    await ev(() => { Presets.apply("superprod"); Presets.user.save("SP way"); Presets.apply("trellis"); }); await settle(p);
     const id = await ev(() => Object.keys(S.settings.userPresets)[0]);
     const [dl] = await Promise.all([p.waitForEvent("download"), p.click(`.pst-card[data-pst="${id}"] [data-act="pst-export"]`)]);
     const text = require("fs").readFileSync(await dl.path(), "utf8"); const f = JSON.parse(text);
     ok(dl.suggestedFilename() === "trellis-preset-sp-way.json" && f.format === "trellis-preset" && f.version === 1 && f.name === "SP way" && f.settings.quickAddMode === "superprod", "Export: {format: trellis-preset, version: 1, name, settings, device}");
     ok(!/syncToken|tasks|\"pages\"/.test(text), "no secrets or library data in it");
-    await ev(() => { delete S.settings.userPresets; saveSettings(); window.refreshSettings(); }); await wait(200);
-    await p.setInputFiles('.pst-imp input[type=file]', { name: "sp.json", mimeType: "application/json", buffer: Buffer.from(text) }); await wait(400);
+    await ev(() => { delete S.settings.userPresets; saveSettings(); window.refreshSettings(); }); await settle(p);
+    await p.setInputFiles('.pst-imp input[type=file]', { name: "sp.json", mimeType: "application/json", buffer: Buffer.from(text) }); await settle(p);
     const r = await ev(() => { const x = Object.values(S.settings.userPresets || {})[0]; return { name: x && x.name, qa: x && x.settings.quickAddMode, toast: document.querySelector("#toasts").textContent }; });
     ok(r.name === "SP way" && r.qa === "superprod" && /Imported “SP way”/.test(r.toast), "Import adds it to your presets: " + r.toast);
     ok(await ev(() => { const id = Object.keys(S.settings.userPresets)[0]; Presets.apply(id); return S.settings.quickAddMode === "superprod" && S.settings.lookFeel === "superprod"; }), "…and it applies like the others");
   });
 
   /* ---------- PRE-14: hostile preset files ---------- */
-  await T("PRE-14", async ({ p, ev, ok, wait, load }) => {
+  await T("PRE-14", async ({ p, ev, ok, load }) => {
     await load();
     const r = await ev(() => {
       const base = { format: "trellis-preset", version: 1, name: "X", settings: { density: "compact" } };
@@ -293,7 +293,7 @@ const picks = () => [...document.querySelectorAll("#modalWrap [data-pst-pick]")]
     ok(r.unknown.ok && JSON.stringify(r.unknown.preset.settings) === JSON.stringify({ density: "compact" }) && ["extra", "settings:fooBar", "settings:quickAddMode"].every(k => r.unknown.skipped.includes(k)), "unknown keys and bad values are skipped and listed: " + r.unknown.skipped.join(","));
     ok(!r.big && !r.fmt && !r.ver && !r.json && !r.deep, "oversize, another format, a bad version, broken or deep JSON: refused");
     ok(r.name.length <= 60 && !/[<>]/.test(r.name), "the name is plain text, at most 60 characters");
-    await ev(() => Presets.importText(JSON.stringify({ format: "trellis-preset", version: 1, name: "S", settings: { syncToken: "x" } }))); await wait(200);
+    await ev(() => Presets.importText(JSON.stringify({ format: "trellis-preset", version: 1, name: "S", settings: { syncToken: "x" } }))); await settle(p);
     ok(await ev(() => /nothing was imported/.test(document.querySelector("#modalWrap").textContent) && !S.settings.userPresets), "the refusal is shown and nothing is saved");
   });
 

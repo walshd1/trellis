@@ -260,6 +260,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `wave6-ui` and `zettel`. W6U-07, W10A-02/03/05/06, W12U-10 and ZK-12 keep their sleeps; `wave10-ui` was tried and
   left as it was (new failures under load). AFA-10 also fails now and then on a loaded machine without this change. Each
   suite passed five or more runs with eight at once. The fixed-sleep baseline falls from 3,413 to 3,119.
+- Tests: six more suites settle (TST-01, step 8): `choices`, `features`, `office-export`, `presets`, `wave7-data` and
+  `wave11-search`. CHO-K05, FT-12, W11S-05 and W11S-10 keep their sleeps; `wave9-ai` was tried and left as it was, and
+  `wave5-data` already has a `settle` of its own. W11S-08 and W11S-10 fail often with eight copies of the original
+  suite running at once, so failures there under load are not new. The fixed-sleep baseline falls from 3,118 to 2,934.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
