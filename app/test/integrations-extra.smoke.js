@@ -3,7 +3,7 @@
    Network is blocked; connectors are fakes injected as window.claude ("Google Calendar" from test/fixtures/gcal-harness.js, which
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */
 "use strict";
-const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
@@ -85,7 +85,7 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(evs.length === 2 && evs.some(e => e[0] === "Ship beta" && e[1] === "2026-11-18T09:00:00" && e[2] === "2026-11-18T10:00:00") && evs.some(e => e[0] === "Write notes" && e[3]), "events created for the opted-in project: " + JSON.stringify(evs));
     ok(/2 added to the calendar/.test(await p.locator('[data-gx-msg="cal"]').innerText()), "result message");
     await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Ship beta"); __gcal.edit(t.gxCal.id, { startTime: "2026-11-18T13:00:00", endTime: "2026-11-18T13:30:00", summary: "Ship beta build" }); });
-    await ev(() => GXUI.calSyncNow(true)); await wait(300);
+    await ev(() => GXUI.calSyncNow(true)); await settle(p);
     const t1 = await ev(() => { const t = Object.values(S.tasks).find(x => /Ship beta/.test(x.title)); return [t.title, t.start, t.estimate]; });
     ok(t1[0] === "Ship beta build" && t1[1] === "2026-11-18T13:00" && t1[2] === 30, "calendar change applied to the task: " + t1.join(" "));
     await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Write notes"); updateTask(t.id, { due: "2026-11-20" }); });
@@ -101,7 +101,7 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
 
   /* GX-S03 ICS categories split into calendars with colours and per-device switches; Show in Areas with the Area filter;
      capacity still counts hidden events (Mindwtr 199, 200) */
-  await T("GX-S03", async ({ p, ev, ok, go, wait }) => {
+  await T("GX-S03", async ({ p, ev, ok, go }) => {
     await ev(ics => { S.settings.areas = (S.settings.areas || []).concat([{ id: "arW", name: "Work" }, { id: "arH", name: "Home" }]); saveSettings(); VX.addFeedText("Shared", ics); }, ICS);
     await ev(() => VX.icsReady()); // lib/ics-expand.js loads on first use; the feed's text waits for it
     await until(p, () => GXUI.calendarsShown().length >= 2);
@@ -109,10 +109,10 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(cals.some(c => c === "Work:#1166EE") && cals.some(c => c.startsWith("Family:")), "feed split into category calendars with the feed's colour: " + cals.join(", "));
     await go("calendar");
     ok(await p.locator(".gx-cals .gx-calchip").count() === 2, "calendar toggles in the Calendar view");
-    await p.locator('.gx-calchip:has-text("Family")').click(); await wait(250);
+    await p.locator('.gx-calchip:has-text("Family")').click(); await settle(p);
     let titles = await ev(() => listCalEvents(today(), today()).map(e => e.title));
     ok(titles.includes("Team standup") && !titles.includes("Swimming"), "hiding the Family calendar hides its events: " + titles.join(", "));
-    await p.locator('.gx-calchip:has-text("Family")').click(); await wait(200);
+    await p.locator('.gx-calchip:has-text("Family")').click(); await settle(p);
     await go("settings/calendar");
     const fid = await ev(() => S.settings.vxIcs[0].id);
     await p.locator(`input[data-act-change="gx-feed-area"][data-v="${fid}"][data-area="arW"]`).check();
@@ -127,18 +127,18 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await ev(() => { S.ui.areaFilter = {}; });
     await p.locator(`input[data-act-change="gx-cat-color"][data-v="${fid}::Work"]`).evaluate(el => { el.value = "#22aa44"; el.dispatchEvent(new Event("change", { bubbles: true })); });
     ok(await until(p, () => listCalEvents(today(), today()).find(e => e.title === "Team standup").color === "#22aa44"), "a picked colour beats the feed's colour");
-    await go("today"); await wait(300);
+    await go("today"); await settle(p);
     ok(await ev(() => { const el = [...document.querySelectorAll(".ev-row")].find(x => /Team standup/.test(x.textContent)); return !!el && el.classList.contains("gx-col") && el.style.getPropertyValue("--gx-ev") === "#22aa44"; }), "event rows painted with their calendar colour");
   });
 
   /* GX-S04 Project ↔ calendar event link (Mindwtr 128): pick an upcoming event, it follows the event when it moves, shows last-known
      details when the calendar is gone, and can be unlinked. Event → task copies the calendar name (Mindwtr 198). */
-  await T("GX-S04", async ({ p, ev, ok, go, wait }) => {
+  await T("GX-S04", async ({ p, ev, ok, go }) => {
     const pid = await ev(ics => { VX.addFeedText("Team", ics); return createProject({ name: "Q4 report" }).id; }, ICS);
-    await go("project-" + pid); await wait(300);
-    await p.locator('button[data-act="gx-plink-pick"]').click(); await wait(200);
+    await go("project-" + pid); await settle(p);
+    await p.locator('button[data-act="gx-plink-pick"]').click(); await settle(p);
     ok(/Quarterly review/.test(await p.locator("#modalWrap").innerText()), "picker lists upcoming events");
-    await p.locator('.gx-pick-ev:has-text("Quarterly review")').click(); await wait(300);
+    await p.locator('.gx-pick-ev:has-text("Quarterly review")').click(); await settle(p);
     let txt = await p.locator(".gx-plink").innerText();
     ok(/Next scheduled commitment/.test(txt) && /Quarterly review/.test(txt) && !/Last known/.test(txt), "project shows the linked commitment: " + txt.replace(/\s+/g, " "));
     ok(await ev(p => S.projects[p].calLink.uid === "review-9", pid), "link stored by event identity (UID)");
@@ -146,10 +146,10 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await go("inbox"); await go("project-" + pid);
     ok(await until(p, p => GXUI.linkedNow(S.projects[p]).start === "2026-11-26T15:00" && GXUI.linkedNow(S.projects[p]).live, pid), "the link follows the rescheduled event");
     await ev(() => { S.settings.vxIcs.slice().forEach(f => ACT["vx-ics-del"](null, null, { v: f.id })); });
-    await go("inbox"); await go("project-" + pid); await wait(300);
+    await go("inbox"); await go("project-" + pid); await settle(p);
     txt = await p.locator(".gx-plink").innerText();
     ok(/Last known details/.test(txt) && /Quarterly review/.test(txt), "calendar gone: last-known details, clearly labelled");
-    await p.locator('button[data-act="gx-plink-clear"]').click(); await wait(250);
+    await p.locator('button[data-act="gx-plink-clear"]').click(); await settle(p);
     ok(await ev(p => !S.projects[p].calLink, pid) && await p.locator(".gx-plink-empty").count() === 1, "unlinked");
     // Event → task copies title, time, location, notes and the calendar's name
     await ev(ics => VX.addFeedText("Family calendar", ics.replace(/CATEGORIES:[^\r]*\r\n/g, "")), ICS);
@@ -159,7 +159,7 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
 
   /* GX-S05 Auto-sync on the claude.ai page (Mindwtr 228): syncs on open when automatic sync is on and this device synced before;
      failed automatic syncs retry with backoff */
-  await T("GX-S05", async ({ p, ev, ok, wait }) => {
+  await T("GX-S05", async ({ p, ev, ok }) => {
     await p.waitForFunction(() => GXUI.autoRuns.length >= 1, null, { timeout: 8000 });
     ok(await ev(() => GXUI.autoRuns[0].reason === "open"), "synced on open without a click");
     // autoRuns records the run when it starts; the upload through the connector follows
@@ -172,13 +172,13 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await p.clock.runFor(95000);
     ok(await until(p, () => GXUI.autoRuns.some(x => x.reason === "retry")), "retried by the scheduler");
     ok(await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 2 && TrellisStorage.meta.get("gxAutoSync").nextAt - Date.now() > 100000), "second failure backs off to two minutes");
-    await p.clock.runFor(150000); await wait(400);
+    await p.clock.runFor(150000); await settle(p);
     ok(await ev(() => TrellisStorage.meta.get("gxAutoSync").failures === 0), "recovers and resets the backoff");
   }, { claude: true, init: `localStorage.setItem("trellis-device-v1", JSON.stringify({ deviceId: "devA", sync: { provider: "trellis-connector", auto: true, lastSyncAt: Date.parse("2026-11-16T08:00:00") } })); window.GXUI_BOOT = 1;` });
 
   /* GX-S06 Issues: on the page the sync server fetches them (MCP tool) and a sync brings them in; in the apps GitHub is called
      directly (SP-D07); Microsoft To Do via Graph (MS To Do 47) */
-  await T("GX-S06", async ({ p, ev, ok, go, wait }) => {
+  await T("GX-S06", async ({ p, ev, ok, go }) => {
     await go("settings/integrations");
     await p.locator('form[data-form="gx-src-add"] select[name="type"]').selectOption("github");
     await p.locator('form[data-form="gx-src-add"] input[name="token"]').fill("ghp_test");
@@ -190,7 +190,7 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     ok(await ev(() => (TrellisStorage.meta.get("gxSources") || []).length === 1), "source saved on this device (token not in synced settings)");
     ok(await ev(() => !JSON.stringify(S.settings).includes("ghp_test")), "token not in synced settings");
     await p.locator('button[data-act="gx-src-server"]').click();
-    await p.waitForFunction(() => __ts.calls.some(c => c.tool === "trellis_sync_sources"), null, { timeout: 8000 }); await wait(800);
+    await p.waitForFunction(() => __ts.calls.some(c => c.tool === "trellis_sync_sources"), null, { timeout: 8000 }); await settle(p);
     const call = await ev(() => __ts.calls.find(c => c.tool === "trellis_sync_sources").args);
     ok(call.sources[0].type === "github" && call.sources[0].token === "ghp_test", "server asked to fetch with the saved source");
     await p.waitForFunction(() => Object.values(S.tasks).some(t => t.title === "Server issue (o/r#5)"), null, { timeout: 8000 });
@@ -214,13 +214,13 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
     await p.waitForFunction(() => Object.values(S.tasks).some(t => t.ext && t.ext.system === "mstodo"), null, { timeout: 8000 });
     const got = await ev(() => Object.values(S.tasks).filter(t => t.ext && ["github", "mstodo"].includes(t.ext.system)).map(t => [t.title, S.projects[t.projectId] && S.projects[t.projectId].name, t.priority]));
     ok(got.some(g => g[0] === "Crash (o/r#8)" && g[1] === "GitHub issues") && got.some(g => g[0] === "Renew passport" && g[1] === "Microsoft To Do" && g[2] === 3), "issues and To Do tasks imported into their projects: " + JSON.stringify(got));
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     ok(await ev(() => Object.values(S.tasks).filter(t => t.ext && t.ext.system === "github" && !t.deletedAt).length === 2), "a second sync adds nothing new");
   }, { claude: true });
 
   /* GX-S07 Dropbox sync provider in the apps (SP-D04): PKCE sign-in URL, finishing the redirect stores the token, Sync now writes
      this device's file to the Dropbox folder */
-  await T("GX-S07", async ({ p, ev, ok, wait }) => {
+  await T("GX-S07", async ({ p, ev, ok }) => {
     const files = await ev(async () => {
       window.TRELLIS_PLATFORM = "pwa"; GXUI.noRedirect = true;
       const store = new Map();
@@ -237,15 +237,15 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
       TrellisStorage.meta.set("gxDropbox", { clientId: "myappkey" });
       return true;
     });
-    await ev(() => go("settings/sync")); await wait(250);
-    await p.locator('select[data-act-change="px-sync-provider"]').selectOption("dropbox"); await wait(250);
-    await p.locator('button[data-act="gx-signin"]').click(); await wait(300);
+    await ev(() => go("settings/sync")); await settle(p);
+    await p.locator('select[data-act-change="px-sync-provider"]').selectOption("dropbox"); await settle(p);
+    await p.locator('button[data-act="gx-signin"]').click(); await settle(p);
     const url = new URL(await ev(() => GXUI.lastAuthUrl));
     ok(url.origin === "https://www.dropbox.com" && url.searchParams.get("client_id") === "myappkey" && url.searchParams.get("code_challenge_method") === "S256", "PKCE authorize URL");
-    await ev(st => { history.replaceState(null, "", location.pathname + "?code=CODE1&state=" + st + location.hash); return GXUI.finishSignIn(); }, url.searchParams.get("state")); await wait(200);
+    await ev(st => { history.replaceState(null, "", location.pathname + "?code=CODE1&state=" + st + location.hash); return GXUI.finishSignIn(); }, url.searchParams.get("state")); await settle(p);
     ok(await ev(() => TrellisStorage.meta.get("gxDropbox").accessToken === "dbx-at" && TrellisStorage.meta.get("gxDropbox").refreshToken === "dbx-rt" && !location.search), "redirect finished: token stored on this device, URL cleaned");
     await ev(() => createTask({ title: "Synced via Dropbox", status: "next" }));
-    await ev(() => syncNow("dropbox")); await wait(200);
+    await ev(() => syncNow("dropbox")); await settle(p);
     const names = await ev(() => [...__dbx.keys()]);
     ok(names.length === 1 && /^trellis-sync-.+\.json$/.test(names[0]) && /Synced via Dropbox/.test(await ev(() => [...__dbx.values()][0].text)), "this device's sync file written to Dropbox: " + names.join(","));
     void files;

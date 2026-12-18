@@ -1,7 +1,7 @@
 /* Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, platform).
    Test ids FX-xx are cited in the final report. Run: node app/test/fixes-ui.smoke.js */
 "use strict";
-const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -79,7 +79,7 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await ev(i => openDrawer(i), id); await wait();
     ok(await p.locator('#d-proj option[value="__fxnew"]').count() === 1, "drawer Project picker offers New project…");
     await p.selectOption("#d-proj", "__fxnew"); await wait();
-    await p.fill("#fx-newproj", "Drawer project"); await p.press("#fx-newproj", "Enter"); await wait(200);
+    await p.fill("#fx-newproj", "Drawer project"); await p.press("#fx-newproj", "Enter"); await settle(p);
     ok(await ev(i => (S.projects[S.tasks[i].projectId] || {}).name === "Drawer project" && !!S.openId, id), "drawer creates the project and moves the task; drawer stays open");
   });
 
@@ -94,20 +94,20 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
   });
 
   /* FX-04 Mindwtr 206: Timeline Escape cancels a drag; Status filter takes several statuses */
-  await T("FX-04", async ({ p, ev, wait, ok, go }) => {
+  await T("FX-04", async ({ p, ev, ok, go }) => {
     const ids = await ev(() => { const k = createProject({ name: "TL" }); return { a: createTask({ title: "TL A", projectId: k.id, status: "next", start: "2026-11-17", due: "2026-11-20" }).id, b: createTask({ title: "TL B", projectId: k.id, status: "waiting", start: "2026-11-18", due: "2026-11-19" }).id, c: createTask({ title: "TL C", projectId: k.id, status: "someday", start: "2026-11-18", due: "2026-11-19" }).id }; });
     await ev(() => { S.settings.timeline = true; }); await go("timeline");
     const bb = await p.locator(`#viewBody [data-tlbar="${ids.a}"]`).boundingBox();
-    await p.mouse.move(bb.x + 8, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 98, bb.y + bb.height / 2, { steps: 5 }); await p.keyboard.press("Escape"); await p.mouse.up(); await wait(200);
+    await p.mouse.move(bb.x + 8, bb.y + bb.height / 2); await p.mouse.down(); await p.mouse.move(bb.x + 98, bb.y + bb.height / 2, { steps: 5 }); await p.keyboard.press("Escape"); await p.mouse.up(); await settle(p);
     ok(await ev(i => S.tasks[i].start === "2026-11-17" && S.tasks[i].due === "2026-11-20", ids.a), "Escape cancels the drag: dates unchanged");
     ok(await ev(i => { const b = document.querySelector(`#viewBody [data-tlbar="${i}"]`); return b && !b.classList.contains("dragging"); }, ids.a), "bar back in place");
     const rs = await p.locator(`#viewBody [data-tlbar="${ids.a}"] [data-tlrs]`).boundingBox();
-    await p.mouse.move(rs.x + 2, rs.y + 3); await p.mouse.down(); await p.mouse.move(rs.x + 70, rs.y + 3, { steps: 5 }); await p.keyboard.press("Escape"); await p.mouse.up(); await wait(200);
+    await p.mouse.move(rs.x + 2, rs.y + 3); await p.mouse.down(); await p.mouse.move(rs.x + 70, rs.y + 3, { steps: 5 }); await p.keyboard.press("Escape"); await p.mouse.up(); await settle(p);
     ok(await ev(i => S.tasks[i].due === "2026-11-20", ids.a), "Escape cancels a resize too");
     ok(await ev(() => document.querySelector('#viewBody [data-act-change="tl-status"]').multiple), "Status filter is a multi-select");
-    await p.selectOption('#viewBody [data-act-change="tl-status"]', ["waiting", "someday"]); await wait(200);
+    await p.selectOption('#viewBody [data-act-change="tl-status"]', ["waiting", "someday"]); await settle(p);
     ok(await ev(o => !document.querySelector(`#viewBody [data-tlbar="${o.a}"]`) && !!document.querySelector(`#viewBody [data-tlbar="${o.b}"]`) && !!document.querySelector(`#viewBody [data-tlbar="${o.c}"]`), ids), "Waiting + Someday shows both, hides Next");
-    await p.selectOption('#viewBody [data-act-change="tl-status"]', ""); await wait(200);
+    await p.selectOption('#viewBody [data-act-change="tl-status"]', ""); await settle(p);
     ok(await ev(o => !!document.querySelector(`#viewBody [data-tlbar="${o.a}"]`), ids), "All open clears the filter");
   });
 
@@ -120,7 +120,7 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(/3 tasks \(1 completed\).*House/.test(await p.textContent("#modalWrap .mg-tosec-review")), "review line: 3 tasks (1 completed) into House");
     await p.fill('#modalWrap input[name="section"]', "Painting"); await wait();
     ok(/“Painting”/.test(await p.textContent("#modalWrap .mg-tosec-review")), "review follows the typed name");
-    await p.click("#modalWrap button.primary"); await wait(250);
+    await p.click("#modalWrap button.primary"); await settle(p);
     ok(await ev(o => { const s = (S.projects[o.dest].sections || []).find(x => x.title === "Painting"); return !!s && o.ids.every(i => S.tasks[i].sectionId === s.id); }, r0), "tasks moved into section “Painting”");
   });
 
@@ -132,7 +132,7 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     await undo(p); await wait(); ok(await ev(i => !S.tasks[i].planned && S.tasks[i].status === "inbox", id), "Undo restores");
     await go("inbox"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="tomorrow"]');
     ok(await until(p, i => S.tasks[i].planned === "2026-11-17", id), "Tomorrow: planned tomorrow");
-    await go("next"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="upcoming"]'); await wait(200);
+    await go("next"); await dragTo(p, `#viewBody .row[data-id="${id}"]`, '#side .nav[data-route="upcoming"]'); await settle(p);
     ok(await p.locator('#modalWrap [data-form="fx-up-pick"] input[type="date"]').count() === 1, "Upcoming: a date picker opens");
     await p.fill('#modalWrap input[name="d"]', "2026-11-25"); await p.click("#modalWrap button.primary");
     ok(await until(p, i => S.tasks[i].planned === "2026-11-25", id), "picked day becomes the planned day");
@@ -223,9 +223,9 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(items.includes("Add task above") && items.includes("Add task below"), "menu offers Add task above / below");
     await p.click('#ctxMenu [data-cm="fx-add-above"]'); await wait();
     ok(await p.locator("#viewBody .fx-ins input").count() === 1, "an inline field opens above the row");
-    await p.fill("#viewBody .fx-ins input", "One and a half"); await p.press("#viewBody .fx-ins input", "Enter"); await wait(250);
+    await p.fill("#viewBody .fx-ins input", "One and a half"); await p.press("#viewBody .fx-ins input", "Enter"); await settle(p);
     await p.click(`#viewBody .row[data-id="${r0.ids[1]}"]`, { button: "right" }); await wait(); await p.click('#ctxMenu [data-cm="fx-add-below"]'); await wait();
-    await p.fill("#viewBody .fx-ins input", "Two and a half"); await p.press("#viewBody .fx-ins input", "Enter"); await wait(250);
+    await p.fill("#viewBody .fx-ins input", "Two and a half"); await p.press("#viewBody .fx-ins input", "Enter"); await settle(p);
     const order = await ev(k => all().filter(t => t.projectId === k).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9)).map(t => t.title), r0.k);
     ok(JSON.stringify(order) === JSON.stringify(["One", "One and a half", "Two", "Two and a half", "Three"]), "new tasks land above / below: " + order.join(", "));
   });
@@ -237,20 +237,20 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
     ok(await p.locator('#viewBody [data-act="pj-sec-archive"]').count() === 2 && await p.locator('#viewBody [data-act="pj-sec-to-proj"]').count() === 2, "each heading has Archive and Convert to project");
     await p.click('#viewBody [data-act="pj-sec-archive"][data-v="hA"]'); await wait();
     ok(/1 of its 2 to-dos are still open/.test(await p.textContent("#modalWrap")), "archive warns about open to-dos");
-    await p.click('#modalWrap [data-act="fx-sec-archive-go"]'); await wait(200);
+    await p.click('#modalWrap [data-act="fx-sec-archive-go"]'); await settle(p);
     ok(await ev(o => !S.projects[o.k].sections.some(s => s.id === "hA") && S.tasks[o.a].status === "archived" && S.tasks[o.b].status === "archived" && (S.projects[o.k].archivedSections || []).some(s => s.title === "Clean"), r0), "heading and its to-dos go to the Logbook");
     await undo(p); await wait(); ok(await ev(o => S.projects[o.k].sections.some(s => s.id === "hA") && !isDoneStatus(S.tasks[o.a]), r0), "Undo brings the heading back");
-    await go("project-" + r0.k); await p.click('#viewBody [data-act="pj-sec-to-proj"][data-v="hB"]'); await wait(200);
+    await go("project-" + r0.k); await p.click('#viewBody [data-act="pj-sec-to-proj"][data-v="hB"]'); await settle(p);
     ok(await ev(o => { const np = Object.values(S.projects).find(x => x.name === "Shelves" && !x.deletedAt); return np && S.tasks[o.c].projectId === np.id && S.tasks[o.d].projectId === np.id && !S.tasks[o.c].sectionId && !S.projects[o.k].sections.some(s => s.id === "hB"); }, r0), "Convert to project moves the heading's to-dos into a new project");
     // Quick Move
     const id = await ev(() => createTask({ title: "Move with keys", status: "next" }).id); await go("next"); await ev(() => document.activeElement && document.activeElement.blur());
-    let hit = null; for (let i = 0; i < 30 && hit !== "Move with keys"; i++) { await p.keyboard.press("ArrowDown"); await wait(30); hit = await ev(() => kbTask() ? kbTask().title : null); }
-    await p.keyboard.press("m"); await wait(200);
+    let hit = null; for (let i = 0; i < 30 && hit !== "Move with keys"; i++) { await p.keyboard.press("ArrowDown"); await settle(p); hit = await ev(() => kbTask() ? kbTask().title : null); }
+    await p.keyboard.press("m"); await settle(p);
     ok(await p.locator("#modalWrap .fx-qm-q").count() === 1, "M opens the Quick Move picker");
-    await p.fill("#modalWrap .fx-qm-q", "gar"); await wait(100); await p.keyboard.press("Enter");
+    await p.fill("#modalWrap .fx-qm-q", "gar"); await settle(p); await p.keyboard.press("Enter");
     ok(await until(p, ([i, k]) => S.tasks[i].projectId === k, [id, r0.k]), "typing a project name + Enter moves the task there");
     await ev(() => { S.settings.keyPreset = "things"; saveSettings(); }); await go("next"); await ev(() => document.activeElement && document.activeElement.blur());
-    await p.keyboard.press("ArrowDown"); await wait(50); await p.keyboard.press("Alt+Shift+M"); await wait(200);
+    await p.keyboard.press("ArrowDown"); await settle(p); await p.keyboard.press("Alt+Shift+M"); await settle(p);
     ok(await p.locator("#modalWrap .fx-qm-q").count() === 1, "Things preset: Alt+Shift+M opens it");
   });
 

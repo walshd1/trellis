@@ -275,6 +275,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `workspaces-scope`. `l-atrest` was tried and left as it was (its passphrase checks wait for the key derivation, and
   three of them failed). Each suite passed three runs with six at once. The fixed-sleep baseline falls from 2,754 to
   2,638.
+- Tests: four more suites settle (TST-01, step 11): `fixes-ui`, `integrations-extra`, `taskwarrior-r4` and
+  `wave9-pages`. FX-07, W9P-01 and W9P-07 keep their sleeps. Each suite passed three runs with four at once. The
+  fixed-sleep baseline falls from 2,638 to 2,578.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
