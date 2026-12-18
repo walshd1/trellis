@@ -24,11 +24,10 @@
   };
 
   /* ---------- Project right-click menu (sidebar), Convert to section, section notes ---------- */
-  function closeProjMenu() { const m = $1("#pjMenu"); if (m) m.remove(); }
+  const closeProjMenu = () => Menu.close($1("#pjMenu")); // js/core/ui-helpers.js Menu; its close removes the element
   /** Open the project context menu at (x, y): open, edit, add task, status changes, favourite, duplicate, move to area, delete; keyboard navigable. */
   function openProjMenu(pid, x, y) {
-    const p = S.projects[pid]; if (!p) return; closeProjMenu();
-    if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
+    const p = S.projects[pid]; if (!p) return; // Menu.open closes the open menu (this one or the task menu)
     const it = (v, label, icon, cls = "") => `<button type="button" role="menuitem" class="pm-i ${cls}" data-pm="${v}">${ic(icon)}<span>${esc(label)}</span></button>`;
     const st = p.status || "active";
     let h = `<div class="cm-h">${esc(p.name)}</div>` + it("open", MGX("pmOpen", "Open"), "folder") + it("edit", MGX("pmEdit", "Edit project…"), "edit") + it("add", MGX("pmAdd", "Add a task"), "plus");
@@ -38,9 +37,8 @@
     h += "<hr>" + it("trash", MGX("pmTrash", "Move to Trash"), "trash", "danger");
     const m = document.createElement("div"); m.id = "pjMenu"; m.className = "ctx-menu pj-menu"; m.setAttribute("role", "menu"); m.dataset.id = pid; m.innerHTML = h;
     document.body.appendChild(m);
-    m.style.left = Math.max(8, Math.min(x, window.innerWidth - m.offsetWidth - 8)) + "px";
-    m.style.top = Math.max(8, Math.min(y, window.innerHeight - m.offsetHeight - 8)) + "px";
-    const first = m.querySelector("[data-pm]"); if (first) first.focus();
+    // the arrows, Escape (back to the sidebar row), Tab and the outside press: js/core/ui-helpers.js Menu
+    Menu.open(m, { x, y, items: "[data-pm]", back: () => { const r = $1(`#side [data-proj-drag="${CSS.escape(pid)}"]`); return r && (r.querySelector(".nav") || r); }, close: () => m.remove() }); // the row's button: the row itself takes no focus
   }
   window.openProjMenu = openProjMenu;
   /** Run a project menu choice v for project pid (open, edit, add a task, set status, favourite, duplicate, move, delete) and close the menu. */
@@ -66,15 +64,8 @@
     e.preventDefault(); e.stopPropagation(); openProjMenu(el.dataset.projDrag || el.dataset.pjl, e.clientX, e.clientY);
   }, true);
   document.addEventListener("click", e => {
-    const m = $1("#pjMenu"); if (!m) return;
-    const b = e.target.closest("#pjMenu [data-pm]");
-    if (b) { e.stopPropagation(); e.preventDefault(); runProjMenu(m.dataset.id, b.dataset.pm, b); return; }
-    if (!e.target.closest("#pjMenu")) closeProjMenu();
-  }, true);
-  document.addEventListener("keydown", e => {
-    const m = $1("#pjMenu"); if (!m) return;
-    if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); const id = m.dataset.id; closeProjMenu(); const t = $1(`#side [data-proj-drag="${id}"] .nav, #side [data-proj-drag="${id}"]`); if (t && t.focus) t.focus(); return; }
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const items = $all("[data-pm]", m); const i = items.indexOf(document.activeElement); const n = items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); }
+    const b = e.target.closest && e.target.closest("#pjMenu [data-pm]"); if (!b) return;
+    e.stopPropagation(); e.preventDefault(); runProjMenu(b.closest("#pjMenu").dataset.id, b.dataset.pm, b);
   }, true);
   // Keyboard on a focused sidebar project: Shift+F10 / context-menu key (menu), Delete
   document.addEventListener("keydown", e => {

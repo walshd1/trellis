@@ -43,7 +43,7 @@
   }
   AFTER.push(() => { try { qaInject(); } catch (e) { console.error(e); } });
   document.addEventListener("focusin", e => { if (e.target && e.target.id === "qa") qaInject(); });
-  function closeQaPop() { const p = $(".w5u-qapop"); if (p) p.remove(); }
+  const closeQaPop = () => Menu.close($(".w5u-qapop")); // js/core/ui-helpers.js Menu; its close removes the popup
   ACT["w5u-qa-pop"] = (el, e, c) => {
     if (e && e.preventDefault) e.preventDefault(); const k = c.v; const open = $(".w5u-qapop");
     if (open && open.dataset.k === k) { closeQaPop(); return; } closeQaPop();
@@ -59,6 +59,7 @@
     const pop = document.createElement("div"); pop.className = "w5u-qapop card"; pop.dataset.k = k; pop.setAttribute("role", "menu"); pop.innerHTML = h; document.body.appendChild(pop);
     const r = el.getBoundingClientRect(); const w = Math.min(240, innerWidth - 16); pop.style.width = w + "px";
     pop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.right - w)) + "px"; pop.style.top = (r.bottom + 6) + "px";
+    Menu.open(pop, { at: el, close: () => pop.remove() }); // the arrows, Escape (back to the button), Tab and a press elsewhere
   };
   const qaSet = (k, v) => { QA()[k] = v; closeQaPop(); qaInject(); const q = $("#qa"); if (q) q.focus(); };
   ACT["w5u-qa-set-due"] = (el, e, c) => qaSet("due", c.v);
@@ -67,8 +68,6 @@
   ACT["w5u-qa-rem-in"] = el => { if (el.value) qaSet("rem", el.value.slice(0, 16)); };
   ACT["w5u-qa-set-rep"] = (el, e, c) => qaSet("rep", c.v);
   ACT["w5u-qa-clear"] = (el, e, c) => { delete QA()[c.v]; qaInject(); };
-  document.addEventListener("click", e => { const p = $(".w5u-qapop"); if (p && !p.contains(e.target) && !(e.target.closest && e.target.closest('[data-act="w5u-qa-pop"]'))) p.remove(); }, true);
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && $(".w5u-qapop")) { closeQaPop(); } }, true);
   /** After a quick add, give the new tasks ids the bar's due date, reminder and repeat (Hooks "quickadd:submitted"). */
   function applyQaExtras(ids) {
     const q = QA(); if (!q.due && !q.rem && !q.rep) return;

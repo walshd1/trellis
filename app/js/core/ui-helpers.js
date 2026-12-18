@@ -1,5 +1,6 @@
 /* Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, addStyle, the shell icons and the
- * per-device layout preferences (lpGet / lpSet, finePointer, isPhone), and dragDrop, the one document-level drag and drop.
+ * per-device layout preferences (lpGet / lpSet, finePointer, isPhone), dragDrop (the one document-level drag and drop) and
+ * Menu (the one open floating menu).
  * Loaded by a classic script tag in index.html after js/core/ui-lazy.js. Tests: test/i18n-extra.build.test.js,
  * test/ui-layout.smoke.js, test/globals.smoke.js, test/drag-drop.smoke.js. */
 "use strict";
@@ -44,6 +45,52 @@ function dragDrop(o) {
   });
   on("dragend", () => { const id = k; if (id == null) return; k = null; clr(); if (o.busy) S.dragging = false; if (o.end) o.end(id, done); });
 }
+/** The one open floating menu (FEA-07). Menu.open(el, o) makes el (a shown role="menu" element) the open menu, closing
+ * any other first (el itself opened again stays open), places it at (o.x, o.y) when given and focuses its first item
+ * (o.items, default enabled buttons).
+ * While it is open: ArrowDown / ArrowUp move through the items (wrapping); Escape closes it and returns the focus to
+ * o.back (an element, or a function giving one when the menu closes), else o.at (the button that opened it), else what
+ * had the focus before; Tab closes it; a press or a wheel outside it and outside o.at (so that button can toggle it), or
+ * a window resize, closes it. o.keys(e) sees each key first and returns true when it handled one; o.close() runs once
+ * when the menu closes (hide or remove el there). Menu.close(el, back) closes el if it is the open menu (Menu.close():
+ * whichever is open; a null el closes nothing); Menu.place(el, x, y) clamps el to the window, clear of the phone tab bar;
+ * Menu.rove(items, d) moves the focus by d among items, for menus that keep their own keys.
+ * Users: js/tasks/interact.js (task menu), js/projects/project-menu.js, js/tasks/quick-add-bar.js, and (rove only)
+ * js/tasks/checklist.js and js/whiteboard/edgeless-inspector.js. Tests: test/menu.smoke.js. */
+const Menu = (() => {
+  let cur = null;
+  const items = () => [...cur.el.querySelectorAll(cur.o.items || "button:not([disabled])")];
+  const rove = (list, d) => { const i = list.indexOf(document.activeElement), n = list[(i + d + list.length) % list.length] || list[0]; if (n) n.focus(); };
+  /** Closes the open menu when it is el (any open menu when el is undefined); back: return the focus to its opener. */
+  function close(el, back) { const c = cur; if (!c || (el !== undefined && c.el !== el)) return; cur = null; c.o.close(); const b = back && (c.back.call ? c.back() : c.back); if (b && b.isConnected) b.focus(); }
+  /** Puts el at (x, y), clamped inside the window and above the phone tab bar, with a height cap; clamps again next frame. */
+  function place(el, x, y) {
+    const w = el.offsetWidth, h = el.offsetHeight, tb = document.getElementById("tabbar"), tr = tb && getComputedStyle(tb).display !== "none" ? tb.getBoundingClientRect() : null;
+    const bottom = tr && tr.height ? Math.min(innerHeight, tr.top) : innerHeight; // keep clear of the phone tab bar
+    el.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px"; el.style.maxHeight = Math.max(160, bottom - 16) + "px";
+    el.style.top = Math.max(8, Math.min(y, bottom - Math.min(h, bottom - 16) - 8)) + "px";
+    // other modules add rows after this runs: clamp again once they have
+    requestAnimationFrame(() => { if (!el.hidden) el.style.top = Math.max(8, Math.min(parseFloat(el.style.top) || 8, bottom - el.offsetHeight - 8)) + "px"; });
+  }
+  /** Makes el the open menu (see above): replaces any other, keeps its opener when el is reopened, focuses its first item. */
+  function open(el, o) {
+    const again = cur && cur.el === el ? cur.back : null; if (!again) close(); // the same menu opened again (redrawn for another target) stays open
+    cur = { el, o, back: o.back || o.at || again || document.activeElement }; if (o.x != null) place(el, o.x, o.y);
+    const f = items()[0]; if (f) f.focus({ preventScroll: true });
+  }
+  const out = e => cur && !cur.el.contains(e.target) && !(cur.o.at && cur.o.at.contains(e.target)) && close();
+  document.addEventListener("pointerdown", out, true);
+  document.addEventListener("wheel", out, { passive: true, capture: true });
+  addEventListener("resize", () => close());
+  document.addEventListener("keydown", e => {
+    if (!cur) return; const k = e.key;
+    if (cur.o.keys && cur.o.keys(e)) { /* handled by the menu */ } else if (k === "Escape") close(cur.el, true);
+    else if (k === "ArrowDown" || k === "ArrowUp") rove(items(), k === "ArrowDown" ? 1 : -1);
+    else { if (k === "Tab") close(); return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  return { open, close, place, rove, get el() { return cur && cur.el; } };
+})();
 /* Shell icons (own drawings, 24px grid, stroke-only like the rest of ICONS). */
 Object.assign(ICONS, {
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>',

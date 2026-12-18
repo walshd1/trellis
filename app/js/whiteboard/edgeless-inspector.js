@@ -94,7 +94,7 @@
     R.st.host.appendChild(m); const r = R.st.host.getBoundingClientRect();
     const left = Math.max(4, Math.min(x - r.left, r.width - m.offsetWidth - 4)), top = Math.max(4, Math.min(y - r.top, r.height - m.offsetHeight - 4));
     m.style.left = left + "px"; m.style.top = top + "px"; const f = m.querySelector("button:not([disabled])"); if (f) f.focus();
-    m.addEventListener("keydown", ev => { const bs = [...m.querySelectorAll("button:not([disabled])")]; const i = bs.indexOf(document.activeElement); if (ev.key === "ArrowDown") { ev.preventDefault(); (bs[i + 1] || bs[0]).focus(); } else if (ev.key === "ArrowUp") { ev.preventDefault(); (bs[i - 1] || bs[bs.length - 1]).focus(); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeMenus(); R.st.host.focus(); } });
+    m.addEventListener("keydown", ev => { if (ev.key === "ArrowDown" || ev.key === "ArrowUp") { ev.preventDefault(); Menu.rove([...m.querySelectorAll("button:not([disabled])")], ev.key === "ArrowDown" ? 1 : -1); } else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); closeMenus(); R.st.host.focus(); } });
     return m;
   }
   R.menuAt = menuAt;

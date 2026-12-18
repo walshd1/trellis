@@ -74,9 +74,9 @@
     const el = e.target; if (!S.openId || !el || !el.closest) return;
     const menu = el.closest("#drawer .w7u-stepmenu");
     if (menu) {
-      const items = $$(".w7u-smi:not([disabled])", menu); const k = items.indexOf(el);
+      const items = $$(".w7u-smi:not([disabled])", menu);
       if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeStepMenu(true); return; }
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); const n = items[(k + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]; if (n) n.focus(); return; }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); e.stopImmediatePropagation(); Menu.rove(items, e.key === "ArrowDown" ? 1 : -1); return; } // js/core/ui-helpers.js
       if (e.key === "Tab") { closeStepMenu(); return; }
       return;
     }

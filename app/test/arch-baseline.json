@@ -5,7 +5,7 @@
     "wrapGlobal": 0,
     "recordWrites": 0,
     "collReplace": 0,
-    "typeofGuards": 1410,
+    "typeofGuards": 1409,
     "windowAssign": 145,
     "patches": 18
   },

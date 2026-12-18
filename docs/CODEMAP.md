@@ -226,8 +226,8 @@ Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the
 Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, addStyle, the shell icons and the per-device layout preferences (lpGet / lpSet, …
 
 - Loads: start-up; Part 3 of the UI shell (split out of js/core/ui-base.js, CORE-03): L / LX / LXP, srSay, addStyle, the shell icons and the per-device layout preferences.
-- Defines (main: `LP`): `addStyle`, `dragDrop`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
-- Tests: drag-drop.smoke.js, inbound-coverage.test.js, ui-flows.smoke.js
+- Defines (main: `Menu`): `addStyle`, `dragDrop`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `Menu`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
+- Tests: drag-drop.smoke.js, fixes-data.smoke.js*, inbound-coverage.test.js, menu.smoke.js, ui-flows.smoke.js
 
 <a id="f-js-core-ui-render-js"></a>
 ### js/core/ui-render.js
@@ -5445,6 +5445,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `mdFallbackFn` | `js/tasks/markdown-notes.js` |
 | `mdInline` | `js/tasks/markdown-notes.js` |
 | `mdLibs` | `js/tasks/markdown-notes.js` |
+| `Menu` | `js/core/ui-helpers.js` |
 | `mergeSnapshots` | `js/sync/sync.js` |
 | `migrateDefaults` | `js/core/core-persist.js` |
 | `migrateIfNeeded` | `js/core/core-persist.js` |

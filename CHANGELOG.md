@@ -144,6 +144,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   and W5B-S08 waits for the desktop-only notice to appear as a toast instead of a fixed 150 ms; one fixed sleep fewer.
 
 ### Clean code: shared helpers
+- App: one floating-menu helper, `Menu` (js/core/ui-helpers.js), opens and closes the task menu, the project menu and
+  the quick-add date and project popup (clean code audit FEA-07, step 1). It keeps one menu open at a time, focuses
+  the first item, moves with the arrow keys (wrapping), closes on Escape, Tab, a press or wheel outside it or a resize,
+  and returns the focus to where the menu came from. The checklist step menu and the whiteboard menu use its arrow-key
+  step. Each menu's own pointer, wheel, resize and key listeners are gone; start-up code fell by 595 B. Fixed: Escape
+  in the project menu left the focus on the page instead of the sidebar project, because it looked for the project
+  row rather than its focusable link. The quick-add popup now takes the focus when it opens and gives it back to its
+  button on Escape, and its button closes it again. menu.smoke.js covers the helper (MENU-01 to 03) and the app's
+  menus (MENU-04 for the project menu's focus, MENU-05 for the quick-add popup).
 - App: the rest of the app's drags use `dragDrop` too (clean code audit FEA-06, step 2): the project pages (sections,
   list rows, kanban cards, the projects list and dropping a project on an area or another project), the sidebar's
   project rows, the board view's columns and the database views (column headers, board cards and calendar chips). The
