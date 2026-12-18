@@ -3,6 +3,7 @@
    Run: node app/test/applock.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("applock.smoke.js");
 const { T } = H;
 const SECRET = "Secret launch plan for Zanzibar";
@@ -50,24 +51,24 @@ H.run(async () => {
 
   /* LK-02: idle lock with the fake clock; Ctrl+Shift+L; lock when the page is hidden. */
   await T("LK-02", async ({ p, ev, ok, wait }) => {
-    await seed(ev); await setPin(ev, "1357", { idle: 1 }); await wait(200);
-    await p.clock.fastForward(30000); await wait(200);
+    await seed(ev); await setPin(ev, "1357", { idle: 1 }); await settle(p);
+    await p.clock.fastForward(30000); await settle(p);
     ok(!(await leak(ev)).lockScreen, "not locked after 30 s idle (limit 1 minute)");
-    await p.mouse.move(200, 200); await p.mouse.move(220, 210); await p.clock.fastForward(45000); await wait(200);
+    await p.mouse.move(200, 200); await p.mouse.move(220, 210); await p.clock.fastForward(45000); await settle(p);
     ok(!(await leak(ev)).lockScreen, "input resets the idle timer");
-    await p.clock.fastForward(20000); await wait(300);
+    await p.clock.fastForward(20000); await settle(p);
     const l = await leak(ev);
     ok(l.lockScreen && !l.dom, "locked after a minute without input: " + JSON.stringify(l));
     await unlockWith(p, "1357");
     ok(!(await leak(ev)).lockScreen, "unlocked");
     await ev(() => { const r = JSON.parse(localStorage.getItem("trellis-lock-v1")); r.idle = 0; localStorage.setItem("trellis-lock-v1", JSON.stringify(r)); });
-    await p.clock.fastForward(3600000); await wait(200);
+    await p.clock.fastForward(3600000); await settle(p);
     ok(!(await leak(ev)).lockScreen, "idle lock “Never”: still open an hour later");
-    await p.keyboard.press("Control+Shift+L"); await wait(300);
+    await p.keyboard.press("Control+Shift+L"); await settle(p);
     ok((await leak(ev)).lockScreen, "Ctrl+Shift+L locks");
     await unlockWith(p, "1357");
     await ev(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
-    await wait(200);
+    await settle(p);
     ok((await leak(ev)).lockScreen, "locks when the page is hidden");
   });
 
@@ -76,7 +77,7 @@ H.run(async () => {
      after it locks instead of restarting the timer, and leaving into the back/forward cache locks first when "lock when
      hidden" is on. setSystemTime moves the clock without running any timer, like a frozen page. */
   await T("LK-15", async ({ p, ev, ok, wait }) => {
-    await seed(ev); await setPin(ev, "1357", { idle: 1, hide: false }); await wait(200);
+    await seed(ev); await setPin(ev, "1357", { idle: 1, hide: false }); await settle(p);
     const later = async ms => { const now = await ev(() => Date.now()); await p.clock.setSystemTime(now + ms); };
     await later(120000);
     await ev(() => { const e = new Event("pageshow"); Object.defineProperty(e, "persisted", { value: true }); window.dispatchEvent(e); });
@@ -98,22 +99,22 @@ H.run(async () => {
 
   /* LK-03: wrong PINs back off exponentially; the count and the wait survive a reload; the right PIN is refused while waiting. */
   await T("LK-03", async ({ p, ev, ok, wait }) => {
-    await seed(ev); await setPin(ev, "9090"); await wait(200);
-    await ev(() => AppLock.lockNow()); await wait(300);
+    await seed(ev); await setPin(ev, "9090"); await settle(p);
+    await ev(() => AppLock.lockNow()); await settle(p);
     for (let i = 0; i < 3; i++) await unlockWith(p, "1111");
     ok(/3 failed attempts/.test(await ev(() => document.getElementById("lkSt").textContent)) && await ev(() => !document.getElementById("lkGo").disabled), "three wrong attempts: counted, no wait yet");
     await unlockWith(p, "1111");
     const st = await ev(() => ({ msg: document.getElementById("lkSt").textContent, dis: document.getElementById("lkGo").disabled, rec: JSON.parse(localStorage.getItem("trellis-lock-v1")) }));
     ok(/Try again in 1[0-5] s/.test(st.msg) && st.dis && st.rec.fails === 4 && st.rec.until > 0, "the fourth wrong attempt starts a 15 s wait, stored with the lock: " + JSON.stringify([st.msg, st.dis, st.rec.fails, st.rec.until]));
-    await p.reload(); await ready(p); await wait(800);
+    await p.reload(); await ready(p); await settle(p);
     const st2 = await ev(() => ({ lock: !!document.getElementById("appLock"), msg: document.getElementById("lkSt").textContent, dis: document.getElementById("lkGo").disabled, fails: JSON.parse(localStorage.getItem("trellis-lock-v1")).fails }));
     ok(st2.lock && /Try again in/.test(st2.msg) && st2.dis && st2.fails === 4, "after a reload: still locked, still waiting, count kept: " + JSON.stringify(st2));
     ok(await ev(() => AppLock.unlock("9090")) === "wait" && (await leak(ev)).lockScreen, "the right PIN is not even checked during the wait");
-    await p.clock.fastForward(20000); await wait(1200);
+    await p.clock.fastForward(20000); await settle(p);
     await unlockWith(p, "2222");
     const st3 = await ev(() => ({ msg: document.getElementById("lkSt").textContent, rec: JSON.parse(localStorage.getItem("trellis-lock-v1")) }));
     ok(st3.rec.fails === 5 && /Try again in (2[0-9]|30) s/.test(st3.msg), "the next wrong attempt doubles the wait (30 s): " + st3.msg);
-    await p.clock.fastForward(31000); await wait(1200);
+    await p.clock.fastForward(31000); await settle(p);
     await unlockWith(p, "9090");
     ok(!(await leak(ev)).lockScreen && await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")).fails) === 0, "after the wait the right PIN unlocks and resets the count");
   });
@@ -159,53 +160,53 @@ H.run(async () => {
   });
 
   /* LK-06: forgotten PIN: a clear warning, then everything Trellis keeps on this device is erased and the page starts empty. */
-  await T("LK-06", async ({ p, ev, ok, wait }) => {
+  await T("LK-06", async ({ p, ev, ok }) => {
     await seed(ev); await setPin(ev, "6666"); await ev(() => localStorage.setItem("trellis-device-v1", JSON.stringify({ deviceName: "Mine" })));
-    await ev(() => AppLock.lockNow()); await wait(300);
-    await p.click("#lkForgot"); await wait(200);
+    await ev(() => AppLock.lockNow()); await settle(p);
+    await p.click("#lkForgot"); await settle(p);
     const w = await ev(() => ({ t: document.getElementById("lkT").textContent, b: document.getElementById("lkWb").textContent, focus: document.activeElement.id }));
     ok(/Erase this device's data/.test(w.t) && /sync server/.test(w.b) && /can't be undone/.test(w.b) && w.focus === "lkBack", "a clear warning first, focus on Cancel: " + w.b.slice(0, 80));
-    await p.keyboard.press("Escape"); await wait(200);
+    await p.keyboard.press("Escape"); await settle(p);
     ok(await ev(() => !!document.getElementById("lkIn")), "Escape goes back to the PIN field");
-    await p.click("#lkForgot"); await wait(200);
+    await p.click("#lkForgot"); await settle(p);
     await Promise.all([p.waitForNavigation({ timeout: 15000 }), p.click("#lkWipe")]);
-    await ready(p); await wait(800);
+    await ready(p); await settle(p);
     const after = await ev(t => ({ lock: document.documentElement.hasAttribute("data-lk") || !!document.getElementById("appLock"), task: Object.values(S.tasks).some(x => x.title === t), rec: localStorage.getItem("trellis-lock-v1"), dev: (JSON.parse(localStorage.getItem("trellis-device-v1") || "{}")).deviceName || null }), SECRET);
     ok(!after.lock && !after.task && !after.rec && after.dev !== "Mine", "after the wipe: no lock, no data, device settings gone: " + JSON.stringify(after));
   });
   /* LK-07: biometrics only where a native plugin is already installed (none ships): no button in a browser; with a Capacitor
      NativeBiometric plugin present, a successful check unlocks and a failed one does not. */
-  await T("LK-07", async ({ p, ev, ok, wait }) => {
+  await T("LK-07", async ({ p, ev, ok }) => {
     await seed(ev); await setPin(ev, "7777");
-    await ev(() => AppLock.lockNow()); await wait(300);
+    await ev(() => AppLock.lockNow()); await settle(p);
     ok(await ev(() => !document.getElementById("lkBio")), "a browser has no biometric button");
     await unlockWith(p, "7777");
-    await ev(() => { window.__bio = false; window.Capacitor = { Plugins: { NativeBiometric: { verifyIdentity: () => (window.__bio ? Promise.resolve() : Promise.reject(new Error("no"))) } } }; AppLock.lockNow(); }); await wait(300);
-    await p.click("#lkBio"); await wait(300);
+    await ev(() => { window.__bio = false; window.Capacitor = { Plugins: { NativeBiometric: { verifyIdentity: () => (window.__bio ? Promise.resolve() : Promise.reject(new Error("no"))) } } }; AppLock.lockNow(); }); await settle(p);
+    await p.click("#lkBio"); await settle(p);
     ok((await leak(ev)).lockScreen, "a failed biometric check leaves it locked");
-    await ev(() => { window.__bio = true; }); await p.click("#lkBio"); await wait(300);
+    await ev(() => { window.__bio = true; }); await p.click("#lkBio"); await settle(p);
     ok(!(await leak(ev)).lockScreen, "a successful one unlocks");
   });
   /* LK-08 (R19-01): keyboard presets listen on window in the capture phase, ahead of the lock screen's listener: with the
      Todoist preset and a task open in the drawer, Delete on the lock screen's button trashed that task while locked. No app
      listener sees keys, clipboard events or drops while locked; the lock screen's own keys still work. */
-  await T("LK-08", async ({ p, ev, ok, wait }) => {
+  await T("LK-08", async ({ p, ev, ok }) => {
     const id = await seed(ev); await setPin(ev, "8080");
-    await ev(id => { S.settings.keyPreset = "todoist"; saveSettings(); openDrawer(id); }, id); await wait(300);
+    await ev(id => { S.settings.keyPreset = "todoist"; saveSettings(); openDrawer(id); }, id); await settle(p);
     await ev(() => { window.__heard = []; ["copy", "paste", "drop", "keyup"].forEach(n => document.addEventListener(n, () => window.__heard.push(n), true)); });
-    await ev(() => AppLock.lockNow()); await wait(300);
-    await p.keyboard.press("Tab"); await wait(100);
+    await ev(() => AppLock.lockNow()); await settle(p);
+    await p.keyboard.press("Tab"); await settle(p);
     ok(await ev(() => document.activeElement.id === "lkGo"), "focus on the lock screen's Unlock button (not a text field)");
-    for (const k of ["Delete", "e", "1", "Backspace"]) { await p.keyboard.press(k); await wait(150); }
+    for (const k of ["Delete", "e", "1", "Backspace"]) { await p.keyboard.press(k); await settle(p); }
     const t = await ev(id => ({ del: !!S.tasks[id].deletedAt, done: !!S.tasks[id].completedAt, prio: S.tasks[id].priority || 0 }), id);
     ok(!t.del && !t.done && !t.prio, "Delete / e / 1 on the lock screen did not trash, complete or re-prioritise the open task: " + JSON.stringify(t));
     await ev(() => { const b = document.getElementById("lkGo"); ["copy", "paste", "drop"].forEach(n => b.dispatchEvent(new Event(n, { bubbles: true }))); });
     ok(await ev(() => window.__heard.length === 0), "clipboard, drop and key-up events reach no app listener while locked: " + await ev(() => JSON.stringify(window.__heard)));
-    await p.keyboard.press("Shift+Tab"); await wait(100);
+    await p.keyboard.press("Shift+Tab"); await settle(p);
     ok(await ev(() => document.activeElement.id === "lkIn"), "Tab / Shift+Tab still move inside the lock screen");
     await unlockWith(p, "8080");
     ok(!(await leak(ev)).lockScreen, "the PIN typed on the keyboard still unlocks");
-    await ev(() => document.activeElement && document.activeElement.blur()); await p.keyboard.press("1"); await wait(300);
+    await ev(() => document.activeElement && document.activeElement.blur()); await p.keyboard.press("1"); await settle(p);
     ok(await ev(id => S.tasks[id].priority === 4, id), "after unlocking the preset's keys work again");
   });
   /* LK-09 (R19-03): a second tab of the app. Before: "Forgot it? → Erase" in one tab left the other tab locked with the whole
@@ -239,28 +240,28 @@ H.run(async () => {
      counted before it is checked; after the free attempts, of five made at once only one is checked. The right PIN still
      unlocks and resets the count. */
   await T("LK-11", async ({ p, ev, ok, wait }) => {
-    await seed(ev); await setPin(ev, "6060"); await ev(() => AppLock.lockNow()); await wait(300);
+    await seed(ev); await setPin(ev, "6060"); await ev(() => AppLock.lockNow()); await settle(p);
     const first = await ev(() => Promise.all(["1", "2", "3"].map(x => AppLock.unlock(x))));
     const burst = await ev(() => Promise.all(["4", "5", "6", "7", "8"].map(x => AppLock.unlock(x))));
     const rec = await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")));
     ok(first.join() === "wrong,wrong,wrong" && burst.filter(x => x === "wrong").length === 1 && burst.filter(x => x === "wait").length === 4 && rec.fails === 4,
       "three free attempts, then one of five parallel attempts is checked, four wait: " + JSON.stringify([first, burst, rec.fails]));
-    await p.clock.fastForward(16000); await wait(300);
+    await p.clock.fastForward(16000); await settle(p);
     ok(await ev(() => AppLock.unlock("6060")) === "ok" && await ev(() => JSON.parse(localStorage.getItem("trellis-lock-v1")).fails) === 0 && !(await leak(ev)).lockScreen, "after the wait the right PIN unlocks and the count is reset");
   });
   /* LK-12 (R19-11): "Forgot it? → Erase" in one tab while another tab is unlocked (its owner unlocked it earlier). That tab
      kept the library in memory and wrote it back into the erased storage. Every tab, locked or not, now stops writing and
      reloads on an erase. */
-  await T("LK-12", async ({ p, ev, ok, wait }) => {
-    await seed(ev); await setPin(ev, "7171"); await wait(300);
+  await T("LK-12", async ({ p, ev, ok }) => {
+    await seed(ev); await setPin(ev, "7171"); await settle(p);
     const b = await p.context().newPage(); b.errs = []; b.on("pageerror", e => b.errs.push(e.message));
     await b.route(/^https?:\/\//, r => r.abort()); await b.goto(p.url()); await ready(b); await b.waitForTimeout(800);
     await b.fill("#lkIn", "7171"); await b.keyboard.press("Enter"); await b.waitForTimeout(1500);
     ok(await b.evaluate(t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET), "tab B is unlocked and shows the library");
-    await ev(() => AppLock.lockNow()); await wait(300);
+    await ev(() => AppLock.lockNow()); await settle(p);
     await b.evaluate(() => AppLock.unlock("7171")); await b.waitForTimeout(1200); // Lock now locked B too: its owner unlocks it again
     ok(await b.evaluate(() => !AppLock.locked()), "tab B unlocked again");
-    await p.click("#lkForgot"); await wait(200);
+    await p.click("#lkForgot"); await settle(p);
     await Promise.all([p.waitForNavigation({ timeout: 15000 }), b.waitForNavigation({ timeout: 15000 }), p.click("#lkWipe")]);
     await ready(p); await ready(b); await b.waitForTimeout(800);
     // tab B may try to save what it held (an edit, a sync): nothing of it may come back
@@ -268,7 +269,7 @@ H.run(async () => {
     const s = await b.evaluate(t => ({ mem: Object.values(S.tasks).some(x => x.title === t), lock: localStorage.getItem("trellis-lock-v1") }), SECRET);
     ok(!s.mem && !s.lock, "the unlocked tab reloaded empty: " + JSON.stringify(s));
     await b.close();
-    await p.reload(); await ready(p); await wait(500);
+    await p.reload(); await ready(p); await settle(p);
     ok(await ev(t => !Object.values(S.tasks).some(x => x.title === t), SECRET), "and storage stays erased after both tabs");
   });
   /* LK-13 (owner decisions 1–2): the section says the lock is a privacy screen (no encryption at rest; sync and backups keep
@@ -330,11 +331,11 @@ H.run(async () => {
   });
   /* LK-10 (R19-04): a "Turn on" form still on screen after a lock was set elsewhere (another tab) must not replace that lock
      without its secret. */
-  await T("LK-10", async ({ p, ev, ok, wait, go }) => {
-    await go("settings/general"); await wait(600);
+  await T("LK-10", async ({ p, ev, ok, go }) => {
+    await go("settings/general"); await settle(p);
     ok(await ev(() => !!document.querySelector('#lkSet form[data-form="lk-on"]')), "the Turn on form is shown (no lock yet)");
     await setPin(ev, "4545"); // set in another tab
-    await p.fill('#lkSet input[name="a"]', "9999"); await p.fill('#lkSet input[name="b"]', "9999"); await p.click('#lkSet form[data-form="lk-on"] button[type="submit"]'); await wait(1500);
+    await p.fill('#lkSet input[name="a"]', "9999"); await p.fill('#lkSet input[name="b"]', "9999"); await p.click('#lkSet form[data-form="lk-on"] button[type="submit"]'); await settle(p);
     const r = await ev(async () => { const rec = JSON.parse(localStorage.getItem("trellis-lock-v1")); return { old: await AppLockCore.verify(rec, "4545"), neu: await AppLockCore.verify(rec, "9999"), chg: !!document.querySelector('#lkSet form[data-form="lk-chg"]') }; });
     ok(r.old && !r.neu && r.chg, "the existing lock is kept and the section now shows Change (current secret required): " + JSON.stringify(r));
   });

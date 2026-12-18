@@ -229,6 +229,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   TST-01, first file). 97 of its 98 fixed sleeps became `settle` (the app has drawn what the last action asked for) or
   `until` on the checked state; the one before the reload stays. The suite takes 26 s instead of 70 s and passed 8 runs
   of 8 with four running at once. The fixed-sleep baseline falls from 4,874 to 4,777.
+- Tests: three more suites on the same harness wait for the app (TST-01, step 2): `r2-affine` (49 sleeps), `applock`
+  (36) and `r10-notes` (51). The tests whose sleeps stand for real time or background work (a fading trail, key
+  derivation, the canvas redraw, the translated lock screen, a second tab) keep their sleeps. Each suite passed 4 to 12
+  runs with six running at once. The fixed-sleep baseline falls from 4,777 to 4,641.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the
