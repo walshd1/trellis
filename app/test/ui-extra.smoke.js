@@ -3,10 +3,9 @@
    Run: node test/ui-extra.smoke.js (SHOTS=1 saves screenshots to a temporary folder). Check ids (UX-xx) are cited in docs/benchmarks/FULL-*.md. */
 const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
-const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0;
-const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? ": " + JSON.stringify(info) : "")); n++; };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (name, cond, info) => { n++; SC.check(cond, name + (!cond && info !== undefined ? ": " + JSON.stringify(info) : "")); };
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR4nGP8z8DwnwEJMDGgAQYGBgB8BQMB3aqJkQAAAABJRU5ErkJggg==", "base64");
 
 (async () => {

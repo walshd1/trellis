@@ -12,7 +12,7 @@ const { spawnSync } = require("node:child_process");
 const ROOT = path.join(__dirname, "..", "..");
 const DIST = path.join(ROOT, "dist", "web-pwa");
 const P = require("../js/platform/platform.js");
-let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; };
+const SC = require("./smoke-lib.js").serialChecks(); let checks = 0; const ok = (cond, msg) => { checks++; SC.check(cond, msg); };
 /* Adding from a trellis:// link needs a paired link provider (js/core/link-providers.js). The launch links of the stubbed
    desktop and phone shells carry this token; seedProvider() puts its hash into device meta before the page starts. */
 const LP_TOKEN = "tlp_" + "ab".repeat(32);

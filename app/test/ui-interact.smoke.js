@@ -2,11 +2,10 @@
    Run: node test/ui-interact.smoke.js */
 const { browserType: chromium, until, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
-const assert = require('node:assert');
 
 const URL = 'file://' + path.resolve(__dirname, '../index.html');
 let n = 0;
-const ok = (c, msg) => { assert.ok(c, msg); n++; console.log('ok -', msg); };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, msg) => { n++; SC.check(c, msg); };
 
 async function boot(b, opts = {}) {
   const ctx = await b.newContext(Object.assign({ viewport: { width: 1280, height: 860 } }, opts));

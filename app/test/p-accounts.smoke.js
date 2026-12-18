@@ -18,7 +18,7 @@ const os = require("os");
 const APP_DIR = path.resolve(__dirname, "..");
 const { startSaas, tokenIn, PASS } = require("../../server/test/p-accounts-helpers");
 let n = 0; const fails = []; let browser;
-let id = "PAS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+let id = "PAS-00"; const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 
 (async () => {
   browser = await chromium.launch();

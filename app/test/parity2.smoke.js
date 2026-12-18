@@ -7,7 +7,7 @@
 const path = require("path");
 const { browserType, isChromium, skipChromiumOnly, until } = require("./browser-lib.js");
 const url = "file://" + path.resolve(__dirname, "../index.html");
-let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
+const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
 (async () => {
   const b = await browserType.launch();

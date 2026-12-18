@@ -2,7 +2,6 @@
 const { browserType, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
-const assert = require("node:assert");
 
 const ROOT = path.resolve(__dirname, "..");
 
@@ -43,7 +42,7 @@ const seed = () => {
   const browser = await browserType.launch();
   const errors = [];
   const results = [];
-  const ok = (name, cond, extra) => { results.push(name); assert.ok(cond, name + (extra ? ": " + extra : "")); };
+  const SC = require("./smoke-lib.js").serialChecks(); const ok = (name, cond, extra) => { results.push(name); SC.check(cond, name + (!cond && extra ? ": " + extra : "")); };
   const settle = page => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 
   /* ---------- wide, light ---------- */

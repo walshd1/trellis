@@ -139,5 +139,26 @@ async function quiet(fn) {
     if (own.length < INLINE_MAX) console.log(`  note: inline runners fell to ${own.length}; lower INLINE_MAX in test/smoke-lib.test.js`);
   });
 
+  await t("SML-11 serialChecks: a failed check is logged and the script goes on; the exit lists every failure and exits 1", async () => {
+    const { execFileSync } = require("node:child_process"), path = require("node:path");
+    const lib = JSON.stringify(path.join(__dirname, "smoke-lib.js"));
+    const run = code => { try { return { out: execFileSync(process.execPath, ["-e", code], { encoding: "utf8" }), status: 0 }; } catch (e) { return { out: e.stdout, status: e.status }; } };
+    const bad = run(`const SC = require(${lib}).serialChecks(); SC.check(true, "first"); SC.check(false, "second"); SC.check(false, "third"); console.log("after");`);
+    assert.equal(bad.status, 1);
+    assert.match(bad.out, /ok - first\nFAIL second\nFAIL third\nafter\n/, "the script went on after the failed check");
+    assert.match(bad.out, /2 of 3 checks failed:\n  - second\n  - third/);
+    const good = run(`const SC = require(${lib}).serialChecks(); SC.check(1, "a"); console.log(SC.count());`);
+    assert.deepEqual([good.status, good.out], [0, "  ok - a\n1\n"]);
+  });
+
+  await t("SML-12 ratchet: no serial smoke script (no cases) ends at its first failed check (TST-09; use serialChecks)", async () => {
+    const fs = require("node:fs"), path = require("node:path");
+    const runner = /(^|\n)[ \t]*(?:const|let) T = async\b|\basync function T\(|\bsuite\(/;
+    const hard = /\bconst ok = [^\n]*(?:throw new Error|assert\.ok\()/;
+    assert.ok(hard.test('const ok = (c, m) => { if (!c) throw new Error("x"); };') && !hard.test("const ok = (c, m) => SC.check(c, m);"), "the check sees a throwing ok()");
+    const serial = fs.readdirSync(__dirname).filter(f => f.endsWith(".smoke.js")).filter(f => { const s = fs.readFileSync(path.join(__dirname, f), "utf8"); return !runner.test(s) && hard.test(s); });
+    assert.deepEqual(serial, [], "these serial smoke scripts stop at their first failed check: use serialChecks() from test/smoke-lib.js");
+  });
+
   console.log(`smoke-lib.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

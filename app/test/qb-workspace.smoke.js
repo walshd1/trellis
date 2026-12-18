@@ -29,7 +29,7 @@ async function startServer(env) {
   const h = await startServer({ TRELLIS_SYNC_MS_CLIENT_ID: "ms-client", TRELLIS_SYNC_MS_CLIENT_SECRET: "ms-secret", TRELLIS_SYNC_MS_AUTHORITY: graph.base, TRELLIS_SYNC_MS_GRAPH_URL: graph.base + "/v1.0", TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US", timezoneId: "Europe/London" });
   const p = await ctx.newPage(); const errs = []; p.on("pageerror", e => errs.push(e.message));
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - QWS-S01: " + m); };
+  const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, "QWS-S01: " + m); };
   try {
     // connect through the server's own pages, as a browser tab would (the fake approves the consent)
     const r = await h.api("POST", "/v1/workspace/microsoft/connect", { features: ["calendar", "files", "todo"] });

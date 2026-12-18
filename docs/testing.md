@@ -280,6 +280,11 @@ next to the page. It launches through `browser-lib.js`, so `TRELLIS_BROWSER` sti
 instead of its own `T`; `app/test/smoke-lib.test.js` (SML-07) holds the number of suites with their own runner, which
 may only fall.
 
+A serial smoke script, one that runs its steps in order without cases, takes its checks from `serialChecks()` in the
+same file: `const SC = require("./smoke-lib.js").serialChecks()`, then `SC.check(cond, message)`. A failed check is
+logged as `FAIL` and the script goes on, so one run shows every failing check; at exit the failures are listed again
+and the exit code is 1. SML-12 fails when a serial script's `ok()` throws or calls `assert.ok` instead.
+
 The `cross-browser` CI job (matrix: firefox, webkit) runs that command on a GitHub runner. It is marked
 `continue-on-error: true`: the subset has passed in Chromium but has not yet been seen running in Firefox and WebKit, so
 its first results may show engine differences (or test assumptions) to fix. Once it is green, drop `continue-on-error`

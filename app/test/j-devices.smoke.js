@@ -37,7 +37,7 @@ const path = require("path");
 const { startSyncServer } = require("./sync-server-lib.js");
 const APP_DIR = path.resolve(__dirname, "..");
 let n = 0; const fails = []; let browser;
-let id = "JDS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+const SC = require("./smoke-lib.js").serialChecks(); let id = "JDS-00"; const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 const TOKEN = "jdv-smoke-library-token-0123456789abcdef";
 const PIN = "2468";
 /** The sync server serving this app/ on a free port with a fresh data folder → {base, close}. */

@@ -1,7 +1,7 @@
 const { browserType, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert/strict');
-let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; }; const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
+const SC = require("./smoke-lib.js").serialChecks(); let checks = 0; const ok = (cond, msg) => { checks++; SC.check(cond, msg); }; const eq = (a, b, msg) => { assert.deepEqual(a, b, msg); checks++; };
 (async () => {
   const b = await browserType.launch(); const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   const errs = []; p.on('pageerror', e => errs.push('pageerror: ' + e.message));

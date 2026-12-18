@@ -15,7 +15,7 @@ const TOTP = require("../../server/src/totp");
 const { startBilling } = require("../../server/test/p-billing-helpers");
 const { TOKEN_A } = require("../../server/test/helpers");
 let n = 0; let id = "PACS-00";
-const ok = (c, m) => { n++; if (!c) throw new Error(id + " check failed: " + m); console.log("  ok - " + id + ": " + m); };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 
 (async () => {
   const browser = await chromium.launch(); let h = null;

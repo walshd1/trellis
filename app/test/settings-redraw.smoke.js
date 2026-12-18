@@ -13,7 +13,7 @@ const assert = require("node:assert");
   const errs = []; p.on("pageerror", e => errs.push(e.message));
   await p.goto("file://" + path.resolve(__dirname, "../index.html") + "#inbox");
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-  let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log("  ok - " + m); };
+  const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
   const ev = (f, a) => p.evaluate(f, a);
   const frames = () => ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 120)))));
   /** Open a Settings route and wait until its lazy sections stop changing it (a redraw each round draws what loaded meanwhile). */

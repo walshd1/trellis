@@ -18,7 +18,7 @@ const { startSyncServer } = require("./sync-server-lib.js");
 const APP_DIR = path.resolve(__dirname, "..");
 const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 let n = 0; let browser;
-let id = "STS-00"; const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + id + ": " + m); console.log("  ok - " + id + ": " + m); };
+const SC = require("./smoke-lib.js").serialChecks(); let id = "STS-00"; const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 const TOKEN = "sts-smoke-library-token-0123456789abcdef";
 const PIN = "2468";
 

@@ -181,6 +181,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   failing fence or lease hook in `src/ha.js` is logged instead of ignored. Test: "a failing fence hook is logged" in
   `server/test/n-ha-fence.test.js` (fails without the change). `stopJobs` lives in `src/server.js`, which runs as a
   script and has no unit test.
+- Tests: serial smoke scripts no longer stop at their first failed check (clean code audit TST-09). The 27 scripts that
+  run their steps in order without cases, and whose `ok()` threw or called `assert.ok`, now use `serialChecks()` from
+  `app/test/smoke-lib.js`: a failed check is logged and the script goes on, and at exit every failure is listed and the
+  exit code is 1. An error that stops a script still fails it as before. Tests: SML-11 (the helper) and SML-12 (no
+  serial script may stop at its first check again) in `app/test/smoke-lib.test.js`.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

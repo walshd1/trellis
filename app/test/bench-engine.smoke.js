@@ -4,10 +4,9 @@
    Run: node test/bench-engine.smoke.js */
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
-const assert = require("node:assert");
 const FILE = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0;
-const ok = (name, cond, info) => { assert.ok(cond, name + (info !== undefined ? ": " + JSON.stringify(info) : "")); n++; };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (name, cond, info) => { n++; SC.check(cond, name + (!cond && info !== undefined ? ": " + JSON.stringify(info) : "")); };
 
 (async () => {
   const browser = await chromium.launch();

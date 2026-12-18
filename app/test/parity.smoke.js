@@ -3,9 +3,8 @@ const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TREL
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
-const assert = require("node:assert");
 
-let checks = 0; const ok = (cond, msg) => { assert.ok(cond, msg); checks++; console.log("  ✓", msg); };
+const SC = require("./smoke-lib.js").serialChecks(); let checks = 0; const ok = (cond, msg) => { checks++; SC.check(cond, msg); };
 
 /* Injected before the page's scripts. */
 function stubs() {

@@ -20,7 +20,7 @@ const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const PASS = "folder sync smoke passphrase 7";
 let n = 0; const fails = []; let browser; let id = "";
-const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 
 /* The stand-in folder, built in the page: the root "Shared" holds "Trellis Sync", whose files are in this process (fsxOp). */
 const STAND_IN = () => {

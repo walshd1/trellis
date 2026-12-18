@@ -11,7 +11,7 @@ const assert = require("node:assert");
   await p.goto("file://" + path.resolve(__dirname, "../index.html"));
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
   await p.waitForTimeout(400);
-  let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log("  ok - " + m); };
+  const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
   const ev = (f, a) => p.evaluate(f, a);
 
   // a first build gives every key a track entry; then edit, wait, and build again: the stamp is the edit time

@@ -28,6 +28,7 @@
  * Case selection, one rule for every suite: ONLY=ID1,ID2 runs exactly those ids, ONLY=PREFIX* every id that starts with
  * PREFIX; the same value is accepted as the first command-line argument.
  * suite(name, {launch}) takes another browser launcher (tests: test/smoke-lib.test.js runs it against a stand-in browser).
+ * serialChecks() is the soft check of the serial scripts (no cases): a failed check is logged and the script goes on.
  * Tests: app/test/smoke-lib.test.js. Used by: e-sec.smoke.js, ai-gate.smoke.js, net-sec.smoke.js (the pilot; TST-02 step 5). */
 "use strict";
 const path = require("path");
@@ -102,4 +103,19 @@ function suite(name, so = {}) {
   return { T, run, count: () => n, fails };
 }
 
-module.exports = { suite, selector, APP, APP_DIR };
+/** The checks of a serial smoke script, one that runs its steps in order with no cases (clean code audit TST-09).
+ *  check(cond, msg) logs "  ok - msg" or "FAIL msg" and goes on: a failed check no longer ends the script, so one run
+ *  shows every failing check, not only the first. When the process exits, the failures are listed again and the exit
+ *  code is 1 if there was one; an error that stops the script still exits 1 as before. → {check, fails, count()}. */
+function serialChecks() {
+  const fails = []; let n = 0;
+  process.on("exit", () => {
+    if (!fails.length) return;
+    console.log(`\n${fails.length} of ${n} checks failed:\n` + fails.map(m => "  - " + m).join("\n"));
+    process.exitCode = 1;
+  });
+  const check = (cond, msg) => { n++; if (cond) console.log("  ok - " + msg); else { fails.push(msg); console.log("FAIL " + msg); } return !!cond; };
+  return { check, fails, count: () => n };
+}
+
+module.exports = { suite, selector, serialChecks, APP, APP_DIR };

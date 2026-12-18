@@ -13,7 +13,7 @@ const TOTP = require("../../server/src/totp");
 const H = require("../../server/test/o-cluster-helpers");
 const CLI = require("../../server/src/admin-cli");
 let n = 0; let id = "OACS-00";
-const ok = (c, m) => { n++; if (!c) throw new Error(id + " check failed: " + m); console.log("  ok - " + id + ": " + m); };
+const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 
 (async () => {
   const browser = await chromium.launch(); let c = null;
