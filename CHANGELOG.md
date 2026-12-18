@@ -211,6 +211,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   helper, `LockExt::locked()`, which takes the data back from a poisoned lock; before, every later command that took the
   same lock (settings, reminders, the local API, LAN sync) panicked too. Test: `locked_survives_a_poisoned_lock`
   (`cargo test --lib`).
+- Desktop: the guarded native HTTP (`http_request`, `fetch_ics`, the address checks, the approval prompt, the redirect
+  and size limits) is its own module, `desktop/src-tauri/src/net_fetch.rs`, moved out of `src/lib.rs` unchanged (clean
+  code audit TOOL-09, step 1: `lib.rs` 2,261 → 1,829 lines). The commands keep their names and capabilities; RTC-05 in
+  `app/test/redteam-client.smoke.js` reads the guard from the new file. cargo fmt, clippy -D warnings and the 48 crate
+  tests pass.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

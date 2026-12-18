@@ -468,7 +468,8 @@ const PLG = {
     ok(JSON.stringify(handlers) === JSON.stringify(declared), "every command is declared in build.rs, so none is callable without a capability (" + declared.length + ")");
     const main = JSON.parse(fs.readFileSync(path.join(D, "capabilities", "main.json"), "utf8")), cap = JSON.parse(fs.readFileSync(path.join(D, "capabilities", "capture.json"), "utf8"));
     ok(main.permissions.includes("allow-http-request") && !main.permissions.includes("allow-capture-forward") && cap.permissions.filter(x => /^allow-/.test(x)).join() === "allow-capture-forward", "main may use native HTTP; the capture window only forwards text");
-    ok(/fn check_target/.test(lib) && /fn check_addrs/.test(lib) && /resolve_to_addrs/.test(lib) && /redirect::Policy::none\(\)/.test(lib) && /HTTP_MAX/.test(lib) && /fn ssrf_guard\(\)/.test(lib) && !/fn check_url/.test(lib), "http_request: checks after DNS, pinned addresses, redirects re-checked, size cap, Rust tests present");
+    const net = fs.readFileSync(path.join(D, "src", "net_fetch.rs"), "utf8"); // the guard's module since TOOL-09; its tests stay in lib.rs
+    ok(/fn check_target/.test(net) && /fn check_addrs/.test(net) && /resolve_to_addrs/.test(net) && /redirect::Policy::none\(\)/.test(net) && /HTTP_MAX/.test(net) && /fn ssrf_guard\(\)/.test(lib) && !/fn check_url/.test(lib + net), "http_request: checks after DNS, pinned addresses, redirects re-checked, size cap, Rust tests present");
   }, { noGoto: true });
 
   /* RTC-06 (WEB-04, poc_bookmark_xss.js): javascript: links and CSS in colour fields. */
