@@ -242,6 +242,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `r19-files`, `r3-affine` and `w13-native`. DN-03, DXE-01, DXE-05, DXE-05b, DXH-01 and DXP-01/02/03/06 keep their
   sleeps. Each suite passed every run (two to six) with six or seven running at once. The fixed-sleep baseline falls
   from 4,337 to 4,168.
+- Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
+  grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
+  design sections and the later review sections; the table lists every section for each topic. Sections keep their
+  titles and numbers, so the references to them in tests and other documents still hold. `scripts/doc-anchors.test.js`
+  checks that every link to a heading in the document, and every link into it from another Markdown file, resolves.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the
