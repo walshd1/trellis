@@ -70,6 +70,7 @@ const crypto = require("node:crypto");
 const { ipKey, safeJsonParse } = require("./security");
 const { HttpError } = require("./http-util");
 const HAF = require("./ha-feed");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const KINDS = ["signup", "signin", "reset", "invite", "publish", "webhook", "report"];
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -266,7 +267,7 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
     const ct = (config.cluster && config.cluster.nodeToken) || config.abuseClusterKey;
     if (ct) return (key = crypto.createHmac("sha256", ct).update("trellis-abuse-pow-v1").digest());
     try { key = Buffer.from(fs.readFileSync(keyFile, "utf8").trim(), "hex"); if (key.length < 32) throw new Error("short"); }
-    catch (e) { key = crypto.randomBytes(32); try { fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(keyFile, key.toString("hex"), { mode: 0o600 }); HAF.noteWrite(keyFile); } catch (x) { /* this process only */ } }
+    catch (e) { key = crypto.randomBytes(32); try { writeState(keyFile, key.toString("hex")); HAF.noteWrite(keyFile); } catch (x) { /* this process only */ } }
     return key;
   }
   const mac = s => crypto.createHmac("sha256", powKey()).update(s).digest("base64url");
@@ -286,9 +287,7 @@ function createAbuse({ config, dataDir, clock = () => new Date(), audit = () => 
   function saveNow() {
     clearTimeout(saveTimer); saveTimer = null;
     try {
-      fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-      const tmp = `${banFile}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ v: 1, bans: Object.fromEntries(bans) }), { mode: 0o600 }); fs.renameSync(tmp, banFile);
+      writeState(banFile, JSON.stringify({ v: 1, bans: Object.fromEntries(bans) }));
       HAF.noteWrite(banFile);
     } catch (e) { if (logger) logger.warn("abuse bans could not be saved", { err: String(e && e.message).slice(0, 200) }); }
   }

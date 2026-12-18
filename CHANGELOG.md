@@ -165,6 +165,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   unchanged, so no lock changes behaviour. `createNsState` refuses an unknown lock kind when a module sets it up, not at
   its first write. Tests: `server/test/lock-keys.test.js` LK-01 to LK-03 (LK-02 fails without the check in `withLock`)
   and NSS-05 in `ns-state.test.js`, whose made-up lock name now uses a listed kind.
+- Server: small state files are written one way (clean code audit SRV-05). Eleven places wrote a file by hand, some
+  straight over the old one and some through a temporary file with a fixed name: the backup manifest and status, the
+  abuse bans and proof-of-work key, abuse reports, the status page, the audit log's head file, the delta-log mark of a
+  promotion, the VAPID and activation keys, the publish form key and the MCP helper's own file. They now use
+  `writeState` (`src/durable-file.js`: temporary file with a random name, mode 0600, fsynced, renamed over the old
+  one), and the WebDAV settings file uses the store's `atomicWrite`. A crash no longer leaves half a key or a truncated
+  file. Fixed: a leftover `delta.json.promote.tmp` made a promotion delete that space's delta log instead of marking
+  it, and a leftover `_backup-status.json.tmp` stopped the backup time being recorded. Test: SF-09 in
+  `server/test/state-file.test.js` (fails without the change).
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

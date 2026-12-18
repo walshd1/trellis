@@ -27,6 +27,7 @@ const crypto = require("node:crypto");
 const { safeJsonParse, coarseIp, createLimiter } = require("./security");
 const { HttpError } = require("./http-util");
 const HAF = require("./ha-feed");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("../../app/lib/doc-render.js"); }
 
 const FILE = "_abuse-reports.json";
@@ -47,9 +48,7 @@ function createReports({ config, dataDir, clock = () => new Date(), audit = () =
     return db;
   }
   function save() {
-    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    const tmp = `${file}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, reports: db }), { mode: 0o600 }); fs.renameSync(tmp, file); HAF.noteWrite(file);
+    writeState(file, JSON.stringify({ v: 1, reports: db })); HAF.noteWrite(file);
   }
 
   /* ---- the public form ---- */

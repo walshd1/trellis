@@ -48,6 +48,7 @@ const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
 const { HttpError } = require("./http-util");
 const HAF = require("./ha-feed");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 const FILE = "_status.json", SAMPLES = "_status-samples.json";
@@ -216,11 +217,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
   const now = () => clock().getTime();
   const file = path.join(dataDir, FILE), sampleFile = path.join(dataDir, SAMPLES);
   const readJson = f => { try { return safeJsonParse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } };
-  const writeJson = (f, j) => {
-    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    const tmp = `${f}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(j), { mode: 0o600 }); fs.renameSync(tmp, f); HAF.noteWrite(f);
-  };
+  const writeJson = (f, j) => { writeState(f, JSON.stringify(j)); HAF.noteWrite(f); };
   const db0 = readJson(file);
   const db = { feedId: db0 && typeof db0.feedId === "string" && ID_RE.test(db0.feedId) ? db0.feedId : crypto.randomUUID(), entries: db0 && Array.isArray(db0.entries) ? db0.entries.filter(e => e && ID_RE.test(e.id)).slice(-MAX_ENTRIES) : [] };
   const samples = createSamples(readJson(sampleFile));

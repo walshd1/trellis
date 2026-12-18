@@ -56,6 +56,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./http-util");
 const { atomicWrite, sha256 } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const { createLimiter } = require("./security");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("../../app/lib/doc-render.js"); }
@@ -91,7 +92,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (key) return key;
     const f = path.join(store.dataDir, "_publish.key");
     try { key = Buffer.from(fs.readFileSync(f, "utf8").trim(), "hex"); if (key.length < 32) throw new Error("short"); }
-    catch (e) { key = crypto.randomBytes(32); try { fs.writeFileSync(f, key.toString("hex"), { mode: 0o600 }); HAF.noteWrite(f); } catch (x) { /* in memory for this process */ } }
+    catch (e) { key = crypto.randomBytes(32); try { writeState(f, key.toString("hex")); HAF.noteWrite(f); } catch (x) { /* in memory for this process */ } }
     return key;
   }
   const mac = s => crypto.createHmac("sha256", formKey()).update(s).digest("base64url").slice(0, 32);

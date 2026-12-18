@@ -122,7 +122,7 @@ function markDeltaLogs(dataDir) {
     let text; try { text = fs.readFileSync(p, "utf8"); } catch (e) { continue; }
     try {
       const log = safeJsonParse(text);
-      if (log && typeof log === "object") { log.etag = "restored:" + String(log.etag || ""); const tmp = p + ".promote.tmp"; fs.writeFileSync(tmp, JSON.stringify(log), { mode: 0o600 }); fs.renameSync(tmp, p); n++; }
+      if (log && typeof log === "object") { log.etag = "restored:" + String(log.etag || ""); writeState(p, JSON.stringify(log)); n++; }
     } catch (e) { fs.rmSync(p, { force: true }); n++; }
   }
   return n;

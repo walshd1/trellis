@@ -11,6 +11,8 @@
    SF-06  billing.json: a damaged file is not "no billing state"
    SF-07  the control node's moves.json: a damaged file stops the control node
    SF-08  _transport.json and _untied-tokens.json: a damaged file throws; a fresh marker is written durably
+   SF-09  every state write goes through one writer (SRV-05): a temporary entry left at the old fixed names
+          (delta.json.promote.tmp, _backup-status.json.tmp) neither deletes a delta log nor loses the backup status
    Run: cd server && node --test test/state-file.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -128,4 +130,18 @@ test("SF-08 _transport.json and _untied-tokens.json: damaged → refused; a new 
   const u = createUntiedTokens({ store, config: { dataDir: dir } }); u.mark && u.mark();
   fs.writeFileSync(path.join(dir, "_untied-tokens.json"), DAMAGED);
   assert.throws(() => createUntiedTokens({ store, config: { dataDir: dir } }), isDamaged(path.join(dir, "_untied-tokens.json")));
+});
+
+test("SF-09 a leftover temporary entry at the old fixed names neither deletes a delta log nor loses the backup status", () => {
+  const { markDeltaLogs } = require("../src/ha");
+  const BK = require("../src/backup");
+  const dir = tmp(), ns = path.join(dir, "a".repeat(64)), log = path.join(ns, "delta.json");
+  fs.mkdirSync(ns); fs.writeFileSync(log, JSON.stringify({ etag: "e1", entries: [] }));
+  fs.mkdirSync(log + ".promote.tmp"); // what a crashed or concurrent writer could leave at the old fixed name
+  assert.equal(markDeltaLogs(dir), 1);
+  assert.equal(JSON.parse(fs.readFileSync(log, "utf8")).etag, "restored:e1", "the delta log is marked, not deleted");
+  fs.mkdirSync(path.join(dir, BK.STATUS_FILE + ".tmp"));
+  BK.backup(dir, path.join(tmp(), "bk"));
+  assert.ok(BK.lastBackupAt(dir), "the backup status is recorded");
+  assert.deepEqual(fs.readdirSync(ns).filter(n => n.endsWith(".tmp") && n !== "delta.json.promote.tmp"), []);
 });

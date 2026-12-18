@@ -31,6 +31,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const { safeJsonParse } = require("./security"); // prototype keys dropped, size and depth bounded
 
 const LOCK_FILE = "_server.lock";
@@ -96,7 +97,7 @@ function backup(dataDir, dest, opts = {}) {
   const files = [...hashes.keys()].sort().map(r => ({ path: r, size: fs.statSync(path.join(data, r)).size, sha256: hashes.get(r) }));
   let version = null; try { version = require("../package.json").version; } catch (e) { /* not packaged */ }
   const manifest = { format: FORMAT, v: 1, createdAt: new Date().toISOString(), server: version, source: path.resolve(dataDir), settled: !todo.length, passes, files };
-  fs.writeFileSync(path.join(dir, "backup.json"), JSON.stringify(manifest, null, 1) + "\n", { mode: 0o600 });
+  writeState(path.join(dir, "backup.json"), JSON.stringify(manifest, null, 1) + "\n");
   writeStatus(dataDir, { at: manifest.createdAt, files: files.length, settled: manifest.settled });
   return { dir, files: files.length, passes, settled: !todo.length };
 }
@@ -105,7 +106,7 @@ function backup(dataDir, dest, opts = {}) {
  *  metric, never the backup). */
 function writeStatus(dataDir, st) {
   const f = path.join(dataDir, STATUS_FILE);
-  try { fs.writeFileSync(f + ".tmp", JSON.stringify(st) + "\n", { mode: 0o600 }); fs.renameSync(f + ".tmp", f); } catch (e) { /* see above */ }
+  try { writeState(f, JSON.stringify(st) + "\n"); } catch (e) { /* see above */ }
 }
 /** The last successful backup's time in ms since the epoch, or null (no status file, or no valid "at" in it). */
 function lastBackupAt(dataDir) {

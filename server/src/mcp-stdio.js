@@ -18,6 +18,7 @@ const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merg
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const readline = require("node:readline");
 const T = require("./trellis");
 const { mergeSnapshots, emptySnapshot } = require("./merge");
@@ -63,8 +64,7 @@ function localBackend({ folder, file }) {
   function save(s) {
     const out = Object.assign({}, s, { format: "trellis-sync", version: 1, deviceId, deviceName: `MCP helper (${os.hostname()})`, savedAt: Date.now() });
     const target = file || path.join(folder, ownName);
-    const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, target);
+    writeState(target, JSON.stringify(out));
   }
   const mutate = fn => { const s = load(); const r = fn(s, new Date()); s.savedAt = Date.now(); save(s); return r; };
   return {

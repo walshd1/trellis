@@ -23,6 +23,7 @@ const path = require("node:path");
 const { webdavFetch } = require("./fetch-profiles");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
+const { atomicWrite } = require("./store"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const METHODS = new Set(["PROPFIND", "MKCOL", "GET", "PUT", "DELETE"]);
 const PASS_HEADERS = { authorization: "Authorization", depth: "Depth", "content-type": "Content-Type" };
@@ -39,7 +40,7 @@ function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
     fs.mkdirSync(store.nsDir(ns), { recursive: true });
     const HAF = require("./ha-feed"); // replication (package n-ha)
     if (!c) { await fsp.rm(file(ns), { force: true }); HAF.noteDelete(file(ns)); return; }
-    await fsp.writeFile(file(ns), JSON.stringify(c), { mode: 0o600 }); HAF.noteWrite(file(ns));
+    await atomicWrite(file(ns), JSON.stringify(c)); // temporary file 0600, fsynced, renamed over it; noteWrite included (SRV-05)
   }
   /** A folder address: syntax and SSRF rules of safe-fetch (no DNS here), normalised with one trailing slash. */
   function folderUrl(raw) {

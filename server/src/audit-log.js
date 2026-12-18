@@ -33,6 +33,7 @@ const crypto = require("node:crypto");
 const { requestContext, coarseIp, safeJsonParse } = require("./security");
 const { scrub } = require("./log");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const FILE = "_audit.log", HEAD = "_audit.head";
 const GENESIS = "0".repeat(64);
@@ -108,14 +109,14 @@ function createAudit(config, logger, { clock = () => new Date() } = {}) {
         if (size > 0 && size + Buffer.byteLength(text) > maxBytes) {
           place = "rotate"; rotate();
           // with keep 0 the previous file is gone: the head file carries the chain on
-          if (keep === 0) { try { fs.writeFileSync(headFile, JSON.stringify({ seq: at.seq, h: at.h }), { mode: 0o600 }); } catch (e) { /* best effort */ } }
+          if (keep === 0) { try { writeState(headFile, JSON.stringify({ seq: at.seq, h: at.h })); } catch (e) { /* best effort */ } }
           at = tip(); rec = Object.assign({ seq: at.seq + 1 }, clean, { prev: at.h });
           text = JSON.stringify(Object.assign({}, rec, { h: lineHash(at.h, JSON.stringify(rec)) })) + "\n";
         }
       }
       place = "append"; fs.appendFileSync(file, text, { mode: 0o600 });
       rec = safeJsonParse(text);
-      place = "head"; fs.writeFileSync(headFile + ".tmp", JSON.stringify({ seq: rec.seq, h: rec.h }), { mode: 0o600 }); fs.renameSync(headFile + ".tmp", headFile);
+      place = "head"; writeState(headFile, JSON.stringify({ seq: rec.seq, h: rec.h }));
       HAF.noteWrite(file); HAF.noteWrite(headFile);
     } catch (e) {
       // the request never fails for it, but the fault is visible: an error line (code and place, never the record) and

@@ -34,6 +34,7 @@ const { safeJsonParse, requestContext } = require("./security"); // safe JSON (a
 const path = require("node:path");
 const LC = require("./lib-cache"); // the store's working copies (SRV-DATA-01)
 const crypto = require("node:crypto");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const { sha256 } = require("./store");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
@@ -89,14 +90,14 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     if (config.vapidPublicKey && config.vapidPrivateKey) return (vapid = { publicKey: config.vapidPublicKey, privateKey: config.vapidPrivateKey, subject });
     const f = path.join(config.dataDir, "_vapid.json");
     let k = null; try { k = JSON.parse(fs.readFileSync(f, "utf8")); } catch { k = null; }
-    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: clock().toISOString() }); fs.writeFileSync(f, JSON.stringify(k), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
+    if (!k || !k.publicKey || !k.privateKey) { k = Object.assign(WP.generateVapidKeys(), { createdAt: clock().toISOString() }); writeState(f, JSON.stringify(k)); require("./ha-feed").noteWrite(f); }
     return (vapid = { publicKey: k.publicKey, privateKey: k.privateKey, subject });
   }
   function signKey() {
     if (actKey) return actKey;
     const f = path.join(config.dataDir, "_w10i.key");
     try { actKey = Buffer.from(fs.readFileSync(f, "utf8").trim(), "base64url"); } catch { actKey = null; }
-    if (!actKey || actKey.length < 32) { actKey = crypto.randomBytes(32); fs.writeFileSync(f, actKey.toString("base64url"), { mode: 0o600 }); require("./ha-feed").noteWrite(f); }
+    if (!actKey || actKey.length < 32) { actKey = crypto.randomBytes(32); writeState(f, actKey.toString("base64url")); require("./ha-feed").noteWrite(f); }
     return actKey;
   }
   const mac = s => crypto.createHmac("sha256", signKey()).update(s).digest().subarray(0, 18).toString("base64url");
