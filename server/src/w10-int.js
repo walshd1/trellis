@@ -280,7 +280,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     const headers = { "Content-Type": "application/json", "User-Agent": "TrellisSync-Webhooks/1", "X-Trellis-Event": p.event, "X-Trellis-Delivery": p.deliveryId, "X-Trellis-Timestamp": String(ts), "X-Trellis-Signature": sign(p.secret, ts, p.body) };
     try {
       const r = await fetchImpl(p.url, { method: "POST", headers, body: p.body, redirect: "manual", signal: AbortSignal.timeout(10000) });
-      try { await r.arrayBuffer(); } catch { /* */ }
+      try { await r.arrayBuffer(); } catch { /* only drained */ }
       return { ok: r.status >= 200 && r.status < 300, status: r.status };
     } catch (e) { return failure(e); }
   }
@@ -728,7 +728,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
       const u = new URL(req.url, "http://x");
       let a = u.searchParams.get("a"), mins = u.searchParams.get("m");
       const buf = await readBody(req, 4096);
-      if (!a && buf.length) { try { const j = safeJsonParse(buf.toString("utf8"), { maxDepth: 4 }); a = j.action; mins = j.minutes; } catch { /* */ } }
+      if (!a && buf.length) { try { const j = safeJsonParse(buf.toString("utf8"), { maxDepth: 4 }); a = j.action; mins = j.minutes; } catch { /* not JSON: no action */ } }
       try { send(res, 200, await pushAction(m[1], a, mins), cors); }
       catch (e) { if (e.status === 404) authFailed(); send(res, e.status || 500, { error: e.status ? e.message : "internal error" }, cors); }
       return true;
@@ -769,7 +769,7 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
     let queued = 0;
     await each(async ns => { // each library on its own (src/ns-runner.js): a slow receiver holds back no other library
       let c; try { c = await load(ns); } catch { return; }
-      try { queued += c.hooks.queue.length; } catch { /* */ }
+      try { queued += c.hooks.queue.length; } catch { /* a runner without a queue counts 0 */ }
       try {
         out.pushed += await pushReminders(ns, c, now);
         if (c.hooks.queue.length) out.delivered += await flush(ns, now);

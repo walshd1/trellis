@@ -117,7 +117,7 @@ function createPuller({ dataDir, from, token, logger = null, fetch: fetchImpl = 
     try { r = await doFetch(base + "/v1/replica/" + sub, { headers: { Authorization: "Bearer " + token, Accept: "application/json", "X-Trellis-Standby": id }, signal: ctl.signal, cache: "no-store" }); }
     catch (e) { clearTimeout(t); throw Object.assign(new Error("the primary is unreachable"), { code: "unreachable", status: 0 }); }
     clearTimeout(t);
-    if (!r.ok) { let j = null; try { j = await r.json(); } catch (e) { /* */ } throw Object.assign(new Error((j && typeof j.error === "string" ? j.error.slice(0, 200) : "HTTP " + r.status)), { status: r.status, code: j && j.code }); }
+    if (!r.ok) { let j = null; try { j = await r.json(); } catch (e) { /* no JSON body: the status names the error */ } throw Object.assign(new Error((j && typeof j.error === "string" ? j.error.slice(0, 200) : "HTTP " + r.status)), { status: r.status, code: j && j.code }); }
     return r;
   }
   /** Refuse a primary whose epoch is below this standby's own; learn a higher one. → whether to go on. */
@@ -241,7 +241,7 @@ function createPuller({ dataDir, from, token, logger = null, fetch: fetchImpl = 
   const sleep = ms => new Promise(r => { const t = setTimeout(r, ms); if (t.unref) t.unref(); wakeSleep = () => { clearTimeout(t); r(); }; });
   return {
     start() { if (running) return; running = true; stopped = false; loop = run(); },
-    async stop() { stopped = true; running = false; try { if (ctl) ctl.abort(); } catch (e) { /* */ } if (wakeSleep) wakeSleep(); try { await loop; } catch (e) { /* */ } },
+    async stop() { stopped = true; running = false; try { if (ctl) ctl.abort(); } catch (e) { /* already aborted */ } if (wakeSleep) wakeSleep(); try { await loop; } catch (e) { /* stopping: the loop logs its own failures */ } },
     resyncNow: () => resync(),
     /** Lag and state for the admin page / an admin's /v1/health. */
     status() {

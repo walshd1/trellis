@@ -39,7 +39,7 @@ function createFileLock({ file, id, url = null, ttlMs = 15000, now = Date.now })
         await new Promise(r => setTimeout(r, 10));
       }
     }
-    try { return await fn(); } finally { try { fs.rmdirSync(mutex); } catch (e) { /* */ } }
+    try { return await fn(); } finally { try { fs.rmdirSync(mutex); } catch (e) { /* a mutex left behind is removed as stale after 10 s */ } }
   }
   const read = () => { try { const j = safeJsonParse(fs.readFileSync(file, "utf8")); return j && typeof j.id === "string" ? j : null; } catch (e) { return null; } };
   function write(j) {

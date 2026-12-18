@@ -808,7 +808,7 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
       store.wakeAll(); // long polls answer now
       while (current && Date.now() < deadline - 1000) await sleep(100);
       if (current) { st.leader = false; await current.catch(() => {}); } // a move still running: its next step sees no leadership and aborts
-      for (const s of conns) { try { s.end(); } catch (e) { /* */ } }
+      for (const s of conns) { try { s.end(); } catch (e) { /* already closed */ } }
       setTimeout(() => { for (const s of conns) s.destroy(); }, Math.max(0, deadline - Date.now())).unref();
       if (cfg.limitsSnapshotMs > 0) saveLimits(); // the next leader starts from these counts
       if (st.leader) { st.leader = false; await lock.release().catch(e => log("warn", "lock release failed", { err: String(e.message) })); }

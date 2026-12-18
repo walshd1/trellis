@@ -328,7 +328,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     }
     return out;
   }
-  async function logout(conn) { try { await Promise.race([conn.cmd("LOGOUT"), new Promise(r => setTimeout(r, 2000))]); } catch (e) { /* closing anyway */ } try { conn.socket.destroy(); } catch (e) { /* */ } }
+  async function logout(conn) { try { await Promise.race([conn.cmd("LOGOUT"), new Promise(r => setTimeout(r, 2000))]); } catch (e) { /* closing anyway */ } try { conn.socket.destroy(); } catch (e) { /* already closed */ } }
 
   const uidsOf = r => { const out = []; for (const u of r.untagged) { const m = /^\* SEARCH\b(.*)$/i.exec(u.text); if (m) m[1].trim().split(/\s+/).filter(Boolean).forEach(x => { const n = Number(x); if (Number.isInteger(n) && n > 0) out.push(n); }); } return [...new Set(out)].sort((a, b) => a - b); };
   const imapDate = ms => { const d = new Date(ms); return `${d.getUTCDate()}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
@@ -452,7 +452,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   /* ---- scheduler: a loop per enabled namespace; IDLE where offered, else a check every 5 minutes ---- */
   const loops = new Map(); let timer = null; let stopped = false;
   const sleep = (ms, l) => new Promise(r => { const t = setTimeout(r, ms); if (t.unref) t.unref(); if (l) l.wake = () => { clearTimeout(t); r(); }; });
-  function stopWatcher(ns) { const l = loops.get(ns); if (!l) return; l.stop = true; if (l.wake) l.wake(); if (l.conn) { try { l.conn.socket.destroy(); } catch (e) { /* */ } } loops.delete(ns); }
+  function stopWatcher(ns) { const l = loops.get(ns); if (!l) return; l.stop = true; if (l.wake) l.wake(); if (l.conn) { try { l.conn.socket.destroy(); } catch (e) { /* already closed */ } } loops.delete(ns); }
   async function loop(ns, l, o) {
     while (!l.stop && !stopped) {
       const c = await load(ns).catch(() => null);

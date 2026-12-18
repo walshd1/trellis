@@ -612,8 +612,8 @@ function createProxy({ cfg, logger = null, bus = null }) {
     async stop(graceMs = cfg.graceMs) {
       if (stopping) return; stopping = true;
       server.close();
-      for (const set of sse.values()) for (const res of [...set]) { try { res.write("\nretry: 2000\n\n"); res.end(); } catch (e) { /* */ } }
-      for (const t of inflight) if (t.res.trellisSse) { try { t.res.end(); } catch (e) { /* */ } }
+      for (const set of sse.values()) for (const res of [...set]) { try { res.write("\nretry: 2000\n\n"); res.end(); } catch (e) { /* already closed */ } }
+      for (const t of inflight) if (t.res.trellisSse) { try { t.res.end(); } catch (e) { /* already closed */ } }
       for (const s of conns) if (!s._httpMessage) s.end(); // idle keep-alive connections
       const deadline = Date.now() + graceMs;
       while (inflight.size && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));

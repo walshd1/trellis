@@ -174,6 +174,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file. Fixed: a leftover `delta.json.promote.tmp` made a promotion delete that space's delta log instead of marking
   it, and a leftover `_backup-status.json.tmp` stopped the backup time being recorded. Test: SF-09 in
   `server/test/state-file.test.js` (fails without the change).
+- Server: no catch block swallows an error without saying why (clean code audit EXT-09). The 22 blocks that held only
+  an empty comment now name their reason (a socket already closed, a part without stats, a body only drained), and two
+  of them now act. Stopping the background jobs (on fencing, draining or a restart after promotion) stops each job on
+  its own and logs one that fails; before, one failing job left the jobs after it running, even on a fenced node. A
+  failing fence or lease hook in `src/ha.js` is logged instead of ignored. Test: "a failing fence hook is logged" in
+  `server/test/n-ha-fence.test.js` (fails without the change). `stopJobs` lives in `src/server.js`, which runs as a
+  script and has no unit test.
 - App: menus have named slots (clean code audit FEA-07, step 2). The project page's ⋯ menu runs `Pipes "menu:project"`
   and the task menu runs `Pipes "menu:task"` while they draw, so the Theme and Cover items and "Complete as of an earlier
   time…" are part of the menu instead of being patched in after every click and render (and a mutation observer on the

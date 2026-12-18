@@ -116,8 +116,14 @@ function startJobs(a) {
   a.nextcloud.start(config.integrationsTickMs); // wave Q: CalDAV sync, Nextcloud backups, Talk / Matrix notices (src/int-nextcloud.js)
   if (a.accounts) a.accounts.start(); // hosted accounts: deletions past their grace period, expired links (src/accounts.js)
 }
-/** Stop them (fenced, before the app restarts after a promotion, or draining). */
-function stopJobs(a) { nm.stopJobs(); try { a.integrations.stop(); a.pushHooks.stop(); a.imap.stop(); a.ws.stop(); a.nextcloud.stop(); if (a.accounts) a.accounts.stop(); } catch (e) { /* */ } }
+/** Stop them (fenced, before the app restarts after a promotion, or draining). Each part stops on its own: one that
+ *  throws is logged and the parts after it still stop. */
+function stopJobs(a) {
+  nm.stopJobs();
+  for (const [job, part] of [["integrations", a.integrations], ["push_webhooks", a.pushHooks], ["imap", a.imap], ["workspace", a.ws], ["nextcloud", a.nextcloud], ["accounts", a.accounts]]) {
+    try { if (part) part.stop(); } catch (e) { logger.error("a background job did not stop", { job, err: String(e && e.message).slice(0, 200) }); }
+  }
+}
 /** Build the app, start its HA part (a primary checks its peer first) and listen; jobs only on a primary. */
 async function boot() {
   const httpObs = nm.httpObserver(undefined, tracer);

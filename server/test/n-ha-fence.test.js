@@ -231,4 +231,15 @@ describe("createHa without a server: readiness, the promotion lease, the min-epo
     assert.equal(nl.writable(), false); assert.deepEqual(nl.view().alerts, []); assert.notEqual(nl.view().lease.lastError, null);
     nl.stop();
   });
+  test("a failing fence hook is logged, not swallowed (clean code audit EXT-09)", async () => {
+    const lines = [], logger = { info() {}, warn() {}, debug() {}, error: (msg, f) => lines.push([msg, f]) };
+    const ha = H.createHa({ config: { dataDir: tmpDir(), role: "primary" }, logger });
+    await ha.start({ onFenced: () => { throw new Error("stop failed"); } });
+    ha.fence("test");
+    assert.equal(ha.fenced(), true);
+    const hit = lines.find(([m]) => /fence hook failed/.test(m));
+    assert.ok(hit, "the hook's failure is logged");
+    assert.equal(hit[1].err, "stop failed");
+    ha.stop();
+  });
 });

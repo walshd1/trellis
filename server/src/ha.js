@@ -372,7 +372,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     log("error", "this server fenced itself: another server is the primary with a higher epoch", Object.assign({ reason, was, epoch: epochState.epoch }, f));
     alert("fenced", Object.assign({ reason }, f));
     auditNow("ha.fenced", Object.assign({ reason, epoch: epochState.epoch }, f));
-    try { if (hooks.onFenced) hooks.onFenced(); } catch (e) { /* */ }
+    try { if (hooks.onFenced) hooks.onFenced(); } catch (e) { log("error", "the fence hook failed: background jobs may still run", { err: String(e && e.message).slice(0, 200) }); }
     if (feed) { feed.close(); feed = null; }
   }
   /** Ask the peer's /v1/health; fence when it is a primary with a higher epoch. */
@@ -417,7 +417,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
     leaseOk = ok;
     if (ok) log("info", "write lease held", { epoch: epochState.epoch });
     else if (role === "primary") { log("error", "write lease lost: writes are refused until the witness grants it again", { epoch: epochState.epoch }); alert("lease_lost"); }
-    if (!quiet && role !== "fenced") { try { if (hooks.onLease) hooks.onLease(ok); } catch (e) { /* */ } }
+    if (!quiet && role !== "fenced") { try { if (hooks.onLease) hooks.onLease(ok); } catch (e) { log("error", "the lease hook failed", { held: ok, err: String(e && e.message).slice(0, 200) }); } }
   }
   // mutate:end ha-lease
 

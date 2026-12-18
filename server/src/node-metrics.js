@@ -201,16 +201,16 @@ function createNodeMetrics(o) {
       auditAt.set({}, Math.round(auditCheckedAt / 1000));
     }
     if (!app) return;
-    try { const w = app.eventStream && app.eventStream.stats ? app.eventStream.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* */ }
-    try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); if (l && l.max > 0) sseLimit.set({ channel: "live" }, l.max); } catch (e) { /* */ }
+    try { const w = app.eventStream && app.eventStream.stats ? app.eventStream.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* a part without stats keeps its last value */ }
+    try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); if (l && l.max > 0) sseLimit.set({ channel: "live" }, l.max); } catch (e) { /* a part without stats keeps its last value */ }
     // totals kept by the modules themselves: they live as long as the app, and a promotion builds a new app, which
     // Prometheus' rate() / increase() treat as a counter reset
-    try { const st = app.service && app.service.stats ? app.service.stats() : null; if (st) skewWarn.set({}, st.clockSkewWarnings); } catch (e) { /* */ }
+    try { const st = app.service && app.service.stats ? app.service.stats() : null; if (st) skewWarn.set({}, st.clockSkewWarnings); } catch (e) { /* a part without stats keeps its last value */ }
     try {
       const h = app.pushHooks && app.pushHooks.stats ? app.pushHooks.stats() : null;
       if (h) { for (const k of HOOK_OUTCOMES) hookOut.set({ outcome: k }, h[k] || 0); if (h.queued !== null && h.queued !== undefined) hookQueue.set({}, h.queued); }
-    } catch (e) { /* */ }
-    try { const q = app.quota && app.quota.stats ? app.quota.stats() : null; if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } } catch (e) { /* */ }
+    } catch (e) { /* a part without stats keeps its last value */ }
+    try { const q = app.quota && app.quota.stats ? app.quota.stats() : null; if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } } catch (e) { /* a part without stats keeps its last value */ }
     const ha = app.ha; if (!ha) return;
     const r = ha.role();
     for (const x of ROLES) role.set({ role: x }, x === r ? 1 : 0);

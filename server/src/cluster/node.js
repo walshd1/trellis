@@ -345,7 +345,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
     const feed = ha && ha.feed;
     if (feed) { const t0 = Date.now(); const want = feed.noted(); while (feed.seq() < want && Date.now() - t0 < 2000) await new Promise(r => setTimeout(r, 10)); }
     let streams = 0;
-    for (const ns of group) { if (eventStream && eventStream.endNs) streams += eventStream.endNs(ns); if (live && live.closeSpace) { try { streams += live.closeSpace(ns, "moved") || 0; } catch (e) { /* */ } } }
+    for (const ns of group) { if (eventStream && eventStream.endNs) streams += eventStream.endNs(ns); if (live && live.closeSpace) { try { streams += live.closeSpace(ns, "moved") || 0; } catch (e) { /* closed anyway: not counted */ } } }
     const exports = await exportRoot(group);
     audit("cluster.move.freeze", { move: b.move, namespaces: group.length, streams });
     return { seq: feed ? feed.seq() : 0, instance: feed ? feed.instance : null, exports, digest: digestOf(exports) };
@@ -587,7 +587,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
       if (tokenFails.over(ip)) { send(res, 429, { error: "too many wrong node tokens", code: "bad_node_token" }, { "Retry-After": "60" }); return true; }
       if (!net.plainHttpOk(req, config) || !net.nodeTokenOk(value, token)) {
         tokenFails.hit(ip);
-        try { audit("cluster.token.fail", { result: "fail", reason: net.plainHttpOk(req, config) ? "token" : "transport" }); } catch (e) { /* */ }
+        try { audit("cluster.token.fail", { result: "fail", reason: net.plainHttpOk(req, config) ? "token" : "transport" }); } catch (e) { /* the audit log reports its own failures */ }
         send(res, 403, { error: "invalid node token", code: "bad_node_token" }); return true;
       }
       trusted = true;
