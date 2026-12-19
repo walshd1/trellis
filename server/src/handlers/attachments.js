@@ -6,8 +6,8 @@
  * rule of restricted projects (404), the editor rule for replace and delete (403), then the size limit and the storage
  * budget (413). Writes run under the namespace lock and, on a cluster node, the move guard.
  *
- * Loaded by: src/app.js (the /v1 handler registry, src/route-handlers.js). Tests: server/test/attachments*.test.js, space-share*.test.js,
- * quota*.test.js and the HTTP suite.
+ * Loaded by: src/app.js (the /v1 handler registry, src/route-handlers.js). Tests: server/test/rest.test.js, route-handlers.test.js,
+ * space-restricted.test.js, space-share.test.js, security-limits.test.js and the HTTP suite.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

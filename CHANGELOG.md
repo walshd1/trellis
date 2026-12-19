@@ -375,6 +375,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: the end-to-end encryption dialog's two refusals are covered. E2S-03 checks that two passphrases that differ
   turn nothing on and leave the server copy unchanged; E2S-06 checks that a wrong passphrase when joining an encrypted
   library stays in the same view, unlocks nothing and opens no data. Clean code audit A7 step 9.
+- Tooling: `scripts/contract-check.js` now checks that every `test/…` path named in the contracts, `docs/*.md`, the app,
+  server and tooling scripts and the tests' header comments exists (CONTRACT-5), so renaming a test cannot leave a stale
+  path. It found six headers naming tests that never existed (`l-admin-page`, `o-cluster-proxy`, `attachments*`,
+  `api-tokens*`, and a `.smoke.js` for `qc-omniproject` and for `guarded-checks`); each now names the tests that cover
+  it. Clean code audit A11 step 1.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

@@ -52,7 +52,7 @@
  *
  * Routes: GET /admin (the page), /admin/app.js, /admin/app.css; /admin/api/… (see route below); GET /admin/oidc/start and
  * /admin/oidc/callback. Every security event goes to the audit log (src/audit-log.js). Tests: test/l-admin.test.js,
- * test/l-oidc.test.js, test/l-audit.test.js, test/l-admin-page.test.js, test/m-webauthn.test.js.
+ * test/l-oidc.test.js, test/l-audit.test.js, test/m-webauthn.test.js, test/p-admin-console.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

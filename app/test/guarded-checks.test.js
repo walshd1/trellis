@@ -1,5 +1,5 @@
-/* Security checks that depend on another module refuse when that module is absent (node side of
- * test/guarded-checks.smoke.js; the shape of js/sync/trellis-sync-http.js trustFor).
+/* Security checks that depend on another module refuse when that module is absent, checked in Node
+ * (the shape of js/sync/trellis-sync-http.js trustFor).
  *   GC-U01 safeUrl / TrellisSafe.url (js/security/secrets-and-allowlists.js): without W13D.safeHref every link is refused
  *   GC-U02 the Store seam (js/security/client-hardening.js): without TrellisSafe every record write is refused
  *   GC-U03 pairing (js/sync/devices-ui.js pinOk): without TrellisTrust the server-pin comparison answers no

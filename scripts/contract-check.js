@@ -10,6 +10,10 @@
  *    docs/archive, the generated CODEMAP.md or RESTRUCTURE-PLAN.md, which records the old names on purpose) mention exists
  *    under app/ (a "*" in a path is a wildcard that must match at least one file).
  * 3. Every app/js and app/lib script is named in CONTRACT.md, so a new file gets an entry in its feature chapter.
+ * 4. Every test/<name>.js path that the same docs, the app, server and tooling scripts and the header comments of the
+ *    app and server tests name exists, so renaming a test cannot leave a stale path (clean code audit A11 step 1).
+ *    app/test/… and server/test/… name their folder; deploy/test/… is under deploy/; a bare test/… may be either. A "*"
+ *    must match at least one file.
  *
  * Usage: node scripts/contract-check.js                 run the checks (app/test/contract.test.js runs them too)
  *        node scripts/contract-check.js --glance <area>  print the "At a glance" list of a feature chapter, from the
@@ -79,6 +83,35 @@ function docFiles() {
   return out;
 }
 
+const TEST_EXAMPLES = new Set(["x.test.js"]); // CONTRACT.md's "node test/x.test.js" names no real file
+/** test/… paths a text mentions, each {dir, name, line}: dir is the folder before test/ ("", "app/", "server/", "deploy/"). */
+function testPathsIn(text) {
+  const out = [];
+  text.split("\n").forEach((l, i) => { for (const m of l.matchAll(/(?<![\w.\/-])((?:app|server|deploy)\/)?test\/([\w*.-]+\.js)(?![\w\/])/g)) if (!TEST_EXAMPLES.has(m[2])) out.push({ dir: m[1] || "", name: m[2], line: i + 1 }); });
+  return out;
+}
+const listCache = new Map();
+const dirList = d => { if (!listCache.has(d)) listCache.set(d, fs.existsSync(d) ? fs.readdirSync(d) : []); return listCache.get(d); };
+function testExists(p) {
+  const dirs = p.dir ? [p.dir + "test"] : ["app/test", "server/test"];
+  const re = new RegExp("^" + p.name.split("*").map(s => s.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*") + "$");
+  return dirs.some(d => dirList(path.join(ROOT, d)).some(f => re.test(f)));
+}
+const TEST_DIRS = ["app/test", "server/test"];
+/** The scripts whose comments name tests: app/js, app/src/lib, server/src, server/scripts, scripts, deploy/test, and the
+ *  app and server tests (fixtures left out). */
+function scriptFiles() {
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? (e.name === "fixtures" ? [] : walk(path.join(d, e.name))) : e.name.endsWith(".js") ? [path.join(d, e.name)] : []);
+  return ["app/js", "app/src/lib", "server/src", "server/scripts", "scripts", "deploy/test", ...TEST_DIRS].flatMap(d => walk(path.join(ROOT, d))).sort();
+}
+/** The text of f to search: a test's header comment only (its body holds sample paths), any other file whole. */
+function namedText(f) {
+  const t = read(f);
+  if (!TEST_DIRS.some(d => f.startsWith(path.join(ROOT, d) + path.sep))) return t;
+  const m = /^(?:#![^\n]*\n)?\s*(?:"use strict";\s*)?\/\*[\s\S]*?\*\//.exec(t);
+  return m ? m[0] : "";
+}
+
 function check() {
   const files = allFiles();
   const res = { errors: [] };
@@ -96,6 +129,12 @@ function check() {
   for (const f of docFiles()) for (const p of pathsIn(read(f))) { nPaths++; if (!pathExists(p.path, files)) bad.push(`${path.relative(ROOT, f)}:${p.line} ${p.path}`); }
   res.paths = nPaths;
   if (bad.length) res.errors.push(`${bad.length} js/ or lib/ paths in the docs do not exist under app/:\n  ` + bad.join("\n  "));
+  // 4. every named test path exists
+  const badT = [];
+  let nTests = 0;
+  for (const f of [...docFiles(), ...scriptFiles()]) for (const p of testPathsIn(namedText(f))) { nTests++; if (!testExists(p)) badT.push(`${path.relative(ROOT, f)}:${p.line} ${p.dir}test/${p.name}`); }
+  res.tests = nTests;
+  if (badT.length) res.errors.push(`${badT.length} test files named in the docs and script headers do not exist:\n  ` + badT.join("\n  "));
   // 3. every script has an entry
   const c = read(CONTRACT);
   const unnamed = files.filter(f => !c.includes(f));
@@ -157,12 +196,12 @@ function glance(area) {
   return out;
 }
 
-module.exports = { check, glance, namesIn, pathsIn, oldText, MARKER };
+module.exports = { check, glance, namesIn, pathsIn, testPathsIn, testExists, oldText, MARKER };
 
 if (require.main === module) {
   const argv = process.argv.slice(2);
   if (argv[0] === "--glance") { console.log(glance(argv[1]).join("\n")); process.exit(0); }
   const res = check();
-  console.log(`contract-check: ${res.coverage.found} / ${res.coverage.total} names of the old contract found (${res.coverage.staleNames} old script names left out), ${res.paths} js/ and lib/ paths in the docs checked, ${res.files} scripts named`);
+  console.log(`contract-check: ${res.coverage.found} / ${res.coverage.total} names of the old contract found (${res.coverage.staleNames} old script names left out), ${res.paths} js/ and lib/ paths in the docs checked, ${res.tests} test paths checked, ${res.files} scripts named`);
   if (res.errors.length) { console.error(res.errors.join("\n")); process.exit(1); }
 }
