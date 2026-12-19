@@ -77,7 +77,7 @@ the OIDC time-out.
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke
    checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
-   expiry, purpose, binding, node and double spend.
+   expiry, purpose, binding, node and double spend. **Done:** ACH-01…05.
 6. `server/test/p-accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
    `accounts.js` has a test (as WAR-15 does). **Done:** PAR-01…07; it found `passkeys_max` untested.
 7. Pairing transitions as a table (`server/src/pair-steps.js`) with a test over every state and step (D2 first).

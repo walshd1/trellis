@@ -71,6 +71,7 @@ const { takeAttempt } = require("./attempts"); // failure limits count attempts 
 const WA = require("./webauthn");
 const U = require("./account-util");
 const { createOrgs } = require("./account-orgs");
+const { createChallenges } = require("./account-challenge");
 const G = require("./account-gdpr");
 const { optionalLog } = require("./log");
 const { readState, writeState } = require("./durable-file");
@@ -389,39 +390,8 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   }
   /** Whether passkeys can work for this request's page: always on this server's origin; a listed app origin only when covered. */
   const passkeysHere = req => { const o = appOrigin(req); if (!o) return true; try { return originsOf(req).includes(o); } catch (e) { return false; } };
-  /**
-   * A challenge: rand ‖ expiry ‖ HMAC(purpose, bind[, node]) ‖ node: any node with the SaaS key checks it; in a cluster it
-   * also names the node that issued it (bound by the HMAC), which remembers it once used (see the header).
-   */
-  function newChallenge(purpose, bind) {
-    const r = crypto.randomBytes(16), exp = Buffer.alloc(8); exp.writeBigUInt64BE(BigInt(now() + CHALLENGE_TTL));
-    const tag = crypto.createHmac("sha256", key).update(Buffer.concat([r, exp, Buffer.from("|" + purpose + "|" + bind + (nodeId ? "|" + nodeId : ""))])).digest().subarray(0, 16);
-    return Buffer.concat([r, exp, tag, Buffer.from(nodeId, "utf8")]).toString("base64url");
-  }
-  const usedChallenges = new Map();
-  /**
-   * A challenge string checked for purpose / bind: ours (HMAC), well formed and not expired → {ch, exp, node} (node: the
-   * issuing node's id, "" outside a cluster), else null. Says nothing about whether it was used (spendChallenge).
-   */
-  function parseChallenge(ch, purpose, bind) {
-    if (typeof ch !== "string" || !/^[A-Za-z0-9_-]{54,96}$/.test(ch)) return null;
-    const b = Buffer.from(ch, "base64url"); if (b.length < 40 || b.length > 72) return null;
-    const node = b.subarray(40).toString("utf8");
-    if (node && !/^[a-z0-9][a-z0-9-]{0,31}$/.test(node)) return null;
-    const want = crypto.createHmac("sha256", key).update(Buffer.concat([b.subarray(0, 24), Buffer.from("|" + purpose + "|" + bind + (node ? "|" + node : ""))])).digest().subarray(0, 16);
-    if (!crypto.timingSafeEqual(want, b.subarray(24, 40))) return null;
-    const exp = Number(b.readBigUInt64BE(16));
-    return exp > now() ? { ch, exp, node } : null;
-  }
-  /** Remember a challenge as used on this node → false when it was used already. */
-  function spendChallenge(ch, exp) {
-    const t = now();
-    if (usedChallenges.has(ch)) return false;
-    for (const [k, v] of usedChallenges) if (v <= t) usedChallenges.delete(k);
-    if (usedChallenges.size > 10000) usedChallenges.delete(usedChallenges.keys().next().value);
-    usedChallenges.set(ch, exp);
-    return true;
-  }
+  // passkey challenges: issue, parse (ours, live, for purpose / bind) and spend once on the issuing node (src/account-challenge.js)
+  const { issue: newChallenge, parse: parseChallenge, spend: spendChallenge } = createChallenges({ key, nodeId, now, ttlMs: CHALLENGE_TTL });
   /**
    * The challenge inside a credential's clientDataJSON, when it is ours, live, unused and for purpose / bind → it, else null.
    * One another node issued is spent there (peer call saas-challenge); when that node can't be asked the answer is null.

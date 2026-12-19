@@ -1119,7 +1119,7 @@ e-mail to the control node, which holds the node token anyway.
 
 ### 5f. Hosted accounts (package p-accounts)
 
-Nothing below applies unless `TRELLIS_SYNC_SAAS=1` (server/src/accounts.js, account-orgs.js, account-gdpr.js; operator
+Nothing below applies unless `TRELLIS_SYNC_SAAS=1` (server/src/accounts.js, account-challenge.js, account-orgs.js, account-gdpr.js; operator
 guide docs/saas.md). A self-hosted server with configured tokens is unchanged.
 
 | Party | Holds | Must not be able to |

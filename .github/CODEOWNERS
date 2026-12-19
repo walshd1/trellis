@@ -44,6 +44,7 @@
 /server/src/route-handlers.js             @walshd1
 /server/src/devices.js                    @walshd1
 /server/src/accounts.js                   @walshd1
+/server/src/account-challenge.js          @walshd1
 /server/src/admin.js                      @walshd1
 /server/src/oidc.js                       @walshd1
 /server/src/oidc-core.js                  @walshd1
