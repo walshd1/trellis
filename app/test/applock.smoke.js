@@ -254,11 +254,13 @@ H.run(async () => {
      reloads on an erase. */
   await T("LK-12", async ({ p, ev, ok }) => {
     await seed(ev); await setPin(ev, "7171"); await settle(p);
+    await ev(() => store.flush && store.flush()); // the task is written before tab B loads (B missed it now and then)
     const b = await p.context().newPage(); b.errs = []; b.on("pageerror", e => b.errs.push(e.message));
     await b.route(/^https?:\/\//, r => r.abort()); await b.goto(p.url()); await ready(b); await b.waitForTimeout(800);
     // the PIN check is 600,000 rounds of PBKDF2: wait for the unlocked library, not a fixed time (it failed under load)
     await b.fill("#lkIn", "7171"); await b.keyboard.press("Enter");
-    ok(await until(b, t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET), "tab B is unlocked and shows the library");
+    const opened = await until(b, t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET);
+    ok(opened, "tab B is unlocked and shows the library" + (opened ? "" : ": " + JSON.stringify(await b.evaluate(() => ({ screen: !!document.getElementById("appLock"), input: (document.getElementById("lkIn") || {}).value, status: (document.querySelector("#appLock [role=status], #appLock .lk-msg") || {}).textContent, rec: localStorage.getItem("trellis-lock-v1") && JSON.parse(localStorage.getItem("trellis-lock-v1")).fails, locked: typeof AppLock !== "undefined" && AppLock.locked() })))));
     await ev(() => AppLock.lockNow()); await settle(p);
     await b.evaluate(() => AppLock.unlock("7171")); // Lock now locked B too: its owner unlocks it again
     ok(await until(b, () => !AppLock.locked()), "tab B unlocked again");

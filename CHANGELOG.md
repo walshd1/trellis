@@ -360,6 +360,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   job and in one local run in three.
 - Tests: FX-08 reloads once the sidebar fold is stored instead of after a fixed wait (TST-01 fix): it failed in CI's
   WebKit job. The fixed-sleep baseline falls to 1,627.
+- Tests: LK-12 writes the task to storage before the second tab loads: the second tab sometimes opened without it,
+  so the check that it shows the library failed even after waiting (TST-01 fix). The check now prints what the tab
+  shows when it fails.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
