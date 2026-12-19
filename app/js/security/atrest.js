@@ -40,8 +40,8 @@
   /** @type {Record<string, string>} */
   const PUT = { tasks: "putTask", projects: "putProject", pages: "putPage" }, /** @type {Record<string, string>} */ DEL = { tasks: "deleteTask", projects: "deleteProject", pages: "deletePage" };
   const METHODS = ["putTask", "deleteTask", "putProject", "deleteProject", "putPage", "deletePage", "putSettings", "putOps", "delOps"];
-  /** @type {{ pause: any, noReload: boolean }} */
-  const test = { pause: null, noReload: false };
+  /** @type {{ pause: any, noReload: boolean, failVerify: boolean }} */
+  const test = { pause: null, noReload: false, failVerify: false }; // failVerify: the copy's check fails (the rollback smoke checks)
   const stats = { opened: 0, dropped: 0, unlockMs: 0, deriveMs: 0 };
   /** @type {any} */
   let resolveKey = null; const keyP = new Promise(r => { resolveKey = r; });
@@ -265,6 +265,7 @@
   /** @param {any} b @param {any} st */
   async function sameAs(b, st) {
     const d = await b.init(); if (b.close) await b.close(); else if (b._close) await b._close();
+    if (test.failVerify) return false;
     return COLLS.every(c => { const a = Object.keys(st[c] || {}), x = d[c] || {}; return a.length === Object.keys(x).length && a.every(id => !!x[id]); });
   }
   /** Turn it on (the caller checked the passphrase against the lock): seal the library into "trellis-atrest", commit, use
@@ -288,7 +289,12 @@
       await sealed.flush(); await pause("sealed");
       if (!(await sameAs(sealedOver(Object.assign({}, o, { platform: null }), Promise.resolve(key)), Store.state()))) throw code("verify");
       writeRec(Object.assign({}, rec, { state: "on", at: Date.now() })); // commit
-    } catch (e) { useStore(plain); lsSet(C.KEY, null); await dropDb(C.DB); throw e; }
+    } catch (e) {
+      // roll back: plain storage again, no record, and no sealed copy (closed first: an open connection blocks the delete)
+      useStore(plain); lsSet(C.KEY, null);
+      try { if (sealed.close) await sealed.close(); else if (sealed._close) await sealed._close(); } catch (x) { /* deleted below */ }
+      await dropDb(C.DB); throw e;
+    }
     live.key = key; useStore(TS.withTombstones(sealed));
     await pause("committed");
     if (plain.flush) await plain.flush();

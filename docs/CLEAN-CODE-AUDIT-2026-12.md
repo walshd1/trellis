@@ -76,7 +76,8 @@ the OIDC time-out.
    (LKU-13). Decide and document whether passkey and biometric failures count and respect the wait. **Done** as `begin` (LKU-13); today a failed passkey or biometric unlock neither counts nor waits, which is
    written down in `applock.js` and listed under "Waiting on the owner".
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke
-   checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record.
+   checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record. **Done:** ARU-09, AR5-13; AR5-13 found
+   that a failed turn-on left the sealed database behind (fixed). The moved-record case is open.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
    expiry, purpose, binding, node and double spend. **Done:** ACH-01…05.
 6. `server/test/p-accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in

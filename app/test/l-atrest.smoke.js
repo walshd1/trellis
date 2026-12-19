@@ -27,6 +27,9 @@
  *          removing the passkey removes its wrap (no button while sealed); adding a passkey while on wraps the key at once
  *   AR5-12 an authenticator without PRF: the passkey is added for the screen only, no wrap is written, and "Use passkey" is
  *          hidden while the data is sealed
+ *   AR5-13 a failed check of the copy rolls back turning it on (plain in use, no record, no sealed database) and turning it
+ *          off (sealed in use, record back to on); a PIN lock is refused with need_pass; AR5-13b without IndexedDB:
+ *          unavailable
  * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: node app/test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
@@ -387,6 +390,33 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       ok(!(await p.$("#lkPk")), "... and Use passkey stays hidden while the data is sealed");
       await unlock(p, PASS); await ready(p); ok((await titles(p)).includes(TITLE), "the passphrase opens it");
     }, { webauthn: { hasPrf: false } });
+    /* AR5-13 (clean code audit A7 step 4): when the copy's check fails, turning it on leaves the plain library in use and
+       no record or sealed database behind; turning it off leaves the sealed library in use with the record back "on".
+       Refusals: a PIN lock gives need_pass, a page without IndexedDB gives unavailable; nothing changes. */
+    await T("AR5-13", async ({ p, ev, ok }) => {
+      await seed(p);
+      await setLock(p, "pin", "4826");
+      ok(await ev(pass => TrellisAtRest.enable(pass).then(() => "", e => e.code), PASS) === "need_pass" && !(await ev(() => TrellisAtRest.on())), "a PIN lock: need_pass, still off");
+      await setLock(p, "pass", PASS);
+      const fail = () => ev(pass => { TrellisAtRest.test.failVerify = true; return TrellisAtRest.enable(pass).then(() => "", e => e.code).finally(() => { TrellisAtRest.test.failVerify = false; }); }, PASS);
+      ok(await fail() === "verify", "the copy's check fails: verify");
+      const after = { on: await ev(() => TrellisAtRest.on()), rec: await ev(() => localStorage.getItem("trellis-atrest-v1")), dbs: await dbs(p) };
+      ok(!after.on && !after.rec && !after.dbs.includes("trellis-atrest"), "turning it on rolled back: no record, no sealed database: " + JSON.stringify(after));
+      ok((await titles(p)).includes(TITLE) && (await rawDump(p)).includes(NOTE), "the plain library is still in use and whole");
+      await p.reload(); await ready(p); ok((await titles(p)).includes(TITLE), "and after a reload");
+      await enable(p);
+      const off = await ev(pass => { TrellisAtRest.test.failVerify = true; return TrellisAtRest.disable(pass).then(() => "", e => e.code).finally(() => { TrellisAtRest.test.failVerify = false; }); }, PASS);
+      ok(off === "verify" && await ev(() => TrellisAtRest.on() && TrellisAtRest.active()), "turning it off with a failed check: verify, still on and open");
+      ok(await ev(() => JSON.parse(localStorage.getItem("trellis-atrest-v1")).state) === "on" && (await dbs(p)).includes("trellis-atrest"), "the record is back to on and the sealed database stays");
+      await reloadSealed(p); await unlock(p, PASS); await ready(p); ok((await titles(p)).includes(TITLE), "the sealed library still opens with the passphrase");
+      await ev(() => { Object.defineProperty(window, "indexedDB", { value: undefined, configurable: true }); });
+      ok(await ev(() => !TrellisAtRest.available()), "without IndexedDB it is not available");
+    });
+    await T("AR5-13b", async ({ p, ev, ok }) => {
+      await seed(p); await setLock(p, "pass", PASS);
+      await ev(() => { Object.defineProperty(window, "indexedDB", { value: undefined, configurable: true }); });
+      ok(await ev(pass => TrellisAtRest.enable(pass).then(() => "", e => e.code), PASS) === "unavailable" && !(await ev(() => localStorage.getItem("trellis-atrest-v1"))), "without IndexedDB: unavailable, no record written");
+    });
   } finally { await browser.close(); if (srv) srv.close(); }
   if (fails.length) { console.log(`\nl-atrest.smoke.js: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`\nl-atrest.smoke.js: ${n} checks passed`);

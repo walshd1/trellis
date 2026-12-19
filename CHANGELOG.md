@@ -366,6 +366,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: encryption at rest's start decision and the record after an interrupted turn-off are pure functions in
   `lib/atrest.js` (`bootPlan`, `afterUnlock`) that `boot` uses; the behaviour is unchanged. Test ARU-09. Clean code
   audit A7 step 4.
+- App: when the check after copying the library fails, turning encryption at rest on now also removes the half-made
+  sealed database. Before, it stayed until the page closed: the copy still had a connection open, which blocks the
+  delete, and the delete took "blocked" for done. It held ciphertext under a key whose record was already gone. A
+  `failVerify` test hook makes the check fail. AR5-13 covers both rollbacks (on: plain in use, no record, no sealed
+  database; off: sealed in use, record back to on) and the `need_pass` and `unavailable` refusals. Clean code audit A7
+  step 4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
