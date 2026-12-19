@@ -101,14 +101,14 @@ const TrellisInbox = (() => {
         const p = P.cur; pid = p.id;
         Object.assign(p, { status: "archived", archivedAt: Date.now() }); saveProject(p);
         const have = secsOf(); const add = (p.sections || []).filter(s => !have.some(x => x.id === s.id)).map(s => ({ id: s.id, name: s.title || s.name || "", updatedAt: Date.now() }));
-        if (add.length) { S.settings.inboxSections = have.concat(add); saveSettings(); }
+        if (add.length) { setSetting("inboxSections", have.concat(add)); }
         P.tasks.forEach(t => { logActivity(t, "projectId", p.id, null); t.projectId = null; t.buckets = {}; saveTask(t); });
       }
     }));
     const undo = () => hush(() => Store.batch(() => {
       const p = Store.get("projects", pid);
       if (p) { if (before.proj) Object.assign(p, { status: before.proj.status, archivedAt: before.proj.archivedAt || null, sections: before.proj.sections }); else Object.assign(p, { status: "archived", archivedAt: Date.now() }); saveProject(p); }
-      if (to === "status") { S.settings.inboxSections = before.secs; saveSettings(); }
+      if (to === "status") { setSetting("inboxSections", before.secs); }
       before.tasks.forEach(b => { const t = Store.get("tasks", b.id); if (t && !t.deletedAt && (t.projectId || null) === (to === "project" ? pid : null)) { t.projectId = b.projectId; saveTask(t); } });
     }));
     toast(IT("done", { n: P.tasks.length }), undo);

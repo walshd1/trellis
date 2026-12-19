@@ -1,8 +1,9 @@
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 /* node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
    E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback /
    replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), download size caps
-   (CRY-03: sync texts, the HTTP client, WebDAV reads), ZIP-bomb and entry caps (js/io/zip.js). The CRY tests are the red
+   (CRY-03: sync texts, the HTTP client, WebDAV reads; U09: the client's time limit covers the answer), ZIP-bomb and entry caps (js/io/zip.js). The CRY tests are the red
    team's PoCs turned into assertions: they fail on 41aa02e and pass now. */
 const assert = require("node:assert");
 const S = require("../js/sync/sync.js");
@@ -129,6 +130,19 @@ test("W11X-U06 CRY-03: oversized sync data is refused before parsing (sync text,
   await assert.rejects(Http.createSelfHostedProvider({ baseUrl: "https://s.test", token: "t", fetch: lying }).pull(), e => e.status === 413, "a declared 60 MB answer is refused by the default cap");
 });
 
+test("W11X-U09 the HTTP client's time limit covers reading the answer: one that stalls halfway fails instead of hanging", async () => {
+  // headers and half a body, then nothing: the timer used to stop once the headers came, so the read (and every space sync
+  // queued behind it) waited for ever
+  const stall = async (url, init) => new Response(new ReadableStream({ start(c) {
+    c.enqueue(new TextEncoder().encode('{"snapshot": {"format": "trellis-sync", "tasks": {'));
+    init.signal.addEventListener("abort", () => c.error(new Error("aborted")));
+  } }), { status: 200, headers: { "content-type": "application/json" } });
+  const p = Http.createSelfHostedProvider({ baseUrl: "https://sync.test", token: "t", fetch: stall, timeoutMs: 200 });
+  const t0 = Date.now();
+  const r = await Promise.race([p.pull().then(() => "answered", e => "failed " + e.status), new Promise(res => setTimeout(() => res("still waiting"), 3000))]);
+  assert.strictEqual(r, "failed 0", "the stalled answer fails as unreachable within the time limit (" + (Date.now() - t0) + " ms)");
+});
+
 test("W11X-U07 ZIP bombs and entry floods are capped (js/io/zip.js read options; plug-in installs use tight ones)", async () => {
   const bombData = zlib.deflateRawSync(Buffer.alloc(8 * 1024 * 1024)); // 8 MB of zeros → a few kB
   const entry = (name, data, method, size) => ({ name, data, method, size });
@@ -159,7 +173,7 @@ test("W11X-U07 ZIP bombs and entry floods are capped (js/io/zip.js read options;
   const t0 = Date.now();
   await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 150 * 1024 * 1024)])), e => e.code === "zip_limit", "150 MB declared: over the per-file default");
   await assert.rejects(Zip.read(build([entry("big.csv", big, 8, 1000)])), e => e.code === "zip_limit", "150 MB behind a lying directory: the ratio cap stops inflation early");
-  assert.ok(Date.now() - t0 < 3000, "refused quickly: " + (Date.now() - t0) + " ms");
+  assert.ok(Date.now() - t0 < timeLimit(3000), "refused quickly: " + (Date.now() - t0) + " ms");
   await assert.rejects(Zip.read(honest), e => e.code === "zip_limit" && /tightly/.test(e.message), "8 MB from 8 KB (1000:1) is a bomb even under the size caps");
   const ok = zlib.deflateRawSync(Buffer.from(Array.from({ length: 40000 }, (_, i) => `row ${i},${(i * 7919) % 1000},Groceries`).join("\n")));
   const okLen = zlib.inflateRawSync(ok).length;

@@ -1,0 +1,26 @@
+[
+ {
+  "check": "pages, slip box, Trash, links, covers, import, workspaces",
+  "want": [
+   "bib import [18] {\"found\":1,\"added\":1,\"updated\":0}",
+   "page plain article.afp-doc.afp-afe-doc #7fc3fda2",
+   "page note article.afp-doc.afp-afe-doc #49cd0d45",
+   "page box article.afp-doc.afp-afe-doc #22f6f82c",
+   "more => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 138b1252 afp-turn,afp-move,afp-icon,afp-cover,afp-exp-md,w9p-pdf,afp-print,xo-open-page,afp-dup,afp-import,plr-pg-move,dxh-open,dxp-open,dxp-html-page,dxk-pagelink,dxa-mind,dxa-slides,dxa-slides-board,dxi-copymd,dxo-pg-coll,dxo-pg-folder,dxr-png,om-desc-tg,om-type-pick,om-tpl-use,om-home,om-widget-add,om-layout,om-related,afp-trash,close-modal /0",
+   "more, missing => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 138b1252 afp-turn,afp-move,afp-icon,afp-cover,afp-exp-md,w9p-pdf,afp-print,xo-open-page,afp-dup,afp-import,plr-pg-move,dxh-open,dxp-open,dxp-html-page,dxk-pagelink,dxa-mind,dxa-slides,dxa-slides-board,dxi-copymd,dxo-pg-coll,dxo-pg-folder,dxr-png,om-desc-tg,om-type-pick,om-tpl-use,om-home,om-widget-add,om-layout,om-related,afp-trash,close-modal /0",
+   "link a page => undef ; ops tasks:Linker ; toasts  ; hash #page-<id3> ; modal - | see [[page:<id1>|Plain page]]",
+   "link a task => undef ; ops tasks:Linker ; toasts  ; hash #page-<id3> ; modal - | x [[task:<id5>|Target task]]",
+   "cover from Unsplash => undef ; ops pages:Plain page ; toasts  ; hash #page-<id3> ; modal - | {\"kind\":\"url\",\"v\":\"https://images.unsplash.com/photo-1\",\"y\":50,\"credit\":{\"author\":\"Ann\",\"authorUrl\":\"https://unsplash.com/@ann\",\"id\":\"ph1\"}}",
+   "list background from Unsplash => undef ; ops settings:put ; toasts  ; hash #page-<id3> ; modal - | null",
+   "Unsplash, unknown photo => undef ; ops  ; toasts  ; hash #page-<id3> ; modal -",
+   "trash tasks div.tabbar.trash-bar p.muted div.list #caa3bb67 tab after tasks",
+   "trash pages div.tabbar.trash-bar p.muted div.list.afp-trash #c23b7398 tab after pages",
+   "import dialog => undef ; ops  ; toasts  ; hash #page-<id3> ; modal 78dea196 close-modal /0 | .md,.markdown,.txt,.zip,image/*,.pdf,.bib,.json / ",
+   "import a .bib => promise undef ; ops settings:put ; toasts Imported 1 reference. ; hash #page-<id3> ; modal - | doe20,knuth84",
+   "import .bib and .md => promise undef ; ops settings:put,pages:Mixed ; toasts Imported 1 reference./Imported 1 note. ; hash #zk ; modal - | doe20,knuth84,x1 | 1",
+   "import .md only => promise undef ; ops pages:Solo ; toasts Imported 1 note. ; hash #zk ; modal - | 1",
+   "delete workspace, first => undef ; ops  ; toasts  ; hash #settings ; modal - | [\"w2\"]",
+   "delete workspace, confirm => undef ; ops settings:put ; toasts Deleted the workspace. Its items moved to Personal. ; hash #settings ; modal - | [\"default\"]"
+  ]
+ }
+]

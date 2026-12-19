@@ -26,7 +26,7 @@ function go(route) {
   if ((S.route === "trash") !== (route === "trash")) S.sel.clear(); // Trash selections never leak into live lists (and back)
   S.route = route; S.search = ""; $("#search").value = ""; S.kb = -1; S.ui.fpop = null; S.ui.ltbOpen = null;
   if (location.hash.slice(1) !== route) location.hash = route;
-  setNavOpen(false); headKey = null; render(); $("#scroll").scrollTop = 0;
+  setNavOpen(false); invalidateHeader(); render(); $("#scroll").scrollTop = 0;
   Hooks.emit("route:changed", c);
 }
 /** Sidebar as a slide-in drawer (tablet) or bottom sheet (phone, opened from the tab bar's More). */
@@ -36,7 +36,8 @@ function setNavOpen(on) {
   if (typeof renderTabbar === "function") renderTabbar();
   if (on) { const f = side.querySelector(".nav.on") || side.querySelector(".nav"); if (f) setTimeout(() => f.focus({ preventScroll: false }), 30); }
 }
-window.addEventListener("hashchange", () => { const r = location.hash.slice(1); if (r && r !== S.route) { S.route = r; headKey = null; render(); } });
+// the address's #route is outside input (a link, a typed address): TrellisInbound.route (lib/inbound.js) allows only route characters
+window.addEventListener("hashchange", () => { const r = TrellisInbound.route(location.hash.slice(1)); if (r && r !== S.route) { S.route = r; invalidateHeader(); render(); } });
 
 /* ---------- built-in actions ---------- */
 Object.assign(ACT, {
@@ -68,8 +69,8 @@ Object.assign(ACT, {
   "area-cycle": (el, e, c) => { e.stopPropagation(); const f = S.ui.areaFilter; f[c.v] = !f[c.v] ? "in" : f[c.v] === "in" ? "out" : undefined; if (!f[c.v]) delete f[c.v]; render(); },
   "myday-add": (el, e, c) => { e.stopPropagation(); updateTask(c.id, { myDay: today(), ...(c.task.status === "inbox" ? { status: "next" } : {}) }); },
   "del-sdsec": (el, e, c) => { S.settings.somedaySections = S.settings.somedaySections.filter(s => s.id !== c.v); all().filter(t => t.somedaySection === c.v).forEach(t => { t.somedaySection = null; saveTask(t); }); saveSettings(); },
-  "form:sdsec": f => { const name = f.name.value.trim(); if (!name) return; S.settings.somedaySections = (S.settings.somedaySections || []).concat([{ id: newId(), name }]); saveSettings(); f.reset(); },
-  "save-search": () => { const f = { id: newId(), name: S.search.slice(0, 40), query: S.search }; S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); go("filter-" + f.id); },
+  "form:sdsec": f => { const name = f.name.value.trim(); if (!name) return; setSetting("somedaySections", (S.settings.somedaySections || []).concat([{ id: newId(), name }])); f.reset(); },
+  "save-search": () => { const f = { id: newId(), name: S.search.slice(0, 40), query: S.search }; setSetting("filters", (S.settings.filters || []).concat([f])); go("filter-" + f.id); },
   "close-modal": () => closeModal(),
   "close-drawer": () => closeDrawer(),
   help: () => helpModal(),
@@ -94,7 +95,7 @@ ACT["f-due"] = (el, e, c) => { const f = fscope(el); f.due = f.due === c.v ? "" 
 ACT["ref-archived"] = el => { S.ui.refArchived = !!el.checked; renderBody(); };
 ACT["ltb-sort"] = el => { lpSet("sort:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
 ACT["ltb-group"] = el => { lpSet("group:" + el.dataset.v, el.value === "default" ? null : el.value); renderBody(); };
-ACT["ltb-density"] = el => { S.settings.density = el.value; saveSettings(); render(); };
+ACT["ltb-density"] = el => { setSetting("density", el.value); render(); };
 function togglePick(id) { if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); render(); }
 /** Extra bulk controls: fn() → HTML (js/plane/views.js: state, priority, assignees, cycle, module, estimate, archive). */
 const BULK_EXTRA = [() => w13h("estBulkHTML")]; // time estimate (js/projects/project-tools.js)
@@ -161,6 +162,9 @@ ACT["bulk-tag"] = el => { const v = el.value; if (!v) return; const tag = v.slic
 ACT["bulk-ctx"] = el => { const v = el.value; if (!v) return; const c = v.slice(1); [...S.sel].forEach(id => { const t = S.tasks[id]; updateTask(id, { contexts: v[0] === "+" ? [...new Set([...(t.contexts || []), c])] : (t.contexts || []).filter(x => x !== c) }); }); };
 
 /* ---------- delegation ---------- */
+// CU-06: a two-click confirm's data-confirm counts only on an element this app armed on an earlier click (kept in memory):
+// markup that arrives with the attribute set (a synced record's) starts unarmed
+const ARMED = new WeakSet();
 document.addEventListener("click", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   if (el.closest(".menu") === null && S.ui.drawerMenu && !el.closest("#drawer")) { S.ui.drawerMenu = false; }
@@ -168,7 +172,9 @@ document.addEventListener("click", e => {
   if (el.tagName === "INPUT" && (el.type === "checkbox") && a !== "pick" && a !== "rv" && ACT[a]) { /* checkbox acts handled on change */ }
   if (!fn) return;
   if (el.tagName === "A") e.preventDefault();
+  if (!ARMED.has(el)) delete el.dataset.confirm;
   try { fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: S.tasks[el.dataset.id] }); } catch (err) { console.error(err); toast("Something went wrong with that action. Try again."); }
+  if (el.dataset.confirm) ARMED.add(el);
 });
 document.addEventListener("change", e => {
   const el = e.target.closest("[data-act-change]"); if (!el) return;
@@ -202,7 +208,7 @@ document.addEventListener("input", e => {
     const v = t.value; const lines = v.split(/\r?\n/).filter(x => x.trim());
     $("#qaPreview").innerHTML = !v.trim() ? "" : lines.length > 1 ? `<span class="chip">${lines.length} tasks will be added${/^\s+/m.test(v) ? " (indented lines become subtasks)" : ""}</span>` : previewChips(parseQuick(v));
   }
-  if (t.id === "search") { S.search = t.value.trim(); headKey = null; renderBody(); }
+  if (t.id === "search") { S.search = t.value.trim(); invalidateHeader(); renderBody(); }
   if (t.id === "refSearch") { S.ui.refSearch = t.value; clearTimeout(refTimer); refTimer = setTimeout(() => { if (window.W9U && W9U.forceBody) W9U.forceBody(); else renderBody(); }, 150); } // narrows while typing, keeping the caret (js/core/render-fixes.js)
   if (t.id === "boardSearch") { filterState("board").q = t.value; renderBody(); }
 });
@@ -322,9 +328,9 @@ addStyle(`.row.kb{box-shadow:inset 3px 0 0 var(--accent);background:var(--surfac
 /* ---------- boot ---------- */
 if (!ACT.settings) ACT.settings = () => go("settings");
 if (!ACT.examples) ACT.examples = () => toast("Examples are still loading.");
-S.route = location.hash.slice(1) || S.settings.homeRoute || "focus";
+S.route = TrellisInbound.route(location.hash.slice(1)) || S.settings.homeRoute || "focus";
 // Saved settings arrive later (initBackend); remember that no hash was given so the saved start page can apply then.
-S._homePending = location.hash.slice(1) ? null : S.route;
+S._homePending = TrellisInbound.route(location.hash.slice(1)) ? null : S.route;
 render();
 initBackend();
 setInterval(checkRemindersNow, 15000); setTimeout(checkRemindersNow, 2500); // nothing in the sandbox (js/tasks/reminders.js)

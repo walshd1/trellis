@@ -1,0 +1,18 @@
+[
+ {
+  "check": "tracking start / stop: presence, live push, focus sessions, tracking off",
+  "want": [
+   "start => Alpha ; pc1 ; on:Alpha ; Tracking time on “Alpha” ; 0/0 ; me:Alpha ; focus0",
+   "start same => Alpha ; pc1 ;  ;  ; 0/0 ; me:Alpha ; focus0",
+   "switch, taken over => Beta ; pc2 ; on:Beta ; Tracking time on “Beta” ; 0/600 ; dev-phone:on,me:Beta ; focus0",
+   "stop => - ; pc3 ; off: ; Stopped. 10m on “Beta” today. ; 0/600 ; dev-phone:off,me:off ; focus0",
+   "stop idle => - ; pc3 ;  ;  ; 0/600 ; dev-phone:off,me:off ; focus0",
+   "tracking off => - ; pc3 ;  ; Time tracking is off. Turn it on in Settings → Time tracking. | Time tracking is off. Turn it on in Settings → Time tracking. ; 0/600 ; dev-phone:off,me:off ; focus0",
+   "stop request => - ; pc5 ; off: ; Tracking time on “Alpha” | Tracking was stopped from Tablet. ; 0/600 ; dev-phone:off,me:off,stop ; focus0",
+   "deleted task => - ; pc5 ;  ;  ; 0/600 ; dev-phone:off,me:off ; focus0",
+   "focus session => Alpha ; pc6 ; on:Alpha ; Tracking time on “Alpha” | Focus session started ; 0/600 ; dev-phone:off,me:Alpha ; focus1:work",
+   "toggle => Beta ; pc6 ;  ; Stopped. 0m on “Alpha” today. | Tracking time on “Beta” ; 0/600 ; dev-phone:off,me:Beta ; focus1",
+   "toggle off => - ; pc6 ;  ; Stopped. 10m on “Beta” today. ; 0/600 ; dev-phone:off,me:off ; focus1"
+  ]
+ }
+]

@@ -1,0 +1,31 @@
+[
+ {
+  "check": "notification texts, the break message and sounds",
+  "want": {
+   "shown": [
+    "Pay rent now | Due today",
+    "Time for a break | Stretch for 1:02",
+    "Time for a break | You've been working for 0:45 without a break."
+   ],
+   "kept": "Stretch for ${duration}",
+   "freqs": [
+    880,
+    1760,
+    2640,
+    784,
+    1175,
+    1568,
+    784,
+    1175,
+    1568,
+    1568,
+    2350,
+    3136
+   ],
+   "sounds": [
+    "break:bell",
+    "break:chime"
+   ]
+  }
+ }
+]

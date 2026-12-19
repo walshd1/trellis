@@ -14,6 +14,7 @@
  *                           append <text>|prepend <text>|duplicate [mods]|purge|track [@n] [day] HH:MM - HH:MM|untrack @n
  *   trellis context [list|define|delete|<name>|none] | undo | tui | config [name [value]]
  *   trellis completion bash|zsh|fish | _commands | _projects | _tags   shell completion (src/cli/completion.js)
+ *   trellis calc <expression>           a date (eom+2d, now+1wk) or a duration (2h30min) worked out (src/cli/calc.js)
  *   rc.<name>=<value> on any command line; settings and aliases in the rc file (src/cli/rc.js)
  */
 const os = require("node:os");
@@ -34,7 +35,7 @@ const VERSION = require("../package.json").version;
 const TEXT_REPORTS = ["count", "calendar", "summary", "stats", "burndown", "burndown.daily", "burndown.weekly", "burndown.monthly", "history", "history.daily", "history.weekly", "history.monthly", "history.annual"];
 const READ_CMDS = new Set([...M.REPORT_NAMES, "projects", "tags", "export", "info", "_projects", "_tags", ...TEXT_REPORTS]);
 const ID_CMDS = new Set(["done", "delete", "start", "stop", "modify", "annotate", "denotate", "edit", "info", "append", "prepend", "duplicate", "purge", "track", "untrack"]);
-const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "devices", "setup-key", "help", "version", "key", "config", "import", "context", "completion", "_commands", "_projects", "_tags"]);
+const OTHER_CMDS = new Set(["add", "log", "undo", "tui", "login", "logout", "devices", "setup-key", "help", "version", "key", "config", "import", "context", "completion", "calc", "_commands", "_projects", "_tags"]);
 const ALL_CMDS = new Set([...READ_CMDS, ...ID_CMDS, ...OTHER_CMDS]);
 const ALIASES = { ls: "list", rm: "delete", del: "delete", mod: "modify", ann: "annotate", show: "info", complete: "done", dup: "duplicate", cal: "calendar", "?": "help" };
 /** Commands that ask before changing more than `bulk` tasks at once (Taskwarrior's rc.bulk, default 3). */
@@ -55,6 +56,7 @@ function parseArgv(argv) {
       case "--color": flags.color = true; break;
       case "--no-color": flags.color = false; break;
       case "--insecure-http": flags.insecureHttp = true; break;
+      case "--trust-new-key": flags.trustNewKey = true; break;
       case "--encrypted": flags.encrypted = true; break;
       case "--store-key": flags.storeKey = true; break;
       case "--yes": case "--force": flags.yes = true; break;
@@ -114,6 +116,7 @@ Changes (ids, or a filter: every task it matches; more than 3 tasks ask first):
   import <file>|-         Taskwarrior JSON (task export), through the app's importer; known uuids are updated
   undo                    revert the last change this client made (repeatable)
   tui                     full-screen view (press ? inside for keys)
+  calc <expression>       work out a date (eom+2d, now+1wk, fri) or a duration (2h30min, 3wks); --json for JSON
   completion bash|zsh|fish  print a shell completion script: eval "$(trellis completion bash)" in ~/.bashrc,
                           source <(trellis completion zsh) in ~/.zshrc; it lists _commands, _projects and _tags
 
@@ -121,8 +124,9 @@ Contexts (shared with the app's Taskwarrior contexts):
   context list | context define <name> <filter> | context <name> | context none | context delete <name>
 
 Filters: project:Home +tag -tag @ctx due.before:fri due:today priority:H status:pending|completed|deleted|waiting
-  uuid:<id> limit:<n|page>, free words, virtual tags (+OVERDUE +TODAY +ACTIVE +COMPLETED +DELETED …), or/and/() for grouping.
-IDs: 3, 1-4, 2,5 (the working set the last report numbered), uuid:<prefix>, or a full task id.
+  uuid:<id or Taskwarrior uuid prefix> limit:<n|page>, free words, virtual tags (+OVERDUE +TODAY +ACTIVE +COMPLETED +DELETED …), or/and/() for grouping.
+IDs: 3, 1-4, 2,5 (the working set the last report numbered), uuid:<prefix>, a full task id, or 8+ hex digits of the
+  Taskwarrior uuid (3f2a91bc; info shows it).
 
 Settings: rc.<name>=<value> for one command; the rc file (trellis config shows where) for good:
   trellis config alias.rm delete | config bulk 5 | config defaultwidth 100 | config default.command list | config <name>
@@ -133,7 +137,7 @@ Setup: trellis login [https://sync.example.com]   (token from a no-echo prompt; 
   logout | key forget (drop a stored encryption key)
 Devices: trellis devices (list this library's devices) | trellis setup-key rotate (a new setup key, shown once; the server's
   configured token then stops working for this library: log in again with the new key)
-Options: --json --color --no-color --insecure-http --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
+Options: --json --color --no-color --insecure-http --trust-new-key --encrypted --store-key --data-dir DIR [--namespace HEX] --url URL --yes
 `;
 
 /* ---------- main ---------- */
@@ -164,6 +168,7 @@ async function main(argv, io = {}) {
     if (cmd === "key") { if (args[0] !== "forget") throw new CliError("usage: trellis key forget", 2); const c = config.load(); delete c.encKey; config.save(c); out("The stored encryption key was removed."); return 0; }
     if (cmd === "config") return configCmd(ctx, args, file.values);
     if (cmd === "completion") { const sc = COMP.script(args[0]); if (!sc) throw new CliError("usage: trellis completion bash|zsh|fish", 2); io.stdout.write(sc); return 0; }
+    if (cmd === "calc") { const r = require("./cli/calc").calc(args, { QuickAdd: M.QuickAdd, now: io.now() }); out(flags.json ? JSON.stringify(r) : r.text); return 0; }
     if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     if (cmd === "devices" || cmd === "setup-key") return await devicesCmd(ctx, cmd, args);
     ctx.backend = backendFor(ctx);
@@ -217,7 +222,7 @@ function backendFor(ctx) {
   const url = flags.url || io.env.TRELLIS_URL || c.url;
   const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url) throw new CliError("no server: run `trellis login https://your-sync-server`, or set TRELLIS_URL and TRELLIS_TOKEN", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const enc = () => B.encryptedBackend(client, { token, config, env: io.env, ask: ctx.ask, storeKey: !!flags.storeKey });
   if (flags.encrypted) return enc();
   // the REST API until a task route answers 409 {encrypted: true}: then the encrypted snapshot path, for the rest of the run
@@ -241,7 +246,7 @@ async function devicesCmd(ctx, cmd, args) {
   const { flags, io, config, out } = ctx;
   const c = config.load(); const url = flags.url || io.env.TRELLIS_URL || c.url; const token = io.env.TRELLIS_TOKEN || c.token;
   if (!url || !token) throw new CliError("no server: run `trellis login https://your-sync-server` first", 2);
-  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url, token, insecureHttp: !!(flags.insecureHttp || c.insecureHttp), fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   if (cmd === "devices") {
     const j = (await client.request("GET", "/v1/devices")).json || {};
     if (flags.json) { out(JSON.stringify(j)); return 0; }
@@ -272,7 +277,7 @@ async function login(ctx, args) {
   const { base } = checkUrl(url, { insecureHttp: !!flags.insecureHttp });
   const token = (await promptSecret("Token (input hidden): ", { input: io.stdin, output: io.stderr })).trim();
   if (!token) throw new CliError("no token entered", 2);
-  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err });
+  const client = createClient({ url: base, token, insecureHttp: !!flags.insecureHttp, fetchImpl: io.fetchImpl, warn: ctx.err, pins: config.pins(), trustNewKey: !!flags.trustNewKey });
   const h = await client.request("GET", "/v1/health");
   if (!h.json || !h.json.capabilities) throw new CliError("the server did not accept that token (or is not a Trellis sync server)", 2);
   let encrypted = false;
@@ -348,6 +353,158 @@ function filterTasks(ctx, data, words, cmd, cf) {
 const title = t => `'${term.clean(t.title || "").slice(0, 80)}'`;
 const notFoundComment = e => !!e && e.status === 404 && /comment not found/i.test(String(e.message || ""));
 /** picked: tasks chosen already (the TUI's selection) instead of id words. */
+/** The fields of t that patch will change, as they are now (null for a field t lacks): what `undo` writes back. */
+const before = (t, patch) => Object.fromEntries(Object.keys(patch).map(k => [k, t[k] === undefined ? null : t[k]]));
+
+/** What each per-task command does to one task t (runCommand resolves the tasks first). e: the run's shared state
+ * ({ctx, cmd, backend, data, lib, ws, rest, tasks, ops, out, num, bulkOk}); a handler that changes a task pushes its undo
+ * record onto e.ops, which UNDO below reverts by its op name. info, the reports and add are handled before this. */
+const RUN = {
+  async done(e, t, ver) {
+    const { out, num } = e;
+    if (M.isDone(t)) { out(`Task ${num(t)} ${title(t)} is already done.`); return; }
+    const r = await e.backend.complete(t.id, ver);
+    e.ops.push({ op: "done", id: t.id, title: t.title, status: t.status, base: t.updatedAt, after: r.task.updatedAt, nextId: r.next ? r.next.id : null });
+    delete e.lib.active[t.id];
+    out(`Completed task ${num(t)} ${title(t)}.` + (r.next ? ` The next occurrence was created${r.next.due ? ` (due ${term.clean(r.next.due)})` : ""}.` : ""));
+  },
+  async delete(e, t) {
+    const { out, num } = e;
+    if (t.deletedAt) { out(`Task ${num(t)} ${title(t)} is already deleted.`); return; }
+    if (!e.bulkOk && !(await confirm(e.ctx, `Delete task ${num(t)} ${title(t)}? (y/N) `))) { out(`Task ${num(t)} not deleted.`); return; }
+    await e.backend.remove(t.id);
+    e.ops.push({ op: "delete", id: t.id, title: t.title });
+    delete e.lib.active[t.id];
+    out(`Deleted task ${num(t)} ${title(t)} (in Trash; \`trellis undo\` brings it back).`);
+  },
+  async purge(e, t) {
+    await e.backend.purge(t.id);
+    delete e.lib.active[t.id];
+    e.out(`Purged task ${title(t)}: it is gone for good.`);
+  },
+  async start(e, t) {
+    const { out, num, lib } = e;
+    if (!M.isOpen(t)) throw new CliError(`task ${num(t)} is not open`, 2);
+    if (lib.active[t.id]) { out(`Task ${num(t)} ${title(t)} is already started.`); return; }
+    lib.active[t.id] = e.ctx.now.getTime(); e.ops.push({ op: "start", id: t.id, title: t.title });
+    out(`Starting task ${num(t)} ${title(t)}.`);
+  },
+  async stop(e, t, ver) {
+    const { out, num, lib, ctx } = e;
+    const since = lib.active[t.id];
+    if (!since) { out(`Task ${num(t)} ${title(t)} is not started.`); return; }
+    const min = Math.round((ctx.now.getTime() - since) / 60000);
+    let after = null;
+    // round 11 (row 200): the stop records the interval and the time per day, as the app's timer does (src/cli/track.js)
+    let was = Number(t.timeSpent) || 0;
+    if (min > 0) {
+      const r = TRK.trackPatch(t, { s: since, e: ctx.now.getTime() }, null, ctx.now);
+      was = before(t, r.patch);
+      const res = await e.backend.patch(t.id, r.patch, ver); after = (res.task || res).updatedAt;
+    }
+    delete lib.active[t.id];
+    e.ops.push({ op: "stop", id: t.id, title: t.title, since, min, before: was, base: t.updatedAt, after });
+    out(`Stopped task ${num(t)} ${title(t)}${min > 0 ? ` (${min} min added to its tracked time)` : ""}.`);
+  },
+  async modify(e, t, ver) {
+    const { cmd, rest, ctx } = e;
+    let patch;
+    if (cmd === "modify") {
+      const mods = M.parseMods(rest, { now: ctx.now });
+      patch = M.patchFor(t, mods);
+      if (mods.project !== undefined) patch.projectId = mods.project === null ? null : await projectId(ctx, e.data, mods.project);
+      if (!Object.keys(patch).length) throw new CliError("modify needs modifications (for example: trellis 3 modify due:fri +home)", 2);
+    } else {
+      const text = rest.join(" ").trim();
+      if (!text) throw new CliError(`${cmd} needs the words to add (for example: trellis 3 ${cmd} today)`, 2);
+      patch = { title: (cmd === "append" ? `${t.title || ""} ${text}` : `${text} ${t.title || ""}`).trim().slice(0, 500) };
+    }
+    const was = before(t, patch);
+    const r = await e.backend.patch(t.id, patch, ver);
+    const task = r.task || r;
+    e.ops.push({ op: "modify", id: t.id, title: t.title, before: was, base: t.updatedAt, after: task.updatedAt });
+    e.out(cmd === "modify" ? `Modified task ${e.num(t)} ${title(task)}.` : `${cmd === "append" ? "Appended to" : "Prepended to"} task ${e.num(t)}: ${title(task)}.`);
+  },
+  async duplicate(e, t) {
+    const task = await duplicate(e.ctx, e.data, t, e.rest);
+    e.ops.push({ op: "add", id: task.id, title: task.title });
+    let label = task.id.slice(0, 8);
+    if (M.isOpen(task)) { e.ws.push(task.id); label = String(e.ws.length); }
+    e.out(`Created task ${label} ${title(task)} (a duplicate of task ${e.num(t)}).`);
+  },
+  async annotate(e, t, ver) {
+    const text = e.rest.join(" ").trim();
+    if (!text) throw new CliError("annotate needs the text", 2);
+    const r = await e.backend.addComment(t.id, text, ver);
+    e.ops.push({ op: "annotate", id: t.id, title: t.title, commentId: r.comment.id, base: t.updatedAt, after: r.task.updatedAt });
+    e.out(`Annotated task ${e.num(t)} ${title(t)}.`);
+  },
+  async denotate(e, t, ver) {
+    const text = e.rest.join(" ").trim().toLowerCase();
+    const cs = (t.comments || []).filter(c => c && typeof c.text === "string");
+    const c = cs.find(x => x.text.toLowerCase() === text) || (text ? cs.find(x => x.text.toLowerCase().includes(text)) : cs[cs.length - 1]);
+    if (!c) { if (e.tasks.length > 1) return; throw new CliError(`task ${e.num(t)} has no annotation matching that text`, 2); }
+    const r = await e.backend.removeComment(t.id, c.id, ver);
+    // journalled with the comment itself, so `undo` puts it back (with its id and time) before older entries are undone
+    e.ops.push({ op: "denotate", id: t.id, title: t.title, comment: { id: c.id, text: c.text, at: Number(c.at) || e.ctx.now.getTime() }, base: t.updatedAt, after: (r && (r.task || r).updatedAt) || null });
+    e.out(`Removed the annotation '${term.clean(c.text).slice(0, 60)}' from task ${e.num(t)}.`);
+  },
+  async track(e, t, ver) {
+    const { cmd, rest, ctx } = e;
+    let r;
+    if (cmd === "track") { const iv = TRK.parseTrack(rest, ctx.now); if (iv.error) throw new CliError(iv.error, 2); r = TRK.trackPatch(t, iv, iv.n, ctx.now); }
+    else r = TRK.untrackPatch(t, Number(String(rest[0] || "").replace(/^@/, "")), ctx.now);
+    if (r.error) throw new CliError(r.error, 2);
+    const was = before(t, r.patch);
+    const res = await e.backend.patch(t.id, r.patch, ver); const task = res.task || res;
+    e.ops.push({ op: "modify", id: t.id, title: t.title, before: was, base: t.updatedAt, after: task.updatedAt });
+    e.out(`${cmd === "untrack" ? "Removed an interval from" : r.old ? "Corrected an interval of" : "Tracked an interval on"} task ${e.num(t)} ${title(t)}; ${Math.round(Number(task.timeSpent) || 0)} min tracked in all.`);
+  },
+  async edit(e, t, ver) {
+    const r = await edit(e.ctx, e.data, t, ver);
+    if (r) e.ops.push(r);
+  },
+};
+RUN.append = RUN.prepend = RUN.modify;
+RUN.untrack = RUN.track;
+
+/** How `undo` reverts each journalled op (the records RUN, add and edit push). u: {ctx, backend, lib, byId, changed,
+ * relink, lines}; t is the task as loaded now (or undefined), ver its version, name its quoted title. */
+const UNDO = {
+  async add(u, op, t, ver, name) { if (t && !t.deletedAt) await u.backend.remove(op.id); delete u.lib.active[op.id]; u.lines.push(`Removed the added task ${name} (it is in Trash).`); },
+  async delete(u, op, t, ver, name) { await u.backend.restore(op.id); u.lines.push(`Restored task ${name}.`); },
+  async done(u, op, t, ver, name) {
+    if (u.changed(op)) throw new CliError(`task ${name} changed after it was completed; not undone`);
+    const next = op.nextId && u.byId.get(op.nextId);
+    if (next && !next.deletedAt) await u.backend.remove(op.nextId);
+    u.relink(op, await u.backend.reopen(op.id, ["next", "inbox", "waiting", "someday"].includes(op.status) ? op.status : "next", ver));
+    u.lines.push(`Reopened task ${name}${op.nextId ? " (and removed its next occurrence)" : ""}.`);
+  },
+  async modify(u, op, t, ver, name) {
+    if (u.changed(op)) throw new CliError(`task ${name} changed after this client modified it; not undone`);
+    u.relink(op, await u.backend.patch(op.id, op.before, ver)); u.lines.push(`Reverted the modification of task ${name}.`);
+  },
+  async annotate(u, op, t, ver, name) {
+    // a comment already gone (removed in the app, or by a denotate whose own entry was dropped) is nothing to undo
+    try { u.relink(op, await u.backend.removeComment(op.id, op.commentId, ver)); u.lines.push(`Removed the annotation added to task ${name}.`); }
+    catch (e) { if (!notFoundComment(e)) throw e; u.lines.push(`The annotation added to task ${name} was already removed.`); }
+  },
+  async denotate(u, op, t, ver, name) {
+    if (!t || t.deletedAt) throw new CliError(`task ${name} is gone; its annotation can't be put back`);
+    u.relink(op, await u.backend.addComment(op.id, op.comment.text, ver, { id: op.comment.id, at: op.comment.at }));
+    u.lines.push(`Put back the annotation '${term.clean(op.comment.text).slice(0, 60)}' on task ${name}.`);
+  },
+  async start(u, op, t, ver, name) { delete u.lib.active[op.id]; u.lines.push(`Task ${name} is no longer started.`); },
+  async stop(u, op, t, ver, name) {
+    if (op.min > 0) { if (u.changed(op)) throw new CliError(`task ${name} changed after it was stopped; not undone`); u.relink(op, await u.backend.patch(op.id, op.before && typeof op.before === "object" ? op.before : { timeSpent: op.before }, ver)); }
+    u.lib.active[op.id] = op.since; u.lines.push(`Task ${name} is started again.`);
+  },
+  async edit(u, op, t, ver, name) {
+    if (u.changed(op)) throw new CliError(`task ${name} changed after it was edited; not undone`);
+    u.relink(op, await u.backend.patch(op.id, op.before, ver)); u.lines.push(`Reverted the edit of task ${name}.`);
+  },
+};
+
 async function runCommand(ctx, cmd, filter, args, picked = null) {
   const { out, backend } = ctx;
   if (cmd === "undo") return undo(ctx);
@@ -404,97 +561,9 @@ async function runCommand(ctx, cmd, filter, args, picked = null) {
   }
   const ops = [];
   try {
-    for (const t of tasks) {
-      const ver = data.versions[t.id];
-      if (cmd === "done") {
-        if (M.isDone(t)) { out(`Task ${num(t)} ${title(t)} is already done.`); continue; }
-        const r = await backend.complete(t.id, ver);
-        ops.push({ op: "done", id: t.id, title: t.title, status: t.status, base: t.updatedAt, after: r.task.updatedAt, nextId: r.next ? r.next.id : null });
-        delete lib.active[t.id];
-        out(`Completed task ${num(t)} ${title(t)}.` + (r.next ? ` The next occurrence was created${r.next.due ? ` (due ${term.clean(r.next.due)})` : ""}.` : ""));
-      } else if (cmd === "delete") {
-        if (t.deletedAt) { out(`Task ${num(t)} ${title(t)} is already deleted.`); continue; }
-        if (!bulkOk && !(await confirm(ctx, `Delete task ${num(t)} ${title(t)}? (y/N) `))) { out(`Task ${num(t)} not deleted.`); continue; }
-        await backend.remove(t.id);
-        ops.push({ op: "delete", id: t.id, title: t.title });
-        delete lib.active[t.id];
-        out(`Deleted task ${num(t)} ${title(t)} (in Trash; \`trellis undo\` brings it back).`);
-      } else if (cmd === "purge") {
-        await backend.purge(t.id);
-        delete lib.active[t.id];
-        out(`Purged task ${title(t)}: it is gone for good.`);
-      } else if (cmd === "start") {
-        if (!M.isOpen(t)) throw new CliError(`task ${num(t)} is not open`, 2);
-        if (lib.active[t.id]) { out(`Task ${num(t)} ${title(t)} is already started.`); continue; }
-        lib.active[t.id] = ctx.now.getTime(); ops.push({ op: "start", id: t.id, title: t.title });
-        out(`Starting task ${num(t)} ${title(t)}.`);
-      } else if (cmd === "stop") {
-        const since = lib.active[t.id];
-        if (!since) { out(`Task ${num(t)} ${title(t)} is not started.`); continue; }
-        const min = Math.round((ctx.now.getTime() - since) / 60000);
-        let after = null;
-        // round 11 (row 200): the stop records the interval and the time per day, as the app's timer does (src/cli/track.js)
-        let before = Number(t.timeSpent) || 0;
-        if (min > 0) {
-          const r = TRK.trackPatch(t, { s: since, e: ctx.now.getTime() }, null, ctx.now);
-          before = Object.fromEntries(Object.keys(r.patch).map(k => [k, t[k] === undefined ? null : t[k]]));
-          const res = await backend.patch(t.id, r.patch, ver); after = (res.task || res).updatedAt;
-        }
-        delete lib.active[t.id];
-        ops.push({ op: "stop", id: t.id, title: t.title, since, min, before, base: t.updatedAt, after });
-        out(`Stopped task ${num(t)} ${title(t)}${min > 0 ? ` (${min} min added to its tracked time)` : ""}.`);
-      } else if (cmd === "modify" || cmd === "append" || cmd === "prepend") {
-        let patch;
-        if (cmd === "modify") {
-          const mods = M.parseMods(rest, { now: ctx.now });
-          patch = M.patchFor(t, mods);
-          if (mods.project !== undefined) patch.projectId = mods.project === null ? null : await projectId(ctx, data, mods.project);
-          if (!Object.keys(patch).length) throw new CliError("modify needs modifications (for example: trellis 3 modify due:fri +home)", 2);
-        } else {
-          const text = rest.join(" ").trim();
-          if (!text) throw new CliError(`${cmd} needs the words to add (for example: trellis 3 ${cmd} today)`, 2);
-          patch = { title: (cmd === "append" ? `${t.title || ""} ${text}` : `${text} ${t.title || ""}`).trim().slice(0, 500) };
-        }
-        const before = Object.fromEntries(Object.keys(patch).map(k => [k, t[k] === undefined ? null : t[k]]));
-        const r = await backend.patch(t.id, patch, ver);
-        const task = r.task || r;
-        ops.push({ op: "modify", id: t.id, title: t.title, before, base: t.updatedAt, after: task.updatedAt });
-        out(cmd === "modify" ? `Modified task ${num(t)} ${title(task)}.` : `${cmd === "append" ? "Appended to" : "Prepended to"} task ${num(t)}: ${title(task)}.`);
-      } else if (cmd === "duplicate") {
-        const task = await duplicate(ctx, data, t, rest);
-        ops.push({ op: "add", id: task.id, title: task.title });
-        let label = task.id.slice(0, 8);
-        if (M.isOpen(task)) { ws.push(task.id); label = String(ws.length); }
-        out(`Created task ${label} ${title(task)} (a duplicate of task ${num(t)}).`);
-      } else if (cmd === "annotate") {
-        const text = rest.join(" ").trim();
-        if (!text) throw new CliError("annotate needs the text", 2);
-        const r = await backend.addComment(t.id, text, ver);
-        ops.push({ op: "annotate", id: t.id, title: t.title, commentId: r.comment.id, base: t.updatedAt, after: r.task.updatedAt });
-        out(`Annotated task ${num(t)} ${title(t)}.`);
-      } else if (cmd === "denotate") {
-        const text = rest.join(" ").trim().toLowerCase();
-        const cs = (t.comments || []).filter(c => c && typeof c.text === "string");
-        const c = cs.find(x => x.text.toLowerCase() === text) || (text ? cs.find(x => x.text.toLowerCase().includes(text)) : cs[cs.length - 1]);
-        if (!c) { if (tasks.length > 1) continue; throw new CliError(`task ${num(t)} has no annotation matching that text`, 2); }
-        const r = await backend.removeComment(t.id, c.id, ver);
-        // journalled with the comment itself, so `undo` puts it back (with its id and time) before older entries are undone
-        ops.push({ op: "denotate", id: t.id, title: t.title, comment: { id: c.id, text: c.text, at: Number(c.at) || ctx.now.getTime() }, base: t.updatedAt, after: (r && (r.task || r).updatedAt) || null });
-        out(`Removed the annotation '${term.clean(c.text).slice(0, 60)}' from task ${num(t)}.`);
-      } else if (cmd === "track" || cmd === "untrack") {
-        let r;
-        if (cmd === "track") { const iv = TRK.parseTrack(rest, ctx.now); if (iv.error) throw new CliError(iv.error, 2); r = TRK.trackPatch(t, iv, iv.n, ctx.now); }
-        else r = TRK.untrackPatch(t, Number(String(rest[0] || "").replace(/^@/, "")), ctx.now);
-        if (r.error) throw new CliError(r.error, 2);
-        const before = Object.fromEntries(Object.keys(r.patch).map(k => [k, t[k] === undefined ? null : t[k]]));
-        const res = await backend.patch(t.id, r.patch, ver); const task = res.task || res;
-        ops.push({ op: "modify", id: t.id, title: t.title, before, base: t.updatedAt, after: task.updatedAt });
-        out(`${cmd === "untrack" ? "Removed an interval from" : r.old ? "Corrected an interval of" : "Tracked an interval on"} task ${num(t)} ${title(t)}; ${Math.round(Number(task.timeSpent) || 0)} min tracked in all.`);
-      } else if (cmd === "edit") {
-        const r = await edit(ctx, data, t, ver);
-        if (r) ops.push(r);
-      }
-    }
+    const e = { ctx, cmd, backend, data, lib, ws, rest, tasks, ops, out, num, bulkOk };
+    const run = Object.hasOwn(RUN, cmd) ? RUN[cmd] : null; // a command with no per-task step changes nothing
+    if (run) for (const t of tasks) await run(e, t, data.versions[t.id]);
   } finally {
     if (ops.length) journal(ctx, { cmd, ops }); else ctx.config.saveState();
   }
@@ -679,33 +748,8 @@ async function undo(ctx) {
     for (const op of entry.ops.slice().reverse()) {
       const t = byId.get(op.id); const ver = t ? data.versions[op.id] : undefined;
       const name = `'${term.clean(op.title || "").slice(0, 60)}'`;
-      if (op.op === "add") { if (t && !t.deletedAt) await backend.remove(op.id); delete lib.active[op.id]; lines.push(`Removed the added task ${name} (it is in Trash).`); }
-      else if (op.op === "delete") { await backend.restore(op.id); lines.push(`Restored task ${name}.`); }
-      else if (op.op === "done") {
-        if (changed(op)) throw new CliError(`task ${name} changed after it was completed; not undone`);
-        if (op.nextId && byId.get(op.nextId) && !byId.get(op.nextId).deletedAt) await backend.remove(op.nextId);
-        relink(op, await backend.reopen(op.id, ["next", "inbox", "waiting", "someday"].includes(op.status) ? op.status : "next", ver));
-        lines.push(`Reopened task ${name}${op.nextId ? " (and removed its next occurrence)" : ""}.`);
-      } else if (op.op === "modify") {
-        if (changed(op)) throw new CliError(`task ${name} changed after this client modified it; not undone`);
-        relink(op, await backend.patch(op.id, op.before, ver)); lines.push(`Reverted the modification of task ${name}.`);
-      } else if (op.op === "annotate") {
-        // a comment already gone (removed in the app, or by a denotate whose own entry was dropped) is nothing to undo
-        try { relink(op, await backend.removeComment(op.id, op.commentId, ver)); lines.push(`Removed the annotation added to task ${name}.`); }
-        catch (e) { if (!notFoundComment(e)) throw e; lines.push(`The annotation added to task ${name} was already removed.`); }
-      } else if (op.op === "denotate") {
-        if (!t || t.deletedAt) throw new CliError(`task ${name} is gone; its annotation can't be put back`);
-        relink(op, await backend.addComment(op.id, op.comment.text, ver, { id: op.comment.id, at: op.comment.at }));
-        lines.push(`Put back the annotation '${term.clean(op.comment.text).slice(0, 60)}' on task ${name}.`);
-      }
-      else if (op.op === "start") { delete lib.active[op.id]; lines.push(`Task ${name} is no longer started.`); }
-      else if (op.op === "stop") {
-        if (op.min > 0) { if (changed(op)) throw new CliError(`task ${name} changed after it was stopped; not undone`); relink(op, await backend.patch(op.id, op.before && typeof op.before === "object" ? op.before : { timeSpent: op.before }, ver)); }
-        lib.active[op.id] = op.since; lines.push(`Task ${name} is started again.`);
-      } else if (op.op === "edit") {
-        if (changed(op)) throw new CliError(`task ${name} changed after it was edited; not undone`);
-        relink(op, await backend.patch(op.id, op.before, ver)); lines.push(`Reverted the edit of task ${name}.`);
-      }
+      const u = { ctx, backend, lib, byId, changed, relink, lines };
+      if (Object.hasOwn(UNDO, op.op)) await UNDO[op.op](u, op, t, ver, name); // an op name this client does not know is skipped
     }
   } catch (e) { lib.undo.push(entry); ctx.config.saveState(); throw e; }
   ctx.config.saveState();
@@ -843,7 +887,7 @@ function infoLines(t, { data, ws, active, now, width = 80, paint = term.painter(
   const date = v => (v ? `${C(v)}${M.isOpen(t) ? ` (${M.relDate(v, now)})` : ""}` : "");
   const stamp = ms => (ms ? new Date(ms).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
   const rows = [
-    ["ID", i >= 0 ? String(i + 1) : "-"], ["Task id", C(t.id)], ["UUID (Taskwarrior)", M.uuidFor(t.id)], ["Description", C(t.title || "")],
+    ["ID", i >= 0 ? String(i + 1) : "-"], ["Task id", C(t.id)], ["UUID (Taskwarrior)", (t.ext && t.ext.system === "taskwarrior" && typeof t.ext.id === "string" && t.ext.id) || M.uuidFor(t.id)], ["Description", C(t.title || "")],
     ["Status", `${C(t.status || "")}${t.deletedAt ? " (deleted)" : ""}${t.cancelled ? " (cancelled)" : ""} — ${M.twStatus(t, now)}`],
     ["Project", C(M.projPath(data.projects, t.projectId).reverse().join("."))], ["Tags", C((t.tags || []).join(" "))], ["Contexts", C((t.contexts || []).map(x => "@" + x).join(" "))],
     ["Priority", t.priority ? `${t.priority}${M.TP.letter(t.priority) ? " (" + M.TP.letter(t.priority) + ")" : ""}` : ""], ["Due", date(t.due)], ["Scheduled", date(t.planned)], ["Wait (start)", date(t.start)],
@@ -941,15 +985,15 @@ async function edit(ctx, data, t, ver) {
       if (v.notes !== cur.notes) patch.notes = v.notes;
     }
     if (!Object.keys(patch).length) { out("No changes."); return null; }
-    const before = Object.fromEntries(Object.keys(patch).map(k => [k, t[k] === undefined ? null : t[k]]));
+    const was = before(t, patch);
     const r = await ctx.backend.patch(t.id, patch, ver);
     const task = r.task || r;
     out(`Edited task ${title(task)} (${Object.keys(patch).join(", ")}).`);
-    return { op: "edit", id: t.id, title: t.title, before, base: t.updatedAt, after: task.updatedAt };
+    return { op: "edit", id: t.id, title: t.title, before: was, base: t.updatedAt, after: task.updatedAt };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-module.exports = { main, parseArgv, splitCommand, runCommand, renderTaskTable, infoLines, editView, parseEditView, stateFor, workingSet, journal, makeContext, backendFor, HELP };
+module.exports = { main, parseArgv, splitCommand, runCommand, RUN, UNDO, BULK_CMDS, renderTaskTable, infoLines, editView, parseEditView, stateFor, workingSet, journal, makeContext, backendFor, HELP };
 
 if (require.main === module) {
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => { process.stderr.write("trellis: " + term.clean(e && e.message) + "\n"); process.exitCode = 1; });

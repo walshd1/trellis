@@ -1,0 +1,22 @@
+# Copy to terraform.tfvars (git-ignored). No cloud credentials are needed. The secret environment stays on your disk
+# (secrets_file, delivery = "ssh") or is copied by hand; it is never part of these variables.
+kubernetes = "none"   # none | k3s | existing
+layout     = "single" # single | ha (kubernetes = none)
+delivery   = "files"  # files | ssh
+
+domain = "sync.example.com"
+image  = "ghcr.io/walshd1/trellis-sync-server@sha256:<digest of the release>"
+
+backup = { bucket = "trellis-backups", endpoint = "https://minio.example.internal:9000", provider = "Minio", encrypt = true }
+
+hosts = { single = { address = "198.51.100.10" } } # ha: primary / standby; k3s: k3s-1, k3s-2, ...
+# data_device     = "/dev/disk/by-id/nvme-SAMSUNG_MZ7L3480HCHQ-00A07_S6..."   # formatted only if empty
+# ssh_user        = "ubuntu"
+# secrets_file    = "/home/me/trellis/secrets.env"
+# admin_cidrs     = ["203.0.113.7/32"]
+# ssh_public_keys = ["ssh-ed25519 AAAA... ops@example.com"]
+
+# layout = "ha":
+# virtual_ip    = "192.0.2.50/32"
+# interface     = "eno1"
+# fence_command = "ipmitool -I lanplus -H bmc-primary.example.internal -U fence -E chassis power off"

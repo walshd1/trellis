@@ -1,0 +1,11 @@
+[
+ {
+  "check": null,
+  "want": [
+   "xt applied false",
+   "apply, isolation throws => threw boom ; before 0",
+   "toast, translation throws => undefined ; before 0",
+   "toasts shown 1"
+  ]
+ }
+]

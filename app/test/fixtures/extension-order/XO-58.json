@@ -1,0 +1,13 @@
+[
+ {
+  "check": "the project form: auto-complete, single-action list and repeat fields, in order",
+  "want": [
+   "new, all extras => undefined ; Alpha|true|single|week/2/fluid ; ops Alpha|-||norep,Alpha|-||week/2/fluid,Alpha|true||week/2/fluid,Alpha|true|single|week/2/fluid",
+   "new, none => undefined ; Beta|-||norep ; ops Beta|-||norep",
+   "edit, turn off => undefined ; Alpha|false||month/3/fluid ; ops Alpha|true|single|week/2/fluid,Alpha|true|single|month/3/fluid,Alpha|false|single|month/3/fluid,Alpha|false||month/3/fluid",
+   "edit, unchanged => undefined ; Alpha|false||month/3/fluid ; ops Alpha|false||month/3/fluid",
+   "new, no name => undefined ;  ; ops ",
+   "bare form => threw Cannot read properties of undefined (reading 'value') ;  ; ops "
+  ]
+ }
+]

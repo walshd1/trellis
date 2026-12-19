@@ -9,7 +9,8 @@
  *   - launches into the open window (launch_handler navigate-existing, or a browser that only focuses) and ?pwa=<action> shortcuts: quick-add, mind-sweep,
  *     search, new-page, quick-entry (Quick Entry with Autofill: the web-page add dialog filled from ?title=&url=&text= or the
  *     clipboard's link); hash routes (#review, #calendar) just go there;
- *   - shares the service worker kept (?shared=<id>): one Inbox task, the shared files as its attachments (uploadFiles);
+ *   - shares the service worker kept (?shared=<id>): a review dialog first (title, notes, the files); Add makes one Inbox
+ *     task with the shared files as its attachments (uploadFiles), Discard drops the share; nothing is added before that;
  *   - reminder notifications through the service worker with Done and Snooze 10 min (Hooks "notify:show"); the actions
  *     the worker queued are applied through the alert handlers (al-done, al-snooze) at start, on its message, and when the
  *     window comes back;
@@ -24,7 +25,7 @@
  *     saved through updateTask / saveSettings (a sticky gets a small ordinary window where the browser has no Picture-in-Picture);
  *   - the Windows widgets' data (kv "widget-today", "widget-labels") and the Quick add widget's captures (queued by the worker);
  *   - Settings → About → Installed app: each capability, whether this browser has it and where it works.
- * Registers: Hooks notify:show, task:saved, settings:saved, render:end; DRAWER_AFTER; AFTER; ACT pwa-persist, pwa-contact,
+ * Registers: Hooks notify:show, task:saved, settings:saved, render:end; DRAWER_AFTER; AFTER; ACT form:pwa-share, pwa-share-x, pwa-persist, pwa-contact,
  * pwa-float-timer, pwa-float-notes, pwa-float-sticky.
  * Stored: trellis-pwa-persist-v1, IndexedDB trellis-pwa-v1. Tests: test/pwa-plus.smoke.js (PWA-xx). */
 "use strict";
@@ -48,7 +49,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   /** Which importer reads a JSON file: the settings file, another app's export (IOX.detectJSON), a Trellis backup, else the
    *  Trello reader (whose preview explains what it can't read). */
   async function jsonKind(f) {
-    let d = null; try { const r = SafeJSON.parse(await f.text()); if (r.ok) d = r.value; } catch (e) { /* the importer says why */ }
+    let d = null; try { const r = SafeJSON.parse(await TrellisInbound.fileText("launch.file", f)); if (r.ok) d = r.value; } catch (e) { /* refused or not JSON: the importer says why */ }
     if (d && d.format === "trellis-settings") return "settings";
     await Lazy.load("importers").catch(() => {});
     let det = null; try { det = d ? IOX.detectJSON(d) : null; } catch (e) { /* the importers did not load */ }
@@ -101,17 +102,20 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const f = ACTIONS[q.pwa]; if (!f) return null;
     await f(q); return q.pwa;
   }
+  // the inbound boundary (lib/inbound.js): the launch's parameters with the same limits as the start-up address
+  // (js/platform/platform.js handleLaunchParams LP); a refused parameter reads as absent
+  const LAUNCH_MAX = { pwa: 64, shared: 128, "share-error": 64, title: 2000, url: 4096, text: 65536, link: 300000, "share-target": 16 };
   /** A launch into this window (a browser that focuses the window instead of navigating it): its address's parameters, deep link, shared text or route.
    *  The start-up address itself was handled at start-up and is skipped once. → what was done */
   function launchURL(href) {
     let u; try { u = new URL(href, location.href); } catch (e) { return null; }
     if (u.origin !== location.origin) return null;
     if (G.TRELLIS_PWA_BOOT_URL === u.href) { G.TRELLIS_PWA_BOOT_URL = null; return "boot"; }
-    const q = u.searchParams, g = k => q.get(k);
+    const q = u.searchParams, g = k => { const v = q.get(k); return v == null || !LAUNCH_MAX[k] ? null : TrellisInbound.text(v, { max: LAUNCH_MAX[k], multiline: k === "text" }); };
     if (g("pwa") || g("shared") || g("share-error")) return params({ pwa: g("pwa"), shared: g("shared"), "share-error": g("share-error"), title: g("title"), url: g("url"), text: g("text") });
     if (g("link") && TP()) { TrellisPlatform.handleDeepLink(g("link")); return "link"; }
-    if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text) quickAdd(text.slice(0, 2000), { status: "inbox" }, { shared: true }); return "share"; }
-    const r = u.hash.slice(1); if (r) { go(decodeURIComponent(r)); return "route"; }
+    if (g("share-target") != null) { const text = [...new Set([g("title"), g("text"), g("url")].filter(Boolean))].join(" "); if (text && G.openCapture) openCapture(text.slice(0, 2000)); return "share"; } // any page can link here: fill the capture sheet, never add
+    const r = TrellisInbound.route(u.hash.slice(1)); if (r) { let d = null; try { d = TrellisInbound.text(decodeURIComponent(r), { max: 512 }); } catch (e) { d = null; } if (d) { go(d); return "route"; } }
     return null;
   }
   /** The launch queue's params (set up at start-up by js/platform/platform.js): files opened with Trellis, else the launch's
@@ -126,22 +130,38 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     if (handles.length) { toast(IT("fileNo", "Trellis can't open that kind of file.")); return null; }
     return p && p.targetURL ? launchURL(p.targetURL) : null;
   }
-  /** Make the Inbox task for a share the service worker kept (then drop it there): the first line of the shared title, text
-   *  and link is the title, the rest the notes, the files its attachments. → the task, or null */
+  /** A share the service worker kept (?shared=<id>): shown for review first. Nothing is added or uploaded until the user
+   *  presses Add (any web page can submit a form to the share target, so the share itself is never taken as consent):
+   *  the first line of the shared title, text and link is the title, the rest the notes, the files its attachments.
+   *  → the share id shown, or null */
   async function takeShare(id) {
     let s = null; try { s = await P.shares.get(G, id); } catch (e) { /* IndexedDB unavailable */ }
     if (!s) return null;
-    await P.shares.del(G, id).catch(() => {});
     const files = (s.files || []).map(f => (f instanceof File ? f : new File([f], (f && f.name) || "shared", { type: (f && f.type) || "" })));
     const lines = [...new Set([s.title, s.text, s.url].map(x => String(x || "").trim()).filter(Boolean))].join("\n").split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const title = (lines[0] || (files[0] && files[0].name) || IT("sharedTitle", "Shared item")).slice(0, 500), notes = lines.slice(1).join("\n");
-    const t = quickAdd(title, Object.assign({ status: "inbox" }, notes ? { notes } : {}), { silent: true, shared: true }); if (!t) return null;
-    if (files.length) await uploadFiles(t, files);
-    W.shared.push({ id: t.id, files: files.length, skipped: s.skipped || 0 });
-    const msg = files.length ? IT("sharedFiles", "Added to Inbox with {count, plural, one {# attachment} other {# attachments}}", { count: files.length }) : IT("shared", "Added to Inbox");
-    toast(s.skipped ? msg + " " + IT("sharedSkipped", "{count, plural, one {# file was} other {# files were}} left out (type or size).", { count: s.skipped }) : msg, () => purgeTask(t.id));
-    return t;
+    const title = (lines[0] || (files[0] && files[0].name) || IT("sharedTitle", "Shared item")).slice(0, 500), notes = lines.slice(1).join("\n").slice(0, 20000);
+    W.review = { id, files, skipped: s.skipped || 0 };
+    openModal(`<form class="stack pwa-share" data-form="pwa-share" data-pwa-share="${esc(id)}" autocomplete="off"><h2>${esc(LX("w9a.rbAdd", "Add to Inbox"))}</h2>
+      <label class="lbl">${esc(LX("sort.title", "Title"))}<input class="ctl" name="t" maxlength="500" value="${esc(title)}" required></label>
+      <label class="lbl">${esc(LX("vx.notes", "Notes"))}<textarea class="ctl" name="n" rows="4">${esc(notes)}</textarea></label>
+      ${files.length ? `<ul class="pwa-share-files">${files.map(f => `<li>📎 ${esc(String(f.name || "").slice(0, 200))}</li>`).join("")}</ul>` : ""}${s.skipped ? `<p class="muted">${esc(IT("sharedSkipped", "{count, plural, one {# file was} other {# files were}} left out (type or size).", { count: s.skipped }))}</p>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="pwa-share-x">${esc(LX("afa.discard", "Discard"))}</button><button class="btn primary">${esc(LX("capture.add", "Add"))}</button></div></form>`);
+    return id;
   }
+  /** Add (the review dialog): one Inbox task with the files as its attachments; the kept share is dropped. → the task */
+  ACT["form:pwa-share"] = async f => {
+    const R = W.review; if (!R || f.dataset.pwaShare !== R.id) return null;
+    W.review = null; closeModal(); await P.shares.del(G, R.id).catch(() => {});
+    const title = String(f.elements.t.value || "").trim() || IT("sharedTitle", "Shared item"), notes = String(f.elements.n.value || "").trim();
+    const t = quickAdd(title.slice(0, 500), Object.assign({ status: "inbox" }, notes ? { notes } : {}), { silent: true, shared: true }); if (!t) return null;
+    if (R.files.length) await uploadFiles(t, R.files);
+    W.shared.push({ id: t.id, files: R.files.length, skipped: R.skipped });
+    const msg = R.files.length ? IT("sharedFiles", "Added to Inbox with {count, plural, one {# attachment} other {# attachments}}", { count: R.files.length }) : IT("shared", "Added to Inbox");
+    toast(R.skipped ? msg + " " + IT("sharedSkipped", "{count, plural, one {# file was} other {# files were}} left out (type or size).", { count: R.skipped }) : msg, () => purgeTask(t.id));
+    return t;
+  };
+  /** Discard (the review dialog): the kept share is dropped, nothing is added. */
+  ACT["pwa-share-x"] = () => { const R = W.review; W.review = null; closeModal(); if (R) P.shares.del(G, R.id).catch(() => {}); };
 
   /* ---------- reminder notifications with Done / Snooze ---------- */
   /** Hooks "notify:show" (sysNotify): show a task reminder through the service worker with Done and Snooze 10 min. → false

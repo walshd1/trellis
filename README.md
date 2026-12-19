@@ -24,7 +24,9 @@ Trellis runs in four places from one codebase:
 | `server/` | Trellis Sync Server — optional self-hosted sync, capture API, calendar feed, MCP endpoint, OmniProject broker |
 | `desktop/` | Tauri desktop shell |
 | `mobile/` | Capacitor mobile shell |
-| `scripts/` | Build helpers (PWA bundle, version stamping) |
+| `scripts/` | Build, code generation, ratchets and test runners; see [`scripts/README.md`](scripts/README.md) |
+| `deploy/` | Container, Compose, Helm chart, rendered Kubernetes manifests, Terraform and monitoring |
+| `docs/` | Operations, security model, testing, releasing and the generated code and test maps |
 | `.github/workflows/` | CI, PWA deploy and release builds |
 
 ## Sync options
@@ -35,6 +37,12 @@ Trellis runs in four places from one codebase:
 | Google Drive | via your Drive connector | via Google sign-in |
 | WebDAV / Nextcloud | — | yes |
 | A folder synced by Dropbox, iCloud or OneDrive | — | desktop |
+
+End-to-end encryption is the default for every sync option that leaves the device (a sync server elsewhere, WebDAV, Dropbox,
+OneDrive, Google Drive): the first sync asks for a sync passphrase, and Trellis encrypts your data on the device before it is
+sent. Going without takes an explicit, confirmed choice, and Settings and the sync status then say "Not end-to-end encrypted".
+A sync server on the same computer (localhost) and a local folder are not asked. Details: [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md)
+section 5.
 
 ## Running the tests
 
@@ -51,7 +59,7 @@ npm test
 | [docs/ACTION-LIST.md](docs/ACTION-LIST.md) | What is done for beta testing, and what the owner still has to do |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and known issues |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the sync server: deployment, HTTPS, backups, updates, monitoring, hardening, a warm standby |
-| [docs/SCALING-PLAN.md](docs/SCALING-PLAN.md) | How the sync server grows: the warm standby (built) and one library per node (planned) |
+| [docs/SCALING-PLAN.md](docs/SCALING-PLAN.md) | How the sync server grows: the warm standby and one library per node (both built) |
 | [docs/native.md](docs/native.md) | Installing and building the desktop and mobile apps |
 | [docs/RELEASING.md](docs/RELEASING.md) | Cutting a release, signing secrets, verifying downloads, SBOM |
 | [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md) and [SECURITY.md](SECURITY.md) | Threat model; reporting a vulnerability |

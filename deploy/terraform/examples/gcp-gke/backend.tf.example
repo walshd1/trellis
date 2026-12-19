@@ -1,0 +1,10 @@
+# Remote state in GCS (locking built in). Copy to backend.tf (git-ignored); create the bucket once with versioning,
+# uniform access and CMEK, then `terraform init -migrate-state`. State holds the cluster endpoint and CA, service
+# account e-mails and chart values; the tokens are write-only and never stored.
+terraform {
+  backend "gcs" {
+    bucket             = "example-terraform-state"
+    prefix             = "trellis/gcp-gke"
+    kms_encryption_key = "projects/my-project/locations/europe-west3/keyRings/terraform/cryptoKeys/state"
+  }
+}

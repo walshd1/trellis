@@ -7,37 +7,16 @@
    R10S-05 (R10-05) a commenter cannot type into modal editors of a space page (the Peek view) nor into an embedded space
            page shown in a personal page (the record decides); the comment box stays usable; promoted to editor, the same
            open Peek takes typing at once.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10.smoke.js   (ONLY=R10S-01,… runs some) */
+   Run: node app/test/r10.smoke.js   (ONLY=R10S-01,… runs some) */
 "use strict";
-const { chromium } = require("playwright");
-const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
-const APP_DIR = path.resolve(__dirname, "..");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
 const TOKEN_A = "r10fix-alice-0123456789abcdef01", TOKEN_B = "r10fix-bob-0123456789abcdef0123";
-let n = 0; const fails = []; let browser;
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
-
-async function startServer(extra = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "r10-smoke-"));
-  const env = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0", TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" }, extra);
-  const ch = spawn(process.execPath, [SERVER], { env, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
-}
-/** A person's browser: their own context and personal sync server token. */
-async function device(h, name, token, o = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" });
-  const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-  await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort()));
-  await p.goto(h.base + "/index.html#next");
-  await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+const S_ = suite("r10 smoke");
+/* The server's settings for every case: both people's tokens, shared spaces on, no token rate limit. */
+const SERVER = { TRELLIS_SYNC_TOKENS: [TOKEN_A, TOKEN_B].join(","), TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_TOKEN_RATE_MAX: "0" };
+/** A person's browser: their own context (c.open, on the case's server) and personal sync server token. */
+async function device(c, name, token, o = {}) {
+  const h = c.h, p = await c.open(), ctx = p.ctx;
   await p.evaluate(([u, t, nm, live]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("deviceName", nm); S.settings.myName = nm; saveSettings(); TrellisSpaces.test.noTimers = true; TrellisSpaces.test.noLive = !live; TrellisSpaces.test.debounceMs = 60000; }, [h.base, token, name, !!o.live]);
   return { p, ctx, name, token, ev: (f, a) => p.evaluate(f, a) };
 }
@@ -68,16 +47,8 @@ async function joinWith(D, link, ws) {
   await D.ev(() => closeModal());
 }
 
-const T = async (id, fn, opts = {}) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const h = await startServer(opts.env || {}); const devs = [];
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    await fn({ h, ok, dev: async (name, token, o) => { const D = await device(h, name, token, o); devs.push(D); return D; } });
-    const errs = [].concat(...devs.map(D => D.p.errs)); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { for (const D of devs) await D.ctx.close().catch(() => {}); h.close(); }
-};
+/* A case gets the server (h; opts.env adds to its settings) and dev(name, token, o), which opens that person's device. */
+const T = (id, fn, opts = {}) => S_.T(id, c => fn({ h: c.h, ok: c.ok, dev: (name, token, o) => device(c, name, token, o) }), { server: Object.assign({}, SERVER, opts.env), noPage: true, hash: "#next", height: 900 });
 /** Owner A with a space: returns its workspace id (the space workspace is open on A). */
 async function ownerWithSpace(A, name) {
   const ws = await A.ev(nm => TrellisSpaces.create({ name: nm }).then(r => r.wsId), name);
@@ -88,9 +59,7 @@ async function ownerWithSpace(A, name) {
 
 const pubText = async url => { const r = await fetch(url); return r.ok ? r.text() : ""; };
 
-(async () => {
-  browser = await chromium.launch();
-
+S_.run(async () => {
   await T("R10S-01", async ({ h, ok, dev }) => {
     const A = await dev("Alice", TOKEN_A), B = await dev("Bob", TOKEN_B);
     const ws = await ownerWithSpace(A, "Secret team");
@@ -190,8 +159,4 @@ const pubText = async url => { const r = await fetch(url); return r.ok ? r.text(
     await V.p.click(PEEK); await V.p.keyboard.press("End"); await V.p.keyboard.type(" EDITED", { delay: 5 }); await V.p.waitForTimeout(600);
     ok(/EDITED/.test(await V.ev(pid => (W9P.flush(), AFP.get(pid).body), pid)), "the promoted member's typing in the open Peek is saved");
   });
-
-  await browser.close();
-  console.log(`${n} checks, ${fails.length} failed`);
-  process.exit(fails.length ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+});

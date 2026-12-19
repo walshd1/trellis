@@ -8,14 +8,14 @@
   if (!globalThis.window) return; // Node
   /* The W9D hub (the merged test hook and the Settings helpers the other w9d files share through W9D._h; moved here from
      js/integrations/plugin-objects.js, which loads lazily with the plug-ins) */
-  const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
+  /** @type {any} open namespace: other code adds members (window.W9D is any in app/types/globals.d.ts) */ const W = window.W9D = { msg: {}, busy: {}, polls: 0 };
   const { META, msgHTML, cat, deviceId } = settingsKit(W, "w9d"); // js/core/core.js (refresh and say stay: Settings, else the body)
   /** Redraw after a change: Settings while a Settings page is open, else the body. */
-  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else if (typeof renderBody === "function") renderBody(); };
+  const refresh = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); else renderBody(); };
   const say = (k, msg, kind = "") => { W.msg[k] = msg ? { msg, kind } : null; refresh(); };
   const $q = $; // js/core/core.js
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
-  const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
+  const deviceName = () => META().get("deviceName", "") || defaultDeviceName() || "";
   const live = t => !!(t && !t.deletedAt);
   const sec = (id, title, html, c) => { SETTINGS_SECTIONS.push({ id, title, html }); cat(id, c); };
   /** A switch row (checkbox with label and optional sub-line) bound to ACT act. */
@@ -26,7 +26,7 @@
   const IT = LXP("w9d.");
 
   /* ======================================================================
-     2. DEFAULT TIMES FOR DUE, DEFER AND PLANNED DATES (OmniFocus 80)
+     DEFAULT TIMES FOR DUE, DEFER AND PLANNED DATES (OmniFocus 80)
         settings.defaultDueTime (existing, quick add), defaultStartTime, defaultPlannedTime ("HH:MM" or null). A date
         set without a time — in the drawer, a date picker, a quick date, a reschedule, quick add — gets the default time
         of its field. Clearing the time of a date (same day) keeps it date-only; automations, sync, imports and plug-ins

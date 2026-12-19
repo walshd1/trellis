@@ -10,7 +10,7 @@
   const { $all, sw } = W._h;
 
   /* ======================================================================
-     7b. Due soon threshold (OmniFocus): row colour, Forecast, Due soon view
+     Due soon threshold (OmniFocus): row colour, Forecast, Due soon view
      ====================================================================== */
   const SOON_OPTS = [[0, () => FD("soonToday", "Today")], [1, () => FD("soon1", "24 hours")], [2, () => FD("soonN", "{n} days", { n: 2 })], [3, () => FD("soonN", "{n} days", { n: 3 })], [4, () => FD("soonN", "{n} days", { n: 4 })], [5, () => FD("soonN", "{n} days", { n: 5 })], [7, () => FD("soonWeek", "1 week")]];
   const soonDays = () => { const n = S.settings.dueSoonDays; return Number.isFinite(+n) && n !== null && n !== "" ? Math.max(0, Math.min(14, +n)) : 2; };

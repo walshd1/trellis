@@ -11,6 +11,8 @@ const { runCli, tmpConfig } = require("./cli-helpers");
 const APP_SYNC = path.resolve(__dirname, "../../app/js/sync/sync.js");
 const haveApp = fs.existsSync(APP_SYNC);
 const PASS = "correct horse battery staple";
+/** The cheapest Argon2id settings lib/kdf.js accepts (its LIMITS minimums). */
+const MIN_ARGON = L => ({ name: "argon2id", m: L.mMin, t: L.tMin, p: L.pMin });
 
 describe("CLI-E encrypted sync spaces", { skip: haveApp ? false : "the app (app/js/sync/sync.js) is not next to the server" }, () => {
   let h, S, ring, cfg;
@@ -131,9 +133,15 @@ describe("CLI-E Argon2id sync keys (l-crypto)", { skip: haveApp ? false : "the a
   before(async () => {
     h = await startApp(); cfg = tmpConfig();
     S = require(APP_SYNC);
-    ring = S.Keyring({ on: true, auto: true }); await ring.unlock(PASS); // as the app's SyncEnc: a new salt is Argon2id
+    // As the app's SyncEnc (auto), on a salt whose Argon2id settings are the cheapest the read side accepts (lib/kdf.js
+    // LIMITS minimums), not the 64 MiB / 3-pass DEFAULT a new salt gets: every client run in these tests derives the key
+    // again, and at the DEFAULT those derivations dominate the suite on a loaded machine. The paths are the same; the client
+    // must keep these non-default settings (CLI-E-06, CLI-E-07), and the range check is CLI-E-08. The DEFAULT itself is
+    // tested with the app's library (app/test/l-crypto.test.js).
+    const L = require(path.resolve(__dirname, "../../app/lib/kdf.js")).LIMITS;
+    ring = S.Keyring({ on: true, auto: true, salt: require("node:crypto").randomBytes(16).toString("base64"), kdf: MIN_ARGON(L) }); await ring.unlock(PASS);
     const env = JSON.parse(await ring.encode(JSON.stringify(snap({ g1: task("g1", "Argon sealed") })), { deviceId: "app-2", savedAt: Date.now() }));
-    assert.equal(env.kdf.name, "argon2id");
+    assert.deepEqual(env.kdf, MIN_ARGON(L));
     assert.equal((await h.api("PUT", "/v1/data", { body: env })).status, 200);
   });
   after(() => h.close());
@@ -143,7 +151,7 @@ describe("CLI-E Argon2id sync keys (l-crypto)", { skip: haveApp ? false : "the a
     assert.deepEqual(JSON.parse(r.out).map(t => t.title), ["Argon sealed"]);
     r = await cli(["add", "Argon", "from", "the", "terminal"]); assert.equal(r.code, 0, r.err);
     const env = (await h.api("GET", "/v1/data")).json;
-    assert.deepEqual(env.kdf, { name: "argon2id", m: 65536, t: 3, p: 1 }); assert.equal(env.salt, ring.salt);
+    assert.deepEqual(env.kdf, ring.kdf); assert.deepEqual(env.kdf, { name: "argon2id", m: 19456, t: 2, p: 1 }); assert.equal(env.salt, ring.salt);
     const s = S.parseSnapshot(await ring.decode(JSON.stringify(env)));
     assert.deepEqual(Object.values(s.tasks).map(t => t.title).sort(), ["Argon from the terminal", "Argon sealed"]);
     assert.equal(ring.lastMeta.gen, 0, "the sealed generation is kept");

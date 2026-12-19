@@ -1,5 +1,5 @@
 /* node test/integrations.smoke.js — Jira through a fake "Atlassian" connector + CSV/JSON imports, in the real page. */
-const { chromium } = require("playwright");
+const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 
@@ -268,15 +268,15 @@ function fakeConnector() {
   await ev(() => { location.hash = "jira"; }); await settle(400);
   let sw = await ev(() => document.documentElement.scrollWidth);
   assert.ok(sw <= 400, "no horizontal scroll on the Jira page at 400px: " + sw);
-  await p.screenshot({ path: path.resolve(__dirname, "integrations-jira-400-dark.png"), fullPage: false });
+  await saveShot(p, "integrations-jira-400-dark.png", { fullPage: false });
   await p.click('#viewHead [data-act="integrations"]'); await settle();
   const mw = await ev(() => { const m = document.querySelector("#modalWrap .modal"); return [m.scrollWidth, m.clientWidth]; });
   assert.ok(mw[0] <= mw[1] + 1, "modal content fits at 400px " + mw);
-  await p.screenshot({ path: path.resolve(__dirname, "integrations-modal-400-dark.png") });
+  await saveShot(p, "integrations-modal-400-dark.png");
   await p.click('#modalWrap [data-act="close-modal"]');
   await ev(id => openDrawer(id), t3.id); await settle();
   await p.locator("#drawer .int-sec").first().scrollIntoViewIfNeeded();
-  await p.screenshot({ path: path.resolve(__dirname, "integrations-drawer-400-dark.png") });
+  await saveShot(p, "integrations-drawer-400-dark.png");
   sw = await ev(() => document.documentElement.scrollWidth); assert.ok(sw <= 400, "drawer fits: " + sw);
   log("400px dark layout");
 

@@ -1,16 +1,17 @@
 /* Plug-in commands in the palette and task menu, and the plug-in catalogue in Settings (W7D; prefix w7d). Loads lazily
  * (lazy, loaded by js/integrations/plugins.js Lazy.group("plugins")), not at start-up. ACT: ox-plg-run, w7d-cat-install,
  * w7d-cat-remove. Registers: OrgPlugins.sections w7d-plgcmd and w7d-catalog, W7D.palette and W7D.taskMenu (the
- * PALETTE_PROVIDERS and TASK_MENU entries in js/integrations/plugins.js call them), PLUGIN_BOOT, Layers: plugin:command. Tests: test/wave7-data.smoke.js. */
+ * PALETTE_PROVIDERS and TASK_MENU entries in js/integrations/plugins.js call them), PLUGIN_BOOT, Layers: plugin:command. Tests: test/wave7-data.smoke.js, test/html-tag.smoke.js (HT-48). */
 "use strict";
 (() => {
   if (!window.W7D) return;
   const W = W7D;
   const IT = LXP("w7d.");
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const { refresh, say, msgHTML, cat } = W._h;
 
   /* ======================================================================
-     3. PLUG-IN COMMANDS EVERYWHERE (OmniFocus 60)
+     PLUG-IN COMMANDS EVERYWHERE (OmniFocus 60)
         trellis.command(id, label, fn, {context: "task"}) also puts the command in the task context menu (fn gets the
         task). Every running plug-in's commands — the device's own and allowed shared ones — are in the command palette
         ("Commands"), get a rebindable key action ("Plug-in: …" in Settings → Keyboard), and are listed with run buttons in
@@ -70,13 +71,13 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   W.palette = () => cmdList().map(c => ({ w7d: true, group: "Commands", label: c.label, hint: IT("palHint", "Plug-in {name}", { name: c.name }), run: () => runCommand(c.pid, c.id, c.context === "task" ? curTaskData() : null) }));
   // task context menu (TASK_MENU, js/tasks/outline.js; shown by js/tasks/interact.js)
   W.taskMenu = {
-    html: (t, mb) => { const cs = cmdList().filter(c => c.context === "task"); return cs.length && typeof mb === "function" ? "<hr>" + cs.map(c => mb("w7d-plg", esc(c.label), "bolt", `data-v="${esc(c.pid + "|" + c.id)}" title="${esc(IT("palHint", "Plug-in {name}", { name: c.name }))}"`)).join("") : ""; },
+    html: (t, mb) => { const cs = cmdList().filter(c => c.context === "task"); return cs.length && typeof mb === "function" ? "<hr>" + cs.map(c => mb("w7d-plg", String(html`${c.label}`), "bolt", String(html`data-v="${c.pid + "|" + c.id}" title="${IT("palHint", "Plug-in {name}", { name: c.name })}"`))).join("") : ""; },
     run: (cm, v, ids) => { if (cm === "w7d-plg") { const [pid, cid] = String(v || "").split("|"); const t = S.tasks[ids && ids[0]]; runCommand(pid, cid, t ? OrgX.pluginTask(t, S.projects) : null); return true; } return false; },
   };
   OrgPlugins.sections["w7d-plgcmd"] = () => {
     const list = cmdList(); const eff = id => (window.UX && UX.effKey ? UX.effKey(id) : "");
-    if (!list.length) return `<p class="muted w7d-small">${esc(IT("cmdNone", "No plug-in commands yet. Commands of running plug-ins (your own and shared ones you allowed) appear here, in the command palette (Ctrl+K) and, when a plug-in asks for it, in the task menu."))}</p>`;
-    return `<p class="muted w7d-small">${esc(IT("cmdHelp", "Run a command here, from the command palette (Ctrl+K) or with a key. Commands marked “task menu” also appear when you right-click a task."))}</p><div class="stack w7d-cmds">${list.map(c => { const k = eff(keyId(c.pid, c.id)); const rec = window.UX && UX.rec === keyId(c.pid, c.id); return `<div class="hstack w7d-cmd" data-cmd="${esc(c.id)}"><span class="w7d-cmd-l"><b>${esc(c.label)}</b> <span class="muted w7d-small">${esc(c.name)}${c.context === "task" ? " · " + esc(IT("cmdTaskMenu", "task menu")) : ""}</span></span><span class="sp"></span><button type="button" class="btn sm" data-act="ox-plg-run" data-id="${esc(c.pid)}" data-v="${esc(c.id)}">${esc(IT("cmdRun", "Run"))}</button><button type="button" class="btn sm" data-act="ux-rebind" data-v="${esc(keyId(c.pid, c.id))}" title="${esc(IT("cmdKeyT", "Set a keyboard shortcut"))}">${esc(rec ? IT("cmdKeyRec", "Press a key…") : k ? IT("cmdKey", "Key: {key}", { key: k }) : IT("cmdNoKey", "Add a key"))}</button></div>`; }).join("")}</div>`;
+    if (!list.length) return String(html`<p class="muted w7d-small">${IT("cmdNone", "No plug-in commands yet. Commands of running plug-ins (your own and shared ones you allowed) appear here, in the command palette (Ctrl+K) and, when a plug-in asks for it, in the task menu.")}</p>`);
+    return String(html`<p class="muted w7d-small">${IT("cmdHelp", "Run a command here, from the command palette (Ctrl+K) or with a key. Commands marked “task menu” also appear when you right-click a task.")}</p><div class="stack w7d-cmds">${list.map(c => { const k = eff(keyId(c.pid, c.id)); const rec = window.UX && UX.rec === keyId(c.pid, c.id); return html`<div class="hstack w7d-cmd" data-cmd="${c.id}"><span class="w7d-cmd-l"><b>${c.label}</b> <span class="muted w7d-small">${c.name}${c.context === "task" ? " · " + IT("cmdTaskMenu", "task menu") : ""}</span></span><span class="sp"></span><button type="button" class="btn sm" data-act="ox-plg-run" data-id="${c.pid}" data-v="${c.id}">${IT("cmdRun", "Run")}</button><button type="button" class="btn sm" data-act="ux-rebind" data-v="${keyId(c.pid, c.id)}" title="${IT("cmdKeyT", "Set a keyboard shortcut")}">${rec ? IT("cmdKeyRec", "Press a key…") : k ? IT("cmdKey", "Key: {key}", { key: k }) : IT("cmdNoKey", "Add a key")}</button></div>`; })}</div>`);
   };
   cat("w7d-plgcmd", "integrations");
   // org-extra's ox-plg-run only finds the device's own plug-ins' frames through running[], which also holds shared ones
@@ -84,7 +85,7 @@ t.tasks.completed=function(q){return c("tasks.completed",[q||{}])};t.tasks.archi
   whenReady(() => { registerBoundKeys(); registerKeys(); });
 
   /* ======================================================================
-     4. PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one
+     PLUG-IN CATALOGUE (SP-D15): example plug-ins shipped with Trellis and reviewed in this repository. Installing one
         adds it to this device's plug-ins (same sandboxed iframe and checked API as pasted code) after you read the code.
      ====================================================================== */
   const CATALOG = [
@@ -142,10 +143,10 @@ trellis.command("snooze-week", "Snooze a week", async t => {
   ACT["w7d-cat-remove"] = el => { const s = pstate(); s.list = s.list.filter(p => p.id !== "cat-" + el.dataset.v); psave(s); if (OP() && OP().sync) OP().sync(); refresh(); };
   OrgPlugins.sections["w7d-catalog"] = () => {
     const s = pstate(); const u = ui();
-    return `<p class="muted w7d-small">${esc(IT("catHelp", "Example plug-ins that come with Trellis. Each one runs like a plug-in you paste: in a sandbox, with only the task API, and only after you read the code and install it on this device."))}</p>
+    return String(html`<p class="muted w7d-small">${IT("catHelp", "Example plug-ins that come with Trellis. Each one runs like a plug-in you paste: in a sandbox, with only the task API, and only after you read the code and install it on this device.")}</p>
       <div class="stack w7d-cat">${CATALOG.map(c => { const inst = s.list.find(p => p.id === "cat-" + c.key); const old = inst && (inst.v || 0) < c.v; const conf = u.catConfirm === c.key;
-        return `<div class="card w7d-cat-item" data-cat="${esc(c.key)}"><div class="hstack"><b>${esc(c.name())}</b><span class="sp"></span>${inst ? `<span class="chip on">${esc(old ? IT("catOld", "update available") : IT("catIsInst", "installed"))}</span>` : ""}${!inst || old || conf ? `<button type="button" class="btn sm ${conf ? "primary" : ""}" data-act="w7d-cat-install" data-v="${esc(c.key)}">${esc(conf ? IT("catConfirm", "I read the code: install") : old ? IT("catUpdate", "Review update") : IT("catInstall", "Review and install"))}</button>` : ""}${inst ? `<button type="button" class="btn sm" data-act="w7d-cat-remove" data-v="${esc(c.key)}">${esc(IT("catRemove", "Remove"))}</button>` : ""}</div>
-          <p class="muted w7d-small">${esc(c.desc())}</p><details ${conf ? "open" : ""}><summary>${esc(IT("catCode", "Code"))}</summary><pre class="code w7d-code">${esc(c.code)}</pre></details></div>`; }).join("")}</div>${msgHTML("cat")}`;
+        return html`<div class="card w7d-cat-item" data-cat="${c.key}"><div class="hstack"><b>${c.name()}</b><span class="sp"></span>${inst ? html`<span class="chip on">${old ? IT("catOld", "update available") : IT("catIsInst", "installed")}</span>` : ""}${!inst || old || conf ? html`<button type="button" class="btn sm ${conf ? "primary" : ""}" data-act="w7d-cat-install" data-v="${c.key}">${conf ? IT("catConfirm", "I read the code: install") : old ? IT("catUpdate", "Review update") : IT("catInstall", "Review and install")}</button>` : ""}${inst ? html`<button type="button" class="btn sm" data-act="w7d-cat-remove" data-v="${c.key}">${IT("catRemove", "Remove")}</button>` : ""}</div>
+          <p class="muted w7d-small">${c.desc()}</p><details ${conf ? "open" : ""}><summary>${IT("catCode", "Code")}</summary><pre class="code w7d-code">${c.code}</pre></details></div>`; })}</div>${raw(msgHTML("cat"))}`);
   };
   cat("w7d-catalog", "integrations");
 

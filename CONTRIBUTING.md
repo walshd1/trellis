@@ -6,7 +6,7 @@ public issue.
 
 ## Set up
 
-- Node.js 22 or newer. `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
+- Node.js 24 or newer (`.nvmrc` names it). `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
   browser libraries the builds vendor.
 - The web app in `app/` has no build step: open `app/index.html`, or serve the folder.
 - The sync server in `server/` uses Node.js built-ins only: `cd server && npm start` (no install). It must stay
@@ -18,13 +18,14 @@ public issue.
 
 | What | Command |
 |---|---|
+| Every test tier this machine can run, with a summary ([docs/testing.md](docs/testing.md)) | `npm run test:all-tiers` (`-- --fast` to leave out the slow ones) |
 | Everything (unit + Playwright smoke suites, slow) | `npm test` |
 | Unit tests only (fast) | `npm run test:unit` |
 | One suite | `node app/test/<name>.test.js` or `node app/test/<name>.smoke.js` |
 | Suites matching a pattern | `node scripts/run-tests.js --match='^docs-'` |
 | Build scripts, version, SBOM, notices | `node scripts/build-web.test.js` |
 | Sync server | `cd server && node --test test/*.test.js` |
-| Type check | `npm run typecheck` |
+| Type check: every app script, per-file ratchet, strict tier at zero ([docs/testing.md](docs/testing.md#type-check)) | `npm run typecheck` (`node scripts/typecheck.js --update` after fixing errors) |
 | Desktop Rust code | `cd desktop/src-tauri && cargo test --lib` |
 
 The smoke suites need Chromium: `npx playwright install chromium` once. Suites that serve the page through the sync server
@@ -33,15 +34,28 @@ refuse a checkout inside a hidden folder (a path containing `/.something/`); run
 Before you open a pull request, also run the generated-file and ratchet checks that CI runs:
 
 ```bash
-node scripts/codemap.js --check        # docs/CODEMAP.md is current (run without --check to regenerate)
-node scripts/i18n-embed.js --check     # locale fallback scripts are current
-node scripts/preload-sync.js --check
-node scripts/version.js --check        # every file carries the same version
+npm run gen:check                      # every generated file below is current, and one version everywhere
 node app/test/arch.test.js && node app/test/dups.test.js && node app/test/comments.test.js
 ```
 
-If you change a file under `app/lib/` that the server uses, refresh the server's copy: `cd server && node scripts/vendor.js ../app`
-and commit the `server/vendor` diff.
+### Generated files
+
+The app runs without a build step, so these files are generated and committed. Change the source, then run `npm run gen`
+(it runs every generator in dependency order, `scripts/gen.js`). On a merge conflict in one of them, take either side
+and run `npm run gen`. `.gitattributes` marks them `linguist-generated`, so review views fold them.
+
+| File | Source | Generator |
+|---|---|---|
+| `app/lib/*.js` | `app/src/lib/*.js` | `node scripts/esm-lib.js` |
+| `server/vendor/*` | `app/lib/` and some app scripts | `cd server && node scripts/vendor.js ../app` |
+| `app/locales/*.js`, the English block of `app/index.html` | `app/locales/*.json` | `node scripts/i18n-embed.js` |
+| The preload block of `app/index.html` | its `<script>` tags | `node scripts/preload-sync.js` |
+| `docs/CODEMAP.md` | the app scripts, `scripts/codemap-areas.json` | `node scripts/codemap.js` |
+| The environment table in `docs/OPERATIONS.md` | the server's settings | `node scripts/env-reference.js` |
+| `docs/TESTMAP.md` | every test file's header | `node scripts/testmap.js` |
+| `docs/api/openapi.json` | `server/src/int-api-openapi.js` | `node server/src/int-api-openapi.js --write` |
+| `deploy/k8s/*/trellis.yaml` | the Helm chart, `deploy/k8s/values-*.yaml` | `node scripts/k8s-render.js` (needs Helm or Docker; not in `npm run gen`) |
+| `deploy/test/schemas/*.json` | Kubernetes API schemas | `node scripts/k8s-schemas.js` (fetches them; not in `npm run gen`) |
 
 ## How the code is organised
 
@@ -50,7 +64,11 @@ and commit the `server/vendor` diff.
   (the architecture ratchet counts wrappers and only lets the number fall).
 - [docs/CODEMAP.md](docs/CODEMAP.md): every script, its feature folder and its tests.
 - [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md): the guarantees a change must keep.
-- New interface strings go through i18n (English in `app/js/i18n`, new keys listed in `app/locales/pending.json`).
+- New interface strings go through i18n in one form: a helper for the file's key prefix, `const IT = LXP("area.")`, then
+  `esc(IT("key", "English text"))`. The English must equal the key's text in `app/locales/en.json` (checked by
+  `app/test/i18n-literals.test.js`); add the key to every `app/locales/<code>.json`, or list it in
+  `app/locales/pending.json` until it is translated, and run `node scripts/i18n-embed.js`. Strings only lazy code uses go
+  to `app/locales/lazy.json`. Do not add `I7s("English")` calls or bare English in markup.
 - Every function of 160 bytes or more gets a doc comment; every new file gets a header saying what it is, what loads it and
   which tests cover it.
 
@@ -77,7 +95,8 @@ another product has:
 - **Commit messages:** a short summary line in the imperative or as a noun phrase (`Fix reminder at planned time`,
   `build: one version for every deliverable`), an optional `area:` prefix (`build:`, `server:`, `docs:`, `ci:`, `deps:`),
   a blank line, then what changed and why, and the tests that cover it.
-- Don't commit generated or local files: `node_modules`, `dist/`, `app/vendor/`, screenshots, logs or `.env` files.
+- Don't commit build output or local files: `node_modules`, `dist/`, `app/vendor/`, screenshots, logs or `.env` files.
+  The generated files above are the exception: they are committed, refreshed with `npm run gen`.
 - Fill in the pull request template; CI must pass (see [.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Releases

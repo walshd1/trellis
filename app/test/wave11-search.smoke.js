@@ -1,9 +1,10 @@
 /* Wave 11 builder B (wave11-search.js (now js/notes/citations-core.js, js/notes/citations.js, js/notes/search-query.js, js/notes/search.js), prefix w11s): advanced search, saved searches, citations, audit cosmetics.
-   Ids W11S-xx. Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-search.smoke.js   (ONLY=W11S-03 runs one;
+   Ids W11S-xx. Run: node app/test/wave11-search.smoke.js   (ONLY=W11S-03 runs one;
    W11S_SHOTS=<dir> saves screenshots) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
+const { until } = require("./wait-lib.js"); // condition waits (W11S-04)
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const BIB = `@string{cs = "CreateSpace"}
@@ -76,9 +77,9 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-02: the slip-box search uses the language as you type, with highlighted snippets; #tag works. */
-  await T("W11S-02", async ({ p, ev, ok, wait, go }) => {
+  await T("W11S-02", async ({ p, ev, ok, go }) => {
     const s = await seedNotes(ev); await go("zk");
-    const type = async q => { await p.fill("#zk-q", ""); await p.click("#zk-q"); await p.keyboard.type(q, { delay: 5 }); await wait(250); };
+    const type = async q => { await p.fill("#zk-q", ""); await p.click("#zk-q"); await p.keyboard.type(q, { delay: 5 }); await settle(p); };
     await type('"memory holds"'); ok(await rows(ev) === "Cognitive load", "phrase search in the slip box");
     await type("memory -roses"); ok(await rows(ev) === "Chunking,Cognitive load", "-exclude in the slip box");
     await type("gardening OR expertise"); ok(await rows(ev) === "Chunking,Unrelated", "OR in the slip box");
@@ -99,7 +100,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-03: app-wide search: notes with snippets; in:; task syntaxes unchanged; advanced queries reach tasks. */
-  await T("W11S-03", async ({ ev, ok, search }) => {
+  await T("W11S-03", async ({ p, ev, ok, search }) => {
     await seedNotes(ev);
     await ev(() => {
       const p = createProject({ name: "Home" });
@@ -125,18 +126,34 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     ok(adv.mix === "Alpha memory task" && adv.done === "Done memory task" && adv.title === "Alpha memory task", "task terms (status:, project:) still work inside an advanced query; done tasks only when asked");
     await search("(alpha OR beta) memory"); ok(/Alpha memory task\|Beta memory task/.test(await taskTitles()), "the search page lists those tasks");
     await search("memory"); ok(await ev(() => !!document.querySelector('.search-sub [data-act="w11s-save"]') && !!document.querySelector('.search-sub [data-act="w11s-syntax"]')), "Save search and Search syntax buttons on the search page");
-    await ev(() => document.querySelector('[data-act="w11s-syntax"]').click()); const help = await ev(() => document.querySelector(".w11s-help").innerText);
+    // the syntax help lives in js/notes/search-dialogs.js, loaded on first use, so the dialog opens a moment after the click
+    await ev(() => document.querySelector('[data-act="w11s-syntax"]').click()); await p.waitForSelector(".w11s-help", { timeout: 10000 }); const help = await ev(() => document.querySelector(".w11s-help").innerText);
     ok(/status:next/.test(help) && /Tasks only/.test(help) && /in:notes/.test(help) && /Saved filters keep the task filter syntax/.test(help), "the syntax help says where each syntax applies");
   });
 
   /* W11S-04: the Ctrl+K palette lists notes found by the language, with a snippet; Enter opens one. */
   await T("W11S-04", async ({ p, ev, ok, wait }) => {
     const s = await seedNotes(ev);
-    await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type('"memory chunks" -roses'); await wait(350);
+    // wait for the palette's input to have focus before typing, and for the hits of the whole query before reading:
+    // each keystroke draws hits a moment later, and the palette used to draw a keystroke's own (stale) query
+    await p.keyboard.press("Control+k"); await until(p, () => document.activeElement && document.activeElement.id === "pl-pal-q");
+    await p.keyboard.type('"memory chunks" -roses');
+    await until(p, () => /Memory chunks<\/mark>/.test([...document.querySelectorAll("#pl-pal-list .w11s-pal")].map(x => x.innerHTML).join("|")));
     const pal = await ev(() => [...document.querySelectorAll("#pl-pal-list .w11s-pal")].map(x => x.innerHTML).join("|"));
-    ok(/Chunking/.test(pal) && /<mark class="w11s-hl">Memory chunks<\/mark>/.test(pal) && !/Unrelated/.test(pal), "palette page hits use the query language and show a snippet");
-    await p.keyboard.press("Enter"); await wait(400);
+    ok(/Chunking/.test(pal) && /<mark class="w11s-hl">Memory chunks<\/mark>/.test(pal) && !/Unrelated/.test(pal), "palette page hits use the query language and show a snippet: " + pal.slice(0, 600));
+    await p.keyboard.press("Enter"); await settle(p);
     ok(await ev(() => S.route) === "page-" + s.b, "Enter opens the note");
+  });
+
+  /* W11S-04b: the palette draws the query in the box when its hits are drawn, not a keystroke's older one: a stale query
+     drawn late showed hits the whole query excludes ("memory" finds the roses note, "-roses" drops it). */
+  await T("W11S-04b", async ({ p, ev, ok }) => {
+    await seedNotes(ev);
+    await p.keyboard.press("Control+k"); await until(p, () => document.activeElement && document.activeElement.id === "pl-pal-q");
+    await ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "memory"; q.dispatchEvent(new Event("input", { bubbles: true })); q.value = '"memory chunks" -roses'; });
+    await until(p, () => !!document.querySelector("#pl-pal-list .w11s-pal"));
+    const pal = await ev(() => document.getElementById("pl-pal-list").innerText);
+    ok(/Chunking/.test(pal) && !/Unrelated/.test(pal), "the hits are the whole query's, not the older keystroke's: " + pal.slice(0, 300));
   });
 
   /* W11S-05: saved searches: save, pin to the sidebar, open, palette entry, slip-box chips, delete; they sync. */
@@ -167,16 +184,16 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-06: BibTeX and CSL JSON import (paste, file, slip-box import); a local bibliography that syncs as a setting. */
-  await T("W11S-06", async ({ p, ev, ok, wait, go }) => {
+  await T("W11S-06", async ({ p, ev, ok, go }) => {
     await go("w11s-bib");
-    await p.click(".w11s-paste summary"); await p.fill("#w11s-bibtext", BIB); await p.click('[data-act="w11s-bibpaste"]'); await wait(250);
+    await p.click(".w11s-paste summary"); await p.fill("#w11s-bibtext", BIB); await p.click('[data-act="w11s-bibpaste"]'); await settle(p);
     const lib = await ev(() => S.settings.w11sBib);
     ok(lib.ahrens2017 && lib.ahrens2017.author[0].given === "Sönke" && lib.ahrens2017.publisher === "CreateSpace" && lib.luhmann1981["container-title"] === "Öffentliche Meinung" && lib.luhmann1981.page === "222–228" && lib.luhmann1981.DOI === "10.1000/zk", "pasted BibTeX becomes CSL items (macros, accents, page ranges, DOI)");
-    await p.setInputFiles('input[data-act-change="w11s-bibfile"]', { name: "zotero.json", mimeType: "application/json", buffer: Buffer.from(CSL) }); await wait(300);
+    await p.setInputFiles('input[data-act-change="w11s-bibfile"]', { name: "zotero.json", mimeType: "application/json", buffer: Buffer.from(CSL) }); await settle(p);
     ok(await ev(() => !!S.settings.w11sBib.clear2018 && S.settings.w11sBib.clear2018.title === "Atomic Habits"), "a CSL JSON file (Better BibTeX citation-key) imports");
     const list = await ev(() => document.querySelector("#w11s-biblist").innerText);
     ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(list) && /3 references/.test(await ev(() => document.querySelector(".w11s-bibbar").innerText)), "the bibliography page lists formatted references: " + list.slice(0, 200) + " / " + await ev(() => document.querySelector(".w11s-bibbar").innerText));
-    await p.fill("#w11s-bibq", "luhm"); await wait(150); ok(await ev(() => document.querySelectorAll(".w11s-bibitem").length) === 1, "filter the references");
+    await p.fill("#w11s-bibq", "luhm"); await settle(p); ok(await ev(() => document.querySelectorAll(".w11s-bibitem").length) === 1, "filter the references");
     const zi = await ev(() => { const r = ZK.importFiles([{ name: "lib.bib", text: "@book{doe2020, author={Doe, Jane}, title={Notes}, year={2020}}" }, { name: "n.md", text: "# A note\nbody" }]); return { notes: r.length, bib: !!S.settings.w11sBib.doe2020 }; });
     ok(zi.notes === 1 && zi.bib, "ZK.importFiles takes .bib files into the bibliography (Markdown still becomes notes)");
     const acc = await ev(() => { ACT["zk-import"](); const i = document.querySelector('#modalWrap input[type=file]:not([webkitdirectory])'); const v = i && i.accept; closeModal(); return v; });
@@ -185,45 +202,45 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-07: @citekey autocomplete in the editor (keyboard), citations render as (Author Year) with hover details. */
-  await T("W11S-07", async ({ p, ev, ok, wait, go, edit }) => {
+  await T("W11S-07", async ({ p, ev, ok, go, edit }) => {
     await ev(b => W11S.importText(b), BIB);
     const pid = await ev(() => ZK.createNote({ title: "Cites", type: "permanent", body: "Claim" }).id); await go("page-" + pid);
-    await edit(pid); await p.keyboard.type(" [@ahr"); await wait(250);
+    await edit(pid); await p.keyboard.type(" [@ahr"); await settle(p);
     const pop = await ev(() => { const a = document.querySelector(".w11s-ac"); return a ? a.innerText : ""; });
     ok(/@ahrens2017/.test(pop) && /Ahrens \(2017\)/.test(pop), "typing [@ offers matching citation keys: " + pop.replace(/\n/g, " "));
-    await p.keyboard.press("Enter"); await wait(150); await p.keyboard.type(" and "); await p.keyboard.type("@luh"); await wait(250);
+    await p.keyboard.press("Enter"); await settle(p); await p.keyboard.type(" and "); await p.keyboard.type("@luh"); await settle(p);
     ok(await ev(() => /@luhmann1981/.test((document.querySelector(".w11s-ac") || {}).innerText || "")), "a bare @ offers keys too");
-    await p.keyboard.press("Tab"); await wait(150);
-    await ev(() => document.activeElement.blur()); await wait(400);
+    await p.keyboard.press("Tab"); await settle(p);
+    await ev(() => document.activeElement.blur()); await settle(p);
     const body = await ev(id => AFP.get(id).body, pid);
     ok(/Claim \[@ahrens2017\] and \[@luhmann1981\]/.test(body), "Enter / Tab insert [@key] (a bare @ is wrapped in brackets): " + JSON.stringify(body));
-    await go("zk"); await go("page-" + pid); await wait(200);
+    await go("zk"); await go("page-" + pid); await settle(p);
     const chips = await ev(() => [...document.querySelectorAll("#viewBody .w11s-cite")].map(c => [c.innerText, c.dataset.md]));
     ok(JSON.stringify(chips) === JSON.stringify([["(Ahrens 2017)", "[@ahrens2017]"], ["(Luhmann 1981)", "[@luhmann1981]"]]), "citations render as (Author Year) chips that keep their Markdown: " + JSON.stringify(chips));
-    await p.hover("#viewBody .w11s-cite >> nth=0"); await wait(350);
+    await p.hover("#viewBody .w11s-cite >> nth=0"); await settle(p);
     const hov = await ev(() => { const x = document.querySelector(".w11s-pop"); return x ? x.innerText : ""; });
     ok(/How to Take Smart Notes/.test(hov) && /New literature note/.test(hov), "hovering a citation shows the full reference: " + hov.replace(/\n/g, " "));
-    await p.mouse.move(5, 5); await wait(600);
-    await edit(pid); await p.keyboard.type(" more"); await ev(() => document.activeElement.blur()); await wait(400);
+    await p.mouse.move(5, 5); await settle(p);
+    await edit(pid); await p.keyboard.type(" more"); await ev(() => document.activeElement.blur()); await settle(p);
     ok(/\[@ahrens2017\] and \[@luhmann1981\] more/.test(await ev(id => AFP.get(id).body, pid)), "editing around chips keeps the citation Markdown");
   });
 
   /* W11S-08: generated bibliography for a note; Chicago author-date and APA; insert, copy, export; zip export. */
-  await T("W11S-08", async ({ p, ev, ok, wait, go }) => {
+  await T("W11S-08", async ({ p, ev, ok, go }) => {
     await ev(b => W11S.importText(b), BIB);
     const pid = await ev(() => ZK.createNote({ title: "Claims", type: "permanent", body: "Notes compound [@ahrens2017, p. 12]. See also [see @luhmann1981; @nokey]." }).id); await go("page-" + pid);
     const r1 = await ev(() => ({ chips: [...document.querySelectorAll("#viewBody .w11s-cite")].map(c => c.innerText), refs: document.querySelector(".w11s-refs").innerText }));
     ok(r1.chips[0] === "(Ahrens 2017, 12)" && r1.chips[1] === "(see Luhmann 1981; nokey?)", "Chicago author-date in-text citations with locators and prefixes: " + JSON.stringify(r1.chips));
     ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(r1.refs) && /Luhmann, Niklas\. 1981\. “Kommunikation mit Zettelkästen\.” Öffentliche Meinung 12 \(3\): 222–228\. https:\/\/doi\.org\/10\.1000\/zk\./.test(r1.refs) && /Not in your bibliography: nokey/.test(r1.refs), "the note lists its references (Chicago) and names unknown keys");
-    await p.selectOption('.w11s-refs select[data-act-change="w11s-style"]', "apa"); await wait(300);
+    await p.selectOption('.w11s-refs select[data-act-change="w11s-style"]', "apa"); await settle(p);
     const r2 = await ev(() => ({ chips: [...document.querySelectorAll("#viewBody .w11s-cite")].map(c => c.innerText), refs: document.querySelector(".w11s-refs").innerText, st: S.settings.w11sStyle }));
     ok(r2.st === "apa" && r2.chips[0] === "(Ahrens, 2017, p. 12)" && /Ahrens, S\. \(2017\)\. How to Take Smart Notes\. CreateSpace\./.test(r2.refs) && /Luhmann, N\. \(1981\)\. Kommunikation mit Zettelkästen\. Öffentliche Meinung, 12\(3\), 222–228\. https:\/\/doi\.org\/10\.1000\/zk/.test(r2.refs), "APA-like style for citations and references: " + JSON.stringify(r2));
-    await p.click('[data-act="w11s-refs-insert"]'); await wait(300);
+    await p.click('[data-act="w11s-refs-insert"]'); await settle(p);
     const body = await ev(id => AFP.get(id).body, pid);
     ok(/\n\n## References\n\n- Ahrens, S\. \(2017\)\. \*How to Take Smart Notes\*\. CreateSpace\.\n- Luhmann/.test(body), "Insert into note adds a References section: " + JSON.stringify(body.slice(-160)));
-    await p.click('[data-act="w11s-refs-insert"]'); await wait(200);
+    await p.click('[data-act="w11s-refs-insert"]'); await settle(p);
     ok((await ev(id => AFP.get(id).body, pid)).match(/## References/g).length === 1, "inserting again refreshes the section instead of adding a second one");
-    await p.click('[data-act="w11s-refs-export"]'); await wait(200);
+    await p.click('[data-act="w11s-refs-export"]'); await settle(p);
     const ex = await ev(() => W11S.files[W11S.files.length - 1]);
     ok(ex.filename === "Claims.md" && /Notes compound \(Ahrens, 2017, p\. 12\)\. See also \(see Luhmann, 1981; nokey\?\)\./.test(ex.text) && ex.text.match(/## References/g).length === 1, "Export with citations renders citations as text and ends with the bibliography");
     const md = await ev(() => { const q = ZK.createNote({ title: "Z", type: "permanent", body: "Claim [@luhmann1981]." }); return ZK.noteMd(q); });
@@ -231,9 +248,9 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-09: a literature note from a bibliography entry, with its source fields filled. */
-  await T("W11S-09", async ({ p, ev, ok, wait, go }) => {
+  await T("W11S-09", async ({ p, ev, ok, go }) => {
     await ev(b => W11S.importText(b), BIB); await go("w11s-bib");
-    await p.click('.w11s-bibitem:has-text("Ahrens") [data-act="w11s-lit"]'); await wait(400);
+    await p.click('.w11s-bibitem:has-text("Ahrens") [data-act="w11s-lit"]'); await settle(p);
     const n1 = await ev(() => { const p = AFP.get(String(S.route).slice(5)); return p && { type: p.zk.type, src: p.zk.src, title: p.title, body: p.body }; });
     ok(n1 && n1.type === "literature" && n1.title === "How to Take Smart Notes" && n1.src.author === "Sönke Ahrens" && n1.src.year === "2017" && n1.src.key === "ahrens2017" && /^\[@ahrens2017\]/.test(n1.body), "New literature note makes a literature note with author, title, year and key: " + JSON.stringify(n1));
     ok(await ev(() => [...document.querySelectorAll('#viewBody [data-zk-src]')].map(i => i.value).filter(Boolean).length >= 3), "the source fields show on the note");
@@ -255,32 +272,32 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
   });
 
   /* W11S-11: graph labels at 400 px: no overlaps, inside the canvas, long titles end in "…", full title on hover (audit bug 10). */
-  await T("W11S-11", async ({ p, ev, ok, wait, go }) => {
+  await T("W11S-11", async ({ p, ev, ok, go }) => {
     await ev(() => { const hub = ZK.createNote({ title: "A very long structure note title that would run off the edge of a phone", type: "structure" }); for (let i = 0; i < 14; i++) ZK.createNote({ title: "Neighbouring note number " + i + " with a long name", type: "permanent", body: "[[" + hub.zk.id + "]]" }); });
-    await go("zk-graph"); await wait(400);
+    await go("zk-graph"); await settle(p);
     const L = await ev(() => { const cv = document.getElementById("zk-canvas"); return { w: cv.clientWidth, labels: ZK.perf.labels.map(l => ({ x0: l.x0, x1: l.x1, y0: l.y0, y1: l.y1, t: l.text, f: l.full })) }; });
     const over = L.labels.some((a, i) => L.labels.some((b, j) => i < j && a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0));
     ok(L.labels.length >= 2 && !over, "labels never overlap (" + L.labels.length + " drawn of 15 notes)");
     ok(L.labels.every(l => l.x0 >= 0 && l.x1 <= L.w), "every label stays inside the " + L.w + " px canvas");
     ok(L.labels.some(l => l.t.endsWith("…") && l.t.length < l.f.length), "long titles are cut with an ellipsis: " + L.labels.map(l => l.t).join(" | "));
     const hub = await ev(() => ZK.index().ns.find(x => x.zk.type === "structure").id);
-    const pos = await ev(id => ZK.nodePos(id), hub); await p.mouse.move(pos.x, pos.y); await wait(250);
+    const pos = await ev(id => ZK.nodePos(id), hub); await p.mouse.move(pos.x, pos.y); await settle(p);
     const h = await ev(() => ({ title: document.getElementById("zk-canvas").title, lab: (ZK.perf.labels.find(l => l.id === ZK.graph().hover) || {}).text }));
     ok(/run off the edge of a phone$/.test(h.title) && h.lab && h.lab.length > 28, "hovering shows the full title (tooltip) and a longer label: " + JSON.stringify(h));
     await shot(p, "w11s-graph-400");
   }, { width: 400 });
 
   /* W11S-12: 400 px layout, light and dark: search page, saved search, bibliography, a note with references. */
-  for (const dark of [false, true]) await T("W11S-12" + (dark ? "d" : "l"), async ({ p, ev, ok, wait, go, search }) => {
+  for (const dark of [false, true]) await T("W11S-12" + (dark ? "d" : "l"), async ({ p, ev, ok, go, search }) => {
     await seedNotes(ev); await ev(b => W11S.importText(b), BIB);
     const pid = await ev(() => ZK.createNote({ title: "Wide", type: "permanent", body: "A claim [@ahrens2017, pp. 12-15] and [@luhmann1981]." }).id);
     const noH = () => ev(() => ({ a: document.documentElement.scrollWidth <= document.documentElement.clientWidth, b: document.getElementById("scroll").scrollWidth <= document.getElementById("scroll").clientWidth + 1 }));
     const check = async what => { const r = await noH(); ok(r.a && r.b, what + " has no horizontal scroll at 400 px (" + (dark ? "dark" : "light") + ")"); };
-    await ev(() => { const i = document.getElementById("search"); i.value = "memory -roses /chunk(s|ing)/ OR gardening"; i.dispatchEvent(new Event("input", { bubbles: true })); }); await wait(350); await check("the search page");
-    await ev(() => W11S.searches.add({ name: "A saved search with a long name", q: "memory", pinned: true })); await ev(() => { S.search = ""; document.getElementById("search").value = ""; go("w11s-s-" + S.settings.w11sSaved[0].id); }); await wait(300); await check("a saved search");
+    await ev(() => { const i = document.getElementById("search"); i.value = "memory -roses /chunk(s|ing)/ OR gardening"; i.dispatchEvent(new Event("input", { bubbles: true })); }); await settle(p); await check("the search page");
+    await ev(() => W11S.searches.add({ name: "A saved search with a long name", q: "memory", pinned: true })); await ev(() => { S.search = ""; document.getElementById("search").value = ""; go("w11s-s-" + S.settings.w11sSaved[0].id); }); await settle(p); await check("a saved search");
     await go("w11s-bib"); await check("the bibliography");
-    await go("page-" + pid); await wait(200); await check("a note with references"); await shot(p, "w11s-note-400-" + (dark ? "dark" : "light"));
-    await ev(() => ACT["w11s-syntax"]()); await wait(150); ok(await ev(() => { const m = document.querySelector("#modalWrap .modal"); return m.scrollWidth <= m.clientWidth + 1; }), "the syntax help fits (its table scrolls inside)");
+    await go("page-" + pid); await settle(p); await check("a note with references"); await shot(p, "w11s-note-400-" + (dark ? "dark" : "light"));
+    await ev(() => ACT["w11s-syntax"]()); await settle(p); ok(await ev(() => { const m = document.querySelector("#modalWrap .modal"); return m.scrollWidth <= m.clientWidth + 1; }), "the syntax help fits (its table scrolls inside)");
   }, { width: 400, dark });
 
   await browser.close();

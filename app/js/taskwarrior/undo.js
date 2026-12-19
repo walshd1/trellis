@@ -16,7 +16,7 @@
 "use strict";
 const TWJ = (() => {
   if (!globalThis.document) return {};
-  const T = (k, fb, v) => LX("twb.j." + k, fb, v);
+  const T = LXP("twb.j.");
   /* One journal per workspace / space (red team R11-05): localStorage "trellis-twb-undo-v2:<workspace id>", recorded in the
      workspace open at the time of the action and shown / undone only there. The old device-wide key (v1) is dropped on
      first use. A permanent delete (a purge, here or synced from elsewhere) removes that record from every journal, so a

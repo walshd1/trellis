@@ -19,9 +19,13 @@
  * prev links and seq, and the head file. `trellis-sync-server audit verify [--data-dir DIR]` prints it (exit 1 on a
  * problem); the admin page and GET /admin/api/audit/verify show it; the backup tool runs it on a backup's copy.
  *
- * API: createAudit(config, logger) → audit(event, fields) (fields.result / fields.target / fields.actor optional; the
+ * API: createAudit(config, logger, {clock}) → audit(event, fields) (t comes from clock, the app's own clock) (fields.result / fields.target / fields.actor optional; the
  * request's actor and address come from requestContext), verify(dataDir), read(dataDir, filter), auditFiles(dataDir),
- * main(argv, env) (the command line). Tests: test/l-audit.test.js.
+ * main(argv, env) (the command line), stats() → {writeFailures}. A write that fails never fails the caller; it logs
+ * "audit write failed" at error level (code and place only) and counts. Tests: test/l-audit.test.js.
+ *
+ * The append is synchronous on purpose: reading the head, chaining and appending in one step keeps the chain in order
+ * inside one process (no two events can take the same prev). Audit events are few, so the blocking cost is small.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -29,6 +33,7 @@ const crypto = require("node:crypto");
 const { requestContext, coarseIp, safeJsonParse } = require("./security");
 const { scrub } = require("./log");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const FILE = "_audit.log", HEAD = "_audit.head";
 const GENESIS = "0".repeat(64);
@@ -58,11 +63,15 @@ function auditFiles(dataDir) {
 }
 const parse = l => { try { return safeJsonParse(l); } catch (e) { return null; } };
 
+let writeFailures = 0; // audit records that could not be written to the file, in this process (stats())
+/** {writeFailures}: the counter behind trellis_audit_write_failures_total. */
+const stats = () => ({ writeFailures });
+
 /**
  * The audit writer. config: {dataDir, auditMaxBytes (default 10 MB, 0 = no cap), auditKeep (default 5), tokens (masked)}.
  * Returns audit(event, fields) → the written record.
  */
-function createAudit(config, logger) {
+function createAudit(config, logger, { clock = () => new Date() } = {}) {
   const dir = config.dataDir, file = path.join(dir, FILE), headFile = path.join(dir, HEAD);
   const maxBytes = config.auditMaxBytes == null ? 10 * 1024 * 1024 : config.auditMaxBytes, keep = config.auditKeep == null ? 5 : config.auditKeep;
   const secrets = config.allowInsecureDev ? [] : (config.tokens || []).filter(s => typeof s === "string" && s.length >= 8);
@@ -87,29 +96,35 @@ function createAudit(config, logger) {
     const actor = f.actor || ctx.actor || (ctx.ip ? "anonymous" : "server"); delete f.actor;
     const result = f.result || "ok"; delete f.result;
     if (f.ns) f.ns = String(f.ns).slice(0, 12); // a namespace is sha256(token): a prefix only
-    const base = Object.assign({ t: new Date().toISOString(), event, actor }, ctx.ip ? { ip: coarseIp(ctx.ip) || "local" } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {}, { result }, f);
+    const base = Object.assign({ t: clock().toISOString(), event, actor }, ctx.ip ? { ip: coarseIp(ctx.ip) || "local" } : {}, ctx.ua ? { ua: String(ctx.ua).slice(0, 120) } : {}, { result }, f);
     const clean = scrubDeep(base, secrets);
-    let rec = clean;
+    let rec = clean, place = "folder";
     try {
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      let at = tip();
+      place = "chain"; let at = tip();
       rec = Object.assign({ seq: at.seq + 1 }, clean, { prev: at.h });
       let text = JSON.stringify(Object.assign({}, rec, { h: lineHash(at.h, JSON.stringify(rec)) })) + "\n";
       if (maxBytes > 0) { // audit events are rare: a stat per line is cheap and right with several writers (the server, the CLI)
         let size = 0; try { size = fs.statSync(file).size; } catch (e) { size = 0; }
         if (size > 0 && size + Buffer.byteLength(text) > maxBytes) {
-          rotate();
+          place = "rotate"; rotate();
           // with keep 0 the previous file is gone: the head file carries the chain on
-          if (keep === 0) { try { fs.writeFileSync(headFile, JSON.stringify({ seq: at.seq, h: at.h }), { mode: 0o600 }); } catch (e) { /* best effort */ } }
+          if (keep === 0) { try { writeState(headFile, JSON.stringify({ seq: at.seq, h: at.h })); } catch (e) { /* best effort */ } }
           at = tip(); rec = Object.assign({ seq: at.seq + 1 }, clean, { prev: at.h });
           text = JSON.stringify(Object.assign({}, rec, { h: lineHash(at.h, JSON.stringify(rec)) })) + "\n";
         }
       }
-      fs.appendFileSync(file, text, { mode: 0o600 });
+      place = "append"; fs.appendFileSync(file, text, { mode: 0o600 });
       rec = safeJsonParse(text);
-      fs.writeFileSync(headFile + ".tmp", JSON.stringify({ seq: rec.seq, h: rec.h }), { mode: 0o600 }); fs.renameSync(headFile + ".tmp", headFile);
+      place = "head"; writeState(headFile, JSON.stringify({ seq: rec.seq, h: rec.h }));
       HAF.noteWrite(file); HAF.noteWrite(headFile);
-    } catch (e) { /* the log line below still records it */ }
+    } catch (e) {
+      // the request never fails for it, but the fault is visible: an error line (code and place, never the record) and
+      // the counter trellis_audit_write_failures_total (src/node-metrics.js); the info line below still records the event
+      writeFailures++;
+      const f = { code: String((e && e.code) || "error").slice(0, 40), place, event: String(event).slice(0, 80) };
+      try { if (logger) logger.error("audit write failed", f); else process.stderr.write(`audit write failed: ${f.code} at ${f.place}\n`); } catch (e2) { /* never fail the request */ }
+    }
     try { if (logger) logger.info("audit", rec); } catch (e) { /* never fail the request */ }
     return rec;
   };
@@ -181,4 +196,4 @@ function main(argv, env = process.env, out = console.log, err = console.error) {
   return r.ok ? 0 : 1;
 }
 
-module.exports = { createAudit, verify, read, auditFiles, main, FILE, HEAD, GENESIS };
+module.exports = { createAudit, verify, read, auditFiles, main, stats, FILE, HEAD, GENESIS };

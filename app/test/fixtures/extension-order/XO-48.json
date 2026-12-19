@@ -1,0 +1,20 @@
+[
+ {
+  "check": null,
+  "want": [
+   "render => undefined ; before 1 after 1 body 1 banner false",
+   "renderBody => undefined ; before 0 after 0 body 1 banner false",
+   "scope render => undefined ; before 0 after 0 body 0 banner false",
+   "scope body => undefined ; before 0 after 0 body 0 banner false",
+   "without render => undefined ; before 0 after 0 body 0 banner false",
+   "sandbox render => undefined ; before 1 after 1 body 1 banner true",
+   "sandbox scope render => in scope true ; before 0 after 0 body 0 banner true",
+   "apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object xa true ; before 0 after 0 body 0 banner false",
+   "sandbox apply => putTasks:0,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object xb false ; before 0 after 0 body 0 banner false",
+   "apply nothing => threw ; before 0 after 0 body 0 banner false",
+   "shared apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object zz false xc true areas Shared area@Personal,Office@Work ; before 2 after 2 body 2 banner false",
+   "iso apply => putTasks:1,delTasks:0,putProjects:0,delProjects:0,putPages:0,delPages:0,settings:object iw Work dueSoon 2 areas Shared area@Personal,Lab@Work ; before 1 after 1 body 1 banner false",
+   "after iso apply, a new task => Work ; before 0 after 0 body 0 banner false"
+  ]
+ }
+]

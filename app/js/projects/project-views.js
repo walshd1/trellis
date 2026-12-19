@@ -9,16 +9,16 @@
   const W = VX;
   const { $1, $all, VT, applyVx, barHTML, cardHTML, curRoute, dayColHTML, icn } = W._h;
   /* ======================================================================
-     8. Project pages: bar (filters, calendar layout), calendar view (Todoist 54), note lists (TickTick 12/42)
+     Project pages: bar (filters, calendar layout), calendar view (Todoist 54), note lists (TickTick 12/42)
      ====================================================================== */
   const projView = p => (p.views || []).find(v => v.id === p.viewId) || (p.views || [])[0];
   /** A project's calendar layout: the month grid from the week start with the project's filtered tasks on their days, and month navigation. */
   function projectCalHTML(p) {
     S.ui.vxPCal = S.ui.vxPCal || {}; const T = today(); const cur = S.ui.vxPCal[p.id] || T.slice(0, 7);
-    const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = S.settings.weekStart ?? 1;
+    const [y, m] = cur.split("-").map(Number); const first = ymd(new Date(y, m - 1, 1)); const ws = calWeekStart();
     const start = addDays(first, -((parseYmd(first).getDay() - ws + 7) % 7));
     const ts = applyVx(all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference"), "vx-project");
-    const dayOf = t => (typeof upcomingDay === "function" && upcomingDay(t, T)) || (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : t.start ? dateOf(t.start) : null);
+    const dayOf = t => upcomingDay(t, T) || (t.due ? dateOf(t.due) : t.planned ? dateOf(t.planned) : t.start ? dateOf(t.start) : null);
     const by = {}; const undated = []; ts.forEach(t => { const d = dayOf(t); if (d) (by[d] = by[d] || []).push(t); else undated.push(t); });
     const wd = Array.from({ length: 7 }, (_, i) => parseYmd(addDays(start, i)).toLocaleDateString(undefined, { weekday: "short" }));
     let cells = ""; for (let i = 0; i < 42; i++) { const d = addDays(start, i); const its = (by[d] || []).sort(byDefault); cells += `<div class="vx-pc-cell ${d.slice(0, 7) !== cur ? "out" : ""} ${d === T ? "is-today" : ""}" data-vx-col data-vx-day="${d}" aria-label="${esc(fmtDate(d))}"><span class="vx-pc-d">${+d.slice(8)}</span>${its.map(t => cardHTML(t, { day: d, noProject: true })).join("")}</div>`; }
@@ -32,7 +32,7 @@
     const p = S.projects[curRoute().slice(8)]; if (!p) return;
     let v = (p.views || []).find(x => x.kind === c.v);
     if (!v) { v = { id: newId(), kind: c.v, title: c.v === "calendar" ? VT("calendar", "Calendar") : VT("notes", "Notes") }; p.views = (p.views || []).concat([v]); }
-    p.viewId = v.id; saveProject(p); headKey = null; render();
+    p.viewId = v.id; saveProject(p); invalidateHeader(); render();
   };
   /** A note list project's cards: pinned first, then most recently changed, each with title and excerpt; an empty state when there are none. */
   function noteCardsHTML(p) {
@@ -72,7 +72,7 @@
     });
   }
   ACT["new-note-list"] = () => { const p = createProject({ name: VT("newNoteList", "Notes") }); p.noteList = true; saveProject(p); go("project-" + p.id); toast(VT("noteListMade", "Note list created. Rename it from the project menu.")); };
-  ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); headKey = null; render(); };
+  ACT["note-list-toggle"] = () => { const p = S.projects[curRoute().slice(8)]; if (!p) return; p.noteList = !p.noteList; saveProject(p); invalidateHeader(); render(); };
   /** Turn task id into a note (reference, not focused), with Undo in the toast. */
   function toNote(id) { const t = S.tasks[id]; if (!t) return; const prev = { status: t.status, note: !!t.note }; updateTask(id, { note: true, status: "reference", focused: false }); toast(VT("convertedNote", "Converted to a note"), () => updateTask(id, prev)); }
   /** Turn note id back into a task (a reference becomes Next), with Undo in the toast. */

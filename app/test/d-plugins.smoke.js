@@ -11,10 +11,9 @@
  *   DPL-05 bug: the whiteboard's Share button shows only while Publishing (featPublish) is on
  * Run: node app/test/d-plugins.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
-const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = []; let browser;
+const { onLoad, appPath, bundled } = require("./browser-lib.js");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("d-plugins smoke");
 const FILES = ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"];
 /* A plug-in that reports which API parts its frame has, registers a command and logs completions to its own frame. */
 const CODE = `const t = trellis; const parts = [typeof t.view, typeof t.tags, typeof t.ui, typeof t.hooks, typeof t.tasks.page, typeof t.folders].join(",");
@@ -25,29 +24,20 @@ const PLG = JSON.stringify({ enabled: true, list: [{ id: "dpl", name: "DPL", cod
 /* A profile (and the device's plug-ins) stored before the page loads */
 const init = ([settings, pages, plg]) => { try { if (settings) localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: pages || {}, settings })); if (plg) localStorage.setItem("trellis-plugins-v1", plg); } catch (e) {} };
 
-const T = async (id, fn, o = {}) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const u = r.url(); const i = u.indexOf("/app/"); if (u.startsWith("file:") && i >= 0) p.loaded.push(u.slice(i + 5)); });
-    await p.route(/^https?:\/\//, r => r.abort());
-    await p.addInitScript(init, [o.settings || null, o.pages || null, o.plugins || null]);
-    await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-    const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
-    const idle = () => ev(() => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => setTimeout(r, 50), { timeout: 3000 }) : setTimeout(r, 300))));
-    await fn({ p, ok, ev, wait, idle });
-    ok(p.errs.length === 0, "no page errors" + (p.errs.length ? ": " + p.errs.join("; ") : ""));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
-  await ctx.close();
-};
-const requested = p => FILES.filter(f => p.loaded.includes(f));
+/* A case: o.settings, o.pages and o.plugins are stored before the page loads; p.loaded lists the app files it requested;
+ * idle() resolves once the browser has been idle. */
+const T = (id, fn, o = {}) => S_.T(id, c => {
+  const idle = () => c.ev(() => new Promise(r => (window.requestIdleCallback ? requestIdleCallback(() => setTimeout(r, 50), { timeout: 3000 }) : setTimeout(r, 300))));
+  return fn(Object.assign({ idle }, c));
+}, {
+  init: [init, [o.settings || null, o.pages || null, o.plugins || null]],
+  before: async p => { p.loaded = []; await onLoad(p, u => { const r = appPath(u); if (r) p.loaded.push(r); }); },
+});
+/* through bundled(): in a bundled build (TRELLIS_APP_DIR) a file counts as requested when the bundle that holds it is */
+const requested = p => FILES.filter(f => p.loaded.includes(bundled(f)));
 const toasts = ev => ev(() => [...document.querySelectorAll("#toasts .toast, .toast")].map(e => e.textContent).join(" | "));
 
-(async () => {
-  browser = await chromium.launch();
-
+S_.run(async () => {
   await T("DPL-01", async ({ p, ok, ev, wait, idle }) => {
     ok(await ev(() => Lazy.on("plugins") && Lazy.list().find(g => g.id === "plugins").key === "featPlugins"), "Features → Plug-ins (featPlugins) is on by default");
     await idle(); await wait(800);
@@ -113,8 +103,4 @@ const toasts = ev => ev(() => [...document.querySelectorAll("#toasts .toast, .to
       if (!pub) ok(!(await ev(() => /Share and publish/.test(document.querySelector("#viewBody").innerHTML))), "and no other publish entry on the board");
     }, { settings: { featPublish: pub }, pages: BOARD });
   }
-
-  await browser.close();
-  if (fails.length) { console.log(`d-plugins smoke: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
-  console.log(`d-plugins smoke: ${n} checks passed`);
-})().catch(e => { console.error(e); process.exit(1); });
+});

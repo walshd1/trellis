@@ -8,7 +8,7 @@
      LCR-05 the previous version (base commit's js/sync/sync.js) refuses an Argon2id envelope clearly (bad_file) and pushes
             nothing over it (runServerSync)
      LCR-06 no WebAssembly: new salts use PBKDF2 at 600,000 iterations, Argon2id data says kdf_unavailable, PBKDF2 data opens
-     LCR-07 strength rules: 12 characters, common passwords, names and e-mail addresses refused; generated phrases accepted;
+     LCR-07 strength rules: 12 characters, common passwords, names and e-mail addresses refused; generated phrases accepted (drawn again when one hides a name across two words);
             an existing short passphrase still unlocks
      LCR-08 complete rotation: A changes the passphrase, B (offline) unlocks with the new one and follows the newest generation,
             writes only the new salt; "Forget old keys"; the onSwitch hook fires for follow, not for rotate
@@ -189,8 +189,13 @@ test("LCR-07 strength rules for new passphrases; existing short ones still unloc
   assert.strictEqual(code("kitchen laptop secret word"), "name");
   assert.strictEqual(code("purple otter jumps quietly"), "");
   for (let i = 0; i < 20; i++) {
-    const g = PS.generate(words, 6); assert.strictEqual(g.split("-").length, 6); assert.ok(PS.check(g, ctx).ok, g);
+    const g = PS.generate(words, 6, x => PS.check(x, ctx).ok); assert.strictEqual(g.split("-").length, 6); assert.ok(PS.check(g, ctx).ok, g);
   }
+  // a phrase that hides a known name across two words is refused, so the generator draws again (as the page asks it to)
+  assert.strictEqual(code("cricket-erode-describe-camera-license-owner"), "name");
+  let draws = 0; const g2 = PS.generate(words, 6, x => ++draws > 2 && PS.check(x, ctx).ok);
+  assert.ok(draws >= 3 && PS.check(g2, ctx).ok, "drawn again until accepted");
+  assert.throws(() => PS.generate(words, 6, () => false), /no generated phrase was accepted/);
   assert.strictEqual(PS.generate(words, 3).split("-").length, 5, "never fewer than five words");
   // an existing passphrase of 8 characters (made before this version) still unlocks and syncs
   const salt = TS.newSalt(); const key = await TS.deriveKey("short8ch", salt, 310000);

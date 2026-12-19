@@ -245,6 +245,6 @@ Effort: S ≤ 1 day, M ≤ 1 week, L > 1 week. Most user-visible first.
 | 3 | No Settings control for "always show bucket task count" | VK-V26 | S | Add a switch to Settings → Choices (projects area) bound to `alwaysShowBucketCount`; set it with the Vikunja preset. |
 | 4 | No Settings control for the default relation type | VK-T18 | S | A select of relation kinds in Settings → General (tasks) writing `S.settings.defaultRelation`. |
 | 5 | Vikunja preset: priority badge from High up | VK-X03, VK-S08 | S | Set `minPriorityBadge: 3` in the Vikunja preset. |
-| 6 | Task identifier missing on list-view rows | VK-T26 | S | Show the HOME-n prefix in list rows of projects with an identifier (as kanban cards do). |
+| 6 | Task identifier missing on list-view rows | VK-T26 | S | **Done 2026-12-11 (WS1, G1):** the project's own list rows show HOME-n (`js/core/ui-base.js` rowMeta; `app/test/ws1-gaps.smoke.js` WS1-G1). |
 | 7 | Unsplash and sign-in imports (Trello / Microsoft) checked only against fakes | VK-P06, VK-S05 | S | One manual run against the real services. |
 | 8 | Desktop quick-entry window and tray untested here | VK-X01 | S | Run the Tauri build on a desktop once. |

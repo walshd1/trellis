@@ -12,7 +12,7 @@
   const { META, say, msgHTML, $q, directNet } = W._h;
 
   /* ======================================================================
-     5. UNSPLASH BACKGROUNDS (VK-P06): search with the user's own Unsplash access key (the API allows CORS), use the
+     UNSPLASH BACKGROUNDS (VK-P06): search with the user's own Unsplash access key (the API allows CORS), use the
         photo by its Unsplash URL (hotlinking, as Unsplash's API guidelines require), trigger the download endpoint,
         and credit the photographer under the list. The claude.ai page can't reach Unsplash: the search is offered in
         the apps and the installed web app.
@@ -72,7 +72,7 @@
     const b = document.createElement("button"); b.dataset.route = route; b.dataset.v = "url:" + p.url; ACT["ux-bg-set"](b, new MouseEvent("click"), { v: b.dataset.v });
     const credit = { url: p.url, author: p.author, authorUrl: p.authorUrl, id: p.id };
     if (route.startsWith("project-")) { const pj = S.projects[route.slice(8)]; if (pj && pj.theme) { pj.theme = Object.assign({}, pj.theme, { credit }); saveProject(pj); } }
-    else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); S.settings.listThemes = lt; saveSettings(); } }
+    else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); setSetting("listThemes", lt); } }
     // Unsplash API guideline: tell Unsplash the photo was used (download endpoint)
     const key = UNS().key; if (p.dl && key && /^https:\/\/api\.unsplash\.com\//.test(p.dl)) Promise.resolve((W.test.fetch || fetch)(p.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {});
     else if (p.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(p.dl); // wave 9: through the sync server

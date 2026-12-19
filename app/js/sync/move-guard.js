@@ -52,8 +52,8 @@ const MoveGuard = (() => {
     const list = await missingFor(to); W.last = list; if (!list.length) return true;
     if (pend) { pend.res(false); pend = null; }
     const name = x => (x.kind === "project" ? x.o.name : x.o.title) || I7s("Untitled");
-    openModal(`<h2>${esc(L("w13e.mvTitle"))}</h2><p class="sub">${esc(L("w13e.mvSub"))}</p><ul class="w13e-mv">${list.map(x => `<li><b>${esc(name(x))}</b> · ${esc(x.a.name || "")}</li>`).join("")}</ul>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button type="button" class="btn primary" data-act="w13e" data-op="mv-go">${esc(L("w13e.mvGo"))}</button></div>`);
+    openModal(`<h2>${esc(LX("w13e.mvTitle", "Some files can't move with sync"))}</h2><p class="sub">${esc(LX("w13e.mvSub", "These files are neither on this device nor at the new sync destination. If you continue, their tasks keep the file entries, marked as missing. Nothing is deleted."))}</p><ul class="w13e-mv">${list.map(x => `<li><b>${esc(name(x))}</b> · ${esc(x.a.name || "")}</li>`).join("")}</ul>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button type="button" class="btn primary" data-act="w13e" data-op="mv-go">${esc(LX("w13e.mvGo", "Continue without these files"))}</button></div>`);
     return new Promise(res => { pend = { res, go: false, list }; });
   }
   W13E.ops["mv-go"] = () => { if (pend) { mark(pend.list); pend.go = true; closeModal(); } };

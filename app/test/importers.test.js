@@ -2,11 +2,9 @@
 const assert = require("node:assert");
 global.Recur = require("../js/core/recur.js"); // a wrong path fails the suite (it used to skip the RRULE asserts)
 const I = require("../js/io/importers.js");
-const HAS_RECUR = typeof global.Recur !== "undefined";
 
-let passed = 0, failed = 0, skipped = 0;
-function test(name, fn, needsRecur) {
-  if (needsRecur && !HAS_RECUR) { skipped++; console.log("  skip", name); return; }
+let passed = 0, failed = 0;
+function test(name, fn) {
   try { fn(); passed++; console.log("  ok  ", name); }
   catch (e) { failed++; console.log("  FAIL", name, "\n", e.stack); }
 }
@@ -203,7 +201,7 @@ test("TickTick: repeat rules via Recur, unsupported kept as note", () => {
   assert.strictEqual(ab.recurrence, null);
   assert.match(ab.notes, /TickTick repeat: RRULE:FREQ=MONTHLY;BYSETPOS/);
   assert.ok(plan.warnings.some((w) => /repeat rule/.test(w)));
-}, true);
+});
 test("TickTick: missing columns handled, no header -> error", () => {
   const plan = I.ticktick('"Version: 7.1"\n"List Name","Title"\n"Errands","Buy bread"\n');
   assert.strictEqual(plan.tasks.length, 1);
@@ -290,7 +288,7 @@ test("Mindwtr CSV: recurrence via Recur (fluid strategy, BYSETPOS rejected)", ()
   assert.strictEqual(agenda.recurrence.strategy, "fluid");
   assert.strictEqual(weird.recurrence, null);
   assert.ok(plan.warnings.some((w) => /Recurrence rule could not be understood.*rows 8/.test(w)));
-}, true);
+});
 test("Mindwtr CSV: Title required, NULL title", () => {
   assert.ok(I.mindwtrCSV("Name,Status\nx,next").error);
   assert.ok(I.mindwtrCSV("").error);
@@ -332,7 +330,7 @@ test("Mindwtr CSV: toMindwtrCSV round trip", () => {
       contexts: ["computer", "work/meetings"], tags: ["blog"], assignee: "Kim", priority: 3, energy: "medium",
       start: "2026-11-16", due: "2026-11-20T17:00", reviewAt: "2026-11-18", createdAt: Date.UTC(2026, 10, 1, 9, 30),
       steps: [{ id: "x", text: "Outline", done: true }, { id: "y", text: "Draft / edit", done: false }], taskMode: "list",
-      location: "Office", order: 3, recurrence: HAS_RECUR ? { freq: "week", interval: 2, byDay: [1, 4], strategy: "fluid", ends: { type: "never" } } : null },
+      location: "Office", order: 3, recurrence: { freq: "week", interval: 2, byDay: [1, 4], strategy: "fluid", ends: { type: "never" } } },
     { id: "T2", title: "Loose idea", status: "someday", areaId: "A1", contexts: [], tags: [], priority: 1, steps: [] },
     { id: "T3", title: "Done thing", status: "done", completedAt: Date.UTC(2026, 10, 2, 12), steps: [] },
     { id: "T4", title: "Dropped", status: "archived", cancelled: true, archivedAt: Date.UTC(2026, 10, 3), steps: [] },
@@ -354,12 +352,10 @@ test("Mindwtr CSV: toMindwtrCSV round trip", () => {
   assert.deepStrictEqual(t1.contexts, tasks[0].contexts);
   assert.deepStrictEqual(t1.tags, ["blog"]);
   assert.deepStrictEqual(t1.steps.map((s) => [s.text, s.done]), [["Outline", true], ["Draft / edit", false]]);
-  if (HAS_RECUR) {
-    assert.strictEqual(t1.recurrence.freq, "week");
-    assert.strictEqual(t1.recurrence.interval, 2);
-    assert.deepStrictEqual(t1.recurrence.byDay, [1, 4]);
-    assert.strictEqual(t1.recurrence.strategy, "fluid");
-  }
+  assert.strictEqual(t1.recurrence.freq, "week");
+  assert.strictEqual(t1.recurrence.interval, 2);
+  assert.deepStrictEqual(t1.recurrence.byDay, [1, 4]);
+  assert.strictEqual(t1.recurrence.strategy, "fluid");
   assert.strictEqual(t2.areaKey, plan.areas[0].key);
   assert.strictEqual(t2.status, "someday");
   assert.strictEqual(t2.priority, 1);
@@ -544,5 +540,5 @@ test("PLB-04 Asana CSV export: Name is the title, Assignee and Completed At are 
   assert.strictEqual(b.status, "done"); assert.strictEqual(new Date(b.completedAt).getDate(), 10);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
+console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

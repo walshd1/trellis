@@ -38,7 +38,7 @@ const OM = (() => {
   const inWs = r => !multiWs() || (r.workspaceId || "default") === wsNow();
   const wsSuffix = () => { const w = wsNow(); return w === "default" ? "" : "-" + String(w).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20); };
   const recsOf = otype => Object.values(PG()).filter(r => r && r.otype === otype && !r.deletedAt && inWs(r));
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const live = id => { const r = id ? PG()[id] : null; return r && !r.deletedAt ? r : null; };
   function writeRec(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); sideSoon(); return r; }
   /** A new object record of a kind (type, prop, set, …) in the pages collection, in the open workspace, saved. @returns {object} the record */
@@ -219,7 +219,7 @@ const OM = (() => {
 
   /* ================================================================ property formats (one registry: PROP_TYPES) */
   const AF = AFDB;
-  const okMail = v => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(v || "").trim());
+  const okMail = v => /^[^\s@<>"]+@[^\s@<>"][^\s@<>".]*\.[^\s@<>"]+$/.test(String(v || "").trim());
   const telOf = v => String(v || "").replace(/[^\d+*#]/g, "");
   const rawV = (t, f) => ((t && t.cf) || {})[f.id];
   AF.registerType("email", { label: () => LX("w7u.g.w2a", "Email"), icon: "✉", inline: "text", group: true, parse: s => String(s == null ? "" : s).trim() || null,
@@ -391,10 +391,10 @@ const OM = (() => {
   const PARTS = ["js/objects/objects-views.js", "js/objects/objects-dates.js", "js/objects/objects-graph.js"];
   /** Load a script by address. @returns {Promise<void>} */
   const loadJs = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
-  /** Load the objects UI (js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
+  /** Load the objects UI (the html tag js/core/html-tag.js, js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
   function ui() {
     if (globalThis.OMUI && globalThis.OMUI.ready) return Promise.resolve(globalThis.OMUI);
-    if (!uiP) uiP = loadJs("js/objects/objects-ui.js").then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
+    if (!uiP) uiP = lzSrc("js/core/html-tag.js").then(() => loadJs("js/objects/objects-ui.js")).then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
     return uiP;
   }
   /** A "Loading…" body that loads the objects UI and re-renders. */
@@ -417,8 +417,8 @@ const OM = (() => {
   /* Files as objects: the library (route files) and file pages (file-<attachment id>) are files.js, loaded on first use */
   let foP = null;
   const FU = () => { try { return FilesUI; } catch (e) { return null; } };
-  /** Load the file objects (lib/fileobj.js, js/objects/files.js) once. @returns {Promise<object>} */
-  const files = () => foP || (foP = loadFi().then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
+  /** Load the file objects (lib/fileobj.js, the html tag js/core/html-tag.js, js/objects/files.js) once. @returns {Promise<object>} */
+  const files = () => foP || (foP = loadFi().then(() => lzSrc("js/core/html-tag.js")).then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
   AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll],[data-om-feat]")) ui().then(U => U.after(m)); fillPanels(); });
@@ -465,14 +465,14 @@ const OM = (() => {
     "om-feat-pick": el => viaUI("featModal", el.dataset.coll, el.dataset.id),
     "om-new-type": () => viaUI("newTypeModal"),
     "om-new-object": el => viaUI("newObjectModal", el && el.dataset ? el.dataset.v : null),
-    "om-graph-local": (el, e, c) => { const u = (S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v })); void u; go("graph"); },
+    "om-graph-local": (el, e, c) => { S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v }); go("graph"); },
     "om-tpl-use": (el, e, c) => { closeModal(); const coll = el.dataset.coll || "pages"; const p = useAsTemplate(coll, c.v); if (p) toast(IT("tplMade", "Saved as a template of {type}.", { type: (type(p.tplType) || {}).name || "" })); },
     "om-home": (el, e, c) => { closeModal(); setHome(el.dataset.route || ""); },
     "om-widget-add": el => viaUI("widgetModal", el && el.dataset ? el.dataset.v : null),
     "om-layout": (el, e, c) => { closeModal(); viaUI("layoutModal", c.v); },
     "om-related": (el, e, c) => { closeModal(); viaUI("relatedModal", c.v || (curObj() || {}).id); },
   });
-  function setHome(r) { if (!r) return; S.settings.homeRoute = r; saveSettings(); toast(IT("homeSet", "This is now your homepage.")); }
+  function setHome(r) { if (!r) return; setSetting("homeRoute", r); toast(IT("homeSet", "This is now your homepage.")); }
   ACT["om-desc"] = el => { const d = prop("sp-desc"); if (d) setVal(el.dataset.coll, el.dataset.id, d.id, el.value.trim().slice(0, 500)); };
   ACT["om-desc-tg"] = (el, e, c) => { closeModal(); const rw = row(c.v); if (!rw || rw.coll === "projects") return; patchRec(rw.coll, rw.id, { showDesc: !descOn(rw.rec, rw.coll) }); scheduleRender(); };
   AFP.moreItems.push((p, b) => b("om-desc-tg", "edit", descOn(p, "pages") ? IT("descHide", "Hide description") : IT("descShow", "Show description")));
@@ -488,7 +488,7 @@ const OM = (() => {
   });
   SETTINGS_SECTIONS.push({ id: "om-deftype", title: () => IT("defType", "Default object type"), html: () => `<p class="muted">${esc(IT("defTypeSub", "Ctrl+N and New object make an object of this type, from its default template."))}</p><select class="ctl" data-act-change="om-deftype" aria-label="${esc(IT("defType", "Default object type"))}">${types({ noPlane: true }).filter(t => t.id !== "project").map(t => `<option value="${esc(t.id)}" ${defType().id === t.id ? "selected" : ""}>${esc(t.icon + " " + t.name)}</option>`).join("")}</select>` });
   try { SETTINGS_CATEGORY_OF["om-deftype"] = "general"; } catch (e) { /* older settings layout */ }
-  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; S.settings.omDefaultType = t.id; saveSettings(); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
+  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; setSetting("omDefaultType", t.id); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
   AFP.moreItems.push((p, b) => `<button type="button" class="choice" data-act="om-type-pick" data-coll="pages" data-id="${esc(p.id)}">${ic("tag")}<span>${esc(IT("changeType", "Change type"))}…</span></button>` + b("om-tpl-use", "copy", IT("useTpl", "Use as template")) + `<button type="button" class="choice" data-act="om-home" data-route="page-${esc(p.id)}">${ic("home")}<span>${esc(IT("setHome", "Set as homepage"))}</span></button>` + `<button type="button" class="choice" data-act="om-widget-add" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("addWidget", "Add to sidebar as a widget"))}</span></button>` + b("om-layout", "afpwide", IT("layoutWidth", "Layout, width and alignment…")) + b("om-related", "link", IT("related", "Related objects")));
 
   /* ---------- palette, slash menu ---------- */
@@ -588,7 +588,7 @@ const OM = (() => {
   let mo = null;
   AFTER.push(() => { ensureSide(); const side = document.getElementById("side"); if (side && !mo) { mo = new MutationObserver(() => { if (!side.querySelector('[data-nav-group="om-side"]')) ensureSide(); }); mo.observe(side, { childList: true }); } });
   /** Save the sidebar widgets into the home widgets setting (merged into the Plane home order when that is in use). */
-  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); S.settings.homeWidgets = PLH.layout ? orderMerge(list) : rest.concat(list); saveSettings(); ensureSide(); }
+  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); setSetting("homeWidgets", PLH.layout ? orderMerge(list) : rest.concat(list)); ensureSide(); }
   /** Keep built-in Home widgets where they are; object widgets in the order given. */
   function orderMerge(list) { const all0 = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && (!w.ref || list.some(x => x.id === w.id))); let k = 0; const res = all0.map(w => (w.ref ? list[k++] : w)); list.slice(k).forEach(w => res.push(w)); return res; }
   /** Add a sidebar widget for a reference. @returns {object|null} the widget */

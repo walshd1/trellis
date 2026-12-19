@@ -10,13 +10,13 @@
   const cat = settingsCategory;
 
   /* ======================================================================
-     1. MARKDOWN IN TASK NAMES (Todoist #145)
+     MARKDOWN IN TASK NAMES (Todoist #145)
      ====================================================================== */
   const MD_HINT = /\*\*?[^*\s]|__[^_]|(^|[\s(])_[^_\s]|`[^`]+`|~~[^~]|\[[^\]]+\]\((?:https?:|mailto:)/;
   /** Inline Markdown → safe HTML (mdInline escapes first). Links get their own action so a click doesn't open the task. */
   function titleHTML(title) {
     const s = String(title || "");
-    if (!MD_HINT.test(s) || typeof mdInline !== "function") return null;
+    if (!MD_HINT.test(s)) return null;
     const h = mdInline(s);
     if (h === esc(s)) return null;
     return h.replace(/<a href="([^"]*)">/g, (m, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer" class="w6u-tl" data-act="w6u-link">`);

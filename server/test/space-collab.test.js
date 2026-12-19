@@ -118,7 +118,10 @@ describe("collaboration in shared spaces (src/space-collab.js)", () => {
     assert.equal((await P("notify", tok.owner, "POST", { to: ["m0000000000000000"], kind: "mention", coll: "tasks", id: "t1" })).status, 404);
     assert.equal((await P("notify", tok.owner, "POST", { to: [mem.editor], kind: "mention" })).status, 400, "a notice names an item or a message");
     assert.equal((await P("notify", tok.owner, "POST", { to: Array(21).fill(mem.editor), kind: "mention", coll: "tasks", id: "t1" })).status, 201, "duplicates collapse");
-    const r = await P("notify", tok.commenter, "POST", { to: [mem.editor], kind: "mention", coll: "pages", id: "p1", title: "Meeting\u0007 notes", where: "comment", excerpt: "@editor look\u0007 here" });
+    // a control character is refused by the inbound gate (it was stripped by the handler before the gate)
+    const bel = await P("notify", tok.commenter, "POST", { to: [mem.editor], kind: "mention", coll: "pages", id: "p1", title: "Meeting\u0007 notes", where: "comment", excerpt: "@editor look\u0007 here" });
+    assert.equal(bel.status, 400); assert.equal(bel.json.reason, "control_char");
+    const r = await P("notify", tok.commenter, "POST", { to: [mem.editor], kind: "mention", coll: "pages", id: "p1", title: "Meeting notes", where: "comment", excerpt: "@editor look here" });
     assert.equal(r.status, 201);
     const mine = await P("inbox", tok.editor); const theirs = await P("inbox", tok.commenter);
     const it = mine.json.items.find(x => x.n === r.json.n[0]);

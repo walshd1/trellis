@@ -5,15 +5,16 @@
 "use strict";
 (() => {
   if (!W9A.test) return;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const IT = LXP("w9a.");
-  const $1 = $; // js/core/core.js
   const T = W9A.test;
 
   /* ======================================================================
-     2. COPILOT IN THE TASK EDITOR
+     COPILOT IN THE TASK EDITOR
      ====================================================================== */
   const COP = { id: null, sugg: null, busy: false, timer: null, seq: 0, err: "" };
-  const copOn = () => !!(S.settings.aiSuggest && typeof CAP !== "undefined" && CAP.sample);
+  const copOn = () => !!(S.settings.aiSuggest && CAP.sample);
   /** Ask the model for contexts, tags and an estimate for task id's title (existing names preferred); a newer request wins. Fills COP and repaints. */
   async function copSuggest(id) {
     const t = S.tasks[id]; if (!t || !copOn()) return;
@@ -41,14 +42,14 @@ Tags: ${tags.join(", ") || "none"}`;
     const chips = [];
     if (s) { s.contexts.forEach(v => chips.push(["context", v, "@" + v])); s.tags.forEach(v => chips.push(["tag", v, "#" + v])); if (s.estimate) chips.push(["estimate", s.estimate, "~" + fmtEst(s.estimate)]); }
     const busy = COP.id === t.id && COP.busy; const err = COP.id === t.id && COP.err;
-    return `<span class="lbl">${ic("spark", "i mini")}${esc(IT("copTitle", "Suggestions"))}</span>${chips.map(([k, v, l]) => `<button type="button" class="chip btnchip w9a-sugg" data-act="w9a-cop" data-k="${k}" data-v="${esc(String(v))}" title="${esc(IT("copAdd", "Add {what}", { what: l }))}">${esc(l)}</button>`).join("")}${busy ? `<span class="muted w9a-small">${esc(IT("copBusy", "Thinking…"))}</span>` : err ? `<span class="muted w9a-small">${esc(err)}</span>` : s && !chips.length ? `<span class="muted w9a-small">${esc(IT("copNone", "Nothing to add"))}</span>` : ""}${busy ? "" : `<button type="button" class="btn sm w9a-cop-go" data-act="w9a-cop-go">${esc(s ? IT("copAgain", "Suggest again") : IT("copGo", "Suggest contexts, tags and time"))}</button>`}`;
+    return String(html`<span class="lbl">${icH("spark", "i mini")}${IT("copTitle", "Suggestions")}</span>${chips.map(([k, v, l]) => html`<button type="button" class="chip btnchip w9a-sugg" data-act="w9a-cop" data-k="${k}" data-v="${String(v)}" title="${IT("copAdd", "Add {what}", { what: l })}">${l}</button>`)}${busy ? html`<span class="muted w9a-small">${IT("copBusy", "Thinking…")}</span>` : err ? html`<span class="muted w9a-small">${err}</span>` : s && !chips.length ? html`<span class="muted w9a-small">${IT("copNone", "Nothing to add")}</span>` : ""}${busy ? "" : html`<button type="button" class="btn sm w9a-cop-go" data-act="w9a-cop-go">${s ? IT("copAgain", "Suggest again") : IT("copGo", "Suggest contexts, tags and time")}</button>`}`);
   }
   /** Draw, update or remove the copilot box in the open drawer (none for done, archived or reference tasks, or with the copilot off). */
   function copPaint() {
-    const dr = $1("#drawer"); const t = S.openId && S.tasks[S.openId];
-    let box = dr && $1("#w9aCop", dr);
+    const dr = $("#drawer"); const t = S.openId && S.tasks[S.openId];
+    let box = dr && $("#w9aCop", dr);
     if (!t || !copOn() || t.completedAt || t.deletedAt || t.status === "archived" || t.status === "reference") { if (box) box.remove(); return; }
-    const anchor = dr && $1(".d-title", dr); if (!anchor) return;
+    const anchor = dr && $(".d-title", dr); if (!anchor) return;
     if (!box) { box = document.createElement("div"); box.id = "w9aCop"; box.className = "w9a-cop"; box.setAttribute("aria-live", "polite"); anchor.insertAdjacentElement("afterend", box); }
     box.innerHTML = copHTML(t);
   }
@@ -65,7 +66,7 @@ Tags: ${tags.join(", ") || "none"}`;
     if (k === "context") { updateTask(t.id, { contexts: [...new Set([...(t.contexts || []), v])] }); COP.sugg.contexts = COP.sugg.contexts.filter(x => x !== v); }
     else if (k === "tag") { updateTask(t.id, { tags: [...new Set([...(t.tags || []), v])] }); COP.sugg.tags = COP.sugg.tags.filter(x => x !== v); }
     else if (k === "estimate") { updateTask(t.id, { estimate: +v }); COP.sugg.estimate = null; }
-    if (typeof renderDrawer === "function") renderDrawer();
+    renderDrawer();
   };
   W9A.copSuggest = copSuggest;
 

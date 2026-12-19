@@ -7,11 +7,10 @@
 "use strict";
 (() => {
   const IT = LXP("w6u.");
-  const $all = $$;
   const W = W6U;
 
   /* ======================================================================
-     10. BREAK REMINDER PICTURES (Super Productivity SP-I09)
+     BREAK REMINDER PICTURES (Super Productivity SP-I09)
      ====================================================================== */
   // Bundled illustrations, drawn here (no external images). Colours come from the theme tokens.
   const BREAK_ART = [
@@ -33,7 +32,7 @@
     const x = pool[brkPick]; return `<div class="w6u-brkimg" aria-hidden="true">${x.svg || `<img src="${esc(x.img.data)}" alt="">`}</div>`;
   }
   ALERT_AFTER.push(() => {
-    const cards = $all(".alert.sp-break"); if (!cards.length) brkPick = null;
+    const cards = $$(".alert.sp-break"); if (!cards.length) brkPick = null;
     if (brkImgOn()) cards.forEach(c => { if (c.querySelector(".w6u-brkimg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("beforebegin", breakPicHTML()); });
   });
   Pipes.add("sp:settings", h => {
@@ -45,7 +44,7 @@
       ${pics.length < 4 ? `<label class="btn sm">${esc(IT("brkAdd", "Add your own picture…"))}<input type="file" accept="image/*" data-act-change="w6u-brk-add" hidden></label>` : ""}</div></div>`;
     return h.slice(0, j) + extra + h.slice(j);
   });
-  const setSp = patch => { S.settings.sp = Object.assign({}, S.settings.sp || {}, patch); saveSettings(); scheduleRender(); };
+  const setSp = patch => { setSetting("sp", Object.assign({}, S.settings.sp || {}, patch)); scheduleRender(); };
   ACT["w6u-brk-img"] = el => setSp({ breakImgs: !!el.checked });
   ACT["w6u-brk-del"] = (el, e, c) => setSp({ breakPics: myPics().filter(p => p.id !== c.v) });
   /** Local picture → small JPEG data URL (≤ 480 px, kept in settings so other devices get it). */

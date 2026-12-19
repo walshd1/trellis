@@ -8,7 +8,7 @@
   const $all = $$;
 
   /* ======================================================================
-     2. COMMAND PALETTE PAGES (Enter) AND QUICK OPEN PAGES
+     COMMAND PALETTE PAGES (Enter) AND QUICK OPEN PAGES
      ====================================================================== */
   // js/notes/pages.js adds a "Pages" group to the palette list after js/plane/plane.js renders it; the palette's own ↑ ↓ /
   // Enter only knew its own items. When page hits are listed, keys walk every item in list order and Enter clicks it.
@@ -32,6 +32,6 @@
   });
   window.qoExtraItems = () => {
     const A = window.AFP; if (!A || typeof A.pages !== "function") return [];
-    return A.pages().map(p => ({ kind: "page", label: A.titleOf(p), route: "page-" + p.id, hint: IT("qoPage", "Page"), icon: typeof ic === "function" ? ic("afpage") : "" }));
+    return A.pages().map(p => ({ kind: "page", label: A.titleOf(p), route: "page-" + p.id, hint: IT("qoPage", "Page"), icon: ic("afpage") }));
   };
 })();

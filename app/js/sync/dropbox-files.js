@@ -102,7 +102,6 @@
     const w0 = tr.write; tr.write = async (n, t) => { try { return await w0(n, t); } catch (e) { if (!(e && e.status === 409)) throw e; await mkdir(c, c.folder); return w0(n, t); } }; // a path error: make the folder, once
     let r; try { r = await TrellisSync.runFileSync({ transport: tr, local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }); } catch (e) { throw reauth(e); }
     try { D.up = await uploadPending(c); D.purged = await purgeUnused(c); } catch (e) { D.attErr = errMsg(reauth(e)); }
-    setTimeout(dbxEncTip, 0);
     return r;
   }
   const dbxActive = () => ((TrellisStorage.meta.get("sync", {}) || {}).provider === "dropbox");
@@ -136,8 +135,9 @@
     D.test = { api, content }; refresh(); return D.test;
   }
   /* Owner decision 7: what Trellis keeps in Dropbox is readable there unless sync encryption is on. While Dropbox sync is on
-     and encryption off: a hint in this section, and once (device meta dbxEncTip) a suggestion; both open the encryption
-     setting (Settings → Sync, #pxEnc). Nothing is forced. */
+     and encryption off: a hint in this section that opens the encryption setting (Settings → Sync, #pxEnc). The first sync
+     asks for a passphrase or an explicit "without" (the setup gate, js/sync/sync-settings.js; it replaced the one-time
+     suggestion this file showed after a sync). */
   const encOff = () => { try { return dbxActive() && !SyncEnc.state().on; } catch (e) { return false; } };
   const hint = () => OT("dbxEncHint", "Sync encryption is off, so Dropbox can read the tasks Trellis keeps there.");
   const encGo = () => `<button type="button" class="btn sm primary" data-act="w13c" data-op="dbxEncOpen">${esc(OT("dbxEncGo", "Turn on sync encryption"))}</button>`;
@@ -146,16 +146,6 @@
     if (!document.getElementById("modalWrap").hidden) closeModal();
     go("settings/sync");
     setTimeout(() => { const el = document.getElementById("pxEnc"); if (!el) return; el.scrollIntoView({ block: "center" }); const i = el.querySelector("input"); if (i) i.focus(); }, 300);
-  }
-  /** Once per device, while sync encryption is off for Dropbox, offer to turn it on in a modal (not over another modal
-   * or the app lock). Returns whether it showed. */
-  function dbxEncTip() {
-    if (!encOff()) return false;
-    const m = TrellisStorage.meta; const mw = document.getElementById("modalWrap");
-    if (m.get("dbxEncTip", null) || !mw || !mw.hidden || document.documentElement.hasAttribute("data-lk")) return false;
-    m.set("dbxEncTip", Date.now());
-    openModal(`<h2>${esc(OT("dbxEncGo", "Turn on sync encryption"))}</h2><p class="sub">${esc(hint())}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(OT("dbxEncLater", "Not now"))}</button>${encGo()}</div>`);
-    return true;
   }
   /** The Dropbox part of Settings → Sync: the folder note, the encryption hint, Test connection with its results and
    * any attachment upload error. */
@@ -182,15 +172,19 @@
       return true;
     } catch (e) { toast(LX("w13e.dbxRevokeFail", "Signed out here. Dropbox could not be reached to revoke access; you can revoke Trellis in your Dropbox account settings.")); return false; }
   }
-  /** After the first sign-in: sync at once; on success Dropbox becomes the provider with automatic sync on. */
+  /** After the first sign-in: sync at once; on success Dropbox becomes the provider with automatic sync on. Held by the
+   * end-to-end setup gate (js/sync/sync-settings.js, e2e_choice): Dropbox becomes the provider and the encryption dialog,
+   * whose choice runs the first sync, is shown. */
   async function dbxFirstRun() {
     const m = TrellisStorage.meta; const prev = (m.get("sync", {}) || {}).provider || null;
-    try { await syncNow("dropbox"); m.patch("sync", { provider: "dropbox", auto: true }); toast(OT("dbxFirstOk", "Dropbox is connected and synced. Automatic sync is on.")); dbxEncTip(); }
-    catch (e) { m.patch("sync", { provider: prev }); toast(OT("dbxFirstFail", "Signed in to Dropbox, but the first sync failed: {msg} Your previous sync choice is kept.", { msg: errMsg(reauth(e)) })); }
+    try { await syncNow("dropbox"); m.patch("sync", { provider: "dropbox", auto: true }); toast(OT("dbxFirstOk", "Dropbox is connected and synced. Automatic sync is on.")); }
+    catch (e) {
+      if (e && e.code === "e2e_choice") { m.patch("sync", { provider: "dropbox", auto: true }); if (W.pxE2EOpen) W.pxE2EOpen("setup"); refresh(); return; }
+      m.patch("sync", { provider: prev }); toast(OT("dbxFirstFail", "Signed in to Dropbox, but the first sync failed: {msg} Your previous sync choice is kept.", { msg: errMsg(reauth(e)) })); }
     refresh();
   }
 
-  const api = { dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxRevoke, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, dbxEncOpen, dbxEncTip };
+  const api = { dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxRevoke, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, dbxEncOpen };
   if (W.document) globalThis.W13CM = Object.assign(globalThis.W13CM || {}, api); // the lazy w13c modules merge into W13CM
   try { module.exports = api; } catch (e) { /* browser */ }
 })();

@@ -1,7 +1,8 @@
 /* Review round 19: files and attachments (ids R19F-xx); CONTRACT.md "Safe links", "Files as objects", "Large attachments".
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r19-files.smoke.js */
+   Run: node app/test/r19-files.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("r19-files.smoke.js");
 const { T } = H;
 const HTML = "<html><body><script>document.title='RAN'</script>page</body></html>";
@@ -12,7 +13,7 @@ H.run(async () => {
   /* R19F-01 (R19-05): a synced attachment type such as "image/png,text/html" passed ATT_VIEW's prefix test, and a blob: URL with
      that type opens as text/html: a page in the app's origin. Stored types are reduced to one bare type, and such a file is
      downloaded, never opened. */
-  await T("R19F-01", async ({ p, ev, ok, wait }) => {
+  await T("R19F-01", async ({ p, ev, ok }) => {
     await spy(ev);
     const m = await ev(() => ["image/png,text/html", "text/plain,text/html", "text/plain; charset=x,text/html", "IMAGE/PNG", "audio/mpeg", "text/html", "", "image/svg+xml"].map(t => [t, attMime(t), attView(t)]));
     ok(m[0][1] === "application/octet-stream" && !m[0][2] && !m[1][2] && m[2][1] === "text/plain", "a type list is not a type, and not viewable; after a \";\" only the bare type counts: " + JSON.stringify(m.slice(0, 3)));
@@ -32,17 +33,17 @@ H.run(async () => {
       updateTask(t.id, { attachments: [{ id: "r19b", name: "photo.png", type: "image/png,text/html", size: 60, url: u, addedAt: Date.now() }] });
       openDrawer(t.id); return t.id;
     }, HTML);
-    await wait(400);
+    await settle(p);
     const href = await ev(() => { const a = document.querySelector('#drawer [data-act="att-open"][data-v="r19b"]'); return a && a.getAttribute("href"); });
     ok(href === "#", "the drawer gives such a file no direct link (middle-click cannot open it): " + href);
     await ev(() => ACT["att-open"](document.querySelector('#drawer [data-act="att-open"][data-v="r19b"]')));
-    await wait(200);
+    await settle(p);
     const r = await ev(() => ({ open: window.__open.length, dl: window.__dl }));
     ok(r.open === 0 && r.dl.length === 1 && r.dl[0] === "photo.png", "att-open downloads it under its name instead of opening it in a tab: " + JSON.stringify(r));
     // a real PNG attachment still opens
     await ev(() => { const t = Object.values(S.tasks).find(x => x.title === "Has a file"); const u = URL.createObjectURL(new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" })); updateTask(t.id, { attachments: [{ id: "r19c", name: "ok.png", type: "image/png", size: 4, url: u, addedAt: Date.now() }] }); renderDrawer(); });
-    await wait(300);
-    await ev(() => ACT["att-open"](document.querySelector('#drawer [data-act="att-open"][data-v="r19c"]'))); await wait(200);
+    await settle(p);
+    await ev(() => ACT["att-open"](document.querySelector('#drawer [data-act="att-open"][data-v="r19c"]'))); await settle(p);
     ok(await ev(() => window.__open.length === 1 && /^blob:/.test(window.__open[0])), "a PNG still opens in a new tab");
     void id;
   });

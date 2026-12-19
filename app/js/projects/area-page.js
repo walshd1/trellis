@@ -9,7 +9,7 @@
   const IT = LXP("w12u.");
 
   /* ======================================================================
-     2. APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
+     APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
      ====================================================================== */
   const areaOf = id => visibleAreas().find(a => a.id === id) || null;
   const pagesApi = () => window.AFP || null;
@@ -37,7 +37,7 @@
   function dupArea(id) {
     const a = areaOf(id); if (!a) return null;
     const na = { id: newId(), name: IT("copyOf", "{name} (copy)", { name: a.name }), color: a.color || null };
-    S.settings.areas = (S.settings.areas || []).concat([na]); saveSettings();
+    setSetting("areas", (S.settings.areas || []).concat([na]));
     // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/tasks/sp-vikunja-extras.js), then every
     // copy and its sub-projects move to the new area, keeping their names
     const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === id && p.status !== "archived");

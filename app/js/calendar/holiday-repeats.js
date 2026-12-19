@@ -111,9 +111,9 @@
     Object.assign(nxt, OrgX.shiftDates(nxt, r.delta)); saveTask(nxt); remindersChanged(nxt);
     toast(IT("holMoved", "The next one falls on a holiday, so it moved to {when}", { when: fmtDate(r.to) }));
   });
-  ACT["ox-hol-country"] = el => { S.settings.holidayCountry = el.value; saveSettings(); renderBody(); };
-  ACT["form:ox-hol-add"] = f => { const v = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; const yearly = f.yearly && f.yearly.checked; const x = yearly ? v.slice(5) : v; const list = (S.settings.holidayDates || []).filter(d => d !== x).concat([x]).sort(); S.settings.holidayDates = list; saveSettings(); blurBody(); };
-  ACT["ox-hol-del"] = (el, e, c) => { S.settings.holidayDates = (S.settings.holidayDates || []).filter(d => d !== c.v); saveSettings(); renderBody(); };
+  ACT["ox-hol-country"] = el => { setSetting("holidayCountry", el.value); renderBody(); };
+  ACT["form:ox-hol-add"] = f => { const v = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; const yearly = f.yearly && f.yearly.checked; const x = yearly ? v.slice(5) : v; const list = (S.settings.holidayDates || []).filter(d => d !== x).concat([x]).sort(); setSetting("holidayDates", list); blurBody(); };
+  ACT["ox-hol-del"] = (el, e, c) => { setSetting("holidayDates", (S.settings.holidayDates || []).filter(d => d !== c.v)); renderBody(); };
   SETTINGS_SECTIONS.push({ id: "ox-hol", title: () => IT("holTitle", "Holidays and workdays"), html: () => {
     const st = S.settings; const cur = st.holidayCountry || "auto"; const auto = OrgX.holidayCountryFor(navigator.language || "");
     const y = +today().slice(0, 4); const cfg = holCfg(); const up = cfg.country ? [...OrgX.holidays(cfg.country, y), ...OrgX.holidays(cfg.country, y + 1)].filter(d => d >= today()).sort().slice(0, 6) : [];

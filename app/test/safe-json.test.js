@@ -2,6 +2,7 @@
    from outside. Prototype keys, deep nesting, huge input, non-strings, duplicate keys, BOM, the light schema, and that real
    imports and sync still round-trip. Run: node app/test/safe-json.test.js */
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -37,7 +38,7 @@ ok("SJ-02 deep nesting is refused before JSON.parse, without recursion (100,000 
   fails(SJ.parse("[".repeat(100000) + "]".repeat(100000)), "depth");
   fails(SJ.parse('{"a":'.repeat(100000) + "1" + "}".repeat(100000)), "depth");
   fails(SJ.parse("[".repeat(100000)), "depth");
-  assert.ok(Date.now() - t0 < 2000, "fast");
+  assert.ok(Date.now() - t0 < timeLimit(2000), "fast");
   assert.ok(SJ.parse("[".repeat(256) + "]".repeat(256)).ok, "the default depth (256) is allowed");
   fails(SJ.parse("[".repeat(257) + "]".repeat(257)), "depth");
   fails(SJ.parse('{"a":[[[1]]]}', { maxDepth: 3 }), "depth");

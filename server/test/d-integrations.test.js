@@ -108,11 +108,11 @@ describe("DIS-02 Slack: send a task, reminders, capture with request signing", (
   test("reminders are posted once, when they come due", async () => {
     await h.api("POST", "/v1/tasks", { body: { title: "Call the plumber", props: { due: "2026-11-18T10:00", reminders: [{ id: "r1", type: "abs", at: "2026-11-18T09:30" }] } } });
     const n = rx.got.length;
-    await h.app.w10i.tick(new Date(2026, 10, 18, 9, 0));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 9, 0));
     assert.equal(rx.got.length, n, "not yet");
-    await h.app.w10i.tick(new Date(2026, 10, 18, 9, 31));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 9, 31));
     assert.equal(rx.got.length, n + 1); assert.match(rx.got[n].json.text, /Reminder 2026-11-18 09:30\*: Call the plumber/);
-    await h.app.w10i.tick(new Date(2026, 10, 18, 9, 45));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 9, 45));
     assert.equal(rx.got.length, n + 1, "once");
   });
   test("capture: a signed slash command adds an Inbox task (quick-add rules); bad, old or unsigned requests are refused", async () => {
@@ -148,7 +148,7 @@ describe("DIS-02 Slack: send a task, reminders, capture with request signing", (
     assert.equal((await h.api("POST", path, { token: null, raw: body, headers: sign(body) })).status, 404, "revoked address");
   });
   test("slackPlain turns Slack markup into text", () => {
-    assert.equal(h.app.w10i.slackPlain("see <https://a.example/x|the doc>, <#C9|general> &amp; <@U7|ann> <mailto:a@b.example>"), "see the doc (https://a.example/x), #general & @ann mailto:a@b.example");
+    assert.equal(h.app.pushHooks.slackPlain("see <https://a.example/x|the doc>, <#C9|general> &amp; <@U7|ann> <mailto:a@b.example>"), "see the doc (https://a.example/x), #general & @ann mailto:a@b.example");
   });
 });
 

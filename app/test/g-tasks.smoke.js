@@ -9,9 +9,9 @@
           the tracked time per day follows; the Time dialog offers the same.
    GTS-07 Taskwarrior row 192: Settings → Task editor layout → "Side panel beside the list" docks the details beside the list
           in the Trellis look (the list shrinks, no scrim, rows stay clickable); off again restores the overlay.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
+   Run: node app/test/g-tasks.smoke.js   (ONLY=GTS-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -120,9 +120,9 @@ const searchTitles = (ev, q) => ev(q => { go("search"); S.search = q; render(); 
   await T("GTS-06", async ({ p, ev, ok, wait }) => {
     const at = (h, m, d = 16) => new Date(2026, 10, d, h, m).getTime();
     const id = await ev(([s, e]) => { const t = createTask({ title: "Write report", status: "next" }); t.intervals = [{ s, e }]; spAddSec(t, "2026-11-16", 1800); saveTask(t); openDrawer(t.id); return t.id; }, [at(10, 0), at(10, 30)]);
-    await p.waitForSelector('#drawer [data-act="tw2-iv"][data-v]', { timeout: 5000 });
+    await p.waitForSelector('#drawer [data-act="tw2-iv"][data-v]', { timeout: 5000 }); await settle(p); // the drawer's own redraw first (CI WebKit: the click hit the button it replaced)
     await p.click('#drawer [data-act="tw2-iv"][data-v]');
-    await p.waitForSelector('form[data-form="tw2-iv"]', { timeout: 5000 });
+    await p.waitForSelector('form[data-form="tw2-iv"]', { timeout: 15000 }); // the dialog's code loads on first use
     ok(await ev(() => { const f = document.querySelector('form[data-form="tw2-iv"]'); return f.day.value === "2026-11-16" && f.from.value === "10:00" && f.to.value === "10:30"; }), "the dialog shows the interval's day and clock times");
     await p.fill('form[data-form="tw2-iv"] input[name="from"]', "09:00"); await p.fill('form[data-form="tw2-iv"] input[name="to"]', "10:15");
     await p.click('form[data-form="tw2-iv"] button.primary'); await wait(300);

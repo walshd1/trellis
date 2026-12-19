@@ -8,17 +8,15 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const W = W5U;
   const mode = () => S.settings.quickAddMode || "mindwtr";
 
   /* ======================================================================
-     7. TICKTICK: HABIT ARCHIVE, FOCUS RECORDS BY HAND, MONTHLY LUNAR REPEAT, AMBIENT SOUNDS
+     TICKTICK: HABIT ARCHIVE, FOCUS RECORDS BY HAND, MONTHLY LUNAR REPEAT, AMBIENT SOUNDS
      ====================================================================== */
   /* 7a. Archive a habit: hidden from Habits, Focus chips and reminders; history kept; unarchive any time. */
   const withLive = fn => { const all0 = S.settings.counters; if (!Array.isArray(all0) || !all0.some(c => c.archived)) return fn(); S.settings.counters = all0.filter(c => !c.archived); try { return fn(); } finally { const live = S.settings.counters; S.settings.counters = all0.map(c => (c.archived ? c : live.find(x => x.id === c.id) || c)).concat(live.filter(x => !all0.some(c => c.id === x.id))); } };
-  if (typeof BODY !== "undefined" && BODY.habits) Layers.add("body:habits", (args, inner) => {
+  if (BODY.habits) Layers.add("body:habits", (args, inner) => {
       const m = args[0]; const arch = (S.settings.counters || []).filter(c => c.archived);
       let h = withLive(() => inner([m]));
       if (arch.length) h += `<div class="w5u-harch"><button type="button" class="more-toggle" data-act="w5u-habit-showarch" aria-expanded="${!!S.ui.w5uHabitArch}">${ic("archive")}${esc(IT("habitArchived", "Archived habits ({count})", { count: arch.length }))}</button>${S.ui.w5uHabitArch ? `<div class="stack w5u-harch-list">${arch.map(c => `<div class="w5u-harch-row"><span class="sp-cbadge" style="background:${esc(c.color || "var(--accent)")}">${esc(c.icon || (c.title || "").slice(0, 2))}</span><span class="w5u-grow">${esc(c.title)}<span class="muted w5u-small"> · ${esc(IT("habitArchivedOn", "archived {date}", { date: new Date(c.archived).toLocaleDateString() }))}</span></span><button type="button" class="btn sm" data-act="w5u-habit-unarchive" data-v="${esc(c.id)}">${esc(IT("habitUnarchive", "Unarchive"))}</button></div>`).join("")}</div>` : ""}</div>`;
@@ -26,7 +24,7 @@
   });
   AFTER.push(m => {
     if (!m || m.kind !== "habits") return;
-    $all('#viewBody .sp-counter [data-act="sp-c-edit"]').forEach(b => { if (b.parentElement.querySelector('[data-act="w5u-habit-archive"]')) return; b.insertAdjacentHTML("afterend", `<button class="icon-btn sm" data-act="w5u-habit-archive" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("habitArchiveAria", "Archive this habit (keeps its history)"))}" title="${esc(IT("habitArchive", "Archive"))}">${ic("archive")}</button>`); });
+    $$('#viewBody .sp-counter [data-act="sp-c-edit"]').forEach(b => { if (b.parentElement.querySelector('[data-act="w5u-habit-archive"]')) return; b.insertAdjacentHTML("afterend", `<button class="icon-btn sm" data-act="w5u-habit-archive" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("habitArchiveAria", "Archive this habit (keeps its history)"))}" title="${esc(IT("habitArchive", "Archive"))}">${ic("archive")}</button>`); });
   });
   const habit = id => (S.settings.counters || []).find(c => c.id === id);
   ACT["w5u-habit-archive"] = (el, e, c) => { const x = habit(c.v); if (!x) return; x.archived = Date.now(); x.isOn = false; x.w5uHidden = x.hidden; x.hidden = true; if (x.remindAt) { x.w5uRemindAt = x.remindAt; delete x.remindAt; } saveSettings(); toast(IT("habitArchivedT", "Archived “{name}”. Its history is kept.", { name: x.title }), () => ACT["w5u-habit-unarchive"](el, e, c)); scheduleRender(); };
@@ -67,10 +65,10 @@
     const m = metrics()[day] = Object.assign({}, metrics()[day]); m.focusSessions = (m.focusSessions || []).concat([rec]).sort((a, b) => (a.start || 0) - (b.start || 0));
     saveSettings(); closeModal(); toast(old ? IT("frecSaved", "Focus record updated") : IT("frecAdded", "Focus record added")); scheduleRender();
   };
-  if (typeof BODY !== "undefined" && BODY["tt-focus"]) Layers.add("body:tt-focus", (args, inner) => { const m = args[0]; return `<div class="filters w5u-frec-bar"><button type="button" class="btn sm" data-act="w5u-frec-add">${ic("plus")}${esc(IT("frecAdd", "Add focus record"))}</button></div>` + inner([m]); });
+  if (BODY["tt-focus"]) Layers.add("body:tt-focus", (args, inner) => { const m = args[0]; return `<div class="filters w5u-frec-bar"><button type="button" class="btn sm" data-act="w5u-frec-add">${ic("plus")}${esc(IT("frecAdd", "Add focus record"))}</button></div>` + inner([m]); });
   AFTER.push(m => {
     if (!m || m.kind !== "tt-focus") return;
-    $all('#viewBody .tt-rec [data-act="tt-fnote"]').forEach(b => { if (b.parentElement.querySelector('[data-act="w5u-frec-edit"]')) return; b.insertAdjacentHTML("afterend", `<button type="button" class="icon-btn sm" data-act="w5u-frec-edit" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecEdit", "Edit focus record"))}" title="${esc(IT("frecEdit", "Edit focus record"))}">${ic("edit")}</button><button type="button" class="icon-btn sm" data-act="w5u-frec-del" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecDel", "Delete focus record"))}" title="${esc(IT("frecDel", "Delete focus record"))}">${ic("trash")}</button>`); });
+    $$('#viewBody .tt-rec [data-act="tt-fnote"]').forEach(b => { if (b.parentElement.querySelector('[data-act="w5u-frec-edit"]')) return; b.insertAdjacentHTML("afterend", `<button type="button" class="icon-btn sm" data-act="w5u-frec-edit" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecEdit", "Edit focus record"))}" title="${esc(IT("frecEdit", "Edit focus record"))}">${ic("edit")}</button><button type="button" class="icon-btn sm" data-act="w5u-frec-del" data-v="${esc(b.dataset.v)}" aria-label="${esc(IT("frecDel", "Delete focus record"))}" title="${esc(IT("frecDel", "Delete focus record"))}">${ic("trash")}</button>`); });
   });
 
   /* 7c. Monthly lunar repeat: every month on the same day of the Chinese lunisolar calendar (Intl, ICU). */
@@ -88,9 +86,9 @@
   }
   W.lunarMonthNext = lunarMonthNext;
   DRAWER_AFTER.push(() => {
-    const t = S.tasks[S.openId]; const sel = $1('#drawer select[data-act-change="tt-srep"]');
+    const t = S.tasks[S.openId]; const sel = $('#drawer select[data-act-change="tt-srep"]');
     if (t && sel && !sel.querySelector('option[value="lunarM"]')) { const o = document.createElement("option"); o.value = "lunarM"; o.textContent = IT("lunarM", "Every month on this lunar day"); if ((t.ttRepeat || {}).kind === "lunarM") o.selected = true; sel.appendChild(o); }
-    if (t && t.uncompletable) { const c = $1('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
+    if (t && t.uncompletable) { const c = $('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
     W.whenInject(t); // js/tasks/things-extras.js
   });
   if (ACT["tt-srep"]) Layers.add("act:tt-srep", (args, inner) => { const el = args[0], e = args[1], c = args[2]; const r = inner(args); const t = S.tasks[c.id]; if (el.value === "lunarM" && t && !t.due) updateTask(t.id, { due: today() }); return r; });
@@ -117,7 +115,7 @@
     return buf;
   };
   W.noiseKinds = () => MORE_NOISE().map(x => x[0]);
-  const ttp = typeof SETTINGS_SECTIONS !== "undefined" && SETTINGS_SECTIONS.find(x => x.id === "tt-pomo");
+  const ttp = SETTINGS_SECTIONS.find(x => x.id === "tt-pomo");
   if (ttp) Layers.add("settings:tt-pomo.html", (args, inner) => {
       const h = inner(args); const i = h.indexOf('data-k="noise"'); if (i < 0) return h; const j = h.indexOf("</select>", i); if (j < 0) return h;
       const cur = (S.settings.pomo || {}).noise || "";

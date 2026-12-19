@@ -39,8 +39,8 @@ describe("MCP endpoint", () => {
 
   test("tools/list exposes the Trellis tools", async () => {
     const r = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" });
-    assert.deepEqual(r.json.result.tools.map(t => t.name).sort(), ["trellis_archive_task", "trellis_capture", "trellis_complete_task", "trellis_get_data", "trellis_list_people", "trellis_notifications", "trellis_put_data", "trellis_reopen_task", "trellis_restore_task", "trellis_search", "trellis_sync_sources"]);
-    for (const t of r.json.result.tools) assert.equal(t.inputSchema.type, "object");
+    assert.deepEqual(r.json.result.tools.map(t => t.name).sort(), ["trellis_archive_task", "trellis_capture", "trellis_complete_task", "trellis_get_data", "trellis_get_task", "trellis_list_people", "trellis_list_projects", "trellis_list_tasks", "trellis_notifications", "trellis_put_data", "trellis_reopen_task", "trellis_restore_task", "trellis_search", "trellis_sync_sources"]);
+    for (const t of r.json.result.tools) { assert.equal(t.inputSchema.type, "object"); assert.equal(t.outputSchema.type, "object", t.name + " declares an outputSchema"); }
   });
 
   test("tools/call: put, get, capture, search", async () => {

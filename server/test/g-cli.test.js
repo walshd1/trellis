@@ -63,6 +63,52 @@ describe("GC-01..03 shell completion", () => {
   });
 });
 
+describe("NAT-01 completion candidates are data, never shell code", () => {
+  const C = require("../src/cli/completion");
+  const hostile = ["$(touch PWN1)", "`touch PWN2`", "${HOME}", "a;touch PWN3", "R&D", "*"];
+  const sh = (name, args, opts) => spawnSync(name, args, Object.assign({ encoding: "utf8" }, opts));
+  const haveZsh = sh("zsh", ["-fc", "true"]).status === 0;
+
+  test("NAT-01: _projects/_tags drop names with control, format or whitespace characters", () => {
+    const data = { projects: { a: { id: "a", name: "ok$(x)" }, b: { id: "b", name: "bad\u0007" }, c: { id: "c", name: "rtl\u202egpj" }, d: { id: "d", name: "new\nline" } } };
+    assert.deepEqual(C.projectNames(data, (ps, id) => [ps[id].name]), ["ok$(x)"]);
+    const tasks = [{ tags: ["fine", "esc\u001b[31m", "zw\u200bj", "tab\t", "x".repeat(201), 7] }];
+    assert.deepEqual(C.tagNames({ tasks }, () => true), ["fine"]);
+  });
+
+  test("NAT-01: the bash script completes hostile project and tag names without running them; replies are quoted", async () => {
+    const script = (await runCli(null, ["completion", "bash"])).out;
+    assert.doesNotMatch(script, /compgen/);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-comp-"));
+    try {
+      fs.writeFileSync(path.join(dir, "trellis"), `#!/bin/sh\nprintf '%s\\n' '${hostile.join("' '")}'\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, "comp.sh"), script);
+      for (const line of ["trellis list project:", "trellis list +", "trellis list -$", "trellis list -", "trellis "]) {
+        const body = `source ./comp.sh; COMP_LINE=${JSON.stringify(line)}; COMP_POINT=${line.length}; _trellis_complete; for r in "\${COMPREPLY[@]}"; do eval "printf '%s\\n' $r"; done`;
+        const r = sh("bash", ["--norc", "--noprofile", "-c", body], { cwd: dir, env: { PATH: dir + ":" + process.env.PATH, HOME: dir } });
+        assert.equal(r.status, 0, r.stderr);
+        if (line === "trellis list +") assert.deepEqual(r.stdout.trim().split("\n"), hostile.map(n => "+" + n), "each reply, once the shell reads it, is the literal name");
+        if (line === "trellis list -$") assert.deepEqual(r.stdout.trim().split("\n"), ["-$(touch PWN1)", "-${HOME}"]);
+      }
+      assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith("PWN")), [], "no command in a name ran");
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test("NAT-01: the zsh script completes hostile names without running them", { skip: !haveZsh && "zsh is not installed" }, async () => {
+    const script = (await runCli(null, ["completion", "zsh"])).out;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-comp-"));
+    try {
+      fs.writeFileSync(path.join(dir, "trellis"), `#!/bin/sh\nprintf '%s\\n' '${hostile.join("' '")}'\n`, { mode: 0o755 });
+      fs.writeFileSync(path.join(dir, "comp.zsh"), script.replace(/^compdef .*$/m, ""));
+      const body = "setopt globsubst; source ./comp.zsh; compadd() { print -rl -- \"$@\"; }; for w in 'project:' '+' '-x' ''; do words=(trellis $w); CURRENT=2; _trellis; done";
+      const r = sh("zsh", ["-f", "-c", body], { cwd: dir, env: { PATH: dir + ":" + process.env.PATH, HOME: dir } });
+      assert.equal(r.status, 0, r.stderr);
+      for (const n of hostile) assert.ok(r.stdout.split("\n").includes(n), n);
+      assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith("PWN")), []);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe("GC-04..05 time intervals by clock time", () => {
   let h, cfg;
   const cli = (argv, o = {}) => runCli(h, argv, Object.assign({ config: cfg }, o));

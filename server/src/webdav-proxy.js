@@ -20,9 +20,10 @@
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
-const { createSafeFetch } = require("./safe-fetch");
+const { webdavFetch } = require("./fetch-profiles");
 const { HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
+const { atomicWrite } = require("./store"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const METHODS = new Set(["PROPFIND", "MKCOL", "GET", "PUT", "DELETE"]);
 const PASS_HEADERS = { authorization: "Authorization", depth: "Depth", "content-type": "Content-Type" };
@@ -31,7 +32,7 @@ const BACK_HEADERS = ["content-type", "etag", "last-modified", "dav"];
 /** createWebdavProxy({store, config, fetchImpl?, lookup?}) → {route(req, res, {seg, M, ns, readJson, send})} */
 function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
   const allowHosts = [...(config.webdavAllowHosts || []), ...(config.sourceAllowHosts || [])];
-  const sf = createSafeFetch({ redirect: "manual", timeoutMs: 20000, maxBytes: config.maxBody || 50 * 1024 * 1024, agent: "TrellisSync-webdav", allowHosts, httpsOnly: true, allowEnv: "TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS", lookup: lookup || undefined });
+  const sf = webdavFetch(config, allowHosts, lookup);
   const doFetch = fetchImpl || sf.fetch;
   const file = ns => path.join(store.nsDir(ns), "webdav.json");
   async function load(ns) { try { const c = safeJsonParse(await fsp.readFile(file(ns), "utf8"), { maxDepth: 4 }); return c && typeof c.url === "string" ? c : null; } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
@@ -39,7 +40,7 @@ function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
     fs.mkdirSync(store.nsDir(ns), { recursive: true });
     const HAF = require("./ha-feed"); // replication (package n-ha)
     if (!c) { await fsp.rm(file(ns), { force: true }); HAF.noteDelete(file(ns)); return; }
-    await fsp.writeFile(file(ns), JSON.stringify(c), { mode: 0o600 }); HAF.noteWrite(file(ns));
+    await atomicWrite(file(ns), JSON.stringify(c)); // temporary file 0600, fsynced, renamed over it; noteWrite included (SRV-05)
   }
   /** A folder address: syntax and SSRF rules of safe-fetch (no DNS here), normalised with one trailing slash. */
   function folderUrl(raw) {

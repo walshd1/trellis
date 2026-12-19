@@ -7,17 +7,15 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const W = W5U;
 
   /* ======================================================================
-     6. SUPER PRODUCTIVITY
+     SUPER PRODUCTIVITY
      ====================================================================== */
   /* 6a. SP task keys become rebindable (js/settings/key-rebinding.js Customise shortcuts). */
-  const spKey = k => () => { const f = typeof KP !== "undefined" && KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
+  const spKey = k => () => { const f = KP.P && KP.P.superprod && KP.P.superprod.keys[k]; return f ? f() : false; };
   /** The Super Productivity tags key: Vikunja's labels picker when its preset is loaded, else the drawer of the current task. → false with no task */
-  const spTags = () => { const t = curTask(); if (!t) return false; const f = typeof KP !== "undefined" && KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
+  const spTags = () => { const t = curTask(); if (!t) return false; const f = KP.P && KP.P.vikunja && KP.P.vikunja.keys.l; if (f) f(); else openDrawer(t.id); };
   const spMove = where => () => { const t = curTask(); if (!t || typeof spvMoveTask !== "function") return false; spvMoveTask(t, where); };
   const SP_ACTIONS = [
     ["spTrack", "Start or stop time tracking", () => { const t = curTask(); if (t && typeof spToggle === "function") spToggle(t.id); else if (S.settings.tracking && typeof spStop === "function") spStop(); else return false; scheduleRender(); }],
@@ -31,7 +29,7 @@
     standard: Object.assign({ spTrack: "y", spEstimate: "t" }, MOVES), vim: { spTrack: "Y", spEstimate: "T" },
     superprod: { spTrack: "y", spEstimate: "t", spSchedule: "s", spTags: "g", spMoveProject: "e", spSubtask: "a", spNotes: "n", spBacklog: "B" },
   });
-  if (typeof KP !== "undefined" && KP.P && KP.P.superprod) {
+  if (KP.P && KP.P.superprod) {
     if (!KP.P.superprod.keys.g) KP.P.superprod.keys.g = spTags;
     KP.P.superprod.help.push(["G", IT("spTagsHelp", "Edit tags")], ["", IT("spRebindHelp", "Every task key can be changed in Settings → Keyboard → Customise shortcuts")]);
   }
@@ -55,16 +53,16 @@
     if (kind === "bell") return tone([[880, 0, 1.6], [1760, 0, 1.2], [2640, 0.01, 0.8]], "sine", 0.16);
     if (kind === "gong") return tone([[196, 0, 2.4], [294, 0.02, 2], [392, 0.04, 1.6]], "sine", 0.2);
     if (kind === "soft") return tone([[523, 0, 0.9], [659, 0.35, 1.1]], "sine", 0.12);
-    return typeof chime === "function" ? chime() : null;
+    return chime();
   }
   window.spBreakAlertFx = hm => {
     const st = spS(); breakSound(st.breakSound || "chime");
     const msg = Pipes.run("break:msg", st.breakMsg || "", hm).trim();
-    if (typeof sysNotify === "function") sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
+    sysNotify(IT("breakTitle", "Time for a break"), msg || IT("breakBody", "You've been working for {time} without a break.", { time: hm }));
   };
   ALERT_AFTER.push(() => { // the break card (js/tasks/time-tracking.js) gets the custom message
     const msg = (spS().breakMsg || "").trim();
-    $all(".alert.sp-break").forEach(c => { if (!msg || c.querySelector(".w5u-brkmsg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("afterend", `<div class="w5u-brkmsg">${esc(msg)}</div>`); });
+    $$(".alert.sp-break").forEach(c => { if (!msg || c.querySelector(".w5u-brkmsg")) return; const k = c.querySelector(".a-k"); if (k) k.insertAdjacentHTML("afterend", `<div class="w5u-brkmsg">${esc(msg)}</div>`); });
   });
   Pipes.add("sp:settings", h => {
     const i = h.indexOf("<h3>Break reminder</h3>"); if (i < 0) return h; const j = h.indexOf("</section>", i); if (j < 0) return h;
@@ -73,7 +71,7 @@
         <label class="lbl sp-fl w5u-brk">${esc(IT("breakSoundL", "Break sound"))}<select class="ctl sm" data-act-change="w5u-brk-sound">${BREAK_SOUNDS().map(([v, l]) => `<option value="${v}" ${(st.breakSound || "chime") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
     return h.slice(0, j) + extra + h.slice(j);
   });
-  ACT["w5u-brk-sound"] = el => { S.settings.sp = Object.assign({}, S.settings.sp || {}, { breakSound: el.value }); saveSettings(); breakSound(el.value); };
+  ACT["w5u-brk-sound"] = el => { setSetting("sp", Object.assign({}, S.settings.sp || {}, { breakSound: el.value })); breakSound(el.value); };
 
   /* 6c. Rising pitch for completions in a row (SP-D13): each completion within two minutes of the last goes up a semitone. */
   const STREAK = { n: 0, at: 0 };
@@ -88,20 +86,19 @@
   };
 
   /* 6d. Complete project: choose what happens to the open tasks, then a summary (SP-A16). */
-  const projOf = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m && S.projects[m[1]]; };
   const openOf = p => all().filter(t => t.projectId === p.id && isOpen(t) && t.status !== "reference");
   /** The project-complete dialog's line saying where the n open tasks go (Inbox or another project); null for other choices. */
   const choiceText = (n, v) => v === "inbox" ? IT("pcInbox", "Its {count} open tasks move to the Inbox.", { count: n }) : /^p:/.test(v || "") && S.projects[v.slice(2)] ? IT("pcProj", "Its {count} open tasks move to {name}.", { count: n, name: S.projects[v.slice(2)].name }) : null;
   AFTER.push(() => {
-    const conf = $1(".pj-pop .pj-confirm"); const p = projOf(); if (!conf || !p) return;
-    if (!$1('.pj-pop [data-act="pj-complete"]')) return;
-    const open = openOf(p); if (!open.length || $1(".pj-pop .w5u-pcopen")) return;
+    const conf = $(".pj-pop .pj-confirm"); const p = curProject(); if (!conf || !p) return;
+    if (!$('.pj-pop [data-act="pj-complete"]')) return;
+    const open = openOf(p); if (!open.length || $(".pj-pop .w5u-pcopen")) return;
     const v = S.ui.w5uPcOpen || "done";
     const others = activeProjects().filter(x => x.id !== p.id && !x.deletedAt).sort((a, b) => (a.name || "").localeCompare(b.name || ""));
     conf.insertAdjacentHTML("afterend", `<label class="lbl w5u-pcopen">${esc(IT("pcQ", "What should happen to the open tasks?"))}<select class="ctl sm" data-act-change="w5u-pc-open"><option value="done" ${v === "done" ? "selected" : ""}>${esc(IT("pcDone", "Mark them done"))}</option><option value="inbox" ${v === "inbox" ? "selected" : ""}>${esc(IT("pcToInbox", "Move them to the Inbox"))}</option>${others.length ? `<optgroup label="${esc(IT("pcToProj", "Move them to a project"))}">${others.map(x => `<option value="p:${esc(x.id)}" ${v === "p:" + x.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</optgroup>` : ""}</select></label>`);
     const txt = choiceText(open.length, v); if (txt) conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + txt;
   });
-  ACT["w5u-pc-open"] = el => { S.ui.w5uPcOpen = el.value; const p = projOf(); const conf = $1(".pj-pop .pj-confirm"); if (!p || !conf) return; const n = openOf(p).length; conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + (choiceText(n, el.value) || IT("pcMarked", "Its {count} open tasks will be marked done.", { count: n })); };
+  ACT["w5u-pc-open"] = el => { S.ui.w5uPcOpen = el.value; const p = curProject(); const conf = $(".pj-pop .pj-confirm"); if (!p || !conf) return; const n = openOf(p).length; conf.textContent = IT("pcAsk", "Complete “{name}”?", { name: p.name }) + " " + (choiceText(n, el.value) || IT("pcMarked", "Its {count} open tasks will be marked done.", { count: n })); };
   /** A finished project's numbers: total tasks, done, cancelled, tracked seconds and the span from first to last activity. */
   function projStats(p) {
     const ts = all().filter(t => t.projectId === p.id && t.status !== "reference");
@@ -118,7 +115,7 @@
       <div class="row-btns"><button type="button" class="btn" data-act="w5u-sum-undo" data-id="${esc(p.id)}">${esc(IT("sumReopen", "Reactivate project"))}</button><button type="button" class="btn" data-act="nav" data-route="projects">${esc(IT("sumProjects", "Go to Projects"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("sumClose", "Done"))}</button></div>`;
   }
   if (ACT["pj-complete"]) Layers.add("act:pj-complete", (args, inner) => {
-      const el = args[0], e = args[1], c = args[2]; const p = projOf(); if (!p) return inner(args);
+      const el = args[0], e = args[1], c = args[2]; const p = curProject(); if (!p) return inner(args);
       const v = S.ui.w5uPcOpen || "done"; S.ui.w5uPcOpen = null; const open = openOf(p); let moved = 0, dest = null;
       if (v !== "done" && open.length) {
         const tgt = /^p:/.test(v) ? S.projects[v.slice(2)] : null;
@@ -129,7 +126,7 @@
       if (S.projects[p.id] && S.projects[p.id].status === "archived") openModal(summaryHTML(p, projStats(p), moved, dest));
       return r;
   });
-  ACT["w5u-sum-undo"] = (el, e, c) => { closeModal(); if (typeof reactivateProject === "function") reactivateProject(c.id); };
+  ACT["w5u-sum-undo"] = (el, e, c) => { closeModal(); reactivateProject(c.id); };
 
   addStyle(`
   .w5u-brkmsg{font-weight:600;margin:2px 0}

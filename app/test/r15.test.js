@@ -15,6 +15,7 @@
    (R15-05: app/test/r15.smoke.js; server: server/test/redteam-r15.test.js)
    Run: node app/test/r15.test.js [prefix] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const nc = require("node:crypto");
 const R = require("../lib/roster.js");
@@ -201,7 +202,7 @@ T("R15-info a revoked P2P admin's counter-removal of the group's admin key (gene
 
 /* ---------- end-to-end encrypted spaces: the real sync server (app/test/fixtures/e2e-world.js) ---------- */
 const W0 = require("./fixtures/e2e-world.js");
-const E = (name, fn) => T(name, async () => { if (!W0.has) { console.log("    (no server/ checkout: skipped)"); return; } const srv = await W0.server(); try { await fn(srv); } finally { await srv.close(); } });
+const E = (name, fn) => T(name, async () => { if (!W0.has) { return skip("r15.test.js " + name, "no server/ checkout"); } const srv = await W0.server(); try { await fn(srv); } finally { await srv.close(); } });
 /** A member's handle again with extra env options (graceMs, cmtLimits, checkpointAt). */
 const reattach = (D, extra) => { D.e2e = W0.E2E.create(Object.assign({ spaceId: D.spaceId, memberId: D.memberId, node: D.crdt.node, identity: D.ident, api: D.api, meta: { get: (k, d) => (k in D.em ? D.em[k] : d), set: (k, v) => { D.em[k] = v; } }, role: () => D.role, Sync: W0.TS, Roster: W0.R }, extra)); return D.e2e; };
 
@@ -295,7 +296,7 @@ E("R15-info a viewer's (or commenter's) claim of a newer epoch never counts: an 
 
 /* ---------- R15-04: direct sync (app/test/fixtures/p2p-world.js) ---------- */
 T("R15-04 an honest device that forwards a removed device's later batches is not quarantined; it stops offering them and drops them once it hears of the removal", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js");
   const realNow = Date.now;
   const W = CC.World(91004, ["new", "new", "new"]); const [A, B, C] = await PW.setup(W, W.devices);
   Date.now = () => W.T;

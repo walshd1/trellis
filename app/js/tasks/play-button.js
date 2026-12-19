@@ -8,7 +8,7 @@
   const FD = LXP("fd.");
 
   /* ======================================================================
-     2. Row play button: plain tracking (default) or a Pomodoro focus session
+     Row play button: plain tracking (default) or a Pomodoro focus session
      ====================================================================== */
   SETTINGS_SECTIONS.push({ id: "fd-play", title: () => FD("playTitle", "Row play button"), html: () => {
     const v = S.settings.rowPlay === "pomodoro" ? "pomodoro" : "track";

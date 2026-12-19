@@ -199,7 +199,7 @@ const W12Csl = (() => {
       each("type", v => it.type === v);
       each("variable", v => (NAME_VARS.includes(v) ? Array.isArray(it[v]) && it[v].length > 0 : v === "locator" ? !!(cx.cite && cx.cite.locator) : v === "citation-number" ? !!cx.num : it[v] != null && it[v] !== "" && !(typeof it[v] === "object" && !dateOf(it[v]))));
       each("is-numeric", v => isNum(v === "locator" ? cx.cite && cx.cite.locator : it[v]));
-      each("locator", v => !!(cx.cite && cx.cite.locator) && (v === "page" ? !/^(chap|ch|sec|vol|fig|n|para)/i.test(cx.cite.locator) : new RegExp("^" + v.slice(0, 3), "i").test(cx.cite.locator)));
+      each("locator", v => !!(cx.cite && cx.cite.locator) && (v === "page" ? !/^(chap|ch|sec|vol|fig|n|para)/i.test(cx.cite.locator) : String(cx.cite.locator).toLowerCase().startsWith(v.slice(0, 3).toLowerCase())));
       each("position", v => (v === "first" ? !cx.subsequent : v === "subsequent" ? !!cx.subsequent : false));
       each("is-uncertain-date", () => false); each("disambiguate", () => false);
       if (!res.length) return false;

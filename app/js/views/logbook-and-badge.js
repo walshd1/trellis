@@ -9,7 +9,7 @@
   const W = VX;
   const { $1, $all, VT, curRoute, lsGet, lsSet } = W._h;
   /* ======================================================================
-     13. Logbook timing (Things 61) and app icon badge (Things 11)
+     Logbook timing (Things 61) and app icon badge (Things 11)
      ====================================================================== */
   const LB_KEY = "trellis-vx-linger-v1";
   const lbMode = () => (["daily", "manual"].includes(S.settings.logbookMove) ? S.settings.logbookMove : "immediately");
@@ -26,7 +26,8 @@
   AFTER.push(m => {
     if (!m || lbMode() === "immediately") return; const r = curRoute(); const ts = lingering(r); if (!ts.length) return;
     const vb = $1("#viewBody"); const shown = new Set($all("#viewBody .row[data-id]").map(x => x.dataset.id)); const list = ts.filter(t => !shown.has(t.id)); if (!list.length) return;
-    vb.insertAdjacentHTML("beforeend", `<div class="group vx-linger"><div class="group-h">${ic("done")}${esc(lbMode() === "daily" ? VT("lingerDaily", "Completed today · moves to the Logbook tonight") : VT("lingerManual", "Completed · stays until you move it to the Logbook"))}<span class="n">${list.length}</span><span style="flex:1"></span><button class="btn sm" data-act="vx-logbook-now">${esc(VT("moveLogbook", "Move to Logbook"))}</button></div>${listHTML(list.sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0)))}</div>`);
+    const hd = esc(lbMode() === "daily" ? VT("lingerDaily", "Completed today · moves to the Logbook tonight") : VT("lingerManual", "Completed · stays until you move it to the Logbook"));
+    vb.insertAdjacentHTML("beforeend", `<div class="group vx-linger"><div class="group-h">${ic("done")}${hd}<span class="n">${list.length}</span><span style="flex:1"></span><button class="btn sm" data-act="vx-logbook-now">${esc(VT("moveLogbook", "Move to Logbook"))}</button></div>${listHTML(list.sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0)), 0, hd)}</div>`);
   });
   ACT["vx-logbook-now"] = () => { const r = curRoute(); Object.keys(linger).forEach(id => { if (linger[id].route === r) delete linger[id]; }); saveLinger(); renderBody(); toast(VT("movedLogbook", "Moved to the Logbook")); };
   SETTINGS_SECTIONS.push({ id: "vx-logbook", title: () => VT("lbTitle", "Logbook"), html: () => `<label class="lbl">${esc(VT("lbMove", "Move completed items to the Logbook"))}<select class="ctl" data-act-change="vx-set-sel" data-k="logbookMove" style="max-width:280px">${[["immediately", VT("lbNow", "Immediately")], ["daily", VT("lbDaily", "Daily (at the end of the day)")], ["manual", VT("lbManual", "Manually")]].map(([v, l]) => `<option value="${v}" ${lbMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("lbSub", "Daily and Manually keep checked items at the bottom of the list where you completed them, so you can see what you finished. History holds everything completed."))}</p>` });
@@ -35,7 +36,7 @@
   const badgeMode = () => S.settings.badgeCount || "today";
   /** The app badge number for Settings → Badge: off, inbox, today and inbox, overdue, due soon or flagged. */
   function badgeCount() {
-    const m = badgeMode(); if (m === "off") return 0; const c = typeof counts === "function" ? counts() : { today: 0, inbox: 0 };
+    const m = badgeMode(); if (m === "off") return 0; const c = counts();
     if (m === "inbox") return c.inbox; if (m === "today-inbox") return c.today + c.inbox;
     if (m === "overdue") { const T = today(); return heldOut(all().filter(t => isOpen(t) && t.due && dateOf(t.due) < T && !["someday", "reference"].includes(t.status))).length; }
     // OmniFocus badge options (wave 5, js/views/karma-and-filter-colors.js tests): Due soon = overdue + due inside the due-soon window; Flagged = open flagged.
@@ -53,7 +54,7 @@
   W.updateBadge = updateBadge;
   let badgeT = null; AFTER.push(() => { clearTimeout(badgeT); badgeT = setTimeout(() => updateBadge(false), 400); });
   setInterval(() => updateBadge(true), 60000);
-  SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["duesoon", typeof LX === "function" ? LX("w5d.badgeSoon", "Overdue and due soon") : "Overdue and due soon"], ["flagged", typeof LX === "function" ? LX("w5d.badgeFlagged", "Flagged") : "Flagged"], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
+  SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["duesoon", LX("w5d.badgeSoon", "Overdue and due soon")], ["flagged", LX("w5d.badgeFlagged", "Flagged")], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
   entryLayers(SETTINGS_SECTIONS.find(x => x.id === "vx-badge"), "settings:vx-badge.")("html");
 
   addStyle(`

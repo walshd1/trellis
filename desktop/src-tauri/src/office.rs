@@ -18,6 +18,7 @@
 //!     (-env:UserInstallation) whose registry turns macros, active content, link updates and recalculation off, an empty
 //!     environment (plus PATH / HOME / TMPDIR, and proxies pointed at a closed local port), and a wall-clock timeout
 //!     that kills its whole process group; the directory is removed afterwards, whatever happened.
+//!
 //! LibreOffice is found at TRELLIS_LIBREOFFICE (an absolute path), on PATH, or in the usual install places.
 
 use serde::Serialize;
@@ -142,10 +143,35 @@ fn u32le(b: &[u8], i: usize) -> Option<usize> {
 /// Markup that is active or points outside the package: element names (a tag starting with it) and attribute names
 /// (a space before it inside a tag). Only markup is checked, never text, so a note that mentions "script:" still converts.
 const FORBIDDEN: &[&str] = &[
-    "!DOCTYPE", "!ENTITY", "office:scripts", "script:", "office:event-listeners", "presentation:event-listener", "presentation:sound", "draw:object",
-    "draw:plugin", "draw:applet", "draw:floating-frame", "office:dde-source", "text:dde-connection", "table:dde-link", "text:section-source",
-    "table:table-source", "table:cell-range-source", "office:forms", "form:", "table:formula", "meta:template", "meta:auto-reload",
-    "svg:font-face-uri", "svg:font-face-src", "text:execute-macro", "text:script", "text:database-", "table:database-source", "table:data-pilot",
+    "!DOCTYPE",
+    "!ENTITY",
+    "office:scripts",
+    "script:",
+    "office:event-listeners",
+    "presentation:event-listener",
+    "presentation:sound",
+    "draw:object",
+    "draw:plugin",
+    "draw:applet",
+    "draw:floating-frame",
+    "office:dde-source",
+    "text:dde-connection",
+    "table:dde-link",
+    "text:section-source",
+    "table:table-source",
+    "table:cell-range-source",
+    "office:forms",
+    "form:",
+    "table:formula",
+    "meta:template",
+    "meta:auto-reload",
+    "svg:font-face-uri",
+    "svg:font-face-src",
+    "text:execute-macro",
+    "text:script",
+    "text:database-",
+    "table:database-source",
+    "table:data-pilot",
 ];
 fn picture_name(n: &str) -> bool {
     let Some(rest) = n.strip_prefix("Pictures/") else { return false };
@@ -170,7 +196,9 @@ fn tags(xml: &str) -> Result<Vec<&str>, String> {
         while j < b.len() {
             let c = b[j];
             if q != 0 {
-                if c == q { q = 0; }
+                if c == q {
+                    q = 0;
+                }
             } else if c == b'"' || c == b'\'' {
                 q = c;
             } else if c == b'>' {
@@ -187,47 +215,121 @@ fn tags(xml: &str) -> Result<Vec<&str>, String> {
     Ok(out)
 }
 /* Namespace-aware re-validation (red team R7-01): the same rules as TrellisOdf.clean() (app/lib/odf.js), but refusing instead
-   of stripping, because the app always sends clean()'s output. Every element and attribute name is resolved to {namespace
-   URI, local name} through the in-scope xmlns declarations and checked by that resolved name (written with the canonical
-   prefix). A package is refused when it binds a known namespace to another prefix (xmlns:xl = xlink), binds a canonical
-   prefix to another URI, declares a near-miss of a known URI, a default namespace, an undeclared prefix or any namespace
-   the Trellis writers don't use. */
+of stripping, because the app always sends clean()'s output. Every element and attribute name is resolved to {namespace
+URI, local name} through the in-scope xmlns declarations and checked by that resolved name (written with the canonical
+prefix). A package is refused when it binds a known namespace to another prefix (xmlns:xl = xlink), binds a canonical
+prefix to another URI, declares a near-miss of a known URI, a default namespace, an undeclared prefix or any namespace
+the Trellis writers don't use. */
 const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 /// Canonical prefix → namespace URI for every namespace LibreOffice knows in ODF parts (keep in step with odf.js KNOWN_NS).
 const KNOWN_NS: &[(&str, &str)] = &[
-    ("office", "urn:oasis:names:tc:opendocument:xmlns:office:1.0"), ("style", "urn:oasis:names:tc:opendocument:xmlns:style:1.0"),
-    ("text", "urn:oasis:names:tc:opendocument:xmlns:text:1.0"), ("table", "urn:oasis:names:tc:opendocument:xmlns:table:1.0"),
-    ("draw", "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"), ("fo", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"),
-    ("xlink", "http://www.w3.org/1999/xlink"), ("dc", "http://purl.org/dc/elements/1.1/"), ("meta", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"),
-    ("number", "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"), ("svg", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"),
-    ("presentation", "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"), ("manifest", "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"),
-    ("chart", "urn:oasis:names:tc:opendocument:xmlns:chart:1.0"), ("dr3d", "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0"),
-    ("form", "urn:oasis:names:tc:opendocument:xmlns:form:1.0"), ("script", "urn:oasis:names:tc:opendocument:xmlns:script:1.0"),
-    ("smil", "urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0"), ("anim", "urn:oasis:names:tc:opendocument:xmlns:animation:1.0"),
-    ("config", "urn:oasis:names:tc:opendocument:xmlns:config:1.0"), ("db", "urn:oasis:names:tc:opendocument:xmlns:database:1.0"),
-    ("of", "urn:oasis:names:tc:opendocument:xmlns:of:1.2"), ("dsig", "urn:oasis:names:tc:opendocument:xmlns:digitalsignature:1.0"),
-    ("math", "http://www.w3.org/1998/Math/MathML"), ("dom", "http://www.w3.org/2001/xml-events"), ("xforms", "http://www.w3.org/2002/xforms"),
-    ("xsd", "http://www.w3.org/2001/XMLSchema"), ("xsi", "http://www.w3.org/2001/XMLSchema-instance"), ("xhtml", "http://www.w3.org/1999/xhtml"),
-    ("grddl", "http://www.w3.org/2003/g/data-view#"), ("css3t", "http://www.w3.org/TR/css3-text/"),
-    ("ooo", "http://openoffice.org/2004/office"), ("ooow", "http://openoffice.org/2004/writer"), ("oooc", "http://openoffice.org/2004/calc"),
-    ("rpt", "http://openoffice.org/2005/report"), ("officeooo", "http://openoffice.org/2009/office"), ("tableooo", "http://openoffice.org/2009/table"),
-    ("drawooo", "http://openoffice.org/2010/draw"), ("calcext", "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"),
-    ("loext", "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"), ("field", "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0"),
+    ("office", "urn:oasis:names:tc:opendocument:xmlns:office:1.0"),
+    ("style", "urn:oasis:names:tc:opendocument:xmlns:style:1.0"),
+    ("text", "urn:oasis:names:tc:opendocument:xmlns:text:1.0"),
+    ("table", "urn:oasis:names:tc:opendocument:xmlns:table:1.0"),
+    ("draw", "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"),
+    ("fo", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"),
+    ("xlink", "http://www.w3.org/1999/xlink"),
+    ("dc", "http://purl.org/dc/elements/1.1/"),
+    ("meta", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"),
+    ("number", "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"),
+    ("svg", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"),
+    ("presentation", "urn:oasis:names:tc:opendocument:xmlns:presentation:1.0"),
+    ("manifest", "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"),
+    ("chart", "urn:oasis:names:tc:opendocument:xmlns:chart:1.0"),
+    ("dr3d", "urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0"),
+    ("form", "urn:oasis:names:tc:opendocument:xmlns:form:1.0"),
+    ("script", "urn:oasis:names:tc:opendocument:xmlns:script:1.0"),
+    ("smil", "urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0"),
+    ("anim", "urn:oasis:names:tc:opendocument:xmlns:animation:1.0"),
+    ("config", "urn:oasis:names:tc:opendocument:xmlns:config:1.0"),
+    ("db", "urn:oasis:names:tc:opendocument:xmlns:database:1.0"),
+    ("of", "urn:oasis:names:tc:opendocument:xmlns:of:1.2"),
+    ("dsig", "urn:oasis:names:tc:opendocument:xmlns:digitalsignature:1.0"),
+    ("math", "http://www.w3.org/1998/Math/MathML"),
+    ("dom", "http://www.w3.org/2001/xml-events"),
+    ("xforms", "http://www.w3.org/2002/xforms"),
+    ("xsd", "http://www.w3.org/2001/XMLSchema"),
+    ("xsi", "http://www.w3.org/2001/XMLSchema-instance"),
+    ("xhtml", "http://www.w3.org/1999/xhtml"),
+    ("grddl", "http://www.w3.org/2003/g/data-view#"),
+    ("css3t", "http://www.w3.org/TR/css3-text/"),
+    ("ooo", "http://openoffice.org/2004/office"),
+    ("ooow", "http://openoffice.org/2004/writer"),
+    ("oooc", "http://openoffice.org/2004/calc"),
+    ("rpt", "http://openoffice.org/2005/report"),
+    ("officeooo", "http://openoffice.org/2009/office"),
+    ("tableooo", "http://openoffice.org/2009/table"),
+    ("drawooo", "http://openoffice.org/2010/draw"),
+    ("calcext", "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0"),
+    ("loext", "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"),
+    ("field", "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0"),
     ("formx", "urn:openoffice:names:experimental:ooxml-odf-interop:xmlns:form:1.0"),
-    ("pkg", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#"), ("odf", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#"),
+    ("pkg", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#"),
+    ("odf", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#"),
     ("xml", XML_NS),
 ];
 /// The namespaces the Trellis writers use; anything else means the package didn't come through clean().
-const KEEP_NS: &[&str] = &["office", "style", "text", "table", "draw", "fo", "xlink", "dc", "meta", "number", "svg", "presentation"];
+const KEEP_NS: &[&str] = &[
+    "office",
+    "style",
+    "text",
+    "table",
+    "draw",
+    "fo",
+    "xlink",
+    "dc",
+    "meta",
+    "number",
+    "svg",
+    "presentation",
+];
 /// Elements (resolved, canonical prefix) that are active or load something.
 const FORBIDDEN_EL: &[&str] = &[
-    "office:scripts", "office:script", "office:event-listeners", "presentation:event-listener", "presentation:sound", "text:script", "text:execute-macro",
-    "office:dde-source", "text:dde-connection-decls", "text:dde-connection-decl", "text:dde-connection", "table:dde-links", "table:dde-link", "table:dde-source",
-    "text:section-source", "table:table-source", "table:cell-range-source", "office:forms", "draw:control", "draw:object", "draw:object-ole", "draw:applet",
-    "draw:plugin", "draw:floating-frame", "svg:font-face-uri", "svg:font-face-src", "svg:definition-src", "text:database-display", "text:database-next",
-    "text:database-row-select", "text:database-row-number", "text:database-name", "table:database-source-sql", "table:database-source-table",
-    "table:database-source-query", "table:data-pilot-tables", "table:source-service", "table:source-cell-range", "table:named-expressions",
-    "table:content-validations", "table:consolidation", "office:binary-data", "meta:template", "meta:auto-reload",
+    "office:scripts",
+    "office:script",
+    "office:event-listeners",
+    "presentation:event-listener",
+    "presentation:sound",
+    "text:script",
+    "text:execute-macro",
+    "office:dde-source",
+    "text:dde-connection-decls",
+    "text:dde-connection-decl",
+    "text:dde-connection",
+    "table:dde-links",
+    "table:dde-link",
+    "table:dde-source",
+    "text:section-source",
+    "table:table-source",
+    "table:cell-range-source",
+    "office:forms",
+    "draw:control",
+    "draw:object",
+    "draw:object-ole",
+    "draw:applet",
+    "draw:plugin",
+    "draw:floating-frame",
+    "svg:font-face-uri",
+    "svg:font-face-src",
+    "svg:definition-src",
+    "text:database-display",
+    "text:database-next",
+    "text:database-row-select",
+    "text:database-row-number",
+    "text:database-name",
+    "table:database-source-sql",
+    "table:database-source-table",
+    "table:database-source-query",
+    "table:data-pilot-tables",
+    "table:source-service",
+    "table:source-cell-range",
+    "table:named-expressions",
+    "table:content-validations",
+    "table:consolidation",
+    "office:binary-data",
+    "meta:template",
+    "meta:auto-reload",
 ];
 fn prefix_of(uri: &str) -> Option<&'static str> {
     KNOWN_NS.iter().find(|(_, u)| *u == uri).map(|(p, _)| *p)
@@ -238,13 +340,31 @@ fn uri_of(prefix: &str) -> Option<&'static str> {
 /// A URI that looks like an office / W3C namespace without being one exactly (LibreOffice maps some back to the real one).
 fn near_known(uri: &str) -> bool {
     let u = uri.trim().to_ascii_lowercase();
-    if ["urn:oasis:names:tc:opendocument:", "urn:org:documentfoundation:", "urn:openoffice:", "urn:schemas-microsoft-com:"].iter().any(|p| u.starts_with(p)) {
+    if [
+        "urn:oasis:names:tc:opendocument:",
+        "urn:org:documentfoundation:",
+        "urn:openoffice:",
+        "urn:schemas-microsoft-com:",
+    ]
+    .iter()
+    .any(|p| u.starts_with(p))
+    {
         return true;
     }
     let rest = u.strip_prefix("http://").or_else(|| u.strip_prefix("https://"));
     let Some(rest) = rest else { return false };
-    let host = rest.split(|c| c == '/' || c == '#' || c == '?' || c == ':').next().unwrap_or("");
-    ["openoffice.org", "w3.org", "oasis-open.org", "sun.com", "libreoffice.org", "documentfoundation.org", "purl.org"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}")))
+    let host = rest.split(['/', '#', '?', ':']).next().unwrap_or("");
+    [
+        "openoffice.org",
+        "w3.org",
+        "oasis-open.org",
+        "sun.com",
+        "libreoffice.org",
+        "documentfoundation.org",
+        "purl.org",
+    ]
+    .iter()
+    .any(|d| host == *d || host.ends_with(&format!(".{d}")))
 }
 /// An attribute value as the XML parser sees it: literal tabs / newlines as spaces, the five entities and character
 /// references decoded; anything else is refused.
@@ -283,8 +403,10 @@ fn decode_attr(raw: &str) -> Result<String, String> {
     out.push_str(&rest.replace(['\t', '\n', '\r'], " "));
     Ok(out)
 }
+/// A start tag: its name, attributes (raw name, decoded value) and whether it closes itself.
+type Tag<'a> = (&'a str, Vec<(&'a str, String)>, bool);
 /// One start tag: its name, attributes (raw name, decoded value) and whether it closes itself.
-fn parse_tag(t: &str) -> Result<(&str, Vec<(&str, String)>, bool), String> {
+fn parse_tag(t: &str) -> Result<Tag<'_>, String> {
     let bad = || "malformed XML in the document".to_string();
     let name_end = t.find(|c: char| c.is_whitespace() || c == '/').unwrap_or(t.len());
     let name = &t[..name_end];
@@ -320,7 +442,21 @@ fn parse_tag(t: &str) -> Result<(&str, Vec<(&str, String)>, bool), String> {
 fn safe_condition(v: &str) -> bool {
     let v = v.trim();
     let Some(p) = v.find("()") else { return false };
-    if !["value", "list-level", "outline-level", "table-header", "table", "text-box", "section", "footnote", "endnote", "header", "footer"].contains(&&v[..p]) {
+    if ![
+        "value",
+        "list-level",
+        "outline-level",
+        "table-header",
+        "table",
+        "text-box",
+        "section",
+        "footnote",
+        "endnote",
+        "header",
+        "footer",
+    ]
+    .contains(&&v[..p])
+    {
         return false;
     }
     let rest = v[p + 2..].trim_start();
@@ -338,7 +474,7 @@ fn has_scheme(v: &str) -> bool {
     match s.find(':') {
         Some(i) if i > 0 => {
             let sch = &s[..i];
-            sch.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false) && sch.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
+            sch.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && sch.chars().all(|c| c.is_ascii_alphanumeric() || c == '+' || c == '.' || c == '-')
         }
         _ => false,
     }
@@ -349,7 +485,10 @@ fn office_scheme(v: &str) -> bool {
     if l.contains("://") || l.contains("vnd.sun.star.") || l.contains("vnd.libreoffice.") {
         return true;
     }
-    let words = ["file", "private", "macro", ".uno", "slot", "service", "smb", "ftp", "ftps", "sftp", "webdav", "webdavs", "dav", "davs", "cmis", "jar", "data", "ldap", "ssh", "telnet", "gopher", "news", "nntp"];
+    let words = [
+        "file", "private", "macro", ".uno", "slot", "service", "smb", "ftp", "ftps", "sftp", "webdav", "webdavs", "dav", "davs", "cmis", "jar", "data", "ldap",
+        "ssh", "telnet", "gopher", "news", "nntp",
+    ];
     let b = l.as_bytes();
     for w in words {
         let mut from = 0;
@@ -367,14 +506,25 @@ fn office_scheme(v: &str) -> bool {
 }
 fn safe_href(v: &str, names: &[String], link: bool) -> bool {
     let t = v.trim();
-    if t.is_empty() || t.chars().any(|c| c.is_control()) {
+    if t.is_empty() || t.chars().any(char::is_control) {
         return false;
     }
     let p = t.strip_prefix("./").unwrap_or(t);
-    let internal = !t.contains(char::is_whitespace) && !has_scheme(t) && !t.contains("..") && !t.contains('\\') && !t.contains('%') && picture_name(p) && names.iter().any(|n| n == p);
+    let internal = !t.contains(char::is_whitespace)
+        && !has_scheme(t)
+        && !t.contains("..")
+        && !t.contains('\\')
+        && !t.contains('%')
+        && picture_name(p)
+        && names.iter().any(|n| n == p);
     let squashed: String = t.chars().filter(|c| !c.is_whitespace()).collect();
     let lower = squashed.to_ascii_lowercase();
-    internal || (link && (lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("mailto:") || (t.starts_with('#') && !t.contains(char::is_whitespace))))
+    internal
+        || (link
+            && (lower.starts_with("http://")
+                || lower.starts_with("https://")
+                || lower.starts_with("mailto:")
+                || (t.starts_with('#') && !t.contains(char::is_whitespace))))
 }
 /// Active / external markup (see the comment above): Ok when the XML is what clean() writes.
 fn check_markup(xml: &str, names: &[String]) -> Result<(), String> {
@@ -443,7 +593,10 @@ fn check_markup(xml: &str, names: &[String]) -> Result<(), String> {
             let mut parts = qn.split(':');
             let (p, l) = (parts.next().unwrap_or(""), parts.next());
             let Some(l) = l else {
-                return Err(format!("the document has an {} without a namespace ({qn})", if attr { "attribute" } else { "element" }));
+                return Err(format!(
+                    "the document has an {} without a namespace ({qn})",
+                    if attr { "attribute" } else { "element" }
+                ));
             };
             if parts.next().is_some() || p.is_empty() || l.is_empty() {
                 return Err("malformed XML in the document".into());
@@ -493,12 +646,14 @@ fn check_markup(xml: &str, names: &[String]) -> Result<(), String> {
             }
             if acn == "text:url" {
                 let l = v.trim().to_ascii_lowercase();
-                if (l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")) && !v.chars().any(|c| c.is_control()) {
+                if (l.starts_with("http://") || l.starts_with("https://") || l.starts_with("mailto:")) && !v.chars().any(char::is_control) {
                     continue;
                 }
                 return refuse();
             }
-            let uri_like = ["url", "uri", "src", "source", "location"].iter().any(|s| al == *s || al.ends_with(&format!("-{s}")));
+            let uri_like = ["url", "uri", "src", "source", "location"]
+                .iter()
+                .any(|s| al == *s || al.ends_with(&format!("-{s}")));
             if uri_like && (has_scheme(v) || v.trim().starts_with('/') || v.contains("..") || v.contains('\\') || v.contains('%')) {
                 return refuse();
             }
@@ -533,7 +688,10 @@ pub fn check_package(b: &[u8], kind: &str) -> Result<(), String> {
     if b.get(38..38 + mime.len()) != Some(mime.as_bytes()) {
         return Err("the document is not the expected kind".into());
     }
-    let eocd = (0..=b.len().saturating_sub(22)).rev().find(|&i| &b[i..i + 4] == b"PK\x05\x06").ok_or("the document's ZIP directory is damaged")?;
+    let eocd = (0..=b.len().saturating_sub(22))
+        .rev()
+        .find(|&i| &b[i..i + 4] == b"PK\x05\x06")
+        .ok_or("the document's ZIP directory is damaged")?;
     let count = u16le(b, eocd + 10).ok_or("damaged")?;
     let mut p = u32le(b, eocd + 16).ok_or("damaged")?;
     if count > 500 {
@@ -547,16 +705,25 @@ pub fn check_package(b: &[u8], kind: &str) -> Result<(), String> {
         let flags = u16le(b, p + 8).ok_or("damaged")?;
         let method = u16le(b, p + 10).ok_or("damaged")?;
         let size = u32le(b, p + 24).ok_or("damaged")?;
-        let (nl, xl, cl) = (u16le(b, p + 28).ok_or("damaged")?, u16le(b, p + 30).ok_or("damaged")?, u16le(b, p + 32).ok_or("damaged")?);
+        let (nl, xl, cl) = (
+            u16le(b, p + 28).ok_or("damaged")?,
+            u16le(b, p + 30).ok_or("damaged")?,
+            u16le(b, p + 32).ok_or("damaged")?,
+        );
         let off = u32le(b, p + 42).ok_or("damaged")?;
-        let name = std::str::from_utf8(b.get(p + 46..p + 46 + nl).ok_or("damaged")?).map_err(|_| "bad part name")?.to_string();
+        let name = std::str::from_utf8(b.get(p + 46..p + 46 + nl).ok_or("damaged")?)
+            .map_err(|_| "bad part name")?
+            .to_string();
         p += 46 + nl + xl + cl;
         if flags & 1 != 0 || method != 0 {
             return Err("the document has encrypted or compressed parts (Trellis writes stored ODF files)".into());
         }
         let allowed = ["mimetype", "content.xml", "styles.xml", "meta.xml", "META-INF/manifest.xml"].contains(&name.as_str()) || picture_name(&name);
         if !allowed {
-            return Err(format!("the document has a part Trellis doesn't convert: {}", name.chars().take(80).collect::<String>()));
+            return Err(format!(
+                "the document has a part Trellis doesn't convert: {}",
+                name.chars().take(80).collect::<String>()
+            ));
         }
         if b.get(off..off + 4) != Some(b"PK\x03\x04") {
             return Err("the document's ZIP entries are damaged".into());
@@ -583,11 +750,21 @@ pub fn check_package(b: &[u8], kind: &str) -> Result<(), String> {
 
 #[cfg(unix)]
 fn kill_tree(pid: u32) {
-    let _ = Command::new("kill").args(["-KILL", "--", &format!("-{pid}")]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let _ = Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 #[cfg(windows)]
 fn kill_tree(pid: u32) {
-    let _ = Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    let _ = Command::new("taskkill")
+        .args(["/PID", &pid.to_string(), "/T", "/F"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 }
 
 /// Convert (blocking): a private directory under `root` (the OS temp directory), soffice with a fresh profile, a timeout,
@@ -611,17 +788,25 @@ pub fn run(bin: &Path, root: &Path, bytes: &[u8], kind: &str, to: &str, timeout:
         std::fs::write(&input, bytes).map_err(|e| e.to_string())?;
         let profile_url = url::Url::from_directory_path(&profile).map_err(|_| "bad temp path".to_string())?;
         let mut cmd = Command::new(bin);
-        cmd.args(["--headless", "--invisible", "--nologo", "--nodefault", "--nofirststartwizard", "--norestore", "--nolockcheck"])
-            .arg(format!("-env:UserInstallation={}", profile_url.as_str().trim_end_matches('/')))
-            .arg(format!("--infilter={}", infilter(kind)))
-            .args(["--convert-to", fil, "--outdir"])
-            .arg(&out)
-            .arg(&input)
-            .current_dir(&work)
-            .env_clear()
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
+        cmd.args([
+            "--headless",
+            "--invisible",
+            "--nologo",
+            "--nodefault",
+            "--nofirststartwizard",
+            "--norestore",
+            "--nolockcheck",
+        ])
+        .arg(format!("-env:UserInstallation={}", profile_url.as_str().trim_end_matches('/')))
+        .arg(format!("--infilter={}", infilter(kind)))
+        .args(["--convert-to", fil, "--outdir"])
+        .arg(&out)
+        .arg(&input)
+        .current_dir(&work)
+        .env_clear()
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
         let dead = "http://127.0.0.1:9";
         let mut env: HashMap<&str, std::ffi::OsString> = HashMap::new();
         for k in ["HOME", "TMPDIR", "TMP", "TEMP"] {
@@ -712,7 +897,9 @@ pub async fn office_convert(request: tauri::ipc::Request<'_>) -> Result<tauri::i
     };
     check_package(&bytes, &kind)?;
     let bin = find_soffice().ok_or("LibreOffice isn't installed on this computer")?;
-    let out = tauri::async_runtime::spawn_blocking(move || run(&bin, &std::env::temp_dir(), &bytes, &kind, &to, TIMEOUT)).await.map_err(|e| e.to_string())??;
+    let out = tauri::async_runtime::spawn_blocking(move || run(&bin, &std::env::temp_dir(), &bytes, &kind, &to, TIMEOUT))
+        .await
+        .map_err(|e| e.to_string())??;
     Ok(tauri::ipc::Response::new(out))
 }
 
@@ -762,15 +949,25 @@ mod tests {
     const XL: &str = "http://www.w3.org/1999/xlink";
     /// content.xml with the standard declarations (plus `extra`) around `body`.
     fn doc(body: &str, extra: &str) -> String {
-        format!(r#"<?xml version="1.0" encoding="UTF-8"?>
-<office:document-content {STD}{extra} office:version="1.3"><office:body><office:text>{body}</office:text></office:body></office:document-content>"#)
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content {STD}{extra} office:version="1.3"><office:body><office:text>{body}</office:text></office:body></office:document-content>"#
+        )
     }
     fn styles(inner: &str, extra: &str) -> String {
-        format!(r#"<?xml version="1.0" encoding="UTF-8"?>
-<office:document-styles {STD}{extra} office:version="1.3">{inner}</office:document-styles>"#)
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles {STD}{extra} office:version="1.3">{inner}</office:document-styles>"#
+        )
     }
     fn odt_with(content: &str, styles_xml: &str) -> Vec<u8> {
-        zip(&[("mimetype", MIME), ("content.xml", content.as_bytes()), ("styles.xml", styles_xml.as_bytes()), ("Pictures/a.png", b"\x89PNG"), ("META-INF/manifest.xml", b"<m/>")])
+        zip(&[
+            ("mimetype", MIME),
+            ("content.xml", content.as_bytes()),
+            ("styles.xml", styles_xml.as_bytes()),
+            ("Pictures/a.png", b"\x89PNG"),
+            ("META-INF/manifest.xml", b"<m/>"),
+        ])
     }
     fn odt(content: &str) -> Vec<u8> {
         odt_with(content, &styles("", ""))
@@ -778,13 +975,25 @@ mod tests {
 
     #[test]
     fn accepts_trellis_packages() {
-        let ok = doc(r#"<text:p>Hi <text:a xlink:href="https://example.com/?a=1&amp;b=2">x</text:a><draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>"#, "");
+        let ok = doc(
+            r#"<text:p>Hi <text:a xlink:href="https://example.com/?a=1&amp;b=2">x</text:a><draw:frame><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>"#,
+            "",
+        );
         assert_eq!(check_package(&odt(&ok), "odt"), Ok(()));
-        let words = doc(r#"<text:p>Movie script: draft. table:formula and xlink:href="https://x" or file:///etc are just words; <!-- a comment with <draw:object> --></text:p>"#, "");
+        let words = doc(
+            r#"<text:p>Movie script: draft. table:formula and xlink:href="https://x" or file:///etc are just words; <!-- a comment with <draw:object> --></text:p>"#,
+            "",
+        );
         assert_eq!(check_package(&odt(&words), "odt"), Ok(()), "text and comments are not markup");
-        let nested = doc(r#"<text:p><text:span xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="T1">re-declared canonically</text:span></text:p>"#, "");
+        let nested = doc(
+            r#"<text:p><text:span xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" text:style-name="T1">re-declared canonically</text:span></text:p>"#,
+            "",
+        );
         assert_eq!(check_package(&odt(&nested), "odt"), Ok(()));
-        let num = styles(r#"<office:styles><number:number-style style:name="N0"><style:map style:condition="value()&gt;=0" style:apply-style-name="N1"/></number:number-style></office:styles>"#, r#" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0""#);
+        let num = styles(
+            r#"<office:styles><number:number-style style:name="N0"><style:map style:condition="value()&gt;=0" style:apply-style-name="N1"/></number:number-style></office:styles>"#,
+            r#" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0""#,
+        );
         assert_eq!(check_package(&odt_with(&ok, &num), "odt"), Ok(()), "number-format conditions are not formulas");
         assert!(check_package(&odt(&ok), "ods").is_err(), "the kind must match the mimetype");
     }
@@ -801,11 +1010,17 @@ mod tests {
     fn refuses_active_external_and_odd_packages() {
         for bad in [
             r#"<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "a">]><x>&a;</x>"#.to_string(),
-            doc(r#"<office:scripts><office:event-listeners><script:event-listener xlink:href="vnd.sun.star.script:X"/></office:event-listeners></office:scripts>"#, r#" xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0""#),
+            doc(
+                r#"<office:scripts><office:event-listeners><script:event-listener xlink:href="vnd.sun.star.script:X"/></office:event-listeners></office:scripts>"#,
+                r#" xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0""#,
+            ),
             doc(r#"<draw:frame><draw:image xlink:href="https://tracker.example/p.png"/></draw:frame>"#, ""),
             doc(r#"<draw:frame><draw:image xlink:href="Pictures/missing.png"/></draw:frame>"#, ""),
             doc(r#"<text:p><text:a xlink:href="file:///etc/passwd">x</text:a></text:p>"#, ""),
-            doc(r#"<text:section><text:section-source xlink:href="https://e.example/x.odt"/></text:section>"#, ""),
+            doc(
+                r#"<text:section><text:section-source xlink:href="https://e.example/x.odt"/></text:section>"#,
+                "",
+            ),
             doc(r#"<table:table-cell table:formula="of:=WEBSERVICE(&quot;https://e.example&quot;)"/>"#, ""),
             doc(r#"<draw:object xlink:href="./Object 1"/>"#, ""),
         ] {
@@ -829,19 +1044,29 @@ mod tests {
     fn refuses_namespace_aliases_and_rebinding() {
         let xl = format!(r#" xmlns:xl="{XL}""#);
         for href in ["file:///etc/passwd", "http://127.0.0.1:9/x.png", "Pictures/a.png"] {
-            let bg = format!(r#"<office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:background-image xl:href="{href}"/></style:paragraph-properties></style:style></office:automatic-styles>"#);
+            let bg = format!(
+                r#"<office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:background-image xl:href="{href}"/></style:paragraph-properties></style:style></office:automatic-styles>"#
+            );
             let content = doc("<text:p text:style-name=\"P1\">x</text:p>", &xl).replace("<office:body>", &format!("{bg}<office:body>"));
             assert!(check_package(&odt(&content), "odt").is_err(), "aliased background image {href}");
-            let fill = styles(&format!(r#"<office:styles><draw:fill-image draw:name="FI" xl:href="{href}"/></office:styles>"#), &xl);
+            let fill = styles(
+                &format!(r#"<office:styles><draw:fill-image draw:name="FI" xl:href="{href}"/></office:styles>"#),
+                &xl,
+            );
             assert!(check_package(&odt_with(&doc("", ""), &fill), "odt").is_err(), "aliased fill image {href}");
-            let header = styles(&format!(r#"<office:master-styles><style:master-page style:name="Standard"><style:header><text:p><draw:frame><draw:image xl:href="{href}"/></draw:frame></text:p></style:header></style:master-page></office:master-styles>"#), &xl);
+            let header = styles(
+                &format!(
+                    r#"<office:master-styles><style:master-page style:name="Standard"><style:header><text:p><draw:frame><draw:image xl:href="{href}"/></draw:frame></text:p></style:header></style:master-page></office:master-styles>"#
+                ),
+                &xl,
+            );
             assert!(check_package(&odt_with(&doc("", ""), &header), "odt").is_err(), "aliased header image {href}");
             let img = doc(&format!(r#"<text:p><draw:frame><draw:image xl:href="{href}"/></draw:frame></text:p>"#), &xl);
             assert!(check_package(&odt(&img), "odt").is_err(), "aliased inline image {href}");
         }
         let script = "urn:oasis:names:tc:opendocument:xmlns:script:1.0";
         for (body, extra) in [
-            ("<text:p>x</text:p>".to_string(), xl.clone()), // an unused alias
+            ("<text:p>x</text:p>".to_string(), xl), // an unused alias
             (format!(r#"<text:p><draw:frame><draw:image xmlns:q="{XL}" q:href="file:///etc/passwd"/></draw:frame></text:p>"#), String::new()),
             (r#"<text:p><draw:frame xmlns:xlink="urn:evil"><draw:image xlink:href="Pictures/a.png"/></draw:frame></text:p>"#.to_string(), String::new()),
             (r#"<text:p xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><draw:span>x</draw:span></text:p>"#.to_string(), String::new()),
@@ -871,16 +1096,55 @@ mod tests {
     /// URI-valued attributes in canonical form: only package pictures (and web links on text:a) pass.
     #[test]
     fn refuses_uri_attributes_and_foreign_markup() {
-        for e in ["file:///etc/passwd", "http://127.0.0.1:9/p.png", "  file:///x", "FILE:///x", "&#102;ile:///x", "fi&#9;le:///x", "smb://h/s", "vnd.sun.star.pkg://x", "private:x", "macro:///X",
-            "data:image/svg+xml;base64,PHN2Zy8+", "../../etc/passwd", "/etc/passwd", "Pictures/../a.png", "Pictures%2Fa.png", "C:\\x.png", ".uno:Open"] {
-            let auto = format!(r#"<office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:background-image xlink:href="{e}"/></style:paragraph-properties></style:style></office:automatic-styles>"#);
+        for e in [
+            "file:///etc/passwd",
+            "http://127.0.0.1:9/p.png",
+            "  file:///x",
+            "FILE:///x",
+            "&#102;ile:///x",
+            "fi&#9;le:///x",
+            "smb://h/s",
+            "vnd.sun.star.pkg://x",
+            "private:x",
+            "macro:///X",
+            "data:image/svg+xml;base64,PHN2Zy8+",
+            "../../etc/passwd",
+            "/etc/passwd",
+            "Pictures/../a.png",
+            "Pictures%2Fa.png",
+            "C:\\x.png",
+            ".uno:Open",
+        ] {
+            let auto = format!(
+                r#"<office:automatic-styles><style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:background-image xlink:href="{e}"/></style:paragraph-properties></style:style></office:automatic-styles>"#
+            );
             let cases = [
                 odt(&doc("<text:p>x</text:p>", "").replace("<office:body>", &format!("{auto}<office:body>"))),
-                odt_with(&doc("", ""), &styles(&format!(r#"<office:styles><draw:fill-image draw:name="FI" xlink:href="{e}"/></office:styles>"#), "")),
-                odt_with(&doc("", ""), &styles(&format!(r#"<office:master-styles><style:master-page style:name="S"><style:header><text:p><draw:frame><draw:image xlink:href="{e}"/></draw:frame></text:p></style:header></style:master-page></office:master-styles>"#), "")),
-                odt(&doc(&format!(r#"<text:list-style style:name="L"><text:list-level-style-image text:level="1" xlink:href="{e}"/></text:list-style>"#), "")),
+                odt_with(
+                    &doc("", ""),
+                    &styles(
+                        &format!(r#"<office:styles><draw:fill-image draw:name="FI" xlink:href="{e}"/></office:styles>"#),
+                        "",
+                    ),
+                ),
+                odt_with(
+                    &doc("", ""),
+                    &styles(
+                        &format!(
+                            r#"<office:master-styles><style:master-page style:name="S"><style:header><text:p><draw:frame><draw:image xlink:href="{e}"/></draw:frame></text:p></style:header></style:master-page></office:master-styles>"#
+                        ),
+                        "",
+                    ),
+                ),
+                odt(&doc(
+                    &format!(r#"<text:list-style style:name="L"><text:list-level-style-image text:level="1" xlink:href="{e}"/></text:list-style>"#),
+                    "",
+                )),
                 odt(&doc(&format!(r#"<text:p xml:base="{e}">x</text:p>"#), "")),
-                odt(&doc(&format!(r#"<text:p><text:bibliography-mark text:url="{e}">b</text:bibliography-mark></text:p>"#), "")),
+                odt(&doc(
+                    &format!(r#"<text:p><text:bibliography-mark text:url="{e}">b</text:bibliography-mark></text:p>"#),
+                    "",
+                )),
                 odt(&doc(&format!(r#"<text:p><draw:custom-shape draw:engine="{e}"/></text:p>"#), "")),
             ];
             for (i, c) in cases.iter().enumerate() {
@@ -891,7 +1155,10 @@ mod tests {
                 assert!(check_package(c, "odt").is_err(), "case {i} with {e}");
             }
             if !e.trim().to_ascii_lowercase().starts_with("http") {
-                assert!(check_package(&odt(&doc(&format!(r#"<text:p><text:a xlink:href="{e}">x</text:a></text:p>"#), "")), "odt").is_err(), "a link to {e}");
+                assert!(
+                    check_package(&odt(&doc(&format!(r#"<text:p><text:a xlink:href="{e}">x</text:a></text:p>"#), "")), "odt").is_err(),
+                    "a link to {e}"
+                );
             }
         }
         for body in [
@@ -905,9 +1172,15 @@ mod tests {
         }
         let utf7 = doc("<text:p>x</text:p>", "").replace("encoding=\"UTF-8\"", "encoding=\"UTF-7\"");
         assert!(check_package(&odt(&utf7), "odt").is_err(), "a foreign encoding");
-        let cond = styles(r#"<office:styles><number:number-style style:name="N0"><style:map style:condition="is-true-formula(WEBSERVICE(&quot;http://x/&quot;))" style:apply-style-name="N1"/></number:number-style></office:styles>"#, r#" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0""#);
+        let cond = styles(
+            r#"<office:styles><number:number-style style:name="N0"><style:map style:condition="is-true-formula(WEBSERVICE(&quot;http://x/&quot;))" style:apply-style-name="N1"/></number:number-style></office:styles>"#,
+            r#" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0""#,
+        );
         assert!(check_package(&odt_with(&doc("", ""), &cond), "odt").is_err(), "a condition that is a formula");
-        let web = doc(r##"<text:p><text:a xlink:href="https://ok.example/">x</text:a><text:a xlink:href="mailto:a@b.c">m</text:a><text:a xlink:href="#h">h</text:a></text:p>"##, "");
+        let web = doc(
+            r##"<text:p><text:a xlink:href="https://ok.example/">x</text:a><text:a xlink:href="mailto:a@b.c">m</text:a><text:a xlink:href="#h">h</text:a></text:p>"##,
+            "",
+        );
         assert_eq!(check_package(&odt(&web), "odt"), Ok(()), "web, mail and fragment links are fine on text:a");
     }
 
@@ -917,9 +1190,14 @@ mod tests {
         assert_eq!(filter("odp", "pptx"), Some("pptx:Impress MS PowerPoint 2007 XML"));
         assert_eq!(filter("odt", "xlsx"), None);
         assert_eq!(filter("odt", "exe"), None);
-        assert!(REGISTRY.contains("DisableMacrosExecution\" oor:op=\"fuse\"><value>true") && REGISTRY.contains("MacroSecurityLevel\" oor:op=\"fuse\"><value>3"));
+        assert!(
+            REGISTRY.contains("DisableMacrosExecution\" oor:op=\"fuse\"><value>true") && REGISTRY.contains("MacroSecurityLevel\" oor:op=\"fuse\"><value>3")
+        );
         for p in ["Provider3", "Provider4", "Provider4a", "Provider12", "Provider12a", "Provider12b", "Provider43"] {
-            assert!(REGISTRY.contains(&format!("<node oor:name=\"{p}\" oor:op=\"remove\"/>")), "{p}: network content providers removed");
+            assert!(
+                REGISTRY.contains(&format!("<node oor:name=\"{p}\" oor:op=\"remove\"/>")),
+                "{p}: network content providers removed"
+            );
         }
         assert!(REGISTRY.contains("SecureURL\" oor:op=\"fuse\"><value/>"));
     }
@@ -943,7 +1221,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn runs_soffice_isolated_and_cleans_up() {
-        let bin = fake(r#"
+        let bin = fake(
+            r#"
 case " $* " in *" --headless "*) ;; *) exit 9;; esac
 case " $* " in *" --norestore "*) ;; *) exit 9;; esac
 case " $* " in *" --nolockcheck "*) ;; *) exit 9;; esac
@@ -954,7 +1233,8 @@ for last; do :; done
 [ "$(basename "$last")" = "input.odt" ] || exit 6
 grep -q DisableMacrosExecution "$HOME/profile/user/registrymodifications.xcu" || exit 5
 out=""; prev=""; for a; do [ "$prev" = "--outdir" ] && out="$a"; prev="$a"; done
-printf '%%PDF-fake' > "$out/input.pdf""#);
+printf '%%PDF-fake' > "$out/input.pdf""#,
+        );
         std::env::set_var("TRELLIS_SECRET_TEST", "leak");
         let root = bin.parent().unwrap().join("tmp");
         std::fs::create_dir(&root).unwrap();
@@ -971,14 +1251,18 @@ printf '%%PDF-fake' > "$out/input.pdf""#);
         let Some(bin) = find_soffice() else { return };
         let content = r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3"><office:body><office:text><text:p>Hello from Trellis</text:p></office:text></office:body></office:document-content>"#;
         let manifest = r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.text"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/></manifest:manifest>"#;
-        let pkg = zip(&[("mimetype", MIME), ("content.xml", content.as_bytes()), ("META-INF/manifest.xml", manifest.as_bytes())]);
+        let pkg = zip(&[
+            ("mimetype", MIME),
+            ("content.xml", content.as_bytes()),
+            ("META-INF/manifest.xml", manifest.as_bytes()),
+        ]);
         assert_eq!(check_package(&pkg, "odt"), Ok(()));
         let root = std::env::temp_dir().join(format!("trellis-real-lo-{:016x}", rand::random::<u64>()));
         std::fs::create_dir(&root).unwrap();
         let out = run(&bin, &root, &pkg, "odt", "pdf", Duration::from_secs(120));
         let left = std::fs::read_dir(&root).unwrap().count();
         let _ = std::fs::remove_dir_all(&root);
-        assert!(out.as_ref().map(|b| b.starts_with(b"%PDF-")).unwrap_or(false), "{:?}", out.as_ref().err());
+        assert!(out.as_ref().is_ok_and(|b| b.starts_with(b"%PDF-")), "{:?}", out.as_ref().err());
         assert_eq!(left, 0);
     }
 
@@ -994,7 +1278,9 @@ printf '%%PDF-fake' > "$out/input.pdf""#);
         assert!(t0.elapsed() < Duration::from_secs(10));
         assert_eq!(leftovers(&root), 0);
         let fail = fake("exit 3");
-        assert!(run(&fail, &root, b"PK", "odt", "pdf", Duration::from_secs(5)).unwrap_err().contains("could not convert"));
+        assert!(run(&fail, &root, b"PK", "odt", "pdf", Duration::from_secs(5))
+            .unwrap_err()
+            .contains("could not convert"));
         assert_eq!(leftovers(&root), 0);
         let _ = std::fs::remove_dir_all(bin.parent().unwrap());
         let _ = std::fs::remove_dir_all(fail.parent().unwrap());

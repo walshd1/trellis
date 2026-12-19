@@ -14,6 +14,12 @@
 const Importers = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  // the inbound boundary (lib/inbound.js): a JSON backup's outer shape (lists of plain records, a settings object, a version)
+  // with depth / node / size caps and no prototype keys anywhere, before anything below reads it
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js");
+  const RECS = { type: "array", max: 1000000, optional: true, nullable: true, items: { type: "object", extra: "allow", maxKeys: 4096 } };
+  const BACKUP_IN = { type: "object", extra: "allow", maxKeys: 4096, keys: { tasks: RECS, projects: RECS, areas: RECS, sections: RECS, pages: RECS,
+    settings: { type: "object", extra: "allow", maxKeys: 8192, optional: true, nullable: true }, version: { type: "number", min: 0, max: 1e9, optional: true, nullable: true } } };
 
   // ---------------------------------------------------------------- utils
   const pad2 = (n) => String(n).padStart(2, "0");
@@ -107,12 +113,17 @@ const Importers = (() => {
     return rows;
   }
 
-  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break. */
-  function csvCell(v, d) {
-    const s = v == null ? "" : String(v);
+  /** A cell a spreadsheet could run (after any leading tabs / CRs, which some programs drop): "=" first, or "+ - @" first with
+   *  a function call, a DDE pipe or a sheet reference in it ("(", "|", "!"). "- buy milk", numbers and "@home, @work" are not. */
+  const formulaLike = s => { const t = s.replace(/^[\t\r]+/, ""); return /^=/.test(t) || (/^[+\-@]/.test(t) && /[(|!]/.test(t)); };
+  /** A value as a CSV cell: quoted when it holds the delimiter, a quote or a line break; a formulaLike cell gets a leading '
+   *  so a synced or imported title can't run in Excel / LibreOffice (raw: the text exactly, for a Trellis round trip). */
+  function csvCell(v, d, raw) {
+    let s = v == null ? "" : String(v);
+    if (!raw && formulaLike(s)) s = "'" + s;
     return /["\r\n]/.test(s) || s.includes(d) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  const toCSVText = (rows, d = ",") => rows.map((r) => r.map((c) => csvCell(c, d)).join(d)).join("\r\n") + "\r\n";
+  const toCSVText = (rows, d = ",", opts = {}) => rows.map((r) => r.map((c) => csvCell(c, d, opts.raw)).join(d)).join("\r\n") + "\r\n";
 
   // ---------------------------------------------------------------- dates
   const MONTH_NAMES = "january february march april may june july august september october november december".split(" ");
@@ -197,7 +208,7 @@ const Importers = (() => {
     }
     // numeric with separators
     if (opts.numeric !== false) {
-      m = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+|T|,\s*)(.+))?$/.exec(s);
+      m = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+(?!\s)|T|,\s*(?!\s))(.+))?$/.exec(s);
       if (m) {
         let y, mo, d;
         const a = m[1], b = +m[2], c = m[3];
@@ -364,7 +375,7 @@ const Importers = (() => {
   function todoistRecurrence(text, now) {
     const QA = typeof QuickAdd !== "undefined" ? QuickAdd : null;
     if (!QA || typeof QA.parse !== "function") return { rule: null };
-    const m = /^(.*?)\s+(?:starting(?:\s+on)?|starts?(?:\s+on)?|from)\s+(.+)$/i.exec(String(text).trim());
+    const m = /^(.*?)(?<!\s)\s+(?:starting(?:\s+on)?|starts?(?:\s+on)?|from)\s+(?!\s)(.+)$/i.exec(String(text).trim());
     const recText = m ? m[1] : String(text).trim();
     let q; try { q = QA.parse("x " + recText, { mode: "todoist", now, projects: [], settings: { detectDates: true, cleanDates: true, weekStart: 1 } }); } catch (e) { q = null; }
     if (!q || !q.recurrence || (q.title && q.title !== "x")) return { rule: null };
@@ -635,7 +646,7 @@ const Importers = (() => {
     let m = /^(daily|weekly|monthly|yearly|annually)$/.exec(body);
     let freq = null, interval = 1;
     if (m) freq = UNIT[m[1]];
-    else if ((m = /^every\s+(\d+)?\s*(day|days|week|weeks|month|months|year|years)$/.exec(body))) { freq = UNIT[m[2]]; interval = Math.max(1, Number(m[1] || 1)); }
+    else if ((m = /^every\s+(?:(\d+)\s*)?(day|days|week|weeks|month|months|year|years)$/.exec(body))) { freq = UNIT[m[2]]; interval = Math.max(1, Number(m[1] || 1)); }
     else if ((m = /^every\s+other\s+(day|week|month|year)$/.exec(body))) { freq = UNIT[m[1]]; interval = 2; }
     if (!freq) return null;
     return { freq, interval, strategy: fluid ? "fluid" : "strict", ends: { type: "never" }, occurrence: 1, resetChecklist: true };
@@ -1041,6 +1052,7 @@ const Importers = (() => {
     }
     if (!data || typeof data !== "object" || Array.isArray(data)) return { ok: false, error: "The backup must be a JSON object." };
     if (!Array.isArray(data.tasks)) return { ok: false, error: "The backup has no tasks list." };
+    { const c = IN.check(data, BACKUP_IN, { maxDepth: 1024, maxNodes: 2e7, maxChars: 256 * 1048576 }); if (!c.ok) { IN.accept("import.backup", data, BACKUP_IN, { maxDepth: 1024, maxNodes: 2e7, maxChars: 256 * 1048576 }); return { ok: false, error: `The backup was refused: ${c.path || "its shape"} is not what a Trellis backup holds.` }; } data = c.value; }
     if (data.projects != null && !Array.isArray(data.projects)) return { ok: false, error: "The backup's projects field is not a list." };
     for (const k of ["areas", "sections"]) if (data[k] != null && !Array.isArray(data[k])) return { ok: false, error: `The backup's ${k} field is not a list.` };
     if (data.settings != null && (typeof data.settings !== "object" || Array.isArray(data.settings))) return { ok: false, error: "The backup's settings field is not an object." };
@@ -1053,6 +1065,12 @@ const Importers = (() => {
       }
     }
     const warnings = [];
+    // CU-01: a record whose id can't be one (js/core/ids.js isId: white space, control characters, quotes, backticks, < > &,
+    // over 200 characters, not text) is left out, as the store seam would refuse it
+    for (const k of ["tasks", "projects"]) if (data[k]) {
+      const keep = data[k].filter(x => typeof x.id === "string" && x.id.length <= 200 && !/[\s\u0000-\u001f\u007f-\u009f"'`<>&]/.test(x.id));
+      if (keep.length < data[k].length) { warnings.push(`${plural(data[k].length - keep.length, k === "tasks" ? "task" : "project")} with an unusable id left out.`); data[k] = keep; }
+    }
     const expected = opts.expectedVersion != null ? opts.expectedVersion : BACKUP_VERSION;
     if (data.version == null) warnings.push("The backup has no version number.");
     else if (data.version !== expected) warnings.push(`Backup version ${data.version} differs from the app's version ${expected}.`);
@@ -1106,9 +1124,10 @@ const Importers = (() => {
   const mergeBackup = (local, incoming) => mergeBackupWithStats(local, incoming).data;
 
   return {
-    parseCSV, detectDelimiter, detectDateFormat, toCSVText, parseDate,
+    parseCSV, detectDelimiter, detectDateFormat, toCSVText, formulaLike, parseDate,
     todoist, ticktick, mindwtrCSV, toMindwtrCSV, dgtGTD,
     csvDetect, csvBuild, backup, mergeBackup, mergeBackupWithStats, tidy,
+    kit: { pad2, plural, appendNotes, isBlankRow }, // shared with js/io/importers-more.js and js/integrations/jira-omni.js
   };
 })();
 if (typeof module !== "undefined") module.exports = Importers;

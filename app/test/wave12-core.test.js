@@ -1,6 +1,7 @@
 /* Wave 12 builder A (js/sync/live-upload-switch.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
    Run: node app/test/wave12-core.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -27,12 +28,13 @@ t("W12C-N01", "DOMPurify ≥ 3.4.17 with one version and one SHA-384 everywhere"
   if (fs.existsSync(nm) && JSON.parse(fs.readFileSync(path.join(ROOT, "node_modules", "dompurify", "package.json"), "utf8")).version === ver) assert.strictEqual(sri(fs.readFileSync(nm)), v.integrity, "SRI = SHA-384 of the npm file");
   const vend = path.join(APP, "vendor", "purify.min.js");
   if (fs.existsSync(vend)) assert.strictEqual(sri(fs.readFileSync(vend)), v.integrity, "app/vendor/purify.min.js is the pinned file (run node scripts/build-web.js web to refresh)");
+  else skip("W12C-N01 vendored DOMPurify", "app/vendor/purify.min.js missing (node scripts/build-web.js web fills app/vendor)");
 });
 t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.js", () => {
   const B = require(path.join(ROOT, "scripts", "build-web.js"));
   // Mermaid is not in index.html (loaded on first use): its pin must agree with js/notes/editor-core.js's CDN URL and SRI (R10N-08)
   const core = fs.readFileSync(path.join(ROOT, "app", "js", "notes", "editor-core.js"), "utf8");
-  B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid/${v.version}/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
+  B.VENDOR.filter(x => x.pkg === "mermaid").forEach(v => assert.ok(core.includes(`mermaid@${v.version}/dist/mermaid.min.js`) && core.includes(`mermaid: "${v.integrity}"`), "mermaid " + v.version + " pinned in editor-core.js"));
   // hash-wasm (Argon2id) is no script tag either: loaded on first key derivation, its pin must agree with lib/kdf.js (LCR)
   const kdf = fs.readFileSync(path.join(ROOT, "app", "lib", "kdf.js"), "utf8");
   B.VENDOR.filter(x => x.pkg === "hash-wasm").forEach(v => assert.ok(kdf.includes(`hash-wasm@${v.version}/dist/${v.file}`) && kdf.includes(`"${v.integrity}"`), "hash-wasm " + v.version + " pinned in lib/kdf.js"));
@@ -50,7 +52,8 @@ t("W12C-N03", "the preload block lists every script, in order, after the meta CS
   const at = s => html.indexOf(s);
   assert.ok(at('http-equiv="Content-Security-Policy"') < at(P.BEGIN), "the policy comes first, so it covers the preloads");
   const links = [...html.matchAll(/<link rel="preload" as="script" href="((?:js|lib)\/[^"]+)">/g)].map(m => m[1]);
-  assert.deepStrictEqual(links, P.localScripts(html));
+  // plus one preload that is not a start-up script: the whole English catalogue, run by js/i18n/i18n.js (docs/build.md "Start-up weight")
+  assert.deepStrictEqual(links, P.localScripts(html).concat(["js/i18n/i18n-en.js"]));
   assert.ok(links.includes("js/sync/live-upload-switch.js") && links.length > 60, links.length + " scripts");
   for (const c of P.cdnScripts(html)) assert.ok(html.includes(`<link rel="preload" as="script" href="${c.src}" integrity="${c.integrity}" crossorigin="anonymous">`), c.src);
 });
@@ -65,7 +68,7 @@ t("W12C-N04", "builds drop the CDN preloads (they load the vendored copies) and 
 t("W12C-N05", "the 6 security strings and the w12c strings are translated in all 29 locales", () => {
   const D = path.join(APP, "locales"); const en = JSON.parse(fs.readFileSync(path.join(D, "en.json"), "utf8"));
   const keys = ["rtc.aiRemote", "rtc.aiRemoteUnknown", "w10i.shaOfCode", "w10i.shaOfFiles", "w10i.shaOfZip", "w10i.shaPinOk"].concat(Object.keys(en).filter(k => k.startsWith("w12c.")));
-  const codes = fs.readdirSync(D).filter(f => f.endsWith(".json") && f !== "en.json" && f !== "pending.json");
+  const codes = fs.readdirSync(D).filter(f => f.endsWith(".json") && !["en.json", "pending.json", "lazy.json"].includes(f));
   assert.strictEqual(codes.length, 29);
   for (const f of codes) { const L = JSON.parse(fs.readFileSync(path.join(D, f), "utf8")); for (const k of keys) { assert.ok(typeof L[k] === "string" && L[k], f + " " + k); for (const ph of (en[k].match(/\{\w+\}/g) || [])) assert.ok(L[k].includes(ph), f + " " + k + " keeps " + ph); } }
   const pend = JSON.parse(fs.readFileSync(path.join(D, "pending.json"), "utf8")).keys;

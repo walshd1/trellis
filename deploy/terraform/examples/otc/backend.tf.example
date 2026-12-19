@@ -1,0 +1,17 @@
+# Remote state in a separate OBS bucket through the S3 backend (OBS speaks S3) with native lock files. Copy to
+# backend.tf (git-ignored); credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY of a user that only reaches
+# the state bucket. The state holds secrets (README, "State"): versioning and SSE-KMS on that bucket.
+terraform {
+  backend "s3" {
+    bucket                      = "example-terraform-state"
+    key                         = "trellis/otc.tfstate"
+    region                      = "eu-de"
+    endpoints                   = { s3 = "https://obs.eu-de.otc.t-systems.com" }
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_lockfile                = true
+  }
+}

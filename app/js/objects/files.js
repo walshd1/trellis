@@ -2,7 +2,8 @@
  * Anytype's file objects: every attachment and image is an object of the built-in File type with relations, tags and
  * backlinks; a Files library lists them; opening one previews it; deleting one that is still used warns first.
  *
- * Loaded on first use by js/objects/objects.js (routes "files" and "file-<attachment id>"), after lib/fileobj.js (the index).
+ * Loaded on first use by js/objects/objects.js (routes "files" and "file-<attachment id>"), after lib/fileobj.js (the index)
+ * and js/core/html-tag.js (every piece of markup here is built with its html tag: values escaped by default).
  * Attachments are not copied or moved: the library is FileObj.index() over the attachment lists of tasks, projects and
  * pages, cached until the next store change. A file gets a record (page record otype "file", id "fo-<attachment id>",
  * OM.newRec) the first time it is given tags, properties or a new name, or when it is added in the library itself (the
@@ -13,11 +14,12 @@
  * plain text). Other kinds offer the file to open in a new tab.
  * API: FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), previewKind(e),
  *   remove(id) (no questions), askRemove(id), add(files), ready}
- * Tests: test/fileobj.test.js, test/files.smoke.js (FO-xx). */
+ * Tests: test/fileobj.test.js, test/files.smoke.js (FO-xx), test/html-tag.test.js (HT-07…HT-10: the same markup as before
+ * the html tag). */
 "use strict";
 const FilesUI = (() => {
   const F = FileObj;
-  const IT = (k, fb, v) => LX("om." + k, fb, v); // not LXP: test/w13-native.test.js runs this file in a vm sandbox that only has LX
+  const IT = LXP("om.");
   const ui = () => (S.ui.fo = S.ui.fo || { q: "", kind: "", tag: "", sort: "added", dir: -1 });
   let cache = null;
   Store.on("change", () => { cache = null; });
@@ -40,8 +42,11 @@ const FilesUI = (() => {
   }
   const src = e => { try { return attSrc(e.att); } catch (x) { return e.att.data || e.att.url || "/_blob/" + e.id; } };
   const day = ms => (ms ? new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" }) : "—");
+  const { html, raw } = HtmlTag;
   /** A chip that links to an object using a file (its icon and title). */
-  const useChip = u => { const rw = OM.row(u.id); return rw ? `<button type="button" class="afd-relchip om-chip" data-act="nav" data-route="${esc(OM.route(rw))}">${AFP.iconHTML(OM.icon(rw))}${esc(OM.title(rw))}</button>` : ""; };
+  const useChip = u => { const rw = OM.row(u.id); return rw ? html`<button type="button" class="afd-relchip om-chip" data-act="nav" data-route="${OM.route(rw)}">${raw(AFP.iconHTML(OM.icon(rw)))}${OM.title(rw)}</button>` : ""; };
+  /** The chips of the objects that use a file, one space apart; null when none shows (useChip draws nothing for a missing object). */
+  const useChips = uses => { const s = uses.map(u => String(useChip(u))).join(" "); return s ? raw(s) : null; };
 
   /* ---------------------------------------------------------------- records */
   /** The file's record, made on first need (deterministic id: two devices make the same one). */
@@ -77,9 +82,9 @@ const FilesUI = (() => {
   function askRemove(id) {
     const e = entry(id); if (!e || ro(e)) return;
     const uses = e.uses;
-    openModal(`<h2>${esc(IT("fDelQ", "Delete this file?"))}</h2><p><strong>${esc(e.name)}</strong></p>
-      ${uses.length ? `<p class="banner fo-warn" role="alert">${esc(IT("fDelWarn", "{count, plural, one {# object uses} other {# objects use}} this file. Deleting it removes it from all of them.", { count: uses.length }))}</p><div class="fo-uses">${uses.map(useChip).join(" ")}</div>` : ""}
-      <div class="row-btns"><button class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button class="btn danger" data-act="fo-del-go" data-v="${esc(id)}">${esc(uses.length ? IT("fDelAny", "Delete anyway") : L("interact.delete"))}</button></div>`);
+    openModal(String(html`<h2>${IT("fDelQ", "Delete this file?")}</h2><p><strong>${e.name}</strong></p>
+      ${uses.length ? html`<p class="banner fo-warn" role="alert">${IT("fDelWarn", "{count, plural, one {# object uses} other {# objects use}} this file. Deleting it removes it from all of them.", { count: uses.length })}</p><div class="fo-uses">${useChips(uses) || ""}</div>` : ""}
+      <div class="row-btns"><button class="btn" data-act="close-modal">${L("common.cancel")}</button><button class="btn danger" data-act="fo-del-go" data-v="${id}">${uses.length ? IT("fDelAny", "Delete anyway") : L("interact.delete")}</button></div>`));
   }
   /** Add files in the library: each becomes a file record that holds its attachment. */
   async function add(files) {
@@ -98,40 +103,43 @@ const FilesUI = (() => {
   }
 
   /* ---------------------------------------------------------------- the library */
+  /** The library's table rows (filtered and sorted), or one row saying nothing matches. → markup string */
   function rowsHTML() {
     const u = ui(); const list = F.sortBy(F.filter(entries(), u), u.sort, u.dir);
-    if (!list.length) return `<tr><td colspan="5" class="muted">${esc(entries().length ? IT("fNoMatch", "No file matches.") : IT("fNone", "No files yet. Files attached to tasks, projects and pages appear here."))}</td></tr>`;
-    return list.map(e => `<tr data-fo="${esc(e.id)}"><td class="fo-name"><button type="button" class="fo-open" data-act="nav" data-route="file-${esc(e.id)}">${previewKind(e) === "image" ? `<img src="${esc(src(e))}" alt="" class="fo-thumb">` : `<span class="fo-ic" aria-hidden="true">📎</span>`}<span>${esc(e.name)}</span></button>${e.tags.length ? `<span class="fo-tags">${e.tags.map(t => `<span class="chip">#${esc(t)}</span>`).join("")}</span>` : ""}</td>
-      <td>${esc(kindName(e.kind))}</td><td class="fo-num">${esc(fmtSize(e.size))}</td><td>${esc(day(e.addedAt))}</td><td class="fo-uses">${e.uses.map(useChip).join(" ") || `<span class="muted">—</span>`}</td></tr>`).join("");
+    if (!list.length) return String(html`<tr><td colspan="5" class="muted">${entries().length ? IT("fNoMatch", "No file matches.") : IT("fNone", "No files yet. Files attached to tasks, projects and pages appear here.")}</td></tr>`);
+    return String(html`${list.map(e => html`<tr data-fo="${e.id}"><td class="fo-name"><button type="button" class="fo-open" data-act="nav" data-route="file-${e.id}">${previewKind(e) === "image" ? html`<img src="${src(e)}" alt="" class="fo-thumb">` : html`<span class="fo-ic" aria-hidden="true">📎</span>`}<span>${e.name}</span></button>${e.tags.length ? html`<span class="fo-tags">${e.tags.map(t => html`<span class="chip">#${t}</span>`)}</span>` : ""}</td>
+      <td>${kindName(e.kind)}</td><td class="fo-num">${fmtSize(e.size)}</td><td>${day(e.addedAt)}</td><td class="fo-uses">${useChips(e.uses) || html`<span class="muted">—</span>`}</td></tr>`)}`);
   }
   /** The Files library: kind and tag filters, Add files, and a table of every file (name, kind, size, added, uses) sortable by column. */
   function libHTML() {
     const u = ui(); const all = entries(); const tags = [...new Set([].concat(...all.map(e => e.tags)))].sort();
-    const th = (k, label) => `<th scope="col" aria-sort="${u.sort === k ? (u.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-act="fo-sort" data-v="${k}">${esc(label)}${u.sort === k ? (u.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
-    return `<div class="fo-lib"><div class="hstack fo-bar">
-      <input class="ctl" id="foQ" type="search" value="${esc(u.q)}" placeholder="${esc(IT("fSearch", "Search file names"))}" aria-label="${esc(IT("fSearch", "Search file names"))}" autocomplete="off">
-      <select class="ctl" data-act-change="fo-kind" aria-label="${esc(L("i7.s.Type"))}"><option value="">${esc(L("tt.navAll"))}</option>${Object.keys(KIND).map(k => `<option value="${k}" ${u.kind === k ? "selected" : ""}>${esc(kindName(k))}</option>`).join("")}</select>
-      ${tags.length ? `<select class="ctl" data-act-change="fo-tag" aria-label="${esc(L("filters.tags"))}"><option value="">${esc(L("filters.tags"))}</option>${tags.map(t => `<option value="${esc(t)}" ${u.tag === t ? "selected" : ""}>#${esc(t)}</option>`).join("")}</select>` : ""}
-      <label class="btn primary">${ic("plus")}${esc(L("om.upload"))}<input type="file" multiple hidden data-act-change="fo-add"></label></div>
-      <div class="fo-scroll"><table class="fo-tbl"><caption class="sr-only">${esc(LX("om.g.files", "Files"))}</caption><thead><tr>${th("name", L("mg.name"))}${th("kind", L("i7.s.Type"))}${th("size", IT("fSize", "Size"))}${th("added", L("dx.hist.added"))}${th("uses", IT("fUsedBy", "Used by"))}</tr></thead><tbody id="foRows">${rowsHTML()}</tbody></table></div></div>`;
+    const th = (k, label) => html`<th scope="col" aria-sort="${u.sort === k ? (u.dir > 0 ? "ascending" : "descending") : "none"}"><button type="button" data-act="fo-sort" data-v="${k}">${label}${u.sort === k ? (u.dir > 0 ? " ▲" : " ▼") : ""}</button></th>`;
+    return String(html`<div class="fo-lib"><div class="hstack fo-bar">
+      <input class="ctl" id="foQ" type="search" value="${u.q}" placeholder="${IT("fSearch", "Search file names")}" aria-label="${IT("fSearch", "Search file names")}" autocomplete="off">
+      <select class="ctl" data-act-change="fo-kind" aria-label="${L("i7.s.Type")}"><option value="">${L("tt.navAll")}</option>${Object.keys(KIND).map(k => html`<option value="${k}" ${u.kind === k ? "selected" : ""}>${kindName(k)}</option>`)}</select>
+      ${tags.length ? html`<select class="ctl" data-act-change="fo-tag" aria-label="${L("filters.tags")}"><option value="">${L("filters.tags")}</option>${tags.map(t => html`<option value="${t}" ${u.tag === t ? "selected" : ""}>#${t}</option>`)}</select>` : ""}
+      <label class="btn primary">${raw(ic("plus"))}${L("om.upload")}<input type="file" multiple hidden data-act-change="fo-add"></label></div>
+      <div class="fo-scroll"><table class="fo-tbl"><caption class="sr-only">${LX("om.g.files", "Files")}</caption><thead><tr>${th("name", L("mg.name"))}${th("kind", L("i7.s.Type"))}${th("size", IT("fSize", "Size"))}${th("added", L("dx.hist.added"))}${th("uses", IT("fUsedBy", "Used by"))}</tr></thead><tbody id="foRows">${raw(rowsHTML())}</tbody></table></div></div>`);
   }
 
   /* ---------------------------------------------------------------- a file page */
+  /** A file's page: name (with Rename), kind, size and owner, the preview slot, tags, properties, what uses it, Download and
+   * Delete; read-only in a view-only shared space. → markup string */
   function fileHTML(id) {
-    const e = entry(id); if (!e) return `<p class="muted">${esc(IT("fGone", "This file no longer exists."))}</p><p><button class="btn" data-act="nav" data-route="files">${esc(LX("om.g.files", "Files"))}</button></p>`;
+    const e = entry(id); if (!e) return String(html`<p class="muted">${IT("fGone", "This file no longer exists.")}</p><p><button class="btn" data-act="nav" data-route="files">${LX("om.g.files", "Files")}</button></p>`);
     const lock = ro(e); const rid = e.rec ? e.rec.id : "";
     const owner = e.owner && OM.row(e.owner.id);
-    return `<article class="fo-page" data-fo-page="${esc(id)}">
-      <div class="hstack fo-head">${S.ui.foRen === id && !lock ? `<form class="hstack" data-form="fo-ren" data-id="${esc(id)}"><input class="ctl" name="n" value="${esc(e.name)}" maxlength="200" required aria-label="${esc(L("tpl.rename"))}"><button type="submit" class="btn sm primary">${esc(L("tpl.rename"))}</button></form>` : `<h2 class="fo-title">${esc(e.name)}</h2>${lock ? "" : `<button type="button" class="btn sm" data-act="fo-rename" data-v="${esc(id)}">${esc(L("tpl.rename"))}</button>`}`}</div>
-      <p class="muted fo-meta">${esc(kindName(e.kind))} · ${esc(fmtSize(e.size))} · ${esc(L("dx.hist.added"))} ${esc(day(e.addedAt))}${owner ? ` · ${useChip(e.owner)}` : ""}</p>
-      ${lock ? `<p class="banner">${esc(IT("fRO", "This file is in a shared space where you can only view."))}</p>` : ""}
+    return String(html`<article class="fo-page" data-fo-page="${id}">
+      <div class="hstack fo-head">${S.ui.foRen === id && !lock ? html`<form class="hstack" data-form="fo-ren" data-id="${id}"><input class="ctl" name="n" value="${e.name}" maxlength="200" required aria-label="${L("tpl.rename")}"><button type="submit" class="btn sm primary">${L("tpl.rename")}</button></form>` : html`<h2 class="fo-title">${e.name}</h2>${lock ? "" : html`<button type="button" class="btn sm" data-act="fo-rename" data-v="${id}">${L("tpl.rename")}</button>`}`}</div>
+      <p class="muted fo-meta">${kindName(e.kind)} · ${fmtSize(e.size)} · ${L("dx.hist.added")} ${day(e.addedAt)}${owner ? html` · ${useChip(e.owner)}` : ""}</p>
+      ${lock ? html`<p class="banner">${IT("fRO", "This file is in a shared space where you can only view.")}</p>` : ""}
       <div class="fo-prev" id="foPrev" data-kind="${previewKind(e)}"></div>
-      <div class="fo-sec"><div class="om-sec-t">${esc(L("filters.tags"))}</div><div class="fo-tagrow">${e.tags.map(t => `<span class="chip">#${esc(t)}${lock ? "" : `<button type="button" class="icon-btn sm" data-act="fo-tag-rm" data-id="${esc(id)}" data-v="${esc(t)}" aria-label="${esc(L("interact.delete"))} #${esc(t)}">${ic("x")}</button>`}</span>`).join("")}
-        ${lock ? "" : `<form class="om-inline" data-form="fo-tag-add" data-id="${esc(id)}"><input class="ctl sm" name="t" maxlength="60" placeholder="${esc(L("dx.org.tagAdd"))}" aria-label="${esc(L("dx.org.tagAdd"))}"></form>`}</div></div>
-      <div class="fo-sec"><div class="hstack"><div class="om-sec-t">${esc(L("afd.props"))}</div>${lock ? "" : `<button type="button" class="btn sm afp-ghost" data-act="fo-prop-add" data-v="${esc(id)}">${ic("plus")}${esc(LX("om.addProp", "Add property"))}</button>`}</div>${rid ? `<div class="om-props" data-om-props="pages:${esc(rid)}"></div>` : ""}</div>
-      <div class="fo-sec"><div class="om-sec-t">${esc(IT("fUsedBy", "Used by"))}</div><div class="fo-uses">${e.uses.map(useChip).join(" ") || `<span class="muted">${esc(IT("fNoUse", "Nothing uses this file."))}</span>`}</div></div>
-      <div class="fl-inline fo-actions"><button type="button" class="btn" data-act="fo-dl" data-v="${esc(id)}">${esc(L("vx.download"))}</button>${lock ? "" : `<button type="button" class="btn danger" data-act="fo-del" data-v="${esc(id)}">${ic("trash")}${esc(L("interact.delete"))}</button>`}</div>
-    </article>`;
+      <div class="fo-sec"><div class="om-sec-t">${L("filters.tags")}</div><div class="fo-tagrow">${e.tags.map(t => html`<span class="chip">#${t}${lock ? "" : html`<button type="button" class="icon-btn sm" data-act="fo-tag-rm" data-id="${id}" data-v="${t}" aria-label="${L("interact.delete")} #${t}">${raw(ic("x"))}</button>`}</span>`)}
+        ${lock ? "" : html`<form class="om-inline" data-form="fo-tag-add" data-id="${id}"><input class="ctl sm" name="t" maxlength="60" placeholder="${L("dx.org.tagAdd")}" aria-label="${L("dx.org.tagAdd")}"></form>`}</div></div>
+      <div class="fo-sec"><div class="hstack"><div class="om-sec-t">${L("afd.props")}</div>${lock ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="fo-prop-add" data-v="${id}">${raw(ic("plus"))}${LX("om.addProp", "Add property")}</button>`}</div>${rid ? html`<div class="om-props" data-om-props="pages:${rid}"></div>` : ""}</div>
+      <div class="fo-sec"><div class="om-sec-t">${IT("fUsedBy", "Used by")}</div><div class="fo-uses">${useChips(e.uses) || html`<span class="muted">${IT("fNoUse", "Nothing uses this file.")}</span>`}</div></div>
+      <div class="fl-inline fo-actions"><button type="button" class="btn" data-act="fo-dl" data-v="${id}">${L("vx.download")}</button>${lock ? "" : html`<button type="button" class="btn danger" data-act="fo-del" data-v="${id}">${raw(ic("trash"))}${L("interact.delete")}</button>`}</div>
+    </article>`);
   }
   /** Download under the file's name. A data: source becomes a blob: copy first (revoked a minute later), so no data: address
       ever sits in the page (Wave 13 E5). */
@@ -145,18 +153,19 @@ const FilesUI = (() => {
   /** Draw a file's preview into el once, by previewKind (an image, a PDF, a video or audio player, or the start of a text file). */
   async function preview(el, e) {
     if (!el || el.dataset.done === e.id) return; el.dataset.done = e.id;
-    const s = src(e); const alt = esc(e.name); const kind = previewKind(e);
+    const s = src(e); const alt = e.name; const kind = previewKind(e);
+    const none = () => html`<p class="muted">${IT("fNoPreview", "No preview for this kind of file.")}</p>`;
     if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
-    if (kind === "image") el.innerHTML = `<img class="fo-img" src="${esc(s)}" alt="${alt}">`;
-    else if (kind === "audio") el.innerHTML = `<audio controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></audio>`;
-    else if (kind === "video") el.innerHTML = `<video controls preload="metadata" src="${esc(s)}" aria-label="${alt}"></video>`;
+    if (kind === "image") el.innerHTML = String(html`<img class="fo-img" src="${s}" alt="${alt}">`);
+    else if (kind === "audio") el.innerHTML = String(html`<audio controls preload="metadata" src="${s}" aria-label="${alt}"></audio>`);
+    else if (kind === "video") el.innerHTML = String(html`<video controls preload="metadata" src="${s}" aria-label="${alt}"></video>`);
     else if (kind === "pdf" || kind === "text") {
       let blob = null; try { blob = await (await fetch(s)).blob(); } catch (x) { blob = null; }
       if (!el.isConnected) return;
-      if (!blob) { el.innerHTML = `<p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p>`; return; }
-      if (kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = `<object class="fo-pdf" type="application/pdf" data="${esc(blobUrl)}" aria-label="${alt}"><p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p></object>`; }
+      if (!blob) { el.innerHTML = String(none()); return; }
+      if (kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = String(html`<object class="fo-pdf" type="application/pdf" data="${blobUrl}" aria-label="${alt}">${none()}</object>`); }
       else { const t = await blob.slice(0, 200 * 1024).text(); if (!el.isConnected) return; const pre = document.createElement("pre"); pre.className = "fo-text"; pre.dir = "auto"; pre.textContent = t; el.textContent = ""; el.appendChild(pre); }
-    } else el.innerHTML = `<p class="muted">${esc(IT("fNoPreview", "No preview for this kind of file."))}</p>`;
+    } else el.innerHTML = String(none());
   }
 
   /* ---------------------------------------------------------------- wiring */

@@ -1,0 +1,20 @@
+# Terraform working files: never commit state, plans, provider caches, real variable files or lock files built from
+# a local mirror (deploy/terraform/README.md, "Lock files").
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+crash.log
+crash.*.log
+.terraform.lock.hcl
+terraform.tfvars
+*.auto.tfvars
+backend.tf
+override.tf
+*_override.tf
+.terraformrc
+terraform.rc
+
+# rendered cloud-init files of examples/bare-metal (may hold secrets)
+out/

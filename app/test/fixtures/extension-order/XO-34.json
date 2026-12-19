@@ -1,0 +1,107 @@
+[
+ {
+  "check": "calendar event lists, Today and Upcoming rows, capacity",
+  "want": [
+   {
+    "list": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e2/Review/f1::Reviews/#2C9A6A/Reviews",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e4/Holiday/f3/#9A7A1E/Holidays",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "px": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e2/Review/f1::Reviews/#2C9A6A/Reviews",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e4/Holiday/f3/#9A7A1E/Holidays",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other",
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings"
+    ],
+    "today": "<div class=\"group ev-group\" data-ev-day=\"2026-11-17\"><div class=\"group-h\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Calendar<span class=\"n\">4</span><span style=\"flex:1\"></span><button type=\"button\" class=\"chip btnchip ev-toggle on\" data-act=\"ev-toggle\" aria-pressed=\"true\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Show calendar events</button></div><div class=\"list ev-list\" role=\"list\"><div class=\"ev-row\" role=\"listitem\" title=\"9:30 AM–10:00 AM · Standup (Work, read-only)\" aria-label=\"9:30 AM–10:00 AM · Standup (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">9:30 AM–10:00 AM</span><span class=\"ev-title\">Standup</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"2:00 PM–3:30 PM · Review (Work, read-only)\" aria-label=\"2:00 PM–3:30 PM · Review (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">2:00 PM–3:30 PM</span><span class=\"ev-title\">Review</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div></div>",
+    "day": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-17\"><div class=\"ev-row\" role=\"listitem\" title=\"9:30 AM–10:00 AM · Standup (Work, read-only)\" aria-label=\"9:30 AM–10:00 AM · Standup (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">9:30 AM–10:00 AM</span><span class=\"ev-title\">Standup</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"2:00 PM–3:30 PM · Review (Work, read-only)\" aria-label=\"2:00 PM–3:30 PM · Review (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">2:00 PM–3:30 PM</span><span class=\"ev-title\">Review</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div>",
+    "next": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-18\"><div class=\"ev-row\" role=\"listitem\" title=\"All day · Holiday (Holidays, read-only)\" aria-label=\"All day · Holiday (Holidays, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">All day</span><span class=\"ev-title\">Holiday</span><span class=\"ev-src\">Holidays</span></div><div class=\"ev-row\" role=\"listitem\" title=\"7:00 AM–8:00 AM · Gym (Home, read-only)\" aria-label=\"7:00 AM–8:00 AM · Gym (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">7:00 AM–8:00 AM</span><span class=\"ev-title\">Gym</span><span class=\"ev-src\">Home</span></div></div>",
+    "cap": "<span class=\"tc-cap \" title=\"Planned 0h of 4h available (4h in calendar events)\">0h / 4h (0%)</span>",
+    "capN": "<span class=\"tc-cap \" title=\"Planned 0h of 8h available\">0h / 8h (0%)</span>"
+   },
+   {
+    "list": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "px": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other",
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings"
+    ],
+    "today": "<div class=\"group ev-group\" data-ev-day=\"2026-11-17\"><div class=\"group-h\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Calendar<span class=\"n\">3</span><span style=\"flex:1\"></span><button type=\"button\" class=\"chip btnchip ev-toggle on\" data-act=\"ev-toggle\" aria-pressed=\"true\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Show calendar events</button></div><div class=\"list ev-list\" role=\"list\"><div class=\"ev-row\" role=\"listitem\" title=\"9:30 AM–10:00 AM · Standup (Work, read-only)\" aria-label=\"9:30 AM–10:00 AM · Standup (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">9:30 AM–10:00 AM</span><span class=\"ev-title\">Standup</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div></div>",
+    "day": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-17\"><div class=\"ev-row\" role=\"listitem\" title=\"9:30 AM–10:00 AM · Standup (Work, read-only)\" aria-label=\"9:30 AM–10:00 AM · Standup (Work, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">9:30 AM–10:00 AM</span><span class=\"ev-title\">Standup</span><span class=\"ev-src\">Work</span></div><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div>",
+    "next": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-18\"><div class=\"ev-row\" role=\"listitem\" title=\"7:00 AM–8:00 AM · Gym (Home, read-only)\" aria-label=\"7:00 AM–8:00 AM · Gym (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">7:00 AM–8:00 AM</span><span class=\"ev-title\">Gym</span><span class=\"ev-src\">Home</span></div></div>",
+    "cap": "<span class=\"tc-cap \" title=\"Planned 0h of 5.5h available (2.5h in calendar events)\">0h / 5.5h (0%)</span>",
+    "capN": "<span class=\"tc-cap \" title=\"Planned 0h of 8h available\">0h / 8h (0%)</span>"
+   },
+   {
+    "list": [
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "px": [
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "today": "<div class=\"group ev-group\" data-ev-day=\"2026-11-17\"><div class=\"group-h\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Calendar<span class=\"n\">2</span><span style=\"flex:1\"></span><button type=\"button\" class=\"chip btnchip ev-toggle on\" data-act=\"ev-toggle\" aria-pressed=\"true\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Show calendar events</button></div><div class=\"list ev-list\" role=\"list\"><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div></div>",
+    "day": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-17\"><div class=\"ev-row\" role=\"listitem\" title=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\" aria-label=\"12:00 PM–1:00 PM · Lunch talk (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">12:00 PM–1:00 PM</span><span class=\"ev-title\">Lunch talk</span><span class=\"ev-src\">Home</span></div><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div>",
+    "next": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-18\"><div class=\"ev-row\" role=\"listitem\" title=\"7:00 AM–8:00 AM · Gym (Home, read-only)\" aria-label=\"7:00 AM–8:00 AM · Gym (Home, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">7:00 AM–8:00 AM</span><span class=\"ev-title\">Gym</span><span class=\"ev-src\">Home</span></div></div>",
+    "cap": "<span class=\"tc-cap \" title=\"Planned 0h of 5.5h available (2.5h in calendar events)\">0h / 5.5h (0%)</span>",
+    "capN": "<span class=\"tc-cap \" title=\"Planned 0h of 8h available\">0h / 8h (0%)</span>"
+   },
+   {
+    "list": [
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "px": [
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "today": "<div class=\"group ev-group\" data-ev-day=\"2026-11-17\"><div class=\"group-h\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Calendar<span class=\"n\">1</span><span style=\"flex:1\"></span><button type=\"button\" class=\"chip btnchip ev-toggle on\" data-act=\"ev-toggle\" aria-pressed=\"true\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Show calendar events</button></div><div class=\"list ev-list\" role=\"list\"><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div></div>",
+    "day": "<div class=\"list ev-list\" role=\"list\" data-ev-day=\"2026-11-17\"><div class=\"ev-row\" role=\"listitem\" title=\"4:00 PM · Loose (Other, read-only)\" aria-label=\"4:00 PM · Loose (Other, read-only)\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg><span class=\"ev-time mono\">4:00 PM</span><span class=\"ev-title\">Loose</span><span class=\"ev-src\">Other</span></div></div>",
+    "next": "",
+    "cap": "<span class=\"tc-cap \" title=\"Planned 0h of 5.5h available (2.5h in calendar events)\">0h / 5.5h (0%)</span>",
+    "capN": "<span class=\"tc-cap \" title=\"Planned 0h of 8h available\">0h / 8h (0%)</span>"
+   },
+   {
+    "list": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other"
+    ],
+    "px": [
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings",
+     "e3/Lunch talk/f2/#2A8FA0/Home",
+     "e5/Gym/f2/#2A8FA0/Home",
+     "e6/Loose/src:Other/#5A6B7D/Other",
+     "e1/Standup/f1::Meetings/#C23B6E/Meetings"
+    ],
+    "today": "<div class=\"filters ev-bar\"><button type=\"button\" class=\"chip btnchip ev-toggle \" data-act=\"ev-toggle\" aria-pressed=\"false\"><svg class=\"i\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3.5\" y=\"5\" width=\"17\" height=\"15\" rx=\"2\"/><path d=\"M3.5 10h17M8 3v4M16 3v4M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2\"/></svg>Show calendar events (2)</button></div>",
+    "day": "",
+    "next": "",
+    "cap": "<span class=\"tc-cap \" title=\"Planned 0h of 5.5h available (2.5h in calendar events)\">0h / 5.5h (0%)</span>",
+    "capN": "<span class=\"tc-cap \" title=\"Planned 0h of 8h available\">0h / 8h (0%)</span>"
+   },
+   "9:30 AM–10:00 AM · Standup (Work, read-only)|#C23B6E|f1::Meetings ; 12:00 PM–1:00 PM · Lunch talk (Home, read-only)|#2A8FA0|f2 ; 2:00 PM–3:30 PM · Review (Work, read-only)|#2C9A6A|f1::Reviews ; 4:00 PM · Loose (Other, read-only)|#5A6B7D|src:Other",
+   "0h / 8h (0%)|Planned 0h of 8h available ; 0h / 4h (0%)|Planned 0h of 4h available (4h in calendar events) ; 0h / 8h (0%)|Planned 0h of 8h available ; 0h / 8h (0%)|Planned 0h of 8h available ; 0h / 8h (0%)|Planned 0h of 8h available ; 0h / 8h (0%)|Planned 0h of 8h available ; 0h / 8h (0%)|Planned 0h of 8h available"
+  ]
+ }
+]

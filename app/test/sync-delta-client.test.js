@@ -14,6 +14,7 @@
            node id) neither suppresses that device's pushes nor forces it off delta sync
    Run: node app/test/sync-delta-client.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -246,7 +247,7 @@ ok("DC-07 R6-01: a forged ?delta=<victim>:<huge> and forged pushes under the vic
 });
 
 (async () => {
-  if (!has) { console.log("sync-delta-client.test.js: no server/ checkout (or not vendored): skipped"); return; }
+  if (!has) { return skip("sync-delta-client.test.js", "no server/ checkout (or not vendored)"); }
   for (const [name, fn] of tests) { const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`sync-delta-client.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -16,10 +16,11 @@
      W13E-06 E5 person link javascript: and module link data: have no href; Files page Download → a download with the file's
              name and no data: href in the DOM */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const http = require("http");
 const fs = require("fs");
+const { skipE2E } = require("./e2e-lib.js");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
@@ -177,7 +178,8 @@ const dbxAcct = (extra = {}) => Object.assign({ clientId: "appkey", accessToken:
     await A.locator(sw).check(); await A.wait(200);
     ok(await A.ev(() => S.settings.reviewContexts === true), "ticking it turns the step on");
     ok(await A.ev(() => TrellisSync.SYNC_KEYS.includes("reviewContexts") && TrellisSync.SYNC_GROUPS.find(g => g.id === "gtd").keys.includes("reviewContexts")), "a synced key in the gtd group");
-    const use = p => p.ev(a => { TrellisStorage.meta.set("gxDropbox", a); TrellisStorage.meta.patch("sync", { provider: "dropbox" }); TrellisStorage.meta.set("syncGroups", { gtd: true }); }, dbxAcct());
+    // the end-to-end step of a first sync to a remote provider is answered with the confirmed skip (test/e2e-lib.js)
+    const use = async p => { await p.ev(a => { TrellisStorage.meta.set("gxDropbox", a); TrellisStorage.meta.patch("sync", { provider: "dropbox" }); TrellisStorage.meta.set("syncGroups", { gtd: true }); }, dbxAcct()); await skipE2E(p, "dropbox"); };
     dbx.files.clear(); await use(A); await A.ev(() => syncNow("dropbox").then(() => "ok", e => { throw new Error("sync: " + JSON.stringify(e)); }));
     const B = await open([dbxSrv.base], "#inbox", ctx2); await use(B);
     ok(await B.ev(() => !S.settings.reviewContexts), "device B starts without it");

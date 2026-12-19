@@ -2,10 +2,10 @@
    Backups, recovery snapshots and full exports hold every workspace and restore every workspace; reminders and
    notifications fire for every workspace and opening one switches; the lifecycle sweep and its hooks see every
    workspace; search / Ctrl+K are scoped with an "all workspaces" toggle; import dedupe looks at every workspace.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/workspaces-scope.smoke.js   (ONLY=WS-S01 runs a subset)
+   Run: node app/test/workspaces-scope.smoke.js   (ONLY=WS-S01 runs a subset)
    Network is blocked; the clock is pinned to 2026-11-16 10:00. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const FX = path.join(__dirname, "fixtures", "io");
@@ -43,7 +43,7 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
 
 (async () => {
   /* WS-S01 Backups and full exports hold every workspace; restoring a full backup restores every workspace */
-  await T("WS-S01", async ({ p, ev, ok, go, wait, reload }) => {
+  await T("WS-S01", async ({ p, ev, ok, go, reload }) => {
     const wid = await setup(ev);
     ok(await visible(ev) === "Inbox at work,Write brief", "Work is open: views see only Work");
     await ev(() => { window.__saved = []; CAP.downloads = { save: x => { window.__saved.push(x); return Promise.resolve(); } }; });
@@ -69,10 +69,10 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     ok(/Garden/.test(zipNames) && /Launch/.test(zipNames), "Todoist CSV ZIP holds both workspaces' projects: " + zipNames);
     await go("settings/data");
     ok(await p.locator('#viewBody input[data-act-change="io-exp-ws"]').count() === 1, "Export formats offers “Only the open workspace”");
-    await p.locator('#viewBody input[data-act-change="io-exp-ws"]').check(); await wait(100);
+    await p.locator('#viewBody input[data-act-change="io-exp-ws"]').check(); await settle(p);
     await ev(() => ACT["io-export-taskpaper"]()); tp = await ev(() => IOXUI.saved[IOXUI.saved.length - 1].text);
     ok(!/Home chore/.test(tp) && /Write brief/.test(tp), "with the option ticked, TaskPaper holds only the open workspace");
-    await p.locator('#viewBody input[data-act-change="io-exp-ws"]').uncheck(); await wait(100);
+    await p.locator('#viewBody input[data-act-change="io-exp-ws"]').uncheck(); await settle(p);
     // automatic/manual backups (IndexedDB)
     await ev(() => ACT["io-bk-now"]()); await p.waitForFunction(() => IOXUI.list[0] && IOXUI.list[0].label === "manual", null, { timeout: 8000 });
     ok(await ev(() => IOXUI.list[0].counts.tasks) === 3, "a manual backup counts every workspace's tasks");
@@ -89,33 +89,33 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
       await DO_restore(el);
       function DO_restore(x) { return new Promise(res => { ACT.fl(x); setTimeout(res, 300); }); }
     }, bk.data);
-    await wait(200);
-    await ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await wait(300);
+    await settle(p);
+    await ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await settle(p);
     ok(await everyTitle(ev) === ALL3, "Replace restores every workspace");
     ok(await visible(ev) === "Inbox at work,Write brief" && await ev(() => OrgWs.active()) === wid, "still in Work, still only Work visible");
     await reload();
     ok(await everyTitle(ev) === ALL3, "the restore is stored for every workspace (after reload)");
-    await ev(id => OrgWs.switchTo("default"), wid); await wait(200);
+    await ev(id => OrgWs.switchTo("default"), wid); await settle(p);
     ok(await visible(ev) === "Home chore" && await ev(() => visibleAreas().map(a => a.name).join()) === "Home", "Personal has its task and area back");
     // recovery snapshot restore also covers every workspace
     await ev(() => { Object.values(Store.snapshot().tasks).forEach(t => purgeTask(t.id)); });
     ok(await everyTitle(ev) === "", "every task removed");
-    await ev(id => recRestore(id), rec.id); await wait(200);
+    await ev(id => recRestore(id), rec.id); await settle(p);
     ok(await everyTitle(ev) === ALL3 && await visible(ev) === "Home chore", "restoring the recovery snapshot brings back both workspaces");
     // an older backup with only the open workspace keeps the other workspaces (and their entry in the list)
     await ev(async () => { const el = document.createElement("input"); el.type = "file"; el.dataset.do = "restore-file"; Object.defineProperty(el, "files", { value: [new File([JSON.stringify({ version: 2, tasks: [{ id: "old1", v: 2, title: "Old personal", status: "next", contexts: [], tags: [], relations: [], createdAt: 1, updatedAt: 1 }], projects: [], areas: [], settings: { schema: 2 } })], "old.json")] }); ACT.fl(el); await new Promise(r => setTimeout(r, 300)); });
-    await wait(200); await ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await wait(300);
+    await settle(p); await ev(() => { const el = document.createElement("button"); el.dataset.do = "restore-replace"; ACT.fl(el); }); await settle(p);
     ok(await everyTitle(ev) === "Inbox at work,Old personal,Write brief", "a single-workspace backup replaces the open workspace and keeps Work: " + await everyTitle(ev));
     ok(await ev(() => OrgWs.list().some(w => w.name === "Work") && OrgWs.multi()), "the Work workspace entry is kept");
   });
 
   /* WS-S02 Reminders and notifications fire for every workspace; opening one switches to its workspace */
-  await T("WS-S02", async ({ p, ev, ok, wait }) => {
+  await T("WS-S02", async ({ p, ev, ok }) => {
     const wid = await setup(ev);
     await ev(() => OrgWs.switchTo("default"));
     const id = await ev(() => { const t = Object.values(Store.snapshot().tasks).find(x => x.title === "Write brief"); const real = S.tasks[t.id]; real.reminders = [{ id: "r1", type: "abs", at: "2026-11-16T09:58" }]; saveTask(real); return t.id; });
     await ev(() => { window.__notes = []; window.Notification = function (title, o) { this.title = title; this.body = o && o.body; window.__notes.push(this); }; window.Notification.permission = "granted"; });
-    await ev(() => checkReminders()); await wait(100);
+    await ev(() => checkReminders()); await settle(p);
     ok(await ev(id => S.alerts.some(a => a.id === id) && S.tasks[id].firedKeys["r1@2026-11-16T09:58"], id), "a Work reminder fires while Personal is open");
     const alert = await p.locator("#alerts").innerText();
     ok(/Write brief/.test(alert) && /Work/.test(alert), "the in-page alert names the task and its workspace");
@@ -123,12 +123,12 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     ok(await ev(() => OrgWs.active()) === "default", "firing does not switch workspace");
     await ev(id => { const r = Object.values(S.tasks).find(t => t.id === id); return !!r; }, id).then(v => ok(!v, "the Work task stays hidden from Personal views"));
     // clicking the system notification opens the task in its workspace
-    await ev(() => window.__notes[0].onclick()); await wait(200);
+    await ev(() => window.__notes[0].onclick()); await settle(p);
     ok(await ev(wid => OrgWs.active() === wid, wid) && await ev(id => S.openId === id && !document.getElementById("drawer").hidden, id), "clicking the notification switches to Work and opens the task");
     await ev(() => { closeDrawer(); OrgWs.switchTo("default"); });
     // the in-page "Open" button does the same
     await ev(id => { S.alerts = [{ type: "task", id, at: "2026-11-16T09:58", label: "Reminder" }]; renderAlerts(); }, id);
-    await p.click(`#alerts [data-act="al-open"][data-id="${id}"]`); await wait(200);
+    await p.click(`#alerts [data-act="al-open"][data-id="${id}"]`); await settle(p);
     ok(await ev(wid => OrgWs.active() === wid, wid) && await ev(id => S.openId === id, id), "the alert's Open switches to Work and opens the task");
     // native schedule (desktop/mobile) and digests count every workspace
     await ev(() => { closeDrawer(); OrgWs.switchTo("default"); });
@@ -164,24 +164,24 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
   });
 
   /* WS-S04 Search and Ctrl+K: the open workspace by default, “Search all workspaces” widens it; import dedupe sees every workspace */
-  await T("WS-S04", async ({ p, ev, ok, wait, go }) => {
+  await T("WS-S04", async ({ p, ev, ok, go }) => {
     const wid = await setup(ev);
-    await ev(() => OrgWs.switchTo("default")); await wait(200);
-    await p.fill("#search", "brief"); await p.locator("#search").dispatchEvent("input"); await wait(300);
+    await ev(() => OrgWs.switchTo("default")); await settle(p);
+    await p.fill("#search", "brief"); await p.locator("#search").dispatchEvent("input"); await settle(p);
     ok(!/Write brief/.test(await p.locator("#viewBody").innerText()), "search covers the open workspace by default");
     ok(await p.locator('#viewBody input[data-act-change="ox-ws-searchall"]').count() === 1, "the search page offers “Search all workspaces”");
-    await p.locator('#viewBody input[data-act-change="ox-ws-searchall"]').check(); await wait(300);
+    await p.locator('#viewBody input[data-act-change="ox-ws-searchall"]').check(); await settle(p);
     const body = await p.locator("#viewBody").innerText();
     ok(/Write brief/.test(body) && /Work/.test(body), "with the toggle on, a Work task is found and labelled with its workspace");
     ok(await visible(ev) === "Home chore", "views stay scoped to Personal");
-    await p.locator('#viewBody .row:has-text("Write brief") .r-title, #viewBody .row:has-text("Write brief")').first().click(); await wait(300);
+    await p.locator('#viewBody .row:has-text("Write brief") .r-title, #viewBody .row:has-text("Write brief")').first().click(); await settle(p);
     ok(await ev(wid => OrgWs.active() === wid, wid) && await ev(() => S.openId && S.tasks[S.openId].title === "Write brief"), "opening the hit switches to Work and opens it");
     await ev(() => { closeDrawer(); OrgWs.switchTo("default"); lpSet("oxSearchAllWs", null); }); await go("inbox");
     // command palette
-    await ev(() => openPalette()); await p.fill("#pl-pal-q", "write brief"); await p.locator("#pl-pal-q").dispatchEvent("input"); await wait(200);
+    await ev(() => openPalette()); await p.fill("#pl-pal-q", "write brief"); await p.locator("#pl-pal-q").dispatchEvent("input"); await settle(p);
     ok(!/Write brief/.test(await p.locator("#pl-pal-list").innerText()), "Ctrl+K searches the open workspace by default");
     ok(await p.locator('#modalWrap input[data-act-change="ox-ws-searchall"]').count() === 1, "the palette has the “Search all workspaces” toggle");
-    await p.locator('#modalWrap input[data-act-change="ox-ws-searchall"]').check(); await wait(200);
+    await p.locator('#modalWrap input[data-act-change="ox-ws-searchall"]').check(); await settle(p);
     const pal = await p.locator("#pl-pal-list").innerText();
     ok(/Write brief/.test(pal) && /Work/.test(pal), "with the toggle, Ctrl+K finds the Work task with its workspace name");
     await ev(() => closeModal());
@@ -189,13 +189,13 @@ const ALL3 = "Home chore,Inbox at work,Write brief";
     await ev(wid => OrgWs.switchTo(wid), wid); await go("settings/data");
     const pick = async () => {
       for (let i = 0; i < 3; i++) {
-        await p.clock.runFor(100); await wait(100);
+        await p.clock.runFor(100); await settle(p);
         await p.locator('input[data-act-change="io-import-vikunja"]').first().setInputFiles(path.join(FX, "vikunja-export.zip"));
         if (await p.waitForFunction(() => { const m = document.querySelector("#modalWrap"); return m && !m.hidden && /Import from/.test(m.innerText); }, null, { timeout: 8000 }).then(() => true, () => false)) break;
       }
-      await wait(100);
+      await settle(p);
     };
-    await pick(); await p.click('#modalWrap [data-act="io-apply"]'); await wait(300); await p.click('#modalWrap [data-act="close-modal"]');
+    await pick(); await p.click('#modalWrap [data-act="io-apply"]'); await settle(p); await p.click('#modalWrap [data-act="close-modal"]');
     const inWork = await ev(() => Object.values(S.tasks).filter(t => t.ext && t.ext.system === "vikunja").length);
     ok(inWork === 4, "imported into the open workspace (Work): " + inWork);
     await ev(() => OrgWs.switchTo("default")); await go("settings/data");

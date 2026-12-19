@@ -1,7 +1,7 @@
 /* Sidebar drag reorders and nests projects and reorders areas; 400 px quick-add placeholder (w6u).
  * Loads at start-up (an index.html script).
  * Registers: AFTER ×3, SIDE_AFTER ×2.
- * Tests: wave6-ui.smoke.js, r10-views.smoke.js.
+ * Tests: wave6-ui.smoke.js, wave7-ui.smoke.js (hold to nest), r10-views.smoke.js, drag-drop.smoke.js (the helper).
  */
 "use strict";
 (() => {
@@ -11,14 +11,13 @@
   const W = W6U;
 
   /* ======================================================================
-     7. SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
+     SIDEBAR: DRAG REORDERS PROJECTS; MIDDLE (OR ALT) NESTS (Things #66)
      ====================================================================== */
-  let sdrag = null;
-  const sideArea = x => (x.areaId && typeof areaById === "function" && areaById(x.areaId) ? x.areaId : null);
+  const sideArea = x => (x.areaId && areaById(x.areaId) ? x.areaId : null);
   /** Move project pid before or after targetId in the sidebar (same parent and area as the target, order renumbered), refusing a move into its own sub-projects. → whether it moved */
   function sideReorder(pid, targetId, after) {
     const p = S.projects[pid], t = S.projects[targetId]; if (!p || !t || pid === targetId) return false;
-    if (typeof projectDescendants === "function" && projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
+    if (projectDescendants(pid).includes(targetId)) { toast(IT("sideSelf", "A project can't go inside itself or one of its sub-projects.")); return false; }
     const parentId = t.parentId && S.projects[t.parentId] && !S.projects[t.parentId].deletedAt ? t.parentId : null;
     const areaId = parentId ? (S.projects[parentId].areaId || null) : sideArea(t);
     const sibs = activeProjects().filter(x => x.id !== pid && (x.parentId && S.projects[x.parentId] && !S.projects[x.parentId].deletedAt ? x.parentId : null) === parentId && (parentId || sideArea(x) === areaId))
@@ -28,58 +27,57 @@
     p.parentId = parentId; p.areaId = areaId;
     sibs.forEach((id, k) => { const x = S.projects[id]; if (x.order !== k || id === pid) { x.order = k; saveProject(x); } });
     // after the drag has ended: re-rendering the sidebar mid-drop would detach the drag source (no dragend)
-    setTimeout(() => { if (typeof renderSide === "function") renderSide(); scheduleRender(); }, 0);
+    setTimeout(() => { renderSide(); scheduleRender(); }, 0);
     return true;
   }
   W.sideReorder = sideReorder;
-  /** Where a sidebar drag over el lands: "before" (top 30%), "after" (bottom 30%) or "in" (the middle, or anywhere with Alt). */
-  const sideZone = (el, e) => { const r = el.getBoundingClientRect(); const y = e.clientY - r.top; if (e.altKey) return "in"; return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : "in"; };
-  const clearSide = () => $all("#side .w6u-sd-before, #side .w6u-sd-after, #side .w6u-sd-in").forEach(x => x.classList.remove("w6u-sd-before", "w6u-sd-after", "w6u-sd-in"));
-  document.addEventListener("dragstart", e => { // the row may have been re-rendered (detached) between mousedown and dragstart
-    const el = e.target.closest && e.target.closest(".pnav[data-proj-drag]"); sdrag = el && (el.closest("#side") || !el.isConnected) ? el.dataset.projDrag : null;
-  }, true);
-  document.addEventListener("dragover", e => {
-    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
-    if (!el || el.dataset.projDrag === sdrag) return;
-    const z = sideZone(el, e); if (z === "in") { el.classList.add("w6u-sd-in"); return; } // js/projects/project-pages.js shows its outline and nests on drop
-    e.preventDefault(); e.stopImmediatePropagation(); el.classList.add(z === "before" ? "w6u-sd-before" : "w6u-sd-after");
-    try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
-  }, true);
-  document.addEventListener("drop", e => {
-    if (!sdrag) return; const el = e.target.closest && e.target.closest("#side [data-proj-drag]"); clearSide();
-    if (!el || el.dataset.projDrag === sdrag) return; const z = sideZone(el, e); if (z === "in") return;
-    e.preventDefault(); e.stopImmediatePropagation(); const id = sdrag; sdrag = null; $all(".pj-over").forEach(x => x.classList.remove("pj-over"));
-    sideReorder(id, el.dataset.projDrag, z === "after");
-  }, true);
-  document.addEventListener("dragend", () => { sdrag = null; clearSide(); }, true);
+  /* Nesting needs a short hover (Things; it was js/projects/sidebar-nest-hover.js): over the middle of a row the drop
+     reorders by the nearer half, with a "hold to nest" hint, until the pointer has rested there NEST_MS; then (or at once
+     with Alt) the row is offered for nesting, which js/projects/project-pages.js shows and does on drop. */
+  const NEST_MS = 600; let hov = null, since = 0, timer = 0;
+  /** Where a sidebar drag over el lands: "before" / "after" (top / bottom 30 %), "in" (the middle after the rest, or
+   *  anywhere with Alt) or "wait-before" / "wait-after" (the middle before it: the nearer half). */
+  const sideZone = (el, e) => {
+    const r = el.getBoundingClientRect(), y = e.clientY - r.top; if (e.altKey) return "in";
+    return y < r.height * 0.3 ? "before" : y > r.height * 0.7 ? "after" : Date.now() - since >= NEST_MS ? "in" : y < r.height / 2 ? "wait-before" : "wait-after";
+  };
+  dragDrop({ // the row may have been re-rendered (detached) between mousedown and dragstart
+    src: ".pnav[data-proj-drag]", over: ["w6u-sd-before", "w6u-sd-after", "w6u-sd-in", "w7u-sd-wait", "pj-over"], cap: true, stop: true,
+    start: el => (el.closest("#side") || !el.isConnected ? el.dataset.projDrag : null),
+    dst: (t, k) => { let el = t.closest("#side [data-proj-drag]"); if (el && el.dataset.projDrag === k) el = null; if (el !== hov) { hov = el; since = Date.now(); clearTimeout(timer); } return el; },
+    ok: (k, el, e) => sideZone(el, e) !== "in" || (el.classList.add("w6u-sd-in"), false), // "in": not taken here, outlined and nested by project-pages.js
+    mark: (el, e) => {
+      const z = sideZone(el, e); try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
+      if (z[0] === "w") { el.classList.add("w7u-sd-wait"); clearTimeout(timer); timer = setTimeout(() => { if (hov === el && el.classList.contains("w7u-sd-wait")) { el.classList.remove("w6u-sd-before", "w6u-sd-after", "w7u-sd-wait"); el.classList.add("w6u-sd-in"); } }, NEST_MS + 20); }
+      return /before$/.test(z) ? "w6u-sd-before" : "w6u-sd-after";
+    },
+    drop: (id, el, e) => sideReorder(id, el.dataset.projDrag, /after$/.test(sideZone(el, e))),
+    end: () => { hov = null; clearTimeout(timer); }
+  });
 
   /* 7b. Areas reorder by drag too (Things #66, round 10): an area header is draggable; dropping it on the top or bottom half
      of another area header puts it before or after that area (the order of settings.areas, which the sidebar follows). */
-  let adrag = null;
   /** Move area id before or after area targetId in settings.areas; saves and re-renders the sidebar. → whether it moved */
   function areaReorder(id, targetId, after) {
     const list = (S.settings.areas || []).slice(); const a = list.find(x => x && x.id === id); if (!a || id === targetId || !list.some(x => x && x.id === targetId)) return false;
     const rest = list.filter(x => x !== a); let i = rest.findIndex(x => x && x.id === targetId); if (after) i++;
-    rest.splice(i, 0, a); S.settings.areas = rest; saveSettings();
+    rest.splice(i, 0, a); setSetting("areas", rest);
     setTimeout(() => { renderSide(); scheduleRender(); }, 0);
     return true;
   }
   W.areaReorder = areaReorder;
-  const areaHead = t => t && t.closest && t.closest('#side .area-name[data-area-drop]:not([data-area-drop=""])');
+  const AH = '#side .area-name[data-area-drop]:not([data-area-drop=""])'; // an area header that can be dragged
   /** Make every area header in the sidebar draggable (once), with a hint. */
-  const markAreas = () => $all('#side .area-name[data-area-drop]:not([data-area-drop=""])').forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
+  const markAreas = () => $all(AH).forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
   SIDE_AFTER.push(() => { try { markAreas(); } catch (e) {} });
   AFTER.push(() => { try { markAreas(); } catch (e) {} });
-  document.addEventListener("dragstart", e => { const el = areaHead(e.target); adrag = el && e.target === el ? el.dataset.areaDrop : null; if (adrag) try { e.dataTransfer.setData("text/plain", "area:" + adrag); e.dataTransfer.effectAllowed = "move"; } catch (err) {} }, true);
-  document.addEventListener("dragover", e => {
-    if (!adrag) return; const el = areaHead(e.target); clearSide(); if (!el || el.dataset.areaDrop === adrag) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); el.classList.add(e.clientY > r.top + r.height / 2 ? "w6u-sd-after" : "w6u-sd-before");
-  }, true);
-  document.addEventListener("drop", e => {
-    if (!adrag) return; const el = areaHead(e.target); clearSide(); const id = adrag; adrag = null; if (!el || el.dataset.areaDrop === id) return;
-    e.preventDefault(); e.stopImmediatePropagation(); const r = el.getBoundingClientRect(); areaReorder(id, el.dataset.areaDrop, e.clientY > r.top + r.height / 2);
-  }, true);
-  document.addEventListener("dragend", () => { adrag = null; }, true);
+  const half = (el, e) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+  dragDrop({
+    src: AH, dst: AH,
+    over: ["w6u-sd-before", "w6u-sd-after"], cap: true, stop: true, pre: "area:",
+    start: (el, e) => (e.target === el ? el.dataset.areaDrop : null), ok: (k, el) => el.dataset.areaDrop !== k,
+    mark: (el, e) => (half(el, e) ? "w6u-sd-after" : "w6u-sd-before"), drop: (id, el, e) => areaReorder(id, el.dataset.areaDrop, half(el, e))
+  });
 
   /* 12. 400 px quick-add bar: a placeholder too long for the input becomes a short one (the full text stays as the tooltip). */
   let phCanvas = null;

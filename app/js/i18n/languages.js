@@ -58,12 +58,24 @@ const I18nX = (() => {
     if (I18n.lang === code) { applied = null; pendingFull = true; rerender(); }
     return code;
   }
+  /* The quick-add parser's words in the interface languages (js/core/parse-langs.js) left start-up: they load with the
+     first non-English catalogue, and a fetched catalogue is applied only once they are in, so a screen in that language
+     always parses its date words (test/startup-split.test.js, i18n-extra.smoke.js IX-04). A failed load leaves English. */
+  let qaP = null;
+  /** Loads js/core/parse-langs.js once; resolves when its words are in (or the load failed). */
+  function qaWords() {
+    if (qaP) return qaP;
+    if (typeof QuickAdd === "undefined" || !QuickAdd.addLangs || QuickAdd.hasLangs() || typeof document === "undefined") return (qaP = Promise.resolve());
+    const src = "js/core/parse-langs.js";
+    const load = typeof lzSrc === "function" ? lzSrc(src) : new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = rej; (document.head || document.documentElement).appendChild(el); });
+    return (qaP = load.catch(e => { qaP = null; console.warn("i18n: could not load " + src, e); }));
+  }
   /** Fallback for pages that cannot fetch their own files: locales/<code>.js sets window.TrellisLocales[code]. */
   function viaScript(code) {
     return new Promise(res => {
       if (typeof document === "undefined" || !document.createElement) { res(null); return; }
       const el = document.createElement("script"); el.src = "locales/" + code + ".js"; el.async = true; el.charset = "utf-8"; // UTF-8 whatever the page was decoded as
-      el.onload = () => { const c = G.TrellisLocales && G.TrellisLocales[code]; res(c ? arrived(code, c) : null); };
+      el.onload = () => { const c = G.TrellisLocales && G.TrellisLocales[code]; if (c) qaWords().then(() => res(arrived(code, c))); else res(null); };
       el.onerror = () => { console.warn("i18n: could not load locales/" + code + ".js"); res(null); };
       (document.head || document.documentElement).appendChild(el);
     });
@@ -73,6 +85,7 @@ const I18nX = (() => {
    * and unknown codes are skipped. */
   function ensure(code) {
     if (loaded[code] || !hasI18n() || code === "en") return;
+    if (CODES.includes(code)) qaWords();
     if (CATS[code] && CATS.__keys) {
       loaded[code] = true;
       try { const keys = CATS.__keys.split("\n"), vals = CATS[code].split("\n"), cat = {}; keys.forEach((k, i) => { if (vals[i]) cat[k] = unesc(vals[i]); }); I18n.register(code, cat); }
@@ -85,7 +98,7 @@ const I18nX = (() => {
     const fileUrl = typeof location !== "undefined" && location.protocol === "file:";
     const canFetch = CATS.__fetch && typeof fetch === "function" && !fileUrl;
     if (canFetch) {
-      fetching[code] = fetch("locales/" + code + ".json").then(r => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))).then(cat => arrived(code, cat))
+      fetching[code] = fetch("locales/" + code + ".json").then(r => (r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))).then(cat => qaWords().then(() => arrived(code, cat)))
         .catch(e => { if (CATS.__script && typeof document !== "undefined") return viaScript(code); console.warn("i18n: could not load locales/" + code + ".json", e); return null; });
     } else if (CATS.__script) fetching[code] = viaScript(code);
   }
@@ -93,7 +106,8 @@ const I18nX = (() => {
   function preload(ms = 4000) {
     if (!hasI18n()) return Promise.resolve(null);
     const code = resolve(pref()); ensure(code);
-    if (code === "en" || loaded[code] || !fetching[code]) return Promise.resolve(code);
+    if (code === "en") return Promise.resolve(code);
+    if (loaded[code] || !fetching[code]) return Promise.race([qaWords().then(() => code), new Promise(r => setTimeout(() => r(null), ms))]);
     return Promise.race([fetching[code], new Promise(r => setTimeout(() => r(null), ms))]);
   }
   /** Settings value ("auto" / null / code) → a shipped language code. Automatic follows navigator.languages. */
@@ -393,12 +407,17 @@ const I18nX = (() => {
     if (!tzCache || tzCache.z !== z || tzCache.sec !== sec) tzCache = { z, sec, w: wallIn(z, new Date(sec * 1000)).getTime() };
     return new Date(tzCache.w + (ms - sec * 1000));
   }
+  // The whole English catalogue came after the first screen (js/i18n/i18n.js I18n.whenFull): drop the literal map and, when
+  // something looked up a string before it came, draw everything again (as when a language's catalogue arrives).
+  if (hasI18n() && I18n.onFull) I18n.onFull(missed => { litMap = null; let ready = false; try { ready = S.ready; } catch (e) { /* no app */ } if (missed && ready) { applied = null; pendingFull = true; rerender(); } });
   return { LANGS, CODES, CATS, nativeName, fetching, preload, translateLiterals, lits, resolve, ensure, sync, locale, weekStartFor, wallIn, wallNowTz, zone, pickerHTML, regionHTML, deviceZone, get loaded() { return Object.keys(loaded); } };
 })();
 /** Hook read by core.js wallNow(): the current wall-clock time in Settings → Time zone. */
 function tzWallNow() { return I18nX.wallNowTz(); }
 /** Language picker for Settings → Appearance (js/integrations/google-connectors.js). */
 function ixLangPickerHTML() { return I18nX.pickerHTML(); }
+/** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
+ * @typedef {{ ixLangPickerHTML: typeof ixLangPickerHTML, tzWallNow: typeof tzWallNow }} Globals */
 if (typeof module !== "undefined") module.exports = I18nX;
 // core.js may be waiting for this script before the first screen (a language other than English; wave 11)
 try { if (typeof window !== "undefined" && typeof Event === "function") window.dispatchEvent(new Event("trellis-i18nx")); } catch (e) { /* */ }

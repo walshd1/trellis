@@ -13,6 +13,7 @@
           tokens; a secret passed by mistake is scrubbed (src/log.js)
    LU-06  backup and restore carry the audit files; the backup's verify checks the chain (exit 1 when broken)
    LU-07  `trellis-sync-server audit verify` exit codes
+   LU-08  a failed write: the caller goes on; one error line (code and place) and trellis_audit_write_failures_total
    Run: cd server && node --test test/l-audit.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -210,5 +211,31 @@ test("LU-07 audit verify on the command line", async () => {
     const bad = run(["audit", "verify", "--data-dir", dir]); assert.equal(bad.code, 1); assert.match(bad.errs.join("\n"), /_audit\.log:2: does not follow/); assert.match(bad.lines.pop(), /FAILED/);
     const cli = require("node:child_process").spawnSync(process.execPath, [path.join(__dirname, "..", "src", "server.js"), "audit", "verify", "--data-dir", dir], { encoding: "utf8" });
     assert.equal(cli.status, 1, "trellis-sync-server audit verify exits 1 on a broken chain: " + cli.stderr);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("LU-08 a failed audit write never fails the caller, logs an error line (code and place, no content) and is counted", async () => {
+  const { createLogger } = require("../src/log");
+  const { createNodeMetrics } = require("../src/node-metrics");
+  const { parseExposition } = require("./o-helpers");
+  const dir = tmp();
+  try {
+    fs.mkdirSync(path.join(dir, AL.FILE)); // the log's path is taken by a folder: every write fails
+    const lines = []; const logger = createLogger("debug", l => lines.push(l));
+    const before = AL.stats().writeFailures;
+    const audit = AL.createAudit({ dataDir: dir }, logger);
+    assert.doesNotThrow(() => audit("secret.create", { target: "label-text-xyz" }));
+    assert.equal(AL.stats().writeFailures, before + 1);
+    const errs = lines.filter(l => /audit write failed/.test(l));
+    assert.equal(errs.length, 1, "one error line");
+    const e = JSON.parse(errs[0]);
+    assert.equal(e.level, "error"); assert.ok(e.code && e.code !== "error", "the error code"); assert.ok(e.place, "where it failed");
+    assert.equal(errs[0].includes("label-text-xyz"), false, "no record content in the error line");
+    const nm = createNodeMetrics({ config: loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN_A, TRELLIS_SYNC_DATA_DIR: dir }), version: "test" });
+    try {
+      const p = parseExposition(await nm.registry.metricsText());
+      const s = p.samples.find(x => x.name === "trellis_audit_write_failures_total");
+      assert.equal(s && s.value, AL.stats().writeFailures);
+    } finally { nm.stop(); }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

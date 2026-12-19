@@ -18,7 +18,7 @@
  * Globals: AFA, W10A, AiSwitch. Tests: test/d-ai.smoke.js (DAI-xx), test/features.smoke.js, test/features.test.js. */
 "use strict";
 /* it(k, fb, v): an "afa.*" string (the key itself while the catalogue lacks it), shared by the AFA files */
-const AFA = { test: { prompts: [] }, it: (k, fb, v) => LX("afa." + k, fb || k, v) };
+const AFA = { test: { prompts: recentLog() }, it: (k, fb, v) => LX("afa." + k, fb || k, v) };
 const W10A = { test: {} };
 const AiSwitch = (() => {
   const W = window;

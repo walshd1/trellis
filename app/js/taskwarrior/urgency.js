@@ -17,7 +17,7 @@
 const TWU = (() => {
   if (!globalThis.document) return {};
   const U = UrgencyLib;
-  const T = (k, fb, v) => LX("twb.u." + k, fb, v);
+  const T = LXP("twb.u.");
   const H = { TERMS: [] };
   /** A Trellis date or date-time as milliseconds, or null. */
   const toMs = s => { if (!s) return null; const m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/.exec(String(s)); return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : null; };
@@ -127,7 +127,7 @@ const TWU = (() => {
     ["waiting", () => T("k.waiting", "Start date ahead")], ["blocked", () => T("k.blocked", "Blocked")]];
   const KINDS = [["tag", () => LX("plx.labels", "Labels")], ["project", () => LX("plx.f.project", "Project")], ["keyword", () => T("k.word", "Word in title")], ["prop", () => T("k.prop", "Property")]];
   const stored = () => Object.assign({}, S.settings.urgency || {});
-  const write = o => { S.settings.urgency = o; saveSettings(); scheduleRender(); (window.refreshSettings || Object)(); };
+  const write = o => { setSetting("urgency", o); scheduleRender(); (window.refreshSettings || Object)(); };
   /** Settings → Urgency: the coefficient of each reason (Taskwarrior's defaults), your own tag / project ones, and a reset. */
   function settingsHTML() {
     const c = coef(); const user = c.user;
@@ -145,7 +145,7 @@ const TWU = (() => {
   Object.assign(ACT, {
     "twu-coef": el => { const o = stored(); const v = el.value.trim(); if (v === "" || !isFinite(+v)) delete o[el.dataset.k]; else o[el.dataset.k] = +v; write(o); },
     "twu-flag": el => { const o = stored(); o[el.dataset.k] = !!el.checked; write(o); },
-    "twu-badge": el => { S.settings.urgencyBadge = !!el.checked; saveSettings(); scheduleRender(); },
+    "twu-badge": el => { setSetting("urgencyBadge", !!el.checked); scheduleRender(); },
     "twu-udel": el => { const o = stored(); o.user = (o.user || []).filter((u, i) => i !== +el.dataset.v); write(o); },
     "form:twu-uadd": f => { const name = f.name.value.trim(); const c = +f.coef.value; if (!name || !isFinite(c)) return; const o = stored(); o.user = (o.user || []).concat([{ kind: f.kind.value, name, value: f.value.value.trim() || undefined, coef: c }]); write(o); },
     "twu-reset": () => { const o = stored(); write({ user: o.user || [] }); toast(T("resetDone", "Urgency weights restored")); },

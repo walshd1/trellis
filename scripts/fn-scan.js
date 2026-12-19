@@ -1,5 +1,5 @@
 /* Shared parse for the duplicate-function and comment-coverage ratchets (scripts/dup-metrics.js, scripts/comment-metrics.js).
- * Parses every app/js and app/lib script (tests excluded) with the TypeScript compiler API (the typescript devDependency
+ * Parses every app/js and app/src/lib script (tests excluded; app/lib is generated from app/src/lib by scripts/esm-lib.js) with the TypeScript compiler API (the typescript devDependency
  * the type check already uses; nothing here runs in the app) and lists each file's module-level named functions:
  * function declarations and `const x = (…) =>` / `function` expressions at script top level or directly in a top-level
  * IIFE body. For each: name, line, bytes, normalised-token count, a hash of the body with locals renamed (two functions
@@ -20,7 +20,7 @@ const FN = new Set([ts.SyntaxKind.FunctionDeclaration, ts.SyntaxKind.FunctionExp
 function appFiles() {
   const out = [];
   const walk = d => { for (const e of fs.readdirSync(path.join(APP, d), { withFileTypes: true })) { const r = d + "/" + e.name; if (e.isDirectory()) walk(r); else if (e.name.endsWith(".js") && !/\.(test|smoke)\.js$/.test(e.name)) out.push(r); } };
-  walk("js"); walk("lib");
+  walk("js"); walk("src/lib");
   return out.sort();
 }
 /** The function's tokens with its own locals renamed $0, $1, … (property names and globals kept). */

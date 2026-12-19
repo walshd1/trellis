@@ -1,0 +1,7 @@
+# Set by modules/trellis-k8s (cluster_issuer variable).
+name: trellis-issuer
+type: acme
+acmeEmail: ""
+acmeServer: https://acme-v02.api.letsencrypt.org/directory
+ingressClassName: traefik
+caSecretName: ""

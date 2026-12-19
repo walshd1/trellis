@@ -1,7 +1,7 @@
 /* Wave 9 builder B (wave9-pages.js (now js/io/pdf-export.js, js/io/pdf-writer.js, js/notes/link-previews.js, js/notes/pages-store.js, js/sync/server-api.js)) smoke tests, ids W9P-xx cited in docs/benchmarks/FULL-APPFLOWY.md / FULL-VIKUNJA.md.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave9-pages.smoke.js */
+   Run: node app/test/wave9-pages.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.W9P_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -50,7 +50,7 @@ const FAKE = () => {
   /* W9P-01 (AppFlowy row 1): pages are a record collection with their own storage, not a settings key. */
   await T("W9P-01", async ({ p, ev, ok, wait }) => {
     const id = await ev(() => AFP.create({ title: "Collection page", body: "Hello" }).id);
-    await wait(400);
+    await p.waitForFunction(id => { try { const b = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(b && b.pages && b.pages[id]); } catch (e) { return false; } }, id, { timeout: 10000 }).catch(() => {}); // the save is debounced
     const r = await ev(id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return { inColl: !!S.pages[id], blob: !!(blob.pages && blob.pages[id]), legacy: Object.keys(S.settings.pages || {}).length, blobLegacy: Object.keys((blob.settings && blob.settings.pages) || {}).length }; }, id);
     ok(r.inColl && r.blob, "a new page lives in S.pages and the storage backend's pages collection");
     ok(r.legacy === 0 && r.blobLegacy === 0, "settings.pages stays empty");
@@ -82,7 +82,7 @@ const FAKE = () => {
   }, { init: () => { try { if (!localStorage.getItem("trellis-tasks-v1")) { localStorage.setItem("trellis-tasks-v1", JSON.stringify({ tasks: {}, projects: {}, pages: { lgB: { id: "lgB", title: "B", body: "newer collection copy", updatedAt: 1700000009000, createdAt: 1 } }, settings: { schema: 2, defaultsRev: 1, quickAddModeMigrated: true, pages: { lgA: { id: "lgA", title: "Legacy A", body: "a", parentId: null, updatedAt: 1700000000000, createdAt: 1 }, lgB: { id: "lgB", title: "B", body: "older legacy copy", updatedAt: 1600000000000, createdAt: 1 }, lgP: { id: "lgP", title: "Purged", body: "", updatedAt: 1600000000000, createdAt: 1 } } } })); localStorage.setItem("trellis-device-v1", JSON.stringify({ tombstones: { lgP: Date.now() - 1000 } })); } } catch (e) {} } });
 
   /* W9P-03: workspace rules: S.pages lists the open workspace (js/core/store.js view); storage and sync still see every page. */
-  await T("W9P-03", async ({ ev, ok, wait }) => {
+  await T("W9P-03", async ({ p, ev, ok }) => {
     const ids = await ev(async () => {
       const home = AFP.create({ title: "Home doc" }).id; const ws = OrgWs.add("Work").id; OrgWs.switchTo(ws); await new Promise(r => setTimeout(r, 200));
       const work = AFP.create({ title: "Work doc" }).id; OrgWs.switchTo("default"); await new Promise(r => setTimeout(r, 200)); return { home, work, ws };
@@ -91,7 +91,7 @@ const FAKE = () => {
     ok(r.keys.includes(ids.home) && !r.keys.includes(ids.work) && r.work === ids.ws, "Object.keys(S.pages) sees only the open workspace; lookups by id still work");
     ok(r.json.includes(ids.work) && r.full.includes(ids.work), "the storage state (Store.state()) and wsFullState (sync) keep every workspace's pages");
     ok(r.list.includes("Home doc") && !r.list.includes("Work doc") && r.backup.includes(ids.work), "the page list shows the open workspace; backups carry every page");
-    await ev(ws => OrgWs.switchTo(ws), ids.ws); await wait(250);
+    await ev(ws => OrgWs.switchTo(ws), ids.ws); await settle(p);
     ok(await ev(ids => Object.keys(S.pages).includes(ids.work) && !Object.keys(S.pages).includes(ids.home), ids), "switching workspace swaps which pages S.pages lists");
   });
 
@@ -133,16 +133,16 @@ const FAKE = () => {
   });
 
   /* W9P-06 (AppFlowy row 125): Export as PDF writes a .pdf file; pages the built-in fonts can't draw use the print dialog. */
-  await T("W9P-06", async ({ p, ev, ok, wait, go }) => {
+  await T("W9P-06", async ({ p, ev, ok, go }) => {
     const id = await ev(() => { W9P.test.noDownload = true; AFP.test.noPrint = true; return AFP.create({ title: "Trip notes", body: "# Day one\n\n- Pack **bags**\n- Book the *train*\n\nWe leave at 9." }).id; });
-    await go("page-" + id); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150);
+    await go("page-" + id); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p);
     ok(await ev(() => !!document.querySelector('#modalWrap [data-act="w9p-pdf"]') && !!document.querySelector('#modalWrap [data-act="afp-print"]')), "the page's More menu offers Export as PDF next to Print");
-    await p.click('#modalWrap [data-act="w9p-pdf"]'); await wait(200);
+    await p.click('#modalWrap [data-act="w9p-pdf"]'); await settle(p);
     const f = await ev(() => W9P.lastFile && { name: W9P.lastFile.filename, type: W9P.lastFile.type, head: String.fromCharCode(...W9P.lastFile.bytes.slice(0, 8)), text: Array.from(W9P.lastFile.bytes).map(c => String.fromCharCode(c)).join("") });
     ok(f && f.name === "Trip notes.pdf" && f.type === "application/pdf" && f.head === "%PDF-1.4", "a PDF file is saved directly (no print dialog)");
     ok(/\(Day one\)/.test(f.text) && /\(bags\)/.test(f.text) && /Helvetica-Bold/.test(f.text), "with the page's headings and text");
     const id2 = await ev(() => AFP.create({ title: "Заметки", body: "Привет" }).id);
-    await go("page-" + id2); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="w9p-pdf"]'); await wait(200);
+    await go("page-" + id2); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="w9p-pdf"]'); await settle(p);
     ok(await ev(() => W9P.pdfFallback === 1 && AFP.printed >= 1), "text outside the standard PDF fonts falls back to the print dialog");
   });
 
@@ -166,15 +166,15 @@ const FAKE = () => {
   });
 
   /* W9P-08 (AppFlowy row 21): link preview cards show title, description and image through the sync server. */
-  await T("W9P-08", async ({ ev, ok, wait, go }) => {
+  await T("W9P-08", async ({ p, ev, ok, go }) => {
     await ev(FAKE); await ev(() => W9P.probe());
     const id = await ev(() => AFP.create({ title: "Links", body: "Read this:\n\n[example.com](https://example.com/tomatoes \"card\")" }).id);
     ok(await ev(() => W9P.previewOn()), "a configured sync server turns link previews on");
-    await go("page-" + id); await wait(600);
-    await ev(() => W9P.enhanceCards()); await wait(400);
+    await go("page-" + id); await settle(p);
+    await ev(() => W9P.enhanceCards()); await settle(p);
     // the page-lookup consent gates zero-click cards too (asked once: js/tasks/link-titles.js whenLook)
     ok(await ev(() => !window.__fake.calls.some(c => c.path.startsWith("/v1/link-preview")) && !!document.getElementById("w13cAsk")), "no preview is fetched before the one-time question is answered");
-    await ev(() => document.querySelector('#w13cAsk button[data-v="1"]').click()); await wait(500);
+    await ev(() => document.querySelector('#w13cAsk button[data-v="1"]').click()); await settle(p);
     const r = await ev(() => { const a = document.querySelector(".afe-e-card a.afe-card-a"); return a && { t: a.innerText, img: !!a.querySelector(".w9p-lp-img") || a.classList.contains("w9p-lp"), call: window.__fake.calls.find(c => c.path.startsWith("/v1/link-preview")) }; });
     ok(r && /Growing tomatoes/.test(r.t) && /balcony guide/.test(r.t) && /Green Blog/.test(r.t), "the card shows the page's title, description and site: " + (r && r.t));
     ok(r.call && /url=https%3A%2F%2Fexample.com%2Ftomatoes/.test(r.call.path), "fetched through GET /v1/link-preview on the sync server");
@@ -183,14 +183,14 @@ const FAKE = () => {
   });
 
   /* W9P-09 (Vikunja VK-P06): without an own Unsplash key, search goes through the sync server's proxy. */
-  await T("W9P-09", async ({ p, ev, ok, wait }) => {
+  await T("W9P-09", async ({ p, ev, ok }) => {
     await ev(FAKE); await ev(() => W9P.unsplashServer());
-    await ev(() => ACT["ux-theme"]({ dataset: { route: "inbox" } })); await wait(300);
+    await ev(() => ACT["ux-theme"]({ dataset: { route: "inbox" } })); await settle(p);
     ok(await ev(() => !!document.querySelector('#modalWrap form[data-form="w7d-uns-q"]') && !document.querySelector('#modalWrap form[data-form="w7d-uns-key"]')), "the theme dialog offers Unsplash search without asking for a key");
-    await p.fill('#modalWrap form[data-form="w7d-uns-q"] input', "hills"); await p.press('#modalWrap form[data-form="w7d-uns-q"] input', "Enter"); await wait(400);
+    await p.fill('#modalWrap form[data-form="w7d-uns-q"] input', "hills"); await p.press('#modalWrap form[data-form="w7d-uns-q"] input', "Enter"); await settle(p);
     const r = await ev(() => ({ n: document.querySelectorAll("#modalWrap .w7d-uns-p").length, call: window.__fake.calls.find(c => c.path.startsWith("/v1/unsplash/search")) }));
     ok(r.n === 1 && r.call && r.call.auth === "Bearer full-token-0123456789", "results come from /v1/unsplash/search with the sync token (no Unsplash key on the device)");
-    await p.click('#modalWrap [data-act="w7d-uns-use"]'); await wait(300);
+    await p.click('#modalWrap [data-act="w7d-uns-use"]'); await settle(p);
     ok(await ev(() => window.__fake.calls.some(c => c.path === "/v1/unsplash/download" && c.body.url === "https://api.unsplash.com/photos/ph1/download")), "using a photo pings Unsplash's download endpoint through the server");
   });
 

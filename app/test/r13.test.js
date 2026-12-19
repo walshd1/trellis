@@ -15,6 +15,7 @@
      R13-info live replay counters per key across reloads; P2P needs_key on a forwarded batch not counted against the forwarder
    Run: node app/test/r13.test.js [prefix] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const W0 = require("./fixtures/e2e-world.js");
 const { assert, TS, ID, R, E2E, has, server, device, settle, makeSpace, invite, join, attacker, clone } = W0;
 
@@ -183,7 +184,7 @@ T("R13-05c compaction with chain points: after the relay is compacted, a member 
 });
 
 T("R13-05b P2P: a device's SNAP claiming another device's node far ahead never makes a peer skip its later batches; an unsolicited SNAP is refused", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js"); const P = require("../lib/peer-proto.js");
   const realNow = Date.now;
   const W = CC.World(31000, ["new", "new", "new"]); const [A, B, C] = await PW.setup(W, W.devices);
   Date.now = () => W.T;
@@ -343,7 +344,7 @@ T("R13-info live replay counters survive a reload and are kept per member key (a
 });
 
 T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rotation it has not taken) is kept, not counted against the forwarder", async () => {
-  const CC = require("./crdt-converge.test.js"); const PW = require("./fixtures/p2p-world.js");
+  const CC = require("./fixtures/crdt-world.js"); const PW = require("./fixtures/p2p-world.js");
   const realNow = Date.now;
   const W = CC.World(31007, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
   Date.now = () => W.T;
@@ -359,7 +360,7 @@ T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rot
 });
 
 (async () => {
-  if (!has) { console.log("r13.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("r13.test.js", "no server/ checkout"); }
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`r13.test.js: ${n} checks passed`);

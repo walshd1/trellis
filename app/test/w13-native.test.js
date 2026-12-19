@@ -66,8 +66,9 @@ function api(over = {}, locked = () => false, step = 100) {
 
   await ok("W13N-02 N8 previews: image/svg+xml, HTML, XHTML and XML are offered as a download, never inline", () => {
     const src = fs.readFileSync(path.join(__dirname, "..", "js", "objects", "files.js"), "utf8");
-    const box = { FileObj: {}, Store: { on() {} }, S: { ui: {} }, LX: (k, f) => f, L: k => k, ACT: {}, AFTER: [], addStyle() {}, esc: s => String(s), ic: () => "", console, document: { addEventListener() {}, getElementById: () => null } };
-    vm.runInNewContext(src + "\nthis.FilesUI = FilesUI;", box);
+    const box = { FileObj: {}, Store: { on() {} }, S: { ui: {} }, LX: (k, f) => f, LXP: () => (k, f) => f, L: k => k, ACT: {}, AFTER: [], addStyle() {}, esc: s => String(s), ic: () => "", console, document: { addEventListener() {}, getElementById: () => null } };
+    const tag = fs.readFileSync(path.join(__dirname, "..", "js", "core", "html-tag.js"), "utf8"); // files.js builds its markup with it
+    vm.runInNewContext(tag + "\nthis.HtmlTag = HtmlTag;\n" + src + "\nthis.FilesUI = FilesUI;", box);
     const pk = (type, name, kind) => box.FilesUI.previewKind({ type, name, kind });
     assert.strictEqual(pk("image/svg+xml", "logo.svg", "image"), "other");
     assert.strictEqual(pk("image/png", "a.png", "image"), "image");
@@ -79,7 +80,7 @@ function api(over = {}, locked = () => false, step = 100) {
     assert.strictEqual(pk("", "notes.md", "text"), "text");
     assert.strictEqual(pk("application/pdf", "a.pdf", "pdf"), "pdf");
     assert.strictEqual(pk("audio/mpeg", "a.mp3", "audio"), "audio");
-    assert.ok(/data-kind="\$\{previewKind\(e\)\}"/.test(src) && /previewKind\(e\) === "image" \? `<img/.test(src), "the page and the library thumbnail use the whitelist");
+    assert.ok(/data-kind="\$\{previewKind\(e\)\}"/.test(src) && /previewKind\(e\) === "image" \? (html)?`<img/.test(src), "the page and the library thumbnail use the whitelist");
   });
 
   await ok("W13N-03 26 tray: 3 Focus tasks → one call with \"3\" and the three titles; a 4th task calls again within 2 s", async () => {

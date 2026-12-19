@@ -6,9 +6,9 @@
            js/taskwarrior/shortcuts.js loads on first use.
    TW4S-03 row 203: issue providers load on first use (no startup script): Settings → Integrations lists them, adding one
            and syncing loads the module; a web page hands them to the sync server.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
+   Run: node app/test/taskwarrior-r4.smoke.js   (ONLY=TW4S-01 runs one). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, onLoad, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -23,7 +23,7 @@ const T = async (id, fn, o = {}) => {
   try {
     p = await ctx.newPage(); p.errs = []; p.scripts = [];
     p.on("pageerror", e => p.errs.push(e.message + " " + (e.stack || "").split("\n").slice(1, 3).join(" ")));
-    p.on("request", r => { if (r.resourceType() === "script") p.scripts.push(r.url().replace(/^.*\/app\//, "")); });
+    await onLoad(p, (u, t) => { if (t === "script") p.scripts.push(u.replace(/^.*\/app\//, "")); });
     await p.route(/^https?:\/\//, r => r.abort());
     await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
@@ -73,7 +73,8 @@ trellis.command("uda-go", "UDA go", async () => {
     ok(get("RT") === get("UPD") && get("RT0") === "null", "a task read from the API and sent back (the read view, or uda null) changes nothing: " + get("RT") + " / " + get("RT0"));
     for (const k of ["proto", "ctor", "date", "big", "name", "shape"]) ok(titles.some(t => t.startsWith("ERR " + k + ": ")), "refused: " + (titles.find(t => t.startsWith("ERR " + k + ":")) || titles.find(t => t.startsWith("NOERR " + k)) || k));
     const err = k => titles.find(t => t.startsWith("ERR " + k + ": ")) || "";
-    ok(/that name isn't allowed/.test(err("proto")) && /constructor isn't allowed/.test(err("ctor")) && /JSON/.test(err("date")) && /4096 bytes/.test(err("big")), "with the reason");
+    // proto / ctor: refused at the inbound boundary (js/integrations/plugin-runner.js, lib/inbound.js) before lib/uda.js sees them
+    ok(/that name isn't allowed/.test(err("proto")) && /isn't allowed/.test(err("ctor")) && /JSON/.test(err("date")) && /4096 bytes/.test(err("big")), "with the reason");
     ok(get("MANY").includes('"lane":"fast"') && get("LIST").includes('"owner":"sam"'), "updateMany and tasks.list carry them too");
     const stored = await ev(() => { const t = all().find(x => x.title === "Sprint task"); return t.uda; });
     ok(JSON.stringify(stored) === JSON.stringify({ [ns + ".sprint"]: "S12", [ns + ".meta"]: { tags: ["a", "b"] }, [ns + ".owner"]: "sam", [ns + ".lane"]: "fast" }), "stored flat on the task: " + JSON.stringify(stored));
@@ -87,36 +88,36 @@ trellis.command("uda-go", "UDA go", async () => {
   });
 
   /* ---------------- row 194: user shortcuts ---------------- */
-  await T("TW4S-02", async ({ p, ev, ok, wait, go }) => {
+  await T("TW4S-02", async ({ p, ev, ok, go }) => {
     ok(!p.scripts.some(s => /tw-shortcuts\.js/.test(s)), "js/taskwarrior/shortcuts.js is not loaded at start");
     const ids = await ev(() => [createTask({ title: "Call the plumber", status: "next" }).id, createTask({ title: "Second task", status: "next", tags: ["next"] }).id]);
-    await go("settings/keyboard"); await wait(400);
+    await go("settings/keyboard"); await settle(p);
     ok(await until(p, () => !!document.querySelector('[data-act="tw4u"][data-op="add"]')), "Settings → Keyboard → User shortcuts (module loaded on first use)");
-    await p.click('[data-act="tw4u"][data-op="sadd"]'); await wait(250);
+    await p.click('[data-act="tw4u"][data-op="sadd"]'); await settle(p);
     const sid = await ev(() => S.settings.userShortcuts.scripts[0].id);
-    await p.fill(`input[data-op="sname"][data-id="${sid}"]`, "Waiting on phone"); await p.dispatchEvent(`input[data-op="sname"][data-id="${sid}"]`, "change"); await wait(150);
-    await p.fill(`input[data-op="smod"][data-id="${sid}"]`, "/waiting @phone #followup -#next"); await p.dispatchEvent(`input[data-op="smod"][data-id="${sid}"]`, "change"); await wait(150);
-    await p.click('[data-act="tw4u"][data-op="add"]'); await wait(250);
+    await p.fill(`input[data-op="sname"][data-id="${sid}"]`, "Waiting on phone"); await p.dispatchEvent(`input[data-op="sname"][data-id="${sid}"]`, "change"); await settle(p);
+    await p.fill(`input[data-op="smod"][data-id="${sid}"]`, "/waiting @phone #followup -#next"); await p.dispatchEvent(`input[data-op="smod"][data-id="${sid}"]`, "change"); await settle(p);
+    await p.click('[data-act="tw4u"][data-op="add"]'); await settle(p);
     ok(await ev(() => S.settings.keyMap["usc.1"] === "Alt+1" && UX.effKey("usc.1") === "Alt+1"), "slot 1 gets Alt+1 (free in the Standard preset)");
-    await p.selectOption('select[data-op="target"][data-n="1"]', "script:" + sid); await wait(250);
-    await p.click('[data-act="tw4u"][data-op="add"]'); await wait(250);
-    await p.selectOption('select[data-op="target"][data-n="2"]', "key:star"); await wait(250);
+    await p.selectOption('select[data-op="target"][data-n="1"]', "script:" + sid); await settle(p);
+    await p.click('[data-act="tw4u"][data-op="add"]'); await settle(p);
+    await p.selectOption('select[data-op="target"][data-n="2"]', "key:star"); await settle(p);
     const opts = await ev(() => [...document.querySelectorAll('select[data-op="target"][data-n="1"] optgroup')].map(g => g.label + ":" + g.children.length).concat(document.querySelectorAll('select[data-op="target"]').length ? [] : [location.hash, JSON.stringify(S.settings.userShortcuts)]));
     ok(opts.some(o => /^Scripts:1$/.test(o)) && opts.some(o => /^Keyboard actions:/.test(o)) && opts.some(o => /^Command palette:/.test(o)), "the picker offers scripts, key actions and palette commands: " + opts.join(", "));
     ok(await ev(() => /User shortcut 1: Waiting on phone/.test(document.querySelector('#viewBody').innerText)), "Customise shortcuts lists the slot with its key");
     // run: keyboard cursor on the second task, Alt+1
     await go("next"); await p.mouse.click(5, 400);
-    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(r => r.dataset.id === id); render(); }, ids[1]); await wait(200);
-    await p.keyboard.press("Alt+1"); await wait(400);
+    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(r => r.dataset.id === id); render(); }, ids[1]); await settle(p);
+    await p.keyboard.press("Alt+1"); await settle(p);
     const t2 = await ev(id => { const t = S.tasks[id]; return { status: t.status, tags: t.tags, contexts: t.contexts }; }, ids[1]);
     ok(t2.status === "waiting" && t2.contexts.includes("phone") && t2.tags.includes("followup") && !t2.tags.includes("next"), "Alt+1 runs the script on the selected task: " + JSON.stringify(t2));
     ok(await ev(id => S.tasks[id].status === "next", ids[0]), "the other task is unchanged");
-    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(r => r.dataset.id === id); render(); }, ids[0]); await wait(200);
-    await p.keyboard.press("Alt+2"); await wait(300);
+    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(r => r.dataset.id === id); render(); }, ids[0]); await settle(p);
+    await p.keyboard.press("Alt+2"); await settle(p);
     ok(await ev(id => !!S.tasks[id].starred, ids[0]), "Alt+2 (a key action) stars the selected task");
     // a conflict: the Things preset already uses Alt+3 → the new slot gets no key and says so
-    await ev(() => { S.settings.keyPreset = "things"; saveSettings(); go("settings/keyboard"); }); await wait(400);
-    await p.click('[data-act="tw4u"][data-op="add"]'); await wait(300);
+    await ev(() => { S.settings.keyPreset = "things"; saveSettings(); go("settings/keyboard"); }); await settle(p);
+    await p.click('[data-act="tw4u"][data-op="add"]'); await settle(p);
     ok(await ev(() => !S.settings.keyMap["usc.3"] && !(UX.conflicts()["usc.3"])), "slot 3: Alt+3 is the Things preset's, so no key is taken");
     ok(await ev(() => /Alt\+3 is already in use/.test(document.body.innerText)), "and the toast says to record another key");
     // a plug-in command as a target, with the selected task
@@ -126,7 +127,7 @@ trellis.command("uda-go", "UDA go", async () => {
     ok(r !== false && await until(p, id => (S.tasks[id].tags || []).includes("plugged"), ids[0]), "a plug-in command target runs with the task");
     // a palette command that needs an open task ("Set status: …"): opened first
     await ev(() => { closeDrawer(); S.openId = null; }); await go("next");
-    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(x => x.dataset.id === id); render(); }, ids[0]); await wait(200);
+    await ev(id => { const rows = [...document.querySelectorAll("#viewBody .row[data-id]")]; S.kb = rows.findIndex(x => x.dataset.id === id); render(); }, ids[0]); await settle(p);
     const r2 = await ev(() => TW4U.run("cmd:Set status: Someday / Maybe"));
     ok(r2 && await ev(id => S.tasks[id].status === "someday", ids[0]), "a palette command for the open task acts on the selected one");
     ok(await ev(() => TW4U.run("cmd:No such command") === false && TW4U.run("script:nope") === false), "missing targets say so and do nothing");
@@ -134,9 +135,9 @@ trellis.command("uda-go", "UDA go", async () => {
   });
 
   /* ---------------- row 203: Bugwarrior's trackers, loaded on first use ---------------- */
-  await T("TW4S-03", async ({ p, ev, ok, wait, go }) => {
+  await T("TW4S-03", async ({ p, ev, ok, go }) => {
     ok(!p.scripts.some(s => /wave12-sources\.js|bw-sources\.js/.test(s)) && await ev(() => typeof TrellisBwSources === "undefined"), "no provider module is loaded at start");
-    await go("settings/integrations"); await wait(300);
+    await go("settings/integrations"); await settle(p);
     const opts = await ev(() => [...document.querySelectorAll('form[data-form="gx-src-add"] select[name=type] option')].map(o => o.value));
     const nine = ["youtrack", "bugzilla", "pagure", "taiga", "phabricator", "todoist", "kanboard", "shortcut", "trac"];
     ok(nine.every(k => opts.includes(k)) && opts.length >= 23, opts.length + " source types offered: " + opts.join(", "));

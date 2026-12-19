@@ -12,7 +12,7 @@
  * an end-to-end encrypted library stays encrypted.
  */
 const { HttpError } = require("./http-util");
-const { createSafeFetch } = require("./safe-fetch");
+const { prsFetch } = require("./fetch-profiles");
 
 const MAX_PAGES = 10, PER_PAGE = 100;
 const str = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").slice(0, n);
@@ -21,7 +21,7 @@ function normGithub(list) { return (Array.isArray(list) ? list : []).map(p => ({
 function normGitlab(list) { return (Array.isArray(list) ? list : []).map(p => ({ provider: "gitlab", id: "gl" + (p.id || p.iid), number: p.iid, title: str(p.title, 500), text: str([p.title, p.description, p.source_branch].join(" "), 8000), state: p.state === "merged" ? "merged" : p.state === "closed" ? "closed" : "open", url: str(p.web_url, 500), updatedAt: str(p.updated_at, 40) })); }
 
 function createPrSync({ fetchImpl, lookup, allowHosts } = {}) {
-  const fetcher = fetchImpl || createSafeFetch({ redirect: "error", timeoutMs: 15000, maxBytes: 8 * 1024 * 1024, agent: "TrellisSync-prs", lookup, allowHosts: allowHosts || [] }).fetch;
+  const fetcher = fetchImpl || prsFetch(allowHosts, lookup).fetch;
   async function list(body) {
     const provider = body.provider === "gitlab" ? "gitlab" : "github";
     const repo = String(body.repo || "").trim(); const token = String(body.token || "");

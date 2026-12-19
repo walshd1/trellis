@@ -1,0 +1,76 @@
+# Rendered by deploy/terraform/modules/trellis-vm-cloudinit (role ${role}). Same hardening as server/docker-compose.yml:
+# read-only root, tmpfs /tmp, no capabilities, no privilege gain, limits, init, health check, drain-sized stop grace,
+# rotated logs. Secrets come from /etc/trellis/secrets.env (0600, written before every start).
+x-trellis-hardening: &trellis-hardening
+  read_only: true
+  tmpfs:
+    - /tmp:size=64m,mode=1777,noexec,nosuid,nodev
+  cap_drop: [ALL]
+  security_opt:
+    - no-new-privileges:true
+  pids_limit: 256
+  mem_limit: 1g
+  init: true
+  user: "1000:1000"
+  restart: unless-stopped
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/node", "/app/src/healthcheck.js"]
+    interval: 30s
+    timeout: 5s
+    start_period: 20s
+    retries: 3
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  trellis:
+    <<: *trellis-hardening
+    image: ${image}
+    pull_policy: missing
+    env_file: /etc/trellis/secrets.env
+    environment:
+%{ for k, v in env ~}
+      ${k}: ${jsonencode(v)}
+%{ endfor ~}
+    volumes:
+      - /var/lib/trellis/data:/data
+      - /var/lib/trellis/backups:/backups
+    expose:
+      - "8787"
+%{ if metrics != "" ~}
+    ports:
+      - "${metrics}:9464"
+%{ endif ~}
+
+  caddy:
+    image: ${caddy_image}
+    pull_policy: missing
+    restart: unless-stopped
+    depends_on:
+      - trellis
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777,nosuid,nodev
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    volumes:
+      - /etc/trellis/Caddyfile:/etc/caddy/Caddyfile:ro
+      - /var/lib/trellis/caddy-data:/data
+      - /var/lib/trellis/caddy-config:/config

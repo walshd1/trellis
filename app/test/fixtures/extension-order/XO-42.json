@@ -1,0 +1,17 @@
+[
+ {
+  "check": "completeProject repeats, reopenTask write-back, trashTask confirm",
+  "want": [
+   "repeat => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] ; Completed project “Weekly” | Duplicated as “Weekly (Copy)” | Weekly repeats. The next one is ready for Nov 24.",
+   "once => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] ; Completed project “Once”",
+   "missing => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] ; ",
+   "paused => undefined ; Weekly:archived@2026-11-17[Plan=done,Dropped=done] Weekly:active@2026-11-24[Plan=next] Once:archived[Ship=done] Paused:archived[] ; Completed project “Paused”",
+   "reopen obsidian => undefined ; next wb true",
+   "reopen plain => undefined ; next wb false ; undefined",
+   "trash => undefined:kept,undefined:kept,undefined:kept,undefined:trashed,undefined:trashed,undefined:trashed,undefined:kept ; Press the key again to move “Key delete” to Trash | Press the key again to move “Other key” to Trash | Press the key again to move “Key delete” to Trash | Moved to Trash | Moved to Trash | Moved to Trash | Press the key again to move “Other key” to Trash",
+   "trash off => undefined:trashed ; Moved to Trash",
+   "trash silent => undefined:kept ; Press the key again to move “Silent” to Trash",
+   "trash throwing toast => kept"
+  ]
+ }
+]

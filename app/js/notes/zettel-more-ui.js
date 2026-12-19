@@ -4,22 +4,25 @@
  * (row 95), version history from the note head (row 101, js/notes/docs-history.js), compile into a manuscript (Zettlr projects,
  * row 111), Markdown / Word / HTML / PDF export (row 129), extract a heading (Obsidian Note composer, row 81), slip-box notes
  * on a whiteboard (Obsidian Canvas, row 126), the custom ID pattern settings (Zettlr, row 3) and the CSS snippet editor (row 124).
- * CONTRACT.md "Slip-box extras". Tests: test/zk-more.smoke.js. */
+ * CONTRACT.md "Slip-box extras". Tests: test/zk-more.smoke.js, test/html-tag.smoke.js (HT-26: the same markup as the
+ * hand-escaped version before it). Markup is built with the html tag (js/core/html-tag.js). */
 "use strict";
 (() => {
   const X = ZKX, IT = LXP("zkx."), IZ = LXP("zk.");
   const $q = $, $qa = $$; // core.js
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
   const { isNote, typeOf } = ZK; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
-  const TYPES = ["fleeting", "literature", "permanent", "structure"];
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
   /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
   const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();
   const chars = md => plain(md).length;
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
-  /** A small icon button with its label as aria-label and title (the label shown too for a non-icon class). */
-  const btn = (act, icon, label, attrs = "", cls = "icon-btn sm") => `<button type="button" class="${cls}" data-act="${act}" ${attrs} aria-label="${esc(label)}" title="${esc(label)}">${ic(icon)}${cls.includes("icon-btn") ? "" : `<span>${esc(label)}</span>`}</button>`;
+  /** A small icon button with its label as aria-label and title (the label shown too for a non-icon class).
+   *  @param {*} [attrs] extra attributes: an html template, or a string of attribute markup */
+  const btn = (act, icon, label, attrs = "", cls = "icon-btn sm") => html`<button type="button" class="${cls}" data-act="${act}" ${raw(String(attrs))} aria-label="${label}" title="${label}">${icH(icon)}${cls.includes("icon-btn") ? "" : html`<span>${label}</span>`}</button>`;
   X.files = [];
   /** Save a slip-box extras export (X.files keeps it for the tests) under a safe file name through core.js saveDownload; toasts "Saved" unless the app's own save dialog said so. @param {string} name @param {string|Uint8Array} data @param {string} type */
   function deliver(name, data, type) {
@@ -30,7 +33,7 @@
   const refresh = () => { if (/^settings/.test(S.route)) renderBody(); };
 
   /* ======================================================================
-     0. WORDS WRITTEN PER DAY (row 82, Zettlr's writing statistics; this device: meta zkxWords = {"YYYY-MM-DD": words})
+     WORDS WRITTEN PER DAY (row 82, Zettlr's writing statistics; this device: meta zkxWords = {"YYYY-MM-DD": words})
      ====================================================================== */
   const wc = s => (String(s || "").match(/[\p{L}\p{N}]\S*/gu) || []).length;
   const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -50,7 +53,7 @@
   window.addEventListener("pagehide", wflush);
 
   /* ======================================================================
-     0b. CSS SNIPPETS (row 124; settings.customCss = {on, items: [{id, name, css, on, scope: "notes" | "app"}]}, this device)
+     CSS SNIPPETS (row 124; settings.customCss = {on, items: [{id, name, css, on, scope: "notes" | "app"}]}, this device)
      ====================================================================== */
   /** User CSS without remote loads: comments, @import / @namespace, url() / src() other than data: raster images, image-set(),
    * image(), cross-fade(), element(), expression(), -moz-binding and behavior go; every escape is decoded first (u\72l( is url(,
@@ -65,7 +68,7 @@
     let dep = 0, q = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === "\\") i++; else if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === "{") dep++; else if (c === "}" && --dep < 0) return null; }
     if (dep || q) return null;
-    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\(\s*(["']?)\s*([^"')]*)\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
+    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\(\s*(?!\s)(["']?)\s*(?!\s)([^"')]*)(?![^"')])\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
       .replace(/\b(url|src)\((?!\s*["']?data:image\/(png|jpe?g|gif|webp)[;,])/gi, "x-blocked(").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|expression\(|-moz-binding|behavior\s*:/gi, "x-blocked(");
   }
   /** Put the enabled snippets in one <style id="zkx-css">: "notes" ones inside @scope (notes, the slip-box list and panel). */
@@ -82,7 +85,7 @@
   applyCss();
 
   /* ======================================================================
-     1. NOTE PROPERTIES (row 128): page.zk.props = {key: value}; types in settings.zk.props = [{k, t, o?}]
+     NOTE PROPERTIES (row 128): page.zk.props = {key: value}; types in settings.zk.props = [{k, t, o?}]
      ====================================================================== */
   const PT = ["text", "number", "date", "checkbox", "select", "list", "url"];
   const PTK = { text: "afd.t.text", number: "afd.t.number", date: "io.cDate", checkbox: "afd.t.checkbox", select: "zkx.pt.select", list: "om.v.list", url: "edg.webUrl" };
@@ -116,24 +119,24 @@
   const show = (t, v) => (v == null ? "" : t === "checkbox" ? (coerce(t, v) ? "✓" : "") : Array.isArray(v) ? v.join(", ") : String(v));
   /** The input for one property value of a note, by type (checkbox, number, date, select, list, text). */
   function editor(pid, k, v, t, label) {
-    const a = `data-act-change="zkx-prop" data-v="${esc(pid)}" data-k="${esc(k)}" aria-label="${esc(label || k)}"`;
-    if (t === "checkbox") return `<input type="checkbox" ${a} ${coerce(t, v) ? "checked" : ""}>`;
-    if (t === "select") { const o = ((defs().find(d => d.k === k) || {}).o || []); return `<select class="ctl sm" ${a}><option value=""></option>${o.concat(v && !o.includes(String(v)) ? [String(v)] : []).map(x => `<option ${String(v) === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>`; }
+    const a = html`data-act-change="zkx-prop" data-v="${pid}" data-k="${k}" aria-label="${label || k}"`;
+    if (t === "checkbox") return html`<input type="checkbox" ${a} ${coerce(t, v) ? "checked" : ""}>`;
+    if (t === "select") { const o = ((defs().find(d => d.k === k) || {}).o || []); return html`<select class="ctl sm" ${a}><option value=""></option>${o.concat(v && !o.includes(String(v)) ? [String(v)] : []).map(x => html`<option ${String(v) === x ? "selected" : ""}>${x}</option>`)}</select>`; }
     const ty = { number: "number", date: "date", url: "url" }[t] || "text";
-    return `<input class="ctl sm" type="${ty}" ${a} value="${esc(show(t, v))}">`;
+    return html`<input class="ctl sm" type="${ty}" ${a} value="${show(t, v)}">`;
   }
   /** The Properties block under a note's title: each property with its editor and remove button, and Add property. */
   function propsHTML(p) {
     const pr = p.zk.props || {}; const ks = Object.keys(pr).filter(k => KEY_RE.test(k));
-    return `<div class="zkx-props" role="group" aria-label="${esc(LX("afd.props", "Properties"))}">${ks.map(k => { const t = typeOfProp(k); return `<div class="zkx-prow"><span class="zkx-pk" title="${esc(ptLabel(t))}">${esc(k)}</span>${editor(p.id, k, pr[k], t, k)}${t === "url" && /^https?:\/\//i.test(pr[k]) ? `<a class="icon-btn sm" href="${esc(pr[k])}" target="_blank" rel="noopener noreferrer" aria-label="${esc(LX("edg.open", "Open"))}">${ic("link")}</a>` : ""}${btn("zkx-pdel", "x", IT("pdel", "Remove property"), `data-v="${esc(p.id)}" data-k="${esc(k)}"`)}</div>`; }).join("")}<button type="button" class="btn sm zkx-padd" data-act="zkx-padd" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(LX("om.addProp", "Add property"))}</span></button></div>`;
+    return html`<div class="zkx-props" role="group" aria-label="${LX("afd.props", "Properties")}">${ks.map(k => { const t = typeOfProp(k); return html`<div class="zkx-prow"><span class="zkx-pk" title="${ptLabel(t)}">${k}</span>${editor(p.id, k, pr[k], t, k)}${t === "url" && /^https?:\/\//i.test(pr[k]) ? html`<a class="icon-btn sm" href="${pr[k]}" target="_blank" rel="noopener noreferrer" aria-label="${LX("edg.open", "Open")}">${icH("link")}</a>` : ""}${btn("zkx-pdel", "x", IT("pdel", "Remove property"), html`data-v="${p.id}" data-k="${k}"`)}</div>`; })}<button type="button" class="btn sm zkx-padd" data-act="zkx-padd" data-v="${p.id}">${icH("plus")}<span>${LX("om.addProp", "Add property")}</span></button></div>`;
   }
   ACT["zkx-prop"] = el => { const k = el.dataset.k, t = typeOfProp(k); setProp(el.dataset.v, k, coerce(t, el.type === "checkbox" ? el.checked : el.value)); };
   ACT["zkx-pdel"] = el => setProp(el.dataset.v, el.dataset.k, undefined);
   /** The Add property dialog: pick a defined property or define a new one (name and type). */
   function defForm(pid) {
-    const ds = defs(); const ks = propKeys();
-    openModal(`<h2>${esc(LX("om.addProp", "Add property"))}</h2><form data-form="zkx-padd" data-v="${esc(pid || "")}" class="stack" autocomplete="off"><label class="lbl">${esc(LX("mg.name", "Name"))}<input class="ctl" name="k" list="zkx-pks" required maxlength="40" pattern="[A-Za-z_][A-Za-z0-9_\\-]*" aria-describedby="zkx-perr"></label><datalist id="zkx-pks">${ks.map(k => `<option value="${esc(k)}">`).join("")}</datalist><label class="lbl">${esc(LX("zk.type", "Type"))}<select class="ctl" name="t">${PT.map(t => `<option value="${t}">${esc(ptLabel(t))}</option>`).join("")}</select></label><label class="lbl">${esc(IT("popts", "Choices (a, b, c)"))}<input class="ctl" name="o"></label><p id="zkx-perr" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${esc(LX("capture.add", "Add"))}</button></div></form>`);
-    void ds; setTimeout(() => { const i = $q('#modalWrap input[name="k"]'); if (i) i.focus(); }, 30);
+    const ks = propKeys();
+    openModal(String(html`<h2>${LX("om.addProp", "Add property")}</h2><form data-form="zkx-padd" data-v="${pid || ""}" class="stack" autocomplete="off"><label class="lbl">${LX("mg.name", "Name")}<input class="ctl" name="k" list="zkx-pks" required maxlength="40" pattern="[A-Za-z_][A-Za-z0-9_\\-]*" aria-describedby="zkx-perr"></label><datalist id="zkx-pks">${ks.map(k => html`<option value="${k}">`)}</datalist><label class="lbl">${LX("zk.type", "Type")}<select class="ctl" name="t">${PT.map(t => html`<option value="${t}">${ptLabel(t)}</option>`)}</select></label><label class="lbl">${IT("popts", "Choices (a, b, c)")}<input class="ctl" name="o"></label><p id="zkx-perr" class="w12n-err" role="alert"></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${LX("capture.add", "Add")}</button></div></form>`));
+    setTimeout(() => { const i = $q('#modalWrap input[name="k"]'); if (i) i.focus(); }, 30);
   }
   /** Define (or retype) a property for the whole box: {k, t, o}. */
   function define(k, t, o) {
@@ -151,7 +154,7 @@
   ACT["zkx-pdef"] = el => { const k = el.dataset.k; if (el.value === "") ZK.setCfg({ props: defs().filter(d => d.k !== k) }); else define(k, el.value, (defs().find(d => d.k === k) || {}).o); renderBody(); };
 
   /* ======================================================================
-     2. TABLE AND CARD VIEWS (row 133, Obsidian Bases): settings.zk.base = {view, cols, sort: {k, d}, f: [{k, op, v}]}
+     TABLE AND CARD VIEWS (row 133, Obsidian Bases): settings.zk.base = {view, cols, sort: {k, d}, f: [{k, op, v}]}
      ====================================================================== */
   const BUILT = {
     id: [() => "ID", p => String(p.zk.id)], title: [() => LX("sort.title", "Title"), p => titleOf(p)], type: [() => IZ("type", "Type"), p => typeLabel(typeOf(p))],
@@ -189,19 +192,19 @@
   function table() {
     const b = base(); const all = ["id", "title", "type", "tags", "created", "modified", "words", "chars", "links"].concat(propKeys()); const cols = b.cols.filter(k => all.includes(k));
     const ns = rows(); const lim = Math.max(300, +S.ui.zkxLim || 0); const chosen = sel();
-    const seg = `<div class="seg" role="group" aria-label="${esc(LX("vx.view", "View"))}">${[["table", LX("afe.slash.table", "Table"), "table"], ["cards", IT("cards", "Cards"), "board"]].map(([v, l, i]) => `<button type="button" class="${b.view === v ? "on" : ""}" aria-pressed="${b.view === v}" data-act="zkx-base" data-op="view" data-v="${v}">${ic(i)}${esc(l)}</button>`).join("")}</div>`;
+    const seg = html`<div class="seg" role="group" aria-label="${LX("vx.view", "View")}">${[["table", LX("afe.slash.table", "Table"), "table"], ["cards", IT("cards", "Cards"), "board"]].map(([v, l, i]) => html`<button type="button" class="${b.view === v ? "on" : ""}" aria-pressed="${b.view === v}" data-act="zkx-base" data-op="view" data-v="${v}">${icH(i)}${l}</button>`)}</div>`;
     const op = k => (S.ui.zkxDd || {})[k] ? " open" : "";
-    const colsBox = `<details class="zkx-dd" data-dd="cols"${op("cols")}><summary>${esc(LX("afd.columns", "Columns"))}</summary><div class="zkx-ddb">${all.map(k => `<label class="zk-gt"><input type="checkbox" data-act-change="zkx-basec" data-op="col" data-k="${esc(k)}" ${cols.includes(k) ? "checked" : ""}>${esc(colLabel(k))}</label>`).join("")}</div></details>`;
-    const fRow = (f, i) => `<div class="zkx-frow"><select class="ctl sm" data-act-change="zkx-basec" data-op="fk" data-i="${i}" aria-label="${esc(LX("vx.fbField", "Field"))}">${all.map(k => `<option value="${esc(k)}" ${f.k === k ? "selected" : ""}>${esc(colLabel(k))}</option>`).join("")}</select><select class="ctl sm" data-act-change="zkx-basec" data-op="fop" data-i="${i}" aria-label="${esc(LX("vx.fbOp", "Condition"))}">${OPS.map(o => `<option value="${o}" ${f.op === o ? "selected" : ""}>${esc(opLabel(o))}</option>`).join("")}</select>${f.op === "empty" || f.op === "set" ? "" : `<input class="ctl sm" data-act-change="zkx-basec" data-op="fv" data-i="${i}" value="${esc(f.v || "")}" aria-label="${esc(LX("vx.fbValue", "Value"))}">`}${btn("zkx-base", "x", LX("om.removeFilter", "Remove filter"), `data-op="fdel" data-i="${i}"`)}</div>`;
-    const filt = `<details class="zkx-dd" data-dd="f"${op("f")}><summary>${esc(LX("filters.button", "Filters"))} <span class="muted">${b.f.length}</span></summary><div class="zkx-ddb">${b.f.map(fRow).join("")}<button type="button" class="btn sm" data-act="zkx-base" data-op="fadd">${ic("plus")}<span>${esc(IT("fAdd", "Add filter"))}</span></button></div></details>`;
-    const pdefs = `<details class="zkx-dd" data-dd="p"${op("p")}><summary>${esc(LX("afd.props", "Properties"))}</summary><div class="zkx-ddb">${propKeys().map(k => `<label class="zkx-prow"><span class="zkx-pk">${esc(k)}</span><select class="ctl sm" data-act-change="zkx-pdef" data-k="${esc(k)}">${PT.map(t => `<option value="${t}" ${typeOfProp(k) === t ? "selected" : ""}>${esc(ptLabel(t))}</option>`).join("")}</select></label>`).join("") || `<p class="muted zk-small">${esc(LX("afd.noProps", "No properties yet."))}</p>`}<button type="button" class="btn sm" data-act="zkx-padd">${ic("plus")}<span>${esc(LX("om.addProp", "Add property"))}</span></button></div></details>`;
-    const acts = `<span class="zkx-selacts"${chosen.length ? "" : " hidden"}><span class="muted">${esc(LX("bulk.selected", "{count} selected", { count: chosen.length }))}</span><button type="button" class="btn sm" data-act="zkx-compile" data-from="sel">${esc(IT("compile", "Compile"))}</button></span>`;
-    const bar = `<div class="zkx-bbar">${seg}${colsBox}${filt}${pdefs}${acts}<span class="muted zk-small" data-zkx-count>${esc(LX("i7.nOfM", "{n} of {total}", { n: ns.length, total: ix().ns.length }))}</span></div>`;
-    const shown = ns.slice(0, lim); const more = ns.length > lim ? `<div class="zk-more"><button type="button" class="btn sm" data-act="zkx-base" data-op="more">${esc(LX("w12n.showMore", "Show {n} more", { n: Math.min(300, ns.length - lim) }))}</button></div>` : "";
-    if (b.view === "cards") return bar + `<div class="zkx-cards">${shown.map(p => `<article class="card zkx-card"><label class="zkx-ck"><input type="checkbox" data-act-change="zkx-basec" data-op="sel" data-v="${esc(p.id)}" ${chosen.includes(p.id) ? "checked" : ""} aria-label="${esc(LX("dx.org.select", "Select {title}", { title: titleOf(p) }))}"></label><button type="button" class="zkx-ct" data-act="zk-open" data-v="${esc(p.id)}" data-zk-prev="${esc(p.id)}"><span class="zk-id mono">${esc(p.zk.id)}</span> <b>${esc(titleOf(p))}</b></button><span class="zk-tchip zk-t-${typeOf(p)}">${esc(typeLabel(typeOf(p)))}</span><p class="zkx-cx">${esc(plain(p.body).slice(0, 180))}</p><div class="zkx-cp">${cols.filter(k => !["id", "title", "type"].includes(k)).map(k => { const t = cellText(p, k); return t ? `<span class="chip"><span class="muted">${esc(colLabel(k))}</span> ${esc(t)}</span>` : ""; }).join("")}</div></article>`).join("") || `<p class="muted">${esc(IZ("none", "No notes here."))}</p>`}</div>` + more;
-    const th = k => { const on = b.sort && b.sort.k === k; return `<th scope="col" aria-sort="${on ? (b.sort.d < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="zkx-th" data-act="zkx-base" data-op="sort" data-k="${esc(k)}">${esc(colLabel(k))}${on ? (b.sort.d < 0 ? " ↓" : " ↑") : ""}</button></th>`; };
-    const td = (p, k) => (k === "title" ? `<td><button type="button" class="zkx-tl" data-act="zk-open" data-v="${esc(p.id)}" data-zk-prev="${esc(p.id)}">${esc(titleOf(p)) || `<span class="muted">${esc(LX("afp.untitled", "Untitled"))}</span>`}</button></td>` : BUILT[k] ? `<td class="${k === "id" ? "mono" : ""}">${esc(cellText(p, k))}</td>` : `<td>${editor(p.id, k, (p.zk.props || {})[k], typeOfProp(k), k + " · " + titleOf(p))}</td>`);
-    return bar + `<div class="zkx-scroll"><table class="zkx-tab"><thead><tr><th scope="col"><input type="checkbox" data-act-change="zkx-basec" data-op="selall" aria-label="${esc(LX("dx.org.selAll", "Select all"))}" ${shown.length && shown.every(p => chosen.includes(p.id)) ? "checked" : ""}></th>${cols.map(th).join("")}</tr></thead><tbody>${shown.map(p => `<tr><td><input type="checkbox" data-act-change="zkx-basec" data-op="sel" data-v="${esc(p.id)}" ${chosen.includes(p.id) ? "checked" : ""} aria-label="${esc(LX("dx.org.select", "Select {title}", { title: titleOf(p) }))}"></td>${cols.map(k => td(p, k)).join("")}</tr>`).join("")}</tbody></table></div>${shown.length ? "" : `<p class="muted">${esc(IZ("none", "No notes here."))}</p>`}` + more;
+    const colsBox = html`<details class="zkx-dd" data-dd="cols"${op("cols")}><summary>${LX("afd.columns", "Columns")}</summary><div class="zkx-ddb">${all.map(k => html`<label class="zk-gt"><input type="checkbox" data-act-change="zkx-basec" data-op="col" data-k="${k}" ${cols.includes(k) ? "checked" : ""}>${colLabel(k)}</label>`)}</div></details>`;
+    const fRow = (f, i) => html`<div class="zkx-frow"><select class="ctl sm" data-act-change="zkx-basec" data-op="fk" data-i="${i}" aria-label="${LX("vx.fbField", "Field")}">${all.map(k => html`<option value="${k}" ${f.k === k ? "selected" : ""}>${colLabel(k)}</option>`)}</select><select class="ctl sm" data-act-change="zkx-basec" data-op="fop" data-i="${i}" aria-label="${LX("vx.fbOp", "Condition")}">${OPS.map(o => html`<option value="${o}" ${f.op === o ? "selected" : ""}>${opLabel(o)}</option>`)}</select>${f.op === "empty" || f.op === "set" ? "" : html`<input class="ctl sm" data-act-change="zkx-basec" data-op="fv" data-i="${i}" value="${f.v || ""}" aria-label="${LX("vx.fbValue", "Value")}">`}${btn("zkx-base", "x", LX("om.removeFilter", "Remove filter"), html`data-op="fdel" data-i="${i}"`)}</div>`;
+    const filt = html`<details class="zkx-dd" data-dd="f"${op("f")}><summary>${LX("filters.button", "Filters")} <span class="muted">${b.f.length}</span></summary><div class="zkx-ddb">${b.f.map(fRow)}<button type="button" class="btn sm" data-act="zkx-base" data-op="fadd">${icH("plus")}<span>${IT("fAdd", "Add filter")}</span></button></div></details>`;
+    const pdefs = html`<details class="zkx-dd" data-dd="p"${op("p")}><summary>${LX("afd.props", "Properties")}</summary><div class="zkx-ddb">${propKeys().map(k => html`<label class="zkx-prow"><span class="zkx-pk">${k}</span><select class="ctl sm" data-act-change="zkx-pdef" data-k="${k}">${PT.map(t => html`<option value="${t}" ${typeOfProp(k) === t ? "selected" : ""}>${ptLabel(t)}</option>`)}</select></label>`)}${propKeys().length ? "" : html`<p class="muted zk-small">${LX("afd.noProps", "No properties yet.")}</p>`}<button type="button" class="btn sm" data-act="zkx-padd">${icH("plus")}<span>${LX("om.addProp", "Add property")}</span></button></div></details>`;
+    const acts = html`<span class="zkx-selacts"${chosen.length ? "" : " hidden"}><span class="muted">${LX("bulk.selected", "{count} selected", { count: chosen.length })}</span><button type="button" class="btn sm" data-act="zkx-compile" data-from="sel">${IT("compile", "Compile")}</button></span>`;
+    const bar = html`<div class="zkx-bbar">${seg}${colsBox}${filt}${pdefs}${acts}<span class="muted zk-small" data-zkx-count>${LX("i7.nOfM", "{n} of {total}", { n: ns.length, total: ix().ns.length })}</span></div>`;
+    const shown = ns.slice(0, lim); const more = ns.length > lim ? html`<div class="zk-more"><button type="button" class="btn sm" data-act="zkx-base" data-op="more">${LX("w12n.showMore", "Show {n} more", { n: Math.min(300, ns.length - lim) })}</button></div>` : "";
+    if (b.view === "cards") return "" + bar + html`<div class="zkx-cards">${shown.map(p => html`<article class="card zkx-card"><label class="zkx-ck"><input type="checkbox" data-act-change="zkx-basec" data-op="sel" data-v="${p.id}" ${chosen.includes(p.id) ? "checked" : ""} aria-label="${LX("dx.org.select", "Select {title}", { title: titleOf(p) })}"></label><button type="button" class="zkx-ct" data-act="zk-open" data-v="${p.id}" data-zk-prev="${p.id}"><span class="zk-id mono">${p.zk.id}</span> <b>${titleOf(p)}</b></button><span class="zk-tchip zk-t-${typeOf(p)}">${typeLabel(typeOf(p))}</span><p class="zkx-cx">${plain(p.body).slice(0, 180)}</p><div class="zkx-cp">${cols.filter(k => !["id", "title", "type"].includes(k)).map(k => { const t = cellText(p, k); return t ? html`<span class="chip"><span class="muted">${colLabel(k)}</span> ${t}</span>` : ""; })}</div></article>`)}${shown.length ? "" : html`<p class="muted">${IZ("none", "No notes here.")}</p>`}</div>` + more;
+    const th = k => { const on = b.sort && b.sort.k === k; return html`<th scope="col" aria-sort="${on ? (b.sort.d < 0 ? "descending" : "ascending") : "none"}"><button type="button" class="zkx-th" data-act="zkx-base" data-op="sort" data-k="${k}">${colLabel(k)}${on ? (b.sort.d < 0 ? " ↓" : " ↑") : ""}</button></th>`; };
+    const td = (p, k) => (k === "title" ? html`<td><button type="button" class="zkx-tl" data-act="zk-open" data-v="${p.id}" data-zk-prev="${p.id}">${titleOf(p) || html`<span class="muted">${LX("afp.untitled", "Untitled")}</span>`}</button></td>` : BUILT[k] ? html`<td class="${k === "id" ? "mono" : ""}">${cellText(p, k)}</td>` : html`<td>${editor(p.id, k, (p.zk.props || {})[k], typeOfProp(k), k + " · " + titleOf(p))}</td>`);
+    return "" + bar + html`<div class="zkx-scroll"><table class="zkx-tab"><thead><tr><th scope="col"><input type="checkbox" data-act-change="zkx-basec" data-op="selall" aria-label="${LX("dx.org.selAll", "Select all")}" ${shown.length && shown.every(p => chosen.includes(p.id)) ? "checked" : ""}></th>${cols.map(th)}</tr></thead><tbody>${shown.map(p => html`<tr><td><input type="checkbox" data-act-change="zkx-basec" data-op="sel" data-v="${p.id}" ${chosen.includes(p.id) ? "checked" : ""} aria-label="${LX("dx.org.select", "Select {title}", { title: titleOf(p) })}"></td>${cols.map(k => td(p, k))}</tr>`)}</tbody></table></div>${shown.length ? "" : html`<p class="muted">${IZ("none", "No notes here.")}</p>`}` + more;
   }
   document.addEventListener("toggle", e => { const d = e.target; if (d && d.matches && d.matches("details[data-dd]")) S.ui.zkxDd = Object.assign({}, S.ui.zkxDd, { [d.dataset.dd]: d.open }); }, true);
   ACT["zkx-base"] = (el, e, c) => {
@@ -223,22 +226,22 @@
   };
 
   /* ======================================================================
-     3. KEYWORD REGISTER (row 45, Luhmann): every keyword, its count, entry notes (settings.zk.reg = {keyword: [noteId]}) and notes
+     KEYWORD REGISTER (row 45, Luhmann): every keyword, its count, entry notes (settings.zk.reg = {keyword: [noteId]}) and notes
      ====================================================================== */
   function reg() {
     const counts = ZK.tagTree(); const q = String(S.ui.zkxRq || "").toLowerCase().replace(/^#/, ""); const I = ix(); const R = cfg().reg || {};
     const keys = Object.keys(counts).filter(k => !q || k.includes(q)).sort((a, b) => a.localeCompare(b));
     const under = k => I.ns.filter(p => (I.tags.get(p.id) || []).some(t => t === k || t.startsWith(k + "/")));
-    const item = (p, k, pinned) => `<li><button type="button" class="zk-bl" data-act="zk-open" data-v="${esc(p.id)}" data-zk-prev="${esc(p.id)}"><b><span class="zk-id mono">${esc(p.zk.id)}</span> ${esc(titleOf(p))}</b></button>${btn("zkx-reg", pinned ? "x" : "star", pinned ? IT("unpin", "Not an entry note") : IT("pin", "Make it an entry note"), `data-k="${esc(k)}" data-v="${esc(String(p.zk.id))}"`)}</li>`;
+    const item = (p, k, pinned) => html`<li><button type="button" class="zk-bl" data-act="zk-open" data-v="${p.id}" data-zk-prev="${p.id}"><b><span class="zk-id mono">${p.zk.id}</span> ${titleOf(p)}</b></button>${btn("zkx-reg", pinned ? "x" : "star", pinned ? IT("unpin", "Not an entry note") : IT("pin", "Make it an entry note"), html`data-k="${k}" data-v="${String(p.zk.id)}"`)}</li>`;
     const letters = [...new Set(keys.map(k => k[0].toUpperCase()))];
-    return `<div class="zk-bar"><input class="ctl" type="search" data-zkx-rq value="${esc(S.ui.zkxRq || "")}" placeholder="${esc(IT("rFind", "Find a keyword"))}" aria-label="${esc(IT("rFind", "Find a keyword"))}"></div><p class="muted zk-small">${esc(IT("rHelp", "Each keyword points to a few entry notes where reading starts (Luhmann's register). Pin them with the star."))}</p>`
-      + (letters.length > 1 ? `<nav class="zkx-az" aria-label="A–Z">${letters.map(l => `<a href="#zkx-r-${esc(l)}" data-act="zkx-reg" data-op="jump" data-v="${esc(l)}">${esc(l)}</a>`).join("")}</nav>` : "")
-      + (keys.length ? keys.map((k, i) => {
+    return "" + html`<div class="zk-bar"><input class="ctl" type="search" data-zkx-rq value="${S.ui.zkxRq || ""}" placeholder="${IT("rFind", "Find a keyword")}" aria-label="${IT("rFind", "Find a keyword")}"></div><p class="muted zk-small">${IT("rHelp", "Each keyword points to a few entry notes where reading starts (Luhmann's register). Pin them with the star.")}</p>`
+      + (letters.length > 1 ? html`<nav class="zkx-az" aria-label="A–Z">${letters.map(l => html`<a href="#zkx-r-${l}" data-act="zkx-reg" data-op="jump" data-v="${l}">${l}</a>`)}</nav>` : "")
+      + (keys.length ? html`${keys.map((k, i) => {
         const ns = under(k); const pins = (Array.isArray(R[k]) ? R[k] : []).map(id => I.byZk.get(String(id))).filter(Boolean);
         const entries = pins.length ? pins : ns.filter(p => typeOf(p) === "structure").slice(0, 3); const rest = ns.filter(p => !entries.includes(p));
         const first = i === 0 || keys[i - 1][0].toUpperCase() !== k[0].toUpperCase();
-        return `<section class="zkx-rk"${first ? ` id="zkx-r-${esc(k[0].toUpperCase())}"` : ""}><h3><button type="button" class="zk-tagb" data-act="zk-ftag" data-v="${esc(k)}">#${esc(k)}</button> <span class="muted">${counts[k]}</span></h3>${entries.length ? `<div class="zk-small muted">${esc(IT("entries", "Entry notes"))}</div><ul class="zkx-rl zkx-entry">${entries.map(p => item(p, k, pins.includes(p))).join("")}</ul>` : ""}${rest.length ? `<details><summary>${esc(LX("w12n.moreLeft", "{count, plural, one {# more note} other {# more notes}}", { count: rest.length }))}</summary><ul class="zkx-rl">${rest.slice(0, 200).map(p => item(p, k, false)).join("")}</ul></details>` : ""}</section>`;
-      }).join("") : `<p class="muted">${esc(IZ("noTags", "No tags yet. Write #tag or #topic/subtopic in a note."))}</p>`);
+        return html`<section class="zkx-rk"${first ? html` id="zkx-r-${k[0].toUpperCase()}"` : ""}><h3><button type="button" class="zk-tagb" data-act="zk-ftag" data-v="${k}">#${k}</button> <span class="muted">${counts[k]}</span></h3>${entries.length ? html`<div class="zk-small muted">${IT("entries", "Entry notes")}</div><ul class="zkx-rl zkx-entry">${entries.map(p => item(p, k, pins.includes(p)))}</ul>` : ""}${rest.length ? html`<details><summary>${LX("w12n.moreLeft", "{count, plural, one {# more note} other {# more notes}}", { count: rest.length })}</summary><ul class="zkx-rl">${rest.slice(0, 200).map(p => item(p, k, false))}</ul></details>` : ""}</section>`;
+      })}` : html`<p class="muted">${IZ("noTags", "No tags yet. Write #tag or #topic/subtopic in a note.")}</p>`);
   }
   let rqT = null;
   document.addEventListener("input", e => { const i = e.target; if (!i || !i.matches || !i.matches("[data-zkx-rq]")) return; S.ui.zkxRq = i.value; clearTimeout(rqT); rqT = setTimeout(() => { renderBody(); const j = $q("[data-zkx-rq]"); if (j) { j.focus(); j.setSelectionRange(j.value.length, j.value.length); } }, 150); });
@@ -250,7 +253,7 @@
   };
 
   /* ======================================================================
-     4. WRITING STATISTICS (row 82, Zettlr): words / characters per note, words written per day (this device), goal and streak
+     WRITING STATISTICS (row 82, Zettlr): words / characters per note, words written per day (this device), goal and streak
      ====================================================================== */
   /** {today, goal, streak, days: [{d, n}] (last 30, oldest first)} from the words-written log. */
   function writing() {
@@ -266,27 +269,27 @@
     const ns = ix().ns; const per = ns.map(p => ({ p, w: X.wc(p.body), c: chars(p.body) })); const W = per.reduce((a, x) => a + x.w, 0), Cc = per.reduce((a, x) => a + x.c, 0);
     const w = writing(); const max = Math.max(1, ...w.days.map(x => x.n), w.goal);
     const by = S.ui.zkxSs === "c" ? "c" : S.ui.zkxSs === "t" ? "t" : "w"; per.sort((a, b) => (by === "t" ? ZK.core.natCmp(titleOf(a.p).toLowerCase(), titleOf(b.p).toLowerCase()) : b[by] - a[by]));
-    const card = (n, l) => `<div class="zk-count card"><b>${esc(String(n))}</b><span>${esc(l)}</span></div>`;
+    const card = (n, l) => html`<div class="zk-count card"><b>${String(n)}</b><span>${l}</span></div>`;
     const nf = n => n.toLocaleString();
-    return `<div class="zk-counts">${card(nf(ns.length), LX("vx.notes", "Notes"))}${card(nf(W), LX("dx.ed.p.words", "Words"))}${card(nf(Cc), IT("cChars", "Characters"))}${card(nf(ns.length ? Math.round(W / ns.length) : 0), IT("sAvg", "Words per note"))}</div>`
-      + `<section class="zk-sec"><h3>${esc(IT("sToday", "Written today"))}</h3><div class="zkx-today"><b data-zkx-today>${nf(w.today)}</b> ${w.goal ? `<progress max="${w.goal}" value="${Math.min(w.today, w.goal)}" aria-label="${esc(LX("settings.goal", "Daily goal"))}"></progress> <span>${esc(IT("sOfGoal", "of {goal} words", { goal: nf(w.goal) }))}</span>` : ""}<span class="chip" data-zkx-streak>${esc(IT("sStreak", "{count, plural, =0 {No streak yet} one {# day in a row} other {# days in a row}}", { count: w.streak }))}</span><label class="zkx-goal">${esc(LX("settings.goal", "Daily goal"))}<input class="ctl sm" type="number" min="0" max="100000" step="50" value="${w.goal || ""}" data-act-change="zkx-goal"></label></div>`
-      + `<ol class="zkx-bars" aria-label="${esc(IT("sDays", "Words written, last 30 days"))}">${w.days.map(x => `<li title="${esc(x.d)}: ${x.n}" aria-label="${esc(x.d)}: ${x.n}"><span style="height:${Math.round((x.n / max) * 100)}%" class="${w.goal && x.n >= w.goal ? "met" : ""}"></span></li>`).join("")}</ol><p class="muted zk-small">${esc(IT("sDevice", "Counted on this device."))}</p></section>`
-      + `<section class="zk-sec"><h3>${esc(IT("sPer", "Words and characters per note"))}</h3><label class="zk-gl">${esc(LX("w12n.sortBy", "Sort notes by"))} <select class="ctl sm" data-act-change="zkx-ssort"><option value="w" ${by === "w" ? "selected" : ""}>${esc(LX("dx.ed.p.words", "Words"))}</option><option value="c" ${by === "c" ? "selected" : ""}>${esc(IT("cChars", "Characters"))}</option><option value="t" ${by === "t" ? "selected" : ""}>${esc(LX("sort.title", "Title"))}</option></select></label><div class="zkx-scroll"><table class="zkx-tab zkx-stab"><thead><tr><th scope="col">${esc(LX("sort.title", "Title"))}</th><th scope="col">${esc(LX("dx.ed.p.words", "Words"))}</th><th scope="col">${esc(IT("cChars", "Characters"))}</th></tr></thead><tbody>${per.slice(0, 300).map(x => `<tr><td><button type="button" class="zkx-tl" data-act="zk-open" data-v="${esc(x.p.id)}"><span class="zk-id mono">${esc(x.p.zk.id)}</span> ${esc(titleOf(x.p))}</button></td><td>${nf(x.w)}</td><td>${nf(x.c)}</td></tr>`).join("")}</tbody></table></div></section>`;
+    return "" + html`<div class="zk-counts">${card(nf(ns.length), LX("vx.notes", "Notes"))}${card(nf(W), LX("dx.ed.p.words", "Words"))}${card(nf(Cc), IT("cChars", "Characters"))}${card(nf(ns.length ? Math.round(W / ns.length) : 0), IT("sAvg", "Words per note"))}</div>`
+      + html`<section class="zk-sec"><h3>${IT("sToday", "Written today")}</h3><div class="zkx-today"><b data-zkx-today>${nf(w.today)}</b> ${w.goal ? html`<progress max="${w.goal}" value="${Math.min(w.today, w.goal)}" aria-label="${LX("settings.goal", "Daily goal")}"></progress> <span>${IT("sOfGoal", "of {goal} words", { goal: nf(w.goal) })}</span>` : ""}<span class="chip" data-zkx-streak>${IT("sStreak", "{count, plural, =0 {No streak yet} one {# day in a row} other {# days in a row}}", { count: w.streak })}</span><label class="zkx-goal">${LX("settings.goal", "Daily goal")}<input class="ctl sm" type="number" min="0" max="100000" step="50" value="${w.goal || ""}" data-act-change="zkx-goal"></label></div>`
+      + html`<ol class="zkx-bars" aria-label="${IT("sDays", "Words written, last 30 days")}">${w.days.map(x => html`<li title="${x.d}: ${x.n}" aria-label="${x.d}: ${x.n}"><span style="height:${Math.round((x.n / max) * 100)}%" class="${w.goal && x.n >= w.goal ? "met" : ""}"></span></li>`)}</ol><p class="muted zk-small">${IT("sDevice", "Counted on this device.")}</p></section>`
+      + html`<section class="zk-sec"><h3>${IT("sPer", "Words and characters per note")}</h3><label class="zk-gl">${LX("w12n.sortBy", "Sort notes by")} <select class="ctl sm" data-act-change="zkx-ssort"><option value="w" ${by === "w" ? "selected" : ""}>${LX("dx.ed.p.words", "Words")}</option><option value="c" ${by === "c" ? "selected" : ""}>${IT("cChars", "Characters")}</option><option value="t" ${by === "t" ? "selected" : ""}>${LX("sort.title", "Title")}</option></select></label><div class="zkx-scroll"><table class="zkx-tab zkx-stab"><thead><tr><th scope="col">${LX("sort.title", "Title")}</th><th scope="col">${LX("dx.ed.p.words", "Words")}</th><th scope="col">${IT("cChars", "Characters")}</th></tr></thead><tbody>${per.slice(0, 300).map(x => html`<tr><td><button type="button" class="zkx-tl" data-act="zk-open" data-v="${x.p.id}"><span class="zk-id mono">${x.p.zk.id}</span> ${titleOf(x.p)}</button></td><td>${nf(x.w)}</td><td>${nf(x.c)}</td></tr>`)}</tbody></table></div></section>`;
   }
   ACT["zkx-goal"] = el => { ZK.setCfg({ dailyGoal: Math.max(0, Math.min(100000, Math.round(+el.value) || 0)) || undefined }); renderBody(); };
   ACT["zkx-ssort"] = el => { S.ui.zkxSs = el.value; renderBody(); };
 
   /* ======================================================================
-     5. THE NOTE PAGE: tools in the head, properties, heading extraction (rows 81, 95, 101, 111, 128, 129)
+     THE NOTE PAGE: tools in the head, properties, heading extraction (rows 81, 95, 101, 111, 128, 129)
      ====================================================================== */
   function after(m) {
     if (m.kind === "edg-page") { const R = Edgeless._; if (R && R.st) R.drawSoon(); return; }
     const p = AFP.get(m.pageId); if (!isNote(p)) { if (FOCUS.on) focus(false); return; }
     const head = $q(`#viewBody .zk-head[data-zk-note="${CSS.escape(p.id)}"]`); if (!head) return;
-    if (!$q(".zkx-tools", head)) head.insertAdjacentHTML("beforeend", `<span class="zkx-tools" role="group" aria-label="${esc(IZ("noteTools", "Note tools"))}">${btn("zkx-hist", "history", LX("dx.hist.menu", "Version history"), `data-v="${esc(p.id)}"`)}${btn("zkx-focus", "focus", IT("focus", "Focus mode"), `data-v="${esc(p.id)}" aria-pressed="${FOCUS.on}"`)}${btn("zkx-xh", "zktree", IT("xh", "Extract heading into a new note"), `data-v="${esc(p.id)}"`)}${btn("zkx-compile", "list", IT("compile", "Compile"), `data-v="${esc(p.id)}"`)}${btn("zkx-exp", "edgExport", LX("edg.export", "Export"), `data-v="${esc(p.id)}"`)}</span>`);
+    if (!$q(".zkx-tools", head)) head.insertAdjacentHTML("beforeend", String(html`<span class="zkx-tools" role="group" aria-label="${IZ("noteTools", "Note tools")}">${btn("zkx-hist", "history", LX("dx.hist.menu", "Version history"), html`data-v="${p.id}"`)}${btn("zkx-focus", "focus", IT("focus", "Focus mode"), html`data-v="${p.id}" aria-pressed="${FOCUS.on}"`)}${btn("zkx-xh", "zktree", IT("xh", "Extract heading into a new note"), html`data-v="${p.id}"`)}${btn("zkx-compile", "list", IT("compile", "Compile"), html`data-v="${p.id}"`)}${btn("zkx-exp", "edgExport", LX("edg.export", "Export"), html`data-v="${p.id}"`)}</span>`));
     let pb = head.parentNode.querySelector(":scope > .zkx-props"); if (pb) pb.remove();
     const anchor = head.nextElementSibling && head.nextElementSibling.classList.contains("zk-srcbox") ? head.nextElementSibling : head;
-    anchor.insertAdjacentHTML("afterend", propsHTML(p));
+    anchor.insertAdjacentHTML("afterend", String(propsHTML(p)));
     if (FOCUS.on && FOCUS.pid !== p.id) focus(false);
   }
   ACT["zkx-hist"] = (el, e, c) => DXH.open(c.v);
@@ -294,7 +297,7 @@
   /* ---------- extract a heading (row 81): the section becomes a note, a [[link]] stays in its place ---------- */
   function sections(md) {
     const L = String(md || "").split("\n"); const hs = []; let code = false;
-    L.forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln); if (m) hs.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim(), a: i }); });
+    L.forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.*?(?:[^\s#]|#(?=\s+#))|.)\s*(?:#+\s*)?$/.exec(ln); if (m) hs.push({ level: m[1].length, text: m[2].replace(/\s\^[a-z0-9]{4,12}$/, "").replace(/[*_`]/g, "").trim(), a: i }); });
     hs.forEach((h, k) => { const nx = hs.slice(k + 1).find(x => x.level <= h.level); h.b = nx ? nx.a : L.length; });
     return hs;
   }
@@ -327,7 +330,7 @@
     if (el && el.dataset.k != null) { closeModal(); doExtract(pid, +el.dataset.k); return; }
     const k = caretHeading(pid); if (k >= 0) { doExtract(pid, k); return; }
     const hs = sections(p.body);
-    openModal(`<h2>${esc(IT("xh", "Extract heading into a new note"))}</h2><p class="sub">${esc(IT("xhSub", "The section becomes a note; a link stays in its place."))}</p><div class="stack">${hs.map((h, i) => `<button type="button" class="choice" data-act="zkx-xh" data-v="${esc(pid)}" data-k="${i}" style="padding-inline-start:${8 + (h.level - 1) * 12}px">${esc(h.text)}</button>`).join("") || `<p class="muted">${esc(LX("w12n.noHeadings", "No headings in this note."))}</p>`}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${IT("xh", "Extract heading into a new note")}</h2><p class="sub">${IT("xhSub", "The section becomes a note; a link stays in its place.")}</p><div class="stack">${hs.map((h, i) => html`<button type="button" class="choice" data-act="zkx-xh" data-v="${pid}" data-k="${i}" style="padding-inline-start:${8 + (h.level - 1) * 12}px">${h.text}</button>`)}${hs.length ? "" : html`<p class="muted">${LX("w12n.noHeadings", "No headings in this note.")}</p>`}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button></div>`));
   };
   /* a floating button beside the heading under the pointer: one click extracts it */
   let hb = null, hbH = null;
@@ -348,7 +351,7 @@
     if (FOCUS.bar) { FOCUS.bar.remove(); FOCUS.bar = null; }
     if (on) {
       FOCUS.bar = document.createElement("div"); FOCUS.bar.className = "zkx-fbar"; FOCUS.bar.setAttribute("role", "toolbar"); FOCUS.bar.setAttribute("aria-label", IT("focus", "Focus mode"));
-      FOCUS.bar.innerHTML = `<label class="zk-gt"><input type="checkbox" ${FOCUS.tw ? "checked" : ""} data-act-change="zkx-tw">${esc(IT("tw", "Typewriter scrolling"))}</label><button type="button" class="btn sm" data-act="zkx-focus">${esc(IT("focusOff", "Leave focus mode (Esc)"))}</button>`;
+      FOCUS.bar.innerHTML = String(html`<label class="zk-gt"><input type="checkbox" ${FOCUS.tw ? "checked" : ""} data-act-change="zkx-tw">${IT("tw", "Typewriter scrolling")}</label><button type="button" class="btn sm" data-act="zkx-focus">${IT("focusOff", "Leave focus mode (Esc)")}</button>`);
       document.body.appendChild(FOCUS.bar);
       try { if (!X.test.noFullscreen && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {}); } catch (e) { /* not allowed here */ }
       setTimeout(() => { const ed = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"] .afp-seg [contenteditable="true"]`); if (ed && !ed.contains(document.activeElement)) ed.focus(); }, 30);
@@ -396,7 +399,7 @@
   ACT["zkx-exp"] = (el, e, c) => {
     if (el && el.dataset.f) { closeModal(); exportNote(c.v, el.dataset.f); return; }
     const p = AFP.get(c.v); if (!isNote(p)) return;
-    openModal(`<h2>${esc(LX("xo.title", "Export “{name}”", { name: titleOf(p) }))}</h2><div class="stack xo-menu">${FMTS().map(([f, l]) => `<button type="button" class="choice" data-act="zkx-exp" data-v="${esc(p.id)}" data-f="${f}"><b>${esc(l)}</b></button>`).join("")}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.close", "Close"))}</button></div>`);
+    openModal(String(html`<h2>${LX("xo.title", "Export “{name}”", { name: titleOf(p) })}</h2><div class="stack xo-menu">${FMTS().map(([f, l]) => html`<button type="button" class="choice" data-act="zkx-exp" data-v="${p.id}" data-f="${f}"><b>${l}</b></button>`)}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.close", "Close")}</button></div>`));
   };
 
   /* ---------- compile into a manuscript (row 111, Zettlr projects; Ahrens) ---------- */
@@ -405,7 +408,7 @@
   function linkText(md) {
     const I = ix(); let code = false;
     return String(md || "").split("\n").map(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return ln; } if (code) return ln;
-      return ln.replace(/!?\[\[([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#.*$/, "") : inner; }); }).join("\n");
+      return ln.replace(/!?\[\[([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)(?![^|\]])\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#.*$/, "") : inner; }); }).join("\n");
   }
   /** The manuscript Markdown for notes ids (in order). o: {title, heads (note titles as ## headings), showIds, links (as text)}. */
   function compileMd(ids, o = {}) {
@@ -420,22 +423,22 @@
   X.compileMd = compileMd;
   /** The Compile dialog: the notes in order (move up / down, remove), the title and the options, and the output buttons. */
   function cmpHTML() {
-    const row = (id, i) => { const p = AFP.get(id); if (!isNote(p)) return ""; const n = CMP.ids.length; return `<li class="zkx-ci"><span class="zk-id mono">${esc(p.zk.id)}</span><span class="zkx-cn">${esc(titleOf(p))}</span>${btn("zkx-cmp", "edgUp", LX("afe.moveUp", "Move up"), `data-op="up" data-i="${i}"${i ? "" : " disabled"}`)}${btn("zkx-cmp", "edgDown", LX("afe.moveDown", "Move down"), `data-op="down" data-i="${i}"${i < n - 1 ? "" : " disabled"}`)}${btn("zkx-cmp", "x", IT("drop", "Leave out"), `data-op="del" data-i="${i}"`)}</li>`; };
-    const ck = (k, l) => `<label class="zk-gt"><input type="checkbox" data-act-change="zkx-cmpo" data-k="${k}" ${CMP[k] ? "checked" : ""}>${esc(l)}</label>`;
-    return `<h2>${esc(IT("cmpTitle", "Compile a manuscript"))}</h2><p class="sub">${esc(IT("cmpSub", "These notes, in this order, become one document."))}</p><label class="lbl">${esc(LX("sort.title", "Title"))}<input class="ctl" data-zkx-ctitle value="${esc(CMP.title)}"></label><ol class="zkx-cl">${CMP.ids.map(row).join("")}</ol><div class="hstack zk-wrap">${ck("heads", IT("oHeads", "Note titles as headings"))}${ck("showIds", IT("oIds", "Note IDs in the headings"))}${ck("links", IT("oLinks", "Links as plain text"))}</div><div class="row-btns zkx-cbtns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button>${FMTS().slice(0, 3).map(([f, l]) => `<button type="button" class="btn" data-act="zkx-cmp" data-op="${f}">${esc(l)}</button>`).join("")}<button type="button" class="btn primary" data-act="zkx-cmp" data-op="page"${CMP.ids.length ? "" : " disabled"}>${esc(IT("cmpPage", "Create manuscript page"))}</button></div>`;
+    const row = (id, i) => { const p = AFP.get(id); if (!isNote(p)) return ""; const n = CMP.ids.length; return html`<li class="zkx-ci"><span class="zk-id mono">${p.zk.id}</span><span class="zkx-cn">${titleOf(p)}</span>${btn("zkx-cmp", "edgUp", LX("afe.moveUp", "Move up"), html`data-op="up" data-i="${i}"${i ? "" : " disabled"}`)}${btn("zkx-cmp", "edgDown", LX("afe.moveDown", "Move down"), html`data-op="down" data-i="${i}"${i < n - 1 ? "" : " disabled"}`)}${btn("zkx-cmp", "x", IT("drop", "Leave out"), html`data-op="del" data-i="${i}"`)}</li>`; };
+    const ck = (k, l) => html`<label class="zk-gt"><input type="checkbox" data-act-change="zkx-cmpo" data-k="${k}" ${CMP[k] ? "checked" : ""}>${l}</label>`;
+    return html`<h2>${IT("cmpTitle", "Compile a manuscript")}</h2><p class="sub">${IT("cmpSub", "These notes, in this order, become one document.")}</p><label class="lbl">${LX("sort.title", "Title")}<input class="ctl" data-zkx-ctitle value="${CMP.title}"></label><ol class="zkx-cl">${CMP.ids.map(row)}</ol><div class="hstack zk-wrap">${ck("heads", IT("oHeads", "Note titles as headings"))}${ck("showIds", IT("oIds", "Note IDs in the headings"))}${ck("links", IT("oLinks", "Links as plain text"))}</div><div class="row-btns zkx-cbtns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button>${FMTS().slice(0, 3).map(([f, l]) => html`<button type="button" class="btn" data-act="zkx-cmp" data-op="${f}">${l}</button>`)}<button type="button" class="btn primary" data-act="zkx-cmp" data-op="page"${CMP.ids.length ? "" : " disabled"}>${IT("cmpPage", "Create manuscript page")}</button></div>`;
   }
-  const cmpDraw = () => { const m = $q("#modalWrap .zkx-cmpm"); if (m) m.innerHTML = cmpHTML(); };
+  const cmpDraw = () => { const m = $q("#modalWrap .zkx-cmpm"); if (m) m.innerHTML = String(cmpHTML()); };
   ACT["zkx-compile"] = (el, e, c) => {
     if (el && el.dataset.from === "sel") { const s = sel(); const order = rows().map(p => p.id); CMP.ids = order.filter(id => s.includes(id)); CMP.title = IT("cmpDefault", "Manuscript"); }
     else { const pid = (c && c.v) || (/^page-(.+)$/.exec(S.route) || [])[1]; const p = AFP.get(pid); if (!isNote(p)) return; const out = ZK.outgoing(pid).to.map(q => q.id); CMP.ids = (typeOf(p) === "structure" && out.length ? [] : [pid]).concat(out.filter(id => id !== pid)); CMP.title = titleOf(p); }
-    openModal(`<div class="zkx-cmpm">${cmpHTML()}</div>`);
+    openModal(String(html`<div class="zkx-cmpm">${cmpHTML()}</div>`));
   };
   ACT["zkx-cmpo"] = el => { CMP[el.dataset.k] = el.checked; };
   ACT["zkx-cmp"] = el => {
     const op = el.dataset.op, i = +el.dataset.i; const t = $q("#modalWrap [data-zkx-ctitle]"); if (t) CMP.title = t.value.trim().slice(0, 300);
     if (op === "up" || op === "down") { const j = op === "up" ? i - 1 : i + 1; if (j < 0 || j >= CMP.ids.length) return; [CMP.ids[i], CMP.ids[j]] = [CMP.ids[j], CMP.ids[i]]; cmpDraw(); const b = $q(`#modalWrap [data-act="zkx-cmp"][data-op="${op}"][data-i="${j}"]`); if (b && !b.disabled) b.focus(); return; }
     if (op === "del") { CMP.ids.splice(i, 1); cmpDraw(); return; }
-    const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); X.lastCompile = md;
+    const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); 
     if (op === "page") { const body = md.replace(/^# [^\n]*\n+/, ""); const pg = AFP.create({ title, body, soon: true }); flush(); closeModal(); go("page-" + pg.id); toast(IT("cmpMade", "Created the manuscript “{title}”.", { title })); return; }
     if (op === "md") deliver(title + ".md", md, "text/markdown");
     else if (op === "docx") Lazy.use("office", () => deliver(title + ".docx", W12N.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX));
@@ -443,7 +446,7 @@
   };
 
   /* ======================================================================
-     6. SLIP-BOX NOTES ON A WHITEBOARD (row 126, Obsidian Canvas): embed cards with ID, type and excerpt; links as connectors
+     SLIP-BOX NOTES ON A WHITEBOARD (row 126, Obsidian Canvas): embed cards with ID, type and excerpt; links as connectors
      ====================================================================== */
   const TYPE_COL = { fleeting: "#DA7B12", literature: "#3570C6", permanent: "#2C8A66", structure: "#8E5BB5" };
   /** A whiteboard card of a note, with its type colour on top. */
@@ -469,18 +472,17 @@
   X.toBoard = toBoard;
   const BOARD = { q: "", sel: new Set() };
   /** The note picker rows of the "Notes on a whiteboard" dialog (search, up to 200). */
-  function boardRows() { const q = BOARD.q.trim(); const ns = (q ? ZK.search(q) : ix().ns).slice(0, 200); return ns.map(p => `<label class="edg-pp zkx-bp"><input type="checkbox" data-act-change="zkx-boardc" data-v="${esc(p.id)}" ${BOARD.sel.has(p.id) ? "checked" : ""}><span class="zk-id mono">${esc(p.zk.id)}</span><span>${esc(titleOf(p))}</span></label>`).join("") || `<p class="muted">${esc(IZ("none", "No notes here."))}</p>`; }
+  function boardRows() { const q = BOARD.q.trim(); const ns = (q ? ZK.search(q) : ix().ns).slice(0, 200); return ns.length ? html`${ns.map(p => html`<label class="edg-pp zkx-bp"><input type="checkbox" data-act-change="zkx-boardc" data-v="${p.id}" ${BOARD.sel.has(p.id) ? "checked" : ""}><span class="zk-id mono">${p.zk.id}</span><span>${titleOf(p)}</span></label>`)}` : html`<p class="muted">${IZ("none", "No notes here.")}</p>`; }
   ACT["zkx-board"] = (el, e) => {
     if (el && el.dataset.op === "add") { const links = $q("#zkx-bl"), linked = $q("#zkx-bk"); const ids = [...BOARD.sel]; closeModal(); toBoard(ids, { links: !links || links.checked, linked: !!(linked && linked.checked) }); return; }
     BOARD.sel = new Set(); BOARD.q = "";
-    openModal(`<h2>${esc(IT("board", "Add slip-box notes"))}</h2><input class="ctl" type="search" id="zkx-bq" placeholder="${esc(LX("w12n.omniPh", "Search or create a note"))}" aria-label="${esc(IT("board", "Add slip-box notes"))}"><div class="stack zkx-blist" id="zkx-bres">${boardRows()}</div><label class="zk-gt"><input type="checkbox" id="zkx-bl" checked>${esc(IT("bLinks", "Draw links between the cards"))}</label><label class="zk-gt"><input type="checkbox" id="zkx-bk">${esc(IT("bLinked", "Also add the notes they link to"))}</label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="zkx-board" data-op="add">${esc(LX("capture.add", "Add"))}</button></div>`);
-    const q = $q("#zkx-bq"); q.focus(); q.addEventListener("input", () => { BOARD.q = q.value; $q("#zkx-bres").innerHTML = boardRows(); });
-    void e;
+    openModal(String(html`<h2>${IT("board", "Add slip-box notes")}</h2><input class="ctl" type="search" id="zkx-bq" placeholder="${LX("w12n.omniPh", "Search or create a note")}" aria-label="${IT("board", "Add slip-box notes")}"><div class="stack zkx-blist" id="zkx-bres">${boardRows()}</div><label class="zk-gt"><input type="checkbox" id="zkx-bl" checked>${IT("bLinks", "Draw links between the cards")}</label><label class="zk-gt"><input type="checkbox" id="zkx-bk">${IT("bLinked", "Also add the notes they link to")}</label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button type="button" class="btn primary" data-act="zkx-board" data-op="add">${LX("capture.add", "Add")}</button></div>`));
+    const q = $q("#zkx-bq"); q.focus(); q.addEventListener("input", () => { BOARD.q = q.value; $q("#zkx-bres").innerHTML = String(boardRows()); });
   };
   ACT["zkx-boardc"] = el => { if (el.checked) BOARD.sel.add(el.dataset.v); else BOARD.sel.delete(el.dataset.v); };
 
   /* ======================================================================
-     7. SETTINGS: custom ID pattern and regex (row 3), live folder (row 102); CSS snippets (row 124)
+     SETTINGS: custom ID pattern and regex (row 3), live folder (row 102); CSS snippets (row 124)
      ====================================================================== */
   const ID_RE = /^[\p{L}\p{N}][\p{L}\p{N}._-]{0,39}$/u;
   /** Settings → Slip box: id style (with the custom pattern), link style, word limit, folder sync and the other options. */
@@ -488,15 +490,15 @@
     let h = "";
     if (c.idStyle === "custom") {
       const pat = c.idPattern || "%Y%M%D%h%m%s"; const ex = ZK.core.patId(pat, nowD(), new Set());
-      h += `<div class="zkx-set"><label>${esc(IT("idPat", "ID pattern"))}<input class="ctl mono" value="${esc(pat)}" data-act-change="zkx-idpat" maxlength="40" spellcheck="false" aria-describedby="zkx-iderr"></label><p class="muted zk-small">${esc(IT("idPatHelp", "%Y year, %y two-digit year, %M month, %D day, %h hour, %m minute, %s second, %X Unix time. Next ID: {id}", { id: ex }))}</p>`
-        + `<label>${esc(IT("idRx", "ID pattern in files (regular expression)"))}<input class="ctl mono" value="${esc(c.idRegex || "")}" placeholder="(\\d{14})" data-act-change="zkx-idrx" maxlength="200" spellcheck="false" aria-describedby="zkx-iderr"></label><p class="muted zk-small">${esc(IT("idRxHelp", "Finds the ID in an imported file's name or text (first group)."))}</p><p id="zkx-iderr" class="w12n-err" role="alert">${esc(X.idErr || "")}</p></div>`;
+      h += "" + html`<div class="zkx-set"><label>${IT("idPat", "ID pattern")}<input class="ctl mono" value="${pat}" data-act-change="zkx-idpat" maxlength="40" spellcheck="false" aria-describedby="zkx-iderr"></label><p class="muted zk-small">${IT("idPatHelp", "%Y year, %y two-digit year, %M month, %D day, %h hour, %m minute, %s second, %X Unix time. Next ID: {id}", { id: ex })}</p>`
+        + html`<label>${IT("idRx", "ID pattern in files (regular expression)")}<input class="ctl mono" value="${c.idRegex || ""}" placeholder="(\\d{14})" data-act-change="zkx-idrx" maxlength="200" spellcheck="false" aria-describedby="zkx-iderr"></label><p class="muted zk-small">${IT("idRxHelp", "Finds the ID in an imported file's name or text (first group).")}</p><p id="zkx-iderr" class="w12n-err" role="alert">${X.idErr || ""}</p></div>`;
     }
     const st = X.folder ? X.folder.status() : TrellisStorage.meta.get("zkxFolder", null) ? "reconnect" : "";
     const ok = !!window.showDirectoryPicker || !!X.test.fsHandle;
     // security review: the folder belongs to one workspace; in a shared space only after a warned opt-in, never in an e2e space
     const ws = OrgWs.active(), fws = (TrellisStorage.meta.get("zkxFolder", null) || {}).ws || "default"; let sp = null; try { sp = TrellisSpaces.isSpaceWs(ws) ? TrellisSpaces.get(ws) || {} : null; } catch (e) { sp = null; }
     const away = st && fws !== ws, e2e = !st && sp && sp.e2e;
-    h += `<div class="zkx-set"><div class="lbl">${esc(IT("fold", "Live folder of Markdown files"))}</div><p class="muted zk-small" data-zkx-fstat>${esc(!ok ? IT("foldNo", "This browser can't open a folder. Use Chrome or Edge on a computer, or the desktop app.") : away ? IT("foldOther", "The folder “{name}” keeps the notes of {ws}. Open that workspace to keep it in step.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "", ws: OrgWs.name(fws) }) : e2e ? IT("foldE2e", "This is an end-to-end encrypted space: its notes can't be kept as plain files in a folder.") : st === "on" ? IT("foldOn", "Notes are kept in “{name}” as .md files, both ways.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "" }) : st === "reconnect" ? IT("foldRe", "Allow access to “{name}” again.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "" }) : IT("foldSub", "Keep every note as an “ID Title.md” file in a folder; edits made there come back."))}</p>${ok ? `<div class="hstack zk-wrap">${st === "on" ? `<button type="button" class="btn" data-act="zkx-fold" data-op="off">${esc(IT("foldOff", "Stop using the folder"))}</button>` : st === "reconnect" ? `<button type="button" class="btn primary" data-act="zkx-fold" data-op="re">${esc(LX("io.fdAllow", "Allow access"))}</button><button type="button" class="btn" data-act="zkx-fold" data-op="off">${esc(IT("foldOff", "Stop using the folder"))}</button>` : e2e ? "" : `${sp ? `<label class="switch"><input type="checkbox" id="zkxFoldShared"><span>${esc(IT("foldShared", "This is a shared space: every member's notes would be written to the folder, and files you add there become notes for every member."))}</span></label>` : ""}<button type="button" class="btn" data-act="zkx-fold" data-op="pick">${esc(IT("foldPick", "Choose folder…"))}</button>`}</div>` : ""}</div>`;
+    h += html`<div class="zkx-set"><div class="lbl">${IT("fold", "Live folder of Markdown files")}</div><p class="muted zk-small" data-zkx-fstat>${!ok ? IT("foldNo", "This browser can't open a folder. Use Chrome or Edge on a computer, or the desktop app.") : away ? IT("foldOther", "The folder “{name}” keeps the notes of {ws}. Open that workspace to keep it in step.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "", ws: OrgWs.name(fws) }) : e2e ? IT("foldE2e", "This is an end-to-end encrypted space: its notes can't be kept as plain files in a folder.") : st === "on" ? IT("foldOn", "Notes are kept in “{name}” as .md files, both ways.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "" }) : st === "reconnect" ? IT("foldRe", "Allow access to “{name}” again.", { name: (TrellisStorage.meta.get("zkxFolder", {}) || {}).name || "" }) : IT("foldSub", "Keep every note as an “ID Title.md” file in a folder; edits made there come back.")}</p>${ok ? html`<div class="hstack zk-wrap">${st === "on" ? html`<button type="button" class="btn" data-act="zkx-fold" data-op="off">${IT("foldOff", "Stop using the folder")}</button>` : st === "reconnect" ? html`<button type="button" class="btn primary" data-act="zkx-fold" data-op="re">${LX("io.fdAllow", "Allow access")}</button><button type="button" class="btn" data-act="zkx-fold" data-op="off">${IT("foldOff", "Stop using the folder")}</button>` : e2e ? "" : html`${sp ? html`<label class="switch"><input type="checkbox" id="zkxFoldShared"><span>${IT("foldShared", "This is a shared space: every member's notes would be written to the folder, and files you add there become notes for every member.")}</span></label>` : ""}<button type="button" class="btn" data-act="zkx-fold" data-op="pick">${IT("foldPick", "Choose folder…")}</button>`}</div>` : ""}</div>`;
     return h;
   }
   ACT["zkx-idpat"] = el => { const v = el.value.trim() || "%Y%M%D%h%m%s"; const ex = ZK.core.patId(v, nowD(), new Set()); if (!ID_RE.test(ex)) { X.idErr = IT("idPatBad", "Not a valid ID: “{id}”.", { id: ex }); refresh(); return; } X.idErr = ""; ZK.setCfg({ idPattern: v }); refresh(); };
@@ -504,13 +506,13 @@
   ACT["zkx-fold"] = el => lzJS("notes/zettel-folder").then(() => (el.dataset.op === "off" ? ZKF.stop() : el.dataset.op === "re" ? ZKF.reconnect() : ZKF.pick({ shared: !!(document.getElementById("zkxFoldShared") || {}).checked }))).then(refresh, err => { if (err && err.name !== "AbortError") toast(IT("foldErr", "The folder couldn't be used: {msg}", { msg: String((err && err.message) || err).slice(0, 160) })); refresh(); });
 
   const cssCfg = () => Object.assign({ on: true, items: [] }, S.settings.customCss || {});
-  const saveCss = c => { S.settings.customCss = c; saveSettings(); X.applyCss(); };
+  const saveCss = c => { setSetting("customCss", c); X.applyCss(); };
   /** Settings → CSS snippets: your own CSS for notes or the whole app on this device, with its switches. */
   function cssHTML() {
     const c = cssCfg();
-    return `<p class="sub">${esc(IT("cssSub", "Your own CSS for notes or the whole app, on this device. Web addresses (url(), @import, fonts) are removed. Add ?nocss to the address to start without it."))}</p><label class="switch"><input type="checkbox" data-act-change="zkx-css" data-op="on" ${c.on !== false ? "checked" : ""}><span>${esc(IT("cssOn", "Use CSS snippets"))}</span></label>`
-      + c.items.map((x, i) => { const k = X.cleanCss(x.css); return `<fieldset class="zkx-snip"><legend class="sr-only">${esc(x.name || IT("cssName", "Snippet"))}</legend><div class="hstack zk-wrap"><input class="ctl sm" value="${esc(x.name || "")}" placeholder="${esc(IT("cssName", "Snippet"))}" aria-label="${esc(IT("cssName", "Snippet"))}" data-act-change="zkx-css" data-op="name" data-i="${i}"><label class="zk-gt"><input type="checkbox" data-act-change="zkx-css" data-op="ion" data-i="${i}" ${x.on !== false ? "checked" : ""}>${esc(LX("zk.wsOn", "On"))}</label><select class="ctl sm" data-act-change="zkx-css" data-op="scope" data-i="${i}" aria-label="${esc(LX("twb.u.kind", "Applies to"))}"><option value="notes" ${x.scope !== "app" ? "selected" : ""}>${esc(IT("cssNotes", "Notes only"))}</option><option value="app" ${x.scope === "app" ? "selected" : ""}>${esc(IT("cssApp", "The whole app"))}</option></select>${btn("zkx-css", "x", IT("cssDel", "Delete snippet"), `data-op="del" data-i="${i}"`)}</div><textarea class="ctl mono zkx-cssta" rows="6" spellcheck="false" aria-label="${esc(x.name || IT("cssName", "Snippet"))}" data-act-change="zkx-css" data-op="css" data-i="${i}">${esc(x.css || "")}</textarea>${k == null ? `<p class="w12n-err" role="alert">${esc(IT("cssBad", "Unbalanced braces or quotes: not used until fixed."))}</p>` : ""}</fieldset>`; }).join("")
-      + `<button type="button" class="btn sm" data-act="zkx-css" data-op="add">${ic("plus")}<span>${esc(IT("cssAdd", "Add snippet"))}</span></button>`;
+    return "" + html`<p class="sub">${IT("cssSub", "Your own CSS for notes or the whole app, on this device. Web addresses (url(), @import, fonts) are removed. Add ?nocss to the address to start without it.")}</p><label class="switch"><input type="checkbox" data-act-change="zkx-css" data-op="on" ${c.on !== false ? "checked" : ""}><span>${IT("cssOn", "Use CSS snippets")}</span></label>`
+      + c.items.map((x, i) => { const k = X.cleanCss(x.css); return html`<fieldset class="zkx-snip"><legend class="sr-only">${x.name || IT("cssName", "Snippet")}</legend><div class="hstack zk-wrap"><input class="ctl sm" value="${x.name || ""}" placeholder="${IT("cssName", "Snippet")}" aria-label="${IT("cssName", "Snippet")}" data-act-change="zkx-css" data-op="name" data-i="${i}"><label class="zk-gt"><input type="checkbox" data-act-change="zkx-css" data-op="ion" data-i="${i}" ${x.on !== false ? "checked" : ""}>${LX("zk.wsOn", "On")}</label><select class="ctl sm" data-act-change="zkx-css" data-op="scope" data-i="${i}" aria-label="${LX("twb.u.kind", "Applies to")}"><option value="notes" ${x.scope !== "app" ? "selected" : ""}>${IT("cssNotes", "Notes only")}</option><option value="app" ${x.scope === "app" ? "selected" : ""}>${IT("cssApp", "The whole app")}</option></select>${btn("zkx-css", "x", IT("cssDel", "Delete snippet"), html`data-op="del" data-i="${i}"`)}</div><textarea class="ctl mono zkx-cssta" rows="6" spellcheck="false" aria-label="${x.name || IT("cssName", "Snippet")}" data-act-change="zkx-css" data-op="css" data-i="${i}">${x.css || ""}</textarea>${k == null ? html`<p class="w12n-err" role="alert">${IT("cssBad", "Unbalanced braces or quotes: not used until fixed.")}</p>` : ""}</fieldset>`; }).join("")
+      + html`<button type="button" class="btn sm" data-act="zkx-css" data-op="add">${icH("plus")}<span>${IT("cssAdd", "Add snippet")}</span></button>`;
   }
   ACT["zkx-css"] = el => {
     const c = cssCfg(); const items = c.items.map(x => Object.assign({}, x)); const i = +el.dataset.i; const op = el.dataset.op;
@@ -567,5 +569,5 @@
   .zkx-snip{border:1px solid var(--line);border-radius:8px;padding:8px;margin:8px 0;display:flex;flex-direction:column;gap:6px;min-width:0}
   .zkx-cssta{width:100%;font-size:13px;resize:vertical}
   `);
-  X.M = { after, setHTML, cssHTML, card, table, reg, stats, propsHTML };
+  X.M = { after, setHTML, cssHTML, card, table, reg, stats, propsHTML: p => String(propsHTML(p)) };
 })();

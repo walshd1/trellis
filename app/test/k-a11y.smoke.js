@@ -18,7 +18,7 @@
  * Run: node app/test/k-a11y.smoke.js (ONLY=KA11Y-03 runs one; A11Y_REPORT=1 prints every violation, allowlisted too,
  * and does not fail; A11Y_ROUTES=a,b limits the pages). Network is blocked. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -109,7 +109,7 @@ async function dialogs({ p, ev, ok, go }, tag) {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
   const only = process.env.A11Y_ROUTES ? process.env.A11Y_ROUTES.split(",") : null;
 
   for (const dark of [false, true]) await T("KA11Y-01" + (dark ? "-dark" : "-light"), async t => {
@@ -228,14 +228,14 @@ async function dialogs({ p, ev, ok, go }, tag) {
     await ev(() => document.getElementById("view").focus());
     await p.keyboard.press("j"); await p.waitForTimeout(100);
     const id = (await focusInfo(p)).rowId;
-    await p.keyboard.press("e"); await p.waitForTimeout(250);
-    ok(await ev(id => isDoneStatus(S.tasks[id]), id), "e completes the keyboard row's task");
+    await p.keyboard.press("e");
+    ok(await until(p, id => isDoneStatus(S.tasks[id]), id), "e completes the keyboard row's task");
     // quick add: a, type, Enter
     await ev(() => { document.activeElement.blur(); });
     await p.keyboard.press("a"); await p.waitForTimeout(100);
     ok((await focusInfo(p)).id === "qa", "a focuses quick add");
-    await p.keyboard.type("Keyboard only task"); await p.keyboard.press("Enter"); await p.waitForTimeout(300);
-    ok(await ev(() => Object.values(S.tasks).some(t => t.title === "Keyboard only task")), "Enter in quick add adds the task");
+    await p.keyboard.type("Keyboard only task"); await p.keyboard.press("Enter");
+    ok(await until(p, () => Object.values(S.tasks).some(t => t.title === "Keyboard only task")), "Enter in quick add adds the task");
     // command palette: Ctrl+K, type, Enter
     await ev(() => document.activeElement.blur());
     await p.keyboard.press("Control+k"); await p.waitForTimeout(250);
@@ -245,10 +245,10 @@ async function dialogs({ p, ev, ok, go }, tag) {
     // view tabs: arrow keys move between tabs
     await go("filter-f-week"); // a saved filter shows its views as tabs
     await ev(() => document.querySelector('#view [role="tablist"] [role="tab"]').focus());
-    await p.keyboard.press("ArrowRight"); await p.waitForTimeout(80);
-    ok(await ev(() => { const tabs = [...document.querySelectorAll('#view [role="tablist"] [role="tab"]')]; return tabs.indexOf(document.activeElement) === 1; }), "ArrowRight moves to the next view tab");
-    await p.keyboard.press("Enter"); await p.waitForTimeout(250);
-    ok(await ev(() => { const s = document.querySelector('#view [role="tab"][aria-selected="true"]'); const tabs = [...document.querySelectorAll('#view [role="tablist"] [role="tab"]')]; return tabs.indexOf(s) === 1; }), "Enter selects it (aria-selected)");
+    await p.keyboard.press("ArrowRight");
+    ok(await until(p, () => { const tabs = [...document.querySelectorAll('#view [role="tablist"] [role="tab"]')]; return tabs.indexOf(document.activeElement) === 1; }), "ArrowRight moves to the next view tab");
+    await p.keyboard.press("Enter");
+    ok(await until(p, () => { const s = document.querySelector('#view [role="tab"][aria-selected="true"]'); const tabs = [...document.querySelectorAll('#view [role="tablist"] [role="tab"]')]; return tabs.indexOf(s) === 1; }), "Enter selects it (aria-selected)");
   });
 
   await T("KA11Y-08", async ({ p, ev, ok, go }) => {
@@ -259,11 +259,11 @@ async function dialogs({ p, ev, ok, go }, tag) {
     for (const r of ["inbox", "next", "today", "upcoming", "projects", "calendar", "settings", "trash"]) { await go(r); if (!(await ev(() => !!document.querySelector("#view h1")))) noH1.push(r); }
     ok(noH1.length === 0, "every page has a level-1 heading" + (noH1.length ? ": missing on " + noH1.join(", ") : ""));
     ok(await ev(() => { const t = document.getElementById("toasts"); return t.getAttribute("aria-live") === "polite"; }), "toasts are a polite live region");
-    await ev(() => toast("Saved for the live region test")); await p.waitForTimeout(100);
-    ok(await ev(() => document.getElementById("toasts").textContent.includes("Saved for the live region test")), "a toast lands inside the live region");
+    await ev(() => toast("Saved for the live region test"));
+    ok(await until(p, () => document.getElementById("toasts").textContent.includes("Saved for the live region test")), "a toast lands inside the live region");
     ok(await ev(() => { const l = document.getElementById("a11yLive"); return !!l && l.getAttribute("role") === "status" && l.getAttribute("aria-live") === "polite"; }), "a polite status region exists for sync announcements");
-    await ev(() => { const s = document.querySelector("#sync .lbl"); s.textContent = "Sync failed: offline"; }); await p.waitForTimeout(100);
-    ok(await ev(() => document.getElementById("a11yLive").textContent.includes("Sync failed: offline")), "a sync status change is announced through it");
+    await ev(() => { const s = document.querySelector("#sync .lbl"); s.textContent = "Sync failed: offline"; });
+    ok(await until(p, () => document.getElementById("a11yLive").textContent.includes("Sync failed: offline")), "a sync status change is announced through it");
     // switches in Settings: native checkboxes with names and states
     await go("settings/general");
     const sw = await ev(() => { const xs = [...document.querySelectorAll("#viewBody .switch input[type=checkbox]")]; const bad = xs.filter(x => !((x.labels && [...x.labels].some(l => l.textContent.trim())) || x.getAttribute("aria-label") || x.getAttribute("aria-labelledby"))); return { n: xs.length, bad: bad.map(x => x.outerHTML.slice(0, 160)) }; });

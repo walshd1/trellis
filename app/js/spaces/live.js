@@ -50,14 +50,13 @@ const TrellisLive = (() => {
   // the app's globals are lexical (const in classic scripts), not window properties: read them by name
   const W = window, SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
   if (!SPX || !SPX.registerLive || !W.document || !W.fetch) return null;
-  const L = (k, fb, v) => LX("live." + k, fb, v);
+  const L = LXP("live.");
   const edg = () => (typeof Edgeless === "object" && Edgeless ? Edgeless : null);
   const TAB = Math.random().toString(36).slice(2, 10).replace(/[^a-z0-9]/g, "") || "t";
   const KEEP_MS = 30000, CURSOR_MS = 50, PRESENCE_MS = 20000, MAX_PER_HOST = 3;
   const MID_RE = /^m[0-9a-f]{16}$/, RID_RE = /^[A-Za-z0-9_.:-]{1,80}$/, BLOCK_RE = /^[A-Za-z0-9_-]{1,40}$/, TAB_RE = /^[a-z0-9]{1,16}$/;
   const PALETTE = ["#e8590c", "#1c7ed6", "#2f9e44", "#ae3ec9", "#d6336c", "#0c8599", "#f08c00", "#5c7cfa"];
   const T = { subs: new Map(), peers: new Map(), unsupported: new Map(), syncAt: new Map(), ops: [], syncs: [], hellos: [], sent: 0, recv: 0, test: { noTimers: false } };
-  const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
   /** Member-supplied text for display: no control, bidi-override or line-separator characters, capped. */
   const clean = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, "").trim().slice(0, max) : "");
@@ -73,7 +72,7 @@ const TrellisLive = (() => {
   const initials = name => { const w = clean(name, 40).split(/\s+/).map(x => (/[\p{L}\p{N}]/u.exec(x) || [""])[0]).filter(Boolean); return ((w[0] || "?") + (w.length > 1 ? w[w.length - 1] : "")).toUpperCase(); };
 
   /* ======================================================================
-     1. STREAMS (one per active space; at most MAX_PER_HOST per host, the open workspace first)
+     STREAMS (one per active space; at most MAX_PER_HOST per host, the open workspace first)
      ====================================================================== */
   function wanted() {
     const ws = openWs();
@@ -145,7 +144,9 @@ const TrellisLive = (() => {
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); });
       if (!data || data.length > 16384) continue;
-      const d = SafeJSON.or(data, undefined, { maxBytes: 1048576, maxDepth: 32 }); if (d === undefined) continue;
+      // the inbound boundary (lib/inbound.js): a short event name and a JSON object (keep() then checks every field it reads)
+      if (TrellisInbound.text(ev, { max: 32, pattern: /^[a-z][a-z0-9_-]*$/ }) === null) continue;
+      const d = TrellisInbound.json("live.space", data, { type: "object", extra: "allow" }, { maxBytes: 16384, maxDepth: 8 }); if (d === undefined) continue;
       if (isObj(d)) { T.recv++; try { onEvent(ws, sub, ev, d); } catch (e) { console.error(e); } }
     }
   }
@@ -218,7 +219,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     2. SENDING
+     SENDING
      ====================================================================== */
   const live = ws => { const sub = T.subs.get(ws); return !!sub && sub.state === "live"; };
   const holdUntil = new Map(), sealQ = new Map(), openQ = new Map();
@@ -360,7 +361,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     3. ON SCREEN: who is here, their carets and selections
+     ON SCREEN: who is here, their carets and selections
      ====================================================================== */
   let layer = null, strip = null, drawQueued = false;
   /** The overlay layer for others' cursors (aria-hidden, appended to the body once). */
@@ -447,7 +448,7 @@ const TrellisLive = (() => {
   }
 
   /* ======================================================================
-     4. WIRING
+     WIRING
      ====================================================================== */
   const css = W.document.createElement("style"); css.id = "live-style";
   css.textContent = `.live-layer{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}

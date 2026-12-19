@@ -1,36 +1,16 @@
 /* Security review of the deferred-items wave (package e-sec), the page side. Ids ESEC-Px.
  *   ESEC-P1 turning Features → Plug-ins off while a plug-in runs stops it at once: its frame goes, OrgPlugins.running is
  *           empty, and a call it had queued is not answered with data; turning the switch on again starts it again
- * Run: node app/test/e-sec.smoke.js (ONLY=ESEC-P1 runs one). Network is blocked. Server-side tests: server/test/e-sec.test.js. */
+ * Run: node app/test/e-sec.smoke.js (ONLY=ESEC-P1 or ESEC-P* selects, test/smoke-lib.js). Network is blocked. Server-side tests: server/test/e-sec.test.js. */
 "use strict";
-const { chromium } = require("playwright");
-const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = []; let browser;
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const { T, run } = suite("e-sec smoke");
 /* A plug-in that lists tasks every 100 ms and counts the answers it got in its own frame (window.got). */
 const CODE = `window.got = 0; window.errs = []; setInterval(() => trellis.tasks.list("").then(() => { window.got++; }, e => window.errs.push(e.message)), 100); trellis.toast("ESEC started");`;
 const PLG = JSON.stringify({ enabled: true, list: [{ id: "esec", name: "ESEC", code: CODE, on: true }] });
 const init = plg => { try { localStorage.setItem("trellis-plugins-v1", plg); } catch (e) { /* no storage */ } };
 
-/** One test in a fresh browser context with the device's plug-ins stored before the page loads. */
-const T = async (id, fn, o = {}) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    await p.route(/^https?:\/\//, r => r.abort());
-    await p.addInitScript(init, o.plugins || null);
-    await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
-    await fn({ p, ok, ev: (f, a) => p.evaluate(f, a) });
-    ok(p.errs.length === 0, "no page errors" + (p.errs.length ? ": " + p.errs.join("; ") : ""));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
-  await ctx.close();
-};
-
-(async () => {
-  browser = await chromium.launch();
-
+run(async () => {
   await T("ESEC-P1", async ({ p, ok, ev }) => {
     await p.waitForFunction(() => window.OrgPlugins && OrgPlugins.running.esec, null, { timeout: 8000 });
     const frame = () => p.frames().find(f => f !== p.mainFrame() && f.parentFrame() === p.mainFrame());
@@ -48,7 +28,7 @@ const T = async (id, fn, o = {}) => {
     await p.click("#cho-F-plugins");
     await p.waitForFunction(() => S.settings.featPlugins === true && OrgPlugins.running.esec, null, { timeout: 8000 });
     ok(true, "turning it on again starts the allowed plug-in again");
-  }, { plugins: PLG });
+  }, { init: [init, PLG] });
 
   await T("ESEC-P2", async ({ p, ok, ev }) => {
     await ev(() => Lazy.load("ai"));
@@ -63,7 +43,5 @@ const T = async (id, fn, o = {}) => {
     ok(passes === true, "Ctrl+J in notes is no longer taken by the AI writer");
   });
 
-  await browser.close();
-  if (fails.length) { console.log(`e-sec smoke: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
-  console.log(`e-sec smoke: ${n} checks passed`);
-})().catch(e => { console.error(e); process.exit(1); });
+});
+

@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { startApp, TOKEN_A } = require("./helpers");
 const { tmpConfig, fakeTty, until, settle } = require("./cli-helpers");
 const { main } = require("../src/cli");
-const { renderFrame, keysOf } = require("../src/cli/tui");
+const { renderFrame, keysOf, KEYS, HELP_LINES } = require("../src/cli/tui");
 const term = require("../src/cli/term");
 
 describe("CLI-T full-screen terminal UI", () => {
@@ -14,7 +14,7 @@ describe("CLI-T full-screen terminal UI", () => {
     h = await startApp(); cfg = tmpConfig();
     await h.api("POST", "/v1/tasks", { body: { title: "Alpha task", props: { status: "next", tags: ["work"], priority: 3 } } });
     await h.api("POST", "/v1/tasks", { body: { title: "Beta task", props: { status: "next", tags: ["home"] } } });
-    await h.api("POST", "/v1/tasks", { body: { title: "Gamma \x1b]0;owned\x07\x1b[2Jtask", props: { status: "next" } } });
+    await h.plantTask("Gamma \x1b]0;owned\x07\x1b[2Jtask", { status: "next" });
     await h.api("POST", "/v1/tasks", { body: { title: "Someday dream", props: { status: "someday" } } });
   });
   after(() => h.close());
@@ -135,5 +135,17 @@ describe("CLI-T full-screen terminal UI", () => {
     assert.equal(lines.length, 8);
     assert.ok(lines.every(l => term.width(l.replace(/\x1b\[[0-9;]*m/g, "")) <= 24), JSON.stringify(lines));
     assert.ok(!lines.join("").includes("\x1b[31m"));
+  });
+
+  test("CLI-T-05 every key the list view handles is in the one key table, so the help overlay lists it", () => {
+    const src = require("node:fs").readFileSync(require.resolve("../src/cli/tui.js"), "utf8");
+    const body = src.slice(src.indexOf("    switch (k) {"), src.indexOf("    draw();\n  }"));
+    const handled = [...body.matchAll(/case "([^"]+)":/g)].map(m => m[1]);
+    const aliases = new Set(["ctrl-c", "ctrl-d", "ctrl-l", "esc"]); // quit, refresh and close aliases named in the header
+    const listed = new Set(KEYS.flatMap(e => e.keys));
+    assert.ok(handled.length > 15, "the switch was found");
+    for (const k of handled) assert.ok(listed.has(k) || aliases.has(k), "key not in KEYS: " + k);
+    assert.equal(HELP_LINES.length, KEYS.length);
+    for (const e of KEYS) assert.ok(HELP_LINES.some(l => l.startsWith(e.show || e.keys[0])), e.keys[0]);
   });
 });

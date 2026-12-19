@@ -1,0 +1,10 @@
+[
+ {
+  "check": "manual column menu",
+  "want": "form:pj-b-limit pj-b-rename pj-b-done pj-b-collapse pj-b-move pj-sep spv-kb-mode afd-bcolors afd-bcolor()* afd-bcolor(#2a78d6) afd-bcolor(#eb6834) afd-bcolor(#1baf7a) afd-bcolor(#eda100) afd-bcolor(#e87ba4) afd-bcolor(#008300) afd-bcolor(#6250d6) afd-bcolor(#e34948) pj-sep pj-b-del-ask"
+ },
+ {
+  "check": "filter column menu with a colour",
+  "want": "form:pj-b-limit pj-b-rename pj-b-done pj-b-collapse pj-b-move pj-sep spv-kb-mode form:spv-kb-filter afd-bcolors afd-bcolor() afd-bcolor(#2a78d6) afd-bcolor(#eb6834) afd-bcolor(#1baf7a) afd-bcolor(#eda100) afd-bcolor(#e87ba4) afd-bcolor(#008300) afd-bcolor(#6250d6) afd-bcolor(#e34948) pj-sep pj-b-del-ask"
+ }
+]

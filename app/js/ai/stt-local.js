@@ -24,7 +24,7 @@
  * Tests: test/w13-cal.smoke.js W13C-09 (a fake engine), test/h-speech.smoke.js (the built-in runtime, server source, cancel). */
 "use strict";
 (function () {
-  const W = window; const T = (k, fb, v) => LX("w13c." + k, fb, v);
+  const W = window; const T = LXP("w13c.");
   const CACHE = "trellis-stt-v1", KEY = k => "https://stt.trellis.invalid/" + k, HEX = /^[0-9a-f]{64}$/i;
   const MODELS = { tiny: { label: "tiny", bytes: 75 * 1048576 }, base: { label: "base", bytes: 145 * 1048576 } };
   // The built-in runtime: @fugood/node-whisper-wasm 1.1.3 (MIT), single-thread build. Keep in step with scripts/build-web.js VENDOR.

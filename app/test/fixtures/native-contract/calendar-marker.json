@@ -1,0 +1,21 @@
+{
+  "_note": "The calendar marker rule (app/CONTRACT.md): Trellis changes or deletes a calendar event only when its text carries trellis:task/<id> followed by the end of the text or a character that cannot continue a task id (task ids are letters, digits, - and _). iCalendar folded lines (CRLF or LF + space) are unfolded first. Read by desktop/src-tauri/src/native13.rs (has_marker) and devcal.rs (the macOS script's ours) tests, and by app/test/native-contract.test.js.",
+  "cases": [
+    { "name": "URL line", "taskId": "t1", "text": "URL:trellis:task/t1", "ours": true },
+    { "name": "marker on the last line of the notes", "taskId": "t1", "text": "Bring the slides\n\ntrellis:task/t1", "ours": true },
+    { "name": "marker in the middle of the notes", "taskId": "t1", "text": "before trellis:task/t1 after", "ours": true },
+    { "name": "followed by punctuation", "taskId": "t1", "text": "see trellis:task/t1.", "ours": true },
+    { "name": "followed by a line break", "taskId": "t1", "text": "trellis:task/t1\nmore", "ours": true },
+    { "name": "the id is a prefix of a longer id", "taskId": "t1", "text": "trellis:task/t10", "ours": false },
+    { "name": "the id continues with a hyphen", "taskId": "t1", "text": "trellis:task/t1-2", "ours": false },
+    { "name": "the id continues with an underscore", "taskId": "t1", "text": "trellis:task/t1_x", "ours": false },
+    { "name": "a longer id first, the exact one later", "taskId": "t1", "text": "trellis:task/t10 and trellis:task/t1", "ours": true },
+    { "name": "folded with CRLF + space", "taskId": "t1", "text": "DESCRIPTION:Notes trellis:tas\r\n k/t1\r\nEND:VEVENT", "ours": true },
+    { "name": "folded with LF + space", "taskId": "abc-123", "text": "DESCRIPTION:trellis:task/abc\n -123", "ours": true },
+    { "name": "folded inside a longer id", "taskId": "t1", "text": "trellis:task/t1\r\n 0", "ours": false },
+    { "name": "no marker, same title", "taskId": "t1", "text": "BEGIN:VEVENT\r\nSUMMARY:Call Ann\r\nEND:VEVENT", "ours": false },
+    { "name": "another task's marker", "taskId": "t1", "text": "trellis:task/t2", "ours": false },
+    { "name": "case matters", "taskId": "t1", "text": "trellis:task/T1", "ours": false },
+    { "name": "empty text", "taskId": "t1", "text": "", "ours": false }
+  ]
+}

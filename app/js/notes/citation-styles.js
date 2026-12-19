@@ -9,13 +9,14 @@
 "use strict";
 (() => {
   if (!W12N) return;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const W = W12N;
   const IT = LXP("w12n.");
   const zkOn = () => !!(ZK.on && ZK.on());
   const titleOf = p => AFP.titleOf(p);
 
   /* ======================================================================
-     8. CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
+     CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
      ====================================================================== */
   const B = () => (window.W11S && W11S.B) || null;
   const userStyles = () => (S.settings.w12nCsl && typeof S.settings.w12nCsl === "object" && !Array.isArray(S.settings.w12nCsl) ? S.settings.w12nCsl : {});
@@ -26,12 +27,12 @@
   /** Take a CSL locale file: store it and compile the styles with it. @returns {boolean} whether the text was a locale file */
   function loadLocale(xml) {
     const l = W12Csl.readLocale(xml); if (!l) return false;
-    S.settings.w12nCslLocale = { lang: String(l.lang).slice(0, 20), xml: String(xml).slice(0, 400000) }; saveSettings(); registerAll();
+    setSetting("w12nCslLocale", { lang: String(l.lang).slice(0, 20), xml: String(xml).slice(0, 400000) }); registerAll();
     toast(IT("cslLocLoaded", "Citation terms now in {lang}.", { lang: l.lang || "?" })); renderBody(); return true;
   }
   W.loadLocale = loadLocale;
   /** The Settings line for the CSL locale file: the loaded language with Remove, or a hint. */
-  const localeRow = () => { const l = S.settings.w12nCslLocale; return l && l.xml ? `<p class="w12n-small">${esc(IT("cslLoc", "Citation terms and months: {lang} (CSL locale file)", { lang: l.lang || "?" }))} <button type="button" class="btn sm" data-act="w12n-csl-loc-del">${esc(IT("remove", "Remove"))}</button></p>` : `<p class="muted w12n-small">${esc(IT("cslLocHint", "A CSL locale file (locales-de-DE.xml, …) loaded with the same button puts the terms and month names in that language."))}</p>`; };
+  const localeRow = () => { const l = S.settings.w12nCslLocale; return l && l.xml ? html`<p class="w12n-small">${IT("cslLoc", "Citation terms and months: {lang} (CSL locale file)", { lang: l.lang || "?" })} <button type="button" class="btn sm" data-act="w12n-csl-loc-del">${IT("remove", "Remove")}</button></p>` : html`<p class="muted w12n-small">${IT("cslLocHint", "A CSL locale file (locales-de-DE.xml, …) loaded with the same button puts the terms and month names in that language.")}</p>`; };
   ACT["w12n-csl-loc-del"] = () => { delete S.settings.w12nCslLocale; saveSettings(); registerAll(); renderBody(); };
   /** Compile a CSL style and add it to the citation styles (built-in and user styles keep their keys). @returns {object|null} the style */
   function register(id, xml, label) {
@@ -51,7 +52,7 @@
     const st = W12Csl.compile(xml, name, { locale: localeXml() }); const all = Object.assign({}, userStyles()); const keep = Object.keys(all).length >= 20 ? null : st.id;
     if (!keep && !all[st.id]) throw new Error("too many");
     all[st.id] = { title: st.title, xml: String(xml).slice(0, 400000), updatedAt: Date.now() }; S.settings.w12nCsl = all; register(st.id, xml, st.title);
-    S.settings.w11sStyle = st.id; saveSettings(); return st.id;
+    setSetting("w11sStyle", st.id); return st.id;
   }
   W.loadStyle = loadStyle;
   ACT["w12n-csl-file"] = async el => {
@@ -64,10 +65,10 @@
   W.cslSettingsHTML = () => {
       const b = B(); const cur = S.settings.w11sStyle || "chicago"; const us = userStyles();
       const opts = [["chicago", IT("chicago", "Chicago author-date")], ["apa", IT("apa", "APA")]].concat(b && b.ext ? Object.keys(b.ext).map(k => [k, b.ext[k].label]) : []);
-      return `<p class="muted w12n-small">${esc(IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others."))}</p>
-        <label class="lbl">${esc(IT("cslStyle", "Citation style"))}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${esc(l)}</option>`).join("")}</select></label>
-        ${localeRow()}<label class="btn sm">${esc(IT("cslLoad", "Load a CSL style file"))}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
-        ${Object.keys(us).length ? `<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => `<li><span>${esc(v.title || k)}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${esc(k)}">${esc(IT("remove", "Remove"))}</button></li>`).join("")}</ul>` : ""}`;
+      return String(html`<p class="muted w12n-small">${IT("cslSub", "How citations like [@ahrens2017] look in notes and in exports (Markdown, PDF, Word). APA, Chicago, IEEE and Harvard are built in; load any CSL style file (.csl) for others.")}</p>
+        <label class="lbl">${IT("cslStyle", "Citation style")}<select class="ctl" data-act-change="w11s-style" style="max-width:320px">${opts.map(([k, l]) => html`<option value="${k}" ${cur === k ? "selected" : ""}${k === "chicago" || k === "apa" ? "" : " data-ix-skip"}>${l}</option>`)}</select></label>
+        ${localeRow()}<label class="btn sm">${IT("cslLoad", "Load a CSL style file")}<input type="file" accept=".csl,.xml,application/xml,text/xml" hidden data-act-change="w12n-csl-file"></label>
+        ${Object.keys(us).length ? html`<ul class="w12n-csl-list">${Object.entries(us).map(([k, v]) => html`<li><span>${v.title || k}</span><button type="button" class="btn sm" data-act="w12n-csl-del" data-v="${k}">${IT("remove", "Remove")}</button></li>`)}</ul>` : ""}`);
   };
 
   /* ---------- export with citations ---------- */
@@ -79,7 +80,7 @@
     const p = AFP.get(pid); const b = B(); if (!p || !b) return null; const lib = S.settings.w11sBib && typeof S.settings.w11sBib === "object" ? S.settings.w11sBib : {};
     const style = S.settings.w11sStyle === "apa" || (b.ext && b.ext[S.settings.w11sStyle]) ? S.settings.w11sStyle : "chicago";
     const md = String(p.body || "").replace(REFS_RE, "$1").replace(/\s+$/, ""); const keys = b.keysIn(md, k => !!lib[k]);
-    const body = b.renderText(md, lib, style).replace(/\[\[page:[^|\]]*\|?([^\]]*)\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, (m, inner) => { const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const ix = zkOn() ? ZK.index() : null; const l = ZK.core.parseLinks(m)[0]; const q = ix && l ? ix.resolve(l) : null; return q ? (l.rest || titleOf(q)) : inner; });
+    const body = b.renderText(md, lib, style).replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, (m, inner) => { const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const ix = zkOn() ? ZK.index() : null; const l = ZK.core.parseLinks(m)[0]; const q = ix && l ? ix.resolve(l) : null; return q ? (l.rest || titleOf(q)) : inner; });
     const refs = b.bibliography(keys, lib, style).map(e => ({ md: htmlToMdLite(e.html), text: e.text }));
     return { title: titleOf(p), body, refs, heading: IT("refs", "References") };
   }

@@ -1,0 +1,10 @@
+[
+ {
+  "check": "Focus: the companion card before the page while a task is focused",
+  "want": [
+   "plain div.vx-snd-open div.focus-sec div.empty div.callout",
+   "focus task div.card.vx-focus div.focus-sec div.group",
+   "gone task div.vx-snd-open div.focus-sec div.group"
+  ]
+ }
+]

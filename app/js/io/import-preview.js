@@ -5,13 +5,16 @@
  * section's HTML stay at start-up in js/io/import-ui.js, which also holds this file's ACT stubs
  * (Lazy.act) at their old place: io-file, io-import-<source>, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo,
  * form:io-planka. Prefix io, strings io.*. Tests: test/io-extra.smoke.js, test/r11.smoke.js, test/r12.smoke.js,
- * test/inbox-mode.smoke.js, test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
+ * test/inbox-mode.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-30: the markup is the same as before the html
+ * tag). CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 (function () {
   const W = IOXUI;
   const { IT, refresh } = W._h;
   const { SRC, extIndex, matchFor, wsLabel, projectReuse, undoAny } = W._i; // js/io/import-ui.js
   const { applyPlanAsync, undoneMsg } = W;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
   if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });
   /* ---------- importers: reading files ---------- */
   async function readFiles(el) {
@@ -22,7 +25,7 @@
         if (typeof Zip === "undefined") throw new Error(IT("noZip", "ZIP files can't be read here."));
         const inner = await Zip.textFiles(f, /\.(json|md|markdown|ics|csv|txt|taskpaper)$/i);
         inner.forEach(x => out.push({ name: x.name, path: x.path, text: x.text, zip: f.name }));
-      } else out.push({ name: f.name, path: rel, text: await f.text() });
+      } else out.push({ name: f.name, path: rel, text: await TrellisInbound.fileText("import", f) }); // inbound boundary (lib/inbound.js): size, name, no binary
       if (/\.zip$/i.test(f.name)) out.forEach(x => { if (x.zip === f.name && !x.zipSrc) Object.defineProperty(x, "zipSrc", { value: f, enumerable: false }); }); // binary entries (Vikunja attachments)
     }
     return out;
@@ -76,7 +79,7 @@
   function preview() {
     const pd = W.pending; if (!pd) return;
     const plan = pd.plan; const src = plan.src || SRC[pd.kind];
-    if (plan.error) { openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)}</p><p class="io-err" role="alert">${esc(plan.error)}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p>${pd.kind === "obsidian" ? obsOpts(pd) : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
+    if (plan.error) { openModal(String(html`<h2>${IT("cantTitle", "Can't import from {src}", { src })}</h2><p class="sub">${pd.name}</p><p class="io-err" role="alert">${plan.error}</p><p class="sub">${IT("nothing", "Nothing was imported.")}</p>${pd.kind === "obsidian" ? obsOpts(pd) : ""}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); return; }
     const idx = extIndex(); const kinds = plan.tasks.map(t => matchFor(t, idx));
     const dupes = kinds.filter(m => m.kind === "dup").length, trashed = kinds.filter(m => m.kind === "trashed").length;
     const away = kinds.filter(m => m.kind === "elsewhere"); const fresh = plan.tasks.length - dupes - trashed - away.length;
@@ -84,25 +87,25 @@
     const reuse = projectReuse(plan); const reused = Object.values(reuse).filter(Boolean).length;
     const c = plan.counts; const pname = {}; plan.projects.forEach(p => { pname[p.key] = p.name; });
     const chips = [[fresh, IT("kNew", "new tasks")], [dupes, IT("kDup", "already imported")], [trashed, IT("kTrashed", "in the Trash, left there")], [away.length, IT("kElsewhere", "in another workspace, skipped")], [plan.projects.length - reused, IT("kProj", "new projects")], [reused, IT("kProjEx", "existing projects")], [c.sections, IT("kSec", "sections")], [c.subtasks, IT("kSub", "subtasks")], [c.steps, IT("kSteps", "checklist items")], [c.done, IT("kDone", "completed")], [c.skipped, LX("w13c.kSkipped", "rows skipped")]]
-      .filter(([n]) => n).map(([n, l]) => `<span class="chip io-kpi"><b>${n}</b> ${esc(l)}</span>`).join("");
+      .filter(([n]) => n).map(([n, l]) => html`<span class="chip io-kpi"><b>${n}</b> ${l}</span>`);
     const STAT = typeof STATUS !== "undefined" ? STATUS : {};
-    const sample = plan.tasks.slice(0, 8).map(t => `<tr><td>${esc(t.title)}${t.parentKey ? ` <span class="muted">${esc(IT("subtask", "(subtask)"))}</span>` : ""}</td><td>${esc(pname[t.projectKey] || IT("inboxCol", "Inbox"))}</td><td>${esc(STAT[t.status] || t.status)}</td><td>${esc(t.due || t.planned || "")}</td><td>${esc((t.tags || []).concat((t.contexts || []).map(x => "@" + x)).join(", "))}</td></tr>`).join("");
+    const sample = plan.tasks.slice(0, 8).map(t => html`<tr><td>${t.title}${t.parentKey ? html` <span class="muted">${IT("subtask", "(subtask)")}</span>` : ""}</td><td>${pname[t.projectKey] || IT("inboxCol", "Inbox")}</td><td>${STAT[t.status] || t.status}</td><td>${t.due || t.planned || ""}</td><td>${(t.tags || []).concat((t.contexts || []).map(x => "@" + x)).join(", ")}</td></tr>`);
     const n = pd.update ? fresh + dupes : fresh;
-    const awayNote = away.length ? `<p class="io-warn" role="note">${esc(IT("elsewhereNote", "Tasks already imported into another workspace ({names}): {n}. They are skipped here; open that workspace to update them.", { n: away.length, names: awayNames }))}</p>` : "";
-    openModal(`<h2>${esc(IT("pvTitle", "Import from {src}", { src }))}</h2><p class="sub">${esc(pd.name)} · ${esc(IT("pvSub", "Check the preview. Nothing is added until you confirm, and you can undo the import afterwards."))}</p>
+    const awayNote = away.length ? html`<p class="io-warn" role="note">${IT("elsewhereNote", "Tasks already imported into another workspace ({names}): {n}. They are skipped here; open that workspace to update them.", { n: away.length, names: awayNames })}</p>` : "";
+    openModal(String(html`<h2>${IT("pvTitle", "Import from {src}", { src })}</h2><p class="sub">${pd.name} · ${IT("pvSub", "Check the preview. Nothing is added until you confirm, and you can undo the import afterwards.")}</p>
       ${pd.kind === "obsidian" ? obsOpts(pd) : ""}
-      <div class="io-kpis">${chips || `<span class="chip">${esc(IT("kNone", "Nothing to import"))}</span>`}</div>${awayNote}
-      ${plan.mapping && plan.mapping.length ? `<h3 class="io-h">${esc(IT("mapTitle", "How fields map"))}</h3><div class="io-scroll"><table class="io-table io-map"><thead><tr><th>${esc(src)}</th><th>Trellis</th></tr></thead><tbody>${plan.mapping.map(([a, b]) => `<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join("")}</tbody></table></div>` : ""}
-      ${plan.warnings.length ? `<ul class="io-warn">${plan.warnings.slice(0, 8).map(w => `<li>${esc(w)}</li>`).join("")}${plan.warnings.length > 8 ? `<li>${esc(IT("more", "{n} more", { n: plan.warnings.length - 8 }))}</li>` : ""}</ul>` : ""}
-      ${sample ? `<h3 class="io-h">${esc(IT("sample", "First tasks"))}</h3><div class="io-scroll"><table class="io-table"><thead><tr><th>${esc(IT("cTitle", "Title"))}</th><th>${esc(IT("cProject", "Project"))}</th><th>${esc(IT("cStatus", "Status"))}</th><th>${esc(IT("cDate", "Date"))}</th><th>${esc(IT("cTags", "Tags"))}</th></tr></thead><tbody>${sample}</tbody></table></div>${plan.tasks.length > 8 ? `<p class="muted io-small">${esc(IT("andMore", "and {n} more", { n: plan.tasks.length - 8 }))}</p>` : ""}` : ""}
-      ${dupes ? `<div class="io-field">${esc(IT("dupLabel", "Tasks imported before"))}<span class="seg">${[["skip", IT("dupSkip", "Skip them")], ["update", IT("dupUpdate", "Update them from the file")]].map(([v, l]) => `<button type="button" class="${(pd.update ? "update" : "skip") === v ? "on" : ""}" data-act="io-dupes" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub">${esc(IT("dupSub", "Trellis remembers where each imported task came from, so importing the same file again doesn't add copies."))}</div></div>` : ""}
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="io-apply" ${n ? "" : "disabled"}>${esc(pd.update && dupes ? IT("goUpd", "Import {n} new, update {m}", { n: fresh, m: dupes }) : IT("go", "Import {count, plural, one {# task} other {# tasks}}", { count: fresh }))}</button></div>`);
+      <div class="io-kpis">${chips.length ? chips : html`<span class="chip">${IT("kNone", "Nothing to import")}</span>`}</div>${awayNote}
+      ${plan.mapping && plan.mapping.length ? html`<h3 class="io-h">${IT("mapTitle", "How fields map")}</h3><div class="io-scroll"><table class="io-table io-map"><thead><tr><th>${src}</th><th>Trellis</th></tr></thead><tbody>${plan.mapping.map(([a, b]) => html`<tr><td>${a}</td><td>${b}</td></tr>`)}</tbody></table></div>` : ""}
+      ${plan.warnings.length ? html`<ul class="io-warn">${plan.warnings.slice(0, 8).map(w => html`<li>${w}</li>`)}${plan.warnings.length > 8 ? html`<li>${IT("more", "{n} more", { n: plan.warnings.length - 8 })}</li>` : ""}</ul>` : ""}
+      ${sample.length ? html`<h3 class="io-h">${IT("sample", "First tasks")}</h3><div class="io-scroll"><table class="io-table"><thead><tr><th>${IT("cTitle", "Title")}</th><th>${IT("cProject", "Project")}</th><th>${IT("cStatus", "Status")}</th><th>${IT("cDate", "Date")}</th><th>${IT("cTags", "Tags")}</th></tr></thead><tbody>${sample}</tbody></table></div>${plan.tasks.length > 8 ? html`<p class="muted io-small">${IT("andMore", "and {n} more", { n: plan.tasks.length - 8 })}</p>` : ""}` : ""}
+      ${dupes ? html`<div class="io-field">${IT("dupLabel", "Tasks imported before")}<span class="seg">${[["skip", IT("dupSkip", "Skip them")], ["update", IT("dupUpdate", "Update them from the file")]].map(([v, l]) => html`<button type="button" class="${(pd.update ? "update" : "skip") === v ? "on" : ""}" data-act="io-dupes" data-v="${v}">${l}</button>`)}</span><div class="sub">${IT("dupSub", "Trellis remembers where each imported task came from, so importing the same file again doesn't add copies.")}</div></div>` : ""}
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn primary" data-act="io-apply" ${n ? "" : "disabled"}>${pd.update && dupes ? IT("goUpd", "Import {n} new, update {m}", { n: fresh, m: dupes }) : IT("go", "Import {count, plural, one {# task} other {# tasks}}", { count: fresh })}</button></div>`));
   }
   /** The Obsidian options in the preview: where tasks go (a project per note or folder, the Inbox) and the required tag. */
   function obsOpts(pd) {
     const o = pd.opts || {};
-    return `<div class="io-grid"><label class="io-field">${esc(IT("obsGroup", "Put tasks in"))}<select class="ctl" data-act-change="io-obs-opt" data-k="group">${[["note", IT("obsNote", "A project per note")], ["folder", IT("obsFolder", "A project per folder")], ["inbox", IT("obsInbox", "The Inbox")]].map(([v, l]) => `<option value="${v}" ${(o.group || "note") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      <label class="io-field">${esc(IT("obsReq", "Only checkboxes tagged"))}<input class="ctl" data-act-change="io-obs-opt" data-k="requiredTag" value="${esc(o.requiredTag || "")}" placeholder="#task"><span class="sub">${esc(IT("obsReqSub", "Leave empty to import every checkbox. Case-sensitive; #task also matches #task/work."))}</span></label></div>`;
+    return html`<div class="io-grid"><label class="io-field">${IT("obsGroup", "Put tasks in")}<select class="ctl" data-act-change="io-obs-opt" data-k="group">${[["note", IT("obsNote", "A project per note")], ["folder", IT("obsFolder", "A project per folder")], ["inbox", IT("obsInbox", "The Inbox")]].map(([v, l]) => html`<option value="${v}" ${(o.group || "note") === v ? "selected" : ""}>${l}</option>`)}</select></label>
+      <label class="io-field">${IT("obsReq", "Only checkboxes tagged")}<input class="ctl" data-act-change="io-obs-opt" data-k="requiredTag" value="${o.requiredTag || ""}" placeholder="#task"><span class="sub">${IT("obsReqSub", "Leave empty to import every checkbox. Case-sensitive; #task also matches #task/work.")}</span></label></div>`;
   }
   const KINDS = Object.keys(SRC);
   /** A file input of the More importers section changed: read the files, build the plan (W.pending) and show the preview. */
@@ -128,8 +131,8 @@
     const total = pd.plan.tasks.length;
     // R12-01: the progress dialog can't be dismissed (data-modal-lock: Escape, Ctrl+G, a click outside); if something
     // else closes it, a progress chip with Cancel stays on screen until the import ends
-    openModal(`<h2 data-modal-lock="io">${esc(IT("rTitleRun", "Importing from {src}", { src }))}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${esc(IT("progress", "{done} of {total} tasks", { done: 0, total }))}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
-      <div class="row-btns"><button type="button" class="btn" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2 data-modal-lock="io">${IT("rTitleRun", "Importing from {src}", { src })}</h2><p class="sub" id="io-prog-t" role="status" aria-live="polite">${IT("progress", "{done} of {total} tasks", { done: 0, total })}</p><progress id="io-prog" class="io-prog" max="1000" value="0" aria-labelledby="io-prog-t"></progress>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-cancel">${IT("cancel", "Cancel")}</button></div>`));
     const onProgress = ({ done, total: units }) => {
       const n = Math.min(total, Math.round((done / units) * total));
       const bar = document.getElementById("io-prog"), txt = document.getElementById("io-prog-t");
@@ -137,9 +140,9 @@
       if (signal.aborted) return;
       bar.value = Math.round((done / units) * 1000); txt.textContent = IT("progress", "{done} of {total} tasks", { done: n, total });
     };
-    const fail = e => { console.error(e); openModal(`<h2>${esc(IT("cantTitle", "Can't import from {src}", { src }))}</h2><p class="io-err" role="alert">${esc(String((e && e.message) || e).slice(0, 200))}</p><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+    const fail = e => { console.error(e); openModal(String(html`<h2>${IT("cantTitle", "Can't import from {src}", { src })}</h2><p class="io-err" role="alert">${String((e && e.message) || e).slice(0, 200)}</p><p class="sub">${IT("nothing", "Nothing was imported.")}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); };
     const run = applyPlanAsync(pd.plan, { update: pd.update, src, batch: newId(), zip: ((pd.files || []).find(f => f.zipSrc) || {}).zipSrc || null }, { onProgress, signal }).then(rec => {
-      if (rec.cancelled) { openModal(`<h2>${esc(IT("cancelledT", "Import cancelled"))}</h2><p class="sub">${esc(IT("nothing", "Nothing was imported."))}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); refresh(); scheduleRender(); return rec; }
+      if (rec.cancelled) { openModal(String(html`<h2>${IT("cancelledT", "Import cancelled")}</h2><p class="sub">${IT("nothing", "Nothing was imported.")}</p><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${IT("close", "Close")}</button></div>`)); refresh(); scheduleRender(); return rec; }
       W.last = rec; finished(rec, src); return rec;
     }, e => { fail(e); return null; }).finally(() => { if (W.abort === signal) W.abort = null; chip(null); });
     W.lastRun = run; return run;
@@ -148,7 +151,7 @@
   function chip(text, busy) {
     let el = document.getElementById("io-chip");
     if (text == null) { if (el) el.remove(); return; }
-    if (!el) { el = document.createElement("div"); el.id = "io-chip"; el.className = "io-chip"; el.setAttribute("role", "status"); el.innerHTML = `<span class="io-chip-t"></span><button type="button" class="btn sm" data-act="io-cancel">${esc(IT("cancel", "Cancel"))}</button>`; document.body.appendChild(el); }
+    if (!el) { el = document.createElement("div"); el.id = "io-chip"; el.className = "io-chip"; el.setAttribute("role", "status"); el.innerHTML = String(html`<span class="io-chip-t"></span><button type="button" class="btn sm" data-act="io-cancel">${IT("cancel", "Cancel")}</button>`); document.body.appendChild(el); }
     el.querySelector(".io-chip-t").textContent = text; /** @type {HTMLButtonElement} */ (el.querySelector("button")).disabled = !!busy;
   }
   ACT["io-cancel"] = () => {
@@ -164,8 +167,8 @@
     if (rec.projects.length) parts.push(IT("rProj", "{count, plural, one {# project} other {# projects}} created", { count: rec.projects.length }));
     const msg = IT("rTitle", "Imported from {src}", { src }) + ": " + parts.join(", ");
     toast(msg, () => { undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); if (W.last === rec) W.last = null; });
-    openModal(`<h2>${esc(IT("rTitle", "Imported from {src}", { src }))}</h2><p class="sub">${esc(parts.join(", "))}.</p><p class="sub">${esc(IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again."))}</p>
-      <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${ic("history")}${esc(IT("undo", "Undo import"))}</button><button type="button" class="btn primary" data-act="close-modal">${esc(IT("done", "Done"))}</button></div>`);
+    openModal(String(html`<h2>${IT("rTitle", "Imported from {src}", { src })}</h2><p class="sub">${parts.join(", ")}.</p><p class="sub">${IT("rCheck", "Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again.")}</p>
+      <div class="row-btns"><button type="button" class="btn" data-act="io-undo">${icH("history")}${IT("undo", "Undo import")}</button><button type="button" class="btn primary" data-act="close-modal">${IT("done", "Done")}</button></div>`));
     refresh(); scheduleRender();
   }
   ACT["io-undo"] = () => { const rec = W.last; if (!rec) return; W.last = null; closeModal(); return undoAny(rec).then(() => { toast(undoneMsg(rec)); refresh(); }); };

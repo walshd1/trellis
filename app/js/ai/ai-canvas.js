@@ -10,10 +10,12 @@
  *    white, sepia, vintage, pixel art, pencil sketch, posterise) worked out on this device in a canvas; "Suggest (AI)" sends a
  *    small copy of the picture to a model that can see pictures and sets the controls from its JSON answer. No picture is
  *    generated: the model only picks settings. Replace writes the new picture into the page (Undo in the toast).
- * Tests: test/ai-build.smoke.js (AIB-xx). */
+ * Its dialogs are built with the html tag (js/core/html-tag.js): values are escaped by default.
+ * Tests: test/ai-build.smoke.js (AIB-xx), test/html-tag.test.js (HT-14: the same markup as before the html tag). */
 "use strict";
 (() => {
-  const W = window, B = W.AIB, L = (k, f, v) => LX("aib." + k, f, v);
+  const W = window, B = W.AIB, L = LXP("aib.");
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, loaded before js/ai/ai-build.js by js/ai/chat.js
   const R = Edgeless._, M = R.M;
   const textOf = e => String(e.type === "note" ? (e.doc ? (AFP.get(e.doc) || {}).body : e.md) || "" : e.text || e.title || "").trim();
   const sel = () => { const s = R.st; return s ? [...s.sel].map(id => s.els.get(id)).filter(Boolean) : []; };
@@ -27,9 +29,9 @@
   /* ---------- brainstorm ---------- */
   function wb() {
     if (R.ro()) return; const pre = sel().map(textOf).filter(Boolean).join("; ").slice(0, 200);
-    openModal(`<h2>${esc(L("wbBrain", "Brainstorm onto the board (AI)"))}</h2><form class="stack" data-form="aib-wb"><input class="ctl" name="q" required maxlength="300" value="${esc(pre)}" aria-label="${esc(L("wbPh", "Topic or question"))}" placeholder="${esc(L("wbPh", "Topic or question"))}">
-      <div class="hstack" role="radiogroup"><label class="switch"><input type="radio" name="k" value="mind" checked><span>${esc(LX("edg.t.mindmap", "Mind map"))}</span></label><label class="switch"><input type="radio" name="k" value="stk"><span>${esc(LX("edg.t.sticky", "Sticky note"))}</span></label></div>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button class="btn primary">${ic("spark")}${esc(LX("afa.generate", "Generate"))}</button></div></form>`);
+    openModal(String(html`<h2>${L("wbBrain", "Brainstorm onto the board (AI)")}</h2><form class="stack" data-form="aib-wb"><input class="ctl" name="q" required maxlength="300" value="${pre}" aria-label="${L("wbPh", "Topic or question")}" placeholder="${L("wbPh", "Topic or question")}">
+      <div class="hstack" role="radiogroup"><label class="switch"><input type="radio" name="k" value="mind" checked><span>${LX("edg.t.mindmap", "Mind map")}</span></label><label class="switch"><input type="radio" name="k" value="stk"><span>${LX("edg.t.sticky", "Sticky note")}</span></label></div>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${raw(ic("spark"))}${LX("afa.generate", "Generate")}</button></div></form>`));
   }
   ACT["form:aib-wb"] = async f => {
     const q = f.q.value.trim(), kind = (f.querySelector("input[name=k]:checked") || {}).value || "mind", pid = R.st && R.st.pid; if (!q || !pid) return;
@@ -55,7 +57,7 @@
   /* ---------- make it real ---------- */
   const OUT = /^(#|data:image\/(png|jpe?g|gif|webp);)/i;
   // escapes decoded first (u\72l(, image\-set(; security review v80), then image-set() and friends go like in CSS snippets
-  const cssClean = s => String(s || "").replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|-moz-binding|behavior\s*:/gi, "x-blocked(").replace(/@import[^;]*;?/gi, "").replace(/url\(\s*(['"]?)(?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
+  const cssClean = s => String(s || "").replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|-moz-binding|behavior\s*:/gi, "x-blocked(").replace(/@import[^;]*;?/gi, "").replace(/url\((?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
   /** A model's HTML → a document with no script, frame, form, outside address or event handler, and a CSP that blocks every load. */
   function cleanHTML(raw) {
     const d = new DOMParser().parseFromString(String(raw || "").replace(/^\s*```(?:html)?\s*\n?|\n?```\s*$/g, ""), "text/html");
@@ -72,10 +74,10 @@
     const desc = els.slice(0, 80).map(e => { const b = R.box(e.id) || { x: 0, y: 0, w: 0, h: 0 }; return `- ${e.type}${e.shape ? " " + e.shape : ""} at ${Math.round(b.x - x0)},${Math.round(b.y - y0)} size ${Math.round(b.w)}×${Math.round(b.h)}${textOf(e) ? ": " + textOf(e).replace(/\s+/g, " ").slice(0, 300) : ""}`; }).join("\n");
     toast(LX("afa.thinking", "Thinking…")); let out;
     try { out = await ask(`Turn this whiteboard sketch into one self-contained HTML page: a working mock-up of what it shows, laid out as sketched. Inline CSS only: no scripts, no external files, images, fonts or links. Reply with only the HTML document.\n\nElements (kind, position and size in px, text):\n${desc}`, { system: "Reply with only the requested HTML document, no prose and no code fences." }); } catch (e) { fail(e); return; }
-    const html = cleanHTML(out); real = { html, pid: R.st && R.st.pid, at: besideSel() }; B.test.real = html;
-    openModal(`<h2>${esc(L("wbReal", "Make it real (AI)"))}</h2><p class="sub">${esc(L("realSub", "Preview: scripts and outside content are blocked."))}</p><iframe class="aib-real" sandbox="" referrerpolicy="no-referrer" title="${esc(LX("ux.notesPreview", "Preview"))}"></iframe>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("afa.close", "Close"))}</button><button type="button" class="btn" data-act="aib-real-dl">${esc(LX("vx.download", "Download"))}</button><button type="button" class="btn primary" data-act="aib-real-note">${esc(L("asNote", "Add as a note"))}</button></div>`);
-    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) fr.srcdoc = html;
+    const doc = cleanHTML(out); real = { html: doc, pid: R.st && R.st.pid, at: besideSel() }; B.test.real = doc;
+    openModal(String(html`<h2>${L("wbReal", "Make it real (AI)")}</h2><p class="sub">${L("realSub", "Preview: scripts and outside content are blocked.")}</p><iframe class="aib-real" sandbox="" referrerpolicy="no-referrer" title="${LX("ux.notesPreview", "Preview")}"></iframe>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("afa.close", "Close")}</button><button type="button" class="btn" data-act="aib-real-dl">${LX("vx.download", "Download")}</button><button type="button" class="btn primary" data-act="aib-real-note">${L("asNote", "Add as a note")}</button></div>`));
+    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) fr.srcdoc = doc;
   }
   /* the DOM safety net (js/security/sanitizer.js) removes every iframe it is not told about: this one has no src, an empty
      sandbox (no scripts, no same origin) and exactly the cleaned document as srcdoc */
@@ -122,11 +124,11 @@
   /** The Touch up and filters dialog: preview, one slider per filter, the AI instruction box and Save. */
   function tuHTML(why) {
     const o = TU.o;
-    return `<h2>${esc(L("img", "Touch up and filters (AI)"))}</h2><img class="aib-tu-img" alt="${esc(LX("ux.notesPreview", "Preview"))}" src="">
-      <div class="aib-tu">${SL.map(([k, l, f, a, b]) => `<label>${esc(L(l, f))}<input type="range" min="${a}" max="${b}" value="${o[k]}" data-aib-tu="${k}"></label>`).join("")}
-      <label>${esc(LX("ix.lit.style", "Style"))}<select class="ctl" data-aib-tu="style">${STYLES.map(([v, k, f]) => `<option value="${v}" ${o.style === v ? "selected" : ""}>${esc(LX(k, f))}</option>`).join("")}</select></label></div>
-      <p class="muted aib-tu-why" role="status">${esc(why || "")}</p>
-      <div class="row-btns"><button type="button" class="btn" data-act="aib-tu-ai">${ic("spark")}${esc(L("imgSug", "Suggest (AI)"))}</button><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="aib-tu-ok">${esc(L("imgRep", "Replace the picture"))}</button></div>`;
+    return String(html`<h2>${L("img", "Touch up and filters (AI)")}</h2><img class="aib-tu-img" alt="${LX("ux.notesPreview", "Preview")}" src="">
+      <div class="aib-tu">${SL.map(([k, l, f, a, b]) => html`<label>${L(l, f)}<input type="range" min="${a}" max="${b}" value="${o[k]}" data-aib-tu="${k}"></label>`)}
+      <label>${LX("ix.lit.style", "Style")}<select class="ctl" data-aib-tu="style">${STYLES.map(([v, k, f]) => html`<option value="${v}" ${o.style === v ? "selected" : ""}>${LX(k, f)}</option>`)}</select></label></div>
+      <p class="muted aib-tu-why" role="status">${why || ""}</p>
+      <div class="row-btns"><button type="button" class="btn" data-act="aib-tu-ai">${raw(ic("spark"))}${L("imgSug", "Suggest (AI)")}</button><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button type="button" class="btn primary" data-act="aib-tu-ok">${L("imgRep", "Replace the picture")}</button></div>`);
   }
   const preview = () => { const el = document.querySelector("#modalWrap .aib-tu-img"); if (el && TU.img) el.src = filtered(TU.img, TU.o, 640).toDataURL("image/png"); };
   /** Draw (or redraw in place) the Touch up dialog and its preview. */
@@ -144,7 +146,7 @@
     const why = document.querySelector("#modalWrap .aib-tu-why"); const a = W.AFA; if (!TU.img) return;
     try { B.gate(); } catch (e) { if (why) why.textContent = B.errMsg(e); return; }
     const st0 = a.status(), c = a.cfg ? a.cfg() : {};
-    if (st0.kind === "app" || (st0.kind === "web" && c.provider === "gemini")) { if (why) why.textContent = LX("dx.ai.noVision", "This AI connection can't look at pictures."); return; }
+    if (st0.kind === "app" || (st0.kind === "web" && c.provider === "gemini")) { if (why) why.textContent = LX("dx.ai.noVision", "This AI connection can't look at pictures. Use Claude in claude.ai, or an Anthropic or OpenAI-compatible endpoint in Settings → AI."); return; }
     el.disabled = true; if (why) why.textContent = LX("afa.thinking", "Thinking…");
     const url = filtered(TU.img, DEF, 768).toDataURL("image/jpeg", 0.85), b64 = url.split(",")[1];
     const qs = `Suggest a photo touch-up for this picture. Reply with only JSON: {"brightness": 50 to 150, "contrast": 50 to 150, "saturation": 0 to 200, "warmth": -50 to 50, "sharpen": 0 to 100, "style": "none"|"bw"|"sepia"|"vintage"|"pixel"|"sketch"|"poster", "why": one short sentence in the language "${document.documentElement.lang || "en"}"}. 100 (or 0 for warmth and sharpen) leaves a setting unchanged; pick a style only when it clearly suits the picture.`;

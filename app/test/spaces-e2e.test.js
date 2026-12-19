@@ -18,8 +18,11 @@
             has added it (automatically, after checking the proof)
      E2E-09 sealed live messages: round trip; replay, a 30 s old message, an unsigned or viewer's op, tampering refused
      E2E-10 snapshots: a rolled-back snapshot and one signed by a removed member are refused; viewers sync read-only
+     E2E-11 loaded as the page loads it (classic scripts: the libraries are top-level consts, not properties of globalThis;
+            no module, no require), the handle finds its libraries: its codec signs and takes HAVE statements (step P5)
    Run: node app/test/spaces-e2e.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const W0 = require("./fixtures/e2e-world.js");
 const { assert, fs, path, SM, C, H, DS, TS, ID, R, E2E, has, TOKEN, COLLS, clone, stable, server, device, same, rejects, settle, makeSpace, invite, join, nsDir, attacker } = W0;
 
@@ -290,8 +293,29 @@ ok("E2E-10 snapshots: rollback and a removed writer's snapshot refused; viewers 
   } finally { await srv.close(); }
 });
 
+ok("E2E-11 as classic scripts in a page (libraries not on globalThis, no require) the codec has step P5's HAVE functions", async () => {
+  const vm = require("vm");
+  const ctx = vm.createContext({ crypto: require("crypto").webcrypto, TextEncoder, TextDecoder, console });
+  // js/spaces/spaces.js E2E_LIBS, after the start-up scripts lib/crdt-fields.js and lib/sync-merge.js
+  for (const f of ["lib/crdt-fields.js", "lib/sync-merge.js", "lib/bytes.js", "lib/roster.js", "js/spaces/identity.js", "lib/peer-proto.js", "lib/gc-mark.js", "js/spaces/spaces-e2e.js"]) vm.runInContext(fs.readFileSync(path.join(__dirname, "..", f), "utf8"), ctx, { filename: f });
+  vm.runInContext("const TrellisSync = { Keyring: () => ({ channel: () => ({}) }) };", ctx); // (js/sync/sync.js, a start-up script, needs a whole page)
+  const got = JSON.parse(vm.runInContext(`(() => {
+    const onGlobal = ["TrellisGcMark", "TrellisPeerProto", "TrellisSyncMerge", "TrellisRoster", "TrellisIdentity"].filter(k => k in globalThis);
+    const meta = new Map();
+    // (Sync and Roster handed in, as js/spaces/spaces-e2e.js app() does: the handle looks the step P5 libraries up itself)
+    const h = TrellisSpacesE2E.create({ spaceId: "s1", memberId: "m1", node: "n1", identity: TrellisIdentity, api: () => Promise.reject(new Error("no network")), meta: { get: (k, d) => (meta.has(k) ? meta.get(k) : d), set: (k, v) => meta.set(k, v) }, role: () => "editor", Sync: TrellisSync, Roster: TrellisRoster });
+    const c = h.codec();
+    return JSON.stringify({ onGlobal, mod: typeof module, req: typeof require, have: typeof c.have, takeHaves: typeof c.takeHaves, filter: c.gcFilter({ tasks: {} }, { tasks: {} }) !== undefined });
+  })()`, ctx, { filename: "e2e-11" }));
+  assert.deepStrictEqual(got.onGlobal, [], "the libraries are not properties of the page's globalThis");
+  assert.deepStrictEqual([got.mod, got.req], ["undefined", "undefined"], "no module, no require (a page)");
+  assert.strictEqual(got.have, "function", "the codec signs this device's HAVE (lib/gc-mark.js and lib/peer-proto.js found)");
+  assert.strictEqual(got.takeHaves, "function", "and takes the other members' statements");
+  assert.ok(got.filter, "gcFilter answers");
+});
+
 (async () => {
-  if (!has) { console.log("spaces-e2e.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("spaces-e2e.test.js", "no server/ checkout"); }
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`spaces-e2e.test.js: ${n} checks passed`);

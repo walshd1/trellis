@@ -58,8 +58,8 @@ const DocsCore = (() => {
   /** A timestamp as a short local date and time ("Nov 28, 09:15"). */
   const fmtWhenTs = ts => { try { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); } catch (e) { return String(ts); } };
   const ago = ts => { try { return fmtAgo(ts); } catch (e) { return fmtWhenTs(ts); } };
-  /** Base64 of bytes (chunked), and a data URL of a Blob. */
-  const b64 = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  /** Base64 of bytes (core.js), and a data URL of a Blob. */
+  const b64 = b64FromBytes;
   const blobURL = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); });
   /** Shrink an image Blob to at most `max` px on its longer side (JPEG / PNG data URL). */
   function shrinkImage(blob, max = 1280, type = "image/jpeg", q = 0.82) {

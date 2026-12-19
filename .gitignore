@@ -1,4 +1,4 @@
-node_modules/
+node_modules
 dist/
 *.png
 !app/assets/**/*.png
@@ -12,3 +12,4 @@ mobile/ios/App/Pods/
 .env
 server/data/
 app/vendor/
+visual-out/

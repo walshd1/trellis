@@ -17,8 +17,15 @@
  * self-hosted tracker on the LAN, or the local fakes in the tests). The check runs on every request, so a name whose DNS
  * changes after it was saved is still refused.
  *
+ * Saving an address (a webhook, the before-write hook, a task source, a Nextcloud server …) checks it with checkSaved():
+ * the syntax, and an address literal or a local name ("localhost", a single label) that is private, all without DNS. A
+ * host name is not looked up when it is saved (the answer would tell what an internal name resolves to); every call
+ * resolves it, checks every address and pins the connection to the checked one. A call whose address is refused and one
+ * whose name does not resolve or does not answer fail alike (isUnreachable(e) → one message), so neither saving nor
+ * calling tells a private name from a missing one.
+ *
  * createSafeFetch(opts) → { fetch(url, init) → Response-like {status, ok, statusText, url, redirected, headers, text(),
- *   json(), arrayBuffer()}, vet(url) → {address, family}, checkSyntax(url) → URL }.
+ *   json(), arrayBuffer()}, vet(url) → {address, family}, checkSyntax(url) → URL, checkSaved(url) → URL }.
  * A refused address throws BlockedError (code ERR_SSRF_BLOCKED, status 403); a host name that cannot be resolved, a
  * refused connection or a timeout throws a TypeError("fetch failed") like global fetch.
  */
@@ -79,6 +86,9 @@ class UrlError extends Error {
   constructor(message) { super(message); this.name = "UrlError"; this.code = "ERR_SSRF_URL"; this.status = 400; }
 }
 const isBlocked = e => !!e && e.code === "ERR_SSRF_BLOCKED";
+/** An outgoing request that got no HTTP answer: a refused (private) address, a name that does not resolve, a refused or
+ *  timed-out connection (the TypeError safeFetch throws, like global fetch). Callers give all of them one message. */
+const isUnreachable = e => isBlocked(e) || e instanceof TypeError;
 const fetchFailed = (cause, message = "fetch failed") => Object.assign(new TypeError(message), { cause });
 const hostOf = u => u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 const defaultLookup = host => dns.promises.lookup(host, { all: true, verbatim: true }); // looked up at call time (tests shim it)
@@ -109,6 +119,14 @@ function createSafeFetch(opts = {}) {
     if (u.username || u.password) throw new UrlError(`the ${what} can't contain a user name or password`);
     const port = u.port ? +u.port : u.protocol === "https:" ? 443 : 80;
     if (!allowed && !(port === 80 || port === 443 || (port >= 1024 && port <= 65535))) throw new UrlError(`the ${what} uses a port that is not allowed`);
+    return u;
+  }
+  /** The check when an address is saved (see the header): syntax, and a private address literal or local name refused,
+   *  without looking anything up → URL. Throws UrlError or BlockedError. */
+  function checkSaved(raw, o = {}) {
+    const u = checkSyntax(raw, o); const host = hostOf(u);
+    if (isAllowed(u)) return u;
+    if (net.isIP(host) ? ipBlocked(host) : host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) throw new BlockedError(`the ${o.what || "address"} is on a private network${allowHint}`);
     return u;
   }
   /** Resolve the host and check every address → the address to connect to. Throws BlockedError or TypeError. */
@@ -208,7 +226,7 @@ function createSafeFetch(opts = {}) {
       u = next;
     }
   }
-  return { fetch: safeFetch, vet, checkSyntax, isAllowed };
+  return { fetch: safeFetch, vet, checkSyntax, checkSaved, isAllowed };
 }
 
-module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked };
+module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable };

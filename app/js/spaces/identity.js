@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A"; CONTRACT.md "Device identity"). A classic script and a
  * CommonJS module (app/test/identity.test.js). Nothing runs at load: the keys are made on the first call that needs them
  * (the first use of a Labs feature), and no page code calls this yet (step P1 has no UI).

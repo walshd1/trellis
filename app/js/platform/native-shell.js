@@ -22,6 +22,7 @@
 // No top-level W13D binding here: the index.html stub already declared it (var); this file extends that object.
 const W13D_NATIVE = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
+  const IN = (typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js"); // the inbound boundary (lib/inbound.js)
   /** A page global (classic-script const / function) or undefined, without typeof guards (scripts/arch-metrics.js). */
   const get = f => { try { return f(); } catch (e) { return undefined; } };
   const isFn = v => v instanceof Function;
@@ -193,7 +194,8 @@ const W13D_NATIVE = (() => {
       const write = !(method === "GET" || method === "HEAD");
       if (write && !cfg.allowChanges) return fail(403, "read_only", "turn on Allow changes in Settings → Local API");
       let body = null;
-      if (write && req.body) { const pr = SJ.parse(req.body, { maxBytes: 4194304, maxDepth: 64 }); if (!pr.ok) return fail(400, "bad_json"); body = pr.value; }
+      // inbound boundary: a JSON object (depth / size capped, no prototype keys or NUL); the routes check each field they use
+      if (write && req.body) { const v = IN.json("local.api", req.body, { type: "object", extra: "allow", maxKeys: 1024 }, { maxBytes: 1048576, maxDepth: 32 }); if (v === undefined) return fail(400, "bad_json"); body = v; }
       try { return await route(method, req.path || "/", H, body || {}, cfg, out); }
       catch (e) { if (e instanceof ApiError) return fail(e.status, e.code, e.message !== e.code ? e.message : undefined); return fail(500, "internal_error"); }
     }
@@ -362,6 +364,11 @@ const W13D_NATIVE = (() => {
   /* ================================================================ 27 / 246: App Group queue and snapshot (iOS) */
   const OK_TYPE = /^(image\/(png|jpeg|gif|heic|heif|webp)|application\/pdf)$/;
   const MAX_FILE = 20 * 1024 * 1024;
+  // a queued capture from the share extension / Shortcuts (inbound boundary): only these fields, each within its cap
+  const QT = IN.optText; // optional, nullable text of at most max characters
+  const QUEUE_ITEM = { type: "object", extra: "drop", keys: { url: QT(4096), text: QT(200000, true), title: QT(4096), note: QT(200000, true), due: QT(32), project: QT(1000),
+    confirm: { type: "boolean", optional: true }, tags: { type: "array", max: 200, optional: true, items: QT(1000) },
+    attachments: { type: "array", max: 50, optional: true, items: { type: "object", extra: "drop", keys: { file: QT(256), type: QT(256), size: { type: "number", min: 0, max: 1e12, optional: true }, name: QT(1024) } } } } };
   /** One queued capture → task fields (no store writes here). */
   function captureFields(item) {
     if (!item || typeof item !== "object") return null;
@@ -385,7 +392,7 @@ const W13D_NATIVE = (() => {
     const names = ((await appGroup.list("queue")) || []).filter(n => /^[A-Za-z0-9._-]{1,120}\.json$/.test(n)).sort();
     let n = 0;
     for (const name of names) {
-      let item = null; try { item = SJ.or(await appGroup.read("queue/" + name), null, { maxBytes: 4194304, maxDepth: 32 }); } catch (e) { item = null; }
+      let item = null; try { item = IN.json("native.queue", await appGroup.read("queue/" + name), QUEUE_ITEM, { maxBytes: 4194304, maxDepth: 8 }) || null; } catch (e) { item = null; }
       const f = captureFields(item);
       if (f) {
         if (item.confirm && app.openCapture) { app.openCapture([f.title].concat((f.tags || []).map(x => "#" + x), f.projectName ? ["+" + f.projectName.replace(/\s+/g, "_")] : []).join(" ")); }
@@ -434,8 +441,8 @@ const W13D_NATIVE = (() => {
   async function imapApi(method, path, body) {
     const s = IM.server; if (!s) throw new Error(T("needServer", "Needs your Trellis Sync server (Settings → Sync)."));
     const r = await fetch(s.base + "/v1/integrations/imap" + path, { method, headers: Object.assign({ Authorization: "Bearer " + s.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    const j = IN.json("server.api", await r.text().catch(() => ""), { type: "object", extra: "allow" }, { maxBytes: 4194304, maxDepth: 16 }) || {}; // inbound boundary
+    if (!r.ok) throw new Error((typeof j.error === "string" && j.error.slice(0, 300)) || "HTTP " + r.status);
     return j;
   }
   /** Settings → Integrations → Email capture (IMAP): loads the server's settings first; without a sync server a note;

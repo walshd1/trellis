@@ -1,0 +1,18 @@
+# Remote state in a separate Spaces bucket through the S3 backend (S3-compatible) with native lock files. Copy to
+# backend.tf (git-ignored); credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (a Spaces key granted only
+# this bucket). The state holds the backup Spaces key and, for single / ha, the secret env (README, "State").
+terraform {
+  backend "s3" {
+    bucket                      = "example-terraform-state"
+    key                         = "trellis/digitalocean.tfstate"
+    region                      = "us-east-1" # required by the backend, ignored by Spaces
+    endpoints                   = { s3 = "https://fra1.digitaloceanspaces.com" }
+    use_path_style              = false
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_lockfile                = true
+  }
+}

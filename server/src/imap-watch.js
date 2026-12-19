@@ -28,14 +28,21 @@ const path = require("node:path");
 const net = require("node:net");
 const tls = require("node:tls");
 const dns = require("node:dns");
-const crypto = require("node:crypto");
+const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
-const { createSafeFetch, isBlocked } = require("./safe-fetch");
-const { parseRaw, decodeWords, inertImages } = require("./email-in");
+const { nsLibraries } = require("./ns-jobs");
+const { isBlocked } = require("./safe-fetch");
+const { imapFetch } = require("./fetch-profiles");
+const { parseRaw, decodeWords, inertImages, cleanMailText } = require("./email-in");
 const T = require("./trellis");
+const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
 
 const MAX_MESSAGE = 5 * 1024 * 1024;
+// Everything one command's answer may hold in memory (its untagged responses and their literals): a server that keeps streaming
+// literals or untagged lines (IDLE runs 4 minutes) is cut off here instead of growing the process until it runs out of memory.
+const MAX_HELD = 2 * MAX_MESSAGE + 512 * 1024;
+const MAX_LITERALS = 1000; // literals in one response
 const MAX_PER_CHECK = 50;
 const SOCKET_TIMEOUT = 30000;
 const POLL_MS = 5 * 60000;
@@ -45,24 +52,24 @@ const MAX_IDS = 5000;
 const MAX_NOTES = 20000;
 
 /* ---------------------------------------------------------------- mail → task fields */
-const PREFIX = /^\s*(?:re|fwd?|fw|aw|wg|tr|sv|vs|antw|rif|enc|res)\s*(?:\[\d+\])?\s*:\s*/i;
+const PREFIX = /^\s*(?:re|fwd?|fw|aw|wg|tr|sv|vs|antw|rif|enc|res)\s*(?:\[\d+\]\s*)?:\s*/i;
 /** Subject without Re:/Fwd:/FW: … prefixes; an empty subject uses the first body line (120 characters). */
 function mailToTask(raw) {
   const m = parseRaw(raw);
-  let subject = String(m.subject || "").replace(/\s+/g, " ").trim();
+  let subject = cleanMailText(m.subject).replace(/\s+/g, " ").trim(); // control characters dropped, as for the mail webhook
   for (let i = 0; i < 6 && PREFIX.test(subject); i++) subject = subject.replace(PREFIX, "");
-  const body = String(m.text || "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const body = cleanMailText(m.text).replace(/\n{3,}/g, "\n\n").trim();
   const firstLine = (body.split("\n").find(l => l.trim()) || "").trim();
   const title = (subject || firstLine.slice(0, 120) || "(no subject)").slice(0, 500);
-  const from = String(m.from || "").replace(/\s+/g, " ").trim().slice(0, 300);
-  let notes = inertImages((from ? `From: ${from}\n\n` : "") + body); // NET-02: a sender's images stay text (email-in.js)
+  const from = cleanMailText(m.from).replace(/\s+/g, " ").trim().slice(0, 300);
+  let notes = inertImages((from ? `From: ${from}\n\n` : "") + body.slice(0, MAX_NOTES + 1)); // cut first: the regexes never see the whole message // NET-02: a sender's images stay text (email-in.js)
   if (notes.length > MAX_NOTES) notes = notes.slice(0, MAX_NOTES) + "…(truncated)";
   return { title, notes, messageId: String(m.messageId || "").trim() };
 }
 /** A message over the size limit: its headers only → a subject-only task with a note. */
 function headerOnlyTask(rawHeaders, size) {
   const m = mailToTask(rawHeaders);
-  const from = (/^from:/im.test(rawHeaders) ? String(parseRaw(rawHeaders).from || "") : "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const from = (/^from:/im.test(rawHeaders) ? cleanMailText(parseRaw(rawHeaders).from) : "").replace(/\s+/g, " ").trim().slice(0, 300);
   const note = `This message is ${(size / 1048576).toFixed(1)} MB, more than the ${MAX_MESSAGE / 1048576} MB Trellis imports; open it in your mail app.`;
   return { title: m.title, notes: inertImages(from ? `From: ${from}\n\n` : "") + note, messageId: m.messageId };
 }
@@ -78,11 +85,11 @@ const mailbox = s => (/^[A-Za-z0-9._\/-]+$/.test(s) && !/^(nil)$/i.test(s) ? s :
 class Conn {
   constructor(socket, { logger = null, maxLiteral = 64 * 1024 } = {}) {
     this.logger = logger; this.maxLiteral = maxLiteral; this.n = 0; this.caps = new Set();
-    this.buf = Buffer.alloc(0); this.cur = null; this.waiters = []; this.untagged = []; this.failed = null; this.onUntagged = null;
+    this.reset(); this.cur = null; this.waiters = []; this.untagged = []; this.held = 0; this.failed = null; this.onUntagged = null;
     this.attach(socket);
   }
   attach(socket) {
-    this.socket = socket; this.buf = Buffer.alloc(0);
+    this.socket = socket; this.reset();
     socket.setTimeout(SOCKET_TIMEOUT, () => { this.fail(new ImapError("unreachable", "the mail server stopped answering")); socket.destroy(); });
     socket.on("data", d => this.feed(d));
     socket.on("error", e => this.fail(e));
@@ -90,34 +97,61 @@ class Conn {
   }
   detach() { this.socket.removeAllListeners("data"); this.socket.removeAllListeners("error"); this.socket.removeAllListeners("close"); this.socket.setTimeout(0); }
   fail(e) { if (this.failed) return; this.failed = e; const w = this.waiters.splice(0); w.forEach(x => x.reject(e)); }
+  /* The bytes received and not yet parsed are store[start, end). The store grows by doubling and is compacted in place,
+   * so a response that arrives in many small chunks costs linear time, not a copy of everything so far per chunk; scan is
+   * where the search for the next CRLF goes on from, so a long line is not searched again from its start. */
+  reset() { this.store = Buffer.alloc(0); this.start = this.end = this.scan = 0; }
+  get pending() { return this.end - this.start; }
+  /** Drop the first n pending bytes (the store shrinks back once it is empty and large). */
+  consume(n) {
+    this.start += n; this.scan = this.start;
+    if (this.start === this.end) { if (this.store.length > 64 * 1024) this.store = Buffer.alloc(0); this.start = this.end = this.scan = 0; }
+  }
   feed(d) {
     if (this.failed) return;
-    this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d;
+    if (this.end + d.length > this.store.length) {
+      const live = this.pending, want = live + d.length;
+      const next = want <= this.store.length / 2 ? this.store : Buffer.allocUnsafe(Math.max(want, this.store.length * 2, 4096));
+      this.store.copy(next, 0, this.start, this.end);
+      this.scan -= this.start; this.store = next; this.start = 0; this.end = live;
+    }
+    d.copy(this.store, this.end); this.end += d.length;
     try { this.parse(); } catch (e) { this.fail(e); this.socket.destroy(); }
   }
   parse() {
     for (;;) {
       if (this.cur && this.cur.need > 0) { // inside a literal
-        if (this.buf.length < this.cur.need) return;
-        this.cur.lits.push(this.buf.subarray(0, this.cur.need)); this.buf = this.buf.subarray(this.cur.need); this.cur.need = 0;
+        if (this.pending < this.cur.need) return;
+        // a copy: the store's bytes are reused once consumed
+        this.cur.lits.push(Buffer.from(this.store.subarray(this.start, this.start + this.cur.need))); this.consume(this.cur.need); this.cur.need = 0;
         continue;
       }
-      const i = this.buf.indexOf("\r\n");
-      if (i < 0) { if (this.buf.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long"); return; }
+      const at = this.store.subarray(0, this.end).indexOf("\r\n", Math.max(this.start, this.scan - 1));
+      if (at < 0) { this.scan = this.end; if (this.pending > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long"); return; }
+      const i = at - this.start;
       if (i > MAX_LINE) throw new ImapError("protocol", "the mail server sent a line that is too long");
-      const line = this.buf.subarray(0, i).toString("latin1"); this.buf = this.buf.subarray(i + 2);
-      if (!this.cur) this.cur = { text: "", lits: [], need: 0 };
+      const line = this.store.toString("latin1", this.start, at); this.consume(i + 2);
+      if (!this.cur) this.cur = { text: "", lits: [], need: 0, bytes: 0 };
+      this.hold(line.length + 2);
       const lm = /\{(\d{1,12})\}$/.exec(line);
       if (lm) {
         const n = Number(lm[1]);
         if (n > this.maxLiteral) throw new ImapError("protocol", `the mail server sent ${n} bytes where at most ${this.maxLiteral} were expected`);
+        if (this.cur.lits.length >= MAX_LITERALS) throw new ImapError("protocol", "the mail server sent too many parts in one response");
+        this.hold(n); // counted before any of it arrives
         this.cur.text += line.slice(0, lm.index) + `\u0000${this.cur.lits.length}\u0000`; this.cur.need = n;
+        if (n === 0) this.cur.lits.push(Buffer.alloc(0)); // an empty literal still takes its index (the loop above reads n > 0 only)
         if (this.cur.text.length > MAX_LINE) throw new ImapError("protocol", "the mail server sent a response that is too long");
         continue;
       }
       this.cur.text += line; const r = this.cur; this.cur = null;
       this.dispatch(r);
     }
+  }
+  /** Count n more bytes held for the current command; past MAX_HELD the connection fails. */
+  hold(n) {
+    this.held += n; if (this.cur) this.cur.bytes += n;
+    if (this.held > MAX_HELD) throw new ImapError("protocol", "the mail server sent more than Trellis keeps for one command");
   }
   dispatch(r) {
     const t = r.text;
@@ -140,7 +174,7 @@ class Conn {
     if (this.failed) throw this.failed;
     const tag = "T" + (++this.n).toString().padStart(3, "0");
     if (maxLiteral) this.maxLiteral = maxLiteral;
-    this.untagged = [];
+    this.untagged = []; this.held = this.cur ? this.cur.bytes : 0;
     const list = Array.isArray(parts) ? parts : [parts];
     let line = tag + " ";
     for (const p of list) {
@@ -194,37 +228,18 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   const extraPorts = String(env.TRELLIS_IMAP_ALLOW_PORTS || "").split(",").map(s => Number(s.trim())).filter(n => Number.isInteger(n) && n > 0 && n < 65536);
   const caFile = String(env.TRELLIS_IMAP_CA_FILE || "").trim(); // an operator's own CA for a private mail server (added to the system roots)
   const trust = ca || (caFile ? fs.readFileSync(caFile) : null);
-  const safe = createSafeFetch({ lookup: lookup || undefined });
+  const safe = imapFetch(lookup);
   const resolve = lookup || (h => dns.promises.lookup(h, { all: true, verbatim: true }));
   const file = ns => path.join(store.nsDir(ns), "imap.json");
-  const keyFile = () => path.join(config.dataDir, "_imap.key");
 
-  /* ---- the sealed password ---- */
-  let key = null;
-  function secretKey() {
-    if (key) return key;
-    try { key = fs.readFileSync(keyFile()); if (key.length !== 32) throw new Error("bad key"); }
-    catch (e) {
-      if (e.code !== "ENOENT") throw e;
-      key = crypto.randomBytes(32);
-      try { fs.writeFileSync(keyFile(), key, { mode: 0o600, flag: "wx" }); require("./ha-feed").noteWrite(keyFile()); } catch (x) { if (x.code !== "EEXIST") throw x; key = fs.readFileSync(keyFile()); }
-    }
-    return key;
-  }
-  function seal(ns, plain) {
-    const iv = crypto.randomBytes(12); const c = crypto.createCipheriv("aes-256-gcm", secretKey(), iv); c.setAAD(Buffer.from(ns));
-    const data = Buffer.concat([c.update(String(plain), "utf8"), c.final()]);
-    return { v: 1, iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") };
-  }
-  function unseal(ns, s) {
-    if (!s || s.v !== 1) return "";
-    const d = crypto.createDecipheriv("aes-256-gcm", secretKey(), Buffer.from(s.iv, "base64")); d.setAAD(Buffer.from(ns)); d.setAuthTag(Buffer.from(s.tag, "base64"));
-    return Buffer.concat([d.update(Buffer.from(s.data, "base64")), d.final()]).toString("utf8");
-  }
+  /* ---- the sealed password (src/sealed-secrets.js: the same key and format seal every stored integration credential) ---- */
+  const sealer = sealerFor(config.dataDir);
+  const seal = (ns, plain) => sealer.seal(ns, plain);
+  const unseal = (ns, s) => sealer.unseal(ns, s);
 
   async function load(ns) { try { return JSON.parse(await fsp.readFile(file(ns), "utf8")); } catch (e) { if (e.code === "ENOENT") return null; throw e; } }
   const save = (ns, c) => atomicWrite(file(ns), JSON.stringify(c));
-  const update = (ns, fn) => store.withLock("imap:" + ns, async () => { const c = await load(ns); const r = await fn(c); if (r && r.__write) await save(ns, r.__write); return r && r.__write ? r.__write : r; });
+  const update = (ns, fn) => store.withLock(lockKey("imap", ns), async () => { const c = await load(ns); const r = await fn(c); if (r && r.__write) await save(ns, r.__write); return r && r.__write ? r.__write : r; });
 
   /** Public view: never the password. */
   function view(c) {
@@ -313,7 +328,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     }
     return out;
   }
-  async function logout(conn) { try { await Promise.race([conn.cmd("LOGOUT"), new Promise(r => setTimeout(r, 2000))]); } catch (e) { /* closing anyway */ } try { conn.socket.destroy(); } catch (e) { /* */ } }
+  async function logout(conn) { try { await Promise.race([conn.cmd("LOGOUT"), new Promise(r => setTimeout(r, 2000))]); } catch (e) { /* closing anyway */ } try { conn.socket.destroy(); } catch (e) { /* already closed */ } }
 
   const uidsOf = r => { const out = []; for (const u of r.untagged) { const m = /^\* SEARCH\b(.*)$/i.exec(u.text); if (m) m[1].trim().split(/\s+/).filter(Boolean).forEach(x => { const n = Number(x); if (Number.isInteger(n) && n > 0) out.push(n); }); } return [...new Set(out)].sort((a, b) => a - b); };
   const imapDate = ms => { const d = new Date(ms); return `${d.getUTCDate()}-${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]}-${d.getUTCFullYear()}`; };
@@ -338,10 +353,10 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       for (const uid of uids) {
         const size = sizes[uid] || 0; const big = size > MAX_MESSAGE;
         const r = await conn.ok(big ? `UID FETCH ${uid} (UID BODY.PEEK[HEADER.FIELDS (SUBJECT FROM MESSAGE-ID DATE)])` : `UID FETCH ${uid} (UID BODY.PEEK[])`, "protocol", "FETCH failed", { maxLiteral: big ? 64 * 1024 : MAX_MESSAGE + 1024 });
-        const hit = r.untagged.find(u => new RegExp(`\\bUID ${uid}\\b`).test(u.text) && u.lits.length);
+        const hit = r.untagged.find(u => new RegExp(`\\bUID ${uid}\\b`).test(u.text) && u.lits.some(l => l.length));
         lastUid = Math.max(lastUid, uid);
         if (!hit) { skipped++; continue; }
-        const raw = hit.lits[hit.lits.length - 1]; // the bytes: parts are decoded by their own charset (email-in.js)
+        const raw = hit.lits.filter(l => l.length).pop(); // the bytes (the last non-empty literal): parts are decoded by their own charset (email-in.js)
         const f = big ? headerOnlyTask(raw, size) : mailToTask(raw);
         const key = f.messageId ? idHash(f.messageId) : sha256(`${box.uidvalidity}:${uid}:${raw.toString("utf8").length}`).slice(0, 32);
         if (seen.has(key)) { skipped++; continue; }
@@ -419,7 +434,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       receipts: keepReceipts ? prev.receipts : { uidvalidity: box.uidvalidity, lastUid: c.importExisting ? 0 : Math.max(0, (box.uidnext || 1) - 1), messageIds: (prev && prev.receipts && prev.receipts.messageIds) || [] },
       status: { lastCheck: now, lastError: null, imported: (prev && prev.status && prev.status.imported) || 0 },
     };
-    await store.withLock("imap:" + ns, () => save(ns, next));
+    await store.withLock(lockKey("imap", ns), () => save(ns, next));
     return next;
   }
 
@@ -427,7 +442,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     if (seg.length === 2) {
       if (M === "GET") return send(res, 200, view(await load(ns)), { "Cache-Control": "no-store" });
       if (M === "PUT") { const body = await readJson(req, config.maxJsonBody); const c = await configure(ns, body); stopWatcher(ns); return send(res, 200, Object.assign({ verified: true }, view(c))); }
-      if (M === "DELETE") { stopWatcher(ns); await store.withLock("imap:" + ns, async () => { await fsp.rm(file(ns), { force: true }); require("./ha-feed").noteDelete(file(ns)); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
+      if (M === "DELETE") { stopWatcher(ns); await store.withLock(lockKey("imap", ns), async () => { await fsp.rm(file(ns), { force: true }); require("./ha-feed").noteDelete(file(ns)); }); return send(res, 200, { ok: true }); } // password and receipts go; the tasks stay
       throw new HttpError(405, "method not allowed");
     }
     if (seg.length === 3 && seg[2] === "check" && M === "POST") { const r = await check(ns); const c = await load(ns); return send(res, r.error ? 502 : 200, Object.assign({}, r, { status: view(c).status || null })); }
@@ -437,7 +452,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
   /* ---- scheduler: a loop per enabled namespace; IDLE where offered, else a check every 5 minutes ---- */
   const loops = new Map(); let timer = null; let stopped = false;
   const sleep = (ms, l) => new Promise(r => { const t = setTimeout(r, ms); if (t.unref) t.unref(); if (l) l.wake = () => { clearTimeout(t); r(); }; });
-  function stopWatcher(ns) { const l = loops.get(ns); if (!l) return; l.stop = true; if (l.wake) l.wake(); if (l.conn) { try { l.conn.socket.destroy(); } catch (e) { /* */ } } loops.delete(ns); }
+  function stopWatcher(ns) { const l = loops.get(ns); if (!l) return; l.stop = true; if (l.wake) l.wake(); if (l.conn) { try { l.conn.socket.destroy(); } catch (e) { /* already closed */ } } loops.delete(ns); }
   async function loop(ns, l, o) {
     while (!l.stop && !stopped) {
       const c = await load(ns).catch(() => null);
@@ -469,7 +484,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
     if (loops.get(ns) === l) loops.delete(ns);
   }
   async function tick(o = {}) {
-    const list = nsList || config.tokenHashes || (config.tokens || []).map(sha256);
+    const list = nsList ? nsList.filter(ns => !config.nsActive || config.nsActive(ns)) : nsLibraries(config); // a cluster node: only the libraries it serves now
     for (const ns of list) {
       if (loops.has(ns)) continue;
       const c = await load(ns).catch(() => null);

@@ -12,28 +12,32 @@
  * (Features → Page AI tools, featDocsAI). Sets DXA.chat {open, send, context, state}, describeImage, codeAction, mindmap,
  * slides, slidesToBoard, deckHTML, toMindmap and draw.
  * Registers: ACT dxa-*, form:dxa-ask; document click / submit / change / keydown listeners for the chat panel; a style sheet.
- * Lazy (not at start-up). Tests: test/docs-ai.smoke.js (DXA-xx), test/ai-build.smoke.js, test/features.smoke.js. */
+ * Lazy (not at start-up). Markup is built with the html tag (js/core/html-tag.js); answers and rendered slides, already
+ * sanitised markup, go in through raw(). Tests: test/docs-ai.smoke.js (DXA-xx), test/ai-build.smoke.js,
+ * test/features.smoke.js, test/html-tag.smoke.js (HT-35). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const W = DocsAI;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc, $1 } = DX;
   const { ask, ready, afa: A } = W;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const safe = md => { let h = ""; try { h = notesMarkdownHTML(String(md || "")); } catch (e) { h = esc(md); } try { return TrellisSafe.aiHTML(h); } catch (e) { return h; } };
   /** The "AI is not available" notice with the reason AFA.status() gives. */
-  const unavailable = () => { const a = A(); const st = a && a.status ? a.status() : { why: "" }; return `<p class="afa-err" role="alert">${esc(IT("ai.off", "AI is not available: {why}", { why: st.why || "" }))}</p>`; };
+  const unavailable = () => { const a = A(); const st = a && a.status ? a.status() : { why: "" }; return html`<p class="afa-err" role="alert">${IT("ai.off", "AI is not available: {why}", { why: st.why || "" })}</p>`; };
   /** A page's text for a prompt: link labels kept, view / property / outline blocks dropped, inline images replaced by [image]. */
   const pageText = p => String(p.body || "").replace(/\[\[page:[^|\]]*\|([^\]]*)\]\]/g, "$1").replace(/\[\[(view|prop|toc)[^\]]*\]\]/g, "").replace(/!\[[^\]]*\]\(data:[^)]*\)/g, "[image]");
 
   /* ---------- result dialog ---------- */
   function resultModal(title, md, o = {}) {
     W.lastResult = md;
-    openModal(`<div class="dxa-res"><h2>${esc(title)}</h2><div class="dxa-out md-notes">${safe(md)}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button><button type="button" class="btn" data-act="dxa-copy">${esc(IT("ai.copy", "Copy"))}</button>${o.insert ? `<button type="button" class="btn primary" data-act="dxa-ins">${esc(o.insertLabel || IT("ai.insert", "Insert below"))}</button>` : ""}</div></div>`);
+    openModal(String(html`<div class="dxa-res"><h2>${title}</h2><div class="dxa-out md-notes">${raw(safe(md))}</div><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button><button type="button" class="btn" data-act="dxa-copy">${IT("ai.copy", "Copy")}</button>${o.insert ? html`<button type="button" class="btn primary" data-act="dxa-ins">${o.insertLabel || IT("ai.insert", "Insert below")}</button>` : ""}</div></div>`));
     W.onInsert = o.insert || null;
   }
   ACT["dxa-copy"] = () => DX.copy(W.lastResult || "", IT("ai.copied", "Copied"));
   ACT["dxa-ins"] = () => { const f = W.onInsert; closeModal(); if (f) f(W.lastResult || ""); };
-  const busy = title => openModal(`<h2>${esc(title)}</h2><p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>`);
+  const busy = title => openModal(String(html`<h2>${title}</h2><p class="muted" role="status">${IT("ai.thinking", "Thinking…")}</p>`));
   /** Insert Markdown as blocks after block blk of editor st and save. */
   function insertAfter(st, blk, md) { const t = document.createElement("template"); t.innerHTML = AFE.mdToHtml(md); blk.after(...t.content.childNodes); AFE.commit(st); }
 
@@ -48,7 +52,7 @@
   /** Describe image (AI): an italic caption (and a short description) inserted after the image block; says so when AI is off or cannot look at pictures. */
   async function describeImage(st, blk) {
     const img = blk.querySelector("img"); if (!img) return;
-    if (!ready()) { openModal(`<h2>${esc(IT("ai.describe", "Describe image (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
+    if (!ready()) { openModal(String(html`<h2>${IT("ai.describe", "Describe image (AI)")}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); return; }
     const parts = await imageParts(img); const a = A(); const st0 = a.status(); const c = a.cfg ? a.cfg() : {};
     if (!parts || st0.kind === "app" || (st0.kind === "web" && c.provider === "gemini")) { resultModal(IT("ai.describe", "Describe image (AI)"), IT("ai.noVision", "This AI connection can't look at pictures. Use Claude in claude.ai, or an Anthropic or OpenAI-compatible endpoint in Settings → AI.")); return; }
     busy(IT("ai.describe", "Describe image (AI)"));
@@ -63,7 +67,7 @@
   async function codeAction(st, blk, kind) {
     const pre = blk.querySelector("pre"); const code = pre ? pre.textContent : ""; const lang = blk.dataset.lang || "";
     const title = kind === "check" ? IT("ai.check", "Find errors (AI)") : IT("ai.explain", "Explain code (AI)");
-    if (!ready()) { openModal(`<h2>${esc(title)}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return; }
+    if (!ready()) { openModal(String(html`<h2>${title}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); return; }
     busy(title);
     const prompt = kind === "check" ? `Check this ${lang || ""} code for errors, bugs and risky constructs. List each problem with the line and a fix; say so plainly if you find none.\n\n\`\`\`${lang}\n${code}\n\`\`\`` : `Explain this code for a reader of the document: what it does, step by step, in plain words.\n\n\`\`\`${lang}\n${code}\n\`\`\``;
     try { const out = await ask(prompt); resultModal(title, out, { insert: md => insertAfter(st, blk, md) }); } catch (e) { resultModal(title, IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); }
@@ -83,7 +87,7 @@
   /** Mind map (AI) of a page: as a mermaid block in the page, or (kind "board") as a new whiteboard under it. @returns {Promise<object|null>} */
   async function mindmap(pid, kind, st) {
     const p = DX.page(pid); if (!p || p.locked) return null;
-    if (!ready()) { openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
+    if (!ready()) { openModal(String(html`<h2>${IT("ai.mind", "Mind map (AI)")}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); return null; }
     busy(IT("ai.mind", "Mind map (AI)"));
     const text = srcText(pid);
     const prompt = kind === "outline" || kind === "board" ? `Brainstorm a mind map of the main ideas of this text as a nested bulleted outline (3 levels at most, short phrases).\n\n${text}` : `Brainstorm a mind map of the main ideas of this text. Reply with only a Mermaid mindmap diagram (first line "mindmap", a root node in double parentheses, 2–3 levels, short phrases, no styling).\n\n${text}`;
@@ -119,7 +123,7 @@
   /** Slides (AI) from a page: as a new page of slides, or on a new whiteboard of frames (where "board"). @returns {Promise<object|null>} */
   async function slides(pid, where) {
     const p = DX.page(pid); if (!p) return null;
-    if (!ready()) { openModal(`<h2>${esc(IT("ai.slides", "Slides (AI)"))}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); return null; }
+    if (!ready()) { openModal(String(html`<h2>${IT("ai.slides", "Slides (AI)")}</h2>${unavailable()}<div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); return null; }
     busy(IT("ai.slides", "Slides (AI)"));
     const prompt = `Turn this document into presentation slides. Reply with only Markdown: 5 to 10 slides separated by a line with ---; each slide starts with "# " and a short title, then 2–5 short bullet points.\n\n${srcText(pid)}`;
     try {
@@ -136,55 +140,64 @@
     const p = DX.page(pid); if (!p) return "";
     const R = TrellisDocRender; const parts = String(p.body || "").split(/\n\s*---\s*\n/);
     const css = `html,body{margin:0;height:100%}body{background:#111;color:#f4f4f4;font:22px/1.5 system-ui,sans-serif;scroll-snap-type:y mandatory;overflow-y:scroll}section{box-sizing:border-box;min-height:100vh;scroll-snap-align:start;padding:8vh 10vw;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid #333}h1{font-size:2.1em;margin:0 0 .6em}li{margin:.3em 0}img{max-width:100%}.n{position:absolute;right:2vw;margin-top:-5vh;color:#888;font-size:14px}@media print{body{background:#fff;color:#000;overflow:visible}section{page-break-after:always;min-height:auto;height:100vh;border:0}}`;
-    const body = parts.map((s, i) => `<section aria-label="${i + 1}">${R.render(s)}<span class="n">${i + 1} / ${parts.length}</span></section>`).join("");
-    return `<!doctype html><html lang="${esc(document.documentElement.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(DX.titleOf(p))}</title><style>${css}</style></head><body>${body}</body></html>`;
+    const body = parts.map((s, i) => html`<section aria-label="${i + 1}">${raw(R.render(s))}<span class="n">${i + 1} / ${parts.length}</span></section>`);
+    return String(html`<!doctype html><html lang="${document.documentElement.lang || "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${DX.titleOf(p)}</title><style>${raw(css)}</style></head><body>${body}</body></html>`);
   }
   ACT["dxa-deck"] = (el, e, c) => { closeModal(); lzSrc("lib/doc-render.js").then(() => { const h = deckHTML(c.v); if (h) DX.deliver(DX.safeName(DX.titleOf(DX.page(c.v))) + " (slides).html", h, "text/html"); }); }; // lib/doc-render.js loads on first use
   ACT["dxa-deck-md"] = (el, e, c) => { closeModal(); const p = DX.page(c.v); if (p) DX.deliver(DX.safeName(DX.titleOf(p)) + " (slides).md", String(p.body || ""), "text/markdown"); };
   ACT["dxa-slides"] = (el, e, c) => { closeModal(); slides(c.v); };
   ACT["dxa-slides-board"] = (el, e, c) => { closeModal(); slides(c.v, "board"); };
-  ACT["dxa-mind"] = (el, e, c) => { closeModal(); openModal(`<h2>${esc(IT("ai.mind", "Mind map (AI)"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="mermaid"><b>${esc(IT("ai.mindMermaid", "As a Mermaid mind map"))}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="outline"><b>${esc(IT("ai.mindOutline", "As a bulleted outline"))}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${esc(c.v)}" data-k="board"><b>${esc(IT("ai.onBoard", "On a whiteboard"))}</b></button></div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`); };
+  ACT["dxa-mind"] = (el, e, c) => { closeModal(); openModal(String(html`<h2>${IT("ai.mind", "Mind map (AI)")}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${c.v}" data-k="mermaid"><b>${IT("ai.mindMermaid", "As a Mermaid mind map")}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${c.v}" data-k="outline"><b>${IT("ai.mindOutline", "As a bulleted outline")}</b></button><button type="button" class="choice afp-mi" data-act="dxa-mind-go" data-v="${c.v}" data-k="board"><b>${IT("ai.onBoard", "On a whiteboard")}</b></button></div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`)); };
   ACT["dxa-mind-go"] = el => { const st = W.mindSt; W.mindSt = null; mindmap(el.dataset.v, el.dataset.k, st); };
 
   /* ---------- chat beside the page ---------- */
   const CH = {}; // pid → {msgs: [{role, content}], ctx: [{kind: "page"|"tag"|"coll", id, label}], busy}
   const chatOf = pid => (CH[pid] = CH[pid] || { msgs: [], ctx: [{ kind: "page", id: pid, label: IT("ai.thisPage", "This page") }], busy: false });
-  /** The context of the chat about a page: the page and the chips the user added (pages, tasks, tags, collections), within a 24,000-character budget. */
-  function context(pid) {
-    const c = chatOf(pid); let out = [], left = 24000;
-    const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push(s); left -= s.length; } };
+  /** The context of the chat about a page: the page and the chips the user added (pages, tasks, tags, collections), within a
+   *  24,000-character budget, as text (context) or as {parts: [{head, text}], outside, text} (contextParts), outside telling whether
+   *  any of it is outside content (session rule, js/ai/ai-writer.js AFA.outsideRec: an imported, sent-in or shared record, an
+   *  attached file or attachment). */
+  function contextParts(pid) {
+    const c = chatOf(pid); let out = [], left = 24000, outside = false;
+    const ext = r => { const a = A(); try { if (a && a.outsideRec && a.outsideRec(r)) outside = true; } catch (e) { outside = true; } };
+    const add = (h, t, mx) => { const s = `### ${h}\n${t}`.slice(0, Math.min(mx || 8000, left)); if (s.length > 20) { out.push({ h, s }); left -= s.length; } };
+    ext({});
     c.ctx.forEach(x => {
-      if (x.kind === "page") { const p = DX.page(x.id); if (p) add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(p) }), pageText(p)); }
-      else if (x.kind === "tag") { const ts = all().filter(t => (t.tags || []).includes(x.id)).slice(0, 60); add(IT("ai.ctxTag", "Tasks tagged {tag}", { tag: x.id }), ts.map(t => `- ${t.title}${t.notes ? ": " + String(t.notes).slice(0, 200).replace(/\n/g, " ") : ""}`).join("\n")); }
-      else if (x.text != null) add(x.label, x.text, x.max);
-      else if (x.kind === "coll") { try { DXO.members(x.id).slice(0, 30).forEach(m => { if (m.kind === "page") add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(m.rec) }), pageText(m.rec)); else if (m.kind === "task") add(IT("ai.ctxTask", "Task: {title}", { title: m.rec.title }), String(m.rec.notes || "")); }); } catch (e) { /* no collections */ } }
+      if (x.kind === "page") { const p = DX.page(x.id); if (p) { ext(p); add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(p) }), pageText(p)); } }
+      else if (x.kind === "tag") { const ts = all().filter(t => (t.tags || []).includes(x.id)).slice(0, 60); ts.forEach(ext); add(IT("ai.ctxTag", "Tasks tagged {tag}", { tag: x.id }), ts.map(t => `- ${t.title}${t.notes ? ": " + String(t.notes).slice(0, 200).replace(/\n/g, " ") : ""}`).join("\n")); }
+      else if (x.text != null) { if (/^(file|att):/.test(String(x.id || ""))) outside = true; add(x.label, x.text, x.max); } // an attached file or attachment is outside content
+      else if (x.kind === "coll") { try { DXO.members(x.id).slice(0, 30).forEach(m => { ext(m.rec); if (m.kind === "page") add(IT("ai.ctxPage", "Page: {title}", { title: DX.titleOf(m.rec) }), pageText(m.rec)); else if (m.kind === "task") add(IT("ai.ctxTask", "Task: {title}", { title: m.rec.title }), String(m.rec.notes || "")); }); } catch (e) { /* no collections */ } }
     });
-    return out.join("\n\n");
+    const text = out.map(x => x.s).join("\n\n");
+    return { parts: out.map(x => ({ head: x.h, text: x.s.slice(x.h.length + 5) })), outside, text };
   }
+  const context = pid => contextParts(pid).text;
   /** Send a question in the page's AI chat with its context, keep both messages and redraw. @returns {Promise<string|null>} */
   async function send(pid, q) {
     const c = chatOf(pid); q = String(q || "").trim(); if (!q || c.busy) return null;
     c.msgs.push({ role: "user", content: q }); c.busy = true; draw();
     try {
-      const ctx = context(pid);
-      const msgs = c.msgs.map((m, i) => (i === c.msgs.length - 1 ? { role: "user", content: `Context from the user's documents:\n\n${ctx}\n\nQuestion: ${m.content}` } : m));
+      const cx = contextParts(pid); const a = A();
+      // session rule (js/ai/ai-writer.js): outside content goes as one JSON data block apart from the question, and the answer is marked
+      const ctx = cx.outside && a && a.dataBlock ? a.dataBlock({ documents: cx.parts }) : `Context from the user's documents:\n\n${cx.text}`;
+      const msgs = c.msgs.map((m, i) => (i === c.msgs.length - 1 ? { role: "user", content: `${ctx}\n\nQuestion: ${m.content}` } : { role: m.role, content: m.content }));
       const out = await ask(msgs, { system: "You answer questions about the user's documents inside Trellis. Use the context; say when it does not contain the answer. Reply in Markdown, briefly." });
-      c.msgs.push({ role: "assistant", content: out });
+      c.msgs.push(Object.assign({ role: "assistant", content: out }, cx.outside ? { outside: true } : {}));
     } catch (e) { c.msgs.push({ role: "assistant", content: IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e }), err: true }); }
     c.busy = false; draw(); return c.msgs[c.msgs.length - 1];
   }
   /** The AI chat panel of a page: context chips with add / remove, the messages (answers rendered through TrellisSafe.aiHTML) and the question box. */
   function panelHTML(pid) {
     const c = chatOf(pid);
-    const chips = c.ctx.map((x, i) => `<span class="chip dxa-chip">${esc(x.kind === "tag" ? "#" + x.label : x.label)}${i ? `<button type="button" class="dxa-x" data-act="dxa-ctx-del" data-v="${i}" aria-label="${esc(IT("ai.remove", "Remove"))}">×</button>` : ""}</span>`).join("");
-    const pagesOpt = AFP.pages().filter(p => !c.ctx.some(x => x.kind === "page" && x.id === p.id)).slice(0, 200).map(p => `<option value="page:${esc(p.id)}">${esc(DX.titleOf(p))}</option>`).join("");
-    const tagOpt = allTags().filter(t => !c.ctx.some(x => x.kind === "tag" && x.id === t)).map(t => `<option value="tag:${esc(t)}">#${esc(t)}</option>`).join("");
-    let collOpt = ""; try { collOpt = DXO.collections().filter(k => !c.ctx.some(x => x.kind === "coll" && x.id === k.id)).map(k => `<option value="coll:${esc(k.id)}">${esc(k.title || IT("ai.coll", "Collection"))}</option>`).join(""); } catch (e) { collOpt = ""; }
-    return `<div class="dxc-top"><b>${esc(IT("ai.chat", "Ask AI about this page"))}</b><button type="button" class="icon-btn" data-act="dxa-close" aria-label="${esc(IT("close", "Close"))}" style="margin-left:auto">${ic("x")}</button></div>`
-      + `<div class="dxa-ctx"><span class="muted afp-small">${esc(IT("ai.context", "Context:"))}</span>${chips}<select class="ctl sm dxa-add" aria-label="${esc(IT("ai.addCtx", "Add context"))}"><option value="">${esc(IT("ai.addCtx", "Add context"))}</option>${pagesOpt ? `<optgroup label="${esc(IT("ai.pages", "Pages"))}">${pagesOpt}</optgroup>` : ""}${tagOpt ? `<optgroup label="${esc(IT("ai.tags", "Tags"))}">${tagOpt}</optgroup>` : ""}${collOpt ? `<optgroup label="${esc(IT("ai.colls", "Collections"))}">${collOpt}</optgroup>` : ""}${W.ctxMore.map(m => m.opts(pid, c)).join("")}</select></div>`
+    const chips = c.ctx.map((x, i) => html`<span class="chip dxa-chip">${x.kind === "tag" ? "#" + x.label : x.label}${i ? html`<button type="button" class="dxa-x" data-act="dxa-ctx-del" data-v="${i}" aria-label="${IT("ai.remove", "Remove")}">×</button>` : ""}</span>`);
+    const pagesOpt = AFP.pages().filter(p => !c.ctx.some(x => x.kind === "page" && x.id === p.id)).slice(0, 200).map(p => html`<option value="page:${p.id}">${DX.titleOf(p)}</option>`);
+    const tagOpt = allTags().filter(t => !c.ctx.some(x => x.kind === "tag" && x.id === t)).map(t => html`<option value="tag:${t}">#${t}</option>`);
+    let collOpt = ""; try { collOpt = DXO.collections().filter(k => !c.ctx.some(x => x.kind === "coll" && x.id === k.id)).map(k => html`<option value="coll:${k.id}">${k.title || IT("ai.coll", "Collection")}</option>`); } catch (e) { collOpt = ""; }
+    return "" + html`<div class="dxc-top"><b>${IT("ai.chat", "Ask AI about this page")}</b><button type="button" class="icon-btn" data-act="dxa-close" aria-label="${IT("close", "Close")}" style="margin-left:auto">${icH("x")}</button></div>`
+      + html`<div class="dxa-ctx"><span class="muted afp-small">${IT("ai.context", "Context:")}</span>${chips}<select class="ctl sm dxa-add" aria-label="${IT("ai.addCtx", "Add context")}"><option value="">${IT("ai.addCtx", "Add context")}</option>${pagesOpt.length ? html`<optgroup label="${IT("ai.pages", "Pages")}">${pagesOpt}</optgroup>` : ""}${tagOpt.length ? html`<optgroup label="${IT("ai.tags", "Tags")}">${tagOpt}</optgroup>` : ""}${collOpt.length ? html`<optgroup label="${IT("ai.colls", "Collections")}">${collOpt}</optgroup>` : ""}${W.ctxMore.map(m => raw(m.opts(pid, c)))}</select></div>`
       + (ready() ? "" : unavailable())
-      + `<div class="dxa-msgs">${c.msgs.map((m, i) => `<div class="dxa-m ${m.role}">${m.role === "user" ? esc(m.content) : `<div class="md-notes">${safe(m.content)}</div>${m.err ? "" : `<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${esc(IT("ai.toPage", "Insert into page"))}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${esc(IT("ai.copy", "Copy"))}</button></div>`}`}</div>`).join("")}${c.busy ? `<p class="muted" role="status">${esc(IT("ai.thinking", "Thinking…"))}</p>` : ""}</div>`
-      + `<form class="dxa-form" data-form="dxa-ask"><textarea class="ctl" name="q" rows="2" placeholder="${esc(IT("ai.askPh", "Ask about this page… (Ctrl+Enter)"))}" aria-label="${esc(IT("ai.ask", "Question"))}"></textarea><button class="btn sm primary" ${c.busy ? "disabled" : ""}>${esc(IT("ai.send", "Ask"))}</button></form>`;
+      + html`<div class="dxa-msgs">${c.msgs.map((m, i) => html`<div class="dxa-m ${m.role}">${m.role === "user" ? m.content : html`<div class="md-notes">${raw(safe(m.content))}</div>${m.outside && A() && A().outsideNote ? raw(A().outsideNote()) : ""}${m.err ? "" : html`<div class="dxa-acts"><button type="button" class="btn sm" data-act="dxa-m-ins" data-v="${i}">${IT("ai.toPage", "Insert into page")}</button><button type="button" class="btn sm" data-act="dxa-m-copy" data-v="${i}">${IT("ai.copy", "Copy")}</button></div>`}`}</div>`)}${c.busy ? html`<p class="muted" role="status">${IT("ai.thinking", "Thinking…")}</p>` : ""}</div>`
+      + html`<form class="dxa-form" data-form="dxa-ask"><textarea class="ctl" name="q" rows="2" placeholder="${IT("ai.askPh", "Ask about this page… (Ctrl+Enter)")}" aria-label="${IT("ai.ask", "Question")}"></textarea><button class="btn sm primary" ${c.busy ? "disabled" : ""}>${IT("ai.send", "Ask")}</button></form>`;
   }
   /** The chat panel element (#dxa-panel), created once. */
   function el() { let e = $1("#dxa-panel"); if (!e) { e = document.createElement("aside"); e.id = "dxa-panel"; e.className = "dxa-panel"; e.setAttribute("aria-label", IT("ai.chat", "Ask AI about this page")); document.body.appendChild(e); } return e; }
@@ -201,7 +214,7 @@
   ACT["dxa-open"] = () => { const pid = DX.pageIdNow(); if (S.ui.dxaOpen === pid) { S.ui.dxaOpen = null; draw(); } else open(pid); };
   ACT["dxa-close"] = () => { S.ui.dxaOpen = null; draw(); };
   ACT["dxa-ctx-del"] = (e0, e, c) => { const ch = chatOf(DX.pageIdNow()); ch.ctx.splice(+c.v, 1); draw(); };
-  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; AFP.update(pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
+  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; if (m.outside && A() && A().toReview) { A().toReview([{ k: "page.update", id: pid, f: {}, append: m.content }]); return; } AFP.update(pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
   ACT["dxa-m-copy"] = (e0, e, c) => { const m = chatOf(DX.pageIdNow()).msgs[+c.v]; if (m) DX.copy(m.content, IT("ai.copied", "Copied")); };
   ACT["form:dxa-ask"] = f => { const q = f.q.value; f.q.value = ""; send(DX.pageIdNow(), q); };
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("#dxa-panel [data-act]"); if (!t || !ACT[t.dataset.act]) return; e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t, e, { v: t.dataset.v }); }, true);

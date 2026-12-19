@@ -9,12 +9,15 @@
  * dxp-share-view, dxp-load, dxp-un-id, dxp-pull, dxp-alias (a custom address, round 10: server/src/publish.js setAlias); a
  * style sheet. The "People with access" box of a shared space's page (js/spaces/share-ui.js) is filled after each draw. Lazy (not at start-up).
  * Tests: test/docs-publish.smoke.js (DXP-xx), test/r10.smoke.js, test/pages-parity.smoke.js, test/spaces-r3.smoke.js,
- * test/features.smoke.js. */
+ * test/features.smoke.js, test/html-tag.smoke.js (HT-22: the same markup as the hand-escaped version before it). Markup
+ * is built with the html tag (js/core/html-tag.js). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const W = DocsPublish;
-  const { IT, esc, $1 } = DX;
+  const { IT, $1 } = DX;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
   const R = TrellisDocRender;
   const { docFor, mine, list, listAll, publish, unpublish, rotate, pullAnswers, call, spaceOf, mayPublish, e2eSpace, personalViewInSpace, encOn, hasBoard, spaceName, PKEY } = W;
   /* ---------- standalone HTML ---------- */
@@ -33,37 +36,31 @@
   function dialogHTML(srv) {
     const d = docFor(UI.ref); if (!d) return "";
     const cur = mine()[UI.ref]; const isPage = d.kind === "page";
-    let h = `<div class="dxp"><h2>${esc(IT("pub.title", "Share “{name}”", { name: d.title }))}</h2>`;
+    let h = "" + html`<div class="dxp"><h2>${IT("pub.title", "Share “{name}”", { name: d.title })}</h2>`;
     const [rk, rid] = String(UI.ref).split(":");
-    if ((rk === "page" || rk === "board") && hasBoard(rid)) h += `<div class="seg dxp-mode" role="group" aria-label="${esc(IT("pub.mode", "What to share"))}"><button type="button" class="${rk === "page" ? "on" : ""}" data-act="dxp-mode" data-v="page:${esc(rid)}" aria-pressed="${rk === "page"}">${esc(LX("afp.page", "Page"))}</button><button type="button" class="${rk === "board" ? "on" : ""}" data-act="dxp-mode" data-v="board:${esc(rid)}" aria-pressed="${rk === "board"}">${esc(IT("pub.mBoard", "Edgeless"))}</button></div>`;
+    if ((rk === "page" || rk === "board") && hasBoard(rid)) h += html`<div class="seg dxp-mode" role="group" aria-label="${IT("pub.mode", "What to share")}"><button type="button" class="${rk === "page" ? "on" : ""}" data-act="dxp-mode" data-v="page:${rid}" aria-pressed="${rk === "page"}">${LX("afp.page", "Page")}</button><button type="button" class="${rk === "board" ? "on" : ""}" data-act="dxp-mode" data-v="board:${rid}" aria-pressed="${rk === "board"}">${IT("pub.mBoard", "Edgeless")}</button></div>`;
     const sws = spaceOf(UI.ref);
     if (sws && !mayPublish(UI.ref)) {
-      h += `<p class="sub dxp-admins" role="note">${esc(IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(sws) }))}</p>`;
+      h += html`<p class="sub dxp-admins" role="note">${IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(sws) })}</p>`;
     } else if (personalViewInSpace(UI.ref)) {
-      h += `<p class="sub dxp-admins" role="note">${esc(IT("pub.personalOnly", "Saved filters publish your personal tasks only. Open a personal workspace to publish or update this view."))}</p>`;
+      h += html`<p class="sub dxp-admins" role="note">${IT("pub.personalOnly", "Saved filters publish your personal tasks only. Open a personal workspace to publish or update this view.")}</p>`;
     } else if (!srv && !sws) {
-      h += `<p class="sub">${esc(IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file."))}</p>`;
+      h += html`<p class="sub">${IT("pub.needServer", "Publishing to the web needs your own Trellis Sync server (Settings → Sync). Without one you can save a standalone web page and share the file.")}</p>`;
     } else if (cur) {
-      h += `<p class="sub">${esc(e2eSpace(UI.ref) ? IT("pub.e2eManual", "Anyone with the link can see this copy. This item is in an end-to-end encrypted space, so changes are not published automatically: use Update now.") : IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
-        + `<div class="hstack dxp-link"><input class="ctl dxp-url" readonly value="${esc(cur.url)}" aria-label="${esc(IT("pub.link", "Public link"))}"><button type="button" class="btn sm" data-act="dxp-copy">${ic("copy")}${esc(IT("pub.copy", "Copy link"))}</button><a class="btn sm" href="${esc(cur.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a></div>`
-        + aliasHTML(cur)
-        + `<div class="hstack dxp-acts"><button type="button" class="btn sm" data-act="dxp-update">${esc(IT("pub.update", "Update now"))}</button><button type="button" class="btn sm" data-act="dxp-rotate">${esc(IT("pub.rotate", "New link"))}</button><button type="button" class="btn sm ${UI.confirm ? "danger" : ""}" data-act="dxp-unpublish">${esc(UI.confirm ? IT("pub.confirmUn", "Confirm unpublish") : IT("pub.unpublish", "Unpublish"))}</button></div>`;
+      h += html`<p class="sub">${e2eSpace(UI.ref) ? IT("pub.e2eManual", "Anyone with the link can see this copy. This item is in an end-to-end encrypted space, so changes are not published automatically: use Update now.") : IT("pub.isLive", "Anyone with the link can see this {kind}. Changes you make here are published automatically.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") })}</p><div class="hstack dxp-link"><input class="ctl dxp-url" readonly value="${cur.url}" aria-label="${IT("pub.link", "Public link")}"><button type="button" class="btn sm" data-act="dxp-copy">${icH("copy")}${IT("pub.copy", "Copy link")}</button><a class="btn sm" href="${cur.url}" target="_blank" rel="noopener noreferrer">${IT("pub.open", "Open")}</a></div>${aliasHTML(cur)}<div class="hstack dxp-acts"><button type="button" class="btn sm" data-act="dxp-update">${IT("pub.update", "Update now")}</button><button type="button" class="btn sm" data-act="dxp-rotate">${IT("pub.rotate", "New link")}</button><button type="button" class="btn sm ${UI.confirm ? "danger" : ""}" data-act="dxp-unpublish">${UI.confirm ? IT("pub.confirmUn", "Confirm unpublish") : IT("pub.unpublish", "Unpublish")}</button></div>`;
     } else {
-      h += `<p class="sub">${esc(IT("pub.what", "Publishing puts a read-only copy of this {kind} on your Trellis Sync server at a link nobody can guess. Only this item is shared: not its sub-pages, linked views or other records.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") }))}</p>`
-        + `<label class="lbl">${esc(IT("pub.expires", "Link expires"))}<select class="ctl" id="dxp-exp">${EXP.map(([v, l]) => `<option value="${v}">${esc(IT("pub.exp" + (v || "0"), l))}</option>`).join("")}</select></label>`
-        + (e2eSpace(UI.ref) ? `<label class="switch dxp-warn" data-dxp-e2e><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.e2eWarn", "This shared space is end-to-end encrypted."))}</b> ${esc(IT("pub.e2eWarn2", "Publishing uploads a readable copy of this item to the space's server: the server and anyone with the link can read it. It is not updated automatically. Everything else in the space stays sealed."))}</span></label>` : encOn() ? `<label class="switch dxp-warn"><input type="checkbox" id="dxp-ack"><span><b>${esc(IT("pub.encWarn", "Your library is end-to-end encrypted."))}</b> ${esc(IT("pub.encWarn2", "Publishing uploads a separate, unencrypted copy of this item only. Your sync server can read that copy, and so can anyone with the link. Everything else stays encrypted."))}</span></label>` : "")
-        + `<div class="row-btns"><button type="button" class="btn primary" data-act="dxp-publish" ${UI.busy ? "disabled" : ""}>${ic("link")}${esc(IT("pub.publish", "Publish to the web"))}</button></div>`;
+      h += html`<p class="sub">${IT("pub.what", "Publishing puts a read-only copy of this {kind} on your Trellis Sync server at a link nobody can guess. Only this item is shared: not its sub-pages, linked views or other records.", { kind: d.kind === "form" ? IT("pub.kForm", "form") : d.kind === "view" ? IT("pub.kView", "view") : IT("pub.kPage", "page") })}</p><label class="lbl">${IT("pub.expires", "Link expires")}<select class="ctl" id="dxp-exp">${EXP.map(([v, l]) => html`<option value="${v}">${IT("pub.exp" + (v || "0"), l)}</option>`)}</select></label>${e2eSpace(UI.ref) ? html`<label class="switch dxp-warn" data-dxp-e2e><input type="checkbox" id="dxp-ack"><span><b>${IT("pub.e2eWarn", "This shared space is end-to-end encrypted.")}</b> ${IT("pub.e2eWarn2", "Publishing uploads a readable copy of this item to the space's server: the server and anyone with the link can read it. It is not updated automatically. Everything else in the space stays sealed.")}</span></label>` : encOn() ? html`<label class="switch dxp-warn"><input type="checkbox" id="dxp-ack"><span><b>${IT("pub.encWarn", "Your library is end-to-end encrypted.")}</b> ${IT("pub.encWarn2", "Publishing uploads a separate, unencrypted copy of this item only. Your sync server can read that copy, and so can anyone with the link. Everything else stays encrypted.")}</span></label>` : ""}<div class="row-btns"><button type="button" class="btn primary" data-act="dxp-publish" ${UI.busy ? "disabled" : ""}>${icH("link")}${IT("pub.publish", "Publish to the web")}</button></div>`;
     }
-    if (UI.err) h += `<p class="afa-err" role="alert">${esc(UI.err)}</p>`;
-    if (d.kind === "view" && (srv || sws) && mayPublish(UI.ref)) h += `<div class="dxp-talk" data-dxp-talk="${esc(UI.ref)}"></div>`;
-    if (isPage && sws && !e2eSpace(UI.ref)) h += `<div class="dxp-people" data-dxp-people="${esc(rid)}" data-ws="${esc(sws)}"></div>`; // round 10: people with access (js/spaces/share-ui.js)
-    if (isPage || d.kind === "view") h += `<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${ic("copy")}${esc(IT("pub.html", "Export as standalone HTML"))}</button></div>`;
-    return h + `<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`;
+    if (UI.err) h += html`<p class="afa-err" role="alert">${UI.err}</p>`;
+    if (d.kind === "view" && (srv || sws) && mayPublish(UI.ref)) h += html`<div class="dxp-talk" data-dxp-talk="${UI.ref}"></div>`;
+    if (isPage && sws && !e2eSpace(UI.ref)) h += html`<div class="dxp-people" data-dxp-people="${rid}" data-ws="${sws}"></div>`; // round 10: people with access (js/spaces/share-ui.js)
+    if (isPage || d.kind === "view") h += html`<div class="dxp-exp"><button type="button" class="btn sm" data-act="dxp-html">${icH("copy")}${IT("pub.html", "Export as standalone HTML")}</button></div>`;
+    return h + html`<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button></div></div>`;
   }
   /** A custom address under the random link (round 10, FULL-APPFLOWY 130): host/p/<alias>, unique on the server. */
   function aliasHTML(cur) {
     const host = String(cur.url || "").replace(/\/p\/[^/]*$/, "/p/");
-    return `<div class="hstack dxp-alias"><label class="lbl">${esc(LX("r10c.aliasLbl", "Custom address"))}<span class="hstack"><span class="muted mono">${esc(host)}</span><input class="ctl mono" id="dxp-alias" maxlength="60" value="${esc(cur.alias || "")}" placeholder="team-plan" aria-label="${esc(LX("r10c.aliasLbl", "Custom address"))}" autocapitalize="none" spellcheck="false"></span></label><button type="button" class="btn sm" data-act="dxp-alias">${esc(LX("r10c.aliasSave", "Save address"))}</button>${cur.aliasUrl ? `<a class="btn sm" href="${esc(cur.aliasUrl)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a>` : ""}</div><p class="sub">${esc(LX("r10c.aliasHelp", "Lower-case letters, digits and hyphens. Anyone can guess a readable address; the random link keeps working."))}</p>`;
+    return html`<div class="hstack dxp-alias"><label class="lbl">${LX("r10c.aliasLbl", "Custom address")}<span class="hstack"><span class="muted mono">${host}</span><input class="ctl mono" id="dxp-alias" maxlength="60" value="${cur.alias || ""}" placeholder="team-plan" aria-label="${LX("r10c.aliasLbl", "Custom address")}" autocapitalize="none" spellcheck="false"></span></label><button type="button" class="btn sm" data-act="dxp-alias">${LX("r10c.aliasSave", "Save address")}</button>${cur.aliasUrl ? html`<a class="btn sm" href="${cur.aliasUrl}" target="_blank" rel="noopener noreferrer">${IT("pub.open", "Open")}</a>` : ""}</div><p class="sub">${LX("r10c.aliasHelp", "Lower-case letters, digits and hyphens. Anyone can guess a readable address; the random link keeps working.")}</p>`;
   }
   /** Redraw the Share dialog (opening it if needed). */
   async function draw() {
@@ -98,23 +95,23 @@
   ACT["dxp-html-page"] = (el, e, c) => { closeModal(); exportHTML("page:" + c.v); };
   ACT["dxp-share-view"] = (el, e, c) => {
     const [kind, id] = c.v.split(":");
-    openModal(`<h2>${esc(IT("pub.shareWhat", "What do you want to share?"))}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxp-open" data-v="view:${esc(kind)}:${esc(id)}">${ic("table")}<b>${esc(IT("pub.shareView", "This view as a public page"))}</b></button>${kind === "project" ? `<button type="button" class="choice afp-mi" data-act="dxp-open" data-v="form:${esc(id)}">${ic("form")}<b>${esc(IT("pub.shareForm", "An intake form: answers arrive in the Inbox"))}</b></button>` : ""}</div><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div>`);
+    openModal(String(html`<h2>${IT("pub.shareWhat", "What do you want to share?")}</h2><div class="stack afp-menu"><button type="button" class="choice afp-mi" data-act="dxp-open" data-v="view:${kind}:${id}">${icH("table")}<b>${IT("pub.shareView", "This view as a public page")}</b></button>${kind === "project" ? html`<button type="button" class="choice afp-mi" data-act="dxp-open" data-v="form:${id}">${icH("form")}<b>${IT("pub.shareForm", "An intake form: answers arrive in the Inbox")}</b></button>` : ""}</div><div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   };
   /** Settings → Published to the web: the intro, then the list (once asked for) or the button that fetches it. */
-  W.pubsSection = () => `<p class="muted">${esc(IT("pub.setSub", "Pages, views and forms you published on your Trellis Sync server. Unpublishing stops a link at once."))}</p><div id="dxp-list" class="stack">${pubs ? pubsHTML() : `<button type="button" class="btn sm" data-act="dxp-load">${esc(IT("pub.load", "Show published items"))}</button>`}</div>`;
+  W.pubsSection = () => String(html`<p class="muted">${IT("pub.setSub", "Pages, views and forms you published on your Trellis Sync server. Unpublishing stops a link at once.")}</p><div id="dxp-list" class="stack">${pubs ? pubsHTML() : html`<button type="button" class="btn sm" data-act="dxp-load">${IT("pub.load", "Show published items")}</button>`}</div>`);
   /* The list lives in `pubs` (null: not asked yet), so a re-render of Settings while it loads (the sync status arriving
      just after Settings opens) keeps the answer: the section draws it from here, and the reply fills the current box. */
   let pubs = null;
   /** Settings → Published to the web: everything this device published, each with its address and Unpublish. */
   const pubsHTML = () => {
-    if (pubs === "loading") return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
-    if (pubs && pubs.error) return `<p class="muted">${esc(pubs.error)}</p>`;
+    if (pubs === "loading") return html`<p class="muted" role="status">${LX("dx.hist.loading", "Loading…")}</p>`;
+    if (pubs && pubs.error) return html`<p class="muted">${pubs.error}</p>`;
     const items = pubs || [];
-    return items.length ? items.map(x => `<div class="dxp-row"><span class="dxp-rt"><b>${esc(x.title)}</b><span class="muted">${esc(IT("pub.k_" + x.kind, x.kind))} · ${esc(IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 }))}${x.expiresAt ? " · " + esc(IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })) : ""}${x.pending ? " · " + esc(IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })) : ""}</span></span><a class="btn sm" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(IT("pub.open", "Open"))}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${esc(x.id)}"${x.ws ? ` data-ws="${esc(x.ws)}"` : ""}>${esc(IT("pub.unpublish", "Unpublish"))}</button></div>`).join("") + `<button type="button" class="btn sm" data-act="dxp-pull">${esc(IT("pub.pull", "Fetch form answers"))}</button>` : `<p class="muted">${esc(IT("pub.none", "Nothing is published."))}</p>`;
+    return items.length ? html`${items.map(x => html`<div class="dxp-row"><span class="dxp-rt"><b>${x.title}</b><span class="muted">${IT("pub.k_" + x.kind, x.kind)} · ${IT("pub.viewsN", "{count, plural, one {# view} other {# views}}", { count: x.views || 0 })}${x.expiresAt ? html` · ${IT("pub.expOn", "expires {date}", { date: new Date(x.expiresAt).toLocaleDateString() })}` : ""}${x.pending ? html` · ${IT("pub.pendingN", "{count, plural, one {# answer waiting} other {# answers waiting}}", { count: x.pending })}` : ""}</span></span><a class="btn sm" href="${x.url}" target="_blank" rel="noopener noreferrer">${IT("pub.open", "Open")}</a><button type="button" class="btn sm" data-act="dxp-un-id" data-v="${x.id}"${x.ws ? html` data-ws="${x.ws}"` : ""}>${IT("pub.unpublish", "Unpublish")}</button></div>`)}<button type="button" class="btn sm" data-act="dxp-pull">${IT("pub.pull", "Fetch form answers")}</button>` : html`<p class="muted">${IT("pub.none", "Nothing is published.")}</p>`;
   };
   ACT["dxp-load"] = async () => {
     if (pubs === "loading") return;
-    pubs = "loading"; const fill = () => { const box = $1("#dxp-list"); if (box) box.innerHTML = pubsHTML(); }; fill();
+    pubs = "loading"; const fill = () => { const box = $1("#dxp-list"); if (box) box.innerHTML = String(pubsHTML()); }; fill();
     try { pubs = await listAll(); } catch (e) { pubs = { error: e.message }; }
     fill();
   };

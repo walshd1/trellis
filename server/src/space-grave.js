@@ -20,7 +20,7 @@ const path = require("node:path");
 const { atomicWrite } = require("./store");
 const { fingerprint } = require("./space-content");
 
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const TTL = 90 * 864e5, MAX_P = 2000, MAX_BYTES = 4 * 1024 * 1024, MAX_SEEN = 50000;
 
 function createGrave({ store, clock = () => new Date(), logger = null }) {

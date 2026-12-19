@@ -179,6 +179,15 @@ describe("POST /v1/delta: validation, caps, scopes", () => {
     const m = await A.post(A.req({ entries: many })); assert.equal(m.status, 413); assert.equal(m.json.code, "delta_too_large");
   });
 
+  test("SEC-CU01 an op, a full record or a want whose id holds a quote, angle bracket, ampersand, backtick or whitespace is refused (invalid_delta)", async () => {
+    const A = device(h, "cccc4"); await A.snapshot();
+    for (const id of ['x"><img src=x onerror=alert(1)>', "a b", "a&b", "a`b", "x'y"]) {
+      const bad = [{ entries: [{ id: H(1, "cccc4"), node: "cccc4", seq: 1, ops: [{ coll: "tasks", id, kind: "purge", at: 1 }] }] },
+        { full: [{ coll: "tasks", id, rec: task(id, "x") }] }, { want: [{ coll: "tasks", id }] }];
+      for (const b of bad) { const r = await A.post(A.req(b)); assert.equal(r.status, 400, JSON.stringify(b).slice(0, 120)); assert.equal(r.json.code, "invalid_delta"); }
+    }
+  });
+
   test("DS-11 a pushed record is validated like an upload (_clk shape), the merge-work budget (R5-02) and the record ceiling hold", async () => {
     const A = device(h, "cccc2"); await A.snapshot();
     const r = await A.sync({ full: [{ coll: "tasks", id: "k1", rec: task("k1", "x", { _clk: { "@": 1, title: { not: "a clock" } } }) }] });

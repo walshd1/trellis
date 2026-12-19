@@ -9,13 +9,13 @@
   const W = W9U;
 
   /* ======================================================================
-     3. EDITOR POP-UPS SURVIVE A PENDING SAVE (AppFlowy bug 5)
+     EDITOR POP-UPS SURVIVE A PENDING SAVE (AppFlowy bug 5)
      ====================================================================== */
   // the TYPING_TARGETS entry (focus inside an editable editor or its pop-ups counts as typing) is in js/notes/editor-core.js:
   // the drawer's rich-text toolbar needs it before this group loads
 
   /* ======================================================================
-     6. BLOCK-EDITOR TABLES: COLUMN WIDTHS, DRAG ROWS / COLUMNS, SIMPLE BLOCKS IN CELLS (AppFlowy row 16)
+     BLOCK-EDITOR TABLES: COLUMN WIDTHS, DRAG ROWS / COLUMNS, SIMPLE BLOCKS IN CELLS (AppFlowy row 16)
      ====================================================================== */
   // the cell format itself (window.W9UTable: meta / cellHTML / cellMd / metaLine) is in js/notes/editor-core.js: previews use it too
   const AFEok = () => typeof AFE === "object" && AFE && typeof AFE.state === "function";

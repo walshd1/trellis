@@ -9,7 +9,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w10d.");
-  const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
+  /** @type {any} open namespace: other code adds members (window.W10D is any in app/types/globals.d.ts) */ const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
   const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
   const { deviceId } = settingsKit(W, "w10d");
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";
@@ -26,7 +26,7 @@
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/, TIME_RE = /^\d{2}:\d{2}$/;
 
   /* ======================================================================
-     1. DATE-ONLY REMINDERS AT A CHOSEN TIME (Mindwtr A28). settings.w10dDateRem = {time: "HH:MM" | null, start, due}
+     DATE-ONLY REMINDERS AT A CHOSEN TIME (Mindwtr A28). settings.w10dDateRem = {time: "HH:MM" | null, start, due}
         (off by default; start / due both on once a time is set). A start or due date without a time reminds at that
         time on its day: tasks already date-only, imported or synced ones included, and the date stays date-only. Today
         and later only, so turning it on does not fire a week of old reminders. The task's reminder mode and the
@@ -64,7 +64,7 @@
   ACT["w10d-rem"] = el => {
     const c = Object.assign({ time: null, start: true, due: true }, S.settings.w10dDateRem || {}); const k = el.dataset.k;
     if (k === "time") c.time = TIME_RE.test(el.value) ? el.value : null; else if (k === "start" || k === "due") c[k] = !!el.checked;
-    S.settings.w10dDateRem = c.time || c.start === false || c.due === false ? c : null; saveSettings();
+    setSetting("w10dDateRem", c.time || c.start === false || c.due === false ? c : null);
     try { if (typeof checkReminders === "function") checkReminders(); } catch (e) { /* next tick */ }
     try { if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.reschedule) TrellisPlatform.reschedule(); } catch (e) { /* not in the apps */ }
     refresh();

@@ -11,7 +11,7 @@
   const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     7. PROJECT COVER BANNER (AppFlowy row 40: pages have one; projects now too)
+     PROJECT COVER BANNER (AppFlowy row 40: pages have one; projects now too)
      ====================================================================== */
   // project.cover = null | {kind: "color" | "gradient" | "img", v, y (0..100 vertical position)} — the same shape as a page cover
   // (js/notes/pages.js); synced with the project. Set from the project's ⋯ menu → Cover…, or the banner's own buttons.
@@ -35,16 +35,10 @@
     return `<div class="w9u-pcover" style="${css}" role="img" aria-label="${esc(IT("pCoverAria", "Cover of {name}", { name: p.name }))}"><span class="w9u-pcover-acts"><button type="button" class="btn sm" data-act="w9u-cover" data-v="${esc(p.id)}">${esc(IT("changeCover", "Change cover"))}</button>${img ? `<button type="button" class="btn sm" data-act="w9u-cover-pos" data-v="${esc(p.id)}">${esc(IT("reposition", "Reposition"))}</button>` : ""}</span></div>`;
   };
   Layers.add("body:project", (a, inner) => { const m = a[0]; const h = inner(a); const p = m && S.projects[m.pid || routePid()]; return typeof h === "string" && p ? projCoverHTML(p) + h : h; });
-  /** Add "Cover…" to the open project page's ⋯ menu (once). */
-  const injectCoverItem = () => {
-    if (!routePid()) return; const menu = $1('#viewHead .pj-actions .pj-pop[role="menu"]'); if (!menu || menu.querySelector('[data-act="w9u-cover"]')) return;
-    const p = S.projects[routePid()]; const html = `<button type="button" class="pj-mi" role="menuitem" data-act="w9u-cover" data-v="${esc(p.id)}">${typeof ic === "function" ? ic("afpcover") || ic("palette") : ""}${esc(p.cover ? IT("changeCover", "Change cover") : IT("addCover", "Add cover…"))}</button>`;
-    const th = menu.querySelector('[data-act="ux-theme"]'); if (th) th.insertAdjacentHTML("afterend", html); else menu.insertAdjacentHTML("beforeend", html);
-  };
-  document.addEventListener("click", () => setTimeout(injectCoverItem, 0));
-  if (typeof AFTER !== "undefined") AFTER.push(() => setTimeout(injectCoverItem, 0));
+  // "Cover…" in the project page's ⋯ menu (its slot, js/projects/project-pages-ui.js; after the Theme item, which loads first)
+  Pipes.add("menu:project", (h, p) => h + `<button type="button" class="pj-mi" role="menuitem" data-act="w9u-cover" data-v="${esc(p.id)}">${ic("afpcover") || ic("palette")}${esc(p.cover ? IT("changeCover", "Change cover") : IT("addCover", "Add cover…"))}</button>`);
   /** Set (or remove, with null) project pid's cover, save, close the dialog and redraw. */
-  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); if (typeof closeModal === "function") closeModal(); if (typeof renderBody === "function") renderBody(); };
+  const setCover = (pid, cover) => { const p = S.projects[pid]; if (!p) return; p.cover = cover; if (!cover) delete p.cover; saveProject(p); closeModal(); renderBody(); };
   W.setCover = setCover;
   ACT["w9u-cover"] = (el, e, c) => {
     const p = S.projects[c.v || (el && el.dataset.v) || routePid()]; if (!p) return;

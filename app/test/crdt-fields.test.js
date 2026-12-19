@@ -3,6 +3,7 @@
    buildSnapshotFrom / mergeSnapshots / planApply and Store.applyRemote.
    Run: node app/test/crdt-fields.test.js */
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 const assert = require("node:assert");
 const SM = require("../lib/sync-merge.js");
 const CF = require("../lib/crdt-fields.js");
@@ -320,7 +321,7 @@ ok("CF-10 malicious item and block entries: strict keys and values, prototype ke
   const noId = rec([{ text: "no id" }], "y", NOW - 4000);
   assert.deepStrictEqual(SM.pickRecord(x, noId, "tasks").steps, noId.steps, "an item without id: whole value");
   const huge = rec(Array.from({ length: CF.MAX_ITEMS + 1 }, (_, i) => ({ id: "h" + i })), "y", NOW - 4000);
-  const t0 = Date.now(); const mh = SM.pickRecord(x, huge, "tasks"); assert.strictEqual(mh.steps.length, CF.MAX_ITEMS + 1, "huge arrays: whole value"); assert.ok(Date.now() - t0 < 1000, "and cheap");
+  const t0 = Date.now(); const mh = SM.pickRecord(x, huge, "tasks"); assert.strictEqual(mh.steps.length, CF.MAX_ITEMS + 1, "huge arrays: whole value"); assert.ok(Date.now() - t0 < timeLimit(1000), "and cheap");
   const odd = rec([{ id: "__proto__", text: "p" }, { id: "has space/and:colon", text: "s" }, { id: 7, text: "n" }], "y", NOW - 4000);
   const mo = SM.pickRecord(x, odd, "tasks"); assert.deepStrictEqual(mo.steps.map(s => s.text).sort(), ["n", "p", "s", "x"], "odd ids are keyed by their hash and merge per item");
   assert.ok(Object.keys(mo._clk).every(k => !/__proto__|\s|:/.test(k)), "no odd id reaches a clock key");

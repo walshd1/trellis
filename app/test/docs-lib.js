@@ -2,28 +2,17 @@
    and keyboard, pinned clock, every outside host blocked; optionally the real sync server (node server/src/server.js) that
    also serves the app, and several devices (contexts) on it. Not a test file itself. */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
-const fs = require("fs");
-const os = require("os");
-const net = require("net");
-const { spawn } = require("child_process");
 const APP_DIR = path.resolve(__dirname, "..");
 const APP = "file://" + path.join(APP_DIR, "index.html");
-const SERVER = path.resolve(__dirname, "../../server/src/server.js");
 const TOKEN = "docs-wave-token-0123456789abcdef";
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
 
 async function startServer(env = {}) {
-  const port = await freePort(); const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-wave-"));
-  const e = Object.assign({}, process.env, { TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_PORT: String(port), TRELLIS_SYNC_HOST: "127.0.0.1", TRELLIS_SYNC_DATA_DIR: dataDir,
-    TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" }, env);
-  const ch = spawn(process.execPath, [SERVER], { env: e, stdio: ["ignore", "pipe", "pipe"] }); let log = ""; ch.stdout.on("data", d => (log += d)); ch.stderr.on("data", d => (log += d));
-  const base = `http://127.0.0.1:${port}`; let up = false;
-  for (let i = 0; i < 100 && !up; i++) { up = !!(await fetch(base + "/index.html").catch(() => null)); if (!up) await new Promise(r => setTimeout(r, 100)); }
-  if (!up) throw new Error("sync server did not start: " + log);
-  return { base, dataDir, token: TOKEN, log: () => log, close: () => { ch.kill(); fs.rmSync(dataDir, { recursive: true, force: true }); } };
+  const h = await startSyncServer({ tmpPrefix: "docs-wave-", env: Object.assign({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_WEB_DIR: APP_DIR, TRELLIS_SYNC_LOG_LEVEL: "error", TRELLIS_SYNC_RATE_MAX: "0" }, env) });
+  return Object.assign(h, { token: TOKEN });
 }
 
 /** harness(name, {lazy: ["<group>", …], preload}): every page it opens loads the "editor" group and those Lazy groups first (suites that reach into a group's globals); preload: false loads nothing (first-use tests). */
@@ -45,6 +34,7 @@ function harness(name, ho = {}) {
   /** T(id, fn, {width, dark, server, serverEnv, devices}) — fn({p, ev, ok, wait, go, h, dev}) */
   const T = async (id, fn, o = {}) => {
     if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id === x)) return;
+    if (buildSkip(id)) return; // against a build (TRELLIS_APP_DIR): checks only the plain page can pass
     const h = o.server ? await startServer(o.serverEnv) : null; const ctxs = []; const pages = [];
     const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
     const newCtx = async () => { const c = await browser.newContext({ viewport: { width: o.width || 1280, height: 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true }); ctxs.push(c); return c; };
@@ -74,7 +64,7 @@ function harness(name, ho = {}) {
   return {
     T,
     async run(body) {
-      browser = await chromium.launch();
+      browser = await browserType.launch();
       try { await body(); } finally { await browser.close(); }
       if (fails.length) { console.log(`\n${name}: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
       console.log(`\n${name}: ${n} checks passed`);

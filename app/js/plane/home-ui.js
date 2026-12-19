@@ -6,10 +6,13 @@
  *      state group (PLH.widgets); each can be hidden and moved (settings.homeWidgets through PLH.saveLayout).
  * The pure table and XLSX helpers, the createdBy record, PLH.kinds / layout / wdef / saveLayout, per-project features and the
  * stubs (Lazy.nav home, Lazy.body plh-home, ACT plh-*, the analytics card) stay at start-up in js/plane/home-analytics.js.
- * Tests: test/plane-b.smoke.js (PLB-8x), test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
+ * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
+ * Tests: test/plane-b.smoke.js (PLB-8x), test/features.smoke.js, test/html-tag.smoke.js (HT-15, HT-16: the same markup as
+ * before the html tag). CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 (() => {
   const H = PLH, { segmentTable, xlsxFiles, csvOf } = H, { T, ui, lc } = H._h; // js/plane/home-analytics.js
+  const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const P = Plane, V = PLV;
   H.saved = [];
   /** Save an analytics export (saveDownload) and toast the result; H.saved lists every file for tests. */
@@ -18,8 +21,8 @@
     saveDownload(filename, data, type).then(ok => toast(ok ? T("savedFile", "Saved {name}", { name: filename }) : T("notSaved", "The file wasn't saved.")));
   }
 
-  /* ---------------------------------------------------------------- 1. custom analytics with a segment */
-  const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: S.settings.weekStart ?? 1 });
+  /* ---------------------------------------------------------------- custom analytics with a segment */
+  const lookups = () => ({ statusLabel: s => STATUS[s] || s, prioLabel: p => prioLabel(p), projectName: id => (S.projects[id] || {}).name || "?", areaOf: t => taskAreaId(t), areaName: id => (areaById(id) || {}).name || "?", cycleName: id => ((S.settings.cycles || []).find(c => c.id === id) || {}).name || "?", moduleName: id => ((S.settings.modules || []).find(m => m.id === id) || {}).name || "?", groupOf: planeGroupOf, weekStart: calWeekStart() });
   const AXES = () => P.X_AXES.concat([["assignee", T("assignees", "Assignees")]]);
   /** The keys a task falls under on an analytics axis (assignees for "assignee", else Plane.xKeys). → [[key, label]] */
   function keysOf(t, axis, L) {
@@ -46,9 +49,9 @@
     const bw = Math.max(6, Math.min(48, (W - L0 - R0) / Math.max(1, tb.rows.length) * 0.7)); const step = (W - L0 - R0) / Math.max(1, tb.rows.length);
     const y = v => T0 + (1 - v / top) * (Hh - T0 - B0);
     const color = i => SEG_COLORS[i % SEG_COLORS.length];
-    const bars = tb.rows.map((r, i) => { let acc = 0; const x = L0 + i * step + (step - bw) / 2; return tb.cols.map((c, ci) => { const v = r.cells[c.key] || 0; if (!v) return ""; const y1 = y(acc + v), y0 = y(acc); acc += v; return `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1).toFixed(1)}" fill="${color(ci)}" class="plh-seg"><title>${esc(r.label)} · ${esc(c.label || T("total", "Total"))}: ${v}</title></rect>`; }).join("") + `<text x="${(x + bw / 2).toFixed(1)}" y="${Hh - B0 + 14}" text-anchor="end" transform="rotate(-35 ${(x + bw / 2).toFixed(1)} ${Hh - B0 + 14})" class="pl-ax">${esc(String(r.label).slice(0, 18))}</text>`; }).join("");
-    return `<div class="pl-chart-scroll"><svg class="pl-chart plh-chart" viewBox="0 0 ${W} ${Hh}" style="max-width:${W + 60}px" role="img" aria-label="${esc(T("stacked", "Stacked bar chart"))}">${ticks.map(v => `<line x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}" class="pl-grid"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end" class="pl-ax">${v}</text>`).join("")}${bars}</svg></div>
-      ${ui().seg ? `<div class="pl-legend">${tb.cols.map((c, i) => `<span><i class="pl-dot" style="background:${color(i)}"></i>${esc(c.label)}</span>`).join("")}</div>` : ""}`;
+    const bars = tb.rows.map((r, i) => { let acc = 0; const x = L0 + i * step + (step - bw) / 2; const segs = tb.cols.map((c, ci) => { const v = r.cells[c.key] || 0; if (!v) return ""; const y1 = y(acc + v), y0 = y(acc); acc += v; return html`<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1).toFixed(1)}" fill="${color(ci)}" class="plh-seg"><title>${r.label} · ${c.label || T("total", "Total")}: ${v}</title></rect>`; }); return html`${segs}<text x="${(x + bw / 2).toFixed(1)}" y="${Hh - B0 + 14}" text-anchor="end" transform="rotate(-35 ${(x + bw / 2).toFixed(1)} ${Hh - B0 + 14})" class="pl-ax">${String(r.label).slice(0, 18)}</text>`; });
+    return html`<div class="pl-chart-scroll"><svg class="pl-chart plh-chart" viewBox="0 0 ${W} ${Hh}" style="max-width:${W + 60}px" role="img" aria-label="${T("stacked", "Stacked bar chart")}">${ticks.map(v => html`<line x1="${L0}" x2="${W - R0}" y1="${y(v)}" y2="${y(v)}" class="pl-grid"/><text x="${L0 - 6}" y="${y(v) + 4}" text-anchor="end" class="pl-ax">${v}</text>`)}${bars}</svg></div>
+      ${ui().seg ? html`<div class="pl-legend">${tb.cols.map((c, i) => html`<span><i class="pl-dot" style="background:${color(i)}"></i>${c.label}</span>`)}</div>` : ""}`;
   }
   /** The analytics table as rows (header first) for the CSV and XLSX exports. */
   function tableRows(tb) {
@@ -61,14 +64,14 @@
   /** Plane → Analytics: the custom analytics card (X axis, segment, measure, project scope, chart and table). */
   H.analyticsHTML = () => {
     const u = ui(); const tb = table(); const rows = tableRows(tb);
-    const sel = (k, list, cur, none) => `<select class="ctl sm" data-act-change="plh-ax" data-k="${k}">${none ? `<option value="">${esc(none)}</option>` : ""}${list.map(([v, l]) => `<option value="${esc(v)}" ${cur === v ? "selected" : ""}>${esc(I7s(l))}</option>`).join("")}</select>`;
-    return `<div class="card pl-sec plh-an"><div class="section-t">${esc(T("customAnalytics", "Custom analytics"))}</div>
-      <div class="filters"><label class="lbl">${esc(T("xAxis", "X axis"))} ${sel("x", AXES(), u.x)}</label><label class="lbl">${esc(T("segment", "Segment"))} ${sel("seg", AXES().filter(a => a[0] !== u.x), u.seg, T("none", "None"))}</label>
-      <label class="lbl">${esc(T("measure", "Measure"))} ${sel("y", [["count", T("count", "Count")], ["points", T("points", "Estimate points")]], u.y)}</label>
-      <label class="lbl">${esc(T("f.project", "Project"))} ${sel("scope", activeProjects().map(p => [p.id, p.name]), u.scope, T("allProjects", "All projects"))}</label>
-      <button class="btn sm" data-act="plh-csv">${ic("archive")}CSV</button><button class="btn sm" data-act="plh-xlsx">${ic("table")}XLSX</button></div>
-      ${tb.rows.length ? stackedSVG(tb) : `<p class="muted">${esc(T("noData", "Nothing to chart yet."))}</p>`}
-      <div class="tb-wrap"><table class="tb plh-table"><thead><tr>${rows[0].map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map((v, i) => `<td class="${i ? "mono" : ""}">${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div></div>`;
+    const sel = (k, list, cur, none) => html`<select class="ctl sm" data-act-change="plh-ax" data-k="${k}">${none ? html`<option value="">${none}</option>` : ""}${list.map(([v, l]) => html`<option value="${v}" ${cur === v ? "selected" : ""}>${I7s(l)}</option>`)}</select>`;
+    return String(html`<div class="card pl-sec plh-an"><div class="section-t">${T("customAnalytics", "Custom analytics")}</div>
+      <div class="filters"><label class="lbl">${T("xAxis", "X axis")} ${sel("x", AXES(), u.x)}</label><label class="lbl">${T("segment", "Segment")} ${sel("seg", AXES().filter(a => a[0] !== u.x), u.seg, T("none", "None"))}</label>
+      <label class="lbl">${T("measure", "Measure")} ${sel("y", [["count", T("count", "Count")], ["points", T("points", "Estimate points")]], u.y)}</label>
+      <label class="lbl">${T("f.project", "Project")} ${sel("scope", activeProjects().map(p => [p.id, p.name]), u.scope, T("allProjects", "All projects"))}</label>
+      <button class="btn sm" data-act="plh-csv">${raw(ic("archive"))}CSV</button><button class="btn sm" data-act="plh-xlsx">${raw(ic("table"))}XLSX</button></div>
+      ${tb.rows.length ? stackedSVG(tb) : html`<p class="muted">${T("noData", "Nothing to chart yet.")}</p>`}
+      <div class="tb-wrap"><table class="tb plh-table"><thead><tr>${rows[0].map(h => html`<th>${h}</th>`)}</tr></thead><tbody>${rows.slice(1).map(r => html`<tr>${r.map((v, i) => html`<td class="${i ? "mono" : ""}">${v}</td>`)}</tr>`)}</tbody></table></div></div>`);
   };
   const stamp = () => today();
   Object.assign(ACT, {
@@ -77,22 +80,22 @@
     "plh-xlsx": () => deliver(`analytics-${stamp()}.xlsx`, Zip.write(xlsxFiles(tableRows(table()), T("analytics", "Analytics"))), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
   });
 
-  /* ---------------------------------------------------------------- 2. Home widgets */
+  /* ---------------------------------------------------------------- Home widgets */
   const mineCreated = t => { const c = lc(t.createdBy); return !!c && (c === "me" || c === lc(S.settings.myName)); };
   const WIDGETS = {
     assigned: { title: () => T("w.assigned", "Assigned to me"), html: () => listW(all().filter(t => isOpen(t) && (W9D.assignedToMe ? W9D.assignedToMe(t) : false)).sort(byDefault), T("w.assignedEmpty", "Nothing is assigned to you. Set your name in a Filters menu (My items) or Settings.")) },
     created: { title: () => T("w.created", "Created by me"), html: () => listW(all().filter(t => isOpen(t) && mineCreated(t)).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), T("w.createdEmpty", "Items you create show here.")) },
     recent: { title: () => T("w.recent", "Recent"), html: () => listW(all().filter(t => !t.deletedAt).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 8), T("w.recentEmpty", "Nothing yet.")) },
-    stickies: { title: () => T("w.stickies", "Stickies"), html: () => { const st = (S.settings.stickies || []).filter(s => !P.isEmptySticky(s)).slice(0, 6); return st.length ? `<div class="plh-stickies">${st.map(s => `<div class="plh-sticky" style="--sc:${esc(safeColor(s.color, "#fde68a"))}" data-act="nav" data-route="stickies"><b>${esc(s.title || "")}</b><span>${esc(String(s.body || "").slice(0, 120))}</span></div>`).join("")}</div>` : `<p class="muted">${esc(T("w.stickiesEmpty", "No stickies."))}</p>`; } },
-    cycles: { title: () => T("w.cycles", "Cycle progress"), html: () => { const cs = (S.settings.cycles || []).filter(c => !c.archivedAt && P.cycleStatus(c, today()) === "current"); return cs.length ? cs.map(c => { const ts = all().filter(t => t.cycleId === c.id); const pr = P.progress(ts, planeGroupOf); const pct = pr.total ? Math.round(pr.done / pr.total * 100) : 0; return `<div class="row plh-cyc" data-act="nav" data-route="cycle-${esc(c.id)}"><div class="row-main"><div class="row-title">${esc(c.name)}</div><div class="row-meta"><span>${esc(P.cycleStatusLabel(c, today()))}</span><span>${esc(T("progressOf", "{done} of {total} done", pr))}</span></div></div><span class="pj-prog plh-prog"><i style="width:${pct}%"></i></span></div>`; }).join("") : `<p class="muted">${esc(T("w.cyclesEmpty", "No current cycle."))}</p>`; } },
-    work: { title: () => T("w.work", "Your work"), html: () => { const ts = all().filter(t => (W9D.assignedToMe && W9D.assignedToMe(t)) || mineCreated(t)); const pr = P.progress(ts, planeGroupOf); return `<div class="plh-work">${P.GROUPS.map(g => `<span class="plh-wk">${V.stateIcon(g.key, g.color)}<b class="mono">${pr.byGroup[g.key]}</b><span class="muted">${esc(T("sg." + g.key, g.label))}</span></span>`).join("")}</div>`; } },
+    stickies: { title: () => T("w.stickies", "Stickies"), html: () => { const st = (S.settings.stickies || []).filter(s => !P.isEmptySticky(s)).slice(0, 6); return String(st.length ? html`<div class="plh-stickies">${st.map(s => html`<div class="plh-sticky" style="--sc:${safeColor(s.color, "#fde68a")}" data-act="nav" data-route="stickies"><b>${s.title || ""}</b><span>${String(s.body || "").slice(0, 120)}</span></div>`)}</div>` : html`<p class="muted">${T("w.stickiesEmpty", "No stickies.")}</p>`); } },
+    cycles: { title: () => T("w.cycles", "Cycle progress"), html: () => { const cs = (S.settings.cycles || []).filter(c => !c.archivedAt && P.cycleStatus(c, today()) === "current"); return String(cs.length ? html`${cs.map(c => { const ts = all().filter(t => t.cycleId === c.id); const pr = P.progress(ts, planeGroupOf); const pct = pr.total ? Math.round(pr.done / pr.total * 100) : 0; return html`<div class="row plh-cyc" data-act="nav" data-route="cycle-${c.id}"><div class="row-main"><div class="row-title">${c.name}</div><div class="row-meta"><span>${P.cycleStatusLabel(c, today())}</span><span>${T("progressOf", "{done} of {total} done", pr)}</span></div></div><span class="pj-prog plh-prog"><i style="width:${pct}%"></i></span></div>`; })}` : html`<p class="muted">${T("w.cyclesEmpty", "No current cycle.")}</p>`); } },
+    work: { title: () => T("w.work", "Your work"), html: () => { const ts = all().filter(t => (W9D.assignedToMe && W9D.assignedToMe(t)) || mineCreated(t)); const pr = P.progress(ts, planeGroupOf); return String(html`<div class="plh-work">${P.GROUPS.map(g => html`<span class="plh-wk">${raw(V.stateIcon(g.key, g.color))}<b class="mono">${pr.byGroup[g.key]}</b><span class="muted">${T("sg." + g.key, g.label)}</span></span>`)}</div>`); } },
   };
   H.widgets = WIDGETS; // js/plane/home-analytics.js wdef
   /** A widget's task list (at most 8 rows and an "and n more" line), or its empty text. */
-  const listW = (ts, empty) => (ts.length ? `<div class="list">${ts.slice(0, 8).map(t => rowHTML(t, { details: false })).join("")}</div>${ts.length > 8 ? `<p class="muted pl-small">${esc(T("andMore", "and {count} more", { count: ts.length - 8 }))}</p>` : ""}` : `<p class="muted">${esc(empty)}</p>`);
+  const listW = (ts, empty) => String(ts.length ? html`${raw(rowsList(0, ts.slice(0, 8), () => ({ details: false })))}${ts.length > 8 ? html`<p class="muted pl-small">${T("andMore", "and {count} more", { count: ts.length - 8 })}</p>` : ""}` : html`<p class="muted">${empty}</p>`);
   BODY["plh-home"] = () => {
     const ed = ui().edit; const L0 = layout();
-    return `<div class="plh-grid">${L0.filter(w => w.on || ed).map((w, i) => `<section class="card plh-w ${w.on ? "" : "off"}" data-plh-w="${esc(w.id)}"><div class="plh-wh"><b>${esc(wdef(w).title())}</b>${ed ? `<span class="hstack"><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${esc(T("moveUp", "Move up"))}">↑</button><button class="icon-btn sm" data-act="plh-move" data-v="${esc(w.id)}" data-d="1" aria-label="${esc(T("moveDown", "Move down"))}">↓</button><label class="switch sm"><input type="checkbox" data-act-change="plh-show" data-v="${esc(w.id)}" ${w.on ? "checked" : ""}><span>${esc(T("show", "Show"))}</span></label></span>` : ""}</div>${w.on ? wdef(w).html() : ""}</section>`).join("")}</div>`;
+    return String(html`<div class="plh-grid">${L0.filter(w => w.on || ed).map((w, i) => html`<section class="card plh-w ${w.on ? "" : "off"}" data-plh-w="${w.id}"><div class="plh-wh"><b>${wdef(w).title()}</b>${ed ? html`<span class="hstack"><button class="icon-btn sm" data-act="plh-move" data-v="${w.id}" data-d="-1" ${i === 0 ? "disabled" : ""} aria-label="${T("moveUp", "Move up")}">↑</button><button class="icon-btn sm" data-act="plh-move" data-v="${w.id}" data-d="1" aria-label="${T("moveDown", "Move down")}">↓</button><label class="switch sm"><input type="checkbox" data-act-change="plh-show" data-v="${w.id}" ${w.on ? "checked" : ""}><span>${T("show", "Show")}</span></label></span>` : ""}</div>${w.on ? raw(wdef(w).html()) : ""}</section>`)}</div>`);
   };
   const { layout, wdef, saveLayout } = H;
   Object.assign(ACT, {

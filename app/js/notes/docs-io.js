@@ -35,7 +35,7 @@ const DocsIO = (() => {
   /* ---------- Markdown ZIP: images next to the Markdown ---------- */
   async function inlineZipImages(entries) {
     const byPath = new Map(entries.map(e => [norm(e.name).toLowerCase(), e]));
-    const cache = new Map(); let n = 0;
+    const cache = new Map();
     const out = [];
     for (const e of entries) {
       if (!/\.md$/i.test(e.name)) { out.push(e); continue; }
@@ -46,11 +46,11 @@ const DocsIO = (() => {
         const p = norm((here ? here + "/" : "") + dec(u)).toLowerCase(); const img = byPath.get(p); const mime = IMG_EXT[extOf(p)];
         if (!img || !mime) continue;
         if (!cache.has(p)) cache.set(p, await dataUrlOf(img.data, mime));
-        text = text.split(m[0]).join(`![${m[1]}](${cache.get(p)})`); n++;
+        text = text.split(m[0]).join(`![${m[1]}](${cache.get(p)})`);
       }
       out.push({ name: e.name, text, data: e.data });
     }
-    W.lastInlined = n; return out;
+    return out;
   }
   AFP.importers.push({ prepZip: inlineZipImages });
 

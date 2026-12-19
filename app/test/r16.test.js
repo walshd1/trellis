@@ -91,7 +91,7 @@ T("R16-01 a former owner (genesis key) and a hostile server cannot restate a spa
 });
 
 /* ---------- R16-06 ---------- */
-const CC = require("./crdt-converge.test.js");
+const CC = require("./fixtures/crdt-world.js");
 const PW = require("./fixtures/p2p-world.js");
 const SM = require("../lib/sync-merge.js");
 const GM = require("../lib/gc-mark.js");

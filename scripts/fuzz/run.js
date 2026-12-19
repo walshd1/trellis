@@ -11,6 +11,15 @@
  *   --only=i                               rebuild iteration i of --seed / --target, print it and run it once
  *   --slow=ms                              report an input that takes longer as Slow (default 2500; 0 in --ci)
  *   --save                                 write each new failure, minimised, to scripts/fuzz/corpus/<target>/<hash>.json
+ *   --seconds=s                            a time budget per target: keep running chunks of iterations (numbered on from
+ *                                          0, so any of them replays with --seed and --only) until s seconds have gone by
+ *   --no-browser                           leave out the browser targets (sanitizer, settings-file) when no --target is given
+ *   --browser-only                         only the browser targets (the nightly workflow's second step) when no --target is given
+ *   --list                                 print the target names (those the other options pick) and stop
+ *   --out=dir                              also write every failure (input, signature, reproduce line) to dir/<target>-<iter>.json
+ *                                          (the nightly workflow uploads that directory)
+ * The environment can set the same things (the command line wins): FUZZ_SEED, FUZZ_ITERATIONS, FUZZ_SECONDS, FUZZ_TARGETS
+ * (comma-separated), FUZZ_TIMEOUT (ms), FUZZ_OUT.
  *
  * Each Node target runs in a worker thread that beats a shared counter before each input; an input that does not finish
  * within --timeout (default 5000 ms) is a hang: the worker is stopped and the run goes on from the next input.
@@ -22,7 +31,9 @@ const crypto = require("node:crypto");
 const { Worker } = require("node:worker_threads");
 const E = require("./lib/engine.js");
 
-const args = Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] === undefined ? true : m[2]] : [a, true]; }));
+const ENV = { seed: "FUZZ_SEED", iterations: "FUZZ_ITERATIONS", seconds: "FUZZ_SECONDS", target: "FUZZ_TARGETS", timeout: "FUZZ_TIMEOUT", out: "FUZZ_OUT" };
+const args = Object.fromEntries(Object.entries(ENV).filter(([, v]) => process.env[v]).map(([k, v]) => [k, process.env[v]]));
+Object.assign(args, Object.fromEntries(process.argv.slice(2).map(a => { const m = /^--([^=]+)(?:=(.*))?$/.exec(a); return m ? [m[1], m[2] === undefined ? true : m[2]] : [a, true]; })));
 const CI = !!args.ci, LONG = !!args.long;
 const SEED = args.seed != null ? String(args.seed) : LONG ? String(Date.now() % 1e9) : "1";
 const TIMEOUT = +(args.timeout || 5000);
@@ -30,8 +41,31 @@ const SLOW = args.slow != null ? +args.slow : CI ? 0 : 2500; // CI: hangs only (
 const CORPUS = path.join(__dirname, "corpus");
 const BROWSER = new Set(["sanitizer", "settings-file"]);
 
-/** Iterations for a target in this mode. */
-const itersFor = t => (args.iterations != null ? +args.iterations : CI ? (t.ci || 200) : LONG ? 20000 : 2000);
+const SECONDS = args.seconds != null ? +args.seconds : 0;
+const OUT = args.out ? path.resolve(String(args.out)) : null;
+/** The command that replays a failure: its fixture, or its seed and iteration. */
+const reproduce = (name, f) => (f.file ? `node scripts/fuzz/run.js --target=${name} --fixtures-only` : `node scripts/fuzz/run.js --target=${name} --seed=${SEED} --only=${f.iter}`);
+/** Write one failure to the --out directory (the nightly workflow's artifact) → its path. */
+function dump(name, f) {
+  fs.mkdirSync(OUT, { recursive: true });
+  const file = path.join(OUT, `${name}-${f.file ? path.basename(f.file, ".json") : f.iter}.json`);
+  fs.writeFileSync(file, JSON.stringify({ target: name, seed: SEED, iter: f.iter, fixture: f.file || null, sig: f.fail.sig, message: f.fail.message, stack: f.fail.stack || "", reproduce: reproduce(name, f), input: f.input }, null, 1) + "\n");
+  return file;
+}
+/** Fresh iterations of a target: a fixed count, or (--seconds) chunks of its CI count until the time budget is spent. */
+async function fresh(name, t, run) {
+  const n = itersFor(t, SECONDS ? "ci" : null);
+  if (!SECONDS) return run(name, { from: 0, to: n });
+  const t0 = Date.now(), all = { ran: 0, fails: [] }, seen = new Set();
+  for (let from = 0; Date.now() - t0 < SECONDS * 1000; from += n) {
+    const r = await run(name, { from, to: from + n });
+    all.ran += r.ran;
+    for (const f of r.fails) if (!seen.has(f.fail.sig)) { seen.add(f.fail.sig); all.fails.push(f); }
+  }
+  return all;
+}
+/** Iterations for a target in this mode (or in the mode named: "ci", the chunk size of a --seconds run). */
+const itersFor = (t, mode) => (args.iterations != null ? +args.iterations : CI || mode === "ci" ? (t.ci || 200) : LONG ? 20000 : 2000);
 
 /** The regression fixtures of a target: [{file, input}]. */
 function fixturesOf(name) {
@@ -104,8 +138,9 @@ async function runMain(name, { from, to, fixtures }) {
 }
 
 (async () => {
-  const names = args.target ? String(args.target).split(",") : E.TARGETS.filter(n => !(CI && BROWSER.has(n) && !args.browser));
-  if (args.list) { console.log(E.TARGETS.join("\n")); return; }
+  const noBrowser = (CI && !args.browser) || args["no-browser"]; // --no-browser: every Node target (the nightly job runs the browser ones on their own)
+  const names = args.target ? String(args.target).split(",") : E.TARGETS.filter(n => (args["browser-only"] ? BROWSER.has(n) : !(noBrowser && BROWSER.has(n))));
+  if (args.list) { console.log(names.join("\n")); return; } // every target, or the ones --target / --no-browser / --browser-only pick
   if (args.only != null) { // reproduce one input
     const t = E.loadTarget(names[0]); const input = E.makeInput(t, SEED, +args.only);
     console.log(JSON.stringify(E.encode(input)).slice(0, 4000));
@@ -113,22 +148,23 @@ async function runMain(name, { from, to, fixtures }) {
     const r = await E.runOne(t, input); if (t.teardown) await t.teardown();
     console.log(r ? "FAIL " + r.sig + "\n" + r.stack : "ok"); process.exit(r ? 1 : 0);
   }
-  console.log(`fuzz: seed ${SEED}, ${CI ? "ci" : LONG ? "long" : "default"} mode, timeout ${TIMEOUT} ms`);
+  console.log(`fuzz: seed ${SEED}, ${CI ? "ci" : LONG ? "long" : "default"} mode, timeout ${TIMEOUT} ms${SECONDS ? `, ${SECONDS} s per target` : ""}`);
   let bad = 0; const t0 = Date.now();
   for (const name of names) {
     if (!E.TARGETS.includes(name)) { console.log(`unknown target ${name} (try --list)`); process.exit(2); }
     const t1 = Date.now(), t = E.loadTarget(name), run = t.mode === "main" ? runMain : runWorkers;
     const fx = fixturesOf(name);
     const reg = await run(name, { fixtures: fx });
-    const fresh = args["fixtures-only"] ? { ran: 0, fails: [] } : await run(name, { from: 0, to: itersFor(t) });
-    const all = reg.fails.concat(fresh.fails);
-    console.log(`${all.length ? "FAIL" : "ok  "}  ${name.padEnd(15)} ${String(fx.length).padStart(3)} fixtures, ${String(fresh.ran).padStart(6)} inputs, ${((Date.now() - t1) / 1000).toFixed(1)} s`);
+    const got = args["fixtures-only"] ? { ran: 0, fails: [] } : await fresh(name, t, run);
+    const all = reg.fails.concat(got.fails);
+    console.log(`${all.length ? "FAIL" : "ok  "}  ${name.padEnd(15)} ${String(fx.length).padStart(3)} fixtures, ${String(got.ran).padStart(6)} inputs, ${((Date.now() - t1) / 1000).toFixed(1)} s`);
     for (const f of all) {
       bad++;
       console.log(`      ${f.file ? "fixture " + f.file : "iteration " + f.iter}: ${f.fail.sig}\n        ${String(f.fail.message).slice(0, 300)}`);
       if (f.fail.stack) console.log("        " + f.fail.stack.split("\n").slice(1, 4).map(s => s.trim()).join("\n        "));
       if (args.save && !f.file && f.input !== undefined) console.log("        saved " + path.relative(process.cwd(), save(name, f.fail, f.input, f.iter)));
-      else if (!f.file) console.log(`        reproduce: node scripts/fuzz/run.js --target=${name} --seed=${SEED} --only=${f.iter}`);
+      else if (!f.file) console.log(`        reproduce: ${reproduce(name, f)}`);
+      if (OUT) console.log("        written to " + dump(name, f));
     }
   }
   console.log(`fuzz: ${bad ? bad + " failure(s)" : "no failures"} in ${((Date.now() - t0) / 1000).toFixed(1)} s`);

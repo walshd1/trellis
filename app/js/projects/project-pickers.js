@@ -10,7 +10,7 @@ const FixesUI = {};
   const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     1. Drawer Project picker → New project…
+     Drawer Project picker → New project…
      ====================================================================== */
   DRAWER_AFTER.push(() => {
     const sel = $1("#drawer #d-proj");
@@ -32,7 +32,7 @@ const FixesUI = {};
     const name = inp.value.trim(); const t = S.openId && S.tasks[S.openId]; if (!name || !t) return;
     const prev = t.projectId || null; const p = createProject({ name, areaId: t.areaId || null });
     updateTask(t.id, { projectId: p.id }); inp.remove();
-    toast(FX("newProjectMoved", "Created {name} and moved the task there", { name }), () => { updateTask(t.id, { projectId: prev }); if (typeof purgeProject === "function") purgeProject(p.id); });
-    if (typeof renderDrawer === "function") renderDrawer();
+    toast(FX("newProjectMoved", "Created {name} and moved the task there", { name }), () => { updateTask(t.id, { projectId: prev }); purgeProject(p.id); });
+    renderDrawer();
   }, true);
 })();

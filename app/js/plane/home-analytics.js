@@ -44,7 +44,7 @@ const PLH = (() => {
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane, V = PLV;
   const ui = () => (S.ui.plh = S.ui.plh || { x: "stateGroup", seg: "priority", y: "count", scope: "", edit: false });
   const lc = lcTrim; // js/core/core.js
@@ -60,7 +60,7 @@ const PLH = (() => {
   P.analyticsSections.push(() => (!Lazy.on(PH) ? "" : Lazy.loaded(PH) ? H.analyticsHTML() : (Lazy.use(PH, renderBody), "")));
   Lazy.act(PH, "plh-ax", "plh-csv", "plh-xlsx");
 
-  /* ---------------------------------------------------------------- 2. Home widgets */
+  /* ---------------------------------------------------------------- Home widgets */
   Store.intercept((op, origins) => { if (op.coll === "tasks" && op.kind === "put" && op.rec && op.touch && !op.rec.createdBy && !Store.committed("tasks", op.rec.id) && !origins.some(o => o === "remote" || o === "load" || o === "import" || o === "restore")) op.rec.createdBy = S.settings.myName || "me"; });
   const DEF_ORDER = ["assigned", "created", "cycles", "recent", "stickies", "work"];
   /* One widget system (object-model wave): settings.homeWidgets also holds object widgets {id, on, ref, style, side} made by
@@ -75,7 +75,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));
   Lazy.body(PH, "plh-home");
-  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); S.settings.homeWidgets = L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep); saveSettings(); }; // entries no resolver knows yet (another device's newer kind) are kept
+  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); setSetting("homeWidgets", L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep)); }; // entries no resolver knows yet (another device's newer kind) are kept
   H.saveLayout = saveLayout;
   Lazy.act(PH, "plh-edit", "plh-show", "plh-move");
   /* js/plane/home-widgets.js (in the group): its routes, sidebar entries and actions */
@@ -85,7 +85,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "more", route: "dashboards", get label() { return LX("pld.title", "Dashboards"); }, icon: "chart" });
   Lazy.act(PH, "form:plr-l-add", "plr-l-del", "plr-l-move", "plr-l-edit", "form:plr-l-save", "plr-d-set", "plr-w-add");
 
-  /* ---------------------------------------------------------------- 3. per-project features */
+  /* ---------------------------------------------------------------- per-project features */
   const FEATURES = () => [["cycles", T("cycles", "Cycles")], ["modules", T("modules", "Modules")], ["intake", T("intake", "Intake")], ["pages", T("pages", "Pages")]];
   P.featureOn = (pid, k) => { const p = pid && S.projects[pid]; return !p || !p.features || p.features[k] !== false; };
   P.psSections = P.psSections || [];

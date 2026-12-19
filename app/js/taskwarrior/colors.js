@@ -14,7 +14,7 @@
 const TWK = (() => {
   if (!globalThis.document) return {};
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.k." + k, fb, v);
+  const T = LXP("twb.k.");
   const STATES = [["overdue", () => LX("fd.overdueH", "Overdue"), "#c62828", ""], ["dueToday", () => T("sDueToday", "Due today"), "#b35c00", ""], ["active", () => LX("twb.u.k.active", "Being timed"), "", "#2a78d6"],
     ["blocked", () => LX("twb.u.k.blocked", "Blocked"), "#8a8a85", ""], ["blocking", () => LX("twb.u.k.blocking", "Blocking another task"), "", "#eda100"], ["tagged", () => T("sTagged", "Has tags"), "", ""],
     ["recurring", () => T("sRecurring", "Repeating"), "", ""], ["scheduled", () => LX("afd.planned", "Planned"), "", ""]];
@@ -73,7 +73,7 @@ const TWK = (() => {
   AFTER.push(apply);
 
   /* ---------------------------------------------------------------- Settings → Appearance → Colour rules */
-  const write = (rs, m) => { S.settings.colorRules = { merge: m === undefined ? merge() : !!m, rules: rs }; saveSettings(); compiled.clear(); scheduleRender(); (window.refreshSettings || Object)(); };
+  const write = (rs, m) => { setSetting("colorRules", { merge: m === undefined ? merge() : !!m, rules: rs }); compiled.clear(); scheduleRender(); (window.refreshSettings || Object)(); };
   /** A colour rule's name in Settings: its state, or its kind and value. */
   const labelOf = r => (r.kind === "state" ? (STATES.find(s => s[0] === r.value) || [0, () => r.value])[1]() : `${(KINDS.find(k => k[0] === r.kind) || [0, () => r.kind])[1]()}: ${r.value}`);
   /** A colour rule's text or background colour input. */

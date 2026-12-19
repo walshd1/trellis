@@ -11,11 +11,11 @@
 "use strict";
 /* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (W11P): no load-order guards. */
 const W12C = (() => {
-  const IT = (k, fb, v) => LX("w12c." + k, fb, v);
+  const IT = LXP("w12c.");
   const W = {};
 
   /* ======================================================================
-     1. LIVE UPLOAD SWITCH (Settings → Sync)
+     LIVE UPLOAD SWITCH (Settings → Sync)
      ====================================================================== */
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;

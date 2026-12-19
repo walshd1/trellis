@@ -1,0 +1,19 @@
+# Remote state in Hetzner Object Storage through the S3 backend (S3-compatible: skip the AWS-only checks) with
+# native lock files. Copy to backend.tf (git-ignored); credentials from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+# This state holds the secret env (tokens, Object Storage keys) inside the rendered user data: use a separate
+# bucket with versioning, restricted keys, and keep it encrypted (README, "State").
+terraform {
+  backend "s3" {
+    bucket                      = "example-terraform-state"
+    key                         = "trellis/hetzner.tfstate"
+    region                      = "eu-central"
+    endpoints                   = { s3 = "https://fsn1.your-objectstorage.com" }
+    use_path_style              = true
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_requesting_account_id  = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true
+    use_lockfile                = true
+  }
+}

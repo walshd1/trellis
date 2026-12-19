@@ -1,0 +1,12 @@
+[
+ {
+  "check": "the block's task opens in the rich editor",
+  "want": [
+   true,
+   "rich",
+   true,
+   true,
+   ""
+  ]
+ }
+]
