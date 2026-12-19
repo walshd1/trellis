@@ -83,7 +83,7 @@ Trellis engine: pure GTD rules (availability, Focus sections, sequential project
 
 - Loads: start-up
 - Defines (main: `Engine`): `Engine`
-- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, fixes-data.test.js, globals.smoke.js*, h-gtasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, k-upgrade.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
+- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, final.smoke.js*, fixes-data.test.js, globals.smoke.js*, h-gtasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, k-upgrade.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-flows.smoke.js, ui-sp.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-core-recur-js"></a>
 ### js/core/recur.js
@@ -182,7 +182,7 @@ Trellis core, part 3 of 5, persistence through the storage seam (js/core/storage
 
 - Loads: start-up; Part 3 of the core (CORE-03 step 2): persistence through the storage seam, reportSaveError, migrations, initBackend.
 - Defines: `recentLog`, `reportSaveError`, `fallbackLocalStore`, `persistOp`, `persistTask`, `persistProject`, `persistSettings`, `persistPage`, `placeRecord`, `migrateIfNeeded`, `migrateDefaults`, `migrateQuickAddMode`, `whenReady`, `initBackend`, `tx`, `LS_KEY`, `debTimers`, `store`, `Sandbox`, `isQuotaErr`, `saveErr`, `storePut`, `READY_Q`
-- Tests: ui-flows.smoke.js
+- Tests: final.smoke.js, ui-flows.smoke.js
 
 <a id="f-js-core-core-tasks-js"></a>
 ### js/core/core-tasks.js

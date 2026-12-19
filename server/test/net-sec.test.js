@@ -1,7 +1,7 @@
 "use strict";
-const { timeLimit } = require("./helpers"); // TST-14
 /* Network-facing review (findings NET-xx): SMTP sign-in only over TLS, mail images kept inert, link-preview cache per account.
    Local servers and stubs only. Test ids NSS-xx. */
+const { timeLimit } = require("./helpers"); // TST-14
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const net = require("node:net");

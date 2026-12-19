@@ -1,7 +1,7 @@
 "use strict";
-const { timeLimit } = require("./helpers"); // TST-14
 /* Server hardening for shared spaces, the merge budget, CalDAV parsing, outbound integrations and the standby gate.
    Each test names the finding it covers (SRV-SPACES-xx, SRV-DATA-xx, SRV-INBOUND-xx, SRV-OUTBOUND-xx, SRV-CLUSTER-xx). */
+const { timeLimit } = require("./helpers"); // TST-14
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

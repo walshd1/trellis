@@ -1,4 +1,6 @@
 "use strict";
+/* The MCP endpoint (src/mcp.js: initialize, tools/list, tools/call, the token's namespace, refused secrets and origins)
+ * and the client helper's self-hosted and connector providers. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp, snap, task, TOKEN_A, TOKEN_B } = require("./helpers");

@@ -77,14 +77,14 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/edgeless-sync.smoke.js`: Edgeless whiteboards with the real Trellis Sync server (a child process: node server/src/server.js).
 - `app/test/edgeless.smoke.js`: Edgeless whiteboards (js/edgeless\*.js): real mouse, keyboard and touch. Ids: EDG-01..05, EDG-10..12, EDG-20..22, EDG-30, EDG-31, EDG-40, EDG-50, EDG-60, EDG-70, EDG-80, EDG-90.
 - `app/test/edit-merge.test.js`: Open editors and synced changes (round-3 audit fix, docs/benchmarks/FULL-PLANE.md bug 2): lib/crdt-fields.js rebaseText and js/sync/edit-merge.js on the real js/core/store.js and js/sync/crdt.js stamper. Ids: EM-01..04.
-- `app/test/engine.test.js`: (no header comment)
+- `app/test/engine.test.js`: The task engine (js/core/engine.js) in Node: next-action rules (start dates, sequential projects and sections, the waiting head, focus sections), recurring tasks without a start, edit rules, the task lifecycle, inverse relations, completion and the schema migration.
 - `app/test/envelope4.test.js`: node app/test/envelope4.test.js — envelope v4: signed sealed batches on a channel (js/sync/sync.js Keyring channel() / sealBatch4 / openBatch4; docs/P2P-MULTIUSER-PLAN.md F-B, CONTRACT.md "Envelope v4"), checked against a signed roster (lib/roster.js) with device keys (js/spaces/identity.js). Ids: E4-01..13, SHA-256.
 - `app/test/extension-order.smoke.js`: Order pins for the extension points that replaced function wrappers (restructure step 5, batch 1). Ids: XO-01..49, XO-49b, XO-50..70.
 - `app/test/features.smoke.js`: Features: optional Lazy groups switched in Settings → Choose how Trellis works → Features (js/core/ui-base.js Lazy, js/settings/choices.js rows F-&lt;group&gt;; CONTRACT.md section 5 "Lazy groups"), ids FT-xx. Ids: FT-01..17.
 - `app/test/features.test.js`: Lazy group definitions (CONTRACT.md section 5 "Lazy groups"), ids FTU-xx, read from the sources: every group's files exist and are not start-up scripts, its size (kb) matches its code, an optional feature (key and label) has its strings in the catalogue and its key in the "choices" sync group. Ids: FTU-01..04.
 - `app/test/fileobj.test.js`: lib/fileobj.js: the Files library index over attachment lists (no copies), file records, uses / backlinks, kinds, filter and sort (CONTRACT.md "Files as objects"). Ids: FOU-01..06.
 - `app/test/files.smoke.js`: Files as objects (js/objects/files.js, lib/fileobj.js, routes "files" / "file-&lt;id&gt;" in js/objects/objects.js), ids FO-xx; CONTRACT.md "Files as objects". Ids: FO-01..05.
-- `app/test/final.smoke.js`: (no header comment)
+- `app/test/final.smoke.js`: The oldest stored format in the page: a library saved under trellis-tasks-v1 by the first app migrates to schema 2 (Engine.migrateAll through js/core/core-persist.js: record versions, due times, priorities, recurrence, areas, default views); the examples button fills a fresh profile; a 400 px …
 - `app/test/fixes-data.smoke.js`: Round-2 audit fixes: data safety, capture/parsing, time tracking, tasks (fixes-data.js (now js/core/flush-pending-writes.js, js/projects/dropped-tags.js, js/projects/project-completion.js, js/tasks/attachments.js, js/tasks/delete-confirm-setting.js, js/tasks/due-soon.js, … Ids: FD-01..10.
 - `app/test/fixes-data.test.js`: Unit tests for the data-safety parts of the round-2 fixes (js/core/storage.js db write journal, js/core/parse.js changes).
 - `app/test/fixes-ui.smoke.js`: Round-2 audit UI fixes (fixes-ui.js (now js/core/url-scheme.js, js/projects/heading-actions.js, js/projects/project-pickers.js, js/review/reflection-card.js, js/settings/smart-nav-setting.js, js/tasks/drag-to-lists.js, js/tasks/task-menu.js) plus small edits in ui-base, ui-interact, mindwtr-gaps, … Ids: FX-01..12, FX-20.
@@ -117,7 +117,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/i18n-sweep.test.js`: scripts/i18n-sweep.js: which embedded English strings may move to locales/lazy.json, and the call-site rewrites. Ids: I18S-01..06.
 - `app/test/identity.test.js`: node app/test/identity.test.js — device identity (js/spaces/identity.js; docs/P2P-MULTIUSER-PLAN.md F-A, CONTRACT.md "Device identity"): ECDSA P-256 signing, ECDH P-256 key wrapping (HPKE-style), fingerprints, and private keys that are never extractable. Ids: ID-01..10.
 - `app/test/ids.test.js`: Unit tests for js/core/ids.js (collision-safe record ids; docs/REFACTOR-PLAN.md section 5). Ids: ID-01..06.
-- `app/test/importers.test.js`: (no header comment) Ids: PLB-04.
+- `app/test/importers.test.js`: The file importers (js/io/importers.js Importers) in Node: the CSV reader and delimiter detection, date forms, and the Todoist, TickTick and other exports mapped to plans (projects, sections, labels, dates, recurrence, sub-tasks). Ids: PLB-04.
 - `app/test/inbound-coverage.test.js`: Inbound boundary coverage (docs/SECURITY-MODEL.md "Client inbound boundary"; lib/inbound.js). Ids: IBC-01..04.
 - `app/test/inbound.test.js`: Inbound boundary (lib/inbound.js, lib/inbound-schemas.js; docs/SECURITY-MODEL.md "Client inbound boundary"): the shared validator itself, then each entry family: hostile input is refused before anything acts on it, and valid input works as before. Ids: IN-01..19.
 - `app/test/inbox-mode.smoke.js`: Inbox mode in the real page: the Inbox works as a status (GTD, default) or as a project (the setting in js/projects/inbox-sections.js, js/projects/inbox-project.js; CONTRACT.md "Inbox mode"). Ids: IBX-01..06.
@@ -230,7 +230,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/r2-bugs.smoke.js`: Round-2 audit bugs (docs/benchmarks/FULL-ANYTYPE.md B1–B7, FULL-AFFINE.md B1–B2, FULL-PLANE.md bugs 1–6), ids R2B-xx. Ids: R2B-01..14.
 - `app/test/r2-plane.smoke.js`: Round-2 Plane gaps (docs/benchmarks/FULL-PLANE.md rows 78, 28, 116, 117, 144, 143, 93, 94, 142, 51), ids R2P-xx. Ids: R2P-01..08.
 - `app/test/r3-affine.smoke.js`: Round-3 AFFiNE audit fixes (docs/benchmarks/FULL-AFFINE.md, "Round-3 fixes"), ids R3F-xx. Ids: R3F-04, R3F-05, R3F-08.
-- `app/test/recur.test.js`: (no header comment)
+- `app/test/recur.test.js`: Recurrence (js/core/recur.js Recur) in Node: the strict, fluid, exact and defer strategies; weekly, monthly, yearly and hourly rules with month-end anchors; ends, skip and occurrence windows; RRULE parsing and round trips.
 - `app/test/redteam-client.smoke.js`: Red-team client fixes (js/security/secrets-and-allowlists.js, js/security/client-hardening.js, and the call sites they changed). Ids: RTC-01, RTC-01b, RTC-02, RTC-02c, RTC-02d, RTC-02e, RTC-02f, RTC-03, RTC-03b, RTC-03c, RTC-03d, RTC-04, RTC-04b, RTC-04c, RTC-04d, RTC-05..08, RTC-10.
 - `app/test/redteam-client2.smoke.js`: Red-team round 2, client findings (js/security/secrets-and-allowlists.js, js/tasks/markdown-notes.js, js/security/sanitizer.js, js/integrations/plugin-packages.js). Ids: RTC2-01, RTC2-01c, RTC2-02..05.
 - `app/test/redteam-client3.smoke.js`: Red-team round 3, client findings (js/notes/editor.js, js/tasks/markdown-notes.js, js/security/sanitizer.js, js/io/zip.js, desktop shell). Ids: RTC3-01..05.
@@ -241,7 +241,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/restore-pages.smoke.js`: Regression: a "Replace" backup restore puts document pages back exactly (AppFlowy row 126, round-3 audit R7-P11/P12). Ids: RP-01..06.
 - `app/test/restored-notice.smoke.js`: Restored-server notice for automatic syncs (js/sync/restored-notice.js, loaded by syncNow in js/sync/sync.js), ids RSN-xx.
 - `app/test/resurrect-sync.smoke.js`: A delete made after a sync is never undone by that device's next sync (CONTRACT.md "Per-field clocks", "Deletes"), with the real Trellis Sync server (a child process: node server/src/server.js) and a file provider (TrellisSync.runFileSync with an in-memory transport, the path WebDAV, Dropbox, … Ids: RES-01..07.
-- `app/test/roster.test.js`: (no header comment) Ids: RO-01..15, RO-17, RO-19.
+- `app/test/roster.test.js`: node app/test/roster.test.js [seeds] [steps] — the signed roster (lib/roster.js; docs/P2P-MULTIUSER-PLAN.md F-C, CONTRACT.md "Signed roster"). Ids: RO-01..15, RO-17, RO-19.
 - `app/test/safe-json.test.js`: Safe JSON (app/lib/sync-merge.js safeJSON, the page global SafeJSON; CONTRACT.md "Safe JSON"): the one parser for JSON from outside. Ids: SJ-01..12.
 - `app/test/save-errors.smoke.js`: Failed writes are reported, not swallowed (js/core/core.js reportSaveError → Hooks "save:failed"; the banner of js/core/save-safety.js listens to the event, not to a toast's text). Ids: SE-01..06.
 - `app/test/save-errors.test.js`: Failed writes are reported, not swallowed (js/core/core.js reportSaveError, Hooks "save:failed"): the Node-loadable parts.
@@ -258,7 +258,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/settings-schemas.test.js`: The two settings validator tables agree: js/settings/presets.js SHAPES / DEVICE (what a preset may set, key → shape) and js/io/settings-file.js KEYS / DEVICE (what Export / Import settings carries, key → shape). Ids: SSC-01..03.
 - `app/test/settings-setters.test.js`: The generic settings setters write only declared keys: a control naming any other key changes nothing.
 - `app/test/setup-native.test.js`: node app/test/setup-native.test.js — mobile/scripts/setup-native.js patches the generated Capacitor projects (ids SN-xx). Ids: SN-01..04.
-- `app/test/shell.smoke.js`: (no header comment)
+- `app/test/shell.smoke.js`: The app shell in the page: quick add with tokens and indented sub-tasks, every main view renders, the drawer's recurrence editor and reminders, completing a fluid weekly task makes the next one from today, and trash.
 - `app/test/sidebar-redraw.test.js`: The Docs sidebar group (js/notes/docs-org.js ensureSide) redraws when its HTML changes, also when the new HTML has the same length (a renamed folder of the same length); the redraw key holds a content hash, as js/objects/objects.js does.
 - `app/test/sleep-ratchet.test.js`: Fixed-sleep ratchet (baseline app/test/sleep-baseline.json): the number of fixed sleeps in the smoke suites (app/test/\*.smoke.js and the \*-lib.js helpers beside them, counted by app/test/wait-lib.js sleepCount: waitForTimeout(n), wait(n), X.wait(n), sleep(n), new Promise(r =&gt; setTimeout(r, n))) … Ids: SLP-01..03.
 - `app/test/smoke-lib.test.js`: Unit tests of test/smoke-lib.js (the shared per-case runner of the smoke suites), against a stand-in browser: no browser needed. Ids: SML-01..12.
@@ -315,7 +315,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/ui-interact.smoke.js`: Smoke test for js/tasks/interact.js, the grouped task editor (js/tasks/drawer.js) and the projects index (js/projects/project-pages.js).
 - `app/test/ui-layout.smoke.js`: Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
 - `app/test/ui-plane.smoke.js`: Smoke test for js/plane/plane.js on the real app (local mode).
-- `app/test/ui-plane.test.js`: (no header comment)
+- `app/test/ui-plane.test.js`: The pure parts of js/plane/plane.js in Node: default states, group and status mapping with reverse sync, estimates, cycles (status, labels, overlap, burndown, progress and rollover), stale automations, analytics data, stickies and snooze.
 - `app/test/ui-project.smoke.js`: Smoke test for js/projects/project-pages.js — run: node test/ui-project.smoke.js
 - `app/test/ui-sp.smoke.js`: Smoke test for js/tasks/time-tracking.js (+ focus timer in js/views/views.js, capacity flow in js/calendar/calendar.js).
 - `app/test/ui-sp.test.js`: Tests for the pure helpers in js/tasks/time-tracking.js — run: node test/ui-sp.test.js
@@ -343,7 +343,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/wave11-search.smoke.js`: Wave 11 builder B (wave11-search.js (now js/notes/citations-core.js, js/notes/citations.js, js/notes/search-query.js, js/notes/search.js), prefix w11s): advanced search, saved searches, citations, audit cosmetics. Ids: W11S-01..04, W11S-04b, W11S-05..12.
 - `app/test/wave11-search.test.js`: Unit tests for the pure parts of js/notes/search-query.js and js/notes/citations-core.js (W11Query, W11Bib).
 - `app/test/wave11-sec.smoke.js`: Wave 11 security pass, app side (js/security/sanitizer.js, js/security/redaction.js, js/sync/sync-safety.js + small edits): XSS payloads through every rendering path, plug-in sandbox reach, secrets kept out of logs / toasts / backups / exports, the PWA misdetection in js/sync/server-on-web.js, …
-- `app/test/wave11-sec.test.js`: (no header comment)
+- `app/test/wave11-sec.test.js`: node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx): E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback / replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), …
 - `app/test/wave12-core.smoke.js`: Wave 12 builder A smoke tests (js/sync/live-upload-switch.js, js/core/storage.js overflow, js/sync/server-api.js token banner, preloads, DOMPurify upgrade), ids W12C-xx cited in docs/benchmarks/FULL-\*.md. Ids: W12C-01..06.
 - `app/test/wave12-core.test.js`: Wave 12 builder A (js/sync/live-upload-switch.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
 - `app/test/wave12-notes.smoke.js`: Wave 12 notes / Zettelkasten (wave12-notes.js (now js/notes/citation-styles.js, js/notes/csl.js, js/notes/zettel-tools.js) + surgical edits in js/notes/zettel.js, wave11-notes.js (now js/notes/note-text.js, js/notes/templates-and-daily-ui.js, js/notes/templates-and-daily.js, … Ids: W12N-01..11.
@@ -382,7 +382,7 @@ Sync server tests (`cd server && node --test test/*.test.js`): 183 files.
 - `server/test/admin-refusals.test.js`: Server administration refusals that no other test names by code (src/admin.js), for the clean code audit's item on the server's long handlers: before the administrator sign-in callback is split up, each refusal is pinned by its status, its code and its message, and each case checks that the … Ids: ARF-01, ARF-02.
 - `server/test/app-close.test.js`: Shutdown of the app (src/app.js, the closers list): server.close() runs each background part's stop once, in one fixed order (the last registered first: the bus, then IMAP, signalling reads, live streams, event streams), before the server stops listening. Ids: ACL-01, ACL-02.
 - `server/test/arch-reassign.test.js`: Ratchet: modules do not wrap methods of shared objects they do not own (clean code audit SRV-03 step 4). Ids: ARR-01, ARR-02.
-- `server/test/auth-sync.test.js`: (no header comment)
+- `server/test/auth-sync.test.js`: Configuration and sign-in: the server refuses to start with no tokens (outside insecure dev mode), reads a tokens file, keeps each token's namespace apart, throttles repeated failures with 429, and capture-only tokens.
 - `server/test/auth.test.js`: src/auth.js createAuth, alone with stub parts (clean code audit SRV-02 step 2): Basic credentials, the order of bearer lookups, the device proof rule, API token scopes, the audit actor and path secrets. Ids: AUT-01..06.
 - `server/test/backup.test.js`: Backup and restore of the data directory (package k-data; src/backup.js, server/README.md "Backups"). Ids: BK-01..05.
 - `server/test/before-hook.test.js`: Before-write hook (Taskwarrior on-add / on-modify hooks, wave B item 7). Ids: TWH-01..07.
@@ -410,7 +410,7 @@ Sync server tests (`cd server && node --test test/*.test.js`): 183 files.
 - `server/test/delta.test.js`: POST /v1/delta (src/delta.js; README "Delta sync"; app/CONTRACT.md "Delta sync"): entries since a per-node version vector, validated, merged with the snapshot merge, logged (bounded), idempotent; fallbacks; auth and token scopes. Ids: DS-01..23.
 - `server/test/devices.test.js`: Per-device credentials, remote removal, pairing and the setup key (package j-devices; src/devices.js, src/auth.js authenticate; docs/SECURITY-MODEL.md "5d. Ids: DV-01..12.
 - `server/test/e-sec.test.js`: Security review of the deferred-items wave (package "e-sec"): attacks on restricted projects, the Google token exchange and Slack capture, each a regression test of a fix (docs/SECURITY-MODEL.md 5b‴, 7). Ids: ESEC-01..07.
-- `server/test/email-in.test.js`: (no header comment)
+- `server/test/email-in.test.js`: Email in (src/email-in.js): the payload mapping of each inbound mail provider and raw RFC 822, log redaction, and the endpoint's create, use, replay and revoke.
 - `server/test/email.test.js`: E-mail reminders and the daily overdue digest (Vikunja VK-D04) over a fake SMTP server (node:net). Ids: EM-01..06.
 - `server/test/encrypted.test.js`: End-to-end encrypted sync: the server stores the client's envelope opaquely (no merge) behind an If-Match check.
 - `server/test/fetch-profiles.test.js`: The server's outgoing request profiles (src/fetch-profiles.js, clean code audit EXT-04 step 3): one definition of each allow-list and limit. Ids: FP-01..03.
@@ -431,18 +431,18 @@ Sync server tests (`cd server && node --test test/*.test.js`): 183 files.
 - `server/test/lock-keys.test.js`: The store's lock names (src/lock-keys.js, clean code audit SRV-18): one table of lock kinds, keys built by lockKey, and Store.withLock refusing any other key. Ids: LK-01..03.
 - `server/test/log-hygiene.test.js`: Log hygiene (docs/OPERATIONS.md "Logs"): with every request logged, no token, path secret, credential query parameter or secret address reaches the structured log; the logger's scrubber (src/log.js) also masks credentials that an error message or stack happens to quote. Ids: LOG-01, LOG-02.
 - `server/test/m-webauthn.test.js`: Admin passkeys / security keys, the phishing-resistant policy and OIDC amr / acr (package m-webauthn; src/webauthn.js, src/admin.js, src/admin-cli.js, src/oidc.js; docs/SECURITY-MODEL.md §4 "Server administration"). Ids: MW-01..11.
-- `server/test/mcp-client.test.js`: (no header comment)
+- `server/test/mcp-client.test.js`: The MCP endpoint (src/mcp.js: initialize, tools/list, tools/call, the token's namespace, refused secrets and origins) and the client helper's self-hosted and connector providers.
 - `server/test/mcp-keys.test.js`: Named, scoped MCP secrets in the Authorization header, batches, audit records and the narrow read tools (src/mcp.js, src/app.js; state-of-the-art suggestions 4 and 5; server/README.md "MCP connector"). Ids: MK-01..08.
 - `server/test/mcp-stdio.test.js`: Local desktop MCP helper (Mindwtr 250): stdio JSON-RPC against a sync folder, a single file and the sync server. Ids: LM-01..03.
 - `server/test/mcp-tools.test.js`: The MCP tool table both transports share (src/mcp-tools.js; clean code audit SRV-21). Ids: MTL-01..03.
 - `server/test/mcpb.test.js`: The MCP bundle of the local helper (server/mcpb/; state-of-the-art suggestion 22). Ids: MB-01..04.
-- `server/test/merge.test.js`: (no header comment)
+- `server/test/merge.test.js`: The snapshot merge (src/merge.js over the vendored sync-merge, and the fallback engine): records, tracked time, deletes against edits, ties, tombstones, log and metrics, future timestamps and settings.
 - `server/test/mitm-binding.test.js`: Server identity, signed answers, device proofs, HSTS and plain-http refusal (docs/SECURITY-MODEL.md "5h. Ids: CC-01, MB-01..11.
 - `server/test/n-ha-fence.test.js`: Warm standby, part 2 (package n-ha): fencing and the admin page.
 - `server/test/n-ha-model.test.js`: Warm standby, part 4 (package n-ha): an exhaustive model check of the failover rules (src/ha.js, src/witness.js).
 - `server/test/n-ha-witness.test.js`: Warm standby, part 3 (package n-ha): the witness and its write lease (src/witness.js, src/ha.js).
 - `server/test/n-ha.test.js`: Warm standby (package n-ha; src/ha.js, src/ha-feed.js, src/replica-pull.js) with real server processes: readiness in each state, a base-commit data directory starting unchanged, initial and incremental replication (writes, attachments, deletes), the lock and temporary files never served or copied, …
-- `server/test/net-sec.test.js`: (no header comment) Ids: NET-01..04, NSS-01, NSS-02, NSS-02b, NSS-02c, NSS-03, NSS-04, NSS-04b.
+- `server/test/net-sec.test.js`: Network-facing review (findings NET-xx): SMTP sign-in only over TLS, mail images kept inert, link-preview cache per account. Ids: NET-01..04, NSS-01, NSS-02, NSS-02b, NSS-02c, NSS-03, NSS-04, NSS-04b.
 - `server/test/ns-jobs.test.js`: The integrations' scheduler helper (src/ns-jobs.js, clean code audit EXT-04 step 2): which libraries a pass covers, the cluster filter, the on/off switch, the timer and its log line. Ids: NSJ-01..04.
 - `server/test/ns-state.test.js`: The integration state file helper (src/ns-state.js; clean code audit EXT-04 step 1, finding A1): a missing file gives the defaults, a damaged or unopenable file stops the load and every update instead of being replaced by defaults, sealed fields are sealed on disk and opened on load, prototype … Ids: NSS-01..05.
 - `server/test/o-cluster-attach.test.js`: Cluster: attachment deletes and a move's write pause (package o-scale; src/cluster/node.js freeze; src/app.js attachments).
@@ -492,7 +492,7 @@ Sync server tests (`cd server && node --test test/*.test.js`): 183 files.
 - `server/test/publish.test.js`: Publish to the web (src/publish.js, app/lib/doc-render.js), docs and sharing wave: PUB-S01 a published page shows the uploaded copy only (no other record, setting or attachment), with the strict headers PUB-S02 the renderer escapes every untrusted string: no scripts, handlers, javascript: links, …
 - `server/test/push-reminders-e2e.test.js`: Server Web Push uses each device's reminder preferences end to end (Mindwtr row 170, round-8 audit): "Due now" at a timed due date and "Due today" for a date-only task at the device's chosen time (server/src/push-reminders.js wired into server/src/w10-int.js pushReminders). Ids: PRE-01..03.
 - `server/test/push-reminders.test.js`: PRM-01..05: the reminder set the sync server pushes to one device (src/push-reminders.js) matches what the app alerts on (app/js/tasks/reminders.js activeReminderTimes + app/js/tasks/date-only-reminders.js dateOnlyTimes), under that device's preferences. Ids: PRM-01..05.
-- `server/test/qa-nextcloud.test.js`: (no header comment) Ids: QA-01..14.
+- `server/test/qa-nextcloud.test.js`: Wave Q (builder qa): Nextcloud, CalDAV accounts, Talk and Matrix notices, openDesk / La Suite presets (src/int-nextcloud.js, src/int-dav.js, src/int-dav-sync.js, src/int-chat-notify.js, src/int-suites.js). Ids: QA-01..14.
 - `server/test/qb-oidc.test.js`: Wave Q (builder qb): administrator sign-in with Microsoft Entra ID (single- and multi-tenant) and Google Workspace (hd) through src/oidc.js, against the local fakes in test/fakes/qb-graph.js and qb-google.js (signed RS256 ID tokens, JWKS, discovery). Ids: QBO-01..04.
 - `server/test/qb-workspace.test.js`: Wave Q (builder qb): Microsoft 365 and Google Workspace connections held by the sync server (src/int-ws.js, src/int-m365.js, src/int-gws.js). Ids: QBW-01..06, QBW-06b, QBW-07..11.
 - `server/test/qc-omniproject.test.js`: OmniProject hub (server/src/int-omniproject.js + app lib/omniproject-source.js, vendored). Ids: QC-01..06.
@@ -513,12 +513,12 @@ Sync server tests (`cd server && node --test test/*.test.js`): 183 files.
 - `server/test/redteam-r2.test.js`: Red team round 2 (server) regressions, from the PoCs of SRV2-01..04: SRV2-01 a far-future snapshot savedAt froze CalDAV incremental sync (sync-token in the future) SRV2-02 a far-future tombstone deleted a record for good (beat every re-creation) SRV2-03 the record ceiling held per upload only, and … Ids: SRV2-01..04.
 - `server/test/refusal-order.test.js`: The order of refusals on /v1 (src/request-stages.js and src/v1.js, once src/app.js route and v1; clean code audit SRV-01 / SRV-02, written before the request pipeline is split into stages). Ids: RO-01..07.
 - `server/test/request-pipeline.test.js`: The request pipeline (src/request-pipeline.js) and the order of the app's stages (src/request-stages.js; clean code audit SRV-02 steps 3 and 5). Ids: RP-01..03.
-- `server/test/rest.test.js`: (no header comment)
+- `server/test/rest.test.js`: The REST API: tasks, projects, areas and sections (ETags, If-Match, the Trellis parser and recurrence, archive and soft delete, search) and capture in JSON, text and multipart.
 - `server/test/route-handlers.test.js`: The /v1 handler registry (src/route-handlers.js; clean code audit SRV-01) and the gate's path parameters (src/inbound.js head keeps them as req.inbound.params). Ids: RH-01..09.
 - `server/test/sealed-secrets.test.js`: Stored integration credentials sealed at rest (src/sealed-secrets.js; state-of-the-art suggestion 3). Ids: SS-01..05.
 - `server/test/sec-data-residuals.test.js`: Residuals of the server data path: the cost of a small write to a large library (SRV-DATA-01) and which records make a shared space's attachment readable (SRV-SPACES-03).
 - `server/test/sec-residuals.test.js`: Security residuals (December 2026, second wave): outgoing addresses checked when called rather than when saved (SRV-OUTBOUND-04), the address ownership of on-demand and scheduled mail (SRV-OUTBOUND-05), tokens made before device tagging (legacy untied tokens), and the signed-answer policy (v1 off …
-- `server/test/sec-server-fixes.test.js`: (no header comment)
+- `server/test/sec-server-fixes.test.js`: Server hardening for shared spaces, the merge budget, CalDAV parsing, outbound integrations and the standby gate.
 - `server/test/security-headers.test.js`: Wave 11 security pass: response headers, CORS and the served web app's CSP (src/security.js, src/webapp.js).
 - `server/test/security-input.test.js`: Wave 11 security pass: path traversal (attachments, blobs, web-app files, pages), prototype pollution in merge and apply, tokens hashed at rest, TRELLIS\_SYNC\_TOKEN\_HASHES, timing-safe comparison, and the audit trail of token creation and revocation.
 - `server/test/security-limits.test.js`: Wave 11 security pass: rate limits (per IP for the API, static web-app files exempt, per token), request body limits on every route, and input caps for MCP, CalDAV and plug-in downloads.

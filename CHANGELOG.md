@@ -380,6 +380,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   path. It found six headers naming tests that never existed (`l-admin-page`, `o-cluster-proxy`, `attachments*`,
   `api-tokens*`, and a `.smoke.js` for `qc-omniproject` and for `guarded-checks`); each now names the tests that cover
   it. Clean code audit A11 step 1.
+- Tests: every test file now has a header TESTMAP can read. Five had it below a `require` line (four moved there by
+  TST-14) and eleven had none (`engine`, `final`, `importers`, `recur`, `shell` and `ui-plane` in the app; `auth-sync`,
+  `email-in`, `mcp-client`, `merge` and `rest` on the server). TESTMAP's sentences are what the A11 rename map is
+  built from. No test changed.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

@@ -1,5 +1,4 @@
 "use strict";
-const { timeLimit } = require("./helpers"); // TST-14
 /* Wave Q (builder qa): Nextcloud, CalDAV accounts, Talk and Matrix notices, openDesk / La Suite presets (src/int-nextcloud.js,
    src/int-dav.js, src/int-dav-sync.js, src/int-chat-notify.js, src/int-suites.js). Every provider is a local fake
    (test/fakes/nextcloud.js and a Matrix homeserver below); never a real service or real credentials.
@@ -21,6 +20,7 @@ const { timeLimit } = require("./helpers"); // TST-14
    QA-12  OIDC presets (ProConnect, Keycloak, Nextcloud): scopes, acr_values and the claims request; bad values refused
    QA-13  /v1/suites checklist
    Run: cd server && node --test test/qa-nextcloud.test.js */
+const { timeLimit } = require("./helpers"); // TST-14
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

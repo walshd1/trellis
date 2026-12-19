@@ -1,4 +1,7 @@
 "use strict";
+/* The file importers (js/io/importers.js Importers) in Node: the CSV reader and delimiter detection, date forms, and the
+ * Todoist, TickTick and other exports mapped to plans (projects, sections, labels, dates, recurrence, sub-tasks).
+ * Run: node app/test/importers.test.js */
 const assert = require("node:assert");
 global.Recur = require("../js/core/recur.js"); // a wrong path fails the suite (it used to skip the RRULE asserts)
 const I = require("../js/io/importers.js");

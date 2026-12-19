@@ -1,3 +1,7 @@
+/* The oldest stored format in the page: a library saved under trellis-tasks-v1 by the first app migrates to schema 2
+ * (Engine.migrateAll through js/core/core-persist.js: record versions, due times, priorities, recurrence, areas, default
+ * views); the examples button fills a fresh profile; a 400 px phone in dark mode has no horizontal overflow.
+ * Run: NODE_PATH=<repo>/node_modules node app/test/final.smoke.js */
 const { browserType: chromium, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert/strict');

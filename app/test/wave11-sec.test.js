@@ -1,10 +1,10 @@
 "use strict";
-const { timeLimit } = require("./wait-lib.js"); // TST-14
 /* node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
    E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback /
    replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), download size caps
    (CRY-03: sync texts, the HTTP client, WebDAV reads; U09: the client's time limit covers the answer), ZIP-bomb and entry caps (js/io/zip.js). The CRY tests are the red
    team's PoCs turned into assertions: they fail on 41aa02e and pass now. */
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 const assert = require("node:assert");
 const S = require("../js/sync/sync.js");
 const Http = require("../js/sync/trellis-sync-http.js");

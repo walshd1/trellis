@@ -1,3 +1,6 @@
+/* The app shell in the page: quick add with tokens and indented sub-tasks, every main view renders, the drawer's
+ * recurrence editor and reminders, completing a fluid weekly task makes the next one from today, and trash.
+ * Run: NODE_PATH=<repo>/node_modules node app/test/shell.smoke.js */
 const { browserType, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require('path');
 const assert = require('node:assert/strict');

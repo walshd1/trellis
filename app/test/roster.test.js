@@ -1,9 +1,9 @@
 "use strict";
-const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 /* node app/test/roster.test.js [seeds] [steps] — the signed roster (lib/roster.js; docs/P2P-MULTIUSER-PLAN.md F-C, CONTRACT.md
    "Signed roster"). RO-01…14: the operations and their role rules, signer precedence, deterministic linearisation (a seeded
    property test: random concurrent operations by several replicas with partial views; every permutation and every
    partition of the same set gives the same roster), invalid and forged operations ignored, bounds, prototype keys. */
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
 const I = require("../js/spaces/identity.js");
