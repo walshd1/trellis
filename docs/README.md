@@ -57,6 +57,7 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `P2P-MULTIUSER-PLAN.md` | Plan | Peer-to-peer sync and multi-user design |
 | `REFACTOR-PLAN.md` | Plan | The architecture refactor; its "how the code is built today" part is historical |
 | `RESTRUCTURE-PLAN.md` | Plan | Feature folders, named feature files and extension points (all five steps done) |
+| `CLEAN-CODE-AUDIT-2026-12.md` | Plan | The open clean code audit items, five defects found, and the steps for each (2026-12-19) |
 
 ## Records
 

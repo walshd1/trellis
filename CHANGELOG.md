@@ -313,6 +313,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   time it passed seven runs with up to four at once. The fixed-sleep baseline falls from 1,686 to 1,630.
 - Tests: R2A-01's rename check and `ui-layout`'s "fold persists per device" wait for the value (TST-01 fix): the
   block redraws and the layout is saved a moment later, and both failed twice in CI's WebKit jobs after settling.
+- Docs: `docs/CLEAN-CODE-AUDIT-2026-12.md` is the plan for the clean code audit items still open (A7, A11, A15 with
+  CORE-12 and FEB-15, EXT-13, EXT-15, EXT-17 step 2, EXT-18, TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10, TST-01 and
+  TST-11), redone from the code at `70b0ce6` because the first report was kept outside the repository and lost. It
+  lists five defects found on the way (a passkey test that never reaches its origin check, an unguarded pairing deny,
+  control characters in mail read over IMAP, no TLS floor for SMTP, and a Stripe client outside safe-fetch) and the
+  steps for each item. Listed in `docs/README.md`.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
