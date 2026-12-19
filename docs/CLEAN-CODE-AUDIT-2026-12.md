@@ -79,7 +79,7 @@ the OIDC time-out.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
    expiry, purpose, binding, node and double spend.
 6. `server/test/p-accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
-   `accounts.js` has a test (as WAR-15 does).
+   `accounts.js` has a test (as WAR-15 does). **Done:** PAR-01…07; it found `passkeys_max` untested.
 7. Pairing transitions as a table (`server/src/pair-steps.js`) with a test over every state and step (D2 first).
 8. `parseTokenRequest` shared by the API-token and MCP branches, one test per message.
 9. The OIDC time-out test (fake clock) and the two e2e-setup smoke checks.

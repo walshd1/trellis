@@ -326,6 +326,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   makes its own `node:http`/`node:https` request. Tests PB-11, FP-01, FP-03. Clean code audit D5.
 - Tests: OBJ-06 waits for the date page's lists instead of one settle (TST-01 fix): the page fills them after the route
   changes, and the check failed twice in CI's bundled smoke shard.
+- Tests: `p-accounts-refusals` gives each refusal code of the hosted accounts one case with its status and code
+  (sign-up, verify, sign-in, reset, step-up, deletion, plans, passkeys, mail links), and PAR-07 fails when a code
+  `accounts.js` throws is asserted by no server test, as WAR-15 does for passkeys. It found `passkeys_max` untested.
+  Tests PAR-01 to PAR-07. Clean code audit A7 step 6.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
