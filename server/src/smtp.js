@@ -78,7 +78,9 @@ async function sendMail(opts) {
   checkAddress(from, "from"); for (const a of Array.isArray(to) ? to : [to]) checkAddress(a, "to");
   const recipients = (Array.isArray(to) ? to : [to]).map(addrOnly);
   const heloName = opts.heloName || os.hostname() || "localhost";
-  const tlsOpts = Object.assign({ servername: net.isIP(host) ? undefined : host }, opts.tls || {});
+  // TLS 1.2 at least on both paths (implicit TLS and STARTTLS), as the IMAP reader and the bus clients ask, whatever
+  // the process default (--tls-min-v1.0 lowers it); the certificate opt-out in opts.tls stays the caller's
+  const tlsOpts = Object.assign({ servername: net.isIP(host) ? undefined : host }, opts.tls || {}, { minVersion: "TLSv1.2" });
   let sock = await new Promise((resolve, reject) => {
     const s = secure ? tls.connect(Object.assign({ host, port }, tlsOpts), () => resolve(s)) : net.connect({ host, port }, () => resolve(s));
     s.once("error", reject);

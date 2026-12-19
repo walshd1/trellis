@@ -3,8 +3,14 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const net = require("node:net");
+const tls = require("node:tls");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { execFileSync } = require("node:child_process");
 const { startApp, TOKEN_A } = require("./helpers");
 const { sendMail, buildMessage } = require("../src/smtp");
+let haveOpenssl = true; try { execFileSync("openssl", ["version"], { stdio: "ignore" }); } catch { haveOpenssl = false; }
 
 /** Fake SMTP server: EHLO with AUTH PLAIN LOGIN, records each message. */
 function fakeSmtp({ requireAuth = true, authMech = "PLAIN LOGIN", failRcpt = false } = {}) {
@@ -62,6 +68,40 @@ describe("SMTP client", () => {
     try { await assert.rejects(sendMail({ host: "127.0.0.1", port: bad.port, starttls: false, user: "u", pass: "p", from: "a@b.co", to: "x@y.co", subject: "s", text: "t" }), /RCPT failed: 550/); }
     finally { await bad.close(); }
     assert.match(buildMessage({ from: "a@b.co", to: ["c@d.co"], subject: "plain", text: "x" }), /^Subject: plain$/m);
+  });
+
+  test("EM-06 both TLS paths refuse a server that offers only TLS 1.1, even when the process default allows it", { skip: !haveOpenssl && "openssl not found" }, async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-smtp-tls-"));
+    execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", "k.pem", "-out", "c.pem", "-days", "1", "-subj", "/CN=smtp.test"], { cwd: d, stdio: "ignore" });
+    const tlsOld = { key: fs.readFileSync(path.join(d, "k.pem")), cert: fs.readFileSync(path.join(d, "c.pem")), maxVersion: "TLSv1.1", ciphers: "DEFAULT@SECLEVEL=0" };
+    fs.rmSync(d, { recursive: true, force: true });
+    // a server stuck on TLS 1.1 that would otherwise answer the greeting; the client's own default is lowered, as
+    // --tls-min-v1.0 would, so only the client's explicit floor stops the handshake
+    const implicit = tls.createServer(tlsOld, s => { s.on("error", () => {}); s.write("220 old.smtp ESMTP\r\n"); });
+    const starttls = net.createServer(sock => {
+      sock.on("error", () => {}); sock.write("220 old.smtp ESMTP\r\n");
+      sock.on("data", function onData(b) {
+        const line = b.toString().trim().toUpperCase();
+        if (line.startsWith("EHLO")) sock.write("250-old.smtp\r\n250 STARTTLS\r\n");
+        else if (line === "STARTTLS") { sock.removeListener("data", onData); sock.write("220 go\r\n"); new tls.TLSSocket(sock, { isServer: true, secureContext: tls.createSecureContext(tlsOld) }).on("error", () => {}).on("data", () => {}); }
+      });
+    });
+    const listen = srv => new Promise(r => srv.listen(0, "127.0.0.1", () => r(srv.address().port)));
+    const [p1, p2] = [await listen(implicit), await listen(starttls)];
+    const before = tls.DEFAULT_MIN_VERSION; tls.DEFAULT_MIN_VERSION = "TLSv1";
+    try {
+      const weak = { rejectUnauthorized: false, ciphers: "DEFAULT@SECLEVEL=0" };
+      const common = { host: "127.0.0.1", from: "a@example.org", to: "b@example.org", subject: "s", text: "t", tls: weak, timeoutMs: 5000 };
+      for (const o of [{ port: p1, secure: true }, { port: p2, starttls: "require" }]) {
+        const err = await sendMail(Object.assign({}, common, o)).then(() => null, e => e);
+        assert.ok(err, `port ${o.port}: mail went out over TLS 1.1`);
+        assert.equal(typeof err.code, "string", `port ${o.port}: expected a TLS handshake error, got ${err.message}`);
+        assert.match(err.code, /^ERR_SSL|EPROTO|ECONNRESET/, err.message);
+      }
+    } finally {
+      tls.DEFAULT_MIN_VERSION = before;
+      await new Promise(r => implicit.close(r)); await new Promise(r => starttls.close(r));
+    }
   });
 
   test("EM-05 the reply reader has line and size limits; an address with a line break is refused before connecting", async () => {

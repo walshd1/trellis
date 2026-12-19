@@ -316,6 +316,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Server: mail read from an IMAP folder drops control characters other than tab and line breaks from its subject,
   sender and text, as mail sent to the inbound webhook already did (`email-in.js` `cleanMailText`, the input gate's
   `CTRL_TEXT` rule). Before, they reached the task as they came. Test W13I-16. Clean code audit D3.
+- Server: outgoing mail asks for TLS 1.2 at least on both paths (implicit TLS on port 465 and STARTTLS), as the
+  IMAP reader and the bus clients do (`smtp.js`). Before, it took the process default, which `--tls-min-v1.0` lowers.
+  `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` still works. Test EM-06. Clean code audit D4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
