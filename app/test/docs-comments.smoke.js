@@ -3,7 +3,7 @@
    Run: node app/test/docs-comments.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
-const { settle } = require("./wait-lib.js");
+const { settle, until } = require("./wait-lib.js");
 const H = harness("docs-comments.smoke.js", { lazy: ["comments"] });
 const { T } = H;
 
@@ -27,7 +27,7 @@ H.run(async () => {
     const pid = await newPage(p, "Spec", "The quick brown fox jumps over the lazy dog.\n\nSecond paragraph stays.");
     await settle(p);
     await pickWord(p, pid, "brown");
-    ok(await ev(() => !document.querySelector(".dxc-fab").hidden), "a Comment button appears under the selection");
+    ok(await until(p, () => !document.querySelector(".dxc-fab").hidden), "a Comment button appears under the selection");
     await p.click(".dxc-fab"); await settle(p);
     await p.keyboard.type("Is this the right animal? @Ana", { delay: 10 }); await p.keyboard.press("Control+Enter"); await settle(p);
     const c = await ev(pid => AFP.get(pid).comments, pid);
@@ -35,19 +35,23 @@ H.run(async () => {
     ok(/\^[a-z0-9]{6}/.test(await body(p, pid)), "the paragraph got a block id for the anchor");
     ok(await ev(() => window.__ev.some(d => d.kind === "mention" && d.people[0] === "Ana" && d.source === "page-comment")), "a trellis:notify mention event is dispatched");
     const hl = () => ev(() => { const h = CSS.highlights.get("dx-comment") || new Set(); const o = CSS.highlights.get("dx-comment-on") || new Set(); return [...h, ...o].map(r => r.toString()); });
-    ok(JSON.stringify(await hl()) === '["brown"]', "the commented text is highlighted");
+    // the highlight is drawn on a debounce timer: wait for it, not one settle
+    const isBrown = () => { const h = CSS.highlights.get("dx-comment") || new Set(); const o = CSS.highlights.get("dx-comment-on") || new Set(); return JSON.stringify([...h, ...o].map(r => r.toString())) === '["brown"]'; };
+    ok(await until(p, isBrown), "the commented text is highlighted: " + JSON.stringify(await hl()));
     await pickWord(p, pid, "quick"); await p.keyboard.press("Home"); await p.keyboard.type("Really, ", { delay: 15 }); await settle(p);
-    ok(JSON.stringify(await hl()) === '["brown"]' && /^Really, The quick/.test(await body(p, pid)), "after text is typed before it the highlight still covers the quote");
+    ok(await until(p, isBrown) && /^Really, The quick/.test(await body(p, pid)), "after text is typed before it the highlight still covers the quote: " + JSON.stringify(await hl()));
     await p.fill("#dxc-panel .dxc-reply textarea", "Yes, a fox."); await p.click("#dxc-panel .dxc-reply button"); await settle(p);
-    ok(await ev(pid => AFP.get(pid).comments.filter(x => x.parent).length === 1, pid), "a reply joins the thread");
+    // the reply is saved after the panel redraws: wait for it (it failed after one settle in CI's Firefox job)
+    ok(await until(p, pid => AFP.get(pid).comments.filter(x => x.parent).length === 1, pid), "a reply joins the thread");
     await p.click('#dxc-panel [data-act="dxc-resolve"]'); await settle(p);
-    ok((await hl()).length === 0 && await ev(pid => AFP.get(pid).comments.find(x => !x.parent).resolved, pid), "resolving hides the highlight");
+    const noHl = () => !((CSS.highlights.get("dx-comment") || new Set()).size + (CSS.highlights.get("dx-comment-on") || new Set()).size);
+    ok(await until(p, pid => AFP.get(pid).comments.find(x => !x.parent).resolved, pid) && await until(p, noHl), "resolving hides the highlight: " + JSON.stringify(await hl()));
     await p.click('#dxc-panel [data-act="dxc-tab"][data-v="res"]'); await settle(p);
     await p.click('#dxc-panel [data-act="dxc-resolve"]'); await settle(p);
-    ok(JSON.stringify(await hl()) === '["brown"]', "reopening shows it again");
+    ok(await until(p, isBrown), "reopening shows it again: " + JSON.stringify(await hl()));
     await p.click('#dxc-panel [data-act="dxc-tab"][data-v="open"]'); await settle(p);
     await p.click('#dxc-panel .dxc-th > .dxc-c [data-act="dxc-del"]'); await settle(p); await p.click('#dxc-panel .dxc-th > .dxc-c [data-act="dxc-del"]'); await settle(p);
-    ok(await ev(pid => (AFP.get(pid).comments || []).length === 0, pid), "deleting the thread (second click) removes it and its replies");
+    ok(await until(p, pid => (AFP.get(pid).comments || []).length === 0, pid), "deleting the thread (second click) removes it and its replies");
   });
 
   /* DXC-02: anchors fall back to the quote anywhere on the page when the block id is gone, and show as detached when the text is. */
