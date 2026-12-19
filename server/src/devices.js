@@ -45,6 +45,7 @@ const { HttpError } = require("./trellis");
 const { createLimiter, ipKey, safeJsonParse, coarseIp } = require("./security"); // coarseIp: IPv4 /24, IPv6 /48
 const { readState } = require("./durable-file");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
+const { allowed: stepAllowed } = require("./pair-steps"); // which pairing step runs in which state (A7 step 7)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a device's public id: 16 bytes, base64url
 const CRED_RE = /^tdv_[A-Za-z0-9_-]{43}$/; // a device credential: 32 bytes, base64url
@@ -343,16 +344,16 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     const b = await readJson(req, 4096) || {};
     const wrong = () => { throw new HttpError(409, `this step is not expected now (the request is ${r.state})`, { code: "pair_state", state: r.state }); };
     if (b.step === "commit") {
-      if (r.state !== "claimed") wrong();
+      if (!stepAllowed("new", "commit", r.state)) wrong();
       if (!B64_32.test(String(b.commit || ""))) throw new HttpError(400, "`commit` must be 43 base64url characters");
       r.commit = b.commit; r.state = "committed";
     } else if (b.step === "reveal") {
-      if (r.state !== "nonce") wrong();
+      if (!stepAllowed("new", "reveal", r.state)) wrong();
       if (!B64_32.test(String(b.nonce || ""))) throw new HttpError(400, "`nonce` must be 43 base64url characters");
       if (commitOf(r.pubN, r.pubA, b.nonce) !== r.commit) { r.state = "denied"; throw new HttpError(400, "the nonce does not match the commitment; the request was cancelled", { code: "commit_mismatch" }); }
       r.nonceN = b.nonce; r.state = "revealed";
     } else if (b.step === "complete") {
-      if (r.state !== "approved") wrong();
+      if (!stepAllowed("new", "complete", r.state)) wrong();
       r.state = "completing"; // one completion only, even when two arrive at once
       try {
         const { entry } = await register(r.ns, { id: b.id, credential: b.credential, proofKey: b.proofKey || null, name: r.name, platform: r.platform, how: r.via === "recovery" ? "recovery" : "paired", by: r.approver, byName: r.approverName, prev: r.prev });
@@ -404,18 +405,18 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     const b = await readJson(req, 64 * 1024) || {};
     const wrong = () => { throw new HttpError(409, `this step is not expected now (the request is ${r.state})`, { code: "pair_state", state: r.state }); };
     if (b.step === "nonce") {
-      if (r.state !== "committed") wrong();
+      if (!stepAllowed("approver", "nonce", r.state)) wrong();
       if (!B64_32.test(String(b.nonce || ""))) throw new HttpError(400, "`nonce` must be 43 base64url characters");
       r.nonceA = b.nonce; r.state = "nonce";
     } else if (b.step === "approve") {
-      if (r.state !== "revealed") wrong();
+      if (!stepAllowed("approver", "approve", r.state)) wrong();
       const box = b.box;
       if (!box || typeof box !== "object" || typeof box.iv !== "string" || typeof box.ct !== "string" || box.iv.length > 32 || box.ct.length > 48 * 1024) throw new HttpError(400, "`box` must be {iv, ct}: the key sealed to the new device");
       r.box = { iv: box.iv, ct: box.ct }; r.state = "approved";
       audit("device.pair.approve", { ns, id: r.id, approver: r.approver });
     } else if (b.step === "deny") {
-      // the approver may withdraw until the new device starts completing; a denied request stays denied
-      if (r.state === "completing" || r.state === "denied") wrong();
+      // the approver may withdraw until the new device starts completing; a denied request stays denied (src/pair-steps.js)
+      if (!stepAllowed("approver", "deny", r.state)) wrong();
       r.state = "denied"; r.box = null;
       audit("device.pair.deny", { ns, id: r.id, approver: r.approver });
     } else throw new HttpError(400, "`step` must be nonce, approve or deny");

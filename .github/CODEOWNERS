@@ -43,6 +43,7 @@
 /server/src/v1.js                         @walshd1
 /server/src/route-handlers.js             @walshd1
 /server/src/devices.js                    @walshd1
+/server/src/pair-steps.js                 @walshd1
 /server/src/accounts.js                   @walshd1
 /server/src/account-challenge.js          @walshd1
 /server/src/admin.js                      @walshd1
