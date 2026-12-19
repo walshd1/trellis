@@ -7,7 +7,7 @@
  * export (start-up weight); DXR.exportPng(pid) → Promise loads it, then runs it.
  * Globals: DocsViews (DocsR2, DXR). Registers: ACT dxr-png, dxr-set, AFP.moreItems (its menu entry), AFP.headExtras, AFTER,
  * SETTINGS_SECTIONS dxr-editor (category). Loads at start-up.
- * Tests: test/r2-affine.smoke.js, test/r3-affine.smoke.js, test/extension-order.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/r2-affine.smoke.js, test/r3-affine.smoke.js, test/extension-order.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
 const DocsViews = (() => {
   const W = { test: {} };

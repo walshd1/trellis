@@ -1,10 +1,10 @@
 /* Security review of the deferred-items wave (package e-sec), the page side. Ids ESEC-Px.
  *   ESEC-P1 turning Features → Plug-ins off while a plug-in runs stops it at once: its frame goes, OrgPlugins.running is
  *           empty, and a call it had queued is not answered with data; turning the switch on again starts it again
- * Run: node app/test/e-sec.smoke.js (ONLY=ESEC-P1 or ESEC-P* selects, test/smoke-lib.js). Network is blocked. Server-side tests: server/test/e-sec.test.js. */
+ * Run: node app/test/lazy-features-security.smoke.js (ONLY=ESEC-P1 or ESEC-P* selects, test/smoke-lib.js). Network is blocked. Server-side tests: server/test/e-sec.test.js. */
 "use strict";
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const { T, run } = suite("e-sec smoke");
+const { T, run } = suite("lazy-features-security.smoke.js");
 /* A plug-in that lists tasks every 100 ms and counts the answers it got in its own frame (window.got). */
 const CODE = `window.got = 0; window.errs = []; setInterval(() => trellis.tasks.list("").then(() => { window.got++; }, e => window.errs.push(e.message)), 100); trellis.toast("ESEC started");`;
 const PLG = JSON.stringify({ enabled: true, list: [{ id: "esec", name: "ESEC", code: CODE, on: true }] });

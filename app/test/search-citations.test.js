@@ -1,4 +1,4 @@
-/* Unit tests for the pure parts of js/notes/search-query.js and js/notes/citations-core.js (W11Query, W11Bib). Run: node test/wave11-search.test.js */
+/* Unit tests for the pure parts of js/notes/search-query.js and js/notes/citations-core.js (W11Query, W11Bib). Run: node test/search-citations.test.js */
 "use strict";
 const assert = require("node:assert");
 const { W11Query: Q } = require("../js/notes/search-query.js");

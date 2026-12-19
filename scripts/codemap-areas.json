@@ -1173,7 +1173,7 @@
   },
   "js/notes/search-query.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/wave11-search.test.js."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/search-citations.test.js."
   },
   "js/notes/citations-core.js": {
    "area": "notes",
@@ -1207,7 +1207,7 @@
   },
   "js/notes/csl.js": {
    "area": "notes",
-   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/wave12-notes.test.js."
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/csl-citations.test.js."
   },
   "js/notes/zettel-tools.js": {
    "area": "notes",

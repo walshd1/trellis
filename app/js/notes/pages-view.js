@@ -1,4 +1,4 @@
-/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/appflowy-pages.smoke.js (AFP-xx), test/link-checks.test.js.
+/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js.
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
  * live merge of synced edits into them, the board drag in linked views, the page actions (new page, sub-page, favourite,

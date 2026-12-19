@@ -2,12 +2,12 @@
  * (CONTRACT.md section 5 "Lazy groups"), lazyLayer / lazyBody stubs, the W13B / W13E stubs (w13b, w13h, w13e, w13eh),
  * syncMove and linkHref. Settings section: Projects and areas (w13b).
  * Loaded by a classic script tag in index.html after js/core/ui-base.js. Tests: test/lazy.smoke.js,
- * test/e-lazy.smoke.js, test/features.smoke.js, test/startup-split.test.js. */
+ * test/lazy-groups.smoke.js, test/features.smoke.js, test/startup-split.test.js. */
 "use strict";
 /* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
 let W13B = null, W13E = null; const lzP = {};
-/* Download hints (CONTRACT.md section 5 "Lazy groups"; test/e-lazy.smoke.js ELZ-xx): Lazy.load asks for every file of a group (and
+/* Download hints (CONTRACT.md section 5 "Lazy groups"; test/lazy-groups.smoke.js ELZ-xx): Lazy.load asks for every file of a group (and
    of the groups it needs) at once with <link rel="preload" as="script" data-lz>, so they download in parallel, while lzSrc
    still inserts and runs them one after another (the browser hands the preloaded answer to the script). A hint goes once its
    script has run or failed (lzUnhint), or when the group's load fails before reaching it. Without preload support the files

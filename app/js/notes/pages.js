@@ -1,4 +1,4 @@
-/* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/appflowy-pages.smoke.js (AFP-xx ids
+/* AppFlowy parity, package B (prefix afp): document pages and the page tree. Tests: test/page-tree.smoke.js (AFP-xx ids
  * cited in docs/benchmarks/FULL-APPFLOWY.md). AppFlowy is AGPL-3.0: behaviour only, nothing copied.
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, notes chapter, "Module notes kept out of start-up files". */
 "use strict";

@@ -4,7 +4,7 @@
  * ACT handlers: w5b-rt-img, w5b-rt-up, w5b-bg-sync, w5b-bg-share. Registers: SETTINGS_SECTIONS, Pipes: md:src,
  *   Layers: act:ux-theme, act:ux-bg-set, act:ux-bg-upload, act:ux-img-del. Settings written: bgPhotos. Stored: layout
  *   w5bBgSync.
- * Tests: wave12-notes.smoke.js, wave5-big.smoke.js.
+ * Tests: csl-citations.smoke.js, wave5-big.smoke.js.
  */
 "use strict";
 (() => {

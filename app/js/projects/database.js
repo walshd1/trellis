@@ -19,7 +19,7 @@
  * Registers: Lazy.group "database"; ACT afd-pop, afd-groupby, afd-card-default, afd-card-prop, afd-card-cover, afd-gtwist,
  *   afd-bcolor, form:afd-feed-add, afd-cal-prop, afd-cal-weekends (plus the stubs above); AFTER ×5 (3 stubs), DRAWER_SECTIONS (stub), BUCKET_MENU,
  *   Layers: body:project; window.PROJECT_VIEW_EXT, PROJECT_WIDE_KINDS, ICONS. Strings: afd.*, plx.*, w12u.*, xo.*.
- * Tests: appflowy-ai.smoke.js, appflowy-db.smoke.js, collab.smoke.js, extension-order.smoke.js, globals.smoke.js,
+ * Tests: ai-writer.smoke.js, database-views.smoke.js, collab.smoke.js, extension-order.smoke.js, globals.smoke.js,
  *   objects.smoke.js, plane-b.smoke.js, r2-bugs.smoke.js, r2-plane.smoke.js, taskwarrior-b.smoke.js, features.smoke.js,
  *   wave9-ai.smoke.js, wave9-ui.smoke.js.
  */

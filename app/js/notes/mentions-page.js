@@ -2,7 +2,7 @@
  * stay at start-up while Features → AI is off): the Mentions route and sidebar entry, AFA.mentionsIn / AFA.allMentions (used by
  * js/notes/mentions.js for the unread state), and "@" in the open task's notes suggesting known people.
  * Registers: ROUTES mentions, BODY afa-mentions, NAV_EXTRA, ACT afa-men, afa-mention; input and keydown listeners.
- * Tests: test/appflowy-ai.smoke.js (AFA-xx), test/wave9-ai.smoke.js, test/ai-switch.smoke.js. */
+ * Tests: test/ai-writer.smoke.js (AFA-xx), test/wave9-ai.smoke.js, test/ai-switch.smoke.js. */
 "use strict";
 (() => {
   const IT = AFA.it; // js/settings/ai-switch.js

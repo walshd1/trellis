@@ -2,7 +2,7 @@
  * Loads at start-up (an index.html script).
  * ACT handlers: w7d-att-cap. Registers: DRAWER_SECTIONS, SETTINGS_SECTIONS, SWEEP_HOOKS, ATTACHMENT_STORES. Strings:
  *   w13c.*.
- * Tests: wave12-notes.smoke.js, wave7-data.smoke.js.
+ * Tests: csl-citations.smoke.js, wave7-data.smoke.js.
  */
 "use strict";
 (() => {

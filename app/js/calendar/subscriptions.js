@@ -4,7 +4,7 @@
  *   (the "calendar" Lazy group); its Lazy.settings stub stays here, at its place.
  * Registers: SETTINGS_SECTIONS (a Lazy.settings stub), Pipes: cal:cap, Layer points: settings:vx-ics.html. Settings
  *   written: vxIcs (not in SYNC_KEYS). Stored: trellis-vx-ics-v1. Strings: w13c.*.
- * Tests: views-extra.smoke.js, calendar-reload.smoke.js, w13-cal.smoke.js, d-calendar.smoke.js.
+ * Tests: views-extra.smoke.js, calendar-reload.smoke.js, w13-cal.smoke.js, calendar-lazy.smoke.js.
  */
 "use strict";
 (function () {

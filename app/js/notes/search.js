@@ -7,7 +7,7 @@
  * Globals: W11S {Q, B, test, files, perf, …} (js/notes/citations.js adds to it).
  * Registers: ACT w11s-save / -pin / -del / -run / -manage / -syntax, form:w11s-save, ROUTES w11s-s-, BODY, SIDE_AFTER,
  * PALETTE_PROVIDERS, SEARCH_DIALECTS, Layers body:search, zk:search, body:zk. Stored: layout oxSearchAllWs. Loads at start-up.
- * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave11-search.test.js, test/wave12-notes.smoke.js. */
+ * Tests: test/search-citations.smoke.js (W11S-xx), test/search-citations.test.js, test/csl-citations.smoke.js. */
 "use strict";
 const W11S = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;

@@ -32,7 +32,7 @@ const GROUPS = {
   docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
-  plugins: { files: ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"], global: "OrgPlugins", key: "featPlugins" }, // test/d-plugins.smoke.js DPL-xx
+  plugins: { files: ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"], global: "OrgPlugins", key: "featPlugins" }, // test/plugins-switch.smoke.js DPL-xx
   ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/ai-switch.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)

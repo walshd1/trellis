@@ -11,7 +11,7 @@
  * Globals: W12N {csl, perf, test, files, lastCopy, tacKey, … (js/notes/zettel-note-tools.js)}, ZKX {load(), M, test}.
  * Registers: zkx-focus / -xh / -board stubs; AFTER, SETTINGS_SECTIONS (zkx-css, w12n-csl), SETTINGS_CATEGORY_OF,
  * PALETTE_PROVIDERS, ZK.tabs / setExtra, Layers edg:embed.html, Edgeless._.hooks.topbar. Loads at start-up.
- * Tests: test/wave12-notes.smoke.js (W12N-xx), test/wave12-notes.test.js, test/zk-more.smoke.js (ZKX-xx), test/features.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/csl-citations.smoke.js (W12N-xx), test/csl-citations.test.js, test/slip-box-extras.smoke.js (ZKX-xx), test/features.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
 const W12N = globalThis.document && globalThis.ZK && ZK.createNote && globalThis.AFP ? { get csl() { try { return W12Csl; } catch (e) { return undefined; } }, perf: {}, test: {}, files: [], lastCopy: "" } : null; // csl: the Lazy group "cite"
 if (W12N) window.addEventListener("keydown", e => { if (W12N.tacKey) W12N.tacKey(e); }, true); // #tag autocomplete keys (js/notes/zettel-note-tools.js)

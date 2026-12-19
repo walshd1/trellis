@@ -7,7 +7,7 @@
    the route and the tc-mode / tc-day / tc-nav handlers stay in js/calendar/calendar.js.
    ACT handlers: tc-plan-more, tc-days, tc-done, tc-starts, tc-panel, tc-sched, tc-flow, tc-pin. Registers: BODY calendar,
      Layer points: body:calendar. Stored: layout calStarts, localStorage trellis-tc-days. Strings: w12u.*.
-   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, d-calendar.smoke.js, a11y-gaps.smoke.js A11YG-02. */
+   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, calendar-lazy.smoke.js, a11y-gaps.smoke.js A11YG-02. */
 "use strict";
 // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files. var: this file's code runs at the top level, so these
 // are globals, which another such file declares too (a second const would stop it loading; html-tag.test.js HT-86).

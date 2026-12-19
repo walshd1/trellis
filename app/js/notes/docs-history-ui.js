@@ -4,7 +4,7 @@
  * (DocsHistory / DXH), which loads this file as the Lazy group "history" (Features → Page history, featDocsHistory) on the
  * first DXH.open or ACT dxh-open. Sets DXH.open, DXH.diff and DXH.blocks.
  * Registers: ACT dxh-open, dxh-pick, dxh-mode, dxh-restore; a style sheet. Lazy (not at start-up).
- * Tests: test/docs-history.smoke.js (DXH-xx), test/zk-more.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-49). */
+ * Tests: test/docs-history.smoke.js (DXH-xx), test/slip-box-extras.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-49). */
 "use strict";
 (() => {
   if (!globalThis.document) return;

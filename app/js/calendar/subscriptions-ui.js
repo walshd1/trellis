@@ -3,7 +3,7 @@
  *   the first time the "vx-ics" Settings section is drawn (its Lazy.settings stub, its place among the sections and its
  *   "settings:vx-ics.html" layer point stay in js/calendar/subscriptions.js, with the feeds' refresh and cache: VX._ics).
  * ACT handlers: form:vx-ics-add, vx-ics-refresh, vx-ics-del, vx-ics-file. Strings: vx.*, w13c.*.
- * Tests: views-extra.smoke.js, w13-cal.smoke.js, d-calendar.smoke.js, html-tag.smoke.js (HT-52).
+ * Tests: views-extra.smoke.js, w13-cal.smoke.js, calendar-lazy.smoke.js, html-tag.smoke.js (HT-52).
  */
 "use strict";
 (function () {

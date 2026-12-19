@@ -5,7 +5,7 @@
  * CSL locale files (terms, month names) load with the same button. Registers: ACT w12n-csl-file, w12n-csl-del, w12n-csl-loc-del,
  * w12n-exp-pdf, w12n-exp-docx; W12N.cslSettingsHTML (Settings → Citation styles, a Lazy.settings entry of js/notes/zettel-tools.js).
  * Lazy: the Lazy group "cite" of js/notes/search.js, after js/notes/csl.js (the office and zettelkasten groups need it).
- * Tests: test/wave12-notes.smoke.js, test/ooxml.test.js (the citation .docx), test/d-notes.smoke.js. */
+ * Tests: test/csl-citations.smoke.js, test/ooxml.test.js (the citation .docx), test/notes-lazy.smoke.js. */
 "use strict";
 (() => {
   if (!W12N) return;

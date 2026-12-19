@@ -1,5 +1,5 @@
 /* Folder sync in the web page (gap G8, FULL-MINDWTR 222; js/sync/folder-fsa.js and the "folder" provider of js/sync/sync.js),
- * with a stand-in directory handle (as ZK's live-folder test, test/zk-more.smoke.js ZKX-10) whose "Trellis Sync" folder lives
+ * with a stand-in directory handle (as ZK's live-folder test, test/slip-box-extras.smoke.js ZKX-10) whose "Trellis Sync" folder lives
  * in this test process, so two devices (two browser contexts: own storage and device id) share one folder. The stand-in
  * behaves like the browser's: queryPermission answers the current state, requestPermission grants only inside a click or
  * key press (navigator.userActivation) and throws SecurityError outside one.

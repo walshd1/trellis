@@ -714,7 +714,7 @@ Code: `viewOf`, `hiddenKeys`, `recHidden`, `filterSnapshot` in `server/src/space
 `wanted`, `hide`), `server/src/handlers/attachments.js` (`attachmentSeen`), `server/src/space-collab.js` (chat references, notices, inbox),
 `server/src/live.js` (per-record fan-out) and the 404 of `server/src/space-content.js` scopeRecord; the device side
 `hideRecords` in `app/js/spaces/spaces.js`, `env.hide` in `app/js/sync/sync-delta.js`, the dialog in `app/js/spaces/share-ui.js`.
-Tests: `server/test/space-restricted.test.js` RP-01…07 (every read path), `app/test/d-collab.smoke.js` DCOL-01 (three people on a
+Tests: `server/test/space-restricted.test.js` RP-01…07 (every read path), `app/test/restricted-projects.smoke.js` DCOL-01 (three people on a
 real server). Plain spaces only.
 
 Who sees what: a project is hidden from a member with the project role "none", and from every member below admin without a role
@@ -2047,7 +2047,7 @@ informational issues. All are fixed with regression tests, except the residuals 
 ### Security review of the deferred-items wave (package e-sec)
 
 An adversarial review of restricted projects, the Google token exchange, Slack capture, the desktop close warning and the
-plug-in / AI switches. Fixed (tests `server/test/e-sec.test.js` ESEC-01…07, `app/test/e-sec.smoke.js` ESEC-P1, P2,
+plug-in / AI switches. Fixed (tests `server/test/e-sec.test.js` ESEC-01…07, `app/test/lazy-features-security.smoke.js` ESEC-P1, P2,
 `desktop/src-tauri/src/native13.rs` `quit_steps`):
 
 - **Delta log history of hidden records.** A restricted member's pull sent the logged ops of a hidden record once the record

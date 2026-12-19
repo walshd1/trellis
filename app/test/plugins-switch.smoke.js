@@ -9,11 +9,11 @@
  *          menu and the palette, Settings → Integrations and a render pass throw nothing
  *   DPL-04 turning the switch on in Features loads the group without a reload and starts the allowed plug-ins
  *   DPL-05 bug: the whiteboard's Share button shows only while Publishing (featPublish) is on
- * Run: node app/test/d-plugins.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
+ * Run: node app/test/plugins-switch.smoke.js (ONLY=DPL-02 runs one). Network is blocked. */
 "use strict";
 const { onLoad, appPath, bundled } = require("./browser-lib.js");
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const S_ = suite("d-plugins smoke");
+const S_ = suite("plugins-switch.smoke.js");
 const FILES = ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"];
 /* A plug-in that reports which API parts its frame has, registers a command and logs completions to its own frame. */
 const CODE = `const t = trellis; const parts = [typeof t.view, typeof t.tags, typeof t.ui, typeof t.hooks, typeof t.tasks.page, typeof t.folders].join(",");

@@ -3,7 +3,7 @@
  * the page editor after each render (AFTER), so the Markdown is unchanged.
  * Registers: ACT dxr-code, dxr-code-pv; AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for
  * it; rendered notes with code blocks or embeds load it, see js/notes/docs-png-export.js).
- * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;

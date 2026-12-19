@@ -34,10 +34,10 @@ const ENGINES = ["chromium", "firefox", "webkit"];
  * wave11-notes; org-extra failed in WebKit on 2026-12-10 and d-notes and live in the latest run, so they stay out): 131.
  * test/browser-lib.test.js checks each one takes its browser from this file and uses no Chromium-only API. */
 const CROSS_BROWSER = [
-  "a11y-gaps.smoke.js", "ai-build.smoke.js", "appflowy-ai.smoke.js", "appflowy-db.smoke.js", "appflowy-pages.smoke.js",
+  "a11y-gaps.smoke.js", "ai-build.smoke.js", "ai-writer.smoke.js", "database-views.smoke.js", "page-tree.smoke.js",
   "audit8-app.smoke.js", "bench-engine.smoke.js", "bugs.smoke.js", "calendar-reload.smoke.js", "choices.smoke.js",
-  "collab.smoke.js", "crdt-sync.smoke.js", "d-calendar.smoke.js", "d-collab.smoke.js", "d-integrations.smoke.js",
-  "d-plugins.smoke.js", "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
+  "collab.smoke.js", "crdt-sync.smoke.js", "calendar-lazy.smoke.js", "restricted-projects.smoke.js", "d-integrations.smoke.js",
+  "plugins-switch.smoke.js", "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
   "docs-history.smoke.js", "docs-io.smoke.js", "docs-org.smoke.js", "docs-publish.smoke.js", "e2e-default.smoke.js",
   "edgeless-live.smoke.js", "edgeless-sync.smoke.js", "features.smoke.js", "files.smoke.js", "final.smoke.js",
   "fixes-ui.smoke.js", "fuzz-sanitizer.smoke.js", "g-collab.smoke.js", "g-tasks.smoke.js", "globals.smoke.js",
@@ -59,8 +59,8 @@ const CROSS_BROWSER = [
   "todo-inert.smoke.js", "todo-tt.smoke.js", "track-sync.smoke.js", "ui-calendar.smoke.js", "ui-flows.smoke.js",
   "ui-layout.smoke.js", "ui-plane.smoke.js", "ui-sp.smoke.js", "w13-hooks.smoke.js", "w13-native.smoke.js",
   "w13-org.smoke.js", "w13-wave-e.smoke.js", "wave10-data.smoke.js", "wave10-int.smoke.js", "wave11-notes.smoke.js",
-  "wave11-sec.smoke.js", "wave12-core.smoke.js", "wave12-notes.smoke.js", "wave5-big.smoke.js", "wave5-ui.smoke.js",
-  "wave7-ui.smoke.js", "wave9-data.smoke.js", "wave9-pages.smoke.js", "workspaces-scope.smoke.js", "zk-more.smoke.js"
+  "wave11-sec.smoke.js", "wave12-core.smoke.js", "csl-citations.smoke.js", "wave5-big.smoke.js", "wave5-ui.smoke.js",
+  "wave7-ui.smoke.js", "wave9-data.smoke.js", "wave9-pages.smoke.js", "workspaces-scope.smoke.js", "slip-box-extras.smoke.js"
 ];
 
 /* Keeping the Chromium-only parts of a suite, so the rest of it can run in Firefox and WebKit:
@@ -280,7 +280,7 @@ function skipChromiumOnly(id, what) { console.log(`skip - ${id}: needs Chromium 
  * job "smoke-bundled"), each with the reason: they check the source tree itself (file paths, per-file requests and
  * preload hints, the plain page's file:// fallbacks), which the build replaces by design. */
 const BUNDLE_SKIP = {
-  "e-lazy.smoke.js": "counts the requests and preload hints of individual group files (ELZ-xx); a build loads one bundle per group",
+  "lazy-groups.smoke.js": "counts the requests and preload hints of individual group files (ELZ-xx); a build loads one bundle per group",
 };
 
 /* Check groups that cannot pass against a build, bundled or not, each with the reason; a run with TRELLIS_APP_DIR skips

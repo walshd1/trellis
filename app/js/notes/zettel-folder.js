@@ -4,7 +4,7 @@
  * second, and the folder is checked every few seconds: a changed file updates its note, a new file becomes a note, a removed
  * file moves its note to the trash (Undo). Only the folder's top level is read. Where the API is missing, Settings says so.
  * The folder handle is kept in IndexedDB "trellis-zkfolder" (this device); meta zkxFolder = {name, at, ws}. CONTRACT.md
- * "Slip-box extras". Tests: test/zk-more.smoke.js ZKX-10, ZKX-15.
+ * "Slip-box extras". Tests: test/slip-box-extras.smoke.js ZKX-10, ZKX-15.
  * Workspaces (security review): the folder belongs to the workspace it was chosen in (`ws`; none recorded = the personal
  * "default"). It is read (and new files imported) only while that workspace is open, and only that workspace's notes are
  * written to it, so a personal folder never fills a shared space and a space's notes never land in a personal folder.

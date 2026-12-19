@@ -9,7 +9,7 @@
    imp-mindwtr, imp-dgt, imp-apply, imp-undo, imp-generic, csv-map, csv-skip, csv-fmt, csv-next. Writes: every record
    (Store.withOrigin "restore"). Stored: meta tombstones. Strings: plx.*, w11x.*, I7 source strings.
    Markup is built with the html tag (js/core/html-tag.js).
-   Tests: ui-flows.smoke.js, appflowy-ai.smoke.js, restore-pages.smoke.js, track-sync.smoke.js, io-more.smoke.js,
+   Tests: ui-flows.smoke.js, ai-writer.smoke.js, restore-pages.smoke.js, track-sync.smoke.js, io-more.smoke.js,
    workspaces-scope.smoke.js, features.smoke.js, html-tag.smoke.js (HT-37). */
 "use strict";
 (() => {

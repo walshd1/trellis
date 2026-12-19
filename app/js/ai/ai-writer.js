@@ -5,7 +5,7 @@
  * used to live here stay at start-up: js/settings/theme-files.js and js/notes/mentions-page.js.
  * Providers in order: the claude.ai host model (CAP.sample), the apps' own-key adapter (window.TRELLIS_AI), then a
  * user-configured endpoint whose key is sealed on this device (never synced or backed up). Data model, provider rules and
- * routes: CONTRACT.md "AppFlowy package D". Tests: test/appflowy-ai.smoke.js (AFA-xx), test/ai-switch.smoke.js. */
+ * routes: CONTRACT.md "AppFlowy package D". Tests: test/ai-writer.smoke.js (AFA-xx), test/ai-switch.smoke.js. */
 "use strict";
 (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

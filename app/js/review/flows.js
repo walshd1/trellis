@@ -23,7 +23,7 @@
      files): layout navHidden, layout tabSlot, meta tombstones.
      Strings: cho.*, diag.*, nav.*, plx.*, pomo.*, review.*, settings.*, shell.*, w11x.*, w13e.*. Routes: review,
      daily, review-home, object, people, contexts, agendas, agenda-templates, agenda-<id>.
-   Tests: appflowy-ai.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js,
+   Tests: ai-writer.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js,
      features.smoke.js and features.test.js (the groups, always on), lazy.smoke.js, agendas.smoke.js. */
 "use strict";
 const Flows = (() => {

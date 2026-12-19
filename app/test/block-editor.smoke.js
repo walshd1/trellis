@@ -1,5 +1,5 @@
 /* Wave 8 package A: AppFlowy-style block editor (js/notes/editor.js). Test ids AFE-xx are cited in
-   docs/benchmarks/FULL-APPFLOWY.md. Run: node app/test/appflowy-editor.smoke.js [id-regex] */
+   docs/benchmarks/FULL-APPFLOWY.md. Run: node app/test/block-editor.smoke.js [id-regex] */
 "use strict";
 const { browserType, grantClipboard, settle } = require("./browser-lib.js");
 const path = require("path");

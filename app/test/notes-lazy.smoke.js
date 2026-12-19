@@ -10,11 +10,11 @@
    DN-07 the slash menu keeps its moved items in their old order (Property after the start-up items before it)
    DN-08 (FULL-ANYTYPE round-10 bug) select two blocks (Esc, Shift+↓), Align centre, Ctrl+Z: the alignment is undone at once;
          Ctrl+Shift+Z puts it back
-   Run: NODE_PATH=<repo>/node_modules node app/test/d-notes.smoke.js   (ONLY=DN-01,… runs some) */
+   Run: NODE_PATH=<repo>/node_modules node app/test/notes-lazy.smoke.js   (ONLY=DN-01,… runs some) */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
-const H = harness("d-notes.smoke.js", { preload: false });
+const H = harness("notes-lazy.smoke.js", { preload: false });
 const { T } = H;
 /* first use: the browser's idle callbacks are held back, so "idle" Lazy groups only load when something asks for them */
 const NOIDLE = () => { Object.defineProperty(window, "requestIdleCallback", { value: () => 0, writable: false, configurable: false }); }; // (the test clock would run a timer-based one)

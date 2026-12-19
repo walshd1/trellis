@@ -7,7 +7,7 @@
  * drawer's rich notes, a page peek; otherwise when the browser is idle). Behaviour modelled on AppFlowy's public documentation
  * and release notes only (AppFlowy is AGPL-3.0, no code copied).
  * Globals: adds AFE.mount, insertHTML, commit, replaceBlock, patch, liveApplied (and AFE._k.attachDrawer). Registers: document
- * selectionchange listeners. Lazy (not at start-up). Tests: test/appflowy-editor.smoke.js, test/appflowy-pages.smoke.js,
+ * selectionchange listeners. Lazy (not at start-up). Tests: test/block-editor.smoke.js, test/page-tree.smoke.js,
  * test/docs-editor.smoke.js, test/docs-embeds.smoke.js, test/wave10-ui.smoke.js, test/wave11-notes.smoke.js,
  * test/ui-extra.smoke.js. */
 (function () {

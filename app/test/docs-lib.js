@@ -26,7 +26,7 @@ function harness(name, ho = {}) {
     await p.route(/^https?:\/\//, r => (o.allow && o.allow(r.request().url()) ? r.continue() : o.route ? o.route(r) : r.abort()));
     if (o.clock !== false) await p.clock.install({ time: new Date(o.time || "2026-11-18T10:00:00") });
     await p.goto(url); await ready(p);
-    if (ho.preload !== false) await p.evaluate(ids => Promise.all(ids.map(id => Lazy.load(id))), ["editor"].concat(ho.lazy || [])); // (preload: false = first use, test/d-notes.smoke.js) the block editor's editing part (Lazy group "editor") first: these suites edit pages
+    if (ho.preload !== false) await p.evaluate(ids => Promise.all(ids.map(id => Lazy.load(id))), ["editor"].concat(ho.lazy || [])); // (preload: false = first use, test/notes-lazy.smoke.js) the block editor's editing part (Lazy group "editor") first: these suites edit pages
     await p.addStyleTag({ content: "#alerts{display:none!important}" });
     await p.evaluate(() => { DX.test.noDownload = true; if (window.AFP) AFP.test.noDownload = true; });
     return p;

@@ -11,7 +11,7 @@
      DCAL-06 Settings → Calendar: the subscriptions, holidays, week-number and External calendars sections keep their places before the page has
              loaded, and they draw and work (form, feed switch, week numbers, lunar dates, feed colour)
      DCAL-07 (f-split) the project-link picker loads the "calendar" group on first use through its Lazy.act stub
-   Run: NODE_PATH=<repo>/node_modules node app/test/d-calendar.smoke.js   (ONLY=DCAL-02 runs one) */
+   Run: NODE_PATH=<repo>/node_modules node app/test/calendar-lazy.smoke.js   (ONLY=DCAL-02 runs one) */
 "use strict";
 const path = require("path");
 const fs = require("fs");
@@ -153,6 +153,6 @@ async function T(b, id, fn) {
     });
   } catch (e) { fails++; console.log("FAIL " + e.message); }
   await b.close();
-  console.log(`d-calendar smoke: ${n} checks, ${fails} failed${failed.length ? " (" + [...new Set(failed)].join(", ") + ")" : ""}`);
+  console.log(`calendar-lazy.smoke.js: ${n} checks, ${fails} failed${failed.length ? " (" + [...new Set(failed)].join(", ") + ")" : ""}`);
   process.exit(fails ? 1 : 0);
 })();

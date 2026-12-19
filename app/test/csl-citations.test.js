@@ -1,5 +1,5 @@
 /* Wave 12 notes — the pure CSL processor (js/notes/csl.js W12Csl) and its hook in js/notes/citations-core.js (W11Bib.ext).
-   Ids W12N-Uxx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md row 86. Run: node app/test/wave12-notes.test.js */
+   Ids W12N-Uxx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md row 86. Run: node app/test/csl-citations.test.js */
 "use strict";
 const assert = require("node:assert");
 const C = require("../js/notes/csl.js");
@@ -71,4 +71,4 @@ ok("W12N-U05 W11Bib.ext: a registered style takes over cluster / entry / bibliog
   } finally { delete W11Bib.ext.ieee; }
 });
 
-console.log(`wave12-notes.test.js: ${n} checks passed`);
+console.log(`csl-citations.test.js: ${n} checks passed`);

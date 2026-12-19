@@ -1,6 +1,6 @@
 /* AppFlowy parity package D (js/ai/ai-writer.js) plus the export-download fix in js/review/flows.js. Test ids AFA-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
-   Run: node app/test/appflowy-ai.smoke.js [id-regex] */
+   Run: node app/test/ai-writer.smoke.js [id-regex] */
 "use strict";
 const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -332,6 +332,6 @@ const T = async (id, fn, o = {}) => {
     ok(await until(p, pid => { const s = window.__ai[window.__ai.length - 1]; return s.includes("[p:" + pid + "]") && s.includes("serviced in March"); }, pid), "AI chat uses document pages as sources (row 139)");
   }, { init: HOST });
 
-  console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nappflowy-ai: all ${n} checks passed`);
+  console.log(fails.length ? `\n${fails.length} failed:\n${fails.join("\n")}` : `\nai-writer.smoke.js: all ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
 })();

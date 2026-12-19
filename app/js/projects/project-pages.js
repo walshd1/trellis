@@ -9,7 +9,7 @@
      act:edit-project, act:new-area, act:edit-area, act:form:pj-area, act:pj-area-del. Settings written: areas,
      filters, homeRoute. Stored: layout pjColumns. Strings: nav.*, plx.*, projects.*, timeline.*, w12u.*, w13b.*,
      xo.*. Routes: string, projects, timeline, filter-, project-<id>, filter-<id>.
-   Tests: appflowy-db.smoke.js, bugs.smoke.js, docs-publish.smoke.js, globals.smoke.js, office-export.smoke.js,
+   Tests: database-views.smoke.js, bugs.smoke.js, docs-publish.smoke.js, globals.smoke.js, office-export.smoke.js,
      perf-app.js, plane-a.smoke.js, r2-bugs.smoke.js, r2-plane.smoke.js, sp-vik.smoke.js, taskwarrior-b.smoke.js,
      startup-lazy.smoke.js, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js, wave12-ui.smoke.js, wave9-ui.smoke.js. */
 "use strict";

@@ -4,7 +4,7 @@
  * js/taskwarrior/hooks.js adds its hook calls) and then starts the enabled plug-ins, so they start with the whole API.
  * ACT: ox-plg-enable, form:ox-plg-add, ox-plg-example, ox-plg-toggle, ox-plg-del, ox-plg-run, ox-plg-panel.
  * Registers: OrgPlugins.sections ox-plugins, Layer point plugin:command. Stored: localStorage trellis-plugins-v1.
- * Tests: test/d-plugins.smoke.js, test/org-extra.smoke.js, test/r11.smoke.js, test/html-tag.smoke.js (HT-57). */
+ * Tests: test/plugins-switch.smoke.js, test/org-extra.smoke.js, test/r11.smoke.js, test/html-tag.smoke.js (HT-57). */
 "use strict";
 (() => {
   if (!globalThis.OrgWs) return; // Node
@@ -76,7 +76,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }
   /** Plug-ins may run: allowed on this device and Features → Plug-ins on (turning the feature off stops them at once, not at
-      the next start: security review e-sec, test/e-sec.smoke.js ESEC-P1). */
+      the next start: security review e-sec, test/lazy-features-security.smoke.js ESEC-P1). */
   const mayRun = () => !!pstate().enabled && Lazy.on("plugins");
   /** Start the enabled plug-ins (this device's and the shared ones it allowed) and stop the rest; nothing while plug-ins are off or in the sandbox. */
   function syncPlugins() {

@@ -3,7 +3,7 @@
  * download endpoint and credit the photographer under the list. Draws inside the theme modal of js/settings/list-themes.js
  * (UX.themeOf). The key is kept on this device (META "w7dUnsplash"). Loads at start-up (index.html). ACT: form:w7d-uns-key,
  * w7d-uns-forget, form:w7d-uns-q, w7d-uns-use. Registers: AFTER (the credit line). Tests: test/wave7-data.smoke.js,
- * test/appflowy-pages.smoke.js. */
+ * test/page-tree.smoke.js. */
 "use strict";
 (() => {
   if (!window.W7D) return;

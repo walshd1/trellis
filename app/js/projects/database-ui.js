@@ -15,7 +15,7 @@
  *   pj-tsort, afd-csv, afd-xlsx, afd-cell, form:afd-kb-add, afd-form-edit, afd-form-again, afd-form-meta,
  *   afd-form-field, form:afd-form-submit, afd-chart, afd-chart-sel, afd-cal-nav (each replacing database.js's Lazy.act stub); the
  *   views' style rules (appended to database.js's style element, so the cascade order is unchanged).
- * Lazy (not at start-up). Tests: appflowy-db.smoke.js (AFD-xx), wave9-ui.smoke.js, wave9-ai.smoke.js, objects.smoke.js,
+ * Lazy (not at start-up). Tests: database-views.smoke.js (AFD-xx), wave9-ui.smoke.js, wave9-ai.smoke.js, objects.smoke.js,
  *   r2-bugs.smoke.js, plane-a.smoke.js, wave12-ui.smoke.js, features.smoke.js, html-tag.smoke.js (HT-91: the editors; HT-92:
  *   the grid; HT-93: the other views). Design notes: CONTRACT.md, projects chapter. */
 "use strict";

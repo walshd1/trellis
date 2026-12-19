@@ -12,7 +12,7 @@
  *   ELZ-06 file:// (as the other suites): the fixture group loads in order, nothing left behind, no preload warnings
  *   ELZ-07 the PWA build (scripts/build-web.js "pwa") under its service worker: the groups load, and offline too
  *   ELZ-08 a plain http start: the idle groups load, no hint is left behind and Chromium reports no unused preload
- * Run: node app/test/e-lazy.smoke.js   (ONLY=ELZ-03 runs one) */
+ * Run: node app/test/lazy-groups.smoke.js   (ONLY=ELZ-03 runs one) */
 "use strict";
 const http = require("node:http");
 const fs = require("node:fs");
@@ -75,7 +75,7 @@ const T = async (id, base, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message); }
   await ctx.close();
 };
-/* idle callbacks held back, so the "idle" groups (editor, plugins) only load when the test asks (as test/d-notes.smoke.js) */
+/* idle callbacks held back, so the "idle" groups (editor, plugins) only load when the test asks (as test/notes-lazy.smoke.js) */
 const NOIDLE = () => { Object.defineProperty(window, "requestIdleCallback", { value: () => 0, writable: false, configurable: false }); };
 /** Time Lazy.load(id) in the page (ms) and the group's done flag. */
 const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.load(id).then(() => ({ ms: Math.round(performance.now() - t0), done: Lazy.loaded(id) }), e => ({ ms: Math.round(performance.now() - t0), err: String(e && e.message) })); }, id);

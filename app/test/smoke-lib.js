@@ -29,7 +29,7 @@
  * PREFIX; the same value is accepted as the first command-line argument.
  * suite(name, {launch}) takes another browser launcher (tests: test/smoke-lib.test.js runs it against a stand-in browser).
  * serialChecks() is the soft check of the serial scripts (no cases): a failed check is logged and the script goes on.
- * Tests: app/test/smoke-lib.test.js. Used by: e-sec.smoke.js, ai-gate.smoke.js, net-sec.smoke.js (the pilot; TST-02 step 5). */
+ * Tests: app/test/smoke-lib.test.js. Used by: lazy-features-security.smoke.js, ai-gate.smoke.js, net-sec.smoke.js (the pilot; TST-02 step 5). */
 "use strict";
 const path = require("path");
 const { settle } = require("./wait-lib.js");

@@ -1,5 +1,5 @@
 /* Load-aware budgets for the timing checks in the smoke and unit suites (EDG-PERF, W12N-PERF, W12U-10, PP-13, W13I-08).
- * Used by: edgeless.smoke.js, wave12-notes.smoke.js, wave12-ui.smoke.js, peer-proto.test.js, w13-ics.test.js.
+ * Used by: edgeless.smoke.js, csl-citations.smoke.js, wave12-ui.smoke.js, peer-proto.test.js, w13-ics.test.js.
  *
  * Why: a fixed millisecond ceiling fails whenever the test machine is busy (parallel shards, other builds), and simply
  * raising it would stop catching real regressions on an idle machine. Instead each timing check runs a fixed reference

@@ -3,7 +3,7 @@
  * Globals: adds peek, decorateEmbeds, switchView to DocsViews (defined at start-up by js/notes/docs-png-export.js, which also
  * keeps the journal header placeholder and the Ctrl+click peek). Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv;
  * AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for that group before it is drawn).
- * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/d-notes.smoke.js, test/html-tag.smoke.js (HT-56). */
+ * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-56). */
 "use strict";
 (() => {
   if (!globalThis.document) return;

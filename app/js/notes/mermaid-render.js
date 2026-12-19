@@ -8,7 +8,7 @@
  * could load anything; only then does it reach the page.
  * API: AFE.mermaidRun(el, code, force) (editor-core.js renderMermaid), AFE.mermaidClean(svg) → DocumentFragment,
  * AFE.mermaidSize(code) / AFE.mermaidTooBig(code) (the automatic-render limit, AFE.limits.mermaid).
- * Tests: test/appflowy-editor.smoke.js, test/redteam-client3.smoke.js, test/r10-notes.smoke.js, test/client-trust.smoke.js. */
+ * Tests: test/block-editor.smoke.js, test/redteam-client3.smoke.js, test/r10-notes.smoke.js, test/client-trust.smoke.js. */
 (function () {
   "use strict";
   const AFE = window.AFE; if (!AFE || AFE.mermaidRun) return;

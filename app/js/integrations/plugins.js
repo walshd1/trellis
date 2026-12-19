@@ -8,7 +8,7 @@
  * or on first use (a plug-in Settings section). Off: no plug-in script loads, nothing runs and the sections hide.
  * Registers: SETTINGS_SECTIONS ox-plugins, w5b-plg, w7d-plgcmd, w7d-catalog, w10i-plg (Lazy.settings, here together in the
  * section order), COMPLETE_HOOKS (taskCompleted to running plug-ins), PALETTE_PROVIDERS and TASK_MENU (plug-in commands,
- * W7D.palette / W7D.taskMenu once loaded), Layer point orgx:pluginTask. Tests: test/d-plugins.smoke.js, test/org-extra.smoke.js,
+ * W7D.palette / W7D.taskMenu once loaded), Layer point orgx:pluginTask. Tests: test/plugins-switch.smoke.js, test/org-extra.smoke.js,
  * test/r11.smoke.js, test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 (() => {

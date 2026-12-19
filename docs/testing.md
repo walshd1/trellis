@@ -136,7 +136,7 @@ What does not run against a build, and why:
 
 | Left out | Where | Why |
 |---|---|---|
-| `e-lazy.smoke.js` | `BUNDLE_SKIP` (whole suite) | it counts the requests and preload hints of individual lazy-group files; a build loads one bundle per group |
+| `lazy-groups.smoke.js` | `BUNDLE_SKIP` (whole suite) | it counts the requests and preload hints of individual lazy-group files; a build loads one bundle per group |
 
 `BUILD_SKIP` (check groups a suite's runner skips through `buildSkip(id)` with `TRELLIS_APP_DIR` set) is empty: the
 language switches (XO-15, CHO-07, LK-04), the fallback-renderer checks (XO-25, XO-52) and AR4-05 run against the served

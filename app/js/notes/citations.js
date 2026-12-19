@@ -9,7 +9,7 @@
  * acKey, files (test hook: exported files), test.noDownload.
  * Registers: ACT w11s-refs-insert / -copy / -export, w11s-cite-pop, w11s-lit, w11s-bibfile / -bibpaste / -bibdel; BODY
  * w11s-bib; ZK.noteMdExt. Lazy: the Lazy group "cite" of js/notes/search.js (idle, at boot with references, on first use).
- * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave12-notes.smoke.js, test/office-export.smoke.js (XO-08), test/d-notes.smoke.js,
+ * Tests: test/search-citations.smoke.js (W11S-xx), test/csl-citations.smoke.js, test/office-export.smoke.js (XO-08), test/notes-lazy.smoke.js,
  * test/html-tag.smoke.js (HT-29: the markup is the same as before the html tag). */
 "use strict";
 (() => {

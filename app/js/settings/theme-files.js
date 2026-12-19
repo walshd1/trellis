@@ -4,7 +4,7 @@
  * Adds AFA.importTheme, AFA.themeJSON, AFA.applyLook and AFA.test.saveFile to the AFA namespace (js/settings/ai-switch.js).
  * Registers: SETTINGS_SECTIONS afa-look, afa-custom; ACT afa-cc, afa-cc-reset, afa-font, afa-font-name, afa-scale,
  * afa-theme-export, afa-theme-import, afa-theme-clear. Stored: layout afaTheme, afaFont, afaFontName, afaScale, accent, listTint.
- * Tests: test/appflowy-ai.smoke.js (AFA-xx), test/w13-tasks.smoke.js, test/ai-switch.smoke.js. */
+ * Tests: test/ai-writer.smoke.js (AFA-xx), test/w13-tasks.smoke.js, test/ai-switch.smoke.js. */
 "use strict";
 (() => {
   const SJ = TrellisSyncMerge.safeJSON; // safe JSON (lib/sync-merge.js)

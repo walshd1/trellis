@@ -401,6 +401,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `upgrade-paths`, `k-diag` → `diagnostics`, `k-a11y` → `a11y-audit`, `n-ha` and `n-ha-failover` → `sync-failover`,
   `o-cluster` → `cluster-move`, `qa-nextcloud` → `nextcloud`, `qb-workspace` → `workspace-connections`, `d-ai` →
   `ai-switch`. Ids are unchanged. Clean code audit A11 step 3.
+- Tests: 15 more app test files take their new names (notes, the editor and lazy groups): `appflowy-ai` → `ai-writer`,
+  `appflowy-db` → `database-views`, `appflowy-editor` → `block-editor`, `appflowy-pages` → `page-tree`, `d-calendar` →
+  `calendar-lazy`, `d-collab` → `restricted-projects`, `d-notes` → `notes-lazy`, `d-plugins` → `plugins-switch`,
+  `e-lazy` → `lazy-groups`, `e-sec` → `lazy-features-security`, `zk-more` → `slip-box-extras`, `wave11-search` →
+  `search-citations`, `wave12-notes` → `csl-citations`. Ids are unchanged. Clean code audit A11 step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

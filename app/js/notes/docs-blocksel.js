@@ -5,7 +5,7 @@
  * Ctrl+Z / Ctrl+Y end the selection and go to the editor's history (js/notes/editor.js).
  * Globals: adds sel, selKey, turnInto, colour, toDatabase to DXK (js/notes/docs-editor.js, which keeps the AFE.registerKey
  * stub at its place). Lazy: in the Lazy group "editor" of js/notes/editor-core.js (loaded before a page editor mounts).
- * Tests: test/docs-editor.smoke.js (DXK-xx), test/d-notes.smoke.js (the align undo). */
+ * Tests: test/docs-editor.smoke.js (DXK-xx), test/notes-lazy.smoke.js (the align undo). */
 "use strict";
 (() => {
   if (!globalThis.document) return;

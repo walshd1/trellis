@@ -1,6 +1,6 @@
 /* Wave 12 notes / Zettelkasten (wave12-notes.js (now js/notes/citation-styles.js, js/notes/csl.js, js/notes/zettel-tools.js) + surgical edits in js/notes/zettel.js, wave11-notes.js (now js/notes/note-text.js, js/notes/templates-and-daily-ui.js, js/notes/templates-and-daily.js, js/notes/wikilinks.js), wave11-search.js (now js/notes/citations-core.js, js/notes/citations.js, js/notes/search-query.js, js/notes/search.js),
    js/notes/pages.js, js/tasks/rich-notes.js, js/tasks/attachments-large.js), ids W12N-xx, cited in docs/benchmarks/FULL-ZETTELKASTEN.md.
-   Run: node app/test/wave12-notes.smoke.js   (ONLY=W12N-03 runs one) */
+   Run: node app/test/csl-citations.smoke.js   (ONLY=W12N-03 runs one) */
 "use strict";
 const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

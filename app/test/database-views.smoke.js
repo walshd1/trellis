@@ -1,5 +1,5 @@
 /* AppFlowy package C: user-defined properties and database views (js/projects/database.js). Test ids AFD-xx are cited in
-   docs/benchmarks/FULL-APPFLOWY.md. Run: node app/test/appflowy-db.smoke.js */
+   docs/benchmarks/FULL-APPFLOWY.md. Run: node app/test/database-views.smoke.js */
 "use strict";
 const { browserType: chromium, until, settle, poll, saveShot } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

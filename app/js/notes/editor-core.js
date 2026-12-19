@@ -9,7 +9,7 @@
  * drawer's rich notes, a page peek) or when the browser is idle; it adds AFE.mount, insertHTML, commit, replaceBlock, patch and
  * liveApplied. Module notes: CONTRACT.md, notes chapter, "Module notes kept out of start-up files".
  * Globals: AFE (window.AFE), W9UTable. Registers: AFTER, DRAWER_BEFORE, DRAWER_AFTER, MD_LAYERS, TYPING_TARGETS, Lazy.group "editor".
- * Loads at start-up. Tests: test/appflowy-editor.smoke.js, test/appflowy-pages.smoke.js, test/docs-editor.smoke.js,
+ * Loads at start-up. Tests: test/block-editor.smoke.js, test/page-tree.smoke.js, test/docs-editor.smoke.js,
  * test/docs-embeds.smoke.js, test/wave10-ui.smoke.js, test/wave11-notes.smoke.js, test/ui-extra.smoke.js. */
 (function () {
   "use strict";

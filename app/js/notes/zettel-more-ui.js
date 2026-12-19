@@ -4,7 +4,7 @@
  * (row 95), version history from the note head (row 101, js/notes/docs-history.js), compile into a manuscript (Zettlr projects,
  * row 111), Markdown / Word / HTML / PDF export (row 129), extract a heading (Obsidian Note composer, row 81), slip-box notes
  * on a whiteboard (Obsidian Canvas, row 126), the custom ID pattern settings (Zettlr, row 3) and the CSS snippet editor (row 124).
- * CONTRACT.md "Slip-box extras". Tests: test/zk-more.smoke.js, test/html-tag.smoke.js (HT-26: the same markup as the
+ * CONTRACT.md "Slip-box extras". Tests: test/slip-box-extras.smoke.js, test/html-tag.smoke.js (HT-26: the same markup as the
  * hand-escaped version before it). Markup is built with the html tag (js/core/html-tag.js). */
 "use strict";
 (() => {

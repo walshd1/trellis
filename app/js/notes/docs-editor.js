@@ -15,7 +15,7 @@
  *    tasks linking here.
  * Block selection (Esc, arrows, the selection bar, a drag from the margin) is js/notes/docs-blocksel.js, in the Lazy group
  * "editor" of js/notes/editor-core.js (its key hook keeps its place here). Loads at start-up.
- * API: DXK = {blockLink(pid, bid), pageLink(pid), sel(), props(kind), test}. Tests: test/docs-editor.smoke.js (DXK-xx), test/d-notes.smoke.js. */
+ * API: DXK = {blockLink(pid, bid), pageLink(pid), sel(), props(kind), test}. Tests: test/docs-editor.smoke.js (DXK-xx), test/notes-lazy.smoke.js. */
 "use strict";
 const DocsEditor = (() => {
   if (!globalThis.document) return {};
