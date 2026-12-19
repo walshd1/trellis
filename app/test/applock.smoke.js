@@ -3,7 +3,7 @@
    Run: node app/test/applock.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
-const { settle } = require("./wait-lib.js");
+const { settle, until } = require("./wait-lib.js");
 const H = harness("applock.smoke.js");
 const { T } = H;
 const SECRET = "Secret launch plan for Zanzibar";
@@ -256,11 +256,12 @@ H.run(async () => {
     await seed(ev); await setPin(ev, "7171"); await settle(p);
     const b = await p.context().newPage(); b.errs = []; b.on("pageerror", e => b.errs.push(e.message));
     await b.route(/^https?:\/\//, r => r.abort()); await b.goto(p.url()); await ready(b); await b.waitForTimeout(800);
-    await b.fill("#lkIn", "7171"); await b.keyboard.press("Enter"); await b.waitForTimeout(1500);
-    ok(await b.evaluate(t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET), "tab B is unlocked and shows the library");
+    // the PIN check is 600,000 rounds of PBKDF2: wait for the unlocked library, not a fixed time (it failed under load)
+    await b.fill("#lkIn", "7171"); await b.keyboard.press("Enter");
+    ok(await until(b, t => !document.getElementById("appLock") && document.body.innerHTML.includes(t), SECRET), "tab B is unlocked and shows the library");
     await ev(() => AppLock.lockNow()); await settle(p);
-    await b.evaluate(() => AppLock.unlock("7171")); await b.waitForTimeout(1200); // Lock now locked B too: its owner unlocks it again
-    ok(await b.evaluate(() => !AppLock.locked()), "tab B unlocked again");
+    await b.evaluate(() => AppLock.unlock("7171")); // Lock now locked B too: its owner unlocks it again
+    ok(await until(b, () => !AppLock.locked()), "tab B unlocked again");
     await p.click("#lkForgot"); await settle(p);
     await Promise.all([p.waitForNavigation({ timeout: 15000 }), b.waitForNavigation({ timeout: 15000 }), p.click("#lkWipe")]);
     await ready(p); await ready(b); await b.waitForTimeout(800);

@@ -349,6 +349,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   has a unit test that signs an assertion with a `node:crypto` P-256 key. Before, only missing user verification was
   tested. The client data is read with the safe JSON parser as before. Tests LKU-06 to LKU-12. Clean code audit A7
   step 2.
+- Tests: LK-12 waits for the second tab to show the unlocked library instead of 1.5 s (TST-01 fix): the PIN check is
+  600,000 rounds of PBKDF2 and failed two runs in four under load. The fixed-sleep baseline falls from 1,630 to 1,628.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
