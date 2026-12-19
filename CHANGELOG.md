@@ -363,6 +363,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: LK-12 writes the task to storage before the second tab loads: the second tab sometimes opened without it,
   so the check that it shows the library failed even after waiting (TST-01 fix). The check now prints what the tab
   shows when it fails.
+- App: encryption at rest's start decision and the record after an interrupted turn-off are pure functions in
+  `lib/atrest.js` (`bootPlan`, `afterUnlock`) that `boot` uses; the behaviour is unchanged. Test ARU-09. Clean code
+  audit A7 step 4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

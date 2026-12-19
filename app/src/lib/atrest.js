@@ -147,5 +147,17 @@ const seal = async (key, aad, text) => PREFIX + b64(await sealBytes(key, aad, TE
 /** @param {CryptoKey} key @param {string} aad @param {string} s */
 async function open(key, aad, s) { if (!isSealed(s)) throw err("not_sealed"); return TD.decode(await openBytes(key, aad, unb64(s.slice(PREFIX.length)))); }
 const isSealed = (/** @type {any} */ x) => typeof x === "string" && x.startsWith(PREFIX);
-export { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf };
-export default { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf };
+/**
+ * What the start does with the wrap record r (js/security/atrest.js boot): "plain" (no record: load the plain copy),
+ * "interrupted" (turning it on stopped before its commit: the plain copy is whole, drop the half-sealed one and the
+ * record) or "sealed" (on, or turning off stopped before its commit: wait for the key and load the sealed copy).
+ * @param {any} r
+ */
+const bootPlan = r => (!r ? "plain" : r.state === "enabling" ? "interrupted" : "sealed");
+/**
+ * The record to store once the sealed start has the key, or null to keep r: turning it off stopped before its commit,
+ * so the sealed copy is still the whole one and the record goes back to "on". @param {any} r
+ */
+const afterUnlock = r => (r && r.state === "disabling" ? Object.assign({}, r, { state: "on" }) : null);
+export { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf, bootPlan, afterUnlock };
+export default { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf, bootPlan, afterUnlock };

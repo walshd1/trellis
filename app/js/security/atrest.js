@@ -214,15 +214,15 @@
   /** Called by js/core/storage.js at start while the wrap record exists → the backend to load from. */
   /** @param {any} o */
   async function boot(o) {
-    const r = readRec();
-    if (!r || r.state === "enabling") { // turning it on was interrupted: the plain copy is whole
-      if (r) { await dropDb(C.DB); lsSet(C.KEY, null); live.notice = "interrupted"; }
+    const r = readRec(); const plan = C.bootPlan(r); // lib/atrest.js (ARU-09)
+    if (plan !== "sealed") { // no record, or turning it on was interrupted: the plain copy is whole
+      if (plan === "interrupted") { await dropDb(C.DB); lsSet(C.KEY, null); live.notice = "interrupted"; }
       return plainOf(o);
     }
     live.waiting = true; hookSync();
     return sealedOver(o, keyP, () => {
       live.waiting = false;
-      const now = readRec(); if (now && now.state === "disabling") lsSet(C.KEY, JSON.stringify(Object.assign({}, now, { state: "on" }))); // the sealed copy stayed whole
+      const next = C.afterUnlock(readRec()); if (next) lsSet(C.KEY, JSON.stringify(next)); // turning it off was interrupted: the sealed copy stayed whole
       erasePlain(live.key).catch(() => {});
     });
   }

@@ -88,7 +88,9 @@ async function openBytes(key, aad, u) { return new Uint8Array(await subtle().dec
 const seal = async (key, aad, text) => PREFIX + b64(await sealBytes(key, aad, TE.encode(text)));
 async function open(key, aad, s) { if (!isSealed(s)) throw err("not_sealed"); return TD.decode(await openBytes(key, aad, unb64(s.slice(PREFIX.length)))); }
 const isSealed = ( x) => typeof x === "string" && x.startsWith(PREFIX);
+const bootPlan = r => (!r ? "plain" : r.state === "enabling" ? "interrupted" : "sealed");
+const afterUnlock = r => (r && r.state === "disabling" ? Object.assign({}, r, { state: "on" }) : null);
 
-return { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf };
+return { KEY, DB, ITER, MIN_ITER, PREFIX, KDFS, create, unlock, rewrap, norm, seal, open, sealBytes, openBytes, isSealed, b64, unb64, prfSalt, prfWrap, addPrf, unlockPrf, dropPrf, bootPlan, afterUnlock };
 })();
 if (typeof module === "object" && module) module.exports = AtRestCore;

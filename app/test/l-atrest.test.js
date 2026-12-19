@@ -99,5 +99,14 @@ const code = async (p, c) => { try { await p; } catch (e) { assert.strictEqual(e
     const bad = Object.assign({}, r3, { wraps: [{ kind: "prf", id: "x", salt: "a", iv: "b", ct: "c" }, { kind: "other" }, null, Object.assign({}, r3.wraps[0], { extra: 1 })] });
     assert.deepStrictEqual(C.norm(bad).wraps, [r3.wraps[0]]);
   });
+  await ok("ARU-09 the start's plan and the record after the key opens", () => {
+    assert.strictEqual(C.bootPlan(null), "plain");
+    assert.strictEqual(C.bootPlan({ state: "enabling" }), "interrupted", "turning it on stopped before its commit");
+    for (const state of ["on", "disabling", undefined]) assert.strictEqual(C.bootPlan({ state }), "sealed", String(state));
+    const r = { v: 1, state: "disabling", at: 5, wraps: [] };
+    assert.deepStrictEqual(C.afterUnlock(r), { v: 1, state: "on", at: 5, wraps: [] }, "turning it off stopped before its commit: back to on");
+    assert.strictEqual(r.state, "disabling", "the record given is not changed");
+    for (const x of [null, { state: "on" }, { state: "enabling" }]) assert.strictEqual(C.afterUnlock(x), null, JSON.stringify(x));
+  });
   console.log(`l-atrest.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });
