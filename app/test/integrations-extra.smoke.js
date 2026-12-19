@@ -77,8 +77,8 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
   await T("GX-S02", async ({ p, ev, ok, go, wait }) => {
     const pid = await ev(() => { const pr = createProject({ name: "Launch" }); createTask({ title: "Ship beta", projectId: pr.id, start: "2026-11-18T09:00", estimate: 60, status: "next" }); createTask({ title: "Write notes", projectId: pr.id, due: "2026-11-19", status: "next" }); createTask({ title: "Not synced", due: "2026-11-19", status: "next" }); return pr.id; });
     await go("settings/calendar");
-    await p.locator('input[data-act-change="gx-cal-on"]').check(); await wait();
-    await p.locator(`input[data-act-change="gx-cal-proj"][data-v="${pid}"]`).check(); await wait();
+    await p.locator('input[data-act-change="gx-cal-on"]').check(); await settle(p);
+    await p.locator(`input[data-act-change="gx-cal-proj"][data-v="${pid}"]`).check(); await settle(p);
     await p.locator('button[data-act="gx-cal-sync"]').click();
     await p.waitForFunction(() => GXUI.calRuns >= 1, null, { timeout: 8000 });
     const evs = await ev(() => [...__gcal.events.values()].map(e => [e.summary, e.startTime, e.endTime, !!e.allDay]));

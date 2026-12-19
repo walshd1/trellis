@@ -197,7 +197,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR
   await page.uncheck('#viewBody [data-act-change="ux-qa-tok"][data-v="date"]'); await settle(page);
   ok("UX-04 switch saved", await ev(() => S.settings.qaTokens.date === false));
   await ev(() => { go("inbox"); }); await settle(page);
-  await page.fill("#qa", "Call mum tomorrow p1"); await settle(page);
+  await page.fill("#qa", "Call mum tomorrow p1"); await wait(150); // the highlights are drawn after a pause in typing
   ok("UX-04 a switched-off kind is not highlighted", await ev(() => [...document.querySelectorAll("#qaForm mark.qa-hl")].map(m => m.dataset.kind).join() === "priority"));
   await page.keyboard.press("Enter"); await settle(page);
   const t2 = await ev(() => Object.values(S.tasks).find(t => /^Call mum/.test(t.title)));

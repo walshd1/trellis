@@ -96,7 +96,7 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
   /* ---------------- bug 7: colour rules follow the theme right after the switch ---------------- */
   const lum = c => { const [r, g, b] = c.match(/\d+(\.\d+)?/g).slice(0, 3).map(Number).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  await T("TW2S-04", async ({ p, ev, ok, go }) => {
+  await T("TW2S-04", async ({ p, ev, ok, go, wait }) => {
     const id = await ev(() => { const t = createTask({ title: "Tinted row", status: "next", priority: 4 }); S.settings.colorRules = { merge: false, rules: [{ id: "r1", kind: "filter", value: "priority >= 4", fg: "", bg: "#2a78d6", on: true }].concat(TWK.rules().filter(r => r.kind === "state")) }; saveSettings(); return t.id; });
     await go("next"); await settle(p);
     const read = () => ev(id => { const row = document.querySelector(`#viewBody .row[data-id="${id}"]`); const t = row && (row.querySelector(".title,.t-title,.row-title") || row); return row ? { bg: getComputedStyle(row).backgroundColor, fg: getComputedStyle(t).color } : null; }, id);
@@ -105,7 +105,7 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
     const dark = await read();
     ok(light && dark && ratio(light.bg, light.fg) >= 4.5 && ratio(dark.bg, dark.fg) >= 4.5, "the tint is recomputed at once on an app theme switch (K2-theme-switch-stale): light " + ratio(light.bg, light.fg).toFixed(2) + ", dark " + ratio(dark.bg, dark.fg).toFixed(2));
     await ev(() => ACT["set-theme"]({ value: "system", dataset: {} }));
-    await p.emulateMedia({ colorScheme: "dark" }); await settle(p);
+    await p.emulateMedia({ colorScheme: "dark" }); await wait(150); // the media-query listener runs after the change
     const sys = await read();
     ok(ratio(sys.bg, sys.fg) >= 4.5 && sys.bg !== light.bg, "and when the system colour scheme changes in system mode: " + ratio(sys.bg, sys.fg).toFixed(2));
   });
