@@ -358,6 +358,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: DXC-01 waits for each value it checks (the reply, the comment highlight, which is drawn on a timer, and the
   resolve, reopen and delete results) instead of reading them after one settle (TST-01 fix): it failed in CI's Firefox
   job and in one local run in three.
+- Tests: FX-08 reloads once the sidebar fold is stored instead of after a fixed wait (TST-01 fix): it failed in CI's
+  WebKit job. The fixed-sleep baseline falls to 1,627.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

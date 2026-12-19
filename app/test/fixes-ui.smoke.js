@@ -165,7 +165,9 @@ const dragTo = (p, srcSel, dstSel) => p.evaluate(([r, s]) => { const src = docum
   /* FX-08 Sidebar: smart lists sit in the open Smart lists group; Settings → Sidebar lists moves them */
   await T("FX-08", async ({ p, ev, wait, ok, go }) => {
     ok(await ev(() => !document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden && ["today", "tomorrow", "upcoming", "myday", "important", "planned", "all", "forecast", "outline"].every(r => document.querySelector(`#side [data-nav-group="smart"] [data-route="${r}"]`))), "smart lists visible by default");
-    await p.click('#side [data-act="nav-fold"][data-v="smart"]'); await wait();
+    await p.click('#side [data-act="nav-fold"][data-v="smart"]');
+    // the fold is stored on click: reload only once it is (after a fixed wait it was sometimes not, in CI's WebKit job)
+    ok(await until(p, () => lpGet("navFolded", {}).smart === true), "the fold is stored");
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
     ok(await until(p, () => document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "collapse state remembered");
     await p.click('#side [data-act="nav-fold"][data-v="smart"]'); await wait();
