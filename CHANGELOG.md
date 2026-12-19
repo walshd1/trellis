@@ -351,6 +351,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   step 2.
 - Tests: LK-12 waits for the second tab to show the unlocked library instead of 1.5 s (TST-01 fix): the PIN check is
   600,000 rounds of PBKDF2 and failed two runs in four under load. The fixed-sleep baseline falls from 1,630 to 1,628.
+- App: the app lock's three PIN and passphrase checks (unlock, approving a device, changing the lock in Settings) share
+  the count-first rule as `lib/applock.js` `begin` instead of three copies; the answers are unchanged. Passkey and
+  biometric unlocks still neither count nor wait (the authenticator has its own lockout); this is now written down.
+  Test LKU-13. Clean code audit A7 step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

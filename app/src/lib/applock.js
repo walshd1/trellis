@@ -16,7 +16,7 @@
  *
  *   KEY, ITER, IDLE_CHOICES, check(kind, secret) → "" | error code, hashSecret(secret, salt?, iter?) → {salt, hash, kdf},
  *   verify(rec, secret) → boolean, delayFor(fails) → ms, norm(rec) → rec | null, afterFail(rec, now), afterOk(rec),
- *   waitLeft(rec, now) → ms, b64(u8) / unb64(text) (base64), checkAssertion(pk, assertion, {challenge, origin, rpId}) →
+ *   waitLeft(rec, now) → ms, begin(rec, now) → {wait, rec} (the count-first rule), b64(u8) / unb64(text) (base64), checkAssertion(pk, assertion, {challenge, origin, rpId}) →
  *   "" or the check that failed, derToRaw(der) → raw ECDSA r ‖ s */
 import { safeJSON } from "./sync-merge.js"; // the client data is parsed safely (loaded at start, before this file)
 const KEY = "trellis-lock-v1";
@@ -74,6 +74,13 @@ const afterFail = (r, now) => { const fails = (r.fails || 0) + 1; return Object.
 const afterOk = r => Object.assign({}, r, { fails: 0, until: 0 });
 /** @param {any} r @param {number} now */
 const waitLeft = (r, now) => Math.max(0, ((r && r.until) || 0) - now);
+/**
+ * The start of an attempt at `now`, counted before the slow check (R19-08: attempts made meanwhile, in other tabs or in
+ * parallel, see the back-off) → {wait: ms left of the back-off, rec: null} while waiting, else {wait: 0, rec: the record
+ * with this attempt counted as wrong, to store before checking}. A right secret then stores afterOk(the latest record).
+ * @param {any} r @param {number} now
+ */
+const begin = (r, now) => { const wait = waitLeft(r, now); return wait > 0 ? { wait, rec: null } : { wait: 0, rec: afterFail(r, now) }; };
 /** An ECDSA signature in DER (what authenticators give) → the raw r ‖ s WebCrypto checks (32 bytes each for P-256).
  * Throws on a malformed signature. @param {ArrayBuffer | Uint8Array} der */
 function derToRaw(der) {
@@ -107,5 +114,5 @@ async function checkAssertion(pk, a, want) {
   const good = await subtle().verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : u8(r.signature), data);
   return good ? "" : "signature";
 }
-export { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };
-export default { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };
+export { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, begin, b64, unb64, derToRaw, checkAssertion };
+export default { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, begin, b64, unb64, derToRaw, checkAssertion };

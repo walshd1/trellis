@@ -46,6 +46,7 @@ function normPk(p) {
 const afterFail = (r, now) => { const fails = (r.fails || 0) + 1; return Object.assign({}, r, { fails, until: now + delayFor(fails) }); };
 const afterOk = r => Object.assign({}, r, { fails: 0, until: 0 });
 const waitLeft = (r, now) => Math.max(0, ((r && r.until) || 0) - now);
+const begin = (r, now) => { const wait = waitLeft(r, now); return wait > 0 ? { wait, rec: null } : { wait: 0, rec: afterFail(r, now) }; };
 function derToRaw(der) {
   const d = new Uint8Array(der); let i = 2; if (d[1] & 0x80) i += d[1] & 0x7f;
   const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
@@ -70,6 +71,6 @@ async function checkAssertion(pk, a, want) {
   return good ? "" : "signature";
 }
 
-return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };
+return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, begin, b64, unb64, derToRaw, checkAssertion };
 })();
 if (typeof module === "object" && module) module.exports = AppLockCore;

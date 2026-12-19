@@ -73,7 +73,8 @@ the OIDC time-out.
    "origin" | "rp_id" | "flags" | "signature"`, with LKU-06…12 signing with a `node:crypto` P-256 key. `lib/applock.js`
    is loaded on demand, so this adds no start-up weight. **Done:** LKU-06…12.
 3. Add `begin(rec, now)` and `settle(rec, ok)` to `lib/applock.js` and use them in `unlock`, `confirm` and `checkCur`
-   (LKU-13). Decide and document whether passkey and biometric failures count and respect the wait.
+   (LKU-13). Decide and document whether passkey and biometric failures count and respect the wait. **Done** as `begin` (LKU-13); today a failed passkey or biometric unlock neither counts nor waits, which is
+   written down in `applock.js` and listed under "Waiting on the owner".
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke
    checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,

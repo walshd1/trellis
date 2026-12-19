@@ -95,15 +95,17 @@ const AppLock = (() => {
   /* The record went away while this page was locked: erased ("Forgot it?") or removed in another tab. Never open on that: this
      page still holds the library in memory. Reload instead, which starts from what storage now holds (R19-03). */
   const gone = () => { if (!test.noReload) location.reload(); return "wait"; };
+  /** The count-first rule of every PIN or passphrase attempt (lib/applock.js begin, R19-08): false during the back-off;
+   * else the attempt is stored as wrong before the slow check, and true. Passkey and biometric unlocks do not use it:
+   * the platform authenticator asks for the user each time and has its own lockout (an owner decision to revisit). */
+  const counted = /** @param {any} r */ r => { const w = C.begin(r, Date.now()); if (w.rec) write(w.rec); return !!w.rec; };
   /** Try to unlock with secret: "wait" during the back-off, "wrong" for a bad secret, "ok" after opening. The attempt
    * is counted as failed before the slow check so parallel attempts see the wait (R19-08); success resets the counter.
    * With no lock record it opens, or reloads when the record vanished while locked (gone()). */
   /** @param {string} secret */
   async function unlock(secret) {
     let r = read(); if (!r) return locked ? gone() : (open(), "ok");
-    if (C.waitLeft(r, Date.now()) > 0) return "wait";
-    /* counted as wrong before the slow check, so attempts made meanwhile (other tabs, parallel calls) see the wait (R19-08) */
-    write(C.afterFail(r, Date.now()));
+    if (!counted(r)) return "wait"; // counted as wrong before the slow check (R19-08)
     const sealed = sealedNow(); // encryption at rest: the passphrase must open the data key (no other check)
     const good = sealed ? await AR().unlock(secret).then(() => true, () => false) : await C.verify(r, secret).catch(() => false);
     if (!good) return "wrong";
@@ -117,8 +119,7 @@ const AppLock = (() => {
   /** @param {string} secret */
   async function confirm(secret) {
     const r = read(); if (!r) return "none";
-    if (C.waitLeft(r, Date.now()) > 0) return "wait";
-    write(C.afterFail(r, Date.now()));
+    if (!counted(r)) return "wait";
     const good = await C.verify(r, secret).catch(() => false);
     if (!good) return "wrong";
     write(C.afterOk(read() || r)); return "ok";
@@ -345,8 +346,9 @@ const AppLock = (() => {
   /** @param {any} f */
   async function checkCur(f) {
     const r = read(); if (!r) return null;
-    if (C.waitLeft(r, Date.now()) > 0) { say(LX("lock.wait", "Too many wrong attempts. Try again in {time}.", { time: fmtWait(C.waitLeft(r, Date.now())) }), true); return null; }
-    write(C.afterFail(r, Date.now())); // counted first, as on the lock screen (R19-08)
+    const w = C.begin(r, Date.now()); // counted first, as on the lock screen (R19-08)
+    if (!w.rec) { say(LX("lock.wait", "Too many wrong attempts. Try again in {time}.", { time: fmtWait(w.wait) }), true); return null; }
+    write(w.rec);
     if (!(await C.verify(r, f.c.value))) { say(LX("lock.errWrong", "The current PIN or passphrase is wrong."), true); return null; }
     return C.afterOk(read() || r);
   }

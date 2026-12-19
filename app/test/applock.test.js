@@ -1,5 +1,5 @@
 /* lib/applock.js: PIN / passphrase rules, the PBKDF2-SHA256 hash (WebCrypto), verification, the stored record and the
-   wrong-attempt back-off (CONTRACT.md "App lock"); LKU-06 to LKU-12 the passkey assertion check (checkAssertion). Run: node app/test/applock.test.js */
+   wrong-attempt back-off (CONTRACT.md "App lock"); LKU-06 to LKU-12 the passkey assertion check (checkAssertion), LKU-13 the count-first rule (begin). Run: node app/test/applock.test.js */
 "use strict";
 const assert = require("node:assert");
 const C = require("../lib/applock.js");
@@ -94,6 +94,16 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
     assert.strictEqual(await C.checkAssertion(pkRec, assertion({ key: other }), want), "signature");
     const swapped = assertion(); swapped.response.signature = assertion({ cd: { extra: "1" } }).response.signature;
     assert.strictEqual(await C.checkAssertion(pkRec, swapped, want), "signature");
+  });
+  await ok("LKU-13 begin: the attempt is counted before the check, and nothing is counted during the back-off", () => {
+    const r0 = { v: 1, kind: "pin", fails: 0, until: 0 };
+    let r = r0;
+    for (let i = 1; i <= C.FREE + 1; i++) { const b = C.begin(r, 1000); assert.strictEqual(b.wait, 0); assert.strictEqual(b.rec.fails, i); r = b.rec; }
+    assert.ok(r.until > 1000, "past the free attempts a back-off starts");
+    const during = C.begin(r, 1000); assert.strictEqual(during.rec, null); assert.strictEqual(during.wait, C.waitLeft(r, 1000));
+    const after = C.begin(r, r.until); assert.strictEqual(after.rec.fails, C.FREE + 2, "after the wait the next attempt counts");
+    assert.deepStrictEqual(C.afterOk(after.rec), Object.assign({}, after.rec, { fails: 0, until: 0 }), "a right secret resets it");
+    assert.strictEqual(r0.fails, 0, "begin does not change the record it is given");
   });
   console.log(`applock.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });
