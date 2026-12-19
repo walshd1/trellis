@@ -24,7 +24,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
   const mode = m => ev(m => { S.settings.quickAddMode = m; saveSettings(); }, m);
   const qa = async (text, route = "inbox") => {
-    await ev(r => { S.search = ""; go(r); }, route); await wait();
+    await ev(r => { S.search = ""; go(r); }, route); await settle(p);
     const before = await ev(() => Object.keys(S.tasks));
     await p.fill("#qa", text); await settle(p);
     if (await ev(() => { const s = document.getElementById("qaTokens"); return !!s && !s.hidden; })) await p.press("#qa", "Escape");
@@ -66,12 +66,12 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await ev(() => createTask({ title: "Label me", status: "next", tags: ["waiting-on"] }));
   for (const m of ["trellis", "todoist", "mindwtr", "vikunja"]) {
     await mode(m);
-    await ev(() => { S.search = ""; go("contexts"); }); await wait();
+    await ev(() => { S.search = ""; go("contexts"); }); await settle(p);
     await p.click('#viewBody button.nm[data-v="#waiting-on"]'); await settle(p);
     const rows = await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(x => S.tasks[x.dataset.id].title));
     ok(rows.includes("Label me"), `B3: tag link on Contexts & Tags lists the tagged task (${m} mode)`);
   }
-  await ev(() => { S.search = ""; go("contexts"); }); await wait();
+  await ev(() => { S.search = ""; go("contexts"); }); await settle(p);
   await p.click('#viewBody button.nm[data-v="@errands"]'); await settle(p);
   ok((await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(x => S.tasks[x.dataset.id].title))).includes("Pick up new cabinet handles"), "B3: context link lists its tasks");
   await mode("mindwtr");
@@ -97,13 +97,13 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   /* ---------- B5 sidebar honours dragged order of projects without an area ---------- */
   await ev(() => { createProject({ name: "Alpha P" }); createProject({ name: "Beta P" }); });
   await ev(() => { const a = Object.values(S.projects).find(x => x.name === "Alpha P"), bb = Object.values(S.projects).find(x => x.name === "Beta P"); ProjectUI.projectsReorder(bb.id, null, 0); render(); });
-  await wait();
+  await settle(p);
   const side = await ev(() => [...document.querySelectorAll("#side .pnav .nav .t")].map(x => x.textContent).filter(n => /^(Alpha|Beta) P$/.test(n)).join());
   ok(side === "Beta P,Alpha P", "B5: sidebar shows the dragged order for projects without an area: " + side);
 
   /* ---------- B6 / B12 project templates keep section names (title-only sections) ---------- */
-  await ev(pid => go("project-" + pid), kitchen); await wait();
-  await ev(() => ACT["tpl-save-project"]()); await wait();
+  await ev(pid => go("project-" + pid), kitchen); await settle(p);
+  await ev(() => ACT["tpl-save-project"]()); await settle(p);
   await p.fill('#modalWrap input[name="name"]', "Kitchen tpl"); await p.locator("#modalWrap form").evaluate(f => f.requestSubmit()); await settle(p);
   const made = await ev(() => { const tpl = S.settings.templates.find(x => x.name === "Kitchen tpl"); const r = applyTemplate(tpl, { name: "Kitchen copy" }); return { secs: tpl.project.sections.map(s => s.name), made: (r.project.sections || []).map(s => s.title) }; });
   ok(made.secs.join() === "Plan,Buy,Paint" && made.made.join() === "Plan,Buy,Paint", "B6/B12: template from an example project keeps its headings: " + JSON.stringify(made));
@@ -133,12 +133,12 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   const g = await ev(() => { const pj = createProject({ name: "Gantt P" }); const x = createTask({ title: "Bar", status: "next", projectId: pj.id, start: "2026-11-17", end: "2026-11-19" });
     const par = createTask({ title: "Undated par", status: "next", projectId: pj.id }), kid = createTask({ title: "Kid2", status: "next", projectId: pj.id, start: "2026-11-18", end: "2026-11-19" }); relateTasks(par.id, kid.id, "subtask");
     return { pj: pj.id, x: x.id, par: par.id }; });
-  await ev(pid => go("project-" + pid), g.pj); await wait();
+  await ev(pid => go("project-" + pid), g.pj); await settle(p);
   await ev(pid => { const pr = S.projects[pid]; const v = pr.views.find(v => v.kind === "gantt"); pr.viewId = v.id; saveProject(pr); render(); }, g.pj); await settle(p);
   await ev(() => { if (S.openId) closeDrawer(); });
   await p.locator(`[data-gbar="${g.x}"]`).dblclick(); await settle(p);
   ok(await ev(x => S.openId === x, g.x), "B7: double-clicking a Gantt bar opens the task");
-  await ev(() => closeDrawer()); await wait();
+  await ev(() => closeDrawer()); await settle(p);
   ok(await ev(par => !!document.querySelector(`#viewBody .g-sum[data-gsum="${par}"]`), g.par), "B13 (VK-V14): an undated parent heads its dated subtasks with a summary bar");
   // a drag still moves the bar
   const bb = await p.locator(`[data-gbar="${g.x}"]`).boundingBox();
@@ -147,7 +147,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(x => S.tasks[x].start > "2026-11-17", g.x), "B7: dragging a bar still moves it");
 
   /* ---------- B13 Super Productivity "C" key; blocks past midnight ---------- */
-  await ev(() => { S.settings.keyPreset = "superprod"; saveSettings(); go("next"); }); await wait();
+  await ev(() => { S.settings.keyPreset = "superprod"; saveSettings(); go("next"); }); await settle(p);
   await ev(() => document.activeElement && document.activeElement.blur && document.activeElement.blur());
   await p.keyboard.press("c"); await settle(p);
   ok(await ev(() => !!(S.ui.ltbOpen || S.ui.fpop)), "B13 (SP-K10): C opens the list's sort/group/filter menu");

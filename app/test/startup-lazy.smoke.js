@@ -19,7 +19,7 @@
  * Run: node app/test/startup-lazy.smoke.js (ONLY=SLZ-02 runs one) */
 "use strict";
 const path = require("path");
-const { browserType: chromium, appDir } = require("./browser-lib.js");
+const { browserType: chromium, appDir, settle } = require("./browser-lib.js");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const FULL_EN = require("../js/i18n/i18n.js").EN; // in Node: every English string (js/i18n/i18n-en.js)
 const NO_IDLE = () => { window.requestIdleCallback = () => 0; };
@@ -67,7 +67,7 @@ const state = ev => ev(() => ({
     await p.waitForFunction(() => Lazy.loaded("pjpages") && !document.querySelector("[data-pj-lz]"), null, { timeout: 15000 });
     ok((await state(ev)).pjG, "opening Projects loads the pjpages group");
     ok(await ev(() => S.route === "projects" && !!document.querySelector('#viewBody [data-act="new-project"], [data-act="new-project"]')), "the Projects page is drawn with its New project button");
-    await p.click('[data-act="new-project"]'); await wait();
+    await p.click('[data-act="new-project"]'); await settle(p);
     await p.fill('#modalWrap [name="name"]', "Lazy move");
     await p.click("#modalWrap button.primary"); await wait(300);
     ok(await ev(() => { const x = Object.values(S.projects).find(q => q.name === "Lazy move"); return !!x && S.route === "project-" + x.id && !!document.querySelector("#projHead h1"); }), "New project creates the project and opens its page with the header");
@@ -80,8 +80,8 @@ const state = ev => ev(() => ({
     await p.waitForFunction(() => Lazy.loaded("drawer") && !document.querySelector("[data-drawer-lz]") && document.querySelector("#drawer .dsec"), null, { timeout: 15000 });
     ok((await state(ev)).drG, "opening a task loads the drawer group");
     ok(await ev(() => document.querySelector("#drawer").textContent.includes("Lazy drawer task") || [...document.querySelectorAll("#drawer input, #drawer textarea")].some(x => x.value === "Lazy drawer task")), "the drawer shows the task");
-    await ev(() => closeDrawer()); await wait();
-    await ev(i => openDrawer(i), id); await wait();
+    await ev(() => closeDrawer()); await settle(p);
+    await ev(i => openDrawer(i), id); await settle(p);
     ok(await ev(() => !document.querySelector("[data-drawer-lz]") && !!document.querySelector("#drawer .dsec")), "a second open draws at once");
   });
 
@@ -90,7 +90,7 @@ const state = ev => ev(() => ({
     await p.waitForFunction(() => Lazy.loaded("pjpages") && document.querySelector('#modalWrap [name="name"]'), null, { timeout: 15000 });
     ok(true, "an ACT stub called before the group loaded opens the New project modal once it is in");
     ok(await ev(() => document.querySelectorAll('#modalWrap [name="name"]').length === 1), "the modal opened once");
-    await ev(() => closeModal && closeModal()); await wait();
+    await ev(() => closeModal && closeModal()); await settle(p);
   });
 
   await T("SLZ-04b", async ({ p, ok, ev, wait }) => {
@@ -99,7 +99,7 @@ const state = ev => ev(() => ({
     await ev(() => ACT["new-area"](document.body, new Event("click"), {}));
     await p.waitForFunction(() => document.querySelector('#modalWrap select[name="w9dParent"]'), null, { timeout: 15000 }).catch(() => {});
     ok(await ev(() => !!document.querySelector('#modalWrap select[name="w9dParent"]')), "New area opened before the group loaded still offers the Inside (folder) choice");
-    await ev(() => closeModal && closeModal()); await wait();
+    await ev(() => closeModal && closeModal()); await settle(p);
   });
 
   await T("SLZ-05", async ({ p, ok }) => {

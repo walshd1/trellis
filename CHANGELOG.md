@@ -295,6 +295,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `parity2` and `ui-layout` also settle after their numbered waits. `ui-project` keeps one before reopening the new
   project dialog, and waits for the duplicate-identifier message. Each suite passed three or more runs with four at
   once. The fixed-sleep baseline falls from 2,191 to 1,831.
+- Tests: the default `await wait();` settles in `bugs`, `edgeless`, `i18n-extra`, `startup-lazy`, `taskwarrior` and
+  `w13-org` too (TST-01, step 16). Each suite passed three runs with six at once. The fixed-sleep baseline falls from
+  1,831 to 1,779.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their

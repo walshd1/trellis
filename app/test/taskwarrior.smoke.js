@@ -19,7 +19,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
   await ev(() => ACT.examples()); await settle(p);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
-  const go = async r => { await ev(r => { S.search = ""; go(r); render(); }, r); await wait(); };
+  const go = async r => { await ev(r => { S.search = ""; go(r); render(); }, r); await settle(p); };
   const rowIds = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => r.dataset.id));
 
   /* TWS-01 (bug 2): quick add "/done" logs a finished task with a completion time */
@@ -49,7 +49,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   const fb = await ev(() => { const f = compileSearchQuery("blocked"); return Object.values(S.tasks).filter(t => f.test(t)).map(t => t.id); });
   ok(fb.includes(bl.x) && !fb.includes(bl.y), "TWS-03: the filter word blocked finds it");
   await p.evaluate(() => { document.querySelectorAll("#alerts,.toasts,#toasts").forEach(e => e.setAttribute("style", "")); });
-  await ev(id => completeTask(id), bl.y); await wait();
+  await ev(id => completeTask(id), bl.y); await settle(p);
   ok(/Now available: Paint fence TW/.test(await p.textContent("#toasts")), "TWS-03: completing the blocker says the task is available now");
   await go("next"); ok((await rowIds()).includes(bl.x), "TWS-03: …and it is back in Next");
 
@@ -110,7 +110,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   const swept = await ev(() => TWAUI.expireSweep());
   const ex1 = await ev(ids => ids.map(id => ({ del: !!S.tasks[id].deletedAt, ends: S.tasks[id].recurrence && S.tasks[id].recurrence.ends })), ex);
   ok(swept.length === 2 && ex1[0].del && ex1[1].del && ex1[1].ends.type === "on", "TWS-07: expired tasks go to the Trash; the series ends at its expiry");
-  await ev(() => S.lastUndo && S.lastUndo()); await wait();
+  await ev(() => S.lastUndo && S.lastUndo()); await settle(p);
   ok(await ev(ids => ids.every(id => !S.tasks[id].deletedAt), ex), "TWS-07: Undo brings them back");
   await ev(() => { S.settings.twaExpire = "archive"; S.lastUndo = null; }); await ev(() => TWAUI.expireSweep());
   ok(await ev(id => S.tasks[id].status === "archived" && !S.tasks[id].deletedAt, ex[0]), "TWS-07: with the Archive setting the expired task is archived instead");
@@ -119,7 +119,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
 
   /* TWS-08 (gap 13): N occurrences ahead create real tasks, bounded */
   const s8 = await ev(() => createTask({ title: "Standup TW", status: "next", due: "2026-11-16", recurrence: { freq: "day", interval: 1, strategy: "strict", ends: { type: "never" } } }).id);
-  await ev(id => { openDrawer(id); }, s8); await wait();
+  await ev(id => { openDrawer(id); }, s8); await settle(p);
   await p.fill(`#drawer input[data-act-change="twa-ahead"]`, "3"); await p.locator(`#drawer input[data-act-change="twa-ahead"]`).dispatchEvent("change"); await settle(p);
   const open8 = () => ev(() => Object.values(S.tasks).filter(t => t.title === "Standup TW" && !t.deletedAt && isOpen(t)).map(t => t.due).sort());
   let o8 = await open8();

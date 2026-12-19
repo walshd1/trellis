@@ -2,7 +2,7 @@
    week start per locale, localized quick-add date words, time-zone setting, literal fallback.
    Test ids IX-xx are cited in docs/benchmarks/FULL-*.md. Run: node app/test/i18n-extra.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -111,12 +111,12 @@ const T = async (id, fn, o = {}) => {
   await T("IX-06", async ({ p, ev, wait, ok, go, lang }) => {
     await go("settings/appearance");
     ok(await p.locator('#viewBody select[data-act-change="ix-ws"]').count() === 1, "first-day-of-week setting");
-    await p.selectOption('#viewBody select[data-act-change="ix-ws"]', "auto"); await wait();
+    await p.selectOption('#viewBody select[data-act-change="ix-ws"]', "auto"); await settle(p);
     ok(await ev(() => S.settings.weekStartAuto === true && S.settings.weekStart === 0), "Automatic with en-US → Sunday");
     await lang("de"); ok(await ev(() => S.settings.weekStart === 1), "Automatic with German → Monday");
     await lang("ar"); ok(await ev(() => S.settings.weekStart === 6), "Automatic with Arabic → Saturday");
     await lang("de"); await go("settings/appearance");
-    await p.selectOption('#viewBody select[data-act-change="ix-ws"]', "0"); await wait();
+    await p.selectOption('#viewBody select[data-act-change="ix-ws"]', "0"); await settle(p);
     ok(await ev(() => S.settings.weekStartAuto === false && S.settings.weekStart === 0), "override: Sunday");
     await lang("fr"); ok(await ev(() => S.settings.weekStart === 0), "override survives a language change");
     await ev(() => document.activeElement && document.activeElement.blur()); await go("calendar"); await ev(() => ACT["tc-mode"]({ dataset: { v: "month" } }, {}, { v: "month" })); await wait(300);
@@ -132,24 +132,24 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(() => "timeZone" in S.settings && S.settings.timeZone === ""), "settings carry timeZone (empty = device)");
     ok(await ev(() => today() === "2026-11-16"), "device zone (UTC): today is Nov 16");
     // 10:00 UTC = 00:00 the next day in Kiritimati (UTC+14)
-    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', "Pacific/Kiritimati"); await wait();
+    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', "Pacific/Kiritimati"); await settle(p);
     ok(await ev(() => S.settings.timeZone === "Pacific/Kiritimati" && today() === "2026-11-17" && nowStr() === "2026-11-17T00:00"), "Kiritimati: today is Nov 17, now 00:00");
     const t = await ev(() => { S.settings.quickAddMode = "mindwtr"; const x = quickAdd("Call the bank tomorrow", { status: "next" }); return x.due; });
     ok(t === "2026-11-18", "quick-add 'tomorrow' counts from the zone's today: " + t);
     const id = await ev(() => createTask({ title: "Zone reminder", status: "next", reminders: [{ id: "rz", type: "abs", at: "2026-11-17T00:00" }] }).id);
-    await ev(() => checkReminders()); await wait();
+    await ev(() => checkReminders()); await settle(p);
     ok(await ev(id => !!(S.tasks[id].firedKeys || {})["rz@2026-11-17T00:00"], id), "a reminder at 00:00 zone time fires at 10:00 UTC");
     const over = await ev(() => { const x = createTask({ title: "Was due yesterday", status: "next", due: "2026-11-16" }); return Engine.ctxOf(wallNow(), S.settings).today > x.due; });
     ok(over, "a task due Nov 16 counts as overdue in Kiritimati");
-    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', "America/New_York"); await wait();
+    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', "America/New_York"); await settle(p);
     ok(await ev(() => today() === "2026-11-16" && nowStr() === "2026-11-16T05:00"), "New York: 05:00 on Nov 16");
-    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', ""); await wait();
+    await p.selectOption('#viewBody select[data-act-change="ix-tz"]', ""); await settle(p);
     ok(await ev(() => S.settings.timeZone === "" && nowStr() === "2026-11-16T10:00"), "back to the device zone");
   });
 
   /* IX-08 Hard-coded English labels that match a catalogue string are shown translated; user content is never touched. */
   await T("IX-08", async ({ p, ev, wait, ok, go, lang }) => {
-    await ev(() => createProject({ name: "Today" })); await wait();
+    await ev(() => createProject({ name: "Today" })); await settle(p);
     await lang("de"); await go("settings/general");
     const body = await p.textContent("#viewBody");
     ok(/Prioritäten zeigen/.test(body) && !/Show priorities/.test(body), "settings label routed through the catalogue (literal fallback)");

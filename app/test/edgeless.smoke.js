@@ -88,9 +88,9 @@ function helpers(p, ctx, ok) {
     // marquee selects two; shift-click adds the third
     await drag(await scr(80, 80), await scr(320, 420));
     ok((await st()).sel.length === 2, "a marquee selects the two shapes it touches");
-    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await wait();
+    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await settle(p);
     ok((await st()).sel.length === 3, "shift-click adds to the selection");
-    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await wait();
+    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await settle(p);
     ok((await st()).sel.length === 2, "shift-click again removes it");
     // Ctrl+A, Delete, undo, redo
     await key("Control+a"); ok((await st()).sel.length === 3, "Ctrl+A selects all"); await key("Delete");
@@ -111,9 +111,9 @@ function helpers(p, ctx, ok) {
     await key("s"); await box(0, 0, 100, 100);
     const v0 = (await st()).view;
     // wheel pans, Ctrl+wheel zooms at the cursor, space-drag and middle-drag pan
-    await p.mouse.move(600, 400); await p.mouse.wheel(0, 100); await wait();
+    await p.mouse.move(600, 400); await p.mouse.wheel(0, 100); await settle(p);
     let v = (await st()).view; ok(Math.round(v.ty - v0.ty) === -100, "the wheel (trackpad scroll) pans");
-    await p.keyboard.down("Control"); await p.mouse.wheel(0, -100); await p.keyboard.up("Control"); await wait();
+    await p.keyboard.down("Control"); await p.mouse.wheel(0, -100); await p.keyboard.up("Control"); await settle(p);
     const v1 = (await st()).view; ok(v1.s > v.s * 1.5, "Ctrl+wheel (pinch) zooms in: " + v1.s.toFixed(2));
     await p.keyboard.down(" "); await drag({ x: 600, y: 400 }, { x: 650, y: 430 }); await p.keyboard.up(" ");
     v = (await st()).view; ok(Math.round(v.tx - v1.tx) === 50 && Math.round(v.ty - v1.ty) === 30, "space-drag pans");
@@ -149,7 +149,7 @@ function helpers(p, ctx, ok) {
     // touch at phone width: tap a tool, draw with a finger, pinch to zoom
     const id = await board();
     ok(await ev(() => { const t = document.querySelector(".edg-tools").getBoundingClientRect(); return t.right <= innerWidth && t.left >= 0 && document.documentElement.scrollWidth <= innerWidth; }), "the toolbar fits at 400 px (no page scroll)");
-    await p.tap("#viewBody .edg-tools [data-v=shape]"); await wait();
+    await p.tap("#viewBody .edg-tools [data-v=shape]"); await settle(p);
     if (isChromium) { // touch moves and two-finger touches need CDP Input.dispatchTouchEvent (Playwright's tap is one touch)
       const cdp = await p.context().newCDPSession(p);
       const touch = async (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i })) });
@@ -164,17 +164,17 @@ function helpers(p, ctx, ok) {
   await T("EDG-10", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre, tool }) => {
     // text, sticky notes and shape text: typed with the keyboard, drawn as escaped SVG text
     const id = await board();
-    await key("t"); const at = await scr(100, 300); await p.mouse.click(at.x, at.y); await wait();
+    await key("t"); const at = await scr(100, 300); await p.mouse.click(at.x, at.y); await settle(p);
     await p.keyboard.type("<b>Hello</b> & world"); await key("Escape");
     let L = await els(id); ok(L.length === 1 && L[0].type === "text" && L[0].text === "<b>Hello</b> & world", "T, click and type adds a text element");
     ok(await ev(() => { const t = document.querySelector(".edg-layer text"); return !!t && t.textContent.includes("<b>Hello</b>") && !document.querySelector(".edg-layer b"); }), "its text renders as text, never as HTML");
-    await tool("sticky"); await p.click("#viewBody .edg-sub [data-v='sticky:pink']"); const sat = await scr(400, 300); await p.mouse.click(sat.x, sat.y); await wait();
+    await tool("sticky"); await p.click("#viewBody .edg-sub [data-v='sticky:pink']"); const sat = await scr(400, 300); await p.mouse.click(sat.x, sat.y); await settle(p);
     await p.keyboard.type("Buy milk"); await key("Escape");
     L = await els(id); const sticky = L.find(e => e.type === "sticky"); ok(sticky && sticky.text === "Buy milk" && sticky.style.fill === "pink", "a pink sticky note with text");
     await key("s"); await box(100, 450, 300, 550); await key("Enter"); await p.keyboard.type("Inside"); await key("Escape");
     L = await els(id); ok(L.find(e => e.type === "shape").text === "Inside", "Enter edits the selected shape's text");
     // double-click on empty canvas adds a text element; an empty text element is dropped
-    const dc = await scr(700, 600); await p.mouse.dblclick(dc.x, dc.y); await wait(); await key("Escape");
+    const dc = await scr(700, 600); await p.mouse.dblclick(dc.x, dc.y); await settle(p); await key("Escape");
     ok((await els(id)).length === 3, "an empty text element is not kept");
     // fill colour via the inspector swatches
     await p.mouse.click(...Object.values(await centre(L.find(e => e.type === "shape"))));
@@ -220,7 +220,7 @@ function helpers(p, ctx, ok) {
     // pen and highlighter (smoothed), eraser, images by upload, paste and drop
     const id = await board();
     await key("p"); const pts = []; for (let i = 0; i <= 30; i++) pts.push(await scr(100 + i * 8, 300 + Math.sin(i / 3) * 40));
-    await p.mouse.move(pts[0].x, pts[0].y); await p.mouse.down(); for (const q of pts) await p.mouse.move(q.x, q.y); await p.mouse.up(); await wait();
+    await p.mouse.move(pts[0].x, pts[0].y); await p.mouse.down(); for (const q of pts) await p.mouse.move(q.x, q.y); await p.mouse.up(); await settle(p);
     let L = await els(id); const pen = L[0]; ok(pen.type === "stroke" && pen.tool === "pen" && pen.pts.length >= 6 && pen.pts.length <= 62, "P draws a pen stroke, simplified to " + pen.pts.length / 2 + " points");
     ok(await ev(() => /Q/.test(document.querySelector(".edg-layer path").getAttribute("d"))), "drawn as a smooth curve");
     ok((await st()).tool === "pen", "the pen stays the current tool");
@@ -315,7 +315,7 @@ function helpers(p, ctx, ok) {
     let L = await els(id);
     const from = await centre(L[1]); await p.mouse.move(from.x, from.y); await p.mouse.down();
     const to = await scr(L[1].x + L[1].w / 2 - (400 - 203), L[1].y + L[1].h / 2 - 50); await p.mouse.move(to.x, to.y, { steps: 6 });
-    const guides = await ev(() => document.querySelectorAll(".edg-guide").length); await p.mouse.up(); await wait();
+    const guides = await ev(() => document.querySelectorAll(".edg-guide").length); await p.mouse.up(); await settle(p);
     L = await els(id); ok(Math.round(L[1].x) === 200 && guides >= 1, "dragging near another shape's edge snaps to it (x " + L[1].x + ") and shows a guide");
     await p.click("#viewBody .edg-tr [data-act=edg-grid]"); ok(await ev(() => document.querySelector(".edg").classList.contains("edg-gridon")), "the grid toggle shows the grid");
     await key("s"); await box(703, 303, 783, 353); L = await els(id); const c = L[2];

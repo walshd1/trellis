@@ -56,7 +56,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
   await T("W13B-01", async ({ p, ev, wait, ok, go }) => {
     const a = await mkProject(ev, "Alpha", 3);
     await go("projects");
-    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] [data-act="pjl-menu"]`); await wait();
+    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] [data-act="pjl-menu"]`); await settle(p);
     ok(await p.locator("#pjMenu [data-pm]").count() > 8, "the Projects list ⋯ button opens the project menu");
     await p.click('#pjMenu [data-pm="trash"]'); await settle(p);
     ok(await p.locator('#modalWrap [data-act="w13b-del"]').count() === 2, "deleting asks: keep the tasks or move them to Trash");
@@ -69,13 +69,13 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
 
     // right-click on a Projects list row opens the same menu
     await go("projects");
-    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] .row-title`, { button: "right" }); await wait();
+    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] .row-title`, { button: "right" }); await settle(p);
     ok(await p.locator("#pjMenu [data-pm=\"trash\"]").count() === 1, "right-click on a Projects list row opens the project menu");
     await p.keyboard.press("Escape"); await ev(() => { const m = document.querySelector("#pjMenu"); if (m) m.remove(); });
 
     // acceptance 3: setting "trash" → no question, tasks to Trash
     await ev(() => { S.settings.projectDeleteTasks = "trash"; saveSettings(); });
-    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] [data-act="pjl-menu"]`); await wait();
+    await p.click(`#viewBody .pjl-row[data-pjl="${a.pid}"] [data-act="pjl-menu"]`); await settle(p);
     await p.click('#pjMenu [data-pm="trash"]'); await settle(p);
     ok(await p.locator('#modalWrap [data-act="w13b-del"]').count() === 0, "acceptance 3: with \"trash\" the menu does not ask");
     ok(await ev(([pid, ids]) => !!S.projects[pid].deletedAt && ids.every(id => !!S.tasks[id].deletedAt), [a.pid, a.ids]), "…and the tasks are in Trash");
@@ -91,11 +91,11 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     // acceptance 5: an empty project is deleted without a chooser (setting back to Ask)
     await ev(() => { S.settings.projectDeleteTasks = "ask"; saveSettings(); });
     const e = await mkProject(ev, "Empty", 0); await go("project-" + e.pid);
-    await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait(); await p.click('.pj-pop [data-act="pj-del-ask"]'); await settle(p);
+    await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('.pj-pop [data-act="pj-del-ask"]'); await settle(p);
     ok(await ev(pid => !!S.projects[pid].deletedAt, e.pid) && await p.locator(".pj-confirm").count() === 0 && await p.locator('#modalWrap [data-act="w13b-del"]').count() === 0, "acceptance 5: an empty project is deleted without any chooser");
     // the project page menu uses the same chooser when the setting is Ask
     const b = await mkProject(ev, "Beta", 2); await go("project-" + b.pid);
-    await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait(); await p.click('.pj-pop [data-act="pj-del-ask"]'); await settle(p);
+    await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p); await p.click('.pj-pop [data-act="pj-del-ask"]'); await settle(p);
     ok(await p.locator('#modalWrap [data-act="w13b-del"]').count() === 2, "the project page menu asks the same question");
     await p.click('#modalWrap [data-act="w13b-del"][data-v="trash"]'); await settle(p);
     ok(await ev(([pid, ids]) => !!S.projects[pid].deletedAt && ids.every(id => !!S.tasks[id].deletedAt), [b.pid, b.ids]) && /^#?projects/.test(await ev(() => S.route)), "…Trash too moves the tasks with it and leaves the page");
@@ -103,7 +103,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     const c = await mkProject(ev, "Gamma", 1); await ev(pid => { completeProject(pid); S.ui.histTab = "projects"; go("history"); }, c.pid); await settle(p);
     await p.click(`#viewBody [data-act="hist-ptrash"][data-id="${c.pid}"]`); await settle(p);
     ok(await p.locator('#modalWrap [data-act="w13b-del"]').count() === 2, "History → Completed projects asks the same question");
-    await p.click('#modalWrap [data-act="close-modal"]'); await wait();
+    await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
     ok(await ev(pid => !S.projects[pid].deletedAt, c.pid), "Cancel deletes nothing");
   });
 
@@ -146,7 +146,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     await p.fill(`.w13b-col [data-form="pj-sec-add"][data-v="${a.secs[1]}"] input`, "Added in B"); await p.keyboard.press("Enter"); await settle(p);
     ok(await ev(([pid, sb]) => all().some(t => t.title === "Added in B" && t.projectId === pid && t.sectionId === sb), [a.pid, a.secs[1]]), "acceptance 5: + in column B creates a task in B");
     // column menu: move right
-    await p.click(`.w13b-col[data-col="${a.secs[1]}"] [data-act="pj-pop"]`); await wait();
+    await p.click(`.w13b-col[data-col="${a.secs[1]}"] [data-act="pj-pop"]`); await settle(p);
     await p.click(`.w13b-col [data-act="w13b-colmi"][data-a="pj-sec-move"][data-d="1"]`); await settle(p);
     ok(await ev(pid => S.projects[pid].sections.map(s => s.title).join(), a.pid) === "A,B", "the column ⋯ menu moves a section right");
     // Shift+wheel pans
@@ -175,14 +175,14 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     const sum = () => ev(() => document.querySelector('#side [data-w13b-asw="side"] .w13b-asw-sum').textContent);
     ok(await sum() === "All areas", "acceptance 1: the summary reads All areas");
     ok(await ev(() => { const s = document.querySelector('#side > .w13b-asw'); return s && s.nextElementSibling && s.nextElementSibling.classList.contains("side-foot"); }), "the switcher sits at the bottom of the sidebar");
-    await p.click('#side [data-act="w13b-asw"]'); await wait();
+    await p.click('#side [data-act="w13b-asw"]'); await settle(p);
     await p.click('#side [data-act="w13b-asw-cyc"][data-v="aH"]'); await settle(p);
     ok(await sum() === "Home" && await ev(() => S.ui.areaFilter.aH === "in") && await p.locator("#side .w13b-asw-list").count() === 1, "acceptance 2: one click on Home → summary Home, filter in, list still open");
     await p.click('#side [data-act="w13b-asw-cyc"][data-v="aW"]'); await settle(p); await p.click('#side [data-act="w13b-asw-cyc"][data-v="aW"]'); await settle(p);
     ok(await ev(() => S.ui.areaFilter.aW === "out") && await sum() === "Home +1", "acceptance 3: two clicks on Work → out, summary Home +1");
     ok(/Showing Home/.test(await p.getAttribute('#side .w13b-asw-btn', "title")) && /Hiding Work/.test(await p.getAttribute('#side .w13b-asw-btn', "title")), "the tooltip lists the full selection");
     // keyboard: arrows move, Space cycles, Esc closes
-    await p.focus('#side [data-act="w13b-asw-cyc"][data-v="aH"]'); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowDown"); await wait();
+    await p.focus('#side [data-act="w13b-asw-cyc"][data-v="aH"]'); await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowDown"); await settle(p);
     ok(await ev(() => document.activeElement.dataset.v === "__none"), "arrow keys move through the list (No area is last)");
     await p.keyboard.press("Space"); await settle(p);
     ok(await ev(() => S.ui.areaFilter.__none === "in") && await ev(() => document.activeElement.dataset.v === "__none"), "Space cycles the focused entry and keeps focus");
@@ -198,13 +198,13 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     await p.keyboard.press("0"); await settle(p);
     ok(await sum() === "All areas", "0 clears it");
     // outside click closes
-    await p.click('#side [data-act="w13b-asw"]'); await wait(); await p.click("#viewBody"); await settle(p);
+    await p.click('#side [data-act="w13b-asw"]'); await settle(p); await p.click("#viewBody"); await settle(p);
     ok(await p.locator("#side .w13b-asw-list").count() === 0, "an outside click closes the list");
     // acceptance 5: 400 px → in the header
     await p.setViewportSize({ width: 400, height: 800 }); await settle(p);
     ok(await ev(() => { const t = document.querySelector('.top > [data-w13b-asw="top"]'); return !!t && getComputedStyle(t).display !== "none" && t.offsetWidth > 0 && t.nextElementSibling.id === "topTitle"; }), "acceptance 5: at 400 px the control is in the header, left of the title");
     ok(await p.locator("#side .area-filter").count() === 0 && await ev(() => getComputedStyle(document.querySelector('#side > .w13b-asw')).display === "none"), "…and the sidebar has no area buttons");
-    await p.click('.top [data-act="w13b-asw"]'); await wait(); await p.click('.top [data-act="w13b-asw-cyc"][data-v="aH"]'); await settle(p);
+    await p.click('.top [data-act="w13b-asw"]'); await settle(p); await p.click('.top [data-act="w13b-asw-cyc"][data-v="aH"]'); await settle(p);
     ok(await ev(() => S.ui.areaFilter.aH === "in") && await ev(() => document.querySelector(".top .w13b-asw-sum").textContent) === "Home", "the header switcher works the same");
     ok(await ev(() => document.scrollingElement.scrollWidth <= 400), "no page-level horizontal scroll with the list open");
     // the Mindwtr look defaults to the switcher
@@ -219,7 +219,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
   await T("W13B-04", async ({ p, ev, wait, ok, go, loaded }) => {
     const ids = await ev(() => [createTask({ title: "Est 30", status: "next", estimate: 30 }).id, createTask({ title: "No est 1", status: "next" }).id, createTask({ title: "No est 2", status: "next" }).id]);
     await go("next");
-    await p.click('[data-act="fpop"]'); await wait();
+    await p.click('[data-act="fpop"]'); await settle(p);
     await p.click('[data-act="nf"][data-k="time"][data-v="none"]'); await settle(p);
     const shown = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => S.tasks[r.dataset.id].title));
     const s1 = await shown();
@@ -228,7 +228,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     // saved filter keeps it
     await go("focus");
     ok(await ev(() => { const f = filterState("focus"); return f.time === "none"; }), "Focus shares it");
-    await ev(() => ACT["form:ff-save"]({ name: { value: "No estimate yet" } })); await wait();
+    await ev(() => ACT["form:ff-save"]({ name: { value: "No estimate yet" } })); await settle(p);
     ok(await ev(() => S.settings.focusFilters.some(x => x.name === "No estimate yet" && x.filter.time === "none")), "the value is saved in a saved filter");
     ok(await ev(() => { const f = Filter.compile("time:none", { now: wallNow(), projects: {}, areas: {} }); return !f.errors.length && f.test({ estimate: null, title: "a", status: "next" }) && !f.test({ estimate: 15, title: "b", status: "next" }); }), "filter language: time:none");
     await go("next");
@@ -244,12 +244,12 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     ok(await ev(i => S.tasks[i[1]].estimate == null && S.tasks[i[2]].estimate == null, ids), "acceptance 3: one Ctrl+Z restores both to no estimate");
     // custom
     await ev(i => { S.sel.clear(); S.sel.add(i[1]); render(); }, ids); await settle(p);
-    await p.selectOption('#bulkbar [data-act-change="w13b-est"]', "custom"); await wait();
+    await p.selectOption('#bulkbar [data-act-change="w13b-est"]', "custom"); await settle(p);
     await p.fill('#modalWrap input[name="m"]', "25"); await p.click("#modalWrap button.primary"); await settle(p);
     ok(await ev(i => S.tasks[i[1]].estimate === 25, ids), "Custom… sets any number of minutes");
     // acceptance 4: estimates off
     await ev(() => { S.settings.estimates = false; saveSettings(); render(); }); await settle(p);
-    await p.click('[data-act="fpop"]').catch(() => {}); await wait();
+    await p.click('[data-act="fpop"]').catch(() => {}); await settle(p);
     ok(await p.locator('#bulkbar [data-act-change="w13b-est"]').count() === 0 && await p.locator('[data-act="nf"][data-v="none"]').count() === 0, "acceptance 4: with estimates off neither control renders");
   });
 
@@ -266,7 +266,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     await ev(() => { S.settings.reviewState = Object.assign({}, S.settings.reviewState, { weekly: { step: "done", started: Date.now() } }); saveSettings(); render(); }); await settle(p);
     await loaded(); await settle(p);
     ok(await p.locator("details.w13b-recap").count() === 1 && !(await ev(() => document.querySelector("details.w13b-recap").open)), "a collapsed Details disclosure under the counts");
-    await p.click("details.w13b-recap > summary"); await wait();
+    await p.click("details.w13b-recap > summary"); await settle(p);
     const heads = await ev(() => [...document.querySelectorAll(".w13b-rg-h b")].map(b => b.textContent));
     const titles = await ev(() => [...document.querySelectorAll(".w13b-rt")].map(b => b.textContent));
     ok(heads.join("|") === "P (2)|No project (1)" && titles.length === 3, "acceptance 1: groups P (2) and No project (1) with the 3 titles: " + heads.join("|") + " / " + titles.join("|"));
@@ -277,7 +277,7 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     const heads2 = await ev(() => [...document.querySelectorAll(".w13b-rg-h b")].map(b => b.textContent));
     ok(heads2.join("|") === "H (2)|No area (1)" && await ev(() => document.querySelector("details.w13b-recap").open), "acceptance 2: by Area, tasks of a project in area H are under H");
     ok(await ev(() => JSON.parse(localStorage.getItem("trellis-layout-v1")).rvRecapGroup === "area"), "the grouping is remembered on this device");
-    await p.click('.w13b-rt:has-text("Paint")'); await wait();
+    await p.click('.w13b-rt:has-text("Paint")'); await settle(p);
     ok(await p.locator("#modalWrap h2").textContent() === "Paint <fence>" && await p.locator("#modalWrap input, #modalWrap textarea").count() === 0, "clicking a title opens the task read-only");
   });
 
