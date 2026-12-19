@@ -2,7 +2,7 @@
    Loads app/index.html and fails when it is missing. */
 const fs = require("fs");
 const path = require("path");
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 
 const ROOT = path.join(__dirname, "..");
 const JS = ["js/core/engine.js", "js/core/recur.js", "js/core/parse.js", "js/io/importers.js", "js/core/ids.js", "js/core/store.js", "js/core/core.js", "js/core/core-state.js", "js/core/core-persist.js", "js/core/core-tasks.js", "js/core/core-projects.js", "js/core/ui-base.js", "js/core/ui-lazy.js", "js/core/ui-helpers.js", "js/core/ui-render.js", "js/core/ui-sidebar.js", "js/core/ui-rows.js", "js/core/ui-quickadd.js", "js/core/ui-filters.js", "js/core/ui-views.js", "js/review/flows.js"];
@@ -31,8 +31,8 @@ task,Buy milk,,2,1,,,every week,en,
   await page.addStyleTag({ content: "#alerts{display:none!important}" }); // reminder alerts (other module) must not block clicks
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const check = (cond, msg) => { if (!cond) throw new Error("FAILED: " + msg); console.log("  ok -", msg); };
-  const clickDo = async (d, extra = "") => { await page.click(`[data-do="${d}"]${extra}`); await page.waitForTimeout(30); };
-  const clickText = async (sel, text) => { await page.locator(sel, { hasText: text }).first().click(); await page.waitForTimeout(30); };
+  const clickDo = async (d, extra = "") => { await page.click(`[data-do="${d}"]${extra}`); await settle(page); };
+  const clickText = async (sel, text) => { await page.locator(sel, { hasText: text }).first().click(); await settle(page); };
 
   // ---------- seed ----------
   await ev(() => {
@@ -46,7 +46,7 @@ task,Buy milk,,2,1,,,every week,en,
     mk("Learn guitar", { status: "someday" });
     window.__garden = g.id;
   });
-  await page.waitForTimeout(50);
+  await settle(page);
 
   // ---------- 1. clarify ----------
   console.log("clarify");
@@ -114,30 +114,30 @@ task,Buy milk,,2,1,,,every week,en,
   console.log("weekly review");
   await ev(() => go("review-home")); await page.waitForSelector(".rh-card");
   check(await page.locator(".rh-card").count() === 2 && await page.locator('.rh-card [data-route="review"]').count() === 1 && await page.locator('.rh-card [data-route="daily"]').count() === 1, "review overview: daily + weekly cards");
-  await page.click('[data-do="rh-pick"][data-v="noNext"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rh-pick"][data-v="noNext"]'); await settle(page);
   check(await page.locator('#viewBody .row', { hasText: "Garden" }).count() === 1, "review overview: projects without a next action filter");
   check(await page.locator('#side [data-route="review-home"]').count() === 1 && await page.locator('#side [data-route="review"]').count() === 0, "sidebar has one Review entry");
   await page.click('.rh-card [data-route="review"]');
   await page.waitForSelector('[data-step="inbox"]');
   check(/Step 1 of 7/.test(await page.textContent(".fl-stepof")) && await page.locator('.fl-bar[role="progressbar"]').count() === 1, "wizard shows Step N of M and a progress bar");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
   check(await page.locator(".fl-skip", { hasText: "Nothing stale — skipped" }).count() === 1, "empty stale step skipped with message");
   check(await page.locator('[data-step="waiting"]').count() === 1, "lands on Waiting For");
-  await page.locator('.row', { hasText: "Hear back from the landlord" }).locator('[data-do="wf-done"]').click(); await page.waitForTimeout(60);
+  await page.locator('.row', { hasText: "Hear back from the landlord" }).locator('[data-do="wf-done"]').click(); await settle(page);
   check(await ev(() => Object.values(S.tasks).find(x => x.title === "Hear back from the landlord").reviewAt === addDays(today(), 7)), "follow up done → review in a week");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
   check(await page.locator('[data-step="projects"] .fl-card.flag', { hasText: "Garden" }).count() === 1, "project without next action flagged");
   await page.fill('form[data-do="rv-padd"] input', "Order compost");
-  await page.press('form[data-do="rv-padd"] input', "Enter"); await page.waitForTimeout(60);
+  await page.press('form[data-do="rv-padd"] input', "Enter"); await settle(page);
   check(await ev(() => Object.values(S.tasks).some(x => x.title === "Order compost" && x.projectId === window.__garden && x.status === "next")), "inline add creates a next action");
   check(await ev(() => S.settings.reviewState.weekly.step) === "projects", "current step persisted");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
-  await page.locator('.row', { hasText: "Learn guitar" }).locator('[data-do="sd-promote"]').click(); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
+  await page.locator('.row', { hasText: "Learn guitar" }).locator('[data-do="sd-promote"]').click(); await settle(page);
   check(await ev(() => Object.values(S.tasks).find(x => x.title === "Learn guitar").status) === "next", "someday promote → next");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
   check(await page.locator(".fl-kpi", { hasText: "completed" }).count() === 1, "look-back shows completed count");
   await page.fill("#flReflect", "Good week");
-  await page.click('[data-do="rv-finish"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-finish"]'); await settle(page);
   check(await ev(() => S.settings.lastReview === today() && S.settings.reviewNotes[today()] === "Good week" && !S.settings.reviewState.weekly), "finish sets lastReview, saves note, clears state");
 
   // ---------- 4. daily review ----------
@@ -146,17 +146,17 @@ task,Buy milk,,2,1,,,every week,en,
   await page.waitForSelector(".fl-wiz");
   const step0 = await page.getAttribute(".fl-sbody", "data-step");
   check(step0 === "inbox", "daily starts at Inbox (Today was empty and skipped)");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
   check(await page.getAttribute(".fl-sbody", "data-step") === "focus", "waiting with future follow-ups skipped");
-  await page.locator('[data-do="dv-focus"]').first().click(); await page.waitForTimeout(60);
+  await page.locator('[data-do="dv-focus"]').first().click(); await settle(page);
   check(await ev(() => Object.values(S.tasks).some(x => x.focused)), "focus a task");
-  await page.click('[data-do="rv-nav"][data-v="1"]'); await page.waitForTimeout(60);
-  await page.click('[data-do="rv-finish"]'); await page.waitForTimeout(60);
+  await page.click('[data-do="rv-nav"][data-v="1"]'); await settle(page);
+  await page.click('[data-do="rv-finish"]'); await settle(page);
   check(await ev(() => S.settings.lastDailyReview === today()), "daily finish sets lastDailyReview");
 
   // ---------- 5. mind sweep ----------
   console.log("mind sweep");
-  await ev(() => go("inbox")); await page.waitForTimeout(60);
+  await ev(() => go("inbox")); await settle(page);
   await page.click('[data-act="mindsweep"]');
   await page.fill('[data-sw="0-0"]', "Email Dana the slides\n- Book the meeting room");
   for (let i = 0; i < 4; i++) await clickDo("sweep-nav", '[data-v="1"]');
@@ -207,7 +207,7 @@ task,Buy milk,,2,1,,,every week,en,
   check(await ev(() => document.documentElement.dataset.theme === "dark" && JSON.parse(localStorage.getItem("trellis-layout-v1")).theme === "dark"), "theme: dark sets data-theme and is stored per device");
   await page.click('[data-act="set-theme"][data-v="system"]');
   check(await ev(() => !document.documentElement.dataset.theme), "theme: system clears data-theme");
-  await ev(() => go("inbox")); await page.waitForTimeout(60);
+  await ev(() => go("inbox")); await settle(page);
   await page.click('[data-act="process"]'); await page.waitForSelector("#flClTitle");
   check(await page.locator('[data-do="cl-qstatus"]').count() >= 3 && await page.locator('[data-do="cl-qstatus"][data-v="done"]').count() === 0, "quick mode screen honours hidden 2-minute step");
   await page.locator('[data-do="cl-qstatus"][data-v="someday"]').click();
@@ -236,41 +236,41 @@ task,Buy milk,,2,1,,,every week,en,
 
   // ---------- 9. people rename ----------
   console.log("people");
-  await ev(() => go("people")); await page.waitForTimeout(60);
+  await ev(() => go("people")); await settle(page);
   await page.locator(".fl-card", { hasText: "Lee" }).locator('[data-do="person-edit"]').click();
   await page.fill('form[data-do="person-save"] input[name="name"]', "Lee Park");
-  await page.click('form[data-do="person-save"] button[type="submit"]'); await page.waitForTimeout(60);
+  await page.click('form[data-do="person-save"] button[type="submit"]'); await settle(page);
   check(await ev(() => Object.values(S.tasks).find(x => x.title === "Ask Lee for the quarterly report").assignee) === "Lee Park", "rename updates tasks' assignee");
 
   // ---------- 10. contexts & tags ----------
   console.log("contexts");
-  await ev(() => { createTask({ title: "Prep agenda", status: "next", contexts: ["work/meetings", "work"] }); go("contexts"); }); await page.waitForTimeout(60);
+  await ev(() => { createTask({ title: "Prep agenda", status: "next", contexts: ["work/meetings", "work"] }); go("contexts"); }); await settle(page);
   await page.locator('[data-do="ctx-edit"][data-v="work"]').click();
   await page.fill('form[data-do="ctx-rename"] input', "office");
-  await page.press('form[data-do="ctx-rename"] input', "Enter"); await page.waitForTimeout(60);
+  await page.press('form[data-do="ctx-rename"] input', "Enter"); await settle(page);
   check(await ev(() => JSON.stringify(Object.values(S.tasks).find(x => x.title === "Prep agenda").contexts.sort())) === JSON.stringify(["office", "office/meetings"]), "context rename updates children prefixes");
 
   // ---------- 11. examples + 400px ----------
   console.log("examples + layout");
   await ev(() => ACT.examples());
   check(await ev(() => Object.values(S.tasks).filter(t => (t.tags || []).includes("example")).length >= 15 && Object.values(S.projects).some(p => p.flow === "seq-section")), "examples loaded");
-  await ev(() => checkReminders()); await page.waitForTimeout(60);
+  await ev(() => checkReminders()); await settle(page);
   check(await ev(() => !S.alerts.some(a => a.type === "task" && S.tasks[a.id] && (S.tasks[a.id].tags || []).includes("example"))), "example data raises no missed reminders");
   await page.setViewportSize({ width: 400, height: 800 });
   for (const r of ["review", "daily", "review-home", "people", "contexts"]) {
-    await ev(x => go(x), r); await page.waitForTimeout(60);
+    await ev(x => go(x), r); await settle(page);
     const w = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth]);
     check(w[0] <= 400 && w[1] <= 400, `no horizontal scroll at 400px on ${r}`);
   }
-  await ev(() => go("settings")); await page.waitForTimeout(60);
+  await ev(() => go("settings")); await settle(page);
   check(await ev(() => getComputedStyle(document.querySelector(".st-pane")).display === "none" && getComputedStyle(document.querySelector(".st-cats")).display !== "none"), "phone settings: category list first");
-  await ev(() => go("settings/data")); await page.waitForTimeout(60);
+  await ev(() => go("settings/data")); await settle(page);
   const mw = await ev(() => [document.documentElement.scrollWidth, document.getElementById("viewBody").scrollWidth, getComputedStyle(document.querySelector(".st-cats")).display]);
   check(mw[0] <= 400 && mw[1] <= 400 && mw[2] === "none", "settings page fits at 400px (category drilled in)");
   await clickDo("rm-examples"); await clickDo("rm-examples");
   check(await ev(() => !Object.values(S.tasks).some(t => (t.tags || []).includes("example"))), "remove example tasks");
   await page.emulateMedia({ colorScheme: "dark" });
-  await ev(() => { closeModal(); go("review"); }); await page.waitForTimeout(60);
+  await ev(() => { closeModal(); go("review"); }); await settle(page);
 
   await browser.close();
   if (errors.length) { console.error(errors.join("\n")); process.exit(1); }
