@@ -15,7 +15,7 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 
 | Section | Items |
 |---|---|
-| [Defects found during this audit](#defects-found-during-this-audit) | Five concrete problems to fix first |
+| [Defects found during this audit](#defects-found-during-this-audit) | Five concrete problems, all fixed (D1–D5) |
 | [A7. Security state machines](#a7-security-state-machines) | A7 |
 | [A11. Names that record history](#a11-names-that-record-history) | A11 |
 | [A15. Pure logic in browser-only files](#a15-pure-logic-in-browser-only-files) | A15, CORE-12, FEB-15 |
@@ -27,6 +27,10 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 ## Defects found during this audit
 
 These were confirmed by reading the code at the audited commit. Each needs a regression test that fails without the fix.
+
+**All five are fixed** (2026-12-19), each in its own commit with a regression test that was seen to fail without the
+fix: D1 PA-18 (`ce480bc`), D2 PRF-04 (`e26e27f`), D3 W13I-16 (`ede4679`), D4 EM-06 (`b759496`), D5 PB-11 and the
+extended FP-01 (`955d3c2`). The table keeps the findings as they were found.
 
 | # | Where | Problem | Fix and test |
 |---|---|---|---|
