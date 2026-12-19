@@ -116,7 +116,9 @@ suites between CI shards.
 1. A check in `contract.test.js` that every `test/<name>` path named in CONTRACT.md, UI-CONTRACT.md, `docs/*.md` and
    app headers exists (archive files exempt), so a rename cannot leave a stale path. **Done:** CONTRACT-5 (it also reads server and
    tooling scripts and the tests' own headers); the six stale names it found are fixed.
-2. `docs/archive/TEST-RENAMES.md`: the old → new map, names taken from each file's TESTMAP sentence.
+2. `docs/archive/TEST-RENAMES.md`: the old → new map, names taken from each file's TESTMAP sentence. **Done:** 136
+   renames; the suites that mix unrelated fixes (82) are listed to be split by feature first. The eleven test files
+   without a header got one.
 3. Rename app tests in batches of about 15 per feature area with `git mv`; headers and docs follow; ids unchanged.
 4. The same for server tests, in batches of about 20.
 5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list.
