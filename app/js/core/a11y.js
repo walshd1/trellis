@@ -7,7 +7,7 @@
  * (js/core/ui-base.js listOpen / liA, js/tasks/outline.js nestedRowsHTML). The skip link and the main landmark are
  * js/tasks/sp-vikunja-extras.js's. The Lazy group "a11y" (js/core/ui-layout.js; no switch, eager: "idle"). Registers:
  * MODAL_AFTER, Pipes: modal:html, Hooks: capture:open, capture:opened, drawer:open, drawer:closed, render:end. Tests:
- * test/k-a11y.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
+ * test/a11y-audit.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
 "use strict";
 const A11y = (function () {
   const mw = document.getElementById("modalWrap");

@@ -1,5 +1,5 @@
 /* Wave H: the offline speech engine (js/ai/stt-local.js, js/ai/stt-whisper-worker.js, js/ai/stt-offline.js; prefix w13c).
-   Run: NODE_PATH=<repo>/node_modules node app/test/h-speech.smoke.js   (ONLY=HSP-03 runs one)
+   Run: NODE_PATH=<repo>/node_modules node app/test/speech-offline.smoke.js   (ONLY=HSP-03 runs one)
    The app is served over http from a small local server (the built-in engine is a module worker from the app's origin, which
    a file:// page can't start); the model files come from a second local server (another origin, CORS) and from the real
    Trellis Sync server (server/src, /v1/models). Every other request is aborted.

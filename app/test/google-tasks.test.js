@@ -1,5 +1,5 @@
 "use strict";
-/* node app/test/h-gtasks.test.js — Google Tasks two-way sync engine (js/integrations/google-tasks.js GTasks) against the local
+/* node app/test/google-tasks.test.js — Google Tasks two-way sync engine (js/integrations/google-tasks.js GTasks) against the local
    fake Google OAuth + Tasks API (test/fixtures/fake-google.js), with a small in-memory Trellis side. Test ids HGT-Uxx. No
    real network, no real accounts.
    HGT-U01 due mapping (date only; a Trellis time of day is kept) and the fake's scope rule (a calendar-only token is refused)

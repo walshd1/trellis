@@ -21,7 +21,7 @@
  *          sealed next; js/sync/sync.js Keyring unlock)
  *   KIN-08 a change made just before a sync starts is carried by that sync (one sync, then the other device has it)
  * Needs the sync server serving the page, so run it from a copy of app/ and server/ outside .claude/.
- * Run: node app/test/k-interrupt.smoke.js */
+ * Run: node app/test/sync-interrupted.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -211,6 +211,6 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     await new Promise(r => { srv.once("exit", r); srv.kill("SIGTERM"); setTimeout(r, 3000); });
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
-  console.log(`\nk-interrupt: ${n} checks, ${fails.length} failed`);
+  console.log(`\nsync-interrupted.smoke.js: ${n} checks, ${fails.length} failed`);
   process.exit(fails.length ? 1 : 0);
 })();

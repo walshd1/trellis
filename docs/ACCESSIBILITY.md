@@ -8,7 +8,7 @@ screen-reader pass below and an outside audit are still to come.
 
 ## What is tested
 
-`node app/test/k-a11y.smoke.js` (ids KA11Y-xx) runs in Chromium through Playwright, with the network blocked and the
+`node app/test/a11y-audit.smoke.js` (ids KA11Y-xx) runs in Chromium through Playwright, with the network blocked and the
 example data loaded.
 
 **axe-core** (a test-only devDependency, MPL-2.0, injected by the test and never shipped) checks the rules tagged
@@ -171,7 +171,7 @@ Run this before a release, on a build with the example data loaded ("Load exampl
 
 ## Adding to it
 
-- New UI should pass `node app/test/k-a11y.smoke.js`.
+- New UI should pass `node app/test/a11y-audit.smoke.js`.
 - Build task lists with `listHTML(tasks, opts, name)` (nested subtasks) or `rowsList(name, tasks, opts)` (flat), or open one with `listOpen(name)` and give each row `liA(depth, place, count)` (js/core/ui-base.js), so the list semantics are in the markup. A start-up `AFTER` step that moves rows between lists needs nothing more: js/core/a11y.js renumbers them after it. A lazy one must renumber them itself.
 - Give every control a visible label, or an `aria-label` that starts with the visible text.
 - Make coloured text with `inkColor()` / `tagInk()`, never raw user colours.

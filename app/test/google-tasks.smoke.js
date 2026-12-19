@@ -11,7 +11,7 @@
    HGT-S04 Pull: remote edits, completion, new subtask, un-nesting and delete come back; Trellis-only fields stay.
    HGT-S05 Conflict: the newest change wins and the losing version is in the task's activity.
    HGT-S06 Import-only mode: Google's changes come in, nothing goes out.
-   Run: NODE_PATH=<repo>/node_modules node app/test/h-gtasks.smoke.js (from a copy outside any dot-folder: the server refuses
+   Run: NODE_PATH=<repo>/node_modules node app/test/google-tasks.smoke.js (from a copy outside any dot-folder: the server refuses
    to serve those). */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

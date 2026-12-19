@@ -8,13 +8,13 @@
  *   KDG-03 Copy puts exactly the reviewed text on the clipboard; Save as file downloads the same text; no request (fetch,
  *          XHR, beacon) carries the report
  *   KDG-04 the error ring keeps only the last 20 errors, redacted, in memory (nothing in localStorage)
- * Run: node app/test/k-diag.smoke.js (ONLY=KDG-02 runs one). Network is blocked. */
+ * Run: node app/test/diagnostics.smoke.js (ONLY=KDG-02 runs one). Network is blocked. */
 "use strict";
 const { grantClipboard } = require("./browser-lib.js");
 const fs = require("fs");
 const { skipE2E } = require("./e2e-lib.js");
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const S_ = suite("k-diag smoke");
+const S_ = suite("diagnostics.smoke.js");
 
 /* the personal and secret strings of the seeded library: none may reach the report */
 const SECRETS = ["Renew Priya's passport", "Ask Dr Okafor about the scan results", "PIN 4417 for the garage", "Quarterly board pack for Lumen Ltd", "Wedding of Ingrid and Tomasz",

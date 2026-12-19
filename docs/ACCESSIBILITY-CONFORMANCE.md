@@ -25,12 +25,12 @@
 
 | Test | What it runs |
 | --- | --- |
-| `app/test/k-a11y.smoke.js` (KA11Y-01 … 09) | axe-core 4 (rules tagged wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice) on every sidebar page, the core pages at phone width, the main dialogs and every look-and-feel preset, light and dark; serious and critical violations fail. Plus keyboard-only walks, semantics, reduced motion and 200 % / 400 % zoom. |
+| `app/test/a11y-audit.smoke.js` (KA11Y-01 … 09) | axe-core 4 (rules tagged wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa, best-practice) on every sidebar page, the core pages at phone width, the main dialogs and every look-and-feel preset, light and dark; serious and critical violations fail. Plus keyboard-only walks, semantics, reduced motion and 200 % / 400 % zoom. |
 | `app/test/a11y-gaps.smoke.js` (A11YG-01 … 03) | Task list semantics (list, listitem, level, position in set), the calendar month grid's keyboard model, whiteboard shapes from the keyboard. |
 | `app/test/list-markup.smoke.js` (LM-01 … 03) | The list markup helpers, windowed rows' positions, and rows renumbered after they move. |
 | `app/test/applock.smoke.js` | The app lock screen (a named modal dialog, focus kept inside, live status line). |
 
-axe-core is a test-only devDependency (MPL-2.0); k-a11y.smoke.js is the automated axe pass over the main views, so no
+axe-core is a test-only devDependency (MPL-2.0); a11y-audit.smoke.js is the automated axe pass over the main views, so no
 separate axe smoke was added.
 
 ## Principle 1: Perceivable

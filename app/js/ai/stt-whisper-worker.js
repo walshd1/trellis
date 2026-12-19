@@ -10,7 +10,7 @@
  *   → {type: "run", id, pcm: Float32Array (16 kHz mono), lang: "" | "en" | …}
  *                                                   ← {type: "progress", id, done: 0…1}* then {type: "text", id, text} | {type: "error", id, message}
  * Cancelling is stt-local.js terminating this worker (a running transcription can't be interrupted from a message: the
- * WebAssembly call holds the worker's thread). Tests: test/h-speech.smoke.js (HSP-03 runs the real runtime). */
+ * WebAssembly call holds the worker's thread). Tests: test/speech-offline.smoke.js (HSP-03 runs the real runtime). */
 "use strict";
 let rt = null, ctx = 0;
 const say = m => self.postMessage(m);

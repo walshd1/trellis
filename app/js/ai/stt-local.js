@@ -21,7 +21,7 @@
  *   → {type: "run", id, pcm: Float32Array (16 kHz mono), lang}      ← {type: "progress", id, done}* then
  *                                                                     {type: "text", id, text} | {type: "error", id, message}
  * Cancel (transcribe's signal) terminates the worker; the next transcription starts it again from the cache.
- * Tests: test/w13-cal.smoke.js W13C-09 (a fake engine), test/h-speech.smoke.js (the built-in runtime, server source, cancel). */
+ * Tests: test/w13-cal.smoke.js W13C-09 (a fake engine), test/speech-offline.smoke.js (the built-in runtime, server source, cancel). */
 "use strict";
 (function () {
   const W = window; const T = LXP("w13c.");

@@ -8,7 +8,7 @@
  * through the sync server, POST /v1/oauth/google/token) and the desktop / mobile apps (keychain sign-in, native HTTP).
  * ACT handlers: gt-on, gt-dir, gt-auto, gt-lists, gt-list-on, gt-list-target, gt-sync. Registers: Hooks: task:saved.
  * Settings written: gxTasks (not in SYNC_KEYS: lists, targets and cursors are this device's). Strings: gt.*.
- * Tests: test/h-gtasks.smoke.js, test/html-tag.smoke.js (HT-55). Setup: docs/google-tasks.md.
+ * Tests: test/google-tasks.smoke.js, test/html-tag.smoke.js (HT-55). Setup: docs/google-tasks.md.
  */
 "use strict";
 (function () {

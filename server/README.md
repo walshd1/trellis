@@ -1544,7 +1544,7 @@ What to expect afterwards:
 - **Shared spaces** come back with their members as of the backup; members' devices resync like any other.
 
 The drill is tested end to end: `test/backup.test.js` (round trip, refusals, new epochs) and
-`app/test/k-backup.smoke.js` (two browsers with an encrypted library, a 6 MB attachment, a single-device library: back
+`app/test/server-backup-drill.smoke.js` (two browsers with an encrypted library, a 6 MB attachment, a single-device library: back
 up while serving, change things, destroy the folder, restore, resync, compare).
 
 ## Security notes

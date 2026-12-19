@@ -97,7 +97,7 @@ const DevicesUI = (() => {
     else if (r.status) save({ devTryAt: Date.now() }); // an older server (404), or a token that may not register (403): try again later
   }
   /** After a key rotation: the credential the new key derives replaces the old one, and the other devices are removed.
-   * Survives a lost answer (k-data, test/k-interrupt.smoke.js KIN-07): the secret id is kept before the request, so a retry
+   * Survives a lost answer (k-data, test/sync-interrupted.smoke.js KIN-07): the secret id is kept before the request, so a retry
    * derives the same credential, and when the server already took it (the old one then gets a plain 401) the request is
    * repeated with the new credential, which the server accepts again, instead of signing in with the old one forever. */
   async function rekey() {

@@ -3,7 +3,7 @@
  * the first use works without Lazy.loadAll (the chat page, Settings → AI, the AI overview in search, Ask AI in the slash menu,
  * the drawer's AI button and meeting notes). Off: no js/ai/ file is requested, no errors across the main pages, and every AI
  * entry point is hidden while the theme files and mentions (moved out of js/ai/ai-writer.js) keep working.
- * Run: node app/test/d-ai.smoke.js (ONLY=DAI-03 runs one) */
+ * Run: node app/test/ai-switch.smoke.js (ONLY=DAI-03 runs one) */
 "use strict";
 const { browserType: chromium, onLoad, appPath, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
@@ -49,7 +49,7 @@ async function tour(ev, wait) {
 
 (async () => {
   browser = await chromium.launch();
-  console.log("d-ai.smoke.js");
+  console.log("ai-switch.smoke.js");
 
   await T("DAI-01", async ({ p, ok, ev }) => {
     const html = fs.readFileSync(path.join(ROOT, "index.html"), "utf8");
@@ -142,5 +142,5 @@ async function tour(ev, wait) {
 
   await browser.close();
   if (fails.length) { console.log(`\n${fails.length} failed:\n` + fails.join("\n")); process.exit(1); }
-  console.log(`d-ai.smoke.js: ${n} checks passed`);
+  console.log(`ai-switch.smoke.js: ${n} checks passed`);
 })();

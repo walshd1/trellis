@@ -33,7 +33,7 @@ const GROUPS = {
   docsorg: { files: ["js/notes/docs-org-ui.js"] },
   timetracking: { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking" },
   plugins: { files: ["js/integrations/plugin-runner.js", "js/integrations/plugins-api.js", "js/integrations/plugin-api-folders.js", "js/integrations/plugin-commands.js", "js/integrations/plugin-objects.js", "js/integrations/plugin-packages.js"], global: "OrgPlugins", key: "featPlugins" }, // test/d-plugins.smoke.js DPL-xx
-  ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/d-ai.smoke.js)
+  ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/ai-switch.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], always: true }, // no switch: the database views (Tier 2)
   editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools

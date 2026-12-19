@@ -3,7 +3,7 @@
  * META syncHa: the active address and the highest server epoch seen), Settings → Sync and the shell's sync label say
  * "Synced through the backup server", and "Use the main server again" goes back once the main address is the primary.
  * Loads at start-up (index.html). Emits Hooks w5dServer:url (a new server address saved). ACT w5d-srv, w5d-srv-insecure, w5d-ha-main …. Tests: test/w13-wave-e.smoke.js,
- * test/wave11-sec.smoke.js, test/wave5-data.smoke.js, test/n-ha.smoke.js. */
+ * test/wave11-sec.smoke.js, test/wave5-data.smoke.js, test/sync-failover.smoke.js. */
 "use strict";
 (() => {
   if (!window.W5D) return;

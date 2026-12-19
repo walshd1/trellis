@@ -7,7 +7,7 @@
  *   - Teams and Google Chat: the daily digest and reminders posted to a channel.
  * Setup: docs/integrations/microsoft-365.md, docs/integrations/google-workspace.md.
  * ACT handlers: qws-load, qws-connect, qws-disconnect, qws-cal, qws-cal-sync, qws-subs, qws-gmail, qws-gmail-now, qws-gwatch,
- * form:qws-chat, qws-chat-test, form:qws-link. Globals on W10IUI: wsHTML, wsLink. Tests: test/qb-workspace.smoke.js, test/html-tag.smoke.js (HT-44). */
+ * form:qws-chat, qws-chat-test, form:qws-link. Globals on W10IUI: wsHTML, wsLink. Tests: test/workspace-connections.smoke.js, test/html-tag.smoke.js (HT-44). */
 "use strict";
 (function () {
   if (!globalThis.W10IUI || !W10IUI._h) return;

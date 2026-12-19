@@ -7,7 +7,7 @@
  *          succeeds or fails softly (the next one catches up), none loses an edit
  *   OCL-03 after the move the device syncs through the same address; node 2 holds every edit, node 1's old copy refuses
  *          to serve; no page errors
- * Run: node app/test/o-cluster.smoke.js */
+ * Run: node app/test/cluster-move.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -100,6 +100,6 @@ const ctl = (base, method, p, body) => fetch(base + p, { method, headers: { Auth
     await browser.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-  console.log(`\no-cluster smoke: ${n - fails.length}/${n} passed`);
+  console.log(`\ncluster-move.smoke.js: ${n - fails.length}/${n} passed`);
   process.exit(fails.length ? 1 : 0);
 })();

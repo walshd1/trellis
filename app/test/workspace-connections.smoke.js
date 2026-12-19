@@ -4,7 +4,7 @@
    QWS-S01 the lazily loaded Settings section: loads the connection from the server (connected through the server's own
            begin / callback pages), turns the Outlook calendar on, saves a Teams webhook (never read back) and posts the
            digest; the task menu's Link a cloud file links a SharePoint file to a task through the server.
-   Run: NODE_PATH=<repo>/node_modules node app/test/qb-workspace.smoke.js (QB_WEB_DIR: serve the app from another path, e.g.
+   Run: NODE_PATH=<repo>/node_modules node app/test/workspace-connections.smoke.js (QB_WEB_DIR: serve the app from another path, e.g.
    a symlink, when the checkout sits under a dot-folder the web server refuses to serve from) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

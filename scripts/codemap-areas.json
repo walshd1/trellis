@@ -451,7 +451,7 @@
   },
   "js/integrations/google-tasks.js": {
    "area": "integrations",
-   "note": "Wave H (h-gtasks): Google Tasks API v1 adapter and two-way sync engine (incremental pulls, subtasks, order, conflicts); first file of the gtasks Lazy group. Pure GTasks runs in Node (test/h-gtasks.test.js)."
+   "note": "Wave H (h-gtasks): Google Tasks API v1 adapter and two-way sync engine (incremental pulls, subtasks, order, conflicts); first file of the gtasks Lazy group. Pure GTasks runs in Node (test/google-tasks.test.js)."
   },
   "js/integrations/google-tasks-ui.js": {
    "area": "integrations",

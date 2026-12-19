@@ -11,7 +11,7 @@
  * addresses, tokens, keys or passphrases. Three layers: only safe value shapes are copied, every line goes through the
  * secret redaction (js/security/redaction.js Redaction.redact), and a last pass removes any library name, title or note
  * line, email address and URL that still appears (scrub). Loaded on first use (lzJS("io/diagnostics"), js/sync/sync-settings.js
- * ACT px-diag). ACT: dgr-copy, dgr-save. Tests: test/k-diag.smoke.js. */
+ * ACT px-diag). ACT: dgr-copy, dgr-save. Tests: test/diagnostics.smoke.js. */
 "use strict";
 const Diagnostics = (function () {
   const IT = LXP("dgr.");

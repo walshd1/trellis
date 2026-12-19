@@ -6,7 +6,7 @@
    QA-S02 choosing Tasks for a list and Sync now imports its tasks at the server
    QA-S03 the task menu's "Link a Nextcloud file" browses folders and adds the file's link to the task
    QA-S04 Matrix notices are saved from the form and the access token is not read back
-   Run: NODE_PATH=<repo>/node_modules node app/test/qa-nextcloud.smoke.js */
+   Run: NODE_PATH=<repo>/node_modules node app/test/nextcloud.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

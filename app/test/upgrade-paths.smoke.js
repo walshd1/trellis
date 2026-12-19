@@ -19,7 +19,7 @@
  *          the server and in local mode (--data-dir) on the old directory; once a device with the passphrase moved the
  *          library to Argon2id (package l-crypto), the stored PBKDF2 key is refused with a clear message and the passphrase
  *          given once with --store-key stores the new key
- * Run: node app/test/k-upgrade.smoke.js */
+ * Run: node app/test/upgrade-paths.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

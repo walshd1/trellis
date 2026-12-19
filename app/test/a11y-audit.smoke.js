@@ -15,7 +15,7 @@
  *            switches and the board's move alternative have names and states
  *   KA11Y-09 reduced motion turns transitions and animations off; 200 % zoom (640 px wide CSS viewport) has no page-level
  *            horizontal scroll
- * Run: node app/test/k-a11y.smoke.js (ONLY=KA11Y-03 runs one; A11Y_REPORT=1 prints every violation, allowlisted too,
+ * Run: node app/test/a11y-audit.smoke.js (ONLY=KA11Y-03 runs one; A11Y_REPORT=1 prints every violation, allowlisted too,
  * and does not fail; A11Y_ROUTES=a,b limits the pages). Network is blocked. */
 "use strict";
 const { browserType, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

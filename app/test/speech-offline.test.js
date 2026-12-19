@@ -6,7 +6,7 @@
    sources are wired: setup-native.js registers TrellisSpeechPlugin, the iOS bridge registers it, the usage texts and the
    on-device flags are there.
    The plugins themselves (Java / Swift) can't run here: docs/native.md "Manual device checklist" lists what to check on a phone.
-   Run: node app/test/h-speech.test.js */
+   Run: node app/test/speech-offline.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -94,6 +94,6 @@ test("HS-05 native sources: registered, on-device only, with usage texts", () =>
 (async () => {
   for (const [name, fn] of queue) { try { await fn(); pass++; } catch (e) { fail++; failures.push(`✗ ${name}\n    ${String(e && e.stack || e).split("\n").slice(0, 4).join("\n    ")}`); } }
   failures.forEach(f => console.log(f));
-  console.log(`h-speech.test.js: ${pass} passed, ${fail} failed`);
+  console.log(`speech-offline.test.js: ${pass} passed, ${fail} failed`);
   if (fail) process.exit(1);
 })();

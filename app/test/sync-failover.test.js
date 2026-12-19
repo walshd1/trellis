@@ -1,5 +1,5 @@
 "use strict";
-/* node test/n-ha-failover.test.js — device failover to a backup sync server (package n-ha), Node unit tests (NHA-Uxx).
+/* node test/sync-failover.test.js — device failover to a backup sync server (package n-ha), Node unit tests (NHA-Uxx).
    TrellisSyncHttp.createFailoverProvider over two fake servers (a fetch that answers like /v1/health and /v1/data, with
    X-Trellis-Epoch): it switches on a network error, a 502 / 504 or a 503 standby / fenced only to an address that answers as
    a primary with an epoch not below the highest seen; it never flaps (minimum stay, back-off doubling); it goes back to the
@@ -165,6 +165,6 @@ test("NHA-U08 restored-server case, encrypted library: refused as a rollback (no
     try { await fn(); passed++; console.log("  ok   " + name); }
     catch (e) { failed++; console.log("  FAIL " + name + "\n", e); }
   }
-  console.log(`\nn-ha-failover: ${passed} passed, ${failed} failed`);
+  console.log(`\nsync-failover.test.js: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

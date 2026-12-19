@@ -8,7 +8,7 @@
  *          goes through it: Settings → Sync and the sync label say "Synced through the backup server"
  *   NHA-03 the old primary restarts with TRELLIS_SYNC_PEER and fences itself (503 fenced); the device keeps syncing through
  *          the backup, and "Use the main server again" refuses to go back to it; nothing was lost
- * Run: node app/test/n-ha.smoke.js */
+ * Run: node app/test/sync-failover.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -107,6 +107,6 @@ const read = f => { try { return fs.readFileSync(f, "utf8"); } catch (e) { retur
     await browser.close();
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-  console.log(`\nn-ha smoke: ${n - fails.length}/${n} passed`);
+  console.log(`\nsync-failover.smoke.js: ${n - fails.length}/${n} passed`);
   process.exit(fails.length ? 1 : 0);
 })();
