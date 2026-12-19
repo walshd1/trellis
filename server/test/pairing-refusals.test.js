@@ -7,6 +7,8 @@
           a code no request has (pair_code)
    PRF-03 who may do what: an API token cannot claim, a device cannot make a setup key (devices_forbidden), no one but the
           device itself binds or replaces its credential (devices_forbidden)
+   PRF-04 deny: the approver can deny at every waiting state (claimed to approved), after which the new device cannot
+          go on; a second deny is refused with pair_state (it used to be accepted in any state)
    The accepted flow and the other failures (mismatch, deny, expiry, limits) are in test/devices.test.js (DV-05, DV-06).
    Run: cd server && node --test test/pairing-refusals.test.js */
 "use strict";
@@ -74,6 +76,28 @@ describe("device pairing refusals", () => {
       if (next) { const r = await steps[next](); assert.equal(r.status, 200, next + ": " + r.text); }
     }
     const done = await steps.complete(); assert.equal(done.status, 201, "the right step at the end still works: " + done.text);
+  });
+
+  test("PRF-04 deny at every waiting state, and not twice", async () => {
+    const order = [["claimed", null], ["committed", "commit"], ["nonce", "nonce"], ["revealed", "reveal"], ["approved", "approve"]];
+    for (let i = 0; i < order.length; i++) {
+      const p = await request();
+      const go = {
+        commit: () => p.N("POST", { step: "commit", commit: commitOf(p.pubN, p.pubA, p.nN) }),
+        nonce: () => p.A("POST", { step: "nonce", nonce: b64() }),
+        reveal: () => p.N("POST", { step: "reveal", nonce: p.nN }),
+        approve: () => p.A("POST", { step: "approve", box: { iv: "aXY", ct: "Y3Q" } }),
+      };
+      assert.equal((await h.api("POST", "/v1/devices/pair/claim", { token: approver.credential, body: { code: p.code, pub: p.pubA } })).status, 200);
+      for (let j = 1; j <= i; j++) { const r = await go[order[j][1]](); assert.equal(r.status, 200, order[j][1] + ": " + r.text); }
+      const state = order[i][0];
+      assert.equal((await p.N("GET")).json.state, state);
+      const d = await p.A("POST", { step: "deny" });
+      assert.equal(d.status, 200, state + ": deny → " + d.text);
+      assert.equal((await p.N("GET")).json.state, "denied", state + ": the new device sees denied");
+      await refuses(p, state + ": deny again", () => p.A("POST", { step: "deny" }), outOfTurn("denied"));
+      await refuses(p, state + ": complete after deny", () => p.N("POST", { step: "complete", id: newId(), credential: newCred() }), outOfTurn("denied"));
+    }
   });
 
   test("PRF-02 malformed steps and an unknown code", async () => {

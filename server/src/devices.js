@@ -414,6 +414,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       r.box = { iv: box.iv, ct: box.ct }; r.state = "approved";
       audit("device.pair.approve", { ns, id: r.id, approver: r.approver });
     } else if (b.step === "deny") {
+      // the approver may withdraw until the new device starts completing; a denied request stays denied
+      if (r.state === "completing" || r.state === "denied") wrong();
       r.state = "denied"; r.box = null;
       audit("device.pair.deny", { ns, id: r.id, approver: r.approver });
     } else throw new HttpError(400, "`step` must be nonce, approve or deny");

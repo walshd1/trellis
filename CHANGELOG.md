@@ -313,6 +313,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   time it passed seven runs with up to four at once. The fixed-sleep baseline falls from 1,686 to 1,630.
 - Tests: R2A-01's rename check and `ui-layout`'s "fold persists per device" wait for the value (TST-01 fix): the
   block redraws and the layout is saved a moment later, and both failed twice in CI's WebKit jobs after settling.
+- Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
+  approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
+  turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
 - Tests: PA-18 checks why each refused passkey sign-in was refused, from the audit log. Its wrong-origin request
   reused a challenge the sign-in before it had spent, so it was refused for the challenge and never reached the origin
   check; it now has a fresh one. New cases: a reused, a made-up and a registration challenge, and an unknown user
