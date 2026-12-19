@@ -311,6 +311,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   they were. Each suite passed three runs with several at once. The fixed-sleep baseline falls from 1,751 to 1,686.
 - Tests: `org-extra` settles after each action (TST-01, step 19). It was tried before and left as it was; this
   time it passed seven runs with up to four at once. The fixed-sleep baseline falls from 1,686 to 1,630.
+- Tests: R2A-01's rename check and `ui-layout`'s "fold persists per device" wait for the value (TST-01 fix): the
+  block redraws and the layout is saved a moment later, and both failed twice in CI's WebKit jobs after settling.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their

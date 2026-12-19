@@ -3,7 +3,7 @@
    Run: node test/r2-anytype.smoke.js */
 "use strict";
 const { harness, typeIn, newPage, body, ED } = require("./docs-lib");
-const { settle } = require("./wait-lib.js");
+const { settle, until } = require("./wait-lib.js");
 const H = harness("r2-anytype.smoke.js");
 const { T } = H;
 const ui = ev => ev(() => OM.ui().then(() => true));
@@ -26,7 +26,7 @@ H.run(async () => {
     await p.waitForSelector(inp); await p.fill(inp, "Frank Herbert"); await p.press(inp, "Tab"); await settle(p);
     ok(await ev(([id, f]) => (S.pages[id].cf || {})[f] === "Frank Herbert", [pid, fid]), "editing in the block writes the page's value");
     await ev(f => OM.updateProp(f, { title: "Writer" }), fid); await settle(p);
-    ok(/Writer/.test(await ev(() => document.querySelector("#viewBody .dxk-prop").textContent)), "the block follows a rename");
+    ok(await until(p, () => /Writer/.test((document.querySelector("#viewBody .dxk-prop") || {}).textContent || "")), "the block follows a rename");
     await ev(f => OM.removeProp(f), fid); await settle(p);
     ok(/deleted/i.test(await ev(() => document.querySelector("#viewBody .dxk-prop").innerText)), "and says when the property is deleted");
   });

@@ -1,7 +1,7 @@
 /* Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
    Run: node test/ui-layout.smoke.js */
 const path = require("path");
-const { browserType, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType, settle, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
 const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
@@ -24,7 +24,7 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   ok(await ev(() => ["today", "upcoming", "myday", "important", "tomorrow", "planned", "all"].every(r => document.querySelector(`#side [data-nav-group="smart"] [data-route="${r}"]`)) && !document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "smart lists sit in the open Smart lists group (not hidden in Extras)");
   ok(await ev(() => document.querySelector('#side [data-nav-group="extras"] .nav-items').hidden), "Extras folded by default");
   await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await settle(p);
-  ok(await ev(() => document.querySelector('#side [data-nav-group="lists"] .nav-items').hidden && JSON.parse(localStorage.getItem("trellis-layout-v1")).navFolded.lists === true), "fold persists per device");
+  ok(await until(p, () => document.querySelector('#side [data-nav-group="lists"] .nav-items').hidden && (JSON.parse(localStorage.getItem("trellis-layout-v1") || "{}").navFolded || {}).lists === true), "fold persists per device");
   await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await settle(p);
   await ev(() => go("settings/appearance")); await settle(p);
   await p.locator('[data-act-change="nav-hide"][data-v="board"]').uncheck(); await settle(p);
