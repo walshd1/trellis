@@ -11,7 +11,7 @@
     "js/notes/app-link-previews.js:lsGet: vm-loaded by test/link-preview-net.test.js (no core.js lsGetJSON there)",
     "js/notes/app-link-previews.js:lsSet: vm-loaded by test/link-preview-net.test.js (no core.js lsSetJSON there)",
     "js/notes/search-query.js:escH: Node-required pure module; its twin in lib/doc-render.js is vendored to the server",
-    "js/plane/importers.js:lc: Node-required (test/plane-import.test.js), the pure part runs without core.js",
+    "js/plane/importers.js:lc: Node-required (test/tracker-importers.test.js), the pure part runs without core.js",
     "js/plane/work-items.js:lc: Node-required (test/crdt-fields.test.js), the pure part runs without core.js",
     "js/spaces/p2p-lan.js:sleep: Node-required (test/p2p-lan.test.js), loads without core.js",
     "js/tasks/time-tracking.js:hmToMin: Node-required by unit tests (no core.js there)",

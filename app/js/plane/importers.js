@@ -13,13 +13,13 @@
  *   input on Settings → Import, a wizard action, Link pull requests now, or the timer once a project has a repository and a
  *   token). pr-links.js keeps the project-settings section, the drawer chips, the token helpers, the styles and the timer.
  *   In Node (tests) it is the pure part only.
- * Tests: test/plane-import.test.js (pure), test/plane-b.smoke.js (PLB-9x). */
+ * Tests: test/tracker-importers.test.js (pure), test/plane-b.smoke.js (PLB-9x). */
 "use strict";
 const PLI = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const H = {};
   const { list: LST, text: txt } = SJ; // a list / text field of untrusted JSON (anything else as [] / "")
-  // dup-ok: Node-required (test/plane-import.test.js), the pure part runs without core.js
+  // dup-ok: Node-required (test/tracker-importers.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   /** A date value (ISO text or anything Date reads) as "YYYY-MM-DD", or null. */
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };

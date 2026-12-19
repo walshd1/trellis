@@ -10,7 +10,7 @@
  * are local too (`<taskKey>-c<n>`) and may be replaced by the app.
  * Loads lazily, first file of the Lazy group "importers" (js/io/import-ui.js; callers run `await Lazy.use("importers")`); Node:
  * required by the unit tests. Tests: test/importers.test.js,
- * test/io-extra.test.js, test/integrations.test.js, test/plane-import.test.js, test/taskwarrior.test.js. */
+ * test/io-extra.test.js, test/integrations.test.js, test/tracker-importers.test.js, test/taskwarrior.test.js. */
 const Importers = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

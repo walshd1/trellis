@@ -4,7 +4,7 @@
    names · B7 Gantt double-click · B8 Review Due takes Next tasks · B9 person: matches @Name · B10 My Day uses planned and
    start of next day · B11 subtasks follow their parent's project (Undo) · B13 SP "C" key, past-midnight blocks, undated
    Gantt parents.
-   Run: node test/bugs.smoke.js */
+   Run: node test/benchmark-regressions.smoke.js */
 const path = require("path");
 const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");

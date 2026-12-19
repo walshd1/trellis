@@ -2,7 +2,7 @@
  * Loads at start-up (an index.html script), main global W13C.
  * ACT handlers: w13c. Registers: AFTER, DRAWER_SECTIONS, SETTINGS_SECTIONS, Store.on, SETTINGS_CATEGORY_OF:
  *   w13c-look. Stored: layout lookupTitles, layout sttLocalReady, layout sttProvider, layout w13cRetry.
- * Tests: w13-cal.smoke.js, w13-import.test.js, w13-wave-e.smoke.js, wave9-pages.smoke.js.
+ * Tests: w13-cal.smoke.js, outlook-tasks-import.test.js, w13-wave-e.smoke.js, wave9-pages.smoke.js.
  */
 "use strict";
 const W13C = (() => {

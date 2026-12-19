@@ -5,7 +5,7 @@
  * Globals: QuickAdd. Node: module.exports = QuickAdd (js/core/parse.js exports it with Filter).
  * Loading: a classic script tag in index.html after js/core/parse-dates.js (also vendored by the server).
  * Tests: test/parse.test.js, test/parse-golden.test.js, test/startup-split.test.js, test/taskwarrior.test.js,
- * test/w13-dates.test.js, test/todo-tt.smoke.js. */
+ * test/calendar-display-dates.test.js, test/todo-tt.smoke.js. */
 const QuickAdd = (() => {
   "use strict";
   const node = typeof module !== "undefined";

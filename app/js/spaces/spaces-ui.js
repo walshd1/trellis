@@ -6,7 +6,7 @@
  * selectors through CSS.escape (R4-02). No state of its own besides what is on screen (SpacesUI.view).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: spu-go, spu-home, spu-export, form:spu-create, form:spu-paste,
  * form:spu-join, form:spu-invite, spu-copy, spu-letin, spu-approve, spu-role (proposes) / spu-role-ok …, spx-pv / spx-go (WS4 G9: the owner turns on end-to-end
- * encryption, src/space-convert.js). Tests: test/ws4-spaces.smoke.js, test/r16.smoke.js, test/spaces-e2e.smoke.js,
+ * encryption, src/space-convert.js). Tests: test/ws4-spaces.smoke.js, test/roster-unknown-op.smoke.js, test/spaces-e2e.smoke.js,
  * test/spaces-r3.smoke.js, test/spaces.smoke.js. */
 "use strict";
 (function () {

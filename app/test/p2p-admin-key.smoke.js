@@ -7,10 +7,10 @@
    R15S-05b ticked: after a reload the device still holds the admin key and can show a pairing offer.
    R15S-01  a junk roster op persisted in IndexedDB "trellis-peer" (correct id, no valid signature: what a paired device
             could pass on before R15-01) is refused on load and deleted from storage.
-   Run: node app/test/r15.smoke.js   (ONLY=R15S-05a to run one case) */
+   Run: node app/test/p2p-admin-key.smoke.js   (ONLY=R15S-05a to run one case) */
 "use strict";
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const S_ = suite("r15 smoke");
+const S_ = suite("p2p-admin-key.smoke.js");
 /** A device: one more page (c.open) on the app served over HTTP. */
 async function device(c) {
   const p = await c.open();

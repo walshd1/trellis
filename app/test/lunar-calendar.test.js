@@ -1,4 +1,4 @@
-/* W7D-L: embedded Chinese lunisolar table (js/calendar/lunar.js). Run: node test/wave7-lunar.test.js */
+/* W7D-L: embedded Chinese lunisolar table (js/calendar/lunar.js). Run: node test/lunar-calendar.test.js */
 "use strict";
 const assert = require("node:assert");
 const L = require("../js/calendar/lunar.js");
@@ -39,4 +39,4 @@ ok(fest("2027-02-06") === "春节" && fest("2027-02-05") === "除夕" && fest("2
 ok(fest("2026-02-16") === "除夕", "除夕 2026-02-16 (30-day 12th month)");
 const ci = L.calendarInfo("2026-12-25"); ok(ci.monthText === "冬月" && ci.dayText === "十七", "calendar text 2026-12-25: 冬月 十七");
 ok(L.monthDayKey("2026-02-17") === "1/1" && L.monthDayKey("2027-02-06") === "1/1", "yearly repeat key 1/1 on both New Years");
-console.log(`wave7-lunar.test.js: ${n} checks passed`);
+console.log(`lunar-calendar.test.js: ${n} checks passed`);

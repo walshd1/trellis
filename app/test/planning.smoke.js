@@ -2,7 +2,7 @@
    docs/benchmarks/FULL-THINGS.md and FULL-OMNIFOCUS.md:
    TO-when · TO-anytime · TO-evening · TO-upcoming-repeat · TO-project-when · TO-project-repeat · TO-paste · TO-tagkeys ·
    TO-tagbar · TO-defer-another · TO-action-group · TO-forecast · TO-focus · TO-avail · TO-outline · TO-phone
-   Run: node test/things-of.smoke.js */
+   Run: node test/planning.smoke.js */
 const path = require("path");
 const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");

@@ -1,6 +1,6 @@
 /* Trellis calendar feeds: iCalendar parsing and recurrence expansion (wave 13 C, FULL-MINDWTR N2).
  * Pure (no DOM). Loaded on first use by js/calendar/subscriptions.js (calendar subscriptions), requireable from Node
- * (test/w13-ics.test.js) and vendorable by the sync server. Written from RFC 5545: 3.3.10 RECUR, 3.8.4.4 RECURRENCE-ID,
+ * (test/ics-recurrence.test.js) and vendorable by the sync server. Written from RFC 5545: 3.3.10 RECUR, 3.8.4.4 RECURRENCE-ID,
  * 3.8.5.1 EXDATE, 3.8.5.2 RDATE. Global TrellisIcsExpand / module.exports:
  *   parse(text) → the master events (array) with .overrides {uid: [override event]} and .warnings ["rrule", …]
  *   expand(events, lo, hi, source, feedId, overrides?) → instances overlapping lo…hi (day strings, inclusive), in the

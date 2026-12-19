@@ -53,7 +53,7 @@
  * by the server for its CLI and API, server/scripts/vendor.js).
  * No ACT handlers, hooks or settings of its own; the app passes its settings in opts / ctx.
  * Tests: test/parse.test.js, test/parse-golden.test.js, test/startup-split.test.js, test/taskwarrior.test.js, test/taskwarrior-r2.test.js, test/taskwarrior-r3.test.js,
- * test/w13-dates.test.js, test/i18n-extra.test.js, test/todo-tt.smoke.js, test/search-citations.smoke.js. */
+ * test/calendar-display-dates.test.js, test/i18n-extra.test.js, test/todo-tt.smoke.js, test/search-citations.smoke.js. */
 const Filter = (() => {
   "use strict";
   const node = typeof module !== "undefined";

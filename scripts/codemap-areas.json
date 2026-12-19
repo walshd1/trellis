@@ -1255,7 +1255,7 @@
   },
   "js/io/outlook-tasks.js": {
    "area": "io",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/w13-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page."
   },
   "js/sync/dropbox-files.js": {
    "area": "sync",

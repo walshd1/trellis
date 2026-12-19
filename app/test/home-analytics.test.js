@@ -1,5 +1,5 @@
 /* js/plane/home-analytics.js pure parts (Plane gap 8): the X × segment analytics table and the XLSX writer. Ids PLB-8x.
-   Run: node test/plane-home.test.js */
+   Run: node test/home-analytics.test.js */
 "use strict";
 const assert = require("node:assert");
 const PLH = require("../js/plane/home-analytics.js");
@@ -27,4 +27,4 @@ ok("PLB-81 XLSX: a valid package (content types, workbook, sheet) with numbers a
   assert.strictEqual(PLH.csvOf([["a,b", 1]]), '"a,b",1\r\n');
 });
 
-console.log(`plane-home.test.js: ${n} checks passed`);
+console.log(`home-analytics.test.js: ${n} checks passed`);

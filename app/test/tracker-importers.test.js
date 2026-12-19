@@ -1,5 +1,5 @@
 /* js/plane/importers.js pure parts (Plane gap 9): Jira / Linear / Asana exports, mapping, plan; pull-request links over a fake
-   network. Ids PLB-9x. Run: node test/plane-import.test.js */
+   network. Ids PLB-9x. Run: node test/tracker-importers.test.js */
 "use strict";
 const assert = require("node:assert");
 const PLI = require("../js/plane/importers.js");
@@ -55,4 +55,4 @@ ok("PLB-92 pull requests: identifiers found in title, body or branch; GitHub and
   await assert.rejects(PLI.fetchPRs({ provider: "github", repo: "nope/x" }, "t", fake), /404/);
 });
 
-Promise.all(pending).then(() => console.log(`plane-import.test.js: ${n} checks passed`), e => { console.error(e); process.exit(1); });
+Promise.all(pending).then(() => console.log(`tracker-importers.test.js: ${n} checks passed`), e => { console.error(e); process.exit(1); });

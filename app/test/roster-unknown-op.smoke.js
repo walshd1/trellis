@@ -2,10 +2,10 @@
    this version does not know shows "update the app" on its members screen.
    R16S-07  a space record with e2eUpdate (js/spaces/spaces-e2e.js warnOf: flags.update, set by refresh() on an unknown op type)
             shows the warning, in English and in another language; without it, none.
-   Run: node app/test/r16.smoke.js   (ONLY=R16S-07 to run one case) */
+   Run: node app/test/roster-unknown-op.smoke.js   (ONLY=R16S-07 to run one case) */
 "use strict";
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const S_ = suite("r16 smoke");
+const S_ = suite("roster-unknown-op.smoke.js");
 /** A device: one more page (c.open) on the app served over HTTP. */
 async function device(c) {
   const p = await c.open();

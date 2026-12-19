@@ -1,6 +1,6 @@
 /* Round 10 clean-room build, wave A: display dates in another calendar (A35, core.js fmtDateCal) and the row-12 guard
    (Mindwtr quick-add style with "Clean up date text" off keeps the date words and still sets the date).
-   Run: node app/test/w13-dates.test.js */
+   Run: node app/test/calendar-display-dates.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");

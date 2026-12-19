@@ -12,7 +12,7 @@
             past the grace period it stays held, not skipped)
      info   random P2P histories with 2+ admins settle (fuzz-roster 7 p2p: 0 diverged); the group's admin key cannot be
             counter-removed by a revoked admin; only members who may write count for a newer-epoch claim
-   (R15-05: app/test/r15.smoke.js; server: server/test/redteam-r15.test.js)
+   (R15-05: app/test/p2p-admin-key.smoke.js; server: server/test/redteam-r15.test.js)
    Run: node app/test/r15.test.js [prefix] */
 "use strict";
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1

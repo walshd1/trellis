@@ -406,6 +406,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `calendar-lazy`, `d-collab` → `restricted-projects`, `d-notes` → `notes-lazy`, `d-plugins` → `plugins-switch`,
   `e-lazy` → `lazy-groups`, `e-sec` → `lazy-features-security`, `zk-more` → `slip-box-extras`, `wave11-search` →
   `search-citations`, `wave12-notes` → `csl-citations`. Ids are unchanged. Clean code audit A11 step 3.
+- Tests: 12 more app test files take their new names: `bugs` → `benchmark-regressions`, `plane-home` →
+  `home-analytics`, `plane-import` → `tracker-importers`, `r15` → `p2p-admin-key`, `r16` → `roster-unknown-op`,
+  `r19-files` → `files-safety`, `redteam-depth` → `deep-nesting`, `things-of` → `planning`, `w13-dates` →
+  `calendar-display-dates`, `w13-ics` → `ics-recurrence`, `w13-import` → `outlook-tasks-import`, `wave7-lunar` →
+  `lunar-calendar`. Ids are unchanged. Clean code audit A11 step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

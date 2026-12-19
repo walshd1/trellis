@@ -2,7 +2,7 @@
  * actions) pages of js/tasks/planning.js. Loads lazily (lazy, loaded by js/tasks/planning.js Lazy.group("pnpages")), not at
  * start-up: when the browser is idle, or on first use (Lazy.body "outline"; BODY.forecast is a lazyBody entry in planning.js,
  * this file sets LZ_BODY.forecast). Uses planning.js's top-level helpers (FC_DAYS, FLOW_L, PN).
- * Tests: test/r10-tasks.smoke.js, test/things-of.smoke.js, test/startup-split.test.js. */
+ * Tests: test/r10-tasks.smoke.js, test/planning.smoke.js, test/startup-split.test.js. */
 "use strict";
 /** The Forecast data (a top-level declaration, so a global as before; test/extension-order.smoke.js XO-21): open tasks by day from today for FC_DAYS days, overdue ones and calendar events (Pipes "forecast" adds more). */
 function forecastData() {

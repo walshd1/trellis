@@ -6,7 +6,7 @@
  * Globals: ParseCore (a frozen object of the names js/core/parse-quickadd.js and js/core/parse.js take from it). Node:
  * module.exports = ParseCore.
  * Loading: a classic script tag in index.html before js/core/parse-quickadd.js (also vendored by the server).
- * Tests: test/parse.test.js, test/parse-golden.test.js, test/w13-dates.test.js, test/taskwarrior.test.js,
+ * Tests: test/parse.test.js, test/parse-golden.test.js, test/calendar-display-dates.test.js, test/taskwarrior.test.js,
  * test/i18n-extra.test.js. */
 const ParseCore = (() => {
   "use strict";

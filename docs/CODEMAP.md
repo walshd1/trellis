@@ -83,7 +83,7 @@ Trellis engine: pure GTD rules (availability, Focus sections, sequential project
 
 - Loads: start-up
 - Defines (main: `Engine`): `Engine`
-- Tests: bench-engine.smoke.js*, bench-engine.test.js, bugs.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, final.smoke.js*, fixes-data.test.js, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, things-of.smoke.js*, ui-flows.smoke.js, ui-sp.smoke.js*, upgrade-paths.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
+- Tests: bench-engine.smoke.js*, bench-engine.test.js, benchmark-regressions.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, final.smoke.js*, fixes-data.test.js, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, planning.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, ui-sp.smoke.js*, upgrade-paths.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-core-recur-js"></a>
 ### js/core/recur.js
@@ -92,7 +92,7 @@ Trellis — recurrence engine (pure). Clean-room implementation from public docs
 
 - Loads: start-up
 - Defines (main: `Recur`): `Recur`
-- Tests: bench-engine.test.js, extension-order.smoke.js*, g-tasks.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse-golden.test.js, parse.test.js, plan-engine.test.js, recur.test.js, sp-vik.smoke.js*, startup-split.test.js, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, things-of.smoke.js*, ui-flows.smoke.js, ui-sp.test.js, w13-dates.test.js, wave9-ai.smoke.js*, ws2-gaps.test.js
+- Tests: bench-engine.test.js, calendar-display-dates.test.js, extension-order.smoke.js*, g-tasks.test.js, globals.smoke.js*, importers.test.js, integrations.test.js, io-extra.test.js, parse-golden.test.js, parse.test.js, plan-engine.test.js, planning.smoke.js*, recur.test.js, sp-vik.smoke.js*, startup-split.test.js, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, ui-flows.smoke.js, ui-sp.test.js, wave9-ai.smoke.js*, ws2-gaps.test.js
 
 <a id="f-js-core-parse-dates-js"></a>
 ### js/core/parse-dates.js
@@ -110,7 +110,7 @@ Quick-add parser and filter compiler, part 2 of 3, the quick-add parser (QuickAd
 
 - Loads: start-up; Part 2 of the parser (CORE-04 step 4): QuickAdd, split from js/core/parse.js; it takes its date helpers from ParseCore (js/core/parse-dates.js). js/core/parse.js keeps Filter and the Node export {QuickAdd, Filter}.
 - Defines (main: `QuickAdd`): `QuickAdd`
-- Tests: choices.smoke.js*, fixes-data.test.js*, fixes-ui.smoke.js*, g-tasks.test.js*, i18n-extra.smoke.js*, i18n-extra.test.js*, parse-golden.test.js*, parse.test.js*, presets.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js*, taskwarrior-r3.test.js*, taskwarrior.test.js*, todo-tt.smoke.js*, w13-dates.test.js*, w13-native.test.js*, wave6-data.smoke.js*, wave9-ai.smoke.js*
+- Tests: calendar-display-dates.test.js*, choices.smoke.js*, fixes-data.test.js*, fixes-ui.smoke.js*, g-tasks.test.js*, i18n-extra.smoke.js*, i18n-extra.test.js*, parse-golden.test.js*, parse.test.js*, presets.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js*, taskwarrior-r3.test.js*, taskwarrior.test.js*, todo-tt.smoke.js*, w13-native.test.js*, wave6-data.smoke.js*, wave9-ai.smoke.js*
 
 <a id="f-js-core-parse-js"></a>
 ### js/core/parse.js
@@ -119,7 +119,7 @@ Quick-add parser and filter compiler, part 3 of 3, the filter query compiler (Fi
 
 - Loads: start-up
 - Defines (main: `Filter`): `Filter`
-- Tests: admin-page.smoke.js*, extension-order.smoke.js*, fixes-data.test.js, fixes-ui.smoke.js*, g-tasks.test.js, html-tag.smoke.js*, i18n-extra.test.js, parse-golden.test.js, parse.test.js, r10-notes.smoke.js*, r12.smoke.js, regex-safety.test.js, search-citations.smoke.js, space-view-state.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-flows.smoke.js, w13-dates.test.js, w13-native.test.js, w13-org.smoke.js*, ws2-gaps.smoke.js*, ws2-gaps.test.js
+- Tests: admin-page.smoke.js*, calendar-display-dates.test.js, extension-order.smoke.js*, fixes-data.test.js, fixes-ui.smoke.js*, g-tasks.test.js, html-tag.smoke.js*, i18n-extra.test.js, parse-golden.test.js, parse.test.js, r10-notes.smoke.js*, r12.smoke.js, regex-safety.test.js, search-citations.smoke.js, space-view-state.smoke.js*, startup-split.test.js, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js, taskwarrior-r3.test.js, taskwarrior.test.js, todo-tt.smoke.js, ui-flows.smoke.js, w13-native.test.js, w13-org.smoke.js*, ws2-gaps.smoke.js*, ws2-gaps.test.js
 
 <a id="f-js-core-version-js"></a>
 ### js/core/version.js
@@ -137,7 +137,7 @@ Trellis storage seam. Loaded before core.js. A storage backend implements: { kin
 
 - Loads: start-up
 - Defines (main: `TrellisStorage`): `TrellisStorage`
-- Tests: accounts.smoke.js*, applock.smoke.js*, atrest.smoke.js*, choices.smoke.js*, cluster-move.smoke.js*, collab.smoke.js*, crdt-sync.smoke.js*, csl-citations.smoke.js*, d-integrations.smoke.js*, delta-sync.smoke.js*, device-pairing.smoke.js*, device-pairing.test.js*, e2e-default.smoke.js*, e2e-default.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-live.smoke.js*, edgeless-sync.smoke.js*, extension-order.smoke.js*, fixes-data.test.js, folder-fsa.smoke.js*, g-collab.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js*, html-tag.smoke.js*, inbound-coverage.test.js, inbox-mode.smoke.js*, inbox-sync.smoke.js*, integrations-extra.smoke.js*, key-derivation.smoke.js*, link-providers.smoke.js*, link-providers.test.js*, live-edit.smoke.js*, live.smoke.js*, nextcloud.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-signal.smoke.js*, p2p.smoke.js*, page-tree.smoke.js*, pages-parity.smoke.js*, parity.smoke.js*, parity2.smoke.js*, perf-app.js*, perf-w11p.smoke.js*, phrase-sign-in.smoke.js*, platform.smoke.js, r10-collab.smoke.js*, r10-notes.smoke.js*, r10.smoke.js*, r11.smoke.js*, r12.smoke.js*, r15.smoke.js*, r16.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-depth.smoke.js*, restored-notice.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js, server-backup-drill.smoke.js*, server-trust.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e.smoke.js*, spaces-r3.smoke.js*, spaces.smoke.js*, speech-offline.smoke.js*, storage-full.smoke.js, sw-cache.smoke.js*, sync-channels.test.js*, sync-failover.smoke.js*, sync-freshness.smoke.js*, sync-interrupted.smoke.js*, sync-merge.test.js, sync-writer-tab.test.js*, tab-writer.smoke.js, tab-writer.test.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, upgrade-paths.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave10-ui.smoke.js, wave11-sec.smoke.js*, wave12-core.smoke.js, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, workspace-connections.smoke.js*, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*
+- Tests: accounts.smoke.js*, applock.smoke.js*, atrest.smoke.js*, choices.smoke.js*, cluster-move.smoke.js*, collab.smoke.js*, crdt-sync.smoke.js*, csl-citations.smoke.js*, d-integrations.smoke.js*, deep-nesting.smoke.js*, delta-sync.smoke.js*, device-pairing.smoke.js*, device-pairing.test.js*, e2e-default.smoke.js*, e2e-default.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-live.smoke.js*, edgeless-sync.smoke.js*, extension-order.smoke.js*, fixes-data.test.js, folder-fsa.smoke.js*, g-collab.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js*, html-tag.smoke.js*, inbound-coverage.test.js, inbox-mode.smoke.js*, inbox-sync.smoke.js*, integrations-extra.smoke.js*, key-derivation.smoke.js*, link-providers.smoke.js*, link-providers.test.js*, live-edit.smoke.js*, live.smoke.js*, nextcloud.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-admin-key.smoke.js*, p2p-signal.smoke.js*, p2p.smoke.js*, page-tree.smoke.js*, pages-parity.smoke.js*, parity.smoke.js*, parity2.smoke.js*, perf-app.js*, perf-w11p.smoke.js*, phrase-sign-in.smoke.js*, platform.smoke.js, r10-collab.smoke.js*, r10-notes.smoke.js*, r10.smoke.js*, r11.smoke.js*, r12.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, restored-notice.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, roster-unknown-op.smoke.js*, save-errors.smoke.js*, save-errors.test.js, server-backup-drill.smoke.js*, server-trust.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e.smoke.js*, spaces-r3.smoke.js*, spaces.smoke.js*, speech-offline.smoke.js*, storage-full.smoke.js, sw-cache.smoke.js*, sync-channels.test.js*, sync-failover.smoke.js*, sync-freshness.smoke.js*, sync-interrupted.smoke.js*, sync-merge.test.js, sync-writer-tab.test.js*, tab-writer.smoke.js, tab-writer.test.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, upgrade-paths.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave10-ui.smoke.js, wave11-sec.smoke.js*, wave12-core.smoke.js, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, workspace-connections.smoke.js*, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*
 
 <a id="f-js-core-ids-js"></a>
 ### js/core/ids.js
@@ -146,7 +146,7 @@ Trellis record ids (docs/REFACTOR-PLAN.md section 5, "collision-safe ids"
 
 - Loads: start-up
 - Defines (main: `TrellisIds`): `TrellisIds`
-- Tests: client-trust.smoke.js*, crdt-fields.test.js, edgeless-split.test.js*, ids.test.js, redteam-depth.smoke.js, ui-flows.smoke.js
+- Tests: client-trust.smoke.js*, crdt-fields.test.js, deep-nesting.smoke.js, edgeless-split.test.js*, ids.test.js, ui-flows.smoke.js
 
 <a id="f-js-core-store-js"></a>
 ### js/core/store.js
@@ -155,7 +155,7 @@ Trellis store: the write funnel for synced data and the canonical record state. 
 
 - Loads: start-up
 - Defines (main: `Store`): `Store`, `TSTORE`
-- Tests: arch.test.js*, atrest.smoke.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, delta-sync.smoke.js*, e2e-spaces-hostile.smoke.js*, e2e-spaces-hostile.test.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, html-tag.smoke.js*, html-tag.test.js*, inbox-mode.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, redteam-depth.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e-refusals.test.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-flows.smoke.js, upgrade-paths.smoke.js*, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*
+- Tests: arch.test.js*, atrest.smoke.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, deep-nesting.smoke.js*, delta-sync.smoke.js*, e2e-spaces-hostile.smoke.js*, e2e-spaces-hostile.test.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, html-tag.smoke.js*, html-tag.test.js*, inbox-mode.smoke.js*, live-edit.smoke.js*, live.smoke.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e-refusals.test.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-flows.smoke.js, upgrade-paths.smoke.js*, w13-native.test.js*, wave12-core.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*, ws4-spaces.smoke.js*
 
 <a id="f-js-core-core-js"></a>
 ### js/core/core.js
@@ -164,7 +164,7 @@ Trellis core, part 1 of 5, DOM and date helpers ($, $$, esc, fmtDate, fmtDateCal
 
 - Loads: start-up
 - Defines: `fmtDate`, `fmtDateCal`, `fmtTime`, `fmtWhen`, `fmtEst`, `fmtSize`, `fmtAgo`, `filterLabel`, `prioLabel`, `prioChoices`, `$`, `$$`, `esc`, `newId`, `pad`, `ymd`, `sondMin`, `wallNow`, `today`, `nowStr`, `parseYmd`, `diffDays`, `addMonths`, `norm`, `clone`, `sleep`, `hasOwn`, `isPlainObj`, `lc`, `lcTrim`, `hmToMin`, `cloneOpt`, `lsGetJSON`, `lsSetJSON`, `b64FromBytes`, `bytesFromB64`, `b64FromText`, `textFromB64`, `isClaudeHost`, `isTypingEl`, `curProject`, `curTask`, `settingsCategory`, `rsT`, `refreshSettingsSoon`, `refreshSettingsPage`, `settingsKit`, `saveDownload`, `ctx`, `CALF`, `calLong`, `ICONS`, `ic`, `STATUS`, `PALETTE`, `ESTIMATES`, `LEVELS`, `levelLabel`, `DEFAULT_FILTER_NAMES`, `PRIO_NAMES`, `prioClass`, `r`, `c`, `stamp`, `cls`
-- Tests: browser-lib.test.js, contract.test.js, helpers.test.js, html-tag.test.js, ids.test.js, input-safety.test.js, save-errors.smoke.js, save-errors.test.js, server-trust.test.js, space-view-state.smoke.js, sw-cache.smoke.js, test-recorders.test.js, ui-flows.smoke.js, w13-dates.test.js, wave12-core.test.js
+- Tests: browser-lib.test.js, calendar-display-dates.test.js, contract.test.js, helpers.test.js, html-tag.test.js, ids.test.js, input-safety.test.js, save-errors.smoke.js, save-errors.test.js, server-trust.test.js, space-view-state.smoke.js, sw-cache.smoke.js, test-recorders.test.js, ui-flows.smoke.js, wave12-core.test.js
 
 <a id="f-js-core-core-state-js"></a>
 ### js/core/core-state.js
@@ -475,7 +475,7 @@ Trellis sync layer — shared by the artifact and the native/PWA builds. Snapsho
 
 - Loads: start-up
 - Defines (main: `TrellisSync`): `syncFlushSaves`, `buildSnapshot`, `recordSettingsEdits`, `defaultDeviceName`, `syncLiveState`, `applySnapshot`, `applySnapshotNow`, `syncGetMcp`, `_syncLocalMark`, `_syncStart`, `syncNow`, `syncNowRun`, `_syncNowImpl`, `_deltaSyncRun`, `syncChannelsOn`, `syncEnabledChannels`, `syncRegisterChannel`, `syncServerKeys`, `syncInstallCursors`, `syncChannelsFeed`, `syncChannelsRun`, `syncSaveErr`, `TrellisSync`, `SYNC_PROVIDERS`, `registerSyncProvider`, `mergeSnapshots`, `SyncEnv`, `SyncEnc`, `SyncE2E`, `_syncInFlight`, `_syncMark`, `SYNC_HOOKS`, `SYNC_CHANNELS`, `_syncQueued`
-- Tests: atrest.smoke.js*, choices.smoke.js*, crdt-converge.test.js, database-views.smoke.js*, docs-publish.smoke.js*, e2e-default.smoke.js, e2e-default.test.js, envelope4.test.js, extension-order.smoke.js*, features.smoke.js*, folder-fsa.smoke.js, folder-fsa.test.js, globals.smoke.js*, inbound-coverage.test.js, inbound.test.js, integrations-extra.test.js, key-derivation.smoke.js*, key-derivation.test.js, link-providers.test.js, org-extra.smoke.js*, org-extra.test.js, page-tree.smoke.js*, pages-parity.smoke.js*, parity.smoke.js*, parity2.smoke.js*, peer-proto.test.js, phrase-sign-in.smoke.js, platform.smoke.js, presets.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js, redteam-depth.smoke.js*, restored-notice.smoke.js, resurrect-sync.smoke.js*, safe-json.test.js, save-errors.test.js, search-citations.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, spaces-e2e-refusals.test.js, spaces-e2e.test.js, sync-channels.test.js, sync-crypto.test.js, sync-delta-enc.test.js, sync-failover.test.js, sync-freshness.test.js, sync-interrupted.smoke.js, sync-merge.test.js, sync-split.test.js, sync.test.js, taskwarrior-r4.smoke.js*, ui-extra.smoke.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js, wave10-data.test.js, wave11-sec.smoke.js*, wave11-sec.test.js, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, zettel.smoke.js*
+- Tests: atrest.smoke.js*, choices.smoke.js*, crdt-converge.test.js, database-views.smoke.js*, deep-nesting.smoke.js*, docs-publish.smoke.js*, e2e-default.smoke.js, e2e-default.test.js, envelope4.test.js, extension-order.smoke.js*, features.smoke.js*, folder-fsa.smoke.js, folder-fsa.test.js, globals.smoke.js*, inbound-coverage.test.js, inbound.test.js, integrations-extra.test.js, key-derivation.smoke.js*, key-derivation.test.js, link-providers.test.js, org-extra.smoke.js*, org-extra.test.js, page-tree.smoke.js*, pages-parity.smoke.js*, parity.smoke.js*, parity2.smoke.js*, peer-proto.test.js, phrase-sign-in.smoke.js, platform.smoke.js, presets.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js, restored-notice.smoke.js, resurrect-sync.smoke.js*, safe-json.test.js, save-errors.test.js, search-citations.smoke.js*, settings-meta.smoke.js, settings-meta.test.js, spaces-e2e-refusals.test.js, spaces-e2e.test.js, sync-channels.test.js, sync-crypto.test.js, sync-delta-enc.test.js, sync-failover.test.js, sync-freshness.test.js, sync-interrupted.smoke.js, sync-merge.test.js, sync-split.test.js, sync.test.js, taskwarrior-r4.smoke.js*, ui-extra.smoke.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js, wave10-data.test.js, wave11-sec.smoke.js*, wave11-sec.test.js, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js, zettel.smoke.js*
 
 <a id="f-lib-sync-delta-js"></a>
 ### lib/sync-delta.js
@@ -928,7 +928,7 @@ Trellis planning extras modelled on Things 3 and OmniFocus 4 (clean-room, from p
 
 - Loads: start-up
 - Defines: `eveningList`, `setEvening`, `setWhen`, `anytimeTasks`, `upcomingRepeats`, `ghostRowHTML`, `ghostMoveAsk`, `ghostMove`, `setTagBar`, `openTagJump`, `tjMatches`, `tjRender`, `tjPick`, `repeatProject`, `projectRepeatFieldHTML`, `injectProjectRepeat`, `availSwitchHTML`, `projectInFocus`, `focusScoped`, `setFocus`, `openFocusPicker`, `PN`, `GHOST_MIME`, `downGhost`, `ghostSeriesOk`, `GHOST_FIELDS`, `ghostShift`, `tagKeys`, `tagForKey`, `tagMatch`, `tbKey`, `tbSel`, `TB_SKIP`, `AVAIL`, `availMode`, `pfocus`, `focusNames`, `FC_DAYS`, `FLOW_L`
-- Tests: features.smoke.js, plan-engine.test.js, r10-views.smoke.js, startup-split.test.js, things-of.smoke.js
+- Tests: features.smoke.js, plan-engine.test.js, planning.smoke.js, r10-views.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-sp-vikunja-extras-js"></a>
 ### js/tasks/sp-vikunja-extras.js
@@ -1272,7 +1272,7 @@ Default times for due, defer and planned dates
 
 - Loads: start-up; From js/wave9-data.js (step 3), at its slot in section order. Stays at wave9-data.js's slot (the plan's tasks/dates.js loads at #47): the order of its Pipes "task:patch" / "quickadd:fields" stages.
 - Defines (main: `W9D`): `W9D`
-- Tests: globals.smoke.js*, org-extra.smoke.js*, plane-b.smoke.js*, plugins-switch.smoke.js*, r19-files.smoke.js*, track-sync.smoke.js*, wave10-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js
+- Tests: files-safety.smoke.js*, globals.smoke.js*, org-extra.smoke.js*, plane-b.smoke.js*, plugins-switch.smoke.js*, track-sync.smoke.js*, wave10-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-tasks-repeat-modes-js"></a>
 ### js/tasks/repeat-modes.js
@@ -1313,7 +1313,7 @@ Date-only reminders at a chosen time (W10D
 
 - Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes "reminders:times" stage (after js/tasks/time-zones.js's, step 5) and Settings order.
 - Defines (main: `W10D`): `W10D`
-- Tests: delta-sync.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, perf-w11p.smoke.js*, r19-files.smoke.js*, redteam-crypto2.smoke.js*, server-backup-drill.smoke.js*, wave10-data.smoke.js, wave10-data.test.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*
+- Tests: delta-sync.smoke.js*, extension-order.smoke.js*, files-safety.smoke.js*, globals.smoke.js*, perf-w11p.smoke.js*, redteam-crypto2.smoke.js*, server-backup-drill.smoke.js*, wave10-data.smoke.js, wave10-data.test.js*, wave11-sec.smoke.js*, wave12-core.smoke.js*
 
 <a id="f-js-tasks-attachments-server-js"></a>
 ### js/tasks/attachments-server.js
@@ -1330,7 +1330,7 @@ A captured web address gets a link and its page's title
 
 - Loads: start-up; From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM.
 - Defines (main: `W13C`): `W13C`
-- Tests: d-integrations.smoke.js*, dictation.test.js*, html-tag.smoke.js*, w13-cal.smoke.js, w13-import.test.js*, w13-wave-e.smoke.js*, wave9-pages.smoke.js
+- Tests: d-integrations.smoke.js*, dictation.test.js*, html-tag.smoke.js*, outlook-tasks-import.test.js*, w13-cal.smoke.js, w13-wave-e.smoke.js*, wave9-pages.smoke.js
 
 <a id="f-js-tasks-drawer-ui-js"></a>
 ### js/tasks/drawer-ui.js
@@ -1479,7 +1479,7 @@ Trellis project & saved-filter pages
 
 - Loads: start-up
 - Defines (main: `ProjectUI`): `projectViewHTML`, `ProjectUI`
-- Tests: area-split.test.js, bugs.smoke.js*, database-views.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
+- Tests: area-split.test.js, benchmark-regressions.smoke.js*, database-views.smoke.js*, docs-publish.smoke.js*, features.smoke.js, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js, office-export.smoke.js*, perf-app.js*, plane-a.smoke.js*, r10-views.smoke.js, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, startup-lazy.smoke.js*, taskwarrior-b.smoke.js*, ui-interact.smoke.js, ui-project.smoke.js, wave10-ui.smoke.js*, wave12-ui.smoke.js*, wave9-ui.smoke.js*
 
 <a id="f-js-projects-project-menu-js"></a>
 ### js/projects/project-menu.js
@@ -1955,7 +1955,7 @@ Chinese lunisolar calendar from an embedded table (TickTick lunar dates
 
 - Loads: start-up
 - Defines (main: `W7Lunar`): `W7Lunar`
-- Tests: calendar-lazy.smoke.js*, globals.smoke.js*, todo-tt.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js
+- Tests: calendar-lazy.smoke.js*, globals.smoke.js*, lunar-calendar.test.js, todo-tt.smoke.js*, wave7-data.smoke.js
 
 <a id="f-js-calendar-subscription-visibility-js"></a>
 ### js/calendar/subscription-visibility.js
@@ -2040,7 +2040,7 @@ Trellis calendar feeds
 
 - Loads: lazy, loaded by `js/calendar/subscriptions.js`
 - Defines: `TrellisIcsExpand`
-- Tests: integrations-extra.smoke.js, w13-cal.smoke.js, w13-ics.test.js, wave9-data.smoke.js
+- Tests: ics-recurrence.test.js, integrations-extra.smoke.js, w13-cal.smoke.js, wave9-data.smoke.js
 
 <a id="area-review"></a>
 ## review: GTD flows: Clarify, Weekly / Daily Review, Mind Sweep, next-action prompts (and the Settings modal frame in flows.js)
@@ -3219,7 +3219,7 @@ Plug-in runner, loaded lazily (lazy, loaded by js/integrations/plugins.js Lazy.g
 
 - Loads: lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")`; Was the second half of js/integrations/plugins.js: the plug-in runner (window.OrgPlugins), first file of the "plugins" Lazy group.
 - Defines (main: `trellis`): `OrgPlugins`
-- Tests: accounts.smoke.js*, agendas.smoke.js*, ai-switch.smoke.js*, ai-writer.smoke.js*, applock.smoke.js*, atrest.smoke.js*, bench-engine.smoke.js*, bench-features.smoke.js*, billing-plan.smoke.js*, bugs.smoke.js*, choices.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-fields.test.js*, csp-hashes.test.js, d-integrations.test.js*, database-views.smoke.js*, device-pairing.smoke.js*, device-pairing.test.js*, diagnostics.smoke.js*, docs-comments.smoke.js*, e2e-default.smoke.js*, e2e-default.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-merge.test.js*, edgeless-sync.smoke.js*, envelope4.test.js*, extension-order.smoke.js*, features.smoke.js, files.smoke.js*, final.smoke.js*, fixes-data.test.js*, fixes-ui.smoke.js*, folder-fsa.smoke.js*, folder-fsa.test.js*, g-tasks.test.js*, guarded-checks.test.js*, html-tag.smoke.js, i18n-extra.build.test.js*, i18n-extra.smoke.js*, i18n-extra.test.js*, identity.test.js*, ids.test.js*, inbound-coverage.test.js, inbound.test.js, inbox-mode.smoke.js*, integrations-extra.smoke.js*, integrations-extra.test.js*, io-extra.smoke.js*, io-more.smoke.js*, key-derivation.smoke.js*, key-derivation.test.js*, lazy-features-security.smoke.js*, lazy-groups.smoke.js*, link-preview-net.test.js*, link-providers.smoke.js*, link-providers.test.js*, lookfeel.smoke.js*, mindwtr-gaps.smoke.js*, native-contract.test.js*, odf-sanitiser.test.js*, odf.test.js*, office-export.smoke.js*, ooxml.test.js*, oplog.test.js*, org-extra.smoke.js*, p2p-rdv.test.js*, p2p-signal.smoke.js*, parity.smoke.js*, parity2.smoke.js*, parity3.smoke.js*, parse-golden.test.js*, parse.test.js*, perf-app.js*, perf-w11p.smoke.js*, places.smoke.js*, platform-selfhosted.test.js*, platform.smoke.js*, plugins-switch.smoke.js, presets.smoke.js*, pwa-plus.smoke.js*, r10-collab.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r10-views.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.smoke.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-affine.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js, redteam-client2.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js*, safe-json.test.js*, save-errors.test.js*, search-citations.smoke.js*, server-backup-drill.smoke.js*, server-trust.smoke.js*, server-trust.test.js*, settings-file.smoke.js*, settings-schemas.test.js*, setup-native.test.js*, shell.smoke.js*, spaces.smoke.js*, speech-offline.smoke.js*, startup-split.test.js*, sw-cache.smoke.js*, sync-crypto.test.js*, sync-delta.test.js*, sync-failover.smoke.js*, sync-failover.test.js*, sync-freshness.smoke.js*, sync-freshness.test.js*, sync-merge.test.js*, sync-split.test.js*, sync.test.js*, tab-writer.smoke.js*, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js*, taskwarrior-r3.smoke.js*, taskwarrior-r3.test.js*, taskwarrior-r4.smoke.js, taskwarrior.smoke.js*, taskwarrior.test.js*, todo-tt.smoke.js*, transport-sig.test.js*, uda.test.js*, ui-extra.smoke.js*, ui-flows.smoke.js*, ui-interact.smoke.js*, ui-layout.smoke.js*, ui-plane.smoke.js*, upgrade-paths.smoke.js*, views-extra.smoke.js*, w13-cal.smoke.js*, w13-native.smoke.js*, w13-native.test.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.test.js*, wave10-int.smoke.js*, wave10-int.test.js*, wave10-ui.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js*, wave12-core.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js*, wave9-ui.smoke.js*, workspace-connections.smoke.js*
+- Tests: accounts.smoke.js*, agendas.smoke.js*, ai-switch.smoke.js*, ai-writer.smoke.js*, applock.smoke.js*, atrest.smoke.js*, bench-engine.smoke.js*, bench-features.smoke.js*, benchmark-regressions.smoke.js*, billing-plan.smoke.js*, choices.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-fields.test.js*, csp-hashes.test.js, d-integrations.test.js*, database-views.smoke.js*, device-pairing.smoke.js*, device-pairing.test.js*, diagnostics.smoke.js*, docs-comments.smoke.js*, e2e-default.smoke.js*, e2e-default.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-merge.test.js*, edgeless-sync.smoke.js*, envelope4.test.js*, extension-order.smoke.js*, features.smoke.js, files.smoke.js*, final.smoke.js*, fixes-data.test.js*, fixes-ui.smoke.js*, folder-fsa.smoke.js*, folder-fsa.test.js*, g-tasks.test.js*, guarded-checks.test.js*, html-tag.smoke.js, i18n-extra.build.test.js*, i18n-extra.smoke.js*, i18n-extra.test.js*, identity.test.js*, ids.test.js*, inbound-coverage.test.js, inbound.test.js, inbox-mode.smoke.js*, integrations-extra.smoke.js*, integrations-extra.test.js*, io-extra.smoke.js*, io-more.smoke.js*, key-derivation.smoke.js*, key-derivation.test.js*, lazy-features-security.smoke.js*, lazy-groups.smoke.js*, link-preview-net.test.js*, link-providers.smoke.js*, link-providers.test.js*, lookfeel.smoke.js*, mindwtr-gaps.smoke.js*, native-contract.test.js*, odf-sanitiser.test.js*, odf.test.js*, office-export.smoke.js*, ooxml.test.js*, oplog.test.js*, org-extra.smoke.js*, p2p-admin-key.smoke.js*, p2p-rdv.test.js*, p2p-signal.smoke.js*, parity.smoke.js*, parity2.smoke.js*, parity3.smoke.js*, parse-golden.test.js*, parse.test.js*, perf-app.js*, perf-w11p.smoke.js*, places.smoke.js*, platform-selfhosted.test.js*, platform.smoke.js*, plugins-switch.smoke.js, presets.smoke.js*, pwa-plus.smoke.js*, r10-collab.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r10-views.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-affine.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js, redteam-client2.smoke.js*, redteam-crypto2.smoke.js*, redteam-crypto2.test.js*, safe-json.test.js*, save-errors.test.js*, search-citations.smoke.js*, server-backup-drill.smoke.js*, server-trust.smoke.js*, server-trust.test.js*, settings-file.smoke.js*, settings-schemas.test.js*, setup-native.test.js*, shell.smoke.js*, spaces.smoke.js*, speech-offline.smoke.js*, startup-split.test.js*, sw-cache.smoke.js*, sync-crypto.test.js*, sync-delta.test.js*, sync-failover.smoke.js*, sync-failover.test.js*, sync-freshness.smoke.js*, sync-freshness.test.js*, sync-merge.test.js*, sync-split.test.js*, sync.test.js*, tab-writer.smoke.js*, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r2.test.js*, taskwarrior-r3.smoke.js*, taskwarrior-r3.test.js*, taskwarrior-r4.smoke.js, taskwarrior.smoke.js*, taskwarrior.test.js*, todo-tt.smoke.js*, transport-sig.test.js*, uda.test.js*, ui-extra.smoke.js*, ui-flows.smoke.js*, ui-interact.smoke.js*, ui-layout.smoke.js*, ui-plane.smoke.js*, upgrade-paths.smoke.js*, views-extra.smoke.js*, w13-cal.smoke.js*, w13-native.smoke.js*, w13-native.test.js*, w13-org.smoke.js*, w13-tasks.smoke.js*, w13-wave-e.smoke.js*, wave10-data.test.js*, wave10-int.smoke.js*, wave10-int.test.js*, wave10-ui.smoke.js*, wave11-sec.smoke.js*, wave11-sec.test.js*, wave12-core.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*, wave9-pages.test.js*, wave9-ui.smoke.js*, workspace-connections.smoke.js*
 
 <a id="f-js-integrations-plugins-api-js"></a>
 ### js/integrations/plugins-api.js
@@ -3316,7 +3316,7 @@ Trellis ZIP reader for imports (Todoist, TickTick, DGT GTD and OmniFocus backups
 
 - Loads: start-up
 - Defines (main: `Zip`): `Zip`
-- Tests: csl-citations.smoke.js*, docs-io.smoke.js, g-notes.smoke.js, globals.smoke.js*, helpers.test.js, inbound-coverage.test.js, io-extra.smoke.js*, io-extra.test.js, io-more.smoke.js, mindwtr-gaps.smoke.js, page-tree.smoke.js*, plane-home.test.js, r19-files.smoke.js*, redteam-client3.smoke.js, wave10-int.smoke.js, wave10-int.test.js, wave11-sec.test.js, wave5-data.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*, zip.test.js
+- Tests: csl-citations.smoke.js*, docs-io.smoke.js, files-safety.smoke.js*, g-notes.smoke.js, globals.smoke.js*, helpers.test.js, home-analytics.test.js, inbound-coverage.test.js, io-extra.smoke.js*, io-extra.test.js, io-more.smoke.js, mindwtr-gaps.smoke.js, page-tree.smoke.js*, redteam-client3.smoke.js, wave10-int.smoke.js, wave10-int.test.js, wave11-sec.test.js, wave5-data.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*, zip.test.js
 
 <a id="f-js-io-recovery-snapshots-js"></a>
 ### js/io/recovery-snapshots.js
@@ -3360,7 +3360,7 @@ Trello sign-in hand-off between tabs (W7D
 
 - Loads: start-up; From js/wave7-data.js (step 3), at its slot in section order. Creates window.W7D (the merged test hook). Stays at wave7-data.js's slot (the plan's io/sign-in-import.js loads at #55).
 - Defines (main: `W7D`): `W7D`
-- Tests: atrest.smoke.js*, csl-citations.smoke.js*, extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, inbound-coverage.test.js, page-tree.smoke.js*, r19-files.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave7-data.smoke.js, wave7-lunar.test.js*, wave9-data.smoke.js*, wave9-pages.smoke.js*
+- Tests: atrest.smoke.js*, csl-citations.smoke.js*, extension-order.smoke.js*, files-safety.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, inbound-coverage.test.js, lunar-calendar.test.js*, page-tree.smoke.js*, redteam-client.smoke.js*, redteam-crypto2.smoke.js*, taskwarrior-r4.smoke.js*, track-sync.smoke.js*, w13-cal.smoke.js*, w13-wave-e.smoke.js*, wave10-data.smoke.js*, wave12-core.smoke.js*, wave7-data.smoke.js, wave9-data.smoke.js*, wave9-pages.smoke.js*
 
 <a id="f-js-io-pdf-writer-js"></a>
 ### js/io/pdf-writer.js
@@ -3445,7 +3445,7 @@ Trellis importers — pure functions: input text (+ context) -> import plan. Wri
 
 - Loads: lazy, loaded by `js/io/import-ui.js Lazy.group("importers")`
 - Defines (main: `Importers`): `Importers`
-- Tests: extension-order.smoke.js*, features.smoke.js, g-tasks.smoke.js*, globals.smoke.js, html-tag.smoke.js*, importers.test.js, inbound-coverage.test.js, inbound.test.js, input-safety.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, plane-import.test.js, r10-tasks.smoke.js*, safe-json.test.js, sync-merge.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
+- Tests: extension-order.smoke.js*, features.smoke.js, g-tasks.smoke.js*, globals.smoke.js, html-tag.smoke.js*, importers.test.js, inbound-coverage.test.js, inbound.test.js, input-safety.test.js, integrations.test.js, io-extra.smoke.js*, io-extra.test.js, r10-tasks.smoke.js*, safe-json.test.js, sync-merge.test.js, taskwarrior-r4.smoke.js*, taskwarrior.test.js, tracker-importers.test.js, ui-flows.smoke.js, w13-tasks.smoke.js*, wave11-sec.smoke.js*, wave5-data.smoke.js*
 
 <a id="f-js-io-io-look-js"></a>
 ### js/io/io-look.js
@@ -3470,9 +3470,9 @@ Bear / OneNote import, whole-space Markdown export, CSV as a collection and the 
 
 Microsoft To Do from a classic Outlook Tasks CSV export (lazy
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/w13-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page.
 - Defines: `W13CM`
-- Tests: w13-import.test.js
+- Tests: outlook-tasks-import.test.js
 
 <a id="f-js-io-pdf-unicode-writer-js"></a>
 ### js/io/pdf-unicode-writer.js
@@ -3695,7 +3695,7 @@ Trellis red-team client fixes, part 2
 
 - Loads: start-up
 - Defines: `RTC`
-- Tests: guarded-checks.test.js, hooks-pipes.test.js, link-providers.test.js, redteam-client.smoke.js, redteam-depth.smoke.js
+- Tests: deep-nesting.smoke.js, guarded-checks.test.js, hooks-pipes.test.js, link-providers.test.js, redteam-client.smoke.js
 
 <a id="f-js-security-applock-js"></a>
 ### js/security/applock.js
@@ -3913,7 +3913,7 @@ Trellis i18n: tiny message catalogue with {name} interpolation and ICU-style plu
 
 - Loads: start-up
 - Defines (main: `I18n`): `I7`, `I7s`, `I7p`, `I7h`, `I18n`, `i7slug`
-- Tests: extension-order.smoke.js*, globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js*, i18n-extra.test.js, i18n-sweep.test.js*, list-markup.smoke.js*, parity.smoke.js, perf-app.js*, perf-w11p.smoke.js*, r16.smoke.js*, startup-lazy.smoke.js, sw-cache.smoke.js*, sync-split.test.js, wave10-ai.smoke.js*, wave10-ui.smoke.js*, wave12-core.test.js, wave6-ui.smoke.js*, wave7-ui.smoke.js*
+- Tests: extension-order.smoke.js*, globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.smoke.js*, i18n-extra.test.js, i18n-sweep.test.js*, list-markup.smoke.js*, parity.smoke.js, perf-app.js*, perf-w11p.smoke.js*, roster-unknown-op.smoke.js*, startup-lazy.smoke.js, sw-cache.smoke.js*, sync-split.test.js, wave10-ai.smoke.js*, wave10-ui.smoke.js*, wave12-core.test.js, wave6-ui.smoke.js*, wave7-ui.smoke.js*
 
 <a id="f-js-i18n-languages-js"></a>
 ### js/i18n/languages.js
@@ -4319,7 +4319,7 @@ Trellis × Plane-style planning
 
 - Loads: start-up
 - Defines (main: `Plane`): `Plane`, `planeStateOf`, `planeGroupOf`, `planeProjectSettings`, `openPalette`
-- Tests: ai-build.smoke.js*, ai-switch.smoke.js*, area-split.test.js, bench-features.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, html-tag.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, plane-home.test.js*, plane-import.test.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
+- Tests: ai-build.smoke.js*, ai-switch.smoke.js*, area-split.test.js, bench-features.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, home-analytics.test.js*, html-tag.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, tracker-importers.test.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-plane-views-js"></a>
 ### js/plane/views.js
@@ -4364,7 +4364,7 @@ Plane-style analytics, Home and project features at start-up (docs/benchmarks/FU
 
 - Loads: start-up
 - Defines (main: `PLH`): `PLH`
-- Tests: features.smoke.js*, html-tag.smoke.js*, html-tag.test.js*, plane-home.test.js
+- Tests: features.smoke.js*, home-analytics.test.js, html-tag.smoke.js*, html-tag.test.js*
 
 <a id="f-js-plane-pr-links-js"></a>
 ### js/plane/pr-links.js
@@ -4415,7 +4415,7 @@ Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md grou
 
 - Loads: lazy, loaded by `js/plane/pr-links.js Lazy.group("planeimport")`; Ends with plane-r2.js's pull-requests-through-the-server line (step 3). Loaded with the "planeimport" Lazy group (js/plane/pr-links.js).
 - Defines (main: `PLI`): `PLI`
-- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, plane-b.smoke.js, plane-import.test.js, r2-plane.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, plane-b.smoke.js, r2-plane.smoke.js, tracker-importers.test.js
 
 <a id="f-js-plane-plane-pages-js"></a>
 ### js/plane/plane-pages.js
@@ -4473,7 +4473,7 @@ Trellis shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md Feature 2, st
 
 - Loads: start-up
 - Defines (main: `TrellisSpaces`): `TrellisSpaces`
-- Tests: ai-build.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, crdt-converge.test.js, dictation.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-live.smoke.js*, extension-order.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, html-tag.test.js*, inbound-coverage.test.js, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10-collab.smoke.js*, r10-notes.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r15.test.js, r16.smoke.js*, redteam-client.smoke.js*, restricted-projects.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js, spaces-r3.smoke.js, spaces.smoke.js, sync-split.test.js, ws4-spaces.smoke.js*
+- Tests: ai-build.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, crdt-converge.test.js, dictation.test.js*, e2e-spaces-hostile.smoke.js*, edgeless-live.smoke.js*, extension-order.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, html-tag.test.js*, inbound-coverage.test.js, live-edit.smoke.js*, live.smoke.js*, pages-parity.smoke.js*, r10-collab.smoke.js*, r10-notes.smoke.js*, r10.smoke.js, r11.smoke.js, r12.smoke.js*, r15.test.js, redteam-client.smoke.js*, restricted-projects.smoke.js*, roster-unknown-op.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js, spaces-r3.smoke.js, spaces.smoke.js, sync-split.test.js, ws4-spaces.smoke.js*
 
 <a id="f-js-spaces-p2p-js"></a>
 ### js/spaces/p2p.js
@@ -4482,7 +4482,7 @@ Direct sync between devices, the start-up stub (docs/P2P-MULTIUSER-PLAN.md P4, P
 
 - Loads: start-up
 - Defines (main: `TrellisP2P`): `TrellisP2P`
-- Tests: p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js*, sync-split.test.js
+- Tests: p2p-admin-key.smoke.js*, p2p-lan.test.js*, p2p-signal.smoke.js*, p2p.smoke.js, sync-split.test.js
 
 <a id="f-js-spaces-collab-js"></a>
 ### js/spaces/collab.js
@@ -4499,7 +4499,7 @@ Trellis device identity (docs/P2P-MULTIUSER-PLAN.md "F-A"
 
 - Loads: lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`
 - Defines (main: `TrellisIdentity`): `TrellisIdentity`
-- Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js
+- Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-admin-key.smoke.js*, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.smoke.js*, spaces-e2e.test.js
 
 <a id="f-js-spaces-live-board-js"></a>
 ### js/spaces/live-board.js
@@ -4535,7 +4535,7 @@ Trellis direct sync between devices, the device side (docs/P2P-MULTIUSER-PLAN.md
 
 - Loads: lazy, loaded by `js/spaces/p2p.js`
 - Defines (main: `TrellisP2PApp`): `TrellisP2PApp`
-- Tests: inbound-coverage.test.js, p2p-signal.smoke.js*, p2p.smoke.js, r15.smoke.js, sync-split.test.js*
+- Tests: inbound-coverage.test.js, p2p-admin-key.smoke.js, p2p-signal.smoke.js*, p2p.smoke.js, sync-split.test.js*
 
 <a id="f-js-spaces-p2p-lan-js"></a>
 ### js/spaces/p2p-lan.js
@@ -4562,7 +4562,7 @@ Trellis direct sync between devices
 
 - Loads: lazy, loaded by `js/spaces/p2p.js`
 - Defines (main: `TrellisP2PUI`): `TrellisP2PUI`
-- Tests: p2p.smoke.js, r15.smoke.js
+- Tests: p2p-admin-key.smoke.js, p2p.smoke.js
 
 <a id="f-js-spaces-peer-rtc-js"></a>
 ### js/spaces/peer-rtc.js
@@ -4616,7 +4616,7 @@ Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-
 
 - Loads: lazy, loaded by `js/spaces/spaces.js`
 - Defines (main: `TrellisSpacesE2E`): `TrellisSpacesE2E`
-- Tests: edgeless-live.smoke.js, r14.test.js, r16.smoke.js, save-errors.test.js, spaces-e2e-refusals.test.js, spaces-e2e.smoke.js, spaces-e2e.test.js
+- Tests: edgeless-live.smoke.js, r14.test.js, roster-unknown-op.smoke.js, save-errors.test.js, spaces-e2e-refusals.test.js, spaces-e2e.smoke.js, spaces-e2e.test.js
 
 <a id="f-js-spaces-spaces-ui-js"></a>
 ### js/spaces/spaces-ui.js
@@ -4624,7 +4624,7 @@ Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-
 Trellis shared spaces
 
 - Loads: lazy, loaded by `js/spaces/spaces.js`
-- Tests: r16.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js
+- Tests: roster-unknown-op.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js
 
 <a id="f-lib-bytes-js"></a>
 ### lib/bytes.js

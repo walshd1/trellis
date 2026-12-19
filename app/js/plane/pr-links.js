@@ -7,7 +7,7 @@
  * Registers the Lazy group "planeimport" (js/plane/importers.js: the Jira / Linear / Asana parsers, the mapping wizard and the
  * pull-request fetch and linking; no switch, loaded on first use); ACT stubs pli-file, pli-map, pli-name, pli-cancel, pli-go,
  * pli-pr-run. Registers: AFTER, DRAWER_SECTIONS, ACT pli-pr, pli-pr-map, pli-tok.
- * Tests: test/plane-b.smoke.js (PLB-9x), test/plane-import.test.js (the pure part, in Node). */
+ * Tests: test/plane-b.smoke.js (PLB-9x), test/tracker-importers.test.js (the pure part, in Node). */
 "use strict";
 if (globalThis.document) (() => {
   const SJ = TrellisSyncMerge.safeJSON; // safe JSON (lib/sync-merge.js)

@@ -4,7 +4,7 @@
  * and core-projects.js (project commands, the sweep, toasts); the five were one file (clean code audit CORE-03 step 2).
  * Loaded by a classic script tag in index.html after engine.js, recur.js, the parser, version.js, storage.js, ids.js and
  * store.js, before the other core parts, ui-base.js and the feature files. No ACT handlers.
- * Tests: test/helpers.test.js, test/ids.test.js, test/w13-dates.test.js, test/html-tag.test.js, test/contract.test.js,
+ * Tests: test/helpers.test.js, test/ids.test.js, test/calendar-display-dates.test.js, test/html-tag.test.js, test/contract.test.js,
  * test/globals.smoke.js, test/ui-flows.smoke.js. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);

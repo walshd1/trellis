@@ -28,7 +28,7 @@ global.Recur = require("../js/core/recur.js");
 const { QuickAdd } = require(PARSE);
 
 const GOLDEN = path.join(__dirname, "parse-golden.json");
-const SOURCES = ["parse.test.js", "taskwarrior.test.js", "taskwarrior-r2.test.js", "taskwarrior-r3.test.js", "w13-dates.test.js"];
+const SOURCES = ["parse.test.js", "taskwarrior.test.js", "taskwarrior-r2.test.js", "taskwarrior-r3.test.js", "calendar-display-dates.test.js"];
 const MODES = ["trellis", "mindwtr", "vikunja", "todoist", "superprod", "ticktick"];
 const NOW = new Date(Date.UTC(2026, 10, 15, 10, 0)); // Sunday 15 Nov 2026 10:00 UTC
 const OPTS = {

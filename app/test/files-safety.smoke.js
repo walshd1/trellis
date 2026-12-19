@@ -1,9 +1,9 @@
 /* Review round 19: files and attachments (ids R19F-xx); CONTRACT.md "Safe links", "Files as objects", "Large attachments".
-   Run: node app/test/r19-files.smoke.js */
+   Run: node app/test/files-safety.smoke.js */
 "use strict";
 const { harness } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
-const H = harness("r19-files.smoke.js");
+const H = harness("files-safety.smoke.js");
 const { T } = H;
 const HTML = "<html><body><script>document.title='RAN'</script>page</body></html>";
 /* window.open and <a download> clicks, recorded instead of performed */

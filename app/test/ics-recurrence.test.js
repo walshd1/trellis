@@ -1,5 +1,5 @@
 /* Wave 13 C, N2: calendar feed recurrence fidelity (lib/ics-expand.js). SPEC acceptance 1–8 (9 is the smoke test in
-   test/w13-cal.smoke.js). Run: node app/test/w13-ics.test.js */
+   test/w13-cal.smoke.js). Run: node app/test/ics-recurrence.test.js */
 "use strict";
 process.env.TZ = process.env.TZ || "UTC";
 const test = require("node:test");

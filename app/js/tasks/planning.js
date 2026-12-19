@@ -12,7 +12,7 @@
      DRAWER_SECTIONS, ROW_META, SETTINGS_SECTIONS, Hooks: project:complete, project:completed, Layers:
      act:new-project, act:edit-project, act:form:pj-project, Layer points: body:forecast. Settings written: tagKeys
      (not in SYNC_KEYS). Stored: layout pfocus. Strings: plan.*. Routes: anytime, inbox, forecast, outline.
-   Tests: plan-engine.test.js, things-of.smoke.js. */
+   Tests: plan-engine.test.js, planning.smoke.js. */
 "use strict";
 const PN = LX; // js/core/ui-helpers.js
 Object.assign(ICONS, {

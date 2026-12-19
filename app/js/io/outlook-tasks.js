@@ -1,5 +1,5 @@
 /* Microsoft To Do from a classic Outlook Tasks CSV export (lazy: W13C.call; merged into W13CM; Node: the pure parts; prefix w13c).
- * Loaded lazily (loaded by js/tasks/link-titles.js). Tests: test/w13-import.test.js. */
+ * Loaded lazily (loaded by js/tasks/link-titles.js). Tests: test/outlook-tasks-import.test.js. */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();

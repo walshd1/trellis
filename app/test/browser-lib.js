@@ -35,7 +35,7 @@ const ENGINES = ["chromium", "firefox", "webkit"];
  * test/browser-lib.test.js checks each one takes its browser from this file and uses no Chromium-only API. */
 const CROSS_BROWSER = [
   "a11y-gaps.smoke.js", "ai-build.smoke.js", "ai-writer.smoke.js", "database-views.smoke.js", "page-tree.smoke.js",
-  "audit8-app.smoke.js", "bench-engine.smoke.js", "bugs.smoke.js", "calendar-reload.smoke.js", "choices.smoke.js",
+  "audit8-app.smoke.js", "bench-engine.smoke.js", "benchmark-regressions.smoke.js", "calendar-reload.smoke.js", "choices.smoke.js",
   "collab.smoke.js", "crdt-sync.smoke.js", "calendar-lazy.smoke.js", "restricted-projects.smoke.js", "d-integrations.smoke.js",
   "plugins-switch.smoke.js", "delta-sync.smoke.js", "docs-ai.smoke.js", "docs-comments.smoke.js", "docs-editor.smoke.js",
   "docs-history.smoke.js", "docs-io.smoke.js", "docs-org.smoke.js", "docs-publish.smoke.js", "e2e-default.smoke.js",
@@ -49,9 +49,9 @@ const CROSS_BROWSER = [
   "cluster-move.smoke.js", "objects.smoke.js", "office-export.smoke.js", "accounts.smoke.js", "admin-consoles.smoke.js",
   "billing-plan.smoke.js", "pages-parity.smoke.js", "parity3.smoke.js", "perf-w11p.smoke.js", "plane-b.smoke.js",
   "platform.smoke.js", "presets.smoke.js", "nextcloud.smoke.js", "workspace-connections.smoke.js", "r10-notes.smoke.js",
-  "r10-tasks.smoke.js", "r10.smoke.js", "r11.smoke.js", "e2e-spaces-hostile.smoke.js", "r15.smoke.js", "r16.smoke.js",
-  "r19-files.smoke.js", "r2-affine.smoke.js", "r2-anytype.smoke.js", "r2-plane.smoke.js", "r3-affine.smoke.js",
-  "redteam-client3.smoke.js", "redteam-crypto2.smoke.js", "redteam-depth.smoke.js", "restore-pages.smoke.js",
+  "r10-tasks.smoke.js", "r10.smoke.js", "r11.smoke.js", "e2e-spaces-hostile.smoke.js", "p2p-admin-key.smoke.js", "roster-unknown-op.smoke.js",
+  "files-safety.smoke.js", "r2-affine.smoke.js", "r2-anytype.smoke.js", "r2-plane.smoke.js", "r3-affine.smoke.js",
+  "redteam-client3.smoke.js", "redteam-crypto2.smoke.js", "deep-nesting.smoke.js", "restore-pages.smoke.js",
   "restored-notice.smoke.js", "resurrect-sync.smoke.js", "server-trust.smoke.js", "settings-file.smoke.js",
   "settings-meta.smoke.js", "settings-redraw.smoke.js", "shell.smoke.js", "space-view-state.smoke.js",
   "spaces-e2e.smoke.js", "spaces-r3.smoke.js", "spaces.smoke.js", "storage-full.smoke.js", "sync-freshness.smoke.js",

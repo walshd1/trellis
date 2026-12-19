@@ -11,7 +11,7 @@
  * Features → Home, analytics and dashboards, featPlaneHome, on by default, and the Plane preset turns it on): its stubs keep the
  * Home, Your work and Dashboards sidebar entries (Lazy.nav), the routes, BODY plh-home / pld (Lazy.body), the ACTs and the
  * analytics card at their old place, and load it on first use. Node: the pure part. Tests: test/plane-b.smoke.js (PLB-8x),
- * test/plane-home.test.js (segment table, XLSX), test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
+ * test/home-analytics.test.js (segment table, XLSX), test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 const PLH = (() => {
   const H = {};

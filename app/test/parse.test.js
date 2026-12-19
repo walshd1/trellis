@@ -655,7 +655,7 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
   test("vikunja plannedDate", () => { assert.strictEqual(Filter.dialect("plannedDate < now+2d"), "vikunja"); assert.deepStrictEqual(ids("plannedDate < now+2d && done = false"), [1]); });
 }
 
-/* full-benchmark bug regressions (see test/bugs.smoke.js) */
+/* full-benchmark bug regressions (see test/benchmark-regressions.smoke.js) */
 {
   const kp = [{ id: "k", name: "Kitchen", sections: [{ id: "s1", title: "Plan" }, { id: "s2", title: "Buy" }] }, { id: "o", name: "Old", sections: [{ id: "s3", name: "Legacy" }] }];
   test("bug1: todoist '#Project /Section' with title-only sections", () => {
