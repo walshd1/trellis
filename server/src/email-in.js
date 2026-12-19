@@ -196,11 +196,14 @@ function mergeInert(raw, edited) {
   return out + rest;
 }
 
+/** Mail text with line breaks made "\n" and control characters other than tab and line breaks dropped (the input
+ *  gate's rule, src/inbound.js CTRL_TEXT): mail text is taken as it comes, but nothing a JSON write would refuse reaches
+ *  the library (CalDAV XML, exports). Used by emailToTask and by src/imap-watch.js mailToTask. */
+const cleanMailText = s => String(s || "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+
 /** Task fields for an inbound email. */
 function emailToTask(mail) {
-  // control characters other than tab and line breaks (the input gate's rule, src/inbound.js CTRL_TEXT) are dropped: mail
-  // text is taken as it comes, but nothing a JSON write would refuse reaches the library (CalDAV XML, exports)
-  const clean = s => String(s || "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  const clean = cleanMailText;
   let subject = clean(mail.subject).replace(/\s+/g, " ").trim();
   for (let i = 0; i < 3; i++) subject = subject.replace(/^(?:fwd?|fw|re|aw|wg|tr)\s*:\s*/i, "");
   const body = clean(mail.text).replace(/\n{3,}/g, "\n\n").trim();
@@ -212,4 +215,4 @@ function emailToTask(mail) {
   return { title, notes, captureId };
 }
 
-module.exports = { readInbound, emailToTask, parseRaw, decodeWords, decodeText, decodeBody, inertImages, mergeInert };
+module.exports = { readInbound, emailToTask, cleanMailText, parseRaw, decodeWords, decodeText, decodeBody, inertImages, mergeInert };

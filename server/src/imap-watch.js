@@ -33,7 +33,7 @@ const { atomicWrite, sha256 } = require("./store");
 const { nsLibraries } = require("./ns-jobs");
 const { isBlocked } = require("./safe-fetch");
 const { imapFetch } = require("./fetch-profiles");
-const { parseRaw, decodeWords, inertImages } = require("./email-in");
+const { parseRaw, decodeWords, inertImages, cleanMailText } = require("./email-in");
 const T = require("./trellis");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
@@ -56,12 +56,12 @@ const PREFIX = /^\s*(?:re|fwd?|fw|aw|wg|tr|sv|vs|antw|rif|enc|res)\s*(?:\[\d+\]\
 /** Subject without Re:/Fwd:/FW: … prefixes; an empty subject uses the first body line (120 characters). */
 function mailToTask(raw) {
   const m = parseRaw(raw);
-  let subject = String(m.subject || "").replace(/\s+/g, " ").trim();
+  let subject = cleanMailText(m.subject).replace(/\s+/g, " ").trim(); // control characters dropped, as for the mail webhook
   for (let i = 0; i < 6 && PREFIX.test(subject); i++) subject = subject.replace(PREFIX, "");
-  const body = String(m.text || "").replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  const body = cleanMailText(m.text).replace(/\n{3,}/g, "\n\n").trim();
   const firstLine = (body.split("\n").find(l => l.trim()) || "").trim();
   const title = (subject || firstLine.slice(0, 120) || "(no subject)").slice(0, 500);
-  const from = String(m.from || "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const from = cleanMailText(m.from).replace(/\s+/g, " ").trim().slice(0, 300);
   let notes = inertImages((from ? `From: ${from}\n\n` : "") + body.slice(0, MAX_NOTES + 1)); // cut first: the regexes never see the whole message // NET-02: a sender's images stay text (email-in.js)
   if (notes.length > MAX_NOTES) notes = notes.slice(0, MAX_NOTES) + "…(truncated)";
   return { title, notes, messageId: String(m.messageId || "").trim() };
@@ -69,7 +69,7 @@ function mailToTask(raw) {
 /** A message over the size limit: its headers only → a subject-only task with a note. */
 function headerOnlyTask(rawHeaders, size) {
   const m = mailToTask(rawHeaders);
-  const from = (/^from:/im.test(rawHeaders) ? String(parseRaw(rawHeaders).from || "") : "").replace(/\s+/g, " ").trim().slice(0, 300);
+  const from = (/^from:/im.test(rawHeaders) ? cleanMailText(parseRaw(rawHeaders).from) : "").replace(/\s+/g, " ").trim().slice(0, 300);
   const note = `This message is ${(size / 1048576).toFixed(1)} MB, more than the ${MAX_MESSAGE / 1048576} MB Trellis imports; open it in your mail app.`;
   return { title: m.title, notes: inertImages(from ? `From: ${from}\n\n` : "") + note, messageId: m.messageId };
 }

@@ -12,7 +12,7 @@ const tls = require("node:tls");
 const { execFileSync } = require("node:child_process");
 const { startApp, TOKEN_A } = require("./helpers");
 const { sha256 } = require("../src/store");
-const { mailToTask, modeFor, MAX_MESSAGE, Conn } = require("../src/imap-watch");
+const { mailToTask, headerOnlyTask, modeFor, MAX_MESSAGE, Conn } = require("../src/imap-watch");
 const { EventEmitter } = require("node:events");
 
 let haveOpenssl = true; try { execFileSync("openssl", ["version"], { stdio: "ignore" }); } catch { haveOpenssl = false; }
@@ -274,4 +274,16 @@ test("W13I-15 the reader is linear in the bytes it is sent: a too-long line drip
   assert.deepEqual(b.got.map(r => [r.text, r.lits.map(String)]), c.got.map(r => [r.text, r.lits.map(String)]));
   assert.deepEqual(b.got.map(r => r.lits.map(String)), [["he\r\no"], []]);
   assert.equal(b.conn.pending, 0, "nothing is left over");
+});
+
+test("W13I-16 control characters in mail read over IMAP are dropped, as the mail webhook drops them (clean code audit D3)", () => {
+  const raw = "From: Ann\u0001 <ann@example.org>\r\nSubject: Pay\u0007 the\u007f bill\r\nMessage-ID: <c1@example.org>\r\n\r\nDue\u0000 Friday\u001b.\r\nTab\tkept\r\n";
+  const t = mailToTask(raw);
+  const bad = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+  assert.equal(t.title, "Pay the bill");
+  assert.ok(!bad.test(t.title) && !bad.test(t.notes), JSON.stringify(t));
+  assert.match(t.notes, /^From: Ann <ann@example\.org>\n\nDue Friday\.\nTab\tkept$/);
+  const h = headerOnlyTask("From: Bob\u0002 <bob@example.org>\r\nSubject: Big\u0003 file\r\n\r\n", 9 * 1048576);
+  assert.equal(h.title, "Big file");
+  assert.ok(!bad.test(h.notes), JSON.stringify(h));
 });

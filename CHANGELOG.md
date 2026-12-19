@@ -313,6 +313,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   time it passed seven runs with up to four at once. The fixed-sleep baseline falls from 1,686 to 1,630.
 - Tests: R2A-01's rename check and `ui-layout`'s "fold persists per device" wait for the value (TST-01 fix): the
   block redraws and the layout is saved a moment later, and both failed twice in CI's WebKit jobs after settling.
+- Server: mail read from an IMAP folder drops control characters other than tab and line breaks from its subject,
+  sender and text, as mail sent to the inbound webhook already did (`email-in.js` `cleanMailText`, the input gate's
+  `CTRL_TEXT` rule). Before, they reached the task as they came. Test W13I-16. Clean code audit D3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
