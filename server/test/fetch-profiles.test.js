@@ -3,7 +3,8 @@
  * The server's outgoing request profiles (src/fetch-profiles.js, clean code audit EXT-04 step 3): one definition of
  * each allow-list and limit. Run: node --test test/fetch-profiles.test.js
  *   FP-01  no module in src/ builds a safe fetch of its own: createSafeFetch( appears only in safe-fetch.js and
- *          fetch-profiles.js (the ratchet's baseline is 0 and may not rise)
+ *          fetch-profiles.js (the ratchet's baseline is 0 and may not rise); no module outside a named list makes an
+ *          HTTP request of its own with node:http or node:https (the list says why each one may)
  *   FP-02  every profile names its allow-list, and those that set limits set a redirect rule, a time limit, a size
  *          limit and a User-Agent; the operator's allow-lists reach the profile that uses them
  *   FP-03  the values the modules used before this step: the webhook, before-write, source, Nextcloud and workspace
@@ -26,6 +27,26 @@ test("FP-01 createSafeFetch( only in safe-fetch.js and fetch-profiles.js", () =>
   assert.ok(outside.length <= BASELINE, "build a safe fetch through src/fetch-profiles.js: " + outside.join(", "));
 });
 
+/** The modules that may call http(s).request / .get themselves, and why. Any other outgoing request goes through a profile. */
+const RAW_HTTP = {
+  "safe-fetch.js": "the SSRF-safe fetch itself",
+  "fetch-ics.js": "vet() and pinnedLookup() of its own profile on every hop",
+  "healthcheck.js": "the container health check of this server on 127.0.0.1",
+  "cluster/net.js": "cluster peers the operator configures, over the cluster CA",
+  "cluster/proxy.js": "cluster peers the operator configures, over the cluster CA",
+  "cluster/move-pull.js": "cluster peers the operator configures, over the cluster CA",
+  "cluster/lock.js": "cluster peers the operator configures, over the cluster CA",
+};
+test("FP-01 no module outside the named list makes its own node:http or node:https request", () => {
+  const found = jsFiles(SRC).filter(f => {
+    const t = fs.readFileSync(f, "utf8");
+    return /require\("node:https?"\)/.test(t) && /\b(https?|mod|lib|transport|client)\.(request|get)\(/.test(t.replace(/\bclient\.request\("(GET|POST|PUT|DELETE)"/g, ""));
+  }).map(f => path.relative(SRC, f).split(path.sep).join("/"));
+  const extra = found.filter(f => !RAW_HTTP[f]);
+  assert.deepEqual(extra, [], "route these through src/fetch-profiles.js (or name them in RAW_HTTP with the reason): " + extra.join(", "));
+  for (const f of Object.keys(RAW_HTTP)) assert.ok(found.includes(f), f + " no longer makes requests of its own: take it off RAW_HTTP");
+});
+
 const config = { hookAllowHosts: ["hook.lan"], sourceAllowHosts: ["src.lan"], webdavAllowHosts: ["dav.lan"], notifyAllowHosts: ["notify.lan"], oidcAllowHosts: ["idp.lan"], icsFetchAllowHosts: ["ics.lan"], maxBody: 1234 };
 const lookup = () => {};
 const built = {
@@ -34,6 +55,7 @@ const built = {
   govOidc: P.PROFILES.govOidc(config), oidc: P.PROFILES.oidc(config), googleOAuth: P.PROFILES.googleOAuth("oauth2.googleapis.com"), workspaceProvider: P.PROFILES.workspaceProvider(["graph.lan"]),
   workspaceChat: P.PROFILES.workspaceChat(config), webdav: P.PROFILES.webdav(config, ["dav.lan"], lookup), prs: P.PROFILES.prs(["git.lan"], lookup),
   unsplash: P.PROFILES.unsplash(lookup), ics: P.PROFILES.ics(config, lookup), imap: P.PROFILES.imap(lookup),
+  stripe: P.PROFILES.stripe("api.stripe.com", 20000),
 };
 
 test("FP-02 every profile names its allow-list and its limits", () => {
@@ -49,7 +71,7 @@ test("FP-02 every profile names its allow-list and its limits", () => {
   assert.deepEqual(built.govOidc.allowHosts, ["idp.lan"]); assert.deepEqual(built.oidc.allowHosts, ["idp.lan"]); assert.equal(built.oidc.redirect, "error"); assert.deepEqual(built.ics.allowHosts, ["ics.lan"]);
   assert.deepEqual(built.googleOAuth.allowHosts, ["oauth2.googleapis.com"]); assert.deepEqual(P.PROFILES.googleOAuth("").allowHosts, []);
   assert.deepEqual(P.PROFILES.hook({}, null).allowHosts, []);
-  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", oidc: "oidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch" };
+  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", oidc: "oidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch", stripe: "stripeFetch" };
   for (const name of Object.keys(P.PROFILES)) assert.equal(typeof P[ctor[name]], "function", name);
   assert.equal(typeof P.hookFetch(config, lookup).fetch, "function");
 });
@@ -63,4 +85,9 @@ test("FP-03 the limits the modules used before", () => {
   assert.deepEqual(pick(built.workspaceChat), { redirect: "manual", timeoutMs: 10000, maxBytes: 64 * 1024, agent: "TrellisSync-workspace/1", allowEnv: undefined, httpsOnly: undefined });
   assert.equal(built.webdav.httpsOnly, true); assert.equal(built.webdav.maxBytes, 1234);
   assert.equal(P.PROFILES.webdav({}, [], null).maxBytes, 50 * 1024 * 1024);
+  // the Stripe client's limits before it moved to a profile: no redirect followed, 20 s, 1 MB; private only for a loopback base
+  assert.deepEqual(pick(built.stripe), { redirect: "manual", timeoutMs: 20000, maxBytes: 1024 * 1024, agent: "TrellisSync-billing", allowEnv: undefined, httpsOnly: undefined });
+  assert.deepEqual(built.stripe.allowHosts, []);
+  for (const h of ["127.0.0.1", "localhost", "[::1]"]) assert.deepEqual(P.PROFILES.stripe(h).allowHosts, [h], h);
+  for (const h of ["0.0.0.0", "10.0.0.1", "169.254.169.254", "127.0.0.1.example.com"]) assert.deepEqual(P.PROFILES.stripe(h).allowHosts, [], h);
 });

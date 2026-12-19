@@ -8,7 +8,7 @@
  * server/test/fetch-profiles.test.js fails if createSafeFetch( appears in src/ outside this file and safe-fetch.js.
  *
  * Loaded by: src/integrations.js, int-nextcloud.js, int-omniproject.js, int-ws.js, int-gov-notify.js, int-gov-oidc.js,
- * oidc.js, w10-int.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js.
+ * oidc.js, w10-int.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js, billing-stripe.js.
  * Tests: server/test/fetch-profiles.test.js (FP-01 to FP-03) and the suites of those modules.
  */
 const { createSafeFetch } = require("./safe-fetch");
@@ -48,6 +48,9 @@ const PROFILES = {
   unsplash: lookup => ({ allowHosts: [], redirect: "follow", timeoutMs: 10000, maxBytes: 5 * MB, agent: "TrellisSync-unsplash", lookup: lookup || undefined }),
   /** Calendar feeds, link previews and plug-in downloads: vet() and pinnedLookup() only; src/fetch-ics.js sets its own limits. */
   ics: (config, lookup) => ({ allowHosts: config.icsFetchAllowHosts || [], lookup: lookup || undefined }),
+  /** The Stripe API (src/billing-stripe.js): never follows a redirect (a 3xx is an error answer), 20 s, 1 MB; only a
+   *  loopback base (the local fake, which billing-config.js alone lets through) is allowed to be private. */
+  stripe: (host, timeoutMs) => ({ allowHosts: /^(localhost|127\.\d+\.\d+\.\d+|\[?::1\]?)$/.test(String(host || "")) ? [host] : [], redirect: "manual", timeoutMs: timeoutMs || 20000, maxBytes: 1 * MB, agent: "TrellisSync-billing" }),
   /** The IMAP watcher: vet() of the mail server's name only (src/imap-watch.js). */
   imap: lookup => ({ allowHosts: [], lookup: lookup || undefined }),
 };
@@ -59,5 +62,5 @@ module.exports = {
   hookFetch: build("hook"), hookBeforeFetch: build("hookBefore"), sourceFetch: build("sources"), nextcloudFetch: build("nextcloud"),
   omniprojectFetch: build("omniproject"), notifyFetch: build("notify"), govOidcFetch: build("govOidc"), oidcFetch: build("oidc"), googleOAuthFetch: build("googleOAuth"),
   workspaceProviderFetch: build("workspaceProvider"), workspaceChatFetch: build("workspaceChat"), webdavFetch: build("webdav"),
-  prsFetch: build("prs"), unsplashFetch: build("unsplash"), icsFetch: build("ics"), imapFetch: build("imap"),
+  prsFetch: build("prs"), unsplashFetch: build("unsplash"), icsFetch: build("ics"), imapFetch: build("imap"), stripeFetch: build("stripe"),
 };

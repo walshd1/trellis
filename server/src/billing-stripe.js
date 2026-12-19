@@ -5,8 +5,10 @@
  *
  * Requests: form-encoded bodies (nested keys as a[b][0][c]), "Authorization: Bearer <key>", an Idempotency-Key on every
  * POST (one per logical operation, reused by the single retry after a network error, a 409 lock, a 429 or a 5xx), a
- * 20 s time-out, answers of at most 1 MB. Errors carry Stripe's error type, code and message, and the HTTP status; the key
- * never appears in an error, a log line or an answer.
+ * 20 s time-out, answers of at most 1 MB, all through src/safe-fetch.js (the "stripe" profile in src/fetch-profiles.js:
+ * a public address pinned for the connection, no redirect followed; only a loopback base, the tests' fake, may be
+ * private). Errors carry Stripe's error type, code and message, and the HTTP status; the key never appears in an error,
+ * a log line or an answer.
  *
  * Webhooks (Stripe's "Check the webhook signatures"): the Stripe-Signature header is "t=<unix seconds>,v1=<hex>[,v1=…]";
  * the signed payload is "<t>.<raw body>" and v1 is its HMAC-SHA256 under the endpoint's secret. verifySignature compares
@@ -16,10 +18,9 @@
  * params, idemKey), get(path), del(path)}; formEncode(obj); verifySignature(raw, header, secrets, toleranceSec,
  * nowSec) → {ok, reason, t}; sign(raw, secret, t) (tests and docs: the header Stripe would send).
  */
-const http = require("node:http");
-const https = require("node:https");
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
+const { stripeFetch } = require("./fetch-profiles");
 
 const MAX_ANSWER = 1024 * 1024;
 
@@ -39,28 +40,22 @@ class StripeError extends Error {
 
 /** A Stripe client for key at base (https://api.stripe.com, or a loopback http fake in tests). */
 function createStripe({ key, base = "https://api.stripe.com", timeoutMs = 20000, retryDelayMs = 300 }) {
+  // the SSRF checks of src/safe-fetch.js (a public address, the connection pinned to it), no redirect followed, the time
+  // and size limits: the "stripe" profile in src/fetch-profiles.js (the loopback fake of the tests is its one exception)
   const root = new URL(base);
-  const lib = root.protocol === "http:" ? http : https;
-  /** One HTTP exchange → {status, json}; rejects StripeError(status 0) on a network error or time-out. */
-  function once(method, path, body, idem) {
-    return new Promise((resolve, reject) => {
-      const headers = { Authorization: "Bearer " + key, Accept: "application/json", "User-Agent": "TrellisSync-billing" };
-      if (body !== null) { headers["Content-Type"] = "application/x-www-form-urlencoded"; headers["Content-Length"] = String(Buffer.byteLength(body)); }
-      if (idem) headers["Idempotency-Key"] = idem;
-      const req = lib.request({ protocol: root.protocol, hostname: root.hostname, port: root.port || undefined, method, path, headers, timeout: timeoutMs }, res => {
-        const chunks = []; let n = 0;
-        res.on("data", c => { n += c.length; if (n > MAX_ANSWER) { req.destroy(new Error("answer too large")); return; } chunks.push(c); });
-        res.on("end", () => {
-          let json = null; try { json = safeJsonParse(Buffer.concat(chunks).toString("utf8"), { maxBytes: MAX_ANSWER, maxDepth: 32 }); } catch (e) { json = null; }
-          resolve({ status: res.statusCode || 0, json });
-        });
-        res.on("error", e => reject(new StripeError("Stripe answer interrupted: " + String(e.code || e.message).slice(0, 60))));
-      });
-      req.on("timeout", () => req.destroy(new Error("timed out")));
-      req.on("error", e => reject(new StripeError("Stripe could not be reached: " + String(e.code || e.message).slice(0, 60))));
-      if (body !== null) req.write(body);
-      req.end();
-    });
+  const sf = stripeFetch(root.hostname, timeoutMs);
+  /** One HTTP exchange → {status, json}; rejects StripeError(status 0) on a network error, a time-out or a refused address. */
+  async function once(method, path, body, idem) {
+    const headers = { Authorization: "Bearer " + key, Accept: "application/json" };
+    if (body !== null) headers["Content-Type"] = "application/x-www-form-urlencoded";
+    if (idem) headers["Idempotency-Key"] = idem;
+    let res, text;
+    try { res = await sf.fetch(root.origin + path, { method, headers, body }); text = await res.text(); } catch (e) {
+      const why = (e.cause && e.cause.code) || e.code || e.message;
+      throw new StripeError("Stripe could not be reached: " + String(why).slice(0, 60));
+    }
+    let json = null; try { json = safeJsonParse(text, { maxBytes: MAX_ANSWER, maxDepth: 32 }); } catch (e) { json = null; }
+    return { status: res.status || 0, json };
   }
   /**
    * Call the API: method, path (/v1/…), params (form-encoded for POST, query for GET) → the answer's JSON. A POST gets

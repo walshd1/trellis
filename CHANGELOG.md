@@ -319,6 +319,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Server: outgoing mail asks for TLS 1.2 at least on both paths (implicit TLS on port 465 and STARTTLS), as the
   IMAP reader and the bus clients do (`smtp.js`). Before, it took the process default, which `--tls-min-v1.0` lowers.
   `TRELLIS_SYNC_SMTP_TLS_REJECT_UNAUTHORIZED` still works. Test EM-06. Clean code audit D4.
+- Server: the Stripe client goes through the SSRF-safe fetch with a `stripe` profile (`billing-stripe.js`,
+  `fetch-profiles.js`): a public address pinned for the connection, no redirect followed, 20 s and 1 MB as before; only
+  a loopback API base (the tests' fake) may be private. Before, it called `node:https` itself, so an API base on a
+  private or unspecified address over https was reached. FP-01 now also fails on a module outside a named list that
+  makes its own `node:http`/`node:https` request. Tests PB-11, FP-01, FP-03. Clean code audit D5.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

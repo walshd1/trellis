@@ -14,7 +14,9 @@
  *         update is retried by the sweep
  *   PB-08 administrators: plans and subscriptions listed; a comp sets and ends a plan (audited); bad plans refused
  *   PB-09 deletion: a deletion request cancels at period end; the purge cancels the subscription at once
- *   PB-10 Stripe failures answer 502 without details; the key appears in no log line, answer or audit entry */
+ *   PB-10 Stripe failures answer 502 without details; the key appears in no log line, answer or audit entry
+ *   PB-11 the Stripe client goes through the SSRF checks: an API base on a private or unspecified address (which the
+ *         settings let through over https) is refused before any connection; a redirect is not followed */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -25,7 +27,8 @@ const { startSaas, tokenIn } = require("./p-accounts-helpers");
 const { startBilling, plansFile, subObj, KEY, WHSEC, PLANS } = require("./p-billing-helpers");
 const { parsePlans } = require("../src/billing-plans");
 const { billingConfig } = require("../src/billing-config");
-const { verifySignature, sign, formEncode } = require("../src/billing-stripe");
+const { verifySignature, sign, formEncode, createStripe } = require("../src/billing-stripe");
+const net = require("node:net");
 
 const DAY = 86400000;
 const okEnv = f => ({ TRELLIS_SYNC_SAAS: "1", TRELLIS_SYNC_BILLING: "stripe", TRELLIS_SYNC_BILLING_PLANS: f, TRELLIS_SYNC_BILLING_STRIPE_KEY: KEY, TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET: WHSEC });
@@ -374,4 +377,32 @@ test("PB-10 Stripe failures answer 502 without details; the key appears nowhere"
     assert.equal((fs.statSync(path.join(h.dataDir, c.ns, "billing.json")).mode & 0o777).toString(8), "600");
     void os;
   } finally { await h.close(); }
+});
+
+test("PB-11 the Stripe client refuses a private API base before connecting and follows no redirect", async () => {
+  // 0.0.0.0 reaches this machine on Linux; billingConfig accepts it over https (it is not a loopback name)
+  let connections = 0;
+  const srv = net.createServer(sock => { connections++; sock.destroy(); });
+  await new Promise(r => srv.listen(0, "127.0.0.1", r));
+  try {
+    const base = `https://0.0.0.0:${srv.address().port}`;
+    const cfg = billingConfig({ TRELLIS_SYNC_SAAS: "1", TRELLIS_SYNC_BILLING: "stripe", TRELLIS_SYNC_BILLING_PLANS: plansFile(PLANS), TRELLIS_SYNC_BILLING_STRIPE_KEY: KEY,
+      TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET: WHSEC, TRELLIS_SYNC_BILLING_STRIPE_API: base });
+    assert.equal(cfg.billing.stripeApi, base);
+    const err = await createStripe({ key: KEY, base, retryDelayMs: 1 }).get("/v1/customers").then(() => null, e => e);
+    assert.ok(err && err.name === "StripeError" && err.status === 0, String(err && err.message));
+    assert.match(err.message, /ERR_SSRF_BLOCKED/);
+    assert.ok(!err.message.includes(KEY));
+    assert.equal(connections, 0, "no connection is opened to a refused address");
+  } finally { await new Promise(r => srv.close(r)); }
+  // a 3xx from the API is an error answer, never a second request
+  let hits = 0;
+  const http = require("node:http");
+  const red = http.createServer((q, s) => { hits++; s.writeHead(302, { Location: "http://127.0.0.1:1/v1/elsewhere" }); s.end(); });
+  await new Promise(r => red.listen(0, "127.0.0.1", r));
+  try {
+    const err = await createStripe({ key: KEY, base: `http://127.0.0.1:${red.address().port}`, retryDelayMs: 1 }).get("/v1/customers").then(() => null, e => e);
+    assert.ok(err && err.status === 302, String(err && err.message));
+    assert.equal(hits, 1);
+  } finally { await new Promise(r => red.close(r)); }
 });
