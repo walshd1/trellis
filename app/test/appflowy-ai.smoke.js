@@ -210,6 +210,7 @@ const T = async (id, fn, o = {}) => {
     await p.fill('#viewBody input[data-k="baseUrl"]', "https://ai.test/v1"); await p.press('#viewBody input[data-k="baseUrl"]', "Tab"); await settle(p);
     await p.fill('#viewBody input[data-k="model"]', "test-model"); await p.press('#viewBody input[data-k="model"]', "Tab"); await settle(p);
     await p.fill("#afaKey", KEY); await p.press("#afaKey", "Tab"); await settle(p);
+    await until(p, () => /trellis-afa-ai-key-v1/.test(Object.keys(localStorage).join() + JSON.stringify(Object.assign({}, localStorage)))); // the key is sealed with WebCrypto, which resolves later
     const store = await ev(() => JSON.stringify(Object.assign({}, localStorage)) + JSON.stringify(S.settings));
     ok(!store.includes("SECRET") && /trellis-afa-ai-key-v1/.test(store), "key stored encrypted (not in plain text, not in synced settings)");
     ok(await ev(() => AFA.status().ok && AFA.status().kind === "web"), "own provider active");

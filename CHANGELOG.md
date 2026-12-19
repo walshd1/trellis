@@ -301,6 +301,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: UX-04's switched-off highlight check and TW2S-04's system colour scheme check sleep again (TST-01 fix): the
   quick-add highlights are drawn after a pause in typing and the tint after the media-query listener runs, and both
   failed in CI. Two default waits in GX-S02 settle instead, so the fixed-sleep count stays at 1,779.
+- Tests: AFA-08 waits until the sealed AI key is in local storage before reading it (TST-01 fix). The key is sealed
+  with WebCrypto, which resolves after the field's change; with the sleep gone the check read too early in Firefox.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their
