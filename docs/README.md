@@ -74,3 +74,4 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `benchmarks/FULL-*.md` | Record | One full benchmark per compared product |
 | `archive/CONTRACT-ROUNDS.md` | Record | The module contract as it was, by build round |
 | `archive/ROUNDS.md` | Record | Round history of the split grab-bag files |
+| `archive/TEST-RENAMES.md` | Record | Old and new names of the test files renamed by clean code audit A11 |
