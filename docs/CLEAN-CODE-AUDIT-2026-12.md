@@ -71,7 +71,7 @@ the OIDC time-out.
 1. Fix PA-18 and add the missing passkey sign-in refusal cases (D1).
 2. Move `pkVerify`'s checks into `app/src/lib/applock.js` as `checkAssertion(...) → "" | "id" | "type" | "challenge" |
    "origin" | "rp_id" | "flags" | "signature"`, with LKU-06…12 signing with a `node:crypto` P-256 key. `lib/applock.js`
-   is loaded on demand, so this adds no start-up weight.
+   is loaded on demand, so this adds no start-up weight. **Done:** LKU-06…12.
 3. Add `begin(rec, now)` and `settle(rec, ok)` to `lib/applock.js` and use them in `unlock`, `confirm` and `checkCur`
    (LKU-13). Decide and document whether passkey and biometric failures count and respect the wait.
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke

@@ -1,6 +1,7 @@
 // Generated from app/src/lib/applock.js by scripts/esm-lib.js: do not edit; change the source and run node scripts/esm-lib.js.
 "use strict";
 const AppLockCore = (() => {
+const { safeJSON } = typeof TrellisSyncMerge !== "undefined" ? TrellisSyncMerge : typeof require === "function" ? require("./sync-merge.js") : undefined;
 const KEY = "trellis-lock-v1";
 const ITER = 600000;
 const MIN_ITER = 310000;
@@ -45,7 +46,30 @@ function normPk(p) {
 const afterFail = (r, now) => { const fails = (r.fails || 0) + 1; return Object.assign({}, r, { fails, until: now + delayFor(fails) }); };
 const afterOk = r => Object.assign({}, r, { fails: 0, until: 0 });
 const waitLeft = (r, now) => Math.max(0, ((r && r.until) || 0) - now);
+function derToRaw(der) {
+  const d = new Uint8Array(der); let i = 2; if (d[1] & 0x80) i += d[1] & 0x7f;
+  const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
+}
+const b64u = ( u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function checkAssertion(pk, a, want) {
+  const u8 = ( x) => (x instanceof Uint8Array ? x : new Uint8Array(x));
+  if (!a || !a.response || b64u(u8(a.rawId)) !== pk.id) return "id";
+  const r = a.response; const cdj = u8(r.clientDataJSON); const ad = u8(r.authenticatorData);
+  const parsed = safeJSON.parse(new TextDecoder().decode(cdj), { maxBytes: 65536, maxDepth: 8 }); const cd = parsed.ok ? parsed.value : null;
+  if (!cd || typeof cd !== "object" || cd.type !== "webauthn.get") return "type";
+  if (cd.challenge !== want.challenge) return "challenge";
+  if (cd.origin !== want.origin) return "origin";
+  const sha = async ( u) => new Uint8Array(await subtle().digest("SHA-256", u));
+  if (ad.length < 37 || b64(ad.slice(0, 32)) !== b64(await sha(new TextEncoder().encode(want.rpId)))) return "rp_id";
+  if ((ad[32] & 0x05) !== 0x05) return "flags";
+  const data = new Uint8Array(ad.length + 32); data.set(ad, 0); data.set(await sha(cdj), ad.length);
+  const ec = pk.alg === -7;
+  const key = await subtle().importKey("spki", unb64(pk.spki), ec ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const good = await subtle().verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : u8(r.signature), data);
+  return good ? "" : "signature";
+}
 
-return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64 };
+return { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };
 })();
 if (typeof module === "object" && module) module.exports = AppLockCore;

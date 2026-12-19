@@ -16,7 +16,9 @@
  *
  *   KEY, ITER, IDLE_CHOICES, check(kind, secret) → "" | error code, hashSecret(secret, salt?, iter?) → {salt, hash, kdf},
  *   verify(rec, secret) → boolean, delayFor(fails) → ms, norm(rec) → rec | null, afterFail(rec, now), afterOk(rec),
- *   waitLeft(rec, now) → ms, b64(u8) / unb64(text) (base64) */
+ *   waitLeft(rec, now) → ms, b64(u8) / unb64(text) (base64), checkAssertion(pk, assertion, {challenge, origin, rpId}) →
+ *   "" or the check that failed, derToRaw(der) → raw ECDSA r ‖ s */
+import { safeJSON } from "./sync-merge.js"; // the client data is parsed safely (loaded at start, before this file)
 const KEY = "trellis-lock-v1";
 const ITER = 600000; // OWASP's 2023 figure for PBKDF2-HMAC-SHA256 (the floor this feature promises is 310,000)
 const MIN_ITER = 310000;
@@ -72,5 +74,38 @@ const afterFail = (r, now) => { const fails = (r.fails || 0) + 1; return Object.
 const afterOk = r => Object.assign({}, r, { fails: 0, until: 0 });
 /** @param {any} r @param {number} now */
 const waitLeft = (r, now) => Math.max(0, ((r && r.until) || 0) - now);
-export { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64 };
-export default { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64 };
+/** An ECDSA signature in DER (what authenticators give) → the raw r ‖ s WebCrypto checks (32 bytes each for P-256).
+ * Throws on a malformed signature. @param {ArrayBuffer | Uint8Array} der */
+function derToRaw(der) {
+  const d = new Uint8Array(der); let i = 2; if (d[1] & 0x80) i += d[1] & 0x7f;
+  const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
+  const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
+}
+const b64u = (/** @type {Uint8Array} */ u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+/**
+ * Check a WebAuthn assertion `a` (rawId, response: {clientDataJSON, authenticatorData, signature}) against the lock's
+ * stored passkey pk ({id, spki, alg}) for want = {challenge (base64url), origin, rpId} → "" when it opens the lock, else
+ * the first check that failed: "id" (another credential), "type" (not webauthn.get), "challenge", "origin", "rp_id" (the
+ * RP id hash), "flags" (user present and verified both needed) or "signature" (over authenticatorData ‖ SHA-256 of the
+ * client data). An unreadable key or signature throws, as WebCrypto does.
+ * @param {any} pk @param {any} a @param {{challenge: string, origin: string, rpId: string}} want
+ */
+async function checkAssertion(pk, a, want) {
+  const u8 = (/** @type {any} */ x) => (x instanceof Uint8Array ? x : new Uint8Array(x));
+  if (!a || !a.response || b64u(u8(a.rawId)) !== pk.id) return "id";
+  const r = a.response; const cdj = u8(r.clientDataJSON); const ad = u8(r.authenticatorData);
+  const parsed = safeJSON.parse(new TextDecoder().decode(cdj), { maxBytes: 65536, maxDepth: 8 }); const cd = parsed.ok ? parsed.value : null;
+  if (!cd || typeof cd !== "object" || cd.type !== "webauthn.get") return "type";
+  if (cd.challenge !== want.challenge) return "challenge";
+  if (cd.origin !== want.origin) return "origin";
+  const sha = async (/** @type {BufferSource} */ u) => new Uint8Array(await subtle().digest("SHA-256", u));
+  if (ad.length < 37 || b64(ad.slice(0, 32)) !== b64(await sha(new TextEncoder().encode(want.rpId)))) return "rp_id";
+  if ((ad[32] & 0x05) !== 0x05) return "flags"; // user present (0x01) and verified (0x04)
+  const data = new Uint8Array(ad.length + 32); data.set(ad, 0); data.set(await sha(cdj), ad.length);
+  const ec = pk.alg === -7;
+  const key = await subtle().importKey("spki", unb64(pk.spki), ec ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const good = await subtle().verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : u8(r.signature), data);
+  return good ? "" : "signature";
+}
+export { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };
+export default { KEY, ITER, MIN_ITER, IDLE_CHOICES, FREE, check, hashSecret, verify, delayFor, norm, afterFail, afterOk, waitLeft, b64, unb64, derToRaw, checkAssertion };

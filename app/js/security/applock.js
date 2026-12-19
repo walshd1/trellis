@@ -17,7 +17,8 @@
  *  - biometrics in the native shells only where a plugin is already installed (Capacitor NativeBiometric); none is today;
  *  - a passkey (round 10, FULL-MINDWTR 302): in a browser with a platform authenticator (Touch ID, Windows Hello, Android
  *    screen lock) Settings can add one next to the PIN or passphrase (after the current one is typed); the lock screen then
- *    offers "Use passkey". The credential's public key is kept in the lock record and every assertion is checked here
+ *    offers "Use passkey". The credential's public key is kept in the lock record and every assertion is checked by
+ *    lib/applock.js checkAssertion
  *    (challenge, origin, RP id hash, user present and verified flags, the signature over authenticatorData ‖ SHA-256 of the
  *    client data). It gates the screen only, exactly like the PIN, unless encryption at rest is on: then the assertion also
  *    evaluates the WebAuthn PRF extension and its output opens a second wrap of the data key (js/security/atrest.js addPrf /
@@ -159,7 +160,6 @@ const AppLock = (() => {
   const b64u = /** @param {any} u */ u => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const unb64u = /** @param {string} s */ s => C.unb64(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4));
   const rnd = /** @param {number} n */ n => { const u = new Uint8Array(n); W.crypto.getRandomValues(u); return u; };
-  const sha = /** @param {BufferSource} u */ async u => new Uint8Array(await W.crypto.subtle.digest("SHA-256", u));
   /** A platform authenticator that verifies the user is there (a secure page: https or localhost). */
   async function pkAvailable() {
     try { return !!(W.isSecureContext && W.PublicKeyCredential && navigator.credentials && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); } catch (e) { return false; }
@@ -172,13 +172,6 @@ const AppLock = (() => {
     if (!spki || (alg !== -7 && alg !== -257)) throw new Error(LX("lock.pkNoKey", "This browser can't use a passkey for the lock."));
     return { id: b64u(cred.rawId), spki: b64(spki), alg };
   }
-  /** An ECDSA signature in DER (what authenticators give) → the raw r ‖ s WebCrypto checks (32 bytes each for P-256). */
-  /** @param {ArrayBuffer} der */
-  function derToRaw(der) {
-    const d = new Uint8Array(der); let i = 2; if (d[1] & 0x80) i += d[1] & 0x7f;
-    const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
-    const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
-  }
   /** Ask for the lock's passkey and check the assertion against its stored public key → true when it opens the lock.
    * o.prf (a PRF input, base64): the assertion also evaluates the PRF extension and o.out receives its output (bytes),
    * when the authenticator gave one. */
@@ -186,16 +179,8 @@ const AppLock = (() => {
   async function pkVerify(pk, o) {
     const challenge = rnd(32);
     const a = /** @type {any} */ (await navigator.credentials.get(/** @type {any} */ ({ publicKey: Object.assign({ challenge, allowCredentials: [{ type: "public-key", id: unb64u(pk.id) }], userVerification: "required", timeout: 60000 }, o && o.prf ? { extensions: { prf: { eval: { first: C.unb64(o.prf) } } } } : {}) })));
-    if (!a || b64u(a.rawId) !== pk.id) return false;
-    const r = a.response; const cdj = new Uint8Array(r.clientDataJSON); const ad = new Uint8Array(r.authenticatorData);
-    const cd = SafeJSON.or(new TextDecoder().decode(cdj), null);
-    if (!cd || cd.type !== "webauthn.get" || cd.challenge !== b64u(challenge) || cd.origin !== location.origin) return false;
-    if (ad.length < 37 || b64(ad.slice(0, 32)) !== b64(await sha(new TextEncoder().encode(location.hostname)))) return false; // the RP id hash
-    if ((ad[32] & 0x05) !== 0x05) return false; // user present (0x01) and verified (0x04)
-    const data = new Uint8Array(ad.length + 32); data.set(ad, 0); data.set(await sha(cdj), ad.length);
-    const ec = pk.alg === -7;
-    const key = await W.crypto.subtle.importKey("spki", C.unb64(pk.spki), ec ? { name: "ECDSA", namedCurve: "P-256" } : { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
-    const good = await W.crypto.subtle.verify(ec ? { name: "ECDSA", hash: "SHA-256" } : { name: "RSASSA-PKCS1-v1_5" }, key, ec ? derToRaw(r.signature) : r.signature, data);
+    // every check of the assertion is lib/applock.js checkAssertion (unit tests LKU-06 to LKU-12)
+    const good = (await C.checkAssertion(pk, a, { challenge: b64u(challenge), origin: location.origin, rpId: location.hostname })) === "";
     if (good && o && o.prf) { try { const f = a.getClientExtensionResults().prf.results.first; if (f) o.out = new Uint8Array(f); } catch (e) { /* no PRF output */ } }
     return good;
   }

@@ -344,6 +344,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   checks for every step; the answers are as before. PST-01 checks every step at every state against a matrix written
   out by hand, and PST-03 fails if a step's state check is written inline again. Tests PST-01 to PST-03, PRF-01,
   PRF-04. Clean code audit A7 step 7.
+- App: the lock screen's passkey check moves to `lib/applock.js` `checkAssertion` (credential id, type, challenge,
+  origin, RP id hash, user present and verified flags, signature; the same checks in the same order), and each refusal
+  has a unit test that signs an assertion with a `node:crypto` P-256 key. Before, only missing user verification was
+  tested. The client data is read with the safe JSON parser as before. Tests LKU-06 to LKU-12. Clean code audit A7
+  step 2.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

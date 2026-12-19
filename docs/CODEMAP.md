@@ -3704,7 +3704,7 @@ App lock (prefix lk, strings lock.*; CONTRACT.md "App lock", docs/SECURITY-MODEL
 
 - Loads: lazy, loaded by `js/core/ui-render.js`
 - Defines (main: `AppLock`): `AppLock`
-- Tests: applock.smoke.js, inbound-coverage.test.js, j-devices.smoke.js*, j-devices.test.js, l-atrest.smoke.js*, l-crypto.smoke.js, n-ha.smoke.js, server-trust.smoke.js*
+- Tests: applock.smoke.js, applock.test.js, inbound-coverage.test.js, j-devices.smoke.js*, j-devices.test.js, l-atrest.smoke.js*, l-crypto.smoke.js, n-ha.smoke.js, server-trust.smoke.js*
 
 <a id="f-js-security-atrest-js"></a>
 ### js/security/atrest.js
