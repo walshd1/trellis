@@ -6,13 +6,13 @@
  *          and sends nothing; the marker shows in the shell's sync label and in Settings → Sync; nothing loads at start-up
  *   E2S-02 skipping needs the explicit action and a confirmation that says what it means; Escape is not a choice; the skip
  *          is recorded for this destination only, the sync runs, the marker stays, and the next sync does not ask
- *   E2S-03 the marker opens the same flow: a new passphrase (strength rules) turns encryption on, the server copy is sealed
- *          and the marker is gone
+ *   E2S-03 the marker opens the same flow: two passphrases that differ and a common one are refused; a new passphrase
+ *          (strength rules) turns encryption on, the server copy is sealed and the marker is gone
  *   E2S-04 a loopback server: no step, no marker
  *   E2S-05 an existing plain sync gets the offer once (not held); Escape brings it back at the next start; "Keep syncing
  *          without" (confirmed) ends it, the marker stays
  *   E2S-06 a second device joining an encrypted library: a new passphrase is refused and the step asks for the library's
- *          passphrase; with it the data opens
+ *          passphrase; a wrong one is refused there and opens nothing; with the right one the data opens
  *   E2S-07 another device turning encryption on: this device's next sync stops, says so, and the marker asks for the
  *          passphrase
  * Run: NODE_PATH=<repo>/node_modules node app/test/e2e-default.smoke.js */
@@ -105,6 +105,10 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     await A.ev(() => go("inbox")); await A.p.waitForTimeout(200);
     await A.p.click('#sync .e2e-mark'); await A.p.waitForSelector(dlg('[data-e2e="enable"]'), { timeout: 10000 });
     ok(/not end-to-end encrypted/.test(await A.p.locator(dlg(" [data-e2e-lead]")).innerText()), "the marker opens the same flow, saying why");
+    await A.p.fill(dlg(' input[name="pass"]'), PASS); await A.p.fill(dlg(' input[name="pass2"]'), PASS + " x");
+    await A.p.click(dlg(' button[type="submit"]'));
+    await A.p.waitForFunction(() => /don't match/.test((document.querySelector("[data-e2e-msg]") || {}).textContent || ""), null, { timeout: 15000 });
+    ok(await A.ev(() => !SyncEnc.state().on && document.querySelector(".e2e-dlg").dataset.e2eView === "new") && !/trellis-sync-enc/.test(await server(TOK.a)), "two passphrases that differ are refused: nothing turned on, the server copy unchanged");
     await A.p.fill(dlg(' input[name="pass"]'), "password1234"); await A.p.fill(dlg(' input[name="pass2"]'), "password1234");
     await A.p.click(dlg(' button[type="submit"]'));
     await A.p.waitForFunction(() => /most common passwords/.test((document.querySelector("[data-e2e-msg]") || {}).textContent || ""), null, { timeout: 15000 });
@@ -147,6 +151,11 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     await D.p.waitForSelector(dlg('[data-e2e-view="join"]'), { timeout: 60000 });
     ok(/already end-to-end encrypted with another passphrase/.test(await D.p.locator("[data-e2e-msg]").innerText()) && await D.ev(() => !SyncEnc.state().on), "a new passphrase over an encrypted library: refused, encryption off again, the library's passphrase is asked for");
     ok(!/Remote secret task/.test(await server(TOK.a)) && /trellis-sync-enc/.test(await server(TOK.a)), "the server copy stays sealed");
+    await D.p.fill(dlg(' input[name="pass"]'), OTHER + " wrong"); await D.p.click(dlg(' button[type="submit"]'));
+    await D.p.waitForFunction(() => !PX.encBusy && /err/.test((document.querySelector("[data-e2e-msg]") || {}).className || ""), null, { timeout: 60000 });
+    const wrong = await D.ev(() => ({ view: document.querySelector(".e2e-dlg").dataset.e2eView, unlocked: SyncEnc.state().unlocked, open: Object.values(S.tasks).some(t => t.title === "Remote secret task"), msg: document.querySelector("[data-e2e-msg]").textContent }));
+    ok(wrong.view === "join" && !wrong.unlocked && !wrong.open, "a wrong passphrase when joining: refused in the same view, nothing unlocked, no data opened: " + JSON.stringify(wrong));
+    ok(/trellis-sync-enc/.test(await server(TOK.a)) && !/Remote secret task/.test(await server(TOK.a)), "… and the server copy stays sealed");
     await D.p.fill(dlg(' input[name="pass"]'), PASS); await D.p.click(dlg(' button[type="submit"]'));
     await D.p.waitForFunction(() => SyncEnc.state().on && SyncEnc.state().unlocked && !PX.encBusy && document.getElementById("modalWrap").hidden, null, { timeout: 60000 });
     ok(await D.ev(() => Object.values(S.tasks).some(t => t.title === "Remote secret task")), "with the library's passphrase the second device opens the data");

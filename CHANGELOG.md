@@ -372,6 +372,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `failVerify` test hook makes the check fail. AR5-13 covers both rollbacks (on: plain in use, no record, no sealed
   database; off: sealed in use, record back to on) and the `need_pass` and `unavailable` refusals. Clean code audit A7
   step 4.
+- Tests: the end-to-end encryption dialog's two refusals are covered. E2S-03 checks that two passphrases that differ
+  turn nothing on and leave the server copy unchanged; E2S-06 checks that a wrong passphrase when joining an encrypted
+  library stays in the same view, unlocks nothing and opens no data. Clean code audit A7 step 9.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

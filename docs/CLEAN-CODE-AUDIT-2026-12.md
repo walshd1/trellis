@@ -84,7 +84,8 @@ the OIDC time-out.
    `accounts.js` has a test (as WAR-15 does). **Done:** PAR-01…07; it found `passkeys_max` untested.
 7. Pairing transitions as a table (`server/src/pair-steps.js`) with a test over every state and step (D2 first). **Done:** PST-01…03.
 8. `parseTokenRequest` shared by the API-token and MCP branches, one test per message. **Done** as `parseTokenLimits` (the label and scope messages differ per route, so they stay in each branch): TRQ-01, TRQ-02.
-9. The OIDC time-out test (fake clock) and the two e2e-setup smoke checks. **OIDC done:** OPD-01…04; the e2e-setup checks are open.
+9. The OIDC time-out test (fake clock) and the two e2e-setup smoke checks. **Done:** OPD-01…04 (OIDC); E2S-03 (mismatched passphrases) and E2S-06 (a wrong
+   passphrase when joining).
 
 ## A11. Names that record history
 
