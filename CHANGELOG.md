@@ -387,6 +387,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Docs: `docs/archive/TEST-RENAMES.md`, the map for renaming test files named after a round, a batch or another product:
   68 app and 68 server suites that cover one feature get a name from their TESTMAP sentence, and 82 suites that mix
   unrelated fixes are listed to be split by feature first. Test ids stay. Clean code audit A11 step 2.
+- Tests: the first 15 app test files take their new names (security, admin and accounts): `l-atrest` → `atrest`,
+  `l-auth` → `admin-page`, `l-crypto` → `key-derivation`, `m-webauthn` → `admin-passkeys`, `i-phrase` → `phrase-sign-in`,
+  `j-devices` → `device-pairing`, `o-admin-cluster` → `admin-cluster`, `p-admin-console` → `admin-consoles`,
+  `p-accounts` → `accounts`, `p-billing` → `billing-plan`, `r13` → `e2e-spaces-hostile` (smoke and unit suites as
+  they exist). Every header, doc and list that named them follows; ids are unchanged. Clean code audit A11 step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

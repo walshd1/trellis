@@ -9,7 +9,7 @@
  *   LCS-04 following a newer key generation (sealed under the same passphrase): the write key moves, meta deltaSnap is set, and
  *          the credential is re-registered (PUT …/credential) without removing the other devices (rekeyKeep)
  *   LCS-03 App lock: a common passphrase is refused, a PIN is not checked against the rules
- * Run: node app/test/l-crypto.smoke.js */
+ * Run: node app/test/key-derivation.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
@@ -140,6 +140,6 @@ async function startServer() {
     ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));
   } catch (e) { fails.push(id + ": " + (e && e.message)); console.log("  FAIL - " + id + ": " + (e && e.stack)); }
   finally { await browser.close(); if (h) h.close(); }
-  console.log(`\nl-crypto smoke: ${n} checks passed, ${fails.length} failed`);
+  console.log(`\nkey-derivation.smoke.js: ${n} checks passed, ${fails.length} failed`);
   process.exit(fails.length ? 1 : 0);
 })();

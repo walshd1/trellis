@@ -4,7 +4,7 @@
    seen of it, the channel position, the snapshot counters, the server's roster). Loaded by node directly and by
    scripts/run-tests.js --unit; the devices, the real sync server (TRELLIS_SYNC_SPACES=1) and the answer hooks are the
    harness of spaces-e2e.test.js (fixtures/e2e-world.js). The successful paths and the other refusals stay in
-   spaces-e2e.test.js (E2E-xx), r13.test.js and redteam-crypto2.test.js.
+   spaces-e2e.test.js (E2E-xx), e2e-spaces-hostile.test.js and redteam-crypto2.test.js.
      SER-01 bad_member: add() of a member with no device key or with keys that do not match its fingerprint, remove() of a
             key not in the roster; no roster op posted, no member added, the epoch not moved
      SER-02 file_tampered: openFile() of an attachment whose bytes or hash differ, without its magic, or moved to another

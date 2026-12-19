@@ -9,7 +9,7 @@
    tab-slot, nav-hide, about-update.
    Registers: BODY settings, Hooks: body:draw, body:guard ×3, AFTER_LAST ×2.
    Stored: layout navHidden, layout tabSlot (layout theme is read).
-   Tests: settings-redraw.smoke.js, wave7-ui.smoke.js, g-notes.smoke.js, l-crypto.smoke.js, wave5-data.smoke.js, lazy.smoke.js,
+   Tests: settings-redraw.smoke.js, wave7-ui.smoke.js, g-notes.smoke.js, key-derivation.smoke.js, wave5-data.smoke.js, lazy.smoke.js,
    html-tag.smoke.js (HT-94: the page's markup before and after the html tag). */
 "use strict";
 (() => {

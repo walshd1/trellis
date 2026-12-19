@@ -70,7 +70,7 @@ request of the person triggers, use the origin of the account's last sign-in (ke
 only while it is still listed). The link base is never taken from anything else in the request, so a link cannot point
 anywhere that is not on the list. Billing sends people back to the app's own origin when it
 is `https://`, otherwise to `TRELLIS_SYNC_BILLING_RETURN_URL`. Without the setting, the native apps and other origins
-keep using the device-pairing flow. Tests: p-accounts-cross-origin.test.js, app/test/p-accounts.smoke.js PAS-07.
+keep using the device-pairing flow. Tests: p-accounts-cross-origin.test.js, app/test/accounts.smoke.js PAS-07.
 
 ## Setting it up
 

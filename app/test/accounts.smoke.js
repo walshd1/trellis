@@ -9,7 +9,7 @@
    PAS-06 sign out and sign in again with the passphrase; a wrong one says so without telling whether the address exists.
    PAS-07 the app on another origin (a plain static server, listed in TRELLIS_SYNC_SAAS_APP_ORIGINS) with the sync server
           set in Settings: the Account section appears, sign-in works with a bearer session in sessionStorage, no cookie.
-   Run: node app/test/p-accounts.smoke.js */
+   Run: node app/test/accounts.smoke.js */
 "use strict";
 const { browserType: chromium, appDir } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");

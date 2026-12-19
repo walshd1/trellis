@@ -24,7 +24,7 @@
  * Registers: SETTINGS_SECTIONS acct (Sync, only in hosted mode); ACT acct-*, form:acct-*.
  * API: TrellisAccount = {info(), me(), probe(), hash(h), test}; test.go(url) leaves for the provider's page (a test replaces it).
  * Markup is built with the html tag (js/core/html-tag.js).
- * Tests: test/p-accounts.smoke.js, test/p-billing.smoke.js, test/html-tag.smoke.js (HT-42). */
+ * Tests: test/accounts.smoke.js, test/billing-plan.smoke.js, test/html-tag.smoke.js (HT-42). */
 "use strict";
 const TrellisAccount = (() => {
   const T = LXP("acct.");

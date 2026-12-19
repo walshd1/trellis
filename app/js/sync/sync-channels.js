@@ -18,7 +18,7 @@
  *   (device meta syncEnc.ch), so a P2P channel and the server relay never share a seq stream (the server's 409 seq_conflict
  *   needs a stream without holes), and its own keys per epoch (memory only). It does not depend on the passphrase or on
  *   cfg.on, and it has no plaintext path.
- * Tests: test/envelope4.test.js, test/spaces-e2e.test.js, test/peer-proto.test.js, test/r13.test.js … test/r17.test.js,
+ * Tests: test/envelope4.test.js, test/spaces-e2e.test.js, test/peer-proto.test.js, test/e2e-spaces-hostile.test.js … test/r17.test.js,
  * test/p2p.smoke.js, test/sync-split.test.js. */
 "use strict";
 /** @typedef {{format: string, v: number, ch: string, epoch: number, iv: string, data: string, node: string, seq: number, kid: string, sig: string}} Env4 a v4 envelope */

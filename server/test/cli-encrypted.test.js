@@ -137,7 +137,7 @@ describe("CLI-E Argon2id sync keys (l-crypto)", { skip: haveApp ? false : "the a
     // LIMITS minimums), not the 64 MiB / 3-pass DEFAULT a new salt gets: every client run in these tests derives the key
     // again, and at the DEFAULT those derivations dominate the suite on a loaded machine. The paths are the same; the client
     // must keep these non-default settings (CLI-E-06, CLI-E-07), and the range check is CLI-E-08. The DEFAULT itself is
-    // tested with the app's library (app/test/l-crypto.test.js).
+    // tested with the app's library (app/test/key-derivation.test.js).
     const L = require(path.resolve(__dirname, "../../app/lib/kdf.js")).LIMITS;
     ring = S.Keyring({ on: true, auto: true, salt: require("node:crypto").randomBytes(16).toString("base64"), kdf: MIN_ARGON(L) }); await ring.unlock(PASS);
     const env = JSON.parse(await ring.encode(JSON.stringify(snap({ g1: task("g1", "Argon sealed") })), { deviceId: "app-2", savedAt: Date.now() }));

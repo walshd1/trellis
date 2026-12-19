@@ -6,7 +6,7 @@
    PBS-02 an upgrade button asks the server for a checkout link and leaves for it
    PBS-03 back with #trellis-billing=done after the webhooks: a note, then the paid plan, its renewal date and "Manage
           billing", which leaves for the portal link
-   Run: node app/test/p-billing.smoke.js */
+   Run: node app/test/billing-plan.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -66,7 +66,7 @@ const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++;
     await p.waitForFunction(() => window.__went.length === 1, null, { timeout: 10000 });
     ok(/^https:\/\/billing\.stripe\.test\//.test((await p.evaluate(() => window.__went))[0]), "Manage billing leaves for the portal link");
     ok(errs.length === 0, "no page errors" + (errs.length ? ": " + errs.join(" | ") : ""));
-    console.log(`p-billing.smoke.js: ${n} checks passed`);
+    console.log(`billing-plan.smoke.js: ${n} checks passed`);
   } catch (e) { console.error("FAILED " + id + ": " + (e && e.stack || e)); process.exitCode = 1; }
   finally { if (h) await h.close(); await browser.close(); fs.rmSync(path.dirname(link), { recursive: true, force: true }); }
 })();

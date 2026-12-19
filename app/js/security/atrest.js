@@ -22,7 +22,7 @@
  * API: TrellisAtRest = {boot(o), unlock(passphrase), waiting(), on(), active(), enable(passphrase), disable(passphrase),
  *   rewrap(old, new), prfSalt(id), newPrfSalt(), addPrf(pass, id, salt, out), dropPrf(), unlockPrf(id, out), drop(),
  *   sealText(aad, text), openText(aad, s), html(lockRec), available(), stats, test}.
- * Tests: test/l-atrest.smoke.js (AR5-xx), test/l-atrest.test.js (ARU-xx). */
+ * Tests: test/atrest.smoke.js (AR5-xx), test/atrest.test.js (ARU-xx). */
 "use strict";
 (function () {
   if (window.TrellisAtRest) return;

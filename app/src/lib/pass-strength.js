@@ -1,6 +1,6 @@
 /* Passphrase strength rules for NEW sync and app-lock passphrases (package l-crypto; docs/SECURITY-MODEL.md section 5).
  * Pure, no state but a memo of the list; a classic script in the page (TrellisPassStrength, Lazy group "passcheck" with
- * lib/common-passwords.js and js/security/pass-ui.js) and module.exports in Node (test/l-crypto.test.js LCR-07).
+ * lib/common-passwords.js and js/security/pass-ui.js) and module.exports in Node (test/key-derivation.test.js LCR-07).
  *
  * check(pw, ctx) refuses, in this order:
  *   short   fewer than 12 characters (MIN);

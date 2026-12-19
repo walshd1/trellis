@@ -1,5 +1,5 @@
 /* lib/atrest.js: the wrap record and sealed records of encryption at rest (CONTRACT.md "Encryption at rest";
-   docs/SECURITY-MODEL.md "App lock"). Run: node app/test/l-atrest.test.js
+   docs/SECURITY-MODEL.md "App lock"). Run: node app/test/atrest.test.js
      ARU-01 a new data key: PBKDF2-SHA256 600,000 iterations, a random salt, wrapped with AES-GCM; non-extractable once open;
             the passphrase is not in the record
      ARU-02 the right passphrase opens the key, a wrong one fails with code "wrong"; a damaged record fails
@@ -108,5 +108,5 @@ const code = async (p, c) => { try { await p; } catch (e) { assert.strictEqual(e
     assert.strictEqual(r.state, "disabling", "the record given is not changed");
     for (const x of [null, { state: "on" }, { state: "enabling" }]) assert.strictEqual(C.afterUnlock(x), null, JSON.stringify(x));
   });
-  console.log(`l-atrest.test.js: ${n} checks passed`);
+  console.log(`atrest.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

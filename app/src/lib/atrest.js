@@ -4,7 +4,7 @@
  * records in IndexedDB "trellis-atrest".
  *
  * A classic script in the page (loaded on demand by js/core/storage.js `loadAtRest`) and a CommonJS module in Node
- * (test/l-atrest.test.js). WebCrypto only (globalThis.crypto.subtle, in browsers and in Node 22). No primitive of its own:
+ * (test/atrest.test.js). WebCrypto only (globalThis.crypto.subtle, in browsers and in Node 22). No primitive of its own:
  * PBKDF2-SHA256, AES-GCM and AES-GCM key wrapping.
  *
  * Wrap record (localStorage KEY, never synced, never in a backup):

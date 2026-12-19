@@ -19,7 +19,7 @@
  * at 600,000 iterations instead (sync keeps working) and says it cannot open Argon2id data on this device.
  * API: TrellisKdf = {DEFAULT, LIMITS, argonOf(kdf) → {name, m, t, p} | null, derive(passphrase, saltBytes, prm) →
  *   Promise<Uint8Array(32)>, setEngine(fn | null) (tests: a stand-in, or "none" to simulate no WebAssembly), lastEngine()}.
- * Tests: test/l-crypto.test.js (LCR-xx), test/l-crypto.smoke.js. */
+ * Tests: test/key-derivation.test.js (LCR-xx), test/key-derivation.smoke.js. */
 const DEFAULT = Object.freeze({ name: "argon2id", m: 65536, t: 3, p: 1 });
 const LIMITS = Object.freeze({ mMin: 19456, mMax: 262144, tMin: 2, tMax: 8, pMin: 1, pMax: 4 });
 const CDN = "https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/argon2.umd.min.js";

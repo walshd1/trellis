@@ -32,7 +32,7 @@
  *          unavailable
  * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
- * Run: node app/test/l-atrest.smoke.js   (ONLY=AR5-01 runs one) */
+ * Run: node app/test/atrest.smoke.js   (ONLY=AR5-01 runs one) */
 "use strict";
 const { browserType, isChromium, skipChromiumOnly, buildSkip } = require("./browser-lib.js");
 const path = require("path");
@@ -418,6 +418,6 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       ok(await ev(pass => TrellisAtRest.enable(pass).then(() => "", e => e.code), PASS) === "unavailable" && !(await ev(() => localStorage.getItem("trellis-atrest-v1"))), "without IndexedDB: unavailable, no record written");
     });
   } finally { await browser.close(); if (srv) srv.close(); }
-  if (fails.length) { console.log(`\nl-atrest.smoke.js: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
-  console.log(`\nl-atrest.smoke.js: ${n} checks passed`);
+  if (fails.length) { console.log(`\natrest.smoke.js: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
+  console.log(`\natrest.smoke.js: ${n} checks passed`);
 })();

@@ -8,7 +8,7 @@
    PACS-04 Abuse: add a ban, see it listed, lift it; no open reports
    PACS-05 Status: post an incident whose title is markup (shown as text), resolve it
    PACS-06 the page ran under its CSP with no script errors or violations
-   Run: node app/test/p-admin-console.smoke.js */
+   Run: node app/test/admin-consoles.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
@@ -89,7 +89,7 @@ const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++;
 
     id = "PACS-06";
     ok(errs.length === 0, "no script errors or CSP violations" + (errs.length ? ": " + errs.join(" | ") : ""));
-    console.log(`p-admin-console.smoke.js: ${n} checks passed`);
+    console.log(`admin-consoles.smoke.js: ${n} checks passed`);
   } catch (e) { console.error("FAILED " + id + ": " + (e && e.stack || e)); process.exitCode = 1; }
   finally { if (h) await h.close(); await browser.close(); }
 })();

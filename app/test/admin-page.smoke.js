@@ -7,7 +7,7 @@
  *          check says intact; the audit log filters by action; Libraries lists the library; Sessions marks this one
  *   LAS-04 the page runs under its CSP (no inline script) without errors or CSP violations; the session cookie is HttpOnly
  *          (document.cookie never shows it); the setup key no longer rotates (403 admin_required)
- * Run: node app/test/l-auth.smoke.js */
+ * Run: node app/test/admin-page.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
@@ -83,7 +83,7 @@ async function startServer() {
     const r = await fetch(h.base + "/v1/setup-key", { method: "POST", headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" }, body: "{}" });
     ok(r.status === 403 && (await r.json()).code === "admin_required", "the setup key no longer rotates itself");
     await ctx.close();
-    console.log(`l-auth smoke: ${n} checks passed`);
+    console.log(`admin-page.smoke.js: ${n} checks passed`);
   } catch (e) { console.error(`FAIL ${id}: ${e.stack || e}`); process.exitCode = 1; }
   finally { await browser.close(); if (h) h.close(); }
 })();

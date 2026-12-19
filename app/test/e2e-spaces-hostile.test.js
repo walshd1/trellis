@@ -13,7 +13,7 @@
      R13-10 a batch sealed under an epoch its writer knew was replaced is refused; one sealed on a stale roster is flagged,
             and refused once the grace period is over; a writer that sees a newer epoch it cannot open stops sealing
      R13-info live replay counters per key across reloads; P2P needs_key on a forwarded batch not counted against the forwarder
-   Run: node app/test/r13.test.js [prefix] */
+   Run: node app/test/e2e-spaces-hostile.test.js [prefix] */
 "use strict";
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const W0 = require("./fixtures/e2e-world.js");
@@ -360,8 +360,8 @@ T("R13-info P2P: a forwarded batch this device cannot open yet (needs_key: a rot
 });
 
 (async () => {
-  if (!has) { return skip("r13.test.js", "no server/ checkout"); }
+  if (!has) { return skip("e2e-spaces-hostile.test.js", "no server/ checkout"); }
   const only = process.argv[2];
   for (const [name, fn] of tests) { if (only && !name.startsWith(only)) continue; const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
-  console.log(`r13.test.js: ${n} checks passed`);
+  console.log(`e2e-spaces-hostile.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

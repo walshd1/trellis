@@ -1,6 +1,6 @@
 /* Device credentials and pairing crypto (package j-devices; docs/SECURITY-MODEL.md "5d. Devices"; server/src/devices.js).
  * Pure WebCrypto, no I/O: a classic script in the page (loaded with the "devices" Lazy group, js/sync/devices.js) and a
- * CommonJS module in Node (app/test/j-devices.test.js).
+ * CommonJS module in Node (app/test/device-pairing.test.js).
  *
  *  - Device id: 128 random bits made once per device (crypto.getRandomValues, never a hardware id), kept secret on the
  *    device (the vault / keychain). The server sees only its public id, base64url(SHA-256("trellis-device-id-v1|" ‖ id))

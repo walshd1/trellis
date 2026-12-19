@@ -14,7 +14,7 @@
             writes only the new salt; "Forget old keys"; the onSwitch hook fires for follow, not for rotate
      LCR-09 a server replaying an older generation, and an old key's holder claiming a newer generation or retiring the
             current salt, never move a device's write key
-   Run: node app/test/l-crypto.test.js */
+   Run: node app/test/key-derivation.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -265,6 +265,6 @@ test("LCR-09 replayed older generations and old-key holders' claims never move t
     try { await fn(); pass++; console.log(`  ok   ${name} (${Date.now() - t0} ms)`); }
     catch (e) { fail++; console.log(`  FAIL ${name}\n       ${e && e.stack ? e.stack : JSON.stringify(e)}`); }
   }
-  console.log(`\nl-crypto: ${pass} passed, ${fail} failed`);
+  console.log(`\nkey-derivation.test.js: ${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

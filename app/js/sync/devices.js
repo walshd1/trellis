@@ -17,8 +17,8 @@
  * (fingerprint, how it was trusted, whether this device's credential is bound to its key). fpLine(url) is the fingerprint
  * line other sync settings show (read straight from the pins, no load).
  * Registers: SETTINGS_SECTIONS dv-devices, tt-identity (Sync); Lazy groups "devices", "trust" and "acct" (js/sync/account.js, hosted accounts); Lazy.act dv-*; Hooks sync:after, devices:event.
- * API: TrellisDevices = {active(), due(), ensure(), removal(e), cfg(), load(), meta(), T(key, fallback, vars), fpLine(url), test}. Tests: test/j-devices.test.js,
- * test/j-devices.smoke.js. */
+ * API: TrellisDevices = {active(), due(), ensure(), removal(e), cfg(), load(), meta(), T(key, fallback, vars), fpLine(url), test}. Tests: test/device-pairing.test.js,
+ * test/device-pairing.smoke.js. */
 "use strict";
 const TrellisDevices = (() => {
   const M = () => TrellisStorage.meta;

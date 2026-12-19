@@ -3,7 +3,7 @@
  * app/vendor, a git checkout), so that a skip is never silent:
  *
  *   const { skip } = require("./skip-lib.js");
- *   if (!has) return skip("r13.test.js", "no server/ checkout");
+ *   if (!has) return skip("e2e-spaces-hostile.test.js", "no server/ checkout");
  *
  * skip() prints "SKIP <id>: <reason>", which scripts/run-tests.js counts and lists in its summary. With
  * TRELLIS_NO_SKIP=1 (set in CI, where every prerequisite exists) it throws instead, so a check that should have run

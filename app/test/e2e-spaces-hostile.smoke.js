@@ -6,7 +6,7 @@
    R13S-03 (R13-08c) when sealing fails (and the hello says e2e:false), nothing is sent (never the message in the clear)
    R13S-04 (R13-09) the server swaps two members' keys in its member list: the owner's members screen shows the roster's
            keys and fingerprints; "Remove" on Bo's row removes Bo's key (and the confirm names its fingerprint)
-   Run: node app/test/r13.smoke.js */
+   Run: node app/test/e2e-spaces-hostile.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path"), http = require("http");
@@ -173,6 +173,6 @@ const waitLive = async (D, ws) => { for (let i = 0; i < 80; i++) { if (await D.e
       ok(st[2] === 2 && st[3] === false, "the new epoch is not wrapped to Bo");
     });
   } finally { await browser.close(); }
-  console.log(fails.length ? `\nr13.smoke: ${fails.length} failed\n` + fails.join("\n") : `\nr13.smoke: ${n} checks passed`);
+  console.log(fails.length ? `\ne2e-spaces-hostile.smoke.js: ${fails.length} failed\n` + fails.join("\n") : `\ne2e-spaces-hostile.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);
 })();

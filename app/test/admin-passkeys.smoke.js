@@ -11,7 +11,7 @@
  *   MWA-04 no page errors or CSP violations
  * Firefox / WebKit (TRELLIS_BROWSER, test/browser-lib.js): Playwright has no virtual authenticator there, so MWA-01…03 stop
  * at the bootstrap form offering the passkey (a "skip - …: needs Chromium" line says what was not checked); MWA-04 runs.
- * Run: node app/test/m-webauthn.smoke.js */
+ * Run: node app/test/admin-passkeys.smoke.js */
 "use strict";
 const { browserType, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");
@@ -54,7 +54,7 @@ async function startServer() {
       id = "MWA-04"; ok = ok0(id);
       ok(errs.length === 0, "no page errors or CSP violations: " + errs.join(" | "));
       await ctx.close();
-      console.log(`m-webauthn smoke: ${n} checks passed`);
+      console.log(`admin-passkeys.smoke.js: ${n} checks passed`);
       return;
     }
     await p.click('[data-test="use-passkey"]');
@@ -109,7 +109,7 @@ async function startServer() {
     id = "MWA-04"; ok = ok0(id);
     ok(errs.length === 0, "no page errors or CSP violations: " + errs.join(" | "));
     await ctx.close();
-    console.log(`m-webauthn smoke: ${n} checks passed`);
+    console.log(`admin-passkeys.smoke.js: ${n} checks passed`);
   } catch (e) { console.error(`FAIL ${id}: ${e.stack || e}`); process.exitCode = 1; }
   finally { await browser.close(); if (h) h.close(); }
 })();

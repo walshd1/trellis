@@ -2,7 +2,7 @@
  * public id, the pairing commitment, comparison code and sealed box, checked against the server's own formula in
  * server/src/devices.js), js/sync/devices.js removal() (only a 401 with code device_removed naming this device's own id
  * removes or erases anything) and the app lock's attempt back-off that approving a device reuses (lib/applock.js).
- * The browser flows are in test/j-devices.smoke.js. Run: node app/test/j-devices.test.js */
+ * The browser flows are in test/device-pairing.smoke.js. Run: node app/test/device-pairing.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -104,5 +104,5 @@ function loadStub(server) {
     assert.strictEqual(await confirm("2468", t + 1000), "wait", "even the right PIN waits during the back-off");
     assert.strictEqual(await confirm("2468", t + 20000), "ok"); assert.strictEqual(r.fails, 0);
   });
-  console.log(`j-devices.test.js: ${n} checks passed`);
+  console.log(`device-pairing.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

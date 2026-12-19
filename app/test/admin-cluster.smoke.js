@@ -6,7 +6,7 @@
    OACS-03 Weight… sets a node's weight; Drain asks first (declined: nothing happens), then drains: the library moves off
    OACS-04 Remove asks first and removes the empty node; the control node's audit log has the changes under the administrator
    OACS-05 the page ran under its CSP with no script errors or violations
-   Run: node app/test/o-admin-cluster.smoke.js */
+   Run: node app/test/admin-cluster.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
@@ -74,7 +74,7 @@ const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++;
 
     id = "OACS-05";
     ok(errs.length === 0, "no script errors or CSP violations" + (errs.length ? ": " + errs.join(" | ") : ""));
-    console.log(`o-admin-cluster.smoke.js: ${n} checks passed`);
+    console.log(`admin-cluster.smoke.js: ${n} checks passed`);
   } catch (e) { console.error("FAILED " + id + ": " + (e && e.stack || e)); process.exitCode = 1; }
   finally { if (c) await c.stop(); await browser.close(); }
 })();

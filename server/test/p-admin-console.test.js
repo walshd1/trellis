@@ -1,6 +1,6 @@
 "use strict";
 /* The admin page's hosted-service consoles (src/admin-page.js tabs Accounts, Billing, Abuse, Status; src/admin.js GET
- * /admin/api/features). The browser side runs in app/test/p-admin-console.smoke.js (Playwright); this checks the API the
+ * /admin/api/features). The browser side runs in app/test/admin-consoles.smoke.js (Playwright); this checks the API the
  * tabs rely on. Local fakes only.
  *   PAC-01 features: a full admin session only; all off on a plain server; on with hosted accounts, billing, abuse controls,
  *          reports and the status page

@@ -8,7 +8,7 @@
  * "name"): workspace names, this device's name, the sync server's and WebDAV hosts and every e-mail address in settings.
  * Generate fills both fields with six random recovery-phrase words (js/security/recovery-phrase.js WORDS) and shows them.
  * API: PassUI = {ctx(), result(pw), block(pw) → Promise<"" | message>, meter(input), generate(button)}. ACT: pw-gen.
- * Tests: test/l-crypto.smoke.js. */
+ * Tests: test/key-derivation.smoke.js. */
 "use strict";
 const PassUI = (() => {
   const T = LXP("pwq.");

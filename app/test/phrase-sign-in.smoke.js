@@ -16,7 +16,7 @@
  *          still sign in; Try again replaces the token (old 401, new 200)
  *   IPH-06 a typed passphrase rotation elsewhere: Settings warns the words may be out of date (Update… / Turn off), and
  *          Change recovery phrase… is gone
- * Run: node app/test/i-phrase.smoke.js */
+ * Run: node app/test/phrase-sign-in.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
