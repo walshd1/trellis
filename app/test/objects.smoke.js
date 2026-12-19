@@ -176,10 +176,10 @@ H.run(async () => {
     await p.click("#viewBody .afe-date"); await settle(p);
     await p.click(".afe-date-pop .afe-de-open"); await settle(p);
     ok(await ev(() => location.hash === "#date-2026-11-19"), "the date chip opens that date's page");
-    const t = await ev(() => document.querySelector("#viewBody").innerText);
-    ok(/Dentist/.test(t) && /Plans/.test(t), "the date page lists the task due and the page mentioning the date");
+    // the date page fills its lists after the route changes: wait for the text, not one settle
+    ok(await until(p, () => { const t = document.querySelector("#viewBody").innerText; return /Dentist/.test(t) && /Plans/.test(t); }), "the date page lists the task due and the page mentioning the date");
     await p.click('#viewBody [data-act="nav"][data-route="date-2026-11-18"] >> nth=0'); await settle(p);
-    ok(/Plans/.test(await ev(() => document.querySelector("#viewBody").innerText)), "the previous day lists the page created that day");
+    ok(await until(p, () => /Plans/.test(document.querySelector("#viewBody").innerText)), "the previous day lists the page created that day");
   });
 
   /* OBJ-07: templates per type and per view; "Use as template" on any object. */
