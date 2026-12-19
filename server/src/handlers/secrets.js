@@ -10,13 +10,28 @@
  * (src/route-handlers.js; clean code audit SRV-01).
  *
  * Loaded by: src/app.js (the handler registry). Tests: server/test/api-tokens*.test.js, recovery-signin.test.js, mcp-keys.test.js,
- * capture*.test.js, refusal-order.test.js and the HTTP suite.
+ * capture*.test.js, refusal-order.test.js, token-request.test.js and the HTTP suite.
  */
 const { sha256 } = require("../store");
 const { SCOPES: PUBLIC_API_SCOPES } = require("../int-api"); // named in the API token refusal
 const { SCOPES: MCP_SCOPES } = require("../mcp");
 const { readJson, send, HttpError } = require("../http-util");
 
+
+/**
+ * The project limits and the expiry of a new API token or MCP secret (both routes take the same fields) → {projects,
+ * expiresAt}: projects a list of at most 100 project ids; expiresAt an ISO date from `expiresAt` or `expiresInDays`
+ * (1-3650), never in the past, or null. Throws HttpError 400 with the field's message. Tests: test/token-request.test.js.
+ */
+function parseTokenLimits(body, nowMs) {
+  const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
+  if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
+  let expiresAt = null;
+  if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
+  else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(nowMs + d * 864e5).toISOString(); }
+  if (expiresAt && Date.parse(expiresAt) <= nowMs) throw new HttpError(400, "the expiry date is in the past");
+  return { projects, expiresAt };
+}
 
 /** deps: {config, store, devices, eventStream, nsSet, clock, publicBase(req), API_SCOPES} → {handlers: {gate entry id: fn(req, res, {seg, M, ns, auth, …})}}. */
 function createSecrets({ config, store, devices, eventStream, nsSet, clock, publicBase, API_SCOPES }) {
@@ -29,12 +44,7 @@ function createSecrets({ config, store, devices, eventStream, nsSet, clock, publ
         if (!label) throw new HttpError(400, "send a `label` (a name for the token)");
         const scopes = [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
         if (!scopes.length || scopes.some(s => !API_SCOPES.includes(s))) throw new HttpError(400, "`scopes` must list one or more of read, write, capture (or the /api/v1 scopes: " + PUBLIC_API_SCOPES.join(", ") + ")");
-        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
-        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
-        let expiresAt = null;
-        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
-        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
-        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
+        const { projects, expiresAt } = parseTokenLimits(body, clock().getTime());
         const { secret, entry } = await store.createSecret(ns, "api", { label, prefix: "tapi_", max: 50, extra: { scopes, projects, expiresAt } });
         return send(res, 201, { id: entry.id, token: secret, label: entry.label, scopes, projects, expiresAt, createdAt: entry.createdAt });
       }
@@ -124,12 +134,7 @@ function createSecrets({ config, store, devices, eventStream, nsSet, clock, publ
         if (!name) throw new HttpError(400, "send a `name` for the MCP secret");
         const scopes = body.scopes === undefined ? ["read"] : [...new Set(Array.isArray(body.scopes) ? body.scopes : [])];
         if (!scopes.length || scopes.some(x => !MCP_SCOPES.includes(x))) throw new HttpError(400, "`scopes` must list one or more of " + MCP_SCOPES.join(", "));
-        const projects = [...new Set(Array.isArray(body.projects) ? body.projects : [])];
-        if (projects.some(x => typeof x !== "string" || !/^[A-Za-z0-9_-]{1,80}$/.test(x)) || projects.length > 100) throw new HttpError(400, "`projects` must be a list of project ids");
-        let expiresAt = null;
-        if (body.expiresAt != null && body.expiresAt !== "") { const t = Date.parse(body.expiresAt); if (!Number.isFinite(t)) throw new HttpError(400, "`expiresAt` must be a date"); expiresAt = new Date(t).toISOString(); }
-        else if (body.expiresInDays != null) { const d = Number(body.expiresInDays); if (!(d > 0 && d <= 3650)) throw new HttpError(400, "`expiresInDays` must be 1-3650"); expiresAt = new Date(clock().getTime() + d * 864e5).toISOString(); }
-        if (expiresAt && Date.parse(expiresAt) <= clock().getTime()) throw new HttpError(400, "the expiry date is in the past");
+        const { projects, expiresAt } = parseTokenLimits(body, clock().getTime());
         const pathForm = body.pathForm === true;
         const { secret, entry } = await store.createSecret(ns, "mcpkey", { label: name, prefix: "tmcp_", max: 20, extra: { scopes, projects, expiresAt, pathForm } });
         const base = publicBase(req);
@@ -161,4 +166,4 @@ function createSecrets({ config, store, devices, eventStream, nsSet, clock, publ
   return { handlers };
 }
 
-module.exports = { createSecrets };
+module.exports = { createSecrets, parseTokenLimits };

@@ -333,6 +333,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: the pending single sign-on state (`oidc-core.js` `createPending`) on a fake clock: taken once in time by the
   browser that began it, "took too long" past the limit, another browser refused, expired sign-ins swept and the
   number waiting capped. Tests OPD-01 to OPD-04. Clean code audit A7 step 9 (the OIDC part).
+- Server: the API-token and MCP-secret routes share one check of their project limits and expiry
+  (`handlers/secrets.js` `parseTokenLimits`; the same messages and limits as before), and each message of both routes
+  has a test. Tests TRQ-01, TRQ-02. Clean code audit A7 step 8.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
