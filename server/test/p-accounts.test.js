@@ -210,11 +210,23 @@ describe("sign-up, verification, sign-in", () => {
     const sin = await fresh.call("POST", "/account/api/signin/passkey", { credential: k.get(so.json.publicKey, origin) });
     assert.equal(sin.status, 200, sin.text);
     assert.equal(sin.json.account.email, "pk@example.org");
-    const evil = await h.client().call("POST", "/account/api/signin/passkey", { credential: k.get(so.json.publicKey, "https://evil.example") });
-    assert.equal(evil.status, 401);
-    const so2 = await fresh.call("POST", "/account/api/signin/passkey/options", {});
-    const forged = k.get(so2.json.publicKey, origin, { challenge: Buffer.alloc(40).toString("base64url") });
-    assert.equal((await h.client().call("POST", "/account/api/signin/passkey", { credential: forged })).status, 401);
+    // each refusal is checked for its reason in the audit log, so a request cannot pass by failing an earlier check
+    const failReason = () => fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8").split("\n").filter(Boolean)
+      .map(l => JSON.parse(l)).filter(r => r.event === "account.signin" && r.result === "fail").map(r => r.reason).pop();
+    const refused = async credential => {
+      const r = await h.client().call("POST", "/account/api/signin/passkey", { credential });
+      assert.equal(r.status, 401, r.text); assert.equal(r.json && r.json.code, "bad_passkey");
+      return failReason();
+    };
+    const opts = async () => (await h.client().call("POST", "/account/api/signin/passkey/options", {})).json.publicKey;
+    assert.equal(await refused(k.get(so.json.publicKey, origin)), "challenge", "a sign-in challenge is used once");
+    // the wrong origin with a fresh challenge: refused by the origin check itself (it used to reuse the spent one above)
+    assert.match(await refused(k.get(await opts(), "https://evil.example")), /origin/);
+    assert.equal(await refused(k.get(await opts(), origin, { challenge: Buffer.alloc(40).toString("base64url") })), "challenge", "a made-up challenge");
+    const reg = (await c.call("POST", "/account/api/passkeys/options", { passphrase: PASS })).json.publicKey.challenge;
+    assert.equal(await refused(k.get(await opts(), origin, { challenge: reg })), "challenge", "a registration challenge does not sign in");
+    const stranger = k.get(await opts(), origin); stranger.response.userHandle = "A".repeat(22);
+    assert.equal(await refused(stranger), "unknown_user");
   });
 
   test("PA-19 inputs are bounded: long and malformed bodies are refused", async () => {

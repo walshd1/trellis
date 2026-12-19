@@ -313,6 +313,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   time it passed seven runs with up to four at once. The fixed-sleep baseline falls from 1,686 to 1,630.
 - Tests: R2A-01's rename check and `ui-layout`'s "fold persists per device" wait for the value (TST-01 fix): the
   block redraws and the layout is saved a moment later, and both failed twice in CI's WebKit jobs after settling.
+- Tests: PA-18 checks why each refused passkey sign-in was refused, from the audit log. Its wrong-origin request
+  reused a challenge the sign-in before it had spent, so it was refused for the challenge and never reached the origin
+  check; it now has a fresh one. New cases: a reused, a made-up and a registration challenge, and an unknown user
+  handle. Clean code audit D1.
 - Docs: `docs/CLEAN-CODE-AUDIT-2026-12.md` is the plan for the clean code audit items still open (A7, A11, A15 with
   CORE-12 and FEB-15, EXT-13, EXT-15, EXT-17 step 2, EXT-18, TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10, TST-01 and
   TST-11), redone from the code at `70b0ce6` because the first report was kept outside the repository and lost. It
