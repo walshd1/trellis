@@ -290,6 +290,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   baseline falls from 2,246 to 2,191.
 - Tests: W6D-12 and W7D-02b wait until the board list from the fake Trello server is on screen (TST-01 fix). Steps 8
   and 9 had them settle after the click, which does not wait for the request, and both failed every time in CI.
+- Tests: the argument-less `await wait();` (each suite's default sleep) settles too in `bench-features`, `parity2`,
+  `parity3`, `sp-vik`, `things-of`, `ui-interact`, `ui-layout` and `ui-project` (TST-01, step 15); `sp-vik`, `things-of`,
+  `parity2` and `ui-layout` also settle after their numbered waits. `ui-project` keeps one before reopening the new
+  project dialog, and waits for the duplicate-identifier message. Each suite passed three or more runs with four at
+  once. The fixed-sleep baseline falls from 2,191 to 1,831.
 - Docs: `docs/SECURITY-MODEL.md` opens with a "Finding a topic" table (clean code audit TOOL-05, step 1). The document
   grew in build order, so one topic (sign-in, outgoing requests, sharing, plug-ins, the native shells) is spread over the
   design sections and the later review sections; the table lists every section for each topic. Sections keep their

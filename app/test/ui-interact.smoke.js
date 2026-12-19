@@ -30,53 +30,53 @@ async function boot(b, opts = {}) {
 
   /* ---------- 1. task editor groups ---------- */
   const tid = await ev(() => Object.values(S.tasks).find(t => !t.deletedAt && t.status === 'next' && !t.due && !t.start).id);
-  await ev(id => openDrawer(id), tid); await wait();
+  await ev(id => openDrawer(id), tid); await settle(p);
   ok(await p.$$eval('#drawer .dsec', e => e.map(x => x.dataset.dsec).join()) === 'basic,scheduling,organization,details', 'editor has Basic, Scheduling, Organization, Details groups');
   ok(await p.$('#drawer .dsec[data-dsec="basic"] #d-status') && await p.$('#drawer .dsec[data-dsec="details"] #d-newstep'), 'status lives in Basic, checklist in Details');
   const schedOpen = await p.$eval('#drawer .dsec[data-dsec="scheduling"]', e => e.classList.contains('open'));
   ok(!schedOpen, 'empty Scheduling group starts collapsed');
-  await p.click('#drawer .dsec[data-dsec="scheduling"] .dsec-h'); await wait();
+  await p.click('#drawer .dsec[data-dsec="scheduling"] .dsec-h'); await settle(p);
   ok(await p.$('#drawer .dsec[data-dsec="scheduling"] [data-f="due"][data-part="date"]'), 'expanding Scheduling shows the due date');
   ok(await ev(() => JSON.parse(localStorage.getItem('trellis.drawer.sections')).scheduling === true), 'open state remembered on this device');
-  await p.click('#drawer .dsec[data-dsec="organization"] .dsec-h'); await wait();
+  await p.click('#drawer .dsec[data-dsec="organization"] .dsec-h'); await settle(p);
   ok(await ev(() => JSON.parse(localStorage.getItem('trellis.drawer.sections')).organization === false), 'collapsing a group is remembered too');
 
   // quick date picks
-  await p.click('#drawer [data-act="d-qdate"][data-f="due"][data-v="tomorrow"]'); await wait();
+  await p.click('#drawer [data-act="d-qdate"][data-f="due"][data-v="tomorrow"]'); await settle(p);
   ok(await ev(id => S.tasks[id].due, tid) === tomorrow, 'Tomorrow quick pick sets the due date');
-  await p.click('#drawer [data-act="d-qdate"][data-f="start"][data-v="today"]'); await wait();
+  await p.click('#drawer [data-act="d-qdate"][data-f="start"][data-v="today"]'); await settle(p);
   ok(await ev(id => S.tasks[id].start, tid) === T, 'Today quick pick sets the start date');
-  await p.click('#drawer [data-act="d-qdate"][data-f="reviewAt"][data-v="week"]'); await wait();
+  await p.click('#drawer [data-act="d-qdate"][data-f="reviewAt"][data-v="week"]'); await settle(p);
   ok(await ev(id => S.tasks[id].reviewAt, tid) === await ev(() => addDays(today(), 7)), 'Next week quick pick sets the review date');
-  await p.click('#drawer [data-act="d-qdate"][data-f="reviewAt"][data-v="month"]'); await wait();
+  await p.click('#drawer [data-act="d-qdate"][data-f="reviewAt"][data-v="month"]'); await settle(p);
   ok(await ev(id => S.tasks[id].reviewAt, tid) === await ev(() => addMonths(today(), 1)), 'Next month quick pick');
-  await p.click('#drawer [data-act="d-qdate"][data-f="due"][data-v="clear"]'); await wait();
+  await p.click('#drawer [data-act="d-qdate"][data-f="due"][data-v="clear"]'); await settle(p);
   ok(await ev(id => S.tasks[id].due === null, tid), 'Clear quick pick removes the date');
 
   // copy actions in the ⋯ menu
-  await p.click('#drawer [data-act="d-menu"]'); await wait();
+  await p.click('#drawer [data-act="d-menu"]'); await settle(p);
   await p.click('#drawer [data-act="d-copy-title"]'); await settle(p);
   const title = await ev(id => S.tasks[id].title, tid);
   ok(await ev(() => window.__lastCopied) === title, 'Copy title');
   await ev(id => { const t = S.tasks[id]; t.notes = 'Some notes'; t.steps = [{ id: 's1', text: 'Step one', done: true }, { id: 's2', text: 'Step two', done: false }]; saveTask(t); }, tid);
-  await p.click('#drawer [data-act="d-menu"]'); await wait();
+  await p.click('#drawer [data-act="d-menu"]'); await settle(p);
   await p.click('#drawer [data-act="d-copy-details"]'); await settle(p);
   const md = await ev(() => window.__lastCopied);
   ok(md.startsWith('# ' + title) && md.includes('Some notes') && md.includes('- [x] Step one') && md.includes('- [ ] Step two'), 'Copy details gives Markdown with notes and checklist');
-  await p.click('#drawer [data-act="d-menu"]'); await wait();
+  await p.click('#drawer [data-act="d-menu"]'); await settle(p);
   await p.click('#drawer [data-act="d-copy-link"]'); await settle(p);
   const link = await ev(() => window.__lastCopied);
   ok(link.endsWith('#task-' + tid), 'Copy link gives an in-app #task- link');
 
   // edit completion time of a done task
-  await ev(id => completeTask(id), tid); await wait();
-  await p.click('#drawer [data-act="d-done-edit"]'); await wait();
+  await ev(id => completeTask(id), tid); await settle(p);
+  await p.click('#drawer [data-act="d-done-edit"]'); await settle(p);
   ok(await p.$('#d-done-at'), 'completion time editor opens from the footer');
   const yday = await ev(() => addDays(today(), -1));
   await p.fill('#d-done-at', yday + 'T08:30');
   await p.click('[data-act="d-done-save"]');
   ok(await until(p, ([id, d]) => { const c = new Date(S.tasks[id].completedAt); return ymd(c) === d && c.getHours() === 8 && c.getMinutes() === 30; }, [tid, yday]), 'completedAt corrected after completion');
-  await ev(id => { reopenTask(id); closeDrawer(); }, tid); await wait();
+  await ev(id => { reopenTask(id); closeDrawer(); }, tid); await settle(p);
 
   /* ---------- 2. deep link ---------- */
   await ev(id => { location.hash = 'task-' + id; }, tid); await settle(p);
@@ -85,24 +85,24 @@ async function boot(b, opts = {}) {
   await p.goto('about:blank'); await p.goto(URL + '#task-' + tid); await p.waitForTimeout(700);
   await p.addStyleTag({ content: '#alerts{display:none!important}' });
   ok(await ev(id => S.openId === id && S.route !== 'task-' + id, tid), 'opening the app at #task-<id> opens that task over the home view');
-  await ev(() => closeDrawer()); await wait();
+  await ev(() => closeDrawer()); await settle(p);
 
   /* ---------- 3. suggestions popup ---------- */
-  await ev(() => { S.settings.quickAddMode = 'trellis'; saveSettings(); headKey = null; go('inbox'); }); await wait(); // Trellis-style tokens first; Mindwtr mode below
+  await ev(() => { S.settings.quickAddMode = 'trellis'; saveSettings(); headKey = null; go('inbox'); }); await settle(p); // Trellis-style tokens first; Mindwtr mode below
 
   await p.click('#qa'); await p.type('#qa', 'Buy paint @ho');
-  await wait();
+  await settle(p);
   ok(await p.isVisible('#qaTokens'), 'trellis mode: @ opens the suggestion list');
   ok(await p.$$eval('#qaTokens .qs-i', e => e.some(x => x.textContent.includes('@home'))), 'suggestions filtered by typed text');
-  await p.keyboard.press('Enter'); await wait();
+  await p.keyboard.press('Enter'); await settle(p);
   ok(await p.inputValue('#qa') === 'Buy paint @home ', 'Enter inserts the context token');
   ok(await ev(() => document.getElementById('qaTokens').hidden), 'popup closes after inserting');
-  await p.type('#qa', '#Refr'); await wait();
+  await p.type('#qa', '#Refr'); await settle(p);
   ok(await p.$$eval('#qaTokens .qs-i', e => e[0].textContent.includes('#Refresh_the_kitchen')), 'trellis mode: # suggests projects (underscored)');
-  await p.keyboard.press('Tab'); await wait();
-  await p.type('#qa', '!h'); await wait();
+  await p.keyboard.press('Tab'); await settle(p);
+  await p.type('#qa', '!h'); await settle(p);
   ok(await p.$$eval('#qaTokens .qs-i', e => e.some(x => x.textContent.includes('!high'))), 'trellis mode: ! suggests energy');
-  await p.keyboard.press('Escape'); await wait();
+  await p.keyboard.press('Escape'); await settle(p);
   ok(await ev(() => document.getElementById('qaTokens').hidden) && await ev(() => !!document.getElementById('qa')), 'Esc dismisses the list without closing anything else');
   await p.type('#qa', 'igh'); await p.keyboard.press('Enter'); await settle(p);
   const made = await ev(() => Object.values(S.tasks).find(t => t.title.startsWith('Buy paint')));
@@ -110,16 +110,16 @@ async function boot(b, opts = {}) {
 
   // mindwtr mode
   await ev(() => { S.settings.quickAddMode = 'mindwtr'; saveSettings(); headKey = null; render(); }); await settle(p);
-  await p.click('#qa'); await p.type('#qa', 'Sand doors +Ref'); await wait();
+  await p.click('#qa'); await p.type('#qa', 'Sand doors +Ref'); await settle(p);
   ok(await p.$$eval('#qaTokens .qs-i', e => e[0].textContent.includes('+"Refresh the kitchen"')), 'mindwtr mode: + suggests projects, quoted');
-  await p.keyboard.press('Enter'); await wait();
+  await p.keyboard.press('Enter'); await settle(p);
   ok(await p.inputValue('#qa') === 'Sand doors +"Refresh the kitchen" ', 'quoted multi-word project inserted');
-  await p.type('#qa', '#ex'); await wait();
+  await p.type('#qa', '#ex'); await settle(p);
   ok(await p.$$eval('#qaTokens .qs-i', e => e.some(x => x.textContent.includes('#example'))), 'mindwtr mode: # suggests tags');
-  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await wait();
-  await p.type('#qa', '/'); await wait();
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('Enter'); await settle(p);
+  await p.type('#qa', '/'); await settle(p);
   ok(await p.$$eval('#qaTokens .qs-i', e => e.some(x => x.textContent.includes('/due:')) && e.some(x => x.textContent.includes('/next'))), 'mindwtr mode: / suggests statuses and commands');
-  await p.type('#qa', 'nex'); await p.keyboard.press('Enter'); await wait();
+  await p.type('#qa', 'nex'); await p.keyboard.press('Enter'); await settle(p);
   await p.keyboard.press('Enter'); await settle(p);
   const mw = await ev(() => Object.values(S.tasks).find(t => t.title === 'Sand doors'));
   ok(mw && mw.projectId === await ev(() => Object.values(S.projects).find(x => x.name === 'Refresh the kitchen').id), 'mindwtr task saved to the project');
@@ -129,17 +129,17 @@ async function boot(b, opts = {}) {
   /* ---------- 4. Focus star + destination picker ---------- */
   ok(await p.$('#qaForm .qa-star') && await p.$('#qaForm .qa-dest'), 'star and destination controls sit beside quick add');
   const kitchen = await ev(() => Object.values(S.projects).find(x => x.name === 'Refresh the kitchen').id);
-  await p.click('#qaForm .qa-star'); await wait();
-  await p.selectOption('#qaForm .qa-dest', 'p:' + kitchen); await wait();
+  await p.click('#qaForm .qa-star'); await settle(p);
+  await p.selectOption('#qaForm .qa-dest', 'p:' + kitchen); await settle(p);
   await p.fill('#qa', 'Starred capture'); await p.press('#qa', 'Enter'); await settle(p);
   const sc = await ev(() => Object.values(S.tasks).find(t => t.title === 'Starred capture'));
   ok(sc && sc.focused && sc.status === 'next' && sc.projectId === kitchen, 'starred capture is focused, Next, in the chosen project');
   ok(await ev(() => !S.ui.qaCap.star && !S.ui.qaCap.dest), 'star and destination reset after the capture');
-  await p.click('#qaForm .qa-star'); await wait();
+  await p.click('#qaForm .qa-star'); await settle(p);
   await p.fill('#qa', 'Inbox star'); await p.press('#qa', 'Enter');
   ok(await until(p, () => { const t = Object.values(S.tasks).find(t => t.title === 'Inbox star'); return t.focused && t.status === 'next'; }), 'starring an Inbox capture makes it a Next action');
   const area = await ev(() => S.settings.areas[0].id);
-  await p.selectOption('#qaForm .qa-dest', 'a:' + area); await wait();
+  await p.selectOption('#qaForm .qa-dest', 'a:' + area); await settle(p);
   await p.fill('#qa', 'Area capture'); await p.press('#qa', 'Enter'); await settle(p);
   ok(await ev(a => { const t = Object.values(S.tasks).find(t => t.title === 'Area capture'); return t.areaId === a && t.status === 'inbox'; }, area), 'area destination keeps the Inbox status');
 
@@ -148,45 +148,45 @@ async function boot(b, opts = {}) {
   const rowSel = '#viewBody .row[data-id]';
   // the first row not already in Today's Focus (the menu's Focus toggle is checked below); blocked tasks no longer head Next
   const first = await p.$$eval(rowSel, es => (es.find(e => S.tasks[e.dataset.id] && !S.tasks[e.dataset.id].focused) || es[0]).dataset.id);
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   ok(await p.isVisible('#ctxMenu'), 'right-click opens the task menu');
   const labels = await p.$$eval('#ctxMenu [data-cm]', e => e.map(x => x.dataset.cm));
   ok(['open', 'done', 'focus', 'panel', 'dup', 'copy-title', 'copy-link', 'archive', 'cancel', 'trash'].every(k => labels.includes(k)), 'menu has open, complete, focus, submenus, duplicate, copy, archive, cancel, trash');
-  await p.click('#ctxMenu [data-cm="panel"][data-v="status"]'); await wait();
+  await p.click('#ctxMenu [data-cm="panel"][data-v="status"]'); await settle(p);
   await p.click('#ctxMenu [data-cm="status"][data-v="someday"]');
   ok(await until(p, id => S.tasks[id].status === 'someday', first), 'Set status ▸ Someday');
   ok(await ev(() => document.getElementById('ctxMenu').hidden), 'menu closes after an action');
   await ev(id => updateTask(id, { status: 'next' }), first); await settle(p);
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
+  await p.click('#ctxMenu [data-cm="panel"][data-v="prio"]'); await settle(p);
   await p.click('#ctxMenu [data-cm="prio"][data-v="3"]');
   ok(await until(p, id => S.tasks[id].priority === 3, first), 'Set priority ▸');
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="panel"][data-v="labels"]'); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
+  await p.click('#ctxMenu [data-cm="panel"][data-v="labels"]'); await settle(p);
   await p.click('#ctxMenu [data-cm="ctx"][data-v="phone"]');
   ok(await until(p, id => S.tasks[id].contexts.includes('phone'), first), 'Add context ▸ toggles @phone');
   await p.keyboard.press('Escape');
   ok(await until(p, () => document.getElementById('ctxMenu').hidden), 'Esc closes the menu');
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
-  await p.click('#ctxMenu [data-cm="panel"][data-v="project"]'); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
+  await p.click('#ctxMenu [data-cm="panel"][data-v="project"]'); await settle(p);
   await p.click(`#ctxMenu [data-cm="project"][data-v="${kitchen}"]`);
   ok(await until(p, ([id, k]) => S.tasks[id].projectId === k, [first, kitchen]), 'Move to project ▸');
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="copy-title"]');
   ok(await until(p, id => window.__lastCopied === S.tasks[id].title, first), 'menu Copy title');
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="focus"]');
   ok(await until(p, id => S.tasks[id].focused, first), 'menu Focus toggle');
   const before = await ev(() => Object.keys(S.tasks).length);
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="dup"]'); await settle(p);
   ok(await ev(() => Object.keys(S.tasks).length) === before + 1, 'menu Duplicate');
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="done"]');
   ok(await until(p, id => S.tasks[id].status === 'done', first), 'menu Complete');
   await ev(id => reopenTask(id), first); await settle(p);
   await ev(() => go('next')); await settle(p);
-  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${first}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="archive"]');
   ok(await until(p, id => S.tasks[id].status === 'archived', first), 'menu Archive');
   await ev(id => openDrawer(id), first); await settle(p);
@@ -195,7 +195,7 @@ async function boot(b, opts = {}) {
   ok(await ev(id => S.tasks[id].status === 'inbox', first) && !(await p.$('#drawer .d-archived')), 'Restore to Inbox from the read-only banner');
   await ev(id => { updateTask(id, { status: 'next' }); closeDrawer(); go('next'); }, first); await settle(p);
   const victim = await p.$$eval(rowSel, e => e[e.length - 1].dataset.id);
-  await p.click(`${rowSel}[data-id="${victim}"] .row-title`, { button: 'right' }); await wait();
+  await p.click(`${rowSel}[data-id="${victim}"] .row-title`, { button: 'right' }); await settle(p);
   await p.click('#ctxMenu [data-cm="trash"]'); await settle(p);
   ok(await ev(id => !!S.tasks[id].deletedAt, victim), 'menu Move to Trash');
   await ev(id => restoreTask(id), victim); await settle(p);
@@ -208,15 +208,15 @@ async function boot(b, opts = {}) {
   await wait(650);
   ok(await ev(id => S.sel.has(id) && S.sel.size === 1, first) && !(await p.isVisible('#ctxMenu')), 'long-press (500 ms) starts selecting on touch');
   await ev(() => document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' })));
-  await ev(() => { S.sel.clear(); render(); }); await wait();
-  await p.mouse.click(5, 5); await wait(); // swallow the post-long-press click flag
+  await ev(() => { S.sel.clear(); render(); }); await settle(p);
+  await p.mouse.click(5, 5); await settle(p); // swallow the post-long-press click flag
 
   /* ---------- 6. Ctrl/Shift multi-select, copy, select all ---------- */
   await ev(() => { S.sel.clear(); go('next'); }); await settle(p);
   const ids = await p.$$eval(rowSel, e => e.map(x => x.dataset.id));
   ok(ids.length >= 4, 'enough rows to select');
-  await p.click(`${rowSel}[data-id="${ids[0]}"] .row-title`, { modifiers: ['Control'] }); await wait();
-  await p.click(`${rowSel}[data-id="${ids[2]}"] .row-title`, { modifiers: ['Control'] }); await wait();
+  await p.click(`${rowSel}[data-id="${ids[0]}"] .row-title`, { modifiers: ['Control'] }); await settle(p);
+  await p.click(`${rowSel}[data-id="${ids[2]}"] .row-title`, { modifiers: ['Control'] }); await settle(p);
   ok(await ev(() => S.sel.size) === 2 && await ev(() => S.openId) === null, 'Ctrl-click selects without opening');
   ok(await p.isVisible('#bulkbar .bulkbar'), 'bulk bar appears for the selection');
   await p.click(`${rowSel}[data-id="${ids[3]}"] .row-title`, { modifiers: ['Shift'] });
@@ -227,10 +227,10 @@ async function boot(b, opts = {}) {
   await p.selectOption('#bulkbar [data-act-change="bulk-status"]', 'waiting');
   ok(await until(p, () => [...S.sel].every(id => S.tasks[id].status === 'waiting')), 'existing bulk bar applies to the selection');
   await ev(() => { [...S.sel].forEach(id => updateTask(id, { status: 'next' })); S.sel.clear(); render(); }); await settle(p);
-  await p.click(`${rowSel} .row-meta`, { modifiers: ['Control'] }); await wait();
-  await p.keyboard.press('Control+a'); await wait();
+  await p.click(`${rowSel} .row-meta`, { modifiers: ['Control'] }); await settle(p);
+  await p.keyboard.press('Control+a'); await settle(p);
   ok(await ev(() => S.sel.size) === await p.$$eval(rowSel, e => new Set(e.map(x => x.dataset.id)).size), 'Ctrl+A selects every visible row');
-  await p.keyboard.press('Escape'); await wait();
+  await p.keyboard.press('Escape'); await settle(p);
   ok(await ev(() => S.sel.size) === 0, 'Esc clears the selection');
 
   /* ---------- 7. projects page + project tags ---------- */
@@ -239,20 +239,20 @@ async function boot(b, opts = {}) {
   ok(await p.$$eval('.pjl-group', e => e.length) >= 2, 'grouped by area');
   ok(await p.$eval('.pjl-row', e => !!e.querySelector('.pj-prog') && /\d+\/\d+/.test(e.textContent)), 'rows show a progress bar and done/total');
   ok(await p.$eval('.pjl-row', e => !!e.querySelector('.pjl-next')), 'rows preview the next action');
-  await p.fill('#pjlSearch', 'kitchen'); await wait();
+  await p.fill('#pjlSearch', 'kitchen'); await settle(p);
   ok(await p.$$eval('.pjl-row', e => e.filter(x => !x.hidden).length) === 1, 'search narrows the list');
-  await p.fill('#pjlSearch', ''); await wait();
-  await ev(k => ACT['edit-project']({ dataset: { id: k } }), kitchen); await wait();
+  await p.fill('#pjlSearch', ''); await settle(p);
+  await ev(k => ACT['edit-project']({ dataset: { id: k } }), kitchen); await settle(p);
   await p.fill('#modalWrap [name="tags"]', 'home improvement, q3'); await p.click('#modalWrap button.primary');
   ok(await until(p, k => S.projects[k].tags.join() === 'home-improvement,q3', kitchen), 'project tags saved from the project modal');
   // k-a11y: closing the dialog puts focus back where it was (#pjlSearch), and the list is not redrawn while typing in it
   await ev(() => { if (document.activeElement) document.activeElement.blur(); go('projects'); }); await settle(p);
-  await p.click('.pjl-tags [data-act="pjl-tag"][data-v="q3"]'); await wait();
+  await p.click('.pjl-tags [data-act="pjl-tag"][data-v="q3"]'); await settle(p);
   ok(await p.$$eval('.pjl-row', e => e.length) === 1, 'tag filter on the projects page');
-  await p.click('.pjl-tags [data-act="pjl-tag"][data-v=""]'); await wait();
-  await p.click('[data-act="pjl-status"][data-v="someday"]'); await wait();
+  await p.click('.pjl-tags [data-act="pjl-tag"][data-v=""]'); await settle(p);
+  await p.click('[data-act="pjl-status"][data-v="someday"]'); await settle(p);
   ok(await p.$$eval('.pjl-row', e => e.length) === 0, 'status filter (Someday)');
-  await p.click('[data-act="pjl-status"][data-v="active"]'); await wait();
+  await p.click('[data-act="pjl-status"][data-v="active"]'); await settle(p);
   // reorder within an area
   await ev(() => { const a = S.settings.areas[0].id; const np = createProject({ name: 'Garden shed', areaId: a }); window.__shed = np.id; }); await settle(p);
   const shedArea = await ev(() => S.projects[window.__shed].areaId);

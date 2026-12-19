@@ -17,7 +17,7 @@ const path = require('path');
   const PUI = (fn, ...a) => p.evaluate(([fn, a]) => window.ProjectUI[fn](...a), [fn, a]);
 
   // 1. create project through the modal
-  await p.click('[data-act="new-project"]'); await wait();
+  await p.click('[data-act="new-project"]'); await settle(p);
   await p.fill('#modalWrap [name="name"]', 'Office move');
   await p.fill('#modalWrap [name="identifier"]', 'move');
   await p.click('#modalWrap button.primary'); await settle(p);
@@ -27,12 +27,12 @@ const path = require('path');
   ok(await p.$('#projHead .warnchip') !== null, '"No next action" chip on an empty active project');
 
   // duplicate identifier is refused inline
-  await p.click('[data-act="new-project"]'); await wait();
+  await p.click('[data-act="new-project"]'); await wait(); // the last dialog may still be closing
   await p.fill('#modalWrap [name="name"]', 'Other');
   await p.fill('#modalWrap [name="identifier"]', 'MOVE');
-  await p.click('#modalWrap button.primary'); await wait();
+  await p.click('#modalWrap button.primary'); await p.waitForSelector('#modalWrap [data-err="identifier"]', { timeout: 5000 }).catch(() => {});
   ok(await p.$eval('#modalWrap [data-err="identifier"]', e => /already uses/.test(e.textContent)), 'duplicate identifier shows inline error');
-  await p.click('#modalWrap [data-act="close-modal"]'); await wait();
+  await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
 
   // 2. quick add into the project
   for (const t of ['Book movers', 'Pack kitchen', 'Label boxes', 'Return keys']) { await p.fill('#qa', t); await p.press('#qa', 'Enter'); await settle(p); }
@@ -62,10 +62,10 @@ const path = require('path');
   await p.click('.pj-secflow'); await settle(p);
   ok(await p.evaluate(pid => S.projects[pid].sections[0].flow === 'sequential', pid), 'section flow toggled to sequential');
   // sort popup
-  await p.click('[data-act="pj-pop"][data-v="sort"]'); await wait();
+  await p.click('[data-act="pj-pop"][data-v="sort"]'); await settle(p);
   await p.click('.pj-pop [data-act="pj-sort"][data-v="title:desc"]'); await settle(p);
   ok(await p.evaluate(([pid, vid]) => { const v = S.projects[pid].views.find(x => x.id === vid); return v.sort.by === 'title' && v.sort.dir === 'desc'; }, [pid, vid]), 'list sort stored per view');
-  await p.click('[data-act="pj-pop"][data-v="sort"]'); await wait();
+  await p.click('[data-act="pj-pop"][data-v="sort"]'); await settle(p);
   await p.click('.pj-pop [data-act="pj-sort"][data-v="manual:asc"]'); await settle(p);
   // reference group
   await p.evaluate(id => updateTask(id, { status: 'reference' }), ids[1]); await settle(p);
@@ -96,7 +96,7 @@ const path = require('path');
   ok(await p.evaluate(([id, kv, b]) => S.tasks[id].status !== 'done' && S.tasks[id].buckets[kv] === b, [ids[0], kv, doing]), 'dragging out of done bucket reopens into target');
   // WIP limit through the bucket menu
   await settle(p);
-  await p.click(`.kb-col[data-bucket="${doing}"] [data-act="pj-pop"]`); await wait();
+  await p.click(`.kb-col[data-bucket="${doing}"] [data-act="pj-pop"]`); await settle(p);
   await p.fill(`[data-form="pj-b-limit"][data-v="${doing}"] input`, '1');
   await p.press(`[data-form="pj-b-limit"][data-v="${doing}"] input`, 'Enter'); await settle(p);
   ok(await p.evaluate(([pid, kv, b]) => S.projects[pid].views.find(v => v.id === kv).buckets.find(x => x.id === b).limit === 1, [pid, kv, doing]), 'WIP limit saved');
@@ -119,7 +119,7 @@ const path = require('path');
   await shot('kanban');
 
   // 6. table multi-sort
-  await p.evaluate(([a, b, c]) => { updateTask(a, { priority: 3, due: today() }); updateTask(b, { priority: 1 }); updateTask(c, { priority: 3 }); }, ids); await wait();
+  await p.evaluate(([a, b, c]) => { updateTask(a, { priority: 3, due: today() }); updateTask(b, { priority: 1 }); updateTask(c, { priority: 3 }); }, ids); await settle(p);
   await p.click(`#projHead [data-act="pj-view"][data-v="${tabFor('Table')}"]`); await settle(p);
   await p.click('.tb th[data-v="priority"]'); await settle(p);
   await p.click('.tb th[data-v="priority"]'); await settle(p);
@@ -128,7 +128,7 @@ const path = require('path');
   ok(JSON.stringify(tsort) === JSON.stringify([['priority', 'desc'], ['title', 'asc']]), 'table multi-column sort persisted ' + JSON.stringify(tsort));
   const firstTitles = await p.$$eval('.tb tbody tr .tb-title', e => e.slice(0, 2).map(x => x.textContent));
   ok(firstTitles.join() === 'Book movers,Label boxes', 'rows ordered by priority desc then title');
-  await p.click('[data-act="pj-pop"][data-v="cols"]'); await wait();
+  await p.click('[data-act="pj-pop"][data-v="cols"]'); await settle(p);
   await p.check('[data-act-change="pj-tcol"][data-v="num"]'); await settle(p);
   ok(await p.$('.tb th[data-v="num"]') !== null, 'column picker adds # column');
   ok(await p.$eval('.tb tbody td.tc-num', e => /MOVE-\d+/.test(e.textContent)), 'identifier-number shown');
@@ -142,7 +142,7 @@ const path = require('path');
     updateTask(c, { due: addDays(today(), 5), start: null, end: null });
     updateTask(d, { start: null, end: null, due: null });
     relateTasks(a, b, 'subtask'); relateTasks(b, c, 'precedes');
-  }, ids); await wait();
+  }, ids); await settle(p);
   await p.click(`#projHead [data-act="pj-view"][data-v="${tabFor('Gantt')}"]`); await settle(p);
   ok(await p.$$eval('.g-bar', e => e.length) === 2, 'gantt draws bars for dated child tasks');
   ok(await p.$('.g-sum') !== null, 'parent shows a summary bar');
@@ -165,11 +165,11 @@ const path = require('path');
   await shot('gantt');
 
   // 8. manage views modal
-  await p.click('#projHead [data-act="pj-views"]'); await wait();
+  await p.click('#projHead [data-act="pj-views"]'); await settle(p);
   await p.fill('#modalWrap [data-form="pj-add-view"] [name="title"]', 'Urgent board');
   await p.selectOption('#modalWrap [data-form="pj-add-view"] [name="kind"]', 'kanban');
   await p.fill('#modalWrap [data-form="pj-add-view"] [name="filter"]', 'priority >>= 3');
-  await p.click('#modalWrap [data-form="pj-add-view"] button.primary'); await wait();
+  await p.click('#modalWrap [data-form="pj-add-view"] button.primary'); await settle(p);
   ok(await p.$eval('#modalWrap [data-form="pj-add-view"] .pj-err', e => e.textContent.length > 0), 'invalid view filter rejected inline');
   await p.fill('#modalWrap [data-form="pj-add-view"] [name="filter"]', 'priority >= 3');
   await p.click('#modalWrap [data-form="pj-add-view"] button.primary'); await settle(p);
@@ -179,23 +179,23 @@ const path = require('path');
   ok(await p.evaluate(([pid, id]) => S.projects[pid].views[3].id === id, [pid, nv.id]), 'view moved up');
   await p.click(`#modalWrap [data-act="pj-v-del"][data-v="${nv.id}"]`); await settle(p);
   ok(await p.evaluate(pid => S.projects[pid].views.length === 4, pid), 'view deleted');
-  await p.click('#modalWrap [data-act="close-modal"]'); await wait();
+  await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
 
   // 9. project menu: priority limit, archive read-only, delete keeping tasks
-  await p.evaluate(() => { for (let i = 0; i < 5; i++) createProject({ name: 'P' + i, focused: true }); }); await wait();
-  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
-  await p.click('.pj-pop [data-act="pj-focus"]'); await wait();
+  await p.evaluate(() => { for (let i = 0; i < 5; i++) createProject({ name: 'P' + i, focused: true }); }); await settle(p);
+  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p);
+  await p.click('.pj-pop [data-act="pj-focus"]'); await settle(p);
   ok(await p.evaluate(pid => !S.projects[pid].focused, pid), 'sixth priority project refused');
   ok(await p.$$eval('#toasts .toast', e => e.some(x => /up to 5 priority projects/.test(x.textContent))), 'priority limit toast');
-  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
+  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p);
   await p.click('.pj-pop [data-act="pj-archive"]'); await settle(p);
   ok(await p.$('.pj-banner [data-act="pj-unarchive"]') !== null && await p.$('#qa') === null, 'archived project read-only: banner, no quick add');
   await p.click('.pj-banner [data-act="pj-unarchive"]'); await settle(p);
   ok(await p.evaluate(pid => S.projects[pid].status === 'active', pid), 'unarchived');
-  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
-  await p.click('.pj-pop [data-act="pj-complete-ask"]'); await wait();
+  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p);
+  await p.click('.pj-pop [data-act="pj-complete-ask"]'); await settle(p);
   ok(await p.$eval('.pj-pop .pj-confirm', e => /open task/.test(e.textContent)), 'complete confirmation lists open tasks');
-  await p.click('.pj-pop [data-act="pj-back"]'); await wait();
+  await p.click('.pj-pop [data-act="pj-back"]'); await settle(p);
 
   // 10. sidebar drag & drop helpers
   const p0 = await p.evaluate(() => Object.values(S.projects).find(x => x.name === 'P0').id);
@@ -205,10 +205,10 @@ const path = require('path');
   ok(await PUI('moveProjectToArea', p0, 'a1') && await p.evaluate(id => S.projects[id].areaId === 'a1' && !S.projects[id].parentId, p0), 'drop on area header sets area');
 
   // 11. saved filter page
-  await p.click('[data-act="new-filter"]'); await wait();
+  await p.click('[data-act="new-filter"]'); await settle(p);
   await p.fill('#modalWrap [name="name"]', 'Hot');
   await p.uncheck('#modalWrap [name="includeNulls"]'); // new filters start with "include tasks without a value" on (Vikunja); this check counts without them
-  await p.fill('#modalWrap [name="query"]', 'priority >= 3 && done = false'); await wait();
+  await p.fill('#modalWrap [name="query"]', 'priority >= 3 && done = false'); await settle(p);
   ok(await p.$eval('#modalWrap [data-pj-fq-out]', e => /2 matching tasks/.test(e.textContent)), 'live match count in filter modal');
   await p.click('#modalWrap button.primary'); await settle(p);
   const fid = await p.evaluate(() => S.settings.filters.find(f => f.name === 'Hot').id);
@@ -218,18 +218,18 @@ const path = require('path');
   const fk = await p.evaluate(fid => S.settings.filters.find(f => f.id === fid).views.find(v => v.kind === 'kanban'), fid);
   await p.click(`#projHead [data-act="pj-view"][data-v="${fk.id}"]`); await settle(p);
   ok(await p.$$eval(`.kb-body[data-bucket="${fk.defaultBucket}"] .kb-card`, e => e.length) === 2, 'filter kanban: matches start in default bucket');
-  await p.click('#projHead [data-act="pj-f-home"]'); await wait();
+  await p.click('#projHead [data-act="pj-f-home"]'); await settle(p);
   ok(await p.evaluate(fid => S.settings.homeRoute === 'filter-' + fid, fid), 'set as home');
-  await p.click('#projHead [data-act="pj-f-fav"]'); await wait();
+  await p.click('#projHead [data-act="pj-f-fav"]'); await settle(p);
   ok(await p.evaluate(fid => S.settings.filters.find(f => f.id === fid).favorite, fid), 'filter favourited');
   await shot('filter');
-  await p.click('#projHead [data-act="pj-f-del"]'); await wait();
+  await p.click('#projHead [data-act="pj-f-del"]'); await settle(p);
   await p.click('#projHead [data-act="pj-f-del"]'); await settle(p);
   ok(await p.evaluate(fid => !S.settings.filters.some(f => f.id === fid) && S.settings.homeRoute === 'focus', fid), 'filter deleted after two clicks; home reset');
 
   // 12. delete project, keep tasks
   await p.evaluate(pid => go('project-' + pid), pid); await settle(p);
-  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await wait();
+  await p.click('#projHead [data-act="pj-pop"][data-v="menu"]'); await settle(p);
   await p.click('.pj-pop [data-act="pj-del-ask"]'); await p.waitForSelector('#modalWrap [data-act="w13b-del"]'); // the shared chooser (js/projects/project-tools.js)
   await p.click('#modalWrap [data-act="w13b-del"][data-v="keep"]'); await settle(p);
   ok(await p.evaluate(([pid, id]) => S.projects[pid].deletedAt && !S.tasks[id].deletedAt && !S.tasks[id].projectId, [pid, ids[0]]), 'delete with "Keep tasks" detaches tasks');
