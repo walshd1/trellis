@@ -392,6 +392,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `j-devices` → `device-pairing`, `o-admin-cluster` → `admin-cluster`, `p-admin-console` → `admin-consoles`,
   `p-accounts` → `accounts`, `p-billing` → `billing-plan`, `r13` → `e2e-spaces-hostile` (smoke and unit suites as
   they exist). Every header, doc and list that named them follows; ids are unchanged. Clean code audit A11 step 3.
+- CI: the secrets scan stopped failing on two false positives in a past commit (c39482b,
+  `server/test/oidc-tokens.test.js`, where `{ key: rsa2.privateKey }` names a variable holding a key made in the
+  test). The pull request is now longer than the 250 commits the scan's action lists, so it scans an older slice of
+  history that holds that commit. `.gitleaksignore` skips those two findings by fingerprint; the rules are unchanged.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

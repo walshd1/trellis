@@ -1,0 +1,8 @@
+# Findings the "Secrets scan" CI job (.github/workflows/ci.yml, gitleaks) may skip, one fingerprint per line:
+# <commit>:<file>:<rule>:<line>. Each names one finding in one past commit, so new code gets no exception. Rules and
+# path allow-lists are in .gitleaks.toml. Tests: none; the CI job reads this file.
+#
+# server/test/oidc-tokens.test.js at c39482b passed `{ key: rsa2.privateKey }` (a variable holding a key made in the
+# test) to crypto.sign; the generic-api-key rule takes the variable name for a key. The file no longer has that line.
+c39482b1e37774dc1d22fa114b8ef59a1cec7943:server/test/oidc-tokens.test.js:generic-api-key:96
+c39482b1e37774dc1d22fa114b8ef59a1cec7943:server/test/oidc-tokens.test.js:generic-api-key:110
