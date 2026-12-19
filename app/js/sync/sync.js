@@ -20,7 +20,7 @@
  * Lazily loaded parts (not start-up code): js/sync/sync-channels.js (envelope v4 and the Keyring's channel handles, loaded
  *   with the direct-sync and shared-space code through useChannels()) and js/sync/sync-transports.js (the Google Drive and WebDAV transports,
  *   loaded on the first sync with either provider); in Node this file requires both.
- * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/wave11-sec.test.js, test/sync-split.test.js. */
+ * Loads at start-up (index.html; TrellisSync; Node: module.exports). Tests: test/sync.test.js, test/crdt-converge.test.js, test/envelope4.test.js, test/sync-channels.test.js, test/render-safety.test.js, test/sync-split.test.js. */
 "use strict";
 /** A failed write in sync, quiet (sync shows its own state): js/core/core.js reportSaveError when it is loaded (not in Node). */
 const syncSaveErr = (e, w) => { if (typeof reportSaveError == "function") reportSaveError(e, w, 1); };
@@ -392,7 +392,7 @@ const TrellisSync = (() => {
           one; salts named by the sync data are only read with (a salt is joined after an envelope opened with it, CRY-R2-03).
           A key already held is kept: after a key rotation elsewhere a device asked for the new passphrase must not replace
           the working key of its own (older) salt with one derived from the new passphrase, or it would seal its next copy
-          under a key no other device has (they then fail with bad_passphrase; k-data, test/wave11-sec.test.js W11X-U08). */
+          under a key no other device has (they then fail with bad_passphrase; k-data, test/render-safety.test.js W11X-U08). */
       async unlock(passphrase, salts = []) {
         const derived = [];
         if (!cfg.salt) { // a new salt: Argon2id (PBKDF2 600k where it can't run); it may still join the library's (CRY-R2-03)

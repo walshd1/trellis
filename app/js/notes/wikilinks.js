@@ -5,7 +5,7 @@
  * items, onBracket, pickKey, aliasHTML … to W11N. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
  * page or a page editor, which wait for that group; js/notes/templates-and-daily-ui.js keeps the picker's key listener and the
  * ACT stubs at this file's old place).
- * Tests: test/wave11-notes.smoke.js, test/csl-citations.smoke.js, test/page-tree.smoke.js, test/wave11-sec.smoke.js, test/notes-lazy.smoke.js,
+ * Tests: test/wave11-notes.smoke.js, test/csl-citations.smoke.js, test/page-tree.smoke.js, test/render-safety.smoke.js, test/notes-lazy.smoke.js,
  * test/html-tag.smoke.js (HT-63). */
 "use strict";
 (() => {

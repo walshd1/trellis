@@ -1,5 +1,5 @@
-/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/wave12-core.smoke.js (W12C-xx) and
- * test/wave12-core.test.js. Most of this wave's fixes live in the files they fix:
+/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/live-upload-switch.smoke.js (W12C-xx) and
+ * test/live-upload-switch.test.js. Most of this wave's fixes live in the files they fix:
  *   - DOMPurify 3.5.0 (npm audit), SRI pins in index.html / scripts/build-web.js;
  *   - the plain page moves its data from localStorage to IndexedDB when the blob outgrows the quota (js/core/storage.js);
  *   - the one-time API token is shown in a read-only field the redactor leaves alone (js/notes/pages-store.js, VK-S15);

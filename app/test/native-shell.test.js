@@ -2,7 +2,7 @@
    N8 safe links and previews, 26 tray tooltip, 301 window options, 249 local API handler (fake app, the real quick-add
    parser), 201 calendar push (fake platform.cal), 27 / 246 App Group queue and snapshot, SP-FD08 desktop close warning
    (fake Tauri event bridge).
-   Run: node app/test/w13-native.test.js */
+   Run: node app/test/native-shell.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");

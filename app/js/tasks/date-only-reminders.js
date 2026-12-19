@@ -3,7 +3,7 @@
  * ACT handlers: w10d-rem. Registers: SETTINGS_SECTIONS, Pipes: reminders:times. Settings written: w10dDateRem (not in
  *   SYNC_KEYS).
  * Tests: extension-order.smoke.js, globals.smoke.js, perf-w11p.smoke.js, files-safety.smoke.js,
- *   redteam-crypto2.smoke.js, wave10-data.smoke.js, wave10-data.test.js, wave11-sec.smoke.js, wave12-core.smoke.js.
+ *   redteam-crypto2.smoke.js, wave10-data.smoke.js, sync-block-merge.test.js, render-safety.smoke.js, live-upload-switch.smoke.js.
  */
 "use strict";
 (() => {

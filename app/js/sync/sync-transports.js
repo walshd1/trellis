@@ -6,7 +6,7 @@
  * TrellisSync.DriveConnectorTransport / WebDavTransport / WebDavRelay / decodeContent / extractFiles / extractId / b64ToText.
  * A transport is {list() → [{id, name, modifiedTime}], read(id) → text, write(name, text, prevId?) → newId, remove(id)}.
  * No ACT, hooks or settings.
- * Tests: test/sync.test.js, test/redteam-crypto2.test.js, test/integrations-extra.test.js, test/wave11-sec.test.js,
+ * Tests: test/sync.test.js, test/redteam-crypto2.test.js, test/integrations-extra.test.js, test/render-safety.test.js,
  * server/test/r10-cli.test.js (R10C-11, the WebDAV relay), test/sync-split.test.js. */
 "use strict";
 const TrellisSyncTransports = (() => {

@@ -1,7 +1,7 @@
 /* Trellis UI shell, part 6 of 9, task rows (rowHTML, rowMeta, the compact meta and the Details line; pipe row:html)
  * and the list semantics written into the markup (listOpen, rowsList, list groups, Show / Hide completed).
  * Loaded by a classic script tag in index.html after js/core/ui-sidebar.js. Tests: test/list-markup.smoke.js,
- * test/ws1-gaps.test.js, test/ws1-gaps.smoke.js. */
+ * test/task-list-polish.test.js, test/task-list-polish.smoke.js. */
 "use strict";
 /* ---------- task rows ---------- */
 /** Exact date (and time) for hover titles next to relative labels such as "Thursday" (Mindwtr: exact date on hover). */

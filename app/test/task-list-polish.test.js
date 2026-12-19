@@ -1,7 +1,7 @@
 /* Task-list polish gaps G1–G3 (docs/GAP-REAUDIT-2026-12.md, workstream WS1), ids WS1U-xx, read from the sources and the
  * pure merge: where each gap lives, that its new code stays out of start-up scripts, the new setting syncs with the choices
  * group, and the strings are one block in the English catalogue, in locales/en.json and translated (or pending).
- * Browser checks: test/ws1-gaps.smoke.js. Run: node app/test/ws1-gaps.test.js */
+ * Browser checks: test/task-list-polish.smoke.js. Run: node app/test/task-list-polish.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -67,4 +67,4 @@ ok("WS1U-05 strings: one ws1 block at the end of the English catalogue, in en.js
   }));
 });
 
-console.log(`ws1-gaps.test.js: ${n} checks passed`);
+console.log(`task-list-polish.test.js: ${n} checks passed`);

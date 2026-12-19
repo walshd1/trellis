@@ -1,6 +1,6 @@
 /* Wave 12 builder A smoke tests (js/sync/live-upload-switch.js, js/core/storage.js overflow, js/sync/server-api.js token banner, preloads,
    DOMPurify upgrade), ids W12C-xx cited in docs/benchmarks/FULL-*.md.
-   Run: node app/test/wave12-core.smoke.js   (ONLY=W12C-01,W12C-03 for a subset) */
+   Run: node app/test/live-upload-switch.smoke.js   (ONLY=W12C-01,W12C-03 for a subset) */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
@@ -160,5 +160,5 @@ const SEEN = () => { window.__seen = []; const o = window.toast; window.toast = 
 
   await browser.close();
   if (fails.length) { console.log(`${n} checks passed, ${fails.length} test(s) failed:\n  ` + fails.join("\n  ")); process.exit(1); }
-  console.log(`wave12-core smoke: ${n} checks passed`);
+  console.log(`live-upload-switch.smoke.js: ${n} checks passed`);
 })();

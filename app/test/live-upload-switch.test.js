@@ -1,5 +1,5 @@
 /* Wave 12 builder A (js/sync/live-upload-switch.js and the hardening fixes around it): Node checks, ids W12C-Nxx.
-   Run: node app/test/wave12-core.test.js */
+   Run: node app/test/live-upload-switch.test.js */
 "use strict";
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const fs = require("fs");

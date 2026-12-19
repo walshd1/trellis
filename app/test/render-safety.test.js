@@ -1,5 +1,5 @@
 "use strict";
-/* node test/wave11-sec.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
+/* node test/render-safety.test.js — wave 11 security pass, Node unit tests (W11X-Uxx):
    E2E sync integrity (red team CRY-01 plaintext injection through a server and through a files provider, rollback /
    replay, v1 compatibility, the one-time migration), header binding and KDF validation (CRY-04), download size caps
    (CRY-03: sync texts, the HTTP client, WebDAV reads; U09: the client's time limit covers the answer), ZIP-bomb and entry caps (js/io/zip.js). The CRY tests are the red
@@ -202,6 +202,6 @@ test("W11X-U08 a device asked for the new passphrase after a key rotation keeps 
     try { await fn(); passed++; console.log("  ok   " + name); }
     catch (e) { failed++; console.log("  FAIL " + name + "\n", e); }
   }
-  console.log(`\nwave11-sec: ${passed} passed, ${failed} failed`);
+  console.log(`\nrender-safety.test.js: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

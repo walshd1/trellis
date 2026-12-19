@@ -1,5 +1,5 @@
 "use strict";
-/* node test/wave10-data.test.js — wave-10 sync fixes in the pure sync core (js/sync/sync.js):
+/* node test/sync-block-merge.test.js — wave-10 sync fixes in the pure sync core (js/sync/sync.js):
    W10D-02u  two devices editing different blocks of one page: the merged body never gains leading blank lines, over
              many syncs in both orders (FULL-APPFLOWY 162)
    W10D-05u  applying a sync result keeps a record created / edited while the sync was in flight (planApply opts.base),
@@ -97,6 +97,6 @@ test("W10D-05u planApply with base: a task created or edited while the sync was 
     try { await fn(); passed++; console.log("  ok   " + name); }
     catch (e) { failed++; console.log("  FAIL " + name + "\n       " + (e && e.stack ? e.stack.split("\n").slice(0, 3).join("\n       ") : e)); }
   }
-  console.log(`\nwave10-data: ${passed} passed, ${failed} failed`);
+  console.log(`\nsync-block-merge.test.js: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })();

@@ -4,8 +4,8 @@
  * 1. Nothing of the old, round-by-round contract is lost: every backticked span of docs/archive/CONTRACT-ROUNDS.md (the
  *    old file, verbatim below its marker line), every field name of its fenced data blocks, and every storage key, ACT
  *    name and server route it names appears in app/CONTRACT.md or app/UI-CONTRACT.md. Spans that name a script file that
- *    no longer exists (a pre-restructure name such as `wave5-big.js`) are counted apart: the new contract names the
- *    current file instead.
+ *    no longer exists (a pre-restructure name such as `wave5-big.js`, or a test file renamed since, as listed in
+ *    docs/archive/TEST-RENAMES.md) are counted apart: the new contract names the current file instead.
  * 2. Every js/… and lib/… path that CONTRACT.md, UI-CONTRACT.md and the docs (docs/*.md, docs/benchmarks/*.md; not
  *    docs/archive, the generated CODEMAP.md or RESTRUCTURE-PLAN.md, which records the old names on purpose) mention exists
  *    under app/ (a "*" in a path is a wildcard that must match at least one file).
@@ -54,6 +54,8 @@ function namesIn(text) {
 const allFiles = () => CM.listFiles();
 /** A backticked span that names a script file no longer present (a pre-restructure name). */
 function staleFileName(tok, files) {
+  const t = /^(?:(?:app|server)\/)?test\/([\w.-]+\.js)$/.exec(tok); // a test file renamed since (A11; CONTRACT-5 checks the new names)
+  if (t) return !["app", "server"].some(d => fs.existsSync(path.join(ROOT, d, "test", t[1])));
   const m = /(?:^|[\s(`/])((?:js\/|lib\/)?[\w*|-]+(?:\/[\w*|-]+)?\.js)\b/.exec(tok);
   if (!m) return false;
   const p = m[1];

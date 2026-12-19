@@ -1,11 +1,11 @@
 /* Round 10 clean-room build, wave D in the page (W13S-xx): the index.html stub (W13D.safeHref at start, js/platform/native-shell.js
    loaded later and only when it has something to do), N8 previews and links, and the Email capture (IMAP) card against the
    real sync server. Clock pinned by the harness; outbound requests other than the local server are aborted.
-   Run: node app/test/w13-native.smoke.js (from a path without dot folders) */
+   Run: node app/test/native-shell.smoke.js (from a path without dot folders) */
 "use strict";
 const { harness, PNG } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
-const H = harness("w13-native.smoke.js");
+const H = harness("native-shell.smoke.js");
 const { T } = H;
 const SVG = "data:image/svg+xml;base64," + Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>window.pwned=1</script></svg>').toString("base64");
 const HTMLF = "data:text/html;base64," + Buffer.from("<script>window.pwned=2</script><p>hi</p>").toString("base64");

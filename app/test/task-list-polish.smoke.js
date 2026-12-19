@@ -1,5 +1,5 @@
 /* Task-list polish gaps G1–G3 (docs/GAP-REAUDIT-2026-12.md, workstream WS1), ids WS1-xx.
-   Run: node app/test/ws1-gaps.smoke.js   (ONLY=WS1-G2 runs one)
+   Run: node app/test/task-list-polish.smoke.js   (ONLY=WS1-G2 runs one)
    WS1-G1: the project's own list rows show the IDENT-n identifier (Vikunja VK-T26; js/core/ui-base.js rowMeta).
    WS1-G2: "Show deadlines as days left" (Choose how Trellis works C78, dueCountdown) works in every look; unset follows the
            Things look; it has a settings-file shape and syncs with the choices group.
@@ -8,7 +8,7 @@
 const { buildSkip } = require("./browser-lib.js");
 const { until, settle, lazyIdle } = require("./wait-lib");
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const S_ = suite("ws1-gaps smoke");
+const S_ = suite("task-list-polish.smoke.js");
 /* A case at 17 November 2026, 10:00, 1280 × 900; requests to this machine go through. Skipped where buildSkip says so. */
 const T = (id, fn) => (buildSkip(id) ? undefined : S_.T(id, fn, { height: 900, time: "2026-11-17T10:00:00", allow: u => /^https?:\/\/(127\.0\.0\.1|localhost)[:/]/.test(u) }));
 

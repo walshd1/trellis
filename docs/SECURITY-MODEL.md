@@ -8,8 +8,8 @@ user picks: the self-hosted Trellis Sync server (`server/`), a WebDAV folder, Go
 folder. The server is optional and small: Node built-ins only, one namespace per token.
 
 Tests for everything below: `server/test/security-*.test.js` (SEC-Hxx headers and CORS, SEC-Lxx limits and quotas, SEC-Ixx
-input, tokens and audit), `server/test/ssrf.test.js`, `app/test/wave11-sec.test.js` (W11X-Uxx, sync crypto and ZIP caps),
-`app/test/wave11-sec.smoke.js` (W11X-Sxx, XSS, plug-ins, secrets, data safety) `app/test/sync-crypto.test.js` and, for the round-2 crypto fixes, `app/test/redteam-crypto2.test.js` (RC2-Uxx) and
+input, tokens and audit), `server/test/ssrf.test.js`, `app/test/render-safety.test.js` (W11X-Uxx, sync crypto and ZIP caps),
+`app/test/render-safety.smoke.js` (W11X-Sxx, XSS, plug-ins, secrets, data safety) `app/test/sync-crypto.test.js` and, for the round-2 crypto fixes, `app/test/redteam-crypto2.test.js` (RC2-Uxx) and
 `app/test/redteam-crypto2.smoke.js` (RC2-Sxx); for document conversion (red team round 7), `app/test/odf-sanitiser.test.js` (ODF-S01…S07, including a fuzz of namespace permutations), `server/test/convert.test.js` (CV-S12…S15) and the `office.rs` tests.
 
 ## Finding a topic
@@ -835,7 +835,7 @@ lists on a person page are computed on the device from records it already holds.
 with the id `hu-<memberId>` of someone else first. Devices treat a person page as that member's only when its createdBy is
 the member itself or a current owner or admin (people-objects.js genuine()); otherwise it is not shown as the person, the
 chat's @mention does not open it, and the rightful writer neither renames nor takes it over (it stays an ordinary page of
-its maker; ws4-spaces.smoke.js WS4-04). In a plain space the server enforces createdBy (it must be the writer's own id and
+its maker; spaces-people.smoke.js WS4-04). In a plain space the server enforces createdBy (it must be the writer's own id and
 never changes, src/space-content.js); in an encrypted space the server cannot read it and an altered client could set a
 false createdBy, as it could forge any record field there (sealed ops are signed per device, but records do not yet bind
 createdBy to the signer).
@@ -1774,7 +1774,7 @@ informational issues. All are fixed with regression tests, except the residuals 
 - ~~After a key rotation a device that already held the old key keeps writing under its own (older) salt once it is given
   the new passphrase.~~ **Closed by package l-crypto:** the key generation sealed in every envelope makes such a device
   follow the newest key and write only under it (above, section 5 "Key rotation"; app/test/key-derivation.test.js LCR-08).
-  Asking for the new passphrase still never replaces the key of the device's own salt (k-data, app/test/wave11-sec.test.js
+  Asking for the new passphrase still never replaces the key of the device's own salt (k-data, app/test/render-safety.test.js
   W11X-U08, app/test/sync-interrupted.smoke.js KIN-07). Remaining limits: the old keys stay on each device, read-only, until
   "Forget old keys", and someone who still has the **old** passphrase can still read data sealed before the change; a device
   that was offline through the rotation and has not yet opened data under the new key knows nothing of it: someone with the

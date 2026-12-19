@@ -17,7 +17,7 @@
  * other device that used it must restore again), an encrypted space adds this device as a pending member that an admin's
  * device lets in after comparing fingerprints. An entry the server refuses (401: removed, or replaced) is dropped.
  * API: TrellisSpaceAccounts = {save(), soon(), restore(), missing(), open(entry), seal(entry, token, salt), test}.
- * Tests: test/ws4-spaces.smoke.js WS4-03 (a fresh context restores with the recovery phrase), server/test/space-convert.test.js
+ * Tests: test/spaces-people.smoke.js WS4-03 (a fresh context restores with the recovery phrase), server/test/space-convert.test.js
  * CV-04, CV-05 (the rejoin route). */
 "use strict";
 const TrellisSpaceAccounts = (() => {

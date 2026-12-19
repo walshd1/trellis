@@ -14,7 +14,7 @@
  * property value, is the member) and "Mentioned in" (tasks and pages of the space whose text holds "@<name>"). An @mention in
  * the space's chat (.spc-mention) opens the person page. API: TrellisPeople = {pid(memberId), ensure(wsId), ensureAll(),
  * pageOf(wsId, name), headHTML(rec, coll), writer(space, member), genuine(wsId, page), test}.
- * Tests: test/ws4-spaces.smoke.js WS4-04 (two members: each sees the other's person page, Assigned and Mentioned in; a
+ * Tests: test/spaces-people.smoke.js WS4-04 (two members: each sees the other's person page, Assigned and Mentioned in; a
  * person page another editor made first is not shown as that person). */
 "use strict";
 const TrellisPeople = (() => {

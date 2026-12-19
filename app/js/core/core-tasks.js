@@ -1,7 +1,7 @@
 /* Trellis core, part 4 of 5, task commands (saveTask, createTask, updateTask, completeTask, relations, trash; hooks
  * task:save / task:saved, task:beforeComplete, task:complete / task:completed, task:reopened, task:beforeTrash; pipe
  * task:patch) and the activity history (Plane-style field log).
- * Loaded by a classic script tag in index.html after js/core/core-persist.js. Tests: test/wave12-core.test.js,
+ * Loaded by a classic script tag in index.html after js/core/core-persist.js. Tests: test/live-upload-switch.test.js,
  * test/ui-flows.smoke.js, test/features.smoke.js. */
 "use strict";
 /* -- mutations -- */

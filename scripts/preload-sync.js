@@ -4,7 +4,7 @@
  * links the ~75 scripts were fetched one after another (empty-page cold start ~1 s instead of ~0.3 s). The links sit right
  * after the meta CSP, so the policy still applies to every fetch. Run after adding or removing a script tag:
  *   node scripts/preload-sync.js          rewrite the block
- *   node scripts/preload-sync.js --check  exit 1 when the block is out of date (app/test/wave12-core.test.js runs this) */
+ *   node scripts/preload-sync.js --check  exit 1 when the block is out of date (app/test/live-upload-switch.test.js runs this) */
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");

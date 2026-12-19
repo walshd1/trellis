@@ -119,7 +119,8 @@ suites between CI shards.
 2. `docs/archive/TEST-RENAMES.md`: the old → new map, names taken from each file's TESTMAP sentence. **Done:** 136
    renames; the suites that mix unrelated fixes (82) are listed to be split by feature first. The eleven test files
    without a header got one.
-3. Rename app tests in batches of about 15 per feature area with `git mv`; headers and docs follow; ids unchanged.
+3. Rename app tests in batches of about 15 per feature area with `git mv`; headers and docs follow; ids unchanged. **Done:** the
+   68 app renames in five batches; the app suites on the split list remain.
 4. The same for server tests, in batches of about 20.
 5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list.
 6. Rename `server/src/w10-int.js`.

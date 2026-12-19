@@ -8,7 +8,7 @@
    the file picker (VK-T13); R10P-11 AI "Make changes" takes Urgent (Plane bug 5) and the share chooser label (bug 4);
    R10P-12 Your work charts and a member's page (Plane 99); R10P-13 line and table dashboard widgets (Plane 91);
    R10P-14 CSV collection opens on its grid (Anytype bug 3); R10P-15 featured property edited in place (Anytype 131).
-   Tray tooltip timer (SP-X03): test/w13-native.test.js W13N-03c. Visitor comment confirmation (Plane bug 3): server/test/publish.test.js.
+   Tray tooltip timer (SP-X03): test/native-shell.test.js W13N-03c. Visitor comment confirmation (Plane bug 3): server/test/publish.test.js.
    Run: node app/test/r10-presets.smoke.js   (ONLY=R10P-04 runs one). */
 "use strict";
 const { harness } = require("./docs-lib");

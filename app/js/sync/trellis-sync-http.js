@@ -23,7 +23,7 @@
  * pinned on first use, every answer's signature checked, device proofs added. trustFor(base, fetch) wraps a fetch for one
  * server (the sync client, failover probes; native apps pass their own fetch); viaTrust(f, input, init) is what the page's
  * one fetch wrapper (js/security/redaction.js) calls, so every other caller's request to the server goes the same way. A pinned server whose checks can't load fails closed (status 0, never a removal); an unpinned one passes.
- * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/wave11-sec.test.js, test/sync-failover.test.js, test/server-trust.test.js. */
+ * Loads at start-up (index.html; TrellisSyncHttp; Node: module.exports). Tests: test/render-safety.test.js, test/sync-failover.test.js, test/server-trust.test.js. */
 const TrellisSyncHttp = (() => {
   "use strict";
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)

@@ -411,6 +411,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `r19-files` → `files-safety`, `redteam-depth` → `deep-nesting`, `things-of` → `planning`, `w13-dates` →
   `calendar-display-dates`, `w13-ics` → `ics-recurrence`, `w13-import` → `outlook-tasks-import`, `wave7-lunar` →
   `lunar-calendar`. Ids are unchanged. Clean code audit A11 step 3.
+- Tests: the last 11 app test files of the rename map take their new names: `w13-native` → `native-shell`,
+  `wave10-data.test` → `sync-block-merge.test`, `wave11-notes.test` → `note-text.test`, `wave11-sec` →
+  `render-safety`, `wave12-core` → `live-upload-switch`, `ws1-gaps` → `task-list-polish`, `ws4-spaces` →
+  `spaces-people`. CONTRACT-1 now counts a test file named in the archived old contract that has been renamed as an old
+  name, like a pre-restructure script name. Ids are unchanged. Clean code audit A11 step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

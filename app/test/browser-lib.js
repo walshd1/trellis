@@ -57,9 +57,9 @@ const CROSS_BROWSER = [
   "spaces-e2e.smoke.js", "spaces-r3.smoke.js", "spaces.smoke.js", "storage-full.smoke.js", "sync-freshness.smoke.js",
   "taskwarrior-b.smoke.js", "taskwarrior-big.smoke.js", "taskwarrior-r2.smoke.js", "taskwarrior.smoke.js",
   "todo-inert.smoke.js", "todo-tt.smoke.js", "track-sync.smoke.js", "ui-calendar.smoke.js", "ui-flows.smoke.js",
-  "ui-layout.smoke.js", "ui-plane.smoke.js", "ui-sp.smoke.js", "w13-hooks.smoke.js", "w13-native.smoke.js",
+  "ui-layout.smoke.js", "ui-plane.smoke.js", "ui-sp.smoke.js", "w13-hooks.smoke.js", "native-shell.smoke.js",
   "w13-org.smoke.js", "w13-wave-e.smoke.js", "wave10-data.smoke.js", "wave10-int.smoke.js", "wave11-notes.smoke.js",
-  "wave11-sec.smoke.js", "wave12-core.smoke.js", "csl-citations.smoke.js", "wave5-big.smoke.js", "wave5-ui.smoke.js",
+  "render-safety.smoke.js", "live-upload-switch.smoke.js", "csl-citations.smoke.js", "wave5-big.smoke.js", "wave5-ui.smoke.js",
   "wave7-ui.smoke.js", "wave9-data.smoke.js", "wave9-pages.smoke.js", "workspaces-scope.smoke.js", "slip-box-extras.smoke.js"
 ];
 

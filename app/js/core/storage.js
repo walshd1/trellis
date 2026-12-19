@@ -25,7 +25,7 @@
  * Loading: a classic script tag in index.html before store.js and core.js (global TrellisStorage: the backends, choose(),
  * device meta and tombstones); Node: module.exports. No ACT handlers, hooks or settings.
  * Tests: test/oplog.test.js, test/storage-full.smoke.js, test/sync-merge.test.js, test/crdt-converge.test.js,
- * test/wave9-pages.test.js, test/wave12-core.smoke.js, test/platform.smoke.js, test/fixes-data.test.js.
+ * test/wave9-pages.test.js, test/live-upload-switch.smoke.js, test/platform.smoke.js, test/fixes-data.test.js.
  */
 "use strict";
 /** @typedef {{ or(text: any, fallback: any, opts?: any): any }} SafeJ the part of lib/sync-merge.js safeJSON used here */

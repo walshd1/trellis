@@ -7,7 +7,7 @@
  *   Zip.textFiles(fileOrBytes, re)     → Promise<[{name, text}]>                 (entries whose name matches re)
  *   Zip.isZip(bytes)                   → bool (starts with PK\x03\x04)
  * Global Zip (also Zip.normPath, decodePath, safeName, crc32 and write: CONTRACT.md section 5 "Shared helpers"); loads at
- * start-up and is required in Node. Tests: test/zip.test.js, test/helpers.test.js, test/io-extra.test.js, test/wave11-sec.test.js. */
+ * start-up and is required in Node. Tests: test/zip.test.js, test/helpers.test.js, test/io-extra.test.js, test/render-safety.test.js. */
 "use strict";
 const Zip = (() => {
   /* ---------- inflate (raw deflate) ---------- */

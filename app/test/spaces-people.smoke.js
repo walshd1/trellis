@@ -14,7 +14,7 @@
    WS4-04 G12: two members get a Human object each in the space; the owner's person page for the editor lists the task
           assigned to the editor and the page that mentions them; a person page the editor makes first for a viewer (to pose
           as them) is not shown as that viewer on the owner's device, nor renamed or taken over by it.
-   Run: node app/test/ws4-spaces.smoke.js (ONLY=WS4-02 runs one). */
+   Run: node app/test/spaces-people.smoke.js (ONLY=WS4-02 runs one). */
 "use strict";
 const { browserType: chromium, until, poll } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");

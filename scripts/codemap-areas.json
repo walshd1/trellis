@@ -1149,7 +1149,7 @@
   },
   "js/notes/note-text.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/wave11-notes.test.js."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/note-text.test.js."
   },
   "js/notes/templates-and-daily.js": {
    "area": "notes",

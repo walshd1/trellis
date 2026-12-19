@@ -16,7 +16,7 @@
  *        quit_answer {id, action}: "quit" at once while the day is finished (or the warning is off: Settings → Choose how
  *        Trellis works C72 warnUnfinishedDay); otherwise "wait" (lib.rs shows the window and stops its 2 s timer), a confirm,
  *        then "quit" or "stay". A page that does not answer in time (not loaded yet, frozen) does not keep Trellis open.
- * Pure parts take their dependencies as arguments (tests: app/test/w13-native.test.js); install() wires the page.
+ * Pure parts take their dependencies as arguments (tests: app/test/native-shell.test.js); install() wires the page.
  * CONTRACT.md "Round 10 (clean-room build)"; docs/SECURITY-MODEL.md (local API, IMAP, opening files). */
 "use strict";
 // No top-level W13D binding here: the index.html stub already declared it (var); this file extends that object.
