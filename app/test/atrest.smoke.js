@@ -30,6 +30,8 @@
  *   AR5-13 a failed check of the copy rolls back turning it on (plain in use, no record, no sealed database) and turning it
  *          off (sealed in use, record back to on); a PIN lock is refused with need_pass; AR5-13b without IndexedDB:
  *          unavailable
+ *   AR5-14 another tab changes the record: turning it on in one tab freezes a second open tab (its later edits reach no
+ *          storage); a third tab, unlocked, reloads when the first turns it off and comes back plain and whole
  * Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); AR5-11 and AR5-12 need Chromium's virtual authenticator
  * (CDP), so other engines print a "skip - <id>: needs Chromium" line for them.
  * Run: node app/test/atrest.smoke.js   (ONLY=AR5-01 runs one) */
@@ -81,7 +83,7 @@ const T = async (id, fn, o = {}) => {
   let p;
   try {
     p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.reqs = []; p.on("request", r => p.reqs.push(r.url()));
-    const base = o.webauthn ? (srv = srv || await serveApp()).base : null;
+    const base = o.webauthn || o.http ? (srv = srv || await serveApp()).base : null;
     await p.route(/^https?:\/\//, r => (base && r.request().url().startsWith(base + "/") ? r.continue() : r.abort()));
     if (o.init) await p.addInitScript(o.init);
     if (isChromium && o.webauthn) { // a virtual platform authenticator (CDP), with or without the PRF extension
@@ -417,6 +419,25 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       await ev(() => { Object.defineProperty(window, "indexedDB", { value: undefined, configurable: true }); });
       ok(await ev(pass => TrellisAtRest.enable(pass).then(() => "", e => e.code), PASS) === "unavailable" && !(await ev(() => localStorage.getItem("trellis-atrest-v1"))), "without IndexedDB: unavailable, no record written");
     });
+    /* AR5-14 (clean code audit A7 step 4, the moved record): the record changes in another tab of the same origin. */
+    await T("AR5-14", async ({ p, ctx, ok }) => {
+      await seed(p); await setLock(p, "pass", PASS);
+      const url = p.url();
+      const open = async () => { const q = await ctx.newPage(); await q.route(/^https?:\/\//, r => (r.request().url().startsWith(new URL(url).origin + "/") ? r.continue() : r.abort())); await q.goto(url); return q; };
+      const q = await open(); await ready(q); await q.evaluate(() => { TrellisStorage.noReload = true; if (typeof TrellisAtRest !== "undefined") TrellisAtRest.test.noReload = true; });
+      ok(await enable(p), "turned on in the first tab");
+      await q.waitForFunction(() => TrellisStorage.frozen(), null, { timeout: 10000 }); ok(true, "the second tab froze when the record changed");
+      await q.evaluate(async () => { createTask({ title: "Stale tab edit", status: "inbox" }); await (store.flush && store.flush()); W9P.flush(); });
+      await p.waitForTimeout(300);
+      ok(!(await rawDump(p)).includes("Stale tab edit"), "the frozen tab's edit reached no storage");
+      await q.close();
+      const r = await open(); await r.waitForFunction(() => !!document.getElementById("lkIn"), null, { timeout: 20000 }); await unlock(r, PASS); await ready(r);
+      ok((await titles(r)).includes(TITLE), "a third tab opens the sealed library");
+      const reloaded = r.waitForEvent("load", { timeout: 20000 });
+      ok(await p.evaluate(pass => TrellisAtRest.disable(pass).then(() => !TrellisAtRest.on()), PASS), "turned off in the first tab");
+      await reloaded; await ready(r);
+      ok((await titles(r)).includes(TITLE) && !(await r.evaluate(() => localStorage.getItem("trellis-atrest-v1"))), "the third tab reloaded and opens plain and whole");
+    }, { http: true });
   } finally { await browser.close(); if (srv) srv.close(); }
   if (fails.length) { console.log(`\natrest.smoke.js: ${fails.length} failed\n  ` + fails.join("\n  ")); process.exit(1); }
   console.log(`\natrest.smoke.js: ${n} checks passed`);

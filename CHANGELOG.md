@@ -455,6 +455,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `createPushHooks`: Web Push reminders and action links, outgoing, incoming and before-write hooks, Slack and the
   plug-in download. Behaviour, routes and the state files (`w10i.json`, `_w10i.key`) are unchanged; the file's header
   now names what loads it and its tests. Clean code audit A11 step 6.
+- Tests: encryption at rest when another tab changes it. Turning it on in one tab freezes a second open tab, and the
+  second tab's later edits reach no storage. Turning it off reloads an unlocked third tab, which opens the plain library
+  whole. Test AR5-14 (`app/test/atrest.smoke.js`). Clean code audit A7 step 4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

@@ -77,7 +77,8 @@ the OIDC time-out.
    written down in `applock.js` and listed under "Waiting on the owner".
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke
    checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record. **Done:** ARU-09, AR5-13; AR5-13 found
-   that a failed turn-on left the sealed database behind (fixed). The moved-record case is open.
+   that a failed turn-on left the sealed database behind (fixed). The moved-record case is AR5-14: another tab turning it
+   on freezes an open tab (its edits reach no storage), and turning it off reloads an unlocked tab, which opens plain.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
    expiry, purpose, binding, node and double spend. **Done:** ACH-01…05.
 6. `server/test/accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
