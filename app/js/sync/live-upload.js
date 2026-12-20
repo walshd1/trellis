@@ -1,8 +1,8 @@
-/* Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload; meta w11pLiveUpload).
+/* Upload at once while the live channel to a Trellis Sync server is connected (RenderPerf.upload / setLiveUpload; meta w11pLiveUpload).
  * Loads at start-up (index.html). Tests: test/perf-w11p.smoke.js. */
 "use strict";
 (() => {
-  const W = W11P;
+  const W = RenderPerf;
   /* ======================================================================
      UPLOAD AT ONCE WHILE THE LIVE CHANNEL IS CONNECTED (TickTick #123)
      ====================================================================== */
@@ -21,7 +21,7 @@
   /** Store change listener: a local edit (not from sync) schedules an upload after U.delay while live upload is on and
    * the live channel is up; timer-only changes upload at most once a minute. */
   function edited(why, cs) {
-    if (Store.from(cs, "remote", "sync") || !S.ready || window.W5B_SANDBOX) return;
+    if (Store.from(cs, "remote", "sync") || !S.ready || Sandbox.active) return;
     if (!liveOn() || !provider() || !live()) return;
     if (Store.from(cs, "timer")) { if (!U.pending) { U.pending = true; U.lastWhy = "tracking"; if (!timer) timer = setTimeout(flushUpload, 60000); } return; }
     U.edits++; U.pending = true; U.lastWhy = why;

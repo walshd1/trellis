@@ -29,7 +29,7 @@ const DocsCore = (() => {
   }
   /** The sync server the docs features talk to ({url, token}), or null in the sandbox or with none set up (asked of js/platform W10D only once one is configured). @returns {Promise<object|null>} */
   async function server() {
-    if (window.W5B_SANDBOX) return null;
+    if (Sandbox.active) return null;
     /* nothing set up: answer without asking W10D, whose 5-second cache would otherwise hold "no server" for a server the user
        (or a test) configures right after start-up and delay its first large-file upload */
     try { const M = TrellisStorage.meta, c = M.get("w5dServer", {}) || {}; if (!(c.url && c.token) && !/selfhosted/.test((M.get("sync", {}) || {}).provider || "")) return null; } catch (e) { return null; }

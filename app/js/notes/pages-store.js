@@ -32,19 +32,19 @@
    *  last written (TrellisSync.stampPageBlocks). In the sandbox the page is only placed. */
   function save(g, now) {
     if (!g || !g.id) return null;
-    if (window.W5B_SANDBOX) { Store.place("pages", g); return g; }
+    if (Sandbox.active) { Store.place("pages", g); return g; }
     const ob = storedBody(g.id);
     if (TSY() && TSY().stampPageBlocks && ob !== String(g.body || "")) g.blk = TSY().stampPageBlocks(ob, g.body, g.blk, now || Date.now());
     Store.put("pages", g, { touch: false, place: true });
     return g;
   }
   /** Delete a page (+ a tombstone in the backend). */
-  function remove(id, now) { if (!window.W5B_SANDBOX) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
+  function remove(id, now) { if (!Sandbox.active) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
   /** Write every page that changed since it was written (Store.dirty: edits made in place by other modules); a page that
    *  left the collection without a delete becomes one (+ tombstone). A write that throws is reported once (core.js
    *  reportSaveError) and the other pages are still written. Returns the number of writes. */
   function flush() {
-    if (window.W5B_SANDBOX) return 0;
+    if (Sandbox.active) return 0;
     migrateIfNeeded();
     const now = Date.now(); const c = coll(); let n = 0, bad = null;
     const each = f => { try { f(); n++; } catch (e) { bad = e; } };

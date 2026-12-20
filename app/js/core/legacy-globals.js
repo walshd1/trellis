@@ -7,6 +7,8 @@
 (function () {
   /** Old name → its descriptive global. */
   const ALIASES = {
+    W11P: () => RenderPerf, // js/core/render-perf.js
+    W5B_SANDBOX: () => Sandbox.active, // js/core/core-persist.js: true while the sandbox is open
     IOX: () => ImportFormats, // js/io/importers-more.js
     IOXUI: () => ImportUI, // js/io/import-ui.js
     DocsR2: () => DocsViews, // js/notes/docs-png-export.js

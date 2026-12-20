@@ -43,7 +43,7 @@
   /** Run a sync now because the server pushed something (why), or queue exactly one run after the sync in flight;
    * remembers whether it brought changes so quiet encrypted nudges can be skipped. Returns false without a provider. */
   function runPushSync(why) {
-    const prov = syncProvider(); if (!prov || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
+    const prov = syncProvider(); if (!prov || Sandbox.active || typeof syncNow !== "function") return false;
     clearTimeout(pushTimer); pushTimer = null;
     if (typeof _syncInFlight !== "undefined" && _syncInFlight) { if (!pushPending) { pushPending = true; Promise.resolve(_syncInFlight).catch(() => {}).then(() => { pushPending = false; runPushSync(why); }); } return true; }
     lastPushSync = Date.now(); P.syncs++; P.lastWhy = why;
@@ -96,7 +96,7 @@
    * ends; unless it was aborted, schedule a reconnect (doubling up to a minute; 5 minutes for an older server or a
    * refused token). Does nothing without a server, before start-up or in the sandbox. */
   async function connect() {
-    if (ctl || connecting || !S.ready || window.W5B_SANDBOX || typeof fetch !== "function") return;
+    if (ctl || connecting || !S.ready || Sandbox.active || typeof fetch !== "function") return;
     if (!hasServerCfg()) { P.state = "off"; return; }
     connecting = true;
     const srv = await server().catch(() => null);

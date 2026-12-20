@@ -65,11 +65,11 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/main.js`](#f-js-core-main-js) | start-up | Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. Loaded by a classic script tag in index.html after core.js, ui-base.js and the … |
 | [`js/core/flush-pending-writes.js`](#f-js-core-flush-pending-writes-js) | start-up | Flush pending writes before the page goes away (window.flushPendingWrites |
 | [`js/core/url-scheme.js`](#f-js-core-url-scheme-js) | start-up | URL scheme: one input gate, then add / update / show / json / pair, Things parameters (window.trellisUrlAction / trellisOpenLink; prefix fx). Loaded by a classic script … |
-| [`js/core/sandbox.js`](#f-js-core-sandbox-js) | start-up | Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b). Loaded by a classic script tag in … |
+| [`js/core/sandbox.js`](#f-js-core-sandbox-js) | start-up | Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b). Loaded by a classic script tag in … |
 | [`js/core/sandbox-samples.js`](#f-js-core-sandbox-samples-js) | start-up | Sandbox samples, localised, with checklists (W6U_SB_FILL |
 | [`js/core/render-fixes.js`](#f-js-core-render-fixes-js) | start-up | Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged … |
 | [`js/core/save-safety.js`](#f-js-core-save-safety-js) | start-up | Save-failure banner with Try again, instead of a passing toast |
-| [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P |
+| [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (RenderPerf |
 | [`js/core/legacy-globals.js`](#f-js-core-legacy-globals-js) | start-up | Old global names, kept as read-only aliases of their descriptive names (docs/RESTRUCTURE-PLAN.md §4, clean code audit A11 step 7) |
 | [`js/core/a11y.js`](#f-js-core-a11y-js) | lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")` | Keyboard and screen-reader glue for WCAG 2.2 AA, with dialog names, focus trap and return, keyboard row focus, tab arrows and a sync live region |
 | [`js/core/html-tag.js`](#f-js-core-html-tag-js) | lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`, `js/plane/home-widgets.js` | The html tagged template (global HtmlTag |
@@ -323,10 +323,9 @@ URL scheme: one input gate, then add / update / show / json / pair, Things param
 <a id="f-js-core-sandbox-js"></a>
 ### js/core/sandbox.js
 
-Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b). Loaded by a classic script tag in …
+Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b). Loaded by a classic script tag in …
 
 - Loads: start-up; From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks "sync:before" listener (step 5: they were wraps); the sandbox guard on the GX sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard).
-- Defines: `W5B_SANDBOX`
 - Tests: wave5-big.smoke.js, worklog-sandbox.test.js
 
 <a id="f-js-core-sandbox-samples-js"></a>
@@ -357,11 +356,11 @@ Save-failure banner with Try again, instead of a passing toast
 <a id="f-js-core-render-perf-js"></a>
 ### js/core/render-perf.js
 
-Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (W11P
+Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (RenderPerf
 
-- Loads: start-up; From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries).
-- Defines (main: `W11P`): `W11P`
-- Tests: browser-lib.test.js, extension-order.smoke.js, globals.smoke.js*, inbound-coverage.test.js, list-markup.smoke.js, live-upload-switch.smoke.js*, perf-app.js, perf-w11p.smoke.js
+- Loads: start-up; From js/wave11-perf.js (step 3), at its slot in section order. Creates RenderPerf (database.js, project-pages.js, pages.js and zettel.js call RenderPerf.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries).
+- Defines (main: `RenderPerf`): `RenderPerf`
+- Tests: browser-lib.test.js, extension-order.smoke.js, inbound-coverage.test.js, list-markup.smoke.js, perf-app.js, perf-w11p.smoke.js
 
 <a id="f-js-core-legacy-globals-js"></a>
 ### js/core/legacy-globals.js
@@ -439,7 +438,7 @@ Folder: `app/js/sync`. Contract: [CONTRACT.md, sync](../app/CONTRACT.md#feature-
 | [`js/sync/http-banner.js`](#f-js-sync-http-banner-js) | start-up | A banner while syncing over plain HTTP, dismissible per destination (W6D |
 | [`js/sync/server-api.js`](#f-js-sync-server-api-js) | start-up | The user's sync server for the app (PagesStore |
 | [`js/sync/live-push.js`](#f-js-sync-live-push-js) | start-up | Live push from the sync server |
-| [`js/sync/live-upload.js`](#f-js-sync-live-upload-js) | start-up | Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload |
+| [`js/sync/live-upload.js`](#f-js-sync-live-upload-js) | start-up | Upload at once while the live channel to a Trellis Sync server is connected (RenderPerf.upload / setLiveUpload |
 | [`js/sync/sync-safety.js`](#f-js-sync-sync-safety-js) | start-up | Sync warnings (files left out |
 | [`js/sync/live-upload-switch.js`](#f-js-sync-live-upload-switch-js) | start-up | Trellis wave 12, builder A |
 | [`js/sync/account.js`](#f-js-sync-account-js) | lazy, loaded by `js/sync/devices.js Lazy.group("acct")` | Hosted accounts: sign-up, sign-in, the account settings and organisations (prefix acct, strings acct.*; package p-accounts; docs/saas.md; server routes in … |
@@ -617,9 +616,9 @@ Live push from the sync server
 <a id="f-js-sync-live-upload-js"></a>
 ### js/sync/live-upload.js
 
-Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload
+Upload at once while the live channel to a Trellis Sync server is connected (RenderPerf.upload / setLiveUpload
 
-- Loads: start-up; From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds W11P.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it).
+- Loads: start-up; From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds RenderPerf.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it).
 - Tests: perf-w11p.smoke.js
 
 <a id="f-js-sync-sync-safety-js"></a>
@@ -5735,6 +5734,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `renderHolds` | `js/core/ui-render.js` |
 | `renderNow` | `js/core/ui-render.js` |
 | `RenderPass` | `js/core/core-state.js` |
+| `RenderPerf` | `js/core/render-perf.js` |
 | `renderSide` | `js/core/ui-sidebar.js` |
 | `renderSideNow` | `js/core/ui-render.js` |
 | `renderSideSoon` | `js/core/ui-render.js` |
@@ -6070,7 +6070,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W10I` | `js/platform/web-push.js` |
 | `W10IUI` | `js/platform/web-push-settings.js` |
 | `W10U` | `js/settings/settings-search.js` |
-| `W11P` | `js/core/render-perf.js` |
 | `W11X` | `js/security/redaction.js`, `js/security/sanitizer.js` |
 | `W12C` | `js/sync/live-upload-switch.js` |
 | `W12S` | `js/integrations/issue-sources-more.js` |
@@ -6088,7 +6087,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `w13eJS` | `js/core/ui-lazy.js` |
 | `w13h` | `js/core/ui-lazy.js` |
 | `W5B` | `js/projects/workspace-isolation.js` |
-| `W5B_SANDBOX` | `js/core/sandbox.js` |
 | `w5bBookmarkHTML` | `js/projects/bookmarks.js` |
 | `W5BRich` | `js/tasks/rich-notes.js` |
 | `W5BUI` | `js/projects/workspace-isolation.js` |

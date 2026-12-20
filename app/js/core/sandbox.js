@@ -1,6 +1,6 @@
-/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b).
+/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b).
  * Loaded by a classic script tag in index.html. While open, the Store writes to a no-op backend (Sandbox.useStore), so
- * nothing reaches the library or sync; backups, live upload / push and page storage check W5B_SANDBOX.
+ * nothing reaches the library or sync; backups, live upload / push and page storage check Sandbox.active.
  * ACT: w5b-sb-open, w5b-sb-go, w5b-sb-reset, w5b-sb-exit. Settings: the "Sandbox (sample data)"
  * section. Tests: test/wave5-big.smoke.js. */
 "use strict";
@@ -34,7 +34,7 @@
     leaveOwn();
     try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
     try { const c = TS() && TS().current; if (c && c.flush) c.flush(); } catch (e) {}
-    W.sandbox = true; window.W5B_SANDBOX = true;
+    W.sandbox = true; // Sandbox.active (js/core/core-persist.js): what the stores, sync and backups check
     W.realStore = Sandbox.useStore(NOOP_STORE);
     try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) {}
     if (typeof closeDrawer === "function" && S.openId) closeDrawer();

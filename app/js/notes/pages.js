@@ -356,7 +356,7 @@ const AppflowyPages = (() => {
         + (open ? treeHTML(p.id, depth + 1, ix) : "");
     };
     const list = ix.kids(id); // thousands of slip-box notes under one page: the rest come in as they scroll near (js/core/render-perf.js)
-    return typeof W11P !== "undefined" && W11P.win ? W11P.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
+    return typeof RenderPerf !== "undefined" && RenderPerf.win ? RenderPerf.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
   }
   const RKEY = "afp-recent-v1";
   const recentList = () => { const v = lsGet(RKEY, []); return Array.isArray(v) ? v : []; };

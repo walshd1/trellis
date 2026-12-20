@@ -72,7 +72,7 @@
   }
   /** Run a backup when one is due (on, not in the sandbox, the interval passed since the last). → Promise */
   async function checkDue() {
-    if (typeof S === "undefined" || !S.ready || window.W5B_SANDBOX) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/core/sandbox.js)
+    if (typeof S === "undefined" || !S.ready || Sandbox.active) return null; const c = bkCfg(); if (!c.on) return null; // no backups of the sandbox (js/core/sandbox.js)
     const last = (lpOk && lpGet("ioBackupAt", 0)) || 0;
     if (!backupDue(last, c.every, Date.now())) return null;
     return runBackup("auto");

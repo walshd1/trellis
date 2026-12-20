@@ -593,7 +593,6 @@ interface Window {
   W10A: typeof W10A;
   NoteTemplates?: any;
   Search?: any;
-  W5B_SANDBOX?: any;
   w5bBookmarkHTML?: any;
   W6U_SB_FILL?: any;
   w7dLunarOf?: any;

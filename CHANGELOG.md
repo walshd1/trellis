@@ -475,6 +475,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (`W11NCore`), `Search` (`W11S`), `SearchQuery` (`W11Query`), `Citations` (`W11Bib`), `ZettelTools` (`W12N`) and `Csl`
   (`W12Csl`); `DocsR2` and `DXR`, already aliases of `DocsViews`, move to `js/core/legacy-globals.js` with the others.
   The modules' Node exports take the new names too. Clean code audit A11 step 7.
+- App: `RenderPerf` (was `W11P`, `js/core/render-perf.js`), and the sandbox checks read `Sandbox.active` instead of
+  `window.W5B_SANDBOX`, which was set at the same moment and never cleared apart from it. Both old names are aliases in
+  `js/core/legacy-globals.js`. Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

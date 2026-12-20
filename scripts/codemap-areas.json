@@ -1173,11 +1173,11 @@
   },
   "js/core/render-perf.js": {
    "area": "core",
-   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates RenderPerf (database.js, project-pages.js, pages.js and zettel.js call RenderPerf.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
   },
   "js/sync/live-upload.js": {
    "area": "sync",
-   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds W11P.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it)."
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds RenderPerf.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it)."
   },
   "js/notes/search-query.js": {
    "area": "notes",

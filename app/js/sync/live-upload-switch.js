@@ -6,10 +6,10 @@
  *   - cold start: <link rel="preload"> for every script, because the meta CSP turns off Chromium's preload scanner
  *     (index.html, kept in step by scripts/preload-sync.js).
  * This module only adds what has no home elsewhere:
- *   1. Settings → Sync → "Live upload" switch for js/sync/live-upload.js (W11P.setLiveUpload was console-only; TickTick audit).
+ *   1. Settings → Sync → "Live upload" switch for js/sync/live-upload.js (RenderPerf.setLiveUpload was console-only; TickTick audit).
  * API window.W12C: {liveUpload(), setLiveUpload(on), storageWhere()}. */
 "use strict";
-/* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (W11P): no load-order guards. */
+/* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (RenderPerf): no load-order guards. */
 const W12C = (() => {
   const IT = LXP("w12c.");
   const W = {};
@@ -19,7 +19,7 @@ const W12C = (() => {
      ====================================================================== */
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;
-  W.setLiveUpload = on => W11P.setLiveUpload(!!on);
+  W.setLiveUpload = on => RenderPerf.setLiveUpload(!!on);
   const channel = () => (window.W10D && W10D.push && W10D.push.state) || "";
   /** Settings → Sync: the "Upload changes right away" switch and whether the live channel to the sync server is
    * connected now. */

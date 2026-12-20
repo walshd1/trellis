@@ -47,7 +47,7 @@
   /** The storage backend this tab reads notices from, or null when notices are off for it (see the header). */
   function backend() {
     const st = TS && TS.current;
-    if (!st || st.sealed || Sandbox.active || G.W5B_SANDBOX) return null;
+    if (!st || st.sealed || Sandbox.active) return null;
     return st.kind === "local" || st.kind === "indexeddb" ? st : null;
   }
   const ID = { type: "array", items: { type: "id", max: 128 }, max: 5000, optional: true };

@@ -1,11 +1,11 @@
 /* Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a
- * worker (W11P; no strings of its own). It fills js/core/core.js's RenderPass (the pass, the memo drop and the outermost layers
- * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds W11P.upload.
+ * worker (RenderPerf; no strings of its own). It fills js/core/core.js's RenderPass (the pass, the memo drop and the outermost layers
+ * of renderBody, renderSide, rowHTML, counts and kbMove); js/sync/live-upload.js adds RenderPerf.upload.
  * Loaded by a classic script tag in index.html after the view files (it fills RenderPass, which core.js declares).
  * No ACT handlers or settings. Tests: test/perf-w11p.smoke.js, test/extension-order.smoke.js
  * (test/perf-app.js measures it). */
 "use strict";
-const W11P = (() => {
+const RenderPerf = (() => {
   // no strings of its own: light rows reuse an existing translation ("sub.untitled")
   const IT = LX;
   const W = { stats: { passes: 0, light: 0, hydrated: 0 }, pass: 0 };

@@ -8,7 +8,7 @@
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const clean = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
   const lookOn = () => lpGet("lookupTitles", null) === true; // asked once: askLook below
-  const artifact = () => !!(W.claude && W.claude.use) || !!W.W5B_SANDBOX;
+  const artifact = () => !!(W.claude && W.claude.use) || (() => { try { return Sandbox.active; } catch (e) { return false; } })();
   const appEnv = () => { try { return !!TrellisPlatform.env().app; } catch (e) { return false; } };
   /** fetch with a timeout (ms, default 5 s), aborted after it. */
   async function tfetch(url, o, ms = 5000) {

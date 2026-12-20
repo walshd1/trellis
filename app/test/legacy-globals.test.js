@@ -1,5 +1,5 @@
 /* The old global names of js/core/legacy-globals.js (clean code audit A11 step 7, docs/RESTRUCTURE-PLAN.md §4).
- *   LG-01 every alias names a descriptive global that app code defines (window.X =, a top-level const / let / var or a
+ *   LG-01 every alias names a descriptive global (or a member of one) that app code defines (window.X =, a top-level const / let / var or a
  *         function declaration in app/js or app/lib)
  *   LG-02 no code outside the tests names an old name: app/js (but legacy-globals.js), app/lib, app/src, app/types,
  *         app/index.html, server/src, server/vendor, server/scripts and scripts/ (their *.test.js files left out); comments
@@ -16,7 +16,7 @@ const vm = require("node:vm");
 const ROOT = path.resolve(__dirname, "..", "..");
 const FILE = path.join(ROOT, "app", "js", "core", "legacy-globals.js");
 const src = fs.readFileSync(FILE, "utf8");
-const ALIASES = [...src.matchAll(/^\s+(\w+): \(\) => (\w+),/gm)].map(m => ({ old: m[1], now: m[2] }));
+const ALIASES = [...src.matchAll(/^\s+(\w+): \(\) => ([\w.]+),/gm)].map(m => ({ old: m[1], now: m[2].split(".")[0], via: m[2] }));
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; console.log("  ok - " + m); };
 
@@ -36,7 +36,7 @@ const code = [
 const text = new Map(code.map(p => [p, fs.readFileSync(p, "utf8")]));
 const appCode = code.filter(p => p.startsWith(path.join(ROOT, "app", "js")) || p.startsWith(path.join(ROOT, "app", "lib")));
 
-ok(ALIASES.length > 0, "the alias table reads: " + ALIASES.map(a => a.old + " → " + a.now).join(", "));
+ok(ALIASES.length > 0, "the alias table reads: " + ALIASES.map(a => a.old + " → " + a.via).join(", "));
 
 /* LG-01 */
 for (const a of ALIASES) {
@@ -53,13 +53,13 @@ ok(left.length === 0, "LG-02 no code outside the tests names an old global" + (l
 /* LG-03 */
 {
   const ctx = vm.createContext({}); vm.runInContext("var window = globalThis;", ctx);
-  const first = ALIASES[0];
+  const plain = ALIASES.filter(a => a.via === a.now), first = plain[0];
   ok(vm.runInContext(`typeof ${first.old}`, ctx) === "undefined", "LG-03 before the alias file runs, the old name is not defined");
   vm.runInContext(src, ctx);
   ok(vm.runInContext(`typeof ${first.old}`, ctx) === "undefined", `LG-03 ${first.old} reads undefined while ${first.now} doesn't exist`);
   vm.runInContext(`const ${first.now} = { lexical: true };`, ctx);
   ok(vm.runInContext(`${first.old} === ${first.now} && ${first.old}.lexical`, ctx) === true, `LG-03 ${first.old} reads ${first.now}, a top-level const`);
-  const win = ALIASES.find(a => a !== first);
+  const win = plain.find(a => a !== first);
   if (win) {
     vm.runInContext(`window.${win.now} = { prop: true };`, ctx);
     ok(vm.runInContext(`${win.old} === window.${win.now}`, ctx) === true, `LG-03 ${win.old} reads window.${win.now}, a window property`);

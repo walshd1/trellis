@@ -66,10 +66,10 @@
     const pin = L => { if (G.pins && G.pins.size) d.nodes.forEach((n, i) => { const q = G.pins.get(n.p.id); if (q) { L.x[i] = q[0]; L.y[i] = q[1]; } }); return L; }; // dragged notes stay where they were put
     // wave 11: a large graph is laid out in a worker (1.6 s for 5,000 notes would freeze the page); a quick
     // provisional layout shows at once and the canvas redraws when the worker answers
-    if (d.nodes.length > 600 && typeof W11P !== "undefined" && typeof W11P.layoutAsync === "function") {
+    if (d.nodes.length > 600 && typeof RenderPerf !== "undefined" && typeof RenderPerf.layoutAsync === "function") {
       const t0 = performance.now(); const L0 = pin(C.layout(d.nodes.length, d.edges, Object.assign({ init, iterations: 8 }, lo))); W.perf.layout = performance.now() - t0;
       G.cache = Object.assign(d, { x: L0.x, y: L0.y, pending: true }); G.key = key;
-      W11P.layoutAsync(C.layout, d.nodes.length, d.edges, Object.assign({ init }, lo)).then(L => {
+      RenderPerf.layoutAsync(C.layout, d.nodes.length, d.edges, Object.assign({ init }, lo)).then(L => {
         if (!L || G.key !== key || !G.cache) return; pin(L); G.cache.x = L.x; G.cache.y = L.y; G.cache.pending = false; G.viewKey = ""; W.perf.layoutAsync = L.ms;
         const cv = $q("#zk-canvas"); if (cv) drawGraph(cv);
       });
