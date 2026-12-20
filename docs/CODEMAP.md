@@ -635,8 +635,8 @@ Sync warnings (files left out
 Trellis wave 12, builder A
 
 - Loads: start-up
-- Defines (main: `W12C`): `W12C`
-- Tests: live-upload-switch.smoke.js, live-upload-switch.test.js, storage-full.smoke.js*
+- Defines (main: `LiveUploadSwitch`): `LiveUploadSwitch`
+- Tests: live-upload-switch.smoke.js, live-upload-switch.test.js
 
 <a id="f-js-sync-account-js"></a>
 ### js/sync/account.js
@@ -4269,7 +4269,7 @@ Taskwarrior round-2 follow-up, pure helpers (Node-requireable
 Taskwarrior round-2 follow-up (docs/benchmarks/FULL-TASKWARRIOR.md "Round-2 fixes"
 
 - Loads: start-up
-- Defines: `TW2`
+- Defines: `TwTimers`
 - Tests: r12.smoke.js
 
 <a id="f-js-taskwarrior-reports-ui-js"></a>
@@ -4296,7 +4296,7 @@ Taskwarrior audit row 194
 Taskwarrior round-2 follow-up, pages (loaded on first use by js/taskwarrior/virtual-tags-and-timers.js
 
 - Loads: lazy, loaded by `js/taskwarrior/reports.js Lazy.group("taskwarrior")`
-- Defines: `TW2UI`
+- Defines: `TwTimersUI`
 - Tests: features.smoke.js, html-tag.smoke.js
 
 <a id="f-js-taskwarrior-tw-format-js"></a>
@@ -5427,6 +5427,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `listOpen` | `js/core/ui-rows.js` |
 | `listToolbarHTML` | `js/core/ui-filters.js` |
 | `liveSuccessor` | `js/tasks/outline.js` |
+| `LiveUploadSwitch` | `js/sync/live-upload-switch.js` |
 | `lkP` | `js/core/ui-render.js` |
 | `localAttach` | `js/views/view-options.js` |
 | `logActivity` | `js/core/core-tasks.js` |
@@ -6022,8 +6023,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `TrellisVault` | `js/security/secrets-and-allowlists.js` |
 | `TSTORE` | `js/core/store.js` |
 | `TTX` | `js/tasks/todoist-ticktick-extras.js` |
-| `TW2` | `js/taskwarrior/virtual-tags-and-timers.js` |
-| `TW2UI` | `js/taskwarrior/timers-and-stats-ui.js` |
 | `TW4U` | `js/taskwarrior/shortcuts.js` |
 | `TWA` | `js/taskwarrior/taskwarrior.js` |
 | `TWAUI` | `js/taskwarrior/taskwarrior.js` |
@@ -6038,6 +6037,8 @@ Every global name, with the file that defines it (several when more than one fil
 | `TWR` | `js/taskwarrior/reports.js` |
 | `TwR2Lib` | `lib/tw-r2.js` |
 | `TWRUI` | `js/taskwarrior/reports-ui.js` |
+| `TwTimers` | `js/taskwarrior/virtual-tags-and-timers.js` |
+| `TwTimersUI` | `js/taskwarrior/timers-and-stats-ui.js` |
 | `TWU` | `js/taskwarrior/urgency.js` |
 | `tx` | `js/core/core-persist.js` |
 | `TYPING_TARGETS` | `js/core/ui-render.js` |
@@ -6072,7 +6073,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W10IUI` | `js/platform/web-push-settings.js` |
 | `W10U` | `js/settings/settings-search.js` |
 | `W11X` | `js/security/redaction.js`, `js/security/sanitizer.js` |
-| `W12C` | `js/sync/live-upload-switch.js` |
 | `W12S` | `js/integrations/issue-sources-more.js` |
 | `W12U` | `js/settings/look-presets.js` |
 | `W13A` | `js/tasks/interact.js` |

@@ -365,7 +365,7 @@ const Flows = (() => {
     toast(I7("t.RemovedCtx", "Removed @{c}", { c: c }));
   };
   /** Add a tag (unless Taskwarrior's virtual tags refuse the name) and redraw. */
-  DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n || (globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(n))) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
+  DO["tag-add"] = (form) => { const n = cleanName(fv(form, "name").value, /^[#+*]/); if (!n || (globalThis.TwTimers && TwTimers.refuseTag && TwTimers.refuseTag(n))) return; ensureTag(n); fv(form, "name").value = ""; blurRender(); };
   DO["tag-edit"] = (el) => { U().tagEdit = el.dataset.v; renderBody(); const i = $("form[data-do='tag-rename'] input"); if (i) i.focus(); };
   DO["tag-cancel"] = () => { U().tagEdit = null; blurRender(); };
   /** Rename a tag on every task, keeping its colour. */

@@ -480,6 +480,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `js/core/legacy-globals.js`. Clean code audit A11 step 7.
 - App: `Lunar` (was `W7Lunar`, `js/calendar/lunar.js`) and `Languages` (was `I18nX`, `js/i18n/languages.js`), with
   the old names as aliases. Clean code audit A11 step 7.
+- App: `TwTimers` (was `TW2`), `TwTimersUI` (was `TW2UI`) and `LiveUploadSwitch` (was `W12C`), with the old names as
+  aliases. Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

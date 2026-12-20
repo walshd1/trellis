@@ -1,4 +1,4 @@
-/* Taskwarrior round-2 follow-up, pure helpers (Node-requireable; test/taskwarrior-r2.test.js TW2-xx; prefix tw2).
+/* Taskwarrior round-2 follow-up, pure helpers (Node-requireable; test/taskwarrior-r2.test.js TwTimers-xx; prefix tw2).
  * Clean-room from task(1) "stats", "udas", "start" / "stop" and Timewarrior's documented intervals.
  *   splitByDay(s, e, dayStartMin)   an interval [s, e) (ms) as seconds per day: [{day: "YYYY-MM-DD", sec}]; a day starts
  *                                   dayStartMin minutes after midnight (Settings → "A new day starts at")

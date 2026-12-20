@@ -1,4 +1,4 @@
-/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/live-upload-switch.smoke.js (W12C-xx) and
+/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/live-upload-switch.smoke.js (LiveUploadSwitch-xx) and
  * test/live-upload-switch.test.js. Most of this wave's fixes live in the files they fix:
  *   - DOMPurify 3.5.0 (npm audit), SRI pins in index.html / scripts/build-web.js;
  *   - the plain page moves its data from localStorage to IndexedDB when the blob outgrows the quota (js/core/storage.js);
@@ -7,10 +7,10 @@
  *     (index.html, kept in step by scripts/preload-sync.js).
  * This module only adds what has no home elsewhere:
  *   1. Settings → Sync → "Live upload" switch for js/sync/live-upload.js (RenderPerf.setLiveUpload was console-only; TickTick audit).
- * API window.W12C: {liveUpload(), setLiveUpload(on), storageWhere()}. */
+ * API window.LiveUploadSwitch: {liveUpload(), setLiveUpload(on), storageWhere()}. */
 "use strict";
 /* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (RenderPerf): no load-order guards. */
-const W12C = (() => {
+const LiveUploadSwitch = (() => {
   const IT = LXP("w12c.");
   const W = {};
 

@@ -11,6 +11,9 @@
     W5B_SANDBOX: () => Sandbox.active, // js/core/core-persist.js: true while the sandbox is open
     W7Lunar: () => Lunar, // js/calendar/lunar.js
     I18nX: () => Languages, // js/i18n/languages.js
+    W12C: () => LiveUploadSwitch, // js/sync/live-upload-switch.js
+    TW2: () => TwTimers, // js/taskwarrior/virtual-tags-and-timers.js
+    TW2UI: () => TwTimersUI, // js/taskwarrior/timers-and-stats-ui.js
     IOX: () => ImportFormats, // js/io/importers-more.js
     IOXUI: () => ImportUI, // js/io/import-ui.js
     DocsR2: () => DocsViews, // js/notes/docs-png-export.js

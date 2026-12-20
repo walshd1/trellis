@@ -89,7 +89,7 @@
   /** Move the Quick Move tasks to destination k (a list, project, section or area), confirming large bulk moves first; toasts with Undo. */
   function qmApply(k) {
     const ts = QM.ids.map(id => S.tasks[id]).filter(Boolean); if (!ts.length) return closeModal();
-    if (ts.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) { const ids = QM.ids.slice(); closeModal(); TW2.confirmBulk(ids.length, () => { QM.ids = ids; qmApply(k); }); return; } // round 3 (bug 2): the bulk gate
+    if (ts.length > 1 && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(ts.length)) { const ids = QM.ids.slice(); closeModal(); TwTimers.confirmBulk(ids.length, () => { QM.ids = ids; qmApply(k); }); return; } // round 3 (bug 2): the bulk gate
     const before = ts.map(t => [t.id, { projectId: t.projectId || null, sectionId: t.sectionId || null, areaId: t.areaId || null, status: t.status, planned: t.planned || null }]);
     const [kind, a, b] = k.split(":"); let where = "";
     ts.forEach(t => {

@@ -1,5 +1,5 @@
 /* The old global names of js/core/legacy-globals.js (clean code audit A11 step 7, docs/RESTRUCTURE-PLAN.md ยง4).
- *   LG-01 every alias names a descriptive global (or a member of one) that app code defines (window.X =, a top-level const / let / var or a
+ *   LG-01 every alias names a descriptive global (or a member of one) that app code defines (window.X = or globalThis.X =, a top-level const / let / var or a
  *         function declaration in app/js or app/lib)
  *   LG-02 no code outside the tests names an old name: app/js (but legacy-globals.js), app/lib, app/src, app/types,
  *         app/index.html, server/src, server/vendor, server/scripts and scripts/ (their *.test.js files left out); comments
@@ -40,7 +40,7 @@ ok(ALIASES.length > 0, "the alias table reads: " + ALIASES.map(a => a.old + " โ
 
 /* LG-01 */
 for (const a of ALIASES) {
-  const def = new RegExp(`(?:window\\.${a.now}\\s*=[^=]|^(?:const|let|var)\\s+${a.now}\\b|^function\\s+${a.now}\\b)`, "m");
+  const def = new RegExp(`(?:(?:window|globalThis)\\.${a.now}\\s*=[^=]|^(?:const|let|var)\\s+${a.now}\\b|^function\\s+${a.now}\\b)`, "m");
   const where = appCode.filter(p => def.test(text.get(p) || fs.readFileSync(p, "utf8")));
   ok(where.length > 0, `LG-01 ${a.now} (was ${a.old}) is defined: ${where.map(p => path.relative(ROOT, p)).join(", ")}`);
 }

@@ -15,7 +15,7 @@
  * Tests: features.smoke.js, html-tag.smoke.js (HT-33: the markup is the same as before the html tag).
  */
 "use strict";
-globalThis.TW2UI = (() => {
+globalThis.TwTimersUI = (() => {
   const L2 = TwR2Lib;
   const T = LXP("tw2.");
   const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
@@ -31,15 +31,15 @@ globalThis.TW2UI = (() => {
   function active() {
     const now = Date.now(); const tr = S.settings.tracking; const rows = [];
     if (tr && tr.taskId) rows.push(html`<tr><td>${open(tr.taskId)}</td><td>${T("main", "Main timer")}</td><td class="mono">${clock(tr.since)}</td><td class="mono">${hm((now - tr.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop-main">${icH("pause")}${LX("w7d.presStop", "Stop")}</button></td></tr>`);
-    TW2.timers().forEach(x => rows.push(html`<tr><td>${x.taskId ? open(x.taskId) : html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`}</td><td>${x.taskId ? T("alongside", "alongside") : T("free", "Without a task")}</td><td class="mono">${clock(x.since)}</td><td class="mono">${hm((now - x.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop" data-v="${x.id}">${icH("pause")}${LX("w7d.presStop", "Stop")}</button></td></tr>`));
+    TwTimers.timers().forEach(x => rows.push(html`<tr><td>${x.taskId ? open(x.taskId) : html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`}</td><td>${x.taskId ? T("alongside", "alongside") : T("free", "Without a task")}</td><td class="mono">${clock(x.since)}</td><td class="mono">${hm((now - x.since) / 1000)}</td><td><button type="button" class="btn sm" data-act="tw2" data-do="stop" data-v="${x.id}">${icH("pause")}${LX("w7d.presStop", "Stop")}</button></td></tr>`));
     const running = rows.length ? table([T("what", "Task or note"), LX("focus.timer", "Timer"), T("since", "Since"), T("elapsed", "Elapsed"), ""], rows) : emptyH("clock", T("none", "No timer is running"), T("noneSub", "Start one on a task (Y, or its play button), track a second task alongside from its details, or start a timer without a task below."));
     const free = html`<form data-form="tw2-free" class="fl-inline tw2-free"><input class="ctl sm" name="note" maxlength="200" placeholder="${T("notePh", "What are you working on?")}" aria-label="${LX("tt.fsNote", "Note")}"><input class="ctl sm" name="tags" maxlength="200" placeholder="${T("tagsPh", "tags, comma separated")}" aria-label="${LX("filters.tags", "Tags")}"><button class="btn sm primary">${icH("play")}${T("startFree", "Start a timer without a task")}</button></form>`;
     // today's intervals
     const sod = new Date(); sod.setHours(0, 0, 0, 0); const from = sod.getTime() + sondMin() * 60000 - (new Date().getHours() * 60 + new Date().getMinutes() < sondMin() ? 864e5 : 0);
     const ivs = [];
-    Object.values(S.tasks).forEach(t => { if (!t || t.deletedAt) return; TW2.intervalsOf(t).forEach(iv => { if ((iv.e || now) > from) ivs.push({ s: iv.s, e: iv.e, label: open(t.id), k: iv.k }); }); });
-    TW2.timeLog().forEach(x => { if (x.e > from) ivs.push({ s: x.s, e: x.e, label: html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`, k: "free" }); });
-    TW2.timers().filter(x => !x.taskId).forEach(x => ivs.push({ s: x.since, e: null, label: html`${x.note || LX("tt.fsNoTask", "No task")}`, k: "free" }));
+    Object.values(S.tasks).forEach(t => { if (!t || t.deletedAt) return; TwTimers.intervalsOf(t).forEach(iv => { if ((iv.e || now) > from) ivs.push({ s: iv.s, e: iv.e, label: open(t.id), k: iv.k }); }); });
+    TwTimers.timeLog().forEach(x => { if (x.e > from) ivs.push({ s: x.s, e: x.e, label: html`${x.note || LX("tt.fsNoTask", "No task")}${(x.tags || []).map(g => html` <span class="chip">#${g}</span>`)}`, k: "free" }); });
+    TwTimers.timers().filter(x => !x.taskId).forEach(x => ivs.push({ s: x.since, e: null, label: html`${x.note || LX("tt.fsNoTask", "No task")}`, k: "free" }));
     ivs.sort((a, b) => b.s - a.s);
     const total = ivs.reduce((a, iv) => a + ((iv.e || now) - Math.max(iv.s, from)) / 1000, 0);
     const list = ivs.length ? table([LX("vx.from", "From"), LX("vx.to", "To"), LX("i7.s.Duration", "Duration"), T("what", "Task or note")], ivs.slice(0, 200).map(iv => html`<tr><td class="mono">${clock(iv.s)}</td><td class="mono">${iv.e ? clock(iv.e) : LX("ox.plgRunning", "running")}</td><td class="mono">${hm(((iv.e || now) - iv.s) / 1000)}</td><td>${iv.label}${iv.k === "alongside" ? html` <span class="muted">· ${T("alongside", "alongside")}</span>` : ""}</td></tr>`)) : html`<p class="muted">${T("noIv", "No time intervals today yet.")}</p>`;
@@ -82,12 +82,12 @@ globalThis.TW2UI = (() => {
   function act(el) {
     const d = el.dataset.do;
     if (d === "stop-main") { spStop(); scheduleRender(); }
-    else if (d === "stop") TW2.stopTimer(el.dataset.v);
+    else if (d === "stop") TwTimers.stopTimer(el.dataset.v);
   }
   function form(f) {
     const note = f.note.value.trim(); const tags = f.tags.value.split(",").map(x => x.trim().replace(/^#/, "")).filter(Boolean);
-    if (tags.some(x => TW2.refuseTag(x))) return;
-    TW2.startTimer(null, { note, tags });
+    if (tags.some(x => TwTimers.refuseTag(x))) return;
+    TwTimers.startTimer(null, { note, tags });
   }
   /* ---------------------------------------------------------------- intervals by clock time (round 11, row 200) */
   /* Timewarrior's "track 9:00 - 10:00" and "modify start / end": a task's finished interval is entered or corrected by

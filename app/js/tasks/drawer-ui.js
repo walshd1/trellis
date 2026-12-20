@@ -263,7 +263,7 @@ const DRAWER_ON = [
     const val = e.target.value && e.target.value.trim();
     if (e.target.id === "d-newstep" && val) { t.steps = (t.steps || []).concat([{ id: newId(), text: val, done: false }]); saveTask(t); renderDrawer(); $("#d-newstep").focus(); }
     else if (e.target.id === "d-newctx" && val) { const c = ensureContext(val.replace(/\s+/g, "-")); if (!t.contexts.includes(c)) updateTask(t.id, { contexts: t.contexts.concat([c]) }); renderDrawer(); }
-    else if (e.target.id === "d-newtag" && val && !(globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(val))) { const l = ensureTag(val.replace(/\s+/g, "-")); const lp = S.settings.projectLabels && t.projectId && S.projects[t.projectId]; if (lp && projectLabelList(lp).length && !projectLabelList(lp).includes(l)) { addProjectLabel(lp, l); saveProject(lp); } if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
+    else if (e.target.id === "d-newtag" && val && !(globalThis.TwTimers && TwTimers.refuseTag && TwTimers.refuseTag(val))) { const l = ensureTag(val.replace(/\s+/g, "-")); const lp = S.settings.projectLabels && t.projectId && S.projects[t.projectId]; if (lp && projectLabelList(lp).length && !projectLabelList(lp).includes(l)) { addProjectLabel(lp, l); saveProject(lp); } if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
     else if (e.target.id === "d-linkurl" && val) linkAdd(t, val);
   },
   e => { if (e.target.id === "d-relq") { S.ui.relQuery = e.target.value; const pos = e.target.selectionStart; renderDrawer(); const el = $("#d-relq"); el.focus(); el.setSelectionRange(pos, pos); } },

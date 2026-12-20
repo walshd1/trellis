@@ -9,7 +9,7 @@
  * Tests: r12.smoke.js.
  */
 "use strict";
-globalThis.TW2 = (() => {
+globalThis.TwTimers = (() => {
   if (!globalThis.document) return {};
   const L2 = TwR2Lib;
   const T = LXP("tw2.");
@@ -222,7 +222,7 @@ globalThis.TW2 = (() => {
 
   /* ---------------------------------------------------------------- pages (drawn by timers-and-stats-ui.js, loaded on first use) */
   let P = null;
-  const UI = () => globalThis.TW2UI || null;
+  const UI = () => globalThis.TwTimersUI || null;
   const load = () => P || (P = Lazy.load("taskwarrior").then(() => UI() || Promise.reject(new Error("tw-r2-ui")), e => { P = null; throw e; })); // the "taskwarrior" Lazy group (reports.js)
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   const PAGES = { twactive: ["active", () => T("activeTitle", "Active timers"), () => T("activeSub", "Every running timer, timers without a task, and today's time intervals."), "clock"],

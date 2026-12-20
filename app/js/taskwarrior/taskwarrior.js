@@ -43,7 +43,7 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   const fillsHere = t => { if (!writable(t)) return false; const SP = typeof TrellisSpaces === "object" ? TrellisSpaces : null; if (!(SP && SP.isSpaceRec && SP.isSpaceRec(t))) return true; const s = SP.get(t.workspaceId); return !t.createdBy || !!(s && s.memberId === t.createdBy); };
 
   /* ---------- filters: blocked / active / short-id lookups (js/core/parse.js Filter.setTasks) ---------- */
-  Filter.setTasks(() => Object.assign({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }, globalThis.TW2 && TW2.filterCtx ? TW2.filterCtx() : null)); // round 2: several timers, +ORPHAN (virtual-tags-and-timers.js)
+  Filter.setTasks(() => Object.assign({ byId: S.tasks, activeId: (S.settings.tracking && S.settings.tracking.taskId) || null, shortIds: S.settings.twaShortIds ? W.sid.byNum : null }, globalThis.TwTimers && TwTimers.filterCtx ? TwTimers.filterCtx() : null)); // round 2: several timers, +ORPHAN (virtual-tags-and-timers.js)
 
   /* ---------- Blocked view (bug 4) ---------- */
   const blockedList = () => { const later = Engine.laterMap(S.projects, all(), ctx()); return all().filter(t => later.blocked.has(t.id)); };

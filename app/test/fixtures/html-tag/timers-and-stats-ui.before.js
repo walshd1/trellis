@@ -18,7 +18,7 @@
  * Tests: features.smoke.js.
  */
 "use strict";
-globalThis.TW2UI = (() => {
+globalThis.TwTimersUI = (() => {
   const L2 = TwR2Lib;
   const T = LXP("tw2.");
   const hm = sec => SP.fmtHM(Math.max(0, Math.round(sec)));
