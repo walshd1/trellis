@@ -85,8 +85,8 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
 
   /* ---------- connect / catalogue ---------- */
   const GXH = { http: null };
-  /** GX.http-compatible fetch helper (the vendored module's own GX is the server's integrations-extra.js). */
-  function gx() { if (!GXH.http) { try { GXH.http = require("../vendor/integrations-extra.js").http; } catch { GXH.http = null; } } return GXH; }
+  /** GX.http-compatible fetch helper (the vendored module's own GX is the server's vendor/sources.js). */
+  function gx() { if (!GXH.http) { try { GXH.http = require("../vendor/sources.js").http; } catch { GXH.http = null; } } return GXH; }
   async function catalogueFor(src) {
     if (!OMS || !gx().http) throw new HttpError(501, "the OmniProject source needs vendor/omniproject-source.js (run npm run vendor)");
     try { return await OMS.catalogue(src, { fetch: omniFetch }); }

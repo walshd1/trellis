@@ -124,7 +124,10 @@ suites between CI shards.
 4. The same for server tests, in batches of about 20. **Done:** the 68 server renames in three batches, with the eight
    helpers they load (`ha-helpers`, `cluster-helpers`, `accounts-helpers` and the rest); the server suites on the split
    list remain.
-5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list.
+5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list. **Done:** `tw-export.js`,
+   `integrations-extra.js`, `wave5-big.js` and `wave12-sources.js` are now `taskwarrior.js`, `sources.js`,
+   `issue-sources.js` and `issue-sources-more.js`; GEN-05 holds every output to its source's name, and `gen:check` now
+   flags a file in `server/vendor` that `vendor.js` no longer writes.
 6. Rename `server/src/w10-int.js`.
 7. RESTRUCTURE-PLAN §4: descriptive globals with the old names as aliases, one area per commit, then a check that
    non-test code uses no alias.

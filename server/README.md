@@ -24,7 +24,7 @@ License: MIT. The design follows the *documented behaviour* of Mindwtr Cloud. No
 server/
   src/            server code (server.js entry, app.js routes, merge.js, store.js, mcp.js, broker.js, ics.js, caldav.js, ical.js,
                   integrations.js, smtp.js, webapp.js, mcp-stdio.js, cli.js + cli/ …)
-  vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync, integrations-extra)
+  vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync-merge, sources and the other pure modules)
   client/         trellis-sync-http.js: drop-in providers for Trellis apps
   test/           node --test suites
 ```

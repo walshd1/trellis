@@ -445,6 +445,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `pages-collection`, `wave10-data` → `event-stream-blobs`, `wave10-sources` → `issue-providers`, `ws2-templates` →
   `source-templates`. The app suites still called `qc-omniproject` and `wave9-pages` keep their names. Ids are
   unchanged. Clean code audit A11 step 4.
+- Server: the four vendored app files that kept an old name take their source's: `vendor/tw-export.js` →
+  `vendor/taskwarrior.js`, `integrations-extra.js` → `sources.js`, `wave5-big.js` → `issue-sources.js`,
+  `wave12-sources.js` → `issue-sources-more.js`. `server/scripts/vendor.js` deletes the old files, and
+  `js/integrations/sources-cal.js` no longer tries the old name when it loads `sources.js` in Node. `npm run gen:check`
+  now also reports a file in `server/vendor` that `vendor.js` no longer writes (it only compared the files it writes).
+  Test GEN-05. Clean code audit A11 step 5.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

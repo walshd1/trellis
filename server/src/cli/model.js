@@ -8,7 +8,7 @@
  *                       due.before:fri, priority:H, virtual tags +OVERDUE …) and QuickAdd.twDate (Taskwarrior date words);
  *   vendor/urgency.js   the urgency formula and Taskwarrior's default coefficients (app/lib/urgency.js);
  *   vendor/tw-prio.js   the shared H / M / L priority table (app/lib/tw-prio.js);
- *   vendor/tw-export.js the app's Taskwarrior export mapping (app/js/taskwarrior/taskwarrior.js TWA.toExport);
+ *   vendor/taskwarrior.js the app's Taskwarrior export mapping (app/js/taskwarrior/taskwarrior.js TWA.toExport);
  *   vendor/twb.js       impliedDefaults: the tags, contexts, project and priority a context's filter gives a new task.
  */
 const { QuickAdd, Filter } = require("../../vendor/parse.js");
@@ -20,7 +20,7 @@ const { CliError } = require("./config");
 // the app's Taskwarrior module looks these up as browser globals (lib/sync-merge.js, lib/tw-prio.js)
 globalThis.TrellisSyncMerge = globalThis.TrellisSyncMerge || require("../../vendor/sync-merge.js");
 globalThis.TwPrio = globalThis.TwPrio || TP;
-const TWA = require("../../vendor/tw-export.js");
+const TWA = require("../../vendor/taskwarrior.js");
 globalThis.TWA = globalThis.TWA || TWA; // vendor/parse.js finds uuidAtom (uuid:<Taskwarrior uuid prefix>) on it, as in the app
 const TWB = require("../../vendor/twb.js"); // app/lib/twb.js: a context's write defaults (impliedDefaults)
 

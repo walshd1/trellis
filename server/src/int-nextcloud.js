@@ -16,7 +16,7 @@
  *   events    one calendar ↔ dated tasks of chosen projects, two-way, with the app's calendar sync engine (syncEvents)
  *   files     list the Nextcloud files, link one to a task (a /f/<fileid> link, or a public share link) or fetch it to attach
  *   backup    a JSON copy of the library to a Nextcloud folder, daily and on request, keeping the newest N
- *   deck      add the account as a Nextcloud Deck task source (src/integrations.js, vendor/wave12-sources.js) with the same
+ *   deck      add the account as a Nextcloud Deck task source (src/integrations.js, vendor/issue-sources-more.js) with the same
  *             app password, so Deck cards need no second sign-in
  * Discovery: RFC 6764 /.well-known/caldav → current-user-principal → calendar-home-set (src/int-dav.js).
  *
@@ -50,7 +50,7 @@ const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
 const { suitesRoute } = require("./int-suites");
 let GX = null;
-try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
+try { GX = require("../vendor/sources.js"); } catch { GX = null; }
 
 const MAX_ACCOUNTS = 5, FLOW_TTL_MS = 20 * 60000, MAX_FLOWS = 200;
 const MODES = ["off", "tasks", "events"];

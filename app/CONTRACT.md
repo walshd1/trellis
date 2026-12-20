@@ -129,9 +129,9 @@ App root: `app/` in the repository (`app/index.html` is the page: the claude.ai 
   start the sync server from `server/`). `node scripts/run-tests.js [--unit|--smoke] [--match=<regex>] [--shard=K/N]`.
 - Plain modern JS (ES2022). Runtime libraries: only the three CDN ones above; the server (`server/`) has no
   dependencies and vendors, by file name, `js/core/engine.js`, `js/core/recur.js` and `js/core/parse.js`, the pure merge (`sync.js` before it
-  moved to `lib/sync-merge.js`), `js/integrations/sources.js` (as `integrations-extra.js`: task sources), `js/integrations/issue-sources.js`
-  (as `wave5-big.js`: Gitea / Redmine normalizers), `js/integrations/tracker-sources.js` (the `wave10-int.js` runners) and
-  `js/integrations/issue-sources-more.js` (as `wave12-sources.js`: ClickUp, Trello, Nextcloud Deck sources), plus `lib/docmodel.js` and `lib/odf.js` (the package sanitiser and ZIP writer behind `POST /v1/convert`), `lib/edgeless-model.js` (whiteboard
+  moved to `lib/sync-merge.js`), `js/integrations/sources.js` (task sources), `js/integrations/issue-sources.js`
+  (Gitea / Redmine normalizers), `js/integrations/tracker-sources.js` (the issue-tracker runners) and
+  `js/integrations/issue-sources-more.js` (ClickUp, Trello, Nextcloud Deck sources), each under its own file name, plus `lib/docmodel.js` and `lib/odf.js` (the package sanitiser and ZIP writer behind `POST /v1/convert`), `lib/edgeless-model.js` (whiteboard
   validation) and the other lib/ modules it lists (`server/scripts/vendor.js`; CI fails when `server/vendor/` is stale, so re-run
   `node scripts/vendor.js ../app` in `server/` after changing one of them).
 - Guardrails (refactor step 0): `node scripts/arch-metrics.js` counts global-function overrides, `wrapGlobal` calls,
@@ -1980,7 +1980,7 @@ Moved here by restructure step 4 (start-up weight: the room the step's comment f
 The sync server package ships `trellis` (server/src/cli.js; server/README.md "Command line (`trellis`)", docs/cli.md), a
 Taskwarrior-style client and terminal UI over the REST API. It reuses the app's pure modules through server/vendor: the filter
 language and Taskwarrior date words (js/core/parse.js), urgency (lib/urgency.js), the priority table (lib/tw-prio.js) and the
-Taskwarrior export mapping (js/taskwarrior/taskwarrior.js `TWA.toExport`, vendored as tw-export.js). On an encrypted library it
+Taskwarrior export mapping (js/taskwarrior/taskwarrior.js `TWA.toExport`, vendored as vendor/taskwarrior.js). On an encrypted library it
 speaks this chapter's envelope v2 itself (PBKDF2-SHA256 → AES-256-GCM, header as associated data, plaintext
 `TRELLIS-ENC2\n` + meta `{deviceId, savedAt, ctr, vector}` + snapshot) and merges with lib/sync-merge.js, so those formats
 are a contract with it too: server/test/cli-encrypted.test.js seals with this file's Keyring and reads the client's output
@@ -4262,7 +4262,7 @@ task.obsVault: vault name           // task imported by the Obsidian watcher (de
 
 **Issue sources**: `GX.SOURCES.gitea` / `GX.SOURCES.redmine` (needs baseUrl + token) and `comment(p, ref, body, o)` on
 github / gitlab / gitea, `timeEntry(...)` on redmine, used by the worklog upload. Labels come from `SOURCE_LABELS` (before restructure step 5, `window.GX_SRC_LABELS()`).
-The sync server's source runner (vendored integrations-extra.js) does not include Gitea / Redmine.
+The sync server's source runner (vendored sources.js) does not include Gitea / Redmine.
 
 *From the old contract, "Plug-in attributes, user shortcuts and more issue trackers (lib/uda.js TrellisUda, js/taskwarrior/shortcuts.js TW4U, lib/bw-sources.js TrellisBwSources; prefix tw4)":*
 

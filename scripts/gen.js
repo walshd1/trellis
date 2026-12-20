@@ -32,10 +32,15 @@ const STEPS = [
   ["versions (check only)", "scripts/version.js", null, ["--check"]],
 ];
 
-/** The paths under server/vendor that differ from what server/scripts/vendor.js would write from app/ ([] = current). */
-function vendorDiff() {
+/**
+ * The paths under server/vendor (or `out`) that differ from what server/scripts/vendor.js would write from app/, and the
+ * files there it no longer writes (a renamed output left behind) → [] when current.
+ */
+function vendorDiff(out = path.join(ROOT, "server", "vendor")) {
   const { FILES, OPTIONAL, ARGON } = require(path.join(ROOT, "server", "scripts", "vendor.js"));
-  const out = path.join(ROOT, "server", "vendor"), bad = [];
+  const bad = [];
+  const written = new Set(FILES.concat(OPTIONAL).map(e => e.to).concat(ARGON.file));
+  for (const f of fs.readdirSync(out)) if (!written.has(f)) bad.push("server/vendor/" + f + " (not written by vendor.js)");
   for (const { from, to } of FILES.concat(OPTIONAL)) {
     const want = `/* Vendored from the Trellis app (${from}) by \`npm run vendor\`. Do not edit here; edit the app and re-run. */\n` + fs.readFileSync(path.join(APP, from), "utf8");
     const f = path.join(out, to);

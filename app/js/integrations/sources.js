@@ -9,7 +9,7 @@ const GX = (() => {
   const toDate = s => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), s.length > 10 ? +s.slice(11, 13) : 0, s.length > 10 ? +s.slice(14, 16) : 0);
   const addDays = (s, n) => { const d = toDate(s.slice(0, 10)); d.setDate(d.getDate() + n); return ymd(d); };
   const addMin = (s, n) => localIso(new Date(toDate(s).getTime() + n * 60000));
-  // dup-ok: server-vendored (integrations-extra.js) without lib/sync-merge.js
+  // dup-ok: server-vendored (vendor/sources.js) without lib/sync-merge.js
   const fnv = str => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
   const isDone = t => t.status === "done" || t.status === "archived";
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
@@ -26,7 +26,7 @@ const GX = (() => {
   /* ---------------- HTTP ---------------- */
   // the inbound boundary (lib/inbound.js) for every integration answer read through http(): JSON-like values only, depth /
   // node / size capped, no prototype keys and no NUL anywhere (rejected whole: json is then null). The server's vendored
-  // copy (vendor/integrations-extra.js) has no lib/inbound.js and keeps the safe JSON parser alone.
+  // copy (vendor/sources.js) has no lib/inbound.js and keeps the safe JSON parser alone.
   const IN = (typeof TrellisInbound === "object" && TrellisInbound) || (() => { try { return require("../../lib/inbound.js"); } catch (e) { return null; } })();
   /** An integration answer's JSON through the inbound boundary (or SafeJSON's limits in the server copy), else null. */
   const answerJSON = text => (IN ? (IN.json("int.http", text, { type: "any" }, { maxBytes: 16777216, maxDepth: 64, maxNodes: 4e6, maxChars: 16777216 }) ?? null) : SJ.or(text, null, { maxBytes: 16777216, maxDepth: 64 }));

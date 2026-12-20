@@ -5,7 +5,7 @@
  *   - Task sources fetched server-side: GitHub / GitLab issues and Microsoft To Do, Outlook flagged mail and Planner
  *     (the claude.ai page can't reach those hosts; the PWA and desktop apps can call them directly).
  * Settings live in DATA_DIR/<ns>/integrations.json (tokens are stored there and never returned by the API).
- * The source logic (fetch, normalise, plan) is the app's own js/integrations/sources.js, vendored as vendor/integrations-extra.js.
+ * The source logic (fetch, normalise, plan) is the app's own js/integrations/sources.js, vendored as vendor/sources.js.
  * The parts every integration module shares (route, state file, scheduler, outgoing request profiles, public routes)
  * are written down in server/README.md "Adding an integration".
  */
@@ -25,14 +25,14 @@ const T = require("./trellis");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
 let GX = null;
-try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
+try { GX = require("../vendor/sources.js"); } catch { GX = null; }
 // wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/tracker-sources.js; Gitea /
-// Redmine normalizers from vendor/wave5-big.js)
+// Redmine normalizers from vendor/issue-sources.js)
 let W10I_SOURCES = [];
 let TPL = null; // vendor/tracker-sources.js applyTemplates / parse helpers: per-source title / project templates and label map
-try { if (GX) { const W5B = (() => { try { return require("../vendor/wave5-big.js"); } catch { return null; } })(); TPL = require("../vendor/tracker-sources.js"); W10I_SOURCES = TPL.installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
-// wave 12: ClickUp, Trello, Nextcloud Deck (vendor/wave12-sources.js)
-try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/wave12-sources.js").installSources(GX)); } catch { /* not vendored */ }
+try { if (GX) { const W5B = (() => { try { return require("../vendor/issue-sources.js"); } catch { return null; } })(); TPL = require("../vendor/tracker-sources.js"); W10I_SOURCES = TPL.installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+// wave 12: ClickUp, Trello, Nextcloud Deck (vendor/issue-sources-more.js)
+try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/issue-sources-more.js").installSources(GX)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
 try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(GX)); } catch { /* not vendored */ }
 // OmniProject, the hub over Jira, ServiceNow, SAP … (vendor/omniproject-source.js; extras in src/int-omniproject.js)
@@ -285,7 +285,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /* ---------- task sources ---------- */
   const SOURCE_CHUNK = 400, SOURCE_ROUNDS = 100; // round 3 (bug 5): task changes per write of a pull (below the hook's 500 per request); writes per pull
   async function syncSources(ns, { only = null } = {}) {
-    if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
+    if (!GX) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
     if (!fetchImpl) throw new HttpError(501, "this Node build has no fetch");
     const c = await load(ns);
     const list = c.sources.filter(s => !only || only.includes(s.id));
@@ -378,7 +378,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /* ---------- worklogs (wave 12): a web page can't call Jira / OpenProject (no CORS), so it uploads tracked time here ---------- */
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   async function worklog(ns, body) {
-    if (!GX) throw new HttpError(501, "task sources need vendor/integrations-extra.js (run npm run vendor)");
+    if (!GX) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const c = await load(ns);
     const src = c.sources.find(s => s.id === body.id);

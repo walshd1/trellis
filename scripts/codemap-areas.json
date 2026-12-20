@@ -1231,7 +1231,7 @@
   },
   "js/integrations/issue-sources-more.js": {
    "area": "integrations",
-   "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)"
+   "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/issue-sources-more.js)"
   },
   "js/settings/look-presets.js": {
    "area": "settings",

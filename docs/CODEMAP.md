@@ -3143,7 +3143,7 @@ Google Tasks two-way sync, the engine
 
 Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no DOM): …
 
-- Loads: lazy, loaded by `js/integrations/issue-providers.js`; pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)
+- Loads: lazy, loaded by `js/integrations/issue-providers.js`; pure; vendored by server/scripts/vendor.js (server/src requires vendor/issue-sources-more.js)
 - Defines (main: `W12S`): `W12S`
 - Tests: wave12-ui.smoke.js
 

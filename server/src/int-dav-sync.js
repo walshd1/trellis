@@ -254,7 +254,7 @@ function eventAdapter({ dav, calUrl, clock = () => new Date() }) {
  * importNew, importProjectId}. Local changes are collected during the run and written in one mutation afterwards.
  */
 async function syncEvents({ GX, dav, service, ns, cal, events = {}, clock = () => new Date() }) {
-  if (!GX || !GX.cal) throw Object.assign(new Error("calendar sync needs vendor/integrations-extra.js (run npm run vendor)"), { code: "no_vendor" });
+  if (!GX || !GX.cal) throw Object.assign(new Error("calendar sync needs vendor/sources.js (run npm run vendor)"), { code: "no_vendor" });
   const { snapshot } = await service.getPlain(ns);
   const chosen = new Set(Array.isArray(events.projects) ? events.projects : []);
   const projects = {}; for (const [id, p] of Object.entries(snapshot.projects || {})) projects[id] = Object.assign({}, p, { gxCalSync: chosen.has(id) });

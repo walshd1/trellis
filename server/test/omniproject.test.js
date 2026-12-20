@@ -107,7 +107,7 @@ describe("OmniProject hub", () => {
     assert.deepEqual(JSON.parse(patch.body), { status: "done", origin: "trellis" }, "no version for an item without one");
     // a stale version → 409 → a plain error
     const gx = { fetch: (u, i) => fetch(u, i) };
-    const def = require("../vendor/integrations-extra.js").SOURCES.omniproject;
+    const def = require("../vendor/sources.js").SOURCES.omniproject;
     await assert.rejects(def.close({ baseUrl: omni.base, token: "omni-write-token" }, { ref: { kind: "issue", projectId: "ENG", id: "ENG-2", version: 99 } }, gx), e => e.code === "conflict" && /changed in OmniProject/.test(e.message));
     await def.close({ baseUrl: omni.base, token: "omni-write-token" }, { ref: { kind: "task", id: "tk1" } }, gx);
     assert.equal(omni.st.tasks[0].status, "done", "GTD task: PATCH /api/tasks/tk1");

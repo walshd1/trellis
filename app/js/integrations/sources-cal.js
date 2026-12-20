@@ -5,8 +5,8 @@
  * Tests: test/integrations-extra.test.js, test/d-integrations.test.js, test/wave5-data.smoke.js. */
 "use strict";
 (() => {
-  // a page: the start-up global; Node: sources.js (already exported), or its server-vendored copy integrations-extra.js
-  const G = typeof GX !== "undefined" ? GX : (() => { try { return require("./sources.js"); } catch (e) { return require("./integrations-extra.js"); } })();
+  // a page: the start-up global; Node: sources.js beside it (the app's file, or the server's vendored copy of the same name)
+  const G = /** @type {any} */ (typeof GX !== "undefined" ? GX : require("./sources.js"));
   const { addDays, addMin, fnv, isDone, wall, http, bearer } = G, { SJ, ymd, toDate, msOf, pages, VAL } = G._h, { MARKER, markerLine } = G.cal;
   /** Whether a task goes to the calendar: open, not reference, dated (start, due or planned), and in a project that opted in (gxCalSync), or without a project when cfg.inbox. */
   function eligible(t, cfg, projects) {
