@@ -417,6 +417,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `render-safety`, `wave12-core` → `live-upload-switch`, `ws1-gaps` → `task-list-polish`, `ws4-spaces` →
   `spaces-people`. CONTRACT-1 now counts a test file named in the archived old contract that has been renamed as an old
   name, like a pre-restructure script name. Ids are unchanged. Clean code audit A11 step 3.
+- Tests: PBG-03 waits for the `billing.resume` audit entry instead of reading the log as soon as the billing state
+  shows the subscription renewing. The server writes the entry after that state, so a fast read could miss it; it failed
+  once this way on Node 26 in CI. The server is unchanged.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

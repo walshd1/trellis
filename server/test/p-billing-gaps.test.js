@@ -115,7 +115,8 @@ test("PBG-03 withdrawing an account deletion resumes the subscription the reques
     for (const end = Date.now() + 5000; (await h.app.billing.stateOf("account", c.account.id)).cancelAtPeriodEnd && Date.now() < end;) await new Promise(r => setTimeout(r, 10));
     const st = await h.app.billing.stateOf("account", c.account.id);
     assert.equal(st.cancelAtPeriodEnd, false); assert.equal(st.cancelReason, null);
-    assert.ok(h.audit().some(e => e.event === "billing.resume" && e.target === "account:" + c.account.id));
+    // the audit entry follows the state write: wait for it rather than read it in the same tick
+    assert.ok(await until(() => h.audit().some(e => e.event === "billing.resume" && e.target === "account:" + c.account.id)));
     // the person cancelled in the portal themselves: a deletion request and its withdrawal leave that alone
     await h.deliver("customer.subscription.updated", subObj({ id: sub, customer: cus, cancelAtEnd: true }));
     const n = h.stripe.calls.length;
