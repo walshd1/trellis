@@ -1,6 +1,6 @@
 "use strict";
 /* Publishing and webhook creation behind the hosted-service abuse controls (src/app.js abuseGate → src/edge-abuse.js, the
- * check sign-ups pass; src/w10-int.js setAbuseGate). Local servers only.
+ * check sign-ups pass; src/push-hooks.js setAbuseGate). Local servers only.
  *   PAP-01 with TRELLIS_SYNC_ABUSE=1, new published items past the per-address limit get 429 rate_ip with Retry-After;
  *          editing an existing item is not a new one and is not counted
  *   PAP-02 new outgoing and incoming webhooks count against the webhook limit; changing an existing webhook does not

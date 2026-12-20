@@ -4,12 +4,12 @@
  * WebDAV relay of the plain web page (/v1/webdav, src/webdav-proxy.js; library tokens only), Nextcloud, chat notices and
  * the suites (src/int-nextcloud.js), the integrations (/v1/integrations: pull requests, GOV.UK Notify, IMAP, OmniProject
  * and the rest of src/integrations.js; a change made through the API goes to the audit log, the area and the result,
- * never the values), and push, hooks and the plug-in fetch (src/w10-int.js). Each is a tree: one handler for every gate
+ * never the values), and push, hooks and the plug-in fetch (src/push-hooks.js). Each is a tree: one handler for every gate
  * entry under its path; the modules answer their own 404. They run after every check of v1 that comes before the
  * handler registry.
  *
  * Loaded by: src/app.js (the /v1 handler registry, src/route-handlers.js). Tests: server/test/route-handlers.test.js
- * (RH-09), webdav*.test.js, int-nextcloud*.test.js, integrations*.test.js, w10-int*.test.js and the HTTP suite.
+ * (RH-09), webdav*.test.js, int-nextcloud*.test.js, integrations*.test.js, d-integrations.test.js, push-reminders-e2e.test.js and the HTTP suite.
  */
 const { readJson, send, HttpError } = require("../http-util");
 
@@ -33,7 +33,7 @@ function createIntegrations({ config, webdav, nextcloud, prsync, govNotify, imap
     return integrations.route(req, res, { seg, M, ns, readJson, send });
   }
   /** Push, hooks and the plug-in fetch (wave 10). */
-  const pushAndHooks = (req, res, { seg, M, ns }) => pushHooks.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/w10-int.js)
+  const pushAndHooks = (req, res, { seg, M, ns }) => pushHooks.route(req, res, { seg, M, ns, readJson, base: publicBase(req) }); // wave 10 (src/push-hooks.js)
   return { handlers: {}, trees: { "/v1/webdav": webdavRelay, "/v1/nextcloud": suites, "/v1/chat-notify": suites, "/v1/suites": suites, "/v1/integrations": integrationRoutes, "/v1/push": pushAndHooks, "/v1/hooks": pushAndHooks, "/v1/plugins/fetch": pushAndHooks } };
 }
 

@@ -822,7 +822,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
 
   /** src/app.js hands in the live channel (src/live.js) when it is on. */
   const setLive = l => { live = l || null; };
-  /** src/app.js hands in the Web Push sender (src/w10-int.js: cleanSub, sendRaw, keys) for pushes to members. */
+  /** src/app.js hands in the Web Push sender (src/push-hooks.js: cleanSub, sendRaw, keys) for pushes to members. */
   const setPush = p => { pushSender = p || null; };
   /** src/accounts.js (hosted mode): async fn(creatorNs) → per-library {spacesMax, spaceMaxMembers} | null (a billing plan). */
   const setNsLimits = fn => { nsLimits = typeof fn === "function" ? fn : null; };

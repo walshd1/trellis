@@ -42,7 +42,7 @@ function govApiConfig(env) {
     publicApi: bool(env.TRELLIS_SYNC_PUBLIC_API),
     apiRateMax: int(env.TRELLIS_SYNC_API_RATE_MAX, 600),
     apiCorsOrigins: list(env.TRELLIS_SYNC_API_CORS_ORIGINS).filter(o => o !== "*").map(o => o.replace(/\/+$/, "")),
-    // outgoing webhooks (src/w10-int.js): turned off after this many deliveries in a row gave up (every retry failed)
+    // outgoing webhooks (src/push-hooks.js): turned off after this many deliveries in a row gave up (every retry failed)
     hookDisableAfter: int(env.TRELLIS_SYNC_HOOK_DISABLE_AFTER, 3),
   };
 }

@@ -11,7 +11,7 @@
  *    sealed again; src/store.js atomicWrite) → fn's result, or c when fn returns undefined.
  * Without sealed paths the file is plain JSON (owner-only mode, as every state file).
  *
- * Loaded by: src/int-chat-notify.js, int-gov-notify.js, int-nextcloud.js, int-omniproject.js, int-ws.js, w10-int.js.
+ * Loaded by: src/int-chat-notify.js, int-gov-notify.js, int-nextcloud.js, int-omniproject.js, int-ws.js, push-hooks.js.
  * Tests: server/test/ns-state.test.js (NSS-01 to NSS-05) and the suites of those modules.
  */
 const fsp = require("node:fs/promises");

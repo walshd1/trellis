@@ -1,5 +1,5 @@
 /* Fuzz target "inert": the server's inert-image rewriting and the inbound-mail readers (server/src/email-in.js: inertImages,
- * mergeInert, parseRaw, readInbound, emailToTask; integrations.js, imap-watch.js and w10-int.js use the same inertImages).
+ * mergeInert, parseRaw, readInbound, emailToTask; integrations.js, imap-watch.js and push-hooks.js use the same inertImages).
  * Text from another system (an email, an integration's notes) must not make the app load anything from a sender's server
  * when the task is opened (NET-02): no Markdown image, no media tag, no block-editor embed line.
  * Inputs {mode: "text" | "merge" | "mail", s, edit?, ct?}; generated: structured Markdown / HTML pieces (images, reference

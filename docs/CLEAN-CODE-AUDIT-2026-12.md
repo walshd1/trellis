@@ -128,7 +128,8 @@ suites between CI shards.
    `integrations-extra.js`, `wave5-big.js` and `wave12-sources.js` are now `taskwarrior.js`, `sources.js`,
    `issue-sources.js` and `issue-sources-more.js`; GEN-05 holds every output to its source's name, and `gen:check` now
    flags a file in `server/vendor` that `vendor.js` no longer writes.
-6. Rename `server/src/w10-int.js`.
+6. Rename `server/src/w10-int.js`. **Done:** `server/src/push-hooks.js` (`createPushHooks`); its state files keep their
+   persisted `w10i` names.
 7. RESTRUCTURE-PLAN §4: descriptive globals with the old names as aliases, one area per commit, then a check that
    non-test code uses no alias.
 8. Product-named app scripts, one by one.

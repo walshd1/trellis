@@ -1,7 +1,7 @@
 /* Slack beyond the daily digest, through the Trellis Sync server (prefix w10i, strings w10i.slk*). The Lazy group "slack"
  * (registered by js/integrations/automation.js; no Features switch), loaded on first use: its Settings section (w10i-slack) or
  * the task menu's Send to Slack. Secrets stay on the server: the incoming-webhook address and the Slack app's signing secret are
- * sent once and never read back (server/src/w10-int.js).
+ * sent once and never read back (server/src/push-hooks.js).
  *   - Reminders: the server posts each reminder to the Slack channel when it comes due (the same times as e-mail reminders).
  *   - Send to Slack: the task menu posts the chosen tasks (this device renders them, so encrypted accounts work too).
  *   - Capture: a Slack app's slash command and message action post to a secret server address; the server checks Slack's

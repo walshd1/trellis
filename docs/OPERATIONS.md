@@ -767,7 +767,7 @@ poll would.
 
 | Topic | Mode | Sealed | Published by | Consumed by |
 | --- | --- | --- | --- | --- |
-| `trellis.job.webhook` | queue | yes | outgoing webhooks (`src/w10-int.js`), keyed by hook | any node: signs and sends the request |
+| `trellis.job.webhook` | queue | yes | outgoing webhooks (`src/push-hooks.js`), keyed by hook | any node: signs and sends the request |
 | `trellis.job.push` | queue | yes | Web Push (encrypted and VAPID-signed by the producer) | any node: sends the prepared request |
 | `trellis.job.email` | queue | yes | reminders, digests, follow notices, account mail (`src/integrations.js`, `src/app.js`) | any node: SMTP or GOV.UK Notify |
 | `trellis.cluster.map-changed` | broadcast | no | the control node after each map commit | proxies and nodes: fetch the map now |

@@ -16,7 +16,7 @@
  * replayed for 24 hours to the same token; the same key with another body is 422); per-token rate limits (the server's
  * per-token limiter plus TRELLIS_SYNC_API_RATE_MAX per window) with RateLimit-* headers; CORS only for the origins in
  * TRELLIS_SYNC_API_CORS_ORIGINS (exact matches; none by default); every write is audited (api.write) without bodies.
- * Webhooks are the server's outgoing webhooks (src/w10-int.js: HMAC-SHA256 over "<timestamp>.<body>", retries with back-off,
+ * Webhooks are the server's outgoing webhooks (src/push-hooks.js: HMAC-SHA256 over "<timestamp>.<body>", retries with back-off,
  * delivery log, SSRF-safe delivery, auto-disable after repeated failures) managed per subscription.
  *
  * createPublicApi(deps) → {enabled, route(req, res, url, {authFailed, throttled}) → Promise, touch(entry), ROUTES}. Tests: test/public-api*.test.js.
@@ -307,7 +307,7 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
     return { status: 204, body: null };
   };
 
-  // webhooks (src/w10-int.js outgoing webhooks, one subscription per id)
+  // webhooks (src/push-hooks.js outgoing webhooks, one subscription per id)
   const hooksOn = who => { need(who, "webhooks:manage"); if (who.projects) throw new Problem(403, "forbidden", "a token limited to some projects cannot manage webhooks"); if (!pushHooks || !pushHooks.patchHooks) throw new Problem(501, "not_available", "webhooks are not available on this server"); };
   const hookOut = h => ({ id: h.id, url: h.url, events: h.events || pushHooks.EVENTS, active: h.active !== false, label: h.label || null, lastDeliveryAt: iso(h.lastAt), lastStatus: h.lastStatus || null, lastError: h.lastError || null, consecutiveFailures: h.failStreak || 0, disabledAt: iso(h.disabledAt), disabledReason: h.disabledReason || null });
   const hooksOf = async ns => (await pushHooks.load(ns)).hooks.out;

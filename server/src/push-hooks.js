@@ -1,6 +1,7 @@
 "use strict";
 /**
- * Wave 10 integrations on the sync server (builder D):
+ * Push, automation hooks and plug-in downloads on the sync server (from the wave 10 integrations, builder D; the state
+ * files keep their w10i names):
  *   - Web Push reminders (Todoist #35, Mindwtr 170): VAPID keys, per-device push subscriptions, reminders pushed by the
  *     scheduler (src/webpush.js), and secret per-reminder action URLs for the service worker's Complete / Snooze buttons.
  *   - Automation hooks (Todoist #101): outgoing webhooks on task events (created / completed / updated / deleted),
@@ -28,6 +29,8 @@
  * Routes (full tokens only): /v1/push…, /v1/hooks…, /v1/hooks/before, /v1/plugins/fetch. Creating a webhook (outgoing or
  * incoming) first passes the hosted-service abuse check when src/app.js set one (setAbuseGate; TRELLIS_SYNC_ABUSE=1).
  * Public: POST /push/action/<token>, POST /hooks/in/<secret>, POST /slack/in/<secret>.
+ * Loaded by: src/compose.js (createPushHooks). Tests: server/test/d-integrations.test.js, push-reminders-e2e.test.js,
+ * redteam-r11.test.js, redteam-r12.test.js, inert-capture.test.js, abuse-publish.test.js, bus-wiring.test.js.
  */
 const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
@@ -58,7 +61,7 @@ const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: 
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
 
-function createW10Int({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
+function createPushHooks({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
   // outgoing webhook queue counters for the metrics (src/node-metrics.js: trellis_webhook_deliveries_total{outcome},
   // trellis_webhook_queue_depth): ok, retry (failed, will try again), gave_up (dropped after the last retry or because its
@@ -792,4 +795,4 @@ function createW10Int({ store, service, config, clock = () => new Date(), logger
   return { stats, setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
-module.exports = { createW10Int, EVENTS };
+module.exports = { createPushHooks, EVENTS };

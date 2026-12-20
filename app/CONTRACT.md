@@ -4788,7 +4788,7 @@ the block editor that takes the drawer's editor over (js/notes/editor.js: `attac
 editor, `held(st, html)` in `patchState`, `replaceBlock`, `replaceAtom` and paste), and for a page with `importId` (Bear, OneNote and clipped pages: `AFE.mount` option
 `hold`, see "Space export, clipper and wallpaper"). A click loads it without a referrer. On
 the sync server, notes from a one-way task source (no write-back) pass email-in's `inertImages` on create and update
-(server/src/integrations.js), and so do the notes of incoming webhooks (server/src/w10-int.js `hookIn`), capture
+(server/src/integrations.js), and so do the notes of incoming webhooks (server/src/push-hooks.js `hookIn`), capture
 (server/src/service.js `capture`) and public form answers (`formIn`): `![` and raw media / embed tags stay text. A two-way source's
 notes are not rewritten (they would be written back); the app holds their images.
 
@@ -4847,7 +4847,7 @@ localStorage "trellis-lock-v1" = {v: 1, kind: "pin" | "pass", kdf: {name: "PBKDF
   the list is taken to be on the current server. When the preferences change while a request is out, the flag is written and
   they are sent again (at most three rounds). The server pushes `title: "Trellis"`,
   `body: labels.private` (else "You have a reminder."), `private: true` with no task text, keeping `taskId`, `tag` and `actionUrl`
-  (server/src/w10-int.js `pushReminders`, server/src/push-reminders.js `cleanPrefs`). Second layer: the page writes
+  (server/src/push-hooks.js `pushReminders`, server/src/push-reminders.js `cleanPrefs`). Second layer: the page writes
   `{locked, text: L("lock.notif"), origins}` (`origins`: the sync servers this device subscribed with; the only origins besides its
   own that a push's Complete/Snooze `actionUrl` may name, `W10I.pushUrl`) to IndexedDB `trellis-lockflag` (store `f`, key `lock`; `W10I.lockFlag(v)`) before it
   re-sends, and when it subscribes; the service worker reads it on every push (`W10I.swInstall(sw, flag)`) and, while locked or
@@ -5563,7 +5563,7 @@ test/taskwarrior-r2.test.js (TW2-xx), test/taskwarrior-r2.smoke.js (TW2S-xx).
 
 #### Round-3 fixes: filters, bulk gate, occurrences ahead
 
-*From the old contract, "Taskwarrior round-3 fixes (js/core/parse.js, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/properties.js, js/taskwarrior/taskwarrior.js fill ahead, server/src/w10-int.js; prefix tw3)":*
+*From the old contract, "Taskwarrior round-3 fixes (js/core/parse.js, js/taskwarrior/virtual-tags-and-timers.js TW2, js/taskwarrior/properties.js, js/taskwarrior/taskwarrior.js fill ahead, server/src/push-hooks.js; prefix tw3)":*
 
 Bugs from the round-3 Taskwarrior audit (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-3 fixes"). Tests:
 test/taskwarrior-r3.test.js (TW3-xx), test/taskwarrior-r3.smoke.js (TW3S-xx), server/test/tw-r3.test.js (TW3H-xx).
@@ -5830,7 +5830,7 @@ Clean-room from Plane's documentation (AGPL-3.0, no code read). Loaded after js/
   `trellis-plx-inbox-v1`, change entries for subscribed items, origin local / auto / sync).
 - **Routes**: home, inbox-notifications, drafts, epics, initiatives, initiative-<id>. Look-and-feel mode `plane` (js/settings/look-and-feel.js);
   keyboard preset `plane` (js/settings/key-presets.js); Ctrl/Cmd+/ opens the shortcut list (not in Emacs). Server: the Slack digest lists current cycles
-  and subscribed items updated in the last day (server/src/w10-int.js `slackText(d, s, base, now)`).
+  and subscribed items updated in the last day (server/src/push-hooks.js `slackText(d, s, base, now)`).
 - Tests: test/plane-a.smoke.js (PLA-xx), test/plane-b.smoke.js (PLB-6x…100), test/home-analytics.test.js, test/tracker-importers.test.js, PLB-0x /
   PLB-3x in parse.test.js and importers.test.js, PLB-60 in crdt-fields.test.js, PLB-95 in server/test/wave10-int.test.js; perf metric
   `view.planeSheetMs`.

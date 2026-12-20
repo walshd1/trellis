@@ -1029,7 +1029,7 @@ In each app, open Settings → Sync → Self-hosted and enter the server URL and
 ## Adding an integration
 
 An integration (a module that talks to an outside service for a library: `src/integrations.js`, `int-*.js`,
-`w10-int.js`, `imap-watch.js`) is a factory, `createX({store, service, config, clock, logger, audit, ...})`, wired in
+`push-hooks.js`, `imap-watch.js`) is a factory, `createX({store, service, config, clock, logger, audit, ...})`, wired in
 `src/compose.js`. It returns an object with these parts; only `route` is required.
 
 | Part | What it is | Shared helper |

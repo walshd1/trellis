@@ -1,7 +1,7 @@
 "use strict";
 /* Server Web Push uses each device's reminder preferences end to end (Mindwtr row 170, round-8 audit):
    "Due now" at a timed due date and "Due today" for a date-only task at the device's chosen time
-   (server/src/push-reminders.js wired into server/src/w10-int.js pushReminders). */
+   (server/src/push-reminders.js wired into server/src/push-hooks.js pushReminders). */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp } = require("./helpers");

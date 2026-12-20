@@ -8,7 +8,7 @@
  *      moves the item to the state chosen for it (project settings → Pull requests; project.prLink, the token stays on
  *      this device). The same fetch layer as the issue sources: plain REST with a bearer token, faked in tests.
  *   Slack: the sync server's daily digest also lists current cycles' progress and subscribed items updated in the last day
- *   (server/src/w10-int.js); message actions and unfurls need a Slack app and are not built.
+ *   (server/src/push-hooks.js); message actions and unfurls need a Slack app and are not built.
  * Loads lazily (lazy, loaded by js/plane/pr-links.js Lazy.group("planeimport")), not at start-up: on first use (the file
  *   input on Settings → Import, a wizard action, Link pull requests now, or the timer once a project has a repository and a
  *   token). pr-links.js keeps the project-settings section, the drawer chips, the token helpers, the styles and the timer.

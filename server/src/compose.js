@@ -29,7 +29,7 @@ const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert");
 const { createPrSync } = require("./prsync");
-const { createW10Int } = require("./w10-int");
+const { createPushHooks } = require("./push-hooks");
 const { createOmniProject } = require("./int-omniproject");
 const { createOAuthGoogle } = require("./oauth-google");
 const { createWorkspace } = require("./int-ws");
@@ -143,7 +143,7 @@ function buildContext(config, opts = {}, late = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
-  const pushHooks = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
+  const pushHooks = createPushHooks({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
   const omni = createOmniProject({ store, service, config, clock, logger, integrations, pushHooks, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => eventStream.notify(n, ev, data) }); // src/int-ws.js

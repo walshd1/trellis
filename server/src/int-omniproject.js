@@ -9,7 +9,7 @@
  *   - Notifications: reminders that come due are sent to the hub's notification ingest (POST /api/notifications/ingest,
  *     Bearer NOTIFY_INGEST_SECRET), whose routing rules pass them on to Slack, Teams, e-mail …. When the hub routed the
  *     reminder to no chat channel (or could not be reached), the account's own Slack incoming webhook (Settings →
- *     Automation, src/w10-int.js) posts it instead, unless Slack reminders are already on there.
+ *     Automation, src/push-hooks.js) posts it instead, unless Slack reminders are already on there.
  *   - Webhook: POST /omni/in/<secret> takes OmniProject's outbound webhook deliveries. Each must carry
  *     X-OmniProject-Signature: sha256=<hex HMAC-SHA256(body, subscription secret)> (compared in constant time), a
  *     deliveredAt within five minutes of now and a delivery id not seen before (no replays).
@@ -60,7 +60,7 @@ function verifySignature(secret, header, raw) {
 function createOmniProject({ store, service, config, clock = () => new Date(), logger = null, integrations, pushHooks = null, audit = () => {}, fetchImpl = null, lookup = null, reminderTimes = null }) {
   // The hub's address is the user's: every request goes through the SSRF-safe fetcher (TRELLIS_SYNC_SOURCE_ALLOW_HOSTS for a
   // hub on a private network, like the other task sources); no redirects are followed with the token. Slack goes through the
-  // webhook fetcher's rules (TRELLIS_SYNC_HOOK_ALLOW_HOSTS), like src/w10-int.js.
+  // webhook fetcher's rules (TRELLIS_SYNC_HOOK_ALLOW_HOSTS), like src/push-hooks.js.
   const omniFetch = fetchImpl || omniprojectFetch(config, lookup).fetch;
   const slackFetch = fetchImpl || hookFetch(config, lookup).fetch;
   const sealer = sealerFor(config.dataDir || store.dataDir), SEALED = SEALED_FILES["omniproject.json"]; // secrets sealed at rest (src/sealed-secrets.js)
@@ -157,7 +157,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
       return { ok: true, chat: dispatch.some(d => CHAT.has(d.channel)), dispatch, error: null };
     } catch (e) { return { ok: false, chat: false, dispatch: [], error: "OmniProject could not be reached" }; }
   }
-  /** The account's own Slack webhook (src/w10-int.js), when it should stand in: none if absent or if it already posts reminders. */
+  /** The account's own Slack webhook (src/push-hooks.js), when it should stand in: none if absent or if it already posts reminders. */
   async function slackUrl(ns, forReminders) {
     if (!pushHooks) return "";
     try { const h = await pushHooks.load(ns); return h.slack && h.slack.url && !(forReminders && h.slack.reminders) ? h.slack.url : ""; } catch { return ""; }

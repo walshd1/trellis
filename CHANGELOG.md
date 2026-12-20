@@ -451,6 +451,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `js/integrations/sources-cal.js` no longer tries the old name when it loads `sources.js` in Node. `npm run gen:check`
   now also reports a file in `server/vendor` that `vendor.js` no longer writes (it only compared the files it writes).
   Test GEN-05. Clean code audit A11 step 5.
+- Server: `server/src/w10-int.js` is now `server/src/push-hooks.js`, and its factory `createW10Int` is
+  `createPushHooks`: Web Push reminders and action links, outgoing, incoming and before-write hooks, Slack and the
+  plug-in download. Behaviour, routes and the state files (`w10i.json`, `_w10i.key`) are unchanged; the file's header
+  now names what loads it and its tests. Clean code audit A11 step 6.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

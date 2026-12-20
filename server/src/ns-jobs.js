@@ -11,7 +11,7 @@
  *  - start(ms = TICK_MS): a pass every ms (the timer does not hold the process open); a pass that fails is logged at
  *    warn level. stop(): no more passes. idle(): every library's work in flight has finished (tests, shutdown).
  *
- * Loaded by: src/integrations.js, int-nextcloud.js, int-omniproject.js, int-ws.js, w10-int.js; src/imap-watch.js uses
+ * Loaded by: src/integrations.js, int-nextcloud.js, int-omniproject.js, int-ws.js, push-hooks.js; src/imap-watch.js uses
  * nsLibraries only (its watchers run on their own loops).
  * Tests: server/test/ns-jobs.test.js (NSJ-01 to NSJ-04) and the suites of those modules.
  */

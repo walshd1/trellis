@@ -196,7 +196,7 @@ function createService(store, config, clock = () => new Date()) {
     }).then(r => Object.assign({}, r.result, { etag: viewTag(r.etag, v) }, r.delta ? { delta: v ? Object.assign({}, r.delta, { epoch: viewEpoch(r.delta.epoch, v) }) : r.delta } : {}, hide && hide.length ? { hide } : {})); // delta: {epoch, vector} to continue a delta sync from; hide: records this member's device drops (restricted projects)
   }
 
-  /* Before-write hook (Taskwarrior on-add / on-modify, wave B item 7; src/w10-int.js beforeWrite): when the account has
+  /* Before-write hook (Taskwarrior on-add / on-modify, wave B item 7; src/push-hooks.js beforeWrite): when the account has
      one, every server-side write (REST, MCP, CalDAV, capture, e-mail in, forms) and every sync write made with an API token
      or through MCP (PUT /v1/data, POST /v1/delta: red team R11-04) sends its new and changed tasks to the hook URL before
      it is stored; the answer may change them or reject the write. The app's own sync with the account's full token is

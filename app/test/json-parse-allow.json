@@ -73,6 +73,6 @@
     "server/src/space-grave.js": 4,
     "server/src/store.js": 1,
     "server/src/trellis.js": 2,
-    "server/src/w10-int.js": 1
+    "server/src/push-hooks.js": 1
   }
 }

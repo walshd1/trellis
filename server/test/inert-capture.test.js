@@ -1,6 +1,6 @@
 "use strict";
 /* Text from other systems arriving through the server keeps remote images and embeds inert (email-in.js inertImages), like
-   e-mail in and one-way task sources: incoming webhooks (w10-int.js hookIn) and capture (service.js capture). Review fix of
+   e-mail in and one-way task sources: incoming webhooks (push-hooks.js hookIn) and capture (service.js capture). Review fix of
    the round 20 owner decision 5. Test ids INC-xx. */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");

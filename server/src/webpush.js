@@ -102,7 +102,7 @@ async function sendPush(sub, payload, { vapid, fetchImpl, ttl = 3600, urgency = 
 
 /**
  * The request sendPush makes, without sending it: {endpoint, headers, body: Buffer} (encrypted for the subscription,
- * VAPID-signed with these keys). The message bus carries it as a trellis.job.push job (src/w10-int.js pushVia), so the
+ * VAPID-signed with these keys). The message bus carries it as a trellis.job.push job (src/push-hooks.js pushVia), so the
  * node that sends it needs neither the subscription's keys nor this server's VAPID key.
  */
 function preparePush(sub, payload, { vapid, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {

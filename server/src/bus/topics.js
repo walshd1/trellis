@@ -34,7 +34,7 @@ const MODES = ["queue", "broadcast", "log"];
 const TOPICS = Object.freeze([
   {
     name: "trellis.job.webhook", mode: "queue", sealed: true, keyed: "the hook id",
-    why: "an outgoing webhook delivery (src/w10-int.js deliver); the consumer signs each attempt with the hook's secret",
+    why: "an outgoing webhook delivery (src/push-hooks.js deliver); the consumer signs each attempt with the hook's secret",
     schema: S.obj({
       url: S.str({ max: 2048, re: /^https?:\/\/[^\s]+$/ }),
       secret: S.str({ min: 1, max: 512 }),

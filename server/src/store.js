@@ -83,7 +83,7 @@ class Store {
        being the entries the changes replaced (src/accounts.js: the libraries of accounts). A hook that throws fails the
        call. Register with the methods of the same names. */
     this.secretHooks = { options: [], created: [], revoked: [], filters: [], changed: [] };
-    /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/w10-int.js: the
+    /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/push-hooks.js: the
        outgoing webhooks of every write path); a hook that throws fails the call */
     this.updateHooks = [];
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });

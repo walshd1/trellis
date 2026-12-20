@@ -42,7 +42,7 @@
     "server.js": 4,
     "store.js": 1,
     "transport-sec.js": 2,
-    "w10-int.js": 4,
+    "push-hooks.js": 4,
     "webapp.js": 1,
     "webdav-proxy.js": 1,
     "witness.js": 2
