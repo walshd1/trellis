@@ -2214,7 +2214,7 @@ The task as a unit of work: rows and the drawer, quick add and capture, checklis
 - `js/tasks/checklist-drag.js` (start-up; `W6U`): Checklist steps reorder by drag and keys (w6u. ACT: `w6u-step-move`. Registers: `DRAWER_AFTER`. Tests: globals.smoke.js*, wave6-ui.smoke.js.
 - `js/tasks/task-names.js` (start-up): Markdown in task names, with its Settings section (w6u) ACT: `w6u-link`. Registers: `SETTINGS_SECTIONS`, `Pipes: row:html`. Tests: wave6-ui.smoke.js.
 - `js/tasks/badge-due-soon.js` (start-up): Due-soon window for the app badge (badgeIsDueSoon. ACT: `w6u-bsoon`. Registers: `Layers: settings:vx-badge.html`. Settings written: `badgeSoonDays (not in SYNC_KEYS)`. Tests: wave6-ui.smoke.js.
-- `js/tasks/tracking-extras.js` (start-up): Break reminder pictures (w6u) ACT: `w6u-brk-img`, `w6u-brk-del`, `w6u-brk-add`. Registers: `ALERT_AFTER`, `Pipes: sp:settings`. Settings written: `sp (not in SYNC_KEYS)`. Tests: wave6-ui.smoke.js.
+- `js/tasks/break-pictures.js` (start-up): Break reminder pictures (w6u) ACT: `w6u-brk-img`, `w6u-brk-del`, `w6u-brk-add`. Registers: `ALERT_AFTER`, `Pipes: sp:settings`. Settings written: `sp (not in SYNC_KEYS)`. Tests: wave6-ui.smoke.js.
 - `js/tasks/notes-preview.js` (start-up): Notes preview: pipe tables, attachment images (w6u). Registers: `MD_LAYERS`. Tests: wave6-ui.smoke.js.
 - `js/tasks/task-names-in-views.js` (start-up): Markdown task names in calendar, Gantt, Plan. Registers: `AFTER`, `Pipes: notify:text`. Tests: wave7-ui.smoke.js.
 - `js/tasks/break-message.js` (start-up): Break message: ${duration} = time worked since the last break (w7u). Registers: `ALERT_AFTER`, `Pipes: break:msg, sp:settings`. Tests: wave7-ui.smoke.js.

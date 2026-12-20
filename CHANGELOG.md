@@ -493,6 +493,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the old name as an alias. Clean code audit A11 step 7.
 - App: `js/core/render-fixes.js` is now `js/core/render-while-focused.js`, named for what it does. Clean code audit A11
   step 8.
+- App: `js/tasks/tracking-extras.js` is now `js/tasks/break-pictures.js` (the pictures a break reminder shows). Clean
+  code audit A11 step 8.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

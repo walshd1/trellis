@@ -184,7 +184,7 @@
     "app/js/tasks/time-tracking.js": 10,
     "app/js/tasks/todoist-ticktick-extras.js": 4,
     "app/js/tasks/todoist-ticktick-pages.js": 2,
-    "app/js/tasks/tracking-extras.js": 1,
+    "app/js/tasks/break-pictures.js": 1,
     "app/js/taskwarrior/colors.js": 3,
     "app/js/taskwarrior/contexts.js": 1,
     "app/js/taskwarrior/reports-ui.js": 1,

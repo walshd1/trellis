@@ -356,7 +356,7 @@
   },
   "js/tasks/play-button.js": {
    "area": "tasks",
-   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/tracking-extras.js loads later): SETTINGS order."
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/break-pictures.js loads later): SETTINGS order."
   },
   "js/tasks/planned-overdue.js": {
    "area": "tasks",
@@ -563,7 +563,7 @@
   },
   "js/views/view-options.js": {
    "area": "views",
-   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/tracking-extras.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged."
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/break-pictures.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged."
   },
   "js/objects/objects-dates.js": {
    "area": "objects"
@@ -1343,7 +1343,7 @@
   },
   "js/tasks/tracking-switch.js": {
    "area": "tasks",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/break-pictures.js loads at #75): its SETTINGS_SECTIONS entry keeps its order."
   },
   "js/calendar/bookmark-hash.js": {
    "area": "calendar",
@@ -1427,7 +1427,7 @@
   },
   "js/tasks/super-productivity-extras.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order."
+   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order."
   },
   "js/tasks/habits-and-focus.js": {
    "area": "tasks",
@@ -1493,7 +1493,7 @@
    "area": "views",
    "note": "From js/wave6-ui.js (step 3). Also the one-line Summary smart list (the plan's views/reports.js, #51: SMART_NAV order)."
   },
-  "js/tasks/tracking-extras.js": {
+  "js/tasks/break-pictures.js": {
    "area": "tasks",
    "note": "From js/wave6-ui.js (step 3)."
   },
@@ -1546,7 +1546,7 @@
   },
   "js/tasks/break-message.js": {
    "area": "tasks",
-   "note": "From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load."
+   "note": "From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load."
   },
   "js/tasks/template-gallery.js": {
    "area": "tasks",

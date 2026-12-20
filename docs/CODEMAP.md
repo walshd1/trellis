@@ -825,7 +825,7 @@ Folder: `app/js/tasks`. Contract: [CONTRACT.md, tasks](../app/CONTRACT.md#featur
 | [`js/tasks/checklist-drag.js`](#f-js-tasks-checklist-drag-js) | start-up | Checklist steps reorder by drag and keys (w6u |
 | [`js/tasks/task-names.js`](#f-js-tasks-task-names-js) | start-up | Markdown in task names, with its Settings section (w6u) |
 | [`js/tasks/badge-due-soon.js`](#f-js-tasks-badge-due-soon-js) | start-up | Due-soon window for the app badge (badgeIsDueSoon |
-| [`js/tasks/tracking-extras.js`](#f-js-tasks-tracking-extras-js) | start-up | Break reminder pictures (w6u) |
+| [`js/tasks/break-pictures.js`](#f-js-tasks-break-pictures-js) | start-up | Break reminder pictures (w6u) |
 | [`js/tasks/notes-preview.js`](#f-js-tasks-notes-preview-js) | start-up | Notes preview: pipe tables, attachment images (w6u). Loads at start-up (an index.html script). Registers: MD_LAYERS. Tests: wave6-ui.smoke.js. |
 | [`js/tasks/task-names-in-views.js`](#f-js-tasks-task-names-in-views-js) | start-up | Markdown task names in calendar, Gantt, Plan |
 | [`js/tasks/break-message.js`](#f-js-tasks-break-message-js) | start-up | Break message: ${duration} = time worked since the last break (w7u). Loads at start-up (an index.html script). Registers: ALERT_AFTER, Pipes: break:msg, sp:settings. … |
@@ -961,7 +961,7 @@ Trellis ↔ Todoist / Microsoft To Do / TickTick gap closers (clean-room
 
 Row play button: plain tracking or a Pomodoro focus session (prefix fd). Loads at start-up (an index.html script). Registers: SETTINGS_SECTIONS. Tests: …
 
-- Loads: start-up; From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/tracking-extras.js loads later): SETTINGS order.
+- Loads: start-up; From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/break-pictures.js loads later): SETTINGS order.
 - Tests: fixes-data.smoke.js
 
 <a id="f-js-tasks-planned-overdue-js"></a>
@@ -1119,7 +1119,7 @@ To Do key preset turns on Confirm before deleting once (w5u)
 
 Rebindable task keys, break message and sound, completion pitch, project completion (w5u)
 
-- Loads: start-up; From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order.
+- Loads: start-up; From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order.
 - Defines: `spBreakAlertFx`, `w5uDonePitch`
 - Tests: none found
 
@@ -1145,7 +1145,7 @@ Things: Magic Plus, When typing, keys, Convert to project; wave5 Settings sectio
 
 Time tracking switch and focus sessions with tracking (W5D
 
-- Loads: start-up; From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order.
+- Loads: start-up; From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/break-pictures.js loads at #75): its SETTINGS_SECTIONS entry keeps its order.
 - Defines (main: `W5D`): `W5D`, `spStartGuard`, `spStarted`
 - Tests: extension-order.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, integrations-extra.smoke.js*, sync-failover.smoke.js*, ui-flows.smoke.js*, wave5-data.smoke.js, wave6-data.smoke.js*
 
@@ -1183,8 +1183,8 @@ Due-soon window for the app badge (badgeIsDueSoon
 - Defines: `badgeIsDueSoon`
 - Tests: wave6-ui.smoke.js
 
-<a id="f-js-tasks-tracking-extras-js"></a>
-### js/tasks/tracking-extras.js
+<a id="f-js-tasks-break-pictures-js"></a>
+### js/tasks/break-pictures.js
 
 Break reminder pictures (w6u)
 
@@ -1213,7 +1213,7 @@ Markdown task names in calendar, Gantt, Plan
 
 Break message: ${duration} = time worked since the last break (w7u). Loads at start-up (an index.html script). Registers: ALERT_AFTER, Pipes: break:msg, sp:settings. …
 
-- Loads: start-up; From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load.
+- Loads: start-up; From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load.
 - Tests: wave7-ui.smoke.js
 
 <a id="f-js-tasks-checklist-js"></a>
@@ -1783,7 +1783,7 @@ Trellis views: Focus (Mindwtr) + Pomodoro, History, Trash, Progress, Board Loads
 
 Calendar URL, timeline, row play → Pomodoro, search filters, contexts browser, smaller rows
 
-- Loads: start-up; From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/tracking-extras.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged.
+- Loads: start-up; From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/break-pictures.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged.
 - Defines: `calSyncHash`, `calDayStart`, `eventToTask`, `tlStatusOk`, `tlExtraCtlHTML`, `tlApply`, `tlReorder`, `rowPlayPomodoro`, `focusSessionCount`, `searchExtraCount`, `searchHeadActions`, `searchFilterList`, `contextFilterQuery`, `checklistLines`, `attSrc`, `localAttach`, `paletteHTML`, `fmtDateCustom`, `taskToProject`, `taskNotesFiles`
 - Tests: extension-order.smoke.js, mindwtr-gaps.smoke.js
 
