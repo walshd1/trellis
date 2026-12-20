@@ -617,7 +617,14 @@
   H["new-project"] = el => { const pre = {}; if (el && el.dataset && el.dataset.parent && S.projects[el.dataset.parent]) { pre.parentId = el.dataset.parent; pre.areaId = S.projects[el.dataset.parent].areaId || null; } if (el && el.dataset && el.dataset.area) pre.areaId = el.dataset.area; closePop(); openModal(projectModalHTML(null, pre)); focusModal(); };
   H["edit-project"] = el => { const id = (el && el.dataset && el.dataset.id) || (routeOwner() || {}).o?.id; const p = S.projects[id]; if (!p) return; closePop(); openModal(projectModalHTML(p)); focusModal(); };
   H["pj-area-sel"] = el => { const inp = el.parentNode.querySelector('[name="newArea"]'); if (inp) { inp.hidden = el.value !== "__new"; if (!inp.hidden) inp.focus(); } };
-  function focusModal() { setTimeout(() => { const el = $("#modalWrap input:not([type=radio]):not([type=checkbox]):not([hidden])"); if (el) el.focus(); }, 30); }
+  /** Focus the modal's first text field a moment after it opens, unless the user has already moved to a text field of it. */
+  function focusModal() {
+    setTimeout(() => {
+      const TEXT = "input:not([type=radio]):not([type=checkbox]):not([hidden])", a = document.activeElement;
+      if (a && a.closest && a.closest("#modalWrap") && a.matches(TEXT + ",textarea,select")) return;
+      const el = $("#modalWrap " + TEXT); if (el) el.focus();
+    }, 30);
+  }
   /** Why a project identifier is refused (not 1–10 capital letters or digits, or used by another project, Trash included); "" when it is fine. */
   function identifierError(ident, selfId) {
     if (!ident) return "";

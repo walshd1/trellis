@@ -458,6 +458,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Tests: encryption at rest when another tab changes it. Turning it on in one tab freezes a second open tab, and the
   second tab's later edits reach no storage. Turning it off reloads an unlocked third tab, which opens the plain library
   whole. Test AR5-14 (`app/test/atrest.smoke.js`). Clean code audit A7 step 4.
+- Projects: the New project dialog no longer takes the cursor back to the name field when you have already moved to
+  another field. The dialog focused its first field again a moment after it opened, so text typed quickly into the
+  identifier could land in the name. `app/test/ui-project.smoke.js` checks it, and now waits for the app to be ready
+  instead of a fixed half second.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
