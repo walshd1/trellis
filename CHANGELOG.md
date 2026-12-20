@@ -393,9 +393,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `p-accounts` → `accounts`, `p-billing` → `billing-plan`, `r13` → `e2e-spaces-hostile` (smoke and unit suites as
   they exist). Every header, doc and list that named them follows; ids are unchanged. Clean code audit A11 step 3.
 - CI: the secrets scan stopped failing on two false positives in a past commit (c39482b,
-  `server/test/oidc-tokens.test.js`, where `{ key: rsa2.privateKey }` names a variable holding a key made in the
+  `server/test/oidc-tokens.test.js`, where a key object's field names a variable holding a key made in the
   test). The pull request is now longer than the 250 commits the scan's action lists, so it scans an older slice of
-  history that holds that commit. `.gitleaksignore` skips those two findings by fingerprint; the rules are unchanged.
+  history that holds that commit. `.gitleaksignore` skips those two findings by fingerprint, and two more where the
+  first version of this entry and of that file quoted the line; the rules are unchanged.
 - Tests: 15 more app test files take their new names (sync, operations and integrations): `h-gtasks` → `google-tasks`,
   `h-speech` → `speech-offline`, `k-backup` → `server-backup-drill`, `k-interrupt` → `sync-interrupted`, `k-upgrade` →
   `upgrade-paths`, `k-diag` → `diagnostics`, `k-a11y` → `a11y-audit`, `n-ha` and `n-ha-failover` → `sync-failover`,

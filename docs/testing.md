@@ -270,7 +270,7 @@ translation files `app/locales/*.js` (message keys such as `i7.s.CSVsaved` look 
 second step still greps those files), the fixed fake secret of the server's account tests, and the fake Trello key a smoke
 test types (0-9a-f twice), and a Jira tool name. `.gitleaksignore` skips single findings by fingerprint
 (commit, file, rule, line), for a false positive in one past commit that a rule change would cover too widely: today
-two in `server/test/oidc-tokens.test.js` at c39482b, where a variable named `rsa2.privateKey` read as a key. A new
+two in `server/test/oidc-tokens.test.js` at c39482b, where a variable holding a test key read as a key (and two in commit 13e67ea, which quoted it). A new
 exception needs the same kind of reason written next to it.
 
 Shared scaffolding for the smoke suites lives next to them in `app/test/*-lib.js` (not suites: `run-tests.js` runs only
