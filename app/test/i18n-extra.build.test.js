@@ -56,6 +56,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
       vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/i18n.js"), "utf8"), ctx, { filename: "i18n.js" });
       vm.runInContext(UI_BASE + "var S = { settings: { language: 'auto' }, route: 'inbox' }; function render() { Hooks.emit('render:before'); __render(); Hooks.emit('render:after'); }", ctx);
       vm.runInContext(fs.readFileSync(path.join(dir, "js/i18n/languages.js"), "utf8"), ctx, { filename: "i18n-extra.js" });
+      vm.runInContext("var I18nX = Languages;", ctx); // the page's alias (js/core/legacy-globals.js) is not loaded here
       const run = code => vm.runInContext(code, ctx);
       assert.strictEqual(run("I18n.t('nav.inbox')"), "Inbox");
       assert.deepStrictEqual(fetched, [], "English needs no fetch");
@@ -90,6 +91,7 @@ const kb = f => Math.round(fs.statSync(f).size / 1024);
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/i18n.js"), "utf8"), ctx);
         vm.runInContext(UI_BASE + "var S = { settings: { language: 'auto' } }; function render() { Hooks.emit('render:before'); Hooks.emit('render:after'); }", ctx);
         vm.runInContext(fs.readFileSync(path.join(ROOT, "js/i18n/languages.js"), "utf8"), ctx);
+        vm.runInContext("var I18nX = Languages;", ctx); // as above
         // the whole English catalogue (js/i18n/i18n-en.js) is one script the page always runs at start; the rest are languages
         return { run: c => vm.runInContext(c, ctx), fetched, scripts, langs: () => scripts.filter(s => s !== "js/i18n/i18n-en.js") };
       };
