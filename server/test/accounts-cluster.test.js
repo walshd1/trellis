@@ -6,7 +6,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const H = require("./cluster-helpers");
-const { client, newDevice, tokenIn, PASS, fakeSmtp } = require("./p-accounts-helpers");
+const { client, newDevice, tokenIn, PASS, fakeSmtp } = require("./accounts-helpers");
 const U = require("../src/account-util");
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");

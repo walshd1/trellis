@@ -1,6 +1,6 @@
 /* The server administration page's hosted-service consoles (server/src/admin-page.js tabs Accounts, Billing, Abuse,
    Status; packages p-accounts, p-billing, p-edge). Ids PACS-xx. The sync server runs in this process in hosted mode with
-   billing against a local fake Stripe server, abuse controls and the status page (server/test/p-billing-helpers.js); a
+   billing against a local fake Stripe server, abuse controls and the status page (server/test/billing-helpers.js); a
    local fake mailer; never the network.
    PACS-01 enrol the first administrator in the page; the console shows the Accounts, Billing, Abuse and Status tabs
    PACS-02 Accounts: the list, search by e-mail, open one, comp the pro plan, schedule and cancel its deletion
@@ -12,7 +12,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
-const { startBilling } = require("../../server/test/p-billing-helpers");
+const { startBilling } = require("../../server/test/billing-helpers");
 const { TOKEN_A } = require("../../server/test/helpers");
 let n = 0; let id = "PACS-00";
 const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };

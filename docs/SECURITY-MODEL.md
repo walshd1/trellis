@@ -1139,7 +1139,7 @@ exactly matches an entry of `TRELLIS_SYNC_SAAS_APP_ORIGINS` and is `http(s)://`:
 organisation-invitation and reset links then open that listed app origin; billing mails use the listed origin of the
 account's last sign-in (`linkOrigin`, ignored once it is off the list). A missing, unlisted or near-miss `Origin`, or a
 native scheme, gets the public URL, so links can only ever open the public URL or a listed origin (no open redirect;
-p-accounts-cross-origin.test.js PX-07, PX-08).
+accounts-cross-origin.test.js PX-07, PX-08).
 
 **Sessions and CSRF.** HttpOnly, `SameSite=Strict`, `Secure` (`__Host-` prefix) over HTTPS; idle 7 days, absolute 30
 days, at most 50 per account; a reset or passphrase change ends the others. State-changing calls need JSON, a same-origin
@@ -1159,7 +1159,7 @@ session can't be read that way. List only origins that serve this app under its 
 export, deletion, passphrase and passkey changes. Passkeys from a listed origin need its host to equal or sit below the
 relying-party id (`TRELLIS_SYNC_SAAS_RP_ID`), and the origin is then added to the ceremonies' allowed origins; a native
 shell's scheme (`capacitor://`, `tauri://`) is never accepted as a WebAuthn origin (`403 passkeys_origin`), so a native
-shell signs in with the passphrase only. Tests: p-accounts-cross-origin.test.js.
+shell signs in with the passphrase only. Tests: accounts-cross-origin.test.js.
 
 **Passkeys.** Discoverable WebAuthn credentials (src/webauthn.js), user verification required by default; challenges are
 stateless (random ‖ expiry ‖ HMAC ‖ issuing node), bound to their purpose and session and used once. In a cluster the

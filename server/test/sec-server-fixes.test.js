@@ -463,8 +463,8 @@ describe("shared spaces: the creating library's view and its plan", () => {
   });
 
   test("SRV-SPACES: a shared space's storage and data budgets are the owning account's plan, not the server-wide ones", async () => {
-    const { newDevice } = require("./p-accounts-helpers");
-    const { startBilling } = require("./p-billing-helpers");
+    const { newDevice } = require("./accounts-helpers");
+    const { startBilling } = require("./billing-helpers");
     const h = await startBilling({ TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_STORAGE_QUOTA_BYTES: "1000000" });
     try {
       const c = await h.signup("free@example.org"); const d = newDevice();

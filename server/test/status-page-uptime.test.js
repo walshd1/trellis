@@ -7,7 +7,7 @@
    SU-05  bounded: at most 1440 minute samples and 2161 hourly sums per component; a second sample in one minute is ignored;
           a saved store loads back the same (malformed entries dropped)
    SU-06  the sampler: the server's sample() records the effective state (an incident's component state), persisted on stop
-   Run: cd server && node --test test/p-status-uptime.test.js */
+   Run: cd server && node --test test/status-page-uptime.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

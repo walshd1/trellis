@@ -34,7 +34,7 @@ extended FP-01 (`955d3c2`). The table keeps the findings as they were found.
 
 | # | Where | Problem | Fix and test |
 |---|---|---|---|
-| D1 | `server/test/p-accounts.test.js:213` (PA-18) | The wrong-origin passkey sign-in reuses the challenge `so`, which the successful sign-in at line 210 already spent. The request is refused for the spent challenge, so the origin check is never reached over HTTP. | Use a fresh challenge and assert the refusal reason; add cases for a replayed and a wrong-purpose challenge, an unknown user, another account's credential and an expired challenge. |
+| D1 | `server/test/accounts.test.js:213` (PA-18) | The wrong-origin passkey sign-in reuses the challenge `so`, which the successful sign-in at line 210 already spent. The request is refused for the spent challenge, so the origin check is never reached over HTTP. | Use a fresh challenge and assert the refusal reason; add cases for a replayed and a wrong-purpose challenge, an unknown user, another account's credential and an expired challenge. |
 | D2 | `server/src/devices.js:416` | The approver's `deny` step has no state guard: it is accepted in every state, including `approved` and `completing`. Every other step checks `r.state` first. | Decide which states may be denied (likely all before `completing`), add the guard, and add PRF-04: deny in each state. |
 | D3 | `server/src/imap-watch.js:57` `mailToTask` (and `headerOnlyTask`) | Mail read over IMAP keeps control characters. The webhook path (`email-in.js:200` `emailToTask`) drops them, following the input gate's `CTRL_TEXT` rule (`inbound.js:44`); `trellis.js:166` `createTask` does not clean them either. | Share `emailToTask`'s cleaning; test W13I-16: a message with U+0001 and U+007F gives a clean task. |
 | D4 | `server/src/smtp.js:140` and its TLS paths | SMTP sets no `minVersion`; IMAP (`imap-watch.js:209`), Kafka and AMQP require TLS 1.2. | Add `minVersion: "TLSv1.2"` on both SMTP TLS paths, keeping the explicit opt-out; tests EM-06 (TLS 1.1 refused) and EM-07 (port 465 against a local TLS fake). |
@@ -80,7 +80,7 @@ the OIDC time-out.
    that a failed turn-on left the sealed database behind (fixed). The moved-record case is open.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
    expiry, purpose, binding, node and double spend. **Done:** ACH-01…05.
-6. `server/test/p-accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
+6. `server/test/accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
    `accounts.js` has a test (as WAR-15 does). **Done:** PAR-01…07; it found `passkeys_max` untested.
 7. Pairing transitions as a table (`server/src/pair-steps.js`) with a test over every state and step (D2 first). **Done:** PST-01…03.
 8. `parseTokenRequest` shared by the API-token and MCP branches, one test per message. **Done** as `parseTokenLimits` (the label and scope messages differ per route, so they stay in each branch): TRQ-01, TRQ-02.

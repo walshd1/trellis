@@ -1,5 +1,5 @@
 "use strict";
-/* Shared set-up for the package p-edge tests (p-status*.test.js, p-abuse*.test.js): a server with a clock the test moves,
+/* Shared set-up for the package p-edge tests (status-page*.test.js, abuse*.test.js): a server with a clock the test moves,
    an enrolled administrator (bootstrap with the setup key, TOTP) and a bearer admin session, and the server lock file
    written so /ready (and so the status page's "Sync API") answers ready. Local fakes only. */
 const fs = require("node:fs");

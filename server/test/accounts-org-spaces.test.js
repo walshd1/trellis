@@ -9,12 +9,12 @@
  *          a forged session ties nothing and never fails the join
  *   POS-05 POST /v1/spaces/:id/link ties a link-only membership later (library credential + member token: 404 for a
  *          token of no member of that space, 403 for a member token as credential, idempotent, 409 once tied elsewhere)
- * Run: cd server && node --test test/p-accounts-org-spaces.test.js */
+ * Run: cd server && node --test test/accounts-org-spaces.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { startSaas, tokenIn, newDevice } = require("./p-accounts-helpers");
+const { startSaas, tokenIn, newDevice } = require("./accounts-helpers");
 
 describe("organisation members and shared spaces", () => {
   let h, A, B, C, devA, devB, devC, org, linked, other;

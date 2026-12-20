@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { snap, task } = require("./helpers");
-const { startSaas, newDevice, PASS } = require("./p-accounts-helpers");
+const { startSaas, newDevice, PASS } = require("./accounts-helpers");
 const U = require("../src/account-util");
 const AuditLog = require("../src/audit-log");
 

@@ -185,7 +185,7 @@ test("O-CT-05 the admin page's Cluster tab: features says cluster on the control
   const f = await adm("GET", "features", { session: S });
   assert.equal(f.status, 200, f.text); assert.equal(f.json.cluster, true, "the control node's admin page offers the Cluster tab");
   const nodeF = await api(c.nodes[0].base, "GET", "/admin/api/features", { token: null });
-  assert.equal(nodeF.status, 401, "a node's own admin page needs its own session (and says cluster: false; test/p-admin-console.test.js PAC-01)");
+  assert.equal(nodeF.status, 401, "a node's own admin page needs its own session (and says cluster: false; test/admin-consoles.test.js PAC-01)");
   const js = await (await fetch(P + "/admin/app.js")).text();
   assert.ok(js.includes('["cluster", "Cluster"]') && js.includes("cluster/drain") && js.includes("cluster/nodes/"), "the page script has the Cluster tab");
   assert.match(String((await fetch(P + "/admin")).headers.get("content-security-policy")), /script-src 'self'/, "under the page's CSP");

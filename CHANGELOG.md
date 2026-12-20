@@ -428,6 +428,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `cluster-helpers`, `o-cluster-slow-final` → `cluster-slow-final`, `o-helpers` → `exposition-helpers`. The chaos tier
   of `scripts/test-all.js` picks `ha.test.js` and `ha-*.test.js` (a plain `ha*` would take `handlers.test.js` too).
   Ids are unchanged. Clean code audit A11 step 4.
+- Tests: 21 more server test files take their new names (hosted accounts, abuse controls, billing and the status page):
+  `p-abuse*` → `abuse*`, `p-accounts*` → `accounts*`, `p-admin-console` → `admin-consoles`, `p-billing` → `billing`,
+  `p-billing-cluster` → `billing-cluster`, `p-billing-gaps` → `billing-seats-tax`, `p-billing-limits` →
+  `billing-limits`, `p-saas-cluster` → `hosted-cluster`, `p-status` → `status-page`, `p-status-uptime` →
+  `status-page-uptime`. Their helpers follow: `p-accounts-helpers`, `p-billing-helpers` and `p-edge-helpers` →
+  `accounts-helpers`, `billing-helpers` and `edge-helpers`. Ids are unchanged. Clean code audit A11 step 4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

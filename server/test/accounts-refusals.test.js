@@ -1,6 +1,6 @@
 "use strict";
 /* Hosted accounts: one case per refusal code of src/accounts.js (clean code audit A7 step 6), each asserting the status
- * and the code the client reads, against a local server with a fake mailer (test/p-accounts-helpers.js).
+ * and the code the client reads, against a local server with a fake mailer (test/accounts-helpers.js).
  *   PAR-01 sign-up: signup_closed, bad_email, weak_passphrase; verify: link_expired, bad_passphrase, exists
  *   PAR-02 sign-in: bad_login; ten wrong passphrases for one address → locked; the per-address limit → throttled
  *   PAR-03 reset: bad_email, link_expired (a made-up link and a used one), weak_passphrase
@@ -17,7 +17,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
-const { startSaas, tokenIn, newDevice, PASS } = require("./p-accounts-helpers");
+const { startSaas, tokenIn, newDevice, PASS } = require("./accounts-helpers");
 const { softKey } = require("./webauthn-soft");
 
 const refused = (r, status, code) => { assert.equal(r.status, status, r.text); assert.equal(r.json && r.json.code, code, r.text); };

@@ -6,10 +6,10 @@
    AR-04  rate limits: the abuse controls' "report" window (or 5 an hour per address without them); per-item cap
    AR-05  the admin API: unauthenticated or a library token → 401; list, dismiss, unpublish (the link then 404s); audited;
           report text comes back as JSON data only
-   Run: cd server && node --test test/p-abuse-reports.test.js */
+   Run: cd server && node --test test/abuse-reports.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { start, get } = require("./p-edge-helpers");
+const { start, get } = require("./edge-helpers");
 
 const publish = async (h, title = "Plan") => { const r = await h.api("POST", "/v1/publish", { body: { kind: "page", ref: "p1", title, doc: { md: "# Hello\n\nBody" } } }); assert.equal(r.status, 201, r.text); return r.json; };
 const form = (h, p, f, headers = {}) => get(h, p, { method: "POST", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded" }, headers), body: new URLSearchParams(f).toString() });

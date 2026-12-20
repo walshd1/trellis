@@ -1,6 +1,6 @@
 "use strict";
 /* Hosted billing with Stripe (package p-billing; src/billing.js, billing-stripe.js, billing-plans.js, billing-config.js;
- * docs/saas.md "Billing"). Against a local fake Stripe server (test/p-billing-helpers.js); never the network.
+ * docs/saas.md "Billing"). Against a local fake Stripe server (test/billing-helpers.js); never the network.
  *   PB-01 the plans file and the settings are validated strictly (unknown keys, bad prices, duplicates, keys, API base)
  *   PB-02 billing off: no webhook, app or admin routes, no "billing" in /account/api/info
  *   PB-03 webhook signatures: good, wrong, stale, malformed, missing; a replayed event id acts once; the other mode is
@@ -23,8 +23,8 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { startSaas, tokenIn } = require("./p-accounts-helpers");
-const { startBilling, plansFile, subObj, KEY, WHSEC, PLANS } = require("./p-billing-helpers");
+const { startSaas, tokenIn } = require("./accounts-helpers");
+const { startBilling, plansFile, subObj, KEY, WHSEC, PLANS } = require("./billing-helpers");
 const { parsePlans } = require("../src/billing-plans");
 const { billingConfig } = require("../src/billing-config");
 const { verifySignature, sign, formEncode, createStripe } = require("../src/billing-stripe");

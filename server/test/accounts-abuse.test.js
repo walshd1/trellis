@@ -7,11 +7,11 @@
  *   PAB-04 proof of work: 401 with a challenge, then accepted with the solved X-Trellis-Pow header (as the app does)
  *   PAB-05 organisation invites count against the invite limit
  *   PAB-06 with TRELLIS_SYNC_ABUSE off nothing changes (the accounts' own limits only)
- * Run: cd server && node --test test/p-accounts-abuse.test.js */
+ * Run: cd server && node --test test/accounts-abuse.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { startSaas, PASS } = require("./p-accounts-helpers");
+const { startSaas, PASS } = require("./accounts-helpers");
 
 const ON = { TRELLIS_SYNC_ABUSE: "1" };
 /** The first counter whose SHA-256("<challenge>:<n>") has `bits` leading zero bits (what app/js/security/pow-solve.js does). */

@@ -9,7 +9,7 @@
  *     X-Trellis-Pow header.
  *   TrellisPow.label() → the localised "working" text a caller can show while it runs (LX "pow.working").
  * Loads lazily (lzJS with "security/pow-solve") from the code that signs up or resets a password; nothing at start-up.
- * Tests: server/test/p-abuse-pow.test.js (PW-03 solves a real server challenge with this file in a VM, PW-04 withPow). */
+ * Tests: server/test/abuse-pow.test.js (PW-03 solves a real server challenge with this file in a VM, PW-04 withPow). */
 "use strict";
 const TrellisPow = (() => {
   const MAX_TRIES = 1 << 27;

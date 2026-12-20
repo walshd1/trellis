@@ -40,7 +40,7 @@
  * API: createStatus({config, dataDir, clock, audit, logger, probes}) with probes: {api() → Promise<bool>, jobs() →
  * {name: {fails, lastOkAt, lastRunAt}}, nodes() → Promise<[{id, ready}]>} → {route(req, res, url, send) → handled?,
  * adminRoute(req, res, part, M, {readJson, send, authorize}) → handled?, sample() → Promise, view(), start(), stop()};
- * pure helpers createSamples, uptimeOf, render, atom. Tests: server/test/p-status.test.js, p-status-uptime.test.js, http-error-coded.test.js (HEC-02: each admin refusal).
+ * pure helpers createSamples, uptimeOf, render, atom. Tests: server/test/status-page.test.js, status-page-uptime.test.js, http-error-coded.test.js (HEC-02: each admin refusal).
  */
 const fs = require("node:fs");
 const path = require("node:path");

@@ -2,7 +2,7 @@
 /**
  * The plans of hosted billing (package p-billing; src/billing.js; docs/saas.md "Billing"). The operator lists them in a
  * JSON file (TRELLIS_SYNC_BILLING_PLANS); this module reads it and validates it strictly, so a typo stops the server at
- * start instead of selling the wrong limits. Node built-ins only. Tests: test/p-billing.test.js (PB-01).
+ * start instead of selling the wrong limits. Node built-ins only. Tests: test/billing.test.js (PB-01).
  *
  * File format (every key optional unless marked; unknown keys are refused):
  *   {"plans": {

@@ -46,7 +46,7 @@
  *
  * API: createBilling({config, accounts, store, audit, logger, clock, admin, publicBase, fetchBase}) → {enabled,
  * webhook(req, res, send), adminRoute(req, res, url, {readJson, send}), sweep(now), start(), stop(), stateOf(kind, id),
- * effectivePlan(b, now), plans}. Tests: test/p-billing*.test.js.
+ * effectivePlan(b, now), plans}. Tests: test/billing*.test.js.
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");

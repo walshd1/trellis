@@ -62,7 +62,7 @@
  * subnetKey(ip), KINDS}; plus refusal(v) / refusalError(v) (the standard 401 / 403 / 429 answer of a verdict), wireCtx(ctx)
  * (the capped ctx sent to the control node) and the pure helpers subnetKey, expandIPv6, createSlidingWindow, solvePow (tests),
  * BUILTIN_DISPOSABLE.
- * Tests: server/test/p-abuse.test.js, p-abuse-pow.test.js, cluster-breaker.test.js (state carried to a new control leader).
+ * Tests: server/test/abuse.test.js, abuse-pow.test.js, cluster-breaker.test.js (state carried to a new control leader).
  */
 const fs = require("node:fs");
 const path = require("node:path");

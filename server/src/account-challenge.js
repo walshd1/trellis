@@ -8,7 +8,7 @@
  *
  * createChallenges({key, nodeId, now, ttlMs}) → {issue(purpose, bind) → string, parse(ch, purpose, bind) → {ch, exp, node}
  * | null (ours, well formed, live; says nothing about use), spend(ch, exp) → false when used already on this node}.
- * Loaded by: src/accounts.js. Tests: server/test/account-challenge.test.js, and the passkey cases of p-accounts.test.js.
+ * Loaded by: src/accounts.js. Tests: server/test/account-challenge.test.js, and the passkey cases of accounts.test.js.
  */
 const crypto = require("node:crypto");
 

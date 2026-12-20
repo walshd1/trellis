@@ -9,8 +9,8 @@
  *          incident post / update / resolve, each audited */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { start } = require("./p-edge-helpers");
-const { startBilling } = require("./p-billing-helpers");
+const { start } = require("./edge-helpers");
+const { startBilling } = require("./billing-helpers");
 
 test("PAC-01 /admin/api/features says which consoles the server has", async () => {
   const h = await start();

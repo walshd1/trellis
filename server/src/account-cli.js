@@ -12,7 +12,7 @@
  *        once; an account that owns organisations is refused unless --force (its organisations are then deleted too)
  *   trellis-sync-server account cancel-delete <email> [--data-dir DIR]
  *
- * API: main(argv, io) → exit code (io: {env, out, err} for tests). Tests: test/p-accounts-gdpr.test.js.
+ * API: main(argv, io) → exit code (io: {env, out, err} for tests). Tests: test/accounts-gdpr.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

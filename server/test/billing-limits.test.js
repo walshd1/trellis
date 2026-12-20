@@ -1,6 +1,6 @@
 "use strict";
 /* Per-plan limits are enforced per account library when billing is on (package p-billing; src/accounts.js nsLimits →
- * quota.js setBudgetFor, store.js maxDataFor, spaces.js setNsLimits; plans in test/p-billing-helpers.js: free = 4000 B
+ * quota.js setBudgetFor, store.js maxDataFor, spaces.js setNsLimits; plans in test/billing-helpers.js: free = 4000 B
  * storage, 3000 B data, 2 devices, 1 space; pro = 40000 B, 30000 B, 10 devices, 5 spaces). Local fakes only.
  *   PL-01 storage: an upload over the free plan's budget is refused (507 with the plan's quotaBytes); a plan change raises
  *         the budget at once, a downgrade lowers it again (what is stored stays)
@@ -10,8 +10,8 @@
  *   PL-04 devices: the plan's maxDevices; configured (non-account) libraries keep the server-wide limits */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { newDevice } = require("./p-accounts-helpers");
-const { startBilling } = require("./p-billing-helpers");
+const { newDevice } = require("./accounts-helpers");
+const { startBilling } = require("./billing-helpers");
 const { snap, task, TOKEN_A } = require("./helpers");
 
 /** Sign up and register a device → {c, d} (d.credential is a bearer token of the account's library). */

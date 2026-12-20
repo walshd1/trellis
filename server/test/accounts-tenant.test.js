@@ -5,7 +5,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { snap, task } = require("./helpers");
-const { startSaas, tokenIn, newDevice, PASS } = require("./p-accounts-helpers");
+const { startSaas, tokenIn, newDevice, PASS } = require("./accounts-helpers");
 
 describe("organisations and tenant isolation", () => {
   let h, A, B, C, devA, devB;

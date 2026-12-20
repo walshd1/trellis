@@ -14,10 +14,10 @@
  *   PX-07 account e-mail links (verify, reset, organisation invite) open the listed web origin the request came from; a
  *         native scheme, the server's own page or a near-miss origin get the public URL; an unlisted origin is refused
  *   PX-08 billing mails (sent outside a request) link to the listed web origin of the payer's last sign-in, else the public URL
- * Run: cd server && node --test test/p-accounts-cross-origin.test.js */
+ * Run: cd server && node --test test/accounts-cross-origin.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
-const { startSaas, tokenIn, newDevice, PASS } = require("./p-accounts-helpers");
+const { startSaas, tokenIn, newDevice, PASS } = require("./accounts-helpers");
 const { appOrigins, readZip } = require("../src/account-util");
 const { softKey } = require("./webauthn-soft");
 
@@ -129,7 +129,7 @@ describe("the account API from other origins", () => {
 });
 
 test("PX-06 billing sends people back to the listed https app origin", async () => {
-  const { startBilling } = require("./p-billing-helpers");
+  const { startBilling } = require("./billing-helpers");
   const h = await startBilling({ TRELLIS_SYNC_SAAS_APP_ORIGINS: WEB + "," + SHELL });
   try {
     await h.signup("buyer@example.org");
@@ -188,7 +188,7 @@ describe("account e-mail links open the listed app origin the request came from"
 });
 
 test("PX-08 billing mails link to the listed web origin the payer last signed in from, else the public URL", async () => {
-  const { startBilling, subObj } = require("./p-billing-helpers");
+  const { startBilling, subObj } = require("./billing-helpers");
   const h = await startBilling({ TRELLIS_SYNC_SAAS_APP_ORIGINS: WEB, TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.org", TRELLIS_SYNC_SAAS_ALLOW_HTTP: "1" });
   try {
     await h.signup("payer@example.org");

@@ -13,7 +13,7 @@
  * 65535 or more entries, or its central directory starts or ends past 4 GiB, the ZIP64 end of central directory record
  * and its locator precede the classic end record, whose fields then hold their "see ZIP64" maximum values. Archives that
  * need none of this stay plain ZIP (version 2.0). {zip64: "force"} writes every ZIP64 structure for every entry (tests).
- * Tests: test/p-accounts.test.js, test/p-accounts-zip64.test.js.
+ * Tests: test/accounts.test.js, test/accounts-zip64.test.js.
  */
 const fsp = require("node:fs/promises");
 const zlib = require("node:zlib");

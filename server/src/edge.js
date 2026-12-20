@@ -22,7 +22,7 @@
  *
  * API: createEdge({config, store, audit, logger, clock, admin, ha, publish, clientIp, publicBase, nodeMap, isDraining}) →
  * {enabled, abuse, status, reports, adminRoute, publicRoute, setJobSource(fn), start(), stop(), clientIp};
- * registerMetrics(registry, getApp). Tests: server/test/p-status*.test.js, p-abuse*.test.js.
+ * registerMetrics(registry, getApp). Tests: server/test/status-page*.test.js, abuse*.test.js.
  */
 const { createAbuse, KINDS } = require("./edge-abuse");
 const { createStatus } = require("./edge-status");

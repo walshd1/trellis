@@ -6,7 +6,7 @@
  *   PAP-02 new outgoing and incoming webhooks count against the webhook limit; changing an existing webhook does not
  *   PAP-03 a banned library can neither publish nor create a webhook (403 banned)
  *   PAP-04 with the abuse controls off nothing is checked
- * Run: cd server && node --test test/p-abuse-publish.test.js */
+ * Run: cd server && node --test test/abuse-publish.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp } = require("./helpers");

@@ -8,7 +8,7 @@
    PW-04  the app helper's withPow retries once with the X-Trellis-Pow header after a pow_required answer
    PW-05  the challenge route: GET only, a known kind, its own rate limit; absent while proof of work is off
    PW-06  in a cluster every node accepts a challenge another node issued (key from the node token)
-   Run: cd server && node --test test/p-abuse-pow.test.js */
+   Run: cd server && node --test test/abuse-pow.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -16,7 +16,7 @@ const os = require("node:os");
 const path = require("node:path");
 const vm = require("node:vm");
 const crypto = require("node:crypto");
-const { start, get } = require("./p-edge-helpers");
+const { start, get } = require("./edge-helpers");
 const { edgeConfig } = require("../src/edge-config");
 const A = require("../src/edge-abuse");
 

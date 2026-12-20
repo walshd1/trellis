@@ -8,11 +8,11 @@
    ST-06  incident text is escaped in HTML and Atom (XSS)
    ST-07  TRELLIS_SYNC_STATUS_PATH serves elsewhere; reserved or malformed paths are refused at start
    ST-08  in a cluster each node's ready state is listed by id, never by address
-   Run: cd server && node --test test/p-status.test.js */
+   Run: cd server && node --test test/status-page.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
-const { start, get } = require("./p-edge-helpers");
+const { start, get } = require("./edge-helpers");
 const { TOKEN_A } = require("./helpers");
 const { loadConfig } = require("../src/config");
 const { createStatus, CSS_HASH } = require("../src/edge-status");

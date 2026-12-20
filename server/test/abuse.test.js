@@ -8,13 +8,13 @@
    AB-06  the admin ban API: unauthenticated or a library token → 401; list, add, lift (audited); bad keys refused
    AB-07  metrics: trellis_abuse_* exported through the node metrics registry; respond() answers
    AB-08  configuration: TRELLIS_SYNC_ABUSE_LIMITS and friends validated
-   Run: cd server && node --test test/p-abuse.test.js */
+   Run: cd server && node --test test/abuse.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { start, get } = require("./p-edge-helpers");
+const { start, get } = require("./edge-helpers");
 const { TOKEN_A } = require("./helpers");
 const { loadConfig } = require("../src/config");
 const { edgeConfig } = require("../src/edge-config");

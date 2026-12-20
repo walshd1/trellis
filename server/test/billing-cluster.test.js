@@ -9,8 +9,8 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const H = require("./cluster-helpers");
-const { client, tokenIn, PASS, fakeSmtp } = require("./p-accounts-helpers");
-const { fakeStripe, plansFile, subObj, KEY, WHSEC } = require("./p-billing-helpers");
+const { client, tokenIn, PASS, fakeSmtp } = require("./accounts-helpers");
+const { fakeStripe, plansFile, subObj, KEY, WHSEC } = require("./billing-helpers");
 const { sign } = require("../src/billing-stripe");
 
 /** POST a signed event to base's webhook → {status, json}. */

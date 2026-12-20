@@ -4,7 +4,7 @@
  * src/cluster/proxy.js): e-mail parsing in linear time, the e-mail lookup key, signed single-use tokens, passphrase hashing
  * (scrypt, the same format and cost as the administrators' passwords in src/admin.js, but asynchronous so a sign-in never
  * blocks the event loop), and the ZIP writer of the self-service export (src/account-zip.js, re-exported here: stored entries,
- * ZIP64 past 4 GiB or 65535 entries). Node built-ins only. Tests: test/p-accounts.test.js, test/p-accounts-zip64.test.js.
+ * ZIP64 past 4 GiB or 65535 entries). Node built-ins only. Tests: test/accounts.test.js, test/accounts-zip64.test.js.
  */
 const crypto = require("node:crypto");
 

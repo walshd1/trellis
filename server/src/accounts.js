@@ -58,7 +58,7 @@
  *
  * API: createAccounts(ctx) → {enabled, ready, route(req, res, url, io), health(), limitsFor, setLimitsProvider, seats,
  * onEvent, sweep(now), start(), stop(), findByEmail(email), exportTo(ns, out), purge(ns), scheduleDelete(ns), list(),
- * attachPeer(peer), adminRoute(...)}. Tests: test/p-accounts*.test.js, test/p-saas-cluster.test.js.
+ * attachPeer(peer), adminRoute(...)}. Tests: test/accounts*.test.js, test/hosted-cluster.test.js.
  */
 const fsp = require("node:fs/promises");
 const fs = require("node:fs");

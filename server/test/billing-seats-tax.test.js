@@ -1,7 +1,7 @@
 "use strict";
 /* Hosted billing: seats, organisation plans for members, deletion withdrawal and Stripe Tax (src/billing.js,
  * billing-plans.js, billing-config.js; src/accounts.js orgPlansOf; src/account-orgs.js seat events). Against the local fake
- * Stripe server (test/p-billing-helpers.js); never the network.
+ * Stripe server (test/billing-helpers.js); never the network.
  *   PBG-01 open invitations are billed as seats: an invite raises the subscription quantity, a revoke or an expired invite
  *          lowers it, and a checkout counts open invitations
  *   PBG-02 an organisation plan's memberLimits raise its members' own library limits while they belong to it (the more
@@ -10,12 +10,12 @@
  *          but not one the person had cancelled in the portal
  *   PBG-04 TRELLIS_SYNC_BILLING_AUTOMATIC_TAX=1: Checkout asks Stripe Tax (address and tax ids collected) and a live
  *          subscription without it is switched on once; off by default
- * Run: cd server && node --test test/p-billing-gaps.test.js */
+ * Run: cd server && node --test test/billing-seats-tax.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { tokenIn } = require("./p-accounts-helpers");
-const { startBilling, plansFile, subObj, KEY, WHSEC, PLANS } = require("./p-billing-helpers");
+const { tokenIn } = require("./accounts-helpers");
+const { startBilling, plansFile, subObj, KEY, WHSEC, PLANS } = require("./billing-helpers");
 const { parsePlans } = require("../src/billing-plans");
 const { billingConfig } = require("../src/billing-config");
 

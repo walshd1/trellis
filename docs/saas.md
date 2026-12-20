@@ -70,7 +70,7 @@ request of the person triggers, use the origin of the account's last sign-in (ke
 only while it is still listed). The link base is never taken from anything else in the request, so a link cannot point
 anywhere that is not on the list. Billing sends people back to the app's own origin when it
 is `https://`, otherwise to `TRELLIS_SYNC_BILLING_RETURN_URL`. Without the setting, the native apps and other origins
-keep using the device-pairing flow. Tests: p-accounts-cross-origin.test.js, app/test/accounts.smoke.js PAS-07.
+keep using the device-pairing flow. Tests: accounts-cross-origin.test.js, app/test/accounts.smoke.js PAS-07.
 
 ## Setting it up
 
@@ -103,7 +103,7 @@ TRELLIS_SYNC_WEB_DIR=/srv/trellis/web                # serve the app from the sa
   `TRELLIS_SYNC_ABUSE_POW` a proof of work the app's account screen solves by itself (publishing and webhooks are
   checked without a proof of work, as API clients can't solve one; a refusal is 429 or, when banned, 403 with
   `Retry-After`). In a cluster set the same variables on the control node, which then decides for all nodes
-  ([Cluster](#cluster)). Tests: p-accounts-abuse.test.js, p-abuse-publish.test.js, p-saas-cluster.test.js.
+  ([Cluster](#cluster)). Tests: accounts-abuse.test.js, abuse-publish.test.js, hosted-cluster.test.js.
 
 ### Cluster
 
