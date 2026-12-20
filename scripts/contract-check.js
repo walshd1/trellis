@@ -89,7 +89,7 @@ const TEST_EXAMPLES = new Set(["x.test.js"]); // CONTRACT.md's "node test/x.test
 /** test/… paths a text mentions, each {dir, name, line}: dir is the folder before test/ ("", "app/", "server/", "deploy/"). */
 function testPathsIn(text) {
   const out = [];
-  text.split("\n").forEach((l, i) => { for (const m of l.matchAll(/(?<![\w.\/-])((?:app|server|deploy)\/)?test\/([\w*.-]+\.js)(?![\w\/])/g)) if (!TEST_EXAMPLES.has(m[2])) out.push({ dir: m[1] || "", name: m[2], line: i + 1 }); });
+  text.split("\n").forEach((l, i) => { for (const m of l.matchAll(/(?<![\w./-])((?:app|server|deploy)\/)?test\/([\w*.-]+\.js)(?![\w/])/g)) if (!TEST_EXAMPLES.has(m[2])) out.push({ dir: m[1] || "", name: m[2], line: i + 1 }); });
   return out;
 }
 const listCache = new Map();
