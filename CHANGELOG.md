@@ -487,6 +487,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the vendored module take the new name too; behaviour and routes are unchanged. Clean code audit A11 step 7.
 - App: `LinkTitles` (was `W13C`, `js/tasks/link-titles.js`) and `ProjectTools` (was `W13B`, set by
   `js/projects/project-tools.js` when it loads), with the old names as aliases. Clean code audit A11 step 7.
+- App: `InlineRename` (was `W13A`, `js/tasks/interact.js`) and `InlineRenameParts` (was `W13AX`,
+  `js/tasks/inline-rename.js`), with the old names as aliases. Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

@@ -155,12 +155,12 @@ const KP = (() => {
     if (mod) { const c = e.code || ""; if (/^Key[A-Z]$/.test(c)) k = c.slice(3).toLowerCase(); else if (/^Digit\d$/.test(c)) k = c.slice(5); else if (k.length === 1) k = k.toLowerCase(); }
     return (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (mod || k.length > 1) ? "Shift+" : "") + k;
   };
-  /** Shift+Enter (Vim e, Emacs Ctrl+E): open the selected task for editing. The Rename key (F2): in-row rename (W13A). */
+  /** Shift+Enter (Vim e, Emacs Ctrl+E): open the selected task for editing. The Rename key (F2): in-row rename (InlineRename). */
   function editKey(e) {
     if (e.isComposing || typing(e.target) || !$("#modalWrap").hidden || document.querySelector(".cap-wrap:not([hidden])") || (window.UX && UX.rec) || /^(BUTTON|A|SUMMARY)$/.test(e.target.tagName || "")) return false;
     const n = keyName(e), pre = S.settings.keyPreset, t = cur(); if (!t) return false;
     if (n === "Shift+Enter" || (pre === "vim" && n === "e") || (pre === "emacs" && n === "Ctrl+e")) return openTaskEdit(t.id), true;
-    return n === (window.UX && UX.effKey ? UX.effKey("rename") : "F2") && W13A.f2Row() && W13A.rename(t.id);
+    return n === (window.UX && UX.effKey ? UX.effKey("rename") : "F2") && InlineRename.f2Row() && InlineRename.rename(t.id);
   }
   /** Handle a key for the active preset; returns true when it was used. */
   function handle(e) {

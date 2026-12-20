@@ -1295,7 +1295,7 @@
   },
   "js/tasks/inline-rename.js": {
    "area": "tasks",
-   "note": "lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list"
+   "note": "lazy (ui-interact.js InlineRename); one lazy unit: in-place rename and the installed-font list"
   },
   "js/projects/workspace-isolation.js": {
    "area": "projects",

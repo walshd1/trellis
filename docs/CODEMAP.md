@@ -846,7 +846,7 @@ Folder: `app/js/tasks`. Contract: [CONTRACT.md, tasks](../app/CONTRACT.md#featur
 | [`js/tasks/link-titles.js`](#f-js-tasks-link-titles-js) | start-up | A captured web address gets a link and its page's title |
 | [`js/tasks/drawer-ui.js`](#f-js-tasks-drawer-ui-js) | lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")` | The task drawer's body (js/tasks/drawer.js) |
 | [`js/tasks/email-reminders-ui.js`](#f-js-tasks-email-reminders-ui-js) | lazy, loaded by `js/tasks/email-reminders.js Lazy.group("w5d-mail")` | E-mail reminders and digest through the sync server (W5D |
-| [`js/tasks/inline-rename.js`](#f-js-tasks-inline-rename-js) | lazy, loaded by `js/tasks/interact.js` | Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by W13A (js/tasks/interact.js): - rename(id): in-place rename of a list row (task menu "Rename", F2 … |
+| [`js/tasks/inline-rename.js`](#f-js-tasks-inline-rename-js) | lazy, loaded by `js/tasks/interact.js` | Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by InlineRename (js/tasks/interact.js): - rename(id): in-place rename of a list row (task menu … |
 | [`js/tasks/link-titles-fetch.js`](#f-js-tasks-link-titles-fetch-js) | lazy, loaded by `js/tasks/link-titles.js` | Page titles for captured web addresses |
 | [`js/tasks/planning-pages.js`](#f-js-tasks-planning-pages-js) | lazy, loaded by `js/tasks/planning.js Lazy.group("pnpages")` | The Forecast (OmniFocus day strip |
 | [`js/tasks/sp-vikunja-pages.js`](#f-js-tasks-sp-vikunja-pages-js) | lazy, loaded by `js/tasks/sp-vikunja-extras.js Lazy.group("spvpages")` | Super Productivity / Vikunja actions and pages of js/tasks/sp-vikunja-extras.js that only run on first use |
@@ -899,8 +899,8 @@ Markdown notes; list density (Ctrl/Cmd+Shift+C). Loads at start-up (an index.htm
 Trellis interactions: quick-add token suggestions, capture Focus star and destination, task context menu (right-click / long-press), Ctrl/Cmd and Shift multi-select, …
 
 - Loads: start-up
-- Defines (main: `W13A`): `W13A`, `Interact`
-- Tests: inbound-coverage.test.js, ui-interact.smoke.js, w13-tasks.smoke.js*
+- Defines (main: `InlineRename`): `InlineRename`, `Interact`
+- Tests: inbound-coverage.test.js, ui-interact.smoke.js
 
 <a id="f-js-tasks-outline-js"></a>
 ### js/tasks/outline.js
@@ -1360,10 +1360,10 @@ E-mail reminders and digest through the sync server (W5D
 <a id="f-js-tasks-inline-rename-js"></a>
 ### js/tasks/inline-rename.js
 
-Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by W13A (js/tasks/interact.js): - rename(id): in-place rename of a list row (task menu "Rename", F2 …
+Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by InlineRename (js/tasks/interact.js): - rename(id): in-place rename of a list row (task menu …
 
-- Loads: lazy, loaded by `js/tasks/interact.js`; lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list
-- Defines: `W13AX`
+- Loads: lazy, loaded by `js/tasks/interact.js`; lazy (ui-interact.js InlineRename); one lazy unit: in-place rename and the installed-font list
+- Defines: `InlineRenameParts`
 - Tests: w13-tasks.smoke.js
 
 <a id="f-js-tasks-link-titles-fetch-js"></a>
@@ -5372,6 +5372,8 @@ Every global name, with the file that defines it (several when more than one fil
 | `initBackend` | `js/core/core-persist.js` |
 | `injectProjectRepeat` | `js/tasks/planning.js` |
 | `inkColor` | `js/core/core-state.js` |
+| `InlineRename` | `js/tasks/interact.js` |
+| `InlineRenameParts` | `js/tasks/inline-rename.js` |
 | `integrationDrawerHTML` | `js/integrations/connectors.js` |
 | `Integrations` | `js/integrations/jira-omni.js` |
 | `Interact` | `js/tasks/interact.js` |
@@ -6077,8 +6079,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W10U` | `js/settings/settings-search.js` |
 | `W11X` | `js/security/redaction.js`, `js/security/sanitizer.js` |
 | `W12U` | `js/settings/look-presets.js` |
-| `W13A` | `js/tasks/interact.js` |
-| `W13AX` | `js/tasks/inline-rename.js` |
 | `w13b` | `js/core/ui-lazy.js` |
 | `W13CM` | `js/ai/stt-offline.js`, `js/io/outlook-tasks.js`, `js/platform/web-push-sync.js`, `js/sync/dropbox-files.js`, `js/tasks/link-titles-fetch.js` |
 | `W13D_NATIVE` | `js/platform/native-shell.js` |

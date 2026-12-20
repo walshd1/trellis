@@ -31,6 +31,8 @@
     W12Csl: () => Csl, // js/notes/csl.js
     W13C: () => LinkTitles, // js/tasks/link-titles.js
     W13B: () => ProjectTools, // js/core/ui-lazy.js (set by js/projects/project-tools.js)
+    W13A: () => InlineRename, // js/tasks/interact.js
+    W13AX: () => InlineRenameParts, // js/tasks/inline-rename.js
   };
   Object.keys(ALIASES).forEach(k => Object.defineProperty(window, k, { get() { try { return ALIASES[k](); } catch (e) { return undefined; } } }));
 })();

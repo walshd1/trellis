@@ -1,4 +1,4 @@
-/* Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by W13A (js/tasks/interact.js):
+/* Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by InlineRename (js/tasks/interact.js):
  *   - rename(id): in-place rename of a list row (task menu "Rename", F2 when Settings → Keyboard → "F2 renames" is "In the
  *     row"). The row's .row-title is swapped for <input class="w13a-rename"> with the whole title selected; Enter or blur
  *     saves the trimmed text through updateTask (undoable, syncs like any title edit; an empty text keeps the old title),
@@ -11,7 +11,7 @@
  *     field alone applies the name. The font list stays in memory on this page: it is never stored, sent or logged.
  * Tests: test/w13-tasks.smoke.js (W13A-xx). */
 "use strict";
-globalThis.W13AX = (() => {
+globalThis.InlineRenameParts = (() => {
   /* ---------- in-place rename ---------- */
   function rename(id) {
     const t = S.tasks[id]; if (!t) return;
