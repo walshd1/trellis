@@ -1069,7 +1069,7 @@
   },
   "js/tasks/date-only-reminders.js": {
    "area": "tasks",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes \"reminders:times\" stage (after js/tasks/time-zones.js's, step 5) and Settings order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.ServerFeatures (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes \"reminders:times\" stage (after js/tasks/time-zones.js's, step 5) and Settings order."
   },
   "js/tasks/attachments-server.js": {
    "area": "tasks",
@@ -1077,7 +1077,7 @@
   },
   "js/sync/live-push.js": {
    "area": "sync",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
   },
   "js/platform/web-push.js": {
    "area": "platform",

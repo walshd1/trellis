@@ -404,7 +404,7 @@ declare var W6U: any;
 /** js/tasks/checklist.js */
 declare var W9U: any;
 /** js/tasks/date-only-reminders.js */
-declare var W10D: any;
+declare var ServerFeatures: any;
 /** js/tasks/default-times.js */
 declare var W9D: any;
 /** js/tasks/due-soon.js */

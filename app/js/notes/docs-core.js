@@ -27,13 +27,13 @@ const DocsCore = (() => {
     if (!name) { try { name = defaultDeviceName(); } catch (e) { name = ""; } }
     return { id: String(id || "browser"), name: String(name || IT("thisDevice", "This device")) };
   }
-  /** The sync server the docs features talk to ({url, token}), or null in the sandbox or with none set up (asked of js/platform W10D only once one is configured). @returns {Promise<object|null>} */
+  /** The sync server the docs features talk to ({url, token}), or null in the sandbox or with none set up (asked of js/platform ServerFeatures only once one is configured). @returns {Promise<object|null>} */
   async function server() {
     if (Sandbox.active) return null;
-    /* nothing set up: answer without asking W10D, whose 5-second cache would otherwise hold "no server" for a server the user
+    /* nothing set up: answer without asking ServerFeatures, whose 5-second cache would otherwise hold "no server" for a server the user
        (or a test) configures right after start-up and delay its first large-file upload */
     try { const M = TrellisStorage.meta, c = M.get("w5dServer", {}) || {}; if (!(c.url && c.token) && !/selfhosted/.test((M.get("sync", {}) || {}).provider || "")) return null; } catch (e) { return null; }
-    try { return window.W10D && W10D.server ? await W10D.server() : null; } catch (e) { return null; }
+    try { return window.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server() : null; } catch (e) { return null; }
   }
   const D = { saved: [], test: {} };
   /** Save a file the docs features export (D.saved keeps text or bytes for the tests; D.test.noDownload skips the download) through core.js saveDownload, toasting saved or not saved. @param {string} filename @param {string|Uint8Array} data @param {string} type */

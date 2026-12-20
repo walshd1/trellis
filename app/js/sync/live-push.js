@@ -1,9 +1,9 @@
-/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (W10D; prefix w10d).
+/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (ServerFeatures; prefix w10d).
  * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS, Hooks sync:after and tracking:after. Tests: test/sw-cache.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 (() => {
-  if (!window.W10D) return;
-  const W = W10D;
+  if (!window.ServerFeatures) return;
+  const W = ServerFeatures;
   const IT = LXP("w10d.");
   const { META, deviceName, e2eOn, wireDevice, cat, refresh } = W._h;
 

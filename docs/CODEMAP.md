@@ -610,7 +610,7 @@ The user's sync server for the app (PagesStore
 
 Live push from the sync server
 
-- Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks "sync:after" (step 5; it wrapped syncNow); its Hooks "tracking:after" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order.
+- Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks "sync:after" (step 5; it wrapped syncNow); its Hooks "tracking:after" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order.
 - Tests: inbound-coverage.test.js, inbound.test.js, server-trust.test.js, sw-cache.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-sync-live-upload-js"></a>
@@ -841,8 +841,8 @@ Folder: `app/js/tasks`. Contract: [CONTRACT.md, tasks](../app/CONTRACT.md#featur
 | [`js/tasks/tracking-presence-sooner.js`](#f-js-tasks-tracking-presence-sooner-js) | start-up | Tracking presence published sooner |
 | [`js/tasks/multi-select.js`](#f-js-tasks-multi-select-js) | start-up | Multi-select: changing lists clears the selection; Export selected as CSV saves a file (prefix w10u). Loads at start-up (an index.html script). Registers: AFTER, Hooks: … |
 | [`js/tasks/inline-paste.js`](#f-js-tasks-inline-paste-js) | start-up | Pasting several lines into an inline new-task field offers "Add N tasks", like the quick-add box |
-| [`js/tasks/date-only-reminders.js`](#f-js-tasks-date-only-reminders-js) | start-up | Date-only reminders at a chosen time (W10D |
-| [`js/tasks/attachments-server.js`](#f-js-tasks-attachments-server-js) | start-up | Large attachments through the sync server's blob store (W10D.blob* |
+| [`js/tasks/date-only-reminders.js`](#f-js-tasks-date-only-reminders-js) | start-up | Date-only reminders at a chosen time (ServerFeatures |
+| [`js/tasks/attachments-server.js`](#f-js-tasks-attachments-server-js) | start-up | Large attachments through the sync server's blob store (ServerFeatures.blob* |
 | [`js/tasks/link-titles.js`](#f-js-tasks-link-titles-js) | start-up | A captured web address gets a link and its page's title |
 | [`js/tasks/drawer-ui.js`](#f-js-tasks-drawer-ui-js) | lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")` | The task drawer's body (js/tasks/drawer.js) |
 | [`js/tasks/email-reminders-ui.js`](#f-js-tasks-email-reminders-ui-js) | lazy, loaded by `js/tasks/email-reminders.js Lazy.group("w5d-mail")` | E-mail reminders and digest through the sync server (W5D |
@@ -1317,16 +1317,16 @@ Pasting several lines into an inline new-task field offers "Add N tasks", like t
 <a id="f-js-tasks-date-only-reminders-js"></a>
 ### js/tasks/date-only-reminders.js
 
-Date-only reminders at a chosen time (W10D
+Date-only reminders at a chosen time (ServerFeatures
 
-- Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes "reminders:times" stage (after js/tasks/time-zones.js's, step 5) and Settings order.
-- Defines (main: `W10D`): `W10D`
-- Tests: delta-sync.smoke.js*, extension-order.smoke.js*, files-safety.smoke.js*, globals.smoke.js*, live-upload-switch.smoke.js*, perf-w11p.smoke.js*, redteam-crypto2.smoke.js*, render-safety.smoke.js*, server-backup-drill.smoke.js*, sync-block-merge.test.js*, wave10-data.smoke.js
+- Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. Creates window.ServerFeatures (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes "reminders:times" stage (after js/tasks/time-zones.js's, step 5) and Settings order.
+- Defines (main: `ServerFeatures`): `ServerFeatures`
+- Tests: wave10-data.smoke.js
 
 <a id="f-js-tasks-attachments-server-js"></a>
 ### js/tasks/attachments-server.js
 
-Large attachments through the sync server's blob store (W10D.blob*
+Large attachments through the sync server's blob store (ServerFeatures.blob*
 
 - Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. Its ATTACHMENT_STORES entry (sync-server files) is pushed after js/tasks/attachments-large.js's (wave7-data.js's slot), so it is tried first and runs around it (step 5).
 - Tests: redteam-crypto2.test.js, wave10-data.smoke.js
@@ -1347,7 +1347,7 @@ The task drawer's body (js/tasks/drawer.js)
 
 - Loads: lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")`; The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group "drawer" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler.
 - Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `tPart`
-- Tests: features.smoke.js, html-tag.smoke.js, net-sec.smoke.js, startup-lazy.smoke.js
+- Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, net-sec.smoke.js, startup-lazy.smoke.js
 
 <a id="f-js-tasks-email-reminders-ui-js"></a>
 ### js/tasks/email-reminders-ui.js
@@ -5801,6 +5801,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `secretUrlCtl` | `js/tasks/cross-tool-extras.js` |
 | `seq` | `js/core/main.js` |
 | `seqTimer` | `js/core/main.js` |
+| `ServerFeatures` | `js/tasks/date-only-reminders.js` |
 | `setCalStatus` | `js/tasks/reminders.js` |
 | `setDatePart` | `js/tasks/drawer-ui.js` |
 | `setEvening` | `js/tasks/planning.js` |
@@ -6073,7 +6074,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `VS` | `js/core/core-projects.js` |
 | `VX` | `js/views/planner.js` |
 | `W10A` | `js/settings/ai-switch.js` |
-| `W10D` | `js/tasks/date-only-reminders.js` |
 | `W10I` | `js/platform/web-push.js` |
 | `W10IUI` | `js/platform/web-push-settings.js` |
 | `W10U` | `js/settings/settings-search.js` |

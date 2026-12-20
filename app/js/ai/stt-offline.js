@@ -17,7 +17,7 @@
   let SL = null, slP = null; const ST = { job: null, msg: "", tx: null, lang: {} };
   /** Load js/ai/stt-local.js once (a failed load can be retried). → Promise<TrellisSttLocal> */
   const sttLoad = () => SL ? Promise.resolve(SL) : slP || (slP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/ai/stt-local.js"; s.onload = () => ((SL = W.TrellisSttLocal || null) ? res(SL) : rej(new Error("stt"))); s.onerror = () => { slP = null; rej(new Error("stt")); }; document.head.appendChild(s); }));
-  const syncServer = async () => (W.W10D && W10D.server ? await W10D.server().catch(() => null) : null);
+  const syncServer = async () => (W.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server().catch(() => null) : null);
   /** Where model files come from: {source, token}: the address in Settings, else the sync server's /v1/models with its token
    *  (sent to that server only), else {source: ""}. */
   const sttSource = async () => { const own = String(lpGet("sttModelSource", "") || "").trim(); if (own) return { source: own, token: "" }; const srv = await syncServer(); return srv ? { source: srv.base + "/v1/models", token: srv.token || "" } : { source: "", token: "" }; };

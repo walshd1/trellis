@@ -33,6 +33,7 @@
     W13B: () => ProjectTools, // js/core/ui-lazy.js (set by js/projects/project-tools.js)
     W13A: () => InlineRename, // js/tasks/interact.js
     W13AX: () => InlineRenameParts, // js/tasks/inline-rename.js
+    W10D: () => ServerFeatures, // js/tasks/date-only-reminders.js (attachments-server.js and live-push.js add members)
   };
   Object.keys(ALIASES).forEach(k => Object.defineProperty(window, k, { get() { try { return ALIASES[k](); } catch (e) { return undefined; } } }));
 })();

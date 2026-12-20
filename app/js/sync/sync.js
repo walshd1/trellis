@@ -1173,7 +1173,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
   let snap = null;
   const codec = TrellisSync.getCodec();
   const engine = TrellisDeltaSync.create({
-    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
+    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof ServerFeatures === "object" && ServerFeatures && ServerFeatures.wireDevice ? ServerFeatures.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
     request: body => client.delta(body),
     keep: personal || undefined,
     applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { invalidateHeader(); scheduleRender(); } catch (e) { /* no view (tests) */ } },

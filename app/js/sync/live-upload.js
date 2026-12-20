@@ -11,7 +11,7 @@
   const provider = () => { try { return ((meta() && meta().get("sync", {})) || {}).provider || ""; } catch (e) { return ""; } };
   const liveOn = () => { try { const m = meta(); const v = m && m.get("w11pLiveUpload", null); return v !== false; } catch (e) { return true; } };
   W.setLiveUpload = on => { const m = meta(); if (m) m.set("w11pLiveUpload", on ? null : false); };
-  const live = () => !!(window.W10D && W10D.push && W10D.push.state === "live");
+  const live = () => !!(window.ServerFeatures && ServerFeatures.push && ServerFeatures.push.state === "live");
   let timer = null;
   /* Every write reaches js/core/store.js (core.js's base persist*), tagged with its origin. Records written by a sync
      (applySnapshot: "remote"; the synchronous start of syncNow: "sync") are not local edits. The timer's own saves

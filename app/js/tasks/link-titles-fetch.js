@@ -33,7 +33,7 @@
     const p = (async () => {
       try {
         if (appEnv()) { const v = await W10A.appPreview(url, { ask }); return v && v.title ? { title: clean(v.title) } : { fail: true }; }
-        const srv = W.W10D && W10D.server ? await W10D.server().catch(() => null) : null;
+        const srv = W.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server().catch(() => null) : null;
         if (srv) {
           const r = await tfetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(url), { headers: { Authorization: "Bearer " + srv.token } });
           if (r.ok) { const j = await r.json().catch(() => ({})); return j && j.title ? { title: clean(j.title) } : { fail: true }; }

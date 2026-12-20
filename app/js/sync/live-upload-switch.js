@@ -20,7 +20,7 @@ const LiveUploadSwitch = (() => {
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;
   W.setLiveUpload = on => RenderPerf.setLiveUpload(!!on);
-  const channel = () => (window.W10D && W10D.push && W10D.push.state) || "";
+  const channel = () => (window.ServerFeatures && ServerFeatures.push && ServerFeatures.push.state) || "";
   /** Settings → Sync: the "Upload changes right away" switch and whether the live channel to the sync server is
    * connected now. */
   function liveHTML() {

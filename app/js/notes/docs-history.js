@@ -137,13 +137,13 @@ const DocsHistory = (() => {
   const lastUp = new Map();
   /** Add a page's newest closed local version to its synced history (page.hist, its body stored on the sync server) when a server is set up and that version is not there yet. @returns {Promise<object|null>} */
   async function upload(pid, force) {
-    const srv = await DX.server(); const p = DX.page(pid); if (!srv || !p || p.deletedAt || !window.W10D || !W10D.blobBody) return null;
+    const srv = await DX.server(); const p = DX.page(pid); if (!srv || !p || p.deletedAt || !window.ServerFeatures || !ServerFeatures.blobBody) return null;
     const l = await newest(pid); if (!l || !l.closed || l.remote) return null;
     const hist = Array.isArray(p.hist) ? p.hist : [];
     if (hist.some(h => h && h.id === l.id)) return null;
     if (!force && now() - (lastUp.get(pid) || 0) < W.cfg.uploadEveryMs && !W.test.alwaysUpload) return null;
     const json = JSON.stringify({ v: 1, page: pid, title: l.title, body: l.body, at: l.at, dev: l.dev, devName: l.devName, label: l.label || null });
-    const up = await W10D.blobBody(new Blob([json], { type: "application/json" })); if (!up) return null; // encryption on but locked
+    const up = await ServerFeatures.blobBody(new Blob([json], { type: "application/json" })); if (!up) return null; // encryption on but locked
     const r = await fetch(srv.base + "/v1/attachments/blobs/" + up.hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: up.body });
     if (!r.ok) { W.lastErr = "HTTP " + r.status; return null; }
     lastUp.set(pid, now());
@@ -161,7 +161,7 @@ const DocsHistory = (() => {
     const r = await fetch(srv.base + "/v1/attachments/blobs/" + h.blob, { headers: { Authorization: "Bearer " + srv.token } });
     if (!r.ok) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const raw = await r.blob();
-    const f = await W10D.blobFile({ blob: h.blob, blobEnc: h.enc || undefined, name: "version", size: Math.max(Number(h.size) || 0, raw.size) }, raw);
+    const f = await ServerFeatures.blobFile({ blob: h.blob, blobEnc: h.enc || undefined, name: "version", size: Math.max(Number(h.size) || 0, raw.size) }, raw);
     const o = SafeJSON.or(await f.text(), null, { maxDepth: 64 });
     if (!o || o.page !== pid) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const v = { id: h.id, page: pid, at: Number(o.at) || h.at, dev: String(o.dev || h.dev || ""), devName: String(o.devName || h.devName || ""), title: String(o.title || ""), body: String(o.body || ""), size: String(o.body || "").length, closed: true, remote: true, label: o.label || undefined };

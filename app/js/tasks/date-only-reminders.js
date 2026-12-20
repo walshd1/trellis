@@ -1,5 +1,6 @@
-/* Date-only reminders at a chosen time (W10D: merged test hook; prefix w10d).
- * Loads at start-up (an index.html script), main global W10D.
+/* Date-only reminders at a chosen time (ServerFeatures: merged test hook; prefix w10d).
+ * Loads at start-up (an index.html script). Creates ServerFeatures, the namespace of the features that use the sync server
+ *   (js/tasks/attachments-server.js, js/sync/live-push.js and this file add its members).
  * ACT handlers: w10d-rem. Registers: SETTINGS_SECTIONS, Pipes: reminders:times. Settings written: w10dDateRem (not in
  *   SYNC_KEYS).
  * Tests: extension-order.smoke.js, globals.smoke.js, perf-w11p.smoke.js, files-safety.smoke.js,
@@ -9,7 +10,7 @@
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
   const IT = LXP("w10d.");
-  /** @type {any} open namespace: other code adds members (window.W10D is any in app/types/globals.d.ts) */ const W = window.W10D = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
+  /** @type {any} open namespace: other code adds members (window.ServerFeatures is any in app/types/globals.d.ts) */ const W = window.ServerFeatures = { msg: {}, blob: { up: 0, down: 0, err: {}, busy: {} }, push: { state: "off", nudges: 0, syncs: 0, presence: {} } };
   const META = () => (typeof TrellisStorage !== "undefined" && TrellisStorage.meta ? TrellisStorage.meta : { get: (k, d) => d, set: () => {}, patch: () => {} });
   const { deviceId } = settingsKit(W, "w10d");
   const deviceName = () => META().get("deviceName", "") || (typeof defaultDeviceName === "function" ? defaultDeviceName() : "") || "";

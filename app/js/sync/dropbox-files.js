@@ -71,14 +71,14 @@
     if (kind === "project") saveProject(o); else saveTask(o);
   }
   /** This device's large files (IndexedDB, js/tasks/attachments-large.js) that Dropbox doesn't hold yet go up, sealed when sync encryption
-      is on (W10D.blobBody: the TRB1 format of the server's blob store). A failure is reported per file, never thrown. */
+      is on (ServerFeatures.blobBody: the TRB1 format of the server's blob store). A failure is reported per file, never thrown. */
   async function uploadPending(c) {
-    const fs = files(); if (!fs || !W.W10D) return 0; const me = deviceId(); let n = 0;
+    const fs = files(); if (!fs || !W.ServerFeatures) return 0; const me = deviceId(); let n = 0;
     for (const { kind, o, a } of recs()) {
       if (kind === "page" || a.local !== "idb" || a.dbx || a.device !== me || o.deletedAt) continue;
       try {
         const b = await fs.getFile(a.id); if (!b) continue;
-        const up = await W10D.blobBody(b); if (!up) break; // encryption on but locked: nothing goes up in the clear
+        const up = await ServerFeatures.blobBody(b); if (!up) break; // encryption on but locked: nothing goes up in the clear
         await putAtt(c, a.id, up.body); mark(kind, o.id, a.id, up); delete D.err[a.id]; n++;
       } catch (e) { if (e && e.code === "needs_reauth") throw e; D.err[a.id] = errMsg(e); }
     }
@@ -109,11 +109,11 @@
    * (size-capped), keeping a local copy; sets its object URL or a readable error, then redraws the drawer. Resolves to
    * whether it worked. */
   async function download(a) {
-    const fs = files(); const d = deps(); if (!fs || !d || !W.W10D) return false;
+    const fs = files(); const d = deps(); if (!fs || !d || !W.ServerFeatures) return false;
     D.busy[a.id] = true;
     try {
       let b = await fs.getFile(a.id).catch(() => null);
-      if (!b) { const r = await getAtt(dbxCtx(d), a.id); b = await W10D.blobFile(a, await W10D.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name)); try { await fs.putFile(a.id, b); } catch (e) { /* storage full: shown this session */ } }
+      if (!b) { const r = await getAtt(dbxCtx(d), a.id); b = await ServerFeatures.blobFile(a, await ServerFeatures.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name)); try { await fs.putFile(a.id, b); } catch (e) { /* storage full: shown this session */ } }
       fs.urls.set(a.id, URL.createObjectURL(b)); delete D.err[a.id]; return true;
     } catch (e) { D.err[a.id] = e && e.code === "not_found" ? OT("dbxMissing", "{name} isn't in Dropbox yet. The device that added it uploads it at its next sync.", { name: a.name }) : errMsg(reauth(e)); return false; }
     finally { delete D.busy[a.id]; if (S.openId && W.renderDrawer) W.renderDrawer(); }

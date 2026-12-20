@@ -132,7 +132,15 @@ suites between CI shards.
 6. Rename `server/src/w10-int.js`. **Done:** `server/src/push-hooks.js` (`createPushHooks`); its state files keep their
    persisted `w10i` names.
 7. RESTRUCTURE-PLAN §4: descriptive globals with the old names as aliases, one area per commit, then a check that
-   non-test code uses no alias.
+   non-test code uses no alias. **Done:** 27 old names of globals with one owner now point at descriptive names (`RenderPerf`, `Sources`,
+   `ImportUI`, `Search`, `LinkTitles`, `InlineRename`, `ServerFeatures` and the rest; CONTRACT.md lists them all), with
+   the old names as read-only getters in `js/core/legacy-globals.js`. LG-02 in `legacy-globals.test.js` is the check:
+   no non-test code names an old global, comments included (test ids keep their prefix). A savings commit
+   (`js/io/import-settings.js` moved to a Lazy group) paid for the new names, so the start-up budget was not raised.
+   The merged namespaces that several files fill (`W5B`, `W5BUI`, `W9A`, `W10A`, `W10IUI`, `W11X`, `W12U`, `W13CM`,
+   `W13E`) keep their names, as RESTRUCTURE-PLAN's step 4 note says; per-file names for them need each file to own its
+   namespace first. `W10I` stays (installed service workers call `W10I.swInstall`). The wave test hooks (`W5U`, `W6D`,
+   `VX`, `FixesUI`, …) have no planned names.
 8. Product-named app scripts, one by one.
 
 ## A15. Pure logic in browser-only files
