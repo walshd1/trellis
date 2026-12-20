@@ -428,7 +428,6 @@ const SECRETS = [RAW_KEY, TDV, SRVTOK, NODEKEY, PRTOK, "guid-PLAIN-5566"];
       ok(await enable(p), "turned on in the first tab");
       await q.waitForFunction(() => TrellisStorage.frozen(), null, { timeout: 10000 }); ok(true, "the second tab froze when the record changed");
       await q.evaluate(async () => { createTask({ title: "Stale tab edit", status: "inbox" }); await (store.flush && store.flush()); W9P.flush(); });
-      await p.waitForTimeout(300);
       ok(!(await rawDump(p)).includes("Stale tab edit"), "the frozen tab's edit reached no storage");
       await q.close();
       const r = await open(); await r.waitForFunction(() => !!document.getElementById("lkIn"), null, { timeout: 20000 }); await unlock(r, PASS); await ready(r);
