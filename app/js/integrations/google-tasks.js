@@ -17,7 +17,7 @@
  */
 "use strict";
 const GTasks = (() => {
-  const G = (() => { try { return GX; } catch (e) { return require("./sources.js"); } })(); // the page's GX, else Node
+  const G = (() => { try { return Sources; } catch (e) { return require("./sources.js"); } })(); // the page's Sources, else Node
   const API = "https://tasks.googleapis.com/tasks/v1";
   const SCOPE = "https://www.googleapis.com/auth/tasks";
   const NOTES_MAX = 8192, TITLE_MAX = 1024, DAY = 864e5;

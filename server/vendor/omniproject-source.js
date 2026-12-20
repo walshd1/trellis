@@ -104,8 +104,8 @@ async function setStatus(p, item, o, done) {
   }
 }
 
-function installSources(GX) {
-  GXR = GX; const S = GX.SOURCES; if (!S || (S.omniproject && !S.omniproject.stub)) return [];
+function installSources(Sources) {
+  GXR = Sources; const S = Sources.SOURCES; if (!S || (S.omniproject && !S.omniproject.stub)) return [];
   S.omniproject = { label: "OmniProject items (Jira, ServiceNow, SAP …)", system: "omniproject", webName: WEB_NAME, needsToken: true, needsBase: true, needsUser: true,
     fetch: fetchAll, close: ( p, item, o) => setStatus(p, item, o, true), reopen: ( p, item, o) => setStatus(p, item, o, false) };
   return ["omniproject"];

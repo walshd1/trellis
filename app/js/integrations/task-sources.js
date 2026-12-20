@@ -1,16 +1,16 @@
 /* Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). Loads at start-up (index.html). ACT:
  * form:gx-src-add, gx-src-del, gx-src-wb, gx-src-sync, gx-src-server, gx-src-auto. Registers: Layer points: act:form:gx-src-add.
- * Hooks: GXUI.tplItems / tplProps (js/integrations/tracker-sources.js: per-source title / project templates, label map).
+ * Hooks: SourcesUI.tplItems / tplProps (js/integrations/tracker-sources.js: per-source title / project templates, label map).
  * Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (function () {
-  if (!window.GXUI) return;
-  const W = GXUI;
+  if (!window.SourcesUI) return;
+  const W = SourcesUI;
   const { IT, META, accountHTML, acct, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when } = W._h;
   /* ---------------- Task sources: GitHub / GitLab / Microsoft 365 (SP-D07, MS To Do 47 / 12 / 48) ---------------- */
   const srcList = () => META().get("gxSources", []) || [];
   const srcSave = l => META().set("gxSources", l);
-  /* Jira, OpenProject, Azure DevOps and Linear (js/integrations/tracker-sources.js: their GX.SOURCES entries, labels, the
+  /* Jira, OpenProject, Azure DevOps and Linear (js/integrations/tracker-sources.js: their Sources.SOURCES entries, labels, the
      sync-server runner and the Add source fields) left start-up: the Lazy group "trackers" loads at boot once this device has a
      task source or a task linked to one of those trackers, else when the browser is idle, and always before a sync, a worklog
      upload or the Task sources section (test/startup-split.test.js, wave10-int.smoke.js). */
@@ -23,13 +23,13 @@
   const SRC_LABEL = () => Object.assign({ github: IT("srcGithub", "GitHub issues assigned to me"), gitlab: IT("srcGitlab", "GitLab issues assigned to me"), mstodo: IT("srcTodo", "Microsoft To Do"), outlookMail: IT("srcMail", "Flagged email (Outlook)"), planner: IT("srcPlanner", "Microsoft Planner") }, ...SOURCE_LABELS.map(f => f())); // + SOURCE_LABELS in push order: Gitea / Redmine (js/integrations/issue-sources.js), trackers
   /** The project a source's tasks go into (its own name, else the source's label; a Microsoft To Do list: the list's name), made on first use. */
   function srcProject(src, def, item) {
-    const name = (item && item.tplProject) || GX.listProjectName(src, item) || src.projectName || def.label; // tplProject: the source's project template (tracker-sources.js)
+    const name = (item && item.tplProject) || Sources.listProjectName(src, item) || src.projectName || def.label; // tplProject: the source's project template (tracker-sources.js)
     const ex = liveProjects().find(p => String(p.name).toLowerCase() === name.toLowerCase());
     return (ex || createProject({ name })).id;
   }
   /** Sync one task source: through the sync server when it runs it, else here (fetch items, create, update, complete). → result or null */
   async function syncSource(src) {
-    const def = GX.SOURCES[src.type]; if (!def) return null;
+    const def = Sources.SOURCES[src.type]; if (!def) return null;
     if (typeof W.serverRunner === "function") { const viaServer = await W.serverRunner(src); if (viaServer) return viaServer; } // Jira / OpenProject on a web page: the sync server runs them (js/integrations/tracker-sources.js)
     const o = { fetch: net() };
     if (def.graph) o.auth = authFor("gxMs", "microsoft");
@@ -39,8 +39,8 @@
     const pushOn = !!(src.writeBack && dpush);
     // a shared space's record is matched only when this member made it (red team R11-03: no other member can plant a match)
     // Microsoft To Do: each list has its own project; new tasks in one of them are created in that list
-    const listProjects = {}; if (pushOn && dpush === true) items.forEach(it => { if (GX.listProjectName(src, it) && it.ref && it.ref.listId) { const pid = srcProject(src, def, it); if (!listProjects[pid]) listProjects[pid] = { listId: it.ref.listId, list: it.list }; } });
-    const plan = GX.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? srcProject(src, def) : null, listProjects });
+    const listProjects = {}; if (pushOn && dpush === true) items.forEach(it => { if (Sources.listProjectName(src, it) && it.ref && it.ref.listId) { const pid = srcProject(src, def, it); if (!listProjects[pid]) listProjects[pid] = { listId: it.ref.listId, list: it.list }; } });
+    const plan = Sources.planSource(items, (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).filter(t => typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)), { system: def.system, now: Date.now(), writeBack: !!src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? srcProject(src, def) : null, listProjects });
     const r = { created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, unchanged: plan.unchanged, conflicts: plan.conflicts };
     const stamp = (id, ext) => { const t = S.tasks[id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: Date.now() + 5 }); saveTask(t); } };
     for (const op of plan.ops) {
@@ -49,8 +49,8 @@
       else if (op.type === "complete") { completeTask(op.id); stamp(op.id, op.ext); r.completed++; }
       else if (op.type === "reopen") { reopenTask(op.id); stamp(op.id, op.ext); r.reopened++; }
       else if (op.type === "close-remote" || op.type === "reopen-remote") { await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o); stamp(op.id, op.ext); r[op.type === "close-remote" ? "closedRemote" : "reopenedRemote"]++; }
-      else if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); const it2 = Object.assign({}, op.item, op.fields); stamp(op.id, Object.assign({}, op.ext, { sig: GX.itemSig(it2, def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) })); r.pushed++; }
-      else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); stamp(op.id, { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }); r.createdRemote++; }
+      else if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); const it2 = Object.assign({}, op.item, op.fields); stamp(op.id, Object.assign({}, op.ext, { sig: Sources.itemSig(it2, def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) })); r.pushed++; }
+      else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); stamp(op.id, { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: Sources.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }); r.createdRemote++; }
       else if (op.type === "delete-remote") { await def.remove(p, op.item, o); const t = S.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, op.ext); if (typeof persistTask === "function") persistTask(t); else saveTask(t); } r.deletedRemote++; }
     }
     return r;
@@ -58,7 +58,7 @@
   /** Sync the chosen task sources (ids, else all), one at a time; manual shows the progress. */
   async function syncSources(ids, manual) {
     if (W.busy.src) return; W.busy.src = true; if (manual) say("src", IT("syncing", "Syncing…"));
-    await trackersReady(); // their GX.SOURCES entries and serverRunner (a web page hands Jira / OpenProject to the sync server)
+    await trackersReady(); // their Sources.SOURCES entries and serverRunner (a web page hands Jira / OpenProject to the sync server)
     const list = srcList().filter(s => !ids || ids.includes(s.id)); const out = [];
     try {
       for (const s of list) {
@@ -81,7 +81,7 @@
       const sources = srcList().map(s => {
         const o = { id: s.id, type: s.type, baseUrl: s.baseUrl || undefined, user: s.user || undefined /* w10i: Jira e-mail */, projectName: s.projectName || undefined, writeBack: !!s.writeBack, planId: s.planId || undefined, bucketId: s.bucketId || undefined, includeUnassigned: s.includeUnassigned ? true : undefined, titleTpl: s.titleTpl, projectTpl: s.projectTpl, labelMap: s.labelMap };
         if (!s.sentToServer && s.token) o.token = s.token;
-        if (!s.sentToServer && GX.SOURCES[s.type] && GX.SOURCES[s.type].graph && ms.accessToken) Object.assign(o, { token: ms.accessToken, refreshToken: ms.refreshToken || undefined, clientId: ms.clientId || undefined, tenant: ms.tenant || undefined });
+        if (!s.sentToServer && Sources.SOURCES[s.type] && Sources.SOURCES[s.type].graph && ms.accessToken) Object.assign(o, { token: ms.accessToken, refreshToken: ms.refreshToken || undefined, clientId: ms.clientId || undefined, tenant: ms.tenant || undefined });
         return o;
       });
       const res = await m.callTool("Trellis Sync", "trellis_sync_sources", sources.length ? { sources } : {});
@@ -99,11 +99,11 @@
   function sourcesHTML() {
     if (!Lazy.loaded("trackers")) Lazy.use("trackers", refresh); // their labels in Source and the Jira account field
     const L = SRC_LABEL(); const list = srcList();
-    const row = s => `<div class="gx-src" data-gx-src="${esc(s.id)}"><b>${esc(L[s.type] || s.type)}</b>${s.baseUrl ? `<span class="muted mono">${esc(s.baseUrl.replace(/^https?:\/\//, ""))}</span>` : ""}<span class="muted">${esc(IT("intoProject", "into {name}", { name: s.projectName || GX.SOURCES[s.type].label }))}</span>
+    const row = s => `<div class="gx-src" data-gx-src="${esc(s.id)}"><b>${esc(L[s.type] || s.type)}</b>${s.baseUrl ? `<span class="muted mono">${esc(s.baseUrl.replace(/^https?:\/\//, ""))}</span>` : ""}<span class="muted">${esc(IT("intoProject", "into {name}", { name: s.projectName || Sources.SOURCES[s.type].label }))}</span>
       ${s.lastError ? `<span class="chip warnchip">${esc(s.lastError)}</span>` : s.lastSync ? `<span class="muted">${esc(IT("lastRun", "Last run: {when}", { when: when(s.lastSync) }))}</span>` : ""}
       <label class="switch"><input type="checkbox" data-act-change="gx-src-wb" data-v="${esc(s.id)}" ${s.writeBack ? "checked" : ""}><span>${esc(IT("writeBack", "Completing the task closes it there"))}</span></label>
       <button type="button" class="btn sm danger" data-act="gx-src-del" data-v="${esc(s.id)}">${esc(IT("remove", "Remove"))}</button></div>`;
-    const anyGraph = list.some(s => GX.SOURCES[s.type] && GX.SOURCES[s.type].graph);
+    const anyGraph = list.some(s => Sources.SOURCES[s.type] && Sources.SOURCES[s.type].graph);
     return `<p class="muted gx-note">${esc(IT("srcSub", "Bring issues assigned to you on GitHub or GitLab, and Microsoft To Do tasks, flagged Outlook email and Planner tasks into Trellis. Each item becomes a task with a link back; changes and closing carry over on every sync, and when both sides changed the newest change wins."))}</p>
       ${list.map(row).join("") || `<p class="muted">${esc(IT("noSources", "Add a source first."))}</p>`}
       <form class="gx-src-add" data-form="gx-src-add"><div class="fl-grid">
@@ -118,7 +118,7 @@
       ${anyGraph ? accountHTML("gxMs", "microsoft", "Microsoft") : ""}${msgHTML("src")}`;
   }
   ACT["form:gx-src-add"] = f => {
-    const type = f.type.value; const def = GX.SOURCES[type]; if (!def) return;
+    const type = f.type.value; const def = Sources.SOURCES[type]; if (!def) return;
     const base = f.baseUrl.value.trim(); if (base && !/^https?:\/\//i.test(base)) { say("src", IT("badBase", "The server address must start with https://"), "err"); return; }
     if (def.needsToken && !f.token.value.trim()) { say("src", IT("needToken", "Paste a personal access token for this source."), "err"); return; }
     const l = srcList(); l.push({ id: newId(), type, token: f.token.value.trim(), baseUrl: base, projectName: f.projectName.value.trim(), writeBack: false });

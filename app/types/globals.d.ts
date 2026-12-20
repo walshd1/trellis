@@ -236,9 +236,9 @@ declare var I18n: typeof import("../js/i18n/i18n.js");
 declare var Languages: typeof import("../js/i18n/languages.js");
 declare var W9A: typeof import("../js/i18n/leftovers.js");
 declare var GTasks: typeof import("../js/integrations/google-tasks.js");
-declare var W12S: typeof import("../js/integrations/issue-sources-more.js");
+declare var IssueSourcesMore: typeof import("../js/integrations/issue-sources-more.js");
 declare var Integrations: typeof import("../js/integrations/jira-omni.js");
-declare var GX: typeof import("../js/integrations/sources.js");
+declare var Sources: typeof import("../js/integrations/sources.js");
 declare var ImportFormats: typeof import("../js/io/importers-more.js");
 declare var Importers: typeof import("../js/io/importers.js");
 declare var Wave9Pages: typeof import("../js/io/pdf-writer.js");
@@ -346,7 +346,7 @@ declare var W13CM: any;
 /** js/core/flush-pending-writes.js */
 declare var FDX: any;
 /** js/integrations/accounts.js */
-declare var GXUI: any;
+declare var SourcesUI: any;
 /** js/integrations/plugin-runner.js */
 declare var OrgPlugins: any;
 /** js/io/import-ui.js */

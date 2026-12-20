@@ -142,9 +142,9 @@ function normalizeTrac(list, b) {
     due: a.due_date ? dayOf(a.due_date) : null, labels: String(a.keywords || "").split(/[\s,]+/).filter(Boolean), priority: TRAC_PRI[String(a.priority || "").toLowerCase()] || 0, list: a.milestone || a.component || "Trac", ref: { id } }));
 }
 
-function installSources( GX) {
-  if (!GX || !GX.SOURCES || !GX.http) return [];
-  GXR = GX; const S = GX.SOURCES; const added = ([]);
+function installSources( Sources) {
+  if (!Sources || !Sources.SOURCES || !Sources.http) return [];
+  GXR = Sources; const S = Sources.SOURCES; const added = ([]);
   const def = ( k, d) => { if (S[k]) return; S[k] = Object.assign(d, { system: k, bw: true, webName: WEB_NAMES[k] }); added.push(k); };
   def("youtrack", {
     label: "YouTrack issues", needsToken: true, needsBase: true,

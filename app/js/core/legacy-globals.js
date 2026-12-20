@@ -14,6 +14,9 @@
     W12C: () => LiveUploadSwitch, // js/sync/live-upload-switch.js
     TW2: () => TwTimers, // js/taskwarrior/virtual-tags-and-timers.js
     TW2UI: () => TwTimersUI, // js/taskwarrior/timers-and-stats-ui.js
+    GX: () => Sources, // js/integrations/sources.js (the server vendors it)
+    GXUI: () => SourcesUI, // js/integrations/accounts.js
+    W12S: () => IssueSourcesMore, // js/integrations/issue-sources-more.js
     IOX: () => ImportFormats, // js/io/importers-more.js
     IOXUI: () => ImportUI, // js/io/import-ui.js
     DocsR2: () => DocsViews, // js/notes/docs-png-export.js

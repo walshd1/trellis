@@ -325,7 +325,7 @@ URL scheme: one input gate, then add / update / show / json / pair, Things param
 
 Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b). Loaded by a classic script tag in …
 
-- Loads: start-up; From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks "sync:before" listener (step 5: they were wraps); the sandbox guard on the GX sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard).
+- Loads: start-up; From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks "sync:before" listener (step 5: they were wraps); the sandbox guard on the Sources sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard).
 - Tests: wave5-big.smoke.js, worklog-sandbox.test.js
 
 <a id="f-js-core-sandbox-samples-js"></a>
@@ -661,7 +661,7 @@ Devices: the "devices" Lazy group's main file (prefix dv, strings dev.*; package
 
 Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; …
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (GX) in Node.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node.
 - Defines: `W13CM`
 - Tests: w13-wave-e.smoke.js
 
@@ -3000,8 +3000,8 @@ Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONT
 | [`js/integrations/connectors.js`](#f-js-integrations-connectors-js) | start-up | Connectors at start-up |
 | [`js/integrations/google-connectors.js`](#f-js-integrations-google-connectors-js) | start-up | Gmail capture, the Google Calendar overlay and parity's Settings sections (globals PX helpers px*, GMAIL |
 | [`js/integrations/plugins.js`](#f-js-integrations-plugins-js) | start-up | Plug-ins at start-up (pure |
-| [`js/integrations/sources.js`](#f-js-integrations-sources-js) | start-up | HTTP, OAuth, file transports, task sources, calendar sync (GX |
-| [`js/integrations/accounts.js`](#f-js-integrations-accounts-js) | start-up | Microsoft and Dropbox accounts and sync providers (GXUI |
+| [`js/integrations/sources.js`](#f-js-integrations-sources-js) | start-up | HTTP, OAuth, file transports, task sources, calendar sync (Sources |
+| [`js/integrations/accounts.js`](#f-js-integrations-accounts-js) | start-up | Microsoft and Dropbox accounts and sync providers (SourcesUI |
 | [`js/integrations/task-sources.js`](#f-js-integrations-task-sources-js) | start-up | Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). Loads at start-up (index.html). ACT: form:gx-src-add, gx-src-del, gx-src-wb, … |
 | [`js/integrations/obsidian-vault.js`](#f-js-integrations-obsidian-vault-js) | start-up | Obsidian vault at start-up |
 | [`js/integrations/issue-sources.js`](#f-js-integrations-issue-sources-js) | start-up | Gitea and Redmine issue sources |
@@ -3011,7 +3011,7 @@ Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONT
 | [`js/integrations/issue-providers.js`](#f-js-integrations-issue-providers-js) | start-up | Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on first use (prefix w12u). Loads at … |
 | [`js/integrations/google-tasks-ui.js`](#f-js-integrations-google-tasks-ui-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("gtasks")` | Google Tasks two-way sync, the page side |
 | [`js/integrations/google-tasks.js`](#f-js-integrations-google-tasks-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("gtasks")` | Google Tasks two-way sync, the engine |
-| [`js/integrations/issue-sources-more.js`](#f-js-integrations-issue-sources-more-js) | lazy, loaded by `js/integrations/issue-providers.js` | Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no DOM): … |
+| [`js/integrations/issue-sources-more.js`](#f-js-integrations-issue-sources-more-js) | lazy, loaded by `js/integrations/issue-providers.js` | Trellis wave 12: more issue providers on the Sources.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no … |
 | [`js/integrations/jira-omni.js`](#f-js-integrations-jira-omni-js) | lazy, loaded by `js/integrations/connectors.js Lazy.group("connectors")` | Trellis integrations: Jira (through the viewer's Atlassian connector in claude.ai, MCP tools JIRA_TOOLS), OpenProject CSV (import and export), OmniFocus CSV / JSON and … |
 | [`js/integrations/nextcloud.js`](#f-js-integrations-nextcloud-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("nextcloud")` | Nextcloud, other CalDAV accounts (Open-Xchange / OX App Suite …), Nextcloud Talk and Matrix notices, and the openDesk / La Suite checklist, through the Trellis Sync … |
 | [`js/integrations/obsidian-watch.js`](#f-js-integrations-obsidian-watch-js) | lazy, loaded by `js/integrations/obsidian-vault.js Lazy.group("obsidian")` | Obsidian vault: watch a vault folder and write completions back (File System Access API; prefix w5b, strings w5b.obs*). Part 1 is pure (W5B in the page, module.exports … |
@@ -3023,11 +3023,11 @@ Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONT
 | [`js/integrations/plugin-runner.js`](#f-js-integrations-plugin-runner-js) | lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")` | Plug-in runner, loaded lazily (lazy, loaded by js/integrations/plugins.js Lazy.group("plugins")), not at start-up |
 | [`js/integrations/plugins-api.js`](#f-js-integrations-plugins-api-js) | lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")` | Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256 (prefix w5b). Loads lazily (lazy, loaded … |
 | [`js/integrations/slack.js`](#f-js-integrations-slack-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("slack")` | Slack beyond the daily digest, through the Trellis Sync server |
-| [`js/integrations/sources-cal.js`](#f-js-integrations-sources-cal-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")` | Two-way calendar sync engine (GX.cal |
+| [`js/integrations/sources-cal.js`](#f-js-integrations-sources-cal-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")` | Two-way calendar sync engine (Sources.cal |
 | [`js/integrations/tracker-sources.js`](#f-js-integrations-tracker-sources-js) | lazy, loaded by `js/integrations/task-sources.js Lazy.group("trackers")` | Jira, OpenProject, Azure DevOps, Linear sources (pure |
 | [`js/integrations/workspace.js`](#f-js-integrations-workspace-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("workspace")` | Microsoft 365 and Google Workspace through the Trellis Sync server (wave Q |
-| [`lib/bw-sources.js`](#f-lib-bw-sources-js) | lazy, loaded by `js/integrations/issue-providers.js` | Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the GX.SOURCES contract of js/integrations/sources.js |
-| [`lib/omniproject-source.js`](#f-lib-omniproject-source-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("omniproject")` | OmniProject as a task source, on the GX.SOURCES contract of js/integrations/sources.js |
+| [`lib/bw-sources.js`](#f-lib-bw-sources-js) | lazy, loaded by `js/integrations/issue-providers.js` | Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the Sources.SOURCES contract of js/integrations/sources.js |
+| [`lib/omniproject-source.js`](#f-lib-omniproject-source-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("omniproject")` | OmniProject as a task source, on the Sources.SOURCES contract of js/integrations/sources.js |
 
 <a id="f-js-integrations-connectors-js"></a>
 ### js/integrations/connectors.js
@@ -3058,27 +3058,27 @@ Plug-ins at start-up (pure
 <a id="f-js-integrations-sources-js"></a>
 ### js/integrations/sources.js
 
-HTTP, OAuth, file transports, task sources, calendar sync (GX
+HTTP, OAuth, file transports, task sources, calendar sync (Sources
 
-- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires.
-- Defines (main: `GX`): `GX`
-- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, startup-split.test.js, todo-inert.smoke.js, wave9-data.smoke.js, ws2-gaps.test.js
+- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: Sources keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and Sources.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires.
+- Defines (main: `Sources`): `Sources`
+- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, startup-split.test.js, todo-inert.smoke.js, wave11-notes.smoke.js*, wave9-data.smoke.js, worklog-sandbox.test.js*, ws2-gaps.test.js
 
 <a id="f-js-integrations-accounts-js"></a>
 ### js/integrations/accounts.js
 
-Microsoft and Dropbox accounts and sync providers (GXUI
+Microsoft and Dropbox accounts and sync providers (SourcesUI
 
-- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight.
-- Defines (main: `GXUI`): `GXUI`
-- Tests: audit8-app.smoke.js*, calendar-lazy.smoke.js*, d-integrations.smoke.js*, diagnostics.smoke.js*, extension-order.smoke.js*, features.smoke.js*, folder-fsa.smoke.js*, globals.smoke.js*, google-tasks.smoke.js*, html-tag.smoke.js*, integrations-extra.smoke.js, tab-writer.smoke.js*, taskwarrior-r4.smoke.js*, w13-cal.smoke.js*, wave10-int.smoke.js*, wave12-ui.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave7-data.smoke.js*, wave9-data.smoke.js, ws2-gaps.smoke.js*
+- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. Creates window.SourcesUI (the merged test hook; helpers shared as SourcesUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight.
+- Defines (main: `SourcesUI`): `SourcesUI`
+- Tests: integrations-extra.smoke.js, wave9-data.smoke.js
 
 <a id="f-js-integrations-task-sources-js"></a>
 ### js/integrations/task-sources.js
 
 Task sources: GitHub, GitLab, Microsoft To Do, Outlook flagged mail, Planner (prefix gx). Loads at start-up (index.html). ACT: form:gx-src-add, gx-src-del, gx-src-wb, …
 
-- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are GX in js/integrations/sources.js.
+- Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are Sources in js/integrations/sources.js.
 - Tests: features.smoke.js, integrations-extra.smoke.js, startup-split.test.js, wave9-data.smoke.js
 
 <a id="f-js-integrations-obsidian-vault-js"></a>
@@ -3149,10 +3149,10 @@ Google Tasks two-way sync, the engine
 <a id="f-js-integrations-issue-sources-more-js"></a>
 ### js/integrations/issue-sources-more.js
 
-Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no DOM): …
+Trellis wave 12: more issue providers on the Sources.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no …
 
 - Loads: lazy, loaded by `js/integrations/issue-providers.js`; pure; vendored by server/scripts/vendor.js (server/src requires vendor/issue-sources-more.js)
-- Defines (main: `W12S`): `W12S`
+- Defines (main: `IssueSourcesMore`): `IssueSourcesMore`
 - Tests: wave12-ui.smoke.js
 
 <a id="f-js-integrations-jira-omni-js"></a>
@@ -3249,9 +3249,9 @@ Slack beyond the daily digest, through the Trellis Sync server
 <a id="f-js-integrations-sources-cal-js"></a>
 ### js/integrations/sources-cal.js
 
-Two-way calendar sync engine (GX.cal
+Two-way calendar sync engine (Sources.cal
 
-- Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")`; The two-way calendar sync engine (GX.cal), split from js/integrations/sources.js for the start-up weight: the first file of the "calsync" Lazy group.
+- Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")`; The two-way calendar sync engine (Sources.cal), split from js/integrations/sources.js for the start-up weight: the first file of the "calsync" Lazy group.
 - Tests: features.smoke.js, startup-split.test.js, wave5-data.smoke.js
 
 <a id="f-js-integrations-tracker-sources-js"></a>
@@ -3273,7 +3273,7 @@ Microsoft 365 and Google Workspace through the Trellis Sync server (wave Q
 <a id="f-lib-bw-sources-js"></a>
 ### lib/bw-sources.js
 
-Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the GX.SOURCES contract of js/integrations/sources.js
+Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the Sources.SOURCES contract of js/integrations/sources.js
 
 - Loads: lazy, loaded by `js/integrations/issue-providers.js`
 - Defines: `TrellisBwSources`
@@ -3282,7 +3282,7 @@ Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 
 <a id="f-lib-omniproject-source-js"></a>
 ### lib/omniproject-source.js
 
-OmniProject as a task source, on the GX.SOURCES contract of js/integrations/sources.js
+OmniProject as a task source, on the Sources.SOURCES contract of js/integrations/sources.js
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("omniproject")`
 - Defines: `TrellisOmniSource`
@@ -5331,8 +5331,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `GROUPS` | `js/core/ui-filters.js` |
 | `groupSelect` | `js/core/ui-filters.js` |
 | `GTasks` | `js/integrations/google-tasks.js` |
-| `GX` | `js/integrations/sources.js` |
-| `GXUI` | `js/integrations/accounts.js` |
 | `hasOwn` | `js/core/core.js` |
 | `headKeyOf` | `js/core/ui-quickadd.js` |
 | `heldOut` | `js/core/ui-views.js` |
@@ -5391,6 +5389,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `isPlainObj` | `js/core/core.js` |
 | `isPlannedOverdue` | `js/tasks/planned-overdue.js` |
 | `isQuotaErr` | `js/core/core-persist.js` |
+| `IssueSourcesMore` | `js/integrations/issue-sources-more.js` |
 | `isTypingEl` | `js/core/core.js` |
 | `ixLangPickerHTML` | `js/i18n/languages.js` |
 | `kanbanViewsFor` | `js/core/core-tasks.js` |
@@ -5832,6 +5831,8 @@ Every global name, with the file that defines it (several when more than one fil
 | `Sound` | `js/tasks/reminders.js` |
 | `SOUNDS` | `js/tasks/reminders.js` |
 | `SOURCE_LABELS` | `js/core/ui-base.js` |
+| `Sources` | `js/integrations/sources.js` |
+| `SourcesUI` | `js/integrations/accounts.js` |
 | `SP` | `js/tasks/time-tracking.js` |
 | `spaceRec` | `js/core/core-projects.js` |
 | `spAddSec` | `js/tasks/time-tracking.js` |
@@ -6073,7 +6074,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W10IUI` | `js/platform/web-push-settings.js` |
 | `W10U` | `js/settings/settings-search.js` |
 | `W11X` | `js/security/redaction.js`, `js/security/sanitizer.js` |
-| `W12S` | `js/integrations/issue-sources-more.js` |
 | `W12U` | `js/settings/look-presets.js` |
 | `W13A` | `js/tasks/interact.js` |
 | `W13AX` | `js/tasks/inline-rename.js` |

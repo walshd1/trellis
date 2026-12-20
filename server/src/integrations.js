@@ -24,19 +24,19 @@ const { inertImages, mergeInert } = require("./email-in");
 const T = require("./trellis");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const { HttpError } = T;
-let GX = null;
-try { GX = require("../vendor/sources.js"); } catch { GX = null; }
+let Sources = null;
+try { Sources = require("../vendor/sources.js"); } catch { Sources = null; }
 // wave 10 (SP-D07): Jira Cloud, OpenProject, Azure DevOps, Linear, Gitea and Redmine runners (vendor/tracker-sources.js; Gitea /
 // Redmine normalizers from vendor/issue-sources.js)
 let W10I_SOURCES = [];
 let TPL = null; // vendor/tracker-sources.js applyTemplates / parse helpers: per-source title / project templates and label map
-try { if (GX) { const W5B = (() => { try { return require("../vendor/issue-sources.js"); } catch { return null; } })(); TPL = require("../vendor/tracker-sources.js"); W10I_SOURCES = TPL.installSources(GX, W5B); } } catch { W10I_SOURCES = []; }
+try { if (Sources) { const W5B = (() => { try { return require("../vendor/issue-sources.js"); } catch { return null; } })(); TPL = require("../vendor/tracker-sources.js"); W10I_SOURCES = TPL.installSources(Sources, W5B); } } catch { W10I_SOURCES = []; }
 // wave 12: ClickUp, Trello, Nextcloud Deck (vendor/issue-sources-more.js)
-try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/issue-sources-more.js").installSources(GX)); } catch { /* not vendored */ }
+try { if (Sources) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/issue-sources-more.js").installSources(Sources)); } catch { /* not vendored */ }
 // Bugwarrior's documented trackers: YouTrack, Bugzilla, Pagure, Taiga, Phabricator, Todoist, Kanboard, Shortcut, Trac (vendor/bw-sources.js)
-try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(GX)); } catch { /* not vendored */ }
+try { if (Sources) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/bw-sources.js").installSources(Sources)); } catch { /* not vendored */ }
 // OmniProject, the hub over Jira, ServiceNow, SAP … (vendor/omniproject-source.js; extras in src/int-omniproject.js)
-try { if (GX) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(GX)); } catch { /* not vendored */ }
+try { if (Sources) W10I_SOURCES = W10I_SOURCES.concat(require("../vendor/omniproject-source.js").installSources(Sources)); } catch { /* not vendored */ }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** The scheme, host and port a URL names ("" for none or a malformed one): a stored secret goes to one destination only. */
@@ -171,7 +171,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       smtpConfigured: mailOn(),
       email: { to: c.email.to, verified: !!verified, verifyPending: !verified && !!(v && v.hash && v.exp > clock().getTime()), reminders: !!c.email.reminders, digest: !!c.email.digest, digestTime: c.email.digestTime, lastDigest: c.email.lastDigest || null, follow: !!c.email.follow, followEvents: Array.isArray(c.email.followEvents) ? c.email.followEvents : FOLLOW_EVENTS.slice(), followMine: !!c.email.followMine, lastFollow: c.email.lastFollow || 0 },
       sources: c.sources.map(s => ({ id: s.id, type: s.type, label: s.label || null, baseUrl: s.baseUrl || null, projectName: s.projectName || null, user: s.user || null, writeBack: !!s.writeBack, planId: s.planId || null, bucketId: s.bucketId || null, includeUnassigned: !!s.includeUnassigned, titleTpl: s.titleTpl || "", projectTpl: s.projectTpl || "", labelMap: s.labelMap || [], hasToken: !!(s.token || s.refreshToken || s.auth === "workspace"), auth: s.auth || null, lastSync: s.lastSync || null, lastError: s.lastError || null })),
-      sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!GX,
+      sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!Sources,
     };
   }
   function applyPatch(c, body) {
@@ -285,13 +285,13 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /* ---------- task sources ---------- */
   const SOURCE_CHUNK = 400, SOURCE_ROUNDS = 100; // round 3 (bug 5): task changes per write of a pull (below the hook's 500 per request); writes per pull
   async function syncSources(ns, { only = null } = {}) {
-    if (!GX) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
+    if (!Sources) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
     if (!fetchImpl) throw new HttpError(501, "this Node build has no fetch");
     const c = await load(ns);
     const list = c.sources.filter(s => !only || only.includes(s.id));
     const now = clock(); const results = [];
     for (const src of list) {
-      const def = GX.SOURCES[src.type];
+      const def = Sources.SOURCES[src.type];
       const res = { id: src.id, type: src.type, created: 0, updated: 0, completed: 0, reopened: 0, closedRemote: 0, reopenedRemote: 0, unchanged: 0, conflicts: 0, error: null };
       try {
         const wsTok = src.auth === "workspace" && tokenProvider ? await tokenProvider(ns, src.type) : null; // wave Q: the server's Microsoft 365 connection (src/int-ws.js); not stored here
@@ -329,7 +329,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
             const it = t && !t.deletedAt && t.ext && t.ext.system === def.system && rawOf.get(String(t.ext.id));
             if (it && t.notes === it.raw && (t.updatedAt || 0) <= (t.ext.syncedAt || 0)) { T.patchTask(s, t.id, { notes: it.notes }, n); t.ext = Object.assign({}, t.ext, { syncedAt: n.getTime() + 1 }); }
           }
-          const plan = GX.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null, restore: mergeInert });
+          const plan = Sources.planSource(items, Object.values(s.tasks || {}), { system: def.system, now: n.getTime(), writeBack: src.writeBack, sourceId: src.id, push: pushOn ? dpush : false, projectId: pushOn && dpush === true ? findProject() : null, restore: mergeInert });
           if (first) { res.unchanged = plan.unchanged; res.conflicts = plan.conflicts; first = false; }
           for (const op of plan.ops) {
             const t = op.id && s.tasks[op.id];
@@ -353,8 +353,8 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
         }
         for (const op of writeBacks) {
           let ext = op.ext;
-          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: GX.itemSig(Object.assign({}, op.item, op.fields), def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
-          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: GX.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }; }
+          if (op.type === "update-remote") { const u = await def.update(p, op.item, op.fields, o); ext = Object.assign({}, op.ext, { sig: Sources.itemSig(Object.assign({}, op.item, op.fields), def.sigNotes), updatedAt: Math.max(op.ext.updatedAt || 0, (u && u.updatedAt) || 0) }); }
+          else if (op.type === "create-remote") { const it = await def.create(p, op.fields, o, op.hint); ext = { system: def.system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: Sources.itemSig(it, def.sigNotes), state: it.state, ref: it.ref || null, source: src.id }; }
           else if (op.type === "delete-remote") await def.remove(p, op.item, o);
           else await def[op.type === "close-remote" ? "close" : "reopen"](p, op.item, o);
           await service.mutate(ns, (s, n) => { const t = s.tasks[op.id]; if (t) { t.ext = Object.assign({}, t.ext, ext, { syncedAt: n.getTime() + 1 }); t.updatedAt = Math.max(t.updatedAt || 0, n.getTime() + 1); } return {}; });
@@ -378,12 +378,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   /* ---------- worklogs (wave 12): a web page can't call Jira / OpenProject (no CORS), so it uploads tracked time here ---------- */
   const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
   async function worklog(ns, body) {
-    if (!GX) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
+    if (!Sources) throw new HttpError(501, "task sources need vendor/sources.js (run npm run vendor)");
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const c = await load(ns);
     const src = c.sources.find(s => s.id === body.id);
     if (!src) throw new HttpError(404, "unknown source");
-    const def = GX.SOURCES[src.type];
+    const def = Sources.SOURCES[src.type];
     if (!def || typeof def.timeEntry !== "function") throw new HttpError(400, `${src.type} sources can't take worklogs`);
     if (!src.token && !src.refreshToken) throw new HttpError(400, "no token saved for this source");
     const ref = body.ref && typeof body.ref === "object" && !Array.isArray(body.ref) ? body.ref : null;
@@ -503,7 +503,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
           if (mailOn() && c.email.to && c.email.reminders) out.reminders += await sendReminders(ns, c, now);
           if (mailOn() && c.email.to && c.email.follow && now.getTime() - (c.email.lastFollow || 0) >= 15 * 60000) out.follow = (out.follow || 0) + await sendFollow(ns, c, now);
           if (mailOn() && c.email.to && c.email.digest && c.email.lastDigest !== localDay(now) && `${pad(now.getHours())}:${pad(now.getMinutes())}` >= c.email.digestTime) { const r = await sendDigest(ns); if (r.sent) out.digests++; }
-          if (c.sourcesAuto && c.sources.length && GX && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
+          if (c.sourcesAuto && c.sources.length && Sources && (!c.lastSourceSync || now.getTime() - c.lastSourceSync >= c.sourcesAuto * 60000)) { await syncSources(ns); out.sources++; }
         } catch (e) {
           if (e && e.status === 409) return; // encrypted namespace: nothing to read
           if (logger) logger.warn("integrations tick failed", { err: String(e && e.message || e).slice(0, 300) });

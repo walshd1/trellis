@@ -435,15 +435,15 @@
   },
   "js/integrations/sources.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: Sources keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and Sources.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
   },
   "js/integrations/sources-cal.js": {
    "area": "integrations",
-   "note": "The two-way calendar sync engine (GX.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
+   "note": "The two-way calendar sync engine (Sources.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
   },
   "js/integrations/accounts.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.SourcesUI (the merged test hook; helpers shared as SourcesUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
   },
   "js/calendar/google-calendar.js": {
    "area": "calendar",
@@ -463,7 +463,7 @@
   },
   "js/integrations/task-sources.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are GX in js/integrations/sources.js."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are Sources in js/integrations/sources.js."
   },
   "js/calendar/external-calendars.js": {
    "area": "calendar",
@@ -1267,7 +1267,7 @@
   },
   "js/sync/dropbox-files.js": {
    "area": "sync",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (GX) in Node."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node."
   },
   "js/ai/stt-offline.js": {
    "area": "ai",
@@ -1303,7 +1303,7 @@
   },
   "js/core/sandbox.js": {
    "area": "core",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks \"sync:before\" listener (step 5: they were wraps); the sandbox guard on the GX sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks \"sync:before\" listener (step 5: they were wraps); the sandbox guard on the Sources sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
   },
   "js/tasks/time-zones.js": {
    "area": "tasks",

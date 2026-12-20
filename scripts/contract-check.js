@@ -156,7 +156,7 @@ function factsOf(file, src, masked, enKeys, syncKeys) {
   const body = (masked.match(/\bBODY\[[^\]]+\]\s*=(?!=)/g) || []).length; if (body) regs.push("BODY" + (body > 1 ? " ×" + body : ""));
   for (const h of ["on", "intercept", "snapshotHook", "addViewFilter"]) { const n = (masked.match(new RegExp(`\\bStore\\.${h}\\(`, "g")) || []).length; if (n) regs.push("Store." + h + (n > 1 ? " ×" + n : "")); }
   for (const h of ["registerBlock", "registerPreview", "registerKey", "registerBlockLink", "registerBlockMenu", "registerLive"]) { const n = (masked.match(new RegExp(`\\bAFE\\.${h}\\(`, "g")) || []).length; if (n) regs.push("AFE." + h + (n > 1 ? " ×" + n : "")); }
-  const srcs = uniq([...masked.matchAll(/\bSOURCES\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (srcs.length) regs.push("GX.SOURCES: " + srcs.join(", "));
+  const srcs = uniq([...masked.matchAll(/\bSOURCES\.(\w+)\s*=(?!=)/g)].map(m => m[1])); if (srcs.length) regs.push("Sources.SOURCES: " + srcs.join(", "));
   for (const h of ["Hooks", "Pipes"]) { const ns = uniq([...src.matchAll(new RegExp(`\\b${h}\\.(?:on|add)\\(\\s*["'\`]([^"'\`]+)["'\`]`, "g"))].map(m => m[1])); if (ns.length) regs.push(h + ": " + ns.join(", ")); }
   const lay = CM.layersOf(src); // Layers added, and the points this file declares (codemap.js layersOf)
   for (const [k, pt] of [["Layers", false], ["Layer points", true]]) { const ns = uniq(lay.filter(l => l.point === pt).map(l => l.name)); if (ns.length) regs.push(k + ": " + ns.join(", ")); }

@@ -1,8 +1,8 @@
 /* Vendored from the Trellis app (js/integrations/sources.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
-/* HTTP, OAuth, file transports, task sources, calendar sync (GX: pure; Node, server vendor). Loads at start-up (index.html).
+/* HTTP, OAuth, file transports, task sources, calendar sync (Sources: pure; Node, server vendor). Loads at start-up (index.html).
  * Tests: test/integrations-extra.smoke.js, test/integrations-extra.test.js, test/wave9-data.smoke.js. */
 "use strict";
-const GX = (() => {
+const Sources = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || (() => { try { return require("../../lib/sync-merge.js"); } catch (e) { return require("./sync-merge.js"); } })()).safeJSON; // safe JSON (lib/sync-merge.js; required in Node; ./ in the server's vendor/)
   const pad = n => String(n).padStart(2, "0");
   const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -618,4 +618,4 @@ const GX = (() => {
     backoffMs, wall, fnv, addDays, addMin, bearer, isDone,
   };
 })();
-if (typeof module !== "undefined") { module.exports = GX; try { require("./sources-cal.js"); } catch (e) { /* not vendored next to it: no calendar sync engine */ } }
+if (typeof module !== "undefined") { module.exports = Sources; try { require("./sources-cal.js"); } catch (e) { /* not vendored next to it: no calendar sync engine */ } }

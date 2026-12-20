@@ -12,7 +12,7 @@
  * deletes the task unless it changed here since (then it is written again). The mapping is on the task: ext.ncdav =
  * {acct, cal, href, etag, syncedAt}; the remote UID and unknown properties go in ext.caldav (as the CalDAV endpoint keeps them).
  *
- * Events (one calendar in mode "events"): the app's two-way calendar sync engine (js/integrations/sources.js GX.cal.run,
+ * Events (one calendar in mode "events"): the app's two-way calendar sync engine (js/integrations/sources.js Sources.cal.run,
  * vendored) over a VEVENT adapter, so dated tasks of the chosen projects appear as events and edits flow both ways exactly as
  * with Google or Outlook. Its per-task mapping is kept in ext.nccal (not gxCal, so it can run beside Google / Outlook sync).
  * Repeating events are left alone (not imported, never changed).
@@ -221,7 +221,7 @@ function normEvent(href, data) {
   const lm = P("LAST-MODIFIED") || P("DTSTAMP");
   return { id: href, title: P("SUMMARY") ? I.unescText(P("SUMMARY").value) : "", start, end: end || null, allDay, description: P("DESCRIPTION") ? I.unescText(P("DESCRIPTION").value) : "", updated: lm ? I.parseUtc(lm.value) || 0 : 0, location: P("LOCATION") ? I.unescText(P("LOCATION").value) : "" };
 }
-/** A GX.cal adapter over one CalDAV calendar: {list(lo, hi), create(b), update(id, b), remove(id)}. */
+/** A Sources.cal adapter over one CalDAV calendar: {list(lo, hi), create(b), update(id, b), remove(id)}. */
 function eventAdapter({ dav, calUrl, clock = () => new Date() }) {
   const cache = new Map(); // href → {etag, data}
   const base = calUrl.replace(/\/*$/, "/");
@@ -250,11 +250,11 @@ function eventAdapter({ dav, calUrl, clock = () => new Date() }) {
   };
 }
 /**
- * Run the app's calendar sync engine (GX.cal.run) against one CalDAV calendar. events cfg: {projects: [projectId], inbox,
+ * Run the app's calendar sync engine (Sources.cal.run) against one CalDAV calendar. events cfg: {projects: [projectId], inbox,
  * importNew, importProjectId}. Local changes are collected during the run and written in one mutation afterwards.
  */
-async function syncEvents({ GX, dav, service, ns, cal, events = {}, clock = () => new Date() }) {
-  if (!GX || !GX.cal) throw Object.assign(new Error("calendar sync needs vendor/sources.js (run npm run vendor)"), { code: "no_vendor" });
+async function syncEvents({ Sources, dav, service, ns, cal, events = {}, clock = () => new Date() }) {
+  if (!Sources || !Sources.cal) throw Object.assign(new Error("calendar sync needs vendor/sources.js (run npm run vendor)"), { code: "no_vendor" });
   const { snapshot } = await service.getPlain(ns);
   const chosen = new Set(Array.isArray(events.projects) ? events.projects : []);
   const projects = {}; for (const [id, p] of Object.entries(snapshot.projects || {})) projects[id] = Object.assign({}, p, { gxCalSync: chosen.has(id) });
@@ -263,7 +263,7 @@ async function syncEvents({ GX, dav, service, ns, cal, events = {}, clock = () =
   const queue = []; const now = clock();
   const importProjectId = events.importProjectId && projects[events.importProjectId] && !projects[events.importProjectId].deletedAt ? events.importProjectId : null;
   const cfg = { inbox: !!events.inbox, importNew: !!events.importNew, importProjectId, calendarId: cal.url, pastDays: 30, futureDays: 365 };
-  const r = await GX.cal.run({
+  const r = await Sources.cal.run({
     adapter: eventAdapter({ dav, calUrl: cal.url, clock }), tasks: [...copies.values()], projects, cfg, now,
     apply: {
       get: id => copies.get(id),

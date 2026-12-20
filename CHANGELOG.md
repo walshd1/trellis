@@ -482,6 +482,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the old names as aliases. Clean code audit A11 step 7.
 - App: `TwTimers` (was `TW2`), `TwTimersUI` (was `TW2UI`) and `LiveUploadSwitch` (was `W12C`), with the old names as
   aliases. Clean code audit A11 step 7.
+- App and server: `Sources` (was `GX`, `js/integrations/sources.js`, which the server vendors), `SourcesUI` (was
+  `GXUI`) and `IssueSourcesMore` (was `W12S`), with the old names as aliases in the app. The server's own variables for
+  the vendored module take the new name too; behaviour and routes are unchanged. Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

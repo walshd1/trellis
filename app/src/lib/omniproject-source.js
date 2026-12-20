@@ -1,8 +1,8 @@
-/* OmniProject as a task source, on the GX.SOURCES contract of js/integrations/sources.js: fetch(p, o) → items, close /
+/* OmniProject as a task source, on the Sources.SOURCES contract of js/integrations/sources.js: fetch(p, o) → items, close /
  * reopen(p, item, o) (status write-back when the source has "Completing the task closes it there" on). Pure UMD module, no
  * DOM: the app loads it on first use (js/integrations/omniproject.js, Settings → OmniProject), the sync server vendors it
  * (server/scripts/vendor.js → vendor/omniproject-source.js) for its SSRF-safe runner (server/src/integrations.js). Every
- * request goes through GX.http with the fetch the caller passes in o.fetch: nothing here opens a connection of its own.
+ * request goes through Sources.http with the fetch the caller passes in o.fetch: nothing here opens a connection of its own.
  *
  * OmniProject (Apache-2.0) is a hub over other project tools (Jira, ServiceNow, SAP, OpenProject …). It keeps no copy of its
  * own: every read goes live to the tool that owns the item. Trellis follows the same "live window" idea here: a linked task
@@ -25,7 +25,7 @@
  *   reopen  {status: "todo"} / {status: "next"}. OmniProject's API tokens are read-only today, so a hub answers 403: the
  *           error says so plainly and the change stays in Trellis (docs/integrations/omniproject.md).
  *
- * API: TrellisOmniSource {installSources(GX) → ["omniproject"], catalogue(p, o) → {connectors, projects}, normalizeIssue,
+ * API: TrellisOmniSource {installSources(Sources) → ["omniproject"], catalogue(p, o) → {connectors, projects}, normalizeIssue,
  * normalizeTask, connectorName, via(id) → "Jira via OmniProject", mine, closed(status), WEB_NAME, NAMES}. Tests: app/test/qc-omniproject.test.js, server/test/omniproject.test.js. */
 const WEB_NAME = "OmniProject";
 const MAX_PROJECTS = 50;
@@ -160,9 +160,9 @@ async function setStatus(p, item, o, done) {
   }
 }
 
-/** @param {any} GX */
-function installSources(GX) {
-  GXR = GX; const S = GX.SOURCES; if (!S || (S.omniproject && !S.omniproject.stub)) return [];
+/** @param {any} Sources */
+function installSources(Sources) {
+  GXR = Sources; const S = Sources.SOURCES; if (!S || (S.omniproject && !S.omniproject.stub)) return [];
   S.omniproject = { label: "OmniProject items (Jira, ServiceNow, SAP …)", system: "omniproject", webName: WEB_NAME, needsToken: true, needsBase: true, needsUser: true,
     fetch: fetchAll, close: (/** @type {any} */ p, /** @type {any} */ item, /** @type {any} */ o) => setStatus(p, item, o, true), reopen: (/** @type {any} */ p, /** @type {any} */ item, /** @type {any} */ o) => setStatus(p, item, o, false) };
   return ["omniproject"];

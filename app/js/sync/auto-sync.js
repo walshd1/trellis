@@ -1,4 +1,4 @@
-/* Auto-sync on the claude.ai page; GXUI's Settings sections and boot (prefix gx, strings gx.*). Loads at start-up. Also registers
+/* Auto-sync on the claude.ai page; SourcesUI's Settings sections and boot (prefix gx, strings gx.*). Loads at start-up. Also registers
  * the Lazy group "calsync" (js/calendar/google-calendar.js, js/calendar/two-way-sync.js; Settings → Choose how Trellis works → Features → Two-way calendar sync,
  * featCalSync, on by default): once sync is switched on in its section (settings gxCal.on) the group loads at start-up
  * (eagerWhen), so its task:saved hook and 15-minute run work from boot; otherwise its Settings section (gx-cal, a Lazy.settings
@@ -11,8 +11,8 @@
  * Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js, test/features.smoke.js. */
 "use strict";
 (function () {
-  if (!window.GXUI) return;
-  const W = GXUI;
+  if (!window.SourcesUI) return;
+  const W = SourcesUI;
   const { IT, META, apps, finishSignIn, sourcesHTML, sw, when } = W._h;
   /* ---------------- Auto-sync on the claude.ai page (Mindwtr 228): on open, heartbeat, retry backoff ---------------- */
   const autoCfg = () => META().get("gxAutoSync", {}) || {};
@@ -26,7 +26,7 @@
   ACT["gx-auto-open"] = el => META().patch("gxAutoSync", { onOpen: !!el.checked });
   /** Run one automatic sync (reason: open, heartbeat, retry) in the web page when automatic sync is on, a provider is
    * chosen, no sync is running and encryption is unlocked. Records success, or counts the failure and sets the next try
-   * with GX.backoffMs. Resolves to whether lastSyncAt moved without a newer error. */
+   * with Sources.backoffMs. Resolves to whether lastSyncAt moved without a newer error. */
   async function autoRun(reason) {
     const sc = META().get("sync", {}) || {};
     if (apps() || !sc.auto || !sc.provider || typeof pxRunSync !== "function" || typeof PX === "undefined" || PX.syncBusy) return false;
@@ -41,7 +41,7 @@
     const ok = (after.lastSyncAt || 0) > before && !(after.lastError && after.lastError.at >= (after.lastSyncAt || 0));
     const a = autoCfg();
     if (ok) META().set("gxAutoSync", Object.assign(a, { failures: 0, nextAt: null }));
-    else { const n = (a.failures || 0) + 1; META().set("gxAutoSync", Object.assign(a, { failures: n, nextAt: Date.now() + GX.backoffMs(n) })); }
+    else { const n = (a.failures || 0) + 1; META().set("gxAutoSync", Object.assign(a, { failures: n, nextAt: Date.now() + Sources.backoffMs(n) })); }
     return ok;
   }
   W.autoRun = autoRun;
@@ -65,7 +65,7 @@
 
   /* ---------------- Settings sections ---------------- */
   // Trellis's own synced events stay out of the read-only Google Calendar overlay (also while js/calendar/two-way-sync.js isn't loaded).
-  Pipes.add("gcal:raw", list => { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return (list || []).filter(e => e && !mine.has(e.id) && !GX.cal.MARKER.test(String(e.description || ""))); });
+  Pipes.add("gcal:raw", list => { const mine = new Set((typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks)).map(t => t.gxCal && t.gxCal.id).filter(Boolean)); return (list || []).filter(e => e && !mine.has(e.id) && !Sources.cal.MARKER.test(String(e.description || ""))); });
   Lazy.group("calsync", { files: ["js/integrations/sources-cal.js", "js/calendar/google-calendar.js", "js/calendar/two-way-sync.js"], key: "featCalSync", kb: 30, area: "calendar", eagerWhen: s => !!(s.gxCal && s.gxCal.on),
     label: () => LX("lzf.cals", "Two-way calendar sync"), help: () => LX("lzf.calsH", "Keep tasks with dates in step with a Google or Outlook calendar. Tasks already linked keep their events while this is off.") });
   Lazy.settings("calsync", { id: "gx-cal", title: () => IT("calTitle", "Two-way calendar sync"), html: () => W._h.calHTML() }); // js/calendar/two-way-sync.js

@@ -1,12 +1,12 @@
-/* Two-way calendar sync engine (GX.cal: eligible, taskToEvent, eventToPatch, plan, run, the Google Calendar and Microsoft Graph
+/* Two-way calendar sync engine (Sources.cal: eligible, taskToEvent, eventToPatch, plan, run, the Google Calendar and Microsoft Graph
  * adapters), moved out of js/integrations/sources.js (start-up) into the "calsync" Lazy group (js/sync/auto-sync.js), its first
- * file: only js/calendar/two-way-sync.js and google-calendar.js use it. Pure (Node: sources.js requires it); adds to GX.cal,
+ * file: only js/calendar/two-way-sync.js and google-calendar.js use it. Pure (Node: sources.js requires it); adds to Sources.cal,
  * which keeps MARKER / markerLine at start-up. The sandbox guard (js/core/sandbox.js) is applied here when the file arrives.
  * Tests: test/integrations-extra.test.js, test/d-integrations.test.js, test/wave5-data.smoke.js. */
 "use strict";
 (() => {
   // a page: the start-up global; Node: sources.js beside it (the app's file, or the server's vendored copy of the same name)
-  const G = /** @type {any} */ (typeof GX !== "undefined" ? GX : require("./sources.js"));
+  const G = /** @type {any} */ (typeof Sources !== "undefined" ? Sources : require("./sources.js"));
   const { addDays, addMin, fnv, isDone, wall, http, bearer } = G, { SJ, ymd, toDate, msOf, pages, VAL } = G._h, { MARKER, markerLine } = G.cal;
   /** Whether a task goes to the calendar: open, not reference, dated (start, due or planned), and in a project that opted in (gxCalSync), or without a project when cfg.inbox. */
   function eligible(t, cfg, projects) {
@@ -215,6 +215,6 @@
 
 
   Object.assign(G.cal, { eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf });
-  // Integrations stay off in the sandbox (js/core/sandbox.js guards GX.cal.run when it is there at start-up; now it arrives later).
+  // Integrations stay off in the sandbox (js/core/sandbox.js guards Sources.cal.run when it is there at start-up; now it arrives later).
   if (typeof W5B !== "undefined" && W5B._h && typeof W5B._h.sbGuard === "function") G.cal.run = W5B._h.sbGuard(G.cal.run);
 })();

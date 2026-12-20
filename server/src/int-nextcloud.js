@@ -49,8 +49,8 @@ const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
 const { suitesRoute } = require("./int-suites");
-let GX = null;
-try { GX = require("../vendor/sources.js"); } catch { GX = null; }
+let Sources = null;
+try { Sources = require("../vendor/sources.js"); } catch { Sources = null; }
 
 const MAX_ACCOUNTS = 5, FLOW_TTL_MS = 20 * 60000, MAX_FLOWS = 200;
 const MODES = ["off", "tasks", "events"];
@@ -73,7 +73,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
     events: Object.assign({ projects: [], inbox: false, importNew: false, importProjectId: null }, a.events), auto: a.auto || 0, files: a.kind === "nextcloud",
     backup: Object.assign({ on: false, folder: "Trellis backups", keep: 7, last: null }, a.backup), deckSource: a.deckSource || null,
     lastSync: a.lastSync || null, lastResult: a.lastResult || null, lastError: a.lastError || null });
-  const view = c => ({ enabled, vendor: !!GX, accounts: c.accounts.map(acctView) });
+  const view = c => ({ enabled, vendor: !!Sources, accounts: c.accounts.map(acctView) });
   const dav = a => createDavClient({ fetch: doFetch, auth: { user: a.user, pass: a.secret } });
   const findAcct = (c, id) => { const a = c.accounts.find(x => x.id === id); if (!a) throw new HttpError(404, "unknown account"); return a; };
 
@@ -208,7 +208,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
         catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.tasks.push({ calendar: cal.name, error: failMsg(e) }); }
       }
       const ev = (a.calendars || []).find(c => c.mode === "events");
-      if (ev) { try { res.events = await syncEvents({ GX, dav: client, service, ns, cal: ev, events: a.events || {}, clock }); } catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.events = { error: failMsg(e) }; } }
+      if (ev) { try { res.events = await syncEvents({ Sources, dav: client, service, ns, cal: ev, events: a.events || {}, clock }); } catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.events = { error: failMsg(e) }; } }
     } catch (e) { res.error = failMsg(e); }
     const now = clock().getTime();
     await update(ns, c => { const x = c.accounts.find(y => y.id === a.id); if (!x) return; for (const cal of a.calendars || []) { const k = (x.calendars || []).find(y => y.url === cal.url); if (k) { k.syncToken = cal.syncToken || null; k.projectId = cal.projectId || k.projectId || null; } } x.lastSync = now; x.lastResult = res; x.lastError = res.error; });

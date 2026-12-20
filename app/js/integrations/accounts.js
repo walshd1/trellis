@@ -1,10 +1,10 @@
-/* Microsoft and Dropbox accounts and sync providers (GXUI: test hook; prefix gx). Loads at start-up (index.html). ACT: gx-signin,
+/* Microsoft and Dropbox accounts and sync providers (SourcesUI: test hook; prefix gx). Loads at start-up (index.html). ACT: gx-signin,
  * gx-signout. Tests: test/integrations-extra.smoke.js, test/wave9-data.smoke.js. */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
   const IT = LXP("gx.");
-  /** @type {any} open namespace: other code adds members (window.GXUI is any in app/types/globals.d.ts) */ const W = window.GXUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
+  /** @type {any} open namespace: other code adds members (window.SourcesUI is any in app/types/globals.d.ts) */ const W = window.SourcesUI = { msg: {}, busy: {}, calRuns: 0, last: {}, hiddenAreaCap: 0, autoRuns: [], fetch: null };
   /** Device meta (TrellisStorage.meta, else localStorage under "gx-meta-"): account tokens stay on this device. */
   const META = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage.meta : { get: (k, d) => { try { const v = SafeJSON.or(localStorage.getItem("gx-meta-" + k), null); return v == null ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem("gx-meta-" + k, JSON.stringify(v)); } catch (e) {} }, patch(k, v) { this.set(k, Object.assign({}, this.get(k, {}), v)); } });
   const apps = () => !!window.TRELLIS_PLATFORM;
@@ -48,7 +48,7 @@
     if (!s) throw { code: "needs_server" };
     return { tokenUrl: s.base + "/v1/oauth/" + provider + "/token", headers: { Authorization: "Bearer " + s.token } };
   }
-  const authFor = (k, provider) => GX.makeAuth(acct(k), { fetch: net(), provider, via: () => tokenVia(k, provider), onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
+  const authFor = (k, provider) => Sources.makeAuth(acct(k), { fetch: net(), provider, via: () => tokenVia(k, provider), onUpdate: c => setAcct(k, Object.assign(acct(k), c)) });
   const redirectUri = () => location.origin + location.pathname;
   /** Sign in to account k with provider (OAuth with PKCE in a redirect, or through the sync server); the tokens stay in
    *  device meta. scope: the scopes to ask for (default: the provider's; Google keeps those granted before). */
@@ -56,9 +56,9 @@
     const a = acct(k);
     if (!a.clientId) { say(k, IT("needClientId", "Enter the app's client ID (app key) first."), "err"); return; }
     try {
-      const p = await GX.pkcePair();
+      const p = await Sources.pkcePair();
       META().set("gxPkce", { k, provider, verifier: p.verifier, state: p.state, clientId: a.clientId, tenant: a.tenant || "", redirectUri: redirectUri() });
-      const url = GX.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant, endpoint: a.authUrl, scope });
+      const url = Sources.authUrl(provider, { clientId: a.clientId, redirectUri: redirectUri(), challenge: p.challenge, state: p.state, tenant: a.tenant, endpoint: a.authUrl, scope });
       W.lastAuthUrl = url;
       if (!W.noRedirect) location.assign(url);
     } catch (e) { say(k, errText(e, provider === "dropbox" ? "Dropbox" : "Microsoft"), "err"); }
@@ -71,7 +71,7 @@
     META().set("gxPkce", null);
     try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {}
     try {
-      const tok = await GX.exchangeCode(net(), pend.provider, Object.assign({ clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant, tokenUrl: acct(pend.k).tokenUrl }, await tokenVia(pend.k, pend.provider)));
+      const tok = await Sources.exchangeCode(net(), pend.provider, Object.assign({ clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant, tokenUrl: acct(pend.k).tokenUrl }, await tokenVia(pend.k, pend.provider)));
       setAcct(pend.k, Object.assign(acct(pend.k), tok));
       toast(IT("signedIn", "Signed in."));
       if (pend.provider === "dropbox") W13C.dbxFirstRun();
@@ -109,7 +109,7 @@
     registerSyncProvider({
       id: "onedrive", get label() { return direct() ? "OneDrive" : "OneDrive (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
       settingsHTML: () => accountHTML("gxMs", "microsoft", "Microsoft") + `<p class="muted gx-note">${esc(IT("odNote", "Trellis keeps one file per device in OneDrive → Apps → (your app) → Trellis Sync."))}</p>`,
-      sync: (local, ctx) => TrellisSync.runFileSync({ transport: GX.OneDriveTransport(Object.assign({ fetch: net(), auth: authFor("gxMs", "microsoft") }, acct("gxMs").graphBase ? { base: acct("gxMs").graphBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
+      sync: (local, ctx) => TrellisSync.runFileSync({ transport: Sources.OneDriveTransport(Object.assign({ fetch: net(), auth: authFor("gxMs", "microsoft") }, acct("gxMs").graphBase ? { base: acct("gxMs").graphBase } : {})), local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }),
     });
   }
   W._h = { IT, accountHTML, acct, setAcct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when, META, areas, finishSignIn, signIn };

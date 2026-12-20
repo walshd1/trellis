@@ -24,7 +24,7 @@ if (typeof module !== "undefined") module.exports = W5B;
   /** Whether this runs in the desktop app with its native bridge (or the test switch W5BUI.test.tauri says so). */
   const tauri = () => { if (window.W5BUI && W5BUI.test.tauri && window.__TAURI__) return true; try { return !!(PF() && PF().env && PF().env().tauri && window.__TAURI__); } catch (e) { return false; } };
   /** fetch for other hosts: native HTTP in the apps, the browser's fetch elsewhere (the claude.ai page blocks other hosts). */
-  const net = () => { const G = window.GXUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
+  const net = () => { const G = window.SourcesUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
   const directNet = () => apps() || !(window.claude && window.claude.use);
   const everyTask = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks));
   /** @type {any} open namespace: other code adds members (window.W5BUI is any in app/types/globals.d.ts) */ const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active

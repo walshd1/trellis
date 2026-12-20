@@ -5,7 +5,7 @@
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const OT = (k, fb, v) => { try { return LX("w13c." + k, fb, v); } catch (e) { return String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); } };
   const refresh = () => { if (W.refreshSettings) W.refreshSettings(); };
-  const GXr = () => { try { return GX; } catch (e) { return require("../integrations/sources.js"); } };
+  const GXr = () => { try { return Sources; } catch (e) { return require("../integrations/sources.js"); } };
   const errMsg = e => String((e && e.message) || e || "error").slice(0, 200);
   const D = { err: {}, busy: {}, test: null, single: 150 * 1048576, chunk: 8 * 1048576, gcAgeMs: 864e5, runs: 0 };
   const DBX_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -16,7 +16,7 @@
       const s = +((r.headers && r.headers.get && r.headers.get("retry-after")) || 0); await sleep(Math.min(60, s > 0 ? s : 2 ** i) * 1000);
     }
   };
-  /** d: {fetch, auth, acct} (GXUI.dbxDeps in the browser) → the call context. */
+  /** d: {fetch, auth, acct} (SourcesUI.dbxDeps in the browser) → the call context. */
   function dbxCtx(d) {
     const a = d.acct || {};
     return { api: String(a.apiBase || "https://api.dropboxapi.com").replace(/\/+$/, ""), content: String(a.contentBase || "https://content.dropboxapi.com").replace(/\/+$/, ""), f: patient(d.fetch), auth: d.auth, folder: "/Trellis Sync" };
@@ -91,11 +91,11 @@
     for (const f of await listAtt(c)) if (!used.has(f.name) && f.at && Date.now() - f.at > D.gcAgeMs && DBX_ID.test(f.name)) { await rpc(c, "/2/files/delete_v2", { path: c.folder + "/attachments/" + f.name }); n++; }
     return n;
   }
-  const deps = () => (W.GXUI && GXUI.dbxDeps ? GXUI.dbxDeps() : null);
+  const deps = () => (W.SourcesUI && SourcesUI.dbxDeps ? SourcesUI.dbxDeps() : null);
   /** Turn an expired or revoked Dropbox sign-in error (needs_reauth, 401, or a 400 about the grant / token) into a
    * tool_error 401 that asks to reconnect; other errors pass through. */
   const reauth = e => (e && (e.code === "needs_reauth" || e.status === 401 || (e.status === 400 && /grant|token/i.test(String(e.message)))) ? { code: "tool_error", status: 401, message: OT("dbxReauth", "Dropbox sign-in expired or was revoked; reconnect Dropbox (Settings → Sync).") } : e);
-  /** The Dropbox provider's sync: the device files (TrellisSync.runFileSync through GX.DropboxTransport), then attachments. */
+  /** The Dropbox provider's sync: the device files (TrellisSync.runFileSync through Sources.DropboxTransport), then attachments. */
   async function dbxSync(local, ctx, d = deps()) {
     const c = dbxCtx(d); D.runs++;
     const tr = GXr().DropboxTransport(Object.assign({ fetch: c.f, auth: c.auth }, d.acct && d.acct.apiBase ? { apiBase: c.api, contentBase: c.content } : {}));

@@ -47,7 +47,7 @@ test("SPL-02 GX.cal: MARKER at start-up, the engine with sources-cal.js", () => 
   const GX = require("../js/integrations/sources.js");
   for (const k of ["eligible", "taskToEvent", "eventToPatch", "plan", "run", "gcalAdapter", "graphAdapter", "normGoogle"]) assert.strictEqual(typeof GX.cal[k], "function", "Node GX.cal." + k);
   const ctx = vm.createContext({ console, Date, JSON, Math, TextEncoder, TextDecoder, crypto: globalThis.crypto }); ctx.globalThis = ctx;
-  vm.runInContext(read("lib/crdt-fields.js") + "\n" + read("lib/sync-merge.js") + "\n" + read("js/integrations/sources.js") + "\nglobalThis.GX = GX;", ctx, { filename: "sources.js" });
+  vm.runInContext(read("lib/crdt-fields.js") + "\n" + read("lib/sync-merge.js") + "\n" + read("js/integrations/sources.js") + "\nglobalThis.GX = Sources;", ctx, { filename: "sources.js" });
   assert.deepStrictEqual(Object.keys(ctx.GX.cal).sort(), ["MARKER", "markerLine"]);
   assert.ok(ctx.GX.cal.MARKER.test("Trellis task: trellis:task/abc"));
   vm.runInContext(read("js/integrations/sources-cal.js"), ctx, { filename: "sources-cal.js" });
@@ -108,7 +108,7 @@ test("SPL-05 tracker labels stay at start-up, after Gitea and Redmine", () => {
 // sync server at start-up, before the lazy tracker-sources.js adds those types, so the lazy file routes them once installed.
 test("SPL-06 the lazily added Jira / OpenProject entries get their worklogs routed through the sync server", () => {
   const tr = read("js/integrations/tracker-sources.js");
-  const inst = tr.indexOf("W10I.installSources(GX"), route = tr.indexOf("W12U.routeWorklogs()");
+  const inst = tr.indexOf("W10I.installSources(Sources"), route = tr.indexOf("W12U.routeWorklogs()");
   assert.ok(inst > 0 && route > inst, "tracker-sources.js calls W12U.routeWorklogs() after installSources");
 });
 

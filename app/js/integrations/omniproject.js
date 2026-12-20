@@ -1,7 +1,7 @@
 /* OmniProject, the project-tool hub (Jira, ServiceNow, SAP and its other connectors), through the Trellis Sync server
  * (prefix omni, strings omni.*). The Lazy group "omniproject" (registered by js/integrations/automation.js; no Features
  * switch), loaded on first use: its Settings section (omni-hub). Loads lib/omniproject-source.js first (the source on the
- * GX.SOURCES contract), so the app's own source list knows the type too.
+ * Sources.SOURCES contract), so the app's own source list knows the type too.
  *   - Connect: OmniProject address, an API token (sent once, never read back), who you are there (the assignee name or
  *     e-mail), an optional project filter and write-back; the server checks them against the hub before saving.
  *   - What the hub offers: its connectors and projects (GET /v1/integrations/omniproject/catalogue).
@@ -20,7 +20,7 @@
   const IT = LXP("omni.");
   const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const O = W.omni = W.omni || { v: null, cat: null, hookUrl: null, busy: false };
-  try { if (globalThis.TrellisOmniSource && GX.SOURCES) TrellisOmniSource.installSources(GX); } catch (e) { /* GX (js/integrations/sources.js) missing: the app's source list just won't offer it */ }
+  try { if (globalThis.TrellisOmniSource && Sources.SOURCES) TrellisOmniSource.installSources(Sources); } catch (e) { /* Sources (js/integrations/sources.js) missing: the app's source list just won't offer it */ }
   /** Read the server's OmniProject settings (no token or secret ever comes back). */
   const load = async () => { O.busy = true; refresh(); try { O.v = await api("GET", "/v1/integrations/omniproject"); } catch (e) { O.v = null; say("omni", errMsg(e), "err"); } finally { O.busy = false; refresh(); } };
   const when = ms => (ms ? new Date(ms).toLocaleString() : IT("never", "never"));
