@@ -9,7 +9,7 @@
    QBO-02  Entra single-tenant: the tenant's own issuer only
    QBO-03  a discovery template that is not the configured issuer with its tenant segment swapped is refused
    QBO-04  Google Workspace: hd sent with the authorization request and required in the ID token
-   Run: node --test server/test/qb-oidc.test.js */
+   Run: node --test server/test/admin-oidc-providers.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { createOidc } = require("../src/oidc");

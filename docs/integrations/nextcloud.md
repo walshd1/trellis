@@ -95,6 +95,6 @@ shown again after you save it.
 
 ## Tests
 
-`server/test/qa-nextcloud.test.js` runs every piece against `server/test/fakes/nextcloud.js`, a local fake written
+`server/test/nextcloud.test.js` runs every piece against `server/test/fakes/nextcloud.js`, a local fake written
 from the public protocol documents (WebDAV, CalDAV, the Login Flow and Talk bot documentation). It has not been run
 against a real Nextcloud in this repository.

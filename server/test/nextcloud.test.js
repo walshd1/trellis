@@ -19,7 +19,7 @@
    QA-11  security: private addresses blocked without an allow-list; API tokens refused; secrets never in answers; inputs checked
    QA-12  OIDC presets (ProConnect, Keycloak, Nextcloud): scopes, acr_values and the claims request; bad values refused
    QA-13  /v1/suites checklist
-   Run: cd server && node --test test/qa-nextcloud.test.js */
+   Run: cd server && node --test test/nextcloud.test.js */
 const { timeLimit } = require("./helpers"); // TST-14
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");

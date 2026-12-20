@@ -3086,7 +3086,7 @@ Obsidian vault at start-up
 
 Gitea and Redmine issue sources
 
-- Loads: start-up; From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/wave10-sources.test.js require); in Node its module.exports is the pure part.
+- Loads: start-up; From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/issue-providers.test.js require); in Node its module.exports is the pure part.
 - Tests: startup-split.test.js, wave5-big.smoke.js, worklog-sandbox.test.js, ws2-gaps.test.js
 
 <a id="f-js-integrations-planner-plan-bucket-js"></a>

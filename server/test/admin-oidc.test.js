@@ -11,7 +11,7 @@
    LO-04  discovery: another issuer in the document, plain http to a non-loopback provider, SSO off → 404
    LO-05  the provider is reached through the SSRF-safe fetcher: one on a private address (here loopback) is refused
           without TRELLIS_SYNC_OIDC_ALLOW_HOSTS, and nothing is asked of it
-   Run: cd server && node --test test/l-oidc.test.js */
+   Run: cd server && node --test test/admin-oidc.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

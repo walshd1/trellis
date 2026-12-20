@@ -434,6 +434,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `billing-limits`, `p-saas-cluster` → `hosted-cluster`, `p-status` → `status-page`, `p-status-uptime` →
   `status-page-uptime`. Their helpers follow: `p-accounts-helpers`, `p-billing-helpers` and `p-edge-helpers` →
   `accounts-helpers`, `billing-helpers` and `edge-helpers`. Ids are unchanged. Clean code audit A11 step 4.
+- Tests: the last 27 server test files of the rename map take their new names: `e-sec` →
+  `lazy-features-security`, `g-cli` → `cli-completion`, `h-speech-models` → `speech-models`, `k-pairrate` →
+  `pairing-rate-limits`, `l-admin` → `admin-second-factor`, `l-audit` → `audit-log`, `l-oidc` → `admin-oidc`,
+  `m-webauthn` → `admin-webauthn`, `qa-nextcloud` → `nextcloud`, `qb-oidc` → `admin-oidc-providers`, `qb-workspace` →
+  `workspace-connections`, `qc-omniproject` → `omniproject`, `qd-api` → `public-api`, `qd-api-openapi` →
+  `public-api-openapi`, `qd-gov-oidc` → `gov-oidc`, `qd-notify` → `gov-notify`, `w10-hello` → `event-stream-hello`,
+  `w12-sources` → `issue-sources-more`, `w13-api` → `rest-concurrency`, `w13-imap` → `imap-capture`,
+  `w13-mail-charset` → `mail-charset`, `w4-auth` → `auth-hardening`, `wave6-data` → `fetch-ics`, `wave9-pages` →
+  `pages-collection`, `wave10-data` → `event-stream-blobs`, `wave10-sources` → `issue-providers`, `ws2-templates` →
+  `source-templates`. The app suites still called `qc-omniproject` and `wave9-pages` keep their names. Ids are
+  unchanged. Clean code audit A11 step 4.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

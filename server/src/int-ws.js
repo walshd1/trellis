@@ -38,7 +38,7 @@
  *   POST   /v1/workspace/google/watch                     create / renew the push channels now
  *   POST   /v1/workspace/notify/test                      {channel: "teams" | "gchat"} post the digest now
  * Public: GET /oauth/ws/begin?s=…, GET /oauth/ws/callback, POST /hooks/ws/graph/<secret>, POST /hooks/ws/google/<secret>.
- * Tests: test/qb-workspace.test.js (fakes in test/fakes/qb-*.js), test/qb-oidc.test.js (sign-in).
+ * Tests: test/workspace-connections.test.js (fakes in test/fakes/qb-*.js), test/admin-oidc-providers.test.js (sign-in).
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");

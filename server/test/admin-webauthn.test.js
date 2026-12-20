@@ -26,7 +26,7 @@
           acr_values)
    MW-11  backward compatibility: an _admin.json written by the base commit (373905c5) still works: its TOTP admin signs
           in, its live session keeps working, a passkey can be added; the admin without a factor enrols
-   Run: cd server && node --test test/m-webauthn.test.js */
+   Run: cd server && node --test test/admin-webauthn.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -399,7 +399,7 @@ test("MW-09 the host's command line lists and removes passkeys", async () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-/* ---------- OIDC amr / acr against a local fake provider (as test/l-oidc.test.js) ---------- */
+/* ---------- OIDC amr / acr against a local fake provider (as test/admin-oidc.test.js) ---------- */
 const b64u = x => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64url");
 const rsaIdp = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
 const idp = { codes: new Map(), auth: [] };

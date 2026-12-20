@@ -16,7 +16,7 @@
           server-wide ceiling
    KPR-08 no enumeration: the 429 for an unknown request or library is byte for byte the 429 for a known one; the 404 for an
           unknown request is the 404 for a known one with a wrong secret; no stack traces
-   Run: cd server && node --test test/k-pairrate.test.js */
+   Run: cd server && node --test test/pairing-rate-limits.test.js */
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

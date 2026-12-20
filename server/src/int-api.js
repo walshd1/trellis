@@ -19,7 +19,7 @@
  * Webhooks are the server's outgoing webhooks (src/w10-int.js: HMAC-SHA256 over "<timestamp>.<body>", retries with back-off,
  * delivery log, SSRF-safe delivery, auto-disable after repeated failures) managed per subscription.
  *
- * createPublicApi(deps) → {enabled, route(req, res, url, {authFailed, throttled}) → Promise, touch(entry), ROUTES}. Tests: test/qd-api*.test.js.
+ * createPublicApi(deps) → {enabled, route(req, res, url, {authFailed, throttled}) → Promise, touch(entry), ROUTES}. Tests: test/public-api*.test.js.
  */
 const crypto = require("node:crypto");
 const T = require("./trellis");
@@ -359,7 +359,7 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
   };
   H.testWebhook = async ({ who, params }) => { hooksOn(who); await hookById(who, params.id); return { status: 200, body: await pushHooks.testHook(who.ns, params.id) }; };
 
-  /* ---------- the route table (documented one for one in src/int-api-openapi.js; test/qd-api-openapi.test.js) ---------- */
+  /* ---------- the route table (documented one for one in src/int-api-openapi.js; test/public-api-openapi.test.js) ---------- */
   const ROUTES = [
     ["GET", "/", "index", true], ["GET", "/openapi.json", "openapi", true], ["GET", "/me", "me"],
     ["GET", "/tasks", "listTasks"], ["POST", "/tasks", "createTask"], ["GET", "/tasks/{id}", "getTask"], ["PATCH", "/tasks/{id}", "patchTask"], ["DELETE", "/tasks/{id}", "deleteTask"],

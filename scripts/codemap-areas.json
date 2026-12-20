@@ -1327,7 +1327,7 @@
   },
   "js/integrations/issue-sources.js": {
    "area": "integrations",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/wave10-sources.test.js require); in Node its module.exports is the pure part."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/issue-providers.test.js require); in Node its module.exports is the pure part."
   },
   "js/io/sign-in-import.js": {
    "area": "io",

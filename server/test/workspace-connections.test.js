@@ -17,7 +17,7 @@
    QBW-09  Gmail: starred mail → one Inbox task per thread, not again
    QBW-10  Calendar / Drive push channels: token, resource id, message numbers, renewal replaces and stops the old one
    QBW-11  routes: API tokens refused, not configured → 501, unknown hook secret → 404
-   Run: node --test server/test/qb-workspace.test.js */
+   Run: node --test server/test/workspace-connections.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

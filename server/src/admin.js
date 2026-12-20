@@ -51,8 +51,8 @@
  * sign-on trusted for MFA, the ID token's amr / acr must pass src/oidc.js amrCheck.
  *
  * Routes: GET /admin (the page), /admin/app.js, /admin/app.css; /admin/api/… (see route below); GET /admin/oidc/start and
- * /admin/oidc/callback. Every security event goes to the audit log (src/audit-log.js). Tests: test/l-admin.test.js,
- * test/l-oidc.test.js, test/l-audit.test.js, test/m-webauthn.test.js, test/admin-consoles.test.js.
+ * /admin/oidc/callback. Every security event goes to the audit log (src/audit-log.js). Tests: test/admin-second-factor.test.js,
+ * test/admin-oidc.test.js, test/audit-log.test.js, test/admin-webauthn.test.js, test/admin-consoles.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

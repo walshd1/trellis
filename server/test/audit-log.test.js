@@ -14,7 +14,7 @@
    LU-06  backup and restore carry the audit files; the backup's verify checks the chain (exit 1 when broken)
    LU-07  `trellis-sync-server audit verify` exit codes
    LU-08  a failed write: the caller goes on; one error line (code and place) and trellis_audit_write_failures_total
-   Run: cd server && node --test test/l-audit.test.js */
+   Run: cd server && node --test test/audit-log.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

@@ -121,7 +121,9 @@ suites between CI shards.
    without a header got one.
 3. Rename app tests in batches of about 15 per feature area with `git mv`; headers and docs follow; ids unchanged. **Done:** the
    68 app renames in five batches; the app suites on the split list remain.
-4. The same for server tests, in batches of about 20.
+4. The same for server tests, in batches of about 20. **Done:** the 68 server renames in three batches, with the eight
+   helpers they load (`ha-helpers`, `cluster-helpers`, `accounts-helpers` and the rest); the server suites on the split
+   list remain.
 5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list.
 6. Rename `server/src/w10-int.js`.
 7. RESTRUCTURE-PLAN §4: descriptive globals with the old names as aliases, one area per commit, then a check that

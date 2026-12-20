@@ -4,7 +4,7 @@
  * assertions, with per-call tweaks (origin, RP id, challenge, type, UP / UV flags, counter, a broken signature, another id).
  * Never a real authenticator or real credentials. API: cbor(value) -> Buffer (a minimal encoder: integers, byte and text
  * strings, arrays, maps, false / true / null); softKey({alg, be, counter}) -> {credId, cose, authData(), create(options,
- * origin, tweaks), get(options, origin, tweaks)}. Used by test/m-webauthn.test.js and scripts/fuzz/targets/webauthn.js. */
+ * origin, tweaks), get(options, origin, tweaks)}. Used by test/admin-webauthn.test.js and scripts/fuzz/targets/webauthn.js. */
 const crypto = require("node:crypto");
 const sha = b => crypto.createHash("sha256").update(b).digest();
 

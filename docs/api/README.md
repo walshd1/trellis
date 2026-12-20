@@ -5,7 +5,7 @@ is off until the operator sets `TRELLIS_SYNC_PUBLIC_API=1`.
 
 - **Description:** OpenAPI 3.1 at `GET /api/v1/openapi.json` (no token needed), copied to [openapi.json](openapi.json).
 - **Code:** `server/src/int-api.js` (routes), `server/src/int-api-openapi.js` (the description). A test fails when a
-  route is not documented or a documented operation does not exist (`server/test/qd-api-openapi.test.js`).
+  route is not documented or a documented operation does not exist (`server/test/public-api-openapi.test.js`).
 - The older `/v1` REST API used by the apps and the command-line client is unchanged.
 
 ## Tokens and scopes

@@ -24,7 +24,7 @@
  *
  * REST (full sync token): GET /v1/integrations/omniproject; POST|DELETE …/omniproject/connect; GET …/omniproject/catalogue;
  * PATCH …/omniproject (notify, webhookSecret); POST …/omniproject/notify/test; POST|DELETE …/omniproject/webhook;
- * POST …/omniproject/sync. Public: POST /omni/in/<secret>. Tests: test/qc-omniproject.test.js.
+ * POST …/omniproject/sync. Public: POST /omni/in/<secret>. Tests: test/omniproject.test.js.
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");

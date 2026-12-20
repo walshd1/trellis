@@ -2,7 +2,7 @@
 /** Structured JSON logs on stdout. Never pass tokens, secrets or snapshot bodies here. As a second line of defence every
  *  string field is scrubbed before it is written (scrub below: bearer / basic credentials, credential query parameters,
  *  URL passwords, Trellis secret prefixes, path secrets, and the exact values of the configured tokens), so an error message
- *  or stack that happens to quote one does not leak it. Tests: test/log-hygiene.test.js, e-sec.test.js, email-in.test.js. */
+ *  or stack that happens to quote one does not leak it. Tests: test/log-hygiene.test.js, lazy-features-security.test.js, email-in.test.js. */
 const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 
 /* Trellis-issued secrets carry a prefix (store.js / devices.js: tapi_ / tpat_ API tokens, tcap_ capture, tcal_ calendar, tmcp_ MCP,

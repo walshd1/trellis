@@ -17,7 +17,7 @@
  *    aud (and azp when there are several audiences), exp (unless requireExp is false), iat and nbf with SKEW_S of skew.
  *
  * Loaded by: src/oidc.js, src/int-gov-oidc.js. Tests: server/test/oidc-tokens.test.js (OT-01 to OT-04, the same table
- * against both clients), test/l-oidc.test.js, test/qb-oidc.test.js, test/qd-gov-oidc.test.js, test/m-webauthn.test.js.
+ * against both clients), test/admin-oidc.test.js, test/admin-oidc-providers.test.js, test/gov-oidc.test.js, test/admin-webauthn.test.js.
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");

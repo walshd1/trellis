@@ -24,7 +24,7 @@
           most 10 are checked, the rest are refused as locked, and the right password is then refused too
    LA-15  one clock: the failed-sign-in limit's window ends when the app's clock moves past it, and the audit log
           stamps the app's time
-   Run: cd server && node --test test/l-admin.test.js */
+   Run: cd server && node --test test/admin-second-factor.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

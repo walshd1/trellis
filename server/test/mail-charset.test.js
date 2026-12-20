@@ -1,6 +1,6 @@
 "use strict";
 /* G1: e-mail capture decodes every MIME part and RFC 2047 header word by its declared charset (src/email-in.js, reused by the
-   IMAP watcher src/imap-watch.js). Fixtures are built from bytes; nothing leaves the machine. Run: node --test test/w13-mail-charset.test.js */
+   IMAP watcher src/imap-watch.js). Fixtures are built from bytes; nothing leaves the machine. Run: node --test test/mail-charset.test.js */
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const { readInbound, parseRaw, decodeWords, decodeText } = require("../src/email-in");

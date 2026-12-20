@@ -108,7 +108,7 @@ The source also appears in `GET /v1/integrations` like the other task sources, w
 
 Everything is tested against a local stand-in for OmniProject (`server/test/fakes/omniproject-fake.js`) that reproduces the
 shapes and rules in OmniProject's own code, and a local Slack receiver. Nothing was run against a real OmniProject
-instance, Jira, ServiceNow, SAP or Slack. Tests: `server/test/qc-omniproject.test.js` and `app/test/qc-omniproject.test.js`.
+instance, Jira, ServiceNow, SAP or Slack. Tests: `server/test/omniproject.test.js` and `app/test/qc-omniproject.test.js`.
 
 The shapes come from these OmniProject files:
 

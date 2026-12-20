@@ -63,6 +63,6 @@ fill in **Chat notifications → Matrix**.
 
 ## Tests
 
-The presets are tested in `server/test/qa-nextcloud.test.js` (QA-12, QA-13) against a local fake identity provider.
+The presets are tested in `server/test/nextcloud.test.js` (QA-12, QA-13) against a local fake identity provider.
 The OX path is tested against the same local CalDAV fake as Nextcloud (QA-08). None of these has been run against a real
 Keycloak, ProConnect or OX in this repository.

@@ -11,7 +11,7 @@
  * Server side: server/src/int-omniproject.js. Setup: docs/integrations/omniproject.md.
  * ACT handlers: omni-load, form:omni-connect, omni-cat, omni-sync, omni-off, form:omni-notify, omni-ntest, omni-hook, omni-hook-off.
  * Globals on W10IUI: omniHTML. Markup is built with the html tag (js/core/html-tag.js).
- * Tests: test/qc-omniproject.test.js, server/test/qc-omniproject.test.js, test/html-tag.smoke.js (HT-38). */
+ * Tests: test/qc-omniproject.test.js, server/test/omniproject.test.js, test/html-tag.smoke.js (HT-38). */
 "use strict";
 (function () {
   if (!globalThis.W10IUI || !W10IUI._h) return;

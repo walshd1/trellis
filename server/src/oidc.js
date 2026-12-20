@@ -37,7 +37,7 @@
  * oidcRequireAmr, oidcRequireAcr, oidcTenants, oidcHostedDomain.
  * API: createOidc({config, clock, fetchImpl}) → {enabled, start({redirectUri}) → {url, state, bind}, callback({state, code,
  * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
- * → null or a reason. Tests: test/l-oidc.test.js (a fake provider), test/m-webauthn.test.js (amr / acr).
+ * → null or a reason. Tests: test/admin-oidc.test.js (a fake provider), test/admin-webauthn.test.js (amr / acr).
  */
 const { safeJsonParse } = require("./security");
 const { OidcError, okUrl, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");

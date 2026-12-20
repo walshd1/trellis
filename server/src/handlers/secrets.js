@@ -9,7 +9,7 @@
  * handlers maps each gate entry the file serves to its handler; v1 reaches them through the handler registry
  * (src/route-handlers.js; clean code audit SRV-01).
  *
- * Loaded by: src/app.js (the handler registry). Tests: server/test/qd-api.test.js, recovery-signin.test.js, mcp-keys.test.js,
+ * Loaded by: src/app.js (the handler registry). Tests: server/test/public-api.test.js, recovery-signin.test.js, mcp-keys.test.js,
  * inert-capture.test.js, refusal-order.test.js, token-request.test.js and the HTTP suite.
  */
 const { sha256 } = require("../store");

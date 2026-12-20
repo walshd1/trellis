@@ -2,7 +2,7 @@
 /* Characterisation of src/webauthn.js's refusals (audit A7): one test per WebAuthnError code, each checking every place
    that code is thrown with its exact message, so a later refactor of the checks (their order included) shows up here.
    Driven by the software authenticator in test/webauthn-soft.js; no admin routes, no state files. The HTTP-level refusals
-   (sessions, audit lines, lock-out) are in test/m-webauthn.test.js MW-04 / MW-05.
+   (sessions, audit lines, lock-out) are in test/admin-webauthn.test.js MW-04 / MW-05.
 
    WAR-01 cbor              WAR-06 type               WAR-11 user_verification
    WAR-02 auth_data         WAR-07 challenge          WAR-12 attestation

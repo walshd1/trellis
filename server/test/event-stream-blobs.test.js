@@ -1,6 +1,6 @@
 "use strict";
 /* Wave 10 (w10d): the SSE push channel with presence and "data changed" nudges, and the large-attachment blob store
-   (src/event-stream.js, src/blob-store.js). Run: cd server && node --test test/wave10-data.test.js */
+   (src/event-stream.js, src/blob-store.js). Run: cd server && node --test test/event-stream-blobs.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");

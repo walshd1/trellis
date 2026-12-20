@@ -16,7 +16,7 @@
  *
  * createGovNotify({store, service, config, clock, logger, fetchImpl, lookup}) → {enabled, emailOn(), sendEmail(to, subject,
  * text, kind), sendSms(to, text), route(req, res, {seg, M, ns, readJson, send}), tick(now), attach(integrations)}.
- * Tests: test/qd-notify.test.js (a local fake of the Notify API).
+ * Tests: test/gov-notify.test.js (a local fake of the Notify API).
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");

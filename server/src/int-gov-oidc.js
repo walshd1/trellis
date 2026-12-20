@@ -21,7 +21,7 @@
  * (Keycloak in front of BundID, SPID, CIE …) be reached. SAML is never parsed here: put a broker in front.
  *
  * createGovOidc({config, clock, fetchImpl}) → {enabled, issuer, preset, start, callback, verifyIdToken, backchannel,
- * jwks, extraRoute}. Tests: test/qd-gov-oidc.test.js (local fakes of One Login, EU Login and a Keycloak broker).
+ * jwks, extraRoute}. Tests: test/gov-oidc.test.js (local fakes of One Login, EU Login and a Keycloak broker).
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
