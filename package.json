@@ -36,7 +36,7 @@
     "@fugood/node-whisper-wasm": "1.1.3",
     "axe-core": "4.14.1",
     "dompurify": "3.5.1",
-    "eslint": "9.39.5",
+    "eslint": "10.17.0",
     "eslint-plugin-regexp": "2.10.0",
     "hash-wasm": "4.12.0",
     "marked": "12.0.2",
