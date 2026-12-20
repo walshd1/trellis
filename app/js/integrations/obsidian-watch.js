@@ -1,7 +1,7 @@
 /* Obsidian vault: watch a vault folder and write completions back (File System Access API; prefix w5b, strings w5b.obs*).
  * Part 1 is pure (W5B in the page, module.exports in Node): toggleCheckbox, setTaskNoteStatus and normTitle change one checkbox or
  * a TaskNotes file's status and nothing else. Part 2 (Chromium and the installed app, on W5BUI): connect a vault folder (its handle
- * in IndexedDB "w5b-obs", options in localStorage w5b-obs-v1), import its checkboxes and TaskNotes files through IOX.obsidian,
+ * in IndexedDB "w5b-obs", options in localStorage w5b-obs-v1), import its checkboxes and TaskNotes files through ImportFormats.obsidian,
  * re-read changed notes (FileSystemObserver, else polling) and write completions and reopenings back (W5BUI.writeBack).
  * The "obsidian" Lazy group: js/integrations/obsidian-vault.js keeps the start-up stubs (the Settings section, whose body is
  * W5BUI.obsSettingsHTML, and the completion hooks) and loads this file at start-up when a vault is connected, else on first use.
@@ -62,7 +62,7 @@
     }
     return out;
   }
-  /** Re-read the vault: changed and new notes are imported (IOX.obsidian through IOXUI.applyPlan), deleted notes remove their tasks. → counts or null */
+  /** Re-read the vault: changed and new notes are imported (ImportFormats.obsidian through ImportUI.applyPlan), deleted notes remove their tasks. → counts or null */
   async function obsScan(force) {
     if (!O.handle || O.busy || W.sandbox) return null; if (O.perm !== "granted") return null;
     O.busy = true;
@@ -73,11 +73,11 @@
       const gone = O.sigs ? Object.keys(prev).filter(p => !(p in now)) : [];
       O.sigs = now; O.last = Date.now(); O.scans++;
       let res = { created: 0, updated: 0, removed: 0 };
-      if (changed.length) await Lazy.load("importers").catch(() => {}); // IOX.obsidian (Lazy group "importers", js/io/import-ui.js)
-      if (changed.length && typeof IOX !== "undefined" && window.IOXUI && window.IOXUI.applyPlan) {
+      if (changed.length) await Lazy.load("importers").catch(() => {}); // ImportFormats.obsidian (Lazy group "importers", js/io/import-ui.js)
+      if (changed.length && typeof ImportFormats !== "undefined" && window.ImportUI && window.ImportUI.applyPlan) {
         const texts = []; for (const f of changed) texts.push({ path: f.path, name: f.path.split("/").pop(), text: await f.file.text() });
-        const plan = IOX.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
-        if (!plan.error) { const rec = window.IOXUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
+        const plan = ImportFormats.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
+        if (!plan.error) { const rec = window.ImportUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
       }
       if (gone.length) everyTask().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian" && t.obsVault === vault && (typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)) && gone.includes(String(t.ext.id).split("#")[0])).forEach(t => { trashTask(t.id, { silent: true }); res.removed++; });
       O.lastRes = res; if (route().startsWith("settings")) refresh();

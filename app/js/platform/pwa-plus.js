@@ -46,13 +46,13 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
   const KIND = [[/\.(md|markdown)$/i, "md"], [/\.taskpaper$/i, "taskpaper"], [/\.txt$/i, "txt"], [/\.ics$/i, "ics"], [/\.csv$/i, "csv"], [/\.json$/i, "json"]];
   const kindOf = name => (KIND.find(k => k[0].test(name || "")) || [0, null])[1];
   const fileEl = (files, d) => ({ files, value: "", dataset: Object.assign({}, d || {}) }); // what the importers' file inputs pass
-  /** Which importer reads a JSON file: the settings file, another app's export (IOX.detectJSON), a Trellis backup, else the
+  /** Which importer reads a JSON file: the settings file, another app's export (ImportFormats.detectJSON), a Trellis backup, else the
    *  Trello reader (whose preview explains what it can't read). */
   async function jsonKind(f) {
     let d = null; try { const r = SafeJSON.parse(await TrellisInbound.fileText("launch.file", f)); if (r.ok) d = r.value; } catch (e) { /* refused or not JSON: the importer says why */ }
     if (d && d.format === "trellis-settings") return "settings";
     await Lazy.load("importers").catch(() => {});
-    let det = null; try { det = d ? IOX.detectJSON(d) : null; } catch (e) { /* the importers did not load */ }
+    let det = null; try { det = d ? ImportFormats.detectJSON(d) : null; } catch (e) { /* the importers did not load */ }
     if (det) return det;
     return d && !Array.isArray(d) && (d.tasks || d.projects) ? "backup" : "trello";
   }

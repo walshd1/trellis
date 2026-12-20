@@ -3,11 +3,11 @@
  * Registers: SETTINGS_SECTIONS, DRAWER_AFTER, Hooks: render:end. Tests: test/redteam-client.smoke.js, test/wave5-big.smoke.js. */
 "use strict";
 (() => {
-  /** Trello REST board (lists, cards, checklists, labels, actions) → the board export JSON shape IOX.trello reads. */
+  /** Trello REST board (lists, cards, checklists, labels, actions) → the board export JSON shape ImportFormats.trello reads. */
   function trelloBoardToExport(b) {
     return { id: b.id, name: b.name || "Trello board", desc: b.desc || "", lists: b.lists || [], cards: b.cards || [], checklists: b.checklists || [], labels: b.labels || [], actions: b.actions || [], members: b.members || [] };
   }
-  /** Graph lists with their tasks → [{displayName, tasks: [...]}] (IOX.msTodo input). */
+  /** Graph lists with their tasks → [{displayName, tasks: [...]}] (ImportFormats.msTodo input). */
   const graphToTodo = lists => (lists || []).map(l => ({ id: l.id, displayName: l.displayName || "List", wellknownListName: l.wellknownListName, tasks: l.tasks || [] }));
   const api = { trelloBoardToExport, graphToTodo };
   Object.assign(this.document ? W5B : this, api); // this: window (page) or module.exports (Node)
@@ -38,8 +38,8 @@
     say("imp", IT("trReading", "Reading the board…"));
     try {
       const b = await trApi(`/boards/${encodeURIComponent(id)}`, "lists=all&cards=all&card_fields=all&checklists=all&labels=all&members=all&actions=commentCard&actions_limit=1000&fields=name,desc,url");
-      await Lazy.use("importers"); // IOX and the preview (Lazy group "importers")
-      openImport("trello", b.name || "Trello", IOX.trello(W5B.trelloBoardToExport(b), { now: new Date() })); say("imp", "");
+      await Lazy.use("importers"); // ImportFormats and the preview (Lazy group "importers")
+      openImport("trello", b.name || "Trello", ImportFormats.trello(W5B.trelloBoardToExport(b), { now: new Date() })); say("imp", "");
     } catch (e) { say("imp", impErr(e, "Trello"), "err"); }
   };
   const msAcct = () => META().get("gxMs", {}) || {};
@@ -57,7 +57,7 @@
         return ls;
       });
       await Lazy.use("importers");
-      openImport("mstodo", "Microsoft To Do", IOX.msTodo(W5B.graphToTodo(lists), { now: new Date() })); say("imp", "");
+      openImport("mstodo", "Microsoft To Do", ImportFormats.msTodo(W5B.graphToTodo(lists), { now: new Date() })); say("imp", "");
     } catch (e) { say("imp", impErr(e, "Microsoft To Do"), "err"); }
   };
   /** A readable message for a sign-in import error of svc (network, refused, expired). */
@@ -67,9 +67,9 @@
     if (c === "needs_reauth") return IT("impAuth", "{svc} refused the sign-in. Sign in again.", { svc });
     return IT("impOther", "{svc} reported a problem: {msg}", { svc, msg: String((e && e.message) || c || "unknown").slice(0, 160) });
   }
-  /** Show an import plan in the import preview (IOXUI.preview). */
+  /** Show an import plan in the import preview (ImportUI.preview). */
   function openImport(kind, name, plan) {
-    const U = window.IOXUI; if (!U) return; U.pending = { kind, name, files: [], opts: {}, update: false, plan };
+    const U = window.ImportUI; if (!U) return; U.pending = { kind, name, files: [], opts: {}, update: false, plan };
     if (typeof U.preview === "function") U.preview(); else toast(IT("impNoPreview", "Import preview isn't available."));
   }
   SETTINGS_SECTIONS.push({ id: "w5b-imp", title: () => IT("impTitle", "Import by signing in: Trello and Microsoft To Do"), html: () => {

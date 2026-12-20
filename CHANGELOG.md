@@ -466,6 +466,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `js/io/import-settings.js`, which loads with the Settings page (the "settingspage" Lazy group) instead of at start-up.
   The sections, their buttons and the import code are unchanged. Start-up code falls by 7,465 B; the limit stays, so
   the room goes to the descriptive global names of clean code audit A11 step 7.
+- App: the importer globals have descriptive names, `ImportFormats` (was `IOX`, `js/io/importers-more.js`) and
+  `ImportUI` (was `IOXUI`, `js/io/import-ui.js`). The old names stay as read-only aliases in the new
+  `js/core/legacy-globals.js`, the last start-up script, so tests and saved snippets that use them keep working; app
+  code, the server's vendored copies and the tooling use only the new names. Tests LG-01 to LG-03
+  (`app/test/legacy-globals.test.js`). Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

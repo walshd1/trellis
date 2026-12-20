@@ -4,7 +4,7 @@
  * Node only (scripts/fuzz, docs/testing-fuzz.md). Tests: app/test/fuzz.test.js. */
 "use strict";
 globalThis.Recur = require("../../../app/js/core/recur.js");
-const IOX = require("../../../app/js/io/importers-more.js");
+const ImportFormats = require("../../../app/js/io/importers-more.js");
 const H = require("../lib/harvest.js");
 const { formatTarget, NOW } = require("../lib/formats.js");
 const { validPlan, assert } = require("../lib/check.js");
@@ -15,15 +15,15 @@ function obsidian(text) {
   const files = []; let cur = { path: "Inbox.md", text: "" };
   for (const line of text.split("\n")) { if (line.startsWith("=== ")) { files.push(cur); cur = { path: line.slice(4), text: "" }; } else cur.text += line + "\n"; }
   files.push(cur);
-  return IOX.obsidian(files, Object.assign({ vault: "V" }, o));
+  return ImportFormats.obsidian(files, Object.assign({ vault: "V" }, o));
 }
 /** TaskPaper import, then export of the plan's tasks and import again: plain titles survive. */
 function taskpaper(text) {
-  const p = IOX.taskpaper(text, o);
+  const p = ImportFormats.taskpaper(text, o);
   if (p.error) return p;
   validPlan(p);
   const tasks = p.tasks.filter(t => t.title.trim()).map((t, i) => ({ id: "t" + i, title: t.title, status: "next", tags: [], contexts: [] }));
-  const back = IOX.taskpaper(IOX.toTaskPaper({ tasks, projects: [] }), o);
+  const back = ImportFormats.taskpaper(ImportFormats.toTaskPaper({ tasks, projects: [] }), o);
   if (!back.error) {
     const norm = s => s.replace(/\s+/g, " ").trim();
     const got = new Set(back.tasks.map(t => norm(t.title)));
@@ -34,8 +34,8 @@ function taskpaper(text) {
 /** detectJSON, frontmatter and htmlText on any text. */
 function misc(t) {
   let j; try { j = JSON.parse(t); } catch (e) { j = undefined; }
-  if (j !== undefined) IOX.detectJSON(j);
-  IOX.frontmatter(t); IOX.htmlText(t);
+  if (j !== undefined) ImportFormats.detectJSON(j);
+  ImportFormats.frontmatter(t); ImportFormats.htmlText(t);
   return { tasks: [] };
 }
 const note = f => "=== " + f + "\n" + H.fixture("io/" + f);
@@ -43,8 +43,8 @@ const vault = ["vault/Projects/Launch.md", "vault/Daily/2026-11-16.md", "vault/N
 module.exports = formatTarget({
   ci: 600,
   formats: {
-    vikunja: t => IOX.vikunja(t, o), trello: t => IOX.trello(t, o), wekan: t => IOX.wekan(t, o), planka: t => IOX.planka(t, o),
-    mstodo: t => IOX.msTodo(t, o), ics: t => IOX.ics(t, o), reminders: t => IOX.remindersCSV(t, o), taskpaper, obsidian, misc,
+    vikunja: t => ImportFormats.vikunja(t, o), trello: t => ImportFormats.trello(t, o), wekan: t => ImportFormats.wekan(t, o), planka: t => ImportFormats.planka(t, o),
+    mstodo: t => ImportFormats.msTodo(t, o), ics: t => ImportFormats.ics(t, o), reminders: t => ImportFormats.remindersCSV(t, o), taskpaper, obsidian, misc,
   },
   corpus: [
     { fmt: "vikunja", text: H.fixture("io/vikunja-data.json") }, { fmt: "trello", text: H.fixture("io/trello-board.json") },

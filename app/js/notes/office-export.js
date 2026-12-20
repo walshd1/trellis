@@ -109,10 +109,10 @@ const OfficeExport = (() => {
   }
   /** Every task as a spreadsheet: a sheet per project (its first view's columns, every task of it), then tasks without one.
       Follows Settings → Data → Export formats: open tasks unless "Include completed tasks" is ticked, every workspace unless
-      "Only the open workspace" is (IOXUI.dataNow, js/io/import-ui.js). */
+      "Only the open workspace" is (ImportUI.dataNow, js/io/import-ui.js). */
   function allTasksSpec() {
     if (!window.AFDB || !AFDB.sheetSpec) return null;
-    const d = window.IOXUI && IOXUI.dataNow ? IOXUI.dataNow() : { tasks: Object.values(S.tasks).filter(t => !t.deletedAt), projects: Object.values(S.projects).filter(p => !p.deletedAt) };
+    const d = window.ImportUI && ImportUI.dataNow ? ImportUI.dataNow() : { tasks: Object.values(S.tasks).filter(t => !t.deletedAt), projects: Object.values(S.projects).filter(p => !p.deletedAt) };
     const withDone = lpGet("ioExpDone", false) === true;
     const tasks = d.tasks.filter(t => withDone || isOpen(t));
     const pids = new Set(d.projects.map(p => p.id));

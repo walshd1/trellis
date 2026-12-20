@@ -1,8 +1,8 @@
-/* More importers and export formats (IOX: pure; Node). Loads lazily, in the Lazy group "importers" (js/io/import-ui.js), after
+/* More importers and export formats (ImportFormats: pure; Node). Loads lazily, in the Lazy group "importers" (js/io/import-ui.js), after
  * js/io/importers.js; callers outside the group run `await Lazy.use("importers")` first. The backup schedule is js/io/backups.js.
  * Tests: test/io-extra.smoke.js, test/io-extra.test.js, test/taskwarrior.test.js. */
 "use strict";
-const IOX = (() => {
+const ImportFormats = (() => {
   const { safeJSON: SJ, fnv } = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js"); // safe JSON and the FNV-1a hash (lib/sync-merge.js; required in Node)
   const IMP = typeof Importers !== "undefined" ? Importers : (typeof require === "function" ? require("./importers.js") : null);
   const REC = () => (typeof Recur !== "undefined" ? Recur : (typeof require === "function" ? require("../core/recur.js") : null));
@@ -754,4 +754,4 @@ ul{list-style:none;padding-left:20px;margin:4px 0}ul.tasks{padding-left:0}li{mar
 
   return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV)
 })();
-if (typeof module !== "undefined") module.exports = IOX;
+if (typeof module !== "undefined") module.exports = ImportFormats;

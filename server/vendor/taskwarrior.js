@@ -271,9 +271,9 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   /* ---------- Settings → Data → Taskwarrior ---------- */
   // → Promise of the records: the export format (js/taskwarrior/tw-format.js) loads first
   ACT["twa-export"] = () => lzSrc("js/taskwarrior/tw-format.js").then(() => {
-    const d = window.IOXUI && IOXUI.dataNow ? IOXUI.dataNow() : { tasks: all(), projects: Object.values(S.projects) };
+    const d = window.ImportUI && ImportUI.dataNow ? ImportUI.dataNow() : { tasks: all(), projects: Object.values(S.projects) };
     const recs = TWA.toExport(d.tasks, d.projects);
-    if (window.IOXUI && IOXUI.deliver) IOXUI.deliver(`trellis-${today()}.taskwarrior.json`, JSON.stringify(recs, null, 1), "application/json");
+    if (window.ImportUI && ImportUI.deliver) ImportUI.deliver(`trellis-${today()}.taskwarrior.json`, JSON.stringify(recs, null, 1), "application/json");
     return recs;
   });
   // only the keys of this section's own controls

@@ -111,7 +111,7 @@ const OMUI = (() => {
       const { coll, id, p } = tgt(el); const rec = recOf(coll, id); const x = rec && ((rec.cf || {})[p] || []).find(f => f.id === el.dataset.v); if (!x) return;
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(String(x.url || "")); if (!m) return;
       let bytes; try { bytes = m[2] ? Uint8Array.from(atob(m[3]), c => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3])); } catch (err) { return; }
-      IOXUI.deliver(x.name || "file", bytes, "application/octet-stream"); // saved as a file, never opened as a page
+      ImportUI.deliver(x.name || "file", bytes, "application/octet-stream"); // saved as a file, never opened as a page
     },
     "om-file-del": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (rec) setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).filter(x => x.id !== el.dataset.v)); },
     "om-file-pick": el => { const { coll, id, p } = tgt(el); const f = OM.fileList().find(x => x.id === el.value); const rec = recOf(coll, id); if (!f || !rec || ((rec.cf || {})[p] || []).some(x => x.file === f.id)) return; setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).concat([{ id: newId(), name: f.name.slice(0, 120), file: f.id }])); },

@@ -1,10 +1,10 @@
-/* Settings → Data → More importers and Export formats: the HTML of the two sections (IOXUI.importHTML, IOXUI.exportHTML;
+/* Settings → Data → More importers and Export formats: the HTML of the two sections (ImportUI.importHTML, ImportUI.exportHTML;
  * prefix io). Loaded by the "settingspage" Lazy group (js/review/flows.js) after js/settings/settings-page.js, so it is not
  * start-up code; js/io/import-ui.js registers the sections at start-up and their buttons load the "importers" group.
  * Tests: test/io-extra.smoke.js, test/r11.smoke.js, test/r12.smoke.js, test/settings-file.smoke.js. */
 "use strict";
 (function () {
-  const W = IOXUI, { IT, liveProjects, wsOnly, lpOk } = W._h; // js/io/import-ui.js
+  const W = ImportUI, { IT, liveProjects, wsOnly, lpOk } = W._h; // js/io/import-ui.js
   /** A file-picker button for a source (io-import-<kind>). */
   const fileBtn = (kind, label, accept, extra = "") => `<label class="btn sm io-file">${ic("note")}${esc(label)}<input type="file" hidden accept="${accept}" data-act-change="io-import-${kind}" ${extra}></label>`;
   /** Settings → Data → More importers (hidden while the importers feature is off; its buttons load the group): a file button per source, the

@@ -486,11 +486,15 @@
   },
   "js/io/importers-more.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. The pure part, whole: IOX keeps module.exports (io-extra.test.js, taskwarrior.test.js and the lazy wave13-cal-more.js require this path), so its export formats and backup schedule (the plan's io/export-formats.js and io/backups.js parts) stay in it."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The pure part, whole: ImportFormats keeps module.exports (io-extra.test.js, taskwarrior.test.js and the lazy wave13-cal-more.js require this path), so its export formats and backup schedule (the plan's io/export-formats.js and io/backups.js parts) stay in it."
   },
   "js/io/import-ui.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.ImportUI (the merged test hook; helpers shared as ImportUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
+  },
+  "js/core/legacy-globals.js": {
+   "area": "core",
+   "note": "The old global names as read-only aliases of their descriptive names (RESTRUCTURE-PLAN §4, clean code audit A11 step 7); loaded last at start-up. Only tests use the old names (test/legacy-globals.test.js LG-02)."
   },
   "js/io/import-settings.js": {
    "area": "io",
@@ -506,7 +510,7 @@
   },
   "js/io/backups.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the schedule helpers (IOX.backupDue / rotate) stay in js/io/importers-more.js. Its SWEEP_HOOKS entry keeps its order."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the schedule helpers (ImportFormats.backupDue / rotate) stay in js/io/importers-more.js. Its SWEEP_HOOKS entry keeps its order."
   },
   "js/settings/key-presets.js": {
    "area": "settings"
@@ -1259,7 +1263,7 @@
   },
   "js/io/outlook-tasks.js": {
    "area": "io",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page."
   },
   "js/sync/dropbox-files.js": {
    "area": "sync",

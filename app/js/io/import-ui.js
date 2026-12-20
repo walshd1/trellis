@@ -1,4 +1,4 @@
-/* Settings → Data → More importers: preview, import, undo (IOXUI: test hook; prefix io). Loads at start-up (index.html). ACT:
+/* Settings → Data → More importers: preview, import, undo (ImportUI: test hook; prefix io). Loads at start-up (index.html). ACT:
  * io-file, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo, io-int-undo, io-int-keep, form:io-planka, sf-export …. Registers:
  * SETTINGS_SECTIONS ×2, SYNC_HOOKS.start, Store.on ×2, Store.intercept. Tests: test/io-extra.smoke.js, test/io-extra.test.js,
  * test/r11.smoke.js, test/r12.smoke.js, test/settings-file.smoke.js. */
@@ -6,7 +6,7 @@
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;
   const IT = LXP("io.");
-  /** @type {any} open namespace: other code adds members (window.IOXUI is any in app/types/globals.d.ts) */ const W = window.IOXUI = { pending: null, last: null, saved: recentLog(), list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
+  /** @type {any} open namespace: other code adds members (window.ImportUI is any in app/types/globals.d.ts) */ const W = window.ImportUI = { pending: null, last: null, saved: recentLog(), list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
   const refresh = refreshSettingsPage; // js/core/core.js
   const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   /** A local timestamp for file names: YYYY-MM-DD-HHMM. */
@@ -24,7 +24,7 @@
   /** Tasks, projects, areas and settings of every workspace (js/projects/workspaces.js allWorkspacesData; else the open data). */
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
-  /** What exports cover: the open workspace when "Only the open workspace" is ticked, else every workspace (shared spaces only when chosen); live tasks and projects. IOXUI.dataNow */
+  /** What exports cover: the open workspace when "Only the open workspace" is ticked, else every workspace (shared spaces only when chosen); live tasks and projects. ImportUI.dataNow */
   const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: visibleAreas() } : spx(everyWs()); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
   W.dataNow = dataNow; // js/notes/office-export.js (tasks as a spreadsheet) follows the same scope
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
@@ -106,7 +106,7 @@
     const prevH = homing, prevS = slicing; homing = rec.ws; slicing = rec;
     try { return quiet(() => Store.batch(fn, { coalesce: true })); } finally { homing = prevH; slicing = prevS; }
   }
-  /** Apply a whole plan at once (one coalesced batch, one undo-journal action). opts {update, src, batch, ws, zip}. IOXUI.applyPlan → the import record {tasks, projects, updated, skipped, …} */
+  /** Apply a whole plan at once (one coalesced batch, one undo-journal action). opts {update, src, batch, ws, zip}. ImportUI.applyPlan → the import record {tasks, projects, updated, skipped, …} */
   function applyPlan(plan, opts = {}) {
     const rec = newRec(opts); const it = applyGen(plan, opts, rec, () => 1);
     slice(rec, () => { while (!it.next().done); });
@@ -392,7 +392,7 @@
   W._i = { SRC, extIndex, matchFor, wsLabel, projectReuse, undoAny }; // js/io/import-preview.js
 
   /* ---------- importers: the Lazy group "importers" (featImporters) ----------
-     The parsers (js/taskwarrior/tw-format.js, the Taskwarrior format on TWA; js/io/importers.js Importers, js/io/importers-more.js IOX), reading files and the preview
+     The parsers (js/taskwarrior/tw-format.js, the Taskwarrior format on TWA; js/io/importers.js Importers, js/io/importers-more.js ImportFormats), reading files and the preview
      (js/io/import-preview.js) and the export formats (js/io/export-formats.js) load on first use: these stubs keep the
      actions and the two Settings sections at their old place. Callers elsewhere run `await Lazy.use("importers")` first. */
   Lazy.group("importers", { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], key: "featImporters", kb: 140, area: "io",

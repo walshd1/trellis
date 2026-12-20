@@ -239,7 +239,7 @@ declare var GTasks: typeof import("../js/integrations/google-tasks.js");
 declare var W12S: typeof import("../js/integrations/issue-sources-more.js");
 declare var Integrations: typeof import("../js/integrations/jira-omni.js");
 declare var GX: typeof import("../js/integrations/sources.js");
-declare var IOX: typeof import("../js/io/importers-more.js");
+declare var ImportFormats: typeof import("../js/io/importers-more.js");
 declare var Importers: typeof import("../js/io/importers.js");
 declare var Wave9Pages: typeof import("../js/io/pdf-writer.js");
 declare var Zip: typeof import("../js/io/zip.js");
@@ -350,7 +350,7 @@ declare var GXUI: any;
 /** js/integrations/plugin-runner.js */
 declare var OrgPlugins: any;
 /** js/io/import-ui.js */
-declare var IOXUI: any;
+declare var ImportUI: any;
 /** js/io/recovery-snapshots.js */
 declare var confirmRetention: any, recoverySnapshot: any;
 /** js/io/trello-handoff.js */

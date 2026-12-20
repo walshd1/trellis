@@ -1,4 +1,4 @@
-/* Automatic backups (prefix io, strings io.*; part of IOXUI): on a schedule (Settings → Data → Automatic backups: on by default,
+/* Automatic backups (prefix io, strings io.*; part of ImportUI): on a schedule (Settings → Data → Automatic backups: on by default,
  * daily, keep 7) a JSON backup of every workspace goes into IndexedDB ("trellis-autobackup-v1"; memory where it is missing) and, when
  * a folder is chosen (File System Access API), into that folder too; unchanged data is not backed up twice (TrellisSyncMerge.fnv),
  * and old backups rotate out (rotate below). A backup can be downloaded or restored (Importers.backup, which loads the Lazy group
@@ -9,8 +9,8 @@
 "use strict";
 (function (P) {
   if (typeof window === "undefined") { module.exports = P; return; }
-  if (!window.IOXUI) return;
-  const W = IOXUI;
+  if (!window.ImportUI) return;
+  const W = ImportUI;
   const { backupDue, rotate } = P;
   const fnv = TrellisSyncMerge.fnv; // lib/sync-merge.js
   const { IT, deliver, everyWs, lpOk, pl, refresh, spx, stamp } = W._h;

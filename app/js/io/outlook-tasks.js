@@ -4,7 +4,7 @@
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const OT = (k, fb, v) => { try { return LX("w13c." + k, fb, v); } catch (e) { return String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); } };
-  const IOXr = () => { try { return IOX; } catch (e) { return require("./importers-more.js"); } };
+  const IOXr = () => { try { return ImportFormats; } catch (e) { return require("./importers-more.js"); } };
   /* One table of the header names classic Outlook for Windows writes when it exports the Tasks folder (File → Open &
      Export → Import/Export → Export to a file → Comma Separated Values), per interface language: English, Simplified
      Chinese. Add a language by adding a name to each list (and its values to OL_VAL). */
@@ -75,7 +75,7 @@
   }
 
   const api = { outlookTasksCSV, decodeCsv, readOutlook, OL_COLS };
-  if (typeof IOX === "object" && IOX) IOX.outlookTasksCSV = api.outlookTasksCSV; // the import preview reads it
+  if (typeof ImportFormats === "object" && ImportFormats) ImportFormats.outlookTasksCSV = api.outlookTasksCSV; // the import preview reads it
   if (W.document) globalThis.W13CM = Object.assign(globalThis.W13CM || {}, api); // the lazy w13c modules merge into W13CM
   try { module.exports = api; } catch (e) { /* browser */ }
 })();
