@@ -609,12 +609,12 @@ function I7(k, fb, v) { let r = null; try { r = I18n.t("i7." + k, v); } catch (e
  * "_" and a hash of the whole text when it has other characters): I7s("Start again") reads "i7.s.Startagain". Handy for constant tables (labels evaluated before a language is chosen). */
 const i7slug = s => { s = String(s); let k = s.replace(/[^A-Za-z0-9]+/g, "").slice(0, 48); if (/[^A-Za-z0-9 ]/.test(s)) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; k += "_" + h.toString(36); } return k; };
 /** Translate an English UI literal s through its slug key "s.<slug>" (I7); when there is no such key and no vars, reuse
- * the translation of an identical English catalogue value from another key (I18nX.lits). Empty gives "". */
+ * the translation of an identical English catalogue value from another key (Languages.lits). Empty gives "". */
 function I7s(s, v) {
   if (s == null || s === "") return "";
   const r = I7("s." + i7slug(s), s, v); if (r !== s || v) return r;
   // No i7 key: an identical English catalogue value elsewhere may already have a translation (languages.js lits()).
-  try { if (typeof I18nX !== "undefined" && I18n.lang !== "en") { const t = I18nX.lits().get(String(s).trim()); if (t) return t; } } catch (e) { /* */ }
+  try { if (typeof Languages !== "undefined" && I18n.lang !== "en") { const t = Languages.lits().get(String(s).trim()); if (t) return t; } } catch (e) { /* */ }
   return r;
 }
 /** "3 items" in the UI language: key "i7.p." + slug(one) holds "{count, plural, one {# item} other {# items}}". */

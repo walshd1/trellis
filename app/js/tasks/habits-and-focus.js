@@ -72,7 +72,7 @@
   });
 
   /* 7c. Monthly lunar repeat: every month on the same day of the Chinese lunisolar calendar (Intl, ICU). */
-  const lunarDay = d => { if (typeof W7Lunar !== "undefined") { const l = W7Lunar.toLunar(d); if (l) return l.day; } /* w7d: embedded table */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { day: "numeric" }).formatToParts(parseYmd(d)); return +((p.find(x => x.type === "day") || {}).value || 0) || null; } catch (e) { return null; } };
+  const lunarDay = d => { if (typeof Lunar !== "undefined") { const l = Lunar.toLunar(d); if (l) return l.day; } /* w7d: embedded table */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { day: "numeric" }).formatToParts(parseYmd(d)); return +((p.find(x => x.type === "day") || {}).value || 0) || null; } catch (e) { return null; } };
   /** The next day with the same lunar day of month (15 to 62 days on; a 30th falls back to the 29th of a short month); null when none. */
   function lunarMonthNext(d) {
     const want = lunarDay(d); if (!want) return null; let lastShort = null;

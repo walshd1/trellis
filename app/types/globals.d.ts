@@ -219,7 +219,7 @@ interface SettingsSection {
  * Such a file is a module to tsc, so its top-level names stop being global. They are declared here with the type tsc
  * infers from the defining file: `typeof import(file)` for the exported value, `import(file).Globals[name]` for the
  * other top-level names (each such file lists them in a JSDoc `@typedef {…} Globals` comment next to its footer). */
-declare var W7Lunar: typeof import("../js/calendar/lunar.js");
+declare var Lunar: typeof import("../js/calendar/lunar.js");
 declare var Engine: typeof import("../js/core/engine.js");
 declare var HtmlTag: typeof import("../js/core/html-tag.js");
 declare var TrellisIds: typeof import("../js/core/ids.js");
@@ -233,7 +233,7 @@ declare var TrellisTabs: { writer(): boolean; state(): string; tab: string; noti
 declare var Store: typeof import("../js/core/store.js");
 declare var TRELLIS_VERSION: typeof import("../js/core/version.js");
 declare var I18n: typeof import("../js/i18n/i18n.js");
-declare var I18nX: typeof import("../js/i18n/languages.js");
+declare var Languages: typeof import("../js/i18n/languages.js");
 declare var W9A: typeof import("../js/i18n/leftovers.js");
 declare var GTasks: typeof import("../js/integrations/google-tasks.js");
 declare var W12S: typeof import("../js/integrations/issue-sources-more.js");

@@ -399,8 +399,8 @@
 
   /* Special repeats (TickTick): the forgetting curve (review after 1, 2, 4, 7, 15 and 30 days) and yearly on a lunar date. */
   const EBB = [1, 1, 2, 3, 8, 15]; // gaps between reviews: days 1, 2, 4, 7, 15 and 30 after the first time
-  /** The Chinese lunar month and day of d ("M-D"), from the embedded table (W7Lunar) or Intl's Chinese calendar; null when neither knows. */
-  const lunarMD = d => { if (typeof W7Lunar !== "undefined") { const k = W7Lunar.monthDayKey(d); if (k) return k; } /* w7d: embedded 1900–2100 table, not ICU */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(parseYmd(d)); return (p.find(x => x.type === "month") || {}).value + "/" + (p.find(x => x.type === "day") || {}).value; } catch (e) { return null; } };
+  /** The Chinese lunar month and day of d ("M-D"), from the embedded table (Lunar) or Intl's Chinese calendar; null when neither knows. */
+  const lunarMD = d => { if (typeof Lunar !== "undefined") { const k = Lunar.monthDayKey(d); if (k) return k; } /* w7d: embedded 1900–2100 table, not ICU */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { month: "numeric", day: "numeric" }).formatToParts(parseYmd(d)); return (p.find(x => x.type === "month") || {}).value + "/" + (p.find(x => x.type === "day") || {}).value; } catch (e) { return null; } };
   /** The next day after d (300 to 420 days on) with the same lunar month and day; null when none is found. */
   function lunarNext(d) { const want = lunarMD(d); if (!want) return null; for (let i = 300; i <= 420; i++) { const x = addDays(d, i); if (lunarMD(x) === want) return x; } return null; }
   W.lunarNext = lunarNext;

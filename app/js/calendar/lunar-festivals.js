@@ -1,6 +1,6 @@
 /* Lunar festivals and solar terms for the calendar (window.w7dLunarOf; prefix w7d).
  * Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: with the calendar page
- *   (js/calendar/holidays.js asks it for the calendar's lunar line; dates in rows use W7Lunar and Pipes "lunar:label").
+ *   (js/calendar/holidays.js asks it for the calendar's lunar line; dates in rows use Lunar and Pipes "lunar:label").
  * Tests: wave7-data.smoke.js.
  */
 "use strict";
@@ -19,9 +19,9 @@
   const termName = t => IT("term." + t.key, TERM_EN[t.key] || t.key);
   const zhUI = () => /^zh/.test(String(I18n.lang || S.settings.language || ""));
   window.w7dLunarOf = d => Pipes.run("lunar:label", lunarLabel(d), d);
-  /** A day's lunar label: the month name on the first day, else the day, with its festival or solar term in the interface language; null without W7Lunar. */
+  /** A day's lunar label: the month name on the first day, else the day, with its festival or solar term in the interface language; null without Lunar. */
   const lunarLabel = d => {
-    const c = W7Lunar.calendarInfo(d); if (!c) return null;
+    const c = Lunar.calendarInfo(d); if (!c) return null;
     const base = c.lunar.day === 1 ? c.monthText : c.dayText;
     const special = c.festival ? (zhUI() ? c.festival.zh : festName(c.festival)) : c.term ? (zhUI() ? c.term.zh : termName(c.term)) : "";
     const parts = [IT("lunarLabel", "Lunar date: {month} {day}", { month: c.monthText, day: c.dayText })];

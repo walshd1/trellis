@@ -1,7 +1,7 @@
 /* Vendored from the Trellis app (js/core/parse-langs.js) by `npm run vendor`. Do not edit here; edit the app and re-run. */
 /* Trellis — the quick-add parser's date and time words in the interface languages (js/core/parse.js LOC_WORDS and
  * TIME_WORDS, moved out of start-up: about 37 KB that only a non-English interface needs).
- * Loads lazily: js/i18n/languages.js loads it together with a non-English language's catalogue (I18nX.ensure, and the
+ * Loads lazily: js/i18n/languages.js loads it together with a non-English language's catalogue (Languages.ensure, and the
  * start-up preload waits for both), so the parser knows the words before the first screen in that language is drawn.
  * Until it is in, the parser reads English words only (as for a language without its own words).
  * Node: parse.js requires it (module.exports = { words, times }); the server vendors it next to parse.js.

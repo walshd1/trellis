@@ -1,14 +1,14 @@
 /* Trellis i18n extras (languages.js): interface languages, right-to-left layout, locale-aware dates and numbers,
  * first day of the week from the language, and a time-zone setting.
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, i18n chapter, "Module notes kept out of start-up files".
- * Loads at start-up (index.html, after js/i18n/i18n.js); global I18nX (LANGS, CODES, preload, ensure, sync, resolve, locale,
+ * Loads at start-up (index.html, after js/i18n/i18n.js); global Languages (LANGS, CODES, preload, ensure, sync, resolve, locale,
  * weekStartFor, translateLiterals, lits, wallNowTz, pickerHTML, regionHTML …) plus tzWallNow and ixLangPickerHTML; wraps
  * I18n.setLanguage / languages, Date#toLocale*String (cached formatters), QuickAdd's parsers and ACT fl-change. Other languages'
  * catalogues load on first use (ensure). ACT: px-lang, ix-tz, ix-ws. Registers: Hooks render:before / render:after,
- * SETTINGS_SECTIONS ix-region (Appearance), a MutationObserver for the literal fallback. Node: requiring it gives I18nX.
+ * SETTINGS_SECTIONS ix-region (Appearance), a MutationObserver for the literal fallback. Node: requiring it gives Languages.
  * Tests: test/i18n-extra.test.js, test/i18n-extra.smoke.js, test/i18n-extra.build.test.js, test/perf-w11p.smoke.js. */
 "use strict";
-const I18nX = (() => {
+const Languages = (() => {
   /** Translate key k with vars v, or fill the English fallback fb (key itself when no fallback) when the catalogue has
    * no entry or I18n is missing. */
   const IX = (k, fb, v) => { let r = null; try { if (typeof I18n !== "undefined") r = I18n.t(k, v); } catch (e) { /* missing catalogue */ } return r && r !== k ? r : String(fb == null ? k : fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); };
@@ -413,11 +413,11 @@ const I18nX = (() => {
   return { LANGS, CODES, CATS, nativeName, fetching, preload, translateLiterals, lits, resolve, ensure, sync, locale, weekStartFor, wallIn, wallNowTz, zone, pickerHTML, regionHTML, deviceZone, get loaded() { return Object.keys(loaded); } };
 })();
 /** Hook read by core.js wallNow(): the current wall-clock time in Settings → Time zone. */
-function tzWallNow() { return I18nX.wallNowTz(); }
+function tzWallNow() { return Languages.wallNowTz(); }
 /** Language picker for Settings → Appearance (js/integrations/google-connectors.js). */
-function ixLangPickerHTML() { return I18nX.pickerHTML(); }
+function ixLangPickerHTML() { return Languages.pickerHTML(); }
 /** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
  * @typedef {{ ixLangPickerHTML: typeof ixLangPickerHTML, tzWallNow: typeof tzWallNow }} Globals */
-if (typeof module !== "undefined") module.exports = I18nX;
+if (typeof module !== "undefined") module.exports = Languages;
 // core.js may be waiting for this script before the first screen (a language other than English; wave 11)
 try { if (typeof window !== "undefined" && typeof Event === "function") window.dispatchEvent(new Event("trellis-i18nx")); } catch (e) { /* */ }

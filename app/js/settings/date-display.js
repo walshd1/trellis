@@ -73,7 +73,7 @@
   const num = n => { try { return Number(n).toLocaleString(); } catch (e) { return String(n); } };
   Pipes.add("lunar:label", (r, d) => {
     if (!r || zhUI()) return r;
-    const c = W7Lunar.calendarInfo(d); if (!c) return r;
+    const c = Lunar.calendarInfo(d); if (!c) return r;
     const l = c.lunar; const m = num(l.month), dd = num(l.day);
     const base = l.day === 1 ? (l.leap ? IT("lunarLeapMonth", "Leap month {month}", { month: m }) : IT("lunarMonth", "Month {month}", { month: m })) : dd;
     const special = r.festival || r.term ? r.text : "";

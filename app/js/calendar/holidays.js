@@ -65,7 +65,7 @@
     return n || (own ? IT("holiday", "Holiday") : "");
   }
   W.holidayOn = holidayOn;
-  const cnDay = n => W7Lunar.cnDay(n); // js/calendar/lunar.js (loads later; called only when drawing)
+  const cnDay = n => Lunar.cnDay(n); // js/calendar/lunar.js (loads later; called only when drawing)
   let lunarFmt = null;
   /** Chinese lunisolar date (Intl): day 1 shows the month name. → {text, label} | null */
   function lunarOf(d) {

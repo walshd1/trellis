@@ -123,10 +123,10 @@ async function initBackend() {
   // loads it on demand; wave 11). With a fast store the page may still be loading its scripts here: then wait for them first,
   // but only when the language is not English.
   const wantLang = S.settings.language && S.settings.language !== "auto" ? S.settings.language : (typeof navigator !== "undefined" && navigator.language) || "en";
-  if (!/^en\b/i.test(wantLang) && typeof I18nX === "undefined" && typeof document !== "undefined" && document.readyState === "loading") {
+  if (!/^en\b/i.test(wantLang) && typeof Languages === "undefined" && typeof document !== "undefined" && document.readyState === "loading") {
     await new Promise(r => { const done = () => { document.removeEventListener("DOMContentLoaded", done); window.removeEventListener("trellis-i18nx", done); r(); }; document.addEventListener("DOMContentLoaded", done); window.addEventListener("trellis-i18nx", done); });
   }
-  if (typeof I18nX !== "undefined" && I18nX.preload) { try { await I18nX.preload(); } catch (e) { /* English */ } }
+  if (typeof Languages !== "undefined" && Languages.preload) { try { await Languages.preload(); } catch (e) { /* English */ } }
   // Start page (Settings → General, or a saved filter set as home): apply once saved settings are known, unless the
   // app was opened with a hash or the user has already navigated.
   if (S._homePending != null) { const home = S.settings.homeRoute; if (home && S.route === S._homePending && home !== S.route) { S.route = home; invalidateHeader(); } S._homePending = null; }

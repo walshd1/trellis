@@ -1962,8 +1962,8 @@ Calendar feeds whose hosts block CORS
 Chinese lunisolar calendar from an embedded table (TickTick lunar dates
 
 - Loads: start-up
-- Defines (main: `W7Lunar`): `W7Lunar`
-- Tests: calendar-lazy.smoke.js*, globals.smoke.js*, lunar-calendar.test.js, todo-tt.smoke.js*, wave7-data.smoke.js
+- Defines (main: `Lunar`): `Lunar`
+- Tests: extension-order.smoke.js*, lunar-calendar.test.js, todo-tt.smoke.js*, wave5-ui.smoke.js*, wave7-data.smoke.js
 
 <a id="f-js-calendar-subscription-visibility-js"></a>
 ### js/calendar/subscription-visibility.js
@@ -3938,8 +3938,8 @@ Trellis i18n: tiny message catalogue with {name} interpolation and ICU-style plu
 Trellis i18n extras (languages.js)
 
 - Loads: start-up
-- Defines (main: `I18nX`): `tzWallNow`, `ixLangPickerHTML`, `I18nX`
-- Tests: globals.smoke.js*, i18n-extra.build.test.js, i18n-extra.dom.smoke.js*, i18n-extra.smoke.js, i18n-extra.test.js, i18n-sweep.test.js*, list-markup.smoke.js, perf-w11p.smoke.js, settings-file.smoke.js*, startup-split.test.js, wave10-ai.smoke.js*, wave6-ui.smoke.js*
+- Defines (main: `Languages`): `tzWallNow`, `ixLangPickerHTML`, `Languages`
+- Tests: i18n-extra.build.test.js, i18n-extra.smoke.js, i18n-extra.test.js, list-markup.smoke.js, perf-w11p.smoke.js, startup-split.test.js
 
 <a id="f-js-i18n-leftovers-js"></a>
 ### js/i18n/leftovers.js
@@ -5350,7 +5350,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `hoverShow` | `js/tasks/cross-tool-extras.js` |
 | `HtmlTag` | `js/core/html-tag.js` |
 | `I18n` | `js/i18n/i18n.js` |
-| `I18nX` | `js/i18n/languages.js` |
 | `I7` | `js/i18n/i18n.js` |
 | `I7h` | `js/i18n/i18n.js` |
 | `I7p` | `js/i18n/i18n.js` |
@@ -5406,6 +5405,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `KEY_PRESET_LABELS` | `js/settings/key-presets.js` |
 | `KP` | `js/settings/key-presets.js` |
 | `L` | `js/core/ui-helpers.js` |
+| `Languages` | `js/i18n/languages.js` |
 | `Layers` | `js/core/ui-base.js` |
 | `Lazy` | `js/core/ui-lazy.js` |
 | `lazyBody` | `js/core/ui-lazy.js` |
@@ -5439,6 +5439,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `LS_KEY` | `js/core/core-persist.js` |
 | `lsGetJSON` | `js/core/core.js` |
 | `lsSetJSON` | `js/core/core.js` |
+| `Lunar` | `js/calendar/lunar.js` |
 | `LX` | `js/core/ui-helpers.js` |
 | `LXP` | `js/core/ui-helpers.js` |
 | `LZ_BODY` | `js/core/ui-lazy.js` |
@@ -6099,7 +6100,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W6U_SB_FILL` | `js/core/sandbox-samples.js` |
 | `W7D` | `js/io/trello-handoff.js` |
 | `w7dLunarOf` | `js/calendar/lunar-festivals.js` |
-| `W7Lunar` | `js/calendar/lunar.js` |
 | `W7U` | `js/tasks/task-names-in-views.js` |
 | `W9A` | `js/i18n/leftovers.js` |
 | `W9D` | `js/tasks/default-times.js` |

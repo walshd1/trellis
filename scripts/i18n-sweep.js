@@ -14,7 +14,7 @@
  *  - no L-kind helper of its prefix is called with anything but a literal (label(c) builds the key at run time, in any
  *    file, lazy ones included);
  *  - its English does not appear as a bare literal elsewhere (I7s("Done today"), a table label): I7s and the literal
- *    translation (I18nX.lits, js/i18n/languages.js) find the translation through the embedded English value.
+ *    translation (Languages.lits, js/i18n/languages.js) find the translation through the embedded English value.
  * app/test/lazy-strings.test.js and app/test/parity.smoke.js check the result; app/test/i18n-sweep.test.js the scan. */
 "use strict";
 const fs = require("node:fs");
@@ -99,7 +99,7 @@ function plan({ EN, files, startup }) {
     for (const m of body.matchAll(new RegExp("(?<![\\w.$])" + reEsc(h.name) + "\\b(\\s*\\(\\s*[\"'`])?", "g"))) if (!m[1]) { prefixes.add(h.prefix); break; }
   }));
   const pre = [...prefixes].filter(p => p.length > 1);
-  // English values used as bare literals (not as the English of an LX call): I7s / I18nX.lits look them up by value
+  // English values used as bare literals (not as the English of an LX call): I7s / Languages.lits look them up by value
   const bare = new Map();
   files.concat(startup.map(src => ({ src, hs: helpers(src) }))).forEach(({ src, hs }) => {
     const carriers = new Set(["LX", "I7", "LXP"].concat(hs.map(h => h.name)));
