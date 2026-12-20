@@ -1,10 +1,10 @@
 /* Web Push: record the servers this device's subscription is on (pushAdd) and re-send it with its current reminder preferences and app-lock privacy to every
- * sync server it is on (lazy: W13C.call("pushSync", W10IUI) from js/platform/web-push-settings.js; merged into W13CM; prefix w10i).
+ * sync server it is on (lazy: LinkTitles.call("pushSync", W10IUI) from js/platform/web-push-settings.js; merged into W13CM; prefix w10i).
  * Each server keeps its own copy of the preferences (w10iPush.servers: [{base, ws, prefs}], ws = the workspace prefix the
  * server belongs to), so a lock set in one workspace reaches the server of another one too. A server other than the
  * current one is reached with that workspace's address and token (device meta "<ws>w5dServer", its token in the vault).
  * When the preferences change while a request is out (the lock set or removed meanwhile) the loop sends them again.
- * Loaded lazily through W13C.call (js/tasks/link-titles.js maps pushSync / pushAdd to this file); no ACT or hooks.
+ * Loaded lazily through LinkTitles.call (js/tasks/link-titles.js maps pushSync / pushAdd to this file); no ACT or hooks.
  * Tests: test/applock.smoke.js (the lock reaching every server). */
 "use strict";
 (() => {

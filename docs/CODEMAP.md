@@ -217,8 +217,8 @@ Trellis UI shell, part 1 of 9, the extension points
 
 Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the TRELLIS_BUNDLES map), Lazy groups (CONTRACT.md section 5 "Lazy groups"), lazyLayer / …
 
-- Loads: start-up; Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs.
-- Defines (main: `Lazy`): `W13B`, `lzHints`, `lzB`, `lzHint`, `lzUnhint`, `lzSrc`, `lzJS`, `Lazy`, `lazyShown`, `aiOn`, `lazyLayer`, `LZ_BODY`, `lazyBody`, `w13b`, `w13h`, `w13eJS`, `w13e`, `w13eh`, `syncMove`, `linkHref`, `W13E`, `lzPre`
+- Loads: start-up; Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the ProjectTools / W13E stubs.
+- Defines (main: `Lazy`): `ProjectTools`, `lzHints`, `lzB`, `lzHint`, `lzUnhint`, `lzSrc`, `lzJS`, `Lazy`, `lazyShown`, `aiOn`, `lazyLayer`, `LZ_BODY`, `lazyBody`, `w13b`, `w13h`, `w13eJS`, `w13e`, `w13eh`, `syncMove`, `linkHref`, `W13E`, `lzPre`
 - Tests: a11y-audit.smoke.js*, a11y-gaps.smoke.js*, accounts.smoke.js*, agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, ai-switch.smoke.js*, area-split.test.js*, audit8-app.smoke.js*, billing-plan.smoke.js*, block-editor.smoke.js*, calendar-lazy.smoke.js*, choices.smoke.js*, codemap.test.js, csl-citations.smoke.js*, d-integrations.smoke.js*, database-views.smoke.js*, device-pairing.test.js*, diagnostics.smoke.js*, edgeless-live.smoke.js*, edgeless-split.test.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, extension-order.smoke.js*, features.smoke.js, features.test.js*, g-collab.smoke.js*, g-platform.smoke.js*, g-tasks.smoke.js*, globals.smoke.js, google-tasks.smoke.js*, html-tag.smoke.js*, html-tag.test.js*, i18n-sweep.test.js*, inbox-mode.smoke.js*, inbox-sync.smoke.js*, io-extra.smoke.js*, io-more.smoke.js*, lazy-features-security.smoke.js*, lazy-groups.smoke.js*, lazy.smoke.js*, link-providers.test.js*, list-markup.smoke.js*, live.smoke.js*, mindwtr-gaps.smoke.js*, net-sec.smoke.js*, nextcloud.smoke.js*, notes-lazy.smoke.js*, notes-split.test.js*, office-export.smoke.js*, org-extra.smoke.js*, pages-parity.smoke.js*, places.smoke.js*, plane-b.smoke.js*, plugins-switch.smoke.js*, pwa-plus.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, r11.smoke.js*, r2-affine.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, redteam-client.smoke.js*, redteam-client2.smoke.js*, redteam-client3.smoke.js*, render-safety.smoke.js*, settings-file.smoke.js*, settings-redraw.smoke.js*, startup-lazy.smoke.js*, startup-split.test.js, startup.test.js*, sync-merge.test.js*, taskwarrior-b.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r4.smoke.js*, taskwarrior.smoke.js*, track-sync.smoke.js*, ui-flows.smoke.js, views-extra.smoke.js*, w13-cal.smoke.js*, w13-tasks.smoke.js*, wave10-ai.smoke.js*, wave10-data.smoke.js*, wave10-int.smoke.js*, wave10-ui.smoke.js*, wave11-notes.smoke.js*, wave5-big.smoke.js*, wave5-data.smoke.js*, wave6-data.smoke.js*, wave6-ui.smoke.js*, wave7-data.smoke.js*, wave7-ui.smoke.js*, wave9-data.smoke.js*, workspace-connections.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*
 
 <a id="f-js-core-ui-helpers-js"></a>
@@ -368,7 +368,7 @@ Render passes (one scan of S.tasks per pass), windowed long lists, boards and ta
 Old global names, kept as read-only aliases of their descriptive names (docs/RESTRUCTURE-PLAN.md §4, clean code audit A11 step 7)
 
 - Loads: start-up; The old global names as read-only aliases of their descriptive names (RESTRUCTURE-PLAN §4, clean code audit A11 step 7); loaded last at start-up. Only tests use the old names (test/legacy-globals.test.js LG-02).
-- Tests: legacy-globals.test.js
+- Tests: i18n-extra.build.test.js, legacy-globals.test.js
 
 <a id="f-js-core-a11y-js"></a>
 ### js/core/a11y.js
@@ -443,7 +443,7 @@ Folder: `app/js/sync`. Contract: [CONTRACT.md, sync](../app/CONTRACT.md#feature-
 | [`js/sync/live-upload-switch.js`](#f-js-sync-live-upload-switch-js) | start-up | Trellis wave 12, builder A |
 | [`js/sync/account.js`](#f-js-sync-account-js) | lazy, loaded by `js/sync/devices.js Lazy.group("acct")` | Hosted accounts: sign-up, sign-in, the account settings and organisations (prefix acct, strings acct.*; package p-accounts; docs/saas.md; server routes in … |
 | [`js/sync/devices-ui.js`](#f-js-sync-devices-ui-js) | lazy, loaded by `js/sync/devices.js Lazy.group("devices")` | Devices: the "devices" Lazy group's main file (prefix dv, strings dev.*; package j-devices; loaded by js/sync/devices.js after lib/device-auth.js). … |
-| [`js/sync/dropbox-files.js`](#f-js-sync-dropbox-files-js) | lazy, loaded by `js/tasks/link-titles.js` | Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; … |
+| [`js/sync/dropbox-files.js`](#f-js-sync-dropbox-files-js) | lazy, loaded by `js/tasks/link-titles.js` | Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: LinkTitles.call; merged into W13CM; Node: the … |
 | [`js/sync/e2e-setup.js`](#f-js-sync-e2e-setup-js) | lazy, loaded by `js/sync/sync-settings.js` | End-to-end encryption by default for remote sync providers |
 | [`js/sync/folder-fsa.js`](#f-js-sync-folder-fsa-js) | lazy, loaded by `js/sync/sync.js` | Folder sync in the web page and the installed web app |
 | [`js/sync/freshness.js`](#f-js-sync-freshness-js) | lazy, loaded by `js/sync/sync-settings.js` | Sync freshness: last confirmed writes per device, the server's own claims, heartbeats and withholding warnings (prefix sfr, strings sfr.*, locales/lazy.json; … |
@@ -659,9 +659,9 @@ Devices: the "devices" Lazy group's main file (prefix dv, strings dev.*; package
 <a id="f-js-sync-dropbox-files-js"></a>
 ### js/sync/dropbox-files.js
 
-Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call; merged into W13CM; Node: the helpers; …
+Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: LinkTitles.call; merged into W13CM; Node: the …
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node.
 - Defines: `W13CM`
 - Tests: w13-wave-e.smoke.js
 
@@ -1336,9 +1336,9 @@ Large attachments through the sync server's blob store (W10D.blob*
 
 A captured web address gets a link and its page's title
 
-- Loads: start-up; From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM.
-- Defines (main: `W13C`): `W13C`
-- Tests: d-integrations.smoke.js*, dictation.test.js*, html-tag.smoke.js*, outlook-tasks-import.test.js*, w13-cal.smoke.js, w13-wave-e.smoke.js*, wave9-pages.smoke.js
+- Loads: start-up; From js/wave13-cal.js (step 3), at its slot. LinkTitles stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; LinkTitles.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM.
+- Defines (main: `LinkTitles`): `LinkTitles`
+- Tests: dictation.test.js*, w13-cal.smoke.js, wave9-pages.smoke.js
 
 <a id="f-js-tasks-drawer-ui-js"></a>
 ### js/tasks/drawer-ui.js
@@ -1371,7 +1371,7 @@ Round 10 wave A (prefix w13a, strings w13a.*), loaded on first use by W13A (js/t
 
 Page titles for captured web addresses
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles.
 - Defines: `W13CM`
 - Tests: link-preview-net.test.js
 
@@ -1745,7 +1745,7 @@ The project pages of js/projects/project-pages.js
 Wave 13 B (clean-room build)
 
 - Loads: lazy, loaded by `js/core/ui-lazy.js`; lazy (ui-base.js lzJS / w13b / w13h); one lazy unit: project delete chooser, Columns layout, area switcher, bulk estimate, review look-back
-- Defines (main: `W13B`): `W13B`
+- Defines (main: `ProjectTools`): `ProjectTools`
 - Tests: mindwtr-gaps.smoke.js, ui-project.smoke.js, w13-org.smoke.js
 
 <a id="area-views"></a>
@@ -3487,7 +3487,7 @@ Bear / OneNote import, whole-space Markdown export, CSV as a collection and the 
 
 Microsoft To Do from a classic Outlook Tasks CSV export (lazy
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page.
 - Defines: `W13CM`
 - Tests: outlook-tasks-import.test.js
 
@@ -3625,7 +3625,7 @@ Wave H (offline speech engine)
 
 Offline transcription for Ramble with js/ai/stt-local.js
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name.
 - Defines: `W13CM`
 - Tests: ai-switch.smoke.js, speech-offline.smoke.js
 
@@ -3907,7 +3907,7 @@ The installed web app's extras, service-worker side
 
 Web Push: record the servers this device's subscription is on (pushAdd) and re-send it with its current reminder preferences and app-lock privacy to every sync server it …
 
-- Loads: lazy, loaded by `js/tasks/link-titles.js`; New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through W13C.call so js/platform/web-push-settings.js stays small at start-up.
+- Loads: lazy, loaded by `js/tasks/link-titles.js`; New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through LinkTitles.call so js/platform/web-push-settings.js stays small at start-up.
 - Defines: `W13CM`
 - Tests: none found
 
@@ -5421,6 +5421,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `linkHref` | `js/core/ui-lazy.js` |
 | `LinkProviders` | `js/core/link-providers.js` |
 | `linkTaskPicker` | `js/tasks/drawer-ui.js` |
+| `LinkTitles` | `js/tasks/link-titles.js` |
 | `listCalEvents` | `js/tasks/cross-tool-extras.js` |
 | `listHTML` | `js/core/ui-rows.js` |
 | `listOpen` | `js/core/ui-rows.js` |
@@ -5606,6 +5607,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `projectReviewChipHTML` | `js/tasks/outline.js` |
 | `projectsGroupHTML` | `js/core/ui-views.js` |
 | `projectTasks` | `js/core/core-projects.js` |
+| `ProjectTools` | `js/core/ui-lazy.js`, `js/projects/project-tools.js` |
 | `ProjectUI` | `js/projects/project-pages.js` |
 | `projectViewHTML` | `js/projects/project-pages.js` |
 | `PROP_TYPES` | `js/projects/database.js` |
@@ -6078,8 +6080,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W13A` | `js/tasks/interact.js` |
 | `W13AX` | `js/tasks/inline-rename.js` |
 | `w13b` | `js/core/ui-lazy.js` |
-| `W13B` | `js/core/ui-lazy.js`, `js/projects/project-tools.js` |
-| `W13C` | `js/tasks/link-titles.js` |
 | `W13CM` | `js/ai/stt-offline.js`, `js/io/outlook-tasks.js`, `js/platform/web-push-sync.js`, `js/sync/dropbox-files.js`, `js/tasks/link-titles-fetch.js` |
 | `W13D_NATIVE` | `js/platform/native-shell.js` |
 | `w13e` | `js/core/ui-lazy.js` |

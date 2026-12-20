@@ -18,7 +18,7 @@ const pipeLink = v => { const w = v.search(/\s\S*$/); let i = w < 0 ? -1 : v.sli
 function linkAdd(t, val) {
   const m = /^\[([^\]]+)\]\((\S+)\)$/.exec(val) || pipeLink(val), url = m ? m[2] : val, bare = !m && /^https?:\/\/\S+$/i.test(val), id = newId();
   t.links = (t.links || []).concat([{ id, title: m ? m[1].trim() : bare ? url : url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveTask(t); renderDrawer();
-  if (bare) W13C.whenLook(() => W13C.lookupLabel(url).then(title => { const o = S.tasks[t.id], l = o && /** @type {any[]} */ (o.links || []).find(x => x.id === id); if (title && l && l.title === url) updateTask(o.id, { links: o.links.map(x => (x === l ? Object.assign({}, l, { title }) : x)) }); }));
+  if (bare) LinkTitles.whenLook(() => LinkTitles.lookupLabel(url).then(title => { const o = S.tasks[t.id], l = o && /** @type {any[]} */ (o.links || []).find(x => x.id === id); if (title && l && l.title === url) updateTask(o.id, { links: o.links.map(x => (x === l ? Object.assign({}, l, { title }) : x)) }); }));
 }
 const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
 /** A date field of the drawer: date and time inputs for field f of task t, an optional hint and, with quick, the quick-date chips. */

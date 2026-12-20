@@ -74,7 +74,7 @@
       const tok = await Sources.exchangeCode(net(), pend.provider, Object.assign({ clientId: pend.clientId, code, verifier: pend.verifier, redirectUri: pend.redirectUri, tenant: pend.tenant, tokenUrl: acct(pend.k).tokenUrl }, await tokenVia(pend.k, pend.provider)));
       setAcct(pend.k, Object.assign(acct(pend.k), tok));
       toast(IT("signedIn", "Signed in."));
-      if (pend.provider === "dropbox") W13C.dbxFirstRun();
+      if (pend.provider === "dropbox") LinkTitles.dbxFirstRun();
     } catch (e) { toast(errText(e, ({ dropbox: "Dropbox", google: "Google" })[pend.provider] || "Microsoft")); }
     refresh();
   }
@@ -97,14 +97,14 @@
     setAcct(k, a); refresh();
   });
   ACT["gx-signin"] = (el) => { const [k, provider] = String(el.dataset.v).split(":"); signIn(k, provider); };
-  ACT["gx-signout"] = (el) => { const k = el.dataset.v, a = acct(k); setAcct(k, { clientId: a.clientId, tenant: a.tenant }); refresh(); if (k === "gxDropbox" && (a.accessToken || a.refreshToken)) W13C.call("dbxRevoke", a, net()).catch(() => {}); }; // Dropbox: revoke too (js/sync/dropbox-files.js)
+  ACT["gx-signout"] = (el) => { const k = el.dataset.v, a = acct(k); setAcct(k, { clientId: a.clientId, tenant: a.tenant }); refresh(); if (k === "gxDropbox" && (a.accessToken || a.refreshToken)) LinkTitles.call("dbxRevoke", a, net()).catch(() => {}); }; // Dropbox: revoke too (js/sync/dropbox-files.js)
 
   /* ---------------- Dropbox / OneDrive sync providers (SP-D04) ---------------- */
   if (typeof registerSyncProvider === "function" && typeof TrellisSync !== "undefined") {
     registerSyncProvider({
       id: "dropbox", get label() { return direct() ? "Dropbox" : "Dropbox (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),
-      settingsHTML: () => accountHTML("gxDropbox", "dropbox", "Dropbox") + W13C.dbxHTML(), // attachments, Test connection, first run: js/sync/dropbox-files.js
-      sync: (local, ctx) => W13C.dbxSync(local, ctx),
+      settingsHTML: () => accountHTML("gxDropbox", "dropbox", "Dropbox") + LinkTitles.dbxHTML(), // attachments, Test connection, first run: js/sync/dropbox-files.js
+      sync: (local, ctx) => LinkTitles.dbxSync(local, ctx),
     });
     registerSyncProvider({
       id: "onedrive", get label() { return direct() ? "OneDrive" : "OneDrive (apps only)"; }, kind: "files", appsOnly: true, available: () => direct(),

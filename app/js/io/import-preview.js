@@ -111,7 +111,7 @@
   /** A file input of the More importers section changed: read the files, build the plan (W.pending) and show the preview. */
   async function onFile(el) {
     const kind = el.dataset.kind; let files;
-    try { files = kind === "outlook" ? await W13C.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
+    try { files = kind === "outlook" ? await LinkTitles.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
     if (!files.length) return;
     const name = files[0].zip || (files.length > 1 ? IT("nFiles", "{n} files", { n: files.length }) : files[0].name);
     W.pending = { kind, name, files, opts: {}, update: kind === "taskwarrior" }; // Taskwarrior: re-import updates by uuid

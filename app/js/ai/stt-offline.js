@@ -1,5 +1,5 @@
 /* Offline transcription for Ramble with js/ai/stt-local.js: its Settings rows (model, source address, download, remove) and
- * actions. Loaded on first use through W13C.call and merged into W13CM; in Node it exports splitSpoken (the pure text split).
+ * actions. Loaded on first use through LinkTitles.call and merged into W13CM; in Node it exports splitSpoken (the pure text split).
  * Pluggable engines: window.TrellisSttEngines is a list of {id, label, available() → bool, transcribe(blob, {lang, signal?,
  * onProgress?}) → text} that anything may push to (a native app's on-device recogniser, a test fake). When one is available,
  * Settings offers it next to the downloaded model (device setting sttEngine) and sttTranscribe uses it; the default stays the

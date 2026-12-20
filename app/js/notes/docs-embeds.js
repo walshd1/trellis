@@ -102,7 +102,7 @@ const DocsEmbeds = (() => {
   /** Fetch previews for the embed link cards under root while Look up link titles is on. */
   async function fillCards(root) {
     const cards = $all(".dxe-card[data-lp]:not([data-lpd])", root || document); if (!cards.length) return;
-    if (lpGet("lookupTitles", null) !== true) return W13C.whenLook(() => fillCards(root), "dxe-cards");
+    if (lpGet("lookupTitles", null) !== true) return LinkTitles.whenLook(() => fillCards(root), "dxe-cards");
     const srv = await DX.server(); cards.forEach(c => { c.dataset.lpd = "1"; });
     if (!srv) return;
     for (const c of cards) {

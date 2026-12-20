@@ -29,6 +29,8 @@
     W11Bib: () => Citations, // js/notes/citations-core.js
     W12N: () => ZettelTools, // js/notes/zettel-tools.js
     W12Csl: () => Csl, // js/notes/csl.js
+    W13C: () => LinkTitles, // js/tasks/link-titles.js
+    W13B: () => ProjectTools, // js/core/ui-lazy.js (set by js/projects/project-tools.js)
   };
   Object.keys(ALIASES).forEach(k => Object.defineProperty(window, k, { get() { try { return ALIASES[k](); } catch (e) { return undefined; } } }));
 })();

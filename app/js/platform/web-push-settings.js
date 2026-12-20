@@ -58,7 +58,7 @@
   const pushOrigins = base => [...new Set([base, ...((META().get("w10iPush", null) || {}).servers || []).map(x => x && x.base)].map(origin).filter(o => o && o !== "null"))];
   const lockFlag = base => W10I.lockFlag({ locked: locked(), text: L("lock.notif"), origins: pushOrigins(base) });
   // subscribed: the lock flag, then the servers' copies of the prefs (web-push-sync.js)
-  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => W13C.call("pushSync", W)).then(n => lockFlag().then(() => n)).catch(() => 0) : Promise.resolve(0));
+  const pushPrefsSync = () => (META().get("w10iPush", null) && !W.busy.push && !pushBlocker() ? lockFlag().then(() => LinkTitles.call("pushSync", W)).then(n => lockFlag().then(() => n)).catch(() => 0) : Promise.resolve(0));
   Object.assign(W, { pushPrefs, pushPrefsSync, labels, lockFlag });
   Hooks.on("settings:saved", () => { clearTimeout(W.prefsTimer); W.prefsTimer = setTimeout(pushPrefsSync, 1500); });
   setTimeout(pushPrefsSync, 5000);
@@ -80,7 +80,7 @@
       await lockFlag(srv.base);
       const name = (navigator.userAgentData && navigator.userAgentData.platform) || (/Android/.test(navigator.userAgent) ? "Android" : /iPhone|iPad/.test(navigator.userAgent) ? "iOS" : /Mac/.test(navigator.userAgent) ? "Mac" : /Windows/.test(navigator.userAgent) ? "Windows" : "Browser");
       const r = await api("POST", "/v1/push/subscriptions", { subscription: json, label: IT("pushDevice", "{name} web app", { name }), labels: labels(), prefs: pushPrefs() });
-      await W13C.call("pushAdd", W, json, r.id);
+      await LinkTitles.call("pushAdd", W, json, r.id);
       W.push.subs = r.subscriptions; W.push.here = true;
       say("push", IT("pushOn", "Done. Reminders now reach this device even when Trellis is closed."), "ok");
     } catch (e) { say("push", errMsg(e), "err"); }

@@ -193,7 +193,7 @@ const Agendas = (() => {
      the minutes; the published copy shows it only when "Include the transcript when shared" is on. */
   const MU = id => { const u = U(); u.min = u.min || {}; return (u.min[id] = u.min[id] || { tx: "", review: null, busy: "", err: "", keepTx: false, keep: null }); };
   const aiReady = () => aiOn() && Lazy.loaded("ai") && !!(window.AFA && AFA.status);
-  const localStt = () => W13C.localStt();
+  const localStt = () => LinkTitles.localStt();
   /** Who transcribes audio and who drafts minutes, for the notice under the buttons (labels of AFA.status). */
   const providers = () => { const st = AFA.status(); return { stt: st.stt ? (localStt() ? T("onDevice", "this device (offline)") : st.label) : "", ai: st.ok ? st.label : "" }; };
   const keepDefault = () => { try { return !!(lsGetJSON("w10a-voice-v1", {}) || {}).keep; } catch (e) { return false; } };

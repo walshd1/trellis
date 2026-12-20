@@ -1,4 +1,4 @@
-/* Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call;
+/* Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: LinkTitles.call;
  * merged into W13CM; Node: the helpers; prefix w13c). */
 "use strict";
 (() => {

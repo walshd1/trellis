@@ -1,12 +1,12 @@
 /* Trellis UI shell, part 2 of 9, the lazy loader (lzSrc, lzJS, download hints, the TRELLIS_BUNDLES map), Lazy groups
- * (CONTRACT.md section 5 "Lazy groups"), lazyLayer / lazyBody stubs, the W13B / W13E stubs (w13b, w13h, w13e, w13eh),
+ * (CONTRACT.md section 5 "Lazy groups"), lazyLayer / lazyBody stubs, the ProjectTools / W13E stubs (w13b, w13h, w13e, w13eh),
  * syncMove and linkHref. Settings section: Projects and areas (w13b).
  * Loaded by a classic script tag in index.html after js/core/ui-base.js. Tests: test/lazy.smoke.js,
  * test/lazy-groups.smoke.js, test/features.smoke.js, test/startup-split.test.js. */
 "use strict";
-/* Loaded on first use: js/projects/project-tools.js (W13B: projects, areas, review, bulk estimates), js/review/contexts-step.js and
+/* Loaded on first use: js/projects/project-tools.js (ProjectTools: projects, areas, review, bulk estimates), js/review/contexts-step.js and
    js/sync/move-guard.js (W13E); w13h / w13eh(fn, …) = its HTML, or "" while it loads; w13e(fn, …) → Promise */
-let W13B = null, W13E = null; const lzP = {};
+let ProjectTools = null, W13E = null; const lzP = {};
 /* Download hints (CONTRACT.md section 5 "Lazy groups"; test/lazy-groups.smoke.js ELZ-xx): Lazy.load asks for every file of a group (and
    of the groups it needs) at once with <link rel="preload" as="script" data-lz>, so they download in parallel, while lzSrc
    still inserts and runs them one after another (the browser hands the preloaded answer to the script). A hint goes once its
@@ -102,8 +102,8 @@ const lazyBody = (group, kind) => function () {
   Lazy.use(group, () => { if (LZ_BODY[kind]) renderBody(); });
   return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
 };
-const w13b = () => lzJS("projects/project-tools").then(() => W13B);
-const w13h = (f, ...a) => (W13B ? W13B[f](...a) : (w13b().then(() => render(), () => {}), ""));
+const w13b = () => lzJS("projects/project-tools").then(() => ProjectTools);
+const w13h = (f, ...a) => (ProjectTools ? ProjectTools[f](...a) : (w13b().then(() => render(), () => {}), ""));
 const w13eJS = f => (f === "moveGuard" || f === "missingFor" ? lzJS("sync/move-guard") : lzJS("review/contexts-step")); // W13E function → its file
 const w13e = (f, ...a) => w13eJS(f).then(() => W13E[f](...a));
 const w13eh = (f, ...a) => (W13E && W13E[f] ? W13E[f](...a) : (w13eJS(f).then(() => render(), () => {}), ""));

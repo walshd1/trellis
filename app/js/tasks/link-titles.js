@@ -1,13 +1,13 @@
-/* A captured web address gets a link and its page's title; W13C loads the lazy w13c modules (prefix w13c).
- * Loads at start-up (an index.html script), main global W13C.
+/* A captured web address gets a link and its page's title; LinkTitles loads the lazy w13c modules (prefix w13c).
+ * Loads at start-up (an index.html script), main global LinkTitles.
  * ACT handlers: w13c. Registers: AFTER, DRAWER_SECTIONS, SETTINGS_SECTIONS, Store.on, SETTINGS_CATEGORY_OF:
  *   w13c-look. Stored: layout lookupTitles, layout sttLocalReady, layout sttProvider, layout w13cRetry.
  * Tests: w13-cal.smoke.js, outlook-tasks-import.test.js, w13-wave-e.smoke.js, wave9-pages.smoke.js.
  */
 "use strict";
-const W13C = (() => {
+const LinkTitles = (() => {
   const W = window; const T = LXP("w13c.");
-  /* The lazy modules (they merge into W13CM) by the names they add: W13C.call(name) loads the one that has name. */
+  /* The lazy modules (they merge into W13CM) by the names they add: LinkTitles.call(name) loads the one that has name. */
   const MODS = { "js/tasks/link-titles-fetch.js": /^(titleFor|retryTitles|lookup|askLook)/, "js/io/outlook-tasks.js": /^(outlookTasksCSV|decodeCsv|readOutlook)$/,
     "js/sync/dropbox-files.js": /^dbx/, "js/platform/web-push-sync.js": /^push(Sync|Add)$/, "js/ai/stt-offline.js": /^(stt|ramble)/ };
   const fileOf = fn => Object.keys(MODS).find(f => MODS[f].test(fn));

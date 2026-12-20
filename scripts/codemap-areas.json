@@ -825,7 +825,7 @@
   },
   "js/core/ui-lazy.js": {
    "area": "core",
-   "note": "Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs."
+   "note": "Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the ProjectTools / W13E stubs."
   },
   "js/core/ui-helpers.js": {
    "area": "core",
@@ -1089,7 +1089,7 @@
   },
   "js/platform/web-push-sync.js": {
    "area": "platform",
-   "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through W13C.call so js/platform/web-push-settings.js stays small at start-up."
+   "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through LinkTitles.call so js/platform/web-push-settings.js stays small at start-up."
   },
   "js/platform/pwa-sw.js": {
    "area": "platform",
@@ -1255,7 +1255,7 @@
   },
   "js/tasks/link-titles-fetch.js": {
    "area": "tasks",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
   },
   "js/io/settings-file.js": {
    "area": "io",
@@ -1263,19 +1263,19 @@
   },
   "js/io/outlook-tasks.js": {
    "area": "io",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page."
   },
   "js/sync/dropbox-files.js": {
    "area": "sync",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node."
   },
   "js/ai/stt-offline.js": {
    "area": "ai",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name."
   },
   "js/tasks/link-titles.js": {
    "area": "tasks",
-   "note": "From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM."
+   "note": "From js/wave13-cal.js (step 3), at its slot. LinkTitles stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; LinkTitles.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM."
   },
   "js/review/contexts-step.js": {
    "area": "review",
