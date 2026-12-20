@@ -7,10 +7,9 @@
 const LookPresets = (() => {
   if (!globalThis.document) return {};
   const IT = LXP("w12u.");
-  const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     1. THINGS LOOK: COMPACT IN-PLACE CARD
+     THINGS LOOK: COMPACT IN-PLACE CARD
      ====================================================================== */
   const thingsCard = () => S.settings.lookFeel === "things" && ((S.settings.editorLayout || {}).mode === "inrow");
   /** The Things look's compact editor card for a task: notes, checklist with add field, When and Deadline dates, tags
@@ -33,7 +32,7 @@ const LookPresets = (() => {
   /** When the Things card applies (Things look, the task not deleted and not switched to all fields), put the compact
    * card into the open drawer and move the drawer's title row into it, then restore the focus a card edit asked for. */
   function decorateCard() {
-    const dr = $1("#drawer"); const t = S.tasks[S.openId];
+    const dr = $("#drawer"); const t = S.tasks[S.openId];
     if (!dr || !t || dr.hidden) return;
     const on = thingsCard() && S.ui.w12uFull !== t.id && !t.deletedAt;
     dr.classList.toggle("w12u-compact", on);

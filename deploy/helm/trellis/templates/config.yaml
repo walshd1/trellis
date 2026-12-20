@@ -30,5 +30,6 @@ stringData:
   {{- end }}
   {{- if eq .Values.mode "cluster" }}
   node-token: {{ required "secrets.nodeToken is required in cluster mode" .Values.secrets.nodeToken | quote }}
+  server-key: {{ required "secrets.serverKey is required in cluster mode (trellis-sync-server key init --file server-key.json, then --set-file secrets.serverKey=server-key.json)" .Values.secrets.serverKey | quote }}
   {{- end }}
 {{- end }}

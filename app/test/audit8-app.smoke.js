@@ -5,28 +5,16 @@
    A8-03 …with a Trellis Sync server: the source runs on the server (token sent once, other server sources kept), then
          a sync brings the tasks; server-side errors are shown with the usual wording.
    A8-04 the Trellis apps keep calling the tracker directly; the Slack "Post now" shows the server's generic error.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/audit8-app.smoke.js [id-regex] */
+   Run: node app/test/audit8-app.smoke.js   (ONLY=A8-02 or ONLY='A8-0*' to run some cases) */
 "use strict";
-const { chromium } = require("playwright");
-const path = require("path");
-const APP = "file://" + path.resolve(__dirname, "../index.html");
-let n = 0; const fails = []; let browser;
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
-const T = async (id, fn, o = {}) => {
-  if (only && !only.test(id)) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const p = await ctx.newPage(); const errs = [];
-  p.on("pageerror", e => errs.push(e.message));
-  await p.route(/^https?:\/\//, r => r.abort());
-  await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
-  await p.goto(APP + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready && typeof W10IUI !== "undefined" && typeof GXUI !== "undefined", null, { timeout: 20000 });
-  if (o.examples) { await p.evaluate(() => ACT.examples()); await p.waitForTimeout(250); }
-  const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try { await fn({ p, ev, wait, ok }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
-  catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await ctx.close(); }
-};
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const S_ = suite("audit8-app smoke");
+/* A case at 17 November 2026, 10:00, once the integration screens' code is there; o.examples loads the example data. */
+const T = (id, fn, o = {}) => S_.T(id, async c => {
+  await c.p.waitForFunction(() => typeof W10IUI !== "undefined" && typeof GXUI !== "undefined", null, { timeout: 20000 });
+  if (o.examples) { await c.ev(() => ACT.examples()); await c.p.waitForTimeout(250); }
+  await fn(c);
+}, { time: "2026-11-17T10:00:00", hash: "#" + (o.hash || "inbox") });
 /* An in-page fake Trellis Sync server for /v1/integrations (server/src/integrations.js), plus a spy on direct tracker calls. */
 const FAKE_SERVER = () => {
   const st = window.__a8 = { calls: [], direct: [], server: [{ id: "gh-1", type: "github", baseUrl: null, hasToken: true }], result: { created: 2, updated: 1, completed: 0, closedRemote: 0, error: null } };
@@ -45,9 +33,7 @@ const FAKE_SERVER = () => {
 const addSource = (h, type) => h.ev(t => { GXUI.srcSave([{ id: "src-" + t, type: t, token: "secret-api-token", baseUrl: t === "jira" ? "https://acme.atlassian.net" : "https://op.acme.test", user: "me@acme.test", projectName: "", writeBack: false }]); }, type);
 const srcMsg = h => h.ev(() => (GXUI.msg.src && GXUI.msg.src.msg) || "");
 
-(async () => {
-  browser = await chromium.launch();
-
+S_.run(async () => {
   await T("A8-01", async ({ p, ev, ok, wait }) => {
     await p.keyboard.press("Control+k"); await wait(250);
     await p.keyboard.type("new project", { delay: 15 }); await wait(300);
@@ -104,15 +90,11 @@ const srcMsg = h => h.ev(() => (GXUI.msg.src && GXUI.msg.src.msg) || "");
   });
 
   await T("A8-04", async ({ ev, ok, wait }) => {
-    await ev(FAKE_SERVER);
+    await ev(FAKE_SERVER); await ev(() => Lazy.load("trackers")); // serverRunner: js/integrations/tracker-sources.js (the "trackers" Lazy group; a source sync loads it first)
     ok(await ev(async () => { window.TRELLIS_PLATFORM = "desktop"; const r = await W10IUI.serverRunner({ id: "x", type: "jira", baseUrl: "https://acme.atlassian.net", token: "t" }); delete window.TRELLIS_PLATFORM; return r === null; }), "the Trellis apps call Jira directly (no server hand-off)");
     ok(await ev(async () => (await W10IUI.serverRunner({ id: "y", type: "github", token: "t" })) === null), "other providers are unchanged on the web page");
     await ev(() => ACT["w10i-slack-now"]()); await wait(250);
     const m = await ev(() => (W10IUI.msg.hooks && W10IUI.msg.hooks.msg) || "");
     ok(/wasn't posted: the address could not be reached/.test(m) && !/HTTP 0/.test(m), "Post now shows the server's generic error, not \"HTTP 0\": " + m);
   });
-
-  await browser.close();
-  console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `\nall ${n} checks passed`);
-  process.exit(fails.length ? 1 : 0);
-})();
+});

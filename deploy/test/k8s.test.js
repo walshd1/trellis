@@ -1,13 +1,15 @@
 /* Kubernetes manifests: schema validation and policy checks (package o-ops).
  * Validates every object of the rendered manifests deploy/k8s/{single,ha,cluster}/trellis.yaml against the vendored
- * Kubernetes v1.31.4 "standalone-strict" JSON schemas (deploy/test/schemas, refreshed by scripts/k8s-schemas.js; strict =
+ * Kubernetes v1.33.4 "standalone-strict" JSON schemas (deploy/test/schemas, refreshed by scripts/k8s-schemas.js; strict =
  * unknown fields are errors), then checks the hardening policy the chart promises: non-root, read-only root file system,
  * all capabilities dropped, seccomp RuntimeDefault, limits, probes, pinned images, a termination grace longer than the
  * drain, no secret material in ConfigMaps, Secrets or values defaults, Services that select pods, a NetworkPolicy per
  * workload. When helm (or Docker for the alpine/helm image) is available it also renders the chart afresh (the
- * committed files must be current) and checks the chart's refusals (no Secret, :latest, a secret-looking config key).
+ * committed files must be current) and checks the chart's refusals (no Secret, :latest, a secret-looking config key),
+ * and renders the optional Gateway API HTTPRoute. OOPS-K13 checks without helm that the Ingress stays controller
+ * neutral and that the chart's kubeVersion, the render and the vendored schemas name the same Kubernetes release.
  * Run: node --test deploy/test/k8s.test.js
- * Test ids: OOPS-K01..K12.
+ * Test ids: OOPS-K01..K14.
  */
 "use strict";
 const test = require("node:test");
@@ -45,8 +47,8 @@ const podSpecs = objs => objs.filter(o => WORKLOADS.has(o.kind)).map(o => ({ nam
 const envOf = c => Object.fromEntries((c.env || []).map(e => [e.name, e.value]));
 const SECRETISH = /(TOKEN|SECRET|PASSWORD|PSK|KEY)$/i;
 
-test("OOPS-K01 every rendered object validates against the Kubernetes v1.31.4 strict schemas", () => {
-  assert.equal(SOURCES.kubernetes, "v1.31.4");
+test("OOPS-K01 every rendered object validates against the Kubernetes v1.33.4 strict schemas", () => {
+  assert.equal(SOURCES.kubernetes, "v1.33.4");
   for (const m of MODES) {
     assert.ok(manifests[m].length > 5, `${m}: rendered objects`);
     for (const o of manifests[m]) {
@@ -219,4 +221,57 @@ test("OOPS-K12 the chart refuses unsafe values: no Secret, image :latest, a secr
   assert.match(tryRender(["securityContext.capabilities.add={NET_ADMIN}"]), /add/, "no added capabilities");
   assert.match(tryRender(["podSecurityContext.runAsNonRoot=false"]), /runAsNonRoot/);
   assert.equal(tryRender(["existingSecret=", "secrets.create=true", "secrets.tokens=a", "secrets.metricsToken=b"]), "", "secrets.create renders");
+});
+
+test("OOPS-K13 the Ingress is controller neutral; kubeVersion, the render and the schemas agree", () => {
+  const chartDir = path.join(ROOT, "deploy", "helm", "trellis");
+  const values = YAML.parse(fs.readFileSync(path.join(chartDir, "values.yaml"), "utf8"));
+  assert.equal(values.ingress.className, "", "no controller is assumed: \"\" = the cluster's default IngressClass");
+  assert.deepEqual(values.ingress.annotations, {}, "no controller-specific annotations by default");
+  assert.equal(values.gateway.enabled, false);
+  assert.deepEqual(values.gateway.parentRefs, []);
+  for (const m of MODES) {
+    const ing = manifests[m].find(o => o.kind === "Ingress");
+    assert.ok(ing, `${m}: the example Ingress is rendered`);
+    assert.equal(ing.spec.ingressClassName, undefined, `${m}: no ingressClassName`);
+    assert.equal(ing.metadata.annotations, undefined, `${m}: no controller annotations`);
+    assert.ok(ing.spec.tls && ing.spec.tls.length, `${m}: TLS only`);
+  }
+  const chart = YAML.parse(fs.readFileSync(path.join(chartDir, "Chart.yaml"), "utf8"));
+  assert.equal(chart.kubeVersion, ">=1.33.0-0");
+  const renderSrc = fs.readFileSync(path.join(ROOT, "scripts", "k8s-render.js"), "utf8");
+  const kv = /"--kube-version", "([0-9.]+)"/.exec(renderSrc);
+  assert.ok(kv, "k8s-render.js passes --kube-version");
+  assert.equal(`v${kv[1]}`, SOURCES.kubernetes, "the render and the vendored schemas use the same Kubernetes release");
+  assert.ok(Number(kv[1].split(".")[1]) >= 33, "the render satisfies kubeVersion");
+  const schema = JSON.parse(fs.readFileSync(path.join(chartDir, "values.schema.json"), "utf8"));
+  const g = schema.properties.gateway;
+  assert.deepEqual(g.properties.parentRefs.items.required, ["name"]);
+  assert.equal(g.properties.parentRefs.items.additionalProperties, false);
+  assert.equal(g.then.properties.parentRefs.minItems, 1, "an enabled route needs a Gateway");
+  assert.ok(SOURCES.files["gateway.networking.k8s.io/v1/HTTPRoute"], "the HTTPRoute schema is vendored");
+});
+
+test("OOPS-K14 the optional Gateway API HTTPRoute renders, validates and is refused without a Gateway", { skip: helmSkip }, () => {
+  const docsOf = text => YAML.parseAllDocuments(text).map(d => d.toJS()).filter(o => o && typeof o === "object");
+  for (const m of MODES) assert.equal(docsOf(render.render(run, m)).filter(o => o.kind === "HTTPRoute").length, 0, `${m}: off by default`);
+  const sets = ["gateway.enabled=true", "gateway.parentRefs[0].name=public", "gateway.parentRefs[0].namespace=gateway", "gateway.parentRefs[0].sectionName=https", "gateway.timeouts.request=0s"];
+  for (const m of MODES) {
+    const objs = docsOf(render.render(run, m, sets.flatMap(s => ["--set", s])));
+    const route = objs.find(o => o.kind === "HTTPRoute");
+    assert.ok(route, `${m}: HTTPRoute rendered`);
+    const r = validatorFor(route).validate(route);
+    assert.ok(r.valid, `${m}: ${r.errors.slice(-3).map(e => `${e.instanceLocation} ${e.error}`).join("; ")}`);
+    assert.deepEqual(route.spec.parentRefs, [{ name: "public", namespace: "gateway", sectionName: "https" }]);
+    assert.deepEqual(route.spec.hostnames, ["sync.example.com"], "defaults to ingress.host");
+    assert.equal(route.spec.rules[0].timeouts.request, "0s");
+    const entry = objs.find(o => o.kind === "Service" && o.metadata.name === route.spec.rules[0].backendRefs[0].name);
+    assert.ok(entry, `${m}: the route's backend is a rendered Service`);
+    assert.ok(entry.spec.ports.some(p => p.port === route.spec.rules[0].backendRefs[0].port), `${m}: on its port`);
+  }
+  const tryRender = extra => { try { render.render(run, "single", extra.flatMap(s => ["--set", s])); return ""; } catch (e) { return e.message; } };
+  assert.match(tryRender(["gateway.enabled=true"]), /parentRefs/, "no Gateway to attach to");
+  assert.match(tryRender(["gateway.enabled=true", "gateway.parentRefs[0].namespace=x"]), /name/, "a parentRef needs a name");
+  assert.match(tryRender(["gateway.enabled=true", "gateway.parentRefs[0].name=x", "gateway.hostnames[0]=Not_A_Host"]), /hostnames/);
+  assert.match(tryRender(["gateway.enabled=true", "gateway.parentRefs[0].name=x", "gateway.timeouts.request=forever"]), /request/);
 });

@@ -1,0 +1,33 @@
+/* Runs ESLint's recommended rules over the tooling (eslint.config.js: scripts/*.js and server/scripts/*.js), ids LNT-xx;
+ * the same check as npm run lint:tools. Run by node --test scripts/*.test.js. */
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { ESLint } = require("eslint");
+
+const ROOT = path.join(__dirname, "..");
+
+test("LNT-01 scripts/*.js and server/scripts/*.js pass ESLint's recommended rules", async () => {
+  const eslint = new ESLint({ cwd: ROOT, overrideConfigFile: path.join(ROOT, "eslint.config.js") });
+  const results = await eslint.lintFiles(["scripts", "server/scripts"]);
+  const files = results.map(r => path.relative(ROOT, r.filePath));
+  assert.ok(files.includes("scripts/run-tests.js") && files.includes("server/scripts/vendor.js"), "the tooling is linted");
+  assert.ok(files.every(f => /^(scripts|server\/scripts)\/[^/]+\.js$/.test(f)), "only the tooling is linted: " + files.filter(f => !/^(scripts|server\/scripts)\/[^/]+\.js$/.test(f)).join(", "));
+  const problems = results.flatMap(r => r.messages.map(m => `${path.relative(ROOT, r.filePath)}:${m.line}:${m.column} ${m.ruleId || "parse"}: ${m.message}`));
+  assert.deepEqual(problems, [], "ESLint (npm run lint:tools)");
+});
+
+test("LNT-02 app/js and server/src have no unreachable code, duplicate keys or cases, or self-assignments", async () => {
+  // Clean code audit SRV-23: a second "return true;" in server/src/webapp.js, an unreachable "return null;" in
+  // app/js/projects/database.js and a key listed twice in one object of app/js/projects/project-pages.js. Only these four
+  // rules: they find mistakes, not style, and need no knowledge of the app's globals.
+  const rules = { "no-unreachable": "error", "no-dupe-keys": "error", "no-duplicate-case": "error", "no-self-assign": "error" };
+  const eslint = new ESLint({ cwd: ROOT, overrideConfigFile: true, overrideConfig: [{ files: ["**/*.js"], languageOptions: { ecmaVersion: 2024, sourceType: "commonjs" }, linterOptions: { reportUnusedDisableDirectives: "off" }, rules }] });
+  const probe = await eslint.lintText("function f() { return 1; return 2; }\nconst o = { a: 1, a: 2 };\n", { filePath: path.join(ROOT, "app", "js", "probe.js") });
+  assert.deepEqual(probe[0].messages.map(m => m.ruleId).sort(), ["no-dupe-keys", "no-unreachable"], "the rules are on");
+  const results = await eslint.lintFiles(["app/js", "server/src"]);
+  assert.ok(results.length > 400, "the app and the server are linted: " + results.length + " files");
+  const problems = results.flatMap(r => r.messages.map(m => `${path.relative(ROOT, r.filePath)}:${m.line}:${m.column} ${m.ruleId || "parse"}: ${m.message}`));
+  assert.deepEqual(problems, []);
+});

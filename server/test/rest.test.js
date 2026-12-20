@@ -1,4 +1,6 @@
 "use strict";
+/* The REST API: tasks, projects, areas and sections (ETags, If-Match, the Trellis parser and recurrence, archive and soft
+ * delete, search) and capture in JSON, text and multipart. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");

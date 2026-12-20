@@ -9,7 +9,7 @@
   const { META, refresh, live } = W._h;
 
   /* ======================================================================
-     9. MICROSOFT PLANNER (MS To Do 48 / 11)
+     MICROSOFT PLANNER (MS To Do 48 / 11)
         Imported Planner tasks show "plan · bucket" (ext.ref.plan / ext.ref.bucket, js/integrations/sources.js).
         "Assigned to me" (route assigned): open Planner tasks assigned to the signed-in user, plus tasks whose person is
         your own name (settings.myName). With a default plan, unassigned plan tasks import only when the source opts in.
@@ -36,7 +36,7 @@
     const by = {}; list.forEach(t => { const r = plRef(t); const k = r ? [r.plan || "Planner", r.bucket].filter(Boolean).join(" · ") : IT("asgOther", "Other tasks"); (by[k] = by[k] || []).push(t); });
     return form + Object.keys(by).map(k => groupHTML(k, by[k], { key: "w9d-asg-" + k })).join("");
   };
-  ACT["form:w9d-me"] = form => { S.settings.myName = form.me.value.trim().slice(0, 80) || null; saveSettings(); renderBody(); };
+  ACT["form:w9d-me"] = form => { setSetting("myName", form.me.value.trim().slice(0, 80) || null); renderBody(); };
   const plSec = SETTINGS_SECTIONS.find(x => x && x.id === "w6d-planner");
   if (plSec) Layers.add("settings:w6d-planner.html", (args, inner) => {
       let html = inner(args);

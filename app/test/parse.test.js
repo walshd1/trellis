@@ -597,6 +597,11 @@ qa("trellis", "Write ^friday", { title: "Write", planned: "2026-11-20", absent: 
 qa("trellis", "Write ^tomorrow 3pm", { title: "Write", planned: "2026-11-16T15:00" });
 qa("vikunja", "Write /planned:next week", { title: "Write", planned: "2026-11-16" });
 qa("mindwtr", "Write /planned:tomorrow /due:friday", { title: "Write", planned: "2026-11-16", due: "2026-11-20" });
+// /due:, /start: and /review: read their date as /planned: does: a comma or semicolon after it ends the value (it was
+// "Couldn't read the due date" before CORE-04 step 2 shared the reader)
+qa("mindwtr", "Write /due:friday, then more", { title: "Write then more", due: "2026-11-20" });
+qa("mindwtr", "Write /start:tomorrow; x", { title: "Write x", start: "2026-11-16" });
+qa("mindwtr", "Write /review:next week, ok", { title: "Write ok", reviewAt: "2026-11-16" });
 qa("trellis", "Price is 2^10", { title: "Price is 2^10", absent: ["planned"] });
 qa("trellis", "Keep \\^friday", { title: "Keep ^friday", absent: ["planned"] });
 // Deadline {date} (and an ordinary date becomes the planned date)
@@ -650,7 +655,7 @@ test("help lists the shared tokens in every mode", () => { ["trellis", "mindwtr"
   test("vikunja plannedDate", () => { assert.strictEqual(Filter.dialect("plannedDate < now+2d"), "vikunja"); assert.deepStrictEqual(ids("plannedDate < now+2d && done = false"), [1]); });
 }
 
-/* full-benchmark bug regressions (see test/bugs.smoke.js) */
+/* full-benchmark bug regressions (see test/benchmark-regressions.smoke.js) */
 {
   const kp = [{ id: "k", name: "Kitchen", sections: [{ id: "s1", title: "Plan" }, { id: "s2", title: "Buy" }] }, { id: "o", name: "Old", sections: [{ id: "s3", name: "Legacy" }] }];
   test("bug1: todoist '#Project /Section' with title-only sections", () => {

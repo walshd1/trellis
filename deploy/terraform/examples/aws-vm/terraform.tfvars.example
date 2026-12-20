@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored) and adjust. No secrets here: pass them at plan/apply time, e.g.
+#   export TF_VAR_library_tokens='["<token from your password manager>"]'
+#   export TF_VAR_replica_token="$(openssl rand -hex 32)"   # layout = "ha"
+region = "eu-central-1"
+name   = "trellis"
+layout = "single" # or "ha"
+domain = "sync.example.com"
+image  = "ghcr.io/walshd1/trellis-sync-server@sha256:<digest of the release>"
+
+instance_type         = "t3.small"
+data_volume_gb        = 20
+backup_retention_days = 30
+object_lock_mode      = "GOVERNANCE"
+# route53_zone_id     = "Z0123456789ABCDEFGHIJ"
+# acme_email          = "ops@example.com"

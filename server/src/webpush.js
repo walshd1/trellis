@@ -89,18 +89,30 @@ function decrypt(body, { uaPrivate, uaPublic, auth }) {
 
 /**
  * Send one push message. → {status, ok, gone} (gone: 404/410, the subscription is dead and should be removed).
- * opts: {vapid: {publicKey, privateKey, subject}, fetchImpl, ttl, urgency, topic, now}
+ * opts: {vapid: {publicKey, privateKey, subject}, fetchImpl (required: the caller's SSRF-safe fetcher, src/safe-fetch.js;
+ * there is no fall-back to the built-in fetch), ttl, urgency, topic, now}
  */
-async function sendPush(sub, payload, { vapid, fetchImpl = fetch, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
+async function sendPush(sub, payload, { vapid, fetchImpl, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
+  if (typeof fetchImpl !== "function") throw new TypeError("sendPush needs opts.fetchImpl (the server's safe fetcher)");
+  const { headers, body } = preparePush(sub, payload, { vapid, ttl, urgency, topic, now });
+  const r = await fetchImpl(sub.endpoint, { method: "POST", headers, body });
+  try { await r.arrayBuffer(); } catch { /* ignore */ }
+  return { status: r.status, ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410 };
+}
+
+/**
+ * The request sendPush makes, without sending it: {endpoint, headers, body: Buffer} (encrypted for the subscription,
+ * VAPID-signed with these keys). The message bus carries it as a trellis.job.push job (src/w10-int.js pushVia), so the
+ * node that sends it needs neither the subscription's keys nor this server's VAPID key.
+ */
+function preparePush(sub, payload, { vapid, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
   const body = encrypt(typeof payload === "string" ? payload : JSON.stringify(payload), sub);
   const headers = {
     "Content-Type": "application/octet-stream", "Content-Encoding": "aes128gcm", TTL: String(ttl), Urgency: urgency,
     Authorization: `vapid t=${vapidJwt(sub.endpoint, Object.assign({ now }, vapid))}, k=${vapid.publicKey}`,
   };
   if (topic) headers.Topic = String(topic).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
-  const r = await fetchImpl(sub.endpoint, { method: "POST", headers, body });
-  try { await r.arrayBuffer(); } catch { /* ignore */ }
-  return { status: r.status, ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410 };
+  return { endpoint: sub.endpoint, headers, body };
 }
 
-module.exports = { generateVapidKeys, vapidJwt, verifyVapidJwt, encrypt, decrypt, sendPush, b64u, unb64u, hkdf };
+module.exports = { generateVapidKeys, vapidJwt, verifyVapidJwt, encrypt, decrypt, sendPush, preparePush, b64u, unb64u, hkdf };

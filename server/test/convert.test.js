@@ -137,7 +137,10 @@ describe("CV-S03..S06 conversions with a fake soffice", () => {
 
   test("CV-S05 the command line: no shell, fixed file names, a fresh isolated profile with macros off, a minimal environment", async () => {
     fake.clear(); process.env.TRELLIS_TEST_SECRET = "leak-me";
-    const r = await h.api("POST", "/v1/convert?to=pdf&name=" + encodeURIComponent("../../etc/passwd; rm -rf /"), { raw: ODT(), headers: { "Content-Type": "text/plain", "Content-Disposition": 'attachment; filename="../../evil.odt"' } });
+    // a caller-chosen file name never reaches the converter: the inbound gate refuses the unknown query key (src/inbound-routes.js)
+    const named = await h.api("POST", "/v1/convert?to=pdf&name=" + encodeURIComponent("../../etc/passwd; rm -rf /"), { raw: ODT(), headers: { "Content-Type": "text/plain" } });
+    assert.equal(named.status, 400); assert.equal(named.json.reason, "unknown_key"); assert.equal(fake.log().length, 0);
+    const r = await h.api("POST", "/v1/convert?to=pdf", { raw: ODT(), headers: { "Content-Type": "text/plain", "Content-Disposition": 'attachment; filename="../../evil.odt"' } });
     delete process.env.TRELLIS_TEST_SECRET;
     assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "application/pdf"); assert.equal(r.headers.get("content-disposition"), 'attachment; filename="document.pdf"'); assert.equal(r.headers.get("cache-control"), "no-store");
     const [run] = fake.log(); const a = run.args;
@@ -175,7 +178,8 @@ describe("CV-S07 a run past the timeout is killed with its whole process tree", 
     const t0 = Date.now(); const r = await post(h, ODT()); const took = Date.now() - t0;
     assert.equal(r.status, 504); assert.match(r.json.error, /too long/); assert.ok(took >= 650 && took < 5000, "took " + took);
     const [run] = fake.log(); assert.ok(run.grandchild > 0);
-    for (let i = 0; i < 20 && (alive(run.pid) || alive(run.grandchild)); i++) await sleep(50);
+    // up to 5 s for the kernel to take the killed group down (a loaded CI runner can be slower than 1 s)
+    for (let i = 0; i < 100 && (alive(run.pid) || alive(run.grandchild)); i++) await sleep(50);
     assert.equal(alive(run.pid), false, "soffice killed"); assert.equal(alive(run.grandchild), false, "its child killed too");
     assert.deepEqual(fs.readdirSync(tmp), [], "run directory removed"); assert.equal(h.app.converter.stats.timeouts, 1);
   });

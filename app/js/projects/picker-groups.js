@@ -9,7 +9,7 @@
   const W = W6U;
 
   /* ======================================================================
-     3. PROJECT PICKERS: ACTIVE FIRST, SOMEDAY / WAITING UNDER THEIR OWN HEADING (Mindwtr A20)
+     PROJECT PICKERS: ACTIVE FIRST, SOMEDAY / WAITING UNDER THEIR OWN HEADING (Mindwtr A20)
      ====================================================================== */
   const PARKED = new Set(["someday", "waiting"]);
   const projOfVal = v => { if (!v) return null; const id = String(v).replace(/^p:/, ""); const p = S.projects && S.projects[id]; return p && !p.deletedAt ? p : null; };

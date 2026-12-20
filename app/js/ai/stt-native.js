@@ -7,7 +7,7 @@
  * Both only report available when recognition is guaranteed on the device, so the audio never leaves it.
  *   available({lang}) → {available, onDevice, reason?}    transcribe({audio: base64 16-bit PCM, sampleRate, lang}) → {text}
  *   cancel() → {}
- * Global TrellisSttNative = {engine, probe(), state}; in Node module.exports = {pcm16Base64, create} for test/h-speech.test.js
+ * Global TrellisSttNative = {engine, probe(), state}; in Node module.exports = {pcm16Base64, create} for test/speech-offline.test.js
  * (a stub plugin). Strings w13c.*. */
 "use strict";
 (() => {

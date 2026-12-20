@@ -18,11 +18,11 @@
      layout accent, layout listTint. Strings: bench.*, common.*.
    Tests: bench-features.smoke.js. */
 "use strict";
-const BX = (k, fb, v) => (typeof LX === "function" ? LX("bench." + k, fb, v) : fb);
+const BX = LXP("bench.");
 if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { emailin: "integrations", accent: "appearance", defaults: "general" });
 
 /* ======================================================================
-   1. Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
+   Calendar events inside Today and Upcoming (Things, OmniFocus Forecast, TickTick, Todoist)
    ====================================================================== */
 /** Read-only events between lo and hi (inclusive days): Google Calendar overlay (js/integrations/google-connectors.js) + native ICS overlays.
  *  opts.lists: the Today / Upcoming lists. */
@@ -71,10 +71,10 @@ function calEventsDayHTML(d) {
 }
 Layers.add("body:today", (a, inner) => calEventsTodayHTML() + inner(a));
 Layers.add("body:upcoming", (a, inner) => { S.ui.upcomingRev = (S.ui.upcomingRev || 0) + 1; return (calEventsHaveSource() ? `<div class="filters ev-bar">${calToggleBtn()}</div>` : "") + inner(a); });
-ACT["ev-toggle"] = () => { S.settings.listEvents = !calEventsOnInLists(); saveSettings(); renderBody(); };
+ACT["ev-toggle"] = () => { setSetting("listEvents", !calEventsOnInLists()); renderBody(); };
 
 /* ======================================================================
-   6b. Upcoming custom date range (Vikunja)
+   Upcoming custom date range (Vikunja)
    ====================================================================== */
 function upRange() { const u = S.ui.upcoming || {}; if (!u.from && !u.to) return null; const from = u.from || today(); const to = u.to && u.to >= from ? u.to : addDays(from, u.days || 7); return { from, to }; }
 /** Upcoming's date range inputs (from, to) with Clear. */
@@ -90,7 +90,7 @@ const afterAllScripts = f => (typeof document !== "undefined" && document.readyS
 afterAllScripts(() => Layers.add("act:up-days", (a, inner) => { S.ui.upcoming.from = S.ui.upcoming.to = null; inner(a); })); // outermost, as the wrapper it replaced
 
 /* ======================================================================
-   2. Email-in capture (Settings → Integrations)
+   Email-in capture (Settings → Integrations)
    ====================================================================== */
 const EMAILIN = { busy: false, url: "", msg: "", kind: "", exists: null };
 const ICALFEED = { busy: false, url: "", msg: "", kind: "" };
@@ -167,7 +167,7 @@ secretUrlActs("ical", ICALFEED, "/v1/calendar-feed", "calendar", { copied: BX("f
 SETTINGS_SECTIONS.push({ id: "emailin", title: () => BX("emailTitle", "Email to Trellis"), html: emailInHTML });
 
 /* ======================================================================
-   3. Themes (per device) and emoji icons
+   Themes (per device) and emoji icons
    ====================================================================== */
 const ACCENTS = {
   green: null,
@@ -232,7 +232,7 @@ AFTER.push(m => {
 });
 
 /* ======================================================================
-   4. Weekly goal, days off and vacation (Todoist Karma goals)
+   Weekly goal, days off and vacation (Todoist Karma goals)
    ====================================================================== */
 function isDayOff(d) {
   const st = S.settings; const wd = parseYmd(d).getDay();
@@ -247,7 +247,7 @@ function goalStreak(log, goal, T) {
   for (let i = 0; i < 3660; i++, d = addDays(d, -1)) { if (isDayOff(d)) continue; if ((log[d] || 0) >= goal) streak++; else break; }
   return streak;
 }
-const weekStartOf = d => { const ws = S.settings.weekStart == null ? 1 : S.settings.weekStart; const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
+const weekStartOf = d => { const ws = calWeekStart(); const x = parseYmd(d); return addDays(d, -((x.getDay() - ws + 7) % 7)); };
 function weekDone(start, log) { let n = 0; for (let i = 0; i < 7; i++) n += log[addDays(start, i)] || 0; return n; }
 /** Consecutive weeks (this week counts once met) at or above the weekly goal; weeks that are all days off are skipped. */
 function weekStreak(log, goal, T) {
@@ -273,13 +273,13 @@ function progressExtrasHTML() {
     <div class="hstack pg-vac"><label class="lbl">${esc(BX("vacFrom", "Vacation from"))}<input type="date" class="ctl sm" data-act-change="pg-vac" data-v="from" value="${esc(vac.from || "")}"></label><label class="lbl">${esc(BX("to", "to"))}<input type="date" class="ctl sm" data-act-change="pg-vac" data-v="to" value="${esc(vac.to || "")}"></label></div>
     <p style="font-size:12px;color:var(--muted);margin:8px 0 0">${esc(BX("offNote", "Days off and vacation days pause the daily and weekly streaks: they neither break nor extend them."))}</p></div>`;
 }
-ACT["pg-weekly"] = el => { S.settings.weeklyGoal = Math.max(1, Math.min(500, +el.value || 25)); saveSettings(); };
-ACT["pg-off"] = el => { const d = +el.dataset.v; const s = new Set(S.settings.daysOff || []); if (el.checked) s.add(d); else s.delete(d); S.settings.daysOff = [...s].sort(); saveSettings(); };
-ACT["pg-vacmode"] = el => { S.settings.vacationMode = !!el.checked; saveSettings(); };
-ACT["pg-vac"] = el => { const v = Object.assign({}, (S.settings.vacations || [])[0] || {}); v[el.dataset.v] = el.value || null; S.settings.vacations = v.from || v.to ? [v] : []; saveSettings(); };
+ACT["pg-weekly"] = el => { setSetting("weeklyGoal", Math.max(1, Math.min(500, +el.value || 25))); };
+ACT["pg-off"] = el => { const d = +el.dataset.v; const s = new Set(S.settings.daysOff || []); if (el.checked) s.add(d); else s.delete(d); setSetting("daysOff", [...s].sort()); };
+ACT["pg-vacmode"] = el => { setSetting("vacationMode", !!el.checked); };
+ACT["pg-vac"] = el => { const v = Object.assign({}, (S.settings.vacations || [])[0] || {}); v[el.dataset.v] = el.value || null; setSetting("vacations", v.from || v.to ? [v] : []); };
 
 /* ======================================================================
-   5. Per-project backlog (Super Productivity)
+   Per-project backlog (Super Productivity)
    ====================================================================== */
 function toggleBacklog(id) {
   const t = S.tasks[id]; if (!t) return;
@@ -300,13 +300,13 @@ AFTER.push(m => {
   if (!rows.length) return;
   const open = !!(S.ui.blOpen || {})[pid]; const host = rows[0].closest(".pj-list, .pj-body, #viewBody") || $("#viewBody");
   const g = document.createElement("div"); g.className = "group bl-group";
-  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div><div class="list bl-list" ${open ? "" : "hidden"}></div>`;
+  g.innerHTML = `<div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="bl-view" aria-label="${esc(BX("blShow", "Show or hide the backlog"))}" aria-expanded="${open}">${ic("arrowr")}</button>${esc(BX("backlog", "Backlog"))}<span class="n">${rows.length}</span></div>${listOpen(esc(BX("backlog", "Backlog")), "bl-list", open ? "" : " hidden")}</div>`;
   const list = g.querySelector(".bl-list"); rows.forEach(el => list.appendChild(el));
-  host.appendChild(g);
+  host.appendChild(g); // js/core/a11y.js renumbers the moved rows (its AFTER entry runs later)
 });
 
 /* ======================================================================
-   6. Default project and default view (Vikunja); include-nulls default for saved searches
+   Default project and default view (Vikunja); include-nulls default for saved searches
    ====================================================================== */
 function defaultsHTML() {
   const st = S.settings; const ps = activeProjects().sort((a, b) => a.name.localeCompare(b.name));
@@ -331,7 +331,7 @@ afterAllScripts(() => { Hooks.on("route:change", ({ to }) => {
 // A filter saved from search keeps "include tasks without a value" off (it used to start on for the Vikunja dialect), like a new saved filter.
 
 /* ======================================================================
-   7. Search box: Vikunja scoped prefixes; hover preview
+   Search box: Vikunja scoped prefixes; hover preview
    ====================================================================== */
 /* SEARCH_DIALECTS: fns(q, core) → compiled | null; the first non-null result wins, else core(q) (app/CONTRACT.md section 5). */
 const SEARCH_DIALECTS = [];
@@ -345,7 +345,7 @@ function searchQueryCore(q) {
   const projects = {}; Object.values(S.projects).forEach(p => { projects[p.id] = { name: p.name, parentId: p.parentId, inbox: p.inbox }; });
   const areas = {}; visibleAreas().forEach(a => { areas[a.id] = { name: a.name }; });
   if (typeof Filter === "undefined" || !Filter.search) return compileFilter(q);
-  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: S.settings.weekStart || 1, mode: filterMode() });
+  return Filter.search(q, { now: new Date(), projects, areas, includeNulls: false, weekStart: calWeekStart(), mode: filterMode() });
 }
 const HOVER = { timer: null, id: null };
 function hoverHide() { clearTimeout(HOVER.timer); HOVER.id = null; const el = $("#hoverPrev"); if (el) el.hidden = true; }

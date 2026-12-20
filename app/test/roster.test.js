@@ -3,6 +3,7 @@
    "Signed roster"). RO-01…14: the operations and their role rules, signer precedence, deterministic linearisation (a seeded
    property test: random concurrent operations by several replicas with partial views; every permutation and every
    partition of the same set gives the same roster), invalid and forged operations ignored, bounds, prototype keys. */
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const R = require("../lib/roster.js");
 const I = require("../js/spaces/identity.js");
@@ -511,7 +512,7 @@ test("RO-14 signing-only keys (a P2P admin key without ECDH): kid = fingerprint(
 test("RO-15 the server's vendored copy is the lib (run `cd server && node scripts/vendor.js ../app` after editing it); it loads in plain Node", async () => {
   const fs = require("node:fs"), path = require("node:path");
   const vend = path.join(__dirname, "..", "..", "server", "vendor", "roster.js");
-  if (!fs.existsSync(vend)) { console.log("    (no server/ checkout: skipped)"); return; }
+  if (!fs.existsSync(vend)) { return skip("roster.test.js", "no server/ checkout"); }
   assert.strictEqual(fs.readFileSync(vend, "utf8").replace(/^\/\*[^\n]*\*\/\n/, ""), fs.readFileSync(path.join(__dirname, "..", "lib", "roster.js"), "utf8"));
   const V = require(vend); assert.deepStrictEqual(Object.keys(V).sort(), Object.keys(R).sort());
 });

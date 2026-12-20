@@ -6,12 +6,11 @@
 "use strict";
 (() => {
   const FX = LXP("fx.");
-  const $1 = (s, r = document) => r.querySelector(s);
   const T0 = () => today();
   const openTasks = ts => ts.filter(t => t && !t.deletedAt && !isDoneStatus(t));
 
   /* ======================================================================
-     2. Sidebar drops: Today / Tomorrow / Upcoming / Calendar
+     Sidebar drops: Today / Tomorrow / Upcoming / Calendar
      ====================================================================== */
   if (typeof STATUS_DROP !== "undefined") Object.assign(STATUS_DROP, { today: "today", tomorrow: "tomorrow", upcoming: "upcoming", calendar: "calendar" });
   /** Plan the open tasks ts on day (inbox and someday ones become Next), with a toast naming the list and Undo. → false when nothing changed */
@@ -20,7 +19,7 @@
     const before = moving.map(t => [t.id, { planned: t.planned || null, status: t.status, evening: t.evening || null }]);
     moving.forEach(t => { const patch = { planned: day + (t.planned && t.planned.length > 10 ? t.planned.slice(10) : "") }; if (t.status === "inbox" || t.status === "someday") patch.status = "next"; if (t.evening && t.evening !== day) patch.evening = null; updateTask(t.id, patch); });
     toast(FX("plannedOn", "Planned {count} for {when}", { count: moving.length, when: label || fmtDate(day).toLowerCase() }), () => before.forEach(([id, b]) => { if (S.tasks[id]) updateTask(id, b); }));
-    if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
+    if (S.openId && S.tasks[S.openId]) renderDrawer();
     scheduleRender(); return true;
   }
   /** The "Plan for…" dialog after a drop on Upcoming: tomorrow, this weekend, next week or a date. */
@@ -32,13 +31,13 @@
       <label class="lbl">${esc(FX("date", "Date"))}<input class="ctl" type="date" name="d" value="${addDays(T, 1)}" min="${T}" required></label>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(FX("cancel", "Cancel"))}</button><button class="btn primary">${esc(FX("plan", "Plan"))}</button></div></form>`);
   }
-  const pickIds = () => { const f = $1('#modalWrap [data-form="fx-up-pick"]'); return f ? f.dataset.ids.split(",").filter(id => S.tasks[id]) : []; };
+  const pickIds = () => { const f = $('#modalWrap [data-form="fx-up-pick"]'); return f ? f.dataset.ids.split(",").filter(id => S.tasks[id]) : []; };
   ACT["fx-up-quick"] = el => { const ids = pickIds(); closeModal(); planOn(ids.map(id => S.tasks[id]), el.dataset.v); };
   ACT["form:fx-up-pick"] = f => { const ids = pickIds(); const d = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return; closeModal(); planOn(ids.map(id => S.tasks[id]), d); };
   /** Hand the first open task of a drop on Calendar to the calendar (a view with a time grid) to place it by dragging. → false without one */
   function calendarHand(ts) {
     const t = openTasks(ts)[0]; if (!t) return false;
-    const mode = typeof calMode === "function" ? calMode() : "day";
+    const mode = calMode();
     const m = mode === "schedule" ? "week" : mode === "month" ? "day" : mode; // a view with a time grid to drop on
     S.ui.calHand = { id: t.id, start: t.start || null }; S.ui.calPanelClosed = false;
     go(`calendar-${m}-${T0()}`);
@@ -54,27 +53,27 @@
     if (!m || m.kind !== "calendar" || !S.ui.calHand) return;
     const h = S.ui.calHand; const t = S.tasks[h.id];
     if (!t || isDoneStatus(t) || t.deletedAt || (t.start || null) !== h.start) { S.ui.calHand = null; return; } // scheduled (or gone): hand is empty
-    const root = $1("#viewBody .tcal"); if (!root || root.querySelector(".fx-hand")) return;
+    const root = $("#viewBody .tcal"); if (!root || root.querySelector(".fx-hand")) return;
     root.insertAdjacentHTML("afterbegin", `<div class="callout fx-hand" role="status"><span class="fx-hand-t" draggable="true" data-cal-plan="${esc(t.id)}" title="${esc(FX("handDrag", "Drag onto a time"))}">${ic("cal")}<b>${esc(t.title || FX("untitled", "Untitled"))}</b></span><span class="muted">${esc(FX("handSub", "In hand: drag it onto a time or click a time slot."))}</span><span class="sp"></span><button type="button" class="btn sm" data-act="fx-hand-slot">${esc(FX("handSlot", "Next free slot"))}</button><button type="button" class="btn sm" data-act="fx-hand-drop">${esc(FX("handDrop", "Put down"))}</button></div>`);
   });
-  ACT["fx-hand-slot"] = () => { const h = S.ui.calHand; if (!h) return; S.ui.calHand = null; if (typeof calScheduleTask === "function") calScheduleTask(h.id, typeof calDay === "function" ? calDay() : T0()); scheduleRender(); };
+  ACT["fx-hand-slot"] = () => { const h = S.ui.calHand; if (!h) return; S.ui.calHand = null; calScheduleTask(h.id, calDay()); scheduleRender(); };
   ACT["fx-hand-drop"] = () => { S.ui.calHand = null; scheduleRender(); };
   document.addEventListener("click", e => {
     const h = S.ui.calHand; if (!h || !e.target.closest) return;
     const col = e.target.closest("#viewBody [data-cal-col]"); if (!col || e.target.closest("[data-cal-block], button, a, input")) return;
     e.preventDefault(); e.stopPropagation();
-    const t = S.tasks[h.id]; if (!t || typeof calMoveBlock !== "function") return;
+    const t = S.tasks[h.id]; if (!t) return;
     const prev = { start: t.start || null, relStart: t.relStart || null }; S.ui.calHand = null;
     calMoveBlock(h.id, col.dataset.calCol, typeof calMinAt === "function" ? calMinAt(col, e.clientY) : 9 * 60);
     toast(FX("handPlaced", "Scheduled “{title}”", { title: (t.title || "").slice(0, 40) }), () => updateTask(h.id, prev));
   }, true);
 
   /* ======================================================================
-     6. Upcoming: drop an undated task on a day → planned for that day
+     Upcoming: drop an undated task on a day → planned for that day
      ====================================================================== */
   document.addEventListener("drop", e => {
     const g = e.target.closest && e.target.closest("#viewBody .group[data-tt-day]"); if (!g) return;
-    let id = ""; try { id = e.dataTransfer.getData("application/x-trellis-task") || e.dataTransfer.getData("text/plain"); } catch (err) {}
+    const id = TrellisInbound.dragId(e) || ""; // inbound boundary (lib/inbound.js): another app can drop any text
     const t = S.tasks[id]; if (!t || t.due || t.planned) return; // dated tasks: js/tasks/todoist-ticktick-extras.js moves them (time kept)
     e.preventDefault(); e.stopImmediatePropagation(); g.classList.remove("tt-over");
     planOn([t], g.dataset.ttDay);

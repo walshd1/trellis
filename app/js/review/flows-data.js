@@ -8,12 +8,15 @@
    export-mwcsv, restore-file, back-settings, restore-replace, restore-merge, restore-undo, imp-todoist, imp-ticktick,
    imp-mindwtr, imp-dgt, imp-apply, imp-undo, imp-generic, csv-map, csv-skip, csv-fmt, csv-next. Writes: every record
    (Store.withOrigin "restore"). Stored: meta tombstones. Strings: plx.*, w11x.*, I7 source strings.
-   Tests: ui-flows.smoke.js, appflowy-ai.smoke.js, restore-pages.smoke.js, track-sync.smoke.js, io-more.smoke.js,
-   workspaces-scope.smoke.js, features.smoke.js. */
+   Markup is built with the html tag (js/core/html-tag.js).
+   Tests: ui-flows.smoke.js, ai-writer.smoke.js, restore-pages.smoke.js, track-sync.smoke.js, io-more.smoke.js,
+   workspaces-scope.smoke.js, features.smoke.js, html-tag.smoke.js (HT-37). */
 "use strict";
 (() => {
   const F = Flows; // the eager core, js/review/flows.js
   const { DO, T0, b, isSettingsRoute, mShow, modalKind, plural, uniq } = F;
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const bH = rawOf(b); // b() (js/review/flows.js) returns a button's markup
 
   /* ---------- data: export / restore ---------- */
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
@@ -29,9 +32,9 @@
   }
   /** The copy box: the export's text to select and save by hand, where nothing can download. */
   function copyBox(filename, data) {
-    mShow("export", `<h2>${esc(I7s("Copy your export"))}</h2><p class="sub">${esc(I7s("Downloads aren't available on this page, so copy the text below and save it as"))} <span class="mono">${esc(filename)}</span>.</p>
-      <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${esc(data)}</textarea>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${b("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`);
+    mShow("export", String(html`<h2>${I7s("Copy your export")}</h2><p class="sub">${I7s("Downloads aren't available on this page, so copy the text below and save it as")} <span class="mono">${filename}</span>.</p>
+      <textarea class="ctl mono" id="flExportText" readonly style="min-height:220px;font-size:12px">${data}</textarea>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">Close</button>${bH("copy-export", "Copy text", { cls: "primary", icon: "copy" })}</div>`));
   }
   /** Copy the copy box's text to the clipboard, else select it and say how to copy. */
   DO["copy-export"] = () => {
@@ -57,7 +60,7 @@
     Store.replaceAll({ tasks, projects, settings });
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     if (typeof migrateIfNeeded === "function") migrateIfNeeded();
-    persistSettings(); headKey = null; scheduleRender();
+    persistSettings(); invalidateHeader(); scheduleRender();
   }
   const byId = list => { const o = {}; (list || []).forEach(x => { o[x.id] = x; }); return o; };
   /* A restore must win over deletes made elsewhere: a task or page purged on another device after the backup leaves a
@@ -77,19 +80,19 @@
     const text = await f.text(); el.value = "";
     await Lazy.use("importers");
     const r = Importers.backup(text);
-    if (!r.ok) { mShow("restore", `<h2>${esc(I7s("Can't restore this file"))}</h2><p class="fl-err">${esc(r.error)}</p><p class="sub">${esc(I7s("Your data hasn't changed."))}</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`); return; }
+    if (!r.ok) { mShow("restore", String(html`<h2>${I7s("Can't restore this file")}</h2><p class="fl-err">${r.error}</p><p class="sub">${I7s("Your data hasn't changed.")}</p><div class="row-btns">${bH("back-settings", "Back to settings")}</div>`)); return; }
     FL.restore = r.data; const s = r.summary;
-    mShow("restore", `<h2>Restore from backup</h2><p class="sub">${esc(f.name)}${s.exportedAt ? ` · exported ${esc(String(s.exportedAt).slice(0, 10))}` : ""}</p>
-      <div class="fl-kpis"><div class="fl-kpi"><b>${s.tasks}</b><span>tasks (${s.doneTasks} done)</span></div><div class="fl-kpi"><b>${s.projects}</b><span>projects</span></div><div class="fl-kpi"><b>${s.areas}</b><span>areas</span></div><div class="fl-kpi" data-w11x="pages"><b>${s.pages || 0}</b><span>${esc(typeof LX === "function" ? LX("w11x.restorePages", "pages") : "pages")}</span></div><div class="fl-kpi" data-w11x="notes"><b>${s.notes || 0}</b><span>${esc(typeof LX === "function" ? LX("w11x.restoreNotes", "notes") : "notes")}</span></div></div>
-      ${r.warnings.length ? `<div class="fl-warn">Check before you continue<ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
+    mShow("restore", String(html`<h2>Restore from backup</h2><p class="sub">${f.name}${s.exportedAt ? ` · exported ${String(s.exportedAt).slice(0, 10)}` : ""}</p>
+      <div class="fl-kpis"><div class="fl-kpi"><b>${s.tasks}</b><span>tasks (${s.doneTasks} done)</span></div><div class="fl-kpi"><b>${s.projects}</b><span>projects</span></div><div class="fl-kpi"><b>${s.areas}</b><span>areas</span></div><div class="fl-kpi" data-w11x="pages"><b>${s.pages || 0}</b><span>${typeof LX === "function" ? LX("w11x.restorePages", "pages") : "pages"}</span></div><div class="fl-kpi" data-w11x="notes"><b>${s.notes || 0}</b><span>${typeof LX === "function" ? LX("w11x.restoreNotes", "notes") : "notes"}</span></div></div>
+      ${r.warnings.length ? html`<div class="fl-warn">Check before you continue<ul>${r.warnings.map(w => html`<li>${w}</li>`)}</ul></div>` : ""}
       <p class="sub" style="margin-top:12px"><b>Replace</b> swaps everything on this page for the backup. <b>Merge</b> adds what's missing and keeps the newer copy of anything in both. Either way you can undo right after.</p>
-      <div class="row-btns">${b("back-settings", "Cancel")}${b("restore-merge", "Merge")}${b("restore-replace", "Replace my data", { cls: "primary" })}</div>`);
+      <div class="row-btns">${bH("back-settings", "Cancel")}${bH("restore-merge", "Merge")}${bH("restore-replace", "Replace my data", { cls: "primary" })}</div>`));
   };
   DO["back-settings"] = () => { closeModal(); if (!isSettingsRoute()) go("settings/data"); };
   /** After a restore: a toast with Undo and a dialog that offers Undo restore. */
   function afterRestore(msg) {
     toast(msg, () => DO["restore-undo"]());
-    mShow("restore", `<h2>${esc(msg)}</h2><p class="sub">${esc(I7s("Not what you expected? Undo puts your previous data back."))}</p><div class="row-btns">${b("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`);
+    mShow("restore", String(html`<h2>${msg}</h2><p class="sub">${I7s("Not what you expected? Undo puts your previous data back.")}</p><div class="row-btns">${bH("restore-undo", "Undo restore", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`));
   }
   /** Restore by replacing: a recovery snapshot first, then the backup's tasks, projects, settings and pages exactly, restored
    * records freshened so purges made elsewhere don't delete them again; undo from the toast. */
@@ -142,7 +145,7 @@
     const fs = [...(el.files || [])]; const out = []; el.value = "";
     for (const f of fs) {
       if (/\.zip$/i.test(f.name) && typeof Zip !== "undefined") { try { const inner = await Zip.textFiles(f); out.push(...(inner.length ? inner : [{ name: f.name, text: "", zipError: I7s("That ZIP file has no CSV or JSON files inside.") }])); } catch (e) { out.push({ name: f.name, text: "", zipError: String((e && e.message) || e) }); } }
-      else out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await f.text() });
+      else { try { out.push({ name: f.name, text: /\.zip$/i.test(f.name) ? "" : await TrellisInbound.fileText("import", f) }); } catch (e) { out.push({ name: String(f.name).slice(0, 200), text: "", zipError: e.message }); } } // inbound boundary (lib/inbound.js): size, name, no binary
     }
     if (out.length && typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before import"));
     return out;
@@ -190,18 +193,18 @@
     showPlan(plan, "DGT GTD");
   };
   /** Show why an import can't run (nothing imported). */
-  function planError(src, msg) { mShow("import", `<h2>Can't import from ${esc(src)}</h2><p class="fl-err">${esc(msg)}</p><p class="sub">Nothing was imported.</p><div class="row-btns">${b("back-settings", "Back to settings")}</div>`, { wide: true }); }
+  function planError(src, msg) { mShow("import", String(html`<h2>Can't import from ${src}</h2><p class="fl-err">${msg}</p><p class="sub">Nothing was imported.</p><div class="row-btns">${bH("back-settings", "Back to settings")}</div>`), { wide: true }); }
   /** Show an import plan for review: counts, a sample of tasks with their projects, warnings, and Import / Cancel. */
   function showPlan(plan, src) {
     FL.plan = { plan, src };
     const c = plan.counts || {};
     const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });
     const sample = (plan.tasks || []).slice(0, 10);
-    mShow("import", `<h2>Import from ${esc(src)}</h2><p class="sub">${esc(I7s("Check the preview. Nothing is added until you confirm."))}</p>
-      <div class="fl-kpis"><div class="fl-kpi"><b>${c.tasks || 0}</b><span>tasks</span></div><div class="fl-kpi"><b>${c.projects || 0}</b><span>projects</span></div>${c.sections ? `<div class="fl-kpi"><b>${c.sections}</b><span>sections</span></div>` : ""}${c.areas ? `<div class="fl-kpi"><b>${c.areas}</b><span>areas</span></div>` : ""}${c.steps ? `<div class="fl-kpi"><b>${c.steps}</b><span>checklist items</span></div>` : ""}</div>
-      ${(plan.warnings || []).length ? `<div class="fl-warn">${plural(plan.warnings.length, "warning")}<ul>${plan.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}
-      ${sample.length ? `<div class="fl-scroll" style="margin-top:12px"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Status</th><th>Due</th><th>Tags</th></tr></thead><tbody>${sample.map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(STATUS[t.status] || t.status)}</td><td>${esc(t.due || "")}</td><td>${esc((t.tags || []).join(", "))}</td></tr>`).join("")}</tbody></table></div>${(plan.tasks || []).length > sample.length ? `<p class="muted" style="font-size:12px">and ${plan.tasks.length - sample.length} more</p>` : ""}` : `<p class="muted">${esc(I7s("No tasks found to import."))}</p>`}
-      <div class="row-btns">${b("back-settings", "Cancel")}${b("imp-apply", `Import ${plural(c.tasks || 0, "task")}`, { cls: "primary", disabled: !(c.tasks || 0) })}</div>`, { wide: true });
+    mShow("import", String(html`<h2>Import from ${src}</h2><p class="sub">${I7s("Check the preview. Nothing is added until you confirm.")}</p>
+      <div class="fl-kpis"><div class="fl-kpi"><b>${c.tasks || 0}</b><span>tasks</span></div><div class="fl-kpi"><b>${c.projects || 0}</b><span>projects</span></div>${c.sections ? html`<div class="fl-kpi"><b>${c.sections}</b><span>sections</span></div>` : ""}${c.areas ? html`<div class="fl-kpi"><b>${c.areas}</b><span>areas</span></div>` : ""}${c.steps ? html`<div class="fl-kpi"><b>${c.steps}</b><span>checklist items</span></div>` : ""}</div>
+      ${(plan.warnings || []).length ? html`<div class="fl-warn">${plural(plan.warnings.length, "warning")}<ul>${plan.warnings.map(w => html`<li>${w}</li>`)}</ul></div>` : ""}
+      ${sample.length ? html`<div class="fl-scroll" style="margin-top:12px"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Status</th><th>Due</th><th>Tags</th></tr></thead><tbody>${sample.map(t => html`<tr><td>${t.title}</td><td>${pname[t.projectKey] || ""}</td><td>${STATUS[t.status] || t.status}</td><td>${t.due || ""}</td><td>${(t.tags || []).join(", ")}</td></tr>`)}</tbody></table></div>${(plan.tasks || []).length > sample.length ? html`<p class="muted" style="font-size:12px">and ${plan.tasks.length - sample.length} more</p>` : ""}` : html`<p class="muted">${I7s("No tasks found to import.")}</p>`}
+      <div class="row-btns">${bH("back-settings", "Cancel")}${bH("imp-apply", `Import ${plural(c.tasks || 0, "task")}`, { cls: "primary", disabled: !(c.tasks || 0) })}</div>`), { wide: true });
   }
   /** Turn an importer plan into real projects/tasks. Returns created ids for undo. */
   function applyPlan(plan) {
@@ -249,7 +252,7 @@
     if (!made) return;
     made.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); });
     made.projects.forEach(id => { const p = S.projects[id]; if (p) { delete S.projects[id]; persistProject(p, true); } });
-    if (made.areas.length) { S.settings.areas = (S.settings.areas || []).filter(a => !made.areas.includes(a.id) || Object.values(S.projects).some(p => p.areaId === a.id)); saveSettings(); }
+    if (made.areas.length) { setSetting("areas", (S.settings.areas || []).filter(a => !made.areas.includes(a.id) || Object.values(S.projects).some(p => p.areaId === a.id))); }
     scheduleRender();
   }
   /** Apply the reviewed import plan, then show what was made with Undo import (also in the toast). */
@@ -259,8 +262,8 @@
     const made = applyPlan(plan); FL.lastImport = made;
     const msg = `Imported ${plural(made.tasks.length, "task")}${made.projects.length ? ` into ${plural(made.projects.length, "project")}` : ""} from ${src}`;
     toast(msg, () => { undoImport(made); if (FL.lastImport === made) FL.lastImport = null; });
-    mShow("import", `<h2>${esc(msg)}</h2><p class="sub">Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again.</p>
-      <div class="row-btns">${b("imp-undo", "Undo import", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`, { wide: true });
+    mShow("import", String(html`<h2>${msg}</h2><p class="sub">Compare a project and a few tasks with the source. If the mapping looks wrong, undo the import, adjust the file and try again.</p>
+      <div class="row-btns">${bH("imp-undo", "Undo import", { icon: "history" })}<button type="button" class="btn primary" data-act="close-modal">Done</button></div>`), { wide: true });
   };
   DO["imp-undo"] = () => { const m = FL.lastImport; FL.lastImport = null; undoImport(m); toast("Import undone"); closeModal(); };
 
@@ -282,14 +285,14 @@
     const c = FL.csv; const rows = c.det.allRows; const head = rows[0] || [];
     const plan = csvPlan(); const pname = {}; (plan.projects || []).forEach(p => { pname[p.key] = p.name; });
     const sampleVal = i => { const r = rows.slice(1).find(x => String(x[i] || "").trim()); return r ? String(r[i]).trim() : ""; };
-    mShow("csv", `<h2>${esc(I7s("Import a CSV file"))}</h2><p class="sub">${esc(c.name)} · ${plural(Math.max(0, rows.length - 1), "row")}. Match each column to a task field.</p>
-      <div class="fl-scroll"><table class="fl-table"><thead><tr><th>${esc(I7s("Column"))}</th><th>${esc(I7s("Example"))}</th><th>Field</th></tr></thead><tbody>${head.map((h, i) => `<tr><td>${esc(h || `Column ${i + 1}`)}</td><td>${esc(sampleVal(i))}</td><td><select class="ctl" data-act-change="fl-change" data-do="csv-map" data-i="${i}">${CSV_FIELDS.map(([v, l]) => `<option value="${v}" ${(c.map[i] || "ignore") === v ? "selected" : ""}>${l}</option>`).join("")}</select></td></tr>`).join("")}</tbody></table></div>
-      <div class="fl-grid" style="margin-top:12px"><label>${esc(I7s("Skip rows before the header"))}<input class="ctl" type="number" min="0" max="50" value="${c.skip}" data-act-change="fl-change" data-do="csv-skip"></label>
-      <label>${esc(I7s("Date order"))}<select class="ctl" data-act-change="fl-change" data-do="csv-fmt">${[["YMD", "Year-Month-Day"], ["DMY", "Day/Month/Year"], ["MDY", "Month/Day/Year"]].map(([v, l]) => `<option value="${v}" ${c.fmt === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>
+    mShow("csv", String(html`<h2>${I7s("Import a CSV file")}</h2><p class="sub">${c.name} · ${plural(Math.max(0, rows.length - 1), "row")}. Match each column to a task field.</p>
+      <div class="fl-scroll"><table class="fl-table"><thead><tr><th>${I7s("Column")}</th><th>${I7s("Example")}</th><th>Field</th></tr></thead><tbody>${head.map((h, i) => html`<tr><td>${h || `Column ${i + 1}`}</td><td>${sampleVal(i)}</td><td><select class="ctl" data-act-change="fl-change" data-do="csv-map" data-i="${i}">${CSV_FIELDS.map(([v, l]) => html`<option value="${v}" ${(c.map[i] || "ignore") === v ? "selected" : ""}>${l}</option>`)}</select></td></tr>`)}</tbody></table></div>
+      <div class="fl-grid" style="margin-top:12px"><label>${I7s("Skip rows before the header")}<input class="ctl" type="number" min="0" max="50" value="${c.skip}" data-act-change="fl-change" data-do="csv-skip"></label>
+      <label>${I7s("Date order")}<select class="ctl" data-act-change="fl-change" data-do="csv-fmt">${[["YMD", "Year-Month-Day"], ["DMY", "Day/Month/Year"], ["MDY", "Month/Day/Year"]].map(([v, l]) => html`<option value="${v}" ${c.fmt === v ? "selected" : ""}>${l}</option>`)}</select></label></div>
       <h3 class="fl-h">Preview</h3>
-      ${plan.error ? `<p class="fl-err">${esc(plan.error)}</p>` : `<div class="fl-scroll"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Due</th><th>Start</th><th>Priority</th><th>Tags</th><th>${esc(LX("plx.assignee", "Assignee"))}</th><th>Done</th></tr></thead><tbody>${plan.tasks.slice(0, 10).map(t => `<tr><td>${esc(t.title)}</td><td>${esc(pname[t.projectKey] || "")}</td><td>${esc(t.due || "")}</td><td>${esc(t.start || "")}</td><td>${t.priority || ""}</td><td>${esc((t.tags || []).join(", "))}</td><td>${esc(t.assignee || "")}</td><td>${t.status === "done" ? "✓" : ""}</td></tr>`).join("")}</tbody></table></div>
-      ${plan.warnings.length ? `<div class="fl-warn" style="margin-top:10px"><ul>${plan.warnings.map(w => `<li>${esc(w)}</li>`).join("")}</ul></div>` : ""}`}
-      <div class="row-btns">${b("back-settings", "Cancel")}${b("csv-next", "Continue", { cls: "primary", disabled: !!plan.error })}</div>`, { wide: true, keepScroll: true });
+      ${plan.error ? html`<p class="fl-err">${plan.error}</p>` : html`<div class="fl-scroll"><table class="fl-table"><thead><tr><th>Title</th><th>Project</th><th>Due</th><th>Start</th><th>Priority</th><th>Tags</th><th>${LX("plx.assignee", "Assignee")}</th><th>Done</th></tr></thead><tbody>${plan.tasks.slice(0, 10).map(t => html`<tr><td>${t.title}</td><td>${pname[t.projectKey] || ""}</td><td>${t.due || ""}</td><td>${t.start || ""}</td><td>${t.priority || ""}</td><td>${(t.tags || []).join(", ")}</td><td>${t.assignee || ""}</td><td>${t.status === "done" ? "✓" : ""}</td></tr>`)}</tbody></table></div>
+      ${plan.warnings.length ? html`<div class="fl-warn" style="margin-top:10px"><ul>${plan.warnings.map(w => html`<li>${w}</li>`)}</ul></div>` : ""}`}
+      <div class="row-btns">${bH("back-settings", "Cancel")}${bH("csv-next", "Continue", { cls: "primary", disabled: !!plan.error })}</div>`), { wide: true, keepScroll: true });
   }
   DO["csv-map"] = (el) => { FL.csv.map[el.dataset.i] = el.value; renderCsv(); };
   /** Skip rows before the header: detect the delimiter, columns, mapping and date order again on the rows left (round 11,

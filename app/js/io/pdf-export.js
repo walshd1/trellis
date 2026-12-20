@@ -9,7 +9,7 @@
   const { $1 } = W._h;
 
   /* ======================================================================
-     6. EXPORT AS PDF
+     EXPORT AS PDF
      ====================================================================== */
   /** Save the PDF (saveDownload) and toast the result; W.lastFile keeps it for tests, W.test.noDownload skips the save. */
   function deliver(filename, bytes, type) {
@@ -20,12 +20,12 @@
   /** A page as PDF bytes from the built-in writer (title, body, page links by title, a timestamp). → result or null */
   function pagePdf(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
-    const d = new Date(); const pad = n => String(n).padStart(2, "0");
+    const d = new Date();
     return PDF.build(String(p.title || "").trim() || IT("untitled", "Untitled"), p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` });
   }
   W.pagePdf = pagePdf;
   ACT["w9p-pdf"] = (el, e, c) => {
-    const id = (c && c.v) || (el && el.dataset.v); if (typeof closeModal === "function") closeModal();
+    const id = (c && c.v) || (el && el.dataset.v); closeModal();
     const r = pagePdf(id); if (!r) return;
     if (r.bad.length) { W.pdfFallback = (W.pdfFallback || 0) + 1; toast(IT("pdfFallback", "This page has characters the built-in PDF writer can't draw ({chars}), so the print dialog opens instead: choose “Save as PDF” there.", { chars: r.bad.slice(0, 6).join(" ") })); if (ACT["afp-print"]) ACT["afp-print"](el, e, c); return; }
     const A = window.AFP; deliver(Zip.safeName(A.titleOf(A.get(id)), "page") + ".pdf", r.bytes, "application/pdf");

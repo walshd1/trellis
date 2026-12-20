@@ -12,7 +12,7 @@
 globalThis.TW2 = (() => {
   if (!globalThis.document) return {};
   const L2 = TwR2Lib;
-  const T = (k, fb, v) => LX("tw2." + k, fb, v);
+  const T = LXP("tw2.");
   const H = { };
 
   /* ---------------------------------------------------------------- virtual-tag names are not tags */
@@ -42,7 +42,7 @@ globalThis.TW2 = (() => {
     const t = taskId ? S.tasks[taskId] : null; if (taskId && (!t || t.deletedAt)) return null;
     if (taskId && isActive(taskId)) return null;
     const x = { id: "tm" + newId(), taskId: taskId || null, since: Date.now(), note: String(o.note || "").slice(0, 200), tags: (o.tags || []).map(String).slice(0, 10) };
-    S.settings.twTimers = timers().concat([x]); saveSettings();
+    setSetting("twTimers", timers().concat([x]));
     if (!o.silent) toast(t ? T("startedAlong", "Also tracking “{title}”", { title: String(t.title || "").slice(0, 40) }) : T("startedFree", "Timer started"));
     scheduleRender(); return x;
   }
@@ -78,7 +78,7 @@ globalThis.TW2 = (() => {
     for (const op of cs.ops) {
       if (op.coll !== "tasks" || !claimed.has(op.id) || op.kind !== "put" || !op.rec || op.rec.deletedAt) continue;
       const ids = new Set(claimed.get(op.id)); claimed.delete(op.id); const tid = op.id;
-      setTimeout(() => { asTimer(() => { S.settings.twTimeLog = timeLog().filter(x => !(x.taskId === tid && ids.has(x.id))); saveSettings(); }); }, 0);
+      setTimeout(() => { asTimer(() => { setSetting("twTimeLog", timeLog().filter(x => !(x.taskId === tid && ids.has(x.id)))); }); }, 0);
     }
   }, Store.PRIO.OBSERVE);
   /* the main timer: an interval for each start / stop, and an extra timer on the same task gives way to it */
@@ -194,7 +194,7 @@ globalThis.TW2 = (() => {
     e.stopImmediatePropagation(); e.preventDefault(); const fn = ACT[el.dataset.act];
     confirmBulk(n, () => { if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); });
   }, true);
-  ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); S.settings.twBulkConfirm = el.type === "checkbox" ? (el.checked ? 3 : null) : v || null; saveSettings(); refreshSettings(); };
+  ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); setSetting("twBulkConfirm", el.type === "checkbox" ? (el.checked ? 3 : null) : v || null); refreshSettings(); };
   SETTINGS_SECTIONS.push({ id: "tw2", title: () => T("setTitle", "Bulk changes"), html: () => {
     const n = bulkMax();
     return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>
@@ -223,7 +223,7 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- pages (drawn by timers-and-stats-ui.js, loaded on first use) */
   let P = null;
   const UI = () => globalThis.TW2UI || null;
-  const load = () => P || (P = lzSrc("js/taskwarrior/timers-and-stats-ui.js").then(() => UI() || Promise.reject(new Error("tw-r2-ui")), e => { P = null; throw e; })); // the "taskwarrior" Lazy group (reports.js)
+  const load = () => P || (P = Lazy.load("taskwarrior").then(() => UI() || Promise.reject(new Error("tw-r2-ui")), e => { P = null; throw e; })); // the "taskwarrior" Lazy group (reports.js)
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   const PAGES = { twactive: ["active", () => T("activeTitle", "Active timers"), () => T("activeSub", "Every running timer, timers without a task, and today's time intervals."), "clock"],
     twstats: ["stats", () => T("statsTitle", "Statistics"), () => T("statsSub", "Counts, averages and activity across all your tasks."), "chart"],
@@ -239,7 +239,7 @@ globalThis.TW2 = (() => {
   /* ---------------------------------------------------------------- user shortcuts 1–9 (row 194; shortcuts.js on first use) */
   let UP = null;
   const USC = () => globalThis.TW4U || null;
-  const uLoad = () => UP || (UP = lzSrc("js/taskwarrior/shortcuts.js").then(() => USC() || Promise.reject(new Error("tw-shortcuts")), e => { UP = null; throw e; }));
+  const uLoad = () => UP || (UP = Lazy.load("taskwarrior").then(() => USC() || Promise.reject(new Error("tw-shortcuts")), e => { UP = null; throw e; }));
   const uReg = () => { const l = (S.settings.userShortcuts || {}).slots; if (USC() || !Array.isArray(l) || !window.UX) return; UX.addKeyActions(l.map(x => ["usc." + x.n, "User shortcut " + x.n, () => { uLoad().then(u => u.runSlot(x.n)); }, () => LX("tw4.u.keyLabel", "User shortcut {n}: {name}", { n: x.n, name: x.name || "" })]), {}); };
   uReg(); AFTER.push(uReg);
   SETTINGS_SECTIONS.push({ id: "tw4-usc", lazy: "taskwarrior", title: () => LX("tw4.u.title", "User shortcuts"), html: () => (USC() ? USC().html() : (uLoad().then(() => window.refreshSettings && refreshSettings()), "")) });

@@ -1,0 +1,43 @@
+{
+  "note": "Coverage ratchet (scripts/coverage.js --check): per folder, the line and branch shares may not fall more than the tolerance below these. Raise with `node scripts/coverage.js --write-baseline` after coverage rose. Raised to the CI run of 2026-12-18 (clean code audit TST-15); the function share is checked too.",
+  "tolerance": 0.5,
+  "folders": {
+    "app/js": {
+      "lines": 30.42,
+      "branches": 76.35,
+      "functions": 73.66
+    },
+    "app/lib": {
+      "lines": 98.36,
+      "branches": 86.6,
+      "functions": 96.79
+    },
+    "server/src": {
+      "lines": 94.68,
+      "branches": 78.14,
+      "functions": 88.77
+    }
+  },
+  "files": {
+    "app/js/integrations/sources.js": {
+      "lines": 95.92,
+      "branches": 75.58,
+      "functions": 89.78
+    },
+    "app/js/spaces/peer-sync.js": {
+      "lines": 98.23,
+      "branches": 74.39,
+      "functions": 92.26
+    },
+    "app/js/spaces/spaces-e2e.js": {
+      "lines": 85.89,
+      "branches": 74.36,
+      "functions": 79.91
+    },
+    "app/js/sync/sync-delta.js": {
+      "lines": 98.16,
+      "branches": 84.02,
+      "functions": 95.76
+    }
+  }
+}

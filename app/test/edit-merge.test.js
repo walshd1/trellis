@@ -8,6 +8,7 @@
          saves never trigger a take
    Run: node app/test/edit-merge.test.js */
 "use strict";
+const { timeLimit } = require("./wait-lib.js"); // TST-14
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -117,7 +118,7 @@ ok("EM-04 a page over the block merge's limit (red-team R10-04): a synced edit o
   const big = Array.from({ length: 20000 }, (_, i) => "L" + i); const t0 = Date.now();
   const bm = big.slice(); bm[5] = "mine"; const bc = big.slice(); bc[19990] = "theirs";
   const r = E.lineMerge(big.join("\n"), bm.join("\n"), bc.join("\n"));
-  assert.ok(r && r.includes("mine") && r.includes("theirs") && Date.now() - t0 < 500, "20 000 lines merge quickly");
+  assert.ok(r && r.includes("mine") && r.includes("theirs") && Date.now() - t0 < timeLimit(500), "20 000 lines merge quickly");
 });
 
 (async () => {

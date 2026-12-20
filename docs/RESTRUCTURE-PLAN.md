@@ -21,7 +21,8 @@ CI checks the map is current.
   `app/test/startup.test.js` (scripts/startup-metrics.js): index.html plus every start-up `js/` **and `lib/`** script,
   counted **without comments** (scripts/strip-comments.js). It was 6,139,219 raw bytes (js/ only, comments included)
   against a limit of 6,144,000; rebased to code bytes it was 5,827,054, and the limit is that plus the same 4,781 B of
-  headroom (app/test/startup-baseline.json `codeWeightLimit`; perf-budget.json `startup.weightKB` × 1.2). Comments are free,
+  headroom (app/test/startup-baseline.json `codeWeightLimit`; perf-budget.json `startup.weightKB` × 1.2). Since 2026-12-12
+  the measure is token bytes (no white space either; the limit kept the 205 B of headroom left at the switch). Comments are free,
   so files keep (and gain) them; lib/ counts too, so moving a start-up file from `js/` to `lib/` no longer looks lighter.
 - **Persisted names never change.** That covers localStorage, IndexedDB and meta keys (`trellis-tasks-v1`,
   `trellis-layout-v1`, `w11pLiveUpload`, …), settings keys (`w10dDateRem`, `reviewContexts`, …), sync-format and record

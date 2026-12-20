@@ -42,12 +42,12 @@ function readRc(file, depth = 0, values = {}, warnings = []) {
   fs.readFileSync(file, "utf8").split(/\r?\n/).forEach((raw, i) => {
     const line = raw.replace(/(^|\s)#.*$/, "").trim();
     if (!line) return;
-    const inc = /^include\s+(.+)$/.exec(line);
+    const inc = /^include\s+(\S.*)$/.exec(line);
     if (inc) {
       if (depth >= 4) { warnings.push(`${file}:${i + 1}: includes nested too deeply`); return; }
       readRc(path.resolve(path.dirname(file), inc[1].trim().replace(/^"(.*)"$/, "$1")), depth + 1, values, warnings); return;
     }
-    const m = /^([^=\s]+)\s*=\s*(.*)$/.exec(line);
+    const m = /^([^=\s]+)\s*=(.*)$/.exec(line);
     if (!m || !NAME.test(m[1])) { warnings.push(`${file}:${i + 1}: not 'name=value'`); return; }
     values[m[1].toLowerCase()] = m[2].trim().replace(/^"(.*)"$/, "$1");
   });

@@ -8,11 +8,11 @@
 (() => {
   const IT = LXP("w10u.");
   const W = W10U;
-  const lang = () => String((typeof I18n !== "undefined" && I18n.lang) || "en");
+  const lang = () => String(I18n.lang || "en");
   const cat = settingsCategory; // js/core/core.js
 
   /* ======================================================================
-     2. TIME FORMAT 12 / 24 HOURS (Mindwtr A27)
+     TIME FORMAT 12 / 24 HOURS (Mindwtr A27)
      ====================================================================== */
   // js/i18n/languages.js already routes Date#toLocale*String through the chosen language. On top of that, when a time format is
   // chosen, any call that shows a time gets hourCycle h12 / h23 (unless the caller fixed one itself).
@@ -37,7 +37,7 @@
   W.hourCycle = hourCycle;
 
   /* ======================================================================
-     3. SHOW TASK AGE (Mindwtr A26)
+     SHOW TASK AGE (Mindwtr A26)
      ====================================================================== */
   function ageText(ms, now) {
     const d = Math.floor(((now || Date.now()) - ms) / 864e5); if (!(d >= 1)) return "";
@@ -47,7 +47,7 @@
     return IT("ageYears", "{count, plural, one {# year old} other {# years old}}", { count: Math.floor(d / 365.25) });
   }
   W.ageText = ageText;
-  if (typeof ROW_META !== "undefined") ROW_META.push(t => {
+  ROW_META.push(t => {
     if (!S.settings.showTaskAge || !t || !t.createdAt || t.deletedAt || (typeof isDoneStatus === "function" ? isDoneStatus(t) : /^(done|archived)$/.test(t.status))) return "";
     const a = ageText(t.createdAt); if (!a) return "";
     let when = ""; try { when = new Date(t.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); } catch (e) {}
@@ -55,8 +55,7 @@
   });
 
   /* Settings → Appearance: time format and task age */
-  if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "w10u-display", title: () => IT("dispTitle", "Time format and task rows"), html: () => {
+  SETTINGS_SECTIONS.push({ id: "w10u-display", title: () => IT("dispTitle", "Time format and task rows"), html: () => {
       const tf = S.settings.timeFormat || ""; const sample = h => { try { const d = new Date(2026, 0, 5, 14, 30); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hourCycle: h }); } catch (e) { return ""; } };
       return `<div class="fl-grid"><label>${esc(IT("tf", "Time format"))}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="timeFormat" data-type="strnull">
           <option value="" ${tf ? "" : "selected"}>${esc(IT("tfAuto", "Follow the language"))}</option><option value="12" ${tf === "12" ? "selected" : ""}>${esc(IT("tf12", "12-hour ({ex})", { ex: sample("h12") }))}</option><option value="24" ${tf === "24" ? "selected" : ""}>${esc(IT("tf24", "24-hour ({ex})", { ex: sample("h23") }))}</option></select></label></div>
@@ -64,17 +63,16 @@
         <label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="showTaskAge" data-type="bool" ${S.settings.showTaskAge ? "checked" : ""}><span>${esc(IT("age", "Show task age"))}<div class="sub">${esc(IT("ageSub", "Open tasks show how long ago they were added, such as “12 days old”."))}</div></span></label>`;
     } });
     cat("w10u-display", "appearance");
-  }
 
   /* ======================================================================
-     7. LUNAR DATES IN THE UI LANGUAGE (TickTick #116, gap 9)
+     LUNAR DATES IN THE UI LANGUAGE (TickTick #116, gap 9)
      ====================================================================== */
   // Outside a Chinese UI the calendar shows the lunar day as a number ("25"; the 1st as "Month 12"), and the tooltip spells
   // it out with the Chinese date in brackets. Festival and solar-term names were already translated (js/calendar/lunar-festivals.js).
   const zhUI = () => /^zh/.test(lang());
   const num = n => { try { return Number(n).toLocaleString(); } catch (e) { return String(n); } };
   Pipes.add("lunar:label", (r, d) => {
-    if (!r || zhUI() || typeof W7Lunar === "undefined") return r;
+    if (!r || zhUI()) return r;
     const c = W7Lunar.calendarInfo(d); if (!c) return r;
     const l = c.lunar; const m = num(l.month), dd = num(l.day);
     const base = l.day === 1 ? (l.leap ? IT("lunarLeapMonth", "Leap month {month}", { month: m }) : IT("lunarMonth", "Month {month}", { month: m })) : dd;

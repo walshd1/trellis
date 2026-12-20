@@ -45,14 +45,14 @@ services:
       context: ..
       dockerfile: server/Dockerfile
       args:
-        # behind a Docker Hub rate limit: NODE_IMAGE=mirror.gcr.io/library/node:22-alpine@sha256:<same digest>
-        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+        # behind a Docker Hub rate limit: NODE_IMAGE=mirror.gcr.io/library/node:24-alpine@sha256:<same digest>
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4}
     image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
     env_file: .env
     environment:
       TRELLIS_SYNC_DATA_DIR: /data
       TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
-      # Caddy is the only peer, so forwarded client IPs (and X-Request-Id) can be trusted.
+      # Caddy is the only peer, so forwarded client IPs can be trusted (request ids are always the server's own).
       TRELLIS_SYNC_TRUST_PROXY: "1"
       TRELLIS_SHUTDOWN_GRACE_MS: "20000"
       # metrics: off unless .env sets TRELLIS_METRICS=1 (and TRELLIS_METRICS_TOKEN: required off loopback)

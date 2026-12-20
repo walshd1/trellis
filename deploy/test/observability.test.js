@@ -38,20 +38,8 @@ function knownMetrics() {
   return names;
 }
 const KNOWN = knownMetrics();
-const EXTERNAL = new Set(["up", "probe_success", "probe_ssl_earliest_cert_expiry", "probe_duration_seconds", "probe_http_status_code", "ALERTS", "container_cpu_cfs_throttled_seconds_total"]);
-const PROMQL_WORDS = new Set("sum by without on ignoring group_left group_right and or unless bool offset rate irate increase delta deriv changes resets clamp_min clamp_max min max avg count stddev topk bottomk quantile histogram_quantile label_replace label_join time vector scalar abs absent absent_over_time avg_over_time max_over_time min_over_time sum_over_time count_over_time last_over_time humanize le inf nan".split(" "));
-/** The metric names a PromQL expression references (identifiers that are not functions, keywords, labels or strings). */
-function metricsIn(expr) {
-  const s = String(expr).replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\{[^}]*\}/g, "{}").replace(/\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)/g, "").replace(/\[[^\]]*\]/g, "").replace(/(^|[^A-Za-z0-9_:])\d+(\.\d+)?(e[+-]?\d+)?/gi, "$1");
-  const out = new Set();
-  for (const m of s.matchAll(/[A-Za-z_:][A-Za-z0-9_:]*/g)) {
-    const w = m[0];
-    const next = s.slice(m.index + w.length).match(/^\s*\(/);
-    if (next || PROMQL_WORDS.has(w.toLowerCase()) || /^\d/.test(w)) continue;
-    out.add(w);
-  }
-  return out;
-}
+// the PromQL name extractor is shared with the live check (deploy/test/monitoring-live.test.js)
+const { metricsIn, EXTERNAL } = require("./promql-names");
 /** Assert that every metric an expression names is exported, a recording rule or one of Prometheus' own series. */
 const checkKnown = (where, expr) => { for (const n of metricsIn(expr)) assert.ok(KNOWN.has(n) || records.has(n) || EXTERNAL.has(n), `${where}: unknown metric ${n} in ${String(expr).slice(0, 160)}`); };
 
@@ -153,4 +141,47 @@ test("OOPS-B08 Grafana provisioning: the default datasource, dashboards from the
   assert.equal(db.providers[0].options.path, "/var/lib/grafana-dashboards");
   const compose = fs.readFileSync(path.join(ROOT, "server", "docker-compose.observability.yml"), "utf8");
   assert.match(compose, /grafana\/dashboards:\/var\/lib\/grafana-dashboards:ro/);
+});
+
+test("OOPS-B09 the chart's Grafana dashboards: same files, a ConfigMap behind metrics.grafanaDashboards (off by default)", () => {
+  const chartDir = path.join(ROOT, "deploy", "helm", "trellis", "files", "dashboards");
+  const dir = path.join(OBS, "grafana", "dashboards");
+  assert.deepEqual(fs.readdirSync(chartDir).sort(), fs.readdirSync(dir).sort());
+  for (const f of fs.readdirSync(dir)) assert.equal(fs.readFileSync(path.join(chartDir, f), "utf8"), fs.readFileSync(path.join(dir, f), "utf8"), `files/dashboards/${f}: run node scripts/grafana-dashboards.js`);
+  const values = YAML.parse(fs.readFileSync(path.join(ROOT, "deploy", "helm", "trellis", "values.yaml"), "utf8"));
+  assert.equal(values.metrics.grafanaDashboards.enabled, false, "off by default");
+  assert.equal(values.metrics.grafanaDashboards.labels.grafana_dashboard, "1", "the Grafana sidecar's default label");
+  const tpl = fs.readFileSync(path.join(ROOT, "deploy", "helm", "trellis", "templates", "monitoring.yaml"), "utf8");
+  assert.match(tpl, /\{\{- if \.Values\.metrics\.grafanaDashboards\.enabled \}\}\n---\n[\s\S]*kind: ConfigMap[\s\S]*\.Files\.Glob "files\/dashboards\/\*\.json"/);
+  // the rendered examples keep it off (they would otherwise carry every dashboard), so the default render is unchanged
+  for (const m of ["single", "ha", "cluster"]) {
+    const v = YAML.parse(fs.readFileSync(path.join(ROOT, "deploy", "k8s", `values-${m}.yaml`), "utf8"));
+    assert.ok(!(v.metrics && v.metrics.grafanaDashboards && v.metrics.grafanaDashboards.enabled), `values-${m}.yaml`);
+    assert.doesNotMatch(fs.readFileSync(path.join(ROOT, "deploy", "k8s", m, "trellis.yaml"), "utf8"), /name: trellis-dashboards/);
+  }
+});
+
+test("OOPS-B10 the rendered manifests carry the current rules (Helm's toYaml, reproduced by scripts/helm-toyaml.js)", () => {
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts", "helm-toyaml.js"), "--check"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  // the emitter's go-yaml v2 rules on a few shapes: sorted keys, unindented sequences, quoting, literal blocks, folding
+  const { toYaml } = require(path.join(ROOT, "scripts", "helm-toyaml.js"));
+  assert.equal(toYaml([{ name: "g", rules: [{ record: "r", expr: "up" }] }]), "- name: g\n  rules:\n  - expr: up\n    record: r");
+  assert.equal(toYaml({ a: "{{ $labels.x }}: it's", b: "true", c: "x\ny\n", d: "x\ny" }), "a: '{{ $labels.x }}: it''s'\nb: \"true\"\nc: |\n  x\n  y\nd: |-\n  x\n  y");
+  // go-yaml folds at the first space found once the line is already past column 80 (here column 82), not before it
+  assert.equal(toYaml({ k: "word ".repeat(20).trim() }), "k: " + "word ".repeat(15) + "word\n  word word word word");
+});
+
+test("OOPS-B11 coverage: every signal family has an alert, and the dashboards show each node separately", () => {
+  const names = new Set(alerts.map(a => a.alert));
+  for (const a of ["TrellisNodeDown", "TrellisNodeTargetMissing", "TrellisNotReady", "TrellisErrorRateHigh", "TrellisSyncWriteErrors", "TrellisHttpLatencyP95High", "TrellisSyncLatencyP99High", "TrellisEventLoopLag", "TrellisMemoryNearLimit", "TrellisHeapNearLimit", "TrellisSseStreamsNearLimit", "TrellisDiskUsageHigh", "TrellisAuthFailureSpike", "TrellisRateLimitingHigh", "TrellisFailoverOccurred", "TrellisStandbyLagHigh", "TrellisPeerUnreachable", "TrellisWebhookBacklog", "TrellisWebhookDeadLetters", "TrellisClockSkew", "TrellisClientClockSkew", "TrellisTLSCertExpiringSoon"]) assert.ok(names.has(a), a);
+  const dash = f => JSON.parse(fs.readFileSync(path.join(OBS, "grafana", "dashboards", f), "utf8"));
+  const exprs = d => d.panels.flatMap(p => (p.targets || []).map(t => t.expr)).join("\n");
+  const overview = dash("trellis-overview.json");
+  const perNode = overview.panels.slice(overview.panels.findIndex(p => p.type === "row" && p.title === "Per node") + 1);
+  assert.ok(perNode.length >= 5, "the overview's Per node row");
+  for (const p of perNode) assert.match(p.targets[0].expr, /by \(instance|\{job="trellis-node"\}/, `${p.title}: one series per node`);
+  const node = exprs(dash("trellis-node.json"));
+  for (const m of ["trellis_sse_connections_limit", "process_memory_limit_bytes", "nodejs_heap_size_limit_bytes", "trellis_webhook_deliveries_total", "trellis_webhook_queue_depth", "trellis_time_seconds", "trellis_sync_clock_skew_warnings_total", "trellis_ratelimited_total", "histogram_quantile(0.95"]) assert.ok(node.includes(m), `node dashboard: ${m}`);
+  assert.ok(exprs(dash("trellis-ha.json")).includes("changes(trellis_ha_epoch"), "failovers on the HA dashboard");
 });

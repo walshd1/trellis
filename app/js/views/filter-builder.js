@@ -7,14 +7,16 @@
  * filter of Manage views. Registers nothing: js/projects/project-views.js's MODAL_AFTER entries mount it when a dialog opens.
  * Loads lazily (lazy, loaded by js/projects/project-views.js Lazy.group("filterbuilder")), not at start-up: when the browser
  * is idle, or when the saved filter dialog first opens (no Features switch: it is part of that dialog).
- * Tests: views-extra.smoke.js VX-14, features.smoke.js, g-notes.smoke.js GN-10.
+ * Tests: views-extra.smoke.js VX-14, features.smoke.js, g-notes.smoke.js GN-10, html-tag.smoke.js HT-50.
  */
 "use strict";
 (function () {
   const W = VX;
   const { $1, VT, people } = W._h;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   /* ======================================================================
-     12. Point-and-click filter builder in the saved filter dialog (TickTick 28)
+     Point-and-click filter builder in the saved filter dialog (TickTick 28)
      ====================================================================== */
   const FB_FIELDS = () => [["done", VT("fbDone", "Completed")], ["priority", VT("fbPrio", "Priority")], ["dueDate", VT("fbDue", "Due date")], ["plannedDate", VT("fbPlanned", "Planned date")], ["startDate", VT("fbStart", "Start date")], ["labels", VT("fbLabels", "Tags")], ["project", VT("fbProject", "Project")], ["assignees", VT("fbAssignee", "Assignee")], ["title", VT("fbTitle", "Title contains")]];
   const FB_OPS = { done: [["=", VT("fbIs", "is")]], priority: [[">=", VT("fbAtLeast", "at least")], ["=", VT("fbIs", "is")], ["<=", VT("fbAtMost", "at most")], ["!=", VT("fbIsNot", "is not")]],
@@ -49,21 +51,21 @@
   /** The value control of filter builder row r (a select of the field's values, a date choice or a text box; none for a
    *  property's is empty / checkbox condition), index i, with builder state st (its properties). */
   function fbValueHTML(r, i, st) {
-    const sel = (opts) => `<select class="ctl sm" data-vx-fb="v" data-i="${i}" aria-label="${esc(VT("fbValue", "Value"))}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(r.v) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
+    const sel = (opts) => html`<select class="ctl sm" data-vx-fb="v" data-i="${i}" aria-label="${VT("fbValue", "Value")}">${opts.map(([v, l]) => html`<option value="${v}" ${String(r.v) === String(v) ? "selected" : ""}>${l}</option>`)}</select>`;
     const p = propOf(st || {}, r.f);
     if (p) {
       const k = pkind(p); if (k === "check" || r.op === "empty" || r.op === "notempty") return "";
       if (k === "select" || k === "multi") return sel(p.options.map(x => [x, x]));
       if (k === "date") { const dv = DATE_VALS(); return sel(r.v && !dv.some(([v]) => v === r.v) ? dv.concat([[r.v, r.v]]) : dv); }
-      return `<input class="ctl sm" ${k === "number" ? 'type="number" step="any"' : ""} data-vx-fb="v" data-i="${i}" value="${esc(r.v || "")}" aria-label="${esc(VT("fbValue", "Value"))}">`;
+      return html`<input class="ctl sm" ${k === "number" ? raw('type="number" step="any"') : ""} data-vx-fb="v" data-i="${i}" value="${r.v || ""}" aria-label="${VT("fbValue", "Value")}">`;
     }
     if (r.f === "done") return sel([["false", VT("fbNo", "no")], ["true", VT("fbYes", "yes")]]);
-    if (r.f === "priority") return sel([1, 2, 3, 4, 5].map(v => [String(v), (typeof prioLabel === "function" && prioLabel(v)) || String(v)]));
+    if (r.f === "priority") return sel([1, 2, 3, 4, 5].map(v => [String(v), prioLabel(v) || String(v)]));
     if (/Date$/.test(r.f)) return sel(DATE_VALS());
     if (r.f === "labels") return sel(allTags().map(x => [x, "#" + x]));
     if (r.f === "project") return sel(activeProjects().map(p => [p.name, p.name]));
     if (r.f === "assignees") return sel(people().map(p => [p, p]));
-    return `<input class="ctl sm" data-vx-fb="v" data-i="${i}" value="${esc(r.v || "")}" aria-label="${esc(VT("fbValue", "Value"))}">`;
+    return html`<input class="ctl sm" data-vx-fb="v" data-i="${i}" value="${r.v || ""}" aria-label="${VT("fbValue", "Value")}">`;
   }
   /** One property row as a condition: prop."Name" op value (is empty: = empty; a checkbox: = true / false). */
   function propTerm(st, r) {
@@ -79,7 +81,7 @@
   function fbQuery(st) {
     return st.rows.map(r => (propOf(st, r.f) ? propTerm(st, r) : r.v !== "" && r.v != null ? (r.f === "title" ? `title like ${fbQuote("%" + r.v + "%")}` : `${r.f} ${r.op} ${["labels", "project", "assignees"].includes(r.f) ? fbQuote(r.v) : r.v}`) : "")).filter(Boolean).join(st.join === "||" ? " || " : " && ");
   }
-  const PROP_RE = /^\s*(?:prop|cf)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|like|is\s+not|is)\s*(.*?)\s*$/iu;
+  const PROP_RE = /^\s*(?:prop|cf)\.(?:"([^"]+)"|([\p{L}\p{N}_-]+))\s*(!=|>=|<=|=|>|<|like|is\s+not|is)\s*(?!\s)((?:.*\S)?)\s*$/iu;
   /** The builder rows of a query, or null when the builder can't show it (parentheses, && and || mixed, a property it doesn't
    *  offer). props: the properties offered ([{name, type, options}]). → {join, rows, props} */
   function fbParse(q, props) {
@@ -95,19 +97,19 @@
         if (!propOps(p).some(([o]) => o === op)) return null;
         st.rows.push({ f: "cf:" + p.name, op, v }); continue;
       }
-      const m = /^\s*(\w+)\s*(not in|in|like|>=|<=|!=|=|>|<)\s*(.+?)\s*$/i.exec(part); if (!m || !FB_OPS[m[1]]) return null; let v = m[3].replace(/^"|"$/g, ""); if (m[1] === "title") v = v.replace(/^%|%$/g, ""); st.rows.push({ f: m[1], op: m[2].toLowerCase(), v });
+      const m = /^\s*(\w+)\s*(not in|in|like|>=|<=|!=|=|>|<)(?:\s*(?!\s)|\s*(?=(?=.)\s(?:(?!.)\s)*$))(.*\S|.)\s*$/i.exec(part); if (!m || !FB_OPS[m[1]]) return null; let v = m[3].replace(/^"|"$/g, ""); if (m[1] === "title") v = v.replace(/^%|%$/g, ""); st.rows.push({ f: m[1], op: m[2].toLowerCase(), v });
     }
     return st;
   }
   /** A new builder row for field f (with state st's properties): its first operator and its first value. */
-  const defRow = (f, st) => { const ops = opsOf(st || {}, f) || FB_OPS.done; const r = { f, op: ops[0][0], v: "" }; const tmp = document.createElement("div"); tmp.innerHTML = fbValueHTML(r, 0, st); const s = tmp.querySelector("select"); r.v = s ? s.value : ""; return r; };
+  const defRow = (f, st) => { const ops = opsOf(st || {}, f) || FB_OPS.done; const r = { f, op: ops[0][0], v: "" }; const tmp = document.createElement("div"); tmp.innerHTML = String(fbValueHTML(r, 0, st)); const s = tmp.querySelector("select"); r.v = s ? s.value : ""; return r; };
   /** The filter builder: one row per condition (field, operator, value, remove), Add condition, and all / any. */
   function builderHTML(st) {
     const props = st.props || [];
-    const fields = r => FB_FIELDS().map(([v, l]) => `<option value="${v}" ${r.f === v ? "selected" : ""}>${esc(l)}</option>`).join("") + (props.length ? `<optgroup label="${esc(LX("afd.props", "Properties"))}">${props.map(p => `<option value="${esc("cf:" + p.name)}" ${r.f === "cf:" + p.name ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "");
-    return `<div class="vx-fb" role="group" aria-label="${esc(VT("fbTitleA", "Filter builder"))}"><div class="lbl">${esc(VT("fbHead", "Build the filter (no typing needed)"))}</div>
-      ${st.rows.map((r, i) => `<div class="vx-fb-row">${i ? `<span class="muted vx-fb-j">${esc(st.join === "||" ? VT("fbOr", "or") : VT("fbAnd", "and"))}</span>` : ""}<select class="ctl sm" data-vx-fb="f" data-i="${i}" aria-label="${esc(VT("fbField", "Field"))}">${fields(r)}</select><select class="ctl sm" data-vx-fb="op" data-i="${i}" aria-label="${esc(VT("fbOp", "Condition"))}">${(opsOf(st, r.f) || []).map(([v, l]) => `<option value="${esc(v)}" ${r.op === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>${fbValueHTML(r, i, st)}<button type="button" class="icon-btn sm" data-vx-fbx="${i}" aria-label="${esc(VT("fbRemove", "Remove condition"))}">${ic("x")}</button></div>`).join("")}
-      <div class="hstack"><button type="button" class="btn sm" data-vx-fbadd="1">${ic("plus")}${esc(VT("fbAdd", "Add condition"))}</button><label class="lbl vx-fb-match">${esc(VT("fbMatch", "Match"))}<select class="ctl sm" data-vx-fb="join"><option value="&&" ${st.join !== "||" ? "selected" : ""}>${esc(VT("fbAll", "all conditions"))}</option><option value="||" ${st.join === "||" ? "selected" : ""}>${esc(VT("fbAny", "any condition"))}</option></select></label></div>${st.unparsed ? `<p class="muted vx-note">${esc(VT("fbUnparsed", "This query is too complex for the builder. Changing a condition here replaces it."))}</p>` : ""}</div>`;
+    const fields = r => html`${FB_FIELDS().map(([v, l]) => html`<option value="${v}" ${r.f === v ? "selected" : ""}>${l}</option>`)}${props.length ? html`<optgroup label="${LX("afd.props", "Properties")}">${props.map(p => html`<option value="${"cf:" + p.name}" ${r.f === "cf:" + p.name ? "selected" : ""}>${p.name}</option>`)}</optgroup>` : ""}`;
+    return String(html`<div class="vx-fb" role="group" aria-label="${VT("fbTitleA", "Filter builder")}"><div class="lbl">${VT("fbHead", "Build the filter (no typing needed)")}</div>
+      ${st.rows.map((r, i) => html`<div class="vx-fb-row">${i ? html`<span class="muted vx-fb-j">${st.join === "||" ? VT("fbOr", "or") : VT("fbAnd", "and")}</span>` : ""}<select class="ctl sm" data-vx-fb="f" data-i="${i}" aria-label="${VT("fbField", "Field")}">${fields(r)}</select><select class="ctl sm" data-vx-fb="op" data-i="${i}" aria-label="${VT("fbOp", "Condition")}">${(opsOf(st, r.f) || []).map(([v, l]) => html`<option value="${v}" ${r.op === v ? "selected" : ""}>${l}</option>`)}</select>${fbValueHTML(r, i, st)}<button type="button" class="icon-btn sm" data-vx-fbx="${i}" aria-label="${VT("fbRemove", "Remove condition")}">${icH("x")}</button></div>`)}
+      <div class="hstack"><button type="button" class="btn sm" data-vx-fbadd="1">${icH("plus")}${VT("fbAdd", "Add condition")}</button><label class="lbl vx-fb-match">${VT("fbMatch", "Match")}<select class="ctl sm" data-vx-fb="join"><option value="&&" ${st.join !== "||" ? "selected" : ""}>${VT("fbAll", "all conditions")}</option><option value="||" ${st.join === "||" ? "selected" : ""}>${VT("fbAny", "any condition")}</option></select></label></div>${st.unparsed ? html`<p class="muted vx-note">${VT("fbUnparsed", "This query is too complex for the builder. Changing a condition here replaces it.")}</p>` : ""}</div>`);
   }
   /** Run a builder in box for query field inp (state st): draws the rows and writes the query on every edit, telling the
    *  field with an event (ev: "input" for the saved filter dialog's live status, "change" for a view filter, which saves; a typed value is written when the box commits it). */
@@ -136,7 +138,7 @@
     document.querySelectorAll('#modalWrap .pj-vrow input[data-act-change="pj-v-filter"]').forEach(inp => {
       const row = inp.closest(".pj-vrow"); if (!row || row.querySelector("[data-vx-fbv]")) return;
       const b = document.createElement("button"); b.type = "button"; b.className = "btn sm"; b.dataset.vxFbv = "1"; b.setAttribute("aria-expanded", "false");
-      b.innerHTML = `${ic("filter")}<span>${esc(VT("fbBuild", "Build filter"))}</span>`; inp.after(b);
+      b.innerHTML = String(html`${icH("filter")}<span>${VT("fbBuild", "Build filter")}</span>`); inp.after(b);
       b.addEventListener("click", e => {
         e.preventDefault(); e.stopPropagation();
         const open = row.nextElementSibling && row.nextElementSibling.classList.contains("vx-fb-box") ? row.nextElementSibling : null;

@@ -1,3 +1,6 @@
+/* The task engine (js/core/engine.js) in Node: next-action rules (start dates, sequential projects and sections, the
+ * waiting head, focus sections), recurring tasks without a start, edit rules, the task lifecycle, inverse relations,
+ * completion and the schema migration. Run: node app/test/engine.test.js */
 const assert = require("node:assert");
 const E = require("../js/core/engine.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };

@@ -8,7 +8,7 @@
 
 - [ ] A regression test that fails without this change (for bug fixes) or covers the new behaviour
 - [ ] `npm run test:unit`, plus the smoke suites of the area I touched
-- [ ] `node scripts/codemap.js --check`, `node scripts/i18n-embed.js --check`, `node scripts/version.js --check`, `npm run typecheck`
+- [ ] `npm run gen:check` (every generated file and the version) and `npm run typecheck`
 
 ## Checklist
 

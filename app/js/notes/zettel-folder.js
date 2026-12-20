@@ -4,7 +4,7 @@
  * second, and the folder is checked every few seconds: a changed file updates its note, a new file becomes a note, a removed
  * file moves its note to the trash (Undo). Only the folder's top level is read. Where the API is missing, Settings says so.
  * The folder handle is kept in IndexedDB "trellis-zkfolder" (this device); meta zkxFolder = {name, at, ws}. CONTRACT.md
- * "Slip-box extras". Tests: test/zk-more.smoke.js ZKX-10, ZKX-15.
+ * "Slip-box extras". Tests: test/slip-box-extras.smoke.js ZKX-10, ZKX-15.
  * Workspaces (security review): the folder belongs to the workspace it was chosen in (`ws`; none recorded = the personal
  * "default"). It is read (and new files imported) only while that workspace is open, and only that workspace's notes are
  * written to it, so a personal folder never fills a shared space and a space's notes never land in a personal folder.
@@ -12,7 +12,7 @@
 "use strict";
 const ZKF = (() => {
   const X = ZKX, IT = LXP("zkx.");
-  const F = { dir: null, state: "", files: new Map(), byPid: new Map(), busy: false, timer: null, pend: new Map(), test: { every: 3000 }, log: [] };
+  const F = { dir: null, state: "", files: new Map(), byPid: new Map(), busy: false, timer: null, pend: new Map(), test: { every: 3000 } };
   const isNote = p => !!(p && p.zk && !p.zk.box && p.zk.id && OrgWs.of(p) === F.ws);
   const here = () => !!F.dir && OrgWs.active() === F.ws; // read only while the folder's own workspace is open
   const spaceOf = ws => { try { return TrellisSpaces.isSpaceWs(ws) ? TrellisSpaces.get(ws) || {} : null; } catch (e) { return null; } };
@@ -34,7 +34,7 @@ const ZKF = (() => {
     const md = ZK.noteMd(p); const known = F.files.get(name);
     if (known && known.pid === p.id && known.text === md && old === name) return;
     const fh = await F.dir.getFileHandle(name, { create: true }); const w = await fh.createWritable(); await w.write(md); await w.close();
-    const f = await fh.getFile(); F.files.set(name, { mod: f.lastModified, pid: p.id, text: md }); F.byPid.set(p.id, name); F.log.push("w:" + name);
+    const f = await fh.getFile(); F.files.set(name, { mod: f.lastModified, pid: p.id, text: md }); F.byPid.set(p.id, name);
     if (old && old !== name) { try { await F.dir.removeEntry(old); } catch (e) { /* renamed outside */ } F.files.delete(old); }
   }
   /** A file's text applied to its note (title, body, tags, properties), without writing it back. */
@@ -68,7 +68,7 @@ const ZKF = (() => {
         if (p && (p.deletedAt || OrgWs.of(p) !== F.ws)) p = null;
         if (p) { if (first && !known && (p.updatedAt || 0) > f.lastModified) { F.files.set(name, { mod: f.lastModified, pid: p.id, text }); F.byPid.set(p.id, name); await write(p); continue; } if (apply(p.id, text, base)) changed++; }
         else { X.quiet = F.busy = true; try { p = ZK.importFiles([{ name, text }])[0]; } finally { X.quiet = false; setTimeout(() => { F.busy = false; }, 0); } if (!p) continue; changed++; }
-        F.files.set(name, { mod: f.lastModified, pid: p.id, text }); F.byPid.set(p.id, name); F.log.push("r:" + name);
+        F.files.set(name, { mod: f.lastModified, pid: p.id, text }); F.byPid.set(p.id, name);
       }
       if (!first && here()) [...F.files.keys()].filter(n => !seen.has(n)).forEach(n => { const pid = F.files.get(n).pid; F.files.delete(n); if (F.byPid.get(pid) === n) F.byPid.delete(pid); const p = AFP.get(pid); if (p && !p.deletedAt) { X.quiet = F.busy = true; try { AFP.trash(pid); } finally { X.quiet = false; setTimeout(() => { F.busy = false; }, 0); } changed++; F.log.push("d:" + n); toast(IT("foldGone", "“{name}” left the folder: its note is in the trash.", { name: n }), () => { AFP.restore(pid); }); } });
       if (first && here()) for (const p of ZK.index().ns) if (!F.byPid.has(p.id)) await write(p);

@@ -1,0 +1,13 @@
+{
+ "target": "inert",
+ "sig": "PropertyError: emailToTask notes: a block-editor embed line survived @ ",
+ "found": {
+  "seed": "1",
+  "iter": 93
+ },
+ "note": "Medium (NET-02 bypass, privacy): an embed line whose address held a quote, a ] or more than 2 048 characters kept its \"pdf\" / \"card\" / \"video\" title, so the block editor drew it as an embed (a remote <object> / player / preview load when the task is opened: a read receipt). Fixed in server/src/email-in.js (LINE_EMBED rule).",
+ "input": {
+  "mode": "mail",
+  "body": "\n\n[](\" \"card\")"
+ }
+}

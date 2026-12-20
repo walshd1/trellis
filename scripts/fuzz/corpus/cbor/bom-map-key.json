@@ -1,0 +1,16 @@
+{
+ "target": "cbor",
+ "sig": "PropertyError: cborDecode refused (CBOR: duplicate map key) what the reference accepts @ ",
+ "found": {
+  "seed": "1",
+  "iter": 0
+ },
+ "note": "Low: the CBOR decoder dropped a leading U+FEFF from text strings (TextDecoder default), so \"\\uFEFFfmt\" read as \"fmt\" (a map with both keys was refused as a duplicate; an attestation object could spell its keys with a BOM). Found at seed 1 in the first runs. Fixed in server/src/webauthn.js (utf8Exact, ignoreBOM).",
+ "input": {
+  "kind": "item",
+  "k": 0,
+  "bytes": {
+   "$b64": "omNmbXRkbm9uZWbvu79mbXRkbm9uZQ=="
+  }
+ }
+}

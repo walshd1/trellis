@@ -1,5 +1,5 @@
 "use strict";
-/* Direct sync devices on a crdt-converge World (app/test/crdt-converge.test.js World): used by p2p-converge.test.js and
+/* Direct sync devices on a crdt-converge World (app/test/fixtures/crdt-world.js World): used by p2p-converge.test.js and
    crdt-converge CC-16. Each group member gets a device identity (js/spaces/identity.js, cached across seeds), a signed roster
    entry binding its HLC node (lib/roster.js), a Keyring holding the group key (js/sync/sync.js channel "p2p:conv"), and a
    js/spaces/peer-sync.js instance on its own Store, op log (with the channel's op-log cursor registered: js/sync/crdt.js hold) and
@@ -112,4 +112,4 @@ function snapshotMerge(W) {
   let m = null; W.devices.forEach(D => { const s = build(D); m = m ? SM.mergeSnapshots(m, s, { now: W.T }).snapshot : s; });
   const o = {}; COLLS.forEach(c => { o[c] = m[c] || {}; }); return o;
 }
-module.exports = { CH, GID, admin: () => ADMIN, setup, join, session, bridged, digestOf, snapshotMerge, build, apply, clone };
+module.exports = { CH, GID, admin: () => ADMIN, groupKey: () => (SAVED ? SAVED.key : null), setup, join, session, bridged, digestOf, snapshotMerge, build, apply, clone };

@@ -3,11 +3,16 @@
  * Request ids, JSON log helpers and optional OTLP/HTTP traces for every Trellis server component (package o-ops; contract:
  * o-contract.md "Observability interface"). Node built-ins only. Docs: docs/OPERATIONS.md "Logs", "Traces".
  *
- * Request ids. Every request gets one, answered in X-Request-Id and written as `rid` on every log line made while the
- * request runs (the logger reads it from the request context, src/security.js requestContext). An incoming X-Request-Id
- * is kept only when the caller is trusted (trusted(req): the node trusts it behind TRELLIS_SYNC_TRUST_PROXY, or, in a
- * cluster, on requests the proxy authenticated with the node token) and it is 8–128 characters of [A-Za-z0-9._:-];
- * otherwise a fresh random id (16 bytes, base64url) replaces it. An id is never a library id, token or address.
+ * Request ids. Every request gets a fresh random id (16 bytes, base64url), answered in X-Request-Id and written as `rid` on
+ * every log line made while the request runs (the logger reads it from the request context, src/security.js
+ * requestContext). A client's X-Request-Id is never adopted, whatever proxy sits in front: an id is the server's own. The
+ * one exception is a Trellis component that set it itself and proved so (ours(req): in a cluster, a request the routing
+ * proxy authenticated with the node token carries the proxy's own id). An id the proxy in front sets is kept only as a
+ * separate `upstream_rid` on log lines, and only when the operator says that proxy sets (overwrites) it
+ * (TRELLIS_SYNC_UPSTREAM_IDS=1, with TRELLIS_SYNC_TRUST_PROXY; a cluster node: the routing proxy's
+ * X-Trellis-Upstream-Id, which it sends only under its own TRELLIS_PROXY_UPSTREAM_IDS=1), and when it has the strict shape
+ * UPSTREAM_RE (16–64 characters of [A-Za-z0-9_-]: a hex id, a UUID, base64url). An id is never a library id, token or
+ * address.
  *
  * Logger. wrapLogger(logger, {component, onRecord}) adds `rid` (and `component`) to every record and lets the metrics
  * code watch records (job failures, audit failures) without touching the modules that log them. log.js still scrubs.
@@ -15,12 +20,13 @@
  * Traces (off by default). With TRELLIS_OTLP_TRACES_URL set (http or https; the OTLP/HTTP JSON traces endpoint, e.g.
  * http://otel-collector:4318/v1/traces) one server span per request is exported, sampled at TRELLIS_OTLP_TRACES_SAMPLE
  * (0–1, default 0.1). Span attributes are only the method, the route group (never the path), the status code and the
- * component: no payloads, ids, tokens, addresses or user agents. An incoming W3C traceparent is continued only from a
- * trusted caller. Spans are queued (at most 2048, the rest dropped) and posted every 5 s with a 5 s timeout; a failed
+ * component: no payloads, ids, tokens, addresses or user agents. An incoming W3C traceparent (and so its sampling flag) is
+ * continued only under the same opt-in as the upstream id (or from the cluster's own routing proxy); otherwise every span
+ * starts a new trace. Spans are queued (at most 2048, the rest dropped) and posted every 5 s with a 5 s timeout; a failed
  * export is dropped and logged once a minute at most. TRELLIS_OTLP_TRACES_AUTH_FILE: a file whose content is sent as the
  * Authorization header (for a collector that wants one).
  *
- * API: {requestId, wrapLogger, createTracer, createHttpObserver, codeClass, RID_RE}.
+ * API: {requestId, upstreamId, wrapLogger, createTracer, createHttpObserver, codeClass, RID_RE, UPSTREAM_RE}.
  * Tests: server/test/o-obs.test.js.
  */
 const crypto = require("node:crypto");
@@ -28,13 +34,21 @@ const fs = require("node:fs");
 const { requestContext } = require("./security");
 
 const RID_RE = /^[A-Za-z0-9._:-]{8,128}$/;
+const UPSTREAM_RE = /^[A-Za-z0-9_-]{16,64}$/; // an upstream proxy's request id: hex, a UUID or base64url, nothing else
 const TRACEPARENT_RE = /^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/;
 
-/** The request id for req: the incoming X-Request-Id when trusted and well-formed, else a fresh random one. */
-function requestId(req, trusted) {
+/** The request id for req: a fresh random one, or (ours: a Trellis routing proxy that proved it with the node token set
+ *  it) the incoming X-Request-Id when well-formed. */
+function requestId(req, ours) {
   const h = req.headers["x-request-id"];
-  if (trusted && typeof h === "string" && RID_RE.test(h)) return h;
+  if (ours && typeof h === "string" && RID_RE.test(h)) return h;
   return crypto.randomBytes(16).toString("base64url");
+}
+/** The id the proxy in front gave req (header name: x-request-id, or a cluster node's x-trellis-upstream-id) when it has
+ *  the strict upstream shape, else null. Only called under the operator's opt-in (see the header). */
+function upstreamId(req, name = "x-request-id") {
+  const h = req.headers[name];
+  return typeof h === "string" && UPSTREAM_RE.test(h) ? h : null;
 }
 /** "2xx" … "5xx" for a status code ("other" outside 100–599). */
 const codeClass = s => (s >= 100 && s < 600 ? Math.floor(s / 100) + "xx" : "other");
@@ -54,6 +68,7 @@ function wrapLogger(logger, o = {}) {
       const extra = {};
       if (o.component) extra.component = o.component;
       if (c && c.rid && !(fields && fields.rid)) extra.rid = c.rid;
+      if (c && c.urid && !(fields && fields.upstream_rid)) extra.upstream_rid = c.urid;
       return logger[lvl](msg, Object.keys(extra).length ? Object.assign(extra, fields || {}) : fields);
     };
   }
@@ -63,7 +78,7 @@ function wrapLogger(logger, o = {}) {
 }
 
 /**
- * The OTLP/HTTP trace exporter, or a no-op when TRELLIS_OTLP_TRACES_URL is unset. → {enabled, start(req, trusted) →
+ * The OTLP/HTTP trace exporter, or a no-op when TRELLIS_OTLP_TRACES_URL is unset. → {enabled, start(req, continueTrace) →
  * span | null, end(span, {group, status}), flush() → Promise, stop() → Promise}.
  * @param {{env?: object, logger?: any, component?: string, version?: string, fetchImpl?: typeof fetch, random?: () => number}} [o]
  */
@@ -83,9 +98,9 @@ function createTracer(o = {}) {
   let queue = [], lastWarn = 0, timer = null;
   const resource = { attributes: [kv("service.name", "trellis-" + (o.component || "node")), kv("service.version", o.version || "unknown")] };
 
-  /** Begin a server span for req (null when not sampled). */
-  function start(req, trusted) {
-    const tp = trusted ? TRACEPARENT_RE.exec(String(req.headers.traceparent || "")) : null;
+  /** Begin a server span for req (null when not sampled); cont: continue the incoming traceparent (see the header). */
+  function start(req, cont) {
+    const tp = cont ? TRACEPARENT_RE.exec(String(req.headers.traceparent || "")) : null;
     const sampled = tp ? (parseInt(tp[3], 16) & 1) === 1 : random() < sample;
     if (!sampled) return null;
     return { traceId: tp ? tp[1] : crypto.randomBytes(16).toString("hex"), parent: tp ? tp[2] : "", spanId: crypto.randomBytes(8).toString("hex"), t0: process.hrtime.bigint(), wall: BigInt(Date.now()) * 1000000n, method: methodOf(req.method) };
@@ -126,22 +141,27 @@ const methodOf = m => (METHODS.includes(m) ? m : "OTHER");
 
 /**
  * The per-request hook of a server: request id, in-flight and finish callbacks, a trace span.
- * → {observe(req, res) → rid, inFlight()}. o.trusted(req) → bool decides whether X-Request-Id / traceparent are taken
- * (default: req.trustRid === true, which app.js sets);
- * o.classify(req) → route group; o.onFinish({req, group, status, seconds, aborted}) records metrics.
- * @param {{trusted?: (req: any) => boolean, classify?: (req: any) => string, onFinish?: Function, tracer?: any}} [o]
+ * → {observe(req, res) → rid, inFlight()}; req.rid and req.upstreamRid (or null) are set. o.ours(req) → bool: the request
+ * comes from the cluster's own routing proxy (its X-Request-Id is adopted; default: req.trustRid === true, which app.js
+ * sets); o.upstream(req) → bool: the operator's opt-in that the proxy in front sets the upstream id and trace context
+ * (default: req.trustUpstream === true, which app.js sets). o.classify(req) → route group; o.onFinish({req, group,
+ * status, seconds, aborted}) records metrics.
+ * @param {{ours?: (req: any) => boolean, upstream?: (req: any) => boolean, classify?: (req: any) => string, onFinish?: Function, tracer?: any}} [o]
  */
 function createHttpObserver(o = {}) {
-  const trusted = o.trusted || (req => req.trustRid === true); // app.js sets req.trustRid from its trust rule
+  const ours = o.ours || (req => req.trustRid === true); // app.js sets req.trustRid (the cluster's node-token check)
+  const upstream = o.upstream || (req => req.trustUpstream === true); // app.js sets req.trustUpstream (TRELLIS_SYNC_UPSTREAM_IDS)
   const classify = o.classify || (() => "other");
   const tracer = o.tracer || null;
   let inFlight = 0;
   function observe(req, res) {
-    const t = !!trusted(req);
-    const rid = requestId(req, t);
+    const mine = !!ours(req), up = !!upstream(req);
+    const rid = requestId(req, mine);
     req.rid = rid;
+    // the proxy in front's own id: a cluster node takes the routing proxy's X-Trellis-Upstream-Id (sent only under its opt-in)
+    req.upstreamRid = mine ? upstreamId(req, "x-trellis-upstream-id") : up ? upstreamId(req) : null;
     try { res.setHeader("X-Request-Id", rid); } catch (e) { /* headers already sent */ }
-    const span = tracer ? tracer.start(req, t) : null;
+    const span = tracer ? tracer.start(req, mine || up) : null;
     const t0 = process.hrtime.bigint();
     inFlight++;
     let done = false;
@@ -160,4 +180,4 @@ function createHttpObserver(o = {}) {
   return { observe, inFlight: () => inFlight };
 }
 
-module.exports = { requestId, wrapLogger, createTracer, createHttpObserver, codeClass, RID_RE };
+module.exports = { requestId, upstreamId, wrapLogger, createTracer, createHttpObserver, codeClass, RID_RE, UPSTREAM_RE };

@@ -1,0 +1,18 @@
+{
+ "target": "ical",
+ "sig": "PropertyError: start is a real date @ ",
+ "found": {
+  "seed": "1",
+  "iter": 0
+ },
+ "note": "Low (data quality): X-TRELLIS-START was checked for its shape only, so \"2026-13-01T10:00\" was taken as the start. Found at seed 1 iteration 24. Fixed in server/src/caldav.js (ical.js realWhen).",
+ "input": {
+  "task": {
+   "id": "t",
+   "title": "S"
+  },
+  "mutate": 1,
+  "k": 0,
+  "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:x@t\r\nSUMMARY:S\r\nX-TRELLIS-START:2026-13-01T10:00\r\nEND:VTODO\r\nEND:VCALENDAR"
+ }
+}

@@ -13,7 +13,7 @@
 const PLV = (() => {
   const H = {};
   if (!globalThis.document) return H; // UI module
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const AF = AFDB, PU = () => ProjectUI, P = Plane;
   const GK = P.GROUP_KEYS;
   const ui = () => (S.ui.plv = S.ui.plv || { pop: null });
@@ -73,7 +73,7 @@ const PLV = (() => {
   Object.assign(AF.BI, BIX);
   H.BIX = BIX;
 
-  /* ---------------------------------------------------------------- 2. grouping registry */
+  /* ---------------------------------------------------------------- grouping registry */
   const G = AF.GROUPERS;
   const stateKey = s => s.group + ":" + lc(s.name);
   /** The project whose states a view groups by: the project itself, or the project a cycle or module is scoped to. */
@@ -211,7 +211,7 @@ const PLV = (() => {
   });
   document.addEventListener("click", e => { if (!ui().pop || (e.target.closest && e.target.closest(".plv-popwrap"))) return; ui().pop = null; scheduleRender(); }, true);
 
-  /* ---------------------------------------------------------------- 3. filters: query fields and the Filters menu of every view */
+  /* ---------------------------------------------------------------- filters: query fields and the Filters menu of every view */
   const myName = () => lc(String(S.settings.myName || "").trim());
   Filter.setContext(() => {
     const names = new Set(); Object.values(S.projects).forEach(p => (Array.isArray(p.states) ? p.states : []).forEach(s => names.add(s.name)));
@@ -235,7 +235,7 @@ const PLV = (() => {
     const T0 = today();
     if (r.p === "none") return "none";
     if (r.p === "today") return [T0, T0];
-    if (r.p === "week") { const ws = S.settings.weekStart ?? 1; const a = addDays(T0, -((parseYmd(T0).getDay() - ws + 7) % 7)); return [a, addDays(a, 6)]; }
+    if (r.p === "week") { const ws = calWeekStart(); const a = addDays(T0, -((parseYmd(T0).getDay() - ws + 7) % 7)); return [a, addDays(a, 6)]; }
     if (r.p === "next7") return [T0, addDays(T0, 7)];
     if (r.p === "last7") return [addDays(T0, -7), T0];
     if (r.p === "overdue") return [null, addDays(T0, -1)];
@@ -334,7 +334,7 @@ const PLV = (() => {
     "plv-fdate-c": el => setPf(el, pf => { const k = el.dataset.k; pf[k] = Object.assign({}, pf[k], { p: undefined, [el.dataset.e]: el.value || "" }); delete pf[k].p; }),
     "plv-fdate-off": el => setPf(el, pf => { delete pf[el.dataset.k]; }),
     "plv-fclear": el => setPf(el, pf => { Object.keys(pf).forEach(k => delete pf[k]); }),
-    "form:plv-me": f => { const n = f.me.value.trim(); if (!n) return; S.settings.myName = n.slice(0, 80); saveSettings(); renderBody(); },
+    "form:plv-me": f => { const n = f.me.value.trim(); if (!n) return; setSetting("myName", n.slice(0, 80)); renderBody(); },
     "plv-fsave": el => {
       const c = ctxEl(el); if (!c || !c.view) return; const v = c.view;
       const nv = PU().makeView(T("filteredView", "{name} (filtered)", { name: v.title || v.kind }), v.kind, v.filter);
@@ -350,11 +350,11 @@ const PLV = (() => {
       else if (c.kind === "cycle" || c.kind === "module") query = `${c.kind} = ${qv(c.o.name)} && ` + query;
       else if (c.kind === "filter" && c.o.query && Filter.dialect(c.o.query) === "vikunja") query = `(${c.o.query}) && ` + query;
       const f = { id: newId(), name: T("wsViewName", "{name} view", { name: c.o.name || "" }), description: "", query, includeNulls: false, favorite: false };
-      S.settings.filters = (S.settings.filters || []).concat([f]); saveSettings(); ui().pop = null; toast(T("wsSaved", "Saved as a workspace view")); go("filter-" + f.id);
+      setSetting("filters", (S.settings.filters || []).concat([f])); ui().pop = null; toast(T("wsSaved", "Saved as a workspace view")); go("filter-" + f.id);
     },
   });
 
-  /* ---------------------------------------------------------------- 4. spreadsheet: inline editors for the Plane columns, bulk edit */
+  /* ---------------------------------------------------------------- spreadsheet: inline editors for the Plane columns, bulk edit */
   const stateChoices = t => { const st = states(t.projectId); return st ? P.sortStates(st).map(s => [s.id, `${s.name} · ${T("sg." + s.group, P.groupInfo(s.group).label)}`]) : [["", T("noStatesShort", "No workflow states")]]; };
   /** The parent choices for an item: open items of its project outside its own subtree, "No parent" first. */
   const parentChoices = t => { const no = new Set(Engine.subtreeIds(t.id, S.tasks)); return [["", T("noParent", "No parent")]].concat(all().filter(x => x.projectId === t.projectId && !no.has(x.id) && !x.deletedAt && isOpen(x)).slice(0, 300).map(x => [x.id, x.title || T("untitled", "Untitled")])); };

@@ -15,7 +15,7 @@
 const TWC = (() => {
   if (!globalThis.document) return {};
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.c." + k, fb, v);
+  const T = LXP("twb.c.");
   const list = () => (Array.isArray(S.settings.twContexts) ? S.settings.twContexts : []).filter(c => c && c.id && c.name);
   const active = () => { const id = lpGet("twc:active", null); return id ? list().find(c => c.id === id) || null : null; };
   const isDone = isDoneStatus;
@@ -39,10 +39,10 @@ const TWC = (() => {
   }
   /** Make context id the active one (null: none), apply it, redraw and toast which. */
   function activate(id) {
-    lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); headKey = null; scheduleRender();
+    lpSet("twc:active", id && list().some(c => c.id === id) ? id : null); apply(); invalidateHeader(); scheduleRender();
     const c = active(); toast(c ? T("on", "Context: {name}", { name: c.name }) : T("off", "No context"));
   }
-  const write = l => { S.settings.twContexts = l; saveSettings(); };
+  const write = l => { setSetting("twContexts", l); };
   /** Add a context with a name and a filter (warned when its own new tasks would not match it). → the context */
   function define(name, filter) { const c = { id: "ctx" + newId(), name: String(name).trim().slice(0, 60), filter: String(filter || "").trim().slice(0, 500) }; write(list().concat([c])); warnIfHidden(c); return c; }
   function remove(id) { if (lpGet("twc:active", null) === id) lpSet("twc:active", null); write(list().filter(c => c.id !== id)); apply(); scheduleRender(); }

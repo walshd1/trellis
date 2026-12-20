@@ -2,7 +2,7 @@
  * stay at start-up while Features → AI is off): the Mentions route and sidebar entry, AFA.mentionsIn / AFA.allMentions (used by
  * js/notes/mentions.js for the unread state), and "@" in the open task's notes suggesting known people.
  * Registers: ROUTES mentions, BODY afa-mentions, NAV_EXTRA, ACT afa-men, afa-mention; input and keydown listeners.
- * Tests: test/appflowy-ai.smoke.js (AFA-xx), test/wave9-ai.smoke.js, test/d-ai.smoke.js. */
+ * Tests: test/ai-writer.smoke.js (AFA-xx), test/wave9-ai.smoke.js, test/ai-switch.smoke.js. */
 "use strict";
 (() => {
   const IT = AFA.it; // js/settings/ai-switch.js
@@ -15,7 +15,7 @@
      === */
   const people = () => [...new Set((S.settings.people || []).map(p => p.name).filter(Boolean).concat(TrellisSpaces.mentionNames()))];
   /** The people @mentioned in text (W5B.mentionsIn, else a Unicode-aware match on the known names). */
-  const mentionsIn = text => (typeof W5B !== "undefined" && W5B.mentionsIn ? W5B.mentionsIn(text || "", people()) : people().filter(n => new RegExp("(^|[^\\p{L}\\p{N}])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(text || "")));
+  const mentionsIn = text => (W5B.mentionsIn ? W5B.mentionsIn(text || "", people()) : people().filter(n => new RegExp("(^|[^\\p{L}\\p{N}])@" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?![\\p{L}\\p{N}])", "iu").test(text || "")));
   /** [{task, person, where: "notes"|"comment", at}] newest first. */
   function allMentions() {
     const out = [];
@@ -30,7 +30,7 @@
     const sel = S.ui.afaMen || ""; const list = allMentions().filter(m => !sel || m.person === sel);
     const ps = [...new Set(allMentions().map(m => m.person))];
     return `<div class="filters"><button type="button" class="chip btnchip ${sel ? "" : "on"}" data-act="afa-men" data-v="">${esc(IT("menAll"))}</button>${ps.map(p => `<button type="button" class="chip btnchip ${sel === p ? "on" : ""}" data-act="afa-men" data-v="${esc(p)}">@${esc(p)}</button>`).join("")}</div>
-      ${list.length ? `<div class="list afa-men-list">${list.map(m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`).join("")}</div>` : (typeof emptyHTML === "function" ? emptyHTML("people", IT("menNone"), IT("menNoneSub")) : "")}`;
+      ${list.length ? `${flatList(0, list, m => `<div class="row" data-act="open" data-id="${esc(m.task.id)}"><span class="chip">@${esc(m.person)}</span><span class="row-title">${esc(m.task.title)}</span><span class="muted afa-small">${esc(m.where === "comment" ? IT("inComment") : IT("inNotes"))} · ${esc(new Date(m.at).toLocaleDateString())}</span></div>`, "afa-men-list")}` : emptyHTML("people", IT("menNone"), IT("menNoneSub"))}`;
   };
   ACT["afa-men"] = (el, e, c) => { S.ui.afaMen = c.v; renderBody(); };
   NAV_EXTRA.push({ group: "extras", route: "mentions", label: IT("menTitle"), icon: "people", count: () => "" });

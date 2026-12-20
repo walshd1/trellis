@@ -34,11 +34,12 @@ test("OOPS-D02 helper: waits for in-flight work, runs the hooks in order, exits 
 test("OOPS-D03 real node: SIGTERM finishes the in-flight write, ends streams with a retry hint, releases the lock, exits 0", async () => {
   const s = await spawnServer({ TRELLIS_SHUTDOWN_GRACE_MS: "8000" });
   // an open live-update stream
+  let opened; const isOpen = new Promise(r => { opened = r; });
   const ssePromise = new Promise((resolve) => {
-    const req = http.get(s.base + "/v1/events", { headers: { Authorization: "Bearer " + TOKEN } }, res => { let buf = ""; res.on("data", c => { buf += c; }); res.on("end", () => resolve(buf)); res.on("close", () => resolve(buf)); });
-    req.on("error", e => resolve("error: " + e.message));
+    const req = http.get(s.base + "/v1/events", { headers: { Authorization: "Bearer " + TOKEN } }, res => { opened(); let buf = ""; res.on("data", c => { buf += c; }); res.on("end", () => resolve(buf)); res.on("close", () => resolve(buf)); });
+    req.on("error", e => { opened(); resolve("error: " + e.message); });
   });
-  await new Promise(r => setTimeout(r, 200));
+  await isOpen; // the stream is open (its headers arrived) before the signal, not after a fixed 200 ms
   // a slow PUT: headers and half the body now, the rest after SIGTERM
   const body = Buffer.from(JSON.stringify(snapWith("t-drain", "written while draining")));
   const put = new Promise((resolve, reject) => {

@@ -1,15 +1,17 @@
 /* Wave 5 larger gap closers in the real page (wave5-big.js (now js/core/sandbox.js, js/integrations/issue-sources.js, js/integrations/obsidian-vault.js, js/integrations/plugins-api.js, js/io/sign-in-import.js, js/projects/bookmarks.js, js/projects/workspace-isolation.js, js/tasks/comments.js, js/tasks/rich-notes.js, js/tasks/time-zones.js)). Test ids W5B-Sxx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
-   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US. */
+   Run: node app/test/wave5-big.smoke.js   (ONLY=W5B-S01,W5B-S03 runs a subset)
+   Network is blocked except the fake services each test routes; the clock is pinned to 2026-11-16 10:00; locale en-US.
+   Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5B-S04's voice-note comment needs Chromium's fake
+   microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, isChromium, launchOptions, skipChromiumOnly, settle } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const b = await chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
-  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: ["microphone"] }); const p = await ctx.newPage(); const errs = [];
+  const b = await browserType.launch(launchOptions(["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]));
+  const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US", permissions: isChromium ? ["microphone"] : [] }); const p = await ctx.newPage(); const errs = [];
   p.on("pageerror", e => errs.push(e.message));
   const routes = o.routes || {};
   await p.route(/^https?:\/\//, async r => {
@@ -26,8 +28,8 @@ const T = async (id, fn, o = {}) => {
   const go = r => ev(r => go(r), r).then(() => wait(250));
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   const flush = () => ev(() => { try { TrellisStorage.current && TrellisStorage.current.flush && TrellisStorage.current.flush(); } catch (e) {} });
-  const reload = async () => { await flush(); await p.reload(); await ready(); await wait(300); };
-  const reloaded = async () => { await p.waitForEvent("load", { timeout: 8000 }); await ready(); await wait(300); };
+  const reload = async () => { await flush(); await p.reload(); await ready(); await settle(p); };
+  const reloaded = async () => { await p.waitForEvent("load", { timeout: 8000 }); await ready(); await settle(p); };
   try { await fn({ p, ev, wait, ok, go, reload, reloaded, flush }); if (errs.length) throw new Error("page errors: " + errs.join(" | ")); }
   catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await b.close(); }
@@ -37,16 +39,16 @@ const T = async (id, fn, o = {}) => {
   /* W5B-S01 Mindwtr 241 isolation: a workspace with its own sync target syncs alone (as a plain library) while open, has its
      own sync settings and bookkeeping, the shared target never sees it, switching reloads, only it reminds while open; a
      workspace with its own settings keeps its preferences while storage keeps the shared ones; the title names the workspace. */
-  await T("W5B-S01", async ({ p, ev, ok, go, wait, reloaded }) => {
+  await T("W5B-S01", async ({ p, ev, ok, go, reloaded }) => {
     await ev(() => { createTask({ title: "Personal errand", status: "next" }); TrellisStorage.meta.patch("sync", { provider: "shared-mem", lastSyncAt: 111 }); OrgWs.add("Work"); OrgWs.add("Lab"); });
     await ev(() => { TrellisStorage.meta.set("w5dServer", { url: "https://personal.example", token: "tok-personal" }); TrellisStorage.meta.set("gxSources", [{ id: "src-personal" }]); });
     const ids = await ev(() => ({ work: OrgWs.list().find(w => w.name === "Work").id, lab: OrgWs.list().find(w => w.name === "Lab").id }));
     await ev(w => { OrgWs.switchTo(w); S.settings.areas.push({ id: "a-off", name: "Office", color: "#CF3E33" }); saveSettings(); createTask({ title: "Work report", status: "next", due: "2026-11-16T09:00", reminders: [] }); OrgWs.switchTo("default"); }, ids.work);
-    await wait(300);
+    await settle(p);
     ok(await ev(() => document.title) === "Trellis Tasks — Personal" || /Personal/.test(await ev(() => document.title)), "window title names the open workspace: " + await ev(() => document.title));
     await go("settings/data");
     ok(await p.locator('#viewBody select[data-act-change="w5b-ws-sync"]').count() === 2, "Settings → Data lists each extra workspace with a sync choice");
-    await p.selectOption(`#viewBody select[data-act-change="w5b-ws-sync"][data-v="${ids.work}"]`, "own"); await wait(200);
+    await p.selectOption(`#viewBody select[data-act-change="w5b-ws-sync"][data-v="${ids.work}"]`, "own"); await settle(p);
     ok(await ev(w => TrellisStorage.meta.get("wsConf")[w].sync, ids.work) === "own", "Work is isolated on this device");
     // the shared snapshot leaves Work out entirely
     let st = await ev(() => { const s = syncLiveState(); return { titles: Object.values(s.tasks).map(t => t.title), areas: (s.settings.areas || []).map(a => a.name) }; });
@@ -88,38 +90,38 @@ const T = async (id, fn, o = {}) => {
     ok(await ev(w => !S.tasks.zz && allWorkspacesData().areas.some(a => a.name === "Office" && a.workspaceId === w), ids.work), "shared apply skips isolated records and keeps the isolated workspace's areas");
     // own settings (not isolated): Lab keeps its own due-soon days; storage keeps the shared value
     await go("settings/data");
-    await p.selectOption(`#viewBody select[data-act-change="w5b-ws-settings"][data-v="${ids.lab}"]`, "own"); await wait(100);
-    await ev(l => OrgWs.switchTo(l), ids.lab); await wait(300);
+    await p.selectOption(`#viewBody select[data-act-change="w5b-ws-settings"][data-v="${ids.lab}"]`, "own"); await settle(p);
+    await ev(l => OrgWs.switchTo(l), ids.lab); await settle(p);
     ok(await ev(() => TrellisStorage.meta.wsPrefix()) === "", "Lab (not isolated) shares the sync target");
     await ev(() => { S.settings.dueSoonDays = 5; saveSettings(); });
-    await wait(400);
+    await settle(p);
     const stored = await ev(() => { TrellisStorage.current.flush(); const o = JSON.parse(localStorage.getItem("trellis-tasks-v1") || "{}"); return o.settings ? o.settings.dueSoonDays : "n/a"; });
     ok(stored !== 5, "storage keeps the shared value (" + stored + "), not Lab's own 5");
     ok(await ev(() => syncLiveState().settings.dueSoonDays) !== 5, "the shared sync snapshot carries the shared value too");
-    await ev(() => OrgWs.switchTo("default")); await wait(300);
+    await ev(() => OrgWs.switchTo("default")); await settle(p);
     ok(await ev(() => S.settings.dueSoonDays) !== 5, "Personal shows the shared due-soon days");
-    await ev(l => OrgWs.switchTo(l), ids.lab); await wait(300);
+    await ev(l => OrgWs.switchTo(l), ids.lab); await settle(p);
     ok(await ev(() => S.settings.dueSoonDays) === 5, "Lab shows its own due-soon days again");
   });
 
   /* W5B-S02 Mindwtr A18 sandbox: Settings → Data → Open sandbox; sample data; nothing saved or synced; Reset; Exit */
-  await T("W5B-S02", async ({ p, ev, ok, go, wait, reloaded, flush }) => {
-    await ev(() => createTask({ title: "Real library task", status: "inbox" })); await flush(); await wait(400);
+  await T("W5B-S02", async ({ p, ev, ok, go, reloaded, flush }) => {
+    await ev(() => createTask({ title: "Real library task", status: "inbox" })); await flush(); await settle(p);
     const before = await ev(() => localStorage.getItem("trellis-tasks-v1"));
     await go("settings/data");
     ok(/Sandbox \(sample data\)/.test(await p.locator("#viewBody").innerText()), "Settings → Data has the sandbox");
-    await p.click('#viewBody [data-act="w5b-sb-open"]'); await wait(150);
+    await p.click('#viewBody [data-act="w5b-sb-open"]'); await settle(p);
     ok(/Open the sandbox\?/.test(await p.locator("#modalWrap").innerText()), "a confirmation explains the sandbox first");
-    await p.click('#modalWrap [data-act="w5b-sb-go"]'); await wait(400);
+    await p.click('#modalWrap [data-act="w5b-sb-go"]'); await settle(p);
     const st = await ev(() => ({ n: Object.values(S.tasks).length, real: Object.values(S.tasks).some(t => t.title === "Real library task"), proj: Object.values(S.projects).length, banner: !!document.querySelector("#w5bSandbox"), title: document.title }));
     ok(st.n > 15 && !st.real && st.proj >= 2, "sample tasks and projects replace the library on screen: " + JSON.stringify(st));
     ok(st.banner && /Sandbox/.test(st.title), "banner with Reset / Exit and the window title say Sandbox");
     await ev(() => { const t = Object.values(S.tasks).find(x => x.status === "inbox"); updateTask(t.id, { title: "Edited in the sandbox" }); completeTask(Object.values(S.tasks).find(x => x.status === "next").id); });
-    await wait(500); await flush();
+    await settle(p); await flush();
     ok(await ev(() => localStorage.getItem("trellis-tasks-v1")) === before, "nothing reaches storage");
     ok(await ev(() => syncNow().then(() => "ran", e => e.code)) === "sandbox", "sync refuses to run in the sandbox");
     ok(await ev(() => activeReminderTimes(Object.values(S.tasks).find(t => (t.reminders || []).length)).length) === 0, "no reminders from sample tasks");
-    await p.click('#w5bSandbox [data-act="w5b-sb-reset"]'); await wait(300);
+    await p.click('#w5bSandbox [data-act="w5b-sb-reset"]'); await settle(p);
     ok(await ev(() => !Object.values(S.tasks).some(t => t.title === "Edited in the sandbox") && Object.values(S.tasks).some(t => t.title === "Call the bank about the card fee")), "Reset brings back the original samples");
     await Promise.all([reloaded(), p.click('#w5bSandbox [data-act="w5b-sb-exit"]')]);
     const back = await ev(() => ({ real: Object.values(S.tasks).some(t => t.title === "Real library task"), ex: Object.values(S.tasks).some(t => (t.tags || []).includes("example")), banner: !!document.querySelector("#w5bSandbox") }));
@@ -127,12 +129,12 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* W5B-S03 Todoist 20: per-task time zone in the drawer; reminders, calendar and the row chip use this device's zone */
-  await T("W5B-S03", async ({ p, ev, ok, go, wait }) => {
+  await T("W5B-S03", async ({ p, ev, ok, go }) => {
     const id = await ev(() => { S.settings.timeZone = "Europe/Berlin"; saveSettings(); const t = createTask({ title: "Call the New York office", status: "next", due: "2026-11-17T09:00", remindMode: "due" }); const f = createTask({ title: "Floating stretch", status: "next", due: "2026-11-17T09:00", remindMode: "due" }); window.__f = f.id; return t.id; });
-    await ev(id => openDrawer(id), id); await wait(250);
+    await ev(id => openDrawer(id), id); await settle(p);
     ok(await p.locator('#drawer select[data-act-change="w5b-tz"]').count() === 1, "drawer shows a Time zone field for a timed task");
     ok(/Floating/.test(await p.locator('#drawer select[data-act-change="w5b-tz"] option:checked').innerText()), "floating is the default");
-    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', "America/New_York"); await wait(250);
+    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', "America/New_York"); await settle(p);
     ok(await ev(id => S.tasks[id].tz, id) === "America/New_York", "task.tz saved");
     ok(/9:00 AM in New York = 3:00 PM your time/.test(await p.locator("#drawer .w5b-tz").innerText()), "drawer shows the time in both zones: " + (await p.locator("#drawer .w5b-tz").innerText()).replace(/\s+/g, " ").slice(0, 160));
     const rem = await ev(id => activeReminderTimes(S.tasks[id]).map(x => x.key + "@" + x.at), id);
@@ -142,47 +144,48 @@ const T = async (id, fn, o = {}) => {
     ok(cal.includes("2026-11-17 900"), "calendar places it at 15:00 here: " + cal);
     await ev(() => closeDrawer()); await go("next");
     ok(/🌐 3:00 PM here/.test(await p.locator("#viewBody").innerText()), "row chip shows the local time");
-    await ev(() => { S.settings.timeZone = "America/New_York"; saveSettings(); }); await wait(100);
+    await ev(() => { S.settings.timeZone = "America/New_York"; saveSettings(); }); await settle(p);
     ok(await ev(id => activeReminderTimes(S.tasks[id]).map(x => x.at)[0], id) === "2026-11-17T09:00", "in New York it reminds at 09:00");
-    await ev(id => openDrawer(id), id); await wait(200);
-    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', ""); await wait(200);
+    await ev(id => openDrawer(id), id); await settle(p);
+    await p.selectOption('#drawer select[data-act-change="w5b-tz"]', ""); await settle(p);
     ok(await ev(id => S.tasks[id].tz === undefined, id), "back to floating");
   });
 
   /* W5B-S04 Todoist 85: comment @mentions (known people), emoji reactions and a voice note inside a comment */
   await T("W5B-S04", async ({ p, ev, ok, wait }) => {
     const id = await ev(() => { ensurePerson("Priya Shah"); const t = createTask({ title: "Plan the offsite", status: "next" }); createTask({ title: "Venue", status: "waiting", assignee: "Sam" }); openDrawer(t.id); return t.id; });
-    await wait(250);
+    await settle(p);
     const ta = p.locator("#d-cmt"); await ta.click(); await ta.type("Can @pri");
-    await wait(150);
+    await settle(p);
     ok(await p.locator("#w5bMsug:not([hidden]) .w5b-msug-o").first().innerText() === "@Priya Shah", "typing @ suggests known people (people list and assignees)");
     await p.locator("#w5bMsug .w5b-msug-o").first().click(); await ta.type("book it? cc @Sam");
-    await ta.press("Control+Enter"); await wait(300);
+    await ta.press("Control+Enter"); await settle(p);
     const c = await ev(id => S.tasks[id].comments[0], id);
     ok(c && JSON.stringify(c.mentions) === '["Priya Shah","Sam"]' && c.text === "Can @Priya Shah book it? cc @Sam", "comment stores its mentions: " + JSON.stringify(c));
     ok(await p.locator("#drawer .cmt .w5b-mention").count() === 2, "mentions are highlighted");
-    await p.click('#drawer .cmt [data-act="w5b-react-pick"]'); await wait(100);
-    await p.click('#drawer .cmt .w5b-emojis [data-v="👍"]'); await wait(200);
+    await p.click('#drawer .cmt [data-act="w5b-react-pick"]'); await settle(p);
+    await p.click('#drawer .cmt .w5b-emojis [data-v="👍"]'); await settle(p);
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === '{"👍":["you"]}' && /👍 1/.test(await p.locator("#drawer .cmt .w5b-reacts").innerText()), "reaction added and shown");
-    await p.click('#drawer .cmt .w5b-react[data-v="👍"]'); await wait(200);
+    await p.click('#drawer .cmt .w5b-react[data-v="👍"]'); await settle(p);
     ok(await ev(id => JSON.stringify(S.tasks[id].comments[0].reactions), id) === "{}", "clicking it again removes it");
+    if (!isChromium) return skipChromiumOnly("W5B-S04", "fake microphone: voice-note comments");
     const supported = await ev(() => !!(window.fdRecorder && fdRecorder.supported()));
     ok(supported, "audio recording is available (fake microphone)");
-    await p.click('#drawer [data-act="w5b-cmt-voice"]'); await wait(1300);
+    await p.click('#drawer [data-act="w5b-cmt-voice"]'); await wait(1300); // a real recording: it needs audio to keep
     await p.click('#drawer [data-act="w5b-cmt-voice"]');
-    await p.waitForFunction(id => (S.tasks[id].comments || []).some(c => c.voice), id, { timeout: 8000 }); await wait(300);
+    await p.waitForFunction(id => (S.tasks[id].comments || []).some(c => c.voice), id, { timeout: 8000 }); await settle(p);
     const v = await ev(id => { const t = S.tasks[id]; const c = t.comments.find(x => x.voice); const a = t.attachments.find(x => x.id === c.voice); return { type: a && a.type, flag: a && a.commentVoice, audio: !!document.querySelector("#drawer .cmt .w5b-voice audio") }; }, id);
     ok(/^audio\//.test(v.type) && v.flag && v.audio, "voice note posted as a comment with a player: " + JSON.stringify(v));
-    await ev(id => { const c = S.tasks[id].comments.find(x => x.voice); document.querySelector(`#drawer [data-act="cmt-del"][data-v="${c.id}"]`).click(); }, id); await wait(200);
+    await ev(id => { const c = S.tasks[id].comments.find(x => x.voice); document.querySelector(`#drawer [data-act="cmt-del"][data-v="${c.id}"]`).click(); }, id); await settle(p);
     ok(await ev(id => !S.tasks[id].attachments.some(a => a.commentVoice), id), "deleting the comment removes its recording");
   });
 
   /* W5B-S05 OmniFocus 60: wider plug-in API (projects, tags, perspectives, forms / confirm) and shared plug-ins that need
      approval on each device */
-  await T("W5B-S05", async ({ p, ev, ok, go, wait }) => {
+  await T("W5B-S05", async ({ p, ev, ok, go }) => {
     await ev(() => createTask({ title: "Buy stamps", status: "next", tags: ["errand"] }));
     await go("settings/integrations");
-    await p.check('[data-act-change="ox-plg-enable"]'); await wait(150);
+    await p.check('[data-act-change="ox-plg-enable"]'); await settle(p);
     const code = `trellis.command("go", "Run errand helper", async () => {
   const p = await trellis.projects.add({ name: "From plug-in", color: "#336699" });
   await trellis.projects.update(p.id, { status: "someday" });
@@ -195,10 +198,11 @@ const T = async (id, fn, o = {}) => {
   try { await trellis.tasks.add({ title: v.title + (v.urgent ? " (urgent)" : "") + " " + v.when + " tags=" + tags.map(t => t.name + ":" + t.count).join(",") + " pv=" + inPv.length + " yes=" + yes, projectId: p.id }); } catch (e) { trellis.toast("ERR " + e.message); }
 });`;
     await p.fill('form[data-form="ox-plg-add"] input[name="name"]', "Errand helper"); await p.fill('form[data-form="ox-plg-add"] textarea[name="code"]', code);
-    await p.click('form[data-form="ox-plg-add"] button.primary'); await wait(800);
+    await p.click('form[data-form="ox-plg-add"] button.primary'); await settle(p);
     await p.click('[data-act="ox-plg-run"]');
     await p.waitForSelector("#modalWrap .w5b-plg-dlg form", { timeout: 5000 });
-    ok(/From the plug-in “Errand helper”/.test(await p.locator("#modalWrap").innerText()), "the form names the plug-in that asks");
+    // textContent: innerText leaves out text the browser has not rendered yet, as while the modal opens (WebKit)
+    ok(/From the plug-in “Errand helper”/.test(await p.locator("#modalWrap .w5b-plg-from").textContent()), "the form names the plug-in that asks");
     await p.fill("#modalWrap input[name=title]", "Post the parcel"); await p.check("#modalWrap input[name=urgent]"); await p.selectOption("#modalWrap select[name=when]", "later");
     await p.click("#modalWrap button.primary");
     await p.waitForSelector('#modalWrap [data-act="w5b-plg-dlg"][data-v="ok"]', { timeout: 5000 });
@@ -208,7 +212,7 @@ const T = async (id, fn, o = {}) => {
     ok(/^Post the parcel \(urgent\) later tags=.*\berrand:1\b.* pv=1 yes=true$/.test(r.title) && r.proj === "From plug-in" && r.status === "someday" && r.color === "#336699" && r.pv.includes("Errands=#errand"), "projects, tags, perspectives, form and confirm work: " + JSON.stringify(r));
     // share it with my devices (two clicks), then act as another device: it does not run until allowed there
     await go("settings/integrations");
-    await p.click('[data-act="w5b-plg-share"]'); await wait(100); await p.click('[data-act="w5b-plg-share"]'); await wait(200);
+    await p.click('[data-act="w5b-plg-share"]'); await settle(p); await p.click('[data-act="w5b-plg-share"]'); await settle(p);
     // red-team fix (WEB-01 / SUP-01): the shared copy is labelled with the SHA-256 of its code, not the 32-bit FNV hash
     const sh = await ev(async () => { const out = []; for (const x of S.settings.syncedPlugins) out.push(x.name + ":" + (x.hash === "sha256:" + await TrellisSafe.sha256Hex(x.code))); return out; });
     ok(JSON.stringify(sh) === '["Errand helper:true"]', "shared copy is in settings.syncedPlugins (synced), labelled with its SHA-256");
@@ -216,16 +220,16 @@ const T = async (id, fn, o = {}) => {
     await go("settings/integrations");
     ok(!(await ev(id => !!OrgPlugins.running[id], pid)), "on a device that has not allowed it, the shared plug-in does not run");
     ok(/Shared from your other devices/.test(await p.locator("#viewBody").innerText()) && await p.locator("#viewBody .w5b-plg-in pre").count() === 1, "it is listed with its code to review");
-    await p.click('[data-act="w5b-plg-allow"]'); await wait(100); await p.click('[data-act="w5b-plg-allow"]'); await wait(500);
+    await p.click('[data-act="w5b-plg-allow"]'); await settle(p); await p.click('[data-act="w5b-plg-allow"]'); await settle(p);
     ok(await ev(id => !!OrgPlugins.running[id], pid), "after allowing it here, it runs");
-    await ev(() => { const l = S.settings.syncedPlugins.map(x => Object.assign({}, x, { code: x.code + "\n// changed", hash: W5B.fnv(x.code + "\n// changed") })); S.settings.syncedPlugins = l; saveSettings(); }); await wait(400);
+    await ev(() => { const l = S.settings.syncedPlugins.map(x => Object.assign({}, x, { code: x.code + "\n// changed", hash: W5B.fnv(x.code + "\n// changed") })); S.settings.syncedPlugins = l; saveSettings(); }); await settle(p);
     ok(!(await ev(id => !!OrgPlugins.running[id], pid)), "changed code stops until it is allowed again");
   });
 
   /* W5B-S06 Mindwtr 247: watch a vault folder (File System Access handle), pick up changes and deletions, write completions
      back to the checkbox line only */
   // Wave 6 (W6D-11, Mindwtr 247 note): the watch keeps inline #tags visible in titles, like Mindwtr, so titles below include them.
-  await T("W5B-S06", async ({ ev, ok, wait }) => {
+  await T("W5B-S06", async ({ p, ev, ok }) => {
     await ev(() => {
       const store = { "Projects/Website.md": "# Website\n- [ ] Draft homepage copy 📅 2026-11-25 #writing\n  - [ ] Collect quotes\n- [x] Pick domain name\n", "Errands.md": "- [ ] Buy stamps #errand\n" };
       const mt = {}; Object.keys(store).forEach(k => { mt[k] = 1000; });
@@ -236,7 +240,7 @@ const T = async (id, fn, o = {}) => {
         async queryPermission() { return "granted"; }, async requestPermission() { return "granted"; } });
       window.__vault = { store, mt, root: dirH("", "testvault") };
     });
-    await ev(() => Lazy.load("obsidian").then(() => W5BUI.obsConnect(window.__vault.root, false))); await wait(300); // the vault watch is a Lazy group (js/integrations/obsidian-vault.js)
+    await ev(() => Lazy.load("obsidian").then(() => W5BUI.obsConnect(window.__vault.root, false))); await settle(p); // the vault watch is a Lazy group (js/integrations/obsidian-vault.js)
     const r1 = await ev(() => { const g = x => Object.values(S.tasks).find(t => t.title === x && !t.deletedAt); return { draft: g("Draft homepage copy #writing") && g("Draft homepage copy #writing").due, stamps: !!g("Buy stamps #errand"), done: g("Pick domain name") && g("Pick domain name").status, vault: g("Buy stamps #errand") && g("Buy stamps #errand").obsVault }; });
     ok(r1.draft === "2026-11-25" && r1.stamps && r1.done === "done" && r1.vault === "testvault", "vault tasks imported when connected: " + JSON.stringify(r1));
     await ev(() => completeTask(Object.values(S.tasks).find(t => t.title === "Draft homepage copy #writing").id)); await ev(() => W5BUI.lastWb);
@@ -266,7 +270,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* W5B-S07 Vikunja: tables and images in the rich editor (round-trip to Markdown); list background photos that sync */
-  await T("W5B-S07", async ({ p, ev, ok, wait }) => {
+  await T("W5B-S07", async ({ p, ev, ok }) => {
     ok(await ev(() => UX.roundTrip("Shopping\n\n| Item | Qty |\n| --- | --- |\n| Paint | 2 |")) === "Shopping\n\n| Item | Qty |\n| --- | --- |\n| Paint | 2 |", "a Markdown table round-trips through the rich editor");
     const id = await ev(async () => {
       const c = document.createElement("canvas"); c.width = 40; c.height = 30; const g = c.getContext("2d"); g.fillStyle = "#3a7"; g.fillRect(0, 0, 40, 30);
@@ -279,15 +283,15 @@ const T = async (id, fn, o = {}) => {
     ok(/<img src="data:image\/png/.test(await ev(md => UX.mdToHtml(md), md)), "the editor shows the attached image");
     ok(/data:image\/png/.test(await ev(md => notesMarkdownHTML(md), md)), "the Markdown preview resolves the attachment too");
     // toolbar: table and image buttons
-    await ev(id => { S.ui.notesMode = { [id]: "rich" }; openDrawer(id); }, id); await wait(300);
-    await p.click("#ux-rich"); await p.click('#drawer [data-act="ux-rt"][data-v="table"]'); await wait(200);
-    await wait(600);
+    await ev(id => { S.ui.notesMode = { [id]: "rich" }; openDrawer(id); }, id); await settle(p);
+    await p.click("#ux-rich"); await p.click('#drawer [data-act="ux-rt"][data-v="table"]'); await settle(p);
+    await settle(p);
     ok(/\| Column 1 \| Column 2 \|\n\| --- \| --- \|\n\| +\| +\|/.test(await ev(id => S.tasks[id].notes, id)), "Table button inserts a table saved as a Markdown table: " + JSON.stringify(await ev(id => S.tasks[id].notes, id)));
-    await p.click("#ux-rich td"); await p.click('#drawer [data-act="ux-rt"][data-v="table"]'); await wait(600);
+    await p.click("#ux-rich td"); await p.click('#drawer [data-act="ux-rt"][data-v="table"]'); await settle(p);
     ok((await ev(id => S.tasks[id].notes, id)).split("\n").filter(l => l.startsWith("|")).length === 4, "inside a table the button adds a row");
-    await p.click('#drawer [data-act="ux-rt"][data-v="image"]'); await wait(200);
+    await p.click('#drawer [data-act="ux-rt"][data-v="image"]'); await settle(p);
     ok(await p.locator("#drawer .w5b-imgpick .w5b-imgo").count() === 1, "Image button lists the task's image attachments");
-    await p.click("#drawer .w5b-imgpick .w5b-imgo"); await wait(600);
+    await p.click("#drawer .w5b-imgpick .w5b-imgo"); await settle(p);
     ok((await ev(id => S.tasks[id].notes, id)).includes(`![sketch.png](attachment:${att})`), "picking one embeds it in the notes");
     await ev(() => closeDrawer());
     // background photo upload → small synced copy in settings.bgPhotos
@@ -299,7 +303,7 @@ const T = async (id, fn, o = {}) => {
     });
     ok(bg.n === 1 && bg.jpeg && bg.size <= 400 * 1024 && bg.theme && bg.theme.bg === "img:" + bg.id, "the photo is stored small in synced settings and used for Inbox: " + JSON.stringify(Object.assign({}, bg, { id: undefined })));
     // another device: the photo is not in its IndexedDB, only in the synced settings
-    await ev(id => { UX.imgs.delete(id); UX.imgMeta = []; document.body.classList.remove("ux-themed"); S.settings.bgPhotos = S.settings.bgPhotos.map(x => Object.assign({}, x, { updatedAt: x.updatedAt + 1 })); render(); }, bg.id); await wait(300);
+    await ev(id => { UX.imgs.delete(id); UX.imgMeta = []; document.body.classList.remove("ux-themed"); S.settings.bgPhotos = S.settings.bgPhotos.map(x => Object.assign({}, x, { updatedAt: x.updatedAt + 1 })); render(); }, bg.id); await settle(p);
     ok(await ev(id => UX.imgs.has(id) && document.body.classList.contains("ux-themed"), bg.id), "a device without the photo shows it from the synced copy");
   });
 
@@ -312,28 +316,29 @@ const T = async (id, fn, o = {}) => {
     const pid = await ev(() => { const pr = createProject({ name: "Release" }); pr.bookmarks = [{ id: "b1", title: "Spec", url: "https://example.com/spec" }, { id: "b2", title: "Plan.pdf", kind: "file", target: "/Users/me/Plan.pdf" }, { id: "b3", title: "Build", kind: "command", target: "npm run build" }]; saveProject(pr); return pr.id; });
     await go("project-" + pid);
     ok(await p.locator("#viewBody .ox-bmbar .w5b-bm.w5b-bm-off").count() === 2, "file and command bookmarks show disabled in the web build");
-    await p.click('#viewBody .w5b-bm[data-v="b3"]', { force: true }); await wait(150);
-    ok(/open only in the Trellis desktop app/.test(await ev(() => document.body.innerText)), "clicking one explains why");
-    await p.click('[data-act="ox-bookmarks"]'); await wait(200);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]', { force: true });
+    // the notice is a toast: wait for it rather than a fixed time (the click can take longer than 150 ms on WebKit)
+    ok(await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some(n => /open only in the Trellis desktop app/.test(n.textContent)), null, { timeout: 5000 }).then(() => true, () => false), "clicking one explains why");
+    await p.click('[data-act="ox-bookmarks"]'); await settle(p);
     ok(await p.locator("#viewBody .w5b-bmform select[disabled]").count() === 1, "the add-file-or-command form is disabled here, with the reason");
     // desktop app (Tauri bridge stub): confirmation per bookmark, then the native command
-    await ev(() => { window.__calls = []; window.__TAURI__ = { core: { invoke: async (c, a) => { window.__calls.push([c, a]); return true; } } }; W5BUI.test.tauri = true; renderBody(); }); await wait(250);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await wait(150);
+    await ev(() => { window.__calls = []; window.__TAURI__ = { core: { invoke: async (c, a) => { window.__calls.push([c, a]); return true; } } }; W5BUI.test.tauri = true; renderBody(); }); await settle(p);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
     ok(/Run this command\?/.test(await p.locator("#modalWrap").innerText()) && /npm run build/.test(await p.locator("#modalWrap").innerText()), "first run asks with the exact command");
-    await p.click('#modalWrap [data-act="w5b-bm-confirm"]'); await wait(150);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await wait(150);
+    await p.click('#modalWrap [data-act="w5b-bm-confirm"]'); await settle(p);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
     ok(JSON.stringify(await ev(() => window.__calls)) === JSON.stringify([["bookmark_run", { program: "npm", args: ["run", "build"] }], ["bookmark_run", { program: "npm", args: ["run", "build"] }]]), "runs through the desktop command; the second click needs no new confirmation");
-    await ev(pid => { const pr = S.projects[pid]; pr.bookmarks[2].target = "rm -rf /tmp/x"; saveProject(pr); }, pid); await wait(200);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await wait(150);
+    await ev(pid => { const pr = S.projects[pid]; pr.bookmarks[2].target = "rm -rf /tmp/x"; saveProject(pr); }, pid); await settle(p);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
     ok(/rm -rf \/tmp\/x/.test(await p.locator("#modalWrap").innerText()) && (await ev(() => window.__calls.length)) === 2, "a changed target asks again");
     await ev(() => closeModal());
-    await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Notes.md"); await p.click("#viewBody .w5b-bmform button"); await wait(200);
+    await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Notes.md"); await p.click("#viewBody .w5b-bmform button"); await settle(p);
     ok(await ev(pid => S.projects[pid].bookmarks.some(b => b.kind === "file" && b.title === "Notes.md"), pid), "a file bookmark can be added in the desktop app");
     // issue sources
     await go("settings/integrations");
     ok(await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="gitea"]').count() === 1 && await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="redmine"]').count() === 1, "Gitea and Redmine appear as issue sources");
     await ev(() => TrellisStorage.meta.set("gxSources", [{ id: "s1", type: "gitea", token: "gt", baseUrl: "https://git.example.test" }, { id: "s2", type: "redmine", token: "rk", baseUrl: "https://rm.example.test" }, { id: "s3", type: "github", token: "gh", baseUrl: "https://gh.example.test" }]));
-    await ev(() => GXUI.syncSources(null, true)); await wait(300);
+    await ev(() => GXUI.syncSources(null, true)); await settle(p);
     const imp = await ev(() => Object.values(S.tasks).filter(t => t.ext && ["gitea", "redmine", "github"].includes(t.ext.system)).map(t => t.ext.system + ":" + t.title).sort());
     ok(JSON.stringify(imp) === JSON.stringify(["gitea:Fix login (o/r#3)", "github:Ship it (o/r#1)", "redmine:Printer jam (#42)"]), "issues imported from Gitea, Redmine (and GitHub): " + JSON.stringify(imp));
     await ev(() => Object.values(S.tasks).filter(t => t.ext && ["gitea", "redmine", "github"].includes(t.ext.system)).forEach(t => { t.tsd = { "2026-11-15": 5400 }; saveTask(t); }));
@@ -359,23 +364,33 @@ const T = async (id, fn, o = {}) => {
 
   /* W5B-S09 Vikunja VK-S05: Trello and Microsoft To Do import by signing in (same preview and undo as files) */
   const board = { id: "b1", name: "Home board", desc: "", lists: [{ id: "l1", name: "To do", closed: false }, { id: "l2", name: "Done", closed: false }], cards: [{ id: "c1", name: "Fix the gate", idList: "l1", desc: "hinge", closed: false, idChecklists: ["k1"], labels: [], shortUrl: "https://trello.com/c/1" }, { id: "c2", name: "Paint the fence", idList: "l2", desc: "", closed: false, labels: [] }], checklists: [{ id: "k1", idCard: "c1", name: "Parts", checkItems: [{ name: "Screws", state: "complete" }, { name: "Hinge", state: "incomplete" }] }], labels: [], actions: [] };
-  await T("W5B-S09", async ({ p, ev, ok, go, wait }) => {
+  await T("W5B-S09", async ({ p, ev, ok, go }) => {
     await go("settings/data");
     ok(/Import by signing in: Trello and Microsoft To Do/.test(await p.locator("#viewBody").innerText()), "Settings → Data offers sign-in imports");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
-    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]'); await wait(100);
+    // type into the Trello form and Save until the value is stored: the Settings page can still redraw (its Lazy sections load
+    // and refresh it) between the fill and the click on a busy machine, which empties the field before it is saved
+    const trSave = async (name, value) => {
+      for (let i = 0; i < 5; i++) {
+        await p.fill(`form[data-form="w5b-tr-key"] input[name="${name}"]`, value); await p.click('form[data-form="w5b-tr-key"] button');
+        if (await p.waitForFunction(([k, v]) => (TrellisStorage.meta.get("w5bTrello", {}) || {})[k] === v, [name, value], { timeout: 3000 }).then(() => true, () => false)) return;
+      }
+      throw new Error("the Trello " + name + " was never saved");
+    };
+    await trSave("key", "0123456789abcdef0123456789abcdef");
+    await ev(() => { W5BUI.test.noRedirect = true; }); await p.click('[data-act="w5b-tr-signin"]');
+    await p.waitForFunction(() => !!W5BUI.imports.lastAuth, null, { timeout: 5000 }).catch(() => {});
     ok(/^https:\/\/trello\.com\/1\/authorize\?.*scope=read.*key=0123456789abcdef/.test(await ev(() => W5BUI.imports.lastAuth)), "Sign in with Trello opens Trello's authorize page (read only)");
-    await p.fill('form[data-form="w5b-tr-key"] input[name="token"]', "f".repeat(64)); await p.click('form[data-form="w5b-tr-key"] button'); await wait(150);
+    await trSave("token", "f".repeat(64));
     await p.click('[data-act="w5b-tr-boards"]'); await p.waitForSelector('#viewBody select[name="w5b-tr-board"]', { timeout: 5000 });
     await p.click('[data-act="w5b-tr-import"]'); await p.waitForFunction(() => /Import from Trello/.test((document.querySelector("#modalWrap") || {}).innerText || ""), null, { timeout: 5000 });
     ok(/2\s*new tasks/.test(await p.locator("#modalWrap").innerText()), "the usual import preview opens");
-    await p.click('#modalWrap [data-act="io-apply"]'); await wait(300);
+    await p.click('#modalWrap [data-act="io-apply"]'); await settle(p);
     const tr = await ev(() => { const g = Object.values(S.tasks).find(t => t.title === "Fix the gate"); return { steps: g && g.steps.map(s => s.text + ":" + s.done).join(","), done: (Object.values(S.tasks).find(t => t.title === "Paint the fence") || {}).status }; });
     ok(tr.steps === "Screws:true,Hinge:false", "Trello cards with checklists imported: " + JSON.stringify(tr));
     await ev(() => closeModal());
-    await ev(() => { TrellisStorage.meta.set("gxMs", { clientId: "cid", accessToken: "tok", expiresAt: Date.now() + 3600e3, graphBase: "https://graph.example.test/v1.0" }); refreshSettings(); }); await wait(200);
+    await ev(() => { TrellisStorage.meta.set("gxMs", { clientId: "cid", accessToken: "tok", expiresAt: Date.now() + 3600e3, graphBase: "https://graph.example.test/v1.0" }); refreshSettings(); }); await settle(p);
     await p.click('[data-act="w5b-ms-import"]'); await p.waitForFunction(() => /Import from Microsoft To Do/.test((document.querySelector("#modalWrap") || {}).innerText || ""), null, { timeout: 5000 });
-    await p.click('#modalWrap [data-act="io-apply"]'); await wait(300);
+    await p.click('#modalWrap [data-act="io-apply"]'); await settle(p);
     const ms = await ev(() => { const t = Object.values(S.tasks).find(t => t.title === "Renew passport"); return t && { starred: t.starred, steps: (t.steps || []).length }; });
     ok(ms && ms.steps === 1, "Microsoft To Do lists imported through Graph: " + JSON.stringify(ms));
   }, { routes: {
@@ -387,11 +402,11 @@ const T = async (id, fn, o = {}) => {
   } });
 
   /* W5B-S10 400 px dark: the new settings sections and the drawer fields fit */
-  await T("W5B-S10", async ({ ev, ok, go, wait }) => {
+  await T("W5B-S10", async ({ p, ev, ok, go }) => {
     await ev(() => { OrgWs.add("Work"); const t = createTask({ title: "Zone call", status: "next", due: "2026-11-17T09:00", tz: "America/New_York" }); t.comments = [{ id: "c1", text: "Hi @Sam", at: Date.now(), reactions: { "👍": ["you"] } }]; saveTask(t); window.__z = t.id; });
     const bad = {};
     for (const r of ["settings/data", "settings/integrations", "settings/sync", "settings/appearance"]) { await go(r); const w = await ev(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad[r] = w; }
-    await ev(() => openDrawer(window.__z)); await wait(250); const w = await ev(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad.drawer = w;
+    await ev(() => openDrawer(window.__z)); await settle(p); const w = await ev(() => document.documentElement.scrollWidth - innerWidth); if (w > 1) bad.drawer = w;
     ok(!Object.keys(bad).length, "no horizontal scroll " + JSON.stringify(bad));
   }, { width: 400, dark: true });
 

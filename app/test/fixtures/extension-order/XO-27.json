@@ -1,0 +1,59 @@
+[
+ {
+  "check": "tags and contexts with dropped items",
+  "want": [
+   [
+    "colour",
+    "keep",
+    "new"
+   ],
+   [
+    "colour",
+    "keep",
+    "new",
+    "old"
+   ],
+   [
+    "errands",
+    "work"
+   ],
+   [
+    "errands",
+    "home",
+    "home/garden",
+    "work",
+    "work/desk",
+    "work/desk/left"
+   ]
+  ]
+ },
+ {
+  "check": "nested-area filter",
+  "want": [
+   [
+    "in A,in B,in C",
+    "{\"A\":\"in\"}"
+   ],
+   [
+    "in A,in D,none",
+    "{\"B\":\"out\"}"
+   ],
+   [
+    "in A,in B",
+    "{\"A\":\"in\",\"C\":\"out\"}"
+   ],
+   [
+    "in A,in B,in C,in D,none",
+    "{}"
+   ],
+   [
+    "in D",
+    "{\"D\":\"in\"}"
+   ]
+  ]
+ },
+ {
+  "check": "not applied to the Inbox",
+  "want": true
+ }
+]

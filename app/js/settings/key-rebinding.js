@@ -11,15 +11,15 @@
   const W = UX;
   const { $1, EL, FIELDS, PRESETS, RT_BTNS, SECTIONS, TOKEN_KINDS, UT, applyTheme, hlAll, injectThemeControls, placeEditor, refresh, renderHL, typingEl } = W._h;
   /* ======================================================================
-     5. KEYBOARD: PER-KEY REBINDING AND A MICROSOFT TO DO PRESET
+     KEYBOARD: PER-KEY REBINDING AND A MICROSOFT TO DO PRESET
      ====================================================================== */
   const withTask = fn => () => { const t = curTask(); if (!t) return false; fn(t); };
-  const focusQA = () => { const q = $1("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
+  const focusQA = () => { const q = $1("#qa"); if (q) q.focus(); else openCapture(); };
   /** Add the task to My Day (moving an Inbox task to Next) or take it out again when it is already in today's My Day,
    * with a toast. */
   const myDayToggle = t => { const on = VS(t, "myDay") === today(); updateTask(t.id, on ? { myDay: null } : Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})); toast(on ? UT("mydayOff", "Removed from My Day") : UT("mydayOn", "Added to My Day")); };
   const undo = () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } };
-  const sync = () => { if (typeof manualSync === "function") manualSync(); };
+  const sync = () => { manualSync(); };
   const searchF = () => { const s = $1("#search"); if (s) s.focus(); };
   const newList = () => (ACT["new-project"] ? ACT["new-project"](null) : false);
   /* [id, English label, run] — run returns false to let the key fall through. */
@@ -31,7 +31,7 @@
     ["addMyDay", "Add to or remove from My Day", withTask(myDayToggle)], ["duplicate", "Duplicate", withTask(t => duplicateTaskAction(t.id))],
     ["delete", "Delete", withTask(t => trashTask(t.id))], ["rename", "Rename", withTask(t => { openDrawer(t.id); setTimeout(() => { const x = $1("#d-title"); if (x) x.focus(); }, 0); })],
     ["quickMove", "Quick Move to a list or project", () => (typeof quickMove === "function" ? quickMove() : false)], ["undo", "Undo", undo], ["sync", "Sync now", sync],
-    ["zen", "Focus mode (hide the sidebar)", () => document.body.classList.toggle("zen")], ["density", "Change list density", () => (typeof cycleDensity === "function" ? cycleDensity() : false)],
+    ["zen", "Focus mode (hide the sidebar)", () => document.body.classList.toggle("zen")], ["density", "Change list density", () => cycleDensity()],
     ["newProject", "New project (list)", newList],
     ["goInbox", "Go to Inbox", () => go("inbox")], ["goMyDay", "Go to My Day", () => go("myday")], ["goToday", "Go to Today", () => go("today")], ["goUpcoming", "Go to Upcoming", () => go("upcoming")],
     ["goNext", "Go to Next actions", () => go("next")], ["goFocus", "Go to Focus", () => go("focus")], ["goImportant", "Go to Important", () => go("important")], ["goCalendar", "Go to Calendar", () => go("calendar")], ["goSettings", "Go to Settings", () => go("settings")],
@@ -66,7 +66,7 @@
   }
   W.effKey = effKey; W.conflicts = conflicts; W.defKey = defKey; W.keyLabel = keyLabel; W.keyReserved = k => RESERVED.test(k); // js/io/io-look.js
    W.actions = skip => ACTIONS.filter(a => !(skip && skip.test(a[0]))).map(a => [a[0], actLabel(a[0])]); W.runAction = id => (ACT_BY[id] ? ACT_BY[id][2]() : null); // js/taskwarrior/shortcuts.js
-  const keyNameOf = e => (typeof KP !== "undefined" && KP.keyName ? KP.keyName(e) : e.key);
+  const keyNameOf = e => (KP.keyName ? KP.keyName(e) : e.key);
   /** Handle the keydown while an action is waiting for its new key (UX.rec): modifiers alone are ignored, Tab passes,
    * Escape cancels; any other key becomes the action's key (removed from S.settings.keyMap when it equals the preset's
    * default), is saved and toasted with any clash. Returns true when the key was used. */
@@ -77,7 +77,7 @@
     if (e.key === "Escape") { refresh(); return true; }
     const name = keyNameOf(e); const km = Object.assign({}, keyMap());
     if (name === defKey(id)) delete km[id]; else km[id] = name;
-    S.settings.keyMap = km; saveSettings();
+    setSetting("keyMap", km);
     const other = (conflicts()[id] || []).map(actLabel);
     toast(other.length ? UT("keySetConflict", "{key} now runs “{action}”. It is also the key for {others}; your choice wins.", { key: keyLabel(name), action: actLabel(id), others: other.join(", ") }) : UT("keySet", "{key} now runs “{action}”.", { key: keyLabel(name), action: actLabel(id) }));
     refresh(); setTimeout(() => { const b = $1(`#viewBody [data-act="ux-rebind"][data-v="${id}"]`); if (b) b.focus(); }, 30);
@@ -100,11 +100,11 @@
     return Object.keys(km).some(a => ACT_BY[a] && defKey(a) === name && km[a] !== name);
   };
   ACT["ux-rebind"] = (el, e, c) => { W.rec = c.v; refresh(); setTimeout(() => { const b = $1(`#viewBody [data-act="ux-rebind"][data-v="${c.v}"]`); if (b) b.focus(); }, 30); };
-  ACT["ux-keymap-clear"] = (el, e, c) => { const km = Object.assign({}, keyMap(), { [c.v]: "" }); if (!defKey(c.v)) delete km[c.v]; S.settings.keyMap = km; saveSettings(); refresh(); };
-  ACT["ux-keymap-reset"] = (el, e, c) => { const km = Object.assign({}, keyMap()); delete km[c.v]; S.settings.keyMap = km; saveSettings(); refresh(); };
+  ACT["ux-keymap-clear"] = (el, e, c) => { const km = Object.assign({}, keyMap(), { [c.v]: "" }); if (!defKey(c.v)) delete km[c.v]; setSetting("keyMap", km); refresh(); };
+  ACT["ux-keymap-reset"] = (el, e, c) => { const km = Object.assign({}, keyMap()); delete km[c.v]; setSetting("keyMap", km); refresh(); };
   ACT["ux-keymap-reset-all"] = el => {
     if (!el.dataset.confirm) { el.dataset.confirm = "1"; el.textContent = UT("resetAllConfirm", "Confirm: reset every key"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.textContent = UT("resetAll", "Reset all keys"); } }, 3000); return; }
-    S.settings.keyMap = {}; saveSettings(); refresh(); toast(UT("resetDone", "All keys are back to the {preset} preset.", { preset: (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[preset()]) || preset() }));
+    setSetting("keyMap", {}); refresh(); toast(UT("resetDone", "All keys are back to the {preset} preset.", { preset: KEY_PRESET_LABELS[preset()] || preset() }));
   };
   /** Settings → Keyboard → Customise shortcuts: one row per rebindable action with its effective key, Record / Clear /
    * Reset buttons and warnings for clashing or browser-reserved keys, plus Reset all. */
@@ -116,7 +116,7 @@
       return `<div class="ux-krow ${custom ? "custom" : ""} ${rec ? "rec" : ""}" data-kact="${id}" role="listitem"><span class="ux-kname">${esc(actLabel(id))}</span><span class="kbd ux-kkey">${esc(rec ? UT("pressKey", "Press a key…") : keyLabel(k))}</span>
         <span class="hstack ux-kbtns"><button type="button" class="btn sm" data-act="ux-rebind" data-v="${id}" aria-label="${esc((rec ? UT("recording", "Listening… Esc cancels") : UT("record", "Change")) + ": " + UT("recordFor", "Record a key for {action}", { action: actLabel(id) }))}">${esc(rec ? UT("recording", "Listening… Esc cancels") : UT("record", "Change"))}</button>${k ? `<button type="button" class="btn sm" data-act="ux-keymap-clear" data-v="${id}">${esc(UT("clearKey", "Remove"))}</button>` : ""}${custom ? `<button type="button" class="btn sm" data-act="ux-keymap-reset" data-v="${id}">${esc(UT("resetKey", "Reset"))}</button>` : ""}</span>${warn ? `<span class="ux-kwarn">${warn}</span>` : ""}</div>`;
     }).join("");
-    return `<p class="muted ux-small">${esc(UT("keysSub", "Change any single key on top of the {preset} preset. Your keys sync to your other devices. Two-key sequences (g i, s n …) stay as they are.", { preset: (typeof KEY_PRESET_LABELS !== "undefined" && KEY_PRESET_LABELS[pre]) || pre }))}</p>
+    return `<p class="muted ux-small">${esc(UT("keysSub", "Change any single key on top of the {preset} preset. Your keys sync to your other devices. Two-key sequences (g i, s n …) stay as they are.", { preset: KEY_PRESET_LABELS[pre] || pre }))}</p>
       <div class="ux-keys" role="list">${rows}</div>
       <div><button type="button" class="btn sm" data-act="ux-keymap-reset-all" ${Object.keys(km).length ? "" : "disabled"}>${esc(UT("resetAll", "Reset all keys"))}</button></div>`;
   }
@@ -129,7 +129,7 @@
   });
   /* Microsoft To Do preset (Windows shortcuts). Browsers keep Ctrl+N, Ctrl+T and Ctrl+1…9 for themselves, so Alt
      versions are added; the Ctrl keys work in the desktop app. */
-  if (typeof KP !== "undefined" && KP.P && !KP.P.mstodo) {
+  if (KP.P && !KP.P.mstodo) {
     const go2 = r => () => go(r);
     KP.P.mstodo = {
       chords: null,
@@ -145,15 +145,15 @@
         ["Ctrl+R or F5", UT("ms.sync", "Sync now")], ["Ctrl+F", UT("ms.search", "Search")], ["Ctrl+L or Alt+L", UT("ms.list", "New list (project)")], ["Alt+1 … Alt+5", UT("ms.go", "My Day, Important, Planned (Upcoming), Next actions, Inbox (Ctrl+1…5 in the desktop app)")],
         ["↑ / ↓, Enter", UT("ms.move", "Move, open")], ["Delete", UT("ms.del", "Delete")], ["Ctrl+/ or Ctrl+Shift+?", UT("ms.help", "This help")]],
     };
-    if (typeof KEY_PRESET_IDS !== "undefined" && !KEY_PRESET_IDS.includes("mstodo")) KEY_PRESET_IDS.push("mstodo");
-    if (typeof KEY_PRESET_LABELS !== "undefined") KEY_PRESET_LABELS.mstodo = "Microsoft To Do";
+    if (!KEY_PRESET_IDS.includes("mstodo")) KEY_PRESET_IDS.push("mstodo");
+    KEY_PRESET_LABELS.mstodo = "Microsoft To Do";
   }
 
   /** i18n keys built at run time (for the EN catalogue; see test/ui-extra.smoke.js). */
   W.dynKeys = () => [].concat(PRESETS.map(p => ["bg." + p[0], p[1]]), RT_BTNS.map(b => ["rt." + b[0], b[2]]), FIELDS.map(f => ["f." + f[0], f[1]]), SECTIONS.map(x => ["sec." + x[0], x[1]]), TOKEN_KINDS.map(x => ["tok." + x[0], x[1]]), ACTIONS.filter(a => typeof a[3] !== "function").map(a => ["k." + a[0], a[1]]));
 
   /* ======================================================================
-     6. HOOKS AND STYLES
+     HOOKS AND STYLES
      ====================================================================== */
   AFTER.push(() => {
     try { applyTheme(); injectThemeControls(); } catch (e) { console.error(e); }

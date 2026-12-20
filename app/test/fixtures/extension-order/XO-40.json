@@ -1,0 +1,42 @@
+[
+ {
+  "check": "attachment src for inline, linked, large, Dropbox and server files; where new files go",
+  "want": [
+   "src inline => data:text/plain,hi",
+   "src link => https://e.x/a.png",
+   "src blob link => blob:zz",
+   "src asset store => /_blob/s1",
+   "src large here => blob:here",
+   "src large loading => msg:big.bin is still loading from this device's storage. Try again in a moment.",
+   "src large away => msg:big.bin is stored on Laptop only (over 5 MB, files that size don't sync). Open it on that device.",
+   "src large away unnamed => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.",
+   "src dropbox => msg:big.bin is in Dropbox; it downloads here when this device syncs with Dropbox.",
+   "src server here => blob:fromserver",
+   "src server away => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.",
+   "src server mine => msg:big.bin is still loading from this device's storage. Try again in a moment.",
+   "src+server inline => data:text/plain,hi",
+   "src+server link => https://e.x/a.png",
+   "src+server blob link => blob:zz",
+   "src+server asset store => /_blob/s1",
+   "src+server large here => blob:here",
+   "src+server large loading => msg:big.bin is still loading from this device's storage. Try again in a moment.",
+   "src+server large away => msg:big.bin is stored on Laptop only (over 5 MB, files that size don't sync). Open it on that device.",
+   "src+server large away unnamed => msg:big.bin is stored on another device only (over 5 MB, files that size don't sync). Open it on that device.",
+   "src+server dropbox => msg:big.bin is in Dropbox; it downloads here when this device syncs with Dropbox.",
+   "src+server server here => blob:fromserver",
+   "src+server server away => msg:big.bin is downloading from your sync server. Try again in a moment.",
+   "src+server server mine => msg:big.bin is still loading from this device's storage. Try again in a moment.",
+   "download: {\"blob-a\":\"The sync server doesn't have big.bin (yet).\"} fetch:GET /v1/attachments/blobs/abc",
+   "small => promise:undefined ; render,render ; a.txt:inline | ",
+   "big => promise:undefined ; toast:b.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,render,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob | ",
+   "mixed => promise:undefined ; render,toast:c.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,render,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | ",
+   "project => promise:undefined ; toast:f.bin (6.0 MB) is kept on this device only: files over 5 MB don't sync.,fetch:PUT /v1/attachments/blobs/<sha>,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob",
+   "none => promise:undefined ;  ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob",
+   "over cap => promise:undefined ; toast:g.bin is 6.0 MB: over this device's limit of 5 MB for large files. Raise it in Settings → Data → Large attachments, or attach a link instead.,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob | e.txt:inline,f.bin:idb@me+blob",
+   "upload, no asset store => promise:undefined ; render,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline | e.txt:inline,f.bin:idb@me+blob",
+   "upload, asset store => promise:undefined ; render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv: | e.txt:inline,f.bin:idb@me+blob",
+   "local, asset store => promise:undefined ; render,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv:,j.txt:inline | e.txt:inline,f.bin:idb@me+blob",
+   "big, no server => promise:undefined ; toast:k.bin is 5.0 MB: over this device's limit of 5 MB for large files. Raise it in Settings → Data → Large attachments, or attach a link instead.,render ; a.txt:inline,b.bin:idb@me+blob,d.txt:inline,c.bin:idb@me+blob,h.txt:inline,i.csv:,j.txt:inline | e.txt:inline,f.bin:idb@me+blob"
+  ]
+ }
+]

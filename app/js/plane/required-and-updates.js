@@ -25,7 +25,7 @@ const PlaneUpdates = (() => {
   SETTINGS_SECTIONS.push({ id: "plr-notif", title: () => T("notifications", "Notifications"), html: () => `<p class="muted">${esc(T("notifPrefSub", "For the items you follow: what shows in the Notifications inbox, and what the sync server e-mails you (at most every 15 minutes; it needs e-mail set up under Integrations)."))}</p><table class="plr-np"><thead><tr><th></th><th>${esc(T("inApp", "In the app"))}</th><th>${esc(T("byMail", "E-mail"))}</th></tr></thead><tbody>${EVENTS().map(([k, l]) => `<tr><th scope="row">${esc(l)}</th><td><input type="checkbox" data-act-change="plr-np" data-k="${k}" data-c="app" ${pref(k, "app") ? "checked" : ""} aria-label="${esc(l + " · " + T("inApp", "In the app"))}"></td><td><input type="checkbox" data-act-change="plr-np" data-k="${k}" data-c="mail" ${pref(k, "mail") ? "checked" : ""} aria-label="${esc(l + " · " + T("byMail", "E-mail"))}"></td></tr>`).join("")}</tbody></table><p class="muted pl-small plr-npst" role="status">${esc(H.mailMsg || "")}</p>` });
   try { SETTINGS_CATEGORY_OF["plr-notif"] = "reminders"; } catch (e) { /* older settings layout */ }
   ACT["plr-np"] = async el => {
-    const np = Object.assign({}, S.settings.notifPrefs); np[el.dataset.k] = Object.assign({ app: true, mail: false }, np[el.dataset.k], { [el.dataset.c]: el.checked }); S.settings.notifPrefs = np; saveSettings();
+    const np = Object.assign({}, S.settings.notifPrefs); np[el.dataset.k] = Object.assign({ app: true, mail: false }, np[el.dataset.k], { [el.dataset.c]: el.checked }); setSetting("notifPrefs", np);
     if (el.dataset.c !== "mail") return;
     const evs = EVENTS().map(x => x[0]).filter(k => pref(k, "mail"));
     try {
@@ -94,4 +94,3 @@ const PlaneUpdates = (() => {
   `);
   return H;
 })();
-const PlaneR2 = PlaneUpdates;

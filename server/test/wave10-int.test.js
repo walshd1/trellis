@@ -10,29 +10,8 @@ const http = require("node:http");
 const crypto = require("node:crypto");
 const { startApp, snap, task, TOKEN_A } = require("./helpers");
 const WP = require("../src/webpush");
+const { fakePushService } = require("./fakes/push-service");
 
-/** A local push service (stand-in for FCM / Mozilla autopush / APNs web push). */
-function fakePushService() {
-  const got = []; let mode = 201;
-  const ua = crypto.createECDH("prime256v1"); ua.generateKeys();
-  const auth = crypto.randomBytes(16);
-  const server = http.createServer((req, res) => {
-    const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", () => {
-      const body = Buffer.concat(chunks);
-      const m = /^vapid t=([^,]+),\s*k=(\S+)$/.exec(req.headers.authorization || "");
-      const claims = m ? WP.verifyVapidJwt(m[1], m[2]) : null;
-      const rec = { path: req.url, headers: req.headers, claims, vapidKey: m && m[2], payload: null, error: null };
-      if (!claims) { rec.error = "bad vapid"; got.push(rec); res.writeHead(401); return res.end(); }
-      if (req.headers["content-encoding"] !== "aes128gcm") { rec.error = "encoding"; got.push(rec); res.writeHead(400); return res.end(); }
-      try { rec.payload = JSON.parse(WP.decrypt(body, { uaPrivate: WP.b64u(ua.getPrivateKey()), auth: WP.b64u(auth) }).toString("utf8")); } catch (e) { rec.error = String(e.message); }
-      got.push(rec); res.writeHead(mode); res.end();
-    });
-  });
-  return new Promise(r => server.listen(0, "127.0.0.1", () => {
-    const base = `http://127.0.0.1:${server.address().port}`;
-    r({ base, got, setMode: m => { mode = m; }, subscription: id => ({ endpoint: `${base}/push/${id}`, keys: { p256dh: WP.b64u(ua.getPublicKey()), auth: WP.b64u(auth) } }), close: () => new Promise(c => server.close(c)) });
-  }));
-}
 /** Webhook receiver (Zapier / Make / IFTTT catch hook stand-in). */
 function receiver() {
   const got = []; let fails = 0;
@@ -71,6 +50,21 @@ describe("W10I-01 Web Push crypto (RFC 8291 / RFC 8292)", () => {
     assert.equal(WP.verifyVapidJwt(jwt, WP.generateVapidKeys().publicKey), null);
     assert.equal(WP.unb64u(k.publicKey).length, 65);
   });
+
+  test("sendPush needs a fetcher: no fall-back to the built-in fetch (the server passes its safe fetcher)", async () => {
+    const k = WP.generateVapidKeys(); const ua = require("node:crypto").createECDH("prime256v1"); ua.generateKeys();
+    const sub = { endpoint: "https://push.example.invalid/x", keys: { p256dh: WP.b64u(ua.getPublicKey()), auth: WP.b64u(Buffer.alloc(16, 1)) } };
+    const vapid = Object.assign({ subject: "mailto:ops@example.org" }, k);
+    const realFetch = globalThis.fetch; let builtIn = 0;
+    globalThis.fetch = async () => { builtIn++; return new Response(null, { status: 201 }); };
+    try {
+      await assert.rejects(WP.sendPush(sub, { title: "t" }, { vapid }), TypeError);
+      assert.equal(builtIn, 0, "the built-in fetch is never used");
+      const seen = [];
+      const r = await WP.sendPush(sub, { title: "t" }, { vapid, fetchImpl: async (url, init) => { seen.push(url); return new Response(null, { status: 410 }); } });
+      assert.deepEqual(seen, [sub.endpoint]); assert.equal(r.gone, true);
+    } finally { globalThis.fetch = realFetch; }
+  });
 });
 
 describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
@@ -90,13 +84,15 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(bad.status, 400);
     const sub = await h.api("POST", "/v1/push/subscriptions", { body: { subscription: push.subscription("dev1"), label: "Phone", labels: { complete: "Erledigt", snooze: "Später", due: "Fällig" } } });
     assert.equal(sub.status, 201); assert.equal(sub.json.subscriptions.length, 1); assert.equal(sub.json.subscriptions[0].label, "Phone");
+    // the generated key pair is stamped with the app's clock (EXT-14), not the machine's
+    assert.equal(JSON.parse(require("node:fs").readFileSync(require("node:path").join(h.dataDir, "_vapid.json"), "utf8")).createdAt, new Date(2026, 10, 17, 8, 0).toISOString());
     assert.equal(JSON.stringify(sub.json).includes(push.subscription("dev1").keys.auth), false, "keys are never returned");
     const t = (await h.api("POST", "/v1/tasks", { body: { title: "Call the dentist", props: { due: "2026-11-17T08:30", reminders: [{ id: "r1", type: "rel", anchor: "due", offsetMin: -10 }] } } })).json;
     now = new Date(2026, 10, 17, 8, 19);
-    assert.equal((await h.app.w10i.tick(now)).pushed, 0, "not yet due");
+    assert.equal((await h.app.pushHooks.tick(now)).pushed, 0, "not yet due");
     now = new Date(2026, 10, 17, 8, 21);
-    assert.equal((await h.app.w10i.tick(now)).pushed, 1);
-    assert.equal((await h.app.w10i.tick(now)).pushed, 0, "each reminder once");
+    assert.equal((await h.app.pushHooks.tick(now)).pushed, 1);
+    assert.equal((await h.app.pushHooks.tick(now)).pushed, 0, "each reminder once");
     const m = push.got.at(-1);
     assert.equal(m.error, null); assert.equal(m.path, "/push/dev1");
     assert.equal(m.claims.aud, push.base); assert.equal(m.vapidKey, v.json.publicKey);
@@ -113,7 +109,7 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     const snoozed = (await h.api("GET", `/v1/tasks/${t.id}`)).json;
     assert.ok(snoozed.reminders.some(r => r.snooze && r.at === "2026-11-17T08:31"));
     now = new Date(2026, 10, 17, 8, 31);
-    assert.equal((await h.app.w10i.tick(now)).pushed, 1, "the snoozed reminder comes back");
+    assert.equal((await h.app.pushHooks.tick(now)).pushed, 1, "the snoozed reminder comes back");
     const m2 = push.got.at(-1);
     const done = await fetch(m2.payload.actionUrl + "?a=complete", { method: "POST" });
     assert.equal(done.status, 200);
@@ -147,7 +143,7 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(rx.got.length, 0, "turning hooks on doesn't replay existing tasks");
     now = new Date(2026, 10, 17, 9, 0);
     const t = (await h.api("POST", "/v1/tasks", { body: { input: "Draft the Q4 report #work" } })).json;
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     const c = rx.got.at(-1);
     assert.equal(c.headers["x-trellis-event"], "task.created"); assert.equal(c.json.event, "task.created");
     assert.equal(c.json.task.id, t.id); assert.equal(c.json.task.title, "Draft the Q4 report"); assert.deepEqual(c.json.task.tags, ["work"]);
@@ -155,21 +151,21 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(c.headers["x-trellis-signature"], "sha256=" + crypto.createHmac("sha256", secret).update(`${ts}.${c.body}`).digest("hex"));
     now = new Date(2026, 10, 17, 9, 1);
     await h.api("PATCH", `/v1/tasks/${t.id}`, { body: { title: "Draft the Q4 report v2" } });
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     assert.equal(rx.got.at(-1).json.event, "task.updated"); assert.equal(rx.got.at(-1).json.task.title, "Draft the Q4 report v2");
     // the receiver is down twice: the event waits and is retried (1 min, then 5 min)
     rx.failNext(2);
     now = new Date(2026, 10, 17, 9, 2);
     await h.api("POST", `/v1/tasks/${t.id}/complete`);
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     const n0 = rx.got.length;
     assert.equal(rx.got.at(-1).json.event, "task.completed");
     assert.equal((await h.api("GET", "/v1/hooks")).json.queued, 1);
-    await h.app.w10i.tick(new Date(2026, 10, 17, 9, 2, 30));
+    await h.app.pushHooks.tick(new Date(2026, 10, 17, 9, 2, 30));
     assert.equal(rx.got.length, n0, "not retried before its time");
-    await h.app.w10i.tick(new Date(2026, 10, 17, 9, 3, 1));
+    await h.app.pushHooks.tick(new Date(2026, 10, 17, 9, 3, 1));
     assert.equal(rx.got.length, n0 + 1); // second attempt fails too → next in 5 min
-    await h.app.w10i.tick(new Date(2026, 10, 17, 9, 8, 2));
+    await h.app.pushHooks.tick(new Date(2026, 10, 17, 9, 8, 2));
     assert.equal(rx.got.length, n0 + 2);
     const v = (await h.api("GET", "/v1/hooks")).json;
     assert.equal(v.queued, 0); assert.equal(v.outgoing[0].lastStatus, 200);
@@ -179,7 +175,7 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     now = new Date(2026, 10, 17, 9, 10);
     const put = await h.api("PUT", "/v1/data", { body: snap("phone", { dev1: task("dev1", "Captured on the phone", { updatedAt: now.getTime() - 1000, createdAt: now.getTime() - 1000 }) }) });
     assert.equal(put.status, 200);
-    await h.app.w10i.idle();
+    await h.app.pushHooks.idle();
     assert.equal(rx.got.at(-1).json.event, "task.created"); assert.equal(rx.got.at(-1).json.task.title, "Captured on the phone");
     const ping = await h.api("POST", "/v1/hooks/test", { body: { id: hook.id } });
     assert.equal(ping.json.ok, true); assert.equal(rx.got.at(-1).json.event, "ping");
@@ -223,13 +219,13 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     const ok = await h.api("PATCH", "/v1/hooks", { body: { slack: { url: `${rx.base}/services/T000/B000/XXX`, digest: true, time: "07:30" } } });
     assert.equal(ok.status, 200); assert.equal(ok.json.slack.configured, true);
     const n0 = rx.got.length;
-    await h.app.w10i.tick(new Date(2026, 10, 18, 7, 0));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 7, 0));
     assert.equal(rx.got.filter(g => g.path.startsWith("/services/")).length, 0, "not before 07:30");
-    await h.app.w10i.tick(new Date(2026, 10, 18, 7, 31));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 7, 31));
     const s = rx.got.slice(n0).filter(g => g.path.startsWith("/services/"));
     assert.equal(s.length, 1);
     assert.match(s[0].json.text, /overdue/); assert.match(s[0].json.text, /Renew the domain/);
-    await h.app.w10i.tick(new Date(2026, 10, 18, 9, 0));
+    await h.app.pushHooks.tick(new Date(2026, 10, 18, 9, 0));
     assert.equal(rx.got.slice(n0).filter(g => g.path.startsWith("/services/")).length, 1, "once a day");
   });
 
@@ -237,7 +233,7 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     const now = new Date(2026, 10, 18, 8, 0);
     const snap = { settings: { cycles: [{ id: "c1", name: "Sprint 9", start: "2026-11-16", end: "2026-11-29" }, { id: "c2", name: "Old", start: "2026-10-01", end: "2026-10-14" }] },
       tasks: { a: { id: "a", title: "Signup API", cycleId: "c1", status: "done" }, b: { id: "b", title: "Login page", cycleId: "c1", status: "next", subscribed: true, updatedAt: now.getTime() - 3600e3 }, c: { id: "c", title: "Stale", subscribed: true, updatedAt: now.getTime() - 3 * 864e5 } } };
-    const text = h.app.w10i.slackText({ overdue: [], today: [] }, snap, "", now);
+    const text = h.app.pushHooks.slackText({ overdue: [], today: [] }, snap, "", now);
     assert.match(text, /Sprint 9: 1 of 2 done/); assert.doesNotMatch(text, /Old/);
     assert.match(text, /Updated \(subscribed\)\*\n• Login page/); assert.doesNotMatch(text, /Stale/);
   });
@@ -255,5 +251,3 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     } finally { await new Promise(r => srv.close(r)); }
   });
 });
-
-module.exports = { fakePushService, TOKEN_A };

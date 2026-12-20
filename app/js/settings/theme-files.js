@@ -4,7 +4,7 @@
  * Adds AFA.importTheme, AFA.themeJSON, AFA.applyLook and AFA.test.saveFile to the AFA namespace (js/settings/ai-switch.js).
  * Registers: SETTINGS_SECTIONS afa-look, afa-custom; ACT afa-cc, afa-cc-reset, afa-font, afa-font-name, afa-scale,
  * afa-theme-export, afa-theme-import, afa-theme-clear. Stored: layout afaTheme, afaFont, afaFontName, afaScale, accent, listTint.
- * Tests: test/appflowy-ai.smoke.js (AFA-xx), test/w13-tasks.smoke.js, test/d-ai.smoke.js. */
+ * Tests: test/ai-writer.smoke.js (AFA-xx), test/w13-tasks.smoke.js, test/ai-switch.smoke.js. */
 "use strict";
 (() => {
   const SJ = TrellisSyncMerge.safeJSON; // safe JSON (lib/sync-merge.js)
@@ -18,10 +18,10 @@
      7. THEME FILES, FONT FAMILY, TEXT SIZE (per device)
      === */
   const TOKENS = ["bg", "surface", "surface-2", "line", "fg", "muted", "accent", "accent-ink", "accent-soft", "p1", "p2", "p3", "p4", "warn", "ok"];
-  const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\(\s*[-\d.%\s,/deg]+\))$/i;
+  const COLOR_RE = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([-\d.%\s,/deg]+\))$/i;
   const FONTS = { theme: null, system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', serif: 'Georgia, "Iowan Old Style", "Times New Roman", serif', rounded: '"SF Pro Rounded", "Nunito", "Quicksand", system-ui, sans-serif', mono: 'ui-monospace, "SF Mono", Menlo, Consolas, monospace', readable: 'Verdana, "Atkinson Hyperlegible", Tahoma, sans-serif' };
   const SCALES = [85, 90, 100, 110, 120, 135];
-  const lp = (k, d) => (typeof lpGet === "function" ? lpGet(k, d) : d);
+  const lp = (k, d) => lpGet(k, d);
   /** An installed font's family name, safe inside a quoted CSS string: letters, digits, space, - and _, at most 100. */
   const fontClean = s => String(s || "").replace(/[^\p{L}\p{N} _-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 100);
   /** Whether font n is installed (its width differs from the generic fallbacks on a canvas). */
@@ -60,8 +60,8 @@
     const name = String(o.name || "Imported theme").slice(0, 60);
     if (["system", "light", "dark"].includes(o.mode) && ACT["set-theme"]) ACT["set-theme"]({ dataset: { v: o.mode }, value: "" });
     if (typeof o.palette === "string" && ACT["set-palette"] && /^[\w-]{0,20}$/.test(o.palette)) ACT["set-palette"]({ dataset: { v: o.palette } });
-    if (typeof o.accent === "string" && typeof ACCENTS === "object" && o.accent in ACCENTS && typeof lpSet === "function") { lpSet("accent", o.accent === "green" ? null : o.accent); lpSet("listTint", o.listTint ? true : null); if (typeof applyAccent === "function") applyAccent(); }
-    if (o.font && typeof lpSet === "function") { if (o.font.family in FONTS) lpSet("afaFont", o.font.family === "theme" ? null : o.font.family); else if (o.font.family === "custom" && fontClean(o.font.name) && fontHere(fontClean(o.font.name))) { lpSet("afaFont", "custom"); lpSet("afaFontName", fontClean(o.font.name)); } if (SCALES.includes(+o.font.scale)) lpSet("afaScale", +o.font.scale === 100 ? null : +o.font.scale); }
+    if (typeof o.accent === "string" && typeof ACCENTS === "object" && o.accent in ACCENTS) { lpSet("accent", o.accent === "green" ? null : o.accent); lpSet("listTint", o.listTint ? true : null); applyAccent(); }
+    if (o.font) { if (o.font.family in FONTS) lpSet("afaFont", o.font.family === "theme" ? null : o.font.family); else if (o.font.family === "custom" && fontClean(o.font.name) && fontHere(fontClean(o.font.name))) { lpSet("afaFont", "custom"); lpSet("afaFontName", fontClean(o.font.name)); } if (SCALES.includes(+o.font.scale)) lpSet("afaScale", +o.font.scale === 100 ? null : +o.font.scale); }
     lpSet("afaTheme", Object.keys(colors).length ? { name, colors } : null);
     applyLook(); return { ok: true, name };
   }

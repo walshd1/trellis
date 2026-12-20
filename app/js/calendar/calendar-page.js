@@ -1,13 +1,17 @@
 /* Trellis calendar page: the Month / Week / Day / Schedule grids, the toolbar, the "Plan next actions" panel, capacity and
-   "Flow my day", drag, resize and keyboard moves on the time grid, and the calendar's styles.
+   "Flow my day", drag, resize and keyboard moves on the time grid, the month grid's keyboard (an ARIA grid: arrows, Home / End,
+   PageUp / PageDown, roving tabindex), and the calendar's styles.
    Clean-room implementation from Mindwtr's user documentation (behaviour only).
    Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: when the browser is idle,
    or the first time the calendar route is drawn (its BODY stub shows "Loading…" and draws again). State, items, mutations,
    the route and the tc-mode / tc-day / tc-nav handlers stay in js/calendar/calendar.js.
    ACT handlers: tc-plan-more, tc-days, tc-done, tc-starts, tc-panel, tc-sched, tc-flow, tc-pin. Registers: BODY calendar,
      Layer points: body:calendar. Stored: layout calStarts, localStorage trellis-tc-days. Strings: w12u.*.
-   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, d-calendar.smoke.js. */
+   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, calendar-lazy.smoke.js, a11y-gaps.smoke.js A11YG-02. */
 "use strict";
+// js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files. var: this file's code runs at the top level, so these
+// are globals, which another such file declares too (a second const would stop it loading; html-tag.test.js HT-86).
+var { html, raw, rawOf } = HtmlTag; var icH = rawOf(ic);
 
 const calPrio = t => t.priority ? prioClass(t.priority) : "p0";
 function calByDay(items) { const m = {}; items.forEach(i => { (m[i.day] = m[i.day] || []).push(i); }); return m; }
@@ -26,33 +30,35 @@ function calTitle() {
 }
 /** The calendar toolbar: previous / next, the title, the Month / Week / Day / Schedule switch and the toggles (show done, starts, flow, the Plan panel). */
 function calToolbar() {
-  const m = calMode(); const unit = { month: "month", week: "range", day: "day", schedule: "week" }[m];
+  // a mode without a unit (the year mode of js/tasks/todoist-ticktick-extras.js) reads "undefined", which that file replaces
+  const m = calMode(); const unit = String({ month: "month", week: "range", day: "day", schedule: "week" }[m]);
   const tm = m === "week" || m === "day";
-  return `<div class="tc-bar">
+  return String(html`<div class="tc-bar">
     <div class="tc-nav">
       <button class="icon-btn" data-act="tc-nav" data-v="-1" aria-label="Previous ${unit}" title="Previous ${unit}"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
       <button class="btn sm" data-act="tc-nav" data-v="0">Today</button>
-      <button class="icon-btn" data-act="tc-nav" data-v="1" aria-label="Next ${unit}" title="Next ${unit}">${ic("arrowr")}</button>
-      <h2 class="tc-title" aria-live="polite">${esc(calTitle())}</h2>
+      <button class="icon-btn" data-act="tc-nav" data-v="1" aria-label="Next ${unit}" title="Next ${unit}">${icH("arrowr")}</button>
+      <h2 class="tc-title" aria-live="polite">${calTitle()}</h2>
     </div>
     <div class="tc-tools">
-      <div class="seg" role="group" aria-label="Calendar view">${CAL_MODES.map(([k, l]) => `<button class="${m === k ? "on" : ""}" data-act="tc-mode" data-v="${k}" aria-pressed="${m === k}">${l}</button>`).join("")}</div>
-      ${m === "week" ? `<label class="lbl tc-days">Days <select class="ctl sm" data-act-change="tc-days" aria-label="Days shown in week view">${[2, 3, 4, 5, 6, 7].map(n => `<option value="${n}" ${calDaysCount() === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>` : ""}
-      <button class="chip btnchip ${S.ui.calShowDone ? "on" : ""}" data-act="tc-done" aria-pressed="${!!S.ui.calShowDone}">${ic("done")}Completed</button>
-      <button class="chip btnchip ${lpGet("calStarts") !== false ? "on" : ""}" data-act="tc-starts" aria-pressed="${lpGet("calStarts") !== false}">${ic("play")}${esc(I7s("Starts"))}</button>
-      ${tm && typeof SP !== "undefined" ? `<button class="chip btnchip ${S.ui.calFlow ? "on" : ""}" data-act="tc-flow" aria-pressed="${!!S.ui.calFlow}" title="Lay out today's unscheduled tasks in your free time">${ic("spark")}${esc(I7s("Flow my day"))}</button>` : ""}
-      ${tm ? `<button class="chip btnchip ${S.ui.calPanelClosed ? "" : "on"}" data-act="tc-panel" aria-pressed="${!S.ui.calPanelClosed}" aria-controls="calPlan">${ic("next")}Plan</button>` : ""}
-    </div></div>`;
+      <div class="seg" role="group" aria-label="Calendar view">${CAL_MODES.map(([k, l]) => html`<button class="${m === k ? "on" : ""}" data-act="tc-mode" data-v="${k}" aria-pressed="${m === k}">${l}</button>`)}</div>
+      ${m === "week" ? html`<label class="lbl tc-days">Days <select class="ctl sm" data-act-change="tc-days" aria-label="Days shown in week view">${[2, 3, 4, 5, 6, 7].map(n => html`<option value="${n}" ${calDaysCount() === n ? "selected" : ""}>${n}</option>`)}</select></label>` : ""}
+      <button class="chip btnchip ${S.ui.calShowDone ? "on" : ""}" data-act="tc-done" aria-pressed="${!!S.ui.calShowDone}">${icH("done")}Completed</button>
+      <button class="chip btnchip ${lpGet("calStarts") !== false ? "on" : ""}" data-act="tc-starts" aria-pressed="${lpGet("calStarts") !== false}">${icH("play")}${I7s("Starts")}</button>
+      ${tm && typeof SP !== "undefined" ? html`<button class="chip btnchip ${S.ui.calFlow ? "on" : ""}" data-act="tc-flow" aria-pressed="${!!S.ui.calFlow}" title="Lay out today's unscheduled tasks in your free time">${icH("spark")}${I7s("Flow my day")}</button>` : ""}
+      ${tm ? html`<button class="chip btnchip ${S.ui.calPanelClosed ? "" : "on"}" data-act="tc-panel" aria-pressed="${!S.ui.calPanelClosed}" aria-controls="calPlan">${icH("next")}Plan</button>` : ""}
+    </div></div>`);
 }
 
 /* -- shared item renderers -- */
+/** A calendar item's chip button; opts.tabindex sets its tabindex (the month grid's roving focus). */
 function calChip(i, opts = {}) {
   const t = i.t; const done = i.kind === "done";
   const drag = !i.ghost && !done;
-  const time = i.min != null ? `<span class="tc-ct">${esc(calShort(i.min))}</span>` : "";
-  const icon = i.kind === "due" ? (i.min == null ? ic("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? ic("play", "i mini") : "";
+  const time = i.min != null ? html`<span class="tc-ct">${calShort(i.min)}</span>` : "";
+  const icon = i.kind === "due" ? (i.min == null ? icH("today", "i mini") : "") : i.kind === "start" || i.kind === "block" ? icH("play", "i mini") : "";
   const label = `${i.min != null ? calShort(i.min) + " " : ""}${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${calKindLabel(i).toLowerCase()}${i.min != null ? " " + calTime(i.min) : ""}`; // starts with the visible text (WCAG 2.5.3)
-  return `<button type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? `draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${esc(label)}" title="${esc(label)}">${icon}${time}${time ? " " : ""}<span class="tc-cn">${esc(t.title) || "Untitled"}</span></button>`;
+  return html`<button ${opts.tabindex != null ? html`tabindex="${opts.tabindex}" ` : ""}type="button" class="tc-chip ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "planned" ? "planned" : ""} ${done ? "done" : ""} ${S.openId === t.id ? "sel" : ""}" data-act="open" data-id="${t.id}" ${drag ? html`draggable="true" data-cal-drag="${t.id}" data-from="${i.day}"` : ""} aria-label="${label}" title="${label}">${icon}${time}${time ? " " : ""}<span class="tc-cn">${t.title || "Untitled"}</span></button>`;
 }
 /** Calendar items with each task once (a ghost repeat counts separately), its due marker kept over other kinds. */
 function calUniq(list) {
@@ -67,33 +73,29 @@ function calMonthHTML() {
   const month = parseYmd(sel).getMonth();
   const by = calByDay(calItems(start, end));
   const narrow = window.innerWidth < 560; const max = narrow ? 4 : 3;
-  let h = `<div class="tc-month" role="grid" aria-label="${esc(calTitle())}"><div class="tc-mrow tc-wd" role="row">`;
-  for (let i = 0; i < 7; i++) h += `<div role="columnheader">${esc(calLong(addDays(start, i), { weekday: narrow ? "narrow" : "short" }))}</div>`;
-  h += `</div>`;
+  const h = [html`<div class="tc-month" role="grid" aria-label="${calTitle()}"><div class="tc-mrow tc-wd" role="row">`];
+  for (let i = 0; i < 7; i++) h.push(html`<div role="columnheader">${calLong(addDays(start, i), { weekday: narrow ? "narrow" : "short" })}</div>`);
+  h.push(html`</div>`);
   for (let w = 0; w < 6; w++) {
-    h += `<div class="tc-mrow" role="row">`;
+    h.push(html`<div class="tc-mrow" role="row">`);
     for (let i = 0; i < 7; i++) {
       const d = addDays(start, w * 7 + i);
       const items = calUniq(by[d] || []).sort(calSort);
       const other = parseYmd(d).getMonth() !== month;
-      h += `<div class="tc-cell ${other ? "other" : ""} ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" role="gridcell" data-cal-drop="${d}" data-act="tc-day" data-v="${d}">
-        <button type="button" class="tc-dn" data-act="tc-day" data-v="${d}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}" aria-pressed="${d === sel}">${parseYmd(d).getDate()}</button>
-        <div class="tc-chips">${items.slice(0, max).map(x => calChip(x)).join("")}${items.length > max ? `<button type="button" class="tc-more" data-act="tc-day" data-v="${d}">+${items.length - max} more</button>` : ""}</div></div>`;
+      h.push(html`<div class="tc-cell ${other ? "other" : ""} ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" role="gridcell" aria-selected="${d === sel}"${d === T ? html` aria-current="date"` : ""} data-cal-drop="${d}" data-act="tc-day" data-v="${d}">
+        <button type="button" class="tc-dn" data-act="tc-day" data-v="${d}" tabindex="${d === sel ? 0 : -1}" aria-label="${calLong(d, { weekday: "long", month: "long", day: "numeric" })}${items.length ? `, ${items.length} item${items.length > 1 ? "s" : ""}` : ""}" aria-pressed="${d === sel}">${parseYmd(d).getDate()}</button>
+        <div class="tc-chips">${items.slice(0, max).map(x => calChip(x, d === sel ? {} : { tabindex: -1 }))}${items.length > max ? html`<button type="button" class="tc-more" data-act="tc-day" data-v="${d}"${d === sel ? "" : html` tabindex="-1"`}>+${items.length - max} more</button>` : ""}</div></div>`);
     }
-    h += `</div>`;
+    h.push(html`</div>`);
   }
-  h += `</div>`;
-  return h + calDayList(sel, by[sel] || []);
+  h.push(html`</div>`, calDayList(sel, by[sel] || []));
+  return h;
 }
 /** A day's item list (the month view's selected day): real items, then the previews of future repeats, with the day as heading. */
 function calDayList(d, items) {
   const real = calUniq(items.filter(i => !i.ghost)).sort(calSort), ghosts = calUniq(items.filter(i => i.ghost)).sort(calSort);
-  const title = `${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}`;
-  let h = `<div class="group tc-daylist"><div class="group-h">${title}<span class="n">${real.length}</span></div>`;
-  if (!real.length && !ghosts.length) h += `<p class="muted pad">Nothing on this day. Type above to add a task due ${esc(fmtDate(d).toLowerCase())}.</p>`;
-  if (real.length) h += `<div class="list">${real.map(i => rowHTML(i.t, { extra: `<span>${esc(calKindLabel(i))}${i.min != null ? " " + esc(calTime(i.min)) : ""}</span>` })).join("")}</div>`;
-  if (ghosts.length) h += `<div class="tc-ghostlist"><div class="lbl">Future repeats</div>${ghosts.map(i => calChip(i)).join("")}</div>`;
-  return h + `</div>`;
+  const title = calLong(d, { weekday: "long", month: "long", day: "numeric" });
+  return html`<div class="group tc-daylist"><div class="group-h">${title}<span class="n">${real.length}</span></div>${!real.length && !ghosts.length ? html`<p class="muted pad">Nothing on this day. Type above to add a task due ${fmtDate(d).toLowerCase()}.</p>` : ""}${real.length ? raw(rowsList(String(html`${title}`), real.map(i => i.t), (t, n) => ({ extra: String(html`<span>${calKindLabel(real[n])}${real[n].min != null ? " " + calTime(real[n].min) : ""}</span>`) }))) : ""}${ghosts.length ? html`<div class="tc-ghostlist"><div class="lbl">Future repeats</div>${ghosts.map(i => calChip(i))}</div>` : ""}</div>`;
 }
 
 /* -- capacity: work hours, lunch, "Flow my day" (Super Productivity planner behaviour) -- */
@@ -116,8 +118,8 @@ function calFlowSlices(days, by) {
 function calShadeHTML() {
   const w = calWH(); if (!w.enabled) return "";
   const s = calHM(w.start), e = calHM(w.end); const px = m => m / 60 * CAL_HOUR;
-  let h = `<div class="tc-off" style="top:0;height:${px(s)}px" aria-hidden="true"></div><div class="tc-off" style="top:${px(e)}px;height:${px(1440 - e)}px" aria-hidden="true"></div>`;
-  if (w.lunch) { const ls = calHM(w.lunchStart), le = calHM(w.lunchEnd); if (ls != null && le > ls) h += `<div class="tc-lunch" style="top:${px(ls)}px;height:${px(le - ls)}px" aria-hidden="true"><span>Lunch</span></div>`; }
+  const h = [html`<div class="tc-off" style="top:0;height:${px(s)}px" aria-hidden="true"></div><div class="tc-off" style="top:${px(e)}px;height:${px(1440 - e)}px" aria-hidden="true"></div>`];
+  if (w.lunch) { const ls = calHM(w.lunchStart), le = calHM(w.lunchEnd); if (ls != null && le > ls) h.push(html`<div class="tc-lunch" style="top:${px(ls)}px;height:${px(le - ls)}px" aria-hidden="true"><span>Lunch</span></div>`); }
   return h;
 }
 /** A planned-flow block in the time grid (a task the day's plan places after the fixed items), with its time span. */
@@ -125,7 +127,7 @@ function calFlowBlockHTML(x) {
   const t = S.tasks[x.id]; if (!t) return "";
   const top = x.start / 60 * CAL_HOUR, height = Math.max(10, x.end - x.start) / 60 * CAL_HOUR - 2;
   const lbl = `${calTime(x.start)} – ${calTime(x.end % 1440)}`;
-  return `<div class="tc-block ghost tc-flowb ${calPrio(t)} ${height < 30 ? "short" : ""}" style="top:${top}px;height:${height}px;left:2px;width:calc(100% - 4px)" data-act="open" data-id="${t.id}" role="button" tabindex="0" aria-label="${esc(`${t.title || "Untitled"}, planned ${lbl}. Open, or pin it to this time.`)}"><span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span><button type="button" class="tc-pin" data-act="tc-pin" data-id="${t.id}" data-v="${x.day}|${x.start}" aria-label="Pin ${esc(t.title)} at ${esc(calTime(x.start))}">Pin</button></div>`;
+  return html`<div class="tc-block ghost tc-flowb ${calPrio(t)} ${height < 30 ? "short" : ""}" style="top:${top}px;height:${height}px;left:2px;width:calc(100% - 4px)" data-act="open" data-id="${t.id}" role="button" tabindex="0" aria-label="${`${t.title || "Untitled"}, planned ${lbl}. Open, or pin it to this time.`}"><span class="tc-bt">${t.title || "Untitled"}</span><span class="tc-bm">${lbl}</span><button type="button" class="tc-pin" data-act="tc-pin" data-id="${t.id}" data-v="${x.day}|${x.start}" aria-label="Pin ${t.title} at ${calTime(x.start)}">Pin</button></div>`;
 }
 /** A day's capacity line in the time grid: a Pipes "cal:cap" stage may draw its own, else calCapBase. */
 function calCapHTML(d, by, flow) {
@@ -137,7 +139,7 @@ function calCapBase(d, by, flow) {
   const avail = calAvailMin(); if (!avail) return "";
   const planned = calUniq((by[d] || []).filter(i => i.kind === "block" && !i.ghost)).reduce((a, i) => a + i.dur, 0) + (flow[d] || []).reduce((a, x) => a + x.end - x.start, 0);
   const pct = Math.round(planned / avail * 100); const h = m => (Math.round(m / 6) / 10) + "h";
-  return `<span class="tc-cap ${planned > avail ? "over" : ""}" title="Planned ${h(planned)} of ${h(avail)} available">${h(planned)} / ${h(avail)} (${pct}%)</span>`;
+  return String(html`<span class="tc-cap ${planned > avail ? "over" : ""}" title="Planned ${h(planned)} of ${h(avail)} available">${h(planned)} / ${h(avail)} (${pct}%)</span>`);
 }
 
 /* -- Week / Day time grid -- */
@@ -161,13 +163,13 @@ function calBlockHTML(b) {
   const w = 100 / b.n; const lbl = b.cont ? `… – ${calTime(endMin % 1440)}` : `${calTime(b.min)} – ${calTime(endMin % 1440)}`;
   const fixed = b.ghost || b.cont;
   const aria = `${t.title || I7s("Untitled")}, ${b.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${b.cont ? I7("contPrev", "continued from the day before") + ", " : ""}${lbl}${fixed ? "" : ". " + I7("calDragHint", "Drag to move, drag the bottom edge to resize, or use Alt and arrow keys")}`;
-  return `<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${b.cont ? "cont" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${fixed ? (b.cont ? `data-cal-cont="${t.id}"` : "") : `data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${esc(aria)}">
-    <span class="tc-bt">${esc(t.title) || "Untitled"}</span><span class="tc-bm">${esc(lbl)}</span>${fixed ? "" : `<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
+  return html`<button type="button" class="tc-block ${calPrio(t)} ${b.ghost ? "ghost" : ""} ${b.cont ? "cont" : ""} ${height < 30 ? "short" : ""} ${S.openId === t.id ? "sel" : ""}" style="top:${top}px;height:${height}px;left:calc(${b.col * w}% + 2px);width:calc(${w}% - 4px)" data-act="open" data-id="${t.id}" ${fixed ? (b.cont ? html`data-cal-cont="${t.id}"` : "") : html`data-cal-block="${t.id}" data-day="${b.day}" data-min="${b.min}" data-dur="${b.dur}"`} aria-label="${aria}">
+    <span class="tc-bt">${t.title || "Untitled"}</span><span class="tc-bm">${lbl}</span>${fixed ? "" : html`<span class="tc-resize" data-cal-resize="${t.id}" aria-hidden="true"></span>`}</button>`;
 }
 /** A due-time marker in the time grid (a flag button that opens the task). */
 function calDueHTML(i) {
   const t = i.t; const top = i.min / 60 * CAL_HOUR;
-  return `<div class="tc-due ${calPrio(t)} ${i.ghost ? "ghost" : ""}" style="top:${top}px"><button type="button" class="tc-flag" data-act="open" data-id="${t.id}" aria-label="${esc(`${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${I7s("Due").toLowerCase()} ${calTime(i.min)}`)}">${ic("today", "i mini")}${esc(calShort(i.min))} ${esc(t.title) || "Untitled"}</button></div>`;
+  return html`<div class="tc-due ${calPrio(t)} ${i.ghost ? "ghost" : ""}" style="top:${top}px"><button type="button" class="tc-flag" data-act="open" data-id="${t.id}" aria-label="${`${t.title || I7s("Untitled")}, ${i.ghost ? I7("futureRepeat", "future repeat") + ", " : ""}${I7s("Due").toLowerCase()} ${calTime(i.min)}`}">${icH("today", "i mini")}${calShort(i.min)} ${t.title || "Untitled"}</button></div>`;
 }
 /** The week / multi-day / day time grid: all-day row, hour lines, working-hours shading, blocks, due markers, flow and capacity per day. */
 function calWeekHTML() {
@@ -176,17 +178,17 @@ function calWeekHTML() {
   const days = []; for (let k = 0; k < n; k++) days.push(addDays(start, k));
   const now = new Date(); const nowMin = now.getHours() * 60 + now.getMinutes();
   const flow = calFlowSlices(days, by);
-  let h = `<div class="tc-week ${n === 1 ? "one" : ""}" id="calScroll" style="--cols:${n}" tabindex="-1">`;
-  h += `<div class="tc-wk-head"><div class="tc-gut"></div>${days.map(d => `<button type="button" class="tc-dh ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" data-act="tc-day" data-v="${d}" aria-pressed="${d === sel}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}"><span>${esc(calLong(d, { weekday: "short" }))}</span><b>${parseYmd(d).getDate()}</b>${calCapHTML(d, by, flow)}</button>`).join("")}`;
-  h += `<div class="tc-gut tc-adl">All day</div>${days.map(d => { const its = calUniq((by[d] || []).filter(i => i.min == null)).sort(calSort); return `<div class="tc-ad" data-cal-drop="${d}">${its.map(i => calChip(i)).join("")}</div>`; }).join("")}</div>`;
-  h += `<div class="tc-wk-body" style="height:${24 * CAL_HOUR}px"><div class="tc-hours">${Array.from({ length: 24 }, (_, k) => `<span style="top:${k * CAL_HOUR}px">${k ? esc(calShort(k * 60)) : ""}</span>`).join("")}</div>`;
+  const h = [html`<div class="tc-week ${n === 1 ? "one" : ""}" id="calScroll" style="--cols:${n}" tabindex="-1">`];
+  h.push(html`<div class="tc-wk-head"><div class="tc-gut"></div>${days.map(d => html`<button type="button" class="tc-dh ${d === T ? "today" : ""} ${d === sel ? "sel" : ""}" data-act="tc-day" data-v="${d}" aria-pressed="${d === sel}" aria-label="${calLong(d, { weekday: "long", month: "long", day: "numeric" })}"><span>${calLong(d, { weekday: "short" })}</span><b>${parseYmd(d).getDate()}</b>${raw(calCapHTML(d, by, flow))}</button>`)}`);
+  h.push(html`<div class="tc-gut tc-adl">All day</div>${days.map(d => { const its = calUniq((by[d] || []).filter(i => i.min == null)).sort(calSort); return html`<div class="tc-ad" data-cal-drop="${d}">${its.map(i => calChip(i))}</div>`; })}</div>`);
+  h.push(html`<div class="tc-wk-body" style="height:${24 * CAL_HOUR}px"><div class="tc-hours">${Array.from({ length: 24 }, (_, k) => html`<span style="top:${k * CAL_HOUR}px">${k ? calShort(k * 60) : ""}</span>`)}</div>`);
   days.forEach(d => {
     const its = by[d] || [];
     const blocks = calLayout(its.filter(i => i.kind === "block"));
     const dues = its.filter(i => i.kind === "due" && i.min != null);
-    h += `<div class="tc-col ${d === T ? "today" : ""}" data-cal-col="${d}" aria-label="${esc(calLong(d, { weekday: "long", month: "long", day: "numeric" }))}">${calShadeHTML()}${blocks.map(calBlockHTML).join("")}${(flow[d] || []).map(calFlowBlockHTML).join("")}${dues.map(calDueHTML).join("")}${d === T ? `<div class="tc-now" style="top:${nowMin / 60 * CAL_HOUR}px" aria-hidden="true"></div>` : ""}</div>`;
+    h.push(html`<div class="tc-col ${d === T ? "today" : ""}" data-cal-col="${d}" aria-label="${calLong(d, { weekday: "long", month: "long", day: "numeric" })}">${calShadeHTML()}${blocks.map(calBlockHTML)}${(flow[d] || []).map(calFlowBlockHTML)}${dues.map(calDueHTML)}${d === T ? html`<div class="tc-now" style="top:${nowMin / 60 * CAL_HOUR}px" aria-hidden="true"></div>` : ""}</div>`);
   });
-  h += `</div></div>`;
+  h.push(html`</div></div>`);
   return h;
 }
 
@@ -203,17 +205,17 @@ function calPlanList() {
 /** The Plan next actions panel beside the time grid (or its closed button): candidates to drag onto the grid or add to the day. */
 function calPlanHTML() {
   const closed = !!S.ui.calPanelClosed; const d = calDay();
-  if (closed) return `<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${ic("next")}${esc(I7s("Plan next actions"))}</button></aside>`;
+  if (closed) return html`<aside class="tc-plan closed" id="calPlan" aria-label="Plan next actions"><button class="btn sm" data-act="tc-panel" aria-expanded="false">${icH("next")}${I7s("Plan next actions")}</button></aside>`;
   const full = calPlanList(); const cap = S.ui.calPlanCap || CAL_PLAN_CAP; const list = full.slice(0, cap); // wave 12: long lists in pages (10,000 tasks)
   const more = full.length - list.length;
-  return `<aside class="tc-plan" id="calPlan" aria-label="Plan next actions">
-    <div class="tc-plan-h"><b>Plan next actions</b><button class="icon-btn sm" data-act="tc-panel" aria-expanded="true" aria-label="Collapse planning panel" title="Collapse">${ic("x")}</button></div>
-    <p class="muted tc-plan-sub">Unscheduled actions for ${esc(fmtDate(d).toLowerCase())}. Schedule one, or drag it onto a time.</p>
-    ${list.length ? `<ul class="tc-plan-list">${list.map(t => `<li class="tc-pi ${calPrio(t)}" draggable="true" data-cal-plan="${t.id}">
-      <button type="button" class="tc-pt" data-act="open" data-id="${t.id}">${esc(t.title) || "Untitled"}</button>
-      <span class="tc-pm">${t.estimate ? `${ic("clock", "i mini")}${esc(fmtEst(t.estimate))}` : `<span class="muted">30m</span>`}${t.due ? ` · ${ic("today", "i mini")}${esc(fmtWhen(t.due))}` : ""}</span>
-      <button type="button" class="btn sm" data-act="tc-sched" data-id="${t.id}" aria-label="Schedule ${esc(t.title)} on ${esc(fmtDate(d))}">Schedule</button></li>`).join("")}</ul>${more ? `<button type="button" class="btn sm tc-plan-more" data-act="tc-plan-more">${esc(LX("w12u.planMore", "Show {count, plural, one {# more action} other {# more actions}}", { count: Math.min(more, CAL_PLAN_CAP * 4) }))}</button>` : ""}`
-      : `<p class="muted tc-plan-sub">No unscheduled next actions. Everything available already has a time.</p>`}
+  return html`<aside class="tc-plan" id="calPlan" aria-label="Plan next actions">
+    <div class="tc-plan-h"><b>Plan next actions</b><button class="icon-btn sm" data-act="tc-panel" aria-expanded="true" aria-label="Collapse planning panel" title="Collapse">${icH("x")}</button></div>
+    <p class="muted tc-plan-sub">Unscheduled actions for ${fmtDate(d).toLowerCase()}. Schedule one, or drag it onto a time.</p>
+    ${list.length ? html`<ul class="tc-plan-list">${list.map(t => html`<li class="tc-pi ${calPrio(t)}" draggable="true" data-cal-plan="${t.id}">
+      <button type="button" class="tc-pt" data-act="open" data-id="${t.id}">${t.title || "Untitled"}</button>
+      <span class="tc-pm">${t.estimate ? html`${icH("clock", "i mini")}${fmtEst(t.estimate)}` : html`<span class="muted">30m</span>`}${t.due ? html` · ${icH("today", "i mini")}${fmtWhen(t.due)}` : ""}</span>
+      <button type="button" class="btn sm" data-act="tc-sched" data-id="${t.id}" aria-label="Schedule ${t.title} on ${fmtDate(d)}">Schedule</button></li>`)}</ul>${more ? html`<button type="button" class="btn sm tc-plan-more" data-act="tc-plan-more">${LX("w12u.planMore", "Show {count, plural, one {# more action} other {# more actions}}", { count: Math.min(more, CAL_PLAN_CAP * 4) })}</button>` : ""}`
+      : html`<p class="muted tc-plan-sub">No unscheduled next actions. Everything available already has a time.</p>`}
   </aside>`;
 }
 
@@ -221,33 +223,31 @@ function calPlanHTML() {
 function calScheduleHTML() {
   const start = calDay(), end = addDays(start, 59); const T = today();
   const by = calByDay(calItems(start, end));
-  let h = `<div class="tc-agenda">`; let gap = null;
+  const h = [html`<div class="tc-agenda">`]; let gap = null;
   const fmtS = d => calLong(d, { month: "short", day: "numeric" });
-  const flushGap = () => { if (!gap) return; h += `<div class="tc-gap">${esc(gap[0] === gap[1] ? fmtS(gap[0]) : `${fmtS(gap[0])} – ${fmtS(gap[1])}`)}: nothing scheduled</div>`; gap = null; };
+  const flushGap = () => { if (!gap) return; h.push(html`<div class="tc-gap">${gap[0] === gap[1] ? fmtS(gap[0]) : `${fmtS(gap[0])} – ${fmtS(gap[1])}`}: nothing scheduled</div>`); gap = null; };
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const its = (by[d] || []).slice().sort(calSort);
     const hol = !its.length && typeof window.calHolidayAt === "function" ? window.calHolidayAt(d) : ""; // a holiday shows even on an empty day (js/calendar/week-numbers.js)
     if (!its.length && !hol) { gap = gap ? [gap[0], d] : [d, d]; continue; }
     flushGap();
-    h += `<section class="tc-ag-day ${d === T ? "today" : ""} ${hol ? "tc-ag-holonly" : ""}" data-day="${d}"><h3>${esc(fmtDate(d))}<span class="muted"> ${esc(calLong(d, { weekday: "short", month: "short", day: "numeric" }))}</span></h3><div class="list">`;
+    h.push(html`<section class="tc-ag-day ${d === T ? "today" : ""} ${hol ? "tc-ag-holonly" : ""}" data-day="${d}"><h3>${fmtDate(d)}<span class="muted"> ${calLong(d, { weekday: "short", month: "short", day: "numeric" })}</span></h3><div class="list">`);
     its.forEach(i => {
       const t = i.t; const when = i.min == null ? "All day" : i.kind === "block" ? `${calTime(i.min)} – ${calTime(Math.min(1439, i.min + i.dur))}` : calTime(i.min);
-      h += `<button type="button" class="tc-ag ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "done" ? "done" : ""}" data-act="open" data-id="${t.id}"><span class="tc-ag-t mono">${esc(when)}</span><span class="tc-ag-n">${esc(t.title) || "Untitled"}</span><span class="tc-ag-k">${i.ghost ? ic("repeat", "i mini") + "Repeat · " : ""}${esc(calKindLabel(i))}${i.kind === "block" ? " · " + esc(fmtEst(i.dur)) : ""}</span></button>`;
+      h.push(html`<button type="button" class="tc-ag ${calPrio(t)} ${i.ghost ? "ghost" : ""} ${i.kind === "done" ? "done" : ""}" data-act="open" data-id="${t.id}"><span class="tc-ag-t mono">${when}</span><span class="tc-ag-n">${t.title || "Untitled"}</span><span class="tc-ag-k">${i.ghost ? html`${icH("repeat", "i mini")}Repeat · ` : ""}${calKindLabel(i)}${i.kind === "block" ? " · " + fmtEst(i.dur) : ""}</span></button>`);
     });
-    h += `</div></section>`;
+    h.push(html`</div></section>`);
   }
   flushGap();
-  return h + `</div>`;
+  h.push(html`</div>`);
+  return h;
 }
 
 /* -- body -- */
 BODY.calendar = () => {
   const m = calMode();
-  let h = `<div class="tcal" data-mode="${m}">` + calToolbar();
-  if (m === "month") h += calMonthHTML();
-  else if (m === "schedule") h += calScheduleHTML();
-  else h += `<div class="tc-split ${S.ui.calPanelClosed ? "closed" : ""}"><div class="tc-main">${calWeekHTML()}</div>${calPlanHTML()}</div>`;
-  return h + `</div>` + onboarding();
+  return String(html`<div class="tcal" data-mode="${m}">${raw(calToolbar())}${m === "month" ? calMonthHTML() : m === "schedule" ? calScheduleHTML()
+    : html`<div class="tc-split ${S.ui.calPanelClosed ? "closed" : ""}"><div class="tc-main">${calWeekHTML()}</div>${calPlanHTML()}</div>`}</div>${raw(onboarding())}`);
 };
 bodyLayers("calendar");
 
@@ -339,12 +339,41 @@ function calBindKeys(root) {
     S.ui.calRefocus = id;
   });
 }
-/** Bind the drawn calendar once (pointer drag and resize, drag and drop, Alt + arrow keys), restore its scroll and the refocused block (the AFTER stub in calendar.js calls it). */
+/** The day the month grid's keyboard moves to from day d (WAI-ARIA grid pattern): Left / Right a day (mirrored when rtl),
+ * Up / Down a week, Home / End the first / last day of that week (with Ctrl: of the month), PageUp / PageDown a month
+ * (with Shift: a year). Returns null for any other key. */
+function calGridKey(d, key, o = {}) {
+  const k = o.rtl && (key === "ArrowLeft" || key === "ArrowRight") ? (key === "ArrowLeft" ? "ArrowRight" : "ArrowLeft") : key;
+  if (k === "ArrowLeft" || k === "ArrowRight") return addDays(d, k === "ArrowRight" ? 1 : -1);
+  if (k === "ArrowUp" || k === "ArrowDown") return addDays(d, k === "ArrowDown" ? 7 : -7);
+  if (k === "Home" || k === "End") {
+    if (o.ctrl) { const a = d.slice(0, 8) + "01"; return k === "Home" ? a : addDays(addMonths(a, 1), -1); }
+    const ws = calStartOfWeek(d); return k === "Home" ? ws : addDays(ws, 6);
+  }
+  if (k === "PageUp" || k === "PageDown") return addMonths(d, (k === "PageDown" ? 1 : -1) * (o.shift ? 12 : 1));
+  return null;
+}
+/** The month grid's keyboard (roving tabindex on the day buttons): the keys of calGridKey select the new day (the grid
+ * follows into another month when needed) and calPageAfter moves the focus to that day's button after the render; Enter
+ * and Space select the focused day as a click does and keep the focus on it. */
+function calBindGridKeys(root) {
+  root.addEventListener("keydown", e => {
+    const dn = e.target.closest && e.target.closest(".tc-month .tc-dn[data-v]"); if (!dn || e.altKey || e.metaKey) return;
+    if ((e.key === "Enter" || e.key === " ") && !e.ctrlKey) { S.ui.calFocusDay = dn.dataset.v; return; } // the click redraws: keep the focus on the day
+    if (e.ctrlKey && e.key !== "Home" && e.key !== "End") return;
+    const nd = calGridKey(dn.dataset.v, e.key, { rtl: getComputedStyle(root).direction === "rtl", ctrl: e.ctrlKey, shift: e.shiftKey }); if (!nd) return;
+    e.preventDefault(); e.stopPropagation();
+    S.ui.calDay = nd; S.ui.calFocusDay = nd; scheduleRender();
+  });
+}
+/** Bind the drawn calendar once (pointer drag and resize, drag and drop, Alt + arrow keys, the month grid's arrow keys), move the focus to the day the grid keyboard chose, restore its scroll and the refocused block (the AFTER stub in calendar.js calls it). */
 function calPageAfter(meta) {
   if (meta.kind !== "calendar") return;
-  const root = $("#viewBody .tcal"); if (!root || root.dataset.bound) return;
+  const root = $("#viewBody .tcal"); if (!root) return;
+  if (S.ui.calFocusDay) { const b = root.querySelector(`.tc-month .tc-dn[data-v="${S.ui.calFocusDay}"]`); S.ui.calFocusDay = null; if (b) b.focus(); }
+  if (root.dataset.bound) return;
   root.dataset.bound = "1";
-  calBindPointer(root); calBindDnD(root); calBindKeys(root);
+  calBindPointer(root); calBindDnD(root); calBindKeys(root); calBindGridKeys(root);
   const sc = $("#calScroll");
   if (sc) {
     sc.scrollTop = S.ui.calScrollTop != null ? S.ui.calScrollTop : 6 * CAL_HOUR;

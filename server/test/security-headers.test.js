@@ -12,7 +12,7 @@ const { injectNonce, webAppCsp } = require("../src/security");
 function webDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-sec-web-"));
   fs.writeFileSync(path.join(dir, "index.html"), `<!doctype html><title>Trellis</title><script>window.TRELLIS_PLATFORM="pwa";</script>
-<script src="vendor/marked.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.0/purify.min.js"></script>
+<script src="vendor/marked.min.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.1/purify.min.js"></script>
 <script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");</script>`);
   fs.writeFileSync(path.join(dir, "sw.js"), "self.addEventListener('fetch', () => {});");
   fs.mkdirSync(path.join(dir, "js")); fs.writeFileSync(path.join(dir, "js", "app.js"), "console.log(1)");
@@ -36,7 +36,7 @@ test("SEC-H01 every API answer: nosniff, no-referrer, DENY framing, locked-down 
 test("SEC-H02 HSTS behind a trusted TLS proxy (X-Forwarded-Proto: https) or when forced; never from an untrusted header", async () => {
   const h = await startApp({ TRELLIS_SYNC_TRUST_PROXY: "1" });
   try {
-    assert.match((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "https" } })).headers.get("strict-transport-security"), /max-age=31536000/);
+    assert.match((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "https" } })).headers.get("strict-transport-security"), /^max-age=63072000$/);
     assert.equal((await h.api("GET", "/health", { headers: { "X-Forwarded-Proto": "http" } })).headers.get("strict-transport-security"), null);
   } finally { await h.close(); }
   const u = await startApp();
@@ -46,7 +46,7 @@ test("SEC-H02 HSTS behind a trusted TLS proxy (X-Forwarded-Proto: https) or when
   try { assert.match((await f.api("GET", "/health")).headers.get("strict-transport-security"), /max-age/); } finally { await f.close(); }
 });
 
-test("SEC-H03 web app: CSP with a fresh nonce on every inline script, CDN hosts allowed, no unsafe-eval, framing same-origin only; sw.js and assets carry no CSP", async () => {
+test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN files allowed, no unsafe-eval, framing same-origin only; sw.js and assets carry no CSP", async () => {
   const dir = webDir();
   const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
   try {
@@ -59,7 +59,8 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, CDN hosts 
     assert.equal(tags.length, 4); assert.ok(tags.every(t => t.includes(`nonce="${n1}"`)), "every script tag carries the nonce");
     assert.ok(!html2.includes(n1));
     assert.equal(Number(r1.headers.get("content-length")), Buffer.byteLength(html1));
-    for (const d of ["default-src 'self'", "object-src 'self' blob: data: https:", "base-uri 'self'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
+    for (const d of ["default-src 'self'", "object-src 'self' blob: https:", "base-uri 'none'", "frame-ancestors 'self'", "https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "worker-src 'self' blob:", "connect-src *"]) assert.ok(csp1.includes(d), d);
+    assert.ok(!/object-src[^;]*data:/.test(csp1), "object-src has no data:");
     assert.ok(!/unsafe-eval/.test(csp1) && !/script-src[^;]*unsafe-inline/.test(csp1), "no unsafe-eval / inline scripts without the nonce");
     assert.equal(r1.headers.get("x-frame-options"), "SAMEORIGIN");
     // a revalidation (304) keeps the cached page's own policy: no new CSP header
@@ -72,10 +73,38 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, CDN hosts 
   } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("SEC-H05 web app: Integrity-Policy-Report-Only on pages only; a running server matches the build's file manifest (scripts/web-manifest.js)", async () => {
+  const WM = require("../../scripts/web-manifest.js");
+  const dir = webDir();
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
+  try {
+    assert.equal((await fetch(h.base + "/")).headers.get("integrity-policy-report-only"), "blocked-destinations=(script)");
+    assert.equal((await fetch(h.base + "/js/app.js")).headers.get("integrity-policy-report-only"), null, "not on scripts");
+    assert.equal((await h.api("GET", "/health")).headers.get("integrity-policy-report-only"), null, "not on API answers");
+    const m = WM.build(dir);
+    const r = await WM.verify(m, h.base + "/");
+    assert.equal(r.ok, true, JSON.stringify(r.bad)); assert.equal(r.checked, 3);
+    fs.writeFileSync(path.join(dir, "js", "app.js"), "console.log(2)");
+    const r2 = await WM.verify(m, h.base);
+    assert.equal(r2.ok, false); assert.deepEqual(r2.bad.map(b => b.path), ["js/app.js"]);
+  } finally { await h.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("SEC-H04 injectNonce / webAppCsp units", () => {
   assert.equal(injectNonce('<script>a</script><script src="x.js"></script><SCRIPT type="module">b</SCRIPT><scripts>', "N1"), '<script nonce="N1">a</script><script nonce="N1" src="x.js"></script><script nonce="N1" type="module">b</SCRIPT><scripts>');
   assert.equal(injectNonce('<script nonce="old">a</script>', "N2"), '<script nonce="old">a</script>', "an existing nonce is left alone");
   assert.match(webAppCsp("abc"), /script-src 'self' 'nonce-abc' /);
+});
+
+test("SEC-CSP web app CSP: CDN sources are exact pinned files, never a whole host or a user-content domain", () => {
+  const dirs = Object.fromEntries(webAppCsp("n").split(";").map(d => d.trim().split(/\s+/)).map(a => [a[0], a.slice(1)]));
+  const cdn = dirs["script-src"].filter(s => /^https:/.test(s));
+  assert.ok(cdn.includes("https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js") && cdn.includes("https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/argon2.umd.min.js"));
+  for (const s of cdn) assert.match(s, /^https:\/\/[^/*]+\/.+\.js$/, "one pinned file: " + s);
+  for (const d of ["script-src", "style-src", "font-src"]) for (const s of dirs[d]) {
+    assert.doesNotMatch(s, /^https:\/\/(cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com)\/?$/, `${d}: whole host ${s}`);
+    assert.doesNotMatch(s, /claudeusercontent|unpkg/, `${d}: ${s}`);
+  }
 });
 
 test("SEC-H05 CORS: no wildcard with credentials; unknown origins get no CORS headers; a listed origin is echoed with Vary", async () => {

@@ -10,9 +10,14 @@
     "test:smoke": "node scripts/run-tests.js --smoke",
     "test:build": "node scripts/build-web.test.js",
     "test:all": "node scripts/run-tests.js && node scripts/build-web.test.js",
-    "typecheck": "tsc -p app/tsconfig.check.json",
+    "test:all-tiers": "node scripts/test-all.js",
+    "typecheck": "node scripts/typecheck.js",
+    "lint:regex": "eslint --no-config-lookup -c eslint.regex.config.mjs app/js app/lib app/src server/src",
+    "lint:tools": "eslint -c eslint.config.js scripts server/scripts",
     "arch": "node scripts/arch-metrics.js",
     "codemap": "node scripts/codemap.js",
+    "gen": "node scripts/gen.js",
+    "gen:check": "node scripts/gen.js --check",
     "version:check": "node scripts/version.js --check",
     "sbom": "node scripts/sbom.js",
     "perf": "node scripts/perf.js",
@@ -24,18 +29,20 @@
     "build:icons": "node scripts/build-web.js icons"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "devDependencies": {
     "@cfworker/json-schema": "4.1.8",
     "@fugood/node-whisper-wasm": "1.1.3",
     "axe-core": "4.14.1",
     "dompurify": "3.5.1",
-    "hash-wasm": "4.13.0",
-    "marked": "18.4.0",
+    "eslint": "9.39.5",
+    "eslint-plugin-regexp": "2.10.0",
+    "hash-wasm": "4.12.0",
+    "marked": "12.0.2",
     "playwright": "1.65.2",
-    "sortablejs": "1.15.7",
-    "typescript": "7.0.2",
+    "sortablejs": "1.15.2",
+    "typescript": "6.0.3",
     "yaml": "2.9.1"
   }
 }

@@ -1,0 +1,28 @@
+[
+ {
+  "check": null,
+  "want": [
+   "new project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle-] | pj-check fd-auto[fdAuto+] | pj-check[favorite-] | row-btns",
+   "edit project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle+] | pj-check fd-auto[fdAuto-] | pj-check[favorite-] | btn sm | row-btns",
+   "edit auto project => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle-] | pj-check fd-auto[fdAuto+] | pj-check[favorite-] | btn sm | row-btns",
+   "new area => undefined ; pj-area: lbl[name] | lbl w9d-parent[w9dParent] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | row-btns",
+   "edit area => undefined ; pj-area: lbl[name] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | row-btns",
+   "edit area, two workspaces => undefined ; pj-area: lbl[name] | lbl[oxtags] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl ox-move-ws | row-btns",
+   "add view => undefined ; pj-add-view: opt:list=List | opt:board=Board | opt:calendar=Calendar | row-btns",
+   "add view with calendar => undefined ; pj-add-view: opt:calendar=Cal",
+   "new filter => undefined ; pj-filter: lbl[name] | lbl | vx-fb-box | lbl vx-fb-match | lbl | pj-check[includeNulls-] | pj-check[favorite-] | row-btns",
+   "plain => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\" tabindex=\"-1\"><p>Hello</p></div>",
+   "no html => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\" tabindex=\"-1\">undefined</div>",
+   "two args => undefined ; no form: <div class=\"modal\" role=\"dialog\" aria-modal=\"true\" tabindex=\"-1\"><p>Two</p></div>",
+   "project twice => undefined ; pj-project: lbl[name] | lbl[parentId] | lbl[areaId,newArea] | pj-sw pj-sw-area[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | pj-sw[] | lbl[identifier] | lbl[status] | lbl[flow] | lbl[start] | lbl[due] | lbl[reviewAt] | lbl[reviewN,reviewUnit] | lbl[tags] | lbl | pj-check w5d-single[w5dSingle+] | pj-check fd-auto[fdAuto-] | pj-check[favorite-] | btn sm | row-btns",
+   "reflectionCard function/2"
+  ]
+ },
+ {
+  "check": "reflection card blobs",
+  "want": [
+   "image/png",
+   "image/png"
+  ]
+ }
+]

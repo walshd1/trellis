@@ -3,11 +3,12 @@
  * the page editor after each render (AFTER), so the Markdown is unchanged.
  * Registers: ACT dxr-code, dxr-code-pv; AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for
  * it; rendered notes with code blocks or embeds load it, see js/notes/docs-png-export.js).
- * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/r2-affine.smoke.js, test/r10-notes.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
 (() => {
   if (!globalThis.document) return;
-  const { IT, esc, $all } = DX;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const { IT, $all } = DX;
   const W = DocsViews;
 
   /* ---------- code blocks: line numbers and wrap ---------- */
@@ -17,9 +18,9 @@
     const ln = codeOpt("ln", S.settings.codeLn === true), wrap = codeOpt("wrap", S.settings.codeWrap === true);
     $all("#viewBody .afp-seg .afe-code, #viewBody .md-notes .afe-code").forEach(box => {
       box.classList.toggle("dxr-ln", ln); box.classList.toggle("dxr-wrap", wrap);
-      const barEl = box.querySelector(".afe-code-bar"); if (barEl && !barEl.querySelector(".dxr-cbtn")) barEl.insertAdjacentHTML("beforeend", `<button type="button" class="dxr-cbtn afe-ui" data-act="dxr-code" data-v="ln" contenteditable="false" aria-pressed="${ln}" title="${esc(IT("code.ln", "Line numbers"))}">#</button><button type="button" class="dxr-cbtn afe-ui" data-act="dxr-code" data-v="wrap" contenteditable="false" aria-pressed="${wrap}" title="${esc(IT("code.wrap", "Wrap long lines"))}">↵</button>`);
+      const barEl = box.querySelector(".afe-code-bar"); if (barEl && !barEl.querySelector(".dxr-cbtn")) barEl.insertAdjacentHTML("beforeend", String(html`<button type="button" class="dxr-cbtn afe-ui" data-act="dxr-code" data-v="ln" contenteditable="false" aria-pressed="${ln}" title="${IT("code.ln", "Line numbers")}">#</button><button type="button" class="dxr-cbtn afe-ui" data-act="dxr-code" data-v="wrap" contenteditable="false" aria-pressed="${wrap}" title="${IT("code.wrap", "Wrap long lines")}">↵</button>`));
       barEl && barEl.querySelectorAll(".dxr-cbtn:not(.dxr-pvbtn)").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === "ln" ? ln : wrap)));
-      if (barEl && box.dataset.lang === "html" && !barEl.querySelector(".dxr-pvbtn")) barEl.insertAdjacentHTML("beforeend", `<button type="button" class="dxr-cbtn dxr-pvbtn afe-ui" data-act="dxr-code-pv" contenteditable="false" aria-pressed="false" title="${esc(IT("code.pvTip", "Preview the HTML (scripts do not run)"))}">${esc(IT("code.pv", "Preview"))}</button>`);
+      if (barEl && box.dataset.lang === "html" && !barEl.querySelector(".dxr-pvbtn")) barEl.insertAdjacentHTML("beforeend", String(html`<button type="button" class="dxr-cbtn dxr-pvbtn afe-ui" data-act="dxr-code-pv" contenteditable="false" aria-pressed="false" title="${IT("code.pvTip", "Preview the HTML (scripts do not run)")}">${IT("code.pv", "Preview")}</button>`));
       if (box.dataset.lang === "html") htmlPreview(box, !!(S.ui.dxrPv || {})[pvKey(box)]);
       let g = box.querySelector(":scope > .dxr-gut"); const pre = box.querySelector("pre");
       if (!ln || !pre) { if (g) g.remove(); return; }

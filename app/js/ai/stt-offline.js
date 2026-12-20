@@ -7,7 +7,7 @@
  * registers the phone's own on-device recogniser (the TrellisSpeech plugin, mobile/native) that way.
  * Wave H: the model address may be left empty with a sync server connected (its /v1/models, with the sync token); a running
  * offline transcription shows its progress with a Cancel button in Ramble (sttTxHTML, op sttTxCancel).
- * Prefix w13c, strings w13c.*. Tests: test/w13-cal.smoke.js, test/w13-wave-e.smoke.js, test/w13-import.test.js, test/h-speech.smoke.js. */
+ * Prefix w13c, strings w13c.*. Tests: test/w13-cal.smoke.js, test/w13-wave-e.smoke.js, test/outlook-tasks-import.test.js, test/speech-offline.smoke.js. */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();

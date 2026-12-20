@@ -2,6 +2,14 @@
 /* Software bill of materials (CycloneDX 1.5 JSON) for a Trellis release.
  *   node scripts/sbom.js                 write dist/sbom.cdx.json
  *   node scripts/sbom.js --out <file>    write somewhere else ("-" = stdout)
+ *   node scripts/sbom.js --part web      only the web app: its vendored libraries (SHA-384 pins) and CDN-loaded files
+ *   node scripts/sbom.js --part server   only the sync server package: no npm dependencies, the third-party files of
+ *                                        server/vendor (hashed from disk, compared with their pins) and the web app it
+ *                                        serves at "/"
+ *   node scripts/sbom.js --all           all three in one run: dist/sbom.cdx.json, dist/sbom-web.cdx.json and
+ *                                        dist/sbom-server.cdx.json; --out, --out-web and --out-server name other files
+ *                                        (ci.yml and release.yml run this)
+ * The container image's SBOM (SPDX, OS level) comes from anchore/sbom-action in .github/workflows/container.yml.
  * What it lists (one component tree under the "trellis" application, every version from the repository's own pins):
  *   - web app: the libraries scripts/build-web.js VENDOR copies into the builds (SHA-384 from the SRI pins), and the files
  *     the app loads from a CDN on first use without vendoring them (KaTeX with its SRI from js/notes/editor-core.js, the
@@ -15,7 +23,7 @@
  *     projects are not known until `npx cap add` runs, so they are not listed (a property on the mobile component says so).
  * Deterministic: the timestamp comes from SOURCE_DATE_EPOCH (else the last commit, else now) and the serial number is a
  * hash of the content, so the same tree gives the same file. Wired into .github/workflows/release.yml.
- * Tests: scripts/build-web.test.js ("SBOM ..." checks).
+ * Tests: scripts/build-web.test.js ("SBOM ..." checks, including the --part documents).
  */
 "use strict";
 const fs = require("node:fs");
@@ -27,6 +35,9 @@ const ROOT = path.join(__dirname, "..");
 const at = (...p) => path.join(ROOT, ...p);
 const readJSON = f => JSON.parse(fs.readFileSync(f, "utf8"));
 const b64hex = b64 => Buffer.from(b64, "base64").toString("hex");
+const VCS = () => [{ type: "vcs", url: "https://github.com/walshd1/trellis" }]; // the repository, on each document's own component
+const MIT = () => [{ license: { id: "MIT" } }]; // Trellis's own licence
+const WEB_DESCRIPTION = "The Trellis web app (artifact, browser, PWA builds; the page inside the desktop and mobile shells)";
 /** CycloneDX hash objects from an SRI / npm integrity string ("sha384-…", "sha512-…", several separated by spaces). */
 function sriHashes(sri) {
   const alg = { sha256: "SHA-256", sha384: "SHA-384", sha512: "SHA-512", sha1: "SHA-1" };
@@ -148,8 +159,61 @@ function timestamp() {
   return new Date((s || Math.floor(Date.now() / 1000)) * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
-/** Build the CycloneDX document (an object). */
-function build() {
+/** The third-party files server/scripts/vendor.js copies into server/vendor (its own list: ARGON), with their pins; the
+ *  version is the web build's pin of the same file (scripts/build-web.js VENDOR, same SHA-384), else package-lock.json's.
+ *  Each hash is of the file on disk, so a copy that drifted from its pin shows a different SHA-384. → components[] */
+function serverVendorComponents() {
+  const { VENDOR, sri } = require("./build-web.js");
+  const { ARGON } = require("../server/scripts/vendor.js"); // the list only: requiring it copies nothing
+  const dir = at("server", "vendor"); const out = [];
+  for (const v of [ARGON]) {
+    const f = path.join(dir, v.file);
+    if (!fs.existsSync(f)) continue;
+    const pkg = v.from.split("/").slice(0, v.from.startsWith("@") ? 2 : 1).join("/");
+    const pin = VENDOR.find(w => w.pkg === pkg && w.integrity === v.integrity);
+    const version = pin ? pin.version : ((readJSON(at("package-lock.json")).packages || {})["node_modules/" + pkg] || {}).version;
+    const hash = sri(fs.readFileSync(f));
+    out.push({ type: "library", "bom-ref": `server:${pkg}@${version}:${v.file}`, name: pkg, version, purl: npmPurl(pkg, version), scope: "required",
+      hashes: sriHashes(hash), properties: [prop("file", `server/vendor/${v.file}`), prop("source", "server/scripts/vendor.js (copied byte for byte, checked against its SRI)"), prop("matches-pin", hash === v.integrity)] });
+  }
+  return out;
+}
+
+/** Wrap components into a CycloneDX 1.5 document around the metadata component meta; the serial number is a hash of the
+ *  content, so the same tree gives the same file. */
+function documentFor(meta, components, dependencies, version) {
+  const doc = {
+    bomFormat: "CycloneDX", specVersion: "1.5", version: 1,
+    metadata: { timestamp: timestamp(), tools: { components: [{ type: "application", name: "trellis scripts/sbom.js", version }] }, component: meta },
+    components, dependencies,
+  };
+  const h = crypto.createHash("sha256").update(JSON.stringify(doc)).digest("hex");
+  doc.serialNumber = `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  return Object.assign({ bomFormat: doc.bomFormat, specVersion: doc.specVersion, serialNumber: doc.serialNumber }, doc);
+}
+
+/** One deliverable's SBOM: "web" (the web app and its vendored / CDN libraries) or "server" (the sync server package). */
+function buildPart(part) {
+  const version = readJSON(at("package.json")).version;
+  const web = webComponents();
+  const webApp = { type: "application", "bom-ref": "trellis-web", name: "trellis-web", version, description: WEB_DESCRIPTION, licenses: MIT(), externalReferences: VCS() };
+  if (part === "web") return documentFor(webApp, web, [{ ref: "trellis-web", dependsOn: web.map(c => c["bom-ref"]) }], version);
+  if (part !== "server") throw new Error(`unknown --part "${part}" (use web or server)`);
+  const server = readJSON(at("server", "package.json"));
+  const deps = Object.keys(Object.assign({}, server.dependencies, server.optionalDependencies));
+  const vendored = serverVendorComponents();
+  const meta = { type: "application", "bom-ref": "trellis-sync-server", name: server.name, version: server.version, description: "Trellis Sync Server (server/; the container image runs it and serves the web app at /)", licenses: MIT(), externalReferences: VCS(),
+    properties: [prop("runtime-dependencies", deps.length ? deps.join(", ") : "none (Node.js built-ins only)")] };
+  const webInServer = Object.assign({}, webApp, { properties: [prop("note", "served at / from TRELLIS_SYNC_WEB_DIR or the image's web/ directory (src/webapp.js)")] });
+  return documentFor(meta, [webInServer, ...vendored, ...web], [
+    { ref: "trellis-sync-server", dependsOn: ["trellis-web", ...vendored.map(c => c["bom-ref"])] },
+    { ref: "trellis-web", dependsOn: web.map(c => c["bom-ref"]) },
+  ], version);
+}
+
+/** Build the CycloneDX document (an object): every deliverable, or one when part is "web" or "server". */
+function build(part) {
+  if (part) return buildPart(part);
   const version = readJSON(at("package.json")).version;
   const server = readJSON(at("server", "package.json"));
   const serverDeps = Object.assign({}, server.dependencies, server.optionalDependencies);
@@ -158,9 +222,9 @@ function build() {
   const desktopNpm = npmComponents(at("desktop", "package-lock.json"), "desktop");
   const mobile = npmComponents(at("mobile", "package-lock.json"), "mobile");
   const cargo = cargoComponents(at("desktop", "src-tauri", "Cargo.lock"));
-  const app = (ref, name, description, extra = {}) => Object.assign({ type: "application", "bom-ref": ref, name, version, description, licenses: [{ license: { id: "MIT" } }] }, extra);
+  const app = (ref, name, description, extra = {}) => Object.assign({ type: "application", "bom-ref": ref, name, version, description, licenses: MIT() }, extra);
   const parts = [
-    app("trellis-web", "trellis-web", "The Trellis web app (artifact, browser, PWA builds; the page inside the desktop and mobile shells)"),
+    app("trellis-web", "trellis-web", WEB_DESCRIPTION),
     app("trellis-sync-server", server.name, "Trellis Sync Server (server/)", { properties: [prop("runtime-dependencies", Object.keys(serverDeps).length ? Object.keys(serverDeps).join(", ") : "none (Node.js built-ins only)")] }),
     app("trellis-desktop", "trellis-desktop", "Desktop shell (Tauri v2, desktop/src-tauri)"),
     app("trellis-mobile", "trellis-mobile", "Mobile shell (Capacitor, mobile/)", { properties: [prop("note", "Gradle and CocoaPods libraries of the generated android/ and ios/ projects are not listed; they come from the Capacitor packages below")] }),
@@ -176,31 +240,26 @@ function build() {
     { ref: "trellis-build-tooling", dependsOn: root.direct },
     ...root.deps, ...desktopNpm.deps, ...mobile.deps, ...cargo.deps,
   ];
-  const doc = {
-    bomFormat: "CycloneDX", specVersion: "1.5", version: 1,
-    metadata: {
-      timestamp: timestamp(),
-      tools: { components: [{ type: "application", name: "trellis scripts/sbom.js", version }] },
-      component: { type: "application", "bom-ref": "trellis", name: "trellis", version, description: "Trellis GTD task manager: web app, sync server, desktop and mobile shells", licenses: [{ license: { id: "MIT" } }],
-        externalReferences: [{ type: "vcs", url: "https://github.com/walshd1/trellis" }] },
-    },
-    components, dependencies,
-  };
-  const h = crypto.createHash("sha256").update(JSON.stringify(doc)).digest("hex");
-  doc.serialNumber = `urn:uuid:${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-  return Object.assign({ bomFormat: doc.bomFormat, specVersion: doc.specVersion, serialNumber: doc.serialNumber }, doc);
+  return documentFor({ type: "application", "bom-ref": "trellis", name: "trellis", version, description: "Trellis GTD task manager: web app, sync server, desktop and mobile shells", licenses: MIT(),
+    externalReferences: VCS() }, components, dependencies, version);
 }
 
-module.exports = { build, parseCargoLock, npmComponents, cargoComponents, webComponents, sriHashes };
+module.exports = { build, parseCargoLock, npmComponents, cargoComponents, webComponents, serverVendorComponents, sriHashes };
 
 if (require.main === module) {
-  const i = process.argv.indexOf("--out");
-  const out = i > 0 ? process.argv[i + 1] : at("dist", "sbom.cdx.json");
-  const doc = build(); const text = JSON.stringify(doc, null, 2) + "\n";
-  if (out === "-") process.stdout.write(text);
-  else {
+  const arg = k => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : undefined; };
+  /** Write one document (part: undefined = everything, "web", "server") to out, or the default dist/ file. */
+  const write = (part, out) => {
+    out = out || at("dist", part ? `sbom-${part}.cdx.json` : "sbom.cdx.json");
+    const doc = build(part); const text = JSON.stringify(doc, null, 2) + "\n";
+    if (out === "-") { process.stdout.write(text); return; }
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true }); fs.writeFileSync(out, text);
     const n = s => doc.components.filter(c => String(c["bom-ref"]).startsWith(s)).length;
-    console.log(`[sbom] ${path.relative(process.cwd(), path.resolve(out)) || out}: ${doc.components.length} components (web ${n("web:")}, npm ${n("npm:")}, cargo ${n("cargo:")}), CycloneDX ${doc.specVersion}`);
-  }
+    console.log(`[sbom] ${path.relative(process.cwd(), path.resolve(out)) || out}: ${doc.metadata.component.name}, ${doc.components.length} components (web ${n("web:")}, npm ${n("npm:")}, cargo ${n("cargo:")}, server ${n("server:")}), CycloneDX ${doc.specVersion}`);
+  };
+  if (process.argv.includes("--all")) {
+    const outs = [arg("--out"), arg("--out-web"), arg("--out-server")];
+    if (arg("--part") || outs.includes("-")) { console.error("sbom: --all writes every part to files (no --part, no \"-\")"); process.exit(2); }
+    write(undefined, outs[0]); write("web", outs[1]); write("server", outs[2]);
+  } else write(arg("--part"), arg("--out"));
 }

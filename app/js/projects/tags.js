@@ -1,9 +1,10 @@
 /* Tags: descriptions, favourites, order, nesting, sidebar, area and inherited tags; the Forecast tag (pure: OrgX; prefix ox).
  * Loads at start-up (an index.html script).
- * ACT handlers: ox-tag-fav, ox-tag-move, ox-tag-details, form:ox-tag-details, ox-forecast-tag. Registers: ROUTES,
- *   AFTER ×2, ROW_META, SETTINGS_SECTIONS, SIDE_AFTER, MODAL_AFTER, BODY, Pipes: forecast, Layers: act:form:pj-area.
+ * ACT handlers: ox-tag-fav, ox-tag-move, ox-tag-details, form:ox-tag-details, ox-forecast-tag. Registers: ROUTES ×2,
+ *   AFTER ×2, ROW_META, SETTINGS_SECTIONS, SIDE_AFTER, MODAL_AFTER, BODY, Pipes: forecast, Layers: act:form:pj-area,
+ *   Lazy.group("places") with Lazy.nav / Lazy.body / Lazy.act (js/projects/places.js: places on tags, Nearby; G14).
  *   Settings written: forecastTag, tagMeta, tagOrder. Stored: layout oxSideTags.
- * Tests: org-extra.smoke.js.
+ * Tests: org-extra.smoke.js, places.smoke.js.
  */
 "use strict";
 (() => {
@@ -42,7 +43,7 @@
     const m = Object.assign({}, tagMeta()); const cur = Object.assign({}, m[tag] || {}, patch, { updatedAt: Date.now() });
     Object.keys(cur).forEach(k => { if (cur[k] === "" || cur[k] === null || cur[k] === false) delete cur[k]; });
     if (Object.keys(cur).length <= 1) delete m[tag]; else m[tag] = cur;
-    S.settings.tagMeta = m; saveSettings();
+    setSetting("tagMeta", m);
   }
   const orderedTags = () => OrgX.tagTree(allTags(), tagMeta(), S.settings.tagOrder || []);
   /** Reorder tag: before beforeTag, or one step up / down among its siblings (dir ±1); writes the new order into the tag metadata. */
@@ -50,7 +51,7 @@
     const list = orderedTags().map(x => x.tag); let order = list.filter(x => x !== tag);
     if (dir) { const i = list.indexOf(tag); const sib = list.filter(x => (tm(x).parent || "") === (tm(tag).parent || "")); const si = sib.indexOf(tag); const other = sib[si + dir]; if (!other) return; order = list.slice(); const j = list.indexOf(other); order[i] = other; order[j] = tag; }
     else { const j = beforeTag ? order.indexOf(beforeTag) : order.length; order.splice(j < 0 ? order.length : j, 0, tag); }
-    S.settings.tagOrder = order; saveSettings();
+    setSetting("tagOrder", order);
   }
   /** Own tags plus the tags of the task's project and area (Things: a project's or area's tags match its to-dos). */
   function effectiveTags(t) {
@@ -90,7 +91,7 @@
       <label class="lbl">${esc(IT("tagParent", "Nest under"))}<select class="ctl" name="parent"><option value="">${esc(IT("tagNoParent", "No parent (top level)"))}</option>${others.map(x => `<option value="${esc(x)}" ${m.parent === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label>
       <label class="switch"><input type="checkbox" name="fav" ${m.fav ? "checked" : ""}><span>${esc(IT("tagFavOpt", "Favourite (listed first in the sidebar)"))}</span></label>
       <label class="switch"><input type="checkbox" name="forecast" ${S.settings.forecastTag === tag ? "checked" : ""}><span>${esc(IT("tagForecastOpt", "Forecast tag: open tasks with this tag show in Forecast today"))}</span></label>
-      <div class="row-btns"><button class="btn primary">${esc(IT("save", "Save"))}</button><button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div></form>`);
+      <div class="row-btns"><button class="btn primary">${esc(IT("save", "Save"))}</button>${Lazy.on("places") ? `<button type="button" class="btn" data-act="plc-edit" data-v="${esc(tag)}">${ic("plc")}${esc(LX("plc.edit", "Place…"))}</button>` : ""}<button type="button" class="btn" data-act="close-modal">${esc(IT("cancel", "Cancel"))}</button></div></form>`);
   };
   ACT["form:ox-tag-details"] = f => {
     const tag = f.dataset.v; setTagMeta(tag, { desc: f.desc.value.trim().slice(0, 2000), parent: f.parent.value || "", fav: f.fav.checked });
@@ -180,7 +181,7 @@
   // Only available actions (OmniFocus): a deferred action (own start later, or a deferred project) or one later in a sequence stays out.
   const forecastTagged = T => {
     const g = S.settings.forecastTag; if (!g) return [];
-    const later = Engine.laterMap(S.projects, all()); const now = typeof nowStr === "function" ? nowStr() : T;
+    const later = Engine.laterMap(S.projects, all()); const now = nowStr();
     const deferred = t => !!t.start && (t.start.length > 10 ? t.start > now : t.start > T);
     return heldOut(areaFiltered(all()).filter(t => isOpen(t) && t.status !== "reference" && t.status !== "someday" && tagHas(t, g) && !deferred(t) && !later.has(t.id) && !(later.deferred && later.deferred.has(t.id))));
   };
@@ -188,12 +189,20 @@
     const day = F.day;
     return Object.assign({}, F, { day: d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; } });
   });
-  ACT["ox-forecast-tag"] = el => { S.settings.forecastTag = el.value || ""; saveSettings(); };
+  ACT["ox-forecast-tag"] = el => { setSetting("forecastTag", el.value || ""); };
   SETTINGS_SECTIONS.push({ id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag"), html: () => {
     const ft = S.settings.forecastTag || "";
     return `<div class="fl-grid"><label class="lbl">${esc(IT("forecastTag", "Forecast tag"))}<select class="ctl" data-act-change="ox-forecast-tag"><option value="">${esc(IT("none", "None"))}</option>${allTags().map(x => `<option value="${esc(x)}" ${ft === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label></div><p class="muted ox-small">${esc(IT("forecastTagHelp", "Open tasks with this tag show in Forecast today (OmniFocus)."))}</p>`;
   } });
-  Object.assign(OrgWs._h, { moveTag });
+  /* Places on tags and the Nearby list (G14, OmniFocus 9): js/projects/places.js, the "places" Lazy group (Features → Nearby,
+     featPlaces, off by default); here only its switch, sidebar entry, route and the Place… button of the tag details above. */
+  Lazy.group("places", { files: ["js/projects/places.js"], key: "featPlaces", def: () => false, kb: 14, area: "projects",
+    label: () => LX("lzf.places", "Nearby (places on tags)"), help: () => LX("lzf.placesH", "While Trellis is open, list the available tasks whose tag has a place near you. Your location stays on this device.") });
+  ICONS.plc = '<path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2"/>';
+  ROUTES.push(r => (r === "nearby" ? { kind: "plc-near", title: LX("plc.nav", "Nearby"), noQuickAdd: true } : null));
+  Lazy.nav("places", { group: "extras", route: "nearby", label: () => LX("plc.nav", "Nearby"), icon: "plc" });
+  Lazy.body("places", "plc-near"); Lazy.act("places", "plc-edit");
+  Object.assign(OrgWs._h, { moveTag, setTagMeta, tagMeta });
 
   addStyle(`
   .ox-tagrow{gap:6px;flex-wrap:wrap;padding-left:calc(var(--d,0) * 18px)}.ox-tagdesc{font-size:12px;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

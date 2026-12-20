@@ -16,8 +16,8 @@ const W11Query = (() => {
   /* ---------- regular expressions: a static guard plus a time budget ---------- */
   const QUANT = "(?:[*+]|\\{\\d+,\\d*\\})";
   const GROUP_BODY = "(?:[^()\\\\]|\\\\.)*";
-  const NESTED = new RegExp(`\\(${GROUP_BODY}${QUANT}${GROUP_BODY}\\)${QUANT}`);
-  const ALT_Q = new RegExp(`\\((${GROUP_BODY}\\|${GROUP_BODY})\\)${QUANT}`);
+  const NESTED = new RegExp(`\\((?:[^()\\\\*+{]|\\\\.|\\{(?!\\d+,\\d*\\}))*${QUANT}${GROUP_BODY}\\)${QUANT}`); // split at the first quantifier / "|"
+  const ALT_Q = new RegExp(`\\(((?:[^()\\\\|]|\\\\.)*\\|${GROUP_BODY})\\)${QUANT}`);
   /** Alternatives that are plain literals starting with different characters cannot backtrack into each other. */
   const safeAlt = body => { const alts = body.replace(/^\?:/, "").split("|"); if (alts.some(a => !a || /[\\[\].*+?{}()^$]/.test(a))) return false; const f = alts.map(a => a[0].toLowerCase()); return new Set(f).size === f.length; };
   /** A user /regex/ compiled only when it looks safe to run: at most 200 characters, no back-references, no nested or alternated quantifiers that can backtrack, at most four open repeats; always case-insensitive. @returns {{re: RegExp}|{error: object}} */
@@ -62,7 +62,8 @@ const W11Query = (() => {
   /** created:/modified: value → [lo, hi) or null. "7d" alone = since the start of the day 7 days ago. */
   function dateRange(v, now) {
     v = String(v || "").trim(); let m;
-    if ((m = /^(.*)\.\.(.*)$/.exec(v))) {
+    const k = /^.*$/.test(v) ? v.lastIndexOf("..") : -1; // = /^(.*)\.\.(.*)$/, no backtracking
+    if (k >= 0 && (m = [v, v.slice(0, k), v.slice(k + 2)])) {
       const a = m[1].trim() ? period(m[1], now) : [-Infinity, -Infinity], b = m[2].trim() ? period(m[2], now) : [Infinity, Infinity];
       if (!a || !b || (!m[1].trim() && !m[2].trim())) return null; return [a[0], b[1]];
     }

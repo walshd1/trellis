@@ -1,5 +1,7 @@
 # Trellis vs Super Productivity: feature benchmark
 
+> **Superseded: kept for history only. Don't plan from this file.** This audit is from 2026-11-15. Nearly every Partial / Missing row it lists has been built since. The current status is in [`docs/benchmarks/FULL-SUPERPROD.md`](benchmarks/FULL-SUPERPROD.md) (re-audited over eleven benchmark rounds) and in [`docs/GAP-REAUDIT-2026-12.md`](GAP-REAUDIT-2026-12.md), which checked every open row against the code. As of 2026-12-11 no buildable gap is left; what remains needs native devices, real accounts or human review, or is a won't-fix by design.
+
 Audit date: 2026-11-15 (browser clock pinned to Mon 2026-11-16 10:00). Reference: Super Productivity (MIT) at `scratchpad/ref/src/super-productivity/`: README, `docs/wiki/` (quickstarts, how-to, reference, concepts), `src/app/features/config/default-global-config.const.ts` for defaults, and feature folders under `src/app/features/` to confirm behaviour. Trellis: `app` (mainly `js/tasks/time-tracking.js`, `js/core/parse.js` superprod mode, `js/views/views.js` focus timers, `js/calendar/calendar.js` capacity and flow, `js/tasks/reminders.js`, `js/tasks/interact.js`, `main.js`). I changed no app code. Another agent was editing Trellis at the same time; one run hit a transient error from that churn and was re-run clean.
 
 Scope: everything a single person uses. Desktop-only OS features (tray, global hotkeys, lock screen), plugins and team features are marked Not applicable or Different by design.

@@ -1,12 +1,13 @@
 /* Bear / OneNote import, whole-space Markdown export, CSV as a collection, web clipper, shortcut map file and wallpaper
    (js/io/export-zip.js (start-up part), io-more-core.js, io-look.js), ids IOP-xx, cited in docs/benchmarks/FULL-AFFINE.md (146, 159) and
    FULL-ANYTYPE.md (110, 116, 119, 122, 124). Files go through the real file inputs in Settings and Pages → Import.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/io-more.smoke.js */
+   Run: node app/test/io-more.smoke.js */
 "use strict";
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { harness, PNG, APP } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const Zip = require("../js/io/zip.js");
 const H = harness("io-more.smoke.js", { lazy: ["importers", "obsidian"] }); // Settings → Data draws their sections (Lazy groups): loaded first, no redraw mid-test
 const { T } = H;
@@ -43,8 +44,8 @@ H.run(async () => {
   });
 
   /* IOP-02: a TextPack through Pages → Import (the importer registry), and plain Bear Markdown from Settings. */
-  await T("IOP-02", async ({ p, ev, ok, go, wait }) => {
-    await go("pages"); await p.click('#viewHead [data-act="afp-import"], #viewBody [data-act="afp-import"]'); await wait(200);
+  await T("IOP-02", async ({ p, ev, ok, go }) => {
+    await go("pages"); await p.click('#viewHead [data-act="afp-import"], #viewBody [data-act="afp-import"]'); await settle(p);
     await setFile(p, "#modalWrap input[type=file]", "Ideas.textpack", zip([["text.md", "# Ideas\n\nA #idea worth keeping."], ["info.json", "{}"]]), "application/zip");
     ok(await ev(() => { const x = AFP.pages().find(y => y.title === "Ideas"); return !!x && DocsOrg.tagsOf(x).includes("idea") && AFP.get(x.parentId).title === "idea"; }), "a .textpack from Pages → Import becomes a tagged page");
     await go("settings/data");
@@ -54,7 +55,7 @@ H.run(async () => {
 
   /* IOP-03: OneNote: a Single File Web Page (.mht, quoted-printable HTML + base64 image by Content-Location) is unpacked and
      imported sanitised; its remote image is held in the page (no request) until clicked. */
-  await T("IOP-03", async ({ p, ev, ok, go, wait }) => {
+  await T("IOP-03", async ({ p, ev, ok, go }) => {
     const reqs = []; await p.route("https://cdn.example.net/**", r => { reqs.push(r.request().url()); r.abort(); });
     const mht = ["MIME-Version: 1.0", 'Content-Type: multipart/related; boundary="----=_NextPart_01"', "", "------=_NextPart_01", "Content-Location: file:///C:/x/Meeting.htm", "Content-Transfer-Encoding: quoted-printable", 'Content-Type: text/html; charset="utf-8"', "",
       "<html><head><title>Team meeting</title><script>window.__pwn=3D1</script></head><body><h1>Team meeting</h1><p style=3D\"color:red\">Agenda: caf=C3=A9 budget, a very long line that is =", "wrapped</p><img src=3D\"Meeting_files/image001.png\"><img src=3D\"https://cdn.example.net/logo.png\" alt=3D\"logo\"></body></html>", "",
@@ -65,7 +66,7 @@ H.run(async () => {
     ok(r && /café budget, a very long line that is wrapped/.test(r.body) && /!\[[^\]]*\]\(data:image\/png;base64,/.test(r.body), "text (quoted-printable, UTF-8) and the embedded picture: " + JSON.stringify(r && r.body.slice(0, 80)));
     ok(!/script|color:red/.test(r.body) && await ev(() => !window.__pwn), "scripts and styles are dropped");
     ok(/^onenote:/.test(r.imp || ""), "marked as imported");
-    await go("page-" + r.id); await wait(400);
+    await go("page-" + r.id); await settle(p);
     const held = await ev(() => ({ ph: document.querySelectorAll('#viewBody [data-act="rtc-img-load"]').length, live: [...document.querySelectorAll("#viewBody img")].filter(i => /cdn\.example\.net/.test(i.getAttribute("src") || "")).length }));
     ok(held.ph >= 1 && held.live === 0 && reqs.length === 0, "the remote image is held (no request): " + JSON.stringify(held) + " " + reqs.length);
   });
@@ -91,15 +92,15 @@ H.run(async () => {
 
   /* IOP-05: CSV → collection: header row, guessed property types (number, date, checkbox, URL, select), a type changed by hand,
      preview, then objects with values in a new collection with a grid view of the columns. */
-  await T("IOP-05", async ({ p, ev, ok, go, wait }) => {
+  await T("IOP-05", async ({ p, ev, ok, go }) => {
     const csv = "Name;Price;Due;Done;Link;Colour;Notes\nApple;1,5;03/04/2026;yes;https://a.example;red;crisp\nBanana;2;13/04/2026;no;https://b.example;yellow;soft\nCherry;3,25;20/04/2026;yes;https://c.example;red;small\nDate;4;21/04/2026;no;https://d.example;red;sweet\n";
     await go("settings/data");
     await setFile(p, '#viewBody input[data-act-change="iop-csv"]', "Fruit.csv", Buffer.from(csv), "text/csv");
     const g = await ev(() => IOP.csv.st.cols.map(c => c.ptype));
     ok(g.join(",") === "text,number,date,checkbox,url,select,text", "types guessed: " + g.join(","));
     ok(await ev(() => document.querySelectorAll("#modalWrap .iop-prev tbody tr").length === 4), "a preview of the rows");
-    await p.selectOption('#modalWrap select[data-act-change="iop-csv-pt"][data-i="6"]', "multi"); await wait(150);
-    await p.click('#modalWrap [data-act="iop-csv-go"]'); await wait(800);
+    await p.selectOption('#modalWrap select[data-act-change="iop-csv-pt"][data-i="6"]', "multi"); await settle(p);
+    await p.click('#modalWrap [data-act="iop-csv-go"]'); await settle(p);
     const r = await ev(() => { const L = IOP.test.lastCsv; const c = AFP.get(L.coll); const ps = L.props.map(id => OM.prop(id)); const ap = AFP.pages().find(x => x.title === "Apple");
       return { coll: c.title, members: (c.members || []).length, cols: c.views[0].cols, kind: c.views[0].kind, types: ps.map(x => x.type), vals: L.props.map(id => (ap.cf || {})[id]), opts: ps[4].options.map(o => o.name), route: S.route }; });
     ok(r.coll === "Fruit" && r.members === 4 && r.kind === "grid" && r.cols.length === 7, "a collection with the 4 objects and a grid view of every column: " + JSON.stringify(r));
@@ -109,23 +110,23 @@ H.run(async () => {
   });
 
   /* IOP-06: transpose and no header row: each column of the file becomes an object. */
-  await T("IOP-06", async ({ p, ev, ok, go, wait }) => {
+  await T("IOP-06", async ({ p, ev, ok, go }) => {
     await go("settings/data");
     await setFile(p, '#viewBody input[data-act-change="iop-csv"]', "Wide.csv", Buffer.from("Name,Ann,Bob\nAge,31,42\n"), "text/csv");
     await p.waitForSelector('#modalWrap input[data-act-change="iop-csv-tr"]', { timeout: 10000 });
-    await p.click('#modalWrap input[data-act-change="iop-csv-tr"]'); await wait(150);
+    await p.click('#modalWrap input[data-act-change="iop-csv-tr"]'); await settle(p);
     ok(await ev(() => IOP.csv.st.cols.map(c => c.name).join(",") === "Name,Age"), "transposed: Name and Age are the columns");
-    await p.click('#modalWrap input[data-act-change="iop-csv-hdr"]'); await wait(150);
+    await p.click('#modalWrap input[data-act-change="iop-csv-hdr"]'); await settle(p);
     ok(await ev(() => document.querySelectorAll("#modalWrap .iop-prev tbody tr").length === 3), "without a header row the first row is data too");
-    await p.click('#modalWrap input[data-act-change="iop-csv-hdr"]'); await wait(150);
-    await p.click('#modalWrap [data-act="iop-csv-go"]'); await wait(600);
+    await p.click('#modalWrap input[data-act-change="iop-csv-hdr"]'); await settle(p);
+    await p.click('#modalWrap [data-act="iop-csv-go"]'); await settle(p);
     ok(await ev(() => { const L = IOP.test.lastCsv; return L.objects.length === 2 && AFP.get(L.objects[1]).title === "Bob" && AFP.get(L.objects[1]).cf[L.props[0]] === 42; }), "two objects, Bob is 42");
   });
 
   /* IOP-07: web clipper end to end: the bookmarklet from Settings runs on a page, opens the app, posts the selection; the app
      sanitises it, makes links absolute, holds images, and saves an object of the chosen type in a new collection. */
-  await T("IOP-07", async ({ p, ev, ok, go, wait }) => {
-    await go("settings/data"); await wait(800);
+  await T("IOP-07", async ({ p, ev, ok, go }) => {
+    await go("settings/data"); await settle(p);
     const bm = await ev(() => { const a = document.querySelector('#viewBody a.spv-bm-link[data-act="iop-bm"]'); return a && a.getAttribute("href"); });
     ok(bm && bm.startsWith("javascript:(function(){var u="), "the bookmarklet link survives the sanitiser");
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iop-")); const src = path.join(dir, "article.html");
@@ -177,34 +178,34 @@ H.run(async () => {
   });
 
   /* IOP-09: shortcut map: export, then import a file with an unknown action and a clash; the clash is shown before it applies. */
-  await T("IOP-09", async ({ p, ev, ok, go, wait }) => {
+  await T("IOP-09", async ({ p, ev, ok, go }) => {
     await ev(() => { S.settings.keyMap = { star: "Alt+i" }; saveSettings(); });
-    await go("settings/keyboard"); await p.click('#viewBody [data-act="iop-km-exp"]'); await wait(600);
+    await go("settings/keyboard"); await p.click('#viewBody [data-act="iop-km-exp"]'); await settle(p);
     const f = JSON.parse(await ev(() => DX.saved[DX.saved.length - 1].text));
     ok(f.format === "trellis-shortcuts" && f.keys.star === "Alt+i", "exported JSON with the custom keys");
     await setFile(p, '#viewBody input[data-act-change="iop-km-imp"]', "keys.json", Buffer.from(JSON.stringify({ format: "trellis-shortcuts", version: 1, preset: "standard", keys: { star: "j", nosuch: "q", sync: "Ctrl+Alt+bad key" } })), "application/json");
     const m = await ev(() => document.querySelector("#modalWrap .iop-km") && document.querySelector("#modalWrap .iop-km").innerText);
     ok(m && /nosuch/.test(m) && /sync/.test(m) && /Same key as/.test(m), "unknown action and bad key listed, clash shown: " + JSON.stringify(m));
-    await p.click('#modalWrap [data-act="iop-km-apply"]'); await wait(200);
+    await p.click('#modalWrap [data-act="iop-km-apply"]'); await settle(p);
     ok(await ev(() => S.settings.keyMap.star === "j" && !("nosuch" in S.settings.keyMap)), "applied after confirming");
     await setFile(p, '#viewBody input[data-act-change="iop-km-imp"]', "x.json", Buffer.from("[1,2]"), "application/json");
     ok(await ev(() => !document.querySelector("#modalWrap .iop-km") && S.settings.keyMap.star === "j"), "a file that isn't a map changes nothing");
   });
 
   /* IOP-10: wallpaper: a preset, a colour, a gradient and an uploaded photo behind the whole app; synced key; phone width, dark. */
-  await T("IOP-10", async ({ p, ev, ok, go, wait }) => {
-    await go("settings/appearance"); await p.click('#viewBody [data-act="iop-wp"]'); await wait(300);
-    await p.click('#modalWrap [data-act="iop-wp-set"][data-v="preset:ocean"]'); await wait(300);
+  await T("IOP-10", async ({ p, ev, ok, go }) => {
+    await go("settings/appearance"); await p.click('#viewBody [data-act="iop-wp"]'); await settle(p);
+    await p.click('#modalWrap [data-act="iop-wp-set"][data-v="preset:ocean"]'); await settle(p);
     const a = await ev(() => ({ on: document.body.classList.contains("iop-wp"), bg: getComputedStyle(document.body).backgroundImage, set: S.settings.wallpaper.bg, sync: TrellisSyncMerge.SYNC_KEYS.includes("wallpaper") }));
     ok(a.on && /linear-gradient/.test(a.bg) && a.set === "preset:ocean" && a.sync, "the preset is behind the app and the setting syncs: " + JSON.stringify(a));
-    await p.click('#modalWrap [data-act="iop-wp-grad"]'); await wait(200);
+    await p.click('#modalWrap [data-act="iop-wp-grad"]'); await settle(p);
     ok(await ev(() => /^grad:#[0-9a-f]{6},#[0-9a-f]{6},\d+$/.test(S.settings.wallpaper.bg)), "a gradient");
     await setFile(p, '#modalWrap input[data-act-change="iop-wp-up"]', "sky.png", png, "image/png");
     ok(await ev(() => /^img:/.test(S.settings.wallpaper.bg) && /url\("(blob|data):/.test(document.body.style.getPropertyValue("--iop-wp"))), "an uploaded photo (kept on the device, no remote address)");
     await ev(() => { S.settings.wallpaper = { bg: "url:https://evil.example/x.png" }; render(); });
-    await wait(200);
+    await settle(p);
     ok(await ev(() => !document.body.classList.contains("iop-wp")), "a synced value that isn't allowed is ignored");
-    await p.click('#modalWrap [data-act="iop-wp-set"][data-v="none"]'); await wait(200);
+    await p.click('#modalWrap [data-act="iop-wp-set"][data-v="none"]'); await settle(p);
     ok(await ev(() => !document.body.classList.contains("iop-wp") && S.settings.wallpaper == null), "None removes it");
   }, { width: 400, dark: true });
 });

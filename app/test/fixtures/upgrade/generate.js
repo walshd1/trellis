@@ -17,7 +17,7 @@
  * The first server commit (8c5db0bf, no app sync yet) gets the first app's library uploaded by Node (s0-8c5db0bf).
  * v1/client.json (hand-built: the Trellis 1 format the first commit's own test seeds, migrated by Engine.migrateAll) is
  * written here too.
- * Run (from the repository root, Playwright installed): NODE_PATH=/opt/node22/lib/node_modules node app/test/fixtures/upgrade/generate.js
+ * Run (from the repository root, Playwright installed): node app/test/fixtures/upgrade/fixtures/upgrade/generate.js
  */
 "use strict";
 const { chromium } = require("playwright");

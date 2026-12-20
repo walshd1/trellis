@@ -1,0 +1,3 @@
+# rustfmt settings for the desktop shell (CI: ci.yml desktop-check runs cargo fmt --check). The repository writes wide lines
+# elsewhere too (160 characters in the JavaScript), so the Rust code uses the same width.
+max_width = 160

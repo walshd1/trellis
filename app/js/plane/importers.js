@@ -9,13 +9,17 @@
  *      this device). The same fetch layer as the issue sources: plain REST with a bearer token, faked in tests.
  *   Slack: the sync server's daily digest also lists current cycles' progress and subscribed items updated in the last day
  *   (server/src/w10-int.js); message actions and unfurls need a Slack app and are not built.
- * Tests: test/plane-import.test.js (pure), test/plane-b.smoke.js (PLB-9x). */
+ * Loads lazily (lazy, loaded by js/plane/pr-links.js Lazy.group("planeimport")), not at start-up: on first use (the file
+ *   input on Settings → Import, a wizard action, Link pull requests now, or the timer once a project has a repository and a
+ *   token). pr-links.js keeps the project-settings section, the drawer chips, the token helpers, the styles and the timer.
+ *   In Node (tests) it is the pure part only.
+ * Tests: test/tracker-importers.test.js (pure), test/plane-b.smoke.js (PLB-9x). */
 "use strict";
 const PLI = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const H = {};
   const { list: LST, text: txt } = SJ; // a list / text field of untrusted JSON (anything else as [] / "")
-  // dup-ok: Node-required (test/plane-import.test.js), the pure part runs without core.js
+  // dup-ok: Node-required (test/tracker-importers.test.js), the pure part runs without core.js
   const lc = s => String(s == null ? "" : s).trim().toLowerCase();
   /** A date value (ISO text or anything Date reads) as "YYYY-MM-DD", or null. */
   const day = v => { if (!v) return null; const s = String(v).trim(); const m = s.match(/^(\d{4}-\d{2}-\d{2})/); if (m) return m[1]; const d = new Date(s); return isNaN(d) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -154,8 +158,10 @@ const PLI = (() => {
   if (!globalThis.document) return H;
 
   /* ======================================================================================== UI */
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const { html } = HtmlTag; // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files
+  const T = LXP("plx.");
   const P = Plane;
+  const { getTok, getLast, setLast } = P._pr; // js/plane/pr-links.js (start-up): the token and the last run per project
   H.fetchImpl = (u, o) => fetch(u, o);
   const st = () => (S.ui.pli = S.ui.pli || null);
   const KIND = { jira: "Jira", linear: "Linear", asana: "Asana" };
@@ -163,17 +169,17 @@ const PLI = (() => {
   /** The import wizard for the file in S.ui.pli: project name, the state, priority and people mappings and a preview. */
   function wizardHTML() {
     const w = S.ui.pli; if (!w) return "";
-    const m = w.map; const sel = (cls, k, cur, opts) => `<select class="ctl sm" data-act-change="pli-map" data-k="${cls}" data-v="${esc(k)}" aria-label="${esc(k)}">${opts.map(([v, l]) => `<option value="${esc(v)}" ${String(cur) === String(v) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const sec = (n, title, body) => `<section class="pli-step"><h3><span class="pli-n">${n}</span>${esc(title)}</h3>${body}</section>`;
-    return `<div class="pli-wiz"><h2>${esc(T("importFrom", "Import from {tool}", { tool: KIND[w.kind] }))}</h2><p class="sub">${esc(T("importSub", "{count, plural, one {# work item} other {# work items}} in {file}. Check each step, then import.", { count: w.items.length, file: w.file }))}</p>
-      ${sec(1, T("stepProject", "Project"), `<label class="lbl">${esc(T("projectName", "New project"))} <input class="ctl" data-act-change="pli-name" value="${esc(w.name)}"></label>`)}
-      ${sec(2, T("stepStates", "States"), `<table class="tb pli-tb"><thead><tr><th>${esc(T("srcStatus", "{tool} status", { tool: KIND[w.kind] }))}</th><th>${esc(T("stateGroup", "State group"))}</th><th>${esc(T("stateName", "State"))}</th></tr></thead><tbody>${Object.entries(m.states).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${sel("stateGroup", k, v.group, GROUP_NAMES())}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="stateName" data-v="${esc(k)}" value="${esc(v.name)}" aria-label="${esc(T("stateName", "State"))}"></td></tr>`).join("")}</tbody></table>`)}
-      ${sec(3, T("stepPriorities", "Priorities"), `<table class="tb pli-tb"><tbody>${Object.entries(m.priorities).map(([k, v]) => `<tr><td>${esc(k || T("noPriority", "No priority"))}</td><td>${sel("prio", k, v, prioChoices().map(([n, l]) => [n, n ? l : T("noPriority", "No priority")]))}</td></tr>`).join("")}</tbody></table>`)}
-      ${sec(4, T("stepLabels", "Labels"), Object.keys(m.labels).length ? `<table class="tb pli-tb"><tbody>${Object.entries(m.labels).map(([k, v]) => `<tr><td>${esc(k)}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="label" data-v="${esc(k)}" value="${esc(v)}" placeholder="${esc(T("dropLabel", "Leave empty to drop it"))}" aria-label="${esc(k)}"></td></tr>`).join("")}</tbody></table>` : `<p class="muted">${esc(T("noLabels", "No labels in this file."))}</p>`)}
-      ${sec(5, T("stepUsers", "People"), Object.keys(m.users).length ? `<table class="tb pli-tb"><tbody>${Object.entries(m.users).map(([k, v]) => `<tr><td>${esc(k)}</td><td><input class="ctl sm" list="pli-people" data-act-change="pli-map" data-k="user" data-v="${esc(k)}" value="${esc(v)}" placeholder="${esc(T("unassigned", "Leave empty: unassigned"))}" aria-label="${esc(k)}"></td></tr>`).join("")}</tbody></table><datalist id="pli-people">${LST(S.settings.people).map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>` : `<p class="muted">${esc(T("noUsers", "No assignees in this file."))}</p>`)}
-      <div class="row-btns"><button class="btn" data-act="pli-cancel">${esc(T("cancel", "Cancel"))}</button><button class="btn primary" data-act="pli-go">${esc(T("importN", "Import {count, plural, one {# item} other {# items}}", { count: w.items.length }))}</button></div></div>`;
+    const m = w.map; const sel = (cls, k, cur, opts) => html`<select class="ctl sm" data-act-change="pli-map" data-k="${cls}" data-v="${k}" aria-label="${k}">${opts.map(([v, l]) => html`<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${l}</option>`)}</select>`;
+    const sec = (n, title, body) => html`<section class="pli-step"><h3><span class="pli-n">${n}</span>${title}</h3>${body}</section>`;
+    return html`<div class="pli-wiz"><h2>${T("importFrom", "Import from {tool}", { tool: KIND[w.kind] })}</h2><p class="sub">${T("importSub", "{count, plural, one {# work item} other {# work items}} in {file}. Check each step, then import.", { count: w.items.length, file: w.file })}</p>
+      ${sec(1, T("stepProject", "Project"), html`<label class="lbl">${T("projectName", "New project")} <input class="ctl" data-act-change="pli-name" value="${w.name}"></label>`)}
+      ${sec(2, T("stepStates", "States"), html`<table class="tb pli-tb"><thead><tr><th>${T("srcStatus", "{tool} status", { tool: KIND[w.kind] })}</th><th>${T("stateGroup", "State group")}</th><th>${T("stateName", "State")}</th></tr></thead><tbody>${Object.entries(m.states).map(([k, v]) => html`<tr><td>${k}</td><td>${sel("stateGroup", k, v.group, GROUP_NAMES())}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="stateName" data-v="${k}" value="${v.name}" aria-label="${T("stateName", "State")}"></td></tr>`)}</tbody></table>`)}
+      ${sec(3, T("stepPriorities", "Priorities"), html`<table class="tb pli-tb"><tbody>${Object.entries(m.priorities).map(([k, v]) => html`<tr><td>${k || T("noPriority", "No priority")}</td><td>${sel("prio", k, v, prioChoices().map(([n, l]) => [n, n ? l : T("noPriority", "No priority")]))}</td></tr>`)}</tbody></table>`)}
+      ${sec(4, T("stepLabels", "Labels"), Object.keys(m.labels).length ? html`<table class="tb pli-tb"><tbody>${Object.entries(m.labels).map(([k, v]) => html`<tr><td>${k}</td><td><input class="ctl sm" data-act-change="pli-map" data-k="label" data-v="${k}" value="${v}" placeholder="${T("dropLabel", "Leave empty to drop it")}" aria-label="${k}"></td></tr>`)}</tbody></table>` : html`<p class="muted">${T("noLabels", "No labels in this file.")}</p>`)}
+      ${sec(5, T("stepUsers", "People"), Object.keys(m.users).length ? html`<table class="tb pli-tb"><tbody>${Object.entries(m.users).map(([k, v]) => html`<tr><td>${k}</td><td><input class="ctl sm" list="pli-people" data-act-change="pli-map" data-k="user" data-v="${k}" value="${v}" placeholder="${T("unassigned", "Leave empty: unassigned")}" aria-label="${k}"></td></tr>`)}</tbody></table><datalist id="pli-people">${LST(S.settings.people).map(p => html`<option value="${p.name}">`)}</datalist>` : html`<p class="muted">${T("noUsers", "No assignees in this file.")}</p>`)}
+      <div class="row-btns"><button class="btn" data-act="pli-cancel">${T("cancel", "Cancel")}</button><button class="btn primary" data-act="pli-go">${T("importN", "Import {count, plural, one {# item} other {# items}}", { count: w.items.length })}</button></div></div>`;
   }
-  const show = () => { openModal(wizardHTML()); };
+  const show = () => { openModal(String(wizardHTML())); };
   /** Start importing a Jira, Linear or Asana export (CSV or JSON): detect it, read its items and open the wizard; false (with a toast) when it can't be read. PLI.start */
   function start(text, file) {
     const kind = detect(text);
@@ -214,38 +220,10 @@ const PLI = (() => {
       toast(T("imported", "Imported {count, plural, one {# item} other {# items}}", { count: made.tasks.length }), () => { made.tasks.forEach(id => { if (S.tasks[id]) purgeTask(id); }); const p = S.projects[made.project]; if (p) Store.delete("projects", p); render(); });
       go("project-" + made.project);
     },
-    "pli-file": async el => { const f = el.files && el.files[0]; if (!f) return; const text = await f.text(); el.value = ""; await Lazy.use("importers"); start(text, f.name); }, // CSV: Importers.parseCSV (js/io/importers.js)
-  });
-  /** Entry point on Settings → Import, beside the other importers. */
-  AFTER.push(() => {
-    const anchor = document.querySelector('input[type=file][data-do="imp-generic"]'); if (!anchor || document.querySelector("[data-pli-entry]")) return;
-    const card = anchor.closest(".fl-card, .card, section, .fl-row, div");
-    (card || anchor).insertAdjacentHTML("afterend", `<div class="card pli-entry" data-pli-entry><b>${esc(T("planeImport", "Jira, Linear or Asana"))}</b><p class="muted pl-small">${esc(T("planeImportSub", "A CSV or JSON export becomes a project with workflow states. You map statuses, priorities, labels and people before anything is added."))}</p><label class="btn sm">${ic("import") || ic("archive")}${esc(T("chooseFile", "Choose a file"))}<input type="file" accept=".csv,.json,text/csv,application/json" data-act-change="pli-file" hidden></label></div>`);
+    "pli-file": async el => { const f = el.files && el.files[0]; if (!f) return; let text; try { text = await TrellisInbound.fileText("import", f); } catch (e) { el.value = ""; toast(e.message); return; } el.value = ""; await Lazy.use("importers"); start(text, f.name); }, // CSV: Importers.parseCSV (js/io/importers.js)
   });
 
   /* ---------------------------------------------------------------- pull requests: project settings, linking, panel */
-  /* the token is sealed in the vault (js/security/secrets-and-allowlists.js, "plx:<project>"), never plain localStorage */
-  const tokKey = pid => "plx:" + pid;
-  /** The project's pull-request token: from the vault, or a plain copy an older version left (moved into the vault on read). */
-  const getTok = pid => {
-    const V = window.TrellisVault; const v = V && V.peek(tokKey(pid)); if (v) return v;
-    let old = ""; try { old = localStorage.getItem("trellis-plx-pr-token:" + pid) || ""; if (old && V) { V.set(tokKey(pid), old); localStorage.removeItem("trellis-plx-pr-token:" + pid); } } catch (e) { /* no storage */ }
-    return old;
-  };
-  P.psSections = P.psSections || [];
-  P.psSections.push(p => {
-    const c = p.prLink || { provider: "github", repo: "", base: "", map: {} }; const stl = P.projectStates(p.id);
-    const stOpts = cur => `<option value="">${esc(T("noChange", "Don't change"))}</option>${(stl ? P.sortStates(stl) : []).map(s => `<option value="${esc(s.id)}" ${cur === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}`;
-    return `<section class="pli-pr"><h3>${esc(T("pullRequests", "Pull requests"))}</h3><p class="muted pl-small">${esc(T("prSub", "A pull request (GitHub) or merge request (GitLab) that names an item, like {key}-12, in its title, description or branch is linked to it, and its state can move the item.", { key: p.identifier || "KEY" }))}</p>
-      ${p.identifier ? "" : `<p class="pl-err">${esc(T("needIdent", "Give the project an identifier (Edit project) first."))}</p>`}
-      <div class="pl-2col"><label>${esc(T("provider", "Service"))}<select class="ctl sm" data-act-change="pli-pr" data-pid="${esc(p.id)}" data-k="provider"><option value="github" ${c.provider === "github" ? "selected" : ""}>GitHub</option><option value="gitlab" ${c.provider === "gitlab" ? "selected" : ""}>GitLab</option></select></label>
-      <label>${esc(T("repo", "Repository (owner/name or group/project)"))}<input class="ctl sm" data-act-change="pli-pr" data-pid="${esc(p.id)}" data-k="repo" value="${esc(c.repo)}"></label></div>
-      <div class="pl-2col"><label>${esc(T("server", "Server address (self-hosted)"))}<input class="ctl sm" data-act-change="pli-pr" data-pid="${esc(p.id)}" data-k="base" value="${esc(c.base || "")}" placeholder="https://api.github.com"></label>
-      <label>${esc(T("token", "Access token (kept on this device)"))}<input class="ctl sm" type="password" data-act-change="pli-tok" data-pid="${esc(p.id)}" value="${esc(getTok(p.id))}" autocomplete="off"></label></div>
-      ${stl ? `<div class="pli-map">${[["open", T("pr.open", "Opened")], ["merged", T("pr.merged", "Merged")], ["closed", T("pr.closed", "Closed")]].map(([k, l]) => `<label class="lbl">${esc(l)} → <select class="ctl sm" data-act-change="pli-pr-map" data-pid="${esc(p.id)}" data-k="${k}">${stOpts((c.map || {})[k] || "")}</select></label>`).join("")}</div>` : `<p class="muted pl-small">${esc(T("prNoStates", "Turn on workflow states to move items when a pull request changes."))}</p>`}
-      <button class="btn sm" data-act="pli-pr-run" data-pid="${esc(p.id)}">${esc(T("linkNow", "Link pull requests now"))}</button>${(l => (l ? `<p class="muted pl-small pli-last" role="status">${esc(T("prLast", "Checked {when}: {n} pull requests.", { when: new Date(l.at).toLocaleString(), n: l.prs }))}${l.err ? ` <span class="pl-err">${esc(l.err)}</span>` : ""}</p>` : `<p class="muted pl-small">${esc(T("prAuto", "Checked again every 15 minutes while Trellis is open."))}</p>`))(getLast(p.id))}</section>`;
-  });
-  const prCfg = p => (p.prLink = Object.assign({ provider: "github", repo: "", base: "", map: {} }, p.prLink));
   /** Link PRs to items and move states. Returns {linked, moved}. */
   async function runLinks(pid) {
     const p = S.projects[pid]; if (!p || !p.prLink || !p.prLink.repo) throw new Error(T("needRepo", "Set the repository first."));
@@ -267,10 +245,6 @@ const PLI = (() => {
     return { linked, moved, prs: prs.length };
   }
   H.runLinks = runLinks;
-  /* the last run per project (this device), shown in project settings; every 15 minutes while the app is open */
-  const lastKey = pid => "trellis-plx-pr-last:" + pid;
-  const getLast = pid => { try { return SJ.or(localStorage.getItem(lastKey(pid)), null); } catch (e) { return null; } };
-  const setLast = (pid, v) => { try { localStorage.setItem(lastKey(pid), JSON.stringify(v)); } catch (e) { /* storage blocked */ } };
   H.getLast = getLast;
   /** The pull-request timer: for each active project with a linked repository and a token, link its pull requests (runLinks) at most every 15 minutes; an error is kept per project. */
   async function autoRun() {
@@ -281,28 +255,10 @@ const PLI = (() => {
     }
   }
   H.autoRun = autoRun;
-  setInterval(() => { if (S.ready && document.visibilityState !== "hidden") autoRun().catch(() => {}); }, 60000);
   Object.assign(ACT, {
-    "pli-pr": el => { const p = S.projects[el.dataset.pid]; if (!p) return; prCfg(p)[el.dataset.k] = el.value.trim(); saveProject(p); },
-    "pli-pr-map": el => { const p = S.projects[el.dataset.pid]; if (!p) return; const c = prCfg(p); c.map = Object.assign({}, c.map, { [el.dataset.k]: el.value || undefined }); saveProject(p); },
-    "pli-tok": el => { if (!window.TrellisVault) return toast(T("noStorage", "This device can't keep the token.")); TrellisVault.set(tokKey(el.dataset.pid), el.value || null); },
     "pli-pr-run": async el => { try { const r = await runLinks(el.dataset.pid); toast(T("linkedN", "Checked {prs} pull requests: {linked} newly linked, {moved} items moved.", r)); render(); } catch (e) { toast(String(e.message || e)); } },
   });
-  DRAWER_SECTIONS.push(t => (LST(t.prs).length ? `<div class="pli-dr"><div class="section-t">${esc(T("pullRequests", "Pull requests"))}</div><div class="hstack pl-wrap">${t.prs.map(pr => `<a class="chip pli-prc pli-${esc(pr.state)}" href="${esc(/^https?:\/\//.test(pr.url) ? pr.url : "#")}" target="_blank" rel="noopener">${pr.provider === "gitlab" ? "!" : "#"}${esc(pr.number)} ${esc(pr.title.slice(0, 60))} · ${esc({ open: T("pr.open", "Opened"), merged: T("pr.merged", "Merged"), closed: T("pr.closed", "Closed") }[pr.state] || pr.state)}</a>`).join("")}</div></div>` : ""));
 
-  addStyle(`
-  .pli-wiz{display:flex;flex-direction:column;gap:10px}
-  .pli-step h3{display:flex;align-items:center;gap:8px;margin:6px 0}
-  .pli-n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:12px}
-  .pli-tb td{padding:3px 6px}
-  .pli-entry{margin:10px 0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
-  .pli-map{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}
-  .pli-pr .pl-2col{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px}
-  .pli-pr .pl-2col .ctl{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
-  .plt-type input.ctl{max-width:100%}
-  .pli-merged{border-color:#8b5cf6}
-  .pli-closed{opacity:.7}
-  `);
   return H;
 })();
 try { module.exports = PLI; } catch (e) { /* browser */ }

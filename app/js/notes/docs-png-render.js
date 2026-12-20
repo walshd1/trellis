@@ -11,7 +11,10 @@
   async function exportPng(pid) {
     const p = DX.page(pid); if (!p) return null;
     const holder = document.createElement("div"); holder.style.cssText = "position:fixed;left:-10000px;top:0;width:760px"; holder.className = "md-notes";
-    holder.innerHTML = window.AFE && AFE.renderHTML ? AFE.renderHTML(String(p.body || "")) : esc(p.body || ""); document.body.appendChild(holder);
+    // remote pictures are never fetched for an export (no request leaves for them; a canvas can't use them anyway): held
+    // like imported text (js/security/client-hardening.js RTC.holdHTML) and skipped below
+    const html = (window.AFE && AFE.renderHTML ? AFE.renderHTML(String(p.body || "")) : esc(p.body || "")).replace(/<(video|audio|source|object|embed|iframe)\b/gi, "<i hidden");
+    holder.innerHTML = window.RTC && RTC.holdHTML ? RTC.holdHTML({ ext: 1 }, html) : html.replace(/<img\b/gi, "<i hidden"); document.body.appendChild(holder);
     const cs = getComputedStyle(document.body); const fg = cs.getPropertyValue("--fg").trim() || "#1f1f1f", bg = cs.getPropertyValue("--bg").trim() || "#ffffff", muted = cs.getPropertyValue("--muted").trim() || "#777";
     const W0 = 800, PAD = 40, k = 2; const font = (px, w, fam) => `${w || 400} ${px}px ${fam || "system-ui, -apple-system, 'Segoe UI', sans-serif"}`;
     const ops = []; let y = PAD; const mc = document.createElement("canvas").getContext("2d");
@@ -28,7 +31,7 @@
       else if (tg === "PRE" || el.classList.contains("afe-code")) { const pre = el.tagName === "PRE" ? el : el.querySelector("pre"); const y0 = y; y += 6; text((pre || el).textContent.replace(/\n$/, ""), 14, { mono: true, indent: 12 }); ops.push({ box: true, x: PAD, y: y0 - 6, h: y - y0 + 4 }); y += 6; }
       else if (tg === "HR") { ops.push({ hr: true, y: y + 4 }); y += 18; }
       else {
-        for (const img of el.querySelectorAll("img")) { const im = await loadImg(img.src); if (im && im.width) { const w = Math.min(W0 - 2 * PAD, im.width), h = Math.round(im.height * w / im.width); ops.push({ img: im, x: PAD, y: y + 4, w, h }); y += h + 12; } } // y is the top of the next line: the picture starts below the line above (was y - 12, over it: round-3 audit fix, FULL-AFFINE B5)
+        for (const img of el.querySelectorAll("img")) { if (!img.getAttribute("src") || (window.RTC && RTC.remote && RTC.remote(img.getAttribute("src")))) continue; const im = await loadImg(img.src); if (im && im.width) { const w = Math.min(W0 - 2 * PAD, im.width), h = Math.round(im.height * w / im.width); ops.push({ img: im, x: PAD, y: y + 4, w, h }); y += h + 12; } } // y is the top of the next line: the picture starts below the line above (was y - 12, over it: round-3 audit fix, FULL-AFFINE B5)
         if (t) { text(t, 16); y += 4; }
       }
     }

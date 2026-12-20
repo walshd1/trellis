@@ -18,7 +18,7 @@
 const TWP = (() => {
   if (!globalThis.document) return {};
   const M = ObjModel, A = AFDB;
-  const T = (k, fb, v) => LX("twb.p." + k, fb, v);
+  const T = LXP("twb.p.");
   const COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#6250d6", "#e34948", "#8a8a85"];
   const TYPES = ["text", "number", "date", "duration", "select"];
 
@@ -89,7 +89,7 @@ const TWP = (() => {
     if (op === ":") op = "=";
     const cmp = (a, b) => (op === "=" ? a === b : op === "!=" ? a !== b : op === ">" ? a > b : op === ">=" ? a >= b : op === "<" ? a < b : a <= b);
     if (f.type === "number" || f.type === "duration") { const b = f.type === "duration" ? M.parseDuration(val) : parseFloat(val); return t => { const v = valueOf(t, f); if (!has(v) || b == null || isNaN(b)) return op === "!="; return cmp(+v, b); }; }
-    if (f.type === "date") { const b = /^\d{4}-\d{2}-\d{2}/.test(val) ? val.slice(0, 10) : (() => { try { const d = Filter.dateMath(val, new Date(), S.settings.weekStart || 1); return d ? ymd(d) : null; } catch (e) { return null; } })(); return t => { const v = valueOf(t, f); if (!has(v) || !b) return op === "!="; return cmp(String(v).slice(0, 10), b); }; }
+    if (f.type === "date") { const b = /^\d{4}-\d{2}-\d{2}/.test(val) ? val.slice(0, 10) : (() => { try { const d = Filter.dateMath(val, new Date(), calWeekStart()); return d ? ymd(d) : null; } catch (e) { return null; } })(); return t => { const v = valueOf(t, f); if (!has(v) || !b) return op === "!="; return cmp(String(v).slice(0, 10), b); }; }
     if (f.type === "select" || f.type === "multi") {
       const idx = id => (f.options || []).findIndex(o => o.id === id); const want = (f.options || []).find(o => lc(o.name) === lc(val));
       return t => { const v = valueOf(t, f); const ids = Array.isArray(v) ? v : has(v) ? [v] : []; if (!ids.length || !want) return op === "!="; if (op === "=" || op === "!=") return (op === "=") === ids.includes(want.id); return cmp(Math.min(...ids.map(idx)), idx(want.id)); };

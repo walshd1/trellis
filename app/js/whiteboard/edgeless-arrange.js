@@ -44,7 +44,7 @@
   R.tools.frame = R.boxTool({
     name: "frame", key: "F", icon: "edgFrame", label: () => IT("tFrame", "Frame"), size: [640, 400],
     make: b => ({ id: R.newId(), type: "frame", x: b.x, y: b.y, w: b.w, h: b.h, title: IT("frameN", "Frame {n}", { n: M.frames([...st().els.values()]).length + 1 }), fo: nextFo() }),
-    after: e => { /* a frame drawn around elements goes behind them (frames draw first anyway) */ void e; },
+    after: () => { /* a frame drawn around elements goes behind them (frames draw first anyway) */ },
   });
   /** Frame a selection: a frame around the selected elements. */
   function frameSelection() {

@@ -12,7 +12,7 @@
   const { $q } = W._h;
 
   /* ======================================================================
-     8. NESTED PROJECT FOLDERS (SP-A14): area.parentId puts an area inside another area (any depth). The sidebar and
+     NESTED PROJECT FOLDERS (SP-A14): area.parentId puts an area inside another area (any depth). The sidebar and
         the Projects page list folders depth-first and indented; a folder with folders inside can be folded (per
         device, layout pref w9dFold). The Area filter on a folder includes the folders inside it. Set it in the area
         dialog ("Inside"). Deleting a folder moves the folders inside it up a level.
@@ -33,7 +33,7 @@
   }
   W.areaOrder = areaOrder; W.descendants = descendants;
   const nested = () => areasAll().some(a => a.parentId && parentOf(a));
-  const folded = () => (typeof lpGet === "function" ? lpGet("w9dFold", {}) : {}) || {};
+  const folded = () => lpGet("w9dFold", {}) || {};
   /** Sidebar (SIDE_AFTER): indent nested area blocks under their parent area and give each a twisty, in depth-first order; nothing while nesting is off. */
   function nestSide() {
     if (!nested()) return;
@@ -58,7 +58,7 @@
   }
   W.nestSide = nestSide;
   SIDE_AFTER.push(() => nestSide());
-  ACT["w9d-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); if (f[el.dataset.v]) delete f[el.dataset.v]; else f[el.dataset.v] = true; lpSet("w9dFold", f); if (typeof renderSide === "function") renderSide(); };
+  ACT["w9d-fold"] = (el, e) => { if (e) e.stopPropagation(); const f = Object.assign({}, folded()); if (f[el.dataset.v]) delete f[el.dataset.v]; else f[el.dataset.v] = true; lpSet("w9dFold", f); renderSide(); };
   AFTER.push(meta => {
     if (!meta || meta.kind !== "projects" || !nested()) return;
     const root = $q("#viewBody .pjl"); if (!root) return;
@@ -84,7 +84,12 @@
   }
   ["new-area", "edit-area", "pj-area-del"].forEach(k => {
     if (!ACT[k]) return;
-    Layers.add("act:" + k, (args, inner) => { const el = args[0]; const r = inner(args); try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } return r; });
+    Layers.add("act:" + k, (args, inner) => {
+      const el = args[0]; const r = inner(args);
+      const go = () => { try { const id = el && el.dataset && el.dataset.id; const a = id ? areasAll().find(x => x.id === id) : null; if (k !== "pj-area-del" || a) injectParent(k === "new-area" ? null : a); } catch (e) { console.error(e); } };
+      if (r instanceof Promise) r.then(go, () => {}); else go(); // the handler may first load the lazy project pages group
+      return r;
+    });
   });
   if (ACT["pj-area-del"]) {
     Layers.add("act:pj-area-del", (args, inner) => {

@@ -13,7 +13,7 @@
      planned.*, repeat.*, review.*, settings.*, sub.*, toast.*. Routes: review-projects.
    Tests: bench-engine.smoke.js. */
 "use strict";
-const OL = (k, fb, v) => (typeof LX === "function" ? LX(k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+const OL = LX; // js/core/ui-helpers.js
 
 /* ---------- toast with several buttons (one may be the Undo) ---------- */
 function toastActions(msg, actions, ms = 9000) {
@@ -43,15 +43,17 @@ function subCountHTML(t) {
   const d = kids.filter(k => isDoneStatus(k)).length;
   return `<span class="m-sub ${d === kids.length ? "m-today" : ""}" title="${esc(OL("sub.count", "Subtasks: {done} of {total} done", { done: d, total: kids.length }))}">${ic("list")}${d}/${kids.length}</span>`;
 }
-/** Render rows for `ts` with subtasks nested under their parents (Engine.nestTasks). `o` = row options or fn(task). */
+/** Render rows for `ts` with subtasks nested under their parents (Engine.nestTasks). `o` = row options or fn(task). Each
+ * row gets its place among its siblings at its level (o.ps of o.sz: aria-posinset / aria-setsize, js/core/ui-base.js liA). */
 function nestedRowsHTML(ts, o) {
   ts = Pipes.run("rows:nested", ts, o); // reorder before nesting (js/tasks/starred-top.js)
   const rows = Engine.nestTasks(ts, S.tasks, { collapsed: subCollapsed(), hideDone: hideDoneSub() });
   const anyKids = rows.some(r => r.kids);
-  return rows.map(r => {
+  const lv = liLevels(rows, r => r.depth); // each row's (capped) level and place among its siblings (js/core/ui-base.js)
+  return rows.map((r, j) => {
     const t = r.task; const base = (typeof o === "function" ? o(t) : o) || {};
-    const x = {};
-    if (r.depth) x.depth = Math.min(r.depth, 6);
+    const [d, ps, s] = lv[j], x = { ps, sz: s.length };
+    if (d) x.depth = d;
     if (r.kids) x.twisty = `<button type="button" class="sub-twist ${r.collapsed ? "" : "open"}" data-act="sub-twist" data-id="${t.id}" aria-expanded="${!r.collapsed}" aria-label="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}" title="${esc(r.collapsed ? OL("sub.expand", "Show subtasks") : OL("sub.collapse", "Hide subtasks"))}">${ic("arrowr")}</button>`;
     else if (anyKids) x.twisty = `<span class="sub-twist-sp" aria-hidden="true"></span>`;
     if (r.crumb && r.crumb.length) x.crumb = `<span class="sub-crumb">${r.crumb.map(c => esc(c || OL("sub.untitled", "Untitled"))).join(" › ")} › </span>`;
@@ -65,7 +67,7 @@ function subToolbarHTML(view) {
   return `<button type="button" class="btn sm ${on ? "on" : ""}" data-act="sub-hide-done" data-v="${esc(view)}" aria-pressed="${on}" title="${esc(OL("sub.hideDoneHint", "Hide completed subtasks under their parents (this device)"))}">${ic("list")}${esc(OL("sub.hideDone", "Hide done subtasks"))}</button>`;
 }
 ACT["sub-twist"] = (el, e, c) => { e.stopPropagation(); const m = Object.assign({}, subCollapsed()); if (m[c.id]) delete m[c.id]; else m[c.id] = true; lpSet("subCollapsed", m); scheduleRender(); };
-ACT["sub-hide-done"] = () => { lpSet("hideDoneSub", hideDoneSub() ? null : true); headKey = null; scheduleRender(); };
+ACT["sub-hide-done"] = () => { lpSet("hideDoneSub", hideDoneSub() ? null : true); invalidateHeader(); scheduleRender(); };
 
 /* ---------- indent / outdent (Tab / Shift+Tab, row menu) ---------- */
 const viewRows = () => $$("#viewBody .row[data-id]");
@@ -181,7 +183,7 @@ COMPLETE_HOOKS.push((t, next) => {
 function toggleTagHold(key) {
   const h = Object.assign({}, S.settings.tagHold || {}); const was = !!h[key];
   if (was) delete h[key]; else h[key] = true;
-  S.settings.tagHold = h; saveSettings();
+  setSetting("tagHold", h);
   const label = key[0] === "@" ? key : "#" + key;
   toast(was ? OL("hold.off", "{label} is active again", { label }) : OL("hold.on", "{label} is on hold. Its tasks leave Next, Focus and Today.", { label }), () => toggleTagHold(key));
 }
@@ -377,8 +379,8 @@ SETTINGS_SECTIONS.push({
       <label class="lbl">${esc(OL("settings.reviewEvery", "Default project review interval"))}<span class="hstack ol-every"><input class="ctl" type="number" min="1" max="365" value="${def.n}" data-act-change="ol-set-every" data-k="n" aria-label="${esc(OL("review.everyN.aria", "Review interval"))}" style="flex:0 0 72px;min-width:0"><select class="ctl" data-act-change="ol-set-every" data-k="unit" aria-label="${esc(OL("review.unit", "Unit"))}">${["day", "week", "month"].map(u => `<option value="${u}" ${def.unit === u ? "selected" : ""}>${esc(UNIT_L[u][1])}</option>`).join("")}</select></span></label>`; },
 });
 ACT["ol-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); };
-ACT["ol-hide-done"] = el => { lpSet("hideDoneSub", el.checked ? true : null); headKey = null; scheduleRender(); };
-ACT["ol-set-every"] = el => { const e = Engine.reviewInterval({}, S.settings); if (el.dataset.k === "n") e.n = Math.max(1, Math.min(365, parseInt(el.value, 10) || 1)); else e.unit = el.value; S.settings.reviewEvery = e; saveSettings(); };
+ACT["ol-hide-done"] = el => { lpSet("hideDoneSub", el.checked ? true : null); invalidateHeader(); scheduleRender(); };
+ACT["ol-set-every"] = el => { const e = Engine.reviewInterval({}, S.settings); if (el.dataset.k === "n") e.n = Math.max(1, Math.min(365, parseInt(el.value, 10) || 1)); else e.unit = el.value; setSetting("reviewEvery", e); };
 
 addStyle(`
   .row[data-depth]{margin-left:calc(var(--depth) * 22px)}
@@ -389,7 +391,7 @@ addStyle(`
   .sub-twist-sp{flex:0 0 18px}
   .sub-crumb{color:var(--muted);font-weight:400}
   .ol-held{opacity:.6;text-decoration:line-through}
-  .ol-hold.on{background:var(--accent-soft);color:var(--accent-ink);border-color:var(--accent)}
+  .ol-hold.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent)}
   .ol-toast button+button{margin-left:4px}
   .ol-rv{align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
   .ol-rp{align-items:center}

@@ -1,8 +1,8 @@
 /* Wave 11 notes (wave11-notes.js (now js/notes/note-text.js, js/notes/templates-and-daily-ui.js, js/notes/templates-and-daily.js, js/notes/wikilinks.js) + surgical edits in js/notes/zettel.js, js/notes/pages.js, js/notes/editor.js), ids W11N-xx,
    cited in docs/benchmarks/FULL-ZETTELKASTEN.md and FULL-APPFLOWY.md (row 170).
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave11-notes.smoke.js   (ONLY=W11N-03 runs one) */
+   Run: node app/test/wave11-notes.smoke.js   (ONLY=W11N-03 runs one) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.W11N_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -73,8 +73,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     const pg = await ev(() => { const p = AFP.get(String(S.route).slice(5)); return { title: p.title, body: p.body, zk: !!p.zk, sel: (() => { const s = getSelection(); const n = s.rangeCount && s.getRangeAt(0).startContainer; const el = n && (n.nodeType === 1 ? n : n.parentElement); return el ? el.closest("p,h2,li") && el.closest("p,h2,li").previousElementSibling && el.closest("p,h2,li").previousElementSibling.textContent : ""; })() }; });
     ok(pg.title === "Weekly sync" && !pg.zk && pg.body.startsWith("Tuesday 17 November 2026, 10:00\n\n## Notes\n\n## Actions") && pg.sel === "Notes", "a page from the Meeting template: title, {{date:FORMAT}}, caret under Notes: " + JSON.stringify(pg));
     await ev(() => W11N.tplModal({ kind: "note" })); await wait(200);
-    await p.fill("#w11n-tpl-title", "On sources"); await p.selectOption("#w11n-tpl-kind", "note:literature"); await p.click('[data-act="w11n-tpl-make"]:has-text("Literature note")'); await wait(600);
-    ok(await ev(() => { const p = AFP.get(String(S.route).slice(5)); return p.zk && p.zk.type === "literature" && p.title === "On sources" && /^## Source\n\n- Author: ?\n- Title: ?\n\n## In my own words/.test(p.body); }), "“New note from template” makes a slip-box note of the chosen type");
+    await p.fill("#w11n-tpl-title", "On sources"); await p.selectOption("#w11n-tpl-kind", "note:literature"); await p.click('[data-act="w11n-tpl-make"]:has-text("Literature note")');
+    ok(await until(p, () => { const p = AFP.get(String(S.route).slice(5)); return p.zk && p.zk.type === "literature" && p.title === "On sources" && /^## Source\n\n- Author: ?\n- Title: ?\n\n## In my own words/.test(p.body); }), "“New note from template” makes a slip-box note of the chosen type");
     // the slash command inserts a template into the open page
     const host = await ev(() => { const p = AFP.create({ title: "Slash host", body: "Intro" }); go("page-" + p.id); return p.id; }); await wait(400);
     await typeIn(p, ["Enter", "/templ"]); await wait(250);
@@ -98,31 +98,36 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     const tasks = await ev(() => ({ pl: [...document.querySelectorAll('.w11n-daytasks [data-w11n-part="planned"] .row')].map(r => r.textContent), dn: [...document.querySelectorAll('.w11n-daytasks [data-w11n-part="done"] .row')].map(r => r.textContent) }));
     ok(tasks.pl.length === 2 && tasks.pl.some(t => t.includes("Write report")) && tasks.pl.some(t => t.includes("Pay rent")) && tasks.dn.length === 1 && tasks.dn[0].includes("Buy milk"), "the daily note lists the day's planned / due tasks and the tasks completed that day: " + JSON.stringify(tasks));
     const id1 = await ev(() => String(S.route).slice(5));
+    // each day button names its day (data-v): click the next one only once the bar has been redrawn for the day it went to
+    // (CI WebKit: a second click on the old bar went to the same day again, so "Previous day" stopped a day short)
+    const hop = async btn => { const r0 = await ev(() => String(S.route)); await p.click("#viewBody .w11n-daybar " + btn); await until(p, r0 => String(S.route) !== r0, r0); await settle(p); };
     await p.keyboard.press("Alt+Shift+J"); await wait(400);
     ok(await ev(id => String(S.route) === "page-" + id && AFP.pages().filter(p => p.daily === "2026-11-17").length === 1, id1), "the command opens the same note again (no duplicate)");
-    await p.click('#viewBody .w11n-daybar .w11n-next'); await wait(400);
-    ok(await ev(() => String(S.route) === "w11n-day-2026-11-18" && /There is no note for this day yet/.test(document.querySelector("#viewBody").textContent)), "Next day goes to a day without a note, which offers to create it");
-    await p.click('#viewBody .w11n-daybar .w11n-next'); await p.click('#viewBody .w11n-daybar .w11n-next'); await wait(400);
-    ok(await ev(() => String(S.route) === "w11n-day-2026-11-20" && [...document.querySelectorAll('.w11n-daytasks [data-w11n-part="planned"] .row')].some(r => r.textContent.includes("Old thing"))), "a day without a note still lists that day's planned tasks");
-    await p.click('#viewBody [data-act="w11n-day-new"]'); await wait(400);
-    ok(await ev(() => { const p = AFP.get(String(S.route).slice(5)); return p && p.daily === "2026-11-20" && p.title === "2026-11-20"; }), "“Create the note” makes that day's note");
-    await p.click('#viewBody .w11n-daybar .w11n-prev'); await p.click('#viewBody .w11n-daybar .w11n-prev'); await wait(200); await p.click('#viewBody .w11n-daybar .w11n-prev'); await wait(400);
-    ok(await ev(id => String(S.route) === "page-" + id, id1), "Previous day walks back to the existing note");
+    await hop(".w11n-next");
+    ok(await until(p, () => String(S.route) === "w11n-day-2026-11-18" && /There is no note for this day yet/.test(document.querySelector("#viewBody").textContent)), "Next day goes to a day without a note, which offers to create it");
+    await hop(".w11n-next"); await hop(".w11n-next");
+    ok(await until(p, () => String(S.route) === "w11n-day-2026-11-20" && [...document.querySelectorAll('.w11n-daytasks [data-w11n-part="planned"] .row')].some(r => r.textContent.includes("Old thing"))), "a day without a note still lists that day's planned tasks");
+    await p.click('#viewBody [data-act="w11n-day-new"]');
+    ok(await until(p, () => { const p = AFP.get(String(S.route).slice(5)); return p && p.daily === "2026-11-20" && p.title === "2026-11-20"; }), "“Create the note” makes that day's note");
+    await hop(".w11n-prev"); await hop(".w11n-prev"); await hop(".w11n-prev");
+    ok(await until(p, id => String(S.route) === "page-" + id, id1), "Previous day walks back to the existing note");
     await p.click('#viewBody .w11n-daybar [data-act="w11n-cal"]'); await wait(300);
     const cal = await ev(() => ({ has: [...document.querySelectorAll("#w11n-cal .w11n-cd.has")].map(b => b.dataset.v), now: (document.querySelector("#w11n-cal .w11n-cd.now") || {}).dataset }));
     ok(cal.has.join() === "2026-11-17,2026-11-20" && cal.now && cal.now.v === "2026-11-17", "the calendar picker marks days that have a note and today: " + JSON.stringify(cal));
-    await p.click('#w11n-cal [data-act="w11n-cal"][aria-label="Previous month"]'); await wait(200);
-    ok(await ev(() => document.querySelector("#w11n-cal").dataset.ym === "2026-10"), "the calendar moves between months");
-    await p.click('#w11n-cal [data-v="2026-10-03"]'); await wait(400);
-    ok(await ev(() => String(S.route) === "w11n-day-2026-10-03"), "a click opens that day");
+    await p.click('#w11n-cal [data-act="w11n-cal"][aria-label="Previous month"]');
+    ok(await until(p, () => document.querySelector("#w11n-cal").dataset.ym === "2026-10"), "the calendar moves between months");
+    await p.click('#w11n-cal [data-v="2026-10-03"]');
+    ok(await until(p, () => String(S.route) === "w11n-day-2026-10-03"), "a click opens that day");
     // title format setting
     await go("settings/general"); await wait(200);
     await p.fill('#viewBody input[data-act-change="w11n-set-fmt"]', "dddd D MMMM YYYY"); await p.press('#viewBody input[data-act-change="w11n-set-fmt"]', "Tab"); await wait(300);
-    await ev(() => W11N.openDay("2026-11-21", { create: true })); await wait(400);
-    ok(await ev(() => AFP.get(String(S.route).slice(5)).title === "Saturday 21 November 2026"), "the daily note title format is configurable");
+    await ev(() => W11N.openDay("2026-11-21", { create: true }));
+    ok(await until(p, () => AFP.get(String(S.route).slice(5)).title === "Saturday 21 November 2026"), "the daily note title format is configurable");
     ok(await ev(() => !!document.querySelector('#side [data-nav-group="afp-pages"] [data-act="w11n-today"]')), "the Pages sidebar section has a Today's note button");
-    await blur(p); await wait(100); await p.keyboard.press("Control+k"); await wait(200); await p.keyboard.type("Today's note"); await wait(250);
-    ok(await ev(() => [...document.querySelectorAll("#pl-pal-list *")].some(x => /Today's note/.test(x.textContent))), "the command palette lists Today's note");
+    // the new note's editor can take the focus a moment after it is drawn, and then catches Ctrl+K: press again until the palette opens
+    for (let k = 0; k < 3; k++) { await blur(p); await p.keyboard.press("Control+k"); if (await until(p, () => !!document.querySelector("#pl-pal-list"), undefined, 2000)) break; }
+    await p.keyboard.type("Today's note");
+    ok(await until(p, () => [...document.querySelectorAll("#pl-pal-list *")].some(x => /Today's note/.test(x.textContent))), "the command palette lists Today's note: " + await ev(() => { const l = document.querySelector("#pl-pal-list"); return l ? l.textContent.slice(0, 200) : "no palette; focus " + (document.activeElement && document.activeElement.className); }));
   });
 
   /* W11N-03 (row 23): the inline [[ picker: no modal, fuzzy search of titles / IDs / aliases, arrows + Enter, "Create note". */
@@ -137,8 +142,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await p.keyboard.press("Backspace"); await p.keyboard.press("Backspace"); await p.keyboard.press("Backspace"); await p.keyboard.press("Backspace"); await p.keyboard.type("su"); await wait(250);
     items = await ev(() => [...document.querySelectorAll("#w11n-lp .w11n-lp-i")].map(b => b.textContent));
     const second = items[1].replace(/Renovation$/, "");
-    await p.keyboard.press("ArrowDown"); await wait(80);
-    ok(await ev(() => document.querySelector("#w11n-lp .w11n-lp-i.on").dataset.i === "1"), "ArrowDown moves the highlight");
+    await p.keyboard.press("ArrowDown");
+    ok(await until(p, () => document.querySelector("#w11n-lp .w11n-lp-i.on").dataset.i === "1"), "ArrowDown moves the highlight");
     await p.keyboard.press("Enter"); await wait(400); await blur(p); await wait(200);
     const want = second.startsWith("Support") ? b : a;
     ok(await ev(([h, w]) => new RegExp("^See \\[\\[page:" + w + "\\|S[a-z ]+\\]\\]$").test(AFP.get(h).body.trim()) && !document.querySelector("#w11n-lp"), [host, want]), "Enter inserts the highlighted page as a rename-safe mention: " + await body(ev, host));
@@ -166,21 +171,21 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
   }, {});
 
   /* W11N-04 (rows 26, 35): unresolved links look different; a click creates the note (slip-box note in Zettelkasten mode). */
-  await T("W11N-04", async ({ p, ev, ok, wait, go }) => {
-    const host = await ev(() => { const t = ZK.createNote({ title: "Target note", type: "permanent" }); const h = ZK.createNote({ title: "Source", body: "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", type: "permanent" }); go("page-" + h.id); return h.id; }); await wait(500);
+  await T("W11N-04", async ({ p, ev, ok, go }) => {
+    const host = await ev(() => { const t = ZK.createNote({ title: "Target note", type: "permanent" }); const h = ZK.createNote({ title: "Source", body: "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", type: "permanent" }); go("page-" + h.id); return h.id; }); await settle(p);
     const s = await ev(() => { const u = document.querySelector("#viewBody .w11n-unres"); const k = document.querySelector("#viewBody .zk-atom"); const cu = getComputedStyle(u), ck = getComputedStyle(k); return { n: document.querySelectorAll("#viewBody .w11n-unres").length, t: [...document.querySelectorAll("#viewBody .w11n-unres")].map(x => x.textContent), ub: cu.borderBottomStyle, kb: ck.borderBottomStyle, uc: cu.color, kc: ck.color, fs: cu.fontStyle }; });
     ok(s.n === 2 && s.t.join("|") === "Missing idea|shown text" && s.ub === "dotted" && s.kb !== "dotted" && s.fs === "italic" && (s.uc !== s.kc || s.ub !== s.kb), "unresolved links are dotted, italic, muted chips (resolved ones are not): " + JSON.stringify(s));
-    await p.click("#viewBody .w11n-unres >> nth=0"); await wait(500);
+    await p.click("#viewBody .w11n-unres >> nth=0"); await settle(p);
     const made = await ev(() => { const p = AFP.get(String(S.route).slice(5)); return { title: p.title, zk: p.zk && p.zk.id, type: p.zk && p.zk.type }; });
     ok(made.title === "Missing idea" && made.zk && made.type === "fleeting", "a click creates the slip-box note with that title and opens it: " + JSON.stringify(made));
-    await go("page-" + host); await wait(300);
-    ok(await ev(() => document.querySelectorAll("#viewBody .w11n-unres").length === 1 && [...document.querySelectorAll("#viewBody .zk-atom")].some(x => x.textContent === "Missing idea")), "back in the source the link now resolves");
+    await go("page-" + host);
+    ok(await until(p, () => document.querySelectorAll("#viewBody .w11n-unres").length === 1 && [...document.querySelectorAll("#viewBody .zk-atom")].some(x => x.textContent === "Missing idea")), "back in the source the link now resolves");
     ok(await body(ev, host) === "Known [[Target note]] and unknown [[Missing idea]] and [[Other|shown text]].", "the Markdown is unchanged");
     // outside Zettelkasten mode on an ordinary page: same style, the click makes a page
     await ev(() => ZK.setCfg({ on: false }));
-    const ph = await ev(() => { const h = AFP.create({ title: "Plain", body: "Go to [[Garden plan]]." }); go("page-" + h.id); return h.id; }); await wait(400);
+    const ph = await ev(() => { const h = AFP.create({ title: "Plain", body: "Go to [[Garden plan]]." }); go("page-" + h.id); return h.id; }); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-unres")), "unresolved links are styled on ordinary pages too");
-    await p.click("#viewBody .w11n-unres"); await wait(400);
+    await p.click("#viewBody .w11n-unres"); await settle(p);
     ok(await ev(ph => { const p = AFP.get(String(S.route).slice(5)); return p.title === "Garden plan" && !p.zk && p.parentId === ph; }, ph), "outside Zettelkasten mode the click makes a sub-page");
   }, { zk: true });
 
@@ -214,11 +219,11 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(await ev(b => W11N.lastJump.ok && W11N.lastJump.b === b, bid), "the new block link works");
     // a link to a heading of the same page
     const self = await ev(() => { const h = AFP.create({ title: "Self", body: "Top [[#Bottom]]\n\n" + Array.from({ length: 40 }, (_, i) => "P" + i).join("\n\n") + "\n\n## Bottom\n\nEnd" }); go("page-" + h.id); return h.id; }); await wait(400);
-    await p.click("#viewBody .w11n-link"); await wait(500);
-    ok(await ev(s => String(S.route) === "page-" + s && W11N.lastJump.ok && W11N.lastJump.h === "Bottom", self), "[[#Heading]] jumps within the page");
+    await p.click("#viewBody .w11n-link");
+    ok(await until(p, s => String(S.route) === "page-" + s && W11N.lastJump.ok && W11N.lastJump.h === "Bottom", self), "[[#Heading]] jumps within the page");
     const [pa, pb] = await ev(() => { const a = AFP.create({ title: "Plain target", body: "## Part\n\nx" }); const b = AFP.create({ title: "Plain source", body: "See [[page:" + a.id + "#Part|Plain target]]" }); return [a.id, b.id]; });
-    await go("page-" + pb); await wait(200);
-    ok(await ev(() => (document.querySelector("#viewBody .w11n-link") || {}).textContent === "Plain target › Part"), "a page heading link written by the picker ([[page:id#Heading|Title]]) renders as a chip");
+    await go("page-" + pb);
+    ok(await until(p, () => (document.querySelector("#viewBody .w11n-link") || {}).textContent === "Plain target › Part"), "a page heading link written by the picker ([[page:id#Heading|Title]]) renders as a chip");
     await go("page-" + pa); await wait(200);
     ok(await ev(pb => !!document.querySelector(`.afp-back [data-route="page-${pb}"]`), pb), "and counts in the page's Linked from list");
   }, { zk: true });
@@ -242,8 +247,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(e[3].miss && /Nowhere/.test(e[3].b), "an embed of a missing note says so and offers to create it");
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-embed b, #viewBody .w11n-embed strong")), "embedded Markdown is rendered (bold)");
     // live: editing the source updates the embed
-    await ev(a => { const p = AFP.get(a); AFP.update(a, { body: p.body.replace("First part text.", "First part, edited elsewhere.") }); W9P.flush(); scheduleRender(); }, ids.a); await wait(500);
-    ok(await ev(() => /First part, edited elsewhere\./.test(document.querySelectorAll("#viewBody .afe-ed > .w11n-embed")[1].innerText)), "the embed follows changes to its source (live)");
+    await ev(a => { const p = AFP.get(a); AFP.update(a, { body: p.body.replace("First part text.", "First part, edited elsewhere.") }); W9P.flush(); scheduleRender(); }, ids.a);
+    ok(await until(p, () => /First part, edited elsewhere\./.test(document.querySelectorAll("#viewBody .afe-ed > .w11n-embed")[1].innerText)), "the embed follows changes to its source (live)");
     // editing the host keeps the embed Markdown
     await p.click("#viewBody .afe-ed > p:last-of-type"); await p.keyboard.press("End"); await p.keyboard.type(" end"); await wait(300); await blur(p); await wait(500);
     ok(await body(ev, ids.host) === "Before\n\n![[Alpha]]\n\n![[Alpha#Part one]]\n\n![[202611171000 Alpha#^qte001]]\n\n![[Nowhere]]\n\nAfter end", "editing the host page keeps the embeds as ![[…]]: " + JSON.stringify(await body(ev, ids.host)));
@@ -254,8 +259,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await go("page-" + ids.c1); await wait(400);
     const loop = await ev(() => ({ loops: [...document.querySelectorAll("#viewBody .w11n-emb-loop")].map(x => x.textContent), nested: document.querySelectorAll("#viewBody .w11n-embed .w11n-embed").length, inl: !!document.querySelector("#viewBody .w11n-emb-inl") }));
     ok(loop.loops.length === 1 && /“Loop one” is already shown above/.test(loop.loops[0]) && loop.nested === 1 && loop.inl, "A embeds B embeds A: the second A is not embedded again (cycle guard); inline embeds are chips: " + JSON.stringify(loop));
-    await go("page-" + ids.self); await wait(300);
-    ok(await ev(() => document.querySelectorAll("#viewBody .w11n-emb-loop").length === 1), "a note embedding itself is guarded");
+    await go("page-" + ids.self);
+    ok(await until(p, () => document.querySelectorAll("#viewBody .w11n-emb-loop").length === 1), "a note embedding itself is guarded");
     // typing ![[ + pick makes an embed block at once
     const nh = await ev(() => { const h = ZK.createNote({ title: "New host", type: "permanent", body: "Top" }); go("page-" + h.id); return h.id; }); await wait(400);
     await typeIn(p, ["Enter", "![[Alph"]); await wait(250); await p.keyboard.press("Enter"); await wait(400);
@@ -278,55 +283,55 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
   }, { zk: true });
 
   /* W11N-08 (row 22): the alias editor in the note panel. */
-  await T("W11N-08", async ({ p, ev, ok, wait, go }) => {
-    const id = await ev(() => { const n = ZK.createNote({ title: "Spaced repetition", type: "permanent" }); go("page-" + n.id); return n.id; }); await wait(400);
+  await T("W11N-08", async ({ p, ev, ok, go }) => {
+    const id = await ev(() => { const n = ZK.createNote({ title: "Spaced repetition", type: "permanent" }); go("page-" + n.id); return n.id; }); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-alias input")), "the note panel has an alias editor");
-    await p.fill("#viewBody .w11n-alias input", "SRS"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
-    await p.fill("#viewBody .w11n-alias input", "Leitner [[box]]"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
-    await p.fill("#viewBody .w11n-alias input", "srs"); await p.press("#viewBody .w11n-alias input", "Enter"); await wait(300);
+    await p.fill("#viewBody .w11n-alias input", "SRS"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
+    await p.fill("#viewBody .w11n-alias input", "Leitner [[box]]"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
+    await p.fill("#viewBody .w11n-alias input", "srs"); await p.press("#viewBody .w11n-alias input", "Enter"); await settle(p);
     const al = await ev(id => ({ a: AFP.get(id).zk.aliases, chips: [...document.querySelectorAll("#viewBody .w11n-al-chip")].map(c => c.firstChild.textContent), focus: document.activeElement && document.activeElement.matches(".w11n-al-in") }), id);
     ok(al.a.join("|") === "SRS|Leitner box" && al.chips.join("|") === "SRS|Leitner box" && al.focus, "Enter adds aliases (link characters removed, duplicates refused), focus stays: " + JSON.stringify(al));
     ok(await ev(id => W11N.resolveBase("leitner box") && W11N.resolveBase("leitner box").id === id && ZK.index().byAlias.get("srs").id === id, id), "the aliases resolve links");
-    await p.click('#viewBody .w11n-al-x[data-a="SRS"]'); await wait(300);
-    ok(await ev(id => AFP.get(id).zk.aliases.join() === "Leitner box", id), "× removes an alias");
-    await p.click('#viewBody .w11n-al-x[data-a="Leitner box"]'); await wait(300);
+    await p.click('#viewBody .w11n-al-x[data-a="SRS"]');
+    ok(await until(p, id => AFP.get(id).zk.aliases.join() === "Leitner box", id), "× removes an alias");
+    await p.click('#viewBody .w11n-al-x[data-a="Leitner box"]'); await settle(p);
     ok(await ev(id => AFP.get(id).zk.aliases === undefined, id), "removing the last alias clears the list");
   }, { zk: true });
 
   /* W11N-09 (FULL-APPFLOWY 170): paragraph and heading alignment from the block menu and the floating toolbar, saved in Markdown. */
-  await T("W11N-09", async ({ p, ev, ok, wait, go }) => {
-    const id = await ev(() => { const g = AFP.create({ title: "Align", body: "# Title\n\nFirst paragraph\n\nSecond paragraph ^keep01" }); go("page-" + g.id); return g.id; }); await wait(400);
-    const blockMenu = async (sel, item) => { await p.hover(sel); await wait(120); await p.click("#viewBody .afe-grip"); await wait(150); await p.click(`#viewBody .afe-block-menu .afe-mi:has-text("${item}")`); await wait(200); };
+  await T("W11N-09", async ({ p, ev, ok, go }) => {
+    const id = await ev(() => { const g = AFP.create({ title: "Align", body: "# Title\n\nFirst paragraph\n\nSecond paragraph ^keep01" }); go("page-" + g.id); return g.id; }); await settle(p);
+    const blockMenu = async (sel, item) => { await p.hover(sel); await settle(p); await p.click("#viewBody .afe-grip"); await settle(p); await p.click(`#viewBody .afe-block-menu .afe-mi:has-text("${item}")`); await settle(p); };
     await blockMenu("#viewBody .afe-ed > h1", "Align centre");
     await blockMenu("#viewBody .afe-ed > p:nth-of-type(2)", "Align right");
-    await blur(p); await wait(500);
+    await blur(p); await settle(p);
     let md = await body(ev, id);
     ok(md === "# Title <!-- align:center -->\n\nFirst paragraph\n\nSecond paragraph <!-- align:right --> ^keep01", "the block menu aligns a heading and a paragraph; saved as a trailing comment before the block id: " + JSON.stringify(md));
     // floating toolbar on a selection
-    await p.click("#viewBody .afe-ed > p:nth-of-type(1)", { clickCount: 3 }); await wait(250);
-    await p.click('#viewBody .afe-float [data-fv="al-center"]'); await wait(200); await blur(p); await wait(500);
+    await p.click("#viewBody .afe-ed > p:nth-of-type(1)", { clickCount: 3 }); await settle(p);
+    await p.click('#viewBody .afe-float [data-fv="al-center"]'); await settle(p); await blur(p); await settle(p);
     md = await body(ev, id); ok(md.includes("First paragraph <!-- align:center -->"), "the floating toolbar aligns the selected paragraph: " + JSON.stringify(md));
-    await go("inbox"); await go("page-" + id); await wait(300);
+    await go("inbox"); await go("page-" + id); await settle(p);
     const css = await ev(() => [...document.querySelectorAll("#viewBody .afe-ed > h1, #viewBody .afe-ed > p")].map(e => e.dataset.align + ":" + getComputedStyle(e).textAlign + ":" + e.textContent));
     ok(css.join("|") === "center:center:Title|center:center:First paragraph|right:right:Second paragraph", "after a reload the blocks render aligned, without the comment in the text: " + css.join("|"));
     ok(await ev(() => AFE.roundTrip("## H <!-- align:right -->\n\npara <!-- align:center --> ^ab12cd\n\n- list") === "## H <!-- align:right -->\n\npara <!-- align:center --> ^ab12cd\n\n- list"), "Markdown round trip keeps alignment and block ids");
-    await blockMenu("#viewBody .afe-ed > h1", "Align left"); await blur(p); await wait(500);
+    await blockMenu("#viewBody .afe-ed > h1", "Align left"); await blur(p); await settle(p);
     ok((await body(ev, id)).startsWith("# Title\n\n"), "Align left (the default) removes the marker");
-    await blockMenu("#viewBody .afe-ed > p:nth-of-type(1)", "Turn into: Heading 2"); await blur(p); await wait(500);
+    await blockMenu("#viewBody .afe-ed > p:nth-of-type(1)", "Turn into: Heading 2"); await blur(p); await settle(p);
     ok((await body(ev, id)).includes("## First paragraph <!-- align:center -->"), "turning a block into another type keeps its alignment");
     ok(await ev(() => /<!--/.test(AFE.renderHTML("x <!-- align:center -->")) === false && /data-align="center"/.test(AFE.renderHTML("x <!-- align:center -->"))), "read-only rendering applies it too");
   });
 
   /* W11N-10: layout at 400 px in light and dark: the picker, daily notes, embeds and the alias editor fit without horizontal scroll. */
-  for (const dark of [false, true]) await T("W11N-10" + (dark ? "d" : "l"), async ({ p, ev, ok, wait, go }) => {
+  for (const dark of [false, true]) await T("W11N-10" + (dark ? "d" : "l"), async ({ p, ev, ok, go }) => {
     await ev(() => { W11N.addStarters(); createTask({ title: "A long planned task title that wraps on a phone screen", planned: "2026-11-17" }); });
-    await p.keyboard.press("Alt+Shift+J"); await wait(500);
+    await p.keyboard.press("Alt+Shift+J"); await settle(p);
     ok(await noHScroll(ev), "today's note with its tasks fits at 400 px");
-    await p.click('#viewBody .w11n-daybar [data-act="w11n-cal"]'); await wait(300);
-    ok(await ev(() => { const c = document.querySelector("#w11n-cal").getBoundingClientRect(); return c.right <= innerWidth && c.left >= 0; }), "the calendar picker fits");
-    await p.keyboard.press("Escape"); await ev(() => closeModal()); await wait(200);
-    const id = await ev(() => { const a = ZK.createNote({ title: "A note with a rather long title for the embed header", type: "permanent", body: "Body text that is long enough to wrap across several lines on a narrow phone screen." }); const h = ZK.createNote({ title: "Host", type: "permanent", body: "![[" + a.zk.id + "]]\n\nText" }); go("page-" + h.id); return h.id; }); await wait(400);
-    await p.click("#viewBody .afe-ed > p:last-of-type"); await p.keyboard.press("End"); await p.keyboard.type(" [[a", { delay: 20 }); await wait(250);
+    await p.click('#viewBody .w11n-daybar [data-act="w11n-cal"]');
+    ok(await until(p, () => { const c = document.querySelector("#w11n-cal").getBoundingClientRect(); return c.right <= innerWidth && c.left >= 0; }), "the calendar picker fits");
+    await p.keyboard.press("Escape"); await ev(() => closeModal()); await settle(p);
+    const id = await ev(() => { const a = ZK.createNote({ title: "A note with a rather long title for the embed header", type: "permanent", body: "Body text that is long enough to wrap across several lines on a narrow phone screen." }); const h = ZK.createNote({ title: "Host", type: "permanent", body: "![[" + a.zk.id + "]]\n\nText" }); go("page-" + h.id); return h.id; }); await settle(p);
+    await p.click("#viewBody .afe-ed > p:last-of-type"); await p.keyboard.press("End"); await p.keyboard.type(" [[a", { delay: 20 }); await settle(p);
     const lp = await ev(() => { const r = document.querySelector("#w11n-lp").getBoundingClientRect(); return { l: r.left, r: r.right, w: innerWidth }; });
     ok(lp.l >= 0 && lp.r <= lp.w, "the inline picker stays inside the screen: " + JSON.stringify(lp));
     ok(await noHScroll(ev), "a note with an embed and the alias editor fits at 400 px");

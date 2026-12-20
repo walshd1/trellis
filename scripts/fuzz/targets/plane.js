@@ -11,7 +11,7 @@ const { formatTarget } = require("../lib/formats.js");
 const { assert, plainData } = require("../lib/check.js");
 
 const csv = t => Importers.parseCSV(t);
-const C = H.constsOf("plane-import.test.js", ["JIRA_CSV"]);
+const C = H.constsOf("tracker-importers.test.js", ["JIRA_CSV"]);
 const LIN = "ID,Title,Description,Status,Priority,Assignee,Labels,Due Date,Created,Completed,Parent issue,Team\nWEB-1,Fix login,Body,In Progress,High,Ann,\"bug,ui\",2026-11-20,2026-11-01,,,Web\nWEB-2,Docs,,Done,Low,,,,2026-11-02,2026-11-03,WEB-1,Web\n";
 const ASANA = "Task ID,Created At,Completed At,Last Modified,Name,Section/Column,Assignee,Assignee Email,Start Date,Due Date,Tags,Notes,Projects,Parent task\n1,2026-11-01,,2026-11-02,Plan launch,Doing,Ann,a@x,2026-11-03,2026-11-09,\"x,y\",Notes,Launch,\n";
 const JIRA_JSON = JSON.stringify({ issues: [{ key: "ABC-1", fields: { summary: "First", status: { name: "To Do", statusCategory: { key: "new" } }, priority: { name: "High" }, labels: ["a", "b"], assignee: { displayName: "Ann" }, duedate: "2026-11-20", description: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hi" }] }] } } }] });

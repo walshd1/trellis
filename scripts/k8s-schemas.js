@@ -3,7 +3,7 @@
  *   node scripts/k8s-schemas.js           fetch, strip descriptions, write deploy/test/schemas/<kind>.json + SOURCES.json
  *   node scripts/k8s-schemas.js --check   exit 1 when a vendored file differs from what SOURCES.json records
  * Sources (licences in deploy/test/schemas/NOTICE): the "standalone-strict" schemas of
- * yannh/kubernetes-json-schema (Apache-2.0) for Kubernetes K8S_VERSION, and the Prometheus Operator CRD schemas of
+ * yannh/kubernetes-json-schema (Apache-2.0) for Kubernetes K8S_VERSION, and the Prometheus Operator CRD and Gateway API CRD schemas of
  * datreeio/CRDs-catalog (MIT).
  * Descriptions are removed (they are most of the size and never affect validation); every other keyword is kept, and
  * SOURCES.json records the upstream URL and the sha256 of both the upstream file and the vendored one.
@@ -14,11 +14,12 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const K8S_VERSION = "v1.31.4";
+const K8S_VERSION = "v1.33.4";
 const OUT = path.join(__dirname, "..", "deploy", "test", "schemas");
 const RAW = "https://raw.githubusercontent.com";
 const K8S = `${RAW}/yannh/kubernetes-json-schema/master/${K8S_VERSION}-standalone-strict`;
 const CRD = `${RAW}/datreeio/CRDs-catalog/main/monitoring.coreos.com`;
+const GATEWAY = `${RAW}/datreeio/CRDs-catalog/main/gateway.networking.k8s.io`;
 /** kind key (apiVersion group/version + kind, as deploy/test/k8s.test.js looks it up) → upstream URL. */
 const FILES = {
   "apps/v1/Deployment": `${K8S}/deployment-apps-v1.json`,
@@ -36,6 +37,7 @@ const FILES = {
   "networking.k8s.io/v1/Ingress": `${K8S}/ingress-networking-v1.json`,
   "monitoring.coreos.com/v1/ServiceMonitor": `${CRD}/servicemonitor_v1.json`,
   "monitoring.coreos.com/v1/PrometheusRule": `${CRD}/prometheusrule_v1.json`,
+  "gateway.networking.k8s.io/v1/HTTPRoute": `${GATEWAY}/httproute_v1.json`,
 };
 const fileOf = key => key.replace(/[^A-Za-z0-9]+/g, "-").toLowerCase() + ".json";
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");

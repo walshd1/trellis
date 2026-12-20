@@ -1,9 +1,9 @@
 /* Wave 10 integrations UI (wave10-int.js (now js/integrations/automation.js, js/integrations/plugin-packages.js, js/integrations/tracker-sources.js, js/platform/web-push-settings.js, js/platform/web-push.js)): Settings → Reminders → Notifications with Trellis closed, the new issue
    providers in Settings → Integrations, Automation (webhooks / incoming / Slack) and plug-in install (ZIP, URL, catalogue).
    The sync server and the browser's push stack are replaced by in-page fakes. Test ids W10I-Sxx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/wave10-int.smoke.js */
+   Run: node app/test/wave10-int.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -85,6 +85,7 @@ const FAKE = () => {
 
   /* W10I-S02 graceful degradation: the claude.ai page (window.claude) and a browser without push explain what to do. */
   await T("W10I-S02", async ({ p, ev, ok, go }) => {
+    if (await ev(() => location.protocol !== "file:")) { await ev(() => { delete window.PushManager; }); await go("settings/integrations"); } // a served build is a secure context with push: take it away
     await go("settings/reminders");
     ok(/can't receive push notifications here/.test(await p.locator("[data-w10i-why]").innerText()), "file:// page without push support: explains (no button)");
     await ev(() => { window.claude = { use: () => null }; });

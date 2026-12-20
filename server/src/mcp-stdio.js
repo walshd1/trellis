@@ -18,6 +18,7 @@ const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merg
 const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
+const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const readline = require("node:readline");
 const T = require("./trellis");
 const { mergeSnapshots, emptySnapshot } = require("./merge");
@@ -37,22 +38,8 @@ function parseArgs(argv, env) {
   return o;
 }
 
-const READ_TOOLS = [
-  { name: "trellis_list_tasks", title: "List Trellis tasks", description: "List open Trellis tasks (optionally done ones). Filter by status (inbox, next, waiting, someday, reference, done, archived), projectId or text.", inputSchema: { type: "object", properties: { status: { type: "string" }, projectId: { type: "string" }, query: { type: "string" }, includeDone: { type: "boolean" }, limit: { type: "integer", minimum: 1, maximum: 500 } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: "trellis_get_task", title: "Get a Trellis task", description: "One task by id, with notes, dates, checklist and links.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: "trellis_list_projects", title: "List Trellis projects", description: "Live projects with their status and open task counts.", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: "trellis_search", title: "Search Trellis", description: "Search tasks and projects by text (title, notes, tags, contexts).", inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 200 } }, required: ["query"], additionalProperties: false }, annotations: { readOnlyHint: true } },
-  { name: "trellis_list_people", title: "List people", description: "The people in Trellis (Settings → People).", inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
-];
-const WRITE_TOOLS = [
-  { name: "trellis_add_task", title: "Add a Trellis task", description: "Create a task. Send `input` to use quick-add syntax in the user's chosen style (Trellis Settings → Quick add; default Mindwtr: natural dates, @context, #tag, +Project, !priority) or `title` with optional fields.", inputSchema: { type: "object", properties: { input: { type: "string" }, title: { type: "string" }, notes: { type: "string" }, projectId: { type: "string" }, status: { type: "string" }, due: { type: "string" }, start: { type: "string" }, tags: { type: "array", items: { type: "string" } }, priority: { type: "integer", minimum: 0, maximum: 5 } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
-  { name: "trellis_complete_task", title: "Complete a Trellis task", description: "Complete a task the Trellis way (a repeating task gets its next occurrence). Optional expectedVersion (the task's ETag): the change is refused if the task changed since.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
-  { name: "trellis_archive_task", title: "Archive a Trellis task", description: "Archive a task. Optional expectedVersion as for trellis_complete_task.", inputSchema: { type: "object", properties: { id: { type: "string" }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
-  { name: "trellis_reopen_task", title: "Reopen a Trellis task", description: "Turn a done, archived or cancelled task back into an open one (status next, inbox, waiting or someday).", inputSchema: { type: "object", properties: { id: { type: "string" }, status: { type: "string", enum: ["next", "inbox", "waiting", "someday"] }, expectedVersion: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
-  { name: "trellis_restore_task", title: "Restore a Trellis task", description: "Bring a task back from Trash.", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true } },
-  { name: "trellis_update_task", title: "Update a Trellis task", description: "Change task fields (title, notes, status, due, start, projectId, tags, contexts, priority …).", inputSchema: { type: "object", properties: { id: { type: "string" }, fields: { type: "object" } }, required: ["id", "fields"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false } },
-  { name: "trellis_delete_task", title: "Delete a Trellis task", description: "Move a task to Trash (soft delete; restorable in Trellis).", inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true } },
-];
+/* The tools (src/mcp-tools.js, shared with the server's endpoint): read-only ones, and the ones --write adds. */
+const { HELPER_READ_TOOLS: READ_TOOLS, HELPER_WRITE_TOOLS: WRITE_TOOLS } = require("./mcp-tools");
 const brief = t => ({ id: t.id, title: t.title, status: t.status, projectId: t.projectId || null, due: t.due || null, start: t.start || null, tags: t.tags || [], contexts: t.contexts || [], priority: t.priority || 0, completedAt: t.completedAt || null });
 
 /* ---------- backends ---------- */
@@ -77,8 +64,7 @@ function localBackend({ folder, file }) {
   function save(s) {
     const out = Object.assign({}, s, { format: "trellis-sync", version: 1, deviceId, deviceName: `MCP helper (${os.hostname()})`, savedAt: Date.now() });
     const target = file || path.join(folder, ownName);
-    const tmp = `${target}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(out), { mode: 0o600 }); fs.renameSync(tmp, target);
+    writeState(target, JSON.stringify(out));
   }
   const mutate = fn => { const s = load(); const r = fn(s, new Date()); s.savedAt = Date.now(); save(s); return r; };
   return {

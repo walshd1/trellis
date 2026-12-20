@@ -15,12 +15,12 @@
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
-  const plural = (n, one, many) => (typeof I7p === "function" ? I7p(n, one, many) : `${n} ${n === 1 ? one : (many || one + "s")}`);
+  const plural = (n, one, many) => I7p(n, one, many);
   const MGX = LXP("mg.");
   const MG = { evs: [] };
   const dlog = window.recoverySnapshots.log; // js/io/recovery-snapshots.js (redacted, as every debug-log entry)
   const recoverySnapshot = window.recoverySnapshots.take; // js/io/recovery-snapshots.js (none in the sandbox)
-  /* ---------- 6. Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
+  /* ---------- Calendar: #calendar-<mode>-<YYYY-MM-DD> in the URL; external event → task ---------- */
   const CALH = { applied: null };
   ROUTES.push(route => {
     const m = /^calendar-(month|week|day|schedule)(?:-(\d{4}-\d{2}-\d{2}))?$/.exec(route || ""); if (!m) return null;
@@ -29,7 +29,7 @@
   });
   /** Keep the address bar's hash in step with the calendar's mode and day (calendar-<mode>-<day>), without a history entry. */
   function calSyncHash() {
-    if (typeof calMode !== "function" || !/^calendar(-|$)/.test(S.route || "")) return;
+    if (!/^calendar(-|$)/.test(S.route || "")) return;
     const r = `calendar-${calMode()}-${calDay()}`; if (S.route === r) return;
     S.route = r; CALH.applied = r;
     try { history.replaceState(null, "", "#" + r); } catch (e) { location.hash = r; }
@@ -38,7 +38,7 @@
   ["tc-nav", "tc-mode", "tc-day"].forEach(n => Layers.add("act:" + n, (a, inner) => { const r = inner(a); calSyncHash(); return r; }));
   window.calDayStart = lo => { const v = S.settings.defaultScheduleTime; if (!/^\d{2}:\d{2}$/.test(v || "")) return lo; const [h, mi] = v.split(":").map(Number); return h * 60 + mi; };
   /** The calendar events on day d, filtered by calEventsOn when it is there. */
-  function eventsFor(d) { return typeof listCalEvents === "function" ? (typeof calEventsOn === "function" ? calEventsOn(d, listCalEvents(d, d)) : listCalEvents(d, d)) : []; }
+  function eventsFor(d) { return calEventsOn(d, listCalEvents(d, d)); }
   /** A new task from a calendar event: its title, notes and link, and its date (all day) or start and end times. */
   function eventToTask(e) {
     const allDay = e.allDay || String(e.start).length === 10;
@@ -51,7 +51,7 @@
   }
   // Hooks "event:toTask" (not for the Make task button below)
   window.eventToTask = e => { const t = eventToTask(e); Hooks.emit("event:toTask", { event: e, task: t }); return t; };
-  ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t && typeof openDrawer === "function") openDrawer(t.id); };
+  ACT["ev-task"] = (el, e) => { if (e) e.stopPropagation(); const ev = MG.evs[+el.dataset.v]; if (!ev) return; const t = eventToTask(ev); if (t) openDrawer(t.id); };
   actLayers("ev-task");
   AFTER.push(m => {
     if (!m || m.kind !== "calendar") return;
@@ -60,7 +60,7 @@
     bar.insertAdjacentHTML("afterend", `<div class="mg-evs" role="group" aria-label="${esc(MGX("evGroup", "Calendar events on {day}", { day: fmtDate(d) }))}"><span class="lbl">${ic("cal")}${esc(MGX("evOn", "Events on {day}", { day: fmtDate(d) }))}</span>${MG.evs.map((e, i) => `<span class="mg-ev"><span class="mg-ev-t">${esc(e.allDay || String(e.start).length === 10 ? MGX("allDay", "All day") : fmtTime(String(e.start).slice(11, 16)))} · ${esc(e.title)}</span><button type="button" class="btn sm" data-act="ev-task" data-v="${i}" title="${esc(MGX("evMakeT", "Copy the title, time, location and notes into a new task"))}">${ic("plus")}${esc(MGX("evMake", "Make task"))}</button></span>`).join("")}</div>`);
   });
 
-  /* ---------- 7. Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
+  /* ---------- Timeline: drag / resize bars, status filter, reorder (Alt+Up/Down) ---------- */
   const tlSel = () => { const v = S.ui.tlStatus; return Array.isArray(v) ? v : v ? [v] : []; }; // multi-select (Mindwtr: several statuses at once)
   window.tlStatusOk = t => { const v = tlSel(); return !v.length || v.includes(t.status); };
   window.tlExtraCtlHTML = () => `<label class="lbl tl-status">${esc(MGX("tlStatus", "Status"))}<select class="ctl sm tl-multi" multiple size="5" data-act-change="tl-status" aria-label="${esc(MGX("tlStatusAria", "Show tasks with status (Ctrl/Cmd-click to pick several)"))}" title="${esc(MGX("tlStatusTip", "Ctrl/Cmd-click to pick several statuses"))}">${[["", MGX("tlAll", "All open")], ["next", STATUS.next], ["waiting", STATUS.waiting], ["someday", STATUS.someday], ["inbox", STATUS.inbox]].map(([v, l]) => `<option value="${v}" ${(v ? tlSel().includes(v) : !tlSel().length) ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><span class="muted tl-hint">${esc(MGX("tlHint", "Drag a bar to move it, drag its right edge to change the end. Alt+Up/Down reorders."))}</span>`;
@@ -120,7 +120,7 @@
           try { bar.releasePointerCapture(e.pointerId); } catch (err) {}
           S.dragging = false; bar.classList.remove("dragging");
           if (cancelled) return;
-          if (!moved) { if (typeof openDrawer === "function") openDrawer(id); return; }
+          if (!moved) { openDrawer(id); return; }
           if (!tlApply(id, resize ? "resize" : "move", days)) renderBody();
         };
         bar.addEventListener("pointermove", mv); bar.addEventListener("pointerup", up); bar.addEventListener("pointercancel", up);
@@ -134,7 +134,7 @@
     });
   });
 
-  /* ---------- 8. Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
+  /* ---------- Row play button → Pomodoro focus session (Mindwtr) when the timer is in Pomodoro mode ---------- */
   // Only when Settings → Time tracking → "Row play button starts" is "Pomodoro focus session" (S.settings.rowPlay, js/tasks/play-button.js);
   // the default is plain time tracking (Super Productivity), which keeps idle detection working.
   const rowPlayPomodoro = () => S.settings.rowPlay === "pomodoro" && typeof POMO !== "undefined" && typeof pomoStartFor === "function" && pomoCfg().enabled !== false && POMO.kind === "pomodoro";
@@ -166,7 +166,7 @@
     });
   });
 
-  /* ---------- 9a. Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
+  /* ---------- Search Filters panel (status, scope, area, due, location, context, tag; include Done / Archived) ---------- */
   const SF_STATUS = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
   window.searchExtraCount = f => ((f.status || []).length ? 1 : 0) + (f.loc ? 1 : 0) + (f.incDone ? 1 : 0) + (f.incArch ? 1 : 0) + (f.scope && f.scope !== "all" ? 1 : 0);
   window.searchHeadActions = () => filtersPopHTML("search", { top: searchExtraHTML() });
@@ -182,7 +182,7 @@
     const f = filterState("search");
     // Search leaves completed items out unless the query asks for them; Include Done / Archived adds the matching ones (Mindwtr).
     if ((f.incDone || f.incArch) && q) {
-      let test = null; try { test = (typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q)).test; } catch (e) {}
+      let test = null; try { test = compileSearchQuery(q).test; } catch (e) {}
       const have = new Set(list.map(t => t.id)); const w = q.toLowerCase();
       all().filter(t => !have.has(t.id) && ((f.incDone && t.status === "done") || (f.incArch && t.status === "archived"))).forEach(t => {
         const live = Object.assign({}, t, { status: "next", completedAt: null, archivedAt: null });
@@ -197,7 +197,7 @@
     if (f.scope === "projects") out = [];
     return out;
   };
-  const sfChanged = () => { headKey = null; renderBody(); };
+  const sfChanged = () => { invalidateHeader(); renderBody(); };
   ACT["sf-status"] = (el, e, c) => { const f = filterState("search"); f.status = (f.status || []).includes(c.v) ? f.status.filter(x => x !== c.v) : (f.status || []).concat([c.v]); sfChanged(); };
   ACT["sf-scope"] = (el, e, c) => { filterState("search").scope = c.v; sfChanged(); };
   ACT["sf-loc"] = el => { filterState("search").loc = el.value.trim(); sfChanged(); };
@@ -217,7 +217,7 @@
     });
   }
 
-  /* ---------- 9b. Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
+  /* ---------- Contexts browser: Ctrl/Cmd-click multi-select, Any / All, statuses, projects; saved Context filters ---------- */
   const CB_STATUSES = ["inbox", "next", "waiting", "someday", "reference"];
   const cbState = () => (S.ui.cb = S.ui.cb || { sel: [], mode: "any", statuses: CB_STATUSES.slice(), proj: {}, open: false, naming: false });
   const cbVal = x => x.startsWith("#") ? { kind: "tag", v: x.slice(1) } : { kind: "ctx", v: x.replace(/^@/, "") };
@@ -270,12 +270,12 @@
   ACT["form:cb-save"] = f => {
     const st = cbState(); const name = f.name.value.trim(); if (!name || !st.sel.length) return;
     const flt = { id: newId(), name, query: cbQuery(st), kind: "context", ctx: clone({ sel: st.sel, mode: st.mode, statuses: st.statuses, proj: st.proj }), updatedAt: Date.now() };
-    S.settings.filters = (S.settings.filters || []).concat([flt]); saveSettings(); st.naming = false;
-    toast(MGX("cbSaved", "Saved “{name}” in Filters", { name }), () => { S.settings.filters = (S.settings.filters || []).filter(x => x.id !== flt.id); saveSettings(); });
+    setSetting("filters", (S.settings.filters || []).concat([flt])); st.naming = false;
+    toast(MGX("cbSaved", "Saved “{name}” in Filters", { name }), () => { setSetting("filters", (S.settings.filters || []).filter(x => x.id !== flt.id)); });
     if (document.activeElement) document.activeElement.blur(); renderBody();
   };
 
-  /* ---------- 10. Smaller rows ---------- */
+  /* ---------- Smaller rows ---------- */
   /* Clarify: add a link while processing (Mindwtr: saved links shown/added in the wizard). */
   ACT["cl-add-link"] = el => {
     const i = $1("#flClLink"); const t = S.tasks[el.dataset.id]; if (!i || !t) return;
@@ -288,10 +288,9 @@
     const b = e.target.closest && e.target.closest('#viewBody .row [data-act="toggle"]'); if (!b) return;
     const row = b.closest(".row[data-id]"); const t = row && S.tasks[row.dataset.id]; if (!t || isDoneStatus(t) || typeof Interact === "undefined") return;
     e.preventDefault(); e.stopPropagation();
-    Interact.openMenu(t.id, e.clientX, e.clientY);
-    const m = $1("#ctxMenu"); if (!m) return;
-    m.insertAdjacentHTML("afterbegin", `<button type="button" role="menuitem" data-mg="asof" data-id="${esc(t.id)}">${ic("history")}<span>${esc(MGX("asOf", "Complete as of an earlier time…"))}</span></button><hr>`);
+    Interact.openMenu(t.id, e.clientX, e.clientY, null, "complete");
   }, true);
+  Pipes.add("menu:task", (h, c) => (c.via === "complete" ? h + `<button type="button" role="menuitem" data-mg="asof" data-id="${esc(c.id)}">${ic("history")}<span>${esc(MGX("asOf", "Complete as of an earlier time…"))}</span></button><hr>` : h));
   document.addEventListener("click", e => {
     const b = e.target.closest && e.target.closest('#ctxMenu [data-mg="asof"]'); if (!b) return;
     e.preventDefault(); e.stopPropagation(); const id = b.dataset.id; if (Interact.closeMenu) Interact.closeMenu();
@@ -300,7 +299,7 @@
   /* Checklist paste: several lines → one item per line (bullets, numbers and [ ] / [x] recognised). */
   function checklistLines(text) {
     return String(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => {
-      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(.*)$/.exec(l);
+      l = l.replace(/^(?:[-*+•]|\d+[.)])\s+/, ""); const m = /^\[( |x|X)\]\s*(?!\s)(.*)$/.exec(l);
       return m ? { text: m[2].trim(), done: m[1].toLowerCase() === "x" } : { text: l, done: false };
     }).filter(x => x.text);
   }
@@ -308,7 +307,7 @@
   window.addEventListener("paste", e => {
     const el = e.target; if (!el || !el.id) return;
     if (el.id === "d-newstep") {
-      const txt = e.clipboardData && e.clipboardData.getData("text/plain"); if (!txt || !/\n/.test(txt.trim())) return;
+      const txt = TrellisInbound.pasteText(e); if (!txt || !/\n/.test(txt.trim())) return;
       const t = S.tasks[S.openId]; if (!t) return; e.preventDefault(); e.stopImmediatePropagation(); // replaces js/tasks/planning.js's paste handler and keeps [x] as checked
       const before = clone(t.steps || []);
       const items = checklistLines(txt); t.steps = before.concat(items.map(x => ({ id: newId(), text: x.text, done: x.done }))); saveTask(t); renderDrawer();
@@ -323,8 +322,10 @@
   }, true);
   /* Local file attachments (no asset store: files are kept inside the task, up to 5 MB each). */
   const LOCAL_MAX = 5 * 1024 * 1024;
-  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost
-  window.attSrc = a => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } return a.data || (/^(https?:|blob:|data:)/.test(a.url || "") ? a.url : "/_blob/" + a.id); };
+  // ATTACHMENT_STORES (js/tasks/drawer.js) first; each attach wraps the stores pushed before it, this inline one innermost.
+  // Inline data must stay on this machine; a remote url waits ("") in a space workspace or, given its record t, on a record
+  // that came from outside (RTC.ext: imports, mail, webhooks, connectors), so opening a task fetches nothing.
+  window.attSrc = (a, t) => { for (let i = ATTACHMENT_STORES.length - 1; i >= 0; i--) { const s = ATTACHMENT_STORES[i].src; const u = s && s(a); if (u !== undefined) return u; } const R = window.RTC && RTC.remote, d = a.data, u = a.url || ""; if (d) return R && R(d) ? "" : d; return /^(blob:|data:)/.test(u) ? u : /^https?:/.test(u) ? (R && R(u) && ((t && RTC.ext(t)) || (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages())) ? "" : u) : "/_blob/" + a.id; };
   /** Attach files through the attachment stores from index i down (each may handle them or pass them on), ending with the inline store. */
   const attachIn = (i, owner, files, kind) => { const st = ATTACHMENT_STORES[i]; return i < 0 ? attachInline(owner, files, kind) : st.attach ? st.attach(owner, files, kind, (o, f, k) => attachIn(i - 1, o, f, k)) : attachIn(i - 1, owner, files, kind); };
   window.localAttach = (owner, files, kind) => attachIn(ATTACHMENT_STORES.length - 1, owner, files, kind);
@@ -339,7 +340,7 @@
       c.attachments = (c.attachments || []).concat([{ id: newId(), name: file.name.slice(0, 200), size: file.size, type: file.type || "application/octet-stream", data, addedAt: Date.now() }]);
       if (kind === "project") saveProject(c); else saveTask(c);
     }
-    if (kind === "task" && S.openId === owner.id && typeof renderDrawer === "function") renderDrawer();
+    if (kind === "task" && S.openId === owner.id) renderDrawer();
   };
   /* Project links and files (edit-project dialog). */
   function projAttHTML(p) {
@@ -359,17 +360,9 @@
     const p = S.projects[e.target.dataset.id]; let url = e.target.value.trim(); if (!p || !url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url;
     p.links = (p.links || []).concat([{ title: url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveProject(p); reAtt(); const i = $1("#mgPLink"); if (i) i.focus();
   }, true);
-  /* Task menu → Move to project: create a project inline. */
-  const cmObs = new MutationObserver(() => {
-    const m = $1("#ctxMenu"); if (!m || m.hidden || m.querySelector(".mg-newproj") || !m.querySelector('[data-cm="project"]')) return;
-    m.insertAdjacentHTML("beforeend", `<hr><form class="mg-newproj cm-date" data-form="mg-newproj" autocomplete="off"><span>${esc(MGX("newProj", "New project"))}</span><input class="ctl sm" name="name" placeholder="${esc(MGX("newProjPh", "Create and move here…"))}" aria-label="${esc(MGX("newProjAria", "Create a project and move the task there"))}"></form>`);
-  });
-  let cmWatched = null;
-  const startObs = () => { const m = $1("#ctxMenu"); if (m && m !== cmWatched) { cmWatched = m; cmObs.observe(m, { childList: true }); } };
-  startObs();
+  /* Create a project and move the menu's tasks there (the task menu draws its own form, data-form="cm-newproj"). */
   ACT["form:mg-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return;
-    const ids = typeof Interact !== "undefined" && Interact.visibleIds ? null : null; // targets come from the open menu
     const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
     const targets = S.sel.size > 1 ? [...S.sel] : [tid || (typeof CM_LAST !== "undefined" ? CM_LAST : null)].filter(Boolean);
     if (targets.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(targets.length)) { if (globalThis.Interact && Interact.closeMenu) Interact.closeMenu(); TW2.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
@@ -377,10 +370,9 @@
     (targets.length ? targets : []).forEach(id => { if (S.tasks[id]) updateTask(id, { projectId: p.id }); });
     if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
     toast(targets.length ? MGX("movedNewProj", "Created {name} and moved {count} there", { name, count: targets.length }) : MGX("madeProj", "Created {name}", { name }));
-    void ids;
   };
   // Remember which task the menu belongs to (ui-interact keeps its targets private).
-  if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { const id = args[0]; S.ui.cmTarget = id; const r = inner(args); startObs(); const m = $1("#ctxMenu"); if (m && m.querySelector('[data-cm="project"]') && !m.querySelector(".mg-newproj")) cmObs.takeRecords(), m.appendChild(document.createComment("")); return r; });
+  if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { S.ui.cmTarget = args[0]; return inner(args); });
   /* Markdown task checkboxes in notes ([ ] / [x] lines; notes only, never the checklist). */
   Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
   /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */
@@ -404,7 +396,7 @@
   ACT["form:mg-bulknew"] = f => {
     const name = f.name.value.trim(); if (!name) return; const ids = [...S.sel].filter(id => S.tasks[id]);
     if (f.dataset.v === "project") { const p = createProject({ name }); ids.forEach(id => updateTask(id, { projectId: p.id })); }
-    else { const a = { id: newId(), name, color: "#6B7A72" }; S.settings.areas = (S.settings.areas || []).concat([a]); saveSettings(); ids.forEach(id => updateTask(id, { projectId: null, areaId: a.id })); }
+    else { const a = { id: newId(), name, color: "#6B7A72" }; setSetting("areas", (S.settings.areas || []).concat([a])); ids.forEach(id => updateTask(id, { projectId: null, areaId: a.id })); }
     closeModal(); toast(MGX("bulkMovedNew", "Created {name} and moved {count} there", { name, count: ids.length }));
   };
   /* Board: focused tasks show a small star (Mindwtr). */
@@ -447,10 +439,10 @@
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
   SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
-  ACT["mg-datefmt"] = el => { S.settings.dateFormat = el.value || null; saveSettings(); headKey = null; refreshSettings(); };
+  ACT["mg-datefmt"] = el => { setSetting("dateFormat", el.value || null); invalidateHeader(); refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
-  ACT["mg-schedtime"] = el => { S.settings.defaultScheduleTime = el.value || null; saveSettings(); };
+  ACT["mg-schedtime"] = el => { setSetting("defaultScheduleTime", el.value || null); };
   /* Pane navigation: Arrow Right (or Vim l) from the sidebar into the list, Arrow Left (or Vim h) back. */
   window.addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -516,7 +508,7 @@
   ACT["form:mg-toproj"] = f => {
     const t = S.tasks[f.dataset.id]; if (!t) return closeModal(); const name = f.name.value.trim() || t.title;
     const area = t.areaId || null; if (Object.values(S.projects).some(p => !p.deletedAt && p.name.toLowerCase() === name.toLowerCase() && (p.areaId || null) === area)) { toast(MGX("tpDup", "A project named {name} already exists there. Choose another name.", { name })); return; }
-    const expand = !!(f.expand && f.expand.checked); closeModal(); if (typeof closeDrawer === "function") closeDrawer(); toProject(t, expand, name);
+    const expand = !!(f.expand && f.expand.checked); closeModal(); closeDrawer(); toProject(t, expand, name);
   };
 
   /* Export as TaskNotes (Mindwtr): a ZIP with one Markdown file per task and YAML frontmatter, for Obsidian TaskNotes. */
@@ -543,7 +535,7 @@
     });
   };
   ACT["export-tasknotes"] = async () => {
-    if (typeof Zip === "undefined" || !Zip.write) return;
+    if (!Zip.write) return;
     recoverySnapshot("Before TaskNotes export");
     const files = taskNotesFiles();
     await saveDownload(`trellis-tasknotes-${today()}.zip`, new Blob([Zip.write(files)], { type: "application/zip" }), "application/zip");
@@ -553,7 +545,7 @@
   SETTINGS_SECTIONS.push({ id: "tasknotes", title: () => MGX("tnTitle", "Export as TaskNotes"), html: () => `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("tnSub", "A ZIP with one Markdown file per task (YAML frontmatter: status, priority, dates, contexts, tags, project), ready for the Obsidian TaskNotes plugin."))}</p><div><button type="button" class="btn" data-act="export-tasknotes">${ic("archive")}${esc(MGX("tnBtn", "Export as TaskNotes (ZIP)"))}</button></div>` });
 
   // This file loads after main.js, whose first render may already have run: render again with the hooks above in place.
-  headKey = null; if (typeof scheduleRender === "function") scheduleRender();
+  invalidateHeader(); scheduleRender();
 
   addStyle(`
   .mg-evs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0;font-size:13px}

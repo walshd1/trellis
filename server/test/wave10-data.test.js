@@ -1,6 +1,6 @@
 "use strict";
 /* Wave 10 (w10d): the SSE push channel with presence and "data changed" nudges, and the large-attachment blob store
-   (src/w10-data.js). Run: cd server && node --test test/wave10-data.test.js */
+   (src/event-stream.js, src/blob-store.js). Run: cd server && node --test test/wave10-data.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -119,5 +119,20 @@ test("W10D-S4 blob store: hash-named upload, dedupe, wrong hash 422, size limit 
     // referenced from a task's attachment → the orphan sweep keeps it
     await h.api("PUT", "/v1/data", { body: snap("devA", { t1: task("t1", "Video", { attachments: [{ id: "a1", name: "clip.mp4", size: body.length, local: "idb", blob: hash }] }) }) });
     const o = await h.api("POST", "/v1/attachments/orphans"); assert.ok(!o.json.orphans.includes("blobs/" + hash));
+  } finally { await h.close(); }
+});
+
+test("W10D-S5 events cap: TRELLIS_SYNC_EVENTS_MAX bounds open streams per process (503 past it), a closed stream frees its place", async () => {
+  const h = await startApp({ TRELLIS_SYNC_EVENTS_MAX: "3" });
+  try {
+    const open = [await stream(h.base), await stream(h.base, { token: TOKEN_B }), await stream(h.base)];
+    for (const s of open) assert.equal(s.status, 200);
+    const over = await stream(h.base, { token: TOKEN_B });
+    assert.equal(over.status, 503);
+    open[0].close(); await sleep(200);
+    const again = await stream(h.base, { token: TOKEN_B });
+    assert.equal(again.status, 200);
+    assert.ok(await again.waitFor(e => e.event === "hello"), "hello on the new stream");
+    for (const s of [...open.slice(1), again]) s.close();
   } finally { await h.close(); }
 });

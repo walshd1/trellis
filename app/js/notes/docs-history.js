@@ -10,7 +10,7 @@
 "use strict";
 const DocsHistory = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT } = DX;
   const W = { cfg: { coalesceMs: 5 * 60e3, maxPerPage: 100, maxAgeDays: 90, keepMin: 5, maxBytes: 40 * 1024 * 1024, uploadEveryMs: 30 * 60e3, syncKeep: 20, maxBody: 2 * 1024 * 1024 }, test: {}, stats: { recorded: 0, coalesced: 0, uploaded: 0 } };
   const now = () => Date.now();
   const rid = () => { try { return TrellisIds.newId(); } catch (e) { return "v" + now().toString(36) + Math.random().toString(36).slice(2, 8); } };
@@ -192,7 +192,7 @@ const DocsHistory = (() => {
   /* ---------- UI (js/notes/docs-history-ui.js, the Lazy group "history": Features → Page history, featDocsHistory) ----------
      Recording, pruning, the synced history and restore stay here, so versions are kept while the switch is off; the history
      browser (dialog, diff) loads on first use. The More menu entry keeps its place and hides while the group is off. */
-  Lazy.group("history", { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory", kb: 7, area: "notes", tools: ["affine", "anytype", "plane"],
+  Lazy.group("history", { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory", kb: 9, area: "notes", tools: ["affine", "anytype", "plane"],
     label: () => LX("lzf.hist", "Page history"), help: () => LX("lzf.histH", "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off.") });
   /** Open a page's version history (loads the history browser first; js/notes/docs-history-ui.js replaces this). @param {string} pid */
   const open = pid => Lazy.use("history", () => W.open(pid));

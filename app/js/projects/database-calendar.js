@@ -10,7 +10,7 @@
   const $all = $$;
 
   /* ======================================================================
-     5. DATABASE CALENDAR CHIPS: REAL MOUSE DRAG (AppFlowy row 80, bug 6)
+     DATABASE CALENDAR CHIPS: REAL MOUSE DRAG (AppFlowy row 80, bug 6)
      ====================================================================== */
   // A native HTML drag of a chip was cancelled right after dragstart under a real mouse in Chromium (the drag never left the
   // chip). Chips now move with pointer events — press, move 5 px, drop on a day — and the drop goes through
@@ -53,8 +53,8 @@
       window.removeEventListener("pointermove", mv, true); window.removeEventListener("pointerup", up, true); window.removeEventListener("pointercancel", cancel, true);
       if (ghost) { ghost.remove(); chip.classList.remove("pj-dragging"); S.dragging = false; clear(); }
     };
-    const up = ev => { const had = !!ghost; const d = had ? dayAt(ev.clientX, ev.clientY) : null; end(); if (!had) return; chipSwallow = Date.now() + 400; if (d && d.dataset.afdDay !== (chip.closest("[data-afd-day]") || {}).dataset?.afdDay) dropChip(chip, d); else if (typeof renderBody === "function") renderBody(); };
-    const cancel = () => { end(); if (typeof scheduleRender === "function") scheduleRender(); };
+    const up = ev => { const had = !!ghost; const d = had ? dayAt(ev.clientX, ev.clientY) : null; end(); if (!had) return; chipSwallow = Date.now() + 400; if (d && d.dataset.afdDay !== (chip.closest("[data-afd-day]") || {}).dataset?.afdDay) dropChip(chip, d); else renderBody(); };
+    const cancel = () => { end(); scheduleRender(); };
     window.addEventListener("pointermove", mv, { capture: true, passive: false }); window.addEventListener("pointerup", up, true); window.addEventListener("pointercancel", cancel, true);
   };
 

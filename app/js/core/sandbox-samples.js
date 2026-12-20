@@ -7,7 +7,7 @@
   const IT = LXP("w6u.");
 
   /* ======================================================================
-     4. SANDBOX SAMPLES: LOCALISED, WITH CHECKLISTS (Mindwtr A18)
+     SANDBOX SAMPLES: LOCALISED, WITH CHECKLISTS (Mindwtr A18)
      ====================================================================== */
   const SB_TXT = {
     "Refresh the kitchen": ["sb.kitchen", "Refresh the kitchen"], "Launch the club newsletter": ["sb.news", "Launch the club newsletter"],

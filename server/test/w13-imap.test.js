@@ -12,7 +12,8 @@ const tls = require("node:tls");
 const { execFileSync } = require("node:child_process");
 const { startApp, TOKEN_A } = require("./helpers");
 const { sha256 } = require("../src/store");
-const { mailToTask, modeFor, MAX_MESSAGE } = require("../src/imap-watch");
+const { mailToTask, headerOnlyTask, modeFor, MAX_MESSAGE, Conn } = require("../src/imap-watch");
+const { EventEmitter } = require("node:events");
 
 let haveOpenssl = true; try { execFileSync("openssl", ["version"], { stdio: "ignore" }); } catch { haveOpenssl = false; }
 
@@ -245,4 +246,44 @@ describe("W13I IMAP folder capture (fake server over TLS)", { skip: !haveOpenssl
     assert.equal(f.title, "Budget");
     assert.ok(f.notes.endsWith("…(truncated)")); assert.ok(f.notes.length <= 20000 + 12);
   });
+});
+
+test("W13I-14 an empty literal {0} keeps its place: the text's placeholder i is lits[i] (found by the imap-reader fuzz target)", () => {
+  const sock = new EventEmitter(); sock.setTimeout = () => {}; sock.destroy = () => {}; sock.write = () => true;
+  const conn = new Conn(sock), got = [];
+  conn.dispatch = r => got.push(r);
+  sock.emit("data", Buffer.from("* 1 FETCH (UID 7 BODY[1] {0}\r\n BODY[2] {3}\r\nabc)\r\n"));
+  assert.equal(conn.failed, null);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].text, "* 1 FETCH (UID 7 BODY[1] \u00000\u0000 BODY[2] \u00001\u0000)");
+  assert.deepEqual(got[0].lits.map(b => b.toString()), ["", "abc"], "the empty literal is lits[0], the next one lits[1]");
+});
+
+test("W13I-15 the reader is linear in the bytes it is sent: a too-long line dripped 1 byte at a time fails fast, and 1-byte chunks parse the same", () => {
+  const mk = () => { const sock = new EventEmitter(); sock.setTimeout = () => {}; sock.destroy = () => {}; sock.write = () => true; const conn = new Conn(sock), got = []; conn.dispatch = r => got.push(r); return { sock, conn, got }; };
+  // 512 kB + 1 of one line, one byte per chunk: with a copy of the whole buffer per chunk this took minutes
+  const a = mk(), one = Buffer.from("x"), t0 = Date.now();
+  for (let i = 0; i <= 512 * 1024 + 1 && !a.conn.failed; i++) a.sock.emit("data", one);
+  assert.ok(a.conn.failed && a.conn.failed.code === "protocol", "the over-long line fails the connection");
+  assert.ok(Date.now() - t0 < 5000, `dripped over-long line took ${Date.now() - t0} ms`);
+  // a literal and a line split at every byte (CRLF split across chunks too) read the same as in one piece
+  const wire = Buffer.from("* 1 FETCH (UID 7 BODY[] {5}\r\nhe\r\no)\r\n* 2 EXISTS\r\n");
+  const b = mk(); for (const byte of wire) b.sock.emit("data", Buffer.from([byte]));
+  const c = mk(); c.sock.emit("data", wire);
+  assert.equal(b.conn.failed, null);
+  assert.deepEqual(b.got.map(r => [r.text, r.lits.map(String)]), c.got.map(r => [r.text, r.lits.map(String)]));
+  assert.deepEqual(b.got.map(r => r.lits.map(String)), [["he\r\no"], []]);
+  assert.equal(b.conn.pending, 0, "nothing is left over");
+});
+
+test("W13I-16 control characters in mail read over IMAP are dropped, as the mail webhook drops them (clean code audit D3)", () => {
+  const raw = "From: Ann\u0001 <ann@example.org>\r\nSubject: Pay\u0007 the\u007f bill\r\nMessage-ID: <c1@example.org>\r\n\r\nDue\u0000 Friday\u001b.\r\nTab\tkept\r\n";
+  const t = mailToTask(raw);
+  const bad = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+  assert.equal(t.title, "Pay the bill");
+  assert.ok(!bad.test(t.title) && !bad.test(t.notes), JSON.stringify(t));
+  assert.match(t.notes, /^From: Ann <ann@example\.org>\n\nDue Friday\.\nTab\tkept$/);
+  const h = headerOnlyTask("From: Bob\u0002 <bob@example.org>\r\nSubject: Big\u0003 file\r\n\r\n", 9 * 1048576);
+  assert.equal(h.title, "Big file");
+  assert.ok(!bad.test(h.notes), JSON.stringify(h));
 });

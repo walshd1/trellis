@@ -1,0 +1,23 @@
+[
+ {
+  "check": "break reminder section rows",
+  "want": [
+   "a:sp-set",
+   "k:sp.breakOn",
+   "a:sp-set",
+   "k:sp.breakMin",
+   "a:sp-set",
+   "k:sp.breakSnooze",
+   "a:sp-set",
+   "k:sp.breakMsg",
+   "c:muted w7u-small w7u-brkhint",
+   "a:w5u-brk-sound",
+   "c:w6u-brkset",
+   "a:w6u-brk-img",
+   "c:muted w6u-small",
+   "c:w6u-brkpics",
+   "c:btn sm",
+   "a:w6u-brk-add"
+  ]
+ }
+]

@@ -7,12 +7,13 @@
  */
 "use strict";
 (() => {
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const IT = LXP("w6u.");
   const $all = $$;
   const W = W6U;
 
   /* ======================================================================
-     5. CALENDAR: HOLIDAYS AND LUNAR DATES (TickTick #116)
+     CALENDAR: HOLIDAYS AND LUNAR DATES (TickTick #116)
      ====================================================================== */
   const HN = { // names of OrgX.COUNTRIES rules, in rule order
     US: ["newYear", "mlk", "presidents", "memorial", "juneteenth", "independence", "labor", "columbus", "veterans", "thanksgiving", "christmas"],
@@ -39,7 +40,7 @@
   /** {"YYYY-MM-DD": name} for one country and year: the rule days, observed substitutes, and the user's own holiday dates. */
   function holidayNames(country, year) {
     const key = country + year; if (hmemo[key]) return hmemo[key];
-    const out = {}; const OX = typeof OrgX !== "undefined" ? OrgX : null; const C = OX && OX.COUNTRIES && OX.COUNTRIES[country];
+    const out = {}; const OX = OrgX; const C = OX && OX.COUNTRIES && OX.COUNTRIES[country];
     if (C) {
       const names = HN[country] || [];
       C.rules.forEach(([fn, , from], i) => { if (from && year < from) return; try { const d = OX.ymd(fn(year)); out[d] = names[i] ? holName(names[i]) : IT("holiday", "Holiday"); } catch (e) {} });
@@ -80,7 +81,7 @@
   /** The lunar date and holiday shown in a calendar day cell, or "". */
   function calExtrasHTML(d) {
     const h = holidayOn(d); const l = lunarOn() ? lunarOf(d) : null; if (!h && !l) return "";
-    return `<span class="w6u-calx">${l ? `<span class="w6u-lunar" title="${esc(l.label)}">${esc(l.text)}</span>` : ""}${h ? `<span class="w6u-hol" title="${esc(h)}">${esc(h)}</span>` : ""}</span>`;
+    return String(html`<span class="w6u-calx">${l ? html`<span class="w6u-lunar" title="${l.label}">${l.text}</span>` : ""}${h ? html`<span class="w6u-hol" title="${h}">${h}</span>` : ""}</span>`);
   }
   /** Add the lunar date and holiday to every month-view day cell drawn. */
   function calendarExtras() {
@@ -93,10 +94,10 @@
   /** The "Holidays and lunar dates in the calendar" Settings section (its Lazy.settings stub is in js/calendar/calendar.js). */
   W.calSettingsHTML = () => {
     const cfg = typeof window.holidayConfig === "function" ? window.holidayConfig() : { country: "" };
-    const cn = cfg.country && typeof OrgX !== "undefined" && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
-    return `<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${esc(IT("calHol", "Show public holidays"))}</span></label>
-      <p class="muted w6u-small">${esc(cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays."))}</p>
-      <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${esc(IT("calLunar", "Show Chinese lunar dates"))}</span></label>`;
+    const cn = cfg.country && OrgX.COUNTRIES[cfg.country] ? OrgX.COUNTRIES[cfg.country].name : "";
+    return String(html`<label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calHolidays" data-def="1" ${holOn() ? "checked" : ""}><span>${IT("calHol", "Show public holidays")}</span></label>
+      <p class="muted w6u-small">${cn ? IT("calHolFrom", "From the holiday calendar: {name}. Change it under Holidays and workdays.", { name: cn }) : IT("calHolNone", "Pick a holiday calendar under Holidays and workdays to see public holidays.")}</p>
+      <label class="switch"><input type="checkbox" data-act-change="w6u-set" data-k="calLunar" ${lunarOn() ? "checked" : ""}><span>${IT("calLunar", "Show Chinese lunar dates")}</span></label>`);
   };
   ACT["w6u-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); scheduleRender(); };
 

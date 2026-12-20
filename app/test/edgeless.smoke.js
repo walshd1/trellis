@@ -1,8 +1,9 @@
-/* Edgeless whiteboards (js/edgeless*.js): real mouse, keyboard and touch in Chromium. Test ids EDG-xx are cited in
-   docs/benchmarks/FULL-AFFINE.md and app/CONTRACT.md "Edgeless whiteboards".
-   Run: NODE_PATH=/opt/node22/lib/node_modules node app/test/edgeless.smoke.js   (ONLY=EDG-01,EDG-02 runs some) */
+/* Edgeless whiteboards (js/edgeless*.js): real mouse, keyboard and touch. Test ids EDG-xx are cited in
+   docs/benchmarks/FULL-AFFINE.md and app/CONTRACT.md "Edgeless whiteboards". Runs in any engine (TRELLIS_BROWSER,
+   test/browser-lib.js); EDG-05's finger drag and pinch-zoom need CDP touch input, so only Chromium checks them.
+   Run: node app/test/edgeless.smoke.js   (ONLY=EDG-01,EDG-02 runs some) */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType, grantClipboard, isChromium, skipChromiumOnly, settle } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
@@ -12,7 +13,7 @@ let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }).then(() => p.evaluate(() => Lazy.load("whiteboard"))); // the canvas is a Lazy group
 const T = async (id, fn, o = {}) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true, hasTouch: !!o.touch, permissions: ["clipboard-read", "clipboard-write"] }, o.ctx || {}));
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: o.width || 1280, height: o.height || 860 }, locale: "en-US", colorScheme: o.dark ? "dark" : "light", acceptDownloads: true, hasTouch: !!o.touch }, o.ctx || {})); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   let p; const t0 = Date.now();
   try {
@@ -50,7 +51,7 @@ function helpers(p, ctx, ok) {
 }
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await browserType.launch();
 
   await T("EDG-01", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag }) => {
     const id = await board();
@@ -87,9 +88,9 @@ function helpers(p, ctx, ok) {
     // marquee selects two; shift-click adds the third
     await drag(await scr(80, 80), await scr(320, 420));
     ok((await st()).sel.length === 2, "a marquee selects the two shapes it touches");
-    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await wait();
+    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await settle(p);
     ok((await st()).sel.length === 3, "shift-click adds to the selection");
-    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await wait();
+    await p.keyboard.down("Shift"); await p.mouse.click(...Object.values(await centre(L[1]))); await p.keyboard.up("Shift"); await settle(p);
     ok((await st()).sel.length === 2, "shift-click again removes it");
     // Ctrl+A, Delete, undo, redo
     await key("Control+a"); ok((await st()).sel.length === 3, "Ctrl+A selects all"); await key("Delete");
@@ -102,7 +103,7 @@ function helpers(p, ctx, ok) {
     await key("ArrowRight"); await key("Shift+ArrowDown"); const L2 = await els(id); ok(L2[3].x === L[3].x + 1 && L2[3].y === L[3].y + 10, "arrows nudge (Shift: 10)");
     // Tab cycles keyboard focus through elements, Escape clears
     await key("Escape"); await key("Tab"); ok((await st()).sel.length === 1, "Tab selects an element (keyboard focus)");
-    ok(/Selected/.test(await ev(() => document.querySelector(".edg-live").textContent)), "the selection is announced (aria-live)");
+    ok(/Selected/.test(await ev(async () => { await Lazy.load("a11y"); return document.querySelector("#a11yLive").textContent; })), "the selection is announced (aria-live)");
   });
 
   await T("EDG-03", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
@@ -110,9 +111,9 @@ function helpers(p, ctx, ok) {
     await key("s"); await box(0, 0, 100, 100);
     const v0 = (await st()).view;
     // wheel pans, Ctrl+wheel zooms at the cursor, space-drag and middle-drag pan
-    await p.mouse.move(600, 400); await p.mouse.wheel(0, 100); await wait();
+    await p.mouse.move(600, 400); await p.mouse.wheel(0, 100); await settle(p);
     let v = (await st()).view; ok(Math.round(v.ty - v0.ty) === -100, "the wheel (trackpad scroll) pans");
-    await p.keyboard.down("Control"); await p.mouse.wheel(0, -100); await p.keyboard.up("Control"); await wait();
+    await p.keyboard.down("Control"); await p.mouse.wheel(0, -100); await p.keyboard.up("Control"); await settle(p);
     const v1 = (await st()).view; ok(v1.s > v.s * 1.5, "Ctrl+wheel (pinch) zooms in: " + v1.s.toFixed(2));
     await p.keyboard.down(" "); await drag({ x: 600, y: 400 }, { x: 650, y: 430 }); await p.keyboard.up(" ");
     v = (await st()).view; ok(Math.round(v.tx - v1.tx) === 50 && Math.round(v.ty - v1.ty) === 30, "space-drag pans");
@@ -129,18 +130,18 @@ function helpers(p, ctx, ok) {
     ok(before.tx !== after.tx || before.ty !== after.ty, "clicking the minimap moves the view");
     await p.click("#viewBody [data-act=edg-mini]"); ok(!(await p.isVisible("#viewBody .edg-mini")), "the minimap can be hidden");
     // the view is kept per page (device)
-    await p.reload(); await ready(p); await ev(id => go("page-" + id), id); await wait(400);
+    await p.reload(); await ready(p); await ev(id => go("page-" + id), id); await settle(p);
     ok(Math.abs((await st()).view.tx - after.tx) < 2, "the view survives a reload");
   });
 
-  await T("EDG-04", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-04", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // copy / paste through the real clipboard, also into another board
     const a = await board("A"); await key("s"); await box(0, 200, 100, 260); await key("s"); await box(200, 200, 300, 260);
-    await key("Control+a"); await key("Control+c"); await key("Control+v"); await wait(200);
+    await key("Control+a"); await key("Control+c"); await key("Control+v"); await settle(p);
     let L = await els(a); ok(L.length === 4 && new Set(L.map(e => e.id)).size === 4, "Ctrl+C / Ctrl+V pastes copies with new ids");
-    const b = await board("B"); await p.click("#viewBody .edg svg", { position: { x: 700, y: 500 } }); await key("Control+v"); await wait(200);
+    const b = await board("B"); await p.click("#viewBody .edg svg", { position: { x: 700, y: 500 } }); await key("Control+v"); await settle(p);
     L = await els(b); ok(L.length === 2 && L.every(e => e.type === "shape"), "the clipboard carries elements between boards");
-    await key("Control+a"); await key("Control+x"); await wait(150); ok((await els(b)).length === 0, "Ctrl+X cuts");
+    await key("Control+a"); await key("Control+x"); await settle(p); ok((await els(b)).length === 0, "Ctrl+X cuts");
     // plain text on the clipboard becomes a text element (elements file); an image on the clipboard becomes an image (EDG-12)
   });
 
@@ -148,30 +149,32 @@ function helpers(p, ctx, ok) {
     // touch at phone width: tap a tool, draw with a finger, pinch to zoom
     const id = await board();
     ok(await ev(() => { const t = document.querySelector(".edg-tools").getBoundingClientRect(); return t.right <= innerWidth && t.left >= 0 && document.documentElement.scrollWidth <= innerWidth; }), "the toolbar fits at 400 px (no page scroll)");
-    await p.tap("#viewBody .edg-tools [data-v=shape]"); await wait();
-    const cdp = await p.context().newCDPSession(p);
-    const touch = async (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i })) });
-    await touch("touchStart", [{ x: 100, y: 300 }]); for (let i = 1; i <= 6; i++) await touch("touchMove", [{ x: 100 + i * 20, y: 300 + i * 15 }]); await touch("touchEnd", []); await wait(200);
-    const L = await els(id); ok(L.length === 1 && L[0].w > 100, "a finger drag draws a shape: " + (L[0] && Math.round(L[0].w)));
-    const s0 = (await st()).view.s;
-    await touch("touchStart", [{ x: 150, y: 400 }, { x: 250, y: 400 }]); for (let i = 1; i <= 5; i++) await touch("touchMove", [{ x: 150 - i * 15, y: 400 }, { x: 250 + i * 15, y: 400 }]); await touch("touchEnd", []); await wait(150);
-    ok((await st()).view.s > s0 * 1.5, "two fingers pinch-zoom: " + (await st()).view.s.toFixed(2));
+    await p.tap("#viewBody .edg-tools [data-v=shape]"); await settle(p);
+    if (isChromium) { // touch moves and two-finger touches need CDP Input.dispatchTouchEvent (Playwright's tap is one touch)
+      const cdp = await p.context().newCDPSession(p);
+      const touch = async (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map((q, i) => ({ x: q.x, y: q.y, id: i })) });
+      await touch("touchStart", [{ x: 100, y: 300 }]); for (let i = 1; i <= 6; i++) await touch("touchMove", [{ x: 100 + i * 20, y: 300 + i * 15 }]); await touch("touchEnd", []); await settle(p);
+      const L = await els(id); ok(L.length === 1 && L[0].w > 100, "a finger drag draws a shape: " + (L[0] && Math.round(L[0].w)));
+      const s0 = (await st()).view.s;
+      await touch("touchStart", [{ x: 150, y: 400 }, { x: 250, y: 400 }]); for (let i = 1; i <= 5; i++) await touch("touchMove", [{ x: 150 - i * 15, y: 400 }, { x: 250 + i * 15, y: 400 }]); await touch("touchEnd", []); await settle(p);
+      ok((await st()).view.s > s0 * 1.5, "two fingers pinch-zoom: " + (await st()).view.s.toFixed(2));
+    } else skipChromiumOnly("EDG-05", "CDP touch input: finger drag and pinch-zoom");
   }, { width: 400, height: 800, touch: true });
 
   await T("EDG-10", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre, tool }) => {
     // text, sticky notes and shape text: typed with the keyboard, drawn as escaped SVG text
     const id = await board();
-    await key("t"); const at = await scr(100, 300); await p.mouse.click(at.x, at.y); await wait();
+    await key("t"); const at = await scr(100, 300); await p.mouse.click(at.x, at.y); await settle(p);
     await p.keyboard.type("<b>Hello</b> & world"); await key("Escape");
     let L = await els(id); ok(L.length === 1 && L[0].type === "text" && L[0].text === "<b>Hello</b> & world", "T, click and type adds a text element");
     ok(await ev(() => { const t = document.querySelector(".edg-layer text"); return !!t && t.textContent.includes("<b>Hello</b>") && !document.querySelector(".edg-layer b"); }), "its text renders as text, never as HTML");
-    await tool("sticky"); await p.click("#viewBody .edg-sub [data-v='sticky:pink']"); const sat = await scr(400, 300); await p.mouse.click(sat.x, sat.y); await wait();
+    await tool("sticky"); await p.click("#viewBody .edg-sub [data-v='sticky:pink']"); const sat = await scr(400, 300); await p.mouse.click(sat.x, sat.y); await settle(p);
     await p.keyboard.type("Buy milk"); await key("Escape");
     L = await els(id); const sticky = L.find(e => e.type === "sticky"); ok(sticky && sticky.text === "Buy milk" && sticky.style.fill === "pink", "a pink sticky note with text");
     await key("s"); await box(100, 450, 300, 550); await key("Enter"); await p.keyboard.type("Inside"); await key("Escape");
     L = await els(id); ok(L.find(e => e.type === "shape").text === "Inside", "Enter edits the selected shape's text");
     // double-click on empty canvas adds a text element; an empty text element is dropped
-    const dc = await scr(700, 600); await p.mouse.dblclick(dc.x, dc.y); await wait(); await key("Escape");
+    const dc = await scr(700, 600); await p.mouse.dblclick(dc.x, dc.y); await settle(p); await key("Escape");
     ok((await els(id)).length === 3, "an empty text element is not kept");
     // fill colour via the inspector swatches
     await p.mouse.click(...Object.values(await centre(L.find(e => e.type === "shape"))));
@@ -204,6 +207,8 @@ function helpers(p, ctx, ok) {
     await ev(id => { Edgeless.state.sel = new Set([id]); Edgeless._.onSelect(); }, c.id);
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "curve"); await p.selectOption("#viewBody .edg-insp select[data-k=sa]", "circle");
     c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "curve" && c.sa === "circle", "curve line with a circle at the start");
+    // the canvas is redrawn on a later frame than the change is stored: wait for it
+    await p.waitForFunction(() => /C/.test([...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" ")), null, { timeout: 5000 }).catch(() => {});
     ok(/C/.test(await ev(() => [...document.querySelectorAll(".edg-layer path")].map(x => x.getAttribute("d")).join(" "))), "drawn as a Bézier curve");
     await p.selectOption("#viewBody .edg-insp select[data-k=mode]", "straight"); c = (await els(id)).find(e => e.type === "connector"); ok(c.mode === "straight", "straight line"); void p0;
     // deleting a shape detaches the connector (it keeps its last point)
@@ -215,7 +220,7 @@ function helpers(p, ctx, ok) {
     // pen and highlighter (smoothed), eraser, images by upload, paste and drop
     const id = await board();
     await key("p"); const pts = []; for (let i = 0; i <= 30; i++) pts.push(await scr(100 + i * 8, 300 + Math.sin(i / 3) * 40));
-    await p.mouse.move(pts[0].x, pts[0].y); await p.mouse.down(); for (const q of pts) await p.mouse.move(q.x, q.y); await p.mouse.up(); await wait();
+    await p.mouse.move(pts[0].x, pts[0].y); await p.mouse.down(); for (const q of pts) await p.mouse.move(q.x, q.y); await p.mouse.up(); await settle(p);
     let L = await els(id); const pen = L[0]; ok(pen.type === "stroke" && pen.tool === "pen" && pen.pts.length >= 6 && pen.pts.length <= 62, "P draws a pen stroke, simplified to " + pen.pts.length / 2 + " points");
     ok(await ev(() => /Q/.test(document.querySelector(".edg-layer path").getAttribute("d"))), "drawn as a smooth curve");
     ok((await st()).tool === "pen", "the pen stays the current tool");
@@ -310,7 +315,7 @@ function helpers(p, ctx, ok) {
     let L = await els(id);
     const from = await centre(L[1]); await p.mouse.move(from.x, from.y); await p.mouse.down();
     const to = await scr(L[1].x + L[1].w / 2 - (400 - 203), L[1].y + L[1].h / 2 - 50); await p.mouse.move(to.x, to.y, { steps: 6 });
-    const guides = await ev(() => document.querySelectorAll(".edg-guide").length); await p.mouse.up(); await wait();
+    const guides = await ev(() => document.querySelectorAll(".edg-guide").length); await p.mouse.up(); await settle(p);
     L = await els(id); ok(Math.round(L[1].x) === 200 && guides >= 1, "dragging near another shape's edge snaps to it (x " + L[1].x + ") and shows a guide");
     await p.click("#viewBody .edg-tr [data-act=edg-grid]"); ok(await ev(() => document.querySelector(".edg").classList.contains("edg-gridon")), "the grid toggle shows the grid");
     await key("s"); await box(703, 303, 783, 353); L = await els(id); const c = L[2];
@@ -318,36 +323,36 @@ function helpers(p, ctx, ok) {
     ok(L[2].x % 20 === 0 && L[2].y % 20 === 0, "with the grid on, moves snap to 20-unit steps (" + L[2].x + ", " + L[2].y + ")");
   });
 
-  await T("EDG-30", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-30", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // doc → edgeless: the page's text becomes a note, editable in place with the block editor; back to Page shows the edit
     const id = await board("Plan", "# Goals\n\nShip the board");
     let L = await els(id); const note = L.find(e => e.type === "note");
     ok(note && note.doc === id, "switching a page with text to edgeless puts its body on the canvas as a note");
     ok(await ev(() => /Goals/.test(document.querySelector(".edg-html .edg-note").textContent) && !!document.querySelector(".edg-html .edg-note h1")), "the note renders the page's Markdown (heading)");
-    await p.mouse.dblclick(...Object.values(await scr(note.x + 60, note.y + 80))); await wait(300);
+    await p.mouse.dblclick(...Object.values(await scr(note.x + 60, note.y + 80))); await settle(p);
     ok(await ev(() => !!document.querySelector(".edg-note-ed [contenteditable=true]")), "double-click opens the block editor inside the note");
-    await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("Edited on the board"); await wait(200);
-    await key("Escape"); await wait(700);
+    await p.keyboard.press("Control+End"); await p.keyboard.press("Enter"); await p.keyboard.type("Edited on the board"); await settle(p);
+    await key("Escape"); await settle(p);
     ok(/Edited on the board/.test(await ev(id => { W9P.flush(); return AFP.get(id).body; }, id)), "the edit writes the page body");
-    await p.click("#viewBody .edg-top [data-act=edg-mode][data-v=doc]"); await wait(400);
+    await p.click("#viewBody .edg-top [data-act=edg-mode][data-v=doc]"); await settle(p);
     ok(await ev(() => !document.querySelector("#viewBody .edg") && /Edited on the board/.test(document.querySelector("#viewBody .afp-doc").textContent)), "Page mode shows the same text");
     ok(await ev(id => AFP.get(id).mode === "doc", id), "mode back to doc");
-    await p.click(`#viewBody [data-act="edg-mode"][data-v="edgeless"]`); await wait(400);
+    await p.click(`#viewBody [data-act="edg-mode"][data-v="edgeless"]`); await settle(p);
     ok((await els(id)).filter(e => e.type === "note").length === 1, "switching again keeps the one note (no duplicate)");
     // N adds a note of its own text
-    await key("n"); await p.mouse.click(1150, 700); await wait(300); await p.keyboard.type("Own note"); await key("Escape"); await wait(200);
+    await key("n"); await p.mouse.click(1150, 700); await settle(p); await p.keyboard.type("Own note"); await key("Escape"); await settle(p);
     L = await els(id); ok(L.some(e => e.type === "note" && e.md === "Own note"), "N adds a note with its own text");
   });
 
-  await T("EDG-31", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-31", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // linked-doc cards and page notes; links from a doc to a board element open the board focused there
     const other = await ev(() => AFP.create({ title: "Reading list", body: "Dune\n\nNeuromancer" }).id);
     const id = await board("Board");
     await p.click("#viewBody [data-act=edg-link]"); await p.fill("#edg-pq", "Reading");
-    await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=embed]`); await wait(300);
+    await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=embed]`); await settle(p);
     let L = await els(id); const card = L.find(e => e.type === "embed"); ok(card && card.doc === other, "a page added as a card");
     ok(/Reading list/.test(await ev(() => document.querySelector(".edg-card").textContent)), "the card shows the page title and text");
-    await p.click("#viewBody [data-act=edg-link]"); await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=note]`); await wait(300);
+    await p.click("#viewBody [data-act=edg-link]"); await p.click(`#modalWrap [data-act=edg-link-add][data-v="${other}"][data-k=note]`); await settle(p);
     ok((await els(id)).some(e => e.type === "note" && e.doc === other), "a page added as a note");
     // copy a link to a frame and paste it into another page: a chip that opens the board focused on the frame
     await key("f"); await drag({ x: 400, y: 600 }, { x: 700, y: 760 }); const fr = (await els(id)).find(e => e.type === "frame");
@@ -355,9 +360,9 @@ function helpers(p, ctx, ok) {
     await p.click("#viewBody .edg-insp [data-act=edg-menu]"); await p.click("#viewBody .edg-menu [data-act=edg-copylink]");
     const tok = await ev(() => Edgeless.state.lastLink); ok(new RegExp("^\\[\\[edgeless:" + id + "~" + fr.id + "\\|Frame 1\\]\\]$").test(tok), "Copy link to element: " + tok);
     const doc = await ev(t => AFP.create({ title: "Notes", body: "See " + t }).id, tok);
-    await ev(d => go("page-" + d), doc); await wait(500);
+    await ev(d => go("page-" + d), doc); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .edg-chip")), "the pasted link renders as a chip in the page");
-    await p.click("#viewBody .edg-chip"); await wait(500);
+    await p.click("#viewBody .edg-chip"); await settle(p);
     ok(await ev(([id, f]) => location.hash === "#page-" + id + "~" + f && !!Edgeless.state && Edgeless.state.sel.has(f), [id, fr.id]), "clicking it opens the board with the frame selected and in view");
     ok(await ev(d => { W9P.flush(); return /\[\[edgeless:/.test(AFP.get(d).body); }, doc), "the page keeps the link token in its Markdown");
   });
@@ -365,7 +370,7 @@ function helpers(p, ctx, ok) {
   await T("EDG-40", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
     // mind maps built with the keyboard: Tab child, Enter sibling, collapse, layouts, styles, re-parent by drag, outline
     const id = await board();
-    await key("m"); await p.mouse.click(500, 400); await wait(200);
+    await key("m"); await p.mouse.click(500, 400); await settle(p);
     let L = await els(id); const root = L.find(e => e.type === "mindmap"); ok(root && L.filter(e => e.type === "mmnode").length === 2, "M, click: a mind map with a centre and two topics");
     await ev(r => { Edgeless.state.sel = new Set([r]); Edgeless._.onSelect(); }, root.id);
     await key("Tab"); await p.keyboard.type("Gear"); await key("Enter");
@@ -387,11 +392,13 @@ function helpers(p, ctx, ok) {
       await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", lay);
       ok((await els(id)).find(e => e.type === "mindmap").layout === lay, "layout: " + lay);
     }
-    const sides = await ev(r => { const s = Edgeless.state; return [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); }, root.id);
+    // the geometry is redrawn on the next frame: wait for it (a busy CI machine read the old layout)
+    const sides = await p.waitForFunction(r => { const s = Edgeless.state; const v = [...s.els.values()].filter(e => e.type === "mmnode" && e.parent === r).map(e => Math.sign(s.geo.get(e.id).x - s.geo.get(r).x)); return v.includes(1) && v.includes(-1) ? v : false; }, root.id, { timeout: 8000 }).then(h => h.jsonValue(), () => []);
     ok(sides.includes(1) && sides.includes(-1), "radial / balanced use both sides");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-layout]", "right");
     await p.selectOption("#viewBody .edg-insp select[data-k=mm-style]", "1"); ok((await els(id)).find(e => e.type === "mindmap").ms === 1, "style: colourful");
-    // drag Nuts onto Gear: re-parented
+    // drag Nuts onto Gear: re-parented (after the "right" layout is drawn: two frames, so the geometry is current)
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
     const geo = await ev(() => { const s = Edgeless.state; const o = {}; s.els.forEach((e, i) => { if (s.geo.has(i)) o[e.text || i] = s.geo.get(i); }); return o; });
     const c = q => scr(q.x + q.w / 2, q.y + q.h / 2);
     await drag(await c(geo.Nuts), await c(geo.Gear), { steps: 10 });
@@ -404,21 +411,21 @@ function helpers(p, ctx, ok) {
     await p.click("#viewBody .edg-insp [data-act=edg-mm-outline]"); const md = await ev(() => Edgeless.state.lastOutline);
     ok(/^- Central topic\n  - Topic 1/.test(md) && /\n    - Nuts/.test(md), "Copy as outline gives a bulleted list:\n" + md);
     await ev(() => { const dt = new DataTransfer(); dt.setData("text/plain", "- Trip\n  - Tent\n  - Stove\n    - Gas"); document.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true })); });
-    await wait(200); L = await els(id); const trip = L.find(e => e.type === "mindmap" && e.text === "Trip");
+    await settle(p); L = await els(id); const trip = L.find(e => e.type === "mindmap" && e.text === "Trip");
     ok(trip && L.filter(e => e.map === trip.id).length === 3, "a pasted bulleted list becomes a mind map");
     // Delete on a node removes its branch; on the centre removes the map
     await ev(r => { Edgeless.state.sel = new Set([r]); Edgeless._.onSelect(); }, trip.id); await key("Delete");
     ok(!(await els(id)).some(e => e.map === trip.id || e.id === trip.id), "deleting the centre removes the whole map");
   });
 
-  await T("EDG-50", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-50", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // presentation: frames as full-screen slides in navigator order, keyboard navigation, counter, exit
     const id = await board();
     await key("f"); await box(0, 200, 300, 400); await key("f"); await box(400, 200, 700, 400); await key("f"); await box(0, 450, 300, 600);
     await key("t"); await p.mouse.click(...Object.values(await scr(50, 260))); await p.keyboard.type("Slide one"); await key("Escape");
     const slides = await ev(() => Edgeless.framesToSlides());
     ok(slides.length === 3 && slides[0].title === "Frame 1" && slides[0].elementIds.length === 1, "framesToSlides(): 3 slides, the first holds the text");
-    await p.click("#viewBody [data-act=edg-present]"); await wait(300);
+    await p.click("#viewBody [data-act=edg-present]"); await settle(p);
     ok(await p.isVisible(".edg-pres") && (await p.textContent(".edg-pres .edg-pc")) === "1 / 3", "Present opens slide 1 / 3");
     const vb0 = await ev(() => document.querySelector(".edg-pres svg").getAttribute("viewBox"));
     await key("ArrowRight"); ok((await p.textContent(".edg-pres .edg-pc")) === "2 / 3", "→ next slide");
@@ -426,16 +433,16 @@ function helpers(p, ctx, ok) {
     await key("Space"); ok((await p.textContent(".edg-pres .edg-pc")) === "3 / 3", "Space: next"); await key("ArrowRight"); ok((await p.textContent(".edg-pres .edg-pc")) === "3 / 3", "stops at the last slide");
     await key("Home"); ok((await p.textContent(".edg-pres .edg-pc")) === "1 / 3", "Home: first");
     ok(await ev(() => /Slide one/.test(document.querySelector(".edg-pres svg").textContent) && !document.querySelector(".edg-pres script")), "slides show the board's content");
-    await p.click(".edg-pres [data-act=edg-pres-exit]"); await wait(200); ok(!(await p.isVisible(".edg-pres")), "the exit button leaves");
+    await p.click(".edg-pres [data-act=edg-pres-exit]"); await settle(p); ok(!(await p.isVisible(".edg-pres")), "the exit button leaves");
     // reorder in the navigator, then present from the navigator: order follows it
     await p.click("#viewBody .edg-tr [data-act=edg-nav]"); await p.click(".edg-panel [data-act=edg-frame-mv][data-v$=':1'] >> nth=0");
-    await p.click(".edg-panel [data-act=edg-present] >> nth=0"); await wait(200);
+    await p.click(".edg-panel [data-act=edg-present] >> nth=0"); await settle(p);
     ok((await p.textContent(".edg-pres .edg-pt")) === "Frame 2", "after reordering, the first slide is Frame 2");
     await key("Escape"); ok(!(await p.isVisible(".edg-pres")), "Esc leaves");
     ok(await ev(id => Edgeless.slides(id).map(s => s.title).join(","), id) === "Frame 2,Frame 1,Frame 3", "Edgeless.slides(pageId) gives the same order for any page");
   });
 
-  await T("EDG-60", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-60", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // export the board, a frame and the selection as PNG / SVG / PDF; each file checked
     const id = await board("Export me");
     await key("f"); await box(0, 200, 400, 450); await key("s"); await box(40, 260, 200, 360); await key("Enter"); await p.keyboard.type("<script>alert(1)</script>"); await key("Escape");
@@ -465,17 +472,17 @@ function helpers(p, ctx, ok) {
     const ssvg = fs.readFileSync(await grab("svg:sel"), "utf8"); ok(!/<path[^>]+Q/.test(ssvg) && /<rect/.test(ssvg), "the selection as SVG holds only the selection (no pen stroke)");
     // a hostile element (forged in storage) never reaches the export, and the board still draws
     await ev(id => { const pg = AFP.get(id); pg.edgeless = pg.edgeless.concat([{ id: "evil1", type: "image", att: "x", onload: "alert(1)" }, { id: "evil2", type: "foreign", html: "<script>alert(2)</script>" }, { id: "evil3", type: "text", text: "ok", x: 1e308 }]); W9P.save(pg); }, id);
-    await wait(300); const svg2 = fs.readFileSync(await grab("svg:board"), "utf8");
+    await settle(p); const svg2 = fs.readFileSync(await grab("svg:board"), "utf8");
     ok(!/alert\(2\)/.test(svg2) && !/evil/.test(svg2) && !/<script/i.test(svg2) && !/onload/.test(svg2), "invalid elements are neither drawn nor exported");
   });
 
-  await T("EDG-70", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-70", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // templates: kanban, flowchart, mind map, retrospective; save a selection as a template; the whiteboards list
     const id = await board();
     const counts = {};
     for (const k of ["kanban", "flowchart", "mindmap", "retro"]) {
       const before = (await els(id)).length;
-      await p.click("#viewBody [data-act=edg-templates]"); await p.click(`#modalWrap [data-act=edg-tpl][data-v="b:${k}"]`); await wait(200);
+      await p.click("#viewBody [data-act=edg-templates]"); await p.click(`#modalWrap [data-act=edg-tpl][data-v="b:${k}"]`); await settle(p);
       counts[k] = (await els(id)).length - before;
     }
     const L = await els(id);
@@ -486,26 +493,26 @@ function helpers(p, ctx, ok) {
     // save the selection as a template and insert it on another board
     await key("Escape"); const card = L.find(e => e.type === "sticky"); await ev(i => { Edgeless.state.sel = new Set([i]); Edgeless._.onSelect(); }, card.id);
     await p.click("#viewBody .edg-insp [data-act=edg-menu]"); await p.click("#viewBody .edg-menu [data-act=edg-tpl-save]");
-    await p.fill("#edg-tpl-name", "Sticky"); await p.click("#modalWrap [data-act=edg-tpl-save-do]"); await wait(200);
+    await p.fill("#edg-tpl-name", "Sticky"); await p.click("#modalWrap [data-act=edg-tpl-save-do]"); await settle(p);
     ok(await ev(() => S.settings.edgTemplates.length === 1 && S.settings.edgTemplates[0].name === "Sticky"), "Save as template stores the selection in the settings (it syncs)");
     const id2 = await board("Second");
-    await p.click("#viewBody [data-act=edg-templates]"); await p.click("#modalWrap [data-act=edg-tpl][data-v^='u:']"); await wait(200);
+    await p.click("#viewBody [data-act=edg-templates]"); await p.click("#modalWrap [data-act=edg-tpl][data-v^='u:']"); await settle(p);
     ok((await els(id2)).length === 1 && (await els(id2))[0].type === "sticky", "a saved template inserts on another board");
     // the whiteboards list and New whiteboard
-    await ev(() => go("edgeless")); await wait(300);
+    await ev(() => go("edgeless")); await settle(p);
     const rows = await ev(() => [...document.querySelectorAll("#viewBody .afp-kid span")].map(s => s.textContent));
     ok(rows.length === 2 && rows.includes("Second"), "the Whiteboards list shows the edgeless pages: " + rows.join(", "));
-    await p.click("#viewHead [data-act=edg-new], #viewBody [data-act=edg-new]"); await wait(400);
+    await p.click("#viewHead [data-act=edg-new], #viewBody [data-act=edg-new]"); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .edg") && AFP.get(Edgeless.state.pid).mode === "edgeless"), "New whiteboard opens an empty board");
   });
 
-  await T("EDG-80", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-80", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // dark mode at 400 px: the board fits, uses dark colours, tools keep their ARIA labels; the board theme; German labels
     const id = await board();
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth && document.querySelector(".edg").getBoundingClientRect().right <= innerWidth), "no horizontal page scroll at 400 px");
     const bg = await ev(() => getComputedStyle(document.querySelector(".edg")).backgroundColor);
     ok(/rgb\((\d+), (\d+), (\d+)\)/.test(bg) && bg.match(/\d+/g).slice(0, 3).every(v => +v < 60), "dark canvas in dark mode (" + bg + ")");
-    await p.tap("#viewBody .edg-tools [data-v=shape]"); await p.tap("#viewBody .edg svg", { position: { x: 200, y: 400 } }); await wait(200);
+    await p.tap("#viewBody .edg-tools [data-v=shape]"); await p.tap("#viewBody .edg svg", { position: { x: 200, y: 400 } }); await settle(p);
     const fill = await ev(() => { const r = document.querySelector(".edg-layer rect"); return getComputedStyle(r).fill; });
     ok(/rgb/.test(fill) && fill.match(/\d+/g).slice(0, 3).every(v => +v < 80), "a white-filled shape is drawn with the dark theme's surface (" + fill + ")");
     const tools = await ev(() => [...document.querySelectorAll("#viewBody .edg-tools button, #viewBody .edg-tr button, #viewBody .edg-zoom button")].filter(b => !b.getAttribute("aria-label")).length);
@@ -515,19 +522,19 @@ function helpers(p, ctx, ok) {
     await p.tap("#viewBody [data-act=edg-theme]"); ok(await ev(id => AFP.get(id).edgelessTheme === "light", id), "the theme button gives the board its own theme (light)");
     const bg2 = await ev(() => getComputedStyle(document.querySelector(".edg")).backgroundColor); ok(bg2.match(/\d+/g).slice(0, 3).every(v => +v > 200), "the board turns light (" + bg2 + ")");
     // German: tool labels and the sidebar entry are translated
-    await ev(() => ACT["px-lang"]({ value: "de" })); await wait(500); await ev(id => go("page-" + id), id); await wait(400);
+    await ev(() => ACT["px-lang"]({ value: "de" })); await settle(p); await ev(id => go("page-" + id), id); await settle(p);
     const labels = await ev(() => [...document.querySelectorAll("#viewBody .edg-tools [data-act=edg-tool]")].map(b => b.getAttribute("aria-label")).join(" | "));
     ok(/Auswählen \(V\)/.test(labels) && /Radierer \(E\)/.test(labels) && /Haftnotiz/.test(labels), "German tool labels: " + labels);
   }, { width: 400, height: 820, dark: true, touch: true });
 
-  await T("EDG-90", async ({ p, ok, ev, wait, board, els, st, key, box, scr, drag, centre }) => {
+  await T("EDG-90", async ({ p, ok, ev, board, els, st, key, box, scr, drag, centre }) => {
     // persistence across a reload: elements, the mode and the open board come back
     const id = await board("Persist");
     await key("s"); await box(100, 250, 250, 350); await key("Enter"); await p.keyboard.type("Kept"); await key("Escape");
     await key("p"); await drag(await scr(300, 300), await scr(450, 380));
-    await key("m"); await p.mouse.click(900, 650); await wait(200);
+    await key("m"); await p.mouse.click(900, 650); await settle(p);
     const before = (await els(id)).map(e => e.id).sort();
-    await wait(800); await p.reload(); await ready(p); await ev(id => go("page-" + id), id); await wait(500);
+    await settle(p); await p.reload(); await ready(p); await ev(id => go("page-" + id), id); await settle(p);
     const after = (await els(id)).map(e => e.id).sort();
     ok(before.length === 5 && JSON.stringify(before) === JSON.stringify(after), "all five elements (shape, stroke, mind map) survive a reload");
     ok(await ev(() => !!document.querySelector("#viewBody .edg") && [...document.querySelectorAll(".edg-layer tspan")].some(t => t.textContent === "Kept")), "the page reopens as a board, drawn");

@@ -1,0 +1,29 @@
+[
+ {
+  "check": "AI status, chat page, Ramble",
+  "want": [
+   "status {\"ok\":false,\"kind\":null,\"label\":\"AI unavailable\",\"why\":\"Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI.\"}",
+   "status gemini {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: Gemini · gemini-2.5-flash\",\"images\":false,\"stt\":true}",
+   "status openai {\"ok\":true,\"kind\":\"web\",\"label\":\"Your own AI provider: OpenAI-compatible · ?\",\"images\":false,\"stt\":true}",
+   "askJSON => threw Add an Anthropic or OpenAI-compatible endpoint and your key in Settings → AI. ; ops  ; toasts  ; hash #inbox ; modal -",
+   "chat div.w10a-chatwrap #8f6b7b51",
+   "ramble add => [\"Call mum\",\"Buy bread\"] ; ops tasks:Call mum,tasks:Buy bread ; toasts Added 2 tasks to the Inbox ; hash #ai-chat ; modal - | Call mum:,Buy bread:2026-11-20"
+  ]
+ },
+ {
+  "check": "whiteboard styles, widths, tools, embeds",
+  "want": [
+   "connector mode => undef ; ops pages:Board ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"arrow\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"right\",\"\",\"\"]]",
+   "connector end arrow => undef ; ops pages:Board ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"none\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"right\",\"\",\"\"]]",
+   "shape fill => undef ; ops pages:Board ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"none\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"right\",\"\",\"\"]]",
+   "mind map layout, no map => undef ; ops  ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"none\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"right\",\"\",\"\"]]",
+   "mind map layout => undef ; ops pages:Board ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"none\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"down\",\"\",\"\"]]",
+   "mind map style => undef ; ops pages:Board ; toasts  ; hash #page-<id1> ; modal - | [[\"connector\",\"straight\",\"none\",\"none\",\"\",\"\",\"\"],[\"shape\",\"\",\"\",\"\",\"\",\"\",\"\"],[\"mindmap\",\"\",\"\",\"\",\"down\",2,\"\"]]",
+   "pen width => undef ; ops  ; toasts  ; hash #page-<id1> ; modal - | {\"penw\":\"4\"}",
+   "other sub => undef ; ops  ; toasts  ; hash #page-<id1> ; modal - | {\"penw\":\"4\",\"shape\":\"rect\"}",
+   "tool pen => undef ; ops  ; toasts  ; hash #page-<id1> ; modal - | pen",
+   "setTool select => undef ; ops  ; toasts  ; hash #page-<id1> ; modal - | select",
+   "embed html div.edg-card #112f6e3d | div.edg-card #74fc8e09"
+  ]
+ }
+]

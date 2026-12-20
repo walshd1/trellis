@@ -1,5 +1,5 @@
-/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/wave12-core.smoke.js (W12C-xx) and
- * test/wave12-core.test.js. Most of this wave's fixes live in the files they fix:
+/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/live-upload-switch.smoke.js (W12C-xx) and
+ * test/live-upload-switch.test.js. Most of this wave's fixes live in the files they fix:
  *   - DOMPurify 3.5.0 (npm audit), SRI pins in index.html / scripts/build-web.js;
  *   - the plain page moves its data from localStorage to IndexedDB when the blob outgrows the quota (js/core/storage.js);
  *   - the one-time API token is shown in a read-only field the redactor leaves alone (js/notes/pages-store.js, VK-S15);
@@ -11,11 +11,11 @@
 "use strict";
 /* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (W11P): no load-order guards. */
 const W12C = (() => {
-  const IT = (k, fb, v) => LX("w12c." + k, fb, v);
+  const IT = LXP("w12c.");
   const W = {};
 
   /* ======================================================================
-     1. LIVE UPLOAD SWITCH (Settings → Sync)
+     LIVE UPLOAD SWITCH (Settings → Sync)
      ====================================================================== */
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;

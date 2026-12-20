@@ -320,6 +320,132 @@ ok("SQ-R10b same-position typing from two sessions (one gives way, joinMerge own
   }
 });
 
+
+// ST-12..ST-17 pin behaviour that scripts/mutate.js showed no test held (docs/testing.md "Mutation testing").
+const L = ST.LIMITS;
+ok("ST-12 validOp / validOps: every bound exactly (insert length, counters, ranges), and null (not just falsy) for anything else", () => {
+  const MAX = L.MAX_COUNTER;
+  assert.deepStrictEqual(ST.validOp({ i: ["a", MAX], o: null, x: "z" }), { i: ["a", MAX], o: null, x: "z" }, "the last counter");
+  assert.deepStrictEqual(ST.validOp({ i: ["a", MAX - 1], o: ["0", 0], x: "yz" }), { i: ["a", MAX - 1], o: ["0", 0], x: "yz" }, "a run ending on the last counter");
+  assert.strictEqual(ST.validOp({ i: ["a", MAX], o: null, x: "yz" }), null, "a run past it");
+  assert.strictEqual(ST.validOp({ i: ["a", MAX + 1], o: null, x: "z" }), null);
+  assert.ok(ST.validOp({ i: ["a", 0], o: null, x: "x".repeat(L.MAX_INSERT) })); assert.strictEqual(ST.validOp({ i: ["a", 0], o: null, x: "x".repeat(L.MAX_INSERT + 1) }), null);
+  for (const bad of [null, [], "x", {}, { i: ["a", 0], o: null, x: "" }, { i: ["a", 0], o: null, x: 5 }, { i: ["0", 0], o: null, x: "x" }, { i: ["a", 0], o: "b", x: "x" }, { i: ["a", 0], d: [], x: "x" }])
+    assert.strictEqual(ST.validOp(bad), null, JSON.stringify(bad));
+  const r = ["a", 0, 1];
+  assert.ok(ST.validOp({ d: Array(L.MAX_RANGES).fill(r) })); assert.strictEqual(ST.validOp({ d: Array(L.MAX_RANGES + 1).fill(r) }), null);
+  assert.ok(ST.validOp({ d: [["a", 0, L.MAX_CHARS]] })); assert.ok(ST.validOp({ d: [["a", MAX - 1, 2]] }));
+  for (const d of [[], "x", [["a", 0]], [[5, 0, 1]], [["A!", 0, 1]], [["a", -1, 1]], [["a", 0, 1.5]], [["a", 0, 0]], [["a", 0, L.MAX_CHARS + 1]], [["a", MAX, 2]], ["a"]])
+    assert.strictEqual(ST.validOp({ d }), null, JSON.stringify(d).slice(0, 60));
+  assert.strictEqual(ST.validOps(5), null); assert.strictEqual(ST.validOps("x"), null); assert.strictEqual(ST.validOps([{ d: [r] }, {}]), null);
+  assert.deepStrictEqual(ST.validOps([{ d: [r] }]), [{ d: [r] }]);
+  assert.strictEqual(ST.create("0", "x"), null, "the base site is nobody's"); assert.strictEqual(ST.create("A", "x"), null);
+});
+
+ok("ST-13 diff keeps a surrogate pair whole at the edges of the high and low ranges", () => {
+  for (const [hi, lo] of [["\ud800", "\udc00"], ["\udbff", "\udfff"]]) {
+    assert.deepStrictEqual(ST.diff(hi + lo, hi + String.fromCharCode(lo.charCodeAt(0) ^ 1)), { pos: 0, del: 2, ins: hi + String.fromCharCode(lo.charCodeAt(0) ^ 1) }, "prefix: " + hi.charCodeAt(0).toString(16));
+    const hi2 = String.fromCharCode(hi.charCodeAt(0) ^ 1);
+    assert.deepStrictEqual(ST.diff(hi + lo, hi2 + lo), { pos: 0, del: 2, ins: hi2 + lo }, "suffix: " + lo.charCodeAt(0).toString(16));
+  }
+});
+
+ok("ST-14 typing and removing: runs extend, deletes report ok, ranges merge, edit and insert answer exactly", () => {
+  const d = ST.create("a", "");
+  d.insert(0, "a"); d.insert(1, "b"); d.insert(2, "c");
+  assert.strictEqual(d.stats().runs, 1, "typing on at the end extends one run");
+  // a remote delete applied: "ok"; again: "dup"
+  const base = ST.create("b", "abcd"), other = ST.create("c", "abcd");
+  const x = base.insert(2, "X"); other.apply(x);
+  const rm = base.remove(2, 1); assert.strictEqual(other.apply(rm[0]), "ok"); assert.strictEqual(other.apply(rm[0]), "dup");
+  // visible "ab" + "cd" are two runs with consecutive ids: one range, one op
+  const ops = other.remove(0, 4); assert.strictEqual(ops.length, 1); assert.deepStrictEqual(ops[0].d, [["0", 0, 4]]);
+  assert.deepStrictEqual(other.remove(0, 0), []); assert.deepStrictEqual(other.remove(0, 5), []);
+  assert.strictEqual(d.insert(0, ""), null); assert.strictEqual(d.insert(0, 5), null);
+  assert.strictEqual(d.insertAfter(null, ""), null); assert.strictEqual(d.insertAfter(null, 5), null); assert.strictEqual(d.insertAfter(["A!", 0], "x"), null);
+  assert.strictEqual(d.insertAfter(null, "x".repeat(L.MAX_INSERT + 1)), null); assert.ok(d.insertAfter(null, "x".repeat(L.MAX_INSERT)));
+  const f = ST.create("f", "hello");
+  assert.strictEqual(f.edit(0, 0, "ab").length, 1); assert.strictEqual(f.text(), "abhello");
+  assert.strictEqual(f.edit(0, 2, "").length, 1); assert.strictEqual(f.text(), "hello");
+  // the character limit: exactly MAX_CHARS fits; past it nothing changes (not even the delete)
+  const g = ST.create("g", "x".repeat(L.MAX_CHARS - 2));
+  assert.strictEqual(g.edit(0, 1, "abcd"), null); assert.strictEqual(g.length(), L.MAX_CHARS - 2, "refused before deleting");
+  assert.strictEqual(g.edit(0, 1, "abc").length, 2); assert.strictEqual(g.length(), L.MAX_CHARS);
+  assert.strictEqual(g.insert(0, "y"), null, "full");
+});
+
+ok("ST-15 the limits at exactly their values: runs, characters, characters with the deleted ones", () => {
+  const runs = n => ({ v: 1, k: 0, r: Array.from({ length: n }, (_, i) => ["b", i * 2, 1, "x", 0]) });
+  const a = ST.load("a", runs(L.MAX_RUNS - 2)); assert.ok(a.insertAfter(["b", 0], "y"), "two runs short of the limit: a split still fits");
+  const b = ST.load("a", runs(L.MAX_RUNS - 1)); assert.strictEqual(b.insertAfter(["b", 0], "y"), null);
+  assert.ok(ST.load("a", runs(L.MAX_RUNS))); assert.strictEqual(ST.load("a", runs(L.MAX_RUNS + 1)), null);
+  const total = (rest) => ({ v: 1, k: 0, r: [["b", 0, 65536, "x".repeat(65536), 1], ["c", 0, 65536, "x".repeat(65536), 1], ["d", 0, 65536, "x".repeat(65536), 1], ["e", 0, rest, "x".repeat(rest), 1]] });
+  const near = ST.load("a", total(65535)); assert.ok(near, "MAX_TOTAL - 1 with the deleted text");
+  assert.ok(near.insert(0, "y"), "one more character reaches MAX_TOTAL exactly"); assert.strictEqual(near.insert(0, "z"), null, "past it: full");
+  assert.ok(ST.load("a", total(65536))); assert.strictEqual(ST.load("a", Object.assign(total(65536), { r: total(65536).r.concat([["f", 0, 1, "x", 1]]) })), null);
+  const full = ST.load("a", total(65536));
+  assert.strictEqual(full.edit(0, 0, "ab"), null, "edit when an insert cannot be applied: null");
+  const j = ST.joinMerge(full, "new text"); assert.deepStrictEqual([j.ok, j.ops.length], [false, 0], "joinMerge when the document is full");
+  assert.ok(ST.load("a", { v: 1, k: 0, r: [["b", 0, 65536, "x".repeat(65536), 0]] })); assert.strictEqual(ST.load("a", { v: 1, k: 0, r: [["b", 0, 65536, "x".repeat(65536), 0], ["c", 0, 1, "y", 0]] }), null, "visible characters past MAX_CHARS");
+  const ord = ST.create("a", ""); ord.apply({ i: ["s", 5], o: null, x: "S" }); ord.apply({ i: ["t", 5], o: null, x: "T" }); ord.apply({ i: ["r", 6], o: null, x: "R" });
+  assert.strictEqual(ord.text(), "RTS", "concurrent inserts at one place: higher counter first, then higher site");
+});
+
+ok("ST-16 load and positions: every malformed run refused; clocks, deleted runs and RelPos edges", () => {
+  const ok1 = ["b", 0, 2, "xy", 0];
+  for (const bad of [null, { v: 2, r: [] }, { v: 1, r: "x" }, { v: 1, r: [["b", 0, 2, "xy"]] }, { v: 1, r: [[5, 0, 1, "x", 0]] }, { v: 1, r: [["B!", 0, 1, "x", 0]] }, { v: 1, r: [["b", -1, 1, "x", 0]] },
+    { v: 1, r: [["b", 0, 1.5, "x", 0]] }, { v: 1, r: [["b", 0, 0, "", 0]] }, { v: 1, r: [["b", L.MAX_COUNTER, 2, "xy", 0]] }, { v: 1, r: [["b", 0, 2, "x", 0]] }, { v: 1, r: [["b", 0, 1, "x", 2]] }, { v: 1, r: [ok1, ["b", 1, 1, "z", 0]] }, { v: 1, r: ["x"] }])
+    assert.strictEqual(ST.load("a", bad), null, JSON.stringify(bad));
+  assert.ok(ST.load("a", { v: 1, r: [["b", L.MAX_COUNTER - 1, 2, "xy", 0]] }), "a run ending on the last counter");
+  const d = ST.load("a", { v: 1, k: 0, r: [ok1, ["c", 4, 3, "abc", 1]] });
+  assert.strictEqual(d.length(), 2, "deleted runs hold no visible characters"); assert.strictEqual(d.stats().clock, 7);
+  assert.strictEqual(ST.load("a", { v: 1, k: 50, r: [ok1] }).stats().clock, 50);
+  assert.strictEqual(ST.load("a", { v: 1, k: 1, r: [ok1] }).stats().clock, 2, "a smaller k is ignored");
+  assert.strictEqual(ST.load("a", { v: 1, k: 2.5, r: [ok1] }).stats().clock, 2);
+  assert.strictEqual(ST.load("a", { v: 1, k: L.MAX_COUNTER, r: [ok1] }).stats().clock, L.MAX_COUNTER);
+  assert.strictEqual(ST.load("a", { v: 1, k: L.MAX_COUNTER + 1, r: [ok1] }).stats().clock, 2);
+  const p = ST.create("p", "abc");
+  assert.deepStrictEqual(p.relPos(1, 0), { id: ["0", 1], assoc: 1 }, "assoc 0 counts as 1"); assert.deepStrictEqual(p.relPos(0, 1), { id: ["0", 0], assoc: 1 });
+  assert.deepStrictEqual(p.relPos(3, 1), { id: null, assoc: 1 });
+  assert.strictEqual(p.posOf(null), null); assert.strictEqual(p.posOf("x"), null); assert.strictEqual(p.posOf({ id: null, assoc: 0 }), 3, "assoc 0 counts as 1: the end");
+  assert.strictEqual(p.posOf({ id: null, assoc: -1 }), 0);
+});
+
+ok("ST-17 joinMerge at its edges: exact results, chunked typing, MAX_CELLS, minShare and own characters", () => {
+  const doc = () => ST.create("j", "the quick brown fox");
+  const a = doc(); const r = ST.joinMerge(a, "the quick red fox jumps");
+  assert.strictEqual(r.ok, true); assert.strictEqual(a.text(), "the quick bredown fox jumps", "the longest common subsequence lines up the r of brown"); assert.strictEqual(r.matched, 15);
+  const b = doc(); const rb = ST.joinMerge(b, "the slow brown fox", { chunk: 2 });
+  assert.strictEqual(rb.ok, true); assert.deepStrictEqual(rb.ops.map(op => op.x), ["sl", "ow"]); assert.strictEqual(b.text(), "the slowquick brown fox", "typed two characters at a time, each after the last");
+  const c = doc(); assert.strictEqual(ST.joinMerge(c, "A the quick brown fox", { chunk: 0 }).ok, true, "chunk 0: the default size");
+  assert.strictEqual(c.text(), "A the quick brown fox");
+  const big = ST.create("k", "<" + "a".repeat(1000) + ">");
+  const e1 = ST.joinMerge(big, "<" + "b".repeat(1000) + ">"); assert.strictEqual(e1.ok, true, "exactly MAX_CELLS cells");
+  const big2 = ST.create("k", "<" + "a".repeat(1000) + ">");
+  assert.deepStrictEqual(ST.joinMerge(big2, "<" + "b".repeat(1001) + ">"), { ok: false, ops: [], matched: 0 });
+  // minShare: at exactly the share it joins; texts of 8 characters or fewer always do
+  const s = ST.create("m", "abcdefghij");
+  assert.strictEqual(ST.joinMerge(s, "abcdeXYZWV", { minShare: 0.5 }).ok, true, "5 of 10 matched: exactly half");
+  assert.strictEqual(ST.joinMerge(ST.create("m", "abcdefghij"), "abcdXYZWVU", { minShare: 0.5 }).ok, false);
+  assert.strictEqual(ST.joinMerge(ST.create("m", "abcdefgh"), "XYZWVUTS", { minShare: 0.5 }).ok, true, "8 characters: no share check");
+  // own characters never line up, not in the suffix either
+  const o = ST.create("o", "xb");
+  const ro = ST.joinMerge(o, "yb", { own: i => i === 1 }); assert.strictEqual(ro.ok, true);
+  assert.deepStrictEqual(ro.ops.map(op => op.x), ["yb"], "the own 'b' is typed in, not lined up with the document's");
+});
+
+
+ok("ST-18 array-like objects are not ranges or runs; exactly 256 ranges and exactly 1,024 characters make one op; joinMerge into a full document", () => {
+  const like = { 0: "a", 1: 0, 2: 1, length: 3 };
+  assert.strictEqual(ST.validOp({ d: [like] }), null, "a JSON object with a length is not a range");
+  assert.strictEqual(ST.load("a", { v: 1, r: [{ 0: "b", 1: 0, 2: 1, 3: "x", 4: 0, length: 5 }] }), null, "nor a run");
+  const many = ST.load("a", { v: 1, k: 0, r: Array.from({ length: L.MAX_RANGES }, (_, i) => ["b", i * 2, 1, "x", 0]) });
+  const ops = many.remove(0, L.MAX_RANGES); assert.strictEqual(ops.length, 1); assert.strictEqual(ops[0].d.length, L.MAX_RANGES);
+  const e = ST.create("e", ""); assert.strictEqual(e.edit(0, 0, "x".repeat(L.MAX_INSERT)).length, 1);
+  const full = ST.load("a", { v: 1, k: 0, r: Array.from({ length: L.MAX_RUNS - 1 }, (_, i) => ["b", i * 2, 1, "x", 0]) });
+  assert.deepStrictEqual(ST.joinMerge(full, "Q"), { ok: false, ops: [], matched: 0 }, "no room for another run");
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`seq-text.test.js: ${n} checks passed`);

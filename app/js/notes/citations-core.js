@@ -140,7 +140,7 @@ const W11Bib = (() => {
   }
   /** A citation's page locator in the style ("p. 12" / "pp. 3–5" in APA, bare numbers in Chicago). */
   function locatorText(loc, style) {
-    if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(.+)$/i.exec(loc.trim());
+    if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(?!\s)(.+)$/i.exec(loc.trim());
     if (style === "apa") { if (m) return (/[-–,]/.test(m[2]) ? "pp. " : "p. ") + m[2].replace(/-/g, "–"); if (/^\d[\d\s–,-]*$/.test(loc)) return (/[-–,]/.test(loc) ? "pp. " : "p. ") + loc.replace(/-/g, "–"); return loc; }
     if (m) return m[2].replace(/-/g, "–"); return loc.replace(/^(\d+)-(\d+)$/, "$1–$2");
   }
@@ -236,7 +236,7 @@ const W11Bib = (() => {
     const prefix = part.slice(0, suppress ? at - 1 : at).trim();
     let rest = (rawKey.slice(key.length) + part.slice(j)).trim().replace(/^,\s*/, "");
     let locator = "", suffix = "";
-    const lm = /^((?:p|pp|page|pages|chap|chapter|ch|sec|section|vol|fig|n|para)\.?\s*[\w–-]+(?:\s*[-–,]\s*\w+)*|\d[\w–-]*(?:\s*[-–,]\s*\d+)*)(.*)$/i.exec(rest);
+    const lm = /^((?:p|pp|page|pages|chap|chapter|ch|sec|section|vol|fig|n|para)\.?\s*(?!\s)[\w–-]+(?![\w–-])(?:\s*[-–,]\s*\w+(?!\w))*|\d[\w–-]*(?![\w–-])(?:\s*[-–,]\s*\d+(?!\d))*)(.*)$/i.exec(rest); // (?!x): runs don't give back
     if (lm) { locator = lm[1].trim(); suffix = lm[2].trim(); } else suffix = rest;
     return { key, prefix, suppress, locator, suffix };
   }

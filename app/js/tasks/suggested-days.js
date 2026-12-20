@@ -11,7 +11,7 @@
   const shortDay = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
   /* ======================================================================
-     3. SUGGESTED DAYS BY LOAD (Todoist)
+     SUGGESTED DAYS BY LOAD (Todoist)
      ====================================================================== */
   const dayField = () => plainDateField(1);
   /** Open tasks per day for the next 7 days (skipId left out), for suggesting light days. */
@@ -32,7 +32,7 @@
     const v = el.dataset.v + (old && old.length > 10 ? old.slice(10) : "");
     const patch = { [f]: v }; if (t.status === "inbox" || t.status === "someday") patch.status = "next";
     updateTask(t.id, patch); toast(IT("suggSet", "Planned for {day}", { day: fmtDate(el.dataset.v) }), () => updateTask(t.id, { [f]: old }));
-    if (typeof renderDrawer === "function") renderDrawer();
+    renderDrawer();
   };
 
   addStyle(`

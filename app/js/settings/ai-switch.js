@@ -15,10 +15,10 @@
  * - the group's entry points: the AI chat route and sidebar entry, the Settings → AI sections (AI provider, Voice capture),
  *   Ask AI in the slash menu, and slots for the page and drawer AI buttons, the copilot chips, the meeting notes section and
  *   the AI overview in search. js/settings/ai-switch-tail.js keeps js/ai/chat.js's place (the Starter space palette row).
- * Globals: AFA, W10A, AiSwitch. Tests: test/d-ai.smoke.js (DAI-xx), test/features.smoke.js, test/features.test.js. */
+ * Globals: AFA, W10A, AiSwitch. Tests: test/ai-switch.smoke.js (DAI-xx), test/features.smoke.js, test/features.test.js. */
 "use strict";
 /* it(k, fb, v): an "afa.*" string (the key itself while the catalogue lacks it), shared by the AFA files */
-const AFA = { test: { prompts: [] }, it: (k, fb, v) => LX("afa." + k, fb || k, v) };
+const AFA = { test: { prompts: recentLog() }, it: (k, fb, v) => LX("afa." + k, fb || k, v) };
 const W10A = { test: {} };
 const AiSwitch = (() => {
   const W = window;

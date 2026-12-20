@@ -1,0 +1,34 @@
+[
+ {
+  "check": "open a task of another workspace with an empty new item",
+  "want": {
+   "changes": [
+    "tasks:Here"
+   ],
+   "ws": "switched",
+   "openChanged": true,
+   "mode": "edit",
+   "prevSteps": [
+    "Keep"
+   ],
+   "gap": 1,
+   "cls": "drawer ux-inrow"
+  }
+ },
+ {
+  "check": "close with an empty new item",
+  "want": {
+   "changes": [
+    "tasks:There"
+   ],
+   "ws": "same",
+   "openChanged": true,
+   "mode": null,
+   "prevSteps": [
+    "Keep"
+   ],
+   "gap": 0,
+   "cls": "drawer ux-inrow"
+  }
+ }
+]

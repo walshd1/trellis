@@ -10,7 +10,7 @@
   const { $1, $all } = W._h;
 
   /* ======================================================================
-     7a. OmniFocus dropped tags
+     OmniFocus dropped tags
      ====================================================================== */
   const droppedMap = () => S.settings.tagDropped || {};
   /** key: a tag name or "@context"; a dropped context also drops its sub-contexts. */
@@ -22,7 +22,7 @@
   function toggleTagDrop(key) {
     const d = Object.assign({}, droppedMap()); const was = !!d[key];
     if (was) delete d[key]; else d[key] = true;
-    S.settings.tagDropped = d; saveSettings();
+    setSetting("tagDropped", d);
     const label = key[0] === "@" ? key : "#" + key;
     toast(was ? FD("tagActive", "{label} is active again", { label }) : FD("tagDroppedMsg", "{label} is dropped. It leaves the tag pickers, and tasks whose tags are all dropped leave Next, Focus and Today.", { label }), () => toggleTagDrop(key));
   }

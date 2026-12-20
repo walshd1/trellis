@@ -3,13 +3,15 @@
  * Globals: adds peek, decorateEmbeds, switchView to DocsViews (defined at start-up by js/notes/docs-png-export.js, which also
  * keeps the journal header placeholder and the Ctrl+click peek). Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv;
  * AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for that group before it is drawn).
- * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/d-notes.smoke.js. */
+ * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-56). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
-  const { IT, esc, $1, $all } = DX;
+  const { IT, $1, $all } = DX;
   const W = DocsViews;
   const pageOfChip = W.pageOfChip; // js/notes/docs-png-export.js
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
 
   /* ---------- peek view ---------- */
   let peekEd = null;
@@ -17,7 +19,7 @@
   function peek(pid) {
     const p = DX.page(pid); if (!p || p.deletedAt) return false;
     if (peekEd) { try { peekEd.destroy(); } catch (e) { /* gone */ } peekEd = null; }
-    openModal(`<div class="dxr-peek" data-pid="${esc(p.id)}"><div class="dxr-peek-h"><b class="dxr-peek-t">${esc(DX.titleOf(p))}</b><span class="sp"></span><button type="button" class="btn sm" data-act="dxr-peek-open" data-v="${esc(p.id)}">${ic("next")}${esc(LX("interact.open", "Open"))}</button><a class="btn sm" href="#page-${esc(p.id)}" target="_blank" rel="noopener">${esc(IT("peek.tab", "Open in new tab"))}</a><button type="button" class="btn sm" data-act="close-modal">${esc(IT("close", "Close"))}</button></div><div class="dxr-peek-b"></div></div>`);
+    openModal(String(html`<div class="dxr-peek" data-pid="${p.id}"><div class="dxr-peek-h"><b class="dxr-peek-t">${DX.titleOf(p)}</b><span class="sp"></span><button type="button" class="btn sm" data-act="dxr-peek-open" data-v="${p.id}">${icH("next")}${LX("interact.open", "Open")}</button><a class="btn sm" href="#page-${p.id}" target="_blank" rel="noopener">${IT("peek.tab", "Open in new tab")}</a><button type="button" class="btn sm" data-act="close-modal">${IT("close", "Close")}</button></div><div class="dxr-peek-b"></div></div>`));
     const host = $1("#modalWrap .dxr-peek-b"); const mw = document.getElementById("modalWrap"); if (mw) mw.classList.add("dxr-peekwrap");
     const mountPeek = () => { if (host && host.isConnected && window.AFE && AFE.mount) peekEd = AFE.mount(host, { value: String(p.body || ""), readOnly: !!p.locked, track: { coll: "pages", id: pid, field: "body" }, onChange: md => { if ((DX.page(pid) || {}).body !== md) AFP.update(pid, { body: md }); } }); };
     if (window.AFE && AFE.mount) mountPeek(); else Lazy.use("editor", mountPeek); // the editing part loads on first use
@@ -56,7 +58,7 @@
     if (e.target.closest && e.target.closest("#dxr-lvs")) return;
     if (!chip) { if (hoverChip && !(e.target.closest && e.target.closest("#dxr-lvs"))) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; } return; }
     if (chip === hoverChip) return; hoverChip = chip; const b = bar(); b.hidden = false;
-    const cur = formOf(chip); b.innerHTML = [["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")], ["embed", LX("afe.embed", "Embed")]].map(([k, l]) => `<button type="button" class="btn sm ${k === cur ? "on" : ""}" aria-pressed="${k === cur}" data-act="dxr-lv" data-v="${k}">${esc(l)}</button>`).join("") + `<button type="button" class="btn sm" data-act="dxr-lv-peek">${esc(IT("peek.peek", "Peek"))}</button>`;
+    const cur = formOf(chip); b.innerHTML = String(html`${[["inline", IT("lv.inline", "Inline")], ["card", LX("edg.tpl.card", "Card")], ["embed", LX("afe.embed", "Embed")]].map(([k, l]) => html`<button type="button" class="btn sm ${k === cur ? "on" : ""}" aria-pressed="${k === cur}" data-act="dxr-lv" data-v="${k}">${l}</button>`)}<button type="button" class="btn sm" data-act="dxr-lv-peek">${IT("peek.peek", "Peek")}</button>`);
     const r = chip.getBoundingClientRect(); const blk = cur === "card"; b.style.left = Math.max(8, Math.min(innerWidth - 260, blk ? r.right - b.offsetWidth - 40 : r.left)) + "px"; b.style.top = Math.max(8, blk ? r.top + 4 : r.top - 36) + "px"; // a card: inside it, left of its delete button
   });
   const formOf = el => (el.classList.contains("afp-card") ? "card" : el.classList.contains("w11n-embed") ? "embed" : "inline");
@@ -100,15 +102,15 @@
   /** The page info list: words, characters, created, edited, backlinks and sub-pages. */
   function infoHTML(rec) {
     let back = 0; try { back = AFP.backlinks(rec.id).length; } catch (e) { back = 0; }
-    const row = (k, v) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
-    return `${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back))}${row(IT("info.out", "Links to"), String(outgoing(rec)))}`;
+    const row = (k, v) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`;
+    return String(html`${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back))}${row(IT("info.out", "Links to"), String(outgoing(rec)))}`);
   }
   /** Info sits in the type / property row under the title (no extra line) and opens as a small panel over the page. */
   function placeInfo() {
     $all("#viewBody article.afp-doc[data-afp-page]").forEach(a => {
       const id = a.dataset.afpPage; const p = DX.page(id); const head = a.querySelector(`[data-om-head="pages:${CSS.escape(id)}"]`); if (!p || p.otype || !head || head.querySelector(".dxr-info")) return;
       const d = document.createElement("details"); d.className = "dxr-info"; d.dataset.dxrInfo = id;
-      d.innerHTML = `<summary class="btn sm afp-ghost">${ic("note", "i mini")}${esc(IT("info.title", "Info"))}</summary><dl></dl>`;
+      d.innerHTML = String(html`<summary class="btn sm afp-ghost">${icH("note", "i mini")}${IT("info.title", "Info")}</summary><dl></dl>`);
       const sp = head.querySelector(".sp"); if (sp) sp.before(d); else head.appendChild(d);
     });
   }
@@ -125,8 +127,8 @@
     const d0 = new Date(rec.daily + "T00:00:00").getTime(), d1 = d0 + 864e5; const inDay = t => t >= d0 && t < d1;
     const ps = AFP.pages().filter(p => p.id !== rec.id && !p.daily && !p.dailyBox && !p.tplBox); // not the "Daily notes" / "Templates" containers (round-3 audit fix, FULL-AFFINE B8)
     const made = ps.filter(p => inDay(p.createdAt || 0)), edited = ps.filter(p => !inDay(p.createdAt || 0) && inDay(p.updatedAt || 0));
-    const list = (l, a) => (a.length ? `<div class="dxr-jl"><b>${esc(l)}</b> ${a.slice(0, 20).map(p => `<button type="button" class="chip btnchip" data-act="nav" data-route="page-${esc(p.id)}">${esc(DX.titleOf(p))}</button>`).join("")}</div>` : "");
-    return `<div class="dxr-jin">${list(IT("j.created", "Created this day"), made)}${list(IT("j.updated", "Updated this day"), edited)}<button type="button" class="btn sm afp-ghost" data-act="nav" data-route="date-${esc(rec.daily)}">${ic("cal", "i mini")}${esc(IT("j.datePage", "Everything on this date"))}</button></div>`;
+    const list = (l, a) => (a.length ? html`<div class="dxr-jl"><b>${l}</b> ${a.slice(0, 20).map(p => html`<button type="button" class="chip btnchip" data-act="nav" data-route="page-${p.id}">${DX.titleOf(p)}</button>`)}</div>` : "");
+    return String(html`<div class="dxr-jin">${list(IT("j.created", "Created this day"), made)}${list(IT("j.updated", "Updated this day"), edited)}<button type="button" class="btn sm afp-ghost" data-act="nav" data-route="date-${rec.daily}">${icH("cal", "i mini")}${IT("j.datePage", "Everything on this date")}</button></div>`);
   }
 
   addStyle(`
