@@ -24,7 +24,7 @@ const PARTS = [
   ["js/notes/zettel.js", "js/notes/zettel-views.js", "ZK"],
   ["js/notes/pages.js", "js/notes/pages-view.js", "AFP"],
   ["js/notes/docs-embeds.js", "js/notes/docs-diagrams.js", "DocsEmbeds"],
-  ["js/notes/search.js", "js/notes/search-dialogs.js", "W11S"],
+  ["js/notes/search.js", "js/notes/search-dialogs.js", "Search"],
 ];
 const names = list => list.split(",").map(s => s.trim()).filter(Boolean);
 

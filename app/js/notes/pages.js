@@ -22,8 +22,8 @@ const AppflowyPages = (() => {
   /* ======================================================================
      DATA
      ====================================================================== */
-  const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
-  const map = () => { if (w9p()) W9P.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
+  const w9p = () => (window.PagesStore && typeof PagesStore.flush === "function" ? PagesStore : null);
+  const map = () => { if (w9p()) PagesStore.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
   const ensureMap = map;
   const vals = () => Object.values(map()); // every workspace
   const get = id => (id && Object.prototype.hasOwnProperty.call(map(), id) ? map()[id] : null);
@@ -46,15 +46,15 @@ const AppflowyPages = (() => {
 
   let saveTimer = null;
   /** Save the pages now (the pages store flush, or the settings for the old pages map) and schedule a render. */
-  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
+  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { PagesStore.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
-  /** Write a page now through the Store (js/notes/pages-store.js W9P.save: block stamps, Store.put), or place it and write it
-   *  400 ms later (soon: typing); without W9P (test harnesses) the page is placed and the settings are saved. */
-  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) W9P.save(p); persistNow(); } return p; }
+  /** Write a page now through the Store (js/notes/pages-store.js PagesStore.save: block stamps, Store.put), or place it and write it
+   *  400 ms later (soon: typing); without PagesStore (test harnesses) the page is placed and the settings are saved. */
+  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) PagesStore.save(p); persistNow(); } return p; }
   /** A page changed together with another one (a trashed child, a re-ordered sibling): written now through the Store. */
-  const putAlso = k => { if (w9p()) W9P.save(k); };
+  const putAlso = k => { if (w9p()) PagesStore.save(k); };
   const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
 
   /** Create a page (title, body, parent, icon, …) at the end of its siblings, stamped and saved. @returns {object} the page */
@@ -90,7 +90,7 @@ const AppflowyPages = (() => {
     // purgeTask, so it beats every copy this device has seen (a server copy synced less than 30 s before the trash too)
     const ps = typeof purgeStamp === "function" ? purgeStamp : null;
     if (!p.deletedAt && ps) { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, ps(p)) })); } catch (e) { /* storage unavailable */ } }
-    const gone = k => { if (w9p()) W9P.remove(k.id, ps ? ps(k) : now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
+    const gone = k => { if (w9p()) PagesStore.remove(k.id, ps ? ps(k) : now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
     vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { gone(k); n++; } });
     vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); putAlso(k); } });
     gone(p); persistNow(); return n + 1;
@@ -334,7 +334,7 @@ const AppflowyPages = (() => {
       if (!route.startsWith("afpcover-")) return inner(args);
       const id = route.slice(9); const ph = ((window.W7D && W7D.uns && W7D.uns.results) || []).find(x => x.id === el.dataset.v); if (!ph || !IMG_SAFE(ph.url)) return;
       update(id, { cover: { kind: "url", v: ph.url, y: 50, credit: { author: ph.author, authorUrl: /^https:\/\/unsplash\.com\//.test(ph.authorUrl || "") ? ph.authorUrl : "https://unsplash.com", id: ph.id } } });
-      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
+      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.PagesStore && PagesStore.unsplashPing) PagesStore.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
       closeModal();
     });
   };

@@ -1,18 +1,18 @@
-/* Wiki links in pages (W11N; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
+/* Wiki links in pages (NoteTemplates; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
  * page), link chips that follow renames, heading and block links, live ![[embeds]] of a page, heading or block, and aliases
  * (a page answers to its other names). Links stay Markdown ([[page:id|Title]] or [[Title]], CONTRACT.md "Wiki links").
  * Registers: ACT w11n-go, w11n-create, w11n-alias-del (and editor hooks through AFE); adds resolve, linkify, linkifyDoc, jump,
- * items, onBracket, pickKey, aliasHTML … to W11N. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
+ * items, onBracket, pickKey, aliasHTML … to NoteTemplates. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
  * page or a page editor, which wait for that group; js/notes/templates-and-daily-ui.js keeps the picker's key listener and the
  * ACT stubs at this file's old place).
  * Tests: test/wave11-notes.smoke.js, test/csl-citations.smoke.js, test/page-tree.smoke.js, test/render-safety.smoke.js, test/notes-lazy.smoke.js,
  * test/html-tag.smoke.js (HT-63). */
 "use strict";
 (() => {
-  if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early
-  const C = W11NCore;
+  if (!NoteTemplates.test) return; // js/notes/templates-and-daily.js stopped early
+  const C = WikiLinks;
   const IT = LXP("w11n.");
-  const W = W11N;
+  const W = NoteTemplates;
   const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pidOf, pagesNow } = W._h;
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
 

@@ -9,6 +9,16 @@
   const ALIASES = {
     IOX: () => ImportFormats, // js/io/importers-more.js
     IOXUI: () => ImportUI, // js/io/import-ui.js
+    DocsR2: () => DocsViews, // js/notes/docs-png-export.js
+    DXR: () => DocsViews,
+    W9P: () => PagesStore, // js/notes/pages-store.js
+    W11N: () => NoteTemplates, // js/notes/templates-and-daily.js
+    W11NCore: () => WikiLinks, // js/notes/note-text.js
+    W11S: () => Search, // js/notes/search.js
+    W11Query: () => SearchQuery, // js/notes/search-query.js
+    W11Bib: () => Citations, // js/notes/citations-core.js
+    W12N: () => ZettelTools, // js/notes/zettel-tools.js
+    W12Csl: () => Csl, // js/notes/csl.js
   };
   Object.keys(ALIASES).forEach(k => Object.defineProperty(window, k, { get() { try { return ALIASES[k](); } catch (e) { return undefined; } } }));
 })();

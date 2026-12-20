@@ -3,7 +3,7 @@
 "use strict";
 const assert = require("node:assert");
 const SR = require("../lib/search-rank.js");
-const { W11Query: Q } = require("../js/notes/search-query.js");
+const { SearchQuery: Q } = require("../js/notes/search-query.js");
 
 let n = 0;
 const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };

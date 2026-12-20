@@ -22,7 +22,7 @@ const DocsOrg = (() => {
   const collections = () => objs("collection");
   const folders = () => objs("folder");
   const getO = id => { const r = id ? Store.all("pages")[id] : null; return r && r.otype && !r.deletedAt ? r : null; };
-  function write(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); try { renderSide(); } catch (e) { /* no sidebar */ } return r; }
+  function write(r) { r.updatedAt = Date.now(); PagesStore.save(r); scheduleRender(); try { renderSide(); } catch (e) { /* no sidebar */ } return r; }
   /** Create a folder or collection (in this workspace, optionally inside a folder) and save it. @returns {object} the record */
   function create(otype, title, parentId) {
     const ws = wsNow(); const r = { id: rid(), otype, title: String(title || "").trim().slice(0, 200) || (otype === "folder" ? IT("org.newFolder", "New folder") : IT("org.newColl", "New collection")), icon: "", members: [], parentId: otype === "folder" && getO(parentId) ? parentId : null, body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
@@ -31,7 +31,7 @@ const DocsOrg = (() => {
   }
   const rename = (id, title) => { const r = getO(id); if (!r) return null; r.title = String(title || "").trim().slice(0, 200) || r.title; return write(r); };
   /** Delete a folder or collection: its sub-folders move up to its parent and it leaves every folder that held it. @returns {boolean} */
-  function remove(id) { const r = getO(id); if (!r) return false; folders().forEach(f => { if (f.parentId === id) { f.parentId = r.parentId || null; write(f); } if ((f.members || []).includes(id)) { f.members = f.members.filter(x => x !== id); write(f); } }); W9P.remove(id); scheduleRender(); try { renderSide(); } catch (e) { /* none */ } return true; }
+  function remove(id) { const r = getO(id); if (!r) return false; folders().forEach(f => { if (f.parentId === id) { f.parentId = r.parentId || null; write(f); } if ((f.members || []).includes(id)) { f.members = f.members.filter(x => x !== id); write(f); } }); PagesStore.remove(id); scheduleRender(); try { renderSide(); } catch (e) { /* none */ } return true; }
   /** Add a member (a doc, collection or folder) to a folder or collection (taking it off the collection's exclusions). @returns {boolean} */
   function add(id, mid) { const r = getO(id); if (!r || !mid || mid === id) return false; if ((r.excluded || []).includes(mid)) r.excluded = r.excluded.filter(x => x !== mid); if ((r.members || []).includes(mid)) { write(r); return false; } r.members = (r.members || []).concat([mid]); write(r); return true; }
   /** Take a member out of a folder or collection (a rule-matched doc of a collection is excluded instead). @returns {boolean} */

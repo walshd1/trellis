@@ -1,14 +1,14 @@
-/* The pages collection (W9P; prefix w9p; CONTRACT.md section 4 and the notes chapter): a write-through cache over the Store
- * (S.pages ↔ Store "pages"; W9P.flush() writes pending edits), per-block merge stamps so concurrent edits of different blocks
+/* The pages collection (PagesStore; prefix w9p; CONTRACT.md section 4 and the notes chapter): a write-through cache over the Store
+ * (S.pages ↔ Store "pages"; PagesStore.flush() writes pending edits), per-block merge stamps so concurrent edits of different blocks
  * of a page both survive, tombstones (device meta), the migration of the old settings.pages map, and the workspace delete
  * layer (pages move with their workspace).
- * Globals: W9P {flush, …, _h: shared helpers for the other w9p files}. Registers: SWEEP_HOOKS, Store.on, Store.snapshotHook,
+ * Globals: PagesStore {flush, …, _h: shared helpers for the other w9p files}. Registers: SWEEP_HOOKS, Store.on, Store.snapshotHook,
  * Layers act:ox-ws-del. Loads at start-up, before js/notes/pages.js.
- * Tests: test/wave9-pages.smoke.js, test/crdt.test.js and every pages suite (they flush through W9P). */
+ * Tests: test/wave9-pages.smoke.js, test/crdt.test.js and every pages suite (they flush through PagesStore). */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  /** @type {any} open namespace: other code adds members (window.W9P is any in app/types/globals.d.ts) */ const W = window.W9P = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
+  /** @type {any} open namespace: other code adds members (window.PagesStore is any in app/types/globals.d.ts) */ const W = window.PagesStore = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
   const $1 = $; // core.js
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);

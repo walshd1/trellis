@@ -267,7 +267,7 @@ H.run(async () => {
   /* R10N-11 (FULL-ZETTELKASTEN 86): year-suffix disambiguation (2020a / 2020b) in the built-in author-date styles and in CSL
      styles that ask for it (Harvard), and CSL locale files: terms and month names in another language, loaded in Settings. */
   await T("R10N-11", async ({ p, ok, ev, go }) => {
-    const { W11Bib } = require("../js/notes/citations-core.js"); const W12Csl = require("../js/notes/csl.js");
+    const { Citations: W11Bib } = require("../js/notes/citations-core.js"); const W12Csl = require("../js/notes/csl.js");
     const lib = { a1: { id: "a1", type: "book", title: "Alpha", author: [{ family: "Luhmann", given: "Niklas" }], issued: { "date-parts": [[1981]] } }, a2: { id: "a2", type: "book", title: "Beta", author: [{ family: "Luhmann", given: "Niklas" }], issued: { "date-parts": [[1981]] } }, b: { id: "b", type: "book", title: "Gamma", author: [{ family: "Ahrens", given: "Sönke" }, { family: "Weber", given: "Max" }], issued: { "date-parts": [[2017, 3, 4]] } } };
     const keys = ["a2", "b", "a1"]; const ctx = { order: keys, lib };
     const ch = W11Bib.cluster([{ key: "a1" }, { key: "a2" }, { key: "b" }], lib, "chicago", false, ctx).text;

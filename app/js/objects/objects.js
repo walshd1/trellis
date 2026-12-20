@@ -40,7 +40,7 @@ const OM = (() => {
   const recsOf = otype => Object.values(PG()).filter(r => r && r.otype === otype && !r.deletedAt && inWs(r));
   const rid = () => "pg" + newId();
   const live = id => { const r = id ? PG()[id] : null; return r && !r.deletedAt ? r : null; };
-  function writeRec(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); sideSoon(); return r; }
+  function writeRec(r) { r.updatedAt = Date.now(); PagesStore.save(r); scheduleRender(); sideSoon(); return r; }
   /** A new object record of a kind (type, prop, set, …) in the pages collection, in the open workspace, saved. @returns {object} the record */
   function newRec(otype, fields, id) {
     const r = Object.assign({ id: id || rid(), otype, title: "", body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null }, fields);
@@ -121,7 +121,7 @@ const OM = (() => {
     const t = type(id); if (!t || t.builtin || t.plane) return false;
     const objs = objects().filter(rw => typeIdOf(rw.rec, rw.coll) === id);
     objs.forEach(rw => { if (o.trashObjects) { if (rw.coll === "tasks") trashTask(rw.id); else if (rw.coll === "pages") AFP.trash(rw.id); } else patchRec(rw.coll, rw.id, { typeId: null }); });
-    W9P.remove(id); scheduleRender(); sideSoon(); return true;
+    PagesStore.remove(id); scheduleRender(); sideSoon(); return true;
   }
 
   /* ================================================================ the property library */
@@ -165,7 +165,7 @@ const OM = (() => {
     types({ noPlane: true }).forEach(t => { if (t.props.includes(id)) updateType(t.id, { props: t.props.filter(x => x !== id) }); });
     objects().forEach(rw => { if ((rw.rec.lprops || []).includes(id)) patchRec(rw.coll, rw.id, { lprops: rw.rec.lprops.filter(x => x !== id) }); });
     Object.values(S.projects).forEach(p => { if (p && (p.fields || []).some(f => f.id === id)) { p.fields = p.fields.filter(f => f.id !== id); saveProject(p); } });
-    W9P.remove(id); scheduleRender(); return true;
+    PagesStore.remove(id); scheduleRender(); return true;
   }
   /* Migration of project fields into the library, and the mirror between the two (see the header). */
   let mirroring = false;
@@ -211,7 +211,7 @@ const OM = (() => {
   });
   /* createdBy / modifiedBy on local writes of tasks and pages (js/plane/home-analytics.js stamps a new task's createdBy the same way) */
   Store.intercept((op, origins) => {
-    if (op.kind !== "put" || !op.rec || (op.coll !== "tasks" && op.coll !== "pages") || (op.coll === "tasks" && !op.touch)) return; // pages are written with touch: false (W9P.save)
+    if (op.kind !== "put" || !op.rec || (op.coll !== "tasks" && op.coll !== "pages") || (op.coll === "tasks" && !op.touch)) return; // pages are written with touch: false (PagesStore.save)
     if (origins.some(o => o === "remote" || o === "load" || o === "import" || o === "restore" || o === "migrate" || o === "sandbox" || o === "timer")) return;
     const n = me(); if (op.coll === "pages" && !op.rec.createdBy && !Store.committed("pages", op.rec.id)) op.rec.createdBy = n;
     if (op.rec.modifiedBy !== n) op.rec.modifiedBy = n;
@@ -320,7 +320,7 @@ const OM = (() => {
   }
 
   /* ================================================================ creating objects and changing type */
-  function tplBody(tid, ttl, id) { const t = AFP.get(tid); if (!t) return null; try { return W11N.core.expand(t.body || "", { date: new Date(Date.now()), title: ttl, id }).marked; } catch (e) { return String(t.body || ""); } }
+  function tplBody(tid, ttl, id) { const t = AFP.get(tid); if (!t) return null; try { return NoteTemplates.core.expand(t.body || "", { date: new Date(Date.now()), title: ttl, id }).marked; } catch (e) { return String(t.body || ""); } }
   /** Create an object of a type (o: {title, tplId, open, parentId, task}) → row. The type's default template (or o.tplId)
    * gives its body and property values. */
   function createObject(typeId, o = {}) {
@@ -365,11 +365,11 @@ const OM = (() => {
     if (want === "tasks") {
       const tk = { id, title: AFP.titleOf(r) === LX("afd.untitled", "Untitled") && !r.title ? "" : r.title || "", notes: r.body || "", status: "inbox", tags: [], contexts: [], steps: [], attachments: [] };
       Object.assign(tk, keep); if (t.plane && t.plane !== "*") tk.projectId = t.plane;
-      W9P.remove(id); const made = createTask(tk); out = { id: made.id, coll: "tasks", rec: S.tasks[made.id] };
+      PagesStore.remove(id); const made = createTask(tk); out = { id: made.id, coll: "tasks", rec: S.tasks[made.id] };
     } else {
       const pg = Object.assign({ title: r.title || "", body: r.notes || "", parentId: null, order: Date.now(), cover: null, full: false, locked: false, favorite: false, updatedAt: Date.now(), deletedAt: null }, keep);
       if (r.workspaceId) pg.workspaceId = r.workspaceId;
-      purgeTask(id); W9P.save(pg); const made = pg;
+      purgeTask(id); PagesStore.save(pg); const made = pg;
       out = { id: made.id, coll: "pages", rec: AFP.get(made.id) };
     }
     scheduleRender(); sideSoon(); return out;
@@ -377,12 +377,12 @@ const OM = (() => {
   /** "Use as template": a copy of the object among the templates, tied to its type (tplType). */
   function useAsTemplate(coll, id) {
     const rw = row(id); if (!rw || rw.coll === "projects") return null;
-    const box = W11N.tplBox(); const r = rw.rec;
+    const box = NoteTemplates.tplBox(); const r = rw.rec;
     const p = AFP.create({ title: title(rw), parentId: box.id });
     AFP.update(p.id, { body: rw.coll === "tasks" ? r.notes || "" : r.body || "", icon: r.icon || "", cf: r.cf ? JSON.parse(JSON.stringify(r.cf)) : undefined, tplType: typeIdOf(r, rw.coll) });
     return AFP.get(p.id);
   }
-  const templatesOf = typeId => (W11N.templates() || []).filter(p => (p.tplType || "page") === typeId);
+  const templatesOf = typeId => (NoteTemplates.templates() || []).filter(p => (p.tplType || "page") === typeId);
 
   /* ================================================================ lazy UI */
   let uiP = null;

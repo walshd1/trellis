@@ -282,7 +282,7 @@
   let mentionRange = null;
   document.addEventListener("input", e => {
     const host = e.target && e.target.closest && e.target.closest(".afp-body .afp-seg"); if (!host || e.data !== "[") return;
-    if (window.W11N && typeof W11N.onBracket === "function" && W11N.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/notes/wikilinks.js)
+    if (window.NoteTemplates && typeof NoteTemplates.onBracket === "function" && NoteTemplates.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/notes/wikilinks.js)
     const ta = e.target.tagName === "TEXTAREA" ? e.target : null;
     if (ta) { if (ta.value.slice(0, ta.selectionStart).endsWith("[[")) openMention({ ta }); return; }
     const sel = getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return; const n = sel.anchorNode;

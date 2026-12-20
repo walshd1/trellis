@@ -102,7 +102,7 @@
       if (x.tags.length) x.pg.tags = [...new Set(x.tags)]; // front-matter tags (tags: [a, b] / a YAML list / tag:) are doc tags (docs-org.js page.tags; FULL-AFFINE N2, test/g-notes.smoke.js GN-06)
       x.pg.body = t.trim();
     }
-    try { W9P.flush(); } catch (e) { /* pages saved later */ }
+    try { PagesStore.flush(); } catch (e) { /* pages saved later */ }
     return { pages: made, projects: [] };
   }
   W._r = { docxToMd, importDocx, obsidian };

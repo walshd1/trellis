@@ -471,6 +471,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `js/core/legacy-globals.js`, the last start-up script, so tests and saved snippets that use them keep working; app
   code, the server's vendored copies and the tooling use only the new names. Tests LG-01 to LG-03
   (`app/test/legacy-globals.test.js`). Clean code audit A11 step 7.
+- App: the notes globals have descriptive names: `PagesStore` (was `W9P`), `NoteTemplates` (`W11N`), `WikiLinks`
+  (`W11NCore`), `Search` (`W11S`), `SearchQuery` (`W11Query`), `Citations` (`W11Bib`), `ZettelTools` (`W12N`) and `Csl`
+  (`W12Csl`); `DocsR2` and `DXR`, already aliases of `DocsViews`, move to `js/core/legacy-globals.js` with the others.
+  The modules' Node exports take the new names too. Clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

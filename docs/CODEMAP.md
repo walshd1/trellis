@@ -437,7 +437,7 @@ Folder: `app/js/sync`. Contract: [CONTRACT.md, sync](../app/CONTRACT.md#feature-
 | [`js/sync/server-on-web.js`](#f-js-sync-server-on-web-js) | start-up | The Trellis Sync server on the plain web page, with "Allow insecure connections" (W5D |
 | [`js/sync/devices.js`](#f-js-sync-devices-js) | start-up | Devices: per-device sync credentials, remote removal and pairing, the start-up part (prefix dv, strings dev.*; package j-devices; docs/SECURITY-MODEL.md "5d. Devices"; … |
 | [`js/sync/http-banner.js`](#f-js-sync-http-banner-js) | start-up | A banner while syncing over plain HTTP, dismissible per destination (W6D |
-| [`js/sync/server-api.js`](#f-js-sync-server-api-js) | start-up | The user's sync server for the app (W9P |
+| [`js/sync/server-api.js`](#f-js-sync-server-api-js) | start-up | The user's sync server for the app (PagesStore |
 | [`js/sync/live-push.js`](#f-js-sync-live-push-js) | start-up | Live push from the sync server |
 | [`js/sync/live-upload.js`](#f-js-sync-live-upload-js) | start-up | Upload at once while the live channel to a Trellis Sync server is connected (W11P.upload / setLiveUpload |
 | [`js/sync/sync-safety.js`](#f-js-sync-sync-safety-js) | start-up | Sync warnings (files left out |
@@ -601,7 +601,7 @@ A banner while syncing over plain HTTP, dismissible per destination (W6D
 <a id="f-js-sync-server-api-js"></a>
 ### js/sync/server-api.js
 
-The user's sync server for the app (W9P
+The user's sync server for the app (PagesStore
 
 - Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Sections 2, 3 and 5 (Unsplash, moved before the link previews: it registers nothing). The plan's settings/list-backgrounds.js would load earlier. Do not add later sections (SETTINGS order).
 - Tests: live-upload-switch.smoke.js, wave9-pages.smoke.js
@@ -2165,18 +2165,18 @@ Folder: `app/js/notes`. Contract: [CONTRACT.md, notes](../app/CONTRACT.md#featur
 | [`js/notes/editor-core.js`](#f-js-notes-editor-core-js) | start-up | Trellis block editor for notes and pages (AFE |
 | [`js/notes/pages.js`](#f-js-notes-pages-js) | start-up | AppFlowy parity, package B |
 | [`js/notes/mentions-page.js`](#f-js-notes-mentions-page-js) | start-up | @person mentions, the page and the picker (AppFlowy parity package D, prefix afa |
-| [`js/notes/pages-store.js`](#f-js-notes-pages-store-js) | start-up | The pages collection (W9P |
-| [`js/notes/link-previews.js`](#f-js-notes-link-previews-js) | start-up | Link preview cards fetched through the sync server (W9P |
+| [`js/notes/pages-store.js`](#f-js-notes-pages-store-js) | start-up | The pages collection (PagesStore |
+| [`js/notes/link-previews.js`](#f-js-notes-link-previews-js) | start-up | Link preview cards fetched through the sync server (PagesStore |
 | [`js/notes/mentions.js`](#f-js-notes-mentions-js) | start-up | Mentions (W9A; prefix w9a, w12u): @name mentions of the user in tasks, comments and pages, with an unread state per device (localStorage, never synced), the sidebar … |
 | [`js/notes/zettel.js`](#f-js-notes-zettel-js) | start-up | Trellis Zettelkasten mode |
 | [`js/notes/app-link-previews.js`](#f-js-notes-app-link-previews-js) | start-up | PDF embeds by web address and link preview cards in the desktop and mobile apps (W10A |
 | [`js/notes/note-text.js`](#f-js-notes-note-text-js) | start-up | Pure note text helpers |
-| [`js/notes/templates-and-daily.js`](#f-js-notes-templates-and-daily-js) | start-up | Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (W11N |
-| [`js/notes/templates-and-daily-ui.js`](#f-js-notes-templates-and-daily-ui-js) | start-up | Templates and daily notes, the page side (W11N |
+| [`js/notes/templates-and-daily.js`](#f-js-notes-templates-and-daily-js) | start-up | Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (NoteTemplates |
+| [`js/notes/templates-and-daily-ui.js`](#f-js-notes-templates-and-daily-ui-js) | start-up | Templates and daily notes, the page side (NoteTemplates |
 | [`js/notes/search-query.js`](#f-js-notes-search-query-js) | start-up | Search query language, pure |
-| [`js/notes/citations-core.js`](#f-js-notes-citations-core-js) | start-up | Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). |
-| [`js/notes/search.js`](#f-js-notes-search-js) | start-up | App-wide search (W11S |
-| [`js/notes/zettel-tools.js`](#f-js-notes-zettel-tools-js) | start-up | Slip-box tools, start-up part (W12N |
+| [`js/notes/citations-core.js`](#f-js-notes-citations-core-js) | start-up | Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (Citations; Node tests). |
+| [`js/notes/search.js`](#f-js-notes-search-js) | start-up | App-wide search (Search |
+| [`js/notes/zettel-tools.js`](#f-js-notes-zettel-tools-js) | start-up | Slip-box tools, start-up part (ZettelTools |
 | [`js/notes/docs-core.js`](#f-js-notes-docs-core-js) | start-up | Trellis docs and sharing wave |
 | [`js/notes/docs-history.js`](#f-js-notes-docs-history-js) | start-up | Version history for document pages, start-up part |
 | [`js/notes/docs-publish.js`](#f-js-notes-docs-publish-js) | start-up | Publish to the web and standalone HTML |
@@ -2186,9 +2186,9 @@ Folder: `app/js/notes`. Contract: [CONTRACT.md, notes](../app/CONTRACT.md#featur
 | [`js/notes/docs-ai.js`](#f-js-notes-docs-ai-js) | start-up | AI for document pages, start-up part |
 | [`js/notes/docs-io.js`](#f-js-notes-docs-io-js) | start-up | Import and export for pages |
 | [`js/notes/docs-org.js`](#f-js-notes-docs-org-js) | start-up | Organisation of documents, start-up part |
-| [`js/notes/docs-png-export.js`](#f-js-notes-docs-png-export-js) | start-up | Docs views, start-up part (DocsViews / DXR |
-| [`js/notes/citation-styles.js`](#f-js-notes-citation-styles-js) | lazy, loaded by `js/notes/search.js Lazy.group("cite")` | Citation styles and export with citations (W12N, shared with js/notes/zettel-tools.js |
-| [`js/notes/citations.js`](#f-js-notes-citations-js) | lazy, loaded by `js/notes/search.js Lazy.group("cite")` | Citations in notes (W11S, shared with js/notes/search.js |
+| [`js/notes/docs-png-export.js`](#f-js-notes-docs-png-export-js) | start-up | Docs views, start-up part (DocsViews |
+| [`js/notes/citation-styles.js`](#f-js-notes-citation-styles-js) | lazy, loaded by `js/notes/search.js Lazy.group("cite")` | Citation styles and export with citations (ZettelTools, shared with js/notes/zettel-tools.js |
+| [`js/notes/citations.js`](#f-js-notes-citations-js) | lazy, loaded by `js/notes/search.js Lazy.group("cite")` | Citations in notes (Search, shared with js/notes/search.js |
 | [`js/notes/csl.js`](#f-js-notes-csl-js) | lazy, loaded by `js/notes/search.js Lazy.group("cite")` | A small CSL 1.0 processor, pure |
 | [`js/notes/docs-ai-ui.js`](#f-js-notes-docs-ai-ui-js) | lazy, loaded by `js/notes/docs-ai.js Lazy.group("docsai")` | AI for document pages, the tools |
 | [`js/notes/docs-blocksel.js`](#f-js-notes-docs-blocksel-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Block selection in page editors |
@@ -2209,11 +2209,11 @@ Folder: `app/js/notes`. Contract: [CONTRACT.md, notes](../app/CONTRACT.md#featur
 | [`js/notes/office-export.js`](#f-js-notes-office-export-js) | lazy, loaded by `js/notes/docs-io.js Lazy.group("office")` | Trellis office exports, UI (CONTRACT.md "Office exports" |
 | [`js/notes/pages-extras.js`](#f-js-notes-pages-extras-js) | lazy, loaded by `js/notes/docs-blocksel.js`, `js/notes/docs-views.js`, `js/projects/workspaces.js`, `js/whiteboard/whiteboard.js` | Page and editor extras loaded on first use |
 | [`js/notes/pages-view.js`](#f-js-notes-pages-view-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js. Split out of … |
-| [`js/notes/search-dialogs.js`](#f-js-notes-search-dialogs-js) | lazy, loaded by `js/notes/search.js` | App-wide search dialogs (W11S |
-| [`js/notes/wikilinks.js`](#f-js-notes-wikilinks-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Wiki links in pages (W11N |
+| [`js/notes/search-dialogs.js`](#f-js-notes-search-dialogs-js) | lazy, loaded by `js/notes/search.js` | App-wide search dialogs (Search |
+| [`js/notes/wikilinks.js`](#f-js-notes-wikilinks-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Wiki links in pages (NoteTemplates |
 | [`js/notes/zettel-folder.js`](#f-js-notes-zettel-folder-js) | lazy, loaded by `js/notes/zettel-more-ui.js`, `js/notes/zettel-tools.js` | Live folder of Markdown files for the slip box (row 102 |
 | [`js/notes/zettel-more-ui.js`](#f-js-notes-zettel-more-ui-js) | lazy, loaded by `js/notes/zettel-tools.js Lazy.group("zettelkasten")` | Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M |
-| [`js/notes/zettel-note-tools.js`](#f-js-notes-zettel-note-tools-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Slip-box note tools (W12N |
+| [`js/notes/zettel-note-tools.js`](#f-js-notes-zettel-note-tools-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Slip-box note tools (ZettelTools |
 | [`js/notes/zettel-views.js`](#f-js-notes-zettel-views-js) | lazy, loaded by `js/notes/zettel.js Lazy.group("zkview")` | Slip-box views (prefix zk; the Lazy group "zkview" of js/notes/zettel.js). Tests: test/zettel.smoke.js (ZK-xx). Split out of js/notes/zettel.js for the start-up weight: … |
 | [`lib/doc-render.js`](#f-lib-doc-render-js) | lazy, loaded by `js/notes/docs-ai-ui.js`, `js/notes/docs-publish.js Lazy.group("publish")`, `js/notes/zettel-more-ui.js`, `js/spaces/share-ui.js` | Trellis strict document renderer (docs and sharing wave |
 | [`lib/docmodel.js`](#f-lib-docmodel-js) | lazy, loaded by `js/notes/docs-io.js Lazy.group("office")` | Trellis document model for office exports (CONTRACT.md "Office exports") |
@@ -2250,18 +2250,18 @@ AppFlowy parity, package B
 <a id="f-js-notes-pages-store-js"></a>
 ### js/notes/pages-store.js
 
-The pages collection (W9P
+The pages collection (PagesStore
 
-- Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Creates window.W9P (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. W9P._h holds the IIFE helpers the next three files use.
-- Defines (main: `W9P`): `W9P`
-- Tests: agendas.smoke.js*, ai-build.smoke.js*, ai-images.smoke.js*, atrest.smoke.js*, collab.smoke.js*, crdt.test.js*, csl-citations.smoke.js*, docs-ai.smoke.js*, docs-comments.smoke.js*, docs-editor.smoke.js*, docs-embeds.smoke.js*, docs-history.smoke.js*, docs-io.smoke.js*, docs-org.smoke.js*, docs-publish.smoke.js*, edgeless-sync.smoke.js*, edgeless.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, live-edit.smoke.js*, live-upload-switch.smoke.js*, notes-lazy.smoke.js*, objects.smoke.js*, office-export.smoke.js*, pages-parity.smoke.js*, r10-collab.smoke.js*, r10-notes.smoke.js*, r10-presets.smoke.js*, r10.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r2-bugs.smoke.js*, r3-affine.smoke.js*, render-safety.smoke.js*, restore-pages.smoke.js*, save-errors.smoke.js, slip-box-extras.smoke.js*, spaces-r3.smoke.js*, upgrade-paths.smoke.js, w13-cal.smoke.js*, wave10-ai.smoke.js*, wave11-notes.smoke.js*, wave9-pages.smoke.js, wave9-pages.test.js*, zettel.smoke.js*
+- Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Creates window.PagesStore (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. PagesStore._h holds the IIFE helpers the next three files use.
+- Defines (main: `PagesStore`): `PagesStore`
+- Tests: save-errors.smoke.js, upgrade-paths.smoke.js, wave9-pages.smoke.js
 
 <a id="f-js-notes-link-previews-js"></a>
 ### js/notes/link-previews.js
 
-Link preview cards fetched through the sync server (W9P
+Link preview cards fetched through the sync server (PagesStore
 
-- Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through W9P._h.known().
+- Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through PagesStore._h.known().
 - Tests: wave9-pages.smoke.js
 
 <a id="f-js-notes-mentions-js"></a>
@@ -2294,23 +2294,23 @@ PDF embeds by web address and link preview cards in the desktop and mobile apps 
 
 Pure note text helpers
 
-- Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/note-text.test.js.
-- Defines (main: `W11NCore`): `W11NCore`
-- Tests: csl-citations.smoke.js, globals.smoke.js*, note-text.test.js, regex-safety.test.js, wave11-notes.smoke.js
+- Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. The pure part (WikiLinks) with module.exports for test/note-text.test.js.
+- Defines (main: `WikiLinks`): `WikiLinks`
+- Tests: csl-citations.smoke.js, note-text.test.js, regex-safety.test.js, wave11-notes.smoke.js
 
 <a id="f-js-notes-templates-and-daily-js"></a>
 ### js/notes/templates-and-daily.js
 
-Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (W11N
+Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (NoteTemplates
 
-- Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use.
-- Defines (main: `W11N`): `W11N`
-- Tests: csl-citations.smoke.js, extension-order.smoke.js*, g-notes.smoke.js*, globals.smoke.js*, html-tag.smoke.js*, lazy-groups.smoke.js*, note-text.test.js*, notes-lazy.smoke.js*, objects.smoke.js*, r10-notes.smoke.js*, r2-affine.smoke.js*, r2-anytype.smoke.js*, r3-affine.smoke.js*, render-safety.smoke.js*, wave11-notes.smoke.js
+- Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. Creates NoteTemplates (the merged test hook; {core} when it stops early). NoteTemplates._h holds the IIFE helpers the next two files use.
+- Defines (main: `NoteTemplates`): `NoteTemplates`
+- Tests: csl-citations.smoke.js, wave11-notes.smoke.js
 
 <a id="f-js-notes-templates-and-daily-ui-js"></a>
 ### js/notes/templates-and-daily-ui.js
 
-Templates and daily notes, the page side (W11N
+Templates and daily notes, the page side (NoteTemplates
 
 - Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. The rest of sections 5 and 6: the afp-page BODY wrapper, the AFTER entry, the slash command, palette, keys, sidebar button and the w11n Settings section. Do not add later sections here (renderSide / SETTINGS order).
 - Tests: csl-citations.smoke.js, wave11-notes.smoke.js
@@ -2320,35 +2320,35 @@ Templates and daily notes, the page side (W11N
 
 Search query language, pure
 
-- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/search-citations.test.js.
-- Defines (main: `W11Query`): `W11Query`
-- Tests: csl-citations.smoke.js, globals.smoke.js*, search-citations.smoke.js, search-citations.test.js, search-rank.test.js
+- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Pure SearchQuery, module.exports { SearchQuery } for test/search-citations.test.js.
+- Defines (main: `SearchQuery`): `SearchQuery`
+- Tests: csl-citations.smoke.js, search-citations.smoke.js, search-citations.test.js, search-rank.test.js
 
 <a id="f-js-notes-citations-core-js"></a>
 ### js/notes/citations-core.js
 
-Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests).
+Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (Citations; Node tests).
 
-- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Pure W11Bib, module.exports { W11Bib } for the wave11-search / wave12-notes unit tests.
-- Defines (main: `W11Bib`): `W11Bib`
-- Tests: csl-citations.smoke.js, csl-citations.test.js, globals.smoke.js*, notes-lazy.smoke.js*, r10-notes.smoke.js, search-citations.smoke.js, search-citations.test.js
+- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Pure Citations, module.exports { Citations } for the wave11-search / wave12-notes unit tests.
+- Defines (main: `Citations`): `Citations`
+- Tests: csl-citations.smoke.js, csl-citations.test.js, html-tag.smoke.js*, r10-notes.smoke.js, search-citations.smoke.js, search-citations.test.js
 
 <a id="f-js-notes-search-js"></a>
 ### js/notes/search.js
 
-App-wide search (W11S
+App-wide search (Search
 
-- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries.
-- Defines (main: `W11S`): `W11S`, `zkResultsHTML`
-- Tests: csl-citations.smoke.js, extension-order.smoke.js*, features.smoke.js, globals.smoke.js*, html-tag.smoke.js*, notes-lazy.smoke.js*, notes-split.test.js, search-citations.smoke.js, search-rank.test.js
+- Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Creates Search (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries.
+- Defines (main: `Search`): `Search`, `zkResultsHTML`
+- Tests: ai-writer.smoke.js*, csl-citations.smoke.js, features.smoke.js, mindwtr-gaps.smoke.js*, notes-split.test.js, page-tree.smoke.js*, search-citations.smoke.js, search-rank.test.js, wave7-ui.smoke.js*, workspaces-scope.smoke.js*
 
 <a id="f-js-notes-zettel-tools-js"></a>
 ### js/notes/zettel-tools.js
 
-Slip-box tools, start-up part (W12N
+Slip-box tools, start-up part (ZettelTools
 
-- Loads: start-up; From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph.
-- Defines (main: `ZKX`): `W12N`, `ZKX`
+- Loads: start-up; From js/wave12-notes.js (step 3), at its slot in section order. Creates ZettelTools (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph.
+- Defines (main: `ZKX`): `ZettelTools`, `ZKX`
 - Tests: csl-citations.smoke.js, folder-fsa.smoke.js*, html-tag.smoke.js*, notes-split.test.js, slip-box-extras.smoke.js
 
 <a id="f-js-notes-docs-core-js"></a>
@@ -2435,16 +2435,16 @@ Organisation of documents, start-up part
 <a id="f-js-notes-docs-png-export-js"></a>
 ### js/notes/docs-png-export.js
 
-Docs views, start-up part (DocsViews / DXR
+Docs views, start-up part (DocsViews
 
-- Loads: start-up; From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2). Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use.
-- Defines (main: `DocsViews`): `DocsViews`, `DocsR2`, `DXR`
+- Loads: start-up; From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Its old global names are aliases in js/core/legacy-globals.js. Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use.
+- Defines (main: `DocsViews`): `DocsViews`
 - Tests: html-tag.smoke.js*, notes-lazy.smoke.js*
 
 <a id="f-js-notes-citation-styles-js"></a>
 ### js/notes/citation-styles.js
 
-Citation styles and export with citations (W12N, shared with js/notes/zettel-tools.js
+Citation styles and export with citations (ZettelTools, shared with js/notes/zettel-tools.js
 
 - Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave12-notes.js (step 3), at its slot in section order. The plan's target was notes/citations.js (wave11-search.js's slot, earlier): appending there would move the w12n-csl SETTINGS_SECTIONS entry ahead of the entries pushed between the two slots. Holds docxBytes (test/ooxml.test.js reads it).
 - Tests: csl-citations.smoke.js, features.smoke.js, html-tag.smoke.js, ooxml.test.js
@@ -2452,7 +2452,7 @@ Citation styles and export with citations (W12N, shared with js/notes/zettel-too
 <a id="f-js-notes-citations-js"></a>
 ### js/notes/citations.js
 
-Citations in notes (W11S, shared with js/notes/search.js
+Citations in notes (Search, shared with js/notes/search.js
 
 - Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave11-search.js (step 3), at its slot in section order. Stays at wave11-search.js's slot (the plan loads it at #127): its w11s SETTINGS_SECTIONS entry and AFTER entry keep their order, and it wraps ZK.importFiles / ACT zk-import* right after the search part.
 - Tests: csl-citations.smoke.js, features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js, search-citations.smoke.js
@@ -2462,8 +2462,8 @@ Citations in notes (W11S, shared with js/notes/search.js
 
 A small CSL 1.0 processor, pure
 
-- Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/csl-citations.test.js.
-- Defines (main: `W12Csl`): `W12Csl`
+- Loads: lazy, loaded by `js/notes/search.js Lazy.group("cite")`; From js/wave12-notes.js (step 3), at its slot in section order. Pure Csl with module.exports for test/csl-citations.test.js.
+- Defines (main: `Csl`): `Csl`
 - Tests: csl-citations.smoke.js, csl-citations.test.js, features.smoke.js, notes-lazy.smoke.js, r10-notes.smoke.js
 
 <a id="f-js-notes-docs-ai-ui-js"></a>
@@ -2535,7 +2535,7 @@ Organisation of documents, the pages
 
 Docs: Export as PNG, the page drawn on a canvas at 2× (prefix dxr): headings, paragraphs, lists, quotes, code and images laid out on a canvas and saved as a PNG. Lazy: …
 
-- Loads: lazy, loaded by `js/notes/docs-png-export.js`; Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DXR.exportPng).
+- Loads: lazy, loaded by `js/notes/docs-png-export.js`; Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DocsViews.exportPng).
 - Tests: none found
 
 <a id="f-js-notes-docs-publish-talk-js"></a>
@@ -2559,7 +2559,7 @@ Publish to the web, the dialogs
 
 Docs views (DocsViews
 
-- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/docs-r2.js (step 3). DocsViews; DocsR2 is its alias. The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks.
+- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/docs-r2.js (step 3). DocsViews (its old names are aliases in js/core/legacy-globals.js). The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks.
 - Tests: features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js
 
 <a id="f-js-notes-drawing-editor-js"></a>
@@ -2623,7 +2623,7 @@ Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core
 <a id="f-js-notes-search-dialogs-js"></a>
 ### js/notes/search-dialogs.js
 
-App-wide search dialogs (W11S
+App-wide search dialogs (Search
 
 - Loads: lazy, loaded by `js/notes/search.js`
 - Tests: notes-split.test.js, search-citations.smoke.js
@@ -2631,9 +2631,9 @@ App-wide search dialogs (W11S
 <a id="f-js-notes-wikilinks-js"></a>
 ### js/notes/wikilinks.js
 
-Wiki links in pages (W11N
+Wiki links in pages (NoteTemplates
 
-- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. W11N.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js.
+- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. NoteTemplates.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js.
 - Tests: csl-citations.smoke.js, features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js, page-tree.smoke.js, render-safety.smoke.js, wave11-notes.smoke.js
 
 <a id="f-js-notes-zettel-folder-js"></a>
@@ -2656,9 +2656,9 @@ Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M
 <a id="f-js-notes-zettel-note-tools-js"></a>
 ### js/notes/zettel-note-tools.js
 
-Slip-box note tools (W12N
+Slip-box note tools (ZettelTools
 
-- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; Lazy, in the Lazy group "editor" (d-notes split): W12N's note tools, out of js/notes/zettel-tools.js, which keeps W12N and the #tag key listener.
+- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; Lazy, in the Lazy group "editor" (d-notes split): ZettelTools's note tools, out of js/notes/zettel-tools.js, which keeps ZettelTools and the #tag key listener.
 - Tests: features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js
 
 <a id="f-js-notes-zettel-views-js"></a>
@@ -3303,7 +3303,7 @@ Folder: `app/js/io`. Contract: [CONTRACT.md, io](../app/CONTRACT.md#feature-io).
 | [`js/io/sign-in-import.js`](#f-js-io-sign-in-import-js) | start-up | Trello and Microsoft To Do import by signing in (pure |
 | [`js/io/trello-handoff.js`](#f-js-io-trello-handoff-js) | start-up | Trello sign-in hand-off between tabs (W7D |
 | [`js/io/pdf-writer.js`](#f-js-io-pdf-writer-js) | start-up | Built-in PDF writer, pure |
-| [`js/io/pdf-export.js`](#f-js-io-pdf-export-js) | start-up | Export a page as PDF with the built-in writer, from the page's More dialog (W9P |
+| [`js/io/pdf-export.js`](#f-js-io-pdf-export-js) | start-up | Export a page as PDF with the built-in writer, from the page's More dialog (PagesStore |
 | [`js/io/export-zip.js`](#f-js-io-export-zip-js) | start-up | Export everything as one ZIP and restore it |
 | [`js/io/pdf-unicode.js`](#f-js-io-pdf-unicode-js) | start-up | PDF export with an embedded Unicode font (W10A |
 | [`js/io/diagnostics.js`](#f-js-io-diagnostics-js) | lazy, loaded by `js/sync/sync-settings.js` | Opt-in diagnostic report for beta testers, built only when asked, shown for review and never sent |
@@ -3384,7 +3384,7 @@ Built-in PDF writer, pure
 <a id="f-js-io-pdf-export-js"></a>
 ### js/io/pdf-export.js
 
-Export a page as PDF with the built-in writer, from the page's More dialog (W9P
+Export a page as PDF with the built-in writer, from the page's More dialog (PagesStore
 
 - Loads: start-up; From js/wave9-pages.js (step 3), at its slot in section order. Sets ACT w9p-pdf and wraps ACT afp-more; js/io/pdf-unicode.js (wave10-ai.js's slot) replaces w9p-pdf later.
 - Tests: wave9-pages.smoke.js
@@ -5140,6 +5140,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `Choices` | `js/settings/choices.js` |
 | `CHOICES` | `js/core/ui-base.js` |
 | `chordStatus` | `js/core/main.js` |
+| `Citations` | `js/notes/citations-core.js` |
 | `clearBoardPos` | `js/core/core-tasks.js` |
 | `clone` | `js/core/core.js` |
 | `cloneOpt` | `js/core/core.js` |
@@ -5166,6 +5167,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `counts` | `js/core/ui-sidebar.js` |
 | `createProject` | `js/core/core-projects.js` |
 | `createTask` | `js/core/core-tasks.js` |
+| `Csl` | `js/notes/csl.js` |
 | `ctx` | `js/ai/stt-whisper-worker.js`, `js/core/core.js` |
 | `cur` | `js/tasks/drawer.js` |
 | `curProject` | `js/core/core.js` |
@@ -5199,7 +5201,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `DocsIO` | `js/notes/docs-io.js` |
 | `DocsOrg` | `js/notes/docs-org.js` |
 | `DocsPublish` | `js/notes/docs-publish.js` |
-| `DocsR2` | `js/notes/docs-png-export.js` |
 | `DocsViews` | `js/notes/docs-png-export.js` |
 | `doneToggle` | `js/core/ui-rows.js` |
 | `downGhost` | `js/tasks/planning.js` |
@@ -5240,7 +5241,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `DXK` | `js/notes/docs-editor.js` |
 | `DXO` | `js/notes/docs-org.js` |
 | `DXP` | `js/notes/docs-publish.js` |
-| `DXR` | `js/notes/docs-png-export.js` |
 | `E2ESetup` | `js/sync/e2e-setup.js` |
 | `Edgeless` | `js/whiteboard/whiteboard.js` |
 | `EditMerge` | `js/sync/edit-merge.js` |
@@ -5495,6 +5495,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `notesLineHTML` | `js/core/ui-rows.js` |
 | `notesMarkdownHTML` | `js/tasks/markdown-notes.js` |
 | `notesPreview` | `js/tasks/drawer-ui.js` |
+| `NoteTemplates` | `js/notes/templates-and-daily.js` |
 | `nowStr` | `js/core/core.js` |
 | `ObjModel` | `lib/objmodel.js` |
 | `OfficeExport` | `js/notes/office-export.js` |
@@ -5526,6 +5527,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `OXPLG_EXTRA` | `js/integrations/plugins-api.js` |
 | `p` | `js/core/ui-rows.js`, `js/tasks/outline.js` |
 | `pad` | `js/core/core.js` |
+| `PagesStore` | `js/notes/pages-store.js` |
 | `PagesX` | `js/notes/pages-extras.js` |
 | `PAL_EXTRA` | `js/core/ui-base.js` |
 | `PALETTE` | `js/core/core.js` |
@@ -5781,10 +5783,12 @@ Every global name, with the file that defines it (several when more than one fil
 | `scheduleRender` | `js/core/ui-render.js` |
 | `scope` | `js/core/ui-filters.js` |
 | `scopeOf` | `js/core/main.js` |
+| `Search` | `js/notes/search.js` |
 | `SEARCH_DIALECTS` | `js/tasks/cross-tool-extras.js` |
 | `searchExtraCount` | `js/views/view-options.js` |
 | `searchFilterList` | `js/views/view-options.js` |
 | `searchHeadActions` | `js/views/view-options.js` |
+| `SearchQuery` | `js/notes/search-query.js` |
 | `searchQueryCore` | `js/tasks/cross-tool-extras.js` |
 | `secNoteBtnHTML` | `js/projects/project-menu.js` |
 | `secNotesHTML` | `js/projects/project-menu.js` |
@@ -6066,16 +6070,9 @@ Every global name, with the file that defines it (several when more than one fil
 | `W10I` | `js/platform/web-push.js` |
 | `W10IUI` | `js/platform/web-push-settings.js` |
 | `W10U` | `js/settings/settings-search.js` |
-| `W11Bib` | `js/notes/citations-core.js` |
-| `W11N` | `js/notes/templates-and-daily.js` |
-| `W11NCore` | `js/notes/note-text.js` |
 | `W11P` | `js/core/render-perf.js` |
-| `W11Query` | `js/notes/search-query.js` |
-| `W11S` | `js/notes/search.js` |
 | `W11X` | `js/security/redaction.js`, `js/security/sanitizer.js` |
 | `W12C` | `js/sync/live-upload-switch.js` |
-| `W12Csl` | `js/notes/csl.js` |
-| `W12N` | `js/notes/zettel-tools.js` |
 | `W12S` | `js/integrations/issue-sources-more.js` |
 | `W12U` | `js/settings/look-presets.js` |
 | `W13A` | `js/tasks/interact.js` |
@@ -6108,7 +6105,6 @@ Every global name, with the file that defines it (several when more than one fil
 | `W7U` | `js/tasks/task-names-in-views.js` |
 | `W9A` | `js/i18n/leftovers.js` |
 | `W9D` | `js/tasks/default-times.js` |
-| `W9P` | `js/notes/pages-store.js` |
 | `W9U` | `js/tasks/checklist.js` |
 | `W9UTable` | `js/notes/editor-core.js` |
 | `wakeLock` | `js/views/views.js` |
@@ -6120,6 +6116,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `weekStreak` | `js/tasks/cross-tool-extras.js` |
 | `whenReady` | `js/core/core-persist.js` |
 | `whereLabel` | `js/core/ui-quickadd.js` |
+| `WikiLinks` | `js/notes/note-text.js` |
 | `withoutRender` | `js/core/ui-render.js` |
 | `WORK_NAV` | `js/core/ui-sidebar.js` |
 | `wsActive` | `js/projects/workspaces.js` |
@@ -6134,6 +6131,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `ymd` | `js/core/core.js` |
 | `Zettel` | `js/notes/zettel.js` |
 | `ZettelCore` | `js/notes/zettel.js` |
+| `ZettelTools` | `js/notes/zettel-tools.js` |
 | `Zip` | `js/io/zip.js` |
 | `ZK` | `js/notes/zettel.js` |
 | `ZKF` | `js/notes/zettel-folder.js` |

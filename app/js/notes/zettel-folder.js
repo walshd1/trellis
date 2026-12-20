@@ -72,7 +72,7 @@ const ZKF = (() => {
       }
       if (!first && here()) [...F.files.keys()].filter(n => !seen.has(n)).forEach(n => { const pid = F.files.get(n).pid; F.files.delete(n); if (F.byPid.get(pid) === n) F.byPid.delete(pid); const p = AFP.get(pid); if (p && !p.deletedAt) { X.quiet = F.busy = true; try { AFP.trash(pid); } finally { X.quiet = false; setTimeout(() => { F.busy = false; }, 0); } changed++; F.log.push("d:" + n); toast(IT("foldGone", "“{name}” left the folder: its note is in the trash.", { name: n }), () => { AFP.restore(pid); }); } });
       if (first && here()) for (const p of ZK.index().ns) if (!F.byPid.has(p.id)) await write(p);
-      if (changed) { try { W9P.flush(); } catch (e) { /* later */ } scheduleRender(); }
+      if (changed) { try { PagesStore.flush(); } catch (e) { /* later */ } scheduleRender(); }
       F.lastScan = Date.now();
     } catch (e) { console.error(e); F.err = String(e && e.message || e); } finally { F.scanning = false; }
   }

@@ -1,11 +1,11 @@
-/* The user's sync server for the app (W9P; prefix w9p, strings w9p.*): API calls, API tokens in Settings → Sync (create with
- * scopes, copy once, revoke), and Unsplash through the server. W9P._h gets server, api and known for js/notes/link-previews.js.
+/* The user's sync server for the app (PagesStore; prefix w9p, strings w9p.*): API calls, API tokens in Settings → Sync (create with
+ * scopes, copy once, revoke), and Unsplash through the server. PagesStore._h gets server, api and known for js/notes/link-previews.js.
  * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS w9p-tokens; ACT form:w9p-tok-new, w9p-tok-del, w9p-tok-copy,
  * w9p-tok-done. Tests: test/wave9-pages.smoke.js, test/render-safety.smoke.js, test/live-upload-switch.smoke.js. */
 "use strict";
 (() => {
-  if (!window.W9P) return;
-  const W = W9P;
+  if (!window.PagesStore) return;
+  const W = PagesStore;
   const IT = LXP("w9p.");
   const { $1, refreshSet } = W._h;
 

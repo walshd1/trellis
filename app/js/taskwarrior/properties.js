@@ -175,14 +175,14 @@ const TWP = (() => {
     const type = TYPES.includes(o.type) ? o.type : "text";
     const f = OM.createProp({ name: o.name, ptype: type }); const r = rec(f.id); if (!r) return null;
     memo = null; r.global = true; if (o.options) r.options = o.options; if (o.indicator) r.indicator = String(o.indicator).slice(0, 3); if (o.def !== undefined) r.def = o.def;
-    r.updatedAt = Date.now(); W9P.save(r); ensure(); syncSorts(); scheduleRender(); return OM.asField(r);
+    r.updatedAt = Date.now(); PagesStore.save(r); ensure(); syncSorts(); scheduleRender(); return OM.asField(r);
   }
   /** Change a property record's global flag, default or indicator (null or "" removes it). → the record */
   function update(id, patch) {
     const r = rec(id); if (!r) return null; memo = null;
     ["global", "def", "indicator"].forEach(k => { if (patch[k] === undefined) return; if (patch[k] === null || patch[k] === "") delete r[k]; else r[k] = patch[k]; });
     const lib = {}; ["title", "options", "ptype"].forEach(k => { if (patch[k] !== undefined) lib[k] = patch[k]; });
-    r.updatedAt = Date.now(); W9P.save(r); if (Object.keys(lib).length) OM.updateProp(id, lib);
+    r.updatedAt = Date.now(); PagesStore.save(r); if (Object.keys(lib).length) OM.updateProp(id, lib);
     ensure(); syncSorts(); scheduleRender(); return OM.asField(rec(id));
   }
   /** A property's default value as text. */

@@ -243,10 +243,10 @@ declare var ImportFormats: typeof import("../js/io/importers-more.js");
 declare var Importers: typeof import("../js/io/importers.js");
 declare var Wave9Pages: typeof import("../js/io/pdf-writer.js");
 declare var Zip: typeof import("../js/io/zip.js");
-declare var W11Bib: typeof import("../js/notes/citations-core.js")["W11Bib"];
-declare var W12Csl: typeof import("../js/notes/csl.js");
-declare var W11NCore: typeof import("../js/notes/note-text.js");
-declare var W11Query: typeof import("../js/notes/search-query.js")["W11Query"];
+declare var Citations: typeof import("../js/notes/citations-core.js")["Citations"];
+declare var Csl: typeof import("../js/notes/csl.js");
+declare var WikiLinks: typeof import("../js/notes/note-text.js");
+declare var SearchQuery: typeof import("../js/notes/search-query.js")["SearchQuery"];
 declare var OM: typeof import("../js/objects/objects.js");
 declare var PLH: typeof import("../js/plane/home-analytics.js");
 declare var PLI: typeof import("../js/plane/importers.js");
@@ -358,7 +358,7 @@ declare var W7D: any;
 /** js/notes/editor-core.js */
 declare var AFE: any;
 /** js/notes/pages-store.js */
-declare var W9P: any;
+declare var PagesStore: any;
 /** js/notes/pages.js */
 declare var AFP: any;
 /** js/notes/zettel.js */
@@ -591,8 +591,8 @@ interface Window {
   trellisUrlAction?: any;
   uxKeyHook?: any;
   W10A: typeof W10A;
-  W11N?: any;
-  W11S?: any;
+  NoteTemplates?: any;
+  Search?: any;
   W5B_SANDBOX?: any;
   w5bBookmarkHTML?: any;
   W6U_SB_FILL?: any;

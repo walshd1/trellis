@@ -256,7 +256,7 @@ const Zettel = (() => {
     const box = f.parentId ? null : boxPage();
     const zk = { id: f.id || newId({ from: f.up, rel: f.rel }), type: TYPES.includes(f.type) ? f.type : "fleeting" };
     // a new empty note starts from its type's default template (js/notes/templates-and-daily.js); f.body === "" asks for no template
-    const tb = f.body == null && window.W11N && typeof W11N.typeBody === "function" ? W11N.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
+    const tb = f.body == null && window.NoteTemplates && typeof NoteTemplates.typeBody === "function" ? NoteTemplates.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
     const p = AFP.create({ title: f.title || "", body: f.body || tb || "", parentId: f.parentId || box.id, soon: true });
     if (f.up) { zk.up = String(f.up); zk.rel = f.rel === "branch" ? "branch" : "seq"; }
     if (f.src) zk.src = f.src; if (f.tags && f.tags.length) zk.tags = f.tags;
@@ -406,7 +406,7 @@ const Zettel = (() => {
     changes.forEach(c => AFP.update(c.id, { body: c.after }, true)); IXK = "";
     const undo = () => {
       changes.forEach(c => { const g = AFP.get(c.id); if (g && g.body === c.after) AFP.update(c.id, { body: c.before }, true); });
-      const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.W9P && W9P.flush) W9P.flush();
+      const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.PagesStore && PagesStore.flush) PagesStore.flush();
       IXK = ""; scheduleRender();
     };
     if (o.toast) toast(IT("renamedLinks", "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.", { count, title: raw }), undo);
@@ -460,7 +460,7 @@ const Zettel = (() => {
       let body = fm.body.replace(/^\n+/, ""); let title = String(meta.title || "").trim();
       const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
       if (!title) title = fn.title || base;
-      const rx = cfg().idRegex ? W11Query.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
+      const rx = cfg().idRegex ? SearchQuery.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
       let old = String(meta.id || meta.zettel || fn.id || rf(base) || rf(body.replace(/```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]/g, " ")) || C.bodyId(body) || "").trim(); let id = old;
       if (!id || taken.has(id) || batch.has(id)) id = newId({}, new Set([...taken, ...batch]));
       batch.add(id);
@@ -518,7 +518,7 @@ const Zettel = (() => {
     made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });
     const box = boxPage();
     const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}, Object.keys(m.props).length ? { props: m.props } : {}); return p; });
-    pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.W9P && W9P.flush) W9P.flush(); IXK = "";
+    pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.PagesStore && PagesStore.flush) PagesStore.flush(); IXK = "";
     // large attachments: the record on the note (syncs; the file itself stays on this device), then the bytes into the store
     const did = window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser"; let dname = ""; try { dname = (TrellisStorage.meta && TrellisStorage.meta.get("deviceName", "")) || ""; } catch (e) { /* none */ }
     const toStore = [];

@@ -15,7 +15,7 @@ const IOP = (() => {
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
   /** After an import: save pages now, toast the counts, open what was made and redraw. */
-  const done = r => { try { W9P.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
+  const done = r => { try { PagesStore.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
   const fail = e => { console.error(e); toast(LX("afp.importErr", "Those files couldn't be imported.")); };
   const files = el => { const f = [...((el && el.files) || [])]; if (el) el.value = ""; return f; };
   // imported text holds its remote images until clicked (js/security/client-hardening.js RTC.ext: importId)
@@ -293,7 +293,7 @@ const IOP = (() => {
     if (Store.batch) Store.batch(run); else run();
     const coll = OM.createObject("collection", { title: s.coll || s.name });
     AFP.update(coll.id, { members: objects.slice(), views: [{ id: "v" + hash(coll.id), kind: "grid", title: LX("om.v.grid", "Grid"), cols: ["title"].concat(props.map(x => "cf:" + x.f.id)) }] });
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     S.ui.dxoObjView = "views"; // the new collection opens on its grid of imported columns (FULL-ANYTYPE bug 3), not the plain list
     W.test.lastCsv = { coll: coll.id, objects, props: props.map(x => x.f.id) };
     return { coll: coll.id, objects, props };
@@ -348,7 +348,7 @@ const IOP = (() => {
     const src = OM.prop("sp-source"); if (c.url && src) OM.setVal("pages", rw.id, src.id, c.url);
     let coll = o.coll || ""; if (coll === "+") coll = OM.createObject("collection", { title: LX("dx.org.newColl", "New collection") }).id;
     if (coll) DocsOrg.add(coll, rw.id);
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     IOPS.clip = null; W.test.lastClip = { id: rw.id, coll };
     return rw;
   }

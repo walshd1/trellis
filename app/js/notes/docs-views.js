@@ -88,7 +88,7 @@
     const chip = el.classList.contains("dxr-lvb") ? el.closest(".w11n-embed") : hoverChip; if (!chip) return;
     if (formOf(chip) !== "inline") { if (formOf(chip) !== c.v) lzJS("notes/pages-extras").then(() => { if (PagesX.switchForm(chip, c.v, { pidOf, switchView })) { const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; renderBody(); } }); return; }
     const tok = chip.dataset.md || chip.dataset.afpTok; const doc = chip.closest(".afp-doc[data-afp-page]"); const pid = doc && doc.dataset.afpPage; if (!tok || !pid) return;
-    const ed = chip.closest("[contenteditable=true]"); const st = ed && AFE.state ? AFE.state(ed) : null; if (st) AFE.commit(st); try { W9P.flush(); } catch (x) { /* saved later */ }
+    const ed = chip.closest("[contenteditable=true]"); const st = ed && AFE.state ? AFE.state(ed) : null; if (st) AFE.commit(st); try { PagesStore.flush(); } catch (x) { /* saved later */ }
     const same = [...doc.querySelectorAll(".afp-mention")].filter(x => (x.dataset.md || x.dataset.afpTok) === tok); const n = Math.max(0, same.indexOf(chip));
     const plain = tok.replace(/^!/, ""); const nb = switchView((DX.page(pid) || {}).body, plain, n, c.v); if (nb == null) return;
     AFP.update(pid, { body: nb }); const b = document.getElementById("dxr-lvs"); if (b) b.hidden = true; hoverChip = null; if (document.activeElement) document.activeElement.blur(); renderBody();

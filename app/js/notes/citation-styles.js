@@ -1,16 +1,16 @@
-/* Citation styles and export with citations (W12N, shared with js/notes/zettel-tools.js; prefix w12n): CSL style files imported
- * in Settings → Citation styles (settings.w12nCsl, this device only; formatted by js/notes/csl.js W12Csl), IEEE and Harvard
+/* Citation styles and export with citations (ZettelTools, shared with js/notes/zettel-tools.js; prefix w12n): CSL style files imported
+ * in Settings → Citation styles (settings.w12nCsl, this device only; formatted by js/notes/csl.js Csl), IEEE and Harvard
  * built in, the picker writing settings.w11sStyle; and a page exported with its citations rendered as PDF (js/io/pdf-export.js)
  * or .docx (lib/ooxml.js through the Lazy group "office", Lazy.use).
  * CSL locale files (terms, month names) load with the same button. Registers: ACT w12n-csl-file, w12n-csl-del, w12n-csl-loc-del,
- * w12n-exp-pdf, w12n-exp-docx; W12N.cslSettingsHTML (Settings → Citation styles, a Lazy.settings entry of js/notes/zettel-tools.js).
+ * w12n-exp-pdf, w12n-exp-docx; ZettelTools.cslSettingsHTML (Settings → Citation styles, a Lazy.settings entry of js/notes/zettel-tools.js).
  * Lazy: the Lazy group "cite" of js/notes/search.js, after js/notes/csl.js (the office and zettelkasten groups need it).
  * Tests: test/csl-citations.smoke.js, test/ooxml.test.js (the citation .docx), test/notes-lazy.smoke.js. */
 "use strict";
 (() => {
-  if (!W12N) return;
+  if (!ZettelTools) return;
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
-  const W = W12N;
+  const W = ZettelTools;
   const IT = LXP("w12n.");
   const zkOn = () => !!(ZK.on && ZK.on());
   const titleOf = p => AFP.titleOf(p);
@@ -18,7 +18,7 @@
   /* ======================================================================
      CITATION STYLES (CSL) AND EXPORT WITH CITATIONS AS PDF / DOCX
      ====================================================================== */
-  const B = () => (window.W11S && W11S.B) || null;
+  const B = () => (window.Search && Search.B) || null;
   const userStyles = () => (S.settings.w12nCsl && typeof S.settings.w12nCsl === "object" && !Array.isArray(S.settings.w12nCsl) ? S.settings.w12nCsl : {});
   const compiled = new Map();
   /* CSL locale files (FULL-ZETTELKASTEN 86): a locales-xx-XX.xml loaded with the same button replaces the English terms and
@@ -26,7 +26,7 @@
   const localeXml = () => { const l = S.settings.w12nCslLocale; return l && typeof l.xml === "string" ? l.xml : null; };
   /** Take a CSL locale file: store it and compile the styles with it. @returns {boolean} whether the text was a locale file */
   function loadLocale(xml) {
-    const l = W12Csl.readLocale(xml); if (!l) return false;
+    const l = Csl.readLocale(xml); if (!l) return false;
     setSetting("w12nCslLocale", { lang: String(l.lang).slice(0, 20), xml: String(xml).slice(0, 400000) }); registerAll();
     toast(IT("cslLocLoaded", "Citation terms now in {lang}.", { lang: l.lang || "?" })); renderBody(); return true;
   }
@@ -36,20 +36,20 @@
   ACT["w12n-csl-loc-del"] = () => { delete S.settings.w12nCslLocale; saveSettings(); registerAll(); renderBody(); };
   /** Compile a CSL style and add it to the citation styles (built-in and user styles keep their keys). @returns {object|null} the style */
   function register(id, xml, label) {
-    const b = B(); if (!b || !b.ext) return null; const st = W12Csl.compile(xml, id, { locale: localeXml() }); const key = id.startsWith("csl:") || BUILT[id] ? id : st.id;
+    const b = B(); if (!b || !b.ext) return null; const st = Csl.compile(xml, id, { locale: localeXml() }); const key = id.startsWith("csl:") || BUILT[id] ? id : st.id;
     b.ext[key] = { label: label || st.title, numeric: st.numeric, cluster: st.cluster, entry: st.entry, bibliography: st.bibliography }; compiled.set(key, st); return key;
   }
   const BUILT = { ieee: "IEEE", harvard: "Harvard" };
   /** Register the built-in and user CSL styles again (dropping ones that are gone). */
   function registerAll() {
     const b = B(); if (!b || !b.ext) return; Object.keys(b.ext).forEach(k => { if (!BUILT[k] && !userStyles()[k]) delete b.ext[k]; });
-    Object.keys(BUILT).forEach(k => { try { register(k, W12Csl.BUILTIN[k], BUILT[k]); } catch (e) { console.error(e); } });
+    Object.keys(BUILT).forEach(k => { try { register(k, Csl.BUILTIN[k], BUILT[k]); } catch (e) { console.error(e); } });
     Object.entries(userStyles()).forEach(([k, v]) => { try { register(k, v.xml, v.title); } catch (e) { console.error(e); } });
   }
   registerAll(); whenReady(registerAll);
   /** Load a CSL style file (text). Returns the style id (and makes it the citation style) or throws. */
   function loadStyle(xml, name) {
-    const st = W12Csl.compile(xml, name, { locale: localeXml() }); const all = Object.assign({}, userStyles()); const keep = Object.keys(all).length >= 20 ? null : st.id;
+    const st = Csl.compile(xml, name, { locale: localeXml() }); const all = Object.assign({}, userStyles()); const keep = Object.keys(all).length >= 20 ? null : st.id;
     if (!keep && !all[st.id]) throw new Error("too many");
     all[st.id] = { title: st.title, xml: String(xml).slice(0, 400000), updatedAt: Date.now() }; S.settings.w12nCsl = all; register(st.id, xml, st.title);
     setSetting("w11sStyle", st.id); return st.id;
@@ -93,7 +93,7 @@
   }
   /** Export a page with its citations as PDF (the pages PDF writer), references in the chosen style. */
   function exportPdf(pid) {
-    const d = citedDoc(pid); if (!d) return null; const P = window.W9P && W9P.PDF; if (!P) { toast(IT("pdfOff", "PDF export isn't available here.")); return null; }
+    const d = citedDoc(pid); if (!d) return null; const P = window.PagesStore && PagesStore.PDF; if (!P) { toast(IT("pdfOff", "PDF export isn't available here.")); return null; }
     const md = d.body + (d.refs.length ? `\n\n## ${d.heading}\n\n` + d.refs.map(r => r.md).join("\n\n") : "") + "\n";
     const now = new Date(); const pad = n => String(n).padStart(2, "0");
     const r = P.build(d.title, md, { titleOf: id => { const x = AFP.get(id); return x ? titleOf(x) : ""; }, date: `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}` });

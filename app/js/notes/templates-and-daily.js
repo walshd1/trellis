@@ -1,10 +1,10 @@
-/* Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (W11N: merged test hook; prefix w11n). */
+/* Note templates ({{date}} … {{cursor}}, a default per note type) and daily notes with their day view (NoteTemplates: merged test hook; prefix w11n). */
 "use strict";
-const W11N = (() => {
-  if (typeof window === "undefined" || typeof document === "undefined" || typeof S === "undefined" || typeof ACT === "undefined" || typeof AFP === "undefined" || !AFP.create) return { core: W11NCore };
-  const C = W11NCore;
+const NoteTemplates = (() => {
+  if (typeof window === "undefined" || typeof document === "undefined" || typeof S === "undefined" || typeof ACT === "undefined" || typeof AFP === "undefined" || !AFP.create) return { core: WikiLinks };
+  const C = WikiLinks;
   const IT = LXP("w11n.");
-  /** @type {any} open namespace: other code adds members (window.W11N is any in app/types/globals.d.ts) */ const W = window.W11N = { core: C, test: {} };
+  /** @type {any} open namespace: other code adds members (window.NoteTemplates is any in app/types/globals.d.ts) */ const W = window.NoteTemplates = { core: C, test: {} };
   const $q = $; // core.js
   const $qa = $$;
   const ZKo = () => (window.ZK && typeof ZK.on === "function" ? ZK : null);
@@ -21,7 +21,7 @@ const W11N = (() => {
   const ZT = LXP("zk."); // reuse js/notes/zettel.js strings
   /** A slip-box note type's label (fleeting, literature, permanent, structure). */
   const typeLabel = t => ({ fleeting: ZT("tFleeting", "Fleeting"), literature: ZT("tLiterature", "Literature"), permanent: ZT("tPermanent", "Permanent"), structure: ZT("tStructure", "Structure") }[t] || t);
-  const flush = () => { if (window.W9P && W9P.flush) W9P.flush(); };
+  const flush = () => { if (window.PagesStore && PagesStore.flush) PagesStore.flush(); };
   const curPid = () => (/^page-(.+)$/.exec(String(S.route || "")) || [])[1] || null;
   /** The id of the page whose document holds the editor (or any element) ed, or null. */
   const pidOf = ed => { const d = ed.closest(".afp-doc[data-afp-page]"); return d ? d.dataset.afpPage : null; };

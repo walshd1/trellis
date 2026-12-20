@@ -1,24 +1,24 @@
-/* App-wide search (W11S; prefix w11s; CONTRACT.md notes chapter, "Search"): the query language of js/notes/search-query.js
- * (W11Query: words, "phrases", NOT / OR, fields such as tag: type: created:, date ranges, /regex/ with a time budget, in:notes |
+/* App-wide search (Search; prefix w11s; CONTRACT.md notes chapter, "Search"): the query language of js/notes/search-query.js
+ * (SearchQuery: words, "phrases", NOT / OR, fields such as tag: type: created:, date ranges, /regex/ with a time budget, in:notes |
  * pages | zk | tasks) over notes, pages and tasks, with snippets and highlights; the search page (BODY.search, layered); the
  * slip box's search (Layers zk:search, body:zk); saved searches (settings.w11sSaved, synced) pinned in the sidebar and in the
  * palette (route w11s-s-<id>); a syntax help modal. Task-only terms go to the task filter (js/core/parse.js compileFilter), so
  * the task filter dialects still work. Pages are indexed once per version (DOCS cache, keyed by id, updatedAt and title).
- * Globals: W11S {Q, B, test, files, perf, …} (js/notes/citations.js adds to it).
+ * Globals: Search {Q, B, test, files, perf, …} (js/notes/citations.js adds to it).
  * Registers: ACT w11s-save / -pin / -del / -run / -manage / -syntax, form:w11s-save, ROUTES w11s-s-, BODY, SIDE_AFTER,
  * PALETTE_PROVIDERS, SEARCH_DIALECTS, Layers body:search, zk:search, body:zk. Stored: layout oxSearchAllWs. Loads at start-up.
- * Tests: test/search-citations.smoke.js (W11S-xx), test/search-citations.test.js, test/csl-citations.smoke.js. */
+ * Tests: test/search-citations.smoke.js (Search-xx), test/search-citations.test.js, test/csl-citations.smoke.js. */
 "use strict";
-const W11S = (() => {
+const Search = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;
-  /** @type {any} open namespace: other code adds members (window.W11S is any in app/types/globals.d.ts) */ const W = window.W11S = { Q: W11Query, B: W11Bib, test: {}, files: [], perf: {} };
+  /** @type {any} open namespace: other code adds members (window.Search is any in app/types/globals.d.ts) */ const W = window.Search = { Q: SearchQuery, B: Citations, test: {}, files: [], perf: {} };
   const IT = LXP("w11s.");
   const $q = $; // core.js
   const $qa = $$;
   const now = wallNow; // core.js
   const AF = () => (window.AFP && typeof AFP.pages === "function" ? AFP : null);
   const ZKon = () => !!(window.ZK && typeof ZK.on === "function" && ZK.on());
-  /** The user-facing message for a query error from W11Query.parse (missing parenthesis, OR without a side, unknown scope, bad date or regex …). */
+  /** The user-facing message for a query error from SearchQuery.parse (missing parenthesis, OR without a side, unknown scope, bad date or regex …). */
   const errText = e => ({ paren: IT("errParen", "Missing closing parenthesis."), unparen: IT("errUnparen", "Unexpected closing parenthesis."), orSide: IT("errOr", "OR needs a term on both sides."), scope: IT("errScope", "Unknown scope “{v}”. Use in:notes, in:pages, in:zk or in:tasks.", { v: e.v }), date: IT("errDate", "Couldn't read the date “{v}”. Use 2026-11-17, 2026-11, 2026, today, 7d or a range like 2026-01-01..2026-03-31.", { v: e.v }), regex: IT("errRegex", "That regular expression isn't valid: {v}", { v: e.v }), unsafe: IT("errUnsafe", "That regular expression could take too long. Avoid nested repeats like (a+)+ and back-references.") }[e.code] || e.msg);
   Object.assign(ICONS, {
     w11sbook: '<path d="M5 4.5h9a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h9M9 8h5"/>',
@@ -64,13 +64,13 @@ const W11S = (() => {
     if (R) out = R.rank(out, c.hl, h => h.d.title, h => docText(h.d)); else lzSrc("lib/search-rank.js").then(scheduleRender, () => {}); // the next render ranks
     W.perf.search = performance.now() - t0; return out;
   }
-  const compileQ = (q, ext) => W11Query.compile(q, { now: now(), ext: ext || null, budget: W.test.budget == null ? 250 : W.test.budget, clock: W.test.clock || undefined });
+  const compileQ = (q, ext) => SearchQuery.compile(q, { now: now(), ext: ext || null, budget: W.test.budget == null ? 250 : W.test.budget, clock: W.test.clock || undefined });
   const docText = d => d.text + (d.extra ? " · " + d.extra : "");
   /** One search result row: icon, highlighted title, snippet with highlights, type and tags. @param {{p, d}} h @param {object} c compiled query @param {string} [cls] */
   function hitRow(h, c, cls) {
-    const p = h.p, d = h.d; const sn = W11Query.snippet(docText(d), c.hl, { len: 170 });
+    const p = h.p, d = h.d; const sn = SearchQuery.snippet(docText(d), c.hl, { len: 170 });
     const icon = d.kind === "note" ? ic("w11sbook") : (typeof navIcon === "function" ? navIcon(p) : ic("afpage"));
-    return `<div class="row w11s-hit ${cls || ""}" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="w11s-hic">${icon}</span><button type="button" class="icon-btn sm w11s-rel" data-act="om-related" data-v="${esc(p.id)}" title="${esc(LX("om.related"))}" aria-label="${esc(LX("om.related"))}">${ic("link")}</button><div class="row-main"><div class="row-title">${d.kind === "note" ? `<span class="zk-id mono">${esc(d.id)}</span> ` : ""}${W11Query.mark(d.title || IT("untitled", "Untitled"), c.hl)}</div><div class="w11s-snip">${sn.html}</div>${d.tags.length ? `<div class="row-meta">${d.tags.slice(0, 4).map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}</div>` : ""}</div></div>`;
+    return `<div class="row w11s-hit ${cls || ""}" data-act="afp-open-hit" data-v="${esc(p.id)}" role="button" tabindex="0"><span class="w11s-hic">${icon}</span><button type="button" class="icon-btn sm w11s-rel" data-act="om-related" data-v="${esc(p.id)}" title="${esc(LX("om.related"))}" aria-label="${esc(LX("om.related"))}">${ic("link")}</button><div class="row-main"><div class="row-title">${d.kind === "note" ? `<span class="zk-id mono">${esc(d.id)}</span> ` : ""}${SearchQuery.mark(d.title || IT("untitled", "Untitled"), c.hl)}</div><div class="w11s-snip">${sn.html}</div>${d.tags.length ? `<div class="row-meta">${d.tags.slice(0, 4).map(t => `<span class="zk-tag">#${esc(t)}</span>`).join("")}</div>` : ""}</div></div>`;
   }
   /** The query's first error and the regex time-out notice, if any. */
   const errHTML = c => (c.errors.length ? `<p class="w11s-err" role="status">${esc(errText(c.errors[0]))}</p>` : "") + (c.timedOut ? `<p class="w11s-err" role="status">${esc(IT("timeout", "The regular expression took too long, so only part of your notes was searched."))}</p>` : "");
@@ -166,7 +166,7 @@ const W11S = (() => {
       $qa(".afp-pal", box).forEach(x => x.remove()); if (!P.notes || !P.c) return;
       const hits = searchDocs(P.c, pageList({ all: allWs() }), new Set([...P.c.scope].filter(k => k !== "task"))).slice(0, 6); if (!hits.length) return;
       if (box.querySelector(".pad")) box.innerHTML = "";
-      box.insertAdjacentHTML("beforeend", `<div class="pl-pal-g afp-pal w11s-pal">${esc(IT("notesPages", "Notes and pages"))}</div>` + hits.map(h => { const sn = W11Query.snippet(docText(h.d), P.c.hl, { len: 70 }); return `<button class="pl-pal-item afp-pal w11s-pal" role="option" data-act="afp-open-hit" data-v="${esc(h.p.id)}"><span>${W11Query.mark(h.d.title || IT("untitled", "Untitled"), P.c.hl)}</span><span class="muted w11s-psnip">${sn.hit ? sn.html : esc(h.d.kind === "note" ? h.d.id : IT("page", "Page"))}</span></button>`; }).join(""));
+      box.insertAdjacentHTML("beforeend", `<div class="pl-pal-g afp-pal w11s-pal">${esc(IT("notesPages", "Notes and pages"))}</div>` + hits.map(h => { const sn = SearchQuery.snippet(docText(h.d), P.c.hl, { len: 70 }); return `<button class="pl-pal-item afp-pal w11s-pal" role="option" data-act="afp-open-hit" data-v="${esc(h.p.id)}"><span>${SearchQuery.mark(h.d.title || IT("untitled", "Untitled"), P.c.hl)}</span><span class="muted w11s-psnip">${sn.hit ? sn.html : esc(h.d.kind === "note" ? h.d.id : IT("page", "Page"))}</span></button>`; }).join(""));
     }, 0);
   });
 
@@ -179,7 +179,7 @@ const W11S = (() => {
     if (o && o.tag) ns = ns.filter(p => (ix.tags.get(p.id) || []).some(t => t === o.tag || t.startsWith(o.tag + "/")));
     const hits0 = searchDocs(c, ns, null); const hits = api && api.sort ? api.sort(hits0) : hits0; // the slip-box sort choice (w12n)
     const lim = (api && api.lim) || 200;
-    const rows = hits.slice(0, lim).map(h => { const sn = W11Query.snippet(docText(h.d), c.hl, { len: 170 }); const row = api && api.noteRow ? api.noteRow(h.p) : hitRow(h, c); return api && api.noteRow ? row.replace(/<\/div><\/div>$/, `<div class="w11s-snip">${sn.html}</div></div></div>`) : row; }).join("");
+    const rows = hits.slice(0, lim).map(h => { const sn = SearchQuery.snippet(docText(h.d), c.hl, { len: 170 }); const row = api && api.noteRow ? api.noteRow(h.p) : hitRow(h, c); return api && api.noteRow ? row.replace(/<\/div><\/div>$/, `<div class="w11s-snip">${sn.html}</div></div></div>`) : row; }).join("");
     return errHTML(c) + (hits.length ? `<div class="list zk-list">${rows}</div>${api && api.moreHTML ? api.moreHTML(hits.length - lim) : moreHTML(hits.length - lim)}` : `<p class="muted zk-small">${esc(IT("noResults", "No results"))}</p>`);
   };
   if (window.ZK && typeof ZK.search === "function") {
@@ -266,13 +266,13 @@ const W11S = (() => {
    (settings.w11sBib) has references, and on first use. What stays here keeps its place in the registries: the bibliography
    model (lib, addItems, importText: the slip-box import takes .bib / CSL JSON synchronously), the slip-box import layers, the
    route and its BODY stub, Settings → Citations with its style picker, and stubs at the places of the group's page layer,
-   AFTER entry and editor key handler (W11S.refsLayer / citeAfter / acKey once loaded).
+   AFTER entry and editor key handler (Search.refsLayer / citeAfter / acKey once loaded).
    ====================================================================== */
 (() => {
-  if (!W11S) return;
-  const W = W11S, IT = LXP("w11s.");
+  if (!Search) return;
+  const W = Search, IT = LXP("w11s.");
   const lib = () => (S.settings.w11sBib && typeof S.settings.w11sBib === "object" && !Array.isArray(S.settings.w11sBib) ? S.settings.w11sBib : {});
-  const style = () => (S.settings.w11sStyle === "apa" || W11Bib.ext[S.settings.w11sStyle] ? S.settings.w11sStyle : "chicago");
+  const style = () => (S.settings.w11sStyle === "apa" || Citations.ext[S.settings.w11sStyle] ? S.settings.w11sStyle : "chicago");
   /** Merge references into the bibliography by id (an unchanged entry is skipped) and save the settings. @param {object[]} items CSL JSON items @returns {{found: number, added: number, updated: number}} */
   function addItems(items) {
     const cur = Object.assign({}, lib()); let added = 0, updated = 0; const t = Date.now();
@@ -281,7 +281,7 @@ const W11S = (() => {
     return { added, updated, total: Object.keys(cur).length };
   }
   /** Import BibTeX / CSL JSON text into the bibliography. @param {string} text @returns {{found: number, added: number, updated: number}} */
-  function importText(text) { const items = W11Bib.parseAny(text); const r = addItems(items); r.found = items.length; return r; }
+  function importText(text) { const items = Citations.parseAny(text); const r = addItems(items); r.found = items.length; return r; }
   const isBibFile = n => /\.(bib|bibtex|biblatex)$/i.test(n) || /\.json$/i.test(n);
   /** Toast the result of an import (how many references, or none found). @param {{found: number}} r */
   function importToast(r) { toast(r.found ? IT("imported", "{count, plural, one {Imported # reference} other {Imported # references}}.", { count: r.found }) : IT("importNone", "No references found in that file.")); }
@@ -305,7 +305,7 @@ const W11S = (() => {
   if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => (W.refsLayer && has() ? W.refsLayer(args, inner) : inner(args)));
   AFTER.push(m => { if (W.citeAfter) W.citeAfter(m); });
   window.addEventListener("keydown", e => { if (W.acKey) W.acKey(e); }, true);
-  ACT["w11s-style"] = el => { setSetting("w11sStyle", el.value === "apa" || W11Bib.ext[el.value] ? el.value : "chicago"); if (typeof renderBody === "function") renderBody(); };
+  ACT["w11s-style"] = el => { setSetting("w11sStyle", el.value === "apa" || Citations.ext[el.value] ? el.value : "chicago"); if (typeof renderBody === "function") renderBody(); };
   ROUTES.push(route => (route === "w11s-bib" ? { kind: "w11s-bib", title: IT("bibTitle", "Bibliography"), noQuickAdd: true } : null));
   Lazy.body("cite", "w11s-bib");
   if (typeof SETTINGS_SECTIONS !== "undefined") SETTINGS_SECTIONS.push({ id: "w11s", title: () => IT("setTitle", "Citations"), html: () => `<label>${esc(IT("style", "Citation style"))}<select class="ctl" data-act-change="w11s-style"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></label><p class="muted">${esc(IT("count", "{count, plural, one {# reference} other {# references}}", { count: Object.keys(lib()).length }))}</p><div class="row-btns"><button type="button" class="btn sm" data-act="nav" data-route="w11s-bib">${ic("w11sbook")}${esc(IT("open", "Open bibliography"))}</button></div>` });

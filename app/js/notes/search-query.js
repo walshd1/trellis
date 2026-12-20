@@ -1,6 +1,6 @@
-/* Search query language, pure: words, phrases, NOT / OR, fields, date ranges, /regex/ with a time budget, snippets (W11Query; Node tests). */
+/* Search query language, pure: words, phrases, NOT / OR, fields, date ranges, /regex/ with a time budget, snippets (SearchQuery; Node tests). */
 "use strict";
-const W11Query = (() => {
+const SearchQuery = (() => {
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const FIELDS = ["tag", "type", "title", "in", "created", "modified", "updated", "id"];
   // Task-only terms: evaluated by js/core/parse.js (tasks) and false for notes and pages.
@@ -249,4 +249,4 @@ const W11Query = (() => {
   }
   return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS };
 })();
-if (typeof module !== "undefined") module.exports = { W11Query };
+if (typeof module !== "undefined") module.exports = { SearchQuery };

@@ -1,20 +1,20 @@
-/* Slip-box tools, start-up part (W12N; prefix w12n; CONTRACT.md notes chapter, "Slip-box tools"). The tools themselves (copy a
+/* Slip-box tools, start-up part (ZettelTools; prefix w12n; CONTRACT.md notes chapter, "Slip-box tools"). The tools themselves (copy a
  * note's ID or link, change its ID, #tag autocomplete, the [[ index warm-up, the note head, outline and local graph, footnotes,
  * ```query blocks, large attachments of an import) are js/notes/zettel-note-tools.js, in the Lazy group "editor" of
- * js/notes/editor-core.js: everything they draw is on a page (a note is a page), which waits for that group. W12N is defined
+ * js/notes/editor-core.js: everything they draw is on a page (a note is a page), which waits for that group. ZettelTools is defined
  * here (citation styles add to it, the "cite" group) with the #tag autocomplete's key listener at its old place.
- * Citation formatting comes from js/notes/csl.js (W12Csl, the Lazy group "cite").
+ * Citation formatting comes from js/notes/csl.js (Csl, the Lazy group "cite").
  * The second module, ZKX (prefix zkx), is the start-up side of the slip-box extras: the Lazy group "zettelkasten"
  * (js/notes/zettel-more-ui.js; Features → Slip box tools, featZettelkasten, following zk.on until set), its ACT stubs, tabs,
  * whiteboard card hooks, the CSS snippets Settings section and the live folder (js/notes/zettel-folder.js). Settings →
  * Citation styles (js/notes/citation-styles.js) keeps its place at the end.
- * Globals: W12N {csl, perf, test, files, lastCopy, tacKey, … (js/notes/zettel-note-tools.js)}, ZKX {load(), M, test}.
+ * Globals: ZettelTools {csl, perf, test, files, lastCopy, tacKey, … (js/notes/zettel-note-tools.js)}, ZKX {load(), M, test}.
  * Registers: zkx-focus / -xh / -board stubs; AFTER, SETTINGS_SECTIONS (zkx-css, w12n-csl), SETTINGS_CATEGORY_OF,
  * PALETTE_PROVIDERS, ZK.tabs / setExtra, Layers edg:embed.html, Edgeless._.hooks.topbar. Loads at start-up.
- * Tests: test/csl-citations.smoke.js (W12N-xx), test/csl-citations.test.js, test/slip-box-extras.smoke.js (ZKX-xx), test/features.smoke.js, test/notes-lazy.smoke.js. */
+ * Tests: test/csl-citations.smoke.js (ZettelTools-xx), test/csl-citations.test.js, test/slip-box-extras.smoke.js (ZKX-xx), test/features.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
-const W12N = globalThis.document && globalThis.ZK && ZK.createNote && globalThis.AFP ? { get csl() { try { return W12Csl; } catch (e) { return undefined; } }, perf: {}, test: {}, files: [], lastCopy: "" } : null; // csl: the Lazy group "cite"
-if (W12N) window.addEventListener("keydown", e => { if (W12N.tacKey) W12N.tacKey(e); }, true); // #tag autocomplete keys (js/notes/zettel-note-tools.js)
+const ZettelTools = globalThis.document && globalThis.ZK && ZK.createNote && globalThis.AFP ? { get csl() { try { return Csl; } catch (e) { return undefined; } }, perf: {}, test: {}, files: [], lastCopy: "" } : null; // csl: the Lazy group "cite"
+if (ZettelTools) window.addEventListener("keydown", e => { if (ZettelTools.tacKey) ZettelTools.tacKey(e); }, true); // #tag autocomplete keys (js/notes/zettel-note-tools.js)
 /* Slip-box extras (prefix zkx), start-up registrations: CONTRACT.md "Slip-box extras". */
 const ZKX = (() => {
   if (!globalThis.document || !globalThis.ZK || !ZK.tabs) return null;
@@ -48,7 +48,7 @@ const ZKX = (() => {
 })();
 /* Settings → Citation styles keeps its place here; the section is js/notes/citation-styles.js (the Lazy group "cite" of
    js/notes/search.js), filled once the group is loaded. */
-if (W12N) {
-  Lazy.settings("cite", { id: "w12n-csl", title: () => LX("w12n.cslTitle", "Citation styles"), html: () => (W12N && W12N.cslSettingsHTML ? W12N.cslSettingsHTML() : "") });
+if (ZettelTools) {
+  Lazy.settings("cite", { id: "w12n-csl", title: () => LX("w12n.cslTitle", "Citation styles"), html: () => (ZettelTools && ZettelTools.cslSettingsHTML ? ZettelTools.cslSettingsHTML() : "") });
   if (window.SETTINGS_CATEGORY_OF && typeof window.SETTINGS_CATEGORY_OF === "object") window.SETTINGS_CATEGORY_OF["w12n-csl"] = "general";
 }

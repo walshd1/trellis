@@ -65,7 +65,7 @@ const PagesX = (() => {
   function switchForm(chip, kind, api) {
     const doc = chip.closest(".afp-doc[data-afp-page]"); const host = doc && doc.dataset.afpPage; const pid = api.pidOf(chip); if (!host || !pid) return false;
     doc.querySelectorAll(".afp-seg [contenteditable=true]").forEach(ed => { const st = AFE.state && AFE.state(ed); if (st) AFE.commit(st); }); // every editor of the page first: a pending save must not overwrite the switch
-    try { W9P.flush(); } catch (x) { /* saved later */ }
+    try { PagesStore.flush(); } catch (x) { /* saved later */ }
     const card = chip.classList.contains("afp-card");
     const same = [...doc.querySelectorAll(card ? ".afp-card:not(.gone)" : ".w11n-embed[data-md]")].filter(x => api.pidOf(x) === pid && (card || (x.dataset.md === chip.dataset.md && !(x.parentElement && x.parentElement.closest(".w11n-embed")))));
     const nb = switchBlock((AFP.get(host) || {}).body, chip, pid, Math.max(0, same.indexOf(chip)), kind, api.switchView); if (nb == null) return false;

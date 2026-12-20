@@ -1,15 +1,15 @@
-/* Templates and daily notes, the page side (W11N; prefix w11n; the model is js/notes/templates-and-daily.js): template and
+/* Templates and daily notes, the page side (NoteTemplates; prefix w11n; the model is js/notes/templates-and-daily.js): template and
  * daily-note page chrome, template commands (slash, palette, keys), "New from template" and the starter templates, the Today
  * button in the sidebar, and Settings → Templates and daily notes (default template per note type, the daily-note title format).
  * Registers: ACT w11n-tpl-*, w11n-starters / -starters-m, w11n-set-def, w11n-set-fmt; AFTER, SIDE_AFTER, PALETTE_PROVIDERS,
  * SETTINGS_SECTIONS w11n (category), Layers body:afp-page. Loads at start-up.
- * Tests: test/wave11-notes.smoke.js (W11N-xx), test/csl-citations.smoke.js. */
+ * Tests: test/wave11-notes.smoke.js (NoteTemplates-xx), test/csl-citations.smoke.js. */
 "use strict";
 (() => {
-  if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early
-  const C = W11NCore;
+  if (!NoteTemplates.test) return; // js/notes/templates-and-daily.js stopped early
+  const C = WikiLinks;
   const IT = LXP("w11n.");
-  const W = W11N;
+  const W = NoteTemplates;
   const { templates, tplFor, dailyTpl, setDefault, addStarters, tplBox, newFromTemplate, openToday, openCal, dailyBox } = W;
   /* wiki links (js/notes/wikilinks.js) are in the Lazy group "editor": W.linkify / linkifyDoc / jump exist once a page can be
      shown. Their key listener and ACT stubs keep their start-up place here. */
@@ -59,7 +59,7 @@
     const p = AFP.get(m.pageId); if (p && String(p.body || "").includes(C.CUR)) setTimeout(() => placeCursor(m.pageId), 30);
     if (W.pendJump && W.pendJump.pid === m.pageId) { const j = W.pendJump; W.pendJump = null; setTimeout(() => W.jump(j.pid, j.h, j.b), 60); }
   });
-  // leaving a page editor: typed [[links]] become chips (FULL-PLANE bug 1: linkify was not taken from W11N above). This runs in a
+  // leaving a page editor: typed [[links]] become chips (FULL-PLANE bug 1: linkify was not taken from NoteTemplates above). This runs in a
   // live co-editing session too: an earlier guard that skipped it there never took effect (it read a script-scope binding through
   // window) and, once it did, left the link as text and doubled it on the next render (wave G merge, R10N-02).
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (!seg) return; setTimeout(() => { const doc = seg.closest(".afp-doc[data-afp-page]"); if (doc && seg.isConnected && !seg.contains(document.activeElement)) { const ed = $q(".afe-ed", seg) || seg; linkify(ed, { pid: doc.dataset.afpPage, chain: [doc.dataset.afpPage + "#^"], depth: 0, editor: true }); } }, 0); });

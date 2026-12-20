@@ -272,7 +272,7 @@
   },
   "js/notes/docs-views.js": {
    "area": "notes",
-   "note": "From js/docs-r2.js (step 3). DocsViews; DocsR2 is its alias. The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks."
+   "note": "From js/docs-r2.js (step 3). DocsViews (its old names are aliases in js/core/legacy-globals.js). The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks."
   },
   "js/notes/docs-code-blocks.js": {
    "area": "notes",
@@ -280,11 +280,11 @@
   },
   "js/notes/docs-png-export.js": {
    "area": "notes",
-   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2). Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use."
+   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Its old global names are aliases in js/core/legacy-globals.js. Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use."
   },
   "js/notes/docs-png-render.js": {
    "area": "notes",
-   "note": "Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DXR.exportPng)."
+   "note": "Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DocsViews.exportPng)."
   },
   "js/whiteboard/edgeless-arrange.js": {
    "area": "whiteboard"
@@ -1157,15 +1157,15 @@
   },
   "js/notes/note-text.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/note-text.test.js."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (WikiLinks) with module.exports for test/note-text.test.js."
   },
   "js/notes/templates-and-daily.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Creates NoteTemplates (the merged test hook; {core} when it stops early). NoteTemplates._h holds the IIFE helpers the next two files use."
   },
   "js/notes/wikilinks.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. W11N.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. NoteTemplates.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js."
   },
   "js/notes/templates-and-daily-ui.js": {
    "area": "notes",
@@ -1181,15 +1181,15 @@
   },
   "js/notes/search-query.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/search-citations.test.js."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure SearchQuery, module.exports { SearchQuery } for test/search-citations.test.js."
   },
   "js/notes/citations-core.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Bib, module.exports { W11Bib } for the wave11-search / wave12-notes unit tests."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure Citations, module.exports { Citations } for the wave11-search / wave12-notes unit tests."
   },
   "js/notes/search.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates Search (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
   },
   "js/notes/search-dialogs.js": {
    "area": "notes"
@@ -1215,15 +1215,15 @@
   },
   "js/notes/csl.js": {
    "area": "notes",
-   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/csl-citations.test.js."
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure Csl with module.exports for test/csl-citations.test.js."
   },
   "js/notes/zettel-tools.js": {
    "area": "notes",
-   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates ZettelTools (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
   },
   "js/notes/zettel-note-tools.js": {
    "area": "notes",
-   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): W12N's note tools, out of js/notes/zettel-tools.js, which keeps W12N and the #tag key listener."
+   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): ZettelTools's note tools, out of js/notes/zettel-tools.js, which keeps ZettelTools and the #tag key listener."
   },
   "js/notes/zettel-more-ui.js": {
    "area": "notes",
@@ -1630,7 +1630,7 @@
   },
   "js/notes/pages-store.js": {
    "area": "notes",
-   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Creates window.W9P (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. W9P._h holds the IIFE helpers the next three files use."
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Creates window.PagesStore (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. PagesStore._h holds the IIFE helpers the next three files use."
   },
   "js/sync/server-api.js": {
    "area": "sync",
@@ -1638,7 +1638,7 @@
   },
   "js/notes/link-previews.js": {
    "area": "notes",
-   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through W9P._h.known()."
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through PagesStore._h.known()."
   },
   "js/io/pdf-export.js": {
    "area": "io",

@@ -1,8 +1,8 @@
 /* Unit tests for the pure parts of js/notes/search-query.js and js/notes/citations-core.js (W11Query, W11Bib). Run: node test/search-citations.test.js */
 "use strict";
 const assert = require("node:assert");
-const { W11Query: Q } = require("../js/notes/search-query.js");
-const { W11Bib: B } = require("../js/notes/citations-core.js");
+const { SearchQuery: Q } = require("../js/notes/search-query.js");
+const { Citations: B } = require("../js/notes/citations-core.js");
 let n = 0; const t = (name, f) => { f(); n++; console.log("  ok - " + name); };
 const now = new Date(2026, 10, 17, 10);
 

@@ -103,7 +103,7 @@
   }
   /** Turn the link cards inside root into previews where lookups are allowed. @returns {number} cards filled */
   function enhanceCards(root) {
-    if (!appEnv() || (W.W9P && W.W9P.previewOn && W.W9P.previewOn())) return 0; let n = 0;
+    if (!appEnv() || (W.PagesStore && W.PagesStore.previewOn && W.PagesStore.previewOn())) return 0; let n = 0;
     if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w10a-cards"); return 0; }
     $all(".afe-e-card a.afe-card-a:not([data-w9p-lp]):not([data-w10a-lp])", root || document).forEach(a => {
       const url = a.getAttribute("href") || ""; if (!/^https?:\/\//i.test(url)) return;

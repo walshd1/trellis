@@ -104,12 +104,12 @@
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
     // Document pages (js/notes/pages-store.js) live in S.pages; backups carry them as settings.pages. Replace must put the
     // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.
-    const bPages = settings.pages && typeof settings.pages === "object" && window.W9P && W9P.replacePages ? clone(settings.pages) : null;
+    const bPages = settings.pages && typeof settings.pages === "object" && window.PagesStore && PagesStore.replacePages ? clone(settings.pages) : null;
     if (bPages) settings.pages = {};
     const rTasks = byId(clone(d.tasks)), rProjects = byId(clone(d.projects || []));
     freshen(rTasks, rProjects, bPages);
     replaceState(rTasks, rProjects, settings);
-    if (bPages) W9P.replacePages(bPages);
+    if (bPages) PagesStore.replacePages(bPages);
     afterRestore(`Restored ${plural(d.tasks.filter(t => !t.deletedAt).length, "task")} from the backup`);
   };
   /** Restore by merging: a recovery snapshot first, then the backup merged into today's data record by record (newer wins),
@@ -123,7 +123,7 @@
     replaceState(byId(r.data.tasks), byId(r.data.projects || []), settings);
     // Document pages (slip-box notes included) travel as settings.pages (S.pages since wave 9): merged page by page, newer copy wins
     const bp = d.settings && d.settings.pages && typeof d.settings.pages === "object" && !Array.isArray(d.settings.pages) ? d.settings.pages : Array.isArray(d.pages) ? byId(d.pages) : null;
-    const ps = bp && window.W9P && W9P.mergePages ? W9P.mergePages(clone(bp)) : { added: 0, updated: 0 };
+    const ps = bp && window.PagesStore && PagesStore.mergePages ? PagesStore.mergePages(clone(bp)) : { added: 0, updated: 0 };
     afterRestore(`Merged: ${r.stats.added + ps.added} added, ${r.stats.updated + ps.updated} updated`);
   };
   /** Undo the last restore: put the snapshot taken before it back (pages too), freshened so it wins over the restore's
@@ -133,7 +133,7 @@
     FL.snapshot = null;
     freshen(s.tasks, s.projects, s.pages); // records the restore removed left tombstones; the undone state must win over them at the next sync
     replaceState(s.tasks, s.projects, s.settings);
-    if (s.pages && window.W9P && W9P.replacePages) W9P.replacePages(s.pages); // undo puts document pages back too
+    if (s.pages && window.PagesStore && PagesStore.replacePages) PagesStore.replacePages(s.pages); // undo puts document pages back too
     toast("Your previous data is back."); if (modalKind() === "restore") closeModal();
   };
 

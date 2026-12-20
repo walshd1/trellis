@@ -102,7 +102,7 @@
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
     Store.replaceAll({ tasks, projects, settings: keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {})) });
-    if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/notes/pages-store.js)
+    if (d.pages && typeof d.pages === "object") { if (window.PagesStore && PagesStore.replacePages) PagesStore.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/notes/pages-store.js)
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
     persistSettings(); invalidateHeader(); S.sel.clear(); scheduleRender();
   }

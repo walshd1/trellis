@@ -1,10 +1,10 @@
-/* App-wide search dialogs (W11S; prefix w11s), loaded on first use (lzJS("notes/search-dialogs") from the ACT stubs in
+/* App-wide search dialogs (Search; prefix w11s), loaded on first use (lzJS("notes/search-dialogs") from the ACT stubs in
  * js/notes/search.js): Save search, the Saved searches dialog (run, pin / unpin, delete) and the search syntax help. search.js
- * keeps the saved-search model, routes, sidebar and palette entries and hands this file its helpers as W11S._h.
- * Tests: test/search-citations.smoke.js (W11S-xx). */
+ * keeps the saved-search model, routes, sidebar and palette entries and hands this file its helpers as Search._h.
+ * Tests: test/search-citations.smoke.js (Search-xx). */
 "use strict";
 (() => {
-  const { $q, IT, ZKon, addSaved, delSaved, patchSaved, saved, savedById } = W11S._h;
+  const { $q, IT, ZKon, addSaved, delSaved, patchSaved, saved, savedById } = Search._h;
   /** The Save search dialog for the current query (the search page's, or the slip box's); toasts when there is no query. */
   function saveModal(where) {
     const q = where === "zk" ? String(S.ui.zkQ || "") : String(S.search || ""); if (!q.trim()) { toast(IT("nothingToSave", "Type a search first.")); return; }

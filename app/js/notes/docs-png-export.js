@@ -1,11 +1,11 @@
-/* Docs views, start-up part (DocsViews / DXR; prefix dxr): the peek view, synced docs, the linked-doc switch and page info
+/* Docs views, start-up part (DocsViews; prefix dxr): the peek view, synced docs, the linked-doc switch and page info
  * (js/notes/docs-views.js) and the code-block tools (js/notes/docs-code-blocks.js) are in the Lazy group "editor" of
  * js/notes/editor-core.js, which a page waits for. What stays here keeps its place: the journal placeholder in a daily page's
  * header (AFP.headExtras), Ctrl+click on a page chip opens the peek (after the group loads), rendered notes with code blocks
  * or embeds load the group (its files decorate them as they load), Settings → Editor (dxr-editor, ACT dxr-set).
  * Docs: More → Export as PNG, the page drawn on a canvas at 2×. The drawing, js/notes/docs-png-render.js, loads on the first
- * export (start-up weight); DXR.exportPng(pid) → Promise loads it, then runs it.
- * Globals: DocsViews (DocsR2, DXR). Registers: ACT dxr-png, dxr-set, AFP.moreItems (its menu entry), AFP.headExtras, AFTER,
+ * export (start-up weight); DocsViews.exportPng(pid) → Promise loads it, then runs it.
+ * Globals: DocsViews (its old names are aliases in js/core/legacy-globals.js). Registers: ACT dxr-png, dxr-set, AFP.moreItems (its menu entry), AFP.headExtras, AFTER,
  * SETTINGS_SECTIONS dxr-editor (category). Loads at start-up.
  * Tests: test/r2-affine.smoke.js, test/r3-affine.smoke.js, test/extension-order.smoke.js, test/notes-lazy.smoke.js. */
 "use strict";
@@ -33,7 +33,6 @@ const DocsViews = (() => {
 
   return W;
 })();
-const DocsR2 = DocsViews;
 (() => {
   if (!globalThis.document) return;
   const { IT } = DX;
@@ -44,4 +43,3 @@ const DocsR2 = DocsViews;
   ACT["dxr-png"] = (el, e, c) => { closeModal(); W.exportPng(c.v); };
   W.exportPng = pid => lzJS("notes/docs-png-render").then(() => W.exportPng(pid));
 })();
-const DXR = DocsR2;
