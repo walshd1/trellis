@@ -153,6 +153,7 @@ const T = async (id, fn, opt = {}) => {
   await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded; the fake clock holds idle callbacks): AI on as before
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
   await p.ev(() => Lazy.load("a11y")); // dialog names (aria-labelledby) are in the pins; the group loads when idle, which raced the first dialog (XO-69)
+  await p.ev(() => Lazy.load("drawer")); // the drawer renderer (js/tasks/drawer-ui.js) also loads when idle: the first open showed "Loading…" in some runs (XO-09)
   await p.ev(() => Lazy.load("plugins")); // the plug-in files were start-up scripts when these pins were recorded (Lazy group "plugins" since d-plugins)
   // wave R moved these from start-up into idle-loaded groups (the fake clock holds idle callbacks); the pins were recorded with them loaded
   await p.ev(() => Promise.all(["settingspage", "zkview", "editor", "planepages", "gantt", "sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas"].filter(g => Lazy.list().some(x => x.id === g)).map(g => Lazy.load(g))));
