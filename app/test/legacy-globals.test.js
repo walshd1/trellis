@@ -3,7 +3,7 @@
  *         function declaration in app/js or app/lib)
  *   LG-02 no code outside the tests names an old name: app/js (but legacy-globals.js), app/lib, app/src, app/types,
  *         app/index.html, server/src, server/vendor, server/scripts and scripts/ (their *.test.js files left out); comments
- *         count too, so a reader meets only the new names (a test id such as W11S-04 keeps its prefix)
+ *         count too, so a reader meets only the new names (a test id such as W11S-04 or W11S-xx keeps its prefix)
  *   LG-03 in a page context an alias reads the new global (a window property or a top-level const), reads undefined
  *         before that global exists, and can't be reassigned
  * Run by scripts/run-tests.js --unit. Run: node app/test/legacy-globals.test.js */
@@ -47,7 +47,7 @@ for (const a of ALIASES) {
 
 /* LG-02 */
 const left = [];
-for (const [p, s] of text) for (const a of ALIASES) if (new RegExp(`\\b${a.old}\\b(?!-[A-Z0-9])`).test(s)) left.push(path.relative(ROOT, p) + " names " + a.old);
+for (const [p, s] of text) for (const a of ALIASES) if (new RegExp(`\\b${a.old}\\b(?!-[A-Za-z0-9])`).test(s)) left.push(path.relative(ROOT, p) + " names " + a.old);
 ok(left.length === 0, "LG-02 no code outside the tests names an old global" + (left.length ? ": " + left.join("; ") : ""));
 
 /* LG-03 */
