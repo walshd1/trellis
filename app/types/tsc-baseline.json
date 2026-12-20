@@ -25,7 +25,7 @@
     "app/js/core/parse-dates.js": 10,
     "app/js/core/parse-quickadd.js": 8,
     "app/js/core/parse.js": 3,
-    "app/js/core/render-fixes.js": 1,
+    "app/js/core/render-while-focused.js": 1,
     "app/js/core/ui-filters.js": 5,
     "app/js/core/ui-layout.js": 3,
     "app/js/core/ui-lazy.js": 1,

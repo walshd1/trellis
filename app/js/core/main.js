@@ -209,7 +209,7 @@ document.addEventListener("input", e => {
     $("#qaPreview").innerHTML = !v.trim() ? "" : lines.length > 1 ? `<span class="chip">${lines.length} tasks will be added${/^\s+/m.test(v) ? " (indented lines become subtasks)" : ""}</span>` : previewChips(parseQuick(v));
   }
   if (t.id === "search") { S.search = t.value.trim(); invalidateHeader(); renderBody(); }
-  if (t.id === "refSearch") { S.ui.refSearch = t.value; clearTimeout(refTimer); refTimer = setTimeout(() => { if (window.W9U && W9U.forceBody) W9U.forceBody(); else renderBody(); }, 150); } // narrows while typing, keeping the caret (js/core/render-fixes.js)
+  if (t.id === "refSearch") { S.ui.refSearch = t.value; clearTimeout(refTimer); refTimer = setTimeout(() => { if (window.W9U && W9U.forceBody) W9U.forceBody(); else renderBody(); }, 150); } // narrows while typing, keeping the caret (js/core/render-while-focused.js)
   if (t.id === "boardSearch") { filterState("board").q = t.value; renderBody(); }
 });
 let refTimer = null;

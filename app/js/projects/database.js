@@ -561,7 +561,7 @@ const PROP_TYPES = {};
     return `<div class="pj-list afd-glist">${level(key0, shown, "afdg-" + v.id + "-", 0) || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
   }
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar (database-ui.js) */
-  // a Feed post stays here: js/core/render-fixes.js wraps this handler at start-up (the body re-renders while the post box keeps focus)
+  // a Feed post stays here: js/core/render-while-focused.js wraps this handler at start-up (the body re-renders while the post box keeps focus)
   ACT["form:afd-feed-add"] = form => { const c = viewOf(form); const text = form.t.value.trim(); if (!c || c.ro || c.kind !== "project" || !text) return; const t = createTask({ title: text, notes: form.n.value.trim(), projectId: c.o.id, status: "next" }); form.t.value = ""; form.n.value = ""; toast(IT("posted", "Posted “{name}”", { name: t.title })); };
   Lazy.act("database", "afd-form-edit", "afd-form-again", "afd-form-meta", "afd-form-field", "form:afd-form-submit", "afd-chart", "afd-chart-sel");
 

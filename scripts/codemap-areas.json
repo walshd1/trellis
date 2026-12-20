@@ -1644,7 +1644,7 @@
    "area": "io",
    "note": "From js/wave9-pages.js (step 3), at its slot in section order. Sets ACT w9p-pdf and wraps ACT afp-more; js/io/pdf-unicode.js (wave10-ai.js's slot) replaces w9p-pdf later."
   },
-  "js/core/render-fixes.js": {
+  "js/core/render-while-focused.js": {
    "area": "core",
    "note": "From js/wave9-ui.js (step 3)."
   },

@@ -67,7 +67,7 @@ Folder: `app/js/core`. Contract: [CONTRACT.md, core](../app/CONTRACT.md#feature-
 | [`js/core/url-scheme.js`](#f-js-core-url-scheme-js) | start-up | URL scheme: one input gate, then add / update / show / json / pair, Things parameters (window.trellisUrlAction / trellisOpenLink; prefix fx). Loaded by a classic script … |
 | [`js/core/sandbox.js`](#f-js-core-sandbox-js) | start-up | Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b). Loaded by a classic script tag in … |
 | [`js/core/sandbox-samples.js`](#f-js-core-sandbox-samples-js) | start-up | Sandbox samples, localised, with checklists (W6U_SB_FILL |
-| [`js/core/render-fixes.js`](#f-js-core-render-fixes-js) | start-up | Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged … |
+| [`js/core/render-while-focused.js`](#f-js-core-render-while-focused-js) | start-up | Rendering while a field has focus |
 | [`js/core/save-safety.js`](#f-js-core-save-safety-js) | start-up | Save-failure banner with Try again, instead of a passing toast |
 | [`js/core/render-perf.js`](#f-js-core-render-perf-js) | start-up | Render passes (one scan of S.tasks per pass), windowed long lists, boards and tables, slip-box index reuse, graph layout in a worker (RenderPerf |
 | [`js/core/legacy-globals.js`](#f-js-core-legacy-globals-js) | start-up | Old global names, kept as read-only aliases of their descriptive names (docs/RESTRUCTURE-PLAN.md §4, clean code audit A11 step 7) |
@@ -337,10 +337,10 @@ Sandbox samples, localised, with checklists (W6U_SB_FILL
 - Defines: `W6U_SB_FILL`
 - Tests: wave6-ui.smoke.js
 
-<a id="f-js-core-render-fixes-js"></a>
-### js/core/render-fixes.js
+<a id="f-js-core-render-while-focused-js"></a>
+### js/core/render-while-focused.js
 
-Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged …
+Rendering while a field has focus
 
 - Loads: start-up; From js/wave9-ui.js (step 3).
 - Tests: wave9-ui.smoke.js

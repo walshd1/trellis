@@ -1,4 +1,5 @@
-/* Render fixes: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged test hook). */
+/* Rendering while a field has focus: the body re-renders at once after a Feed post or a view setting change while a field keeps focus; go() blurs a page editor (prefix w9u; W9U is the merged test hook).
+ * Loads at start-up (an index.html script). Tests: test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return {};
