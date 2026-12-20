@@ -1,7 +1,7 @@
 /* App-wide search dialogs (Search; prefix w11s), loaded on first use (lzJS("notes/search-dialogs") from the ACT stubs in
  * js/notes/search.js): Save search, the Saved searches dialog (run, pin / unpin, delete) and the search syntax help. search.js
  * keeps the saved-search model, routes, sidebar and palette entries and hands this file its helpers as Search._h.
- * Tests: test/search-citations.smoke.js (Search-xx). */
+ * Tests: test/search-citations.smoke.js (W11S-xx). */
 "use strict";
 (() => {
   const { $q, IT, ZKon, addSaved, delSaved, patchSaved, saved, savedById } = Search._h;

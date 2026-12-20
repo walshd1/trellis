@@ -8,7 +8,7 @@
  * (defined at start-up by js/notes/zettel-tools.js). Registers: ACT w12n-copy-id, -copy-link, -edit-id, form:w12n-id, w12n-goal,
  * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd.
  * Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page, and so a note, is drawn once that group is in).
- * Tests: test/csl-citations.smoke.js (ZettelTools-xx), test/slip-box-extras.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-28:
+ * Tests: test/csl-citations.smoke.js (W12N-xx), test/slip-box-extras.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-28:
  * the markup is the same as before the html tag). */
 "use strict";
 (() => {

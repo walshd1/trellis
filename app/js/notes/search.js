@@ -7,7 +7,7 @@
  * Globals: Search {Q, B, test, files, perf, …} (js/notes/citations.js adds to it).
  * Registers: ACT w11s-save / -pin / -del / -run / -manage / -syntax, form:w11s-save, ROUTES w11s-s-, BODY, SIDE_AFTER,
  * PALETTE_PROVIDERS, SEARCH_DIALECTS, Layers body:search, zk:search, body:zk. Stored: layout oxSearchAllWs. Loads at start-up.
- * Tests: test/search-citations.smoke.js (Search-xx), test/search-citations.test.js, test/csl-citations.smoke.js. */
+ * Tests: test/search-citations.smoke.js (W11S-xx), test/search-citations.test.js, test/csl-citations.smoke.js. */
 "use strict";
 const Search = (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return null;
