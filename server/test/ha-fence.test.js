@@ -6,8 +6,8 @@
  * the server's epoch is refused (409 stale_epoch); a fenced old primary re-seeded with `standby` keeps its own files aside
  * and follows the new primary; the admin page's Availability API shows the standby and promotes it (signed-in
  * administrator, full session, kept across the promotion), account changes are refused on a standby; a fenced node keeps
- * the epoch it was fenced by when promoted again or re-seeded (found by test/n-ha-model.test.js).
- * Run: `cd server && node --test test/n-ha-fence.test.js`.
+ * the epoch it was fenced by when promoted again or re-seeded (found by test/ha-model.test.js).
+ * Run: `cd server && node --test test/ha-fence.test.js`.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -15,7 +15,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const http = require("node:http");
-const { spawnServer, waitUntil, api, cli, snapWith, TOKEN, REPLICA } = require("./n-ha-helpers");
+const { spawnServer, waitUntil, api, cli, snapWith, TOKEN, REPLICA } = require("./ha-helpers");
 const A = require("../src/admin");
 
 const NS = crypto.createHash("sha256").update(TOKEN).digest("hex");
@@ -127,7 +127,7 @@ describe("the admin page on a standby", () => {
   });
 });
 
-describe("a fenced node keeps the epoch it was fenced by (found by test/n-ha-model.test.js, bug 3)", () => {
+describe("a fenced node keeps the epoch it was fenced by (found by test/ha-model.test.js, bug 3)", () => {
   const { promoteDir, markStandby, readEpochFile, writeEpochFile } = require("../src/ha");
   test("promoted again, it goes above the peer's epoch; re-seeded as a standby, it remembers it", () => {
     const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "trellis-fenced-epoch-"));

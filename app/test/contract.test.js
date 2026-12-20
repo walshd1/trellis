@@ -32,7 +32,7 @@ ok("CONTRACT-5 every test/ path in the docs and script headers exists", () => {
   assert.ok(!res.errors.some(e => /test files named in the docs/.test(e)), res.errors.join("\n"));
   const ps = CC.testPathsIn("Tests: test/a.test.js, app/test/b.smoke.js, server/test/c*.test.js, deploy/test/d.test.js; node test/x.test.js; mobile/test/e.js");
   assert.deepStrictEqual(ps.map(p => p.dir + "|" + p.name), ["|a.test.js", "app/|b.smoke.js", "server/|c*.test.js", "deploy/|d.test.js"]);
-  assert.ok(CC.testExists({ dir: "", name: "contract.test.js" }) && CC.testExists({ dir: "server/", name: "o-cluster*.test.js" }));
+  assert.ok(CC.testExists({ dir: "", name: "contract.test.js" }) && CC.testExists({ dir: "server/", name: "cluster*.test.js" }));
   assert.ok(!CC.testExists({ dir: "app/", name: "qc-omniproject.smoke.js" }) && !CC.testExists({ dir: "server/", name: "attachments*.test.js" }), "names that do not exist are found");
 });
 

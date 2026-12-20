@@ -21,7 +21,7 @@
  *
  * API: createMap(snapshot?) → {version, apply(op, at) → op with version, lookup(ns), placeHome(ns), nodes(), node(id),
  * nsOf(id) → count, entries(), moving(ns), since(version) → ops | null (too old), toJSON(), stats(), log}; validateMap(obj)
- * → normalised snapshot (throws on anything unexpected); validateOp(op). Tests: test/o-cluster-unit.test.js.
+ * → normalised snapshot (throws on anything unexpected); validateOp(op). Tests: test/cluster-unit.test.js.
  */
 const { buildRing } = require("./ring");
 

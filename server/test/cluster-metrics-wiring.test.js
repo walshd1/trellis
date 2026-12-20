@@ -9,7 +9,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { freePort } = require("./n-ha-helpers");
+const { freePort } = require("./ha-helpers");
 const { spawn } = require("node:child_process");
 
 const SERVER = path.join(__dirname, "..", "src", "server.js");

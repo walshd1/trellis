@@ -16,7 +16,7 @@
  *
  * API: createFileLock({file, id, url, ttlMs, now}) (now: the clock of the lock's expiry, Date.now by default) / createLeaseLock({name, id, url, ttlMs, env}) → {acquire() → Promise<bool>,
  * renew() → Promise<bool>, release() → Promise, holder() → Promise<{id, url, expiresAt} | null>, kind}. Tests:
- * test/o-cluster-control.test.js.
+ * test/cluster-control.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

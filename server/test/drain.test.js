@@ -11,7 +11,7 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createDrain, graceFromEnv } = require("../src/drain");
-const { spawnServer, api, snapWith, TOKEN, waitUntil } = require("./n-ha-helpers");
+const { spawnServer, api, snapWith, TOKEN, waitUntil } = require("./ha-helpers");
 
 test("OOPS-D01 graceFromEnv: default 20 s, bounded, numbers only", () => {
   assert.equal(graceFromEnv({}), 20000); assert.equal(graceFromEnv({ TRELLIS_SHUTDOWN_GRACE_MS: "1500" }), 1500);

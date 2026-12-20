@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Warm standby, part 4 (package n-ha): an exhaustive model check of the failover rules (src/ha.js, src/witness.js).
- * Run: `cd server && node --test test/n-ha-model.test.js` (Node built-ins only; about 10 s, 1.4 million states).
+ * Run: `cd server && node --test test/ha-model.test.js` (Node built-ins only; about 10 s, 1.4 million states).
  *
  * An explicit-state, breadth-first model checker with a visited-state set explores every interleaving of two servers (A,
  * configured primary; B, configured standby), one witness and the environment within small bounds, and checks safety
@@ -58,7 +58,7 @@
  * attachment upload (_secrets.json, the admin page's own settings), file-level replication order, the devices' merge.
  *
  * The rules the model found broken and that were fixed in src/ (each has a broken variant below and a regression test
- * against the real code in test/n-ha-witness.test.js or test/n-ha-fence.test.js):
+ * against the real code in test/ha-witness.test.js or test/ha-fence.test.js):
  * 1. a write checked the lease only at the gate, before its body was read: a slow upload committed after the lease had
  *    lapsed and the standby had been promoted (fix: Store.update and the attachment upload re-check, store.writeGuard);
  * 2. the app restarted in place after a promotion released the lease it had just taken; that release could reach the

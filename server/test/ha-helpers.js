@@ -2,7 +2,7 @@
 /**
  * Helpers for the warm-standby tests (package n-ha): real server processes on temporary data directories and free ports.
  * spawnServer(env, {dataDir, args}) → {base, port, dataDir, proc, logs(), stop(signal), waitFor(fn)}; freePort();
- * waitUntil(fn, ms); api(base, method, path, {token, body, headers}). Tests: test/n-ha.test.js, test/n-ha-fence.test.js.
+ * waitUntil(fn, ms); api(base, method, path, {token, body, headers}). Tests: test/ha.test.js, test/ha-fence.test.js.
  */
 const fs = require("node:fs");
 const os = require("node:os");

@@ -4,12 +4,12 @@
  * Every unlink of a library's attachment passes the move guard under the namespace lock, so a delete that started before
  * a freeze cannot change the library's files during the pause (after the destination's final copy, an acknowledged
  * delete would be lost: the file would come back on the new node). One node process, the move API called directly.
- * Helpers: test/o-cluster-helpers.js.
+ * Helpers: test/cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { api, NODE_TOKEN, waitUntil, fs, path } = H;
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");

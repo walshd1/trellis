@@ -9,7 +9,7 @@
  * (src/cluster/map.js) holds the namespace, so adding a node never moves an existing library.
  *
  * API: buildRing(nodes, vnodes = 64) → {place(ns) → node id | null, size}; nodes: [{id, weight, state, dedicated}].
- * Tests: test/o-cluster-unit.test.js.
+ * Tests: test/cluster-unit.test.js.
  */
 const crypto = require("node:crypto");
 

@@ -3,18 +3,18 @@
  * Every route family through the routing proxy reaches the node that holds the library (package o-scale; src/cluster/
  * proxy.js header). Two nodes; the library under test lives on node 2 (not the node the map was built from), so a request
  * that reached the wrong node would answer 401 / 404. Each answer carries X-Trellis-Node (set by the node on proxied
- * requests). Helpers: test/o-cluster-helpers.js.
+ * requests). Helpers: test/cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { api, waitUntil, snapWith, fs, path } = H;
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 const pubKey = () => crypto.createECDH("prime256v1").generateKeys().toString("base64url");
 
-test("o-cluster-routes: every route family", { timeout: 180000 }, async t => {
+test("cluster-routes: every route family", { timeout: 180000 }, async t => {
   const c = await H.startCluster({ nodes: 2, envNode: { TRELLIS_SYNC_SPACES: "1", TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0" } });
   t.after(() => c.stop());
   const [L1] = c.tokens[0], [L2] = c.tokens[1];

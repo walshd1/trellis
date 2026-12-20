@@ -3,7 +3,7 @@
  * Security residuals (December 2026, second wave): outgoing addresses checked when called rather than when saved
  * (SRV-OUTBOUND-04), the address ownership of on-demand and scheduled mail (SRV-OUTBOUND-05), tokens made before
  * device tagging (legacy untied tokens), and the signed-answer policy (v1 off for new data directories, cookie sessions
- * bound to a session id, SRV-AUTH-01). Request ids (SRV-CLUSTER-02): test/o-obs.test.js.
+ * bound to a session id, SRV-AUTH-01). Request ids (SRV-CLUSTER-02): test/observability.test.js.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");

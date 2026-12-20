@@ -24,7 +24,7 @@
  * the primary's answers and throw on anything unexpected; readNdjson(stream, onLine, {maxLine}) splits a byte stream.
  *
  * API: createPuller({dataDir, from, token, logger, fetch, reconcileMs, ownEpoch(), setEpoch(e), onAlert(code, fields),
- * maxFileBytes}) → {start(), stop() → Promise, status(), resyncNow() → Promise}. Tests: test/n-ha.test.js.
+ * maxFileBytes}) → {start(), stop() → Promise, status(), resyncNow() → Promise}. Tests: test/ha.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

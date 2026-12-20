@@ -902,7 +902,7 @@ chart's NetworkPolicy lets only the monitoring namespace reach it.
 
 Labels are fixed lists (route groups, status classes, operations): no paths, tokens, library ids, IP addresses or user
 agents ever become label values, every metric has a series cap, and anything over it is counted in
-`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/o-metrics.test.js`).
+`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/metrics.test.js`).
 
 | Metric | Type | Labels |
 | --- | --- | --- |

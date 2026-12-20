@@ -123,7 +123,7 @@ None of it has had an outside review.
   - split brain: the optional witness (`trellis-sync-server witness`, `TRELLIS_SYNC_WITNESS_URL`) gives only the lease
     holder writes; without a witness, a network partition can still let both servers of a standby pair take writes for a
     while. Ask them to check the lease rules (80 % of the lease on the holder's monotonic clock, epochs only rise);
-  - the model check of the failover rules (`server/test/n-ha-model.test.js`, SECURITY-MODEL.md section 7 item 6): what it
+  - the model check of the failover rules (`server/test/ha-model.test.js`, SECURITY-MODEL.md section 7 item 6): what it
     covers and its bounds. It found three failover bugs, now fixed. Still open: a disk slower than the lease's 20 % margin
     (2 s by default) could commit just after the lease ends, and writes outside the data and attachment paths
     (`_secrets.json`, admin settings) are not re-checked at commit;

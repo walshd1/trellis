@@ -5,13 +5,13 @@
  * control processes on one data directory (kill -9 and SIGTERM), a proxy following whichever replica leads, and the admin
  * API across nodes (merged lists, a library's routes forwarded to its node, cluster status), with an administrator made
  * with `admin create` on the control data directory, and the admin page's Cluster tab (O-CT-05: features, the tab's weight,
- * drain and remove calls, audited; the browser side is app/test/admin-cluster.smoke.js). Helpers: test/o-cluster-helpers.js.
+ * drain and remove calls, audited; the browser side is app/test/admin-cluster.smoke.js). Helpers: test/cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { api, waitUntil, snapWith, fs, path, NODE_TOKEN, tmpDir } = H;
 const { createFileLock, createLeaseLock } = require("../src/cluster/lock");
 const TOTP = require("../src/totp");

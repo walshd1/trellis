@@ -6,7 +6,7 @@
  * traversal attempts on file?path, the standby refusing client routes and running no jobs, gap and instance-change
  * resync, a checksum mismatch refused, lag reporting, promotion (command line on a running standby), backup verify on the
  * promoted standby, and two processes on one data directory refused.
- * Fencing (old primary, peer self-fencing, device epochs) and the admin page: test/n-ha-fence.test.js.
+ * Fencing (old primary, peer self-fencing, device epochs) and the admin page: test/ha-fence.test.js.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -14,7 +14,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const http = require("node:http");
-const H = require("./n-ha-helpers");
+const H = require("./ha-helpers");
 const { spawnServer, waitUntil, api, tmpDir, cli, snapWith, TOKEN, REPLICA } = H;
 const HAF = require("../src/ha-feed");
 const RP = require("../src/replica-pull");

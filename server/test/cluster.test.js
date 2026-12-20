@@ -3,17 +3,17 @@
  * Cluster integration tests (package o-scale; docs/OPERATIONS.md "Cluster"): real control, node and proxy processes.
  * Routing of every route family through the proxy, the secret index (publish, miss, rebuild at start), moves under
  * concurrent writes (no loss, no duplicate), the write pause's time-out, event streams across a move, map versions and the
- * audit trail, a drain. Helpers: test/o-cluster-helpers.js.
+ * audit trail, a drain. Helpers: test/cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { api, NODE_TOKEN, waitUntil, snapWith, fs, path } = H;
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 
-test("o-cluster: routing, index, moves, pause and streams through the proxy", { timeout: 240000 }, async t => {
+test("cluster: routing, index, moves, pause and streams through the proxy", { timeout: 240000 }, async t => {
   const c = await H.startCluster({ nodes: 2, envNode: { TRELLIS_SYNC_SPACES: "1" } });
   t.after(() => c.stop());
   const [L1] = c.tokens[0], [L2] = c.tokens[1];

@@ -149,7 +149,7 @@ measurement so far suggests.
 
 Everything in sections 1 to 6 is built: `src/cluster/` (proxy.js, control.js, node.js, map.js, ring.js, health.js,
 lock.js, move-pull.js, map-client.js, net.js, cli.js), the `proxy`, `control` and `cluster` sub-commands, the load-test
-tool (`scripts/loadtest/`) and the capacity model ([CAPACITY.md](CAPACITY.md)). Tests: `server/test/o-cluster*.test.js`,
+tool (`scripts/loadtest/`) and the capacity model ([CAPACITY.md](CAPACITY.md)). Tests: `server/test/cluster*.test.js`,
 `app/test/cluster-move.smoke.js`, `scripts/loadtest/loadtest.test.js`. Where the build differs from the plan above:
 
 - **The index is pulled, not pushed.** Nodes do not push additions to the proxies; each proxy loads each node's index

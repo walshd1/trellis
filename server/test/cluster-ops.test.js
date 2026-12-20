@@ -3,14 +3,14 @@
  * Cluster operations (package o-scale; docs/OPERATIONS.md "Cluster"): the write pause's time-out and event streams across
  * a move, rebalance and its rate limit, drain and node removal, map versions and the control node's audit chain, the
  * index on a miss and its rebuild at proxy start, per-address limits at the proxy, header spoofing refused (proxy and
- * node), failover to a node's standby behind the proxy, SIGTERM drain of the proxy. Helpers: test/o-cluster-helpers.js.
+ * node), failover to a node's standby behind the proxy, SIGTERM drain of the proxy. Helpers: test/cluster-helpers.js.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 const http = require("node:http");
 const { spawnSync } = require("node:child_process");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { api, waitUntil, snapWith, fs, path, NODE_TOKEN } = H;
 
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
@@ -29,10 +29,10 @@ function openStream(base, token) {
   });
 }
 
-test("o-cluster-ops A: write pause, streams across a move, rebalance, drain, map history and audit", { timeout: 240000 }, async t => {
+test("cluster-ops A: write pause, streams across a move, rebalance, drain, map history and audit", { timeout: 240000 }, async t => {
   const c = await H.startCluster({
     nodes: 2, tokens: [[H.libToken(1), H.libToken(3), H.libToken(4)], [H.libToken(2)]],
-    envNode: { TRELLIS_CLUSTER_PAUSE_MS: "800", TRELLIS_TEST_SLOW_FINAL_MS: "2500" }, nodeArgs: ["--require", require.resolve("./o-cluster-slow-final")],
+    envNode: { TRELLIS_CLUSTER_PAUSE_MS: "800", TRELLIS_TEST_SLOW_FINAL_MS: "2500" }, nodeArgs: ["--require", require.resolve("./cluster-slow-final")],
     envControl: { TRELLIS_CONTROL_REBALANCE_MIN_MS: "60000" },
   });
   t.after(() => c.stop());
@@ -115,7 +115,7 @@ test("o-cluster-ops A: write pause, streams across a move, rebalance, drain, map
   });
 });
 
-test("o-cluster-ops B: index miss and rebuild, per-address limits, header spoofing", { timeout: 180000 }, async t => {
+test("cluster-ops B: index miss and rebuild, per-address limits, header spoofing", { timeout: 180000 }, async t => {
   const c = await H.startCluster({ nodes: 2 });
   t.after(() => c.stop());
   const P = c.proxy.base; const [L1] = c.tokens[0]; const [L2] = c.tokens[1];
@@ -176,7 +176,7 @@ test("o-cluster-ops B: index miss and rebuild, per-address limits, header spoofi
   });
 });
 
-test("o-cluster-ops C: failover to a node's standby behind the proxy; SIGTERM drain", { timeout: 180000 }, async t => {
+test("cluster-ops C: failover to a node's standby behind the proxy; SIGTERM drain", { timeout: 180000 }, async t => {
   const REPLICA = "replica-token-0123456789-abcdefghijklmnop";
   const c = await H.startCluster({ nodes: 1, envNode: { TRELLIS_SYNC_REPLICA_TOKEN: REPLICA } });
   t.after(() => c.stop());
@@ -214,7 +214,7 @@ test("o-cluster-ops C: failover to a node's standby behind the proxy; SIGTERM dr
   });
 });
 
-test("o-cluster-ops D: O-OP-11 open event streams never fill the proxy's pooled connections to a node", { timeout: 120000 }, async t => {
+test("cluster-ops D: O-OP-11 open event streams never fill the proxy's pooled connections to a node", { timeout: 120000 }, async t => {
   const c = await H.startCluster({ nodes: 1, tokens: [[H.libToken(1), H.libToken(2)]], envProxy: { TRELLIS_PROXY_MAX_SOCKETS: "2" } });
   t.after(() => c.stop());
   const P = c.proxy.base;
@@ -228,7 +228,7 @@ test("o-cluster-ops D: O-OP-11 open event streams never fill the proxy's pooled 
   assert.ok(Date.now() - t0 < 5000, "not queued behind the streams");
 });
 
-test("o-cluster-ops F: O-OP-13 a device credential minted for a library not in the map yet routes to its node at once", { timeout: 120000 }, async t => {
+test("cluster-ops F: O-OP-13 a device credential minted for a library not in the map yet routes to its node at once", { timeout: 120000 }, async t => {
   // eight libraries configured on node 1 only, none written yet: the ring would send about half of them to node 2
   const libs = Array.from({ length: 8 }, (_, i) => H.libToken(20 + i));
   const c = await H.startCluster({ nodes: 2, tokens: [libs, [H.libToken(99)]] });
@@ -244,7 +244,7 @@ test("o-cluster-ops F: O-OP-13 a device credential minted for a library not in t
   }
 });
 
-test("o-cluster-ops E: O-OP-12 a token is called unknown only when every node answered (a node down: 503, not 401)", { timeout: 120000 }, async t => {
+test("cluster-ops E: O-OP-12 a token is called unknown only when every node answered (a node down: 503, not 401)", { timeout: 120000 }, async t => {
   const c = await H.startCluster({ nodes: 2 });
   t.after(() => c.stop());
   const P = c.proxy.base; const L2 = "o-op-12-a-token-no-node-has-0123456789"; // node 2 could have minted it

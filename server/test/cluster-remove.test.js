@@ -7,11 +7,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { fs, path } = H;
 const sha = s => crypto.createHash("sha256").update(s).digest("hex");
 
-test("o-cluster-remove: unreported libraries block removal; unreachable nodes need force", { timeout: 120000 }, async t => {
+test("cluster-remove: unreported libraries block removal; unreachable nodes need force", { timeout: 120000 }, async t => {
   const c = await H.startCluster({ nodes: 2, tokens: [[H.libToken(1)], [H.libToken(2)]] });
   t.after(() => c.stop());
 

@@ -10,7 +10,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const M = require("../src/metrics");
-const { parseExposition } = require("./o-helpers");
+const { parseExposition } = require("./exposition-helpers");
 
 test("OOPS-M01 exposition: HELP/TYPE once per metric, counter, gauge, histogram with cumulative buckets, +Inf, _sum, _count", async () => {
   const r = M.createRegistry();

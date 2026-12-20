@@ -20,7 +20,7 @@
  *     POST /v1/presence {on, taskId, since, deviceName} publishes this device's tracking state (kept in memory 18 h);
  *     GET /v1/presence lists it. Server-config tokens only (API tokens are refused by the scope check).
  *  2. PUT /v1/attachments/blobs/<sha256 hex> is served here and handled by src/blob-store.js.
- * Tests: server/test/wave10-data.test.js, w10-hello.test.js, write-hooks.test.js, o-monitoring.test.js.
+ * Tests: server/test/wave10-data.test.js, w10-hello.test.js, write-hooks.test.js, metrics-alerts.test.js.
  */
 const crypto = require("node:crypto");
 const { HttpError, readJson, send } = require("./http-util");

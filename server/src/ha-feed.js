@@ -27,7 +27,7 @@
  *
  * API: noteWrite(abs), noteDelete(abs), createFeed(dataDir, {epoch, instance, max, scanMs, logger}) → feed {seq(),
  * since(seq, instance) → {resync} | {changes}, wait(seq, ms), manifest() (async iterator of {path, sha256, size}), close(),
- * stats()}, listFiles(dataDir) (the same walk), safeRel, resolveInside, isExcluded, hashFile, isGone. Tests: test/n-ha.test.js.
+ * stats()}, listFiles(dataDir) (the same walk), safeRel, resolveInside, isExcluded, hashFile, isGone. Tests: test/ha.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

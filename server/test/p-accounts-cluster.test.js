@@ -5,7 +5,7 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const H = require("./o-cluster-helpers");
+const H = require("./cluster-helpers");
 const { client, newDevice, tokenIn, PASS, fakeSmtp } = require("./p-accounts-helpers");
 const U = require("../src/account-util");
 

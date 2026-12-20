@@ -12,7 +12,7 @@
  * for the stop). A second signal while draining exits at once with code 1.
  *
  * API: createDrain({server, graceMs, logger, inFlight, onDrain, onClosed, exit}) → {start(signal) → Promise, draining()}.
- * graceFromEnv(env) → ms. Tests: server/test/o-drain.test.js (helper and a real server.js process).
+ * graceFromEnv(env) → ms. Tests: server/test/drain.test.js (helper and a real server.js process).
  */
 
 /** TRELLIS_SHUTDOWN_GRACE_MS as a number of ms (default 20000, at most 10 minutes). */

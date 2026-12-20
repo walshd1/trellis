@@ -7,7 +7,7 @@
  *   200                         → healthy (exit 0)
  *   503 with role "standby"     → healthy: a warm standby is not ready by design, but it is alive and replicating
  *   anything else, or no answer → unhealthy (exit 1); a fenced or draining node is reported unhealthy.
- * Tests: server/test/o-healthcheck.test.js, deploy/test/container.test.js.
+ * Tests: server/test/healthcheck.test.js, deploy/test/container.test.js.
  */
 const http = require("node:http");
 const { safeJsonParse } = require("./security");

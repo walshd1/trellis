@@ -15,7 +15,7 @@
  * the feed alone.
  *
  * API: createNsPuller({dataDir, from, token, ns}) → {start() → Promise (first copy done), status(), catchUp(seq),
- * verify() → {files, bytes, fetched, removed}, stop() → Promise}. Tests: test/o-cluster.test.js (O-CL-05), test/o-cluster-ops.test.js.
+ * verify() → {files, bytes, fetched, removed}, stop() → Promise}. Tests: test/cluster.test.js (O-CL-05), test/cluster-ops.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

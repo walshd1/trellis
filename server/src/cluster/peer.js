@@ -31,7 +31,7 @@
  *
  * API: createPeer({config, store, mapc, logger}) → {me, on(name, fn), handle(name, body), call(node, name, body, opts),
  * locate(secret), nodeOf(ns), control(path, body, opts), limiter(name, local), warnControl(what, err), breaker()}. Tests:
- * test/p-accounts-cluster.test.js, test/o-cluster-unit.test.js, test/o-cluster-breaker.test.js.
+ * test/p-accounts-cluster.test.js, test/cluster-unit.test.js, test/cluster-breaker.test.js.
  */
 const crypto = require("node:crypto");
 const net = require("./net");

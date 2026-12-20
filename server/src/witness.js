@@ -31,7 +31,7 @@
  *
  * API: createWitness({token, dataDir, allowHttp, now, logger}) → {server, handle(req, res), decide(body), state(), start(port,
  * host), stop()}; createLeaseClient(opts); witnessConfig(env); runWitness(env, logger); HOLDER_FRACTION.
- * Tests: test/n-ha-witness.test.js.
+ * Tests: test/ha-witness.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

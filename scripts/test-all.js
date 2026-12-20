@@ -55,7 +55,7 @@ const chromium = once("chromium", () => {
 });
 const nodeModules = once("nm", () => fs.existsSync(path.join(ROOT, "node_modules")));
 const serverTests = (filter) => fs.readdirSync(path.join(SERVER, "test")).filter(f => f.endsWith(".test.js") && filter(f)).sort().map(f => path.join("test", f));
-const isHa = f => /^n-ha/.test(f);
+const isHa = f => /^ha[-.]/.test(f);
 // The tooling tests: every scripts/*.test.js (found by name, so a new file is picked up without a list) except the two
 // that have a tier of their own (build, typecheck). scripts/ci-policy.test.js checks that each one is run by a tier.
 const OWN_TIER = new Set(["build-web.test.js", "typecheck.test.js"]);
@@ -78,7 +78,7 @@ const TIERS = [
     steps: () => Array.from({ length: SHARDS }, (_, i) => ({ argv: [NODE, "scripts/run-tests.js", "--smoke", `--shard=${i + 1}/${SHARDS}`], label: `shard ${i + 1}/${SHARDS}` })),
   },
   {
-    name: "server", what: "sync server suite (server/test/*.test.js without the n-ha* chaos tests)",
+    name: "server", what: "sync server suite (server/test/*.test.js without the ha*.test.js chaos tests)",
     need: () => "",
     steps: () => [{ argv: [NODE, "--test", ...serverTests(f => !isHa(f))], cwd: SERVER }],
   },
@@ -136,8 +136,8 @@ const TIERS = [
     steps: () => [{ argv: [NODE, "--test", "scripts/loadtest/loadtest.test.js"] }],
   },
   {
-    name: "chaos-ha", slow: true, what: "HA and chaos tests: replication, promotion, fencing (server/test/n-ha*.test.js)",
-    need: () => serverTests(isHa).length ? "" : "no server/test/n-ha*.test.js",
+    name: "chaos-ha", slow: true, what: "HA and chaos tests: replication, promotion, fencing (server/test/ha.test.js, ha-*.test.js)",
+    need: () => serverTests(isHa).length ? "" : "no server/test/ha*.test.js",
     steps: () => [{ argv: [NODE, "--test", ...serverTests(isHa)], cwd: SERVER }],
   },
 ];

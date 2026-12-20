@@ -17,8 +17,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { usedMetrics, ROOT } = require("./promql-names");
-const { spawnServer, freePort, waitUntil, api, snapWith, TOKEN } = require(path.join(ROOT, "server", "test", "n-ha-helpers.js"));
-const { parseExposition } = require(path.join(ROOT, "server", "test", "o-helpers.js"));
+const { spawnServer, freePort, waitUntil, api, snapWith, TOKEN } = require(path.join(ROOT, "server", "test", "ha-helpers.js"));
+const { parseExposition } = require(path.join(ROOT, "server", "test", "exposition-helpers.js"));
 const M = require(path.join(ROOT, "server", "src", "metrics.js"));
 
 const METRICS_TOKEN = "live-scrape-metrics-token-0123456789";

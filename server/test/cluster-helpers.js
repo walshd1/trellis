@@ -4,12 +4,12 @@
  * ports. spawnProc(args, env, {readyPath, nodeArgs (Node options, e.g. a --require preload)}) → {base, port, proc, logs(), stop(signal), exited()}; startCluster({nodes, tokens,
  * control, standby, env, nodeArgs}) → {nodes: [{id, base, dataDir, proc}], control, proxy, stop()}; NODE_TOKEN; libToken(i);
  * KEY_FILE (the shared server key, passed to every process).
- * Tests: test/o-cluster*.test.js.
+ * Tests: test/cluster*.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { freePort, waitUntil, api, tmpDir, snapWith } = require("./n-ha-helpers");
+const { freePort, waitUntil, api, tmpDir, snapWith } = require("./ha-helpers");
 
 const SERVER = path.join(__dirname, "..", "src", "server.js");
 const NODE_TOKEN = "cluster-node-token-0123456789-abcdefghijklmnopqrstuv";

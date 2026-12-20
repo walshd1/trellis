@@ -49,10 +49,10 @@ const PRESETS = {
   "sync-merge": { file: "app/lib/sync-merge.js", test: "node app/test/sync-merge.test.js && node app/test/safe-json.test.js && node app/test/settings-meta.test.js && node app/test/crdt.test.js && node app/test/edit-merge.test.js && node app/test/uda.test.js && node app/test/crdt-converge.test.js 2 250 2" },
   "seq-text": { file: "app/lib/seq-text.js", test: "node app/test/seq-text.test.js" },
   "sync-delta": { file: "app/lib/sync-delta.js", test: "node app/test/sync-delta.test.js" },
-  witness: { file: "server/src/witness.js", test: "cd server && node --test test/n-ha-witness.test.js" },
+  witness: { file: "server/src/witness.js", test: "cd server && node --test test/ha-witness.test.js" },
   // the lease and fencing parts: the promotion lease, effective role, promotion epochs, the write gate and the
   // min-epoch check, fencing, the peer check and the lease timers; marked in ha.js by "mutate:begin ha-lease" comments
-  "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/n-ha-witness.test.js test/n-ha-fence.test.js test/n-ha.test.js" },
+  "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/ha-witness.test.js test/ha-fence.test.js test/ha.test.js" },
   // the encrypted delta run (encSync and the claim bookkeeping), against its refusal tests and the end-to-end cases
   "enc-sync": { file: "app/js/sync/sync-delta.js", region: "enc-sync", min: 72, test: "node app/test/sync-delta-refusals.test.js && node app/test/sync-delta-enc.test.js" },
   // the server trust layer's key document, signature checks and trustedFetch, against the real sync server in process

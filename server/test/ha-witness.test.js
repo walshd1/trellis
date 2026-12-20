@@ -7,9 +7,9 @@
  * promotion is refused while the old primary holds the lease and granted once it lapsed, the old primary fences itself
  * when the link heals; lease expiry and recovery (writes and the onLease hook); a planned stop releases the lease; the
  * `promote` command asks the witness; no witness configured keeps the pair as before. Two regressions found by the model
- * check (test/n-ha-model.test.js): a write that passed the gate is refused at commit once the lease ran out (a slow
+ * check (test/ha-model.test.js): a write that passed the gate is refused at commit once the lease ran out (a slow
  * upload), and the app restarted in place after a promotion keeps the lease it took (no late release ends it).
- * Run: `cd server && node --test test/n-ha-witness.test.js`.
+ * Run: `cd server && node --test test/ha-witness.test.js`.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -23,7 +23,7 @@ const { loadConfig } = require("../src/config");
 const { createApp } = require("../src/app");
 const { createLogger } = require("../src/log");
 const { readEpochFile } = require("../src/ha");
-const { waitUntil, snapWith, TOKEN } = require("./n-ha-helpers");
+const { waitUntil, snapWith, TOKEN } = require("./ha-helpers");
 
 const WTOKEN = "witness-token-0123456789-abcdefghijklmnop";
 const tmp = tag => fs.mkdtempSync(path.join(os.tmpdir(), "trellis-witness-" + tag + "-"));
@@ -288,7 +288,7 @@ describe("the promote command with a witness", () => {
   });
 });
 
-describe("found by the model check (test/n-ha-model.test.js)", () => {
+describe("found by the model check (test/ha-model.test.js)", () => {
   const http = require("node:http");
   /** A PUT /v1/data whose body is sent in two halves: send(rest) finishes it → {status, json}. */
   function slowPut(base, snap) {

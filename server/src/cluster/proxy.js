@@ -65,7 +65,7 @@
  * stats() (docs/OPERATIONS.md "Cluster"; proxy_requests_total is {node: {code_class: n}}): proxy_requests_total{node,code_class},
  * proxy_upstream_errors_total{node}, proxy_lookup_misses_total, proxy_index_entries, proxy_map_version,
  * proxy_moves_in_progress, proxy_move_lag_seconds{namespace_hash_prefix}, proxy_sse_connections,
- * proxy_ratelimited_total{reason}, proxy_node_ready{node}. Tests: test/o-cluster.test.js, test/o-cluster-unit.test.js.
+ * proxy_ratelimited_total{reason}, proxy_node_ready{node}. Tests: test/cluster.test.js, test/cluster-unit.test.js.
  */
 const http = require("node:http");
 const https = require("node:https");

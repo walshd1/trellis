@@ -4,7 +4,7 @@
  * servers on 127.0.0.1 that answer /ready and the node's internal move routes (src/cluster/node.js) from a script, so a
  * failure can be put at any step. Each check asserts the move's end (done / failed, its error), where the map points
  * after it, and which node calls were made (no copy started after a failed preflight; abort on both nodes after a
- * failure before the flip; activate and release after it). The real end-to-end move runs in o-cluster.test.js O-CL-05.
+ * failure before the flip; activate and release after it). The real end-to-end move runs in cluster.test.js O-CL-05.
  *   CMV-01 a move that goes through: done, the map points at the destination, activated there, released at the source
  *   CMV-02 a destination that is not ready: failed in preflight, nothing copied, the map unchanged
  *   CMV-03 a shared key file that differs between the nodes: failed in preflight, nothing copied
@@ -14,7 +14,7 @@
  *   CMV-07 the final check refuses (the copy differs): failed, aborted, the map still at the source
  *   CMV-08 activation fails after the flip: done with the error noted ("after the flip"), the map at the destination,
  *          activation retried (never rolled back once the map has flipped)
- * Run: cd server && node --test test/o-cluster-move-refusals.test.js
+ * Run: cd server && node --test test/cluster-move-refusals.test.js
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");

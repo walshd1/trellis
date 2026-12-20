@@ -217,7 +217,7 @@ test("LU-07 audit verify on the command line", async () => {
 test("LU-08 a failed audit write never fails the caller, logs an error line (code and place, no content) and is counted", async () => {
   const { createLogger } = require("../src/log");
   const { createNodeMetrics } = require("../src/node-metrics");
-  const { parseExposition } = require("./o-helpers");
+  const { parseExposition } = require("./exposition-helpers");
   const dir = tmp();
   try {
     fs.mkdirSync(path.join(dir, AL.FILE)); // the log's path is taken by a folder: every write fails

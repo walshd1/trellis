@@ -11,7 +11,7 @@ const http = require("node:http");
 const M = require("../src/metrics");
 const { createNodeMetrics } = require("../src/node-metrics");
 const { startApp, snap, task } = require("./helpers");
-const { parseExposition } = require("./o-helpers");
+const { parseExposition } = require("./exposition-helpers");
 
 /** The value of one sample (labels matched as given), or undefined. */
 const val = (p, name, labels = {}) => { const s = p.samples.find(x => x.name === name && Object.entries(labels).every(([k, v]) => x.labels[k] === v)); return s ? s.value : undefined; };

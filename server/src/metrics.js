@@ -22,7 +22,7 @@
  * registerStats(registry, statsFn, STATS_SPECS.proxy | .control | .node) maps it to trellis_<name> metrics.
  *
  * API: {createRegistry, safeLabelValue, registerProcessMetrics, registerStats, STATS_SPECS, startMetricsServer,
- *       metricsConfig, CONTENT_TYPE}. Tests: server/test/o-metrics.test.js, o-node-metrics.test.js.
+ *       metricsConfig, CONTENT_TYPE}. Tests: server/test/metrics.test.js, node-metrics.test.js.
  */
 const http = require("node:http");
 const fs = require("node:fs");

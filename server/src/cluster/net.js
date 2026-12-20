@@ -11,7 +11,7 @@
  *
  * request(url, {method, token, body, headers, timeoutMs, agent}) → {status, headers, json, text}: one JSON request with
  * keep-alive agents per origin (agentFor), a timeout, and an answer bounded to 32 MB. readNdjson(url, opts, onLine) streams
- * an NDJSON answer line by line. Tests: test/o-cluster-unit.test.js.
+ * an NDJSON answer line by line. Tests: test/cluster-unit.test.js.
  */
 const http = require("node:http");
 const https = require("node:https");

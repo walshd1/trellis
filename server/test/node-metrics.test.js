@@ -17,7 +17,7 @@ const { sha256 } = require("../src/store");
 const OBS = require("../src/obs");
 const BK = require("../src/backup");
 const { createNodeMetrics, classify } = require("../src/node-metrics");
-const { parseExposition } = require("./o-helpers");
+const { parseExposition } = require("./exposition-helpers");
 
 const TOKEN = "node-metrics-library-token-0123456789ab";
 
