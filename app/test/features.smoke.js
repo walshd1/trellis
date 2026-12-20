@@ -44,7 +44,7 @@ const GROUPS = {
   sweep: { files: ["js/review/mind-sweep.js"], always: true }, // no switch: Mind Sweep and Paste list (js/review/flows.js)
   agendas: { files: ["js/review/agenda-core.js", "js/review/agendas.js"], always: true }, // no switch: the agenda builder (js/review/flows.js; on first use or when idle)
   flowsdata: { files: ["js/review/flows-data.js"], always: true }, // no switch: Settings → Data's export, restore and import plans (js/review/flows.js)
-  settingspage: { files: ["js/settings/settings-page.js"], always: true }, // no switch: the Settings page, moved out of start-up (js/review/flows.js)
+  settingspage: { files: ["js/settings/settings-page.js", "js/io/import-settings.js"], always: true }, // no switch: the Settings page, moved out of start-up (js/review/flows.js)
   calendar: { files: ["js/calendar/calendar-page.js", "js/calendar/lunar-festivals.js", "js/calendar/holidays.js", "js/calendar/week-numbers.js", "js/calendar/subscriptions-ui.js", "js/calendar/external-calendars-ui.js"], always: true }, // no switch: the calendar page, its decorations and Settings UI (js/calendar/calendar.js)
   slack: { files: ["js/integrations/slack.js"], always: true }, // no switch: Slack reminders, capture and Send to Slack (js/integrations/automation.js)
   omniproject: { files: ["lib/omniproject-source.js", "js/integrations/omniproject.js"], always: true }, // no switch: Settings → OmniProject (js/integrations/automation.js)

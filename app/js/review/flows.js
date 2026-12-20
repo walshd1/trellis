@@ -232,7 +232,7 @@ const Flows = (() => {
      it loads when a Settings route opens (the BODY stub), when settings search or Export / Import settings need it, when a
      data-do handler of it runs (run() above), and when the browser is idle after start-up. What stays here is what other pages
      and start-up need: the route, the categories (openSettingsAt, settingsCategory) and the small helpers the review shares. */
-  Lazy.group("settingspage", { files: ["js/settings/settings-page.js"], eager: "idle", kb: 28, area: "settings" });
+  Lazy.group("settingspage", { files: ["js/settings/settings-page.js", "js/io/import-settings.js"], eager: "idle", kb: 28, area: "settings" });
   Lazy.body("settingspage", "settings");
   // js/settings/settings-page.js redraws the page; until it has loaded there is no Settings page on screen to redraw (the
   // BODY stub draws it once the group is in)

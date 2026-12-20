@@ -462,6 +462,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   another field. The dialog focused its first field again a moment after it opened, so text typed quickly into the
   identifier could land in the name. `app/test/ui-project.smoke.js` checks it, and now waits for the app to be ready
   instead of a fixed half second.
+- App: the HTML of Settings → Data → More importers and Export formats moved from `js/io/import-ui.js` to
+  `js/io/import-settings.js`, which loads with the Settings page (the "settingspage" Lazy group) instead of at start-up.
+  The sections, their buttons and the import code are unchanged. Start-up code falls by 7,465 B; the limit stays, so
+  the room goes to the descriptive global names of clean code audit A11 step 7.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.
