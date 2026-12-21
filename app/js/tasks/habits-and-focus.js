@@ -89,7 +89,7 @@
     const t = S.tasks[S.openId]; const sel = $('#drawer select[data-act-change="tt-srep"]');
     if (t && sel && !sel.querySelector('option[value="lunarM"]')) { const o = document.createElement("option"); o.value = "lunarM"; o.textContent = IT("lunarM", "Every month on this lunar day"); if ((t.ttRepeat || {}).kind === "lunarM") o.selected = true; sel.appendChild(o); }
     if (t && t.uncompletable) { const c = $('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
-    W.whenInject(t); // js/tasks/things-extras.js
+    W.whenInject(t); // js/tasks/when-typed.js
   });
   if (ACT["tt-srep"]) Layers.add("act:tt-srep", (args, inner) => { const el = args[0], e = args[1], c = args[2]; const r = inner(args); const t = S.tasks[c.id]; if (el.value === "lunarM" && t && !t.due) updateTask(t.id, { due: today() }); return r; });
   COMPLETE_HOOKS.push((t, next) => {

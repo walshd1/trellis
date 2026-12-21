@@ -1439,11 +1439,27 @@
   },
   "js/tasks/habits-and-focus.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Its DRAWER_AFTER entry also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/things-extras.js)."
+   "note": "From js/wave5-ui.js (step 3). Its DRAWER_AFTER entry also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/when-typed.js)."
   },
-  "js/tasks/things-extras.js": {
+  "js/tasks/magic-plus.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Also wave5-ui.js's two Settings sections (w5u-lists, w5u-sound), in their order."
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: its AFTER entry keeps its order."
+  },
+  "js/tasks/when-typed.js": {
+   "area": "tasks",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: sets W5U.whenTyped and W5U.whenInject."
+  },
+  "js/settings/things-evening-keys.js": {
+   "area": "settings",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: the Things preset's help rows keep their order."
+  },
+  "js/projects/project-from-task.js": {
+   "area": "projects",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: its act:d-to-project layer keeps its order."
+  },
+  "js/settings/adding-and-planning.js": {
+   "area": "settings",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: wave5-ui.js's two Settings sections (w5u-lists, w5u-sound), in their order."
   },
   "js/ai/dictation.js": {
    "area": "ai",

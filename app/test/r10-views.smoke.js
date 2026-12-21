@@ -1,6 +1,6 @@
 /* Round 10 views (package r10-views): Things, Todoist board, Mindwtr and calendar gaps. Ids R10V-xx.
    Covers js/tasks/planning.js (Upcoming weeks / months), js/projects/area-page.js (area to-dos), js/projects/sidebar-drag.js
-   (area drag), js/tasks/task-menu.js (Quick Move to an area, Someday sections), js/tasks/things-extras.js (deadline
+   (area drag), js/tasks/task-menu.js (Quick Move to an area, Someday sections), js/core/ui-rows.js (deadline
    countdown), js/projects/project-pages.js (board columns from sections), js/calendar/external-calendars.js (category hide
    with an uncategorised repeat), js/review/review-wizard.js (All tasks pill), js/core/main.js (reference search, Vim help,
    bulk Move to… Undo), js/settings/choices.js + presets (Mindwtr defaults), js/settings/look-and-feel.js (Mindwtr look →

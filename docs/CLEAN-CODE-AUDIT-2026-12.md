@@ -144,11 +144,13 @@ suites between CI shards.
 8. Product-named app scripts, one by one. **In progress:** `core/render-fixes.js` is `core/render-while-focused.js`,
    `tasks/tracking-extras.js` is `tasks/break-pictures.js`, and `tasks/super-productivity-extras.js` is split into
    `tasks/task-key-actions.js`, `tasks/break-and-done-sounds.js` and `projects/project-complete.js` (same slot; the
-   codemap fingerprint shows no change in order). These keep their names: `settings/things-keys.js` (it extends the
+   codemap fingerprint shows no change in order), and `tasks/things-extras.js` into `tasks/magic-plus.js`,
+   `tasks/when-typed.js`, `settings/things-evening-keys.js`, `projects/project-from-task.js` and
+   `settings/adding-and-planning.js`. These keep their names: `settings/things-keys.js` (it extends the
    persisted `things` key preset), `taskwarrior/` and the integration files (`google-*`, `dropbox-files`, `nextcloud`,
    `outlook-tasks`, `trello-handoff`, `jira-omni`, `obsidian-*`, `omniproject`), which name the tool they exchange data
    with. Left: files that hold several features and need splitting before they can take one name: `plane/` (13 files),
-   `tasks/cross-tool-extras.js`, `tasks/sp-vikunja-extras.js` and `-pages.js`, `tasks/things-extras.js`,
+   `tasks/cross-tool-extras.js`, `tasks/sp-vikunja-extras.js` and `-pages.js`,
    `tasks/todoist-ticktick-extras.js` and `-pages.js`, `notes/pages-extras.js`, `io/importers-more.js` and
    `integrations/issue-sources-more.js`.
 
