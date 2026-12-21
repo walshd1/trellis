@@ -39,7 +39,7 @@
     mindwtr: "Call Ana @phone #work +Launch /due:friday /priority:high",
     vikunja: "Call Ana friday at 15:00 *work +Launch !3",
     todoist: "Call Ana friday 3pm @work #Launch p2",
-    ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/tasks/todoist-ticktick-extras.js
+    ticktick: "Call Ana friday 3pm-4pm #work ~Launch !high", // js/tasks/quick-add-hints.js
     superprod: "Call Ana @friday 15:00 #work +Launch p2 30m",
   };
   const qaEx = m => (typeof W9A !== "undefined" && W9A.qaExample ? W9A.qaExample(QA_EX[m]) : QA_EX[m]); // localised example title (js/i18n/leftovers.js)

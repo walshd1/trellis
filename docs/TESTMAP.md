@@ -322,7 +322,7 @@ App unit tests (`node scripts/run-tests.js --unit`) and smoke tests (`--smoke`):
 - `app/test/taskwarrior.test.js`: Taskwarrior gap wave A (docs/benchmarks/FULL-TASKWARRIOR.md, "Round-1 fixes"): pure parts. Ids: TWA-01..19.
 - `app/test/test-recorders.test.js`: Test hooks that record user text (AI prompts, exported files, sent notices) keep it for their last 20 entries only (js/core/core.js recentLog); older entries are blanked, the count still grows.
 - `app/test/todo-inert.smoke.js`: Two-way Microsoft To Do notes with a planted tracking pixel (ids TDI-xx).
-- `app/test/todo-tt.smoke.js`: Todoist / Microsoft To Do / TickTick gap closers (js/tasks/todoist-ticktick-extras.js, js/core/parse.js todoistAtom + ticktick mode). Ids: TT-01..21.
+- `app/test/todo-tt.smoke.js`: Todoist / Microsoft To Do / TickTick gap closers (js/views/smart-lists.js and the tt files after it, js/views/smart-list-pages.js, js/core/parse.js todoistAtom + ticktick mode). Ids: TT-01..21.
 - `app/test/track-sync.smoke.js`: Tracked time with the real Trellis Sync server (a child process: node server/src/server.js), SP-X05 / SP-X06. Ids: TS-01..03.
 - `app/test/tracker-importers.test.js`: js/plane/importers.js pure parts (Plane gap 9): Jira / Linear / Asana exports, mapping, plan; pull-request links over a fake network. Ids: PLB-90..92.
 - `app/test/transport-sig.test.js`: lib/transport-sig.js: the canonical strings, header formats, fingerprints, ES256 verification (WebCrypto) and rotation statements shared by the app and the server (docs/SECURITY-MODEL.md "5h"; server/src/transport-sec.js signs with node:crypto, so these checks also pin the two implementations … Ids: TSG-01..06.

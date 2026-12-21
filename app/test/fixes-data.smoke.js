@@ -1,5 +1,5 @@
 /* Round-2 audit fixes: data safety, capture/parsing, time tracking, tasks (fixes-data.js (now js/core/flush-pending-writes.js, js/projects/dropped-tags.js, js/projects/project-completion.js, js/tasks/attachments.js, js/tasks/delete-confirm-setting.js, js/tasks/due-soon.js, js/tasks/planned-overdue.js, js/tasks/play-button.js) and the small edits it relies
-   on in parse.js, engine.js, storage.js, js/tasks/sp-vikunja-extras.js, mindwtr-gaps.js, ui-base.js, js/tasks/todoist-ticktick-extras.js). Test ids FD-xx.
+   on in parse.js, engine.js, storage.js, js/tasks/sp-vikunja-extras.js, mindwtr-gaps.js, ui-base.js, js/tasks/completion-and-my-day.js and the other tt files). Test ids FD-xx.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); FD-07's recordings need Chromium's fake microphone, so other
    engines check its buttons and the no-MediaRecorder message only (a "skip - FD-07: needs Chromium" line).
    Run: node app/test/fixes-data.smoke.js */

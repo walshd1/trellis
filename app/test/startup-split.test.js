@@ -70,10 +70,13 @@ test("SPL-03 lazyBody: Loading… and a load first, then the group's renderer", 
   assert.strictEqual(body.call({ tag: "t" }, { kind: "kind" }), "drawn kind t", "then the group's renderer, same this and arguments");
 });
 
-/* [eager file, lazy file, group, names the eager file must no longer define] */
+/* [eager file (or the list of files that took over one), lazy file, group, names the eager files must no longer define] */
 const SPLITS = [
   ["js/tasks/time-tracking.js", "js/tasks/time-tracking-pages.js", "sppages", ["function spBoardForm", "function spSpark", "function spReadBoardForm"]],
-  ["js/tasks/todoist-ticktick-extras.js", "js/tasks/todoist-ticktick-pages.js", "ttpages", ["function habitCalHTML", "function reschedTo", 'BODY["tt-countdowns"] =']],
+  [["js/views/filter-lists.js", "js/views/smart-lists.js", "js/calendar/year-view.js", "js/tasks/sidebar-drops.js", "js/tasks/quick-add-hints.js",
+    "js/tasks/countdowns.js", "js/tasks/habit-calendar.js", "js/tasks/focus-stats.js", "js/tasks/pomodoro-options.js", "js/tasks/reschedule.js",
+    "js/tasks/completion-and-my-day.js", "js/tasks/date-in-words.js", "js/tasks/special-repeats.js", "js/settings/smart-lists-and-completion.js",
+    "js/views/list-toolbar-tools.js"], "js/views/smart-list-pages.js", "ttpages", ["function habitCalHTML", "function reschedTo", 'BODY["tt-countdowns"] =']],
   ["js/tasks/sp-vikunja-extras.js", "js/tasks/sp-vikunja-pages.js", "spvpages", ['BODY["spv-recurring"] =', 'ACT["spv-rep-sep"] =']],
   ["js/tasks/planning.js", "js/tasks/planning-pages.js", "pnpages", ["function forecastData", "BODY.outline ="]],
   ["js/views/views.js", "js/views/views-pages.js", "vwpages", ["BODY.history =", "BODY.trash = () =>", "BODY.progress = () =>"]],
@@ -83,7 +86,7 @@ test("SPL-04 the moved code is lazy: groups, stubs, nothing left behind", () => 
   const html = read("index.html");
   for (const f of ["js/core/parse-langs.js", "js/integrations/sources-cal.js"].concat(SPLITS.map(s => s[1]))) assert.ok(!html.includes(f), "index.html must not load " + f);
   for (const [eager, lazy, group, gone] of SPLITS) {
-    const e = read(eager), l = read(lazy);
+    const e = [].concat(eager).map(read).join("\n"), l = read(lazy);
     assert.ok(new RegExp(`Lazy\\.group\\("${group}", \\{ files: \\["${lazy.replace(/[.]/g, "\\.")}"\\]`).test(e), `${eager} registers Lazy group ${group} with ${lazy}`);
     for (const g of gone) { assert.ok(!e.includes(g), `${eager} no longer has ${g}`); assert.ok(l.includes(g.replace(/^BODY(\.|\[)/, "LZ_BODY$1").replace("LZ_BODY.trash", "LZ_BODY[\"trash\"]").replace("LZ_BODY.progress", "LZ_BODY[\"progress\"]")) || l.includes(g), `${lazy} has ${g}`); }
     // every stub names a handler (ACT) or a page (BODY / LZ_BODY) the lazy file defines

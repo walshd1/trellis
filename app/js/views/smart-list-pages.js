@@ -1,8 +1,8 @@
-/* Todoist / TickTick pages and dialogs of js/tasks/todoist-ticktick-extras.js: the Planned, Tomorrow, All and Countdowns pages,
+/* The pages and dialogs of the tt features (js/views/smart-lists.js and the files after it): the Planned, Tomorrow, All and Countdowns pages,
  * the habit month calendar (tt-hcal / tt-hmon / tt-hday), focus-record notes, the focus statistics range, Reschedule all overdue,
  * the natural-language date field, promoting a checklist step, and print / e-mail a list.
- * Loads lazily (lazy, loaded by js/tasks/todoist-ticktick-extras.js Lazy.group("ttpages")), not at start-up: when the browser is
- * idle, or on first use (its Lazy.act / Lazy.body stubs). Uses TTX._h (the closure helpers of todoist-ticktick-extras.js).
+ * Loads lazily (lazy, loaded by js/views/smart-lists.js Lazy.group("ttpages")), not at start-up: when the browser is
+ * idle, or on first use (its Lazy.act / Lazy.body stubs). Uses TTX._h (the helpers those start-up files share).
  * Tests: test/todo-tt.smoke.js, test/fixes-data.smoke.js, test/startup-split.test.js, test/html-tag.smoke.js (HT-31: the markup is
  * the same as before the html tag). */
 "use strict";

@@ -1581,7 +1581,7 @@ const sideSig = p => p.ev(() => {
       el: (data, o) => Object.assign({ dataset: Object.assign({}, data), closest: () => null, value: "", checked: false }, o || {}) };
   });
 
-  // XO-62 calendar actions: the hash follows (view-options), the year mode (todoist-ticktick-extras), the body
+  // XO-62 calendar actions: the hash follows (view-options), the year mode (js/calendar/year-view.js), the body
   await T("XO-62", async (p, ok, same) => {
     await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // BODY.calendar: the calendar page (the "calendar" Lazy group)
     same(await p.ev(() => {

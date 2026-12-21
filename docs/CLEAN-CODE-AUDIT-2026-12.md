@@ -146,12 +146,14 @@ suites between CI shards.
    `tasks/task-key-actions.js`, `tasks/break-and-done-sounds.js` and `projects/project-complete.js` (same slot; the
    codemap fingerprint shows no change in order), and `tasks/things-extras.js` into `tasks/magic-plus.js`,
    `tasks/when-typed.js`, `settings/things-evening-keys.js`, `projects/project-from-task.js` and
-   `settings/adding-and-planning.js`. These keep their names: `settings/things-keys.js` (it extends the
+   `settings/adding-and-planning.js`; `tasks/todoist-ticktick-extras.js` is fifteen files, one per feature (the
+   smart lists in `views/smart-lists.js`, which still creates `TTX`), and its pages file is
+   `views/smart-list-pages.js`. These keep their names: `settings/things-keys.js` (it extends the
    persisted `things` key preset), `taskwarrior/` and the integration files (`google-*`, `dropbox-files`, `nextcloud`,
    `outlook-tasks`, `trello-handoff`, `jira-omni`, `obsidian-*`, `omniproject`), which name the tool they exchange data
    with. Left: files that hold several features and need splitting before they can take one name: `plane/` (13 files),
    `tasks/cross-tool-extras.js`, `tasks/sp-vikunja-extras.js` and `-pages.js`,
-   `tasks/todoist-ticktick-extras.js` and `-pages.js`, `notes/pages-extras.js`, `io/importers-more.js` and
+   `notes/pages-extras.js`, `io/importers-more.js` and
    `integrations/issue-sources-more.js`.
 
 ## A15. Pure logic in browser-only files

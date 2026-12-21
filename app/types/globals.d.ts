@@ -431,10 +431,10 @@ declare var W7U: any;
 declare var applyQuickTemplate: any;
 /** js/tasks/time-tracking.js */
 declare var SPX: any, onModalClose: any, spAddSec: any, spBoardTasks: any, spDay: any, spDayOpen: any, spDurDialog: any, spStart: any, spStop: any, spSubtractRecent: any, spToggle: any, spTotalSec: any;
-/** js/tasks/todoist-ticktick-extras.js */
-declare var TTX: any, moveToDay: any;
 /** js/tasks/tracking-switch.js */
 declare var W5D: any;
+/** js/views/smart-lists.js */
+declare var TTX: any, moveToDay: any;
 /** js/views/karma-and-filter-colors.js */
 declare var karmaPenalty: any, karmaPenaltyNote: any;
 /** js/views/planner.js */

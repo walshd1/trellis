@@ -165,7 +165,7 @@ function completeSubtasks(ids) {
   try { ids.forEach(id => { const x = S.tasks[id]; if (x && !isDoneStatus(x)) completeTask(id); }); } finally { S.olBulk = false; }
   toast(OL("sub.completedKids", "Completed {count} subtasks", { count: ids.length }), () => ids.forEach(id => { if (S.tasks[id] && isDoneStatus(S.tasks[id])) reopenTask(id); }));
 }
-/** A parent completed with open subtasks (C24): "ask" (toast below), "complete" (js/tasks/todoist-ticktick-extras.js) or "leave" */
+/** A parent completed with open subtasks (C24): "ask" (toast below), "complete" (js/tasks/completion-and-my-day.js) or "leave" */
 const parentCompleteMode = () => { const c = S.settings.completeSubtasks, p = S.settings.parentComplete; return c === true ? "complete" : /^(ask|leave)$/.test(p) || (p === "complete" && c !== false) ? p : "ask"; }; // the old switch wins
 COMPLETE_HOOKS.push((t, next) => {
   const pid = Engine.parentOf(t, S.tasks);

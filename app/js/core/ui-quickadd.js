@@ -38,7 +38,7 @@ function routeMetaBase(route) {
 }
 
 /* ---------- head + quick add ---------- */
-// "!" while the route has no meta yet: a page whose route a later script adds (js/tasks/todoist-ticktick-extras.js
+// "!" while the route has no meta yet: a page whose route a later script adds (js/views/smart-lists.js
 // "tomorrow"), drawn while the library was still opening, got an empty head and kept it, its key being the same once
 // the meta arrived (fixes-ui FX-01)
 const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m ? m.headKey || "" : "!") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");

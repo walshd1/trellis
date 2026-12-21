@@ -37,7 +37,7 @@
  *         bibliography page (all, filtered, nothing found, empty)
  *   HT-30 js/io/import-preview.js the import preview (new tasks, duplicates skipped or updated, Obsidian options, nothing
  *         to import, an error) and the progress and result dialogs
- *   HT-31 js/tasks/todoist-ticktick-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
+ *   HT-31 js/views/smart-list-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
  *         the habit calendar (two habits, two months), the focus note dialog and the Reschedule overdue dialog
  *   HT-32 js/taskwarrior/reports-ui.js the Report view (closed, options open, a saved filter's, empty) and History and
  *         burndown (every period, a project, a typed filter, nothing found)
@@ -2557,7 +2557,7 @@ const SNAP_DRW = async ([pid]) => {
    dates, timed starts as blocks (one past midnight), planned days and planned blocks, future repeats, done tasks, a full
    day ("+2 more") and next actions for the Plan panel (with its Show more button, and closed); working hours with lunch,
    capacity and Flow my day, and with working hours off; completed shown and starts hidden; and the year mode, which
-   js/tasks/todoist-ticktick-extras.js draws with this file's toolbar (its Previous / Next labels). The clock is held at 10:30
+   js/calendar/year-view.js draws with this file's toolbar (its Previous / Next labels). The clock is held at 10:30
    today while it draws, so the current-time line and the flow stay put. */
 const SEED_CALP = () => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
@@ -2591,7 +2591,7 @@ const SNAP_CALP = ([pid]) => {
     u.calMode = "day"; draw("day"); u.calDay = addDays(T, 1); draw("day after");
     st.workHours = { enabled: false }; u.calDay = T; draw("day no work hours");
     u.calMode = "schedule"; draw("schedule"); u.calShowDone = true; draw("schedule done");
-    u.calMode = "year"; u.calDay = T; draw("year"); // js/tasks/todoist-ticktick-extras.js draws it around calToolbar
+    u.calMode = "year"; u.calDay = T; draw("year"); // js/calendar/year-view.js draws it around calToolbar
   } finally {
     globalThis.Date = RD; K.forEach(k => { if (keep[k] === undefined) delete u[k]; else u[k] = keep[k]; });
     if (keepWH === undefined) delete st.workHours; else st.workHours = keepWH; if (keepRec === undefined) delete st.showFutureRecurrence; else st.showFutureRecurrence = keepRec; lpSet("calStarts", keepStarts === undefined ? null : keepStarts);
@@ -3022,7 +3022,7 @@ run(async () => {
     const now = await compare(p, ev, ok, "import", ["import-preview"]);
     ok(/io-kpi/.test(now.preview) && /data-act="io-dupes"/.test(now.preview) && /io-map/.test(now.preview) && /and 2 more/.test(now.preview) && /io-obs-opt/.test(now.obsidian) && /Nothing to import/.test(now.empty) && /io-err/.test(now.error) && /io-obs-opt/.test(now["error obsidian"]) && /io-prog/.test(now.progress) && /io-undo/.test(now.done), "the checked markup holds the preview with duplicates, mapping, warnings and sample, the Obsidian options, the empty and error dialogs and the progress and result dialogs");
   }, O);
-  await T("HT-31", async ({ p, ev, ok }) => { // js/tasks/todoist-ticktick-pages.js
+  await T("HT-31", async ({ p, ev, ok }) => { // js/views/smart-list-pages.js (fixture: its earlier name)
     const now = await compare(p, ev, ok, "ttpages", ["todoist-ticktick-pages"]);
     ok(/tt-cd-form/.test(now.countdowns) && /tt-cds/.test(now.countdowns) && !/tt-cds/.test(now["countdowns none"]) && /Delete\?/.test(now["delete confirm"]) && /tt-hwd/.test(now["calendar hx1"]) && /tt-hd /.test(now["calendar hx1"]) && /tt-tile/.test(now["calendar hx2"]) && /name="note"/.test(now["focus note"]) && /tt-resched-go/.test(now.reschedule), "the checked markup holds the countdowns, the delete confirmation, both habit calendars, the focus note and the Reschedule dialog");
   }, O);

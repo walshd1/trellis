@@ -20,7 +20,7 @@ const calKindLabel = i => I7s(i.kind === "due" ? "Due" : i.kind === "planned" ? 
 
 /* -- toolbar -- */
 function calTitle() {
-  const own = Pipes.run("cal:title", null); if (own != null) return own; // a mode with its own title (js/tasks/todoist-ticktick-extras.js: year)
+  const own = Pipes.run("cal:title", null); if (own != null) return own; // a mode with its own title (js/calendar/year-view.js)
   const m = calMode(), d = calDay();
   if (m === "month") { const a = d.slice(0, 8) + "01", b = addDays(addMonths(a, 1), -1), l = { month: "long" }; return fmtDateCal(a) && calLong(a, l) !== calLong(b, l) ? calLong(a, l) + " – " + calLong(b, { month: "long", year: "numeric" }) : calLong(a, { month: "long", year: "numeric" }); } // another calendar: its months this month spans
   if (m === "day") return calLong(d, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -30,7 +30,7 @@ function calTitle() {
 }
 /** The calendar toolbar: previous / next, the title, the Month / Week / Day / Schedule switch and the toggles (show done, starts, flow, the Plan panel). */
 function calToolbar() {
-  // a mode without a unit (the year mode of js/tasks/todoist-ticktick-extras.js) reads "undefined", which that file replaces
+  // a mode without a unit (the year mode of js/calendar/year-view.js) reads "undefined", which that file replaces
   const m = calMode(); const unit = String({ month: "month", week: "range", day: "day", schedule: "week" }[m]);
   const tm = m === "week" || m === "day";
   return String(html`<div class="tc-bar">

@@ -961,13 +961,69 @@
    "area": "tasks",
    "note": "The Habits and Boards pages, split from js/tasks/time-tracking.js for the start-up weight: the \"sppages\" Lazy group."
   },
-  "js/tasks/todoist-ticktick-extras.js": {
-   "area": "tasks",
-   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  "js/views/filter-lists.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
   },
-  "js/tasks/todoist-ticktick-pages.js": {
+  "js/views/smart-lists.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/calendar/year-view.js": {
+   "area": "calendar",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/sidebar-drops.js": {
    "area": "tasks",
-   "note": "Pages and dialogs split from js/tasks/todoist-ticktick-extras.js for the start-up weight: the \"ttpages\" Lazy group."
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/quick-add-hints.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/countdowns.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/habit-calendar.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/focus-stats.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/pomodoro-options.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/reschedule.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/completion-and-my-day.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/date-in-words.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/special-repeats.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/settings/smart-lists-and-completion.js": {
+   "area": "settings",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/views/list-toolbar-tools.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/views/smart-list-pages.js": {
+   "area": "views",
+   "note": "Pages and dialogs of the tt features (was js/tasks/todoist-ticktick-pages.js), split off for the start-up weight: the \"ttpages\" Lazy group."
   },
   "js/views/views.js": {
    "area": "views"

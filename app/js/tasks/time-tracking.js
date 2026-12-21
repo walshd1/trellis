@@ -771,7 +771,7 @@ function spCounterTick(now) {
 }
 /* The Habits and Boards pages (their counters' buttons and dialogs, the board editor) are js/tasks/time-tracking-pages.js, the
    "sppages" Lazy group (no switch; loaded when the browser is idle, or on first use): the BODY entries stay here (lazyBody) so
-   the layers of js/views/boards.js, todoist-ticktick-extras.js and habits-and-focus.js keep wrapping them; the counter timers,
+   the layers of js/views/boards.js, habit-calendar.js and habits-and-focus.js keep wrapping them; the counter timers,
    reminders and the new / edit counter dialog stay here. */
 Lazy.group("sppages", { files: ["js/tasks/time-tracking-pages.js"], eager: "idle", kb: 14, area: "tasks" });
 /** Make a task match a board panel (window.spApplyPanel; the board's drop handler below): js/tasks/time-tracking-pages.js. → boolean, or a Promise before the group is in */

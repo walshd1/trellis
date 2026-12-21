@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 850,
+  "total": 846,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -160,6 +160,7 @@
     "app/js/sync/sync.js": 21,
     "app/js/sync/trellis-sync-http.js": 14,
     "app/js/tasks/attachments.js": 1,
+    "app/js/tasks/break-pictures.js": 1,
     "app/js/tasks/checklist.js": 1,
     "app/js/tasks/cross-tool-extras.js": 7,
     "app/js/tasks/delete-confirm-setting.js": 1,
@@ -182,9 +183,6 @@
     "app/js/tasks/task-menu.js": 7,
     "app/js/tasks/templates.js": 2,
     "app/js/tasks/time-tracking.js": 10,
-    "app/js/tasks/todoist-ticktick-extras.js": 4,
-    "app/js/tasks/todoist-ticktick-pages.js": 2,
-    "app/js/tasks/break-pictures.js": 1,
     "app/js/taskwarrior/colors.js": 3,
     "app/js/taskwarrior/contexts.js": 1,
     "app/js/taskwarrior/reports-ui.js": 1,
@@ -197,6 +195,7 @@
     "app/js/views/karma-and-filter-colors.js": 1,
     "app/js/views/palette-pages.js": 1,
     "app/js/views/quick-open.js": 3,
+    "app/js/views/smart-list-pages.js": 2,
     "app/js/views/view-options.js": 6,
     "app/js/views/views-pages.js": 1,
     "app/js/whiteboard/edgeless-export.js": 4,

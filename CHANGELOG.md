@@ -502,6 +502,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: `js/tasks/things-extras.js` is split by what it does: `js/tasks/magic-plus.js`, `js/tasks/when-typed.js`,
   `js/settings/things-evening-keys.js`, `js/projects/project-from-task.js` and `js/settings/adding-and-planning.js`. Same
   slot and order. Clean code audit A11 step 8.
+- App: `js/tasks/todoist-ticktick-extras.js` is split into fifteen files, one per feature: the smart lists
+  (`js/views/smart-lists.js`, which still creates `TTX` and the "ttpages" group), filter lists, list toolbar tools, the
+  calendar Year view, sidebar drops, quick add hints, countdowns, the habit calendar, focus statistics, Pomodoro
+  options, rescheduling, completion and My Day, dates in words, special repeats and the Settings section. Its lazy
+  pages file is now `js/views/smart-list-pages.js`. Same slot and order; the type errors that moved with the code are
+  fixed (the type baseline stays at 846). Clean code audit A11 step 8.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

@@ -100,7 +100,7 @@
     toast(IT("lunarNext", "Next on {when}", { when: fmtWhen(due) }), () => purgeTask(nt.id));
   });
 
-  /* 7d. More ambient sounds (Web Audio, generated; js/tasks/todoist-ticktick-extras.js plays them): ocean waves, wind, fireplace, stream. */
+  /* 7d. More ambient sounds (Web Audio, generated; js/tasks/pomodoro-options.js plays them): ocean waves, wind, fireplace, stream. */
   const MORE_NOISE = () => [["ocean", IT("noiseOcean", "Ocean waves")], ["wind", IT("noiseWind", "Wind")], ["fire", IT("noiseFire", "Fireplace")], ["stream", IT("noiseStream", "Stream")]];
   window.w5uNoiseBuffer = (ac, kind) => {
     if (!MORE_NOISE().some(x => x[0] === kind)) return null;

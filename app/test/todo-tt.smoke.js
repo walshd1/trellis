@@ -1,4 +1,4 @@
-/* Todoist / Microsoft To Do / TickTick gap closers (js/tasks/todoist-ticktick-extras.js, js/core/parse.js todoistAtom + ticktick mode).
+/* Todoist / Microsoft To Do / TickTick gap closers (js/views/smart-lists.js and the tt files after it, js/views/smart-list-pages.js, js/core/parse.js todoistAtom + ticktick mode).
    Test ids TT-xx are cited in docs/benchmarks/FULL-TODOIST.md, FULL-MSTODO.md and FULL-TICKTICK.md.
    Run: node app/test/todo-tt.smoke.js */
 "use strict";
