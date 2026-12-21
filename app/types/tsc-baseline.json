@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 846,
+  "total": 839,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -178,8 +178,7 @@
     "app/js/tasks/repeat-modes.js": 7,
     "app/js/tasks/rich-notes.js": 4,
     "app/js/tasks/rich-text-editor.js": 5,
-    "app/js/tasks/sp-vikunja-extras.js": 7,
-    "app/js/tasks/sp-vikunja-pages.js": 5,
+    "app/js/tasks/spv-pages.js": 5,
     "app/js/tasks/task-menu.js": 7,
     "app/js/tasks/templates.js": 2,
     "app/js/tasks/time-tracking.js": 10,

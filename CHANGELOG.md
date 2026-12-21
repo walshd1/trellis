@@ -508,6 +508,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   options, rescheduling, completion and My Day, dates in words, special repeats and the Settings section. Its lazy
   pages file is now `js/views/smart-list-pages.js`. Same slot and order; the type errors that moved with the code are
   fixed (the type baseline stays at 846). Clean code audit A11 step 8.
+- App: `js/tasks/sp-vikunja-extras.js` is split into twenty files, one per feature: moving tasks by hand
+  (`js/tasks/move-by-hand.js`, which creates `spvChecklist`), the add bar, short syntax on edit, repeat options, Markdown
+  checklists, the estimate roll-up, reminder switches, Worklog time per tag, the bookmarklet, filter autocomplete,
+  Kanban filter buckets, Gantt keys, palette scopes, the skip link, duplicating a project with its sub-projects, the
+  Trash notice, the Upcoming greeting, notification history, hiding a project from the sidebar and their Settings
+  sections. Its lazy pages file is now `js/tasks/spv-pages.js` (the "spvpages" group). Same slot and order; the seven
+  type errors that moved with the code are fixed, so the type baseline falls from 846 to 839. Clean code audit A11
+  step 8.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

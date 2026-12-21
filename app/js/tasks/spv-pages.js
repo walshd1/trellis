@@ -1,9 +1,11 @@
-/* Super Productivity / Vikunja actions and pages of js/tasks/sp-vikunja-extras.js that only run on first use: the add-bar
- * pickers' forms (date, tags, estimate, repeat), the details panel's repeat actions (skip / unskip a date, separate one, the
- * template for new copies, inherit subtasks), the Recurring tasks page, the bookmarklet's add form, the Kanban bucket mode
- * and filter, notification history and hiding a project from the sidebar.
- * Loads lazily (lazy, loaded by js/tasks/sp-vikunja-extras.js Lazy.group("spvpages")), not at start-up: when the browser is
- * idle, or on first use (its Lazy.act / Lazy.body stubs). Uses spvChecklist._h (the closure helpers of sp-vikunja-extras.js).
+/* The pages and dialogs of the spv features that only run on first use: the add-bar pickers' forms (date, tags,
+ * estimate, repeat; js/tasks/add-bar.js), the details panel's repeat actions (skip / unskip a date, separate one, the
+ * template for new copies, inherit subtasks) and the Recurring tasks page (js/tasks/repeat-options.js), the bookmarklet's
+ * add form (js/tasks/bookmarklet.js), the Kanban bucket mode and filter (js/projects/kanban-filter-buckets.js),
+ * notification history (js/tasks/notification-history.js) and hiding a project from the sidebar
+ * (js/projects/hide-from-sidebar.js).
+ * Loads lazily (lazy, loaded by js/tasks/add-bar.js Lazy.group("spvpages")), not at start-up: when the browser is idle, or
+ * on first use (its Lazy.act / Lazy.body stubs). Uses spvChecklist._h (the helpers those files share).
  * Tests: test/sp-vik.smoke.js, test/fixes-data.smoke.js, test/startup-split.test.js, test/html-tag.smoke.js (HT-51). */
 "use strict";
 (() => {

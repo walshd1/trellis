@@ -554,7 +554,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   P.palAll = palAll; // js/taskwarrior/shortcuts.js
   function palFilter(q) {
-    if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/tasks/sp-vikunja-extras.js
+    if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/views/palette-scopes.js
     const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/integrations/plugin-commands.js) */ const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
     const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/projects/workspaces.js: "Search all workspaces"

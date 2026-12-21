@@ -148,13 +148,13 @@ suites between CI shards.
    `tasks/when-typed.js`, `settings/things-evening-keys.js`, `projects/project-from-task.js` and
    `settings/adding-and-planning.js`; `tasks/todoist-ticktick-extras.js` is fifteen files, one per feature (the
    smart lists in `views/smart-lists.js`, which still creates `TTX`), and its pages file is
-   `views/smart-list-pages.js`. These keep their names: `settings/things-keys.js` (it extends the
-   persisted `things` key preset), `taskwarrior/` and the integration files (`google-*`, `dropbox-files`, `nextcloud`,
-   `outlook-tasks`, `trello-handoff`, `jira-omni`, `obsidian-*`, `omniproject`), which name the tool they exchange data
+   `views/smart-list-pages.js`; `tasks/sp-vikunja-extras.js` is twenty files, one per feature (`tasks/move-by-hand.js`
+   still creates `spvChecklist`), and its pages file is `tasks/spv-pages.js`. These keep their names:
+   `settings/things-keys.js` (it extends the persisted `things` key preset), `taskwarrior/` and the integration files
+   (`google-*`, `dropbox-files`, `nextcloud`, `outlook-tasks`, `trello-handoff`, `jira-omni`, `obsidian-*`,
+   `omniproject`), which name the tool they exchange data
    with. Left: files that hold several features and need splitting before they can take one name: `plane/` (13 files),
-   `tasks/cross-tool-extras.js`, `tasks/sp-vikunja-extras.js` and `-pages.js`,
-   `notes/pages-extras.js`, `io/importers-more.js` and
-   `integrations/issue-sources-more.js`.
+   `tasks/cross-tool-extras.js`, `notes/pages-extras.js`, `io/importers-more.js` and `integrations/issue-sources-more.js`.
 
 ## A15. Pure logic in browser-only files
 

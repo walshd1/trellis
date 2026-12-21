@@ -77,7 +77,7 @@ ok("ASP-05 start-up keeps what other start-up code calls synchronously", () => {
   assert.match(plane, /window\.planeProjectSettings = pid => \{/, "project settings open their dialog at once");
   assert.match(plane, /SWEEP_HOOKS\.push\(\(\) => sweepCycles\(\)\)/, "the cycle roll-over sweep stays at start-up");
   const pg = read("js/projects/project-pages.js");
-  assert.match(pg, /function ganttApply\(/, "ProjectUI.ganttApply stays at start-up (js/tasks/sp-vikunja-extras.js)");
+  assert.match(pg, /function ganttApply\(/, "ProjectUI.ganttApply stays at start-up (js/projects/gantt-keys.js)");
   const tw = read("js/taskwarrior/taskwarrior.js");
   assert.match(tw, /ACT\["twa-export"\] = \(\) => lzSrc\("js\/taskwarrior\/tw-format\.js"\)/, "the Taskwarrior export loads its format first");
 });

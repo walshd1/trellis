@@ -316,7 +316,7 @@ function defaultsHTML() {
 }
 ACT["def-set"] = el => { S.settings[el.dataset.k] = el.value || null; saveSettings(); };
 SETTINGS_SECTIONS.push({ id: "defaults", title: () => BX("defTitle", "Defaults"), html: defaultsHTML });
-Layers.add("quickAdd", (args, inner) => { // quick add files a task without a project in the default project (inner to sp-vikunja-extras.js's layer)
+Layers.add("quickAdd", (args, inner) => { // quick add files a task without a project in the default project (inner to add-bar.js's layer)
   let [text, defaults = {}, opts = {}] = args;
   const pid = S.settings.defaultProjectId; const p = pid && S.projects[pid];
   if (p && !p.deletedAt && p.status !== "archived" && !defaults.projectId) defaults = Object.assign({}, defaults, { projectId: pid });

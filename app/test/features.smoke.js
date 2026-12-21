@@ -64,7 +64,7 @@ const GROUPS = {
   // Pages and tracker runners that left start-up (test/startup-split.test.js): no switch; loaded on first use or when idle.
   sppages: { files: ["js/tasks/time-tracking-pages.js"], always: true }, // habits and boards pages (js/tasks/time-tracking.js)
   ttpages: { files: ["js/views/smart-list-pages.js"], always: true }, // planned / tomorrow / all / countdowns pages (js/views/smart-lists.js)
-  spvpages: { files: ["js/tasks/sp-vikunja-pages.js"], always: true }, // recurring page, saved-filter and kanban forms (js/tasks/sp-vikunja-extras.js)
+  spvpages: { files: ["js/tasks/spv-pages.js"], always: true }, // recurring page, saved-filter and kanban forms (js/tasks/repeat-options.js, js/projects/kanban-filter-buckets.js)
   pnpages: { files: ["js/tasks/planning-pages.js"], always: true }, // Forecast and Projects outline (js/tasks/planning.js)
   vwpages: { files: ["js/views/views-pages.js"], always: true }, // history, trash and progress pages (js/views/views.js)
   trackers: { files: ["js/integrations/tracker-sources.js"], always: true }, // Jira / OpenProject / Azure DevOps / Linear runners (js/integrations/task-sources.js)

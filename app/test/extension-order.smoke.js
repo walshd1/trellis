@@ -632,7 +632,7 @@ const sideSig = p => p.ev(() => {
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Call tomorrow @phone"; return xoQ("Call tomorrow @phone"); }));
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Two\nlines"; S.ui.w5uQa = { due: "2026-11-21" }; submitQuickAdd(); return "two"; }));
     await p.wait(); r.push(await st());
-    // the add bar (js/tasks/sp-vikunja-extras.js): picked fields, then search mode adds an existing task
+    // the add bar (js/tasks/add-bar.js): picked fields, then search mode adds an existing task
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Grout"; S.ui.spvQa = { fields: { tags: ["bar"], estimate: 20 }, note: false, search: false, sel: 0 }; S.ui.w5uQa = { rep: "day" }; submitQuickAdd(); return "bar"; }));
     await p.wait(); r.push(await st());
     r.push(await p.ev(() => { go("myday"); render(); const qa = document.getElementById("qa"); qa.value = "grout"; S.ui.spvQa = Object.assign({}, S.ui.spvQa, { search: true, sel: 0 }); S.ui.w5uQa = { due: "2026-11-25" }; UX.toggleLiteral("qa", 0, 5); submitQuickAdd(); return "search:" + xoQ("grout"); }));

@@ -421,7 +421,7 @@ declare var W5U: any;
 declare var isPlannedOverdue: any, pastPlannedOverdue: any, plannedOverdueTasks: any;
 /** js/tasks/rich-notes.js */
 declare var W5BRich: any;
-/** js/tasks/sp-vikunja-extras.js */
+/** js/tasks/move-by-hand.js (spvChecklist, spvMoveTask), js/projects/kanban-filter-buckets.js, js/views/palette-scopes.js */
 declare var kbFilterGroups: any, kbNoDragNote: any, palScopedItems: any, spvChecklist: any, spvMoveTask: any;
 /** js/tasks/task-menu.js */
 declare var quickMove: any;

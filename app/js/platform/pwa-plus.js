@@ -80,7 +80,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     "new-page": () => { if (G.AFP && AFP.create) { const p = AFP.create({ title: "" }); go("page-" + p.id); } },
     "quick-entry": q => quickEntry(q || {}),
   };
-  /** Quick Entry with Autofill (Things): the add dialog of a web page (js/tasks/sp-vikunja-extras.js spvOpenBookmark), filled
+  /** Quick Entry with Autofill (Things): the add dialog of a web page (js/tasks/bookmarklet.js spvOpenBookmark), filled
    *  from the launch's title / url / text (the manifest shortcut, a share or a bookmarklet), else from a link or text on the
    *  clipboard (where the browser lets the page read it). → what it was filled from: "params", "clipboard" or "" */
   async function quickEntry(q) {

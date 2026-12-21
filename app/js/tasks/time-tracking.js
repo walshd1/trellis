@@ -346,7 +346,7 @@ const SP = (() => {
   }
 
   /* ----- repeat: "If you fall behind" ----- */
-  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "one"); // "one": keep this copy until done; "all" (explicit) adds every missed copy (sp-vikunja-extras.js)
+  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "one"); // "one": keep this copy until done; "all" (explicit) adds every missed copy (repeat-options.js)
   /** For a strict repeating task under "latest": roll its dates to the most recent occurrence ≤ today. Returns patch or null. */
   function behindRoll(t, today, Rec) {
     const r = t.recurrence; if (!r || isDone(t) || t.deletedAt || (r.strategy && r.strategy !== "strict") || behindMode(r) !== "latest" || !Rec) return null;

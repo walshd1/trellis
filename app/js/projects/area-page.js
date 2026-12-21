@@ -38,7 +38,7 @@
     const a = areaOf(id); if (!a) return null;
     const na = { id: newId(), name: IT("copyOf", "{name} (copy)", { name: a.name }), color: a.color || null };
     setSetting("areas", (S.settings.areas || []).concat([na]));
-    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/tasks/sp-vikunja-extras.js), then every
+    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/projects/duplicate-with-subprojects.js), then every
     // copy and its sub-projects move to the new area, keeping their names
     const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === id && p.status !== "archived");
     const inArea = new Set(ps.map(p => p.id));

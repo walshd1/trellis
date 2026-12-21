@@ -254,10 +254,10 @@
     return String(html`${colSourceHTML(R, v)}<div class="kanban-wrap"><div class="kb kb-secs" data-vid="${v.id}">${cols}${addSec}</div></div>`);
   }
 
-  /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
+  /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/projects/kanban-filter-buckets.js). */
   function kanbanGroups(R, v, tasks) {
     if (secCols(R, v)) { const g = {}; secBuckets(R).forEach(b => { g[b.id] = []; }); shownTasks(R, v, tasks).forEach(t => { const k = "sec:" + (t.sectionId && g["sec:" + t.sectionId] ? t.sectionId : ""); g[k].push(t); }); Object.values(g).forEach(list => list.sort(posCmp(v.id))); return g; } // Todoist: sections as columns
-    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, shownTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
+    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, shownTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/projects/kanban-filter-buckets.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
     shownTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
     Object.values(g).forEach(list => list.sort(posCmp(v.id)));

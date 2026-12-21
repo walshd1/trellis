@@ -942,13 +942,89 @@
    "area": "projects",
    "note": "The projects list page, project header, list / kanban / table views and the project, area and filter modals split out of js/projects/project-pages.js (start-up weight wave), the Lazy group \"pjpages\" (no switch; idle or first use). Routes, the views model, filters, owners, gantt entry points and CSS stay at start-up with an ACT forwarder per handler."
   },
-  "js/tasks/sp-vikunja-extras.js": {
+  "js/tasks/move-by-hand.js": {
    "area": "tasks",
-   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
   },
-  "js/tasks/sp-vikunja-pages.js": {
+  "js/tasks/add-bar.js": {
    "area": "tasks",
-   "note": "Actions and the Recurring tasks page split from js/tasks/sp-vikunja-extras.js for the start-up weight: the \"spvpages\" Lazy group."
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/short-syntax-on-edit.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/repeat-options.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/markdown-checklists.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/estimate-rollup.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/reminder-switches.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/worklog-by-tag.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/bookmarklet.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/filter-autocomplete.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/kanban-filter-buckets.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/gantt-keys.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/palette-scopes.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/skip-link.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/duplicate-with-subprojects.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/trash-notice.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/home-greeting.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/notification-history.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/hide-from-sidebar.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/settings/add-and-reminder-options.js": {
+   "area": "settings",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/spv-pages.js": {
+   "area": "tasks",
+   "note": "The pages and dialogs of the spv features (the add bar, repeat options, the bookmarklet, Kanban filter buckets, notification history, hiding a project): the \"spvpages\" Lazy group, for the start-up weight."
   },
   "js/tasks/time-tracking.js": {
    "area": "tasks"

@@ -76,7 +76,7 @@
  *         comparison with now, a title change, a restored version, the restore confirm step, an empty page)
  *   HT-50 js/views/filter-builder.js the filter builder (every field, any or all, every property condition, a date property's own
  *         date, a query too complex for it, Add condition, remove) and Manage views' Build filter button and builder
- *   HT-51 js/tasks/sp-vikunja-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
+ *   HT-51 js/tasks/spv-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
  *         (unread and read, a reminder whose task is gone, none)
  *   HT-52 js/calendar/subscriptions-ui.js the calendar subscriptions section (no feeds; address feeds, a failing one, an
  *         imported file with unreadable repeat rules; unnamed feeds)
@@ -3117,7 +3117,7 @@ run(async () => {
     ok(/vx-fb-row/.test(now.empty) && (now.fields.match(/vx-fb-row/g) || []).length === 7 && /vx-fb-j/.test(now["fields any"]) && /optgroup/.test(now.properties) && /type="number" step="any"/.test(now.properties) && /2026-01-01/.test(now["own date"])
       && /vx-note/.test(now.unparsed) && (now.added.match(/vx-fb-row/g) || []).length === (now.unparsed.match(/vx-fb-row/g) || []).length + 1 && /data-vx-fbv/.test(now["view button"]) && /vx-fb-row/.test(now["view builder"]), "the checked markup holds every field, every property condition, the note, added and removed rows and the view builder");
   }, O);
-  await T("HT-51", async ({ p, ev, ok }) => { // js/tasks/sp-vikunja-pages.js
+  await T("HT-51", async ({ p, ev, ok }) => { // js/tasks/spv-pages.js
     const now = await compare(p, ev, ok, "spv", ["sp-vikunja-pages"]);
     ok((now.recurring.match(/<tr>/g) || []).length >= 5 && /spv-small/.test(now.recurring) && /class="chip"/.test(now.recurring) && /class="unread"/.test(now.notes) && /spv-note-open/.test(now.notes) && /<b>Gone/.test(now.notes)
       && !/unread/.test(now["notes read"]) && /spv-notes-clear/.test(now.notes) && !/spv-notes-clear/.test(now["notes none"]) && /empty|repeat/i.test(now["recurring none"]), "the checked markup holds the recurring tasks table, the notification history and their empty states");
