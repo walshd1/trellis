@@ -1,4 +1,4 @@
-/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, super-productivity-extras.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
+/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, task-key-actions.js, break-and-done-sounds.js, js/projects/project-complete.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
    Test ids W5U-xx are cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave5-ui.smoke.js */
 "use strict";
 const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

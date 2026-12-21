@@ -200,7 +200,7 @@ const spNum = (k, l, min, max) => html`<label class="lbl sp-fl">${l}<input type=
 /** A time field of the time-tracking settings for key k (an empty value puts the default back). */
 const spTime = (k, l) => html`<label class="lbl sp-fl">${l}<input type="time" class="ctl sm" value="${spVal(k)}" data-act-change="sp-set" data-k="${k}" data-type="str" style="width:120px"></label>`;
 /** Settings → Time tracking, breaks and timers: tracking, idle time, break reminder, focus timer, countdown and work hours (Pipes "sp:settings" adds rows). */
-function spSettingsHTML() { // Pipes "sp:settings": js/tasks/super-productivity-extras.js, break-pictures.js and break-message.js add rows
+function spSettingsHTML() { // Pipes "sp:settings": js/tasks/break-and-done-sounds.js, break-pictures.js and break-message.js add rows
   return Pipes.run("sp:settings", String(html`<div class="sp-set stack">
     <section><h3>Time tracking</h3>${spSw("sp.autoMyDay", "Add a task to My Day when you start tracking it")}${spSw("autoStartNext", "When the tracked task is done, start the next open My Day task")}${spSw("sp.notifyEstimate", "Tell me when a task goes over its estimate")}${spTime("startOfNextDay", "A new day starts at")}</section>
     <section><h3>Idle time</h3>${spSw("sp.idleOn", "Ask what to do with time away from the page", "Shown after no mouse or keyboard activity, or the page being hidden, while tracking.")}${spNum("sp.idleMin", "Minutes before you count as idle", 1, 120)}</section>

@@ -495,6 +495,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   step 8.
 - App: `js/tasks/tracking-extras.js` is now `js/tasks/break-pictures.js` (the pictures a break reminder shows). Clean
   code audit A11 step 8.
+- App: `js/tasks/super-productivity-extras.js` is split by what it does: `js/tasks/task-key-actions.js` (the rebindable
+  task keys), `js/tasks/break-and-done-sounds.js` (the break sound and message, the rising completion chime) and
+  `js/projects/project-complete.js` (what happens to open tasks when a project is completed, and its summary). Same
+  slot and order. Clean code audit A11 step 8.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

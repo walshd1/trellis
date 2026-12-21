@@ -399,6 +399,8 @@ declare var UX: any;
 declare var W10U: any;
 /** js/settings/smart-nav-setting.js */
 declare var smartNavSettingsHTML: any;
+/** js/tasks/break-and-done-sounds.js */
+declare var spBreakAlertFx: any, w5uDonePitch: any;
 /** js/tasks/checklist-drag.js */
 declare var W6U: any;
 /** js/tasks/checklist.js */
@@ -421,8 +423,6 @@ declare var isPlannedOverdue: any, pastPlannedOverdue: any, plannedOverdueTasks:
 declare var W5BRich: any;
 /** js/tasks/sp-vikunja-extras.js */
 declare var kbFilterGroups: any, kbNoDragNote: any, palScopedItems: any, spvChecklist: any, spvMoveTask: any;
-/** js/tasks/super-productivity-extras.js */
-declare var spBreakAlertFx: any, w5uDonePitch: any;
 /** js/tasks/task-menu.js */
 declare var quickMove: any;
 /** js/tasks/task-names-in-views.js */

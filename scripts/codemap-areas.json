@@ -1425,9 +1425,17 @@
    "area": "tasks",
    "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): it writes W5U at load."
   },
-  "js/tasks/super-productivity-extras.js": {
+  "js/tasks/task-key-actions.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order."
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: the key actions it adds keep their order."
+  },
+  "js/tasks/break-and-done-sounds.js": {
+   "area": "tasks",
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: its ALERT_AFTER entry, sp:settings pipe and SOUNDS.chime keep their order."
+  },
+  "js/projects/project-complete.js": {
+   "area": "projects",
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: its AFTER entry and the act:pj-complete layer keep their order."
   },
   "js/tasks/habits-and-focus.js": {
    "area": "tasks",
