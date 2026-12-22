@@ -231,6 +231,8 @@
     "w12n.goalProg",
     "w12n.goalSub",
     "dx.hist.base",
+    "dx.org.orphan",
+    "dx.org.orphanH",
     "dx.hist.del",
     "dx.hist.delConfirm",
     "dx.hist.deleted",

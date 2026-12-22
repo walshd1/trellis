@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Luotu viimeisen 7 päivän aikana",
   "dx.org.cr30": "Luotu viimeisen 30 päivän aikana",
   "dx.org.favOnly": "Suosikit",
+  "dx.org.orphan": "Ei linkitetty",
+  "dx.org.orphanH": "Sivut ilman yläsivua, joihin mikään sivu, tehtävä, kansio tai kokoelma ei viittaa",
   "dx.org.coll": "Kokoelma",
   "dx.org.anyColl": "Mikä tahansa kokoelma",
   "dx.org.folder": "Kansio",

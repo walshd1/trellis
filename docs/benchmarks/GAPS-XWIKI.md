@@ -38,7 +38,7 @@
 | 22 | Send a page by e-mail | Missing | Publish links and Share | |
 | 23 | Guided tours | Present | The main screen's tour | |
 | 24 | Link checker for external links | Missing | | |
-| 25 | Index of orphan pages, deleted attachments | Partial | All pages, Files, Trash; orphans in the slip box only | |
+| 25 | Index of orphan pages, deleted attachments | Partial | All pages, Files, Trash; orphans in the slip box only | WKT-07 (All docs → Not linked) |
 | 26 | Dashboards | Present | js/plane/dashboards.js | |
 | 27 | User directory | Partial | Settings → People | |
 | 28 | Colour and icon themes | Partial | Colour themes; per-item icons | |

@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "過去 7 日間に作成",
   "dx.org.cr30": "過去 30 日間に作成",
   "dx.org.favOnly": "お気に入り",
+  "dx.org.orphan": "リンクなし",
+  "dx.org.orphanH": "親がなく、どのページ・タスク・フォルダ・コレクションからも参照されていないページ",
   "dx.org.coll": "コレクション",
   "dx.org.anyColl": "すべてのコレクション",
   "dx.org.folder": "フォルダー",

@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "In den letzten 7 Tagen erstellt",
   "dx.org.cr30": "In den letzten 30 Tagen erstellt",
   "dx.org.favOnly": "Favoriten",
+  "dx.org.orphan": "Nicht verlinkt",
+  "dx.org.orphanH": "Seiten ohne übergeordnete Seite, auf die keine Seite, Aufgabe, kein Ordner und keine Sammlung verweist",
   "dx.org.coll": "Sammlung",
   "dx.org.anyColl": "Beliebige Sammlung",
   "dx.org.folder": "Ordner",

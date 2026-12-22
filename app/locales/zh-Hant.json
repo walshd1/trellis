@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "最近 7 天建立",
   "dx.org.cr30": "最近 30 天建立",
   "dx.org.favOnly": "我的最愛",
+  "dx.org.orphan": "未連結",
+  "dx.org.orphanH": "沒有父頁面、也沒有任何頁面、任務、資料夾或合集指向的頁面",
   "dx.org.coll": "收藏集",
   "dx.org.anyColl": "任何收藏集",
   "dx.org.folder": "資料夾",

@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Dibuat dalam 7 hari terakhir",
   "dx.org.cr30": "Dibuat dalam 30 hari terakhir",
   "dx.org.favOnly": "Favorit",
+  "dx.org.orphan": "Tidak tertaut",
+  "dx.org.orphanH": "Halaman tanpa induk yang tidak ditunjuk halaman, tugas, folder, atau koleksi mana pun",
   "dx.org.coll": "Koleksi",
   "dx.org.anyColl": "Koleksi mana pun",
   "dx.org.folder": "Folder",

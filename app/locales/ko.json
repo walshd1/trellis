@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "최근 7일 내 생성",
   "dx.org.cr30": "최근 30일 내 생성",
   "dx.org.favOnly": "즐겨찾기",
+  "dx.org.orphan": "연결 없음",
+  "dx.org.orphanH": "상위 페이지가 없고 어떤 페이지, 작업, 폴더, 컬렉션도 가리키지 않는 페이지",
   "dx.org.coll": "컬렉션",
   "dx.org.anyColl": "모든 컬렉션",
   "dx.org.folder": "폴더",

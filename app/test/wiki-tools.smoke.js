@@ -164,4 +164,27 @@ H.run(async () => {
     ok(pruned.kept && pruned.n === 2, "retention drops the others but leaves the kept version: " + JSON.stringify(pruned));
     await ev(() => closeModal());
   });
+
+  /* WKT-07: All docs → Not linked lists the orphan pages: no parent, no link from a page or a task, in no folder or collection.
+     A sub-page, a linked page, a page linked from a task and a collection member are left out; a page whose only link is to
+     itself still counts. */
+  await T("WKT-07", async ({ p, ev, ok }) => {
+    const ids = await ev(() => {
+      const mk = (title, o = {}) => AFP.create(Object.assign({ title }, o)).id;
+      const lone = mk("Lone page"), self = mk("Self link"), target = mk("Linked to"), fromTask = mk("From a task"), inColl = mk("In a collection");
+      AFP.update(self, { body: `see [[page:${self}|me]]` });
+      mk("Linker", { body: `[[page:${target}|there]]` });
+      const kid = mk("A child", { parentId: target });
+      const t = blankTask(); t.title = "Task with link"; t.notes = `[[page:${fromTask}|x]]`; Store.put("tasks", t);
+      const c = DXO.create("collection", "Shelf"); DXO.add(c.id, inColl);
+      return { lone, self, target, fromTask, inColl, kid };
+    });
+    await ev(() => go("docs")); await settle(p);
+    await p.click('#viewBody .dxo-orphan input'); await settle(p);
+    const shown = await ev(() => [...document.querySelectorAll("#viewBody .dxo-t")].map(x => x.textContent));
+    ok(shown.includes("Lone page") && shown.includes("Self link"), "orphan pages are listed: " + JSON.stringify(shown));
+    ok(!["Linked to", "From a task", "In a collection", "A child"].some(t => shown.includes(t)), "linked pages, sub-pages and collection members are not");
+    await p.click('#viewBody .dxo-orphan input'); await settle(p);
+    ok(await ev(() => [...document.querySelectorAll("#viewBody .dxo-t")].some(x => x.textContent === "Linked to")), "switching it off lists every page again");
+  });
 });

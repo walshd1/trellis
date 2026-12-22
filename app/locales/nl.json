@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Gemaakt in de afgelopen 7 dagen",
   "dx.org.cr30": "Gemaakt in de afgelopen 30 dagen",
   "dx.org.favOnly": "Favorieten",
+  "dx.org.orphan": "Niet gelinkt",
+  "dx.org.orphanH": "Pagina's zonder bovenliggende pagina waar geen pagina, taak, map of verzameling naar verwijst",
   "dx.org.coll": "Verzameling",
   "dx.org.anyColl": "Elke verzameling",
   "dx.org.folder": "Map",

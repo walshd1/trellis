@@ -12,10 +12,19 @@
 (() => {
   if (!globalThis.document) return;
   const W = DocsOrg;
+  /** "Not linked" (an orphan page, the XWiki comparison row 25): a test for a page with no parent page that no page or task
+   *  links to and that is in no folder or collection, so nothing leads to it but search and All docs. Test: WKT-07. */
+  W.orphanTest = () => {
+    const seen = new Set(); const re = /\[\[page:([^|\]#]+)/g;
+    AFP.pages().forEach(p => { for (const m of String(p.body || "").matchAll(re)) if (m[1] !== p.id) seen.add(m[1]); });
+    Store.records("tasks").forEach(t => { if (!t.deletedAt) for (const m of String(t.notes || "").matchAll(re)) seen.add(m[1]); });
+    collections().concat(folders()).forEach(r => memberIds(r).forEach(id => seen.add(id)));
+    return p => !(p.parentId && AFP.get(p.parentId) && !AFP.get(p.parentId).deletedAt) && !seen.has(p.id);
+  };
   const { IT, $1 } = DX;
   const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const icH = rawOf(ic); // an icon, kept as markup in an html template
-  const { collections, folders, create, rename, remove, add, drop, members, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid } = W;
+  const { collections, folders, create, rename, remove, add, drop, members, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid, memberIds } = W;
   /** The group heading of a doc for the chosen grouping (parent page, tag, favourite, collection or edited day). */
   function groupOf(p, g) {
     if (g === "parent") { const q = p.parentId && DX.page(p.parentId); return q ? DX.titleOf(q) : IT("org.topLevel", "Top level"); }
@@ -44,6 +53,7 @@
     h += "" + html`<div class="dxo-bar" role="search"><input class="ctl dxo-q" type="search" value="${u.q}" placeholder="${IT("org.search", "Filter docs")}" aria-label="${IT("org.search", "Filter docs")}" data-act-change="dxo-set" data-k="q">`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="when" aria-label="${IT("org.when", "Date")}">${opt("", u.when, IT("org.anyTime", "Any time"))}${opt("today", u.when, IT("org.edToday", "Edited today"))}${opt("7", u.when, IT("org.ed7", "Edited in the last 7 days"))}${opt("30", u.when, IT("org.ed30", "Edited in the last 30 days"))}${opt("c7", u.when, IT("org.cr7", "Created in the last 7 days"))}${opt("c30", u.when, IT("org.cr30", "Created in the last 30 days"))}</select>`
       + html`<label class="switch dxo-fav"><input type="checkbox" data-act-change="dxo-set" data-k="fav" ${u.fav ? "checked" : ""}><span>${IT("org.favOnly", "Favourites")}</span></label>`
+      + html`<label class="switch dxo-orphan" title="${IT("org.orphanH", "Pages with no parent that no page, task, folder or collection points to")}"><input type="checkbox" data-act-change="dxo-set" data-k="orphan" ${u.orphan ? "checked" : ""}><span>${IT("org.orphan", "Not linked")}</span></label>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="tag" aria-label="${LX("zk.tag", "Tag")}">${opt("", u.tag, IT("org.anyTag", "Any tag"))}${allTags().map(t => opt(t, u.tag, "#" + t))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="coll" aria-label="${IT("org.coll", "Collection")}">${opt("", u.coll, IT("org.anyColl", "Any collection"))}${collections().map(c => opt(c.id, u.coll, c.title))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="folder" aria-label="${IT("org.folder", "Folder")}">${opt("", u.folder, IT("org.anyFolder", "Any folder"))}${folders().map(c => opt(c.id, u.folder, c.title))}</select>`
@@ -68,7 +78,7 @@
   ACT["form:dxo-tag-ren"] = f => { const from = f.dataset.v, to = f.n.value.replace(/^#/, "").trim(); if (!to || to === from) return; AFP.pages().filter(p => hasTag(p, from)).forEach(p => setTags(p.id, tagsOf(p).map(t => (t.toLowerCase() === from.toLowerCase() ? to : t)))); folders().forEach(fd => { if ((fd.members || []).includes("tag:" + from)) { fd.members = fd.members.map(x => (x === "tag:" + from ? "tag:" + to : x)); write(fd); } }); go("doctag-" + encodeURIComponent(to)); };
   ACT["dxo-addtag"] = el => { const v = el.value; el.value = ""; if (v) { add(el.dataset.v, "tag:" + v); renderBody(); } };
   ACT["dxo-save-view"] = () => openModal(String(html`<form class="stack" data-form="dxo-save-view"><h2>${IT("org.saveView", "Save as view")}</h2><input class="ctl" name="n" id="dxo-vname" required maxlength="80" placeholder="${IT("org.viewName", "View name")}" aria-label="${IT("org.viewName", "View name")}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${LX("drawer.save", "Save")}</button></div></form>`));
-  ACT["form:dxo-save-view"] = f => { const n = f.n.value.trim(); if (!n) return; const u = U(); const v = { id: rid(), name: n.slice(0, 80), u: { q: u.q, when: u.when, fav: u.fav, coll: u.coll, folder: u.folder, tag: u.tag, group: u.group, sort: u.sort, view: u.view } }; setSetting("docViews", savedViews().concat([v])); S.ui.dxoView = v.id; closeModal(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
+  ACT["form:dxo-save-view"] = f => { const n = f.n.value.trim(); if (!n) return; const u = U(); const v = { id: rid(), name: n.slice(0, 80), u: { q: u.q, when: u.when, fav: u.fav, orphan: u.orphan, coll: u.coll, folder: u.folder, tag: u.tag, group: u.group, sort: u.sort, view: u.view } }; setSetting("docViews", savedViews().concat([v])); S.ui.dxoView = v.id; closeModal(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
   ACT["dxo-view-apply"] = (el, e, c) => { const v = savedViews().find(x => x.id === c.v); if (!v) return; DX.sl(UKEY, Object.assign(U(), v.u)); S.ui.dxoView = v.id; if (S.route !== "docs") go("docs"); else renderBody(); };
   ACT["dxo-view-del"] = (el, e, c) => { setSetting("docViews", savedViews().filter(x => x.id !== c.v)); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
   /* collection rules */

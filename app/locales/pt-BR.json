@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Criados nos últimos 7 dias",
   "dx.org.cr30": "Criados nos últimos 30 dias",
   "dx.org.favOnly": "Favoritos",
+  "dx.org.orphan": "Sem links",
+  "dx.org.orphanH": "Páginas sem página pai para as quais nenhuma página, tarefa, pasta ou coleção aponta",
   "dx.org.coll": "Coleção",
   "dx.org.anyColl": "Qualquer coleção",
   "dx.org.folder": "Pasta",

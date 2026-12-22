@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Vytvořené za posledních 7 dní",
   "dx.org.cr30": "Vytvořené za posledních 30 dní",
   "dx.org.favOnly": "Oblíbené",
+  "dx.org.orphan": "Bez odkazů",
+  "dx.org.orphanH": "Stránky bez nadřazené stránky, na které neodkazuje žádná stránka, úkol, složka ani kolekce",
   "dx.org.coll": "Kolekce",
   "dx.org.anyColl": "Libovolná kolekce",
   "dx.org.folder": "Složka",

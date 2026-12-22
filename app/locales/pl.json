@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Utworzone w ostatnich 7 dniach",
   "dx.org.cr30": "Utworzone w ostatnich 30 dniach",
   "dx.org.favOnly": "Ulubione",
+  "dx.org.orphan": "Bez linków",
+  "dx.org.orphanH": "Strony bez strony nadrzędnej, do których nie prowadzi żadna strona, zadanie, folder ani kolekcja",
   "dx.org.coll": "Kolekcja",
   "dx.org.anyColl": "Dowolna kolekcja",
   "dx.org.folder": "Folder",

@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Oprettet inden for 7 dage",
   "dx.org.cr30": "Oprettet inden for 30 dage",
   "dx.org.favOnly": "Favoritter",
+  "dx.org.orphan": "Ikke linket",
+  "dx.org.orphanH": "Sider uden overordnet side, som ingen side, opgave, mappe eller samling peger på",
   "dx.org.coll": "Samling",
   "dx.org.anyColl": "Enhver samling",
   "dx.org.folder": "Mappe",

@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Tạo trong 7 ngày qua",
   "dx.org.cr30": "Tạo trong 30 ngày qua",
   "dx.org.favOnly": "Yêu thích",
+  "dx.org.orphan": "Chưa liên kết",
+  "dx.org.orphanH": "Trang không có trang cha và không có trang, việc, thư mục hay bộ sưu tập nào trỏ tới",
   "dx.org.coll": "Bộ sưu tập",
   "dx.org.anyColl": "Mọi bộ sưu tập",
   "dx.org.folder": "Thư mục",

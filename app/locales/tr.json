@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Son 7 günde oluşturulanlar",
   "dx.org.cr30": "Son 30 günde oluşturulanlar",
   "dx.org.favOnly": "Favoriler",
+  "dx.org.orphan": "Bağlantısız",
+  "dx.org.orphanH": "Üst sayfası olmayan ve hiçbir sayfa, görev, klasör ya da koleksiyonun göstermediği sayfalar",
   "dx.org.coll": "Koleksiyon",
   "dx.org.anyColl": "Herhangi bir koleksiyon",
   "dx.org.folder": "Klasör",

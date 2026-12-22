@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Create în ultimele 7 zile",
   "dx.org.cr30": "Create în ultimele 30 de zile",
   "dx.org.favOnly": "Favorite",
+  "dx.org.orphan": "Fără legături",
+  "dx.org.orphanH": "Pagini fără părinte spre care nu trimite nicio pagină, sarcină, dosar sau colecție",
   "dx.org.coll": "Colecție",
   "dx.org.anyColl": "Orice colecție",
   "dx.org.folder": "Dosar",

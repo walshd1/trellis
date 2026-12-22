@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Skapade de senaste 7 dagarna",
   "dx.org.cr30": "Skapade de senaste 30 dagarna",
   "dx.org.favOnly": "Favoriter",
+  "dx.org.orphan": "Inte länkad",
+  "dx.org.orphanH": "Sidor utan överordnad sida som ingen sida, uppgift, mapp eller samling pekar på",
   "dx.org.coll": "Samling",
   "dx.org.anyColl": "Vilken samling som helst",
   "dx.org.folder": "Mapp",

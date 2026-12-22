@@ -7215,6 +7215,8 @@
   "dx.org.cr7": "Az elmúlt 7 napban létrehozott",
   "dx.org.cr30": "Az elmúlt 30 napban létrehozott",
   "dx.org.favOnly": "Kedvencek",
+  "dx.org.orphan": "Nincs hivatkozva",
+  "dx.org.orphanH": "Szülő nélküli oldalak, amelyekre egy oldal, feladat, mappa vagy gyűjtemény sem mutat",
   "dx.org.coll": "Gyűjtemény",
   "dx.org.anyColl": "Bármely gyűjtemény",
   "dx.org.folder": "Mappa",
