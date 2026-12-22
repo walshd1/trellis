@@ -610,7 +610,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Completed) at the end of each of the last 14, 30 or 90 days, as stacked bands, rebuilt from the activity history. It
   follows the page's Project filter. Test: IG-12.
 - Fix: "Merge into…" chosen before any task panel had been opened threw "html is not defined"; an import no longer files
-  "No longer blocked" notices (a 5000-task re-import was a third slower). Tests: IG-10, IG-09.
+  "No longer blocked" notices, and editing an already completed blocker no longer files its notices again (that also made
+  a 5000-task re-import five times slower). Tests: IG-10, IG-09, TWBIG-03.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

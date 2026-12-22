@@ -26,7 +26,7 @@
    "inbox div.list div.group div.ox-isec-bar #a1314561",
    "inbox sections div.list div.group div.group.ox-isec div.ox-isec-bar #2d0d2e60",
    "templates div.empty section.w7u-gal.w10a-gal #aa38b247",
-   "menu => undef ; ops  ; toasts  ; hash #next ; modal - | <id4> 849de5a7",
+   "menu => undef ; ops  ; toasts  ; hash #next ; modal - | <id4> f18fe6f3",
    "delete voice comment => undef ; ops tasks:Voice ; toasts  ; hash #next ; modal - | [[\"cm2\"],[\"att2\"]]",
    "delete plain comment => undef ; ops tasks:Voice ; toasts  ; hash #next ; modal - | [[],[\"att2\"]]"
   ]

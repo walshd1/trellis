@@ -236,6 +236,10 @@ H.run(async () => {
     ok(got.length === 2 && got[1].t === "Held C", "the other is told when its last blocker is done: " + JSON.stringify(got.slice(1)));
     await ev(id => cancelTask(id), I.x); await settle(p);
     ok(got.length === 2, "cancelling a blocker files none");
+    // only the save that completes the blocker counts: a later edit of the done task filed the notice again (the change's
+    // previous record is JSON text, which was read as "not done")
+    await ev(id => { updateTask(id, { title: "Blocker A, renamed" }); updateTask(id, { priority: 2 }); }, I.a); await settle(p);
+    ok(got.length === 2, "editing a completed blocker files no second notice: " + JSON.stringify(got.slice(2)));
     // an import can complete thousands of tasks in one change set: it files no notices (and the big re-import keeps its speed,
     // taskwarrior-big.smoke.js TWBIG-03, which was a third slower with them)
     await ev(() => { const u = createTask({ title: "Imported blocker", status: "next" }), v = createTask({ title: "Imported follower", status: "next" }); relateTasks(u.id, v.id, "blocking"); Store.withOrigin("import", () => completeTask(u.id)); }); await settle(p);
