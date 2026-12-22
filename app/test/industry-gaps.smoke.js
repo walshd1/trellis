@@ -242,4 +242,35 @@ H.run(async () => {
     await ev(() => { const r = [...document.querySelectorAll(".plw-n")].find(e => /Freed B/.test(e.textContent)); r.querySelector('[data-act="plw-n-open"]').click(); }); await settle(p);
     ok(await ev(id => S.openId === id, I.b), "opening the entry opens the freed task");
   });
+
+  /* IG-10: merging task A into B gives B A's notes (under a "Merged from" line), steps, comments, tags, tracked time, the
+     dates B lacks and A's relations (its subtask becomes B's), keeps B's own values, and puts A in Trash as a duplicate of
+     B; Undo puts all of them back; the task menu's picker does the same merge. */
+  await T("IG-10", async ({ p, ev, ok }) => {
+    const I = await ev(() => {
+      const a = createTask({ title: "Fix login", status: "next", notes: "Seen on Safari", tags: ["bug", "web"], due: addDays(today(), 3), priority: 2 });
+      const b = createTask({ title: "Login fails", status: "next", notes: "Reported twice", tags: ["bug"], priority: 3 });
+      const kid = createTask({ title: "Reproduce", status: "next" }), blk = createTask({ title: "Needs cert", status: "next" });
+      Object.assign(a, { steps: [{ id: "s1", text: "Check cookies", done: false }], comments: [{ id: "c1", text: "Also on iOS", at: Date.now() - 5000, by: "Sam" }], timeSpent: 600 });
+      Object.assign(b, { steps: [{ id: "s2", text: "Ask support", done: true }], comments: [{ id: "c2", text: "Me too", at: Date.now() - 9000, by: "Ana" }], timeSpent: 300 }); saveTask(a); saveTask(b);
+      relateTasks(a.id, kid.id, "subtask"); relateTasks(blk.id, a.id, "blocking"); relateTasks(a.id, b.id, "related");
+      return { a: a.id, b: b.id, kid: kid.id, blk: blk.id, due: a.due };
+    });
+    const snap = () => ev(I => { const a = S.tasks[I.a], b = S.tasks[I.b], rel = t => (t.relations || []).map(r => r.kind + ":" + r.taskId).sort().join(",");
+      return { aDel: !!a.deletedAt, aRel: rel(a), bRel: rel(b), kid: rel(S.tasks[I.kid]), blk: rel(S.tasks[I.blk]), notes: b.notes, steps: b.steps.map(s => s.text).join("|"), cm: b.comments.map(c => c.text).join("|"), tags: b.tags.slice().sort().join(","), time: b.timeSpent, due: b.due, pri: b.priority }; }, I);
+    ok(await ev(I => Plane.mergeTasks(I.a, I.b) === true && Plane.mergeTasks(I.a, I.b) === false && Plane.mergeTasks(I.b, I.b) === false, I), "merges once; a trashed task or the task itself is refused");
+    let s = await snap();
+    ok(s.aDel && s.aRel === "duplicateof:" + I.b, "the merged task is in Trash, a duplicate of the kept one: " + s.aRel);
+    ok(/^Reported twice\n\nMerged from “Fix login”:\nSeen on Safari$/.test(s.notes) && s.steps === "Ask support|Check cookies" && s.cm === "Me too|Also on iOS" && s.tags === "bug,web" && s.time === 900, "notes, steps, comments (by time), tags and tracked time are joined: " + JSON.stringify(s));
+    ok(s.due === I.due && s.pri === 3, "an empty date is filled; the kept task's own priority stays");
+    ok(s.bRel === ["blocked:" + I.blk, "duplicates:" + I.a, "subtask:" + I.kid].sort().join(",") && s.kid === "parenttask:" + I.b && s.blk === "blocking:" + I.b, "its subtask and its blocker now belong to the kept task: " + s.bRel);
+    await p.click("#toasts .toast:last-child button"); await settle(p);
+    s = await snap();
+    ok(!s.aDel && s.notes === "Reported twice" && s.time === 300 && s.kid === "parenttask:" + I.a && s.blk === "blocking:" + I.a && /related:/.test(s.aRel), "Undo puts every task back: " + JSON.stringify(s));
+    await ev(I => document.querySelector('[data-act="close-modal"]') || ACT["mg-open"](null, null, { id: I.a }), I); await p.waitForSelector("#mg-q", { timeout: 10000 }); await p.fill("#mg-q", "login fa"); await settle(p);
+    ok(await ev(() => [...document.querySelectorAll("#mg-res .choice b")].map(e => e.textContent).join("|")) === "Login fails", "the picker finds the other task by title and leaves the task itself out");
+    await p.click("#mg-res .choice"); await settle(p);
+    ok((await snap()).aDel && await ev(() => document.querySelector("#modalWrap, .modal") === null || document.querySelector(".modal") === null), "picking it merges and closes the dialog");
+    ok(await ev(I => /data-cm="mg-merge"/.test(taskMenuExtrasHTML(S.tasks[I.b], (cm, l) => `<button data-cm="${cm}">${l}</button>`)) && !/mg-merge/.test(taskMenuExtrasHTML({ id: "x", deletedAt: 1, relations: [] }, cm => cm)), I), "the task menu offers Merge for a live task, not for one in Trash");
+  });
 });
