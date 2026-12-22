@@ -23,12 +23,9 @@
      ====================================================================== */
   const R = W.rot = { msg: "", kind: "" };
   if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF["w11x-rot"] = "sync";
-    SETTINGS_SECTIONS.push({ id: "w11x-rot", title: () => L("rotTitle", "Change sync passphrase"), html: () => {
-      const st = SyncEnc.state(); if (!st.on || !st.unlocked) return "";
-      return `<p class="muted">${esc(L("rotHelp", "Encrypts your sync data with a new passphrase from the next sync on. Other devices then ask for the new passphrase."))}</p>${typeof TrellisDevices === "object" && TrellisDevices.active() ? `<p class="muted" data-dv-rotwarn>${esc(LX("dev.rotWarn", "Your other devices will be signed out of the sync server and need to be added again (Settings → Sync → Devices). This device stays signed in."))}</p>` : ""}
-        <form class="fl-inline" data-form="w11x-rot" autocomplete="off"><label class="lbl">${esc(L("rotNew", "New passphrase"))}<input class="ctl" type="password" name="pass" minlength="12" autocomplete="new-password" data-pw></label><button class="btn">${esc(L("rotBtn", "Change passphrase"))}</button>${pxPwExtras()}</form>
-        ${R.msg ? `<p class="px-msg ${R.kind}" role="status" data-w11x-msg>${esc(R.msg)}</p>` : ""}`;
-    } });
+  // Settings → Sync → Key rotation: its HTML is in js/sync/sync-safety-section.js, loaded when the section is first drawn
+  Lazy.group("w11x-rot", { files: ["js/sync/sync-safety-section.js"], area: "sync", kb: 1, ctx: { R } });
+  Lazy.settings("w11x-rot", { id: "w11x-rot", title: () => L("rotTitle", "Change sync passphrase") });
     ACT["form:w11x-rot"] = async f => {
       const pass = f.pass.value;
       // a new passphrase (package l-crypto): 12+ characters, not common, no names Trellis knows (lib/pass-strength.js)

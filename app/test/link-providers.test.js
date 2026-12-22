@@ -44,7 +44,7 @@ function makePage(opts = {}) {
     completeTask: id => { S.tasks[id].status = "done"; }, reopenTask: id => { S.tasks[id].status = "next"; }, isDoneStatus: t => t.status === "done",
     go: r => { S.route = r; }, scheduleRender: () => {}, refreshSettingsPage: () => {},
     URL_ACTIONS: [], SETTINGS_SECTIONS: [], SETTINGS_CATEGORY_OF: {}, ACT: {}, FixesUI: {},
-    Lazy: { loaded: () => true, load: () => Promise.resolve() },
+    Lazy: { loaded: () => true, load: () => Promise.resolve(), group: () => ({}), settings: () => ({}) }, // group / settings: js/core/url-scheme.js registers its Settings section (Lazy group "fx-url")
     navigator: {}, location: { search: "", pathname: "/", hash: "" }, history: { replaceState() {} },
     openModal: h => { modal = h; }, closeModal: () => { modal = ""; },
     document: { querySelector: sel => { const m = /\[(data-[\w-]+)/.exec(sel); return m && modal.includes(m[1]) ? { disabled: true } : null; }, createElement: () => ({ style: {}, click() {}, remove() {} }), body: { appendChild() {} } },

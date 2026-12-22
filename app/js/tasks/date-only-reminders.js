@@ -54,13 +54,9 @@
     if (!add.length) return out;
     return (Array.isArray(out) ? out : []).concat(add).sort((a, b) => String(a.at).localeCompare(String(b.at)));
   });
-  SETTINGS_SECTIONS.push({ id: "w10d-daterem", title: () => IT("remTitle", "Reminders for dates without a time"), html: () => {
-    const c = S.settings.w10dDateRem || {}; const on = !!remCfg();
-    return `<p class="muted w10d-small">${esc(IT("remSub", "A start or due date without a time reminds you at this time on its day. The date itself stays date-only. Leave the time empty to turn this off."))}</p>
-      <label class="lbl">${esc(IT("remTime", "Remind at"))}<input class="ctl" type="time" id="w10dRemTime" value="${esc(c.time || "")}" data-act-change="w10d-rem" data-k="time" style="max-width:160px"></label>
-      <div class="stack w10d-rem-f"${on ? "" : " hidden"}><label class="switch"><input type="checkbox" data-act-change="w10d-rem" data-k="start" ${c.start !== false ? "checked" : ""}><span>${esc(IT("remForStart", "Start dates"))}</span></label>
-      <label class="switch"><input type="checkbox" data-act-change="w10d-rem" data-k="due" ${c.due !== false ? "checked" : ""}><span>${esc(IT("remForDue", "Due dates"))}</span></label></div>`;
-  } });
+  // Settings → Reminders → Date-only reminders: its HTML is in js/tasks/date-only-reminders-section.js, loaded when the section is first drawn
+  Lazy.group("w10d-daterem", { files: ["js/tasks/date-only-reminders-section.js"], area: "tasks", kb: 1, ctx: { remCfg } });
+  Lazy.settings("w10d-daterem", { id: "w10d-daterem", title: () => IT("remTitle", "Reminders for dates without a time") });
   cat("w10d-daterem", "reminders");
   ACT["w10d-rem"] = el => {
     const c = Object.assign({ time: null, start: true, due: true }, S.settings.w10dDateRem || {}); const k = el.dataset.k;

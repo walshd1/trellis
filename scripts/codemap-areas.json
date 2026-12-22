@@ -2014,6 +2014,98 @@
   "js/review/agendas.js": {
    "area": "review",
    "note": "New: the agenda builder with templates and optional AI minutes, the \"agendas\" Lazy group of js/review/flows.js."
+  },
+  "js/projects/workspace-isolation-section.js": {
+   "area": "projects",
+   "note": "The Settings section moved out of start-up from js/projects/workspace-isolation.js (Lazy group \"w5b-wssync\", 2026-12)."
+  },
+  "js/platform/web-push-section.js": {
+   "area": "platform",
+   "note": "The Settings section moved out of start-up from js/platform/web-push-settings.js (Lazy group \"w10i-push\", 2026-12)."
+  },
+  "js/views/logbook-and-badge-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/logbook-and-badge.js (Lazy group \"vx-badge\", 2026-12)."
+  },
+  "js/views/focus-page-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/focus-page.js (Lazy group \"vx-track\", 2026-12)."
+  },
+  "js/tasks/play-button-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/play-button.js (Lazy group \"fd-play\", 2026-12)."
+  },
+  "js/tasks/pomodoro-options-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/pomodoro-options.js (Lazy group \"tt-pomo\", 2026-12)."
+  },
+  "js/tasks/date-only-reminders-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/date-only-reminders.js (Lazy group \"w10d-daterem\", 2026-12)."
+  },
+  "js/tasks/rich-notes-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/rich-notes.js (Lazy group \"w5b-bg\", 2026-12)."
+  },
+  "js/notes/zettel-settings.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/zettel.js (Lazy group \"zk-settings\", 2026-12)."
+  },
+  "js/settings/smart-lists-and-completion-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/smart-lists-and-completion.js (Lazy group \"tt-lists\", 2026-12)."
+  },
+  "js/settings/date-display-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/date-display.js (Lazy group \"w10u-display\", 2026-12)."
+  },
+  "js/plane/required-and-updates-section.js": {
+   "area": "plane",
+   "note": "The Settings section moved out of start-up from js/plane/required-and-updates.js (Lazy group \"plr-notif\", 2026-12)."
+  },
+  "js/integrations/automation-settings.js": {
+   "area": "integrations",
+   "note": "The Settings section moved out of start-up from js/integrations/automation.js (Lazy group \"w10i-hooks\", 2026-12)."
+  },
+  "js/integrations/issue-sources-section.js": {
+   "area": "integrations",
+   "note": "The Settings section moved out of start-up from js/integrations/issue-sources.js (Lazy group \"w5b-wl\", 2026-12)."
+  },
+  "js/sync/sync-safety-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/sync-safety.js (Lazy group \"w11x-rot\", 2026-12)."
+  },
+  "js/sync/live-push-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/live-push.js (Lazy group \"w10d-push\", 2026-12)."
+  },
+  "js/sync/settings-sync-groups-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/settings-sync-groups.js (Lazy group \"ox-sync\", 2026-12)."
+  },
+  "js/taskwarrior/virtual-tags-and-timers-section.js": {
+   "area": "taskwarrior",
+   "note": "The Settings section moved out of start-up from js/taskwarrior/virtual-tags-and-timers.js (Lazy group \"tw2\", 2026-12)."
+  },
+  "js/io/sign-in-import-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/sign-in-import.js (Lazy group \"w5b-imp\", 2026-12)."
+  },
+  "js/io/backups-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/backups.js (Lazy group \"io-backup\", 2026-12)."
+  },
+  "js/io/recovery-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/recovery-snapshots.js (Lazy group \"mg-settings\", 2026-12)."
+  },
+  "js/core/url-scheme-section.js": {
+   "area": "core",
+   "note": "The Settings section moved out of start-up from js/core/url-scheme.js (Lazy group \"fx-url\", 2026-12)."
+  },
+  "js/calendar/holiday-settings.js": {
+   "area": "calendar",
+   "note": "The Settings section moved out of start-up from js/calendar/holiday-repeats.js (Lazy group \"ox-hol\", 2026-12)."
   }
  }
 }

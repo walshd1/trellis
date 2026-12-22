@@ -55,13 +55,9 @@
   });
 
   /* Settings → Appearance: time format and task age */
-  SETTINGS_SECTIONS.push({ id: "w10u-display", title: () => IT("dispTitle", "Time format and task rows"), html: () => {
-      const tf = S.settings.timeFormat || ""; const sample = h => { try { const d = new Date(2026, 0, 5, 14, 30); return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hourCycle: h }); } catch (e) { return ""; } };
-      return `<div class="fl-grid"><label>${esc(IT("tf", "Time format"))}<select class="ctl" data-act-change="fl-change" data-do="set" data-k="timeFormat" data-type="strnull">
-          <option value="" ${tf ? "" : "selected"}>${esc(IT("tfAuto", "Follow the language"))}</option><option value="12" ${tf === "12" ? "selected" : ""}>${esc(IT("tf12", "12-hour ({ex})", { ex: sample("h12") }))}</option><option value="24" ${tf === "24" ? "selected" : ""}>${esc(IT("tf24", "24-hour ({ex})", { ex: sample("h23") }))}</option></select></label></div>
-        <p class="muted" style="margin:0;font-size:12px">${esc(IT("tfSub", "Used for every time Trellis shows: task dates, the calendar, reminders and history. Time fields you type in follow your device."))}</p>
-        <label class="switch"><input type="checkbox" data-act-change="fl-change" data-do="set" data-k="showTaskAge" data-type="bool" ${S.settings.showTaskAge ? "checked" : ""}><span>${esc(IT("age", "Show task age"))}<div class="sub">${esc(IT("ageSub", "Open tasks show how long ago they were added, such as “12 days old”."))}</div></span></label>`;
-    } });
+  // Settings → Appearance → Time format and task rows: its HTML is in js/settings/date-display-section.js, loaded when the section is first drawn
+  Lazy.group("w10u-display", { files: ["js/settings/date-display-section.js"], area: "settings", kb: 1 });
+  Lazy.settings("w10u-display", { id: "w10u-display", title: () => IT("dispTitle", "Time format and task rows") });
     cat("w10u-display", "appearance");
 
   /* ======================================================================

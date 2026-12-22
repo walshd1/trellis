@@ -10,8 +10,7 @@
   /* ======================================================================
      Row play button: plain tracking (default) or a Pomodoro focus session
      ====================================================================== */
-  SETTINGS_SECTIONS.push({ id: "fd-play", title: () => FD("playTitle", "Row play button"), html: () => {
-    const v = S.settings.rowPlay === "pomodoro" ? "pomodoro" : "track";
-    return `<label class="lbl">${esc(FD("rowPlay", "Row play button starts"))}<select class="ctl" data-act-change="fd-set-sel" data-k="rowPlay" style="max-width:280px">${[["track", FD("rowPlayTrack", "Plain time tracking")], ["pomodoro", FD("rowPlayPomo", "Pomodoro focus session")]].map(([k, l]) => `<option value="${k}" ${v === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(FD("rowPlaySub", "Plain tracking asks about idle time after a break. A Pomodoro session also tracks the task (when the focus timer is in Pomodoro mode); idle prompts wait while it runs."))}</p>`;
-  } });
+  // Settings → Focus → Play button: its HTML is in js/tasks/play-button-section.js, loaded when the section is first drawn
+  Lazy.group("fd-play", { files: ["js/tasks/play-button-section.js"], area: "tasks", kb: 1 });
+  Lazy.settings("fd-play", { id: "fd-play", title: () => FD("playTitle", "Row play button") });
 })();

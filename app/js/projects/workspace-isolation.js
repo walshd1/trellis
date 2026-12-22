@@ -222,12 +222,9 @@ if (typeof module !== "undefined") module.exports = W5B;
       <p class="muted w5b-small">${esc(IT("wsIsoNote", "Copies already on the shared target stay there until you delete them. The desktop sync folder is one per device, so an isolated workspace uses WebDAV, a sync server, Dropbox or OneDrive."))}</p>`;
   }
   SETTINGS_SECTIONS.push({ id: "w5b-ws", title: () => IT("wsIsoTitle", "Workspace sync and settings"), html: wsIsoHTML });
-  SETTINGS_SECTIONS.push({ id: "w5b-wssync", title: () => IT("wsSyncTitle", "Workspace"), html: () => {
-    if (!hasWs() || !OrgWs.multi()) return `<p class="muted w5b-small">${esc(IT("wsSyncOne", "Every workspace uses the sync target above."))}</p>`;
-    const a = activeWs();
-    return isIso(a) ? `<p class="callout w5b-iso">${esc(IT("wsSyncIso", "{name} has its own sync target: the choices above apply to it only, and only its tasks sync while it is open.", { name: OrgWs.name(a) }))}</p>`
-      : `<p class="muted w5b-small">${esc(IT("wsSyncShared2", "The open workspace ({name}) syncs with the shared target above, together with every workspace that is not isolated.", { name: OrgWs.name(a) }))}${isoIds().size ? " " + esc(IT("wsSyncSkip", "Isolated workspaces ({names}) are left out.", { names: [...isoIds()].map(id => OrgWs.name(id)).join(", ") })) : ""}</p>`;
-  } });
+  // Settings → Data → Workspace sync: its HTML is in js/projects/workspace-isolation-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-wssync", { files: ["js/projects/workspace-isolation-section.js"], area: "projects", kb: 1, ctx: { hasWs, activeWs, isIso, isoIds } });
+  Lazy.settings("w5b-wssync", { id: "w5b-wssync", title: () => IT("wsSyncTitle", "Workspace") });
   const ui = () => (S.ui.w5b = S.ui.w5b || {}); // the w5b files' view state (rich-notes.js, sign-in-import.js, plugins-api.js)
   W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch, ui };
 

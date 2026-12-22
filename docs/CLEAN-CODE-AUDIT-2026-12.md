@@ -22,6 +22,7 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 | [Server add-ons](#server-add-ons) | EXT-13, EXT-15, EXT-17 step 2, EXT-18 |
 | [Tooling and documents](#tooling-and-documents) | TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10 |
 | [Tests and CI](#tests-and-ci) | TST-01, TST-11 |
+| [Start-up minimum](#start-up-minimum) | What start-up still loads that only Settings or a click needs |
 | [Waiting on the owner](#waiting-on-the-owner) | EXT-10, Q9, the release tag, the macOS job |
 
 ## Defects found during this audit
@@ -353,6 +354,32 @@ the other jobs.
 `app/test/suite-times.json` and duration-balanced sharding behind `--shard-by-time`, with a unit test, falling back to
 round-robin; then, with the maintainer's approval: cache the Playwright browsers keyed on its version, switch the smoke
 jobs to `--shard-by-time`, align the `all-tiers` action pins, and decide when cross-browser becomes required.
+
+## Start-up minimum
+
+Goal: start-up loads only what the first screen and the background jobs need. Measured with `scripts/startup-metrics.js`
+(token bytes of the start-up scripts and index.html), 2026-12-22.
+
+1. Dead file-local names (seven `LXP` prefixes, aliases and helpers nothing reads). **Done.**
+2. Styles that only lazily built markup uses go with that markup: 305 rules (22.6 KB) moved from 27 start-up files into
+   the 25 lazy files that draw them. A rule moved only when every selector in it names a class that appears in one lazy
+   file's code and in no start-up code or `index.html`, and no rule of equal specificity elsewhere could change the
+   cascade. **Done.** Left: 88 rules used by more than one lazy group and 37 that could clash; they need a shared lazy
+   stylesheet per area or a check of each clash by hand.
+3. Settings sections: the HTML of 24 sections (and, where nothing at start-up needs them, their handlers through
+   `Lazy.act` stubs) moved into 23 small Lazy groups (`*-settings.js`, `*-section.js`), registered with
+   `Lazy.settings`. The new `Lazy.ctx(id)` hands the start-up file's closure names to the group's file. **Done:**
+   Automation, Automatic backups, Import by signing in, Debug log and Recovery snapshots, Holidays and workdays,
+   Notifications with Trellis closed, Zettelkasten and the 16 largest single sections. Left: about 70 smaller
+   sections (about 24 KB, most under 700 B, so each saves less than its stub costs to review), and the sections in
+   files that are not one IIFE (`js/integrations/google-connectors.js`, `js/tasks/outline.js`, `js/tasks/planning.js`).
+4. `ACT` handlers that only a click on lazily drawn markup reaches can follow with `Lazy.act`, file by file. Of the
+   416 handlers start-up files define (110 KB of source), 63 (12.9 KB of source) are named by no start-up markup and
+   no `index.html` markup; the largest groups are in `js/plane/required-and-updates.js`, `js/notes/pages.js` and
+   `js/views/view-options.js`. A test or plug-in that calls one directly then gets a Promise (the stub's), so tests that
+   call a handler and read the result at once await it (XO-49, XO-54 do now). **Open.**
+
+Start-up code weight: 2,914,109 B before step 1, 2,891,381 B after step 2, 2,845,799 B after step 3 (-68.3 KB).
 
 ## Waiting on the owner
 

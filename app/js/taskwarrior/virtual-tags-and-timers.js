@@ -195,12 +195,9 @@ globalThis.TwTimers = (() => {
     confirmBulk(n, () => { if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); });
   }, true);
   ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); setSetting("twBulkConfirm", el.type === "checkbox" ? (el.checked ? 3 : null) : v || null); refreshSettings(); };
-  SETTINGS_SECTIONS.push({ id: "tw2", title: () => T("setTitle", "Bulk changes"), html: () => {
-    const n = bulkMax();
-    return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>
-      <label class="lbl">${esc(T("bulkN", "Number of tasks"))}<input class="ctl sm" type="number" min="1" max="1000" data-act-change="tw2-set" value="${n || 3}" ${n ? "" : "disabled"}></label>
-      <div class="sub">${esc(T("bulkSub", "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3."))}</div>`;
-  } });
+  // Settings → Taskwarrior: its HTML is in js/taskwarrior/virtual-tags-and-timers-section.js, loaded when the section is first drawn
+  Lazy.group("tw2", { files: ["js/taskwarrior/virtual-tags-and-timers-section.js"], area: "taskwarrior", kb: 1, ctx: { bulkMax } });
+  Lazy.settings("tw2", { id: "tw2", title: () => T("setTitle", "Bulk changes") });
 
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };

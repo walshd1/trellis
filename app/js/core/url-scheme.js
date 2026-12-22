@@ -376,13 +376,9 @@
   const reSettings = () => { if (typeof refreshSettingsPage === "function") refreshSettingsPage(); else scheduleRender(); };
   /** The Link providers list (js/core/link-providers.js), loaded the first time the section is shown. */
   const providersHTML = () => (typeof LinkProviders === "object" ? LinkProviders.listHTML() : (lp().then(reSettings, () => {}), `<p class="muted" style="font-size:12px">${esc(FX("lpLoading", "Loading link providers…"))}</p>`));
-  SETTINGS_SECTIONS.push({ id: "fx-url", title: () => FX("urlTitle", "URL scheme"), html: () => {
-    const tok = S.settings.urlToken || "";
-    return `<p class="muted" style="margin:0 0 8px;font-size:12px">${esc(FX("urlSub2", "Links such as trellis://show?id=today work like Things' URL scheme. Adding tasks (add, add-project, json, paste) needs an app you paired below (token=…) or your URL token; links that change existing items (update, or json with \"operation\":\"update\") need auth-token=<your URL token>. Every link is checked strictly and refused if anything in it is unexpected."))}</p>
-      ${tok ? `<label class="lbl">${esc(FX("urlToken", "URL token"))}<input class="ctl mono" readonly value="${esc(tok)}" id="fx-url-token" onfocus="this.select()"></label><div class="hstack" style="gap:6px;margin-top:6px"><button type="button" class="btn sm" data-act="fx-url-copy">${esc(FX("urlCopy", "Copy token"))}</button><button type="button" class="btn sm" data-act="fx-url-new">${esc(FX("urlNew", "New token"))}</button><button type="button" class="btn sm danger" data-act="fx-url-off">${esc(FX("urlOff", "Turn off updates"))}</button></div>`
-        : `<button type="button" class="btn sm" data-act="fx-url-new">${esc(FX("urlEnable", "Allow links to change items (create a token)"))}</button>`}
-      <div class="lp-host" style="margin-top:12px">${providersHTML()}</div>`;
-  } });
+  // Settings → URL scheme: its HTML is in js/core/url-scheme-section.js, loaded when the section is first drawn
+  Lazy.group("fx-url", { files: ["js/core/url-scheme-section.js"], area: "core", kb: 1, ctx: { providersHTML } });
+  Lazy.settings("fx-url", { id: "fx-url", title: () => FX("urlTitle", "URL scheme") });
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") SETTINGS_CATEGORY_OF["fx-url"] = "integrations";
   // the token guards changes to existing items, so it comes only from crypto.getRandomValues (no weaker fallback: it throws instead)
   ACT["fx-url-new"] = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); setSetting("urlToken", [...a].map(x => x.toString(16).padStart(2, "0")).join("")); reSettings(); toast(FX("urlTokenMade", "New URL token created")); };

@@ -148,10 +148,8 @@
   W.publishPresence = publishPresence;
   Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after) setTimeout(() => { publishPresence(); }, 0); });
   /* Settings → Sync: the state of the live channel */
-  SETTINGS_SECTIONS.push({ id: "w10d-push", title: () => IT("pushTitle", "Live updates"), html: () => {
-    if (!hasServerCfg()) return `<p class="muted w10d-small">${esc(IT("pushNone", "With a Trellis Sync server set up, changes from your other devices arrive within seconds. Other sync services are checked on a schedule."))}</p>`;
-    const s = P.state === "live" ? IT("pushLive", "Connected: changes from your other devices arrive within seconds.") : P.state === "connecting" ? IT("pushConnecting", "Connecting…") : IT("pushPolling", "Live updates aren't available right now, so Trellis checks for changes on a schedule.");
-    return `<p class="muted w10d-small" data-w10d-push="${esc(P.state)}">${esc(s)}</p>`;
-  } });
+  // Settings → Sync → Live push: its HTML is in js/sync/live-push-section.js, loaded when the section is first drawn
+  Lazy.group("w10d-push", { files: ["js/sync/live-push-section.js"], area: "sync", kb: 1, ctx: { hasServerCfg, P } });
+  Lazy.settings("w10d-push", { id: "w10d-push", title: () => IT("pushTitle", "Live updates") });
   cat("w10d-push", "data");
 })();

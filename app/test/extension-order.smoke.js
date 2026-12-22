@@ -1210,7 +1210,7 @@ const sideSig = p => p.ev(() => {
       const n1 = recoverySnapshots().length;
       o.push("sandbox recoverySnapshot => " + recoverySnapshot("XO sandbox") + " +" + (recoverySnapshots().length - n1));
       o.push("sandbox take => " + recoverySnapshots.take("XO take") + " +" + (recoverySnapshots().length - n1));
-      const t0 = document.querySelectorAll(".toast").length; ACT["rec-take"]();
+      const t0 = document.querySelectorAll(".toast").length; await ACT["rec-take"](); // a Lazy.act stub until js/io/recovery-settings.js loads
       o.push("sandbox rec-take => +" + (recoverySnapshots().length - n1) + " toast " + [...document.querySelectorAll(".toast")].slice(t0).map(x => x.textContent.trim()).join("|"));
       const dl = CAP.downloads; CAP.downloads = { save: async () => {} }; try { await ACT["export-tasknotes"](); } finally { CAP.downloads = dl; }
       o.push("sandbox TaskNotes export => +" + (recoverySnapshots().length - n1));
@@ -1349,7 +1349,7 @@ const sideSig = p => p.ev(() => {
 
   await T("XO-54", async (p, ok, same) => {
     await PAUSE(p);
-    const out = await p.ev(() => {
+    const out = await p.ev(async () => {
       const o = []; const SEC = "hunter2-SECRET-xyz-998877";
       W11X.addSecret(SEC); lpSet("debugLog", true);
       const log = []; Hooks.on("toast:show", c => { log.push("first " + c.msg); }, -1e6); Hooks.on("toast:show", c => { log.push("last " + c.msg); }, 1e6);
@@ -1366,7 +1366,7 @@ const sideSig = p => p.ev(() => {
       o.push("dlog name => " + String(dlog("warn", null)) + " " + String(dlog("x", 123)) + " " + String(dlog("y")) + " ; " + dl());
       let th; try { window.dlog("info", { toString() { throw new Error("boom"); } }); th = "no"; } catch (e) { th = "threw " + e.message; } o.push("dlog throwing msg => " + th + " ; " + dl());
       console.error("upstream " + SEC); o.push("console.error => " + dl());
-      ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl());
+      await ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl()); // a Lazy.act stub until js/io/recovery-settings.js loads
       // js/views/view-options.js's debug log (recoverySnapshots.log) is redacted too
       W11X.addSecret("Pomodoro session started");
       S.settings.rowPlay = "pomodoro"; POMO.kind = "pomodoro"; const t = createTask({ title: "Focus me", status: "next" }); dl();
@@ -1913,6 +1913,7 @@ const sideSig = p => p.ev(() => {
   // rows, plug-in objects and calls, view groupers and property hooks, the desktop folder in an isolated workspace
   await T("XO-69", async (p, ok, same) => {
     await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // the vx-ics settings rows: js/calendar/subscriptions-ui.js (the "calendar" Lazy group)
+    await p.ev(() => Promise.all(["tt-pomo", "vx-badge"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js)
     same(await p.ev(async () => {
       const out = []; const E = xoK.el; const thm = () => JSON.stringify((S.settings.listThemes || {}).inbox || null);
       const sub = () => (document.querySelector("#modalWrap .ux-theme-modal .sub") || {}).textContent || "-";

@@ -21,7 +21,6 @@
     "app/js/integrations/plugin-api-folders.js": 1,
     "app/js/integrations/plugin-commands.js": 1,
     "app/js/integrations/plugin-runner.js": 1,
-    "app/js/io/backups.js": 1,
     "app/js/io/import-ui.js": 10,
     "app/js/io/recovery-snapshots.js": 1,
     "app/js/notes/csl.js": 1,

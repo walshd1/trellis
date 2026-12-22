@@ -38,7 +38,7 @@
 
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
-  const { IT, META, directNet, everyTask, msgHTML, net, say, sbGuard } = W._h;
+  const { IT, META, directNet, everyTask, net, say, sbGuard } = W._h;
   /* Gitea and Redmine issue sources: same contract as GitHub / GitLab in js/integrations/sources.js (Sources.SOURCES). */
   if (typeof Sources !== "undefined" && Sources.SOURCES && Sources.http) {
     const base = p => String(p.baseUrl || "").replace(/\/+$/, "");
@@ -109,11 +109,9 @@
   W.uploadWorklog = uploadWorklog;
   ACT["w5b-wl-up"] = () => uploadWorklog(null);
   ACT["w5b-wl-task"] = () => { if (S.openId) uploadWorklog([S.openId]).then(() => renderDrawer()); };
-  SETTINGS_SECTIONS.push({ id: "w5b-wl", title: () => IT("wlTitle", "Worklog upload to issues"), html: () => {
-    const n = wlTasks().length; const can = directNet();
-    return `<p class="muted w5b-small">${esc(IT("wlHelp", "Time you track on tasks that came from GitHub, GitLab or Gitea issues goes up as a comment on the issue (“Worked 1h 30m on 2026-11-16”); on Redmine it becomes a time entry. Each day's time is uploaded once; more time later uploads only the difference. Gitea and Redmine sources are added above under Issues, with their server address."))}</p>
-      <div class="fl-inline"><button type="button" class="btn" data-act="w5b-wl-up" ${n && can && !W.wlBusy ? "" : "disabled"}>${esc(IT("wlBtn", "Upload tracked time ({n} tasks)", { n }))}</button></div>${can ? "" : `<p class="muted w5b-small">${esc(IT("wlPage", "This page can't reach issue trackers. Use the Trellis apps or the installed web app."))}</p>`}${msgHTML("wl")}`;
-  } });
+  // Settings → Integrations → Worklogs: its HTML is in js/integrations/issue-sources-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-wl", { files: ["js/integrations/issue-sources-section.js"], area: "integrations", kb: 1, ctx: { wlTasks } });
+  Lazy.settings("w5b-wl", { id: "w5b-wl", title: () => IT("wlTitle", "Worklog upload to issues") });
   DRAWER_SECTIONS.push(t => {
     if (!t || !t.ext || !WL_SYS.includes(t.ext.system) || !t.tsd) return "";
     const d = W5B.worklogDelta(t.tsd, t.wlSent); const sent = Object.values(t.wlSent || {}).reduce((a, b) => a + b, 0);

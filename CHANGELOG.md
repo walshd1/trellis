@@ -521,6 +521,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   each of its selectors names a class used by that one lazy file and by no start-up code, with no rule elsewhere that
   could change the cascade). `test/notes-split.test.js` gives its page-like context an `addStyle`. Start-up code
   weight: 2,914,109 B to 2,891,381 B. Clean code audit "Start-up minimum", steps 1 and 2.
+- App: 24 Settings sections no longer load at start-up. Their HTML, and the handlers only they use, moved into 23 small
+  Lazy groups (`js/integrations/automation-settings.js`, `js/io/backups-settings.js`, `js/io/recovery-settings.js` and
+  the `*-section.js` files) that load when Settings first draws the section or one of its buttons is used; the
+  handlers stay callable through `Lazy.act` stubs. The new `Lazy.ctx(id)` (app/CONTRACT.md "Lazy groups") hands a
+  start-up file's own names to its group's file. Tests that read a moved section's HTML or call a moved handler
+  directly now load the group or await the stub (XO-49, XO-54, XO-69, W11X-S12, IO-S01), and DN-02 waits for the
+  code-block buttons, which arrive after the editor group's first decoration. Start-up code weight: 2,891,381 B to
+  2,845,799 B; the baseline is lowered to it (limit 2,853,288 B) and the type baseline falls from 839 to 837. Clean
+  code audit "Start-up minimum", step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

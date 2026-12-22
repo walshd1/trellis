@@ -24,13 +24,15 @@ const lzUnhint = src => { const l = lzHints[src = lzB(src)]; if (l) { delete lzH
 const lzSrc = src => lzP[src = lzB(src)] || (lzP[src] = new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = () => { lzUnhint(src); res(); }; s.onerror = () => { lzUnhint(src); delete lzP[src]; rej(Error(src)); }; document.head.appendChild(s); }));
 const lzJS = f => lzSrc("js/" + f + ".js");
 /* Lazy groups (CONTRACT.md section 5 "Lazy groups"; tests: test/lazy.smoke.js LZ-*). Lazy.group(id, {files, key?, def?(s), when?(s),
-   eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?}) names files loaded in order, once (lzSrc), after the groups in needs and js/core/html-tag.js (the html tag their markup
+   eager?, eagerWhen?(s), needs?, label?, help?, area?, kb?, ctx?}) names files loaded in order, once (lzSrc), after the groups in needs and js/core/html-tag.js (the html tag their markup
    may use; small, and run once). when(S.settings) (default: the
    boolean settings key, else def(s), else true) says the feature is on; an on group with eager "boot" loads once the settings are
    known, "idle" when the browser is next idle; eagerWhen(S.settings) true (checked at boot and on every settings:saved) loads an
    on group at boot, false leaves it to first use; a settings:saved that turns it on loads it at once (off: from the next start). Stubs load on
    first use: Lazy.act(id, …names), Lazy.body(id, kind), Lazy.settings(id, section) and Lazy.nav(id, item) (both hidden while
-   the group is off). Lazy.load(id) / loadAll() → Promise; use(id, fn) runs fn after the load; on(id), loaded(id), list(). */
+   the group is off). Lazy.load(id) / loadAll() → Promise; use(id, fn) runs fn after the load; on(id), loaded(id), list().
+   Lazy.ctx(id): the group's ctx object (Lazy.group's ctx option, else {}), the hand-over between the start-up file that
+   defines the group (what it shares) and the group's files (a Settings section's HTML under the section id). */
 const Lazy = (() => {
   const G = new Map(), P = {}, was = {};
   const fail = () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."));
@@ -58,7 +60,7 @@ const Lazy = (() => {
   const start = g => { was[g.id] = on(g.id); warm(g); };
   /** Register a group (see above); one registered after start-up is started at once. A feature's key (a group with a key and
    *  a label) goes into the settings file as a boolean. */
-  const group = (id, d) => { const g = Object.assign({ id, files: [] }, d); G.set(id, g); if (g.key && g.label) SettingsFile.allow(g.key, { type: "boolean" }, { label: g.label }); if (S.ready) start(g); return g; };
+  const group = (id, d) => { const g = Object.assign({ id, files: [], ctx: {} }, d); G.set(id, g); if (g.key && g.label) SettingsFile.allow(g.key, { type: "boolean" }, { label: g.label }); if (S.ready) start(g); return g; };
   whenReady(() => G.forEach(start));
   Hooks.on("settings:saved", () => G.forEach(g => { const n = on(g.id); if (n && !was[g.id]) warm(g, true); else if (n && !g.done && boot(g)) warm(g); was[g.id] = n; }));
   const loading = () => `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
@@ -67,14 +69,15 @@ const Lazy = (() => {
   const act = (id, ...names) => names.forEach(n => { const stub = ACT[n] = (el, e, c) => load(id).then(() => (ACT[n] !== stub ? ACT[n](el, e, c) : undefined), fail); });
   /** A BODY stub: "Loading…" now, the group's own BODY[kind] after the load. */
   const body = (id, kind) => { const stub = BODY[kind] = () => (load(id).then(() => { if (BODY[kind] !== stub) renderBody(); }, fail), loading()); };
-  /** A Settings section of the group (hidden while it is off): empty until the group is loaded, then sec.html(). */
+  /** A Settings section of the group (hidden while it is off): empty until the group is loaded, then sec.html(), or without
+   *  one the group's ctx[sec.id]() (its file sets it; Lazy.ctx below). */
   // Redraws Settings after the load only while this section's placeholder is on screen, so a load started by settings search
   // or another page never redraws a form the user is filling in.
-  const settings = (id, sec) => { const x = Object.assign({}, sec, { lazy: id, html: () => (get(id).done ? sec.html() : (load(id).then(() => { if (window.refreshSettings && document.querySelector('[data-lz-sec="' + id + '"]')) refreshSettings(); }, fail), `<span data-lz-sec="${id}"></span>`)) }); SETTINGS_SECTIONS.push(x); return x; };
+  const settings = (id, sec) => { const x = Object.assign({}, sec, { lazy: id, html: () => (get(id).done ? (sec.html || get(id).ctx[sec.id])() : (load(id).then(() => { if (window.refreshSettings && document.querySelector('[data-lz-sec="' + id + '"]')) refreshSettings(); }, fail), `<span data-lz-sec="${id}"></span>`)) }); SETTINGS_SECTIONS.push(x); return x; };
   const nav = (id, item) => NAV_EXTRA.push(Object.assign({ lazy: id }, item));
   /** Run fn once the group is loaded (→ Promise of its result); a failed load toasts om.loadFail. */
   const use = (id, fn) => load(id).then(fn, fail);
-  return Object.freeze({ group, load, use, on, act, body, settings, nav, loaded: id => !!(G.get(id) || {}).done, list: () => [...G.values()],
+  return Object.freeze({ group, load, use, on, act, body, settings, nav, ctx: id => get(id).ctx, loaded: id => !!(G.get(id) || {}).done, list: () => [...G.values()],
     loadAll: () => [...G.keys()].reduce((p, id) => p.then(() => load(id)), Promise.resolve()) });
 })();
 /** Whether a registry entry tied to a Lazy group (x.lazy) shows: its group is on. */

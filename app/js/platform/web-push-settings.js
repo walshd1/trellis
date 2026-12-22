@@ -2,8 +2,8 @@
  * and hub, W10IUI._h: api, server, say, refresh, msgHTML, META …; prefix w10i, strings w10i.*). Subscribing registers this device's
  * push subscription with the sync server (which sends reminders while Trellis is closed); preferences follow settings:saved;
  * a notification click opens its task. Loads at start-up (index.html): js/integrations/automation.js, plugin-packages.js and
- * tracker-sources.js use its hub. Registers: ACT w10i-push-on, -off, -load, -test; SETTINGS_SECTIONS w10i-push; Hooks
- * "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js, test/server-json.test.js (api). */
+ * tracker-sources.js use its hub. Registers: ACT w10i-push-on, -off, -load, -test; the Lazy group "w10i-push"
+ * (js/platform/web-push-section.js: the Settings section w10i-push); Hooks "settings:saved"; a service-worker message listener. Tests: test/wave10-int.smoke.js, test/applock.smoke.js, test/audit8-app.smoke.js, test/server-json.test.js (api). */
 "use strict";
 (function () {
   if (typeof window === "undefined" || typeof document === "undefined" || typeof ACT === "undefined" || typeof S === "undefined") return;
@@ -105,14 +105,10 @@
   ACT["w10i-push-off"] = el => pushUnsubscribe(el && el.dataset.v ? el.dataset.v : null);
   ACT["w10i-push-load"] = () => pushLoad();
   ACT["w10i-push-test"] = async () => { try { const r = await api("POST", "/v1/push/test"); say("push", IT("pushTested", "{n, plural, one {Sent a test notification to # device.} other {Sent a test notification to # devices.}}", { n: r.sent }), r.sent ? "ok" : "err"); } catch (e) { say("push", errMsg(e), "err"); } };
-  SETTINGS_SECTIONS.push({ id: "w10i-push", title: () => IT("pushTitle", "Notifications with Trellis closed"), html: () => {
-    const why = pushBlocker(); const mine = META().get("w10iPush", null); const on = !!mine;
-    const list = W.push.subs;
-    return `<p class="muted w10i-small">${esc(IT("pushHelp", "Your Trellis Sync server sends due reminders to this device as push notifications, so they appear even when Trellis is closed. Each notification has Complete and Snooze buttons."))}</p>
-      ${why ? `<p class="callout w10i-note" data-w10i-why>${esc(why)}</p>` : `<div class="fl-inline"><button type="button" class="btn ${on ? "" : "primary"}" data-act="${on ? "w10i-push-off" : "w10i-push-on"}" ${W.busy.push ? "disabled" : ""}>${esc(on ? IT("pushTurnOff", "Turn off on this device") : IT("pushTurnOn", "Turn on for this device"))}</button>${on ? `<button type="button" class="btn sm" data-act="w10i-push-test">${esc(IT("pushTest", "Send a test notification"))}</button>` : ""}<button type="button" class="btn sm" data-act="w10i-push-load">${esc(IT("pushDevices", "Show devices"))}</button></div>`}
-      ${Array.isArray(list) ? (list.length ? `<div class="stack w10i-list">${list.map(s => `<div class="hstack w10i-row"><span class="w10i-grow">${esc(s.label || s.endpointHost)}${mine && mine.id === s.id ? ` <span class="chip on">${esc(IT("pushThis", "this device"))}</span>` : ""}</span><span class="muted w10i-small">${esc(s.lastError ? IT("pushErr", "last send failed: {e}", { e: s.lastError }) : s.lastOk ? IT("pushOk", "working") : IT("pushNew", "no reminders yet"))}</span><button type="button" class="btn sm" data-act="w10i-push-off" data-v="${esc(s.id)}">${esc(IT("remove", "Remove"))}</button></div>`).join("")}</div>` : `<p class="muted w10i-small">${esc(IT("pushNone", "No device gets push reminders yet."))}</p>`) : ""}
-      ${msgHTML("push")}`;
-  } });
+  // Settings → Notifications with Trellis closed (the section): js/platform/web-push-section.js, loaded when the section
+  // is first drawn
+  Lazy.group("w10i-push", { files: ["js/platform/web-push-section.js"], area: "platform", kb: 2, ctx: { pushBlocker } });
+  Lazy.settings("w10i-push", { id: "w10i-push", title: () => IT("pushTitle", "Notifications with Trellis closed") });
   cat("w10i-push", "reminders");
   // A click on a pushed reminder (service worker → page): open the task.
   // inbound boundary (lib/inbound.js): {type: "trellis-open-task", id} with a well-formed id of a task this device has
