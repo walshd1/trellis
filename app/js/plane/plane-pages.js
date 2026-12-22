@@ -8,7 +8,7 @@
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
  * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
- * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule)
+ * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule; IG-05: scope changes)
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
@@ -251,9 +251,42 @@
       ${xl.map(i => html`<text x="${x(i)}" y="${H - B + 16}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" class="pl-ax">${sd(b.days[i])}</text>`)}
       <text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" class="pl-ax">Day</text>
       <text x="12" y="${(Tp + H - B) / 2}" text-anchor="middle" class="pl-ax" transform="rotate(-90 12 ${(Tp + H - B) / 2})">Remaining ${unit}</text>
-      <polyline points="${pts(b.ideal)}" class="pl-ideal"/>
+      <polyline points="${pts(b.ideal)}" class="pl-ideal"/>${b.scopeLine ? html`<polyline points="${pts(b.scopeLine)}" class="pl-scope"/>` : ""}
       ${b.actual.length ? html`<polyline points="${pts(b.actual)}" class="pl-actual"/>${b.actual.map((v, i) => html`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" class="pl-pt"><title>${sd(b.days[i])}: ${fmtNum(v)} ${unit} remaining (ideal ${fmtNum(b.ideal[i])})</title></circle>`)}` : ""}
-    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>${I7s("Ideal")}</span><span><i class="pl-line"></i>${I7s("Actual remaining")}</span></div>`;
+    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>${I7s("Ideal")}</span><span><i class="pl-line"></i>${I7s("Actual remaining")}</span>${b.scopeLine ? html`<span><i class="pl-line pl-line-scope"></i>${LX("plx.rep.scopeLine", "Scope")}</span>` : ""}</div>`;
+  }
+  /* Scope changes (docs/benchmarks/GAPS-INDUSTRY.md row T5). A task joined a cycle on the day of its last history entry that
+     moved it there (task.activity, field cycleId), else on the day it was made; it was added late when that day is after the
+     cycle's first day and no later than its last. The burndown then counts a late task from its day on and draws the scope
+     as a third line; the Scope card under it says how the cycle changed. Test: test/industry-gaps.smoke.js IG-05. */
+  const dayOfMs = ms => ymd(new Date(ms || 0));
+  const joinedDay = (t, c) => { const e = (t.activity || []).filter(a => a.field === "cycleId" && a.to === c.id).pop(); return dayOfMs(e ? e.at : t.createdAt); };
+  const addedLate = (t, c) => { const d = joinedDay(t, c); return d > c.start && d <= c.end; };
+  /** P.burndown, with late tasks counted from the day they joined: actual and ideal follow, scopeLine is the scope per day
+   *  (only set when a task joined late). @returns {object|null} */
+  function scopeBurn(ts, c, mode, T) {
+    const b = P.burndown(ts, c, mode, T); if (!b || !ts.some(t => addedLate(t, c))) return b;
+    const w = t => (mode === "points" ? P.pointsOf(t) : 1), from = new Map(ts.map(t => [t, addedLate(t, c) ? joinedDay(t, c) : c.start]));
+    const past = b.days.filter(d => d <= T); if (!past.length) return b;
+    b.scopeLine = past.map(d => ts.reduce((s, t) => s + (from.get(t) <= d ? w(t) : 0), 0));
+    const n = b.days.length; b.ideal = b.days.map((d, i) => (n === 1 ? 0 : +(b.scopeLine[0] * (1 - i / (n - 1))).toFixed(2)));
+    b.actual = past.map((d, i) => b.scopeLine[i] - ts.reduce((s, t) => { const cd = P.closedDay(t); return s + (cd && cd <= d && from.get(t) <= d ? w(t) : 0); }, 0));
+    return b;
+  }
+  /** How a dated cycle changed: tasks planned at the start, added late, removed while it ran, completed, still open, and
+   *  carried over (moved out after its last day). ts are the cycle's tasks now. */
+  function cycleReport(c, ts) {
+    const mine = ts.filter(t => !t.deletedAt && !t.cancelled); let removed = 0; const carried = [];
+    all().forEach(t => { if (t.cycleId === c.id) return; const e = (t.activity || []).filter(a => a.field === "cycleId" && a.from === c.id).pop(); if (!e) return; const d = dayOfMs(e.at); if (d > c.end) carried.push(t); else if (d >= c.start) removed++; });
+    const every = mine.concat(carried), added = every.filter(t => addedLate(t, c)).length, done = mine.filter(t => planeGroupOf(t) === "completed").length;
+    return { planned: every.length - added, added, removed, done, open: mine.length - done, carried: carried.length };
+  }
+  P._cycleReport = cycleReport; P._scopeBurn = scopeBurn;
+  /** The Scope card of a cycle page; nothing unless the cycle's scope changed. */
+  function reportHTML(c, ts) {
+    if (!c.start || !c.end) return ""; const r = cycleReport(c, ts); if (!r.added && !r.removed && !r.carried) return "";
+    const chip = (k, en, n) => html`<span class="chip" data-rep="${k}">${LX("plx.rep." + k, en)}: <b>${n}</b></span>`;
+    return html`<div class="card pl-sec pl-rep"><div class="section-t">${LX("plx.rep.title", "Scope")}</div><div class="hstack pl-wrap">${chip("planned", "Planned at the start", r.planned)}${chip("added", "Added later", r.added)}${chip("removed", "Removed", r.removed)}${chip("done", "Completed", r.done)}${chip("open", "Open", r.open)}${r.carried ? chip("carried", "Carried over", r.carried) : ""}</div></div>`;
   }
   BODY["pl-cycle"] = m => {
     const c = cycleById(m.cid); if (!c) return "";
@@ -272,8 +305,8 @@
     h += html`</div>`;
     const hasPts = ts.some(t => P.pointsOf(t));
     const mode = hasPts && u.burn === "points" ? "points" : "count";
-    const b = P.burndown(ts, c, mode, T);
-    h += html`<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${I7s("Burndown")}</div>${hasPts ? html`<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${I7s("Points")}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : html`<p class="muted">${I7s("Add tasks to this cycle to see its burndown.")}</p>`) : html`<p class="muted">${I7s("Set start and end dates to see a burndown.")}</p>`}</div>`;
+    const b = scopeBurn(ts, c, mode, T);
+    h += html`<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${I7s("Burndown")}</div>${hasPts ? html`<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${I7s("Points")}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : html`<p class="muted">${I7s("Add tasks to this cycle to see its burndown.")}</p>`) : html`<p class="muted">${I7s("Set start and end dates to see a burndown.")}</p>`}</div>${reportHTML(c, ts)}`;
     const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
     const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
     if (tk.length) h += html`<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => html`<div class="pl-tagrow"><span class="m-label" style="color:${tagInk(g)}">#${g}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`)}</div>`;
@@ -484,6 +517,7 @@ addStyle(`
   .pl-est .seg{align-self:flex-start}
   .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
   .pl-auto-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 12px;font-size:13px}.pl-auto-row label{display:flex;gap:6px;align-items:center}
+  .pl-chart .pl-scope{fill:none;stroke:var(--p2);stroke-width:1.5}.pl-line-scope{border-top:2px solid var(--p2)}
   .pl-vel{margin-bottom:10px}.pl-vel-bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin:10px 0 4px;overflow-x:auto}.pl-vel-b{flex:1 1 0;min-width:44px;max-width:90px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;color:inherit;text-decoration:none;font-size:12px}.pl-vel-b i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}.pl-vel-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
   .pl-card:hover{border-color:var(--accent)}

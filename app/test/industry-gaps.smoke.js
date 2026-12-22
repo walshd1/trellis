@@ -104,4 +104,34 @@ H.run(async () => {
     await p.click('#modalWrap .plm-row [data-act="plm-del"]'); await settle(p);
     ok(await ev(([pid, a, b]) => S.projects[pid].milestones.length === 1 && S.projects[pid].milestones[0].name === "Beta" && !S.tasks[a].milestoneId && !S.tasks[b].milestoneId, [I.pid, I.a, I.b]), "deleting a milestone removes it and frees its tasks");
   });
+
+  /* IG-05: scope changes. A task that joins a running cycle after its first day (made in it, or moved into it) counts from
+     that day: the burndown gains a scope line and its ideal line starts from the scope at the start; the Scope card says
+     how many were planned, added later, removed, completed, open and carried over. A cycle whose scope never changed
+     shows neither. */
+  await T("IG-05", async ({ p, ev, ok }) => {
+    const r = await ev(() => {
+      const day = n => addDays(today(), n), ago = n => Date.now() - n * 864e5;
+      S.settings.cycles = [{ id: "cA", name: "Running", start: day(-6), end: day(7), projectId: null }, { id: "cB", name: "Calm", start: day(-6), end: day(7), projectId: null }, { id: "cC", name: "Past", start: day(-30), end: day(-20), projectId: null }];
+      const mk = (title, cycleId, made, extra) => { const t = createTask(Object.assign({ title, status: "next", cycleId }, extra)); t.createdAt = ago(made); t.activity = [{ at: ago(made), field: "created", from: null, to: null, by: "you" }]; saveTask(t); return t; };
+      const a = mk("planned 1", "cA", 10), b = mk("planned 2", "cA", 10), late = mk("made in the cycle", "cA", 2);
+      const moved = mk("moved in", null, 10); moved.cycleId = "cA"; moved.activity.push({ at: ago(1), field: "cycleId", from: null, to: "cA", by: "you" }); saveTask(moved);
+      const gone = mk("moved out", null, 10); gone.activity.push({ at: ago(3), field: "cycleId", from: "cA", to: null, by: "you" }); saveTask(gone);
+      mk("calm 1", "cB", 10); mk("calm 2", "cB", 10);
+      const over = mk("carried", "cA", 40); over.activity.push({ at: ago(19), field: "cycleId", from: "cC", to: "cA", by: "automation" }); saveTask(over); mk("stayed", "cC", 40);
+      completeTask(a.id); saveSettings();
+      const ts = id => all().filter(t => t.cycleId === id), c = id => S.settings.cycles.find(x => x.id === id);
+      const burn = Plane._scopeBurn(ts("cA"), c("cA"), "count", today());
+      return { repA: Plane._cycleReport(c("cA"), ts("cA")), repC: Plane._cycleReport(c("cC"), ts("cC")), scope: burn.scopeLine, ideal0: burn.ideal[0], actual: burn.actual, calm: !!Plane._scopeBurn(ts("cB"), c("cB"), "count", today()).scopeLine };
+    });
+    ok(JSON.stringify(r.repA) === JSON.stringify({ planned: 3, added: 2, removed: 1, done: 1, open: 4, carried: 0 }), "the running cycle: three planned (one rolled in before it began), two added later, one removed: " + JSON.stringify(r.repA));
+    ok(r.repC.carried === 1 && r.repC.planned === 2 && r.repC.open === 1, "the finished cycle counts the task that left after its last day as carried over: " + JSON.stringify(r.repC));
+    ok(r.scope.join() === "3,3,3,3,4,5,5" && r.ideal0 === 3, "the scope line steps up on the days tasks joined; the ideal line starts from the scope at the start: " + r.scope.join());
+    ok(r.actual.length === 7 && r.actual[0] === 3 && r.actual[6] === 4 && !r.calm, "remaining work follows the scope of each day; an unchanged cycle has no scope line: " + r.actual.join());
+    await ev(() => go("cycle-cA")); await p.waitForSelector(".pl-rep", { timeout: 10000 }).catch(() => {}); await settle(p);
+    const ui = await ev(() => ({ chips: [...document.querySelectorAll(".pl-rep [data-rep]")].map(c => c.dataset.rep + "=" + c.querySelector("b").textContent).join(), line: !!document.querySelector(".pl-chart .pl-scope"), legend: !!document.querySelector(".pl-line-scope") }));
+    ok(ui.chips === "planned=3,added=2,removed=1,done=1,open=4" && ui.line && ui.legend, "the cycle page shows the Scope card and the scope line: " + JSON.stringify(ui));
+    await ev(() => go("cycle-cB")); await p.waitForSelector(".pl-chart", { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => !!document.querySelector(".pl-chart") && !document.querySelector(".pl-rep") && !document.querySelector(".pl-chart .pl-scope")), "a cycle whose scope did not change shows neither");
+  });
 });

@@ -270,6 +270,7 @@ const SEED_PAGES = () => {
   const ids = [];
   for (let i = 0; i < 9; i++) ids.push(createTask({ title: `Item ${i} ${X}`, status: i % 4 ? "next" : "done", projectId: i % 3 ? p.id : q.id, priority: (i % 4) + 1, points: [1, 2, 3, 5, 8][i % 5], tags: i % 2 ? ["ui", "x" + X] : ["ui"], cycleId: i < 3 ? "cy1" : i < 6 ? "cy2" : "", modules: i % 2 ? ["mo1"] : [], typeId: i === 7 ? "epic" : i === 8 ? "ty1" : null, assignees: i % 2 ? ["Ann " + X] : [] }).id);
   updateTask(ids[8], { parentId: ids[7] });
+  ids.forEach(id => { S.tasks[id].createdAt = Date.now() - 400 * 864e5; }); // made long before any cycle here began: none counts as added late (scope changes came after the conversion; industry-gaps.smoke.js IG-05)
   S.settings.initiatives = [{ id: "in1", name: "Grow " + X, description: "Why " + X, status: "active", lead: "Ann " + X, start: day(-10), target: day(50), projectIds: [p.id, q.id], epicIds: [ids[7]] }, { id: "in2", name: "Later", status: "planned", projectIds: [], epicIds: [] }];
   saveSettings();
   return { pid: p.id, ids };

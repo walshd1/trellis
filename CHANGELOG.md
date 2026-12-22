@@ -583,6 +583,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   milestones gets a Milestone field in its panel; the Gantt and the Timeline draw each dated milestone as a diamond on
   the project's row, red when its date passed with work left. New fields `project.milestones` and `task.milestoneId`.
   Test: IG-04.
+- App: scope changes on a cycle. A task that joins a running cycle after its first day now counts from that day: the
+  burndown draws the scope as a third line and its ideal line starts from the scope at the start. A Scope card under the
+  chart says how many tasks were planned, added later, removed, completed, open and carried over. Read from each
+  task's history, so past cycles show it too. Test: IG-05.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
