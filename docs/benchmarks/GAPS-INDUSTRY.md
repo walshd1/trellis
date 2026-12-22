@@ -42,7 +42,7 @@ The "Added" column names the test of a row once it is built.
 | T15 | Approvals: an item or step that is approved, sent back or rejected, with the decision recorded | Asana, ClickUp, monday | Missing | A custom state could imitate it | S | Med | |
 | T16 | Capacity hint for the next cycle from the last few cycles' completed work | Linear, Jira | Missing | Needs T2 | S | Med | IG-08 |
 | T17 | Form logic: show or skip a question depending on an earlier answer | Asana, ClickUp, monday | Partial | Form view, public intake form, required properties | S | Med | |
-| T18 | Time in state: how long an item sat in each state; cycle and lead time; days-in-column on a card | Jira, Linear, ClickUp, monday | Missing | The activity history records state changes, so the data exists | M | Med | |
+| T18 | Time in state: how long an item sat in each state; cycle and lead time; days-in-column on a card | Jira, Linear, ClickUp, monday | Missing | The activity history records state changes, so the data exists | M | Med | IG-11 (task panel; days on a board card not built) |
 | T19 | Cumulative flow diagram: items per state over time | Jira, Linear, GitHub, ClickUp | Missing | History and burndown per filter; stacked bars by current values | M | Med | |
 | T20 | Formula property: a column computed from other fields of the same row | Asana, ClickUp, monday, Notion, Obsidian Bases | Missing | Rollups and column calculations | M | Med | |
 | T21 | Releases / versions: a release page with progress, date, released or not, and generated notes | Jira, GitHub | Partial | Modules with status, dates and progress | M | Med | |

@@ -2003,6 +2003,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/time-in-state.js": {
+   "area": "plane",
+   "note": "Time in state: how long a task sat in each state, with lead and cycle time, from its activity history (a task panel section); loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/merge-tasks.js": {
    "area": "plane",
    "note": "Merge one task into another (task menu): the kept task takes the other's content and relations, the merged one goes to Trash; loaded with the \"planepages\" Lazy group."

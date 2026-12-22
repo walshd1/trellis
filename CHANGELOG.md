@@ -603,6 +603,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: merge tasks. "Merge into…" in the task menu: the task you pick takes the other's notes, checklist, comments, files,
   tags, tracked time and relations (subtasks included) and any date or priority it lacks; the merged task goes to Trash
   as a duplicate of it, and Undo restores both. Test: IG-10.
+- App: time in state. The task panel gets a "Time in each state" section once a task has changed state: how long it sat in
+  each (from its activity history), its lead time (created to done) and, in a project with workflow states, its cycle
+  time (first Started state to done). Test: IG-11.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

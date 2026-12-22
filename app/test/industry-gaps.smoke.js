@@ -278,4 +278,28 @@ H.run(async () => {
     ok(await ev(I => /data-cm="mg-merge"/.test(taskMenuExtrasHTML(S.tasks[I.b], (cm, l) => `<button data-cm="${cm}">${l}</button>`)) && !/mg-merge/.test(taskMenuExtrasHTML({ id: "x", deletedAt: 1, relations: [] }, cm => cm)), I), "the task menu offers Merge for a live task, not for one in Trash");
   });
 
+  /* IG-11: time in state adds up the spells between a task's status changes (a state it returned to is counted once), marks
+     the one it is in now, gives the lead time of a completed task, and, in a project with workflow states, reads the state
+     entries and gives the cycle time from the first Started state; a task that never changed has none. The task panel
+     shows it. */
+  await T("IG-11", async ({ p, ev, ok }) => {
+    const H = 36e5, D = 864e5;
+    const r = await ev(([H, D]) => {
+      const now = Date.now(), a = createTask({ title: "Timed", status: "inbox" }), fresh = createTask({ title: "Fresh", status: "inbox" });
+      a.createdAt = now - 10 * D; a.activity = [{ at: now - 10 * D, field: "created" }, { at: now - 8 * D, field: "status", from: "inbox", to: "next" }, { at: now - 5 * D, field: "status", from: "next", to: "waiting" }, { at: now - 4 * D, field: "status", from: "waiting", to: "next" }, { at: now - 9 * D, field: "priority", from: 0, to: 2 }]; saveTask(a);
+      const open = Plane.timeInState(a, now);
+      const b = createTask({ title: "Shipped", status: "next" }); b.createdAt = now - 6 * D; b.activity = [{ at: now - 4 * D, field: "status", from: "next", to: "done" }]; Object.assign(b, { status: "done", completedAt: now - 4 * D }); saveTask(b);
+      const pj = createProject({ name: "Flow" }); pj.states = [{ id: "s1", name: "Todo", group: "unstarted" }, { id: "s2", name: "Doing", group: "started" }, { id: "s3", name: "Shipped", group: "completed" }]; saveProject(pj);
+      const c = createTask({ title: "Staged", status: "next", projectId: pj.id }); c.createdAt = now - 7 * D; c.activity = [{ at: now - 5 * D, field: "state", from: "Todo", to: "Doing" }, { at: now - 5 * D, field: "status", from: "inbox", to: "next" }, { at: now - 2 * D, field: "state", from: "Doing", to: "Shipped" }]; Object.assign(c, { status: "done", completedAt: now - 2 * D, state: "s3" }); saveTask(c);
+      return { open, done: Plane.timeInState(b, now), flow: Plane.timeInState(c, now), fresh: Plane.timeInState(fresh, now), id: a.id };
+    }, [H, D]);
+    const days = x => x.rows.map(y => y.name + ":" + Math.round(y.ms / D) + (y.current ? "*" : "")).join(",");
+    ok(r.open.kind === "status" && days(r.open) === "Inbox:2,Next action:7*,Waiting for:1" && r.open.lead === 0, "two spells in Next action are one row of 7 days, marked as the current one: " + days(r.open));
+    ok(days(r.done) === "Next action:2" && r.done.lead === 2 * D && r.done.cycle === 0 && r.fresh === null, "a completed task stops counting at completion and has a lead time; an unchanged task has nothing: " + JSON.stringify(r.done));
+    ok(r.flow.kind === "state" && days(r.flow) === "Todo:2,Doing:3" && r.flow.lead === 5 * D && r.flow.cycle === 3 * D, "workflow states: the state entries are read; cycle time runs from the first Started state: " + JSON.stringify(r.flow));
+    await ev(id => openDrawer(id), r.id); await p.waitForSelector("#drawer .tis-dr", { timeout: 10000 }); await p.click("#drawer .tis-dr summary"); await settle(p);
+    const rows = await ev(() => [...document.querySelectorAll("#drawer .tis-row")].map(e => e.querySelector(".tis-n").textContent.trim() + "=" + e.querySelector(".tis-v").textContent));
+    ok(rows.length === 3 && /^Next action\s*Now=7 d$/.test(rows[1]) && rows[0] === "Inbox=2 d" && rows[2] === "Waiting for=1 d", "the task panel lists each state with its time: " + JSON.stringify(rows));
+    await ev(() => closeDrawer());
+  });
 });
