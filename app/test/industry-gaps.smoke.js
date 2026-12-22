@@ -68,4 +68,40 @@ H.run(async () => {
     const n = made.length; await ev(() => SWEEP_HOOKS.forEach(f => f())); await settle(p);
     ok(await ev(n => S.settings.cycles.length === n, n), "another sweep adds nothing");
   });
+
+  /* IG-04: milestones. Project settings has a Milestones section (add, rename, date, delete, progress); a task of a project
+     with milestones gets a Milestone field in its panel; the Gantt and the Timeline draw a diamond per dated milestone on
+     the project's row, late when its date passed with work left; deleting a milestone frees its tasks. */
+  await T("IG-04", async ({ p, ev, ok }) => {
+    const I = await ev(() => { const pj = createProject({ name: "Launch" }); const a = createTask({ title: "Write copy", projectId: pj.id, status: "next" }); const b = createTask({ title: "Ship it", projectId: pj.id, status: "next" }); const o = createTask({ title: "Elsewhere", status: "next" }); return { pid: pj.id, a: a.id, b: b.id, o: o.id }; });
+    await ev(id => openDrawer(id), I.a); await settle(p);
+    ok(await ev(() => !document.querySelector("#drawer #plm-d")), "no Milestone field while the project has no milestones");
+    await ev(() => closeDrawer()); await ev(pid => planeProjectSettings(pid), I.pid); await p.waitForSelector("#modalWrap .plm-ps form", { timeout: 10000 }).catch(() => {});
+    const day = n => ev(n => addDays(today(), n), n); const soon = await day(5), past = await day(-3);
+    for (const [name, date] of [["Beta", soon], ["Alpha", past]]) { await p.fill('#modalWrap .plm-add [name="name"]', name); await p.fill('#modalWrap .plm-add [name="date"]', date); await p.press('#modalWrap .plm-add [name="name"]', "Enter"); await p.waitForFunction(n => (document.querySelector("#modalWrap .plm-ps") || document).querySelectorAll(".plm-row").length >= n, name === "Beta" ? 1 : 2, { timeout: 5000 }).catch(() => {}); }
+    const ms = await ev(pid => (S.projects[pid].milestones || []).map(m => m.name + "@" + m.date), I.pid);
+    ok(ms.length === 2 && ms.includes("Beta@" + soon) && ms.includes("Alpha@" + past), "two milestones are saved on the project: " + ms.join());
+    ok(await ev(() => [...document.querySelectorAll("#modalWrap .plm-row .plm-name")].map(i => i.value).join()) === "Alpha,Beta", "listed soonest first");
+    await ev(() => closeModal()); await ev(id => openDrawer(id), I.a); await p.waitForSelector("#drawer #plm-d", { timeout: 10000 }).catch(() => {});
+    const alpha = await ev(pid => S.projects[pid].milestones.find(m => m.name === "Alpha").id, I.pid);
+    await p.selectOption("#drawer #plm-d", alpha); await settle(p);
+    await ev(([b, id]) => { updateTask(b, { milestoneId: id }); completeTask(b); }, [I.b, alpha]);
+    ok(await ev(([a, id]) => S.tasks[a].milestoneId === id && document.querySelector("#drawer #plm-d").value === id, [I.a, alpha]), "the task panel sets the task's milestone");
+    await ev(id => openDrawer(id), I.o); await settle(p);
+    ok(await ev(() => !document.querySelector("#drawer #plm-d")), "a task outside the project gets no Milestone field");
+    await ev(() => closeDrawer());
+    const pr = await ev(id => Plane.msProgress({ id, date: addDays(today(), -3) }), alpha);
+    ok(pr.total === 2 && pr.done === 1 && pr.late === true, "progress counts the milestone's tasks; late when its date passed with work left: " + JSON.stringify(pr));
+    await ev(pid => planeProjectSettings(pid), I.pid); await p.waitForSelector("#modalWrap .plm-row", { timeout: 10000 }).catch(() => {});
+    ok(/1 of 2 done/.test(await ev(() => document.querySelector("#modalWrap .plm-row .plm-prog").textContent)) && await ev(() => !!document.querySelector("#modalWrap .plm-row .plm-dia.late")), "the settings row shows the progress and the late mark");
+    await ev(() => closeModal());
+    await ev(() => go("timeline")); await p.waitForSelector(".tl-wrap .g-ms", { timeout: 10000 }).catch(() => {}); await settle(p);
+    const tl = await ev(pid => { const row = document.querySelector('[data-tlprow="' + pid + '"]'); return row ? [...row.querySelectorAll(".g-ms")].map(m => (m.classList.contains("late") ? "late:" : "") + m.title.split(" · ")[0] + ":" + m.title.split(" · ").pop()) : null; }, I.pid);
+    ok(tl && tl.length === 2 && tl.includes("late:Alpha:1/2") && tl.includes("Beta:0/0"), "the Timeline draws both diamonds on the project's row (which has no dates of its own): " + JSON.stringify(tl));
+    const g = await ev(async pid => { const v = { id: "gv", showUndated: false }; await Lazy.load("gantt"); const h = ProjectUI._gantt.ganttHTML({ kind: "project", o: S.projects[pid] }, v, all().filter(t => t.projectId === pid)); const d = document.createElement("div"); d.innerHTML = h; return d.querySelectorAll(".g-prow .g-ms").length; }, I.pid).catch(e => String(e));
+    ok(g === 2, "the project's Gantt draws them on the project row: " + g);
+    await ev(pid => planeProjectSettings(pid), I.pid); await p.waitForSelector("#modalWrap .plm-row", { timeout: 10000 }).catch(() => {});
+    await p.click('#modalWrap .plm-row [data-act="plm-del"]'); await settle(p);
+    ok(await ev(([pid, a, b]) => S.projects[pid].milestones.length === 1 && S.projects[pid].milestones[0].name === "Beta" && !S.tasks[a].milestoneId && !S.tasks[b].milestoneId, [I.pid, I.a, I.b]), "deleting a milestone removes it and frees its tasks");
+  });
 });

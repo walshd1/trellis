@@ -8,7 +8,7 @@
  * ACTs, span / projectSpan / ganttRange / ganttApply (ProjectUI) and stubs at the old places of ganttHTML, timelineHTML,
  * centerTimeline and bindGantt; shared helpers come from ProjectUI._gh.
  * Exposes: ProjectUI._gantt = {ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt}.
- * Tests: test/ui-project.smoke.js, test/sp-vik.smoke.js, test/wave9-ui.smoke.js. */
+ * Tests: test/industry-gaps.smoke.js (IG-04: milestone diamonds), test/ui-project.smoke.js, test/sp-vik.smoke.js, test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
@@ -51,6 +51,14 @@
     if (!g.visible) return html`<span class="g-off ${g.a < 0 ? "l" : "r"}">${g.a < 0 ? "◂" : "▸"} ${fmtDate(sp.s)}</span>`;
     return html`<div class="g-pbar ${cls}" data-gpbar="${p.id}" style="left:${g.left}px;width:${g.width}px;--bc:${p.color || areaColor(p.areaId) || "var(--accent)"}" title="${p.name} · ${fmtDate(sp.s)}${sp.e !== sp.s ? " → " + fmtDate(sp.e) : ""}${sp.own ? "" : " (span inferred from its tasks)"}"><span class="g-lbl">${p.name}</span></div>`;
   }
+  /** The milestones of a project (project.milestones, js/plane/milestones.js) as diamonds on its row: one per dated milestone in
+   *  range, its name, date and progress in the title, marked late when its date passed with work left. dw is the day width. */
+  function msMarksHTML(p, pos, dw) {
+    return (p.milestones || []).filter(m => m.date).map(m => { const g = pos(m.date, m.date); if (!g.visible) return "";
+      const pr = Plane.msProgress ? Plane.msProgress(m) : null;
+      return html`<span class="g-ms ${pr && pr.late ? "late" : ""}" data-gms="${m.id}" style="left:${g.left + dw / 2}px" title="${m.name} · ${fmtDate(m.date)}${pr ? ` · ${pr.done}/${pr.total}` : ""}"></span>`; });
+  }
+  const hasMs = p => (p.milestones || []).some(m => m.date);
   /** The Gantt view: day and month header, weekend and today marks, bars with move / resize handles and dependency arrows, the undated list and the range controls. */
   function ganttHTML(R, v, tasks) {
     const T = today(), { from, to, n } = ganttRange(v);
@@ -97,7 +105,7 @@
     const todayI = diffDays(from, T);
     const ctl = html`<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label></div>`;
     const psp = R.kind === "project" ? projectSpan(R.o, tasks) : null;
-    const prow = psp ? html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${R.o.name}">${icH("folder")}${R.o.name}</span></div><div class="g-track" style="width:${W}px">${projBarHTML(R.o, psp, pos)}</div></div>` : "";
+    const prow = psp || (R.kind === "project" && hasMs(R.o)) ? html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${R.o.name}">${icH("folder")}${R.o.name}</span></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(R.o, psp, pos) : ""}${msMarksHTML(R.o, pos, DW)}</div></div>` : "";
     const h = [ctl, html`<div class="g-wrap"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
       <div class="g-head"><div class="g-corner">Task</div><div class="g-scale" style="width:${W}px"><div class="g-months">${months}</div><div class="g-days">${days}</div></div></div>${prow}
       <div class="g-body" style="--dw:${DW}px">${body.length ? body : html`<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
@@ -134,8 +142,8 @@
     const body = []; let any = false;
     projs.slice().sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || a.name.localeCompare(b.name)).forEach(p => {
       const ts = live.filter(t => t.projectId === p.id && span(t)).sort(order); const psp = projectSpan(p, all().filter(t => t.projectId === p.id));
-      if (!psp && !ts.length) return; any = true;
-      body.push(html`<div class="g-row g-prow" data-tlprow="${p.id}"><div class="g-name"><button class="g-open g-pname" data-act="nav" data-route="project-${p.id}" data-tlpkey="${p.id}" title="${p.name}">${icH("folder")}${p.name}</button></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(p, psp, pos) : ""}</div></div>`, ts.map(taskRow));
+      if (!psp && !ts.length && !hasMs(p)) return; any = true;
+      body.push(html`<div class="g-row g-prow" data-tlprow="${p.id}"><div class="g-name"><button class="g-open g-pname" data-act="nav" data-route="project-${p.id}" data-tlpkey="${p.id}" title="${p.name}">${icH("folder")}${p.name}</button></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(p, psp, pos) : ""}${msMarksHTML(p, pos, DWZ)}</div></div>`, ts.map(taskRow));
     });
     const loose = live.filter(t => (!t.projectId || !projs.some(p => p.id === t.projectId)) && span(t)).sort(order);
     if (loose.length) { any = true; body.push(html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname muted">${PT("timeline.noProject", "No project")}</span></div><div class="g-track" style="width:${W}px"></div></div>`, loose.map(taskRow)); }
@@ -217,6 +225,7 @@ addStyle(`
   .g-prow{height:38px;background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
   .g-prow .g-name{background:var(--surface-2);font-weight:600}
   .g-pname{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font:inherit;font-weight:600;background:none;border:0;color:var(--fg);cursor:pointer;text-align:left}
+  .g-ms{position:absolute;top:50%;width:14px;height:14px;transform:translate(-50%,-50%) rotate(45deg);background:var(--accent);border:2px solid var(--surface);z-index:3}.g-ms.late{background:var(--p1)}
   .g-pbar{position:absolute;top:7px;height:24px;border-radius:5px;background:var(--bc);color:var(--surface);display:flex;align-items:center;overflow:hidden;z-index:1;box-shadow:0 1px 0 color-mix(in srgb,var(--bc) 60%,#000)}
   .g-pbar .g-lbl{color:var(--surface);font-weight:600;padding:0 8px;font-size:12px;white-space:nowrap}
   .tl-scale{position:relative;height:40px}

@@ -1999,6 +1999,10 @@
    "area": "plane",
    "note": "Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/milestones.js": {
+   "area": "plane",
+   "note": "Project milestones: the settings section, the task panel field and the progress the Gantt and Timeline diamonds show; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/pr-links.js": {
    "area": "plane",
    "note": "Was js/plane/importers.js: the start-up part (Settings → Import card, project-settings Pull requests section, drawer chips, the PR timer) that registers the \"planeimport\" Lazy group."

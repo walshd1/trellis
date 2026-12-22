@@ -579,6 +579,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: cycles on a schedule. "Create cycles on a schedule" on the Cycles page keeps upcoming workspace cycles ready:
   choose the length in weeks, the weekday they start on, how many to keep ahead and the free days between them. Made
   cycles are ordinary cycles. Off by default. Test: IG-03.
+- App: milestones. Project settings has a Milestones section (name, date, progress, delete); a task of a project with
+  milestones gets a Milestone field in its panel; the Gantt and the Timeline draw each dated milestone as a diamond on
+  the project's row, red when its date passed with work left. New fields `project.milestones` and `task.milestoneId`.
+  Test: IG-04.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
