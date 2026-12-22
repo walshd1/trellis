@@ -29,7 +29,8 @@ const isCode = s => /^[A-Z][a-z]+(\/[A-Za-z_ -]+)+$/.test(s) // time zones
   || /^(Ctrl|Shift|Alt|Cmd|Enter|Esc|Tab|⌘)[+\w↑↓←→\\/]*$/.test(s) || /^[a-z],/.test(s) // shortcuts
   || /^https?:|^[\w.-]+@|^●|^#[0-9A-F]{6}$|^[\d\s:.,%·/×+−-]+$/i.test(s)
   || /[=&|<>]/.test(s) || s === "primary" // filter queries, calendar id (the quick-add example titles are localised since wave 9)
-  || /^\d+ \w{3} \d{4}$|^\w+ \d{4}$/.test(s); // dates rendered by Intl in a language without month-name changes
+  || /^\d+ \w{3} \d{4}$|^\w+ \d{4}$/.test(s) // dates rendered by Intl in a language without month-name changes
+  || /^[\d.,]+ min$/.test(s); // a number of minutes: "min" is the abbreviation in Finnish too (time in each state, js/plane/time-in-state.js)
 
 const T = async (id, fn, o = {}) => {
   const b = await chromium.launch();

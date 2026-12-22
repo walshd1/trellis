@@ -5177,7 +5177,7 @@ Settings → Notifications of project updates
 (no header comment)
 
 - Loads: lazy, loaded by `js/plane/plane.js Lazy.group("planepages")`; Time in state: how long a task sat in each state, with lead and cycle time, from its activity history (a task panel section); loaded with the "planepages" Lazy group.
-- Tests: features.smoke.js
+- Tests: features.smoke.js, i18n-extra.dom.smoke.js
 
 <a id="f-js-plane-types-pages-js"></a>
 ### js/plane/types-pages.js
