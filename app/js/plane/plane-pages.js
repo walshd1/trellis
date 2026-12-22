@@ -8,7 +8,7 @@
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
  * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
- * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js
+ * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity)
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
@@ -164,6 +164,28 @@
     return html`<div class="card pl-card" data-act="nav" data-route="cycle-${c.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${c.name}</b><span class="chip pl-st-${s}">${P.cycleStatusLabel(c, T)}</span>${raw((P.statusBadge || (() => ""))(c))}</div>
       <div class="pl-small muted">${range(c.start, c.end)} · ${scopeName(c)}${c.archivedAt ? " · archived" : ""}</div>${progressBar(ts)}<div class="pl-small">${progressText(ts)}</div></div>`;
   }
+  /* Velocity (docs/benchmarks/GAPS-INDUSTRY.md row T2): what the finished cycles of one scope completed, oldest first, with the
+     average of the last three. Counts estimate points when any of those cycles completed some, else tasks. A finished cycle's
+     numbers come from its frozen snapshot (plane.js freezeSnapshots), else from its tasks now. Test: test/industry-gaps.smoke.js IG-01. */
+  /** @param {object[]} done finished cycles of one scope @returns {{rows: {id: string, name: string, v: number}[], points: boolean, avg: number, of: number}} */
+  function velocity(done) {
+    const snaps = done.slice().sort((a, b) => (a.end || "").localeCompare(b.end || "")).slice(-8).map(c => ({ c, s: c.snapshot || snapshotOf(c) }));
+    const points = snaps.some(x => x.s.pointsDone > 0);
+    const rows = snaps.map(x => ({ id: x.c.id, name: x.c.name, v: (points ? x.s.pointsDone : x.s.done) || 0 }));
+    const last = rows.slice(-3); const avg = last.length ? Math.round(last.reduce((n, r) => n + r.v, 0) / last.length * 10) / 10 : 0;
+    return { rows, points, avg, of: last.length };
+  }
+  P._velocity = velocity;
+  /** The Velocity cards of the Cycles page: one per scope with at least two finished cycles. */
+  function velocityHTML(done) {
+    const by = new Map(); done.forEach(c => { const k = c.projectId || ""; if (!by.has(k)) by.set(k, []); by.get(k).push(c); });
+    return [...by.values()].filter(l => l.length > 1).map(l => {
+      const v = velocity(l); const max = Math.max(1, ...v.rows.map(r => r.v)); const unit = v.points ? LX("plx.velPts", "Points completed per cycle") : LX("plx.velItems", "Tasks completed per cycle");
+      return html`<div class="card pl-vel" data-pl-vel="${l[0].projectId || ""}"><div class="pl-card-h"><b>${LX("plx.vel", "Velocity")} · ${scopeName(l[0])}</b><span class="pl-small muted">${unit}</span></div>
+        <div class="pl-vel-bars">${v.rows.map(r => html`<a class="pl-vel-b" href="#cycle-${r.id}" data-act="nav" data-route="cycle-${r.id}" title="${r.name}: ${r.v}"><span>${r.v}</span><i style="height:${Math.round(r.v / max * 100)}%"></i><small>${r.name}</small></a>`)}</div>
+        <div class="pl-small pl-vel-avg">${LX("plx.velAvg", "Average of the last {n}: {v}", { n: v.of, v: v.avg })}</div></div>`;
+    }).join("");
+  }
   BODY["pl-cycles"] = () => {
     const T = today(); const featOn = c => !c.projectId || !P.featureOn || P.featureOn(c.projectId, "cycles"); // Cycles switched off in a project: its cycles are hidden here too
     const live = cycles().filter(c => !c.archivedAt && featOn(c)); const arch = cycles().filter(c => c.archivedAt && featOn(c));
@@ -171,7 +193,7 @@
     if (!cycles().length) return h + emptyHTML("cycle", "No cycles yet", "Create a cycle to time-box a week or two of work, then add tasks to it from their details panel or the cycle page.");
     [["current", "Current"], ["upcoming", "Upcoming"], ["draft", I7s("Drafts")], ["completed", "Completed"]].forEach(([k, l]) => {
       const list = live.filter(c => P.cycleStatus(c, T) === k).sort((a, b) => (a.start || "").localeCompare(b.start || "") * (k === "completed" ? -1 : 1));
-      if (list.length) h += html`<div class="group"><div class="group-h">${l}<span class="n">${list.length}</span></div><div class="pl-cards">${list.map(cycleCard)}</div></div>`;
+      if (list.length) h += html`<div class="group"><div class="group-h">${l}<span class="n">${list.length}</span></div>${k === "completed" ? raw(velocityHTML(list)) : ""}<div class="pl-cards">${list.map(cycleCard)}</div></div>`;
     });
     if (arch.length) { const open = S.ui.expanded["pl-carch"] === true; h += html`<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-carch" data-default="closed" aria-label="${I7s("Toggle archived cycles")}">${raw(ic("arrowr"))}</button>Archived<span class="n">${arch.length}</span></div>${open ? html`<div class="pl-cards">${arch.map(cycleCard)}</div>` : ""}</div>`; }
     return h;
@@ -419,6 +441,7 @@ addStyle(`
   .pl-auto{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
   .pl-est .seg{align-self:flex-start}
   .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+  .pl-vel{margin-bottom:10px}.pl-vel-bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin:10px 0 4px;overflow-x:auto}.pl-vel-b{flex:1 1 0;min-width:44px;max-width:90px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;color:inherit;text-decoration:none;font-size:12px}.pl-vel-b i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}.pl-vel-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
   .pl-card:hover{border-color:var(--accent)}
   .pl-card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}

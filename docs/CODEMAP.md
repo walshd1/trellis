@@ -5002,7 +5002,7 @@ Trellis × Plane-style planning
 
 - Loads: start-up
 - Defines (main: `Plane`): `Plane`, `planeStateOf`, `planeGroupOf`, `planeProjectSettings`, `openPalette`
-- Tests: ai-build.smoke.js*, ai-switch.smoke.js*, area-split.test.js, bench-features.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, home-analytics.test.js*, html-tag.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, tracker-importers.test.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
+- Tests: ai-build.smoke.js*, ai-switch.smoke.js*, area-split.test.js, bench-features.smoke.js*, extension-order.smoke.js*, features.smoke.js, g-collab.smoke.js*, g-platform.smoke.js*, home-analytics.test.js*, html-tag.smoke.js*, i18n-extra.dom.smoke.js*, importers.test.js*, industry-gaps.smoke.js*, objects.smoke.js*, parse.test.js*, perf-app.js*, plane-a.smoke.js*, plane-b.smoke.js*, presets.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r2-bugs.smoke.js*, r2-plane.smoke.js*, sp-vik.smoke.js*, spaces-r3.smoke.js*, taskwarrior-r3.smoke.js*, tracker-importers.test.js*, ui-plane.smoke.js, ui-plane.test.js, w13-wave-e.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-plane-views-js"></a>
 ### js/plane/views.js
@@ -5106,7 +5106,7 @@ Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md grou
 Plane-style pages, the part loaded on first use
 
 - Loads: lazy, loaded by `js/plane/plane.js Lazy.group("planepages")`; Was js/plane/plane.js: project settings, the cycle, module, analytics and stickies pages and their dialogs, loaded with the "planepages" Lazy group; plane.js keeps routes, drawer, chips, sweeps, the palette and the stubs.
-- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, industry-gaps.smoke.js
 
 <a id="f-js-plane-required-and-updates-section-js"></a>
 ### js/plane/required-and-updates-section.js

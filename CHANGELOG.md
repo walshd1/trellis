@@ -572,6 +572,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   device) brings them back. Test: WKT-13.
 - App: page status. More → Page status… marks a page Draft, In progress or Ready; a chip under the title shows it (click
   it to change) and All docs can filter by it. Test: WKT-14.
+- App: velocity. The Cycles page shows, for each scope with two or more finished cycles, what each of the last eight
+  completed (estimate points when there are any, else tasks) and the average of the last three. Test: IG-01.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
