@@ -34,7 +34,7 @@ The "Added" column names the test of a row once it is built.
 | T7 | Dependency-driven dates: moving a task shifts the tasks that follow it, a date conflict is flagged, optional lag days | Asana, ClickUp, monday, Planner | Partial | Relation kinds and Gantt arrows; a drag moves only the dragged task | M | High | IG-07 |
 | T8 | Rule builder: when something happens (or on a schedule), if a filter matches, then set a field, move, assign, comment or create | Jira, GitHub, Linear, Asana, Trello, ClickUp, monday | Partial | Fixed automations (auto-archive, auto-close, roll-over, complete parent), webhooks, plug-in hooks | L | High | |
 | T9 | Workload view: each person's assigned hours or points per week against a capacity | Asana, ClickUp, monday, Planner | Partial | The Planner compares your own planned work with your work hours; per-assignee counts on cycles | M | High for teams | IG-14 (a card on Analytics) |
-| T10 | Checklist items with their own assignee and due date | Trello, ClickUp | Partial | Steps are text and done; a step can become a task | S | Med | |
+| T10 | Checklist items with their own assignee and due date | Trello, ClickUp | Partial | Steps are text and done; a step can become a task | S | Med | IG-16 |
 | T11 | Merge two tasks into one (notes, comments, subtasks, attachments) | ClickUp, Asana | Missing | Mark as duplicate; merge for notes and tags | S | Med | IG-10 |
 | T12 | Tell me when a task that blocked mine is completed | Asana, ClickUp | Missing | Blocked list and filters | S | Med | IG-09 |
 | T13 | Threaded replies on item comments | Linear | Partial | Flat item comments with edit, reactions and mentions; replies on page comments | S | Med | |

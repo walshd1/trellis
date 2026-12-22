@@ -620,6 +620,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `workloadHours`, 40 at first) is marked. Test: IG-14.
 - App: similar tasks while adding one. As you type in the quick-add field, up to three open tasks whose titles share words
   with it are listed under the field; choosing one opens it. Test: IG-15.
+- App: an assignee and a due date on a checklist step. Each step in the task panel has a button that opens a dialog for
+  both; the button then shows them and is marked when the step is overdue. Promoting the step to a task, or turning the
+  task into a project, carries them over. New step fields `who` and `due`. Tests: IG-16, IGU-11.
 - Tests: `app/test/industry-gaps.test.js` runs the logic of the industry-gap features in Node (time in state, cumulative
   flow, workload, similar tasks, approvals, merging, dependency dates, unblocked notices), so the unit coverage counts
   them. Ids IGU-01 to IGU-10.

@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks and dependency dates. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates and step details. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -19,7 +19,7 @@ Object.assign(G, {
   Engine: require("../js/core/engine.js"), HtmlTag: require("../js/core/html-tag.js"),
   LX: (k, en, v) => String(en).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)), L: k => k,
   STATUS: { inbox: "Inbox", next: "Next action", waiting: "Waiting for", someday: "Someday / Maybe", done: "Done" },
-  DRAWER_SECTIONS: [], ACT: {}, TASK_MENU: [], SWEEP_HOOKS: [],
+  DRAWER_SECTIONS: [], ACT: {}, TASK_MENU: [], SWEEP_HOOKS: [], DRAWER_AFTER: [], ic: n => "<svg data-ic='" + n + "'></svg>", openModal: h => { G.modal = h; },
   Pipes: { add: () => {}, run: (k, v) => v },
   SafeJSON: { or: (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } } },
   Store: { on: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); }, from: (cs, ...o) => o.some(x => (cs.origins || []).includes(x)), batch: fn => fn() },
@@ -38,7 +38,7 @@ Object.assign(G, {
 G.LXP = p => (k, en, v) => G.LX(p + k, en, v);
 G.planeStateOf = t => (G.Plane.projectStates(t.projectId) || []).find(s => s.id === t.state) || null;
 G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plane.fallbackGroup(t); };
-["time-in-state", "cfd", "workload", "similar-add", "approvals", "merge-tasks", "dep-dates"].forEach(f => require("../js/plane/" + f + ".js"));
+["time-in-state", "cfd", "workload", "similar-add", "approvals", "merge-tasks", "dep-dates", "step-details"].forEach(f => require("../js/plane/" + f + ".js"));
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -156,6 +156,20 @@ ok("IGU-10 unblocked notices: only the save that completes a blocker files one, 
   const b2 = structuredClone(a2); a2.status = "done"; fire(a2, b2, ["import"]); assert.strictEqual(notices.length, 1);
   fire(a2, b2); assert.deepStrictEqual(notices.map(x => x.title), ["Freed B", "Held C"]);
   fire(Object.assign(mk({ status: "done", cancelled: true }), { relations: a.relations }), before); assert.strictEqual(notices.length, 2);
+});
+ok("IGU-11 step details: an assignee and a due date are set and removed per step; overdue only when due before today and not done; the dialog and the panel button", () => {
+  reset(); const t = mk({ steps: [{ id: "s1", text: "Book venue", done: false }, { id: "s2", text: "Send invites", done: true }] });
+  assert.deepStrictEqual([P.stepInfo(t.steps[0]), P.setStepDetails(t.id, "s1", { who: "  Ana ", due: "2026-11-10" }), P.setStepDetails(t.id, "s1", { who: "Ana" }), P.setStepDetails(t.id, "s1", { due: "next week" }), P.setStepDetails(t.id, "zz", { who: "x" }), P.setStepDetails("zz", "s1", { who: "x" })], [null, true, false, false, false, false]);
+  assert.deepStrictEqual([t.steps[0], P.stepInfo(t.steps[0], TODAY)], [{ id: "s1", text: "Book venue", done: false, who: "Ana", due: "2026-11-10" }, { who: "Ana", due: "2026-11-10", overdue: true }]);
+  P.setStepDetails(t.id, "s2", { due: "2026-11-01" }); assert.strictEqual(P.stepInfo(t.steps[1], TODAY).overdue, false); assert.strictEqual(P.stepInfo(Object.assign({}, t.steps[0], { due: TODAY }), TODAY).overdue, false);
+  const added = [], del = sid => ({ dataset: { v: sid }, parentElement: { querySelector: () => null }, insertAdjacentHTML: (where, h) => added.push(where + " " + h) });
+  G.DRAWER_AFTER.forEach(f => { f(t, { querySelectorAll: () => [del("s1"), del("s2"), del("gone")] }); f(null, null); });
+  assert.strictEqual(added.length, 2); assert.match(added[0], /^beforebegin <button type="button" class="chip btnchip step-info step-over" data-act="stp-open" data-v="s1"[^>]*>Ana · 2026-11-10<\/button>$/); assert.doesNotMatch(added[1], /step-over/);
+  G.S.openId = t.id; mk({ assignee: "Ben" }); G.ACT["stp-open"](null, null, { v: "s1" });
+  assert.match(G.modal, /Step details[\s\S]*Book venue[\s\S]*name="who" value="Ana"[\s\S]*<option value="Ben">[\s\S]*<option value="Robin">[\s\S]*name="due" value="2026-11-10"[\s\S]*Remove both/);
+  G.ACT["form:stp-save"]({ tid: { value: t.id }, sid: { value: "s1" }, who: { value: "Ben" }, due: { value: "" } }); assert.deepStrictEqual([t.steps[0].who, "due" in t.steps[0]], ["Ben", false]);
+  G.ACT["stp-clear"](null, null, { id: t.id, v: "s1" }); assert.deepStrictEqual(t.steps[0], { id: "s1", text: "Book venue", done: false });
+  added.length = 0; G.DRAWER_AFTER.forEach(f => f(t, { querySelectorAll: () => [del("s1")] })); assert.match(added[0], /class="icon-btn sm step-info"[^>]*><svg data-ic='cal'><\/svg><\/button>$/);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

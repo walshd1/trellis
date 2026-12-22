@@ -33,6 +33,7 @@
     const prev = clone(t.steps);
     const f = { title: s.text || TT("untitled", "Untitled"), projectId: t.projectId || null, sectionId: t.sectionId || null, areaId: t.areaId || null, status: s.done ? "done" : t.status === "inbox" ? "inbox" : "next", contexts: (t.contexts || []).slice(), tags: (t.tags || []).slice() };
     if (s.done) f.completedAt = Date.now();
+    if (s.who) f.assignee = s.who; if (s.due) f.due = s.due; // a step's own assignee and due date (js/plane/step-details.js)
     const nt = createTask(f, { implicitStatus: false });
     t.steps = t.steps.filter(x => x.id !== s.id); saveTask(t);
     toast(TT("promoted", "“{title}” is now a task", { title: f.title.slice(0, 40) }), () => { purgeTask(nt.id); const p = S.tasks[t.id]; if (p) { p.steps = prev; saveTask(p); } if (typeof renderDrawer === "function") renderDrawer(); });

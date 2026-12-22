@@ -337,7 +337,7 @@ DRAWER_H["d-backdate-ok"] = () => { const v = $("#d-backdate").value; S.ui.backd
 DRAWER_H["d-to-project"] = () => {
   const t = cur(); S.ui.drawerMenu = false;
   const p = createProject({ name: t.title, areaId: t.areaId || null, notes: t.notes || "" });
-  (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i }, { implicitStatus: true }));
+  (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i, ...(s.who && { assignee: s.who }), ...(s.due && { due: s.due }) }, { implicitStatus: true }));
   const snapshot = clone(t); trashTask(t.id, { silent: true });
   toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { Store.place("tasks", snapshot); snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
   go("project-" + p.id);

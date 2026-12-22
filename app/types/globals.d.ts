@@ -68,7 +68,7 @@ interface Task {
   relStart?: { amount: number; unit: "minute" | "hour" | "day" | "week" } | null;
   recurrence?: Rule | null;
   reminders?: Reminder[];
-  steps?: { id: string; text: string; done: boolean }[];
+  steps?: { id: string; text: string; done: boolean; who?: string; due?: string }[]; // who, due: js/plane/step-details.js
   taskMode?: "task" | "list";
   links?: { title: string; url: string }[];
   focused?: boolean;

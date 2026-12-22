@@ -411,4 +411,26 @@ H.run(async () => {
     await ev(() => closeDrawer()); await p.fill("#qa", "Renew the passport tomorrow"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.press("#qa", "Enter"); await settle(p);
     ok(await ev(() => !document.getElementById("qaSimilar") && all().some(t => /Renew the passport/.test(t.title))), "adding the task removes the list");
   });
+
+  /* IG-16: a checklist step takes an assignee and a due date through its button's dialog; the button then shows them and
+     is marked when the step is overdue and not done; Remove both clears them; promoting the step to a task carries both. */
+  await T("IG-16", async ({ p, ev, ok }) => {
+    const I = await ev(() => { const t = createTask({ title: "Launch checklist", status: "next" }); t.steps = [{ id: "st1", text: "Book venue", done: false }, { id: "st2", text: "Send invites", done: false }]; saveTask(t); openDrawer(t.id); return { id: t.id, past: addDays(today(), -3), soon: addDays(today(), 5) }; });
+    await p.waitForSelector('.step [data-act="stp-open"][data-v="st2"]', { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll(".steps .step-info").length === 2 && !document.querySelector(".steps .step-info.chip") && document.querySelector(".steps .step-info").nextElementSibling.dataset.act === "del-step"), "each step has one button, before its remove button, with no text while the step has neither");
+    await p.click('.step [data-act="stp-open"][data-v="st1"]'); await p.waitForSelector('form[data-form="stp-save"]', { timeout: 10000 });
+    await p.fill('form[data-form="stp-save"] [name="who"]', "Ana"); await p.fill('form[data-form="stp-save"] [name="due"]', I.past); await p.click('form[data-form="stp-save"] button.primary');
+    await p.waitForSelector('.step .step-info.chip[data-v="st1"]', { timeout: 10000 });
+    const a = await ev(id => { const s = S.tasks[id].steps, b = document.querySelector('.step-info[data-v="st1"]'); return { st: JSON.stringify(s), txt: b.textContent, over: b.classList.contains("step-over"), other: document.querySelector('.step-info[data-v="st2"]').classList.contains("chip"), info: Plane.stepInfo(s[0]) }; }, I.id);
+    ok(JSON.parse(a.st)[0].who === "Ana" && JSON.parse(a.st)[0].due === I.past && !("who" in JSON.parse(a.st)[1]), "the dialog saves the assignee and the date on that step only: " + a.st);
+    ok(/^Ana · /.test(a.txt) && a.over && !a.other && a.info.overdue, "the button shows both and is marked overdue: " + a.txt);
+    ok(await ev(([id, soon]) => { const r = [Plane.setStepDetails(id, "st1", { due: soon }), Plane.setStepDetails(id, "st1", { due: soon }), Plane.setStepDetails(id, "st1", { due: "soon" }), Plane.setStepDetails(id, "nope", { who: "x" })]; renderDrawer(); return r.join() === "true,false,false,false" && S.tasks[id].steps[0].who === "Ana"; }, [I.id, I.soon]) && await ev(() => !document.querySelector(".step-over")), "a later date clears the mark; no change, a bad date and an unknown step are refused");
+    await ev(id => { S.tasks[id].steps[1].done = true; Plane.setStepDetails(id, "st2", { due: "2020-01-01" }); renderDrawer(); }, I.id);
+    ok(await ev(() => !document.querySelector('.step-info[data-v="st2"]').classList.contains("step-over")), "a done step is not overdue");
+    await p.click('.step [data-act="stp-open"][data-v="st2"]'); await p.waitForSelector('[data-act="stp-clear"]', { timeout: 10000 }); await p.click('[data-act="stp-clear"]');
+    await p.waitForFunction(() => !document.querySelector('.step-info.chip[data-v="st2"]') && !document.querySelector('form[data-form="stp-save"]'), null, { timeout: 10000 });
+    ok(await ev(id => !("due" in S.tasks[id].steps[1]) && !("who" in S.tasks[id].steps[1]), I.id), "Remove both deletes the fields");
+    await ev(() => Lazy.load("ttpages")); await p.click('.step [data-act="step-promote"][data-v="st1"]'); await settle(p);
+    ok(await ev(([id, soon]) => { const n = all().find(t => t.title === "Book venue"); return !!n && n.assignee === "Ana" && n.due === soon && !S.tasks[id].steps.some(s => s.id === "st1"); }, [I.id, I.soon]), "promoting the step makes a task with its assignee and due date");
+  });
 });
