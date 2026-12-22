@@ -196,4 +196,25 @@ H.run(async () => {
     await ev(id => { closeDrawer(); completeTask(id); updateTask(id, { end: addDays(today(), 40) }); }, I.a); await settle(p);
     ok(await dates() === "6..40 12..13 14..15 30..31", "a completed predecessor holds nothing back: " + await dates());
   });
+
+  /* IG-08: a current or upcoming cycle says what is planned beside what the finished cycles of its scope completed on average
+     (points when they have any), and marks a plan more than a tenth above that; a finished cycle, and a scope with no finished
+     cycle, say nothing. */
+  await T("IG-08", async ({ p, ev, ok }) => {
+    const r = await ev(() => {
+      const d = n => addDays(today(), n); const pj = createProject({ name: "Other" });
+      S.settings.cycles = [{ id: "o1", name: "Old 1", start: d(-40), end: d(-31), projectId: null, snapshot: { done: 3, pointsDone: 10, total: 3, points: 10 } }, { id: "o2", name: "Old 2", start: d(-30), end: d(-21), projectId: null, snapshot: { done: 3, pointsDone: 14, total: 4, points: 20 } },
+        { id: "now", name: "Now", start: d(-2), end: d(8), projectId: null }, { id: "nxt", name: "Next", start: d(9), end: d(19), projectId: null }, { id: "pj", name: "Fresh", start: d(-2), end: d(8), projectId: pj.id }];
+      const mk = (cycleId, points, projectId) => { const t = createTask({ title: "t" + points, status: "next", cycleId, projectId: projectId || null }); t.points = points; t.createdAt = Date.now() - 20 * 864e5; saveTask(t); };
+      [5, 5, 8].forEach(n => mk("now", n)); [3, 5].forEach(n => mk("nxt", n)); mk("pj", 5, pj.id); saveSettings();
+      const c = id => S.settings.cycles.find(x => x.id === id), ts = id => all().filter(t => t.cycleId === id);
+      return { now: Plane._capacity(c("now"), ts("now")), nxt: Plane._capacity(c("nxt"), ts("nxt")), pj: Plane._capacity(c("pj"), ts("pj")) };
+    });
+    ok(JSON.stringify(r.now) === JSON.stringify({ planned: 18, avg: 12, of: 2, points: true, over: true }), "18 points planned against an average of 12 is over: " + JSON.stringify(r.now));
+    ok(r.nxt.planned === 8 && r.nxt.over === false && r.pj === null, "a plan within the average is not marked; a scope with no finished cycle has no hint");
+    await ev(() => go("cycle-now")); await p.waitForSelector(".pl-cap", { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => { const e = document.querySelector(".pl-cap"); return !!e && e.dataset.cap === "over" && /18/.test(e.textContent) && /12/.test(e.textContent); }), "the running cycle's page shows the hint, marked over");
+    await ev(() => go("cycle-o2")); await p.waitForSelector(".pl-sec", { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => S.route === "cycle-o2" && !document.querySelector(".pl-cap")), "a finished cycle shows none");
+  });
 });

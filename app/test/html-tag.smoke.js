@@ -289,6 +289,8 @@ const SNAP_PAGES = ([pid, which]) => {
     out["settings bare"] = BODY["pl-psettings"]({ pid }); S.projects[pid].estimate = est; S.projects[pid].states = sts;
     [false, true].forEach(x => { S.ui.expanded["pl-carch"] = x; out["cycles archived=" + x] = String(BODY["pl-cycles"]()).replace(/<label class="switch pl-auto">.*?<\/label>/s, ""); }); // the schedule switch came after the conversion (industry-gaps.smoke.js IG-03 covers it)
     ["cy1", "cy2", "cy3", "cy4", "cy5"].forEach(cid => [pv, null].forEach(v => { P.pageViews = v; out[`cycle ${cid} views=${!!v}`] = BODY["pl-cycle"]({ cid }); }));
+    const noCap = h => String(h).replace(/<p class="pl-small pl-cap [^>]*>.*?<\/p>/s, ""); // the capacity hint came after the conversion (industry-gaps.smoke.js IG-08 covers it)
+    Object.keys(out).forEach(k => { if (/^cycle cy/.test(k)) out[k] = noCap(out[k]); });
     u.transfer = "cy2"; u.burn = "points"; u.confirm = "cdel:cy2"; P.pageViews = null; out["cycle cy2 transfer"] = BODY["pl-cycle"]({ cid: "cy2" }); out["cycle cy1 points"] = BODY["pl-cycle"]({ cid: "cy1" });
     u.transfer = null; u.burn = "count"; u.confirm = null;
     modal("cycle new", () => ACT["pl-cycle-new"]()); modal("cycle edit", () => ACT["pl-cycle-edit"](null, null, { v: "cy1" }));

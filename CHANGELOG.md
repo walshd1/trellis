@@ -595,6 +595,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   there (with "Move after it") and on its Gantt arrow. The Gantt's new "Move the tasks that follow too" switch (off by
   default) makes a move push each follower that would be in conflict by just enough, down the chain. New setting
   `depShift` and relation field `lag`. Test: IG-07.
+- App: capacity hint. A current or upcoming cycle says what is planned beside what the finished cycles of its scope
+  completed on average, and marks a plan more than a tenth above that. Test: IG-08.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

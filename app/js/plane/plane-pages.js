@@ -8,7 +8,7 @@
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
  * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
- * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule; IG-05: scope changes)
+ * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule; IG-05: scope changes; IG-08: capacity hint)
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
@@ -288,6 +288,19 @@
     const chip = (k, en, n) => html`<span class="chip" data-rep="${k}">${LX("plx.rep." + k, en)}: <b>${n}</b></span>`;
     return html`<div class="card pl-sec pl-rep"><div class="section-t">${LX("plx.rep.title", "Scope")}</div><div class="hstack pl-wrap">${chip("planned", "Planned at the start", r.planned)}${chip("added", "Added later", r.added)}${chip("removed", "Removed", r.removed)}${chip("done", "Completed", r.done)}${chip("open", "Open", r.open)}${r.carried ? chip("carried", "Carried over", r.carried) : ""}</div></div>`;
   }
+  /* Capacity hint (docs/benchmarks/GAPS-INDUSTRY.md row T16): on a current or upcoming cycle, what is planned beside what the
+     finished cycles of the same scope completed on average (the last three, as the Velocity card counts them: points when
+     they have any, else tasks). Marked over when the plan is more than a tenth above that. Test: test/industry-gaps.smoke.js IG-08. */
+  /** @returns {{planned: number, avg: number, of: number, points: boolean, over: boolean}|null} null without a finished cycle to go by */
+  function capacity(c, ts) {
+    const past = cycles().filter(o => o.id !== c.id && (o.projectId || "") === (c.projectId || "") && P.cycleStatus(o, today()) === "completed");
+    const v = velocity(past); if (!v.of || !v.avg) return null;
+    const mine = ts.filter(t => !t.deletedAt && !t.cancelled), planned = v.points ? mine.reduce((n, t) => n + P.pointsOf(t), 0) : mine.length;
+    return { planned, avg: v.avg, of: v.of, points: v.points, over: planned > v.avg * 1.1 };
+  }
+  P._capacity = capacity;
+  /** The hint as a line of the Progress card; empty for a finished or draft cycle and when there is nothing to go by. */
+  const capacityHTML = (c, ts, s) => { const k = s === "current" || s === "upcoming" ? capacity(c, ts) : null; return k ? html`<p class="pl-small pl-cap ${k.over ? "over" : "muted"}" data-cap="${k.over ? "over" : "ok"}">${k.points ? LX("plx.capPts", "Planned: {planned} points. Recent cycles completed {avg} on average.", k) : LX("plx.capItems", "Planned: {planned} tasks. Recent cycles completed {avg} on average.", k)}${k.over ? " " + LX("plx.capOver", "That is more than usual.") : ""}</p>` : ""; };
   BODY["pl-cycle"] = m => {
     const c = cycleById(m.cid); if (!c) return "";
     const T = today(); const s = P.cycleStatus(c, T); const ts = cycleTasks(c); const u = ui();
@@ -296,6 +309,7 @@
     let h = "" + html`<div class="hstack pl-wrap pl-toolbar">${s === "completed" && !c.archivedAt ? html`<button class="btn sm" data-act="pl-cycle-archive" data-v="${c.id}">${raw(ic("archive"))}Archive</button>` : ""}${c.archivedAt ? html`<button class="btn sm" data-act="pl-cycle-unarchive" data-v="${c.id}">${I7s("Restore from archive")}</button>` : ""}<button class="btn sm ${u.confirm === "cdel:" + c.id ? "danger" : ""}" data-act="pl-cycle-del" data-v="${c.id}">${raw(ic("trash"))}${u.confirm === "cdel:" + c.id ? "Confirm delete" : "Delete"}</button></div>`;
     if (c.description) h += html`<p class="pl-desc">${c.description}</p>`;
     h += html`<div class="card pl-sec"><div class="section-t">Progress</div>${progressBar(ts)}<div>${progressText(ts)}</div>${groupLegend(ts)}`;
+    h += capacityHTML(c, ts, s);
     if (c.snapshot) h += html`<p class="pl-small muted">Frozen when the cycle ended: ${c.snapshot.done} of ${c.snapshot.total - (c.snapshot.cancelled || 0)} done${c.snapshot.points ? `, ${fmtNum(c.snapshot.pointsDone)} of ${fmtNum(c.snapshot.points)} points` : ""}.</p>`;
     if (s === "completed" && open.length) {
       const targets = cycles().filter(o => o.id !== c.id && !o.archivedAt && ["upcoming", "current"].includes(P.cycleStatus(o, T)));
@@ -518,6 +532,7 @@ addStyle(`
   .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
   .pl-auto-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 12px;font-size:13px}.pl-auto-row label{display:flex;gap:6px;align-items:center}
   .pl-chart .pl-scope{fill:none;stroke:var(--p2);stroke-width:1.5}.pl-line-scope{border-top:2px solid var(--p2)}
+  .pl-cap.over{color:var(--p1)}
   .pl-vel{margin-bottom:10px}.pl-vel-bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin:10px 0 4px;overflow-x:auto}.pl-vel-b{flex:1 1 0;min-width:44px;max-width:90px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;color:inherit;text-decoration:none;font-size:12px}.pl-vel-b i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}.pl-vel-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
   .pl-card:hover{border-color:var(--accent)}
