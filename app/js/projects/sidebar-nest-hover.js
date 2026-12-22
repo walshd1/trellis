@@ -30,7 +30,8 @@
       return r;
     });
   }
-  ACT["w7u-tp-set"] = () => { closeModal(); go("settings/general"); setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120); };
+  // the setting is in a lazily loaded Settings section (Lazy group w5u-lists): focus it once that has arrived
+  ACT["w7u-tp-set"] = () => { closeModal(); go("settings/general"); Lazy.load("w5u-lists").then(() => setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120)); };
 
   addStyle(`
   #side .pnav.w7u-sd-wait{position:relative}

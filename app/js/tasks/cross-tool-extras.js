@@ -116,8 +116,11 @@ async function emailInClient() {
   if (!NS || !NS.createSelfHostedProvider) throw new Error("The sync client isn't loaded.");
   return NS.createSelfHostedProvider({ baseUrl: s.url, token, fetch: env.app && s.P.nativeFetch ? s.P.nativeFetch : undefined });
 }
+/** Whether Turn off was pressed once in the last 3.5 s (kept in the section's state, so a redraw of Settings between the two
+ *  presses, as a lazy section arriving makes, keeps it; test/bench-features.smoke.js). */
+const armed = st => !!st.armed && Date.now() - st.armed < 3500;
 /** The create (copy) / turn off buttons, the URL shown once and the status line of one secret-URL section. */
-const secretUrlCtl = (st, act, copyLabel, urlLabel) => `<div class="fl-inline"><button type="button" class="btn primary" data-act="${act}-create" ${st.busy ? "disabled" : ""}>${ic("copy")}${esc(st.busy ? BX("emailBusy", "Working…") : copyLabel)}</button><button type="button" class="btn" data-act="${act}-revoke" ${st.busy ? "disabled" : ""}>${ic("x")}${esc(BX("emailRevoke", "Turn off"))}</button></div>
+const secretUrlCtl = (st, act, copyLabel, urlLabel) => `<div class="fl-inline"><button type="button" class="btn primary" data-act="${act}-create" ${st.busy ? "disabled" : ""}>${ic("copy")}${esc(st.busy ? BX("emailBusy", "Working…") : copyLabel)}</button><button type="button" class="btn" data-act="${act}-revoke" ${st.busy ? "disabled" : ""}>${ic("x")}${esc(armed(st) ? BX("emailRevokeConfirm", "Confirm: turn off the address") : BX("emailRevoke", "Turn off"))}</button></div>
     ${st.url ? `<label class="lbl">${esc(urlLabel)}<input class="ctl mono ${act}-url" readonly value="${esc(st.url)}" aria-label="${esc(urlLabel)}"></label>` : ""}
     ${st.msg ? `<p class="px-msg ${st.kind || ""}" role="status">${esc(st.msg)}</p>` : ""}`;
 /** Settings → E-mail to Trellis: the capture address and the calendar (iCal) feed address from the sync server, and how to
@@ -155,7 +158,8 @@ function secretUrlActs(act, st, path, key, t) {
     finally { st.busy = false; eiRefresh(); }
   };
   ACT[act + "-revoke"] = async el => {
-    if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = BX("emailRevokeConfirm", "Confirm: turn off the address"); setTimeout(() => { if (el.isConnected) delete el.dataset.confirm; }, 3500); return; }
+    if (!armed(st)) { st.armed = Date.now(); eiRefresh(); setTimeout(() => { if (st.armed && !armed(st)) { st.armed = 0; eiRefresh(); } }, 3600); return; }
+    st.armed = 0;
     st.busy = true; eiRefresh();
     try { const c = await emailInClient(); await c.request("DELETE", path); st.url = ""; st.msg = t.off; st.kind = "ok"; }
     catch (e) { st.msg = t.fail((e && e.message) || String(e)); st.kind = "err"; }

@@ -554,6 +554,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   pages it embeds. Test: WKT-08.
 - App: a double click on a picture in a page opens it large with its caption; Previous / Next or the arrow keys step
   through the page's pictures. Test: WKT-09.
+- Fix: Settings → E-mail to Trellis kept the first press of Turn off on the button, so a redraw of Settings between the
+  two presses (a lazily loaded section arriving) lost it and the second press only asked again; the state is now kept
+  with the section. Settings → General's "Change the default" link (from Convert to project) waits for the lazily loaded
+  Adding and planning section before focusing its setting. Both came with moving Settings sections out of start-up.
+  Tests: bench-features.smoke.js, wave7-ui.smoke.js W7U-11.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or

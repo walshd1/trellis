@@ -133,7 +133,10 @@ const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m
   await p.click('#viewBody [data-act="ei-create"]');
   ok(await until(p, () => $("#viewBody .ei-url").value === "https://sync.example.com/v1/email-in/tmail_SECRET" && window.__calls[0][0] === "POST" && /\/v1\/email-in$/.test(window.__calls[0][1]) && window.__calls[0][2] === "Bearer tok-123"), "Copy my capture URL creates the secret URL on the server and shows it: " + JSON.stringify(await ev(() => ({ u: $("#viewBody .ei-url") && $("#viewBody .ei-url").value, c: window.__calls, t: $("#viewBody [data-sec='emailin']").textContent.slice(0, 300) }))));
   ok(await ev(() => /subject is the title/.test($("#viewBody [data-sec='emailin']").textContent)), "the section explains the field mapping (subject, body, sender)");
-  await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p); await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p);
+  await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p);
+  await ev(() => { document.querySelector("#viewBody").innerHTML = ""; render(); }); await settle(p); // a full redraw between the presses keeps the first press
+  ok(await ev(() => /Confirm/.test($('#viewBody [data-act="ei-revoke"]').textContent)), "the first press of Turn off asks to confirm, also after a redraw");
+  await p.click('#viewBody [data-act="ei-revoke"]'); await settle(p);
   ok(await ev(() => window.__calls.some(c => c[0] === "DELETE") && !$("#viewBody .ei-url")), "Turn off (confirmed) revokes the URL");
   await ev(() => { delete window.TrellisPlatform; go("settings/integrations"); }); await settle(p);
   ok(await ev(() => /need a Trellis Sync Server/.test($("#viewBody [data-sec='emailin']").textContent)), "without a server the section explains what is needed");

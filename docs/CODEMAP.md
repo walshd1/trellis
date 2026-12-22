@@ -995,7 +995,7 @@ Trellis templates (Todoist / TickTick / Things / OmniFocus)
 Trellis cross-tool features from the benchmarks (docs/BENCH-CLOSED.md, BENCH-SUPERPROD.md, BENCH-VIKUNJA.md)
 
 - Loads: start-up; a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5
-- Defines: `listCalEvents`, `calEventsOn`, `calEventRow`, `calEventsTodayHTML`, `calEventsDayHTML`, `upRange`, `upRangeHTML`, `emailInServer`, `emailInClient`, `emailInHTML`, `secretUrlActs`, `applyAccent`, `accentHTML`, `iconOwner`, `iconModal`, `setIcon`, `isDayOff`, `goalStreak`, `weekDone`, `weekStreak`, `progressExtrasHTML`, `toggleBacklog`, `toggleBacklogView`, `defaultsHTML`, `compileSearchQuery`, `searchQueryCore`, `hoverHide`, `hoverShow`, `BX`, `calEventsHaveSource`, `calEventsOnInLists`, `calToggleBtn`, `afterAllScripts`, `EMAILIN`, `ICALFEED`, `secretUrlCtl`, `eiRefresh`, `ACCENTS`, `ICON_CHOICES`, `iconSpan`, `weekStartOf`, `SEARCH_DIALECTS`, `HOVER`
+- Defines: `listCalEvents`, `calEventsOn`, `calEventRow`, `calEventsTodayHTML`, `calEventsDayHTML`, `upRange`, `upRangeHTML`, `emailInServer`, `emailInClient`, `emailInHTML`, `secretUrlActs`, `applyAccent`, `accentHTML`, `iconOwner`, `iconModal`, `setIcon`, `isDayOff`, `goalStreak`, `weekDone`, `weekStreak`, `progressExtrasHTML`, `toggleBacklog`, `toggleBacklogView`, `defaultsHTML`, `compileSearchQuery`, `searchQueryCore`, `hoverHide`, `hoverShow`, `BX`, `calEventsHaveSource`, `calEventsOnInLists`, `calToggleBtn`, `afterAllScripts`, `EMAILIN`, `ICALFEED`, `armed`, `secretUrlCtl`, `eiRefresh`, `ACCENTS`, `ICON_CHOICES`, `iconSpan`, `weekStartOf`, `SEARCH_DIALECTS`, `HOVER`
 - Tests: bench-features.smoke.js, list-markup.smoke.js
 
 <a id="f-js-tasks-planning-js"></a>
@@ -5704,6 +5704,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `areaFiltered` | `js/core/ui-sidebar.js` |
 | `areaFilteredBase` | `js/core/ui-sidebar.js` |
 | `areaSw` | `js/core/ui-helpers.js` |
+| `armed` | `js/tasks/cross-tool-extras.js` |
 | `ARMED` | `js/core/main.js` |
 | `at` | `js/core/ui-rows.js` |
 | `AtRestCore` | `lib/atrest.js` |
