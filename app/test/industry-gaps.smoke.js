@@ -408,8 +408,8 @@ H.run(async () => {
     await p.fill("#qa", ""); await p.waitForFunction(() => !document.getElementById("qaSimilar"), null, { timeout: 10000 });
     await p.fill("#qa", "Renew the passport"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.click("#qaSimilar .qa-sim"); await settle(p);
     ok(await ev(id => S.openId === id, I.a), "emptying the field removes the list; choosing a task opens it");
-    await ev(() => closeDrawer()); await p.fill("#qa", "Renew the passport tomorrow"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.press("#qa", "Enter"); await settle(p);
-    ok(await ev(() => !document.getElementById("qaSimilar") && all().some(t => /Renew the passport/.test(t.title))), "adding the task removes the list");
+    await ev(() => closeDrawer()); await p.fill("#qa", "Renew the passport tomorrow"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.press("#qa", "Enter");
+    ok(await p.waitForFunction(() => !document.getElementById("qaSimilar") && all().some(t => /Renew the passport/.test(t.title)), null, { timeout: 10000 }).then(() => true, () => false), "adding the task removes the list");
   });
 
   /* IG-16: a checklist step takes an assignee and a due date through its button's dialog; the button then shows them and
