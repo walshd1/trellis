@@ -618,8 +618,8 @@ const OM = (() => {
   .om-wtools{display:flex;gap:2px;align-items:center;padding:0 6px 4px}.om-wtools .ctl.sm{width:auto;max-width:100%}
   .om-chip{display:inline-flex;align-items:center;gap:3px}.om-bad{text-decoration:underline wavy var(--danger, #c33)}
   @media (max-width:560px){.om-hide-sm{display:none}}
-  .afp-doc[data-om-layout="profile"] .afp-head{align-items:center;text-align:center}.afp-doc[data-om-layout="profile"] .afp-icon-big{border-radius:50%;width:96px;height:96px;display:flex;align-items:center;justify-content:center;background:var(--surface);align-self:center;overflow:hidden}.afp-doc[data-om-layout="profile"] .afp-title{text-align:center}
-  .afp-doc[data-om-layout="note"] .afp-title{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}.afp-doc[data-om-layout="note"] .afp-addrow{display:none}
+  .afp-doc[data-om-layout="profile"] .afp-icon-big{border-radius:50%;width:96px;height:96px;display:flex;align-items:center;justify-content:center;background:var(--surface);align-self:center;overflow:hidden}.afp-doc[data-om-layout="profile"] .afp-title{text-align:center}
+  .afp-doc[data-om-layout="note"] .afp-title{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
   .afp-doc[data-om-layout="bookmark"] .om-props{border-left:3px solid var(--accent);padding-left:8px}
   .afp-doc[data-om-align="center"] .afp-title{text-align:center}.afp-doc[data-om-align="right"] .afp-title{text-align:right}
   `);

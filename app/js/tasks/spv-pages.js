@@ -75,3 +75,7 @@
   };
   ACT["spv-sidehide"] = el => { const p = S.projects[el.dataset.id]; if (!p) return; p.sideHidden = !p.sideHidden; saveProject(p); toast(T(p.sideHidden ? "sideHidden" : "sideShown", { name: p.name })); invalidateHeader(); render(); };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/repeat-options.js until 2026-12).
+addStyle(`
+  .spv-rec td{vertical-align:top}
+`);

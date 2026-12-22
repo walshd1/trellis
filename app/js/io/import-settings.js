@@ -36,3 +36,12 @@
     <p class="muted io-small">${esc(IT("expTdSub", "Todoist imports these files with “Import from template”; Trellis re-imports them with the Todoist importer. Templates leave out dates and assignees."))}</p>`;
   };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/io/import-ui.js until 2026-12).
+addStyle(`
+  .io-imps{display:flex;flex-direction:column;gap:8px}
+  .io-imp{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+  .io-details summary{cursor:pointer;font-size:13px;color:var(--muted)}
+  .io-msg{margin:0;font-size:13px}
+  .io-last{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .io-btns{flex-wrap:wrap;align-items:flex-end}
+`);

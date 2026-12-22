@@ -86,7 +86,7 @@ const PlaneUpdates = (() => {
   ACT["plr-pg-move-do"] = el => { AFP.update(el.dataset.p, { projectId: el.dataset.v || null }); closeModal(); toast(el.dataset.v ? T("movedTo", "Moved to {name}.", { name: (S.projects[el.dataset.v] || {}).name || "" }) : T("movedWs", "Moved to the workspace.")); renderBody(); };
 
   addStyle(`
-  .plr-req{margin:8px 16px 0}.afd-req-err{outline:2px solid var(--p1);outline-offset:1px}
+  .plr-req{margin:8px 16px 0}
   .plr-np{border-collapse:collapse}.plr-np th,.plr-np td{padding:4px 10px;text-align:left}.plr-np td{text-align:center}
   .plr-badge{border-color:var(--sc);color:var(--sc);font-weight:600}.plr-ups summary{cursor:pointer;display:flex;gap:8px;align-items:center}
   .plr-upf{margin:8px 0}.plr-up{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;gap:4px}.plr-uph{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plr-upt p{margin:0}

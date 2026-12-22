@@ -79,3 +79,33 @@ function forecastData() {
     return String(html`${h.length ? h : raw(emptyHTML("outline", PN("plan.noProjectsH", "No projects"), f ? PN("plan.noFocusProjects", "Nothing in focus matches. Change or clear the focus.") : PN("plan.noProjectsText", "Create a project to see it here.")))}${raw(onboarding())}`);
   };
 }
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/planning.js until 2026-12).
+addStyle(`
+  .fc-strip-wrap{overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
+  .fc-strip{display:flex;gap:6px;min-width:max-content}
+  .fc-day.fc-over .fc-n{color:var(--warn)}
+  .fc-wd{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .fc-num{font-family:var(--f-display);font-size:18px;line-height:1.1}
+  .fc-n{font-size:12px;font-weight:600}
+  .fc-n.zero{color:var(--muted);font-weight:400}
+  .fc-dots{display:flex;gap:2px;min-height:6px}
+  .fc-dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
+  .fc-dot.fc-due{background:var(--p1)}
+  .fc-dot.fc-planned{background:var(--accent)}
+  .fc-dot.fc-defer{background:var(--p3)}
+  .fc-dot.fc-events{background:var(--p2)}
+  .fc-dot.fc-repeat{background:var(--line)}
+  .fc-h{font-family:var(--f-display);font-size:18px;margin:4px 0 8px}
+  .ol-area{margin:0 0 16px}
+  .ol-ah{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--muted);text-transform:uppercase;font-size:12px;letter-spacing:.05em;margin:8px 0 6px}
+  .ol-proj{margin-left:calc(var(--depth) * 18px);border-left:2px solid var(--line);padding-left:8px;margin-bottom:8px}
+  .ol-ph{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:32px}
+  .ol-ph .twisty .i{transition:transform .15s}
+  .ol-ph .twisty.open .i{transform:rotate(90deg)}
+  .ol-ph .dot{margin:0}
+  .ol-cnt{font-size:12px}
+  .ol-chips{display:flex;gap:4px;flex-wrap:wrap}
+  .ol-focus{margin-left:auto}
+  .ol-sec{font-size:12px;font-weight:600;color:var(--muted);margin:6px 0 2px 4px}
+  .ol-none{margin:4px 0}
+`);

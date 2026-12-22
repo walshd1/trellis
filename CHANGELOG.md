@@ -516,6 +516,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   sections. Its lazy pages file is now `js/tasks/spv-pages.js` (the "spvpages" group). Same slot and order; the seven
   type errors that moved with the code are fixed, so the type baseline falls from 846 to 839. Clean code audit A11
   step 8.
+- App: less start-up code. Seven file-local names nothing read are gone, and 305 style rules (22.6 KB) that only lazily
+  drawn markup uses moved from 27 start-up files into the 25 lazy files that draw that markup (a rule moved only when
+  each of its selectors names a class used by that one lazy file and by no start-up code, with no rule elsewhere that
+  could change the cascade). `test/notes-split.test.js` gives its page-like context an `addStyle`. Start-up code
+  weight: 2,914,109 B to 2,891,381 B. Clean code audit "Start-up minimum", steps 1 and 2.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

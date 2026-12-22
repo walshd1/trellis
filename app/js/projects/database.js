@@ -692,8 +692,6 @@ const PROP_TYPES = {};
   .afd-gdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 6px 0 2px;vertical-align:middle}
   .afd-clp{display:inline-flex;align-items:center;font-size:12px}
   .afd-drawer{margin-top:12px}
-  .afd-dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .afd-dhead .btn{text-transform:none;letter-spacing:0}
   .afd-dprops{display:grid;grid-template-columns:minmax(90px,140px) minmax(0,1fr);gap:8px 10px;align-items:center}
   .afd-dlab{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
   .afd-dval{min-width:0}.afd-dval .ctl{max-width:100%}

@@ -78,28 +78,20 @@ const Flows = (() => {
 .modal.fl-wide{width:min(760px,100%)}
 .fl-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;font-size:12px;color:var(--muted)}
 .fl-top .fl-x{margin-left:auto}
-.fl-title{font-size:16px;font-weight:500;padding:9px 10px}
 .fl-hint{font-size:12px;color:var(--muted);margin-top:4px}
-.fl-back{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--warn);background:var(--surface-2);border-radius:999px;padding:3px 10px;margin-bottom:8px}
 .fl-box{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface-2);margin-top:12px}
 .fl-box h4{margin:0 0 6px;font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-.fl-sim{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13px;padding:2px 0}
-.fl-sim span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fl-step{margin-top:16px}
-.fl-step h3{font-family:var(--f-display);font-size:19px;margin:0 0 4px;letter-spacing:-.01em}
 .fl-step>.muted{margin:0 0 12px}
 .fl-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .fl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px 12px}
 .fl-grid label,.fl-field{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-width:0}
 .fl-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:18px}
 .fl-foot .sp{flex:1}
-.fl-lines{display:flex;flex-direction:column;gap:6px}
 .fl-lines .ctl{width:100%}
 .choice.fl-on{border-color:var(--accent);background:var(--accent-soft)}
 .fl-zero{text-align:center;padding:18px 6px}
 .fl-zero svg{width:54px;height:54px;stroke:var(--accent);fill:none;stroke-width:1.4}
 .fl-zero h2{margin-top:8px}
-.fl-wiz{max-width:860px}
 .fl-prog{list-style:none;display:flex;gap:4px;padding:0;margin:4px 0 16px;overflow-x:auto;scrollbar-width:thin}
 .fl-prog li{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:5px 10px 5px 5px;border-radius:999px;background:var(--surface-2);white-space:nowrap;flex:none}
 .fl-prog li span{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface);font-weight:600;font-size:11px}
@@ -107,10 +99,7 @@ const Flows = (() => {
 .fl-prog li.on{background:var(--accent);color:var(--accent-ink)}
 .fl-prog li.on span{background:var(--accent-ink);color:var(--accent)}
 @media (max-width:620px){.fl-prog li:not(.on) b{display:none}.fl-prog li:not(.on){padding-right:5px}}
-.fl-skip{font-size:12px;color:var(--muted);background:var(--surface-2);border-radius:8px;padding:6px 10px;margin:0 0 10px;display:flex;gap:6px;align-items:center}
-.fl-sbody h2{font-family:var(--f-display);font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
 .fl-sbody>.muted{margin:0 0 14px}
-.fl-nav{display:flex;gap:8px;justify-content:space-between;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 .fl-acts{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;align-self:center}
 .fl-acts .btn{padding:3px 8px;font-size:12px}
 .fl-card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
@@ -120,12 +109,7 @@ const Flows = (() => {
 .fl-flag{color:var(--warn);font-weight:600;font-size:12px}
 .fl-inline{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:8px}
 .fl-inline .ctl{flex:1;min-width:160px}
-.fl-ai{font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 10px 8px 42px;color:var(--fg)}
-.fl-ai b{color:var(--accent)}
-.fl-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
-.fl-stat{display:flex;gap:10px;align-items:flex-start;padding:6px 0;font-size:14px}
 .fl-stat .i{color:var(--accent);margin-top:1px}
-.fl-stat.warn .i{color:var(--warn)}
 .fl-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0 14px}
 .fl-kpi{background:var(--surface-2);border-radius:12px;padding:10px 12px}
 .fl-kpi b{display:block;font-family:var(--f-display);font-size:24px}
@@ -137,21 +121,9 @@ const Flows = (() => {
 .fl-sec[open]>summary::after{content:"–"}
 .fl-sec>.stack{padding:2px 2px 14px}
 .fl-ex{font-family:var(--f-mono);font-size:12px;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
-.fl-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px}
-.fl-table{border-collapse:collapse;font-size:12px;width:100%}
-.fl-table th,.fl-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
-.fl-table th{background:var(--surface-2);font-weight:600}
-.fl-table select{min-width:120px}
 .fl-warn{background:var(--surface-2);border-left:3px solid var(--warn);border-radius:8px;padding:8px 12px;font-size:13px}
 .fl-warn ul{margin:4px 0 0;padding-left:18px}
 .fl-err{color:var(--p1);font-size:13px}
-.fl-pv{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto}
-.fl-pv label{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--fg);cursor:pointer}
-.fl-pv input{width:17px;height:17px;accent-color:var(--accent);margin-top:2px;flex:none}
-.fl-pv .qa-preview{margin-top:3px;display:flex;flex-wrap:wrap;gap:4px}
-.fl-sw textarea{width:100%;min-height:58px;resize:vertical}
-.fl-sw .fl-field{margin-bottom:10px}
-.fl-sw .fl-field b{color:var(--fg);font-size:14px;font-weight:500}
 .fl-tree{display:flex;flex-direction:column}
 .fl-node{display:flex;align-items:center;gap:8px;padding:6px 4px 6px calc(4px + var(--d,0) * 18px);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .fl-node .nm{font-weight:500;text-align:left;color:var(--fg)}
@@ -163,8 +135,7 @@ const Flows = (() => {
 .fl-person .sp{flex:1}
 .fl-note{font-size:13px;color:var(--muted);margin-top:4px;overflow-wrap:anywhere}
 .fl-h{font-family:var(--f-display);font-size:17px;margin:22px 0 8px}
-.fl-ref textarea{width:100%;min-height:60px}
-`);
+  `);
 
   /* ---------- CLARIFY / PROCESS INBOX: js/review/clarify.js, the "clarify" Lazy group ---------- */
   Lazy.group("clarify", { files: ["js/review/clarify.js"], eager: "idle", kb: 33, area: "review" });

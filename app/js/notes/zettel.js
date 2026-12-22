@@ -661,7 +661,6 @@ const Zettel = (() => {
   .zk-type{width:auto;max-width:100%}
   .zk-tools{display:flex;flex-wrap:wrap;gap:6px}
   .zk-srcbox,.zk-src-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px}
-  @media (min-width:521px){.afp-afe-doc .zk-panel{padding-inline-start:46px}}
   .zk-panel{margin-top:22px;border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:14px;min-width:0}
   .zk-sub h3,.zk-sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}
   .zk-bl,.zk-nb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:start;padding:6px;border-radius:6px;min-width:0}

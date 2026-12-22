@@ -55,3 +55,9 @@
 .gx-pick-ev{justify-content:flex-start;text-align:left;white-space:normal}
 `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/integrations/accounts.js until 2026-12).
+addStyle(`
+  .gx-feed{flex-direction:column;align-items:stretch}
+  .gx-cat{display:inline-flex;gap:6px;align-items:center}
+  .gx-color{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+`);

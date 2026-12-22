@@ -245,9 +245,7 @@ const DocsEmbeds = (() => {
   .dxe-gh-ic{width:34px;height:34px;border-radius:8px;background:var(--fg);color:var(--bg);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex:none}
   .dxe-lp-d{font-size:12px;white-space:normal}
   .afe-pv{margin-top:6px;overflow-x:auto;color:var(--fg)}.dxe-svg{max-width:100%;height:auto;display:block}
-  .dxe-node rect,.dxe-node ellipse,.dxe-node circle,.dxe-node path{fill:var(--surface);stroke:currentColor;stroke-width:1.3}
-  .dxe-svg text{fill:currentColor;font:13px var(--f-body,system-ui)}.dxe-el,.dxe-cl{font-size:11px!important;fill:var(--muted)!important}.dxe-ct{font-weight:600;font-size:14px!important}
-  .dxe-grid{stroke:var(--line);stroke-width:1}
+  .dxe-svg text{fill:currentColor;font:13px var(--f-body,system-ui)}
   .dxe-draw{border:1px solid var(--line);border-radius:8px;background:#fff}.dxe-draw-bg{fill:#fff}.afe-ext-drawing .btn{margin-top:4px}
   .dxe-kroki{max-width:100%;background:#fff;border-radius:6px}
   `);

@@ -1399,3 +1399,13 @@
   .afe-rtb{opacity:.92}
   `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/editor-core.js, js/notes/pages.js until 2026-12).
+addStyle(`
+  .afe-hb{position:absolute;display:flex;gap:0;opacity:.0;transition:opacity .12s;pointer-events:none}
+  .afe-wrap:hover .afe-hb:not([hidden]){opacity:1;pointer-events:auto}
+  .afe-count{font-size:11.5px;text-align:end;margin-top:2px}
+  .afe-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .afe-ro .afe-hb,.afe-ro .afe-float{display:none}
+  .afp-seg:last-child .afe-mounted .afe-ed{min-height:96px}
+  .afp-seg .afe-count{display:none}
+`);

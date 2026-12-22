@@ -197,3 +197,45 @@
 
   window.ProjectUI._gantt = { ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/projects/project-pages.js, js/views/view-options.js until 2026-12).
+addStyle(`
+  /* gantt */
+  .g-wrap{--gn:180px;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--surface);-webkit-overflow-scrolling:touch}
+  @media (max-width:600px){.g-wrap{--gn:120px}}
+  .g-grid{position:relative}
+  .g-corner{flex:0 0 var(--gn);width:var(--gn);position:sticky;left:0;background:var(--surface-2);z-index:4;padding:6px 8px;font-weight:600;font-size:12px;display:flex;align-items:flex-end;border-right:1px solid var(--line)}
+  .g-months{position:relative;height:20px}
+  .g-days{position:relative;height:24px}
+  .g-day{position:absolute;top:0;width:30px;height:24px;font-size:10.5px;text-align:center;line-height:24px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .g-day.wk{background:color-mix(in srgb,var(--line) 45%,transparent)}
+  .g-day.today{color:var(--accent);font-weight:700}
+  .g-body{position:relative}
+  .g-group .g-open{font-weight:650}
+  .g-track{position:relative;flex:none;background-image:repeating-linear-gradient(to right,transparent 0 29px,color-mix(in srgb,var(--line) 55%,transparent) 29px 30px)}
+  .g-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize}
+  .g-rs:hover{background:color-mix(in srgb,var(--bc) 60%,transparent)}
+  .g-prow{height:38px;background:color-mix(in srgb,var(--surface-2) 60%,transparent)}
+  .g-prow .g-name{background:var(--surface-2);font-weight:600}
+  .g-pname{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;font:inherit;font-weight:600;background:none;border:0;color:var(--fg);cursor:pointer;text-align:left}
+  .g-pbar{position:absolute;top:7px;height:24px;border-radius:5px;background:var(--bc);color:var(--surface);display:flex;align-items:center;overflow:hidden;z-index:1;box-shadow:0 1px 0 color-mix(in srgb,var(--bc) 60%,#000)}
+  .g-pbar .g-lbl{color:var(--surface);font-weight:600;padding:0 8px;font-size:12px;white-space:nowrap}
+  .tl-scale{position:relative;height:40px}
+  .tl-scale .g-month{top:2px;width:auto;border-left:1px solid var(--line);padding-left:4px;white-space:nowrap}
+  .tl-scale .tl-wk{width:auto;border-left:1px solid var(--line);padding-left:2px}
+  .tl-wrap[data-zoom="week"] .g-track,.tl-wrap[data-zoom="month"] .g-track{background-image:none}
+  .tl-bar.tl-mark{min-width:10px;border-radius:50%}
+  .g-sum{position:absolute;top:13px;height:8px;background:var(--bc);border-radius:2px}
+  .g-sum::before,.g-sum::after{content:"";position:absolute;top:-3px;width:12px;height:12px;background:var(--bc);transform:rotate(45deg)}
+  .g-sum::before{left:-6px}
+  .g-sum::after{right:-6px}
+  .g-off{position:absolute;top:9px;font-size:11px;color:var(--muted)}
+  .g-off.l{left:4px}
+  .g-off.r{right:4px}
+  .g-arrows{position:absolute;top:0;left:var(--gn);pointer-events:none;overflow:visible;z-index:2}
+  .g-arrow{fill:none;stroke:var(--muted);stroke-width:1.5;pointer-events:stroke}
+  .g-arrow.blocking{stroke:var(--p1)}
+  .g-ah{fill:var(--muted)}
+  .g-today{position:absolute;top:0;bottom:0;width:2px;background:var(--p1);opacity:.7;z-index:2;pointer-events:none}
+  [data-tl] .tl-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize;border-radius:0 6px 6px 0}
+  [data-tl] .tl-rs:hover{background:rgba(0,0,0,.15)}
+`);

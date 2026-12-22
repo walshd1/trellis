@@ -304,3 +304,11 @@
   DO["csv-fmt"] = (el) => { FL.csv.fmt = el.value; renderCsv(); };
   DO["csv-next"] = () => { const plan = csvPlan(); if (plan.error) return; showPlan(plan, "CSV"); };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/review/flows.js until 2026-12).
+addStyle(`
+  .fl-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px}
+  .fl-table{border-collapse:collapse;font-size:12px;width:100%}
+  .fl-table th,.fl-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+  .fl-table th{background:var(--surface-2);font-weight:600}
+  .fl-table select{min-width:120px}
+`);

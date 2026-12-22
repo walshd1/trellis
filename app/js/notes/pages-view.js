@@ -507,3 +507,23 @@
   `);
   W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion }; // for js/notes/pages.js
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/docs-editor.js, js/notes/pages.js, js/notes/zettel.js, js/objects/objects.js until 2026-12).
+addStyle(`
+  .afp-cover:hover .afp-cover-acts,.afp-cover:focus-within .afp-cover-acts{opacity:1}
+  .afp-head{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px}
+  .afp-addrow{display:flex;gap:6px;flex-wrap:wrap}
+  .afp-seg:not(:last-child) .afp-rich:empty:not(:focus){min-height:8px;padding:0}
+  .afp-seg:last-child .afp-rich{min-height:96px}
+  .afp-seg .afp-rich:focus{background:color-mix(in srgb,var(--surface) 60%,transparent)}
+  .afp-seg:last-child .afp-rich:empty::before,.afp-rich:empty:focus::before{content:attr(data-ph);color:var(--muted)}
+  .afp-seg .afp-rich li.ux-task{list-style:none;margin-left:0}
+  .afp-rich li.ux-task input{margin:0 6px 0 0;accent-color:var(--accent);vertical-align:-2px}
+  .afp-seg .afp-rich{overflow:visible}
+  .afp-card-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px 10px;text-align:left}
+  .afp-card-main:hover{background:var(--surface-2);border-radius:8px}
+  .afp-toc .afp-bdel{position:absolute;right:6px;top:6px}
+  @media (min-width:521px){.afp-afe-doc .zk-panel{padding-inline-start:46px}}
+  @media (min-width:521px){.afp-afe-doc .dxk-links{padding-left:46px}}
+  .afp-doc[data-om-layout="profile"] .afp-head{align-items:center;text-align:center}
+  .afp-doc[data-om-layout="note"] .afp-addrow{display:none}
+`);

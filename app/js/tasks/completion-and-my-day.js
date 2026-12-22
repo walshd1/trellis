@@ -5,7 +5,6 @@
  */
 "use strict";
 (() => {
-  const TT = LXP("tt.");
   const W = TTX;
   const { NOISE } = TTX._h;
   /* Completion sound (Microsoft To Do). */

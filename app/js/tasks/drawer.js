@@ -127,14 +127,7 @@ addStyle(`
 .dsec-h{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:none;border:0;color:var(--fg);font:600 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;cursor:pointer;text-align:left;min-width:0}
 .dsec-h .i{width:14px;height:14px;transition:transform .15s;flex:0 0 auto;color:var(--muted)}
 .dsec.open>.dsec-h .i{transform:rotate(90deg)}
-.dsec-sum{margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dsec-b{padding:2px 10px 12px;display:flex;flex-direction:column;gap:14px}
 .dsec-b>.fields{margin:0}
-.d-datecol{display:flex;flex-direction:column;gap:6px;min-width:0}
-.qdates{display:flex;flex-wrap:wrap;gap:4px}
 .qdates .chip{font-size:11.5px;padding:1px 8px}
-.d-done-at{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer}
-.d-done-at:hover{color:var(--accent)}
-.d-archived{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.d-archived span{flex:1 1 160px}
-`);
+  `);

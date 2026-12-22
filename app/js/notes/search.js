@@ -254,8 +254,6 @@ const Search = (() => {
   .w11s-psnip{font-size:11px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .w11s-zchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.w11s-zchip .i{width:12px;height:12px}
   .w11s-sbar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}.w11s-qlbl{flex:1 1 240px;min-width:0}.w11s-qlbl input{width:100%}
-  .w11s-manage .w11s-mrow{display:flex;gap:6px;align-items:center}.w11s-mrun{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:start}.w11s-mrun span{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .w11s-tw{overflow-x:auto;max-width:100%}.w11s-table{border-collapse:collapse;font-size:13px;width:100%}.w11s-table td,.w11s-table th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:start;vertical-align:top}.w11s-table code{font-family:var(--f-mono);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
   `);
   return W;
 })();

@@ -101,3 +101,22 @@
   ACT["tt-print"] = () => { W.printed++; document.body.classList.add("tt-printing"); try { if (!W.noNav) window.print(); } finally { setTimeout(() => document.body.classList.remove("tt-printing"), 500); } };
   ACT["tt-mail"] = () => { const { title, body } = listText(); openUrl(`mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`); };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/countdowns.js, js/tasks/habit-calendar.js until 2026-12).
+addStyle(`
+  .tt-cd-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
+  .tt-cds{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+  .tt-cd{display:flex;align-items:center;gap:12px}
+  .tt-cd-n{font-size:28px;font-weight:700;min-width:56px;text-align:center;color:var(--accent)}
+  .tt-cd.now .tt-cd-n{color:var(--ok)}
+  .tt-cd-t{display:flex;flex-direction:column;flex:1;min-width:0}
+  .tt-cd-t b{overflow:hidden;text-overflow:ellipsis}
+  .tt-hnav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+  .tt-hwd{font-size:11px;color:var(--muted);text-align:center}
+  .tt-hd{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:8px;padding:4px 0;display:flex;flex-direction:column;align-items:center;font:inherit;cursor:pointer;min-width:0}
+  .tt-hd small{font-size:10px;color:var(--muted);min-height:12px}
+  .tt-hd.met{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  .tt-hd.met small{color:var(--accent-ink)}
+  .tt-hd.part{background:var(--accent-soft)}
+  .tt-hd.today{outline:2px solid var(--accent);outline-offset:1px}
+  .tt-hd:disabled{opacity:.35;cursor:default}
+`);

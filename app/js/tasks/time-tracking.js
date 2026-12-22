@@ -872,26 +872,20 @@ addStyle(`
 .sp-days{flex:none;flex-wrap:wrap}
 .sp-ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .sp-ex-grid .lbl,.sp-fl{display:flex;flex-direction:column;gap:3px}
-.sp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .sp-counter{display:flex;flex-direction:column;gap:8px;min-width:0}
-.sp-hinfo{flex-wrap:wrap;gap:4px}.sp-off{opacity:.6}.sp-hnote{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.sp-days{flex-wrap:wrap;gap:4px}
-.sp-c-h{display:flex;align-items:center;gap:8px;min-width:0}.sp-c-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-days{flex-wrap:wrap;gap:4px}
 .sp-cbadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;color:#fff;font-size:11px;font-weight:700}
-.sp-c-v{display:flex;align-items:baseline;gap:8px}.sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}
-.sp-spark{display:block;max-width:100%}
-.sp-streak{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted)}.sp-streak .i{width:14px;height:14px;color:var(--p2)}
-.sp-bcard{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;color:var(--fg)}.sp-bcard .muted{font-size:12px}
+.sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}
+.sp-streak .i{width:14px;height:14px;color:var(--p2)}
+.sp-bcard .muted{font-size:12px}
 .sp-board{display:grid;grid-template-columns:repeat(var(--n),minmax(220px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
 @media (max-width:700px){.sp-board{grid-template-columns:repeat(var(--n),minmax(78vw,1fr))}}
 .sp-panel{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0;min-height:120px}
 .sp-panel.drop{outline:2px dashed var(--accent);outline-offset:-2px}
-.sp-pbody{display:flex;flex-direction:column;gap:6px}
 .sp-panel .kcard{flex-wrap:wrap}
-.sp-move{max-width:100%;margin-left:auto}
-.sp-pform{padding:10px}.sp-pform legend{font-size:12px;color:var(--muted);padding:0 4px}
 .alert.sp-break{border-left-color:var(--p2)}.alert.sp-break .a-k{color:var(--p2)}
 .alert.sp-cd .a-k span{font-family:var(--f-mono)}
-`);
+  `);
 
 /* ---------- boot ---------- */
 setInterval(() => { try { spTick(); } catch (e) { console.error(e); } }, 1000);

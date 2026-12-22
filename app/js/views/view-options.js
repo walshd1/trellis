@@ -553,8 +553,6 @@
   .mg-ev{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;background:var(--surface);max-width:100%}
   .mg-ev-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   [data-tl] .tl-bar{cursor:grab;touch-action:none} [data-tl] .tl-bar.dragging{cursor:grabbing;opacity:.85}
-  [data-tl] .tl-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize;border-radius:0 6px 6px 0}
-  [data-tl] .tl-rs:hover{background:rgba(0,0,0,.15)}
   .tl-status{display:inline-flex;align-items:center;gap:6px} .tl-hint{font-size:12px}
   .sp-sess{font-size:10px;margin-left:2px;opacity:.8}
   .mg-cb{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}

@@ -75,7 +75,7 @@ ok("NSP-04 the loaders", () => {
 
 ok("NSP-05 docs-diagrams.js draws with the helpers docs-embeds.js hands over", () => {
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-  const ctx = vm.createContext({ DocsEmbeds: { _h: { IT: (k, fb) => fb, esc } } });
+  const ctx = vm.createContext({ DocsEmbeds: { _h: { IT: (k, fb) => fb, esc } }, addStyle: () => {} }); // addStyle: the file adds its styles (js/core/ui-helpers.js in the page)
   vm.runInContext("var DocsEmbeds = this.DocsEmbeds;", ctx);
   vm.runInContext(read("js/notes/docs-diagrams.js"), ctx, { filename: "docs-diagrams.js" });
   const D = vm.runInContext("DocsEmbeds._dg", ctx);

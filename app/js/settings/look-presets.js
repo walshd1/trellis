@@ -85,8 +85,7 @@ html body.lf-vikunja .row-meta .prio,html body.lf-vikunja .kb-card .prio{display
 .w12u-tagadd{width:120px}
 .w12u-cfoot{display:flex;justify-content:flex-end}
 .w9a-men-arch{margin-left:auto}
-.tc-plan-more{margin:6px 0 0}
-`);
+  `);
 
   return { cardHTML, decorateCard };
 })();

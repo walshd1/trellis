@@ -377,3 +377,13 @@
   DO["cl-ai-dismiss"] = () => { harvest(); CL.ai = null; renderCl(); };
   F.clarifyStart = startClarify; // the core's startClarify (Weekly Review, Mind Sweep) runs this one
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/review/flows.js until 2026-12).
+addStyle(`
+  .fl-title{font-size:16px;font-weight:500;padding:9px 10px}
+  .fl-back{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--warn);background:var(--surface-2);border-radius:999px;padding:3px 10px;margin-bottom:8px}
+  .fl-sim{display:flex;gap:8px;align-items:baseline;justify-content:space-between;font-size:13px;padding:2px 0}
+  .fl-sim span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fl-step{margin-top:16px}
+  .fl-step h3{font-family:var(--f-display);font-size:19px;margin:0 0 4px;letter-spacing:-.01em}
+  .fl-lines{display:flex;flex-direction:column;gap:6px}
+`);

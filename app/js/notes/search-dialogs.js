@@ -38,3 +38,13 @@
     openModal(`<div class="w11s-help"><h2>${esc(IT("syntax", "Search syntax"))}</h2><div class="w11s-tw"><table class="w11s-table"><thead><tr><th>${esc(IT("hCol1", "Type"))}</th><th>${esc(IT("hCol2", "Finds"))}</th><th>${esc(IT("hCol3", "Searches"))}</th></tr></thead><tbody>${rows.map(r => `<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join("")}</tbody></table></div><p class="muted w11s-small">${esc(IT("hWhere", "The search box, the Ctrl+K palette, the slip-box search and saved searches use this language. Saved filters keep the task filter syntax. A query with && or || or cf. searches tasks only; with parentheses, /regex/, title:, type:, in: or modified: it uses this language for tasks too, and task terms such as status: still work inside it."))}</p><div class="row-btns"><button class="btn" data-act="close-modal">${esc(IT("close", "Close"))}</button></div></div>`);
   };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/search.js until 2026-12).
+addStyle(`
+  .w11s-manage .w11s-mrow{display:flex;gap:6px;align-items:center}
+  .w11s-mrun{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:start}
+  .w11s-mrun span{font-size:11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w11s-tw{overflow-x:auto;max-width:100%}
+  .w11s-table{border-collapse:collapse;font-size:13px;width:100%}
+  .w11s-table td,.w11s-table th{border-bottom:1px solid var(--line);padding:5px 6px;text-align:start;vertical-align:top}
+  .w11s-table code{font-family:var(--f-mono);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+`);

@@ -117,3 +117,20 @@
   ACT["sp-b-del"] = (el, e, c) => { if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = "Confirm delete"; return; } setSetting("boards", spBoards().filter(x => x.id !== c.v)); closeModal(); go("boards"); };
   SP._h.spApplyPanel = spApplyPanel; // window.spApplyPanel in js/tasks/time-tracking.js
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/time-tracking.js until 2026-12).
+addStyle(`
+  .sp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+  .sp-hinfo{flex-wrap:wrap;gap:4px}
+  .sp-off{opacity:.6}
+  .sp-hnote{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+  .sp-c-h{display:flex;align-items:center;gap:8px;min-width:0}
+  .sp-c-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sp-c-v{display:flex;align-items:baseline;gap:8px}
+  .sp-spark{display:block;max-width:100%}
+  .sp-streak{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted)}
+  .sp-bcard{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;color:var(--fg)}
+  .sp-pbody{display:flex;flex-direction:column;gap:6px}
+  .sp-move{max-width:100%;margin-left:auto}
+  .sp-pform{padding:10px}
+  .sp-pform legend{font-size:12px;color:var(--muted);padding:0 4px}
+`);

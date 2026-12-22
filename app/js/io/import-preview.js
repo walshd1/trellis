@@ -197,3 +197,11 @@
   };
 
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/io/import-ui.js until 2026-12).
+addStyle(`
+  .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .io-chip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:999px;background:var(--panel,var(--bg));color:var(--fg,inherit);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}
+  .io-h{font-size:14px;margin:12px 0 4px}
+  .io-warn{margin:8px 0;padding:8px 8px 8px 26px;border-radius:8px;background:var(--surface-2);color:var(--warn);font-size:13px}
+  .io-err{color:var(--p1)}
+`);

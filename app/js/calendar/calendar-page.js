@@ -511,3 +511,8 @@ div.tc-due.ghost .tc-flag{background:var(--surface);color:var(--tc-c);border:1px
 @media (max-width:560px){.tc-ag{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}.tc-ag-t{grid-column:1 / -1}}
 .tcal :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 `);
+// The styles of this file's markup, loaded with it (start-up CSS in js/projects/project-pages.js, js/settings/look-presets.js until 2026-12).
+addStyle(`
+  .tb td.tc-done,.tb th.tc-done{width:40px}
+  .tc-plan-more{margin:6px 0 0}
+`);

@@ -111,6 +111,5 @@
   .spv-tpl{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:8px}
   .spv-tpl .spv-wide{grid-column:1/-1}
   .spv-rep{margin-top:6px}
-  .spv-rec td{vertical-align:top}
   `);
 })();

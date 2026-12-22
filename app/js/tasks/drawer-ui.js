@@ -425,4 +425,13 @@ DRAWER_H["d-done-save"] = () => {
   }
   renderDrawer();
 };
-
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/drawer.js until 2026-12).
+addStyle(`
+  .dsec-sum{margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .d-datecol{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .qdates{display:flex;flex-wrap:wrap;gap:4px}
+  .d-done-at{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer}
+  .d-done-at:hover{color:var(--accent)}
+  .d-archived{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .d-archived span{flex:1 1 160px}
+`);

@@ -409,3 +409,38 @@
 
   P._psRefresh = psRefresh;
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/plane.js until 2026-12).
+addStyle(`
+  .pl-sg{margin-top:12px}
+  .pl-sg-h{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:4px}
+  .pl-st-row{display:flex;align-items:center;gap:6px;padding:3px 0;flex-wrap:wrap}
+  .pl-st-acts{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto}
+  .pl-color{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);flex:none}
+  .pl-auto{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
+  .pl-est .seg{align-self:flex-start}
+  .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+  .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+  .pl-card:hover{border-color:var(--accent)}
+  .pl-card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+  .pl-card-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .pl-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+  .pl-line-ideal{border-top:2px dashed var(--muted)}
+  .pl-toolbar{margin:4px 0 8px}
+  .pl-desc{white-space:pre-wrap;color:var(--muted);margin:4px 0 8px;overflow-wrap:anywhere}
+  .pl-roll{margin:4px 0 12px}
+  .pl-tagrow{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) auto;gap:10px;align-items:center}
+  .pl-tagrow .m-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+  .pl-bars .pl-bar-r{fill:var(--accent)}
+  .pl-bars .pl-barg:hover .pl-bar-r{fill:var(--fg)}
+  .pl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:8px}
+  .pl-tile{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 6px;padding:10px 12px}
+  .pl-tile b{grid-column:1 / -1;font-size:24px;font-weight:500}
+  .pl-builder{flex-wrap:wrap}
+  .pl-mrow{align-items:center}
+  .pl-mbar{flex:0 0 120px}
+  @media (max-width:520px){.pl-mbar{display:none}}
+  .pl-mchip{gap:5px}
+  .pl-swatches{display:flex;gap:4px}
+  .pl-sw{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
+  .pl-sw.on{outline:2px solid var(--fg);outline-offset:1px}
+`);

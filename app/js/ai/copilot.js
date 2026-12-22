@@ -76,3 +76,7 @@ Tags: ${tags.join(", ") || "none"}`;
 .w9a-sugg{border-style:dashed}
 `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/i18n/leftovers.js until 2026-12).
+addStyle(`
+  .w9a-small{font-size:12px}
+`);

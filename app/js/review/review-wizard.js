@@ -347,3 +347,16 @@
       ${f.focus.length ? listH(f.focus) : html`<p class="muted">${I7s("No focus tasks picked. Focus still lists everything you can do now.")}</p>`}`;
   }
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/review/flows.js until 2026-12).
+addStyle(`
+  .fl-wiz{max-width:860px}
+  .fl-skip{font-size:12px;color:var(--muted);background:var(--surface-2);border-radius:8px;padding:6px 10px;margin:0 0 10px;display:flex;gap:6px;align-items:center}
+  .fl-sbody h2{font-family:var(--f-display);font-size:22px;margin:0 0 4px;letter-spacing:-.01em}
+  .fl-nav{display:flex;gap:8px;justify-content:space-between;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+  .fl-ai{font-size:12px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:4px 10px 8px 42px;color:var(--fg)}
+  .fl-ai b{color:var(--accent)}
+  .fl-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+  .fl-stat{display:flex;gap:10px;align-items:flex-start;padding:6px 0;font-size:14px}
+  .fl-stat.warn .i{color:var(--warn)}
+  .fl-ref textarea{width:100%;min-height:60px}
+`);

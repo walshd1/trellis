@@ -25,12 +25,7 @@
   Object.assign(TTX._h, { cdLabel, cdNext, cds, fmtPlural });
 
   addStyle(`
-  .tt-cd-form{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:14px}
   .tt-cd-form .lbl{flex:1 1 160px}
-  .tt-cds{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-  .tt-cd{display:flex;align-items:center;gap:12px}
-  .tt-cd-n{font-size:28px;font-weight:700;min-width:56px;text-align:center;color:var(--accent)}
-  .tt-cd.past .tt-cd-n{color:var(--muted)} .tt-cd.now .tt-cd-n{color:var(--ok)}
-  .tt-cd-t{display:flex;flex-direction:column;flex:1;min-width:0} .tt-cd-t b{overflow:hidden;text-overflow:ellipsis}
+  .tt-cd.past .tt-cd-n{color:var(--muted)}
   `);
 })();

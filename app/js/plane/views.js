@@ -413,7 +413,6 @@ const PLV = (() => {
 
   addStyle(`
   .plv-bulk{display:contents}
-  .afd-grid .afd-selc{width:30px;min-width:30px;max-width:30px;text-align:center;padding-left:4px;padding-right:4px}
   .afd-grid tr.picked td{background:var(--accent-soft)}
   .plv-bar{margin:0 0 8px;gap:6px}
   .plv-popwrap{position:relative}
@@ -435,13 +434,6 @@ const PLV = (() => {
   .plv-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:11.5px;line-height:18px;color:var(--muted)}
   .plv-person+.plv-person{margin-left:2px}
   .pv[data-plv-nodue] .row .m-due{display:none}
-  .afd-swim-wrap{padding-bottom:10px}
-  .afd-swim{display:flex;flex-direction:column;gap:8px;min-width:min-content}
-  .afd-swim-head{position:sticky;top:0;z-index:2}
-  .afd-swim-head .kb-col{max-height:none;padding:6px 8px}
-  .afd-lane{border:1px solid var(--line);border-radius:12px;padding:6px;background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
-  .afd-lane-h{display:flex;align-items:center;gap:6px;padding:2px 4px 6px;position:sticky;left:0;width:max-content}
-  .afd-lane-row .kb-col{min-height:56px}
   .afd-subg{margin-left:18px}
   `);
   return H;

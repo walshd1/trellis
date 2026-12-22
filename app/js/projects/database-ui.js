@@ -683,3 +683,20 @@
   W.editorHTML = (t, f) => String(editorHTML(t, f));
   W._ui = { view, drawer: t => String(drawerHTML(t)), mountExt, afterGrid };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/required-and-updates.js, js/plane/views.js, js/projects/area-page.js, js/projects/database.js until 2026-12).
+addStyle(`
+  .afd-dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .afd-dhead .btn{text-transform:none;letter-spacing:0}
+  .afd-grid td.afd-nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .afd-grid td.afd-nowrap .afd-tcell{white-space:nowrap}
+  .afd-wrapsw{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);margin-left:6px}
+  .afd-grid .afd-selc{width:30px;min-width:30px;max-width:30px;text-align:center;padding-left:4px;padding-right:4px}
+  .afd-swim-wrap{padding-bottom:10px}
+  .afd-swim{display:flex;flex-direction:column;gap:8px;min-width:min-content}
+  .afd-swim-head{position:sticky;top:0;z-index:2}
+  .afd-swim-head .kb-col{max-height:none;padding:6px 8px}
+  .afd-lane{border:1px solid var(--line);border-radius:12px;padding:6px;background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
+  .afd-lane-h{display:flex;align-items:center;gap:6px;padding:2px 4px 6px;position:sticky;left:0;width:max-content}
+  .afd-lane-row .kb-col{min-height:56px}
+  .afd-req-err{outline:2px solid var(--p1);outline-offset:1px}
+`);

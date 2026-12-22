@@ -119,9 +119,6 @@
 .gx-projs,.gx-areas,.gx-cats{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .gx-projs .lbl,.gx-areas .lbl{width:100%}
 .gx-src,.gx-feed{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.gx-feed{flex-direction:column;align-items:stretch}
-.gx-cat{display:inline-flex;gap:6px;align-items:center}
-.gx-color{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
 .gx-acct{border:1px dashed var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-`);
+  `);
 })();

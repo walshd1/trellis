@@ -430,28 +430,6 @@ addStyle(`
   .pf-banner{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
   .pf-banner .sp{flex:1}
   .pf-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}
-  .fc-strip-wrap{overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
-  .fc-strip{display:flex;gap:6px;min-width:max-content}
   .fc-day{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:54px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--fg);font:inherit;cursor:pointer}
   .fc-day.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
-  .fc-day.fc-over .fc-n{color:var(--warn)}
-  .fc-wd{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-  .fc-num{font-family:var(--f-display);font-size:18px;line-height:1.1}
-  .fc-n{font-size:12px;font-weight:600}
-  .fc-n.zero{color:var(--muted);font-weight:400}
-  .fc-dots{display:flex;gap:2px;min-height:6px}
-  .fc-dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
-  .fc-dot.fc-due{background:var(--p1)}.fc-dot.fc-planned{background:var(--accent)}.fc-dot.fc-defer{background:var(--p3)}.fc-dot.fc-events{background:var(--p2)}.fc-dot.fc-repeat{background:var(--line)}
-  .fc-h{font-family:var(--f-display);font-size:18px;margin:4px 0 8px}
-  .ol-area{margin:0 0 16px}
-  .ol-ah{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--muted);text-transform:uppercase;font-size:12px;letter-spacing:.05em;margin:8px 0 6px}
-  .ol-proj{margin-left:calc(var(--depth) * 18px);border-left:2px solid var(--line);padding-left:8px;margin-bottom:8px}
-  .ol-ph{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:32px}
-  .ol-ph .twisty .i{transition:transform .15s}.ol-ph .twisty.open .i{transform:rotate(90deg)}
-  .ol-ph .dot{margin:0}
-  .ol-cnt{font-size:12px}
-  .ol-chips{display:flex;gap:4px;flex-wrap:wrap}
-  .ol-focus{margin-left:auto}
-  .ol-sec{font-size:12px;font-weight:600;color:var(--muted);margin:6px 0 2px 4px}
-  .ol-none{margin:4px 0}
-`);
+  `);

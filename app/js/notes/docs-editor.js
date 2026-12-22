@@ -165,7 +165,6 @@ const DocsEditor = (() => {
   .dxk-pl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.dxk-pv{font-weight:600}.dxk-pe{width:auto;min-width:0}
   .dxk-links{margin-top:18px;border-top:1px solid var(--line);padding-top:8px}.dxk-links summary{cursor:pointer;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
   .dxk-lcols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:6px}.dxk-lcols h4{font-size:12px;margin:4px 0;color:var(--muted)}
-  @media (min-width:521px){.afp-afe-doc .dxk-links{padding-left:46px}}
   @media (max-width:520px){.dxk-lcols{grid-template-columns:minmax(0,1fr)}}
   `);
   return Object.assign(W, { blockLink, pageLink, props, flashBlock });

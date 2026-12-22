@@ -536,47 +536,33 @@ const AppflowyPages = (() => {
   .afp-doc{max-width:780px;margin:0 auto;padding-bottom:40px;min-width:0}
   .afp-doc.afp-full{max-width:none}
   .afp-cover{height:180px;border-radius:10px;margin:0 0 6px;position:relative;background:var(--surface-2)}
-  .afp-cover:hover .afp-cover-acts,.afp-cover:focus-within .afp-cover-acts{opacity:1}
-  .afp-head{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px}
   .afp-icon-big{font-size:48px;line-height:1;align-self:flex-start;padding:4px;border-radius:8px}
   .afp-icon-big:hover:not([disabled]){background:var(--surface-2)}
   .afp-icon-big .afp-ico-img{width:64px;height:64px}
   .afp-ico-img{width:18px;height:18px;object-fit:cover;border-radius:4px;flex:none;vertical-align:middle}
   .afp-ico-emo{display:inline-block;width:18px;text-align:center;flex:none;line-height:1}
   .afp-icon-big .afp-ico-emo{width:auto}
-  .afp-addrow{display:flex;gap:6px;flex-wrap:wrap}
   .afp-ghost{opacity:.75}
   .afp-title{font-family:var(--f-display);font-size:30px;font-weight:700;line-height:1.2;border:0;background:transparent;padding:2px 0;width:100%;min-width:0;outline:0;resize:none;overflow:hidden;field-sizing:content;display:block}
-  .afp-seg:not(:last-child) .afp-rich:empty:not(:focus){min-height:8px;padding:0}
   .afp-title::placeholder{color:var(--muted);opacity:.6}
   .afp-tools{display:flex;flex-wrap:wrap;gap:6px}
   .afp-tools .btn.on{background:var(--accent-soft);color:var(--accent)}
   .afp-body{display:flex;flex-direction:column;gap:8px;min-width:0}
   .afp-seg{min-width:0}
   .afp-seg .afe-mounted .afe-ed,.afp-seg .afe-mounted .afe-ed.md-notes{min-height:1.6em;border:0;background:none;border-radius:0;padding-top:2px;padding-bottom:2px;overflow:visible}
-  .afp-seg:last-child .afe-mounted .afe-ed{min-height:96px}
-  .afp-seg .afe-count{display:none}
   .afp-body.afp-afe>.afp-card,.afp-body.afp-afe>.afp-embed,.afp-body.afp-afe>.afp-toc{margin-left:46px}
   @media (min-width:521px){.afp-afe-doc .afp-head,.afp-afe-doc .afp-kids,.afp-afe-doc .afp-back{padding-left:46px}}
   @media (max-width:520px){.afp-body.afp-afe>.afp-card,.afp-body.afp-afe>.afp-embed,.afp-body.afp-afe>.afp-toc{margin-left:0}}
   .afp-seg .afp-rich,.afp-seg .afp-rich.md-notes{min-height:1.6em;padding:4px 2px;outline:0;overflow-wrap:anywhere;border:0;background:none;box-shadow:none;border-radius:6px}
-  .afp-seg:last-child .afp-rich{min-height:96px}
-  .afp-seg .afp-rich:focus{background:color-mix(in srgb,var(--surface) 60%,transparent)}
-  .afp-seg:last-child .afp-rich:empty::before,.afp-rich:empty:focus::before{content:attr(data-ph);color:var(--muted)}
-  .afp-seg .afp-rich li.ux-task{list-style:none;margin-left:0} .afp-rich li.ux-task input{margin:0 6px 0 0;accent-color:var(--accent);vertical-align:-2px}
-  .afp-seg .afp-rich{overflow:visible}
   .afp-locked .afp-fb-bar{display:none}
   .afp-mention{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-soft);cursor:pointer}
   .afp-mention::before{content:"📄 ";font-size:.9em}
   .afp-mention.gone{color:var(--muted);text-decoration:line-through}
   .afp-card{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:2px 4px 2px 0;min-width:0}
   .afp-card.gone{opacity:.7;padding:8px 10px}
-  .afp-card-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px 10px;text-align:left}
-  .afp-card-main:hover{background:var(--surface-2);border-radius:8px}
   .afp-toc{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--surface);position:relative}
   .afp-toc summary{cursor:pointer;font-weight:600;display:flex;align-items:center;gap:6px}
   .afp-toc ol{list-style:none;margin:6px 0 0;padding:0}
-  .afp-toc .afp-bdel{position:absolute;right:6px;top:6px}
   .afp-toc-go{color:var(--accent);text-align:left;padding:2px 0}
   .afp-kids,.afp-back{margin-top:22px;border-top:1px solid var(--line);padding-top:8px}
   .afp-kids h3,.afp-back h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}
