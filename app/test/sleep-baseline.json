@@ -1,6 +1,6 @@
 {
   "note": "Ratchet for app/test/sleep-ratchet.test.js: total = the fixed sleeps in app/test/*.smoke.js and the *-lib.js helpers (app/test/wait-lib.js sleepCount), which may only fall; files = the count per file when the baseline was last written (for the failure message only; the total is what is checked). Lower it with node app/test/sleep-ratchet.test.js --update, which never raises it. First recorded 2026-12-12.",
-  "total": 1626,
+  "total": 1625,
   "files": {
     "a11y-audit.smoke.js": 27,
     "a11y-gaps.smoke.js": 8,
@@ -58,7 +58,7 @@
     "integrations-extra.smoke.js": 1,
     "integrations.smoke.js": 1,
     "io-extra.smoke.js": 3,
-    "io-more.smoke.js": 6,
+    "io-more.smoke.js": 5,
     "key-derivation.smoke.js": 3,
     "lazy-features-security.smoke.js": 4,
     "lazy-groups.smoke.js": 5,

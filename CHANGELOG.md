@@ -590,6 +590,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: item keys as links. A key like WEB-12 typed in a task's notes or in a comment is drawn as a link that opens that
   item, and the item's panel gains a "Mentioned in" list of the tasks that name it. Keys of no item, keys inside code
   or links, and items in Trash stay plain text. Nothing new is stored. Test: IG-06.
+- App: dependency-driven dates. A task that follows another (precedes / blocking) may start the day after it ends, plus
+  optional lag days set in the new Dependencies section of the task panel. A follower that starts too soon is flagged
+  there (with "Move after it") and on its Gantt arrow. The Gantt's new "Move the tasks that follow too" switch (off by
+  default) makes a move push each follower that would be in conflict by just enough, down the chain. New setting
+  `depShift` and relation field `lag`. Test: IG-07.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

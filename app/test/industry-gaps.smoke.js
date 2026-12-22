@@ -161,4 +161,39 @@ H.run(async () => {
     ok(men === "Commenter|Mentions", "the item's panel lists the tasks that mention it: " + men);
     ok(await ev(([b, c, d]) => Plane.mentionsOf(S.tasks[b]).map(t => t.id).join() === c && Plane.mentionsOf(S.tasks[d]).length === 0, [I.b, I.c, I.d]), "mentions are read from the text as typed (a key in code counts); a task without a key has none");
   });
+
+  /* IG-07: dependency-driven dates. A follower may start the day after its predecessor ends, plus the relation's lag days.
+     Off by default: moving a task moves nothing else, and a follower that now starts too soon is flagged (the panel, the
+     Gantt arrow) with a button that moves it. With "Move the tasks that follow too" on, a move pushes each follower that
+     would be in conflict by just enough, down the chain; a follower with room to spare stays. */
+  await T("IG-07", async ({ p, ev, ok }) => {
+    const I = await ev(() => {
+      const pj = createProject({ name: "Build" }); const d = n => addDays(today(), n);
+      const mk = (title, s, e) => createTask({ title, projectId: pj.id, status: "next", start: d(s), end: d(e) });
+      const a = mk("A", 0, 2), b = mk("B", 3, 4), c = mk("C", 5, 6), far = mk("Far", 30, 31);
+      const link = (x, y) => { const [nx, ny] = Engine.relate(S.tasks[x.id], S.tasks[y.id], "precedes"); Object.assign(S.tasks[x.id], nx); Object.assign(S.tasks[y.id], ny); saveTask(S.tasks[x.id]); saveTask(S.tasks[y.id]); };
+      link(a, b); link(b, c); link(a, far);
+      return { pid: pj.id, a: a.id, b: b.id, c: c.id, far: far.id };
+    });
+    const dates = () => ev(I => ["a", "b", "c", "far"].map(k => diffDays(today(), dateOf(S.tasks[I[k]].start)) + ".." + diffDays(today(), dateOf(S.tasks[I[k]].end))).join(" "), I);
+    await ev(id => updateTask(id, { start: addDays(today(), 2), end: addDays(today(), 4) }), I.a); await settle(p);
+    ok(await dates() === "2..4 3..4 5..6 30..31", "off by default: moving a task moves nothing else: " + await dates());
+    ok(await ev(I => Plane.depConflict(S.tasks[I.a], S.tasks[I.b], S.tasks[I.a].relations[0]) && !Plane.depConflict(S.tasks[I.b], S.tasks[I.c], S.tasks[I.b].relations.find(r => r.kind === "precedes")), I), "the follower that now starts too soon is in conflict; the next one is not");
+    const g = await ev(async pid => { await Lazy.load("gantt"); const d = document.createElement("div"); d.innerHTML = ProjectUI._gantt.ganttHTML({ kind: "project", o: S.projects[pid] }, { id: "gv", showUndated: false }, all().filter(t => t.projectId === pid)); return { conf: d.querySelectorAll(".g-arrow.conflict").length, all: d.querySelectorAll(".g-arrow").length, sw: !!d.querySelector('.g-dep input[data-act-change="dep-shift"]:not(:checked)') }; }, I.pid);
+    ok(g.conf === 1 && g.all === 3 && g.sw, "the Gantt marks that one arrow and offers the switch, off: " + JSON.stringify(g));
+    await ev(id => openDrawer(id), I.b); await p.waitForSelector("#drawer .dep-warn", { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => !!document.querySelector('#drawer .dep-warn [data-act="dep-fix"]') && document.querySelectorAll("#drawer .dep-row").length === 1), "the follower's panel says so, offers to move it, and lists its own follower");
+    await p.click('#drawer .dep-warn [data-act="dep-fix"]'); await p.waitForFunction(() => !document.querySelector("#drawer .dep-warn"), null, { timeout: 5000 }).catch(() => {});
+    ok(await dates() === "2..4 5..6 5..6 30..31" && await ev(() => !document.querySelector("#drawer .dep-warn")), "Move after it starts it the day after its predecessor ends, keeping its length: " + await dates());
+    await ev(() => { closeDrawer(); setSetting("depShift", true); });
+    await ev(id => updateTask(id, { start: addDays(today(), 6), end: addDays(today(), 8) }), I.a);
+    await p.waitForFunction(id => diffDays(today(), dateOf(S.tasks[id].start)) === 11, I.c, { timeout: 5000 }).catch(() => {});
+    ok(await dates() === "6..8 9..10 11..12 30..31", "with the switch on, a move pushes the chain by just enough; the follower with room to spare stays: " + await dates());
+    await ev(id => openDrawer(id), I.a); await p.waitForSelector("#drawer .dep-row .dep-lag", { timeout: 10000 }).catch(() => {});
+    await p.fill('#drawer .dep-row[data-dep="' + I.b + '"] .dep-lag', "3"); await p.dispatchEvent('#drawer .dep-row[data-dep="' + I.b + '"] .dep-lag', "change");
+    await p.waitForFunction(id => diffDays(today(), dateOf(S.tasks[id].start)) === 12, I.b, { timeout: 5000 }).catch(() => {});
+    ok(await dates() === "6..8 12..13 14..15 30..31" && await ev(I => S.tasks[I.a].relations.find(r => r.taskId === I.b).lag === 3, I), "lag days are kept on the relation and push the chain: " + await dates());
+    await ev(id => { closeDrawer(); completeTask(id); updateTask(id, { end: addDays(today(), 40) }); }, I.a); await settle(p);
+    ok(await dates() === "6..40 12..13 14..15 30..31", "a completed predecessor holds nothing back: " + await dates());
+  });
 });

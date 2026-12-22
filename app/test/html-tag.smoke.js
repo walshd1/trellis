@@ -1906,6 +1906,8 @@ const SNAP_PGT = ([[pid, par]]) => {
     out["gantt range"] = G.ganttHTML(R, Object.assign({}, v, { range: { from: addDays(T, 40), to: addDays(T, 50) } }), ts());
     out["gantt empty"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, []);
     out["gantt one"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, ts().filter(t => /^Bar /.test(t.title)));
+    // dependency dates came after the conversion (industry-gaps.smoke.js IG-07 covers them): the switch and the conflict mark are left out of both sides
+    Object.keys(out).forEach(k => { out[k] = String(out[k]).replace(/<label class="lbl pj-check g-dep">.*?<\/label>/s, "").replace(/(class="g-arrow \w+) conflict"/g, '$1"').replace(/ · Date conflict(<\/title>)/g, "$1"); });
     ["day", "week", "month"].forEach(zoom => { S.ui.tl = { zoom, center: false }; out["timeline " + zoom] = G.timelineHTML(); });
     const tasks = S.tasks, projects = S.projects; S.tasks = {}; S.projects = {};
     try { out["timeline empty"] = G.timelineHTML(); } finally { S.tasks = tasks; S.projects = projects; }

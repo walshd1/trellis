@@ -94,7 +94,7 @@ const GROUPS = {
   linkcheck: { files: ["js/notes/link-check.js"], always: true }, // no switch: a page's More → Check web links… (js/notes/docs-io.js; loaded on first use)
   gantt: { files: ["js/projects/project-gantt.js"], always: true }, // no switch: the Gantt view and the Timeline page (js/projects/project-pages.js; split out for the start-up weight)
   planeimport: { files: ["js/plane/importers.js"], always: true }, // no switch: the Jira / Linear / Asana import wizard and pull-request linking (js/plane/pr-links.js; loaded on first use)
-  planepages: { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js", "js/plane/milestones.js", "js/plane/key-links.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
+  planepages: { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js", "js/plane/milestones.js", "js/plane/key-links.js", "js/plane/dep-dates.js"], always: true }, // no switch: the Plane-style project settings, cycle, module, analytics and stickies pages (js/plane/plane.js; split out for the start-up weight)
   gtasks: { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"] }, // no switch of its own: on while featCalSync is (Google Tasks sync, js/sync/auto-sync.js)
   // Pages and tracker runners that left start-up (test/startup-split.test.js): no switch; loaded on first use or when idle.
   sppages: { files: ["js/tasks/time-tracking-pages.js"], always: true }, // habits and boards pages (js/tasks/time-tracking.js)

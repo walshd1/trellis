@@ -8,7 +8,7 @@
  * ACTs, span / projectSpan / ganttRange / ganttApply (ProjectUI) and stubs at the old places of ganttHTML, timelineHTML,
  * centerTimeline and bindGantt; shared helpers come from ProjectUI._gh.
  * Exposes: ProjectUI._gantt = {ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt}.
- * Tests: test/industry-gaps.smoke.js (IG-04: milestone diamonds), test/ui-project.smoke.js, test/sp-vik.smoke.js, test/wave9-ui.smoke.js. */
+ * Tests: test/industry-gaps.smoke.js (IG-04: milestone diamonds; IG-07: dependency conflicts), test/ui-project.smoke.js, test/sp-vik.smoke.js, test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
   const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
@@ -91,7 +91,8 @@
       }
       body.push(html`<div class="g-row ${r.group ? "g-group" : ""}"><div class="g-name" style="padding-left:${8 + r.depth * 14}px">${r.group ? html`<button class="twisty ${r.open ? "open" : ""}" data-act="pj-twist" data-v="${r.key}" aria-label="Toggle subtasks">${icH("arrowr")}</button>` : ""}<button class="g-open ${done ? "is-done" : ""}" data-act="open" data-id="${t.id}" title="${t.title}">${t.title || "Untitled"}</button></div><div class="g-track" style="width:${W}px">${bar}</div></div>`);
     });
-    // relation arrows (precedes / blocking) as elbow lines
+    // relation arrows (precedes / blocking) as elbow lines; one whose follower starts too soon is marked (js/plane/dep-dates.js, once loaded)
+    const conf = (a, b, rel) => !!Plane.depConflict && Plane.depConflict(a, b, rel);
     const paths = [];
     rows.forEach(r => (r.t.relations || []).forEach(rel => {
       if (rel.kind !== "precedes" && rel.kind !== "blocking") return;
@@ -100,10 +101,10 @@
       const sa = A.group && A.ext ? A.ext : span(A.t), sb = B.group && B.ext ? B.ext : span(B.t);
       const x1 = (diffDays(from, sa.e) + 1) * DW, y1 = idx[r.t.id] * RH + RH / 2, x2 = diffDays(from, sb.s) * DW, y2 = j * RH + RH / 2;
       const mx = x1 + 8;
-      paths.push(html`<path d="M${x1} ${y1} H${mx} V${y2} H${Math.max(x2 - 1, mx - 6)}" class="g-arrow ${rel.kind}" marker-end="url(#gah-${v.id})"><title>${Engine.RELATIONS[rel.kind].label}</title></path>`);
+      paths.push(html`<path d="M${x1} ${y1} H${mx} V${y2} H${Math.max(x2 - 1, mx - 6)}" class="g-arrow ${rel.kind}${conf(A.t, B.t, rel) ? " conflict" : ""}" marker-end="url(#gah-${v.id})"><title>${Engine.RELATIONS[rel.kind].label}${conf(A.t, B.t, rel) ? " · " + LX("plx.dep.conflict", "Date conflict") : ""}</title></path>`);
     }));
     const todayI = diffDays(from, T);
-    const ctl = html`<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label></div>`;
+    const ctl = html`<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label>${Plane.depConflict && !R.ro ? html`<label class="lbl pj-check g-dep"><input type="checkbox" data-act-change="dep-shift" ${S.settings.depShift ? "checked" : ""}> ${LX("plx.dep.shift", "Move the tasks that follow too")}</label>` : ""}</div>`;
     const psp = R.kind === "project" ? projectSpan(R.o, tasks) : null;
     const prow = psp || (R.kind === "project" && hasMs(R.o)) ? html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${R.o.name}">${icH("folder")}${R.o.name}</span></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(R.o, psp, pos) : ""}${msMarksHTML(R.o, pos, DW)}</div></div>` : "";
     const h = [ctl, html`<div class="g-wrap"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
@@ -243,6 +244,7 @@ addStyle(`
   .g-arrows{position:absolute;top:0;left:var(--gn);pointer-events:none;overflow:visible;z-index:2}
   .g-arrow{fill:none;stroke:var(--muted);stroke-width:1.5;pointer-events:stroke}
   .g-arrow.blocking{stroke:var(--p1)}
+  .g-arrow.conflict{stroke:var(--p1);stroke-width:2.5;stroke-dasharray:5 3}
   .g-ah{fill:var(--muted)}
   .g-today{position:absolute;top:0;bottom:0;width:2px;background:var(--p1);opacity:.7;z-index:2;pointer-events:none}
   [data-tl] .tl-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize;border-radius:0 6px 6px 0}
