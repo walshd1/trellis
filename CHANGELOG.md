@@ -620,6 +620,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `workloadHours`, 40 at first) is marked. Test: IG-14.
 - App: similar tasks while adding one. As you type in the quick-add field, up to three open tasks whose titles share words
   with it are listed under the field; choosing one opens it. Test: IG-15.
+- Tests: `app/test/industry-gaps.test.js` runs the logic of the industry-gap features in Node (time in state, cumulative
+  flow, workload, similar tasks, approvals, merging, dependency dates, unblocked notices), so the unit coverage counts
+  them. Ids IGU-01 to IGU-10.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

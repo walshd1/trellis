@@ -1,0 +1,161 @@
+/* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
+   added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks and dependency dates. The
+   browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
+   Run: node test/industry-gaps.test.js */
+"use strict";
+const assert = require("node:assert");
+let n = 0;
+const ok = (name, fn) => { fn(); n++; console.log("  ok - " + name); };
+const D = 864e5, NOW = Date.UTC(2026, 10, 18, 12), TODAY = "2026-11-18"; // a Wednesday
+const ymd = ms => new Date(ms).toISOString().slice(0, 10);
+const G = /** @type {any} */ (globalThis);
+
+/* ---- stand-ins for the app's globals (only what these files touch) ---- */
+const listeners = {}, notices = [], toasts = [];
+Object.assign(G, {
+  S: { tasks: {}, projects: {}, settings: { myName: "Robin" }, ui: {}, openId: null },
+  Plane: Object.assign(require("../js/plane/plane.js"), { projectStates: pid => { const p = G.S.projects[pid]; return p && p.states && p.states.length ? p.states : null; } }),
+  Engine: require("../js/core/engine.js"), HtmlTag: require("../js/core/html-tag.js"),
+  LX: (k, en, v) => String(en).replace(/\{(\w+)\}/g, (m, x) => (v && x in v ? v[x] : m)), L: k => k,
+  STATUS: { inbox: "Inbox", next: "Next action", waiting: "Waiting for", someday: "Someday / Maybe", done: "Done" },
+  DRAWER_SECTIONS: [], ACT: {}, TASK_MENU: [], SWEEP_HOOKS: [],
+  Pipes: { add: () => {}, run: (k, v) => v },
+  SafeJSON: { or: (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } } },
+  Store: { on: (ev, fn) => { (listeners[ev] = listeners[ev] || []).push(fn); }, from: (cs, ...o) => o.some(x => (cs.origins || []).includes(x)), batch: fn => fn() },
+  document: { addEventListener: () => {}, dispatchEvent: e => { notices.push(e.detail); }, getElementById: () => null },
+  CustomEvent: class { constructor(type, o) { this.type = type; this.detail = o.detail; } },
+  addStyle: () => {}, esc: s => String(s), renderBody: () => {}, renderDrawer: () => {}, scheduleRender: () => {}, render: () => {}, closeModal: () => {}, openDrawer: () => {},
+  toast: (msg, undo) => { toasts.push({ msg, undo }); },
+  today: () => TODAY, addDays: (d, k) => ymd(Date.parse(d + "T00:00:00Z") + k * D), diffDays: (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / D),
+  ProjectUI: { span: t => { const s = String(t.start || t.due || "").slice(0, 10), e = String(t.end || t.due || t.start || "").slice(0, 10); return s ? { s, e: e < s ? s : e } : null; } }, // the Gantt's bar of a task
+  fmtDate: d => d, calWeekStart: () => 1, clone: o => structuredClone(o),
+  isDoneStatus: t => t.status === "done" || t.status === "archived",
+  all: () => Object.values(G.S.tasks).filter(t => !t.deletedAt),
+  saveTask: t => { G.S.tasks[t.id] = t; }, updateTask: (id, patch) => { Object.assign(G.S.tasks[id], patch); },
+  trashTask: id => { G.S.tasks[id].deletedAt = NOW; }, setSetting: (k, v) => { G.S.settings[k] = v; },
+});
+G.LXP = p => (k, en, v) => G.LX(p + k, en, v);
+G.planeStateOf = t => (G.Plane.projectStates(t.projectId) || []).find(s => s.id === t.state) || null;
+G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plane.fallbackGroup(t); };
+["time-in-state", "cfd", "workload", "similar-add", "approvals", "merge-tasks", "dep-dates"].forEach(f => require("../js/plane/" + f + ".js"));
+const P = G.Plane;
+let seq = 0;
+const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
+const reset = () => { G.S.tasks = {}; G.S.projects = {}; notices.length = 0; toasts.length = 0; };
+const relate = (a, b, kind) => { const [x, y] = G.Engine.relate(a, b, kind); Object.assign(a, x); Object.assign(b, y); };
+
+ok("IGU-01 time in state: spells between status changes are summed per state, the current one is marked, a done task stops at completion", () => {
+  reset();
+  const a = mk({ status: "next", createdAt: NOW - 10 * D, activity: [{ at: NOW - 8 * D, field: "status", from: "inbox", to: "next" }, { at: NOW - 5 * D, field: "status", from: "next", to: "waiting" }, { at: NOW - 4 * D, field: "status", from: "waiting", to: "next" }, { at: NOW - 9 * D, field: "priority", from: 0, to: 2 }] });
+  const r = P.timeInState(a, NOW);
+  assert.deepStrictEqual(r.rows.map(x => [x.name, x.ms / D, x.current]), [["Inbox", 2, false], ["Next action", 7, true], ["Waiting for", 1, false]]);
+  assert.strictEqual(r.kind, "status"); assert.strictEqual(r.lead, 0);
+  const b = mk({ status: "done", createdAt: NOW - 6 * D, completedAt: NOW - 4 * D, activity: [{ at: NOW - 4 * D, field: "status", from: "next", to: "done" }] });
+  const d = P.timeInState(b, NOW); assert.deepStrictEqual([d.rows.length, d.rows[0].ms, d.lead, d.cycle], [1, 2 * D, 2 * D, 0]);
+  assert.strictEqual(P.timeInState(mk({}), NOW), null);
+});
+ok("IGU-02 time in state: a project with workflow states reads the state entries; cycle time starts at the first Started state", () => {
+  reset(); G.S.projects.p = { id: "p", states: [{ id: "s1", name: "Todo", group: "unstarted" }, { id: "s2", name: "Doing", group: "started" }, { id: "s3", name: "Shipped", group: "completed" }] };
+  const c = mk({ projectId: "p", status: "done", state: "s3", createdAt: NOW - 7 * D, completedAt: NOW - 2 * D, activity: [{ at: NOW - 5 * D, field: "state", from: "Todo", to: "Doing" }, { at: NOW - 5 * D, field: "status", from: "inbox", to: "next" }, { at: NOW - 2 * D, field: "state", from: "Doing", to: "Shipped" }] });
+  const r = P.timeInState(c, NOW);
+  assert.deepStrictEqual([r.kind, r.rows.map(x => x.name + ":" + x.ms / D).join(","), r.lead / D, r.cycle / D], ["state", "Todo:2,Doing:3", 5, 3]);
+  assert.match(G.DRAWER_SECTIONS.map(f => f(c)).join(""), /Time in each state[\s\S]*Lead time \(created to done\): 5 d · Cycle time \(started to done\): 3 d/);
+  assert.strictEqual(G.DRAWER_SECTIONS.map(f => f(Object.assign({}, c, { deletedAt: 1 }))).join(""), "");
+});
+ok("IGU-03 cumulative flow: each day counts a task in the group it was in then; a task not yet created, in Trash or cancelled is not counted", () => {
+  reset();
+  mk({ status: "inbox", createdAt: NOW - 20 * D });
+  mk({ status: "next", createdAt: NOW - 20 * D, activity: [{ at: NOW - 5 * D, field: "status", from: "inbox", to: "next" }] });
+  mk({ status: "done", completedAt: NOW - 3 * D, createdAt: NOW - 20 * D, activity: [{ at: NOW - 8 * D, field: "status", from: "inbox", to: "next" }, { at: NOW - 3 * D, field: "status", from: "next", to: "done" }] });
+  mk({ status: "someday", createdAt: NOW - 2 * D }); mk({ status: "next", deletedAt: NOW }); mk({ status: "done", cancelled: true }); mk({ status: "reference" });
+  const d = P.cfd(Object.values(G.S.tasks), 14, NOW), at = back => d.series.map(s => s.counts[13 - back]).join("/");
+  assert.deepStrictEqual([d.dates.length, d.dates[13], d.series.map(s => s.key).join(",")], [14, TODAY, "completed,started,unstarted,backlog"]);
+  assert.deepStrictEqual([at(0), at(4), at(6), at(10)], ["1/1/1/1", "0/2/1/0", "0/1/2/0", "0/0/3/0"]);
+  const card = G.Plane.analyticsSections.map(f => f()).join("");
+  assert.match(card, /Cumulative flow/); assert.strictEqual((card.match(/class="pl-cfd-band"/g) || []).length, 4);
+  G.ACT["pl-cfd-days"]({ value: "90" }); assert.strictEqual(G.S.ui.pl.cfdDays, 90);
+});
+ok("IGU-04 cumulative flow: with workflow states, a past day uses the state the task was in", () => {
+  reset(); G.S.projects.p = { id: "p", states: [{ id: "s1", name: "Icebox", group: "backlog" }, { id: "s2", name: "Doing", group: "started" }] };
+  mk({ projectId: "p", status: "next", state: "s2", createdAt: NOW - 9 * D, activity: [{ at: NOW - 2 * D, field: "state", from: "Icebox", to: "Doing" }] });
+  const d = P.cfd(Object.values(G.S.tasks), 14, NOW), key = back => d.series.filter(s => s.counts[13 - back]).map(s => s.key).join(",");
+  assert.deepStrictEqual([key(0), key(5), key(12)], ["started", "backlog", ""]);
+});
+ok("IGU-05 workload: open dated work per assignee per week in hours, points and tasks; earlier work first; the unassigned row last", () => {
+  reset();
+  mk({ assignee: "Ana", due: "2026-11-17", estimate: 600, points: 3 }); mk({ assignee: "Ana", due: "2026-11-22T10:00", estimate: 1500, points: 5 }); mk({ assignee: "Ana", end: "2026-11-25", estimate: 120 });
+  mk({ assignee: "Ana", due: "2026-11-10", estimate: 90 }); mk({ assignee: "Ana", estimate: 300 }); mk({ assignee: "Ana", due: "2026-12-20", estimate: 60 });
+  mk({ assignee: "Ben", start: "2026-12-01", estimate: 240 }); mk({ assignee: "Ben", due: "2026-11-19", estimate: 60, status: "someday" }); mk({ assignee: "Ben", due: "2026-11-19", estimate: 60, status: "done" });
+  mk({ assignee: "", due: "2026-11-18", estimate: 30 });
+  const w = unit => P.workload(Object.values(G.S.tasks), { unit, today: TODAY }), h = w("hours");
+  assert.deepStrictEqual(h.weeks, ["2026-11-16", "2026-11-23", "2026-11-30", "2026-12-07"]);
+  assert.deepStrictEqual(h.rows.map(r => r.who + ":" + r.cells.join("/") + "=" + r.total), ["Ana:1.5/35/2/0/0=38.5", "Ben:0/0/0/4/0=4", ":0/0.5/0/0/0=0.5"]);
+  assert.deepStrictEqual(w("points").rows.map(r => r.who + ":" + r.cells.join("/")), ["Ana:0/8/0/0/0"]);
+  assert.deepStrictEqual(w("count").rows.map(r => r.who + ":" + r.total), ["Ana:4", "Ben:1", ":1"]);
+  G.S.settings.workloadHours = 30; G.S.ui.pl = { wlUnit: "hours" };
+  const card = G.Plane.analyticsSections.map(f => f()).join("");
+  assert.match(card, /class="wl-over" title="Over the capacity of 30 hours">35</); assert.match(card, /Unassigned/);
+  G.ACT["pl-wl-cap"]({ value: "45" }); assert.strictEqual(G.S.settings.workloadHours, 45); G.ACT["pl-wl-cap"]({ value: "900" }); assert.strictEqual(G.S.settings.workloadHours, 45);
+  G.ACT["pl-wl-unit"]({ value: "points" }); assert.doesNotMatch(G.Plane.analyticsSections.map(f => f()).join(""), /wl-cap/);
+  reset(); assert.match(G.Plane.analyticsSections.map(f => f()).join(""), /No open, dated work to show/);
+});
+ok("IGU-06 similar tasks: two shared words, or every word of the shorter title; tokens, short words, done and trashed tasks do not count", () => {
+  reset();
+  mk({ title: "Renew passport at the embassy" }); mk({ title: "Passport photos" }); mk({ title: "Renew passport old", status: "done" }); mk({ title: "Renew passport binned", deletedAt: NOW });
+  const names = s => P.similarOpen(s).map(t => t.title).join("|");
+  assert.deepStrictEqual([names("renew my passport"), names("passport"), names("passport photos #passport"), names("call #passport @renew"), names("buy oat milk")], ["Renew passport at the embassy", "", "Passport photos", "", ""]);
+});
+ok("IGU-07 approvals: a decision needs a pending request; each step is logged with who made it; asking again and withdrawing keep the log", () => {
+  reset(); const t = mk({});
+  assert.deepStrictEqual([P.setApproval(t.id, "approved"), P.approval(t), P.setApproval(t.id, "pending"), P.setApproval(t.id, "pending"), P.setApproval(t.id, "maybe"), P.setApproval("nope", "pending")], [false, null, true, false, false, false]);
+  assert.strictEqual(P.setApproval(t.id, "changes", "  Needs the new logo  "), true);
+  const a = P.approval(t); assert.deepStrictEqual([a.state, a.by, a.note, a.log.map(s => s.state).join(",")], ["changes", "Robin", "Needs the new logo", "pending,changes"]);
+  assert.match(G.DRAWER_SECTIONS.map(f => f(t)).join(""), /Changes requested[\s\S]*Needs the new logo[\s\S]*Ask again[\s\S]*History/);
+  const mb = (cm, l) => cm + "=" + l, menu = x => G.TASK_MENU.map(e => e.html(x, mb)).join(" ");
+  assert.match(menu(t), /apv-ask=Ask again/);
+  assert.deepStrictEqual([P.setApproval(t.id, "pending"), P.setApproval(t.id, ""), P.approval(t), t.approval.log.map(s => s.state).join(",")], [true, true, null, "pending,changes,pending,"]);
+  assert.match(menu(t), /apv-ask=Ask for approval/); // withdrawn: the request starts afresh
+  const u = mk({}); assert.strictEqual(G.TASK_MENU.some(e => e.run("apv-ask", null, [u.id])), true); assert.strictEqual(P.approval(u).state, "pending"); assert.doesNotMatch(menu(u), /apv-ask/);
+  assert.match(G.DRAWER_SECTIONS.map(f => f(u)).join(""), /Waiting for approval[\s\S]*Approve[\s\S]*Send back[\s\S]*Reject[\s\S]*Withdraw/);
+  G.ACT["apv-set"]({ dataset: { id: u.id, v: "rejected" } }); assert.strictEqual(P.approval(u).state, "rejected");
+  G.ACT["apv-ask"]({ dataset: { id: u.id } }); G.ACT["apv-clear"]({ dataset: { id: u.id } }); assert.strictEqual(P.approval(u), null);
+});
+ok("IGU-08 merge: the kept task takes the other's content and relations, keeps its own values; the merged one is trashed as a duplicate; Undo restores", () => {
+  reset();
+  const a = mk({ title: "Fix login", notes: "Seen on Safari", tags: ["bug", "web"], due: "2026-11-21", priority: 2, steps: [{ id: "s1", text: "Check cookies" }], comments: [{ id: "c1", text: "Also on iOS", at: NOW - 5000 }], timeSpent: 600 });
+  const b = mk({ title: "Login fails", notes: "Reported twice", tags: ["bug"], priority: 3, steps: [{ id: "s2", text: "Ask support" }], comments: [{ id: "c2", text: "Me too", at: NOW - 9000 }], timeSpent: 300 });
+  const kid = mk({ title: "Reproduce" }), blk = mk({ title: "Needs cert" }); relate(a, kid, "subtask"); relate(blk, a, "blocking"); relate(a, b, "related");
+  const rel = t => t.relations.map(r => r.kind + ":" + r.taskId).sort().join(",");
+  assert.deepStrictEqual([P.mergeTasks(a.id, b.id), P.mergeTasks(a.id, b.id), P.mergeTasks(b.id, b.id), P.mergeTasks("x", b.id)], [true, false, false, false]);
+  assert.deepStrictEqual([!!a.deletedAt, rel(a), b.notes, b.steps.map(s => s.text).join("|"), b.comments.map(c => c.text).join("|"), b.tags.slice().sort().join(","), b.timeSpent, b.due, b.priority],
+    [true, "duplicateof:" + b.id, "Reported twice\n\nMerged from “Fix login”:\nSeen on Safari", "Ask support|Check cookies", "Me too|Also on iOS", "bug,web", 900, "2026-11-21", 3]);
+  assert.deepStrictEqual([rel(b), rel(kid), rel(blk)], [["blocked:" + blk.id, "duplicates:" + a.id, "subtask:" + kid.id].sort().join(","), "parenttask:" + b.id, "blocking:" + b.id]);
+  assert.match(toasts[0].msg, /Merged into “Login fails”/); toasts[0].undo();
+  assert.deepStrictEqual([!!G.S.tasks[a.id].deletedAt, G.S.tasks[b.id].notes, G.S.tasks[b.id].timeSpent, rel(G.S.tasks[kid.id]), rel(G.S.tasks[blk.id])], [false, "Reported twice", 300, "parenttask:" + a.id, "blocking:" + a.id]);
+  assert.match(G.TASK_MENU.map(e => e.html(b, (cm, l) => cm + "=" + l)).join(" "), /mg-merge=Merge into…/);
+});
+ok("IGU-09 dependency dates: a follower may start the day after its predecessor ends plus the lag; shiftFollowers moves the chain by just enough", () => {
+  reset();
+  const a = mk({ title: "A", start: "2026-11-16", end: "2026-11-20" }), b = mk({ title: "B", start: "2026-11-19", end: "2026-11-21" }), c = mk({ title: "C", start: "2026-11-22", end: "2026-11-23" }), far = mk({ title: "Far", start: "2026-12-10", end: "2026-12-11" });
+  relate(a, b, "precedes"); relate(b, c, "blocking"); relate(a, far, "precedes");
+  const r = (x, y) => x.relations.find(q => q.taskId === y.id);
+  assert.deepStrictEqual([!!P.depConflict(a, b, r(a, b)), !!P.depConflict(a, far, r(a, far)), !!P.depConflict(b, c, r(b, c))], [true, false, false]);
+  const moved = P.shiftFollowers(a.id);
+  assert.deepStrictEqual([b.start, b.end, c.start, c.end, far.start, moved.length], ["2026-11-21", "2026-11-23", "2026-11-24", "2026-11-25", "2026-12-10", 2]);
+  r(a, b).lag = 2; assert.strictEqual(!!P.depConflict(a, b, r(a, b)), true); P.shiftFollowers(a.id); assert.strictEqual(b.start, "2026-11-23");
+  a.status = "done"; b.start = "2026-11-10"; b.end = "2026-11-11"; assert.strictEqual(!!P.depConflict(a, b, r(a, b)), false);
+});
+ok("IGU-10 unblocked notices: only the save that completes a blocker files one, for each task no other open task blocks; not for an import", () => {
+  reset(); const fire = (rec, prev, origins) => listeners.change.forEach(fn => fn({ origins: origins || ["local"], ops: [{ coll: "tasks", kind: "put", rec, prev: JSON.stringify(prev) }] }));
+  const a = mk({ title: "Blocker A" }), a2 = mk({ title: "Blocker A2" }), b = mk({ title: "Freed B" }), c = mk({ title: "Held C" });
+  relate(a, b, "blocking"); relate(a, c, "blocking"); relate(a2, c, "blocking");
+  const before = structuredClone(a); a.status = "done"; fire(a, before);
+  assert.deepStrictEqual(notices.map(x => [x.kind, x.title, x.by]), [["unblocked", "Freed B", "Blocker A"]]);
+  fire(a, a); assert.strictEqual(notices.length, 1); // a later save of the done task
+  const b2 = structuredClone(a2); a2.status = "done"; fire(a2, b2, ["import"]); assert.strictEqual(notices.length, 1);
+  fire(a2, b2); assert.deepStrictEqual(notices.map(x => x.title), ["Freed B", "Held C"]);
+  fire(Object.assign(mk({ status: "done", cancelled: true }), { relations: a.relations }), before); assert.strictEqual(notices.length, 2);
+});
+
+console.log(`industry-gaps.test.js: ${n} checks passed`);
