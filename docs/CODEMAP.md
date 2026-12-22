@@ -718,7 +718,7 @@ Argon2id in a dedicated worker for lib/kdf.js (package l-crypto)
 Settings → Sync → Live push
 
 - Loads: lazy, loaded by `js/sync/live-push.js Lazy.group("w10d-push")`; The Settings section moved out of start-up from js/sync/live-push.js (Lazy group "w10d-push", 2026-12).
-- Tests: features.smoke.js
+- Tests: features.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-sync-move-guard-js"></a>
 ### js/sync/move-guard.js
@@ -1569,7 +1569,7 @@ A captured web address gets a link and its page's title
 Settings → Reminders → Date-only reminders
 
 - Loads: lazy, loaded by `js/tasks/date-only-reminders.js Lazy.group("w10d-daterem")`; The Settings section moved out of start-up from js/tasks/date-only-reminders.js (Lazy group "w10d-daterem", 2026-12).
-- Tests: features.smoke.js
+- Tests: features.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-tasks-drawer-ui-js"></a>
 ### js/tasks/drawer-ui.js
