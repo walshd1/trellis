@@ -134,4 +134,31 @@ H.run(async () => {
     await ev(() => go("cycle-cB")); await p.waitForSelector(".pl-chart", { timeout: 10000 }).catch(() => {}); await settle(p);
     ok(await ev(() => !!document.querySelector(".pl-chart") && !document.querySelector(".pl-rep") && !document.querySelector(".pl-chart .pl-scope")), "a cycle whose scope did not change shows neither");
   });
+
+  /* IG-06: an item key typed in notes or in a comment (any case) is drawn as a link that opens the item; a key of no item,
+     a key inside code or inside a link, and the key of an item in Trash stay text; the named item's panel lists the tasks
+     that mention it. Markup in the text cannot ride along: the link's text is the key only. */
+  await T("IG-06", async ({ p, ev, ok }) => {
+    const I = await ev(() => {
+      const pj = createProject({ name: "Web" }); pj.identifier = "WEB"; saveProject(pj);
+      const mk = title => { const t = createTask({ title, projectId: pj.id, status: "next" }); if (!t.num) { t.num = pj.nextNum || 1; pj.nextNum = t.num + 1; saveProject(pj); saveTask(t); } return t; };
+      const a = mk("Target <b>one</b>"), b = mk("Second"), gone = mk("Binned"); trashTask(gone.id);
+      const key = t => "WEB-" + t.num;
+      const c = createTask({ title: "Mentions", status: "next", notes: "See " + key(a).toLowerCase() + " and `" + key(b) + "` and WEB-9999 and [x](https://example.org/" + key(b) + ") and " + key(gone) + "." });
+      const d = createTask({ title: "Commenter", status: "next" }); d.comments = [{ id: "c1", at: Date.now(), text: "Blocked by " + key(a) + " <img src=x onerror=alert(1)>" }]; saveTask(d);
+      return { a: a.id, b: b.id, c: c.id, d: d.id, ka: key(a), kb: key(b) };
+    });
+    const md = await ev(id => { const d = document.createElement("div"); d.innerHTML = notesMarkdownHTML(S.tasks[id].notes); return { links: [...d.querySelectorAll("a.md-key")].map(a => a.textContent + ">" + a.dataset.id + ">" + a.dataset.act + ">" + a.title), code: d.querySelector("code").innerHTML, ext: d.querySelector('a[href^="https://example.org"]').innerHTML, text: d.textContent }; }, I.c);
+    ok(md.links.length === 1 && md.links[0] === I.ka.toLowerCase() + ">" + I.a + ">open>Target <b>one</b>", "the key in the notes is a link to its item, whatever its case: " + JSON.stringify(md.links));
+    ok(md.code === I.kb && md.ext === "x" && /WEB-9999/.test(md.text), "a key in code, a key inside a link's address and a key of no item stay as they were");
+    await ev(id => openDrawer(id), I.d); await p.waitForSelector("#drawer .cmt-body a.md-key", { timeout: 10000 }).catch(() => {}); await settle(p);
+    const cm = await ev(() => { const b = document.querySelector("#drawer .cmt-body"); return { n: b.querySelectorAll("a.md-key").length, img: b.querySelectorAll("img").length, txt: b.textContent }; });
+    ok(cm.n === 1 && cm.img === 0 && /<img src=x/.test(cm.txt), "the key in a comment is a link; markup typed in the comment stays text: " + JSON.stringify(cm));
+    await p.click("#drawer .cmt-body a.md-key"); await settle(p);
+    ok(await ev(id => S.openId === id, I.a), "the link opens the item");
+    await p.waitForSelector("#drawer .plk-dr", { timeout: 10000 }).catch(() => {});
+    const men = await ev(() => [...document.querySelectorAll("#drawer .plk-dr .plk-m")].map(b => b.textContent.trim()).sort().join("|"));
+    ok(men === "Commenter|Mentions", "the item's panel lists the tasks that mention it: " + men);
+    ok(await ev(([b, c, d]) => Plane.mentionsOf(S.tasks[b]).map(t => t.id).join() === c && Plane.mentionsOf(S.tasks[d]).length === 0, [I.b, I.c, I.d]), "mentions are read from the text as typed (a key in code counts); a task without a key has none");
+  });
 });

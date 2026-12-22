@@ -1999,6 +1999,10 @@
    "area": "plane",
    "note": "Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/key-links.js": {
+   "area": "plane",
+   "note": "Item keys (WEB-12) typed in notes and comments become links, and the named item lists where it is mentioned; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/milestones.js": {
    "area": "plane",
    "note": "Project milestones: the settings section, the task panel field and the progress the Gantt and Timeline diamonds show; loaded with the \"planepages\" Lazy group."
