@@ -2551,7 +2551,7 @@ Trellis UI flows, the start-up core
 
 - Loads: start-up
 - Defines (main: `Flows`): `Flows`, `nextActionPrompt`, `refreshSettings`, `SETTINGS_CATEGORY_OF`, `openSettingsAt`
-- Tests: agendas.smoke.js, ai-writer.smoke.js, features.smoke.js, html-tag.smoke.js*, plane-b.smoke.js, settings-redraw.smoke.js*, settings-setters.test.js*, track-sync.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave9-ai.smoke.js, workspaces-scope.smoke.js
+- Tests: agendas.smoke.js, ai-writer.smoke.js, features.smoke.js, html-tag.smoke.js*, plane-b.smoke.js, settings-redraw.smoke.js*, settings-setters.test.js*, track-sync.smoke.js, ui-flows.smoke.js, w13-wave-e.smoke.js, wave5-data.smoke.js, wave7-ui.smoke.js*, wave9-ai.smoke.js, workspaces-scope.smoke.js
 
 <a id="f-js-review-reflection-card-js"></a>
 ### js/review/reflection-card.js

@@ -31,7 +31,14 @@
     });
   }
   // the setting is in a lazily loaded Settings section (Lazy group w5u-lists): focus it once that has arrived
-  ACT["w7u-tp-set"] = () => { closeModal(); go("settings/general"); Lazy.load("w5u-lists").then(() => setTimeout(() => { const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } }, 120)); };
+  /* "Change the default" opens Settings and focuses the setting. Its section (Lazy group w5u-lists) is drawn by a batched
+     redraw some time after its file loads, so this looks for the control every 100 ms (for up to 5 s) rather than once after
+     a fixed delay, which missed it on a slow machine (wave7-ui W7U-11). */
+  ACT["w7u-tp-set"] = () => {
+    closeModal(); go("settings/general");
+    let n = 0; const tryFocus = () => { if (S.route !== "settings/general") return; const s = $1('#viewBody select[data-k="toProjExpand"]'); if (s) { try { s.scrollIntoView({ block: "center" }); } catch (e) {} s.focus(); } else if (++n < 50) setTimeout(tryFocus, 100); };
+    Lazy.load("w5u-lists").then(() => setTimeout(tryFocus, 50));
+  };
 
   addStyle(`
   #side .pnav.w7u-sd-wait{position:relative}
