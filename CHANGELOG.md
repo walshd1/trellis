@@ -606,6 +606,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: time in state. The task panel gets a "Time in each state" section once a task has changed state: how long it sat in
   each (from its activity history), its lead time (created to done) and, in a project with workflow states, its cycle
   time (first Started state to done). Test: IG-11.
+- App: cumulative flow diagram. Analytics gets a card with the tasks in each state group (Backlog, Unstarted, Started,
+  Completed) at the end of each of the last 14, 30 or 90 days, as stacked bands, rebuilt from the activity history. It
+  follows the page's Project filter. Test: IG-12.
+- Fix: "Merge into…" chosen before any task panel had been opened threw "html is not defined"; an import no longer files
+  "No longer blocked" notices (a 5000-task re-import was a third slower). Tests: IG-10, IG-09.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

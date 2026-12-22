@@ -308,4 +308,30 @@ H.run(async () => {
     await ev(() => closeDrawer());
   });
 
+  /* IG-12: the cumulative flow counts each task in the state group it was in at the end of each day, read back from its
+     history (a task not yet created is not counted; a task in Trash or cancelled never is), and the last day is where the
+     tasks are now. The Analytics page draws it as four bands, and its period can be changed. */
+  await T("IG-12", async ({ p, ev, ok }) => {
+    const D = 864e5;
+    const r = await ev(D => {
+      const now = Date.now(), pj = createProject({ name: "Flow chart" }), mk = (title, status, age, act) => { const t = createTask({ title, status, projectId: pj.id }); t.createdAt = now - age * D; t.activity = act || []; saveTask(t); return t; };
+      mk("Old inbox", "inbox", 20);
+      mk("Moved on", "next", 20, [{ at: now - 5 * D, field: "status", from: "inbox", to: "next" }]);
+      const done = mk("Finished", "next", 20, [{ at: now - 8 * D, field: "status", from: "inbox", to: "next" }, { at: now - 3 * D, field: "status", from: "next", to: "done" }]); Object.assign(done, { status: "done", completedAt: now - 3 * D }); saveTask(done);
+      mk("Parked", "someday", 2);
+      const gone = mk("Binned", "next", 20); gone.deletedAt = now; saveTask(gone);
+      const d = Plane.cfd(all().filter(t => t.projectId === pj.id).concat([gone]), 14, now);
+      const at = back => Object.fromEntries(d.series.map(s => [s.key, s.counts[13 - back]]));
+      return { n: d.dates.length, last: d.dates[13] === today(), order: d.series.map(s => s.key).join(","), d0: at(0), d4: at(4), d6: at(6), d10: at(10), pj: pj.id };
+    }, D);
+    const j = JSON.stringify;
+    ok(r.n === 14 && r.last && r.order === "completed,started,unstarted,backlog", "14 days ending today, Completed at the bottom of the stack");
+    ok(j(r.d0) === j({ completed: 1, started: 1, unstarted: 1, backlog: 1 }), "today is where the tasks are now, the trashed one left out: " + j(r.d0));
+    ok(j(r.d4) === j({ completed: 0, started: 2, unstarted: 1, backlog: 0 }) && j(r.d6) === j({ completed: 0, started: 1, unstarted: 2, backlog: 0 }) && j(r.d10) === j({ completed: 0, started: 0, unstarted: 3, backlog: 0 }), "earlier days are read back from the history; a task not yet created is not counted: " + j([r.d4, r.d6, r.d10]));
+    await ev(id => { (S.ui.pl = S.ui.pl || {}).ax = Object.assign({ x: "stateGroup", y: "count" }, (S.ui.pl || {}).ax, { scope: id }); go("analytics"); }, r.pj); await p.waitForSelector(".pl-cfd-card .pl-cfd-band", { timeout: 10000 }); await settle(p);
+    const page = await ev(() => ({ bands: [...document.querySelectorAll(".pl-cfd-band")].map(e => e.dataset.g).join(","), now: [...document.querySelectorAll("[data-cfd-now]")].map(e => e.dataset.cfdNow + "=" + e.textContent).join(","), days: document.querySelector('[data-act-change="pl-cfd-days"]').value }));
+    ok(page.bands === "completed,started,unstarted,backlog" && page.now === "backlog=1,unstarted=1,started=1,completed=1" && page.days === "30", "the Analytics card draws four bands with today's counts, 30 days by default: " + j(page));
+    await p.selectOption('[data-act-change="pl-cfd-days"]', "90"); await settle(p);
+    ok(await ev(() => S.ui.pl.cfdDays === 90 && document.querySelector('[data-act-change="pl-cfd-days"]').value === "90" && !!document.querySelector(".pl-cfd-band")), "the period can be changed");
+  });
 });
