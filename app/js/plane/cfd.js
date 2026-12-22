@@ -49,6 +49,7 @@
   }
   /** The Plane pages' UI state (js/plane/plane.js makes it): cfdDays is this card's period, ax.scope the page's project. @returns {any} */
   const state = () => (S.ui.pl = S.ui.pl || {});
+  Plane._pagesUi = state; // js/plane/workload.js (next in the group) reads the same state
   (Plane.analyticsSections = Plane.analyticsSections || []).push(() => {
     const u = state(), days = [14, 30, 90].includes(u.cfdDays) ? u.cfdDays : 30, scope = (u.ax || {}).scope;
     const d = cfd(all().filter(t => !scope || t.projectId === scope), days);

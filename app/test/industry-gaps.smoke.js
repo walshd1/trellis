@@ -364,4 +364,31 @@ H.run(async () => {
     ok(ui.a.state === "approved" && ui.a.note === "Looks good" && ui.chip === "Approved" && ui.note === "Looks good" && ui.steps === 6 && ui.btn === "Ask again", "Approve with a note is shown and kept in the history: " + JSON.stringify({ chip: ui.chip, steps: ui.steps, btn: ui.btn }));
     await ev(() => closeDrawer());
   });
+
+  /* IG-14: the workload adds up each assignee's open, dated work per week (by due date, else end, else start; earlier work
+     in its own column), in hours, points or tasks; done, Someday and undated tasks are left out; the unassigned row is last.
+     The Analytics card marks a week above the capacity and its unit and capacity can be changed. */
+  await T("IG-14", async ({ p, ev, ok }) => {
+    const r = await ev(() => {
+      S.settings.weekStart = 1; const T0 = "2026-11-18", pj = createProject({ name: "Load" }); // a Wednesday: the week starts Monday the 16th
+      const mk = (title, assignee, f) => { const t = createTask(Object.assign({ title, status: "next", projectId: pj.id, assignee }, f)); if (f.points != null) { t.points = f.points; saveTask(t); } return t; };
+      mk("a1", "Ana", { due: "2026-11-17", estimate: 600, points: 3 }); mk("a2", "Ana", { due: "2026-11-22T10:00", estimate: 1500, points: 5 }); mk("a3", "Ana", { end: "2026-11-25", estimate: 120 });
+      mk("a4", "Ana", { due: "2026-11-10", estimate: 90 }); mk("a5", "Ana", { estimate: 300 }); mk("a6", "Ana", { due: "2026-12-20", estimate: 60 });
+      mk("b1", "Ben", { start: "2026-12-01", estimate: 240 }); mk("b2", "Ben", { due: "2026-11-19", estimate: 60, status: "someday" }); const d = mk("b3", "Ben", { due: "2026-11-19", estimate: 60 }); completeTask(d.id);
+      mk("u1", "", { due: "2026-11-18", estimate: 30 });
+      const ts = all().filter(t => t.projectId === pj.id), w = unit => Plane.workload(ts, { unit, today: T0 });
+      const h = w("hours"); return { weeks: h.weeks.join(","), h: h.rows.map(x => x.who + ":" + x.cells.join("/") + "=" + x.total).join(" "), pts: w("points").rows.map(x => x.who + ":" + x.cells.join("/")).join(" "), n: w("count").rows.map(x => x.who + ":" + x.total).join(" "), pj: pj.id };
+    });
+    ok(r.weeks === "2026-11-16,2026-11-23,2026-11-30,2026-12-07", "four weeks from the Monday of this week: " + r.weeks);
+    ok(r.h === "Ana:1.5/35/2/0/0=38.5 Ben:0/0/0/4/0=4 :0/0.5/0/0/0=0.5", "hours per week; earlier work first; done, Someday, undated and later work left out; unassigned last: " + r.h);
+    ok(r.pts === "Ana:0/8/0/0/0" && r.n === "Ana:4 Ben:1 :1", "points and task counts: " + r.pts + " | " + r.n);
+    await ev(id => { S.settings.workloadHours = 30; (S.ui.pl = S.ui.pl || {}).ax = Object.assign({ x: "stateGroup", y: "count" }, (S.ui.pl || {}).ax, { scope: id }); S.ui.pl.wlUnit = "hours"; go("analytics"); }, r.pj);
+    await p.waitForSelector(".pl-wl-card .wl-tbl", { timeout: 10000 }); await settle(p);
+    const page = await ev(() => ({ rows: [...document.querySelectorAll(".wl-tbl tbody tr")].map(tr => tr.querySelector("th").textContent + ":" + [...tr.querySelectorAll("td")].map(td => td.textContent + (td.classList.contains("wl-over") ? "!" : "")).join("/")), cap: document.querySelector(".wl-cap").value }));
+    ok(page.cap === "30" && page.rows.length === 3 && /^Ana:1\.5\/35!\/2\/–\/–\/38\.5$/.test(page.rows[0]) && /^Unassigned:/.test(page.rows[2]), "the card lists the rows and marks the week over a 30-hour capacity (not the earlier column): " + JSON.stringify(page.rows));
+    await p.fill(".wl-cap", "40"); await p.dispatchEvent(".wl-cap", "change"); await settle(p);
+    ok(await ev(() => S.settings.workloadHours === 40 && !document.querySelector(".wl-over")), "raising the capacity to 40 clears the mark");
+    await p.selectOption('[data-act-change="pl-wl-unit"]', "points"); await settle(p);
+    ok(await ev(() => !document.querySelector(".wl-cap") && document.querySelectorAll(".wl-tbl tbody tr").length === 1 && /8/.test(document.querySelector(".wl-tbl tbody tr").textContent)), "in points there is no capacity field and only people with points are listed");
+  });
 });

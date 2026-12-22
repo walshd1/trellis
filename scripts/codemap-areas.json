@@ -2003,6 +2003,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/workload.js": {
+   "area": "plane",
+   "note": "Workload card on the Analytics page: open work per assignee per week in hours, points or tasks, against a weekly capacity; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/approvals.js": {
    "area": "plane",
    "note": "Approvals: a task is sent for approval, then approved, sent back or rejected, with each step recorded (a task panel section); loaded with the \"planepages\" Lazy group."

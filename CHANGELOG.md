@@ -615,6 +615,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: approvals. "Ask for approval" in the task menu marks a task as waiting; its panel then offers Approve, Send back
   and Reject with an optional note, and keeps every step with who made it and when (new task field `approval`). Asking
   again starts a new round; a pending request can be withdrawn. Test: IG-13.
+- App: workload. Analytics gets a Workload card: each assignee's open, dated work per week (work due earlier, this week
+  and the next three) in estimated hours, points or tasks. In hours, a week above the capacity (new setting
+  `workloadHours`, 40 at first) is marked. Test: IG-14.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
