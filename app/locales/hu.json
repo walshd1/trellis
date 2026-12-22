@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Nincs felelős",
   "plx.wl.none": "Nincs dátummal rendelkező nyitott munka.",
   "plx.wl.over": "A {n} órás kapacitás felett",
+  "plx.sim.label": "Hasonló feladatok:",
   "plx.autoName": "{n}. ciklus",
   "plx.autoOn": "Ciklusok létrehozása ütemezés szerint",
   "plx.autoSub": "Készen tartja a munkaterület következő ciklusait, egymás után.",

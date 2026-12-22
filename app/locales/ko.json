@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "미지정",
   "plx.wl.none": "날짜가 있는 미완료 작업이 없습니다.",
   "plx.wl.over": "한도 {n}시간 초과",
+  "plx.sim.label": "비슷한 작업:",
   "plx.autoName": "주기 {n}",
   "plx.autoOn": "일정에 따라 주기 만들기",
   "plx.autoSub": "워크스페이스의 다음 주기를 차례로 준비해 둡니다.",

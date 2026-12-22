@@ -618,6 +618,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: workload. Analytics gets a Workload card: each assignee's open, dated work per week (work due earlier, this week
   and the next three) in estimated hours, points or tasks. In hours, a week above the capacity (new setting
   `workloadHours`, 40 at first) is marked. Test: IG-14.
+- App: similar tasks while adding one. As you type in the quick-add field, up to three open tasks whose titles share words
+  with it are listed under the field; choosing one opens it. Test: IG-15.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

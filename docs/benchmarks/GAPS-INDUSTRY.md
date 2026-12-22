@@ -38,7 +38,7 @@ The "Added" column names the test of a row once it is built.
 | T11 | Merge two tasks into one (notes, comments, subtasks, attachments) | ClickUp, Asana | Missing | Mark as duplicate; merge for notes and tags | S | Med | IG-10 |
 | T12 | Tell me when a task that blocked mine is completed | Asana, ClickUp | Missing | Blocked list and filters | S | Med | IG-09 |
 | T13 | Threaded replies on item comments | Linear | Partial | Flat item comments with edit, reactions and mentions; replies on page comments | S | Med | |
-| T14 | Similar-item suggestions while typing a new item's title | Linear, GitHub | Partial | Similar tasks in the clarify step only | S | Med | |
+| T14 | Similar-item suggestions while typing a new item's title | Linear, GitHub | Partial | Similar tasks in the clarify step only | S | Med | IG-15 |
 | T15 | Approvals: an item or step that is approved, sent back or rejected, with the decision recorded | Asana, ClickUp, monday | Missing | A custom state could imitate it | S | Med | IG-13 |
 | T16 | Capacity hint for the next cycle from the last few cycles' completed work | Linear, Jira | Missing | Needs T2 | S | Med | IG-08 |
 | T17 | Form logic: show or skip a question depending on an earlier answer | Asana, ClickUp, monday | Partial | Form view, public intake form, required properties | S | Med | |

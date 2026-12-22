@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Nepřiřazeno",
   "plx.wl.none": "Žádná otevřená práce s datem.",
   "plx.wl.over": "Nad kapacitu {n} hodin",
+  "plx.sim.label": "Podobné úkoly:",
   "plx.autoName": "Cyklus {n}",
   "plx.autoOn": "Vytvářet cykly podle rozvrhu",
   "plx.autoSub": "Udržuje připravené nadcházející cykly pracovního prostoru, jeden po druhém.",

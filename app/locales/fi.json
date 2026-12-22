@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Ei vastuuhenkilöä",
   "plx.wl.none": "Ei avointa päivättyä työtä.",
   "plx.wl.over": "Yli {n} tunnin kapasiteetin",
+  "plx.sim.label": "Samankaltaisia tehtäviä:",
   "plx.autoName": "Jakso {n}",
   "plx.autoOn": "Luo jaksot aikataulun mukaan",
   "plx.autoSub": "Pitää työtilan tulevat jaksot valmiina, yksi toisensa jälkeen.",

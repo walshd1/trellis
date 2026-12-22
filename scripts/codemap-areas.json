@@ -2003,6 +2003,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/similar-add.js": {
+   "area": "plane",
+   "note": "Similar open tasks listed under the quick-add field while a new task is typed; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/workload.js": {
    "area": "plane",
    "note": "Workload card on the Analytics page: open work per assignee per week in hours, points or tasks, against a weekly capacity; loaded with the \"planepages\" Lazy group."

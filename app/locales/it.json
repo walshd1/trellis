@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Non assegnato",
   "plx.wl.none": "Nessun lavoro aperto con data.",
   "plx.wl.over": "Oltre la capacità di {n} ore",
+  "plx.sim.label": "Attività simili:",
   "plx.autoName": "Ciclo {n}",
   "plx.autoOn": "Crea i cicli secondo un calendario",
   "plx.autoSub": "Tiene pronti i prossimi cicli dell’area di lavoro, uno dopo l’altro.",

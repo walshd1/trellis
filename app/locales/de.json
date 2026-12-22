@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Nicht zugewiesen",
   "plx.wl.none": "Keine offene Arbeit mit Datum.",
   "plx.wl.over": "Über der Kapazität von {n} Stunden",
+  "plx.sim.label": "Ähnliche Aufgaben:",
   "plx.autoName": "Zyklus {n}",
   "plx.autoOn": "Zyklen nach Zeitplan anlegen",
   "plx.autoSub": "Hält kommende Zyklen des Arbeitsbereichs bereit, einen nach dem anderen.",

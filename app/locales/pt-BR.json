@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Sem responsável",
   "plx.wl.none": "Nenhum trabalho aberto com data.",
   "plx.wl.over": "Acima da capacidade de {n} horas",
+  "plx.sim.label": "Tarefas parecidas:",
   "plx.autoName": "Ciclo {n}",
   "plx.autoOn": "Criar ciclos em um cronograma",
   "plx.autoSub": "Mantém prontos os próximos ciclos do espaço de trabalho, um após o outro.",

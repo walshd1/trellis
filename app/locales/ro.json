@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Neatribuit",
   "plx.wl.none": "Nu există muncă deschisă cu dată.",
   "plx.wl.over": "Peste capacitatea de {n} ore",
+  "plx.sim.label": "Sarcini asemănătoare:",
   "plx.autoName": "Ciclul {n}",
   "plx.autoOn": "Creează cicluri după un program",
   "plx.autoSub": "Ține pregătite următoarele cicluri ale spațiului de lucru, unul după altul.",

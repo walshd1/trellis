@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "未分配",
   "plx.wl.none": "没有带日期的未完成工作。",
   "plx.wl.over": "超过 {n} 小时的容量",
+  "plx.sim.label": "相似的任务:",
   "plx.autoName": "周期 {n}",
   "plx.autoOn": "按计划创建周期",
   "plx.autoSub": "依次备好工作区接下来的周期。",

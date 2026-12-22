@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Nieprzypisane",
   "plx.wl.none": "Brak otwartej pracy z datą.",
   "plx.wl.over": "Ponad pojemność {n} godz.",
+  "plx.sim.label": "Podobne zadania:",
   "plx.autoName": "Cykl {n}",
   "plx.autoOn": "Twórz cykle według harmonogramu",
   "plx.autoSub": "Utrzymuje gotowe nadchodzące cykle obszaru roboczego, jeden po drugim.",

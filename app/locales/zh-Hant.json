@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "未指派",
   "plx.wl.none": "沒有帶日期的未完成工作。",
   "plx.wl.over": "超過 {n} 小時的容量",
+  "plx.sim.label": "相似的工作:",
   "plx.autoName": "週期 {n}",
   "plx.autoOn": "依排程建立週期",
   "plx.autoSub": "依序備妥工作區接下來的週期。",

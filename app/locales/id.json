@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Belum ditugaskan",
   "plx.wl.none": "Tidak ada pekerjaan terbuka bertanggal.",
   "plx.wl.over": "Melebihi kapasitas {n} jam",
+  "plx.sim.label": "Tugas serupa:",
   "plx.autoName": "Siklus {n}",
   "plx.autoOn": "Buat siklus sesuai jadwal",
   "plx.autoSub": "Menjaga siklus ruang kerja berikutnya tetap siap, satu demi satu.",

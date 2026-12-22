@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Ikke tildelt",
   "plx.wl.none": "Intet åbent arbejde med dato.",
   "plx.wl.over": "Over kapaciteten på {n} timer",
+  "plx.sim.label": "Lignende opgaver:",
   "plx.autoName": "Cyklus {n}",
   "plx.autoOn": "Opret cyklusser efter en plan",
   "plx.autoSub": "Holder kommende cyklusser i arbejdsområdet klar, den ene efter den anden.",

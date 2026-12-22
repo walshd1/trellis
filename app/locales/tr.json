@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Atanmamış",
   "plx.wl.none": "Tarihli açık iş yok.",
   "plx.wl.over": "{n} saatlik kapasitenin üzerinde",
+  "plx.sim.label": "Benzer görevler:",
   "plx.autoName": "Döngü {n}",
   "plx.autoOn": "Döngüleri takvime göre oluştur",
   "plx.autoSub": "Çalışma alanının sıradaki döngülerini art arda hazır tutar.",

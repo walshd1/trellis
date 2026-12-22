@@ -9129,6 +9129,7 @@
   "plx.wl.nobody": "Ej tilldelad",
   "plx.wl.none": "Inget öppet arbete med datum.",
   "plx.wl.over": "Över kapaciteten på {n} timmar",
+  "plx.sim.label": "Liknande uppgifter:",
   "plx.autoName": "Cykel {n}",
   "plx.autoOn": "Skapa cykler enligt schema",
   "plx.autoSub": "Håller arbetsytans kommande cykler redo, en efter en.",

@@ -391,4 +391,24 @@ H.run(async () => {
     await p.selectOption('[data-act-change="pl-wl-unit"]', "points"); await settle(p);
     ok(await ev(() => !document.querySelector(".wl-cap") && document.querySelectorAll(".wl-tbl tbody tr").length === 1 && /8/.test(document.querySelector(".wl-tbl tbody tr").textContent)), "in points there is no capacity field and only people with points are listed");
   });
+
+  /* IG-15: typing a new task lists the open tasks whose titles share two words with it (or every word of the shorter
+     title) under the quick-add field; done and trashed tasks, quick-add tokens and one-word titles do not count; choosing
+     one opens it; the list goes when the field is emptied and when the task is added. */
+  await T("IG-15", async ({ p, ev, ok }) => {
+    const I = await ev(() => {
+      const a = createTask({ title: "Renew passport at the embassy", status: "next" }), b = createTask({ title: "Passport photos", status: "next" }), c = createTask({ title: "Renew passport old", status: "next" }), d = createTask({ title: "Renew passport binned", status: "next" }); completeTask(c.id); trashTask(d.id, { silent: true });
+      const names = s => Plane.similarOpen(s).map(t => t.title).join("|");
+      return { a: a.id, two: names("renew my passport"), one: names("passport"), full: names("passport photos #passport"), tok: names("call #passport @renew"), none: names("buy oat milk") };
+    });
+    ok(I.two === "Renew passport at the embassy" && I.one === "" && I.none === "", "two shared words match an open task; a one-word title, a done task and a trashed task do not: " + JSON.stringify([I.two, I.one]));
+    ok(I.full === "Passport photos" && I.tok === "", "every word of the shorter title matches; #tags and @contexts are not counted: " + JSON.stringify([I.full, I.tok]));
+    await ev(() => go("next")); await p.waitForSelector("#qa", { timeout: 10000 }); await p.fill("#qa", "Renew the passport"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 });
+    ok(await ev(() => [...document.querySelectorAll("#qaSimilar .qa-sim")].map(e => e.textContent).join("|") === "Renew passport at the embassy" && document.getElementById("qaSimilar").previousElementSibling.id === "qaPreview"), "the list appears under the field while typing");
+    await p.fill("#qa", ""); await p.waitForFunction(() => !document.getElementById("qaSimilar"), null, { timeout: 10000 });
+    await p.fill("#qa", "Renew the passport"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.click("#qaSimilar .qa-sim"); await settle(p);
+    ok(await ev(id => S.openId === id, I.a), "emptying the field removes the list; choosing a task opens it");
+    await ev(() => closeDrawer()); await p.fill("#qa", "Renew the passport tomorrow"); await p.waitForSelector("#qaSimilar .qa-sim", { timeout: 10000 }); await p.press("#qa", "Enter"); await settle(p);
+    ok(await ev(() => !document.getElementById("qaSimilar") && all().some(t => /Renew the passport/.test(t.title))), "adding the task removes the list");
+  });
 });
