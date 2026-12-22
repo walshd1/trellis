@@ -136,4 +136,32 @@ H.run(async () => {
     await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-watch"]'); await settle(p);
     ok(await ev(pid => !lpGet("wkWatch", {})[pid], pid), "Stop watching ends it");
   });
+
+  /* WKT-06: a version can be kept (a "Kept" chip; the retention rules leave it) and deleted (pressed twice; gone from the list
+     and from the page's synced history). The newest version on this device cannot be deleted. */
+  await T("WKT-06", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Kept versions", "One"); await settle(p);
+    const step = async body => { await ev(async ([pid, body]) => { await DXH.record(pid, null); await DXH.close(pid); AFP.update(pid, { body }); W9P.flush(); await DXH.record(pid, null); await DXH.close(pid); }, [pid, body]); };
+    await step("Two"); await step("Three"); await step("Four");
+    const ids = await ev(async pid => (await DXH.list(pid)).map(v => v.id), pid);
+    await ev(async pid => { await DXH.open(pid); }, pid); await settle(p);
+    ok(await ev(() => document.querySelector('#modalWrap [data-act="dxh-del"]').disabled), "the newest version cannot be deleted");
+    await p.click(`#modalWrap [data-act="dxh-pick"][data-v="${ids[ids.length - 1]}"]`); await settle(p);
+    await p.click('#modalWrap [data-act="dxh-keep"]'); await settle(p);
+    const kept = await ev(async ([pid, id]) => ({ keep: !!(await DXH.get(id)).keep, chip: !!document.querySelector(`#modalWrap [data-v="${id}"] .dxh-kept`), btn: document.querySelector('#modalWrap [data-act="dxh-keep"]').textContent }), [pid, ids[ids.length - 1]]);
+    ok(kept.keep && kept.chip && /Don't keep/.test(kept.btn), "Keep marks the oldest version and shows a Kept chip: " + JSON.stringify(kept));
+    const mid = await ev(async pid => (await DXH.list(pid)).map(v => v.id), pid).then(l => l.length > 2 ? l[1] : null);
+    if (mid) {
+      await ev(([pid, id]) => AFP.update(pid, { hist: [{ id, at: Date.now() - 1000, dev: "d", devName: "D" }] }), [pid, mid]);
+      await p.click(`#modalWrap [data-act="dxh-pick"][data-v="${mid}"]`); await settle(p);
+      await p.click('#modalWrap [data-act="dxh-del"]'); await settle(p);
+      ok(await ev(id => !!document.querySelector(`#modalWrap [data-v="${id}"]`), mid), "the first press only asks");
+      await p.click('#modalWrap [data-act="dxh-del"]'); await settle(p);
+      const r = await ev(async ([pid, id]) => ({ inList: (await DXH.list(pid)).some(v => v.id === id), inHist: (AFP.get(pid).hist || []).some(h => h.id === id), row: !!document.querySelector(`#modalWrap [data-v="${id}"]`) }), [pid, mid]);
+      ok(!r.inList && !r.inHist && !r.row, "the second press deletes it here and from the synced history: " + JSON.stringify(r));
+    } else ok(false, "retention left too few versions to delete one");
+    const pruned = await ev(async ([pid, id]) => { const c = DXH.cfg; const was = [c.keepMin, c.maxPerPage]; c.keepMin = 0; c.maxPerPage = 1; await DXH.record(pid, null); await DXH.close(pid); AFP.update(pid, { body: "Five" }); W9P.flush(); await DXH.record(pid, null); const l = (await DXH.list(pid)).filter(v => !v.remote).map(v => v.id); [c.keepMin, c.maxPerPage] = was; return { kept: l.includes(id), n: l.length }; }, [pid, ids[ids.length - 1]]);
+    ok(pruned.kept && pruned.n === 2, "retention drops the others but leaves the kept version: " + JSON.stringify(pruned));
+    await ev(() => closeModal());
+  });
 });

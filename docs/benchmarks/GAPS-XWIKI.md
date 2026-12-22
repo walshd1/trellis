@@ -15,7 +15,7 @@
 | # | Feature | Status before | Trellis today | Added |
 |---|---|---|---|---|
 | 1 | Who changed each line of a page (blame) | Missing | Versions are whole snapshots with time and device | |
-| 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | |
+| 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | WKT-06 (Keep a version past retention; delete one by hand) |
 | 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
 | 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |
 | 5 | Language versions of one page | Missing | The interface is translated, pages are not | |

@@ -2,7 +2,8 @@
  * recorded as a page is edited (coalesced, kept in IndexedDB trellis-dochist), retention, the synced history (page.hist, the
  * bodies on the sync server's blob store) and restore. Design notes (snapshots, retention, synced history, restore, API):
  * CONTRACT.md "Module notes kept out of start-up files".
- * Globals: DocsHistory (DXH) {list, get, full, record, close, restore, open, upload, fetchRemote, newest, cfg, test, stats};
+ * Globals: DocsHistory (DXH) {list, get, full, record, close, restore, open, upload, fetchRemote, newest, put, del, cfg, test,
+ * stats};
  * open, diff and blocks come with js/notes/docs-history-ui.js, the history browser, the Lazy group "history" registered here
  * (Features → Page history, featDocsHistory, on by default; strings lzf.hist*). Registers: Store.on (record), AFTER (close
  * the page left), AFP.moreItems (Version history, hidden while the group is off), ACT dxh-open (Lazy.act stub).
@@ -97,7 +98,7 @@ const DocsHistory = (() => {
   async function prune(pid) {
     const rows = await byPage(pid); const t = now(); const drop = []; const days = new Set();
     rows.forEach((v, i) => {
-      if (i < W.cfg.keepMin) return;
+      if (i < W.cfg.keepMin || v.keep) return; // a version marked Keep stays (the store's size budget, pruneAll, still applies)
       if (i >= W.cfg.maxPerPage || t - v.at > W.cfg.maxAgeDays * 864e5) { drop.push(v.id); return; }
       if (t - v.at > 7 * 864e5) { const d = new Date(v.at).toDateString(); if (days.has(d)) drop.push(v.id); else days.add(d); }
     });
@@ -198,6 +199,6 @@ const DocsHistory = (() => {
   const open = pid => Lazy.use("history", () => W.open(pid));
   Lazy.act("history", "dxh-open");
   AFP.moreItems.push((p, b) => (Lazy.on("history") ? b("dxh-open", "history", IT("hist.menu", "Version history")) : ""));
-  return Object.assign(W, { list, get: getV, full, record, close, restore, open, upload, fetchRemote, newest });
+  return Object.assign(W, { list, get: getV, full, record, close, restore, open, upload, fetchRemote, newest, put, del });
 })();
 const DXH = DocsHistory;

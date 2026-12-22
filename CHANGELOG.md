@@ -545,6 +545,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Test: WKT-04.
 - App: watch a page, or a page and its sub-pages (More → Watch); edits to it that arrive by sync go to Notifications, one
   unread entry per page, naming who edited it. The watch list is kept per device. Test: WKT-05.
+- App: in version history a version can be kept (the retention rules then leave it; the store's size limit still
+  applies) or deleted by hand (pressed twice; also removed from the page's synced history). The newest version on this
+  device stays. Test: WKT-06.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
