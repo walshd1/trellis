@@ -79,7 +79,8 @@ H.run(async () => {
       const pj = createProject({ name: "Garden" }); const t = createTask({ title: "Plant roses", projectId: pj.id, status: "next" });
       updateTask(t.id, { attachments: [{ id: "att1", name: "plan.txt", type: "text/plain", data: "data:text/plain;base64,aGVsbG8=" }] });
     });
-    await go("settings/data"); await p.click('#viewBody [data-act="iop-exp"]'); await p.waitForTimeout(1500);
+    await go("settings/data"); const had = await ev(() => DX.saved.length); await p.click('#viewBody [data-act="iop-exp"]');
+    await p.waitForFunction(n => DX.saved.length > n, had, { timeout: 20000 }).catch(() => {}); // the ZIP is built asynchronously: wait for the saved file, not a fixed time
     const z = await unzip(ev); const names = Object.keys(z.files);
     ok(/^trellis-space-.*\.zip$/.test(z.name), "a ZIP is saved: " + z.name);
     const beta = names.find(n => /\/Beta\.md$/.test(n)); const task = names.find(n => /\/Plant roses\.md$/.test(n)); const proj = names.find(n => /\/Garden\.md$/.test(n));
