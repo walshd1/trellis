@@ -55,7 +55,7 @@
     if (Store.from(cs, "load", "migrate", "restore", "sandbox", "import")) return;
     cs.ops.forEach(op => {
       const a = op.rec; if (op.coll !== "tasks" || op.kind !== "put" || !a || !op.prev || a.cancelled || a.deletedAt || !isDoneStatus(a) || !(a.relations || []).some(r => r.kind === "blocking")) return;
-      let was; try { was = JSON.parse(op.prev); } catch (e) { return; } if (isDoneStatus(was)) return; // op.prev is the record's JSON before the change: only the save that completed it counts
+      const was = SafeJSON.or(op.prev, null); if (!was || isDoneStatus(was)) return; // op.prev is the record's JSON before the change: only the save that completed it counts
       (a.relations || []).forEach(r => {
         const b = r.kind === "blocking" ? S.tasks[r.taskId] : null; if (!live(b) || Engine.isBlocked(b, S.tasks)) return;
         document.dispatchEvent(new CustomEvent("trellis:notify", { detail: { kind: "unblocked", taskId: b.id, title: b.title, by: a.title || "" } }));
