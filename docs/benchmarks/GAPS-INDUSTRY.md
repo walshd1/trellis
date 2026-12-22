@@ -39,7 +39,7 @@ The "Added" column names the test of a row once it is built.
 | T12 | Tell me when a task that blocked mine is completed | Asana, ClickUp | Missing | Blocked list and filters | S | Med | IG-09 |
 | T13 | Threaded replies on item comments | Linear | Partial | Flat item comments with edit, reactions and mentions; replies on page comments | S | Med | |
 | T14 | Similar-item suggestions while typing a new item's title | Linear, GitHub | Partial | Similar tasks in the clarify step only | S | Med | |
-| T15 | Approvals: an item or step that is approved, sent back or rejected, with the decision recorded | Asana, ClickUp, monday | Missing | A custom state could imitate it | S | Med | |
+| T15 | Approvals: an item or step that is approved, sent back or rejected, with the decision recorded | Asana, ClickUp, monday | Missing | A custom state could imitate it | S | Med | IG-13 |
 | T16 | Capacity hint for the next cycle from the last few cycles' completed work | Linear, Jira | Missing | Needs T2 | S | Med | IG-08 |
 | T17 | Form logic: show or skip a question depending on an earlier answer | Asana, ClickUp, monday | Partial | Form view, public intake form, required properties | S | Med | |
 | T18 | Time in state: how long an item sat in each state; cycle and lead time; days-in-column on a card | Jira, Linear, ClickUp, monday | Missing | The activity history records state changes, so the data exists | M | Med | IG-11 (task panel; days on a board card not built) |

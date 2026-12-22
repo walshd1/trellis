@@ -2003,6 +2003,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/approvals.js": {
+   "area": "plane",
+   "note": "Approvals: a task is sent for approval, then approved, sent back or rejected, with each step recorded (a task panel section); loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/cfd.js": {
    "area": "plane",
    "note": "Cumulative flow diagram on the Analytics page: tasks per state group over the last 14, 30 or 90 days, rebuilt from the activity history; loaded with the \"planepages\" Lazy group."

@@ -338,4 +338,30 @@ H.run(async () => {
     await p.selectOption('[data-act-change="pl-cfd-days"]', "90"); await settle(p);
     ok(await ev(() => S.ui.pl.cfdDays === 90 && document.querySelector('[data-act-change="pl-cfd-days"]').value === "90" && !!document.querySelector(".pl-cfd-band")), "the period can be changed");
   });
+
+  /* IG-13: a task is sent for approval, then approved, sent back or rejected; a decision needs a pending request, each step
+     is recorded with who and when, asking again starts a new round that keeps the log, and a pending request can be
+     withdrawn. The task panel's Approval section does the same with its buttons and note. */
+  await T("IG-13", async ({ p, ev, ok }) => {
+    const r = await ev(() => {
+      S.settings.myName = "Robin"; const t = createTask({ title: "Launch page", status: "next" }), out = { id: t.id };
+      const mb = (cm, l) => cm + "=" + l; out.menu0 = /apv-ask=Ask for approval/.test(taskMenuExtrasHTML(t, mb)); out.sec0 = DRAWER_SECTIONS.some(f => /apv-dr/.test(String(f(t) || "")));
+      out.viaMenu = runTaskMenuExtra("apv-ask", null, [t.id]) === true && Plane.approval(S.tasks[t.id]).state === "pending" && !/apv-ask/.test(taskMenuExtrasHTML(S.tasks[t.id], mb)); Plane.setApproval(t.id, ""); delete S.tasks[t.id].approval; saveTask(S.tasks[t.id]);
+      out.early = Plane.setApproval(t.id, "approved"); out.none = Plane.approval(S.tasks[t.id]);
+      out.ask = Plane.setApproval(t.id, "pending"); out.twice = Plane.setApproval(t.id, "pending"); out.bad = Plane.setApproval(t.id, "maybe");
+      out.back = Plane.setApproval(t.id, "changes", "  Needs the new logo  "); const a = Plane.approval(S.tasks[t.id]); out.a = { state: a.state, by: a.by, note: a.note, log: a.log.map(s => s.state).join(",") };
+      out.again = Plane.setApproval(t.id, "pending"); out.wd = Plane.setApproval(t.id, ""); out.gone = Plane.approval(S.tasks[t.id]); out.kept = S.tasks[t.id].approval.log.map(s => s.state).join(",");
+      return out;
+    });
+    ok(r.menu0 && !r.sec0 && r.viaMenu, "a task never sent for approval has no section; the task menu asks, and stops offering while it is pending");
+    ok(r.early === false && r.none === null && r.ask === true && r.twice === false && r.bad === false, "a decision needs a request; a request is made once; an unknown state is refused");
+    ok(r.back === true && JSON.stringify(r.a) === JSON.stringify({ state: "changes", by: "Robin", note: "Needs the new logo", log: "pending,changes" }), "a decision is recorded with who made it and the note: " + JSON.stringify(r.a));
+    ok(r.again === true && r.wd === true && r.gone === null && r.kept === "pending,changes,pending,", "asking again and withdrawing keep the log: " + r.kept);
+    await ev(id => openDrawer(id), r.id); await p.waitForSelector("#drawer .apv-dr [data-act='apv-ask']", { timeout: 10000 }); await p.click("#drawer [data-act='apv-ask']"); await p.waitForSelector("#drawer #apv-note", { timeout: 10000 });
+    ok(await ev(() => document.querySelector("#drawer .apv-dr").dataset.apv === "pending" && document.querySelectorAll("#drawer [data-act='apv-set']").length === 3), "the panel asks and then offers Approve, Send back and Reject");
+    await p.fill("#drawer #apv-note", "Looks good"); await p.click("#drawer [data-act='apv-set'][data-v='approved']"); await p.waitForSelector("#drawer .apv-dr[data-apv='approved']", { timeout: 10000 }); await settle(p);
+    const ui = await ev(id => ({ a: Plane.approval(S.tasks[id]), chip: document.querySelector("#drawer .apv-chip").textContent, note: document.querySelector("#drawer .apv-note").textContent, steps: document.querySelectorAll("#drawer .apv-step").length, btn: document.querySelector("#drawer [data-act='apv-ask']").textContent }), r.id);
+    ok(ui.a.state === "approved" && ui.a.note === "Looks good" && ui.chip === "Approved" && ui.note === "Looks good" && ui.steps === 6 && ui.btn === "Ask again", "Approve with a note is shown and kept in the history: " + JSON.stringify({ chip: ui.chip, steps: ui.steps, btn: ui.btn }));
+    await ev(() => closeDrawer());
+  });
 });
