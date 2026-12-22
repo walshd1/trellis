@@ -289,6 +289,7 @@ H.run(async () => {
     await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="dxl-open"]');
     await p.waitForSelector("#modalWrap .dxl-list", { timeout: 8000 }).catch(() => {});
     const rows = await ev(() => [...document.querySelectorAll("#modalWrap .dxl-list li .dxl-u")].map(a => a.getAttribute("href")));
+    ok(await ev(() => DocsIO.linkCheck.urlsOf("a (https://en.example/wiki/Foo_(bar)), [b](https://x.example/p?q=1). https://y.example/z!").join(" ") === "https://en.example/wiki/Foo_(bar) https://x.example/p?q=1 https://y.example/z"), "brackets inside an address are kept; the ones around it and trailing punctuation are not");
     ok(rows.length === 2 && rows[0] === good && rows[1] === "http://127.0.0.1:9/gone", "each address once, without the trailing full stop: " + JSON.stringify(rows));
     await p.click('#modalWrap [data-act="dxl-run"]');
     await p.waitForFunction(() => document.querySelectorAll("#modalWrap .dxl-ok, #modalWrap .dxl-bad").length === 2, null, { timeout: 20000 }).catch(() => {});

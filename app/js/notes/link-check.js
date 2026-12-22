@@ -13,7 +13,12 @@
   /** The distinct web addresses in a page's text, in order. @param {string} md @returns {string[]} */
   function urlsOf(md) {
     const out = new Set();
-    for (const m of String(md || "").matchAll(/\bhttps?:\/\/[^\s<>"'`\])]+(?:\([^\s)]*\)[^\s<>"'`\])]*)?/gi)) { const u = m[0].replace(/[.,;:!?*_~]+$/, ""); try { new URL(u); out.add(u); } catch (e) { /* not an address */ } if (out.size >= 200) break; }
+    for (const m of String(md || "").matchAll(/\bhttps?:\/\/[^\s<>"'`]+/gi)) {
+      let u = m[0].replace(/[.,;:!?*_~\])]+$/, ""); // punctuation and closing brackets after the address are the sentence's or the Markdown link's …
+      for (let k = u.length; m[0][k] === ")" && u.split("(").length > u.split(")").length; k++) u += ")"; // … but a ")" that closes a "(" inside the address is its own
+      try { new URL(u); out.add(u); } catch (e) { /* not an address */ }
+      if (out.size >= 200) break;
+    }
     return [...out];
   }
   /** The state chip of one address: Answered, No answer, Checking… or Not checked. */

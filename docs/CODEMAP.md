@@ -2900,7 +2900,7 @@ Import and export for pages
 
 - Loads: start-up; Since the start-up trim, the .docx reader and the Obsidian vault import are js/notes/docs-io-readers.js, loaded on first use.
 - Defines (main: `DocsIO`): `DocsIO`, `DXI`
-- Tests: docs-io.smoke.js, globals.smoke.js, office-export.smoke.js
+- Tests: docs-io.smoke.js, features.smoke.js, globals.smoke.js, office-export.smoke.js, wiki-tools.smoke.js*
 
 <a id="f-js-notes-docs-org-js"></a>
 ### js/notes/docs-org.js
@@ -3079,7 +3079,7 @@ Trellis block editor, the editing part (AFE.mount)
 Check a page's web links
 
 - Loads: lazy, loaded by `js/notes/docs-io.js Lazy.group("linkcheck")`; Lazy, the group "linkcheck" declared in js/notes/docs-io.js: a page's More → Check web links….
-- Tests: none found
+- Tests: features.smoke.js
 
 <a id="f-js-notes-mermaid-render-js"></a>
 ### js/notes/mermaid-render.js
