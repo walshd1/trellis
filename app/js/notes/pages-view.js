@@ -1,5 +1,5 @@
 /* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
- * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates; WKT-13: hidden pages;
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates; WKT-13: hidden pages; WKT-14: page status;
  * WKT-09: the image viewer).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
@@ -177,6 +177,7 @@
     if (!locked) h.push(html`<div class="afp-addrow">${p.icon ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-icon" data-v="${p.id}">${IT("addIcon", "Add icon")}</button>`}${cov ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-cover" data-v="${p.id}">${icH("afpcover")}${IT("addCover", "Add cover")}</button>`}</div>`);
     h.push(html`<textarea class="afp-title" rows="1" data-afp-title="${p.id}" placeholder="${IT("untitled", "Untitled")}" aria-label="${IT("titleAria", "Page title")}" ${locked ? "readonly" : ""} maxlength="300">${p.title || ""}</textarea>`);
     h.push(html`<div class="afp-tools" role="toolbar" aria-label="${IT("pageTools", "Page tools")}">${tb("afp-fav", "star", IT("fav", "Favourite"), p.favorite)}${tb("afp-full", "afpwide", IT("fullWidth", "Full width"), p.full)}${p.deletedAt ? "" : tb("afp-lock", "lock", p.locked ? IT("locked", "Locked") : IT("lock", "Lock page"), p.locked)}${locked ? "" : [tb("afp-sub", "plus", IT("addSub", "Add a sub-page"), false), tb("afp-view", "table", IT("insView", "Linked view"), false), tb("afp-link", "link", IT("linkPage", "Link to page"), false), tb("afp-toc", "afpout", IT("outline", "Outline"), false)]}${tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`)}</div>`);
+    if (PST[p.pstatus]) h.push(html`<button type="button" class="chip afp-pst afp-pst-${p.pstatus}" data-act="afp-pstatus" data-v="${p.id}" title="${IT("pstMenu", "Page status…")}">${PST[p.pstatus]()}</button>`);
     W.headExtras.forEach(f => { try { h.push(raw(f(p, "pages") || "")); } catch (e) { console.error(e); } });
     h.push(html`</div>`, docBodyHTML(key));
     const kids = children(p.id);
@@ -211,6 +212,11 @@
     const el = $q(`[data-afp-title="${CSS.escape(id)}"]`);
     if (el) { if (document.activeElement !== el) el.focus(); } else if (n < 40 && S.route === "page-" + id) setTimeout(() => focusTitle(id, n + 1), 50);
   }
+  /* Page status (page.pstatus: "draft" | "progress" | "ready", else none; docs/benchmarks/GAPS-INDUSTRY.md row D1): a chip under
+     the title, set in More → Page status… or by a click on the chip, and a filter in All docs (js/notes/docs-org-ui.js).
+     Test: test/wiki-tools.smoke.js WKT-14. */
+  const PST = { draft: () => IT("pstDraft", "Draft"), progress: () => IT("pstProgress", "In progress"), ready: () => IT("pstReady", "Ready") };
+  W.pageStatuses = PST;
   /** A new sub-page k of a page that has a sub-page template (page.subTpl, chosen in the parent's More menu) starts with that
    *  template's text, its variables filled in (the XWiki comparison row 15; test/wiki-tools.smoke.js WKT-11). → k */
   function withTpl(k) {
@@ -278,6 +284,7 @@
       b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
       lpGet("wkWatch", {})[p.id] ? b("afp-watch", "bell", IT("unwatch", "Stop watching")) : [b("afp-watch", "bell", IT("watch", "Watch this page"), "", "page"), b("afp-watch", "bell", IT("watchTree", "Watch this page and its sub-pages"), "", "tree")],
       typeof NoteTemplates === "object" && NoteTemplates.templates && NoteTemplates.templates().length && !p.tplBox ? b("afp-subtpl", "list", IT("subTpl", "Template for new sub-pages…")) : "",
+      b("afp-pstatus", "tag", IT("pstMenu", "Page status…")),
       b("afp-hide", "list", p.hidden ? IT("unhide", "Show in lists") : IT("hide", "Hide from lists")),
       b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
       W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
@@ -296,6 +303,13 @@
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="afp-trash-go" data-v="${p.id}">${IT("trashAll", "Move all to the Trash")}</button></div>`));
   };
   ACT["afp-trash-go"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  ACT["afp-pstatus"] = (el, e, c) => {
+    const p = get(c.v); if (!p) return; const cur = PST[p.pstatus] ? p.pstatus : "";
+    const opt = (id, label) => html`<label class="choice"><input type="radio" name="afp-pstatus" data-act-change="afp-pstatus-set" data-v="${p.id}" value="${id}" ${cur === id ? "checked" : ""}><b>${label}</b></label>`;
+    openModal(String(html`<h2>${IT("pstTitle", "Page status")}</h2><p class="sub">${IT("pstSub", "Shown under the title. All docs can filter by it.")}</p>
+      <div class="stack">${opt("", IT("pstNone", "No status"))}${Object.keys(PST).map(k => opt(k, PST[k]()))}</div><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${IT("done", "Done")}</button></div>`));
+  };
+  ACT["afp-pstatus-set"] = el => { const p = get(el.dataset.v); if (!p) return; update(p.id, { pstatus: el.value || null }); render(); };
   ACT["afp-hide"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); update(p.id, { hidden: !p.hidden }); toast(p.hidden ? IT("hidden", "Hidden from the sidebar, the page list and search. Show hidden pages on the Pages page brings it back.") : IT("unhidden", "Shown in lists again")); render(); };
   /* Template for new sub-pages: one of the templates (or none) for the pages made under this one (withTpl). */
   ACT["afp-subtpl"] = (el, e, c) => {

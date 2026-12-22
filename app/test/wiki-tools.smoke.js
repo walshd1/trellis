@@ -197,7 +197,7 @@ H.run(async () => {
       const a = AFP.create({ title: "Glossary", body: "terms" });
       const b = AFP.create({ title: "Guide", body: `see [[page:${a.id}|the glossary]]` });
       const c = AFP.create({ title: "Overview", body: "![[Glossary]]\n\nmore" });
-      S.settings.myName = "Robin"; AFP.update(a.id, { body: "terms and more" }); // modifiedBy is stamped on local writes (the name stays set: a later save of the page stamps it again)
+      S.settings.myName = "Robin"; AFP.update(a.id, { body: "terms and more" }); W9P.flush(); // modifiedBy is stamped on local writes that no timer makes: save now, not from the save timer
       return { a: a.id, b: b.id, c: c.id };
     });
     const info = async id => { await ev(id => go("page-" + id), id); await settle(p); await p.click(`#viewBody .dxr-info[data-dxr-info="${id}"] summary`); await settle(p); return ev(id => document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).innerHTML, id); };
@@ -321,5 +321,26 @@ H.run(async () => {
     await ev(id => ACT["afp-hide"](null, null, { v: id }), ids.a); await settle(p);
     s = await seen();
     ok(s.side[0] && s.search.length === 3 && await ev(() => !document.querySelector(".afp-hid")), "Show in lists undoes it; the switch goes when nothing is hidden");
+  });
+
+  /* WKT-14: More → Page status… sets Draft / In progress / Ready on a page; a chip under the title shows it (a click reopens
+     the choice); All docs gains a status filter while any page has one; No status takes the chip away. */
+  await T("WKT-14", async ({ p, ev, ok }) => {
+    const ids = await ev(() => { const a = AFP.create({ title: "Spec alpha" }); const b = AFP.create({ title: "Spec beta" }); W9P.flush(); return { a: a.id, b: b.id }; });
+    await ev(() => go("docs")); await settle(p);
+    ok(await ev(() => !document.querySelector(".dxo-pst")), "All docs has no status filter while no page has a status");
+    await ev(id => go("page-" + id), ids.a); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-pstatus"]'); await settle(p);
+    await p.check('#modalWrap input[name="afp-pstatus"][value="progress"]'); await settle(p); await ev(() => closeModal()); await settle(p);
+    ok(await ev(id => AFP.get(id).pstatus === "progress" && document.querySelector(".afp-doc .afp-pst").textContent === "In progress", ids.a), "the status is kept and shown as a chip under the title");
+    await p.click(".afp-doc .afp-pst"); await settle(p);
+    await p.check('#modalWrap input[name="afp-pstatus"][value="ready"]'); await settle(p); await ev(() => closeModal()); await settle(p);
+    ok(await ev(() => document.querySelector(".afp-doc .afp-pst-ready").textContent === "Ready"), "a click on the chip changes it");
+    await ev(() => go("docs")); await settle(p);
+    await p.selectOption(".dxo-pst", "ready"); await settle(p);
+    ok(await ev(() => DocsOrg.allDocs().map(x => x.title).join() === "Spec alpha"), "All docs filters by status");
+    await p.selectOption(".dxo-pst", ""); await settle(p);
+    await ev(id => { ACT["afp-pstatus-set"]({ dataset: { v: id }, value: "" }); go("page-" + id); }, ids.a); await settle(p);
+    ok(await ev(id => !AFP.get(id).pstatus && !document.querySelector(".afp-doc .afp-pst"), ids.a), "No status takes the chip away");
   });
 });

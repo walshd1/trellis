@@ -71,7 +71,7 @@ const DocsOrg = (() => {
   /* ---------- all docs ---------- */
   const UKEY = "dxo-docs-v1";
   /** All docs' filters, grouping, sort and view on this device (orphan: "Not linked", js/notes/docs-org-ui.js). */
-  const U = () => Object.assign({ q: "", when: "", fav: false, orphan: false, coll: "", folder: "", tag: "", group: "", sort: "updated", view: "list" }, DX.dl(UKEY, {}) || {});
+  const U = () => Object.assign({ q: "", when: "", fav: false, orphan: false, pstatus: "", coll: "", folder: "", tag: "", group: "", sort: "updated", view: "list" }, DX.dl(UKEY, {}) || {});
   const setU = patch => { DX.sl(UKEY, Object.assign(U(), patch)); };
   const dayStart = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.getTime(); };
   /** Every doc for All docs, filtered (search text, tag, favourite, edited within, collection, folder) and sorted by the view settings. @param {object} [o] the view settings */
@@ -80,7 +80,7 @@ const DocsOrg = (() => {
     const since = { today: dayStart(), "7": now - 7 * 864e5, "30": now - 30 * 864e5 }[String(o.when || "").replace(/^c/, "")] || 0;
     const byCreated = String(o.when || "").startsWith("c");
     let rows = AFP.pages().filter(p => !AFP.isHidden(p)).filter(p => !q || DX.titleOf(p).toLowerCase().includes(q) || String(p.body || "").toLowerCase().includes(q))
-      .filter(p => !since || (byCreated ? p.createdAt : p.updatedAt) >= since).filter(p => !o.fav || p.favorite).filter(p => !o.tag || hasTag(p, o.tag))
+      .filter(p => !since || (byCreated ? p.createdAt : p.updatedAt) >= since).filter(p => !o.fav || p.favorite).filter(p => !o.pstatus || p.pstatus === o.pstatus).filter(p => !o.tag || hasTag(p, o.tag))
       .filter(p => !o.coll || memberIds(getO(o.coll)).includes(p.id)).filter(p => !o.folder || ((getO(o.folder) || {}).members || []).includes(p.id))
       .filter(o.orphan && W.orphanTest ? W.orphanTest() : Boolean); // "Not linked" (js/notes/docs-org-ui.js sets orphanTest)
     const cmp = { updated: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), title: (a, b) => DX.titleOf(a).localeCompare(DX.titleOf(b)) }[o.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));

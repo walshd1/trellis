@@ -4158,7 +4158,7 @@ Dictation and AI suggestions in quick add (globals DICT, DICTATION_TARGETS, pxDi
 
 - Loads: lazy, loaded by `js/settings/ai-switch.js Lazy.group("ai")`; From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load later, at wave5-ui.js's and wave9-ai.js's slots).
 - Defines: `dictationBtnHTML`, `pxDictMode`, `pxDictButtons`, `pxDictInject`, `pxDictLive`, `pxDictAppend`, `pxTokenFor`, `pxSuggestRender`, `pxSuggestBox`, `pxCopilotInput`, `DICT`, `DICTATION_TARGETS`
-- Tests: ai-gate.smoke.js, ai-switch.smoke.js, features.smoke.js
+- Tests: ai-gate.smoke.js, ai-switch.smoke.js, features.smoke.js, wave5-ui.smoke.js
 
 <a id="f-js-ai-stt-local-js"></a>
 ### js/ai/stt-local.js

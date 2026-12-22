@@ -570,6 +570,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: hidden pages. More → Hide from lists takes a page and its sub-pages out of the sidebar tree, the Pages index,
   search and All docs; links, favourites and Recent still open it. "Show hidden pages" on the Pages index (kept on this
   device) brings them back. Test: WKT-13.
+- App: page status. More → Page status… marks a page Draft, In progress or Ready; a chip under the title shows it (click
+  it to change) and All docs can filter by it. Test: WKT-14.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
