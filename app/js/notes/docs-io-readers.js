@@ -1,5 +1,5 @@
 /* Import for pages, the part loaded on first use (prefix dxi; js/notes/docs-io.js loads it): the .docx reader (word/document.xml,
- * numbering, relationships, media to Markdown) and the Obsidian vault import into ordinary pages. Sets DXI._r; uses the helpers
+ * numbering, relationships, media to Markdown), the .odt reader (content.xml, styles, pictures) and the Obsidian vault import into ordinary pages. Sets DXI._r; uses the helpers
  * docs-io.js shares as DXI._h. Lazy (lzJS from docs-io.js on the first .docx or vault import).
  * Tests: test/docs-io.smoke.js. */
 "use strict";
@@ -76,6 +76,89 @@
     return AFP.create({ title: r.title || f.name.replace(/\.docx$/i, ""), body: r.md, parentId: parentId || null });
   }
 
+  /* ---------- .odt (OpenDocument text, from the public OASIS ODF 1.3 specification; the XWiki comparison row 14) ----------
+     content.xml's office:text in order: text:h (its outline level), text:p, text:list (bulleted or numbered by the list
+     style of each level, nested), table:table, and text:section / text:index-body walked into. Inline: text:span with an
+     automatic or named text style (bold, italic, underline, strike-through), text:a links, text:line-break, text:tab,
+     text:s (spaces) and draw:frame/draw:image pictures from the package (data: images); notes and change marks are left
+     out. The title is meta.xml's dc:title, else a paragraph in the Title style. Test: wiki-tools.smoke.js WKT-10. */
+  const NS_ODF = { text: "urn:oasis:names:tc:opendocument:xmlns:text:1.0", style: "urn:oasis:names:tc:opendocument:xmlns:style:1.0", fo: "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0", table: "urn:oasis:names:tc:opendocument:xmlns:table:1.0", xlink: "http://www.w3.org/1999/xlink" };
+  const oa = (el, ns, name) => (el ? el.getAttributeNS(NS_ODF[ns], name) || "" : "");
+  /** An .odt file as Markdown (headings, paragraphs, lists, tables, inline styles, links, pictures). @param {Uint8Array} bytes @returns {Promise<{title: string, md: string}>} */
+  async function odtToMd(bytes) {
+    const ents = await Zip.read(bytes); const get = n => ents.find(e => e.name === n);
+    const cE = get("content.xml"); if (!cE) throw new Error(IT("io.notOdt", "This file is not an OpenDocument text."));
+    const content = xml(utf8(cE.data)); const sE = get("styles.xml"); const styles = sE ? xml(utf8(sE.data)) : null;
+    const txt = {}, para = {}, lists = {};
+    [content, styles].filter(Boolean).forEach(d => {
+      [...d.getElementsByTagNameNS(NS_ODF.style, "style")].forEach(s => {
+        const n = oa(s, "style", "name"); const tp = [...s.getElementsByTagNameNS(NS_ODF.style, "text-properties")][0];
+        if (oa(s, "style", "family") === "paragraph") para[n] = { parent: oa(s, "style", "parent-style-name"), display: (oa(s, "style", "display-name") || n).toLowerCase() };
+        if (tp) txt[n] = { b: /^(bold|[6-9]00)$/.test(oa(tp, "fo", "font-weight")), i: /^(italic|oblique)$/.test(oa(tp, "fo", "font-style")), u: !!oa(tp, "style", "text-underline-style") && oa(tp, "style", "text-underline-style") !== "none", s: !!oa(tp, "style", "text-line-through-style") && oa(tp, "style", "text-line-through-style") !== "none" };
+      });
+      [...d.getElementsByTagNameNS(NS_ODF.text, "list-style")].forEach(ls => { lists[oa(ls, "style", "name")] = kids(ls).map(l => [+oa(l, "text", "level") || 1, l.localName === "list-level-style-number"]); });
+    });
+    const styleOf = (n, seen = 0) => (para[n] ? (/^title$/.test(para[n].display) ? "title" : para[n].parent && seen < 8 ? styleOf(para[n].parent, seen + 1) : "") : "");
+    let title = ""; const mE = get("meta.xml"); if (mE) { const t = first(xml(utf8(mE.data)), "title"); title = t ? t.textContent.trim() : ""; }
+    const images = new Map();
+    async function picture(href) { const path = norm(dec(String(href || "").replace(/^\.\//, ""))); if (images.has(path)) return images.get(path); const e = get(path); const mime = IMG_EXT[extOf(path)]; const u = e && mime ? await dataUrlOf(e.data, mime) : ""; images.set(path, u); return u; }
+    /** The inline content of a paragraph or heading (or a span or link inside one) as Markdown. */
+    async function inline(el) {
+      let out = "";
+      for (const n of el.childNodes) {
+        if (n.nodeType === 3) { out += n.nodeValue; continue; }
+        if (n.nodeType !== 1) continue;
+        const k = n.localName;
+        if (k === "span") { const st = txt[oa(n, "text", "style-name")] || {}; const t = await inline(n); if (!t.trim()) { out += t; continue; } const lead = t.match(/^\s*/)[0], trail = t.match(/\s*$/)[0]; let c = t.trim(); if (st.s) c = `~~${c}~~`; if (st.u) c = `<u>${c}</u>`; if (st.i) c = `*${c}*`; if (st.b) c = `**${c}**`; out += lead + c + trail; }
+        else if (k === "a") { const href = oa(n, "xlink", "href"); const t = await inline(n); out += /^(https?:|mailto:)/i.test(href) ? `[${t.replace(/[[\]]/g, "")}](${href.replace(/[()\s]/g, encodeURIComponent)})` : t; }
+        else if (k === "line-break") out += "<br>";
+        else if (k === "tab") out += " ";
+        else if (k === "s") out += " ".repeat(Math.min(40, +oa(n, "text", "c") || 1));
+        else if (k === "frame") { const im = [...n.getElementsByTagNameNS("*", "image")][0]; const u = im ? await picture(oa(im, "xlink", "href")) : ""; if (u) out += `![image](${u})`; }
+        else if (k === "note" || k === "tracked-changes" || k === "change" || k === "change-start" || k === "change-end" || k === "bookmark" || k === "bookmark-start" || k === "bookmark-end" || k === "soft-page-break") continue;
+        else out += await inline(n); // other wrappers (text:meta, text:ruby-base, fields) keep their text
+      }
+      return out.replace(/(<br>)+$/, "");
+    }
+    const lines = [];
+    const gap = () => { if (lines.length && lines[lines.length - 1] !== "") lines.push(""); };
+    async function list(el, depth, styleName) {
+      const sn = oa(el, "text", "style-name") || styleName; const lv = (lists[sn] || []).find(([l]) => l === depth + 1);
+      for (const it of kids(el)) {
+        if (it.localName !== "list-item" && it.localName !== "list-header") continue;
+        let firstP = true;
+        for (const c of kids(it)) {
+          if (c.localName === "list") { await list(c, depth + 1, sn); continue; }
+          if (c.localName !== "p" && c.localName !== "h") continue;
+          const t = (await inline(c)).trim(); if (!t) continue;
+          lines.push("  ".repeat(depth) + (firstP ? (lv && lv[1] ? "1. " : "- ") : "  ") + t.replace(/<br>/g, " ")); firstP = false;
+        }
+      }
+    }
+    async function block(el) {
+      for (const c of kids(el)) {
+        const k = c.localName;
+        if (k === "h") { const t = (await inline(c)).trim(); if (t) { gap(); lines.push("#".repeat(Math.min(6, Math.max(1, +oa(c, "text", "outline-level") || 1))) + " " + t.replace(/<br>/g, " "), ""); } }
+        else if (k === "p") { const t = (await inline(c)).trim(); if (!t) continue; if (styleOf(oa(c, "text", "style-name")) === "title") { if (!title) { title = t.replace(/<br>/g, " "); continue; } gap(); lines.push("# " + t, ""); continue; } gap(); lines.push(t.replace(/<br>/g, "\n"), ""); }
+        else if (k === "list") { gap(); await list(c, 0, ""); lines.push(""); }
+        else if (k === "table") {
+          const rows = []; const walk = async e => { for (const r of kids(e)) { if (r.localName === "table-row") { const cells = []; for (const cell of kids(r)) { if (cell.localName !== "table-cell" && cell.localName !== "covered-table-cell") continue; const ps = []; for (const p of kids(cell)) if (p.localName === "p" || p.localName === "h") { const t = (await inline(p)).trim(); if (t) ps.push(t.replace(/\|/g, "\\|")); } const rep = Math.min(50, +oa(cell, "table", "number-columns-repeated") || 1); for (let i = 0; i < rep; i++) cells.push(ps.join("<br>")); } while (cells.length && !cells[cells.length - 1]) cells.pop(); if (cells.length) rows.push(cells); } else if (/^table-(header-rows|rows|row-group)$/.test(r.localName)) await walk(r); } };
+          await walk(c);
+          if (rows.length) { gap(); const w = Math.max(...rows.map(r => r.length)); const line = r => "| " + Array.from({ length: w }, (_, i) => r[i] || "").join(" | ") + " |"; lines.push(line(rows[0]), "| " + Array(w).fill("---").join(" | ") + " |", ...rows.slice(1).map(line), ""); }
+        }
+        else if (k === "section" || k === "index-body" || k === "table-of-content" || k === "alphabetical-index") await block(c);
+      }
+    }
+    const body = [...content.getElementsByTagNameNS("urn:oasis:names:tc:opendocument:xmlns:office:1.0", "text")][0];
+    if (body) await block(body);
+    return { title, md: lines.join("\n").replace(/\n{3,}/g, "\n\n").trim() };
+  }
+  /** Import an .odt file as a new page under parentId. @param {File} f @param {string|null} [parentId] @returns {Promise<object>} the page */
+  async function importOdt(f, parentId) {
+    const r = await odtToMd(new Uint8Array(await f.arrayBuffer()));
+    return AFP.create({ title: r.title || f.name.replace(/\.odt$/i, ""), body: r.md, parentId: parentId || null });
+  }
+
   /* ---------- Obsidian vault to ordinary pages ---------- */
   async function obsidian(ents, parentId) {
     ents = ents.filter(e => !/(^|\/)(\.obsidian|\.trash|__MACOSX)\//.test(e.name));
@@ -105,5 +188,5 @@
     try { PagesStore.flush(); } catch (e) { /* pages saved later */ }
     return { pages: made, projects: [] };
   }
-  W._r = { docxToMd, importDocx, obsidian };
+  W._r = { docxToMd, importDocx, odtToMd, importOdt, obsidian };
 })();

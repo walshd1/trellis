@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versie hersteld. De tekst ervoor blijft in de geschiedenis.",
   "dx.hist.menu": "Versiegeschiedenis",
   "dx.io.notDocx": "Dit bestand is geen Word-document.",
+  "dx.io.notOdt": "Dit bestand is geen OpenDocument-tekst.",
   "dx.io.tags": "Labels",
   "dx.io.copyMd": "Kopiëren als Markdown",
   "dx.io.copiedMd": "Pagina gekopieerd als Markdown",

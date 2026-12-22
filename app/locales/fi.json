@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versio palautettu. Aiempi teksti säilyy historiassa.",
   "dx.hist.menu": "Versiohistoria",
   "dx.io.notDocx": "Tämä tiedosto ei ole Word-asiakirja.",
+  "dx.io.notOdt": "Tämä tiedosto ei ole OpenDocument-tekstiasiakirja.",
   "dx.io.tags": "Tunnisteet",
   "dx.io.copyMd": "Kopioi Markdownina",
   "dx.io.copiedMd": "Sivu kopioitu Markdownina",

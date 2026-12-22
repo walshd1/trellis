@@ -7,6 +7,8 @@
 "use strict";
 const { harness, newPage, PNG } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
+const Zip = require("../js/io/zip.js");
+const DocModel = require("../lib/docmodel.js"), Odf = require("../lib/odf.js");
 const H = harness("wiki-tools.smoke.js");
 const { T } = H;
 
@@ -225,5 +227,35 @@ H.run(async () => {
     await p.keyboard.press("Escape"); await settle(p);
     ok(await cap() === null, "Escape closes it");
     void pid;
+  });
+
+  /* WKT-10: Pages → Import takes an .odt file. One written by the app's own ODF writer (lib/odf.js) comes back with its
+     headings, bold / italic, link, bulleted (nested) and numbered lists and table; a hand-made package checks a Title-style
+     paragraph, a bold automatic span style, text:s spaces, a line break, a picture from the package and a note left out. */
+  await T("WKT-10", async ({ p, ev, ok }) => {
+    const imp = async (name, buf) => {
+      await ev(() => go("pages")); await settle(p);
+      await p.click('#viewHead [data-act="afp-import"], #viewBody [data-act="afp-import"]'); await settle(p);
+      await p.setInputFiles('#modalWrap input[type=file]', { name, mimeType: "application/vnd.oasis.opendocument.text", buffer: buf });
+      return p.waitForFunction(n => AFP.pages().find(x => x.title === n), name === "own.odt" ? "own" : "Field notes", { timeout: 8000 }).then(h => h.jsonValue()).catch(() => null);
+    };
+    const doc = DocModel.fromMarkdown("# Report\n\nSome **bold** and *italic* with a [link](https://example.com/a).\n\n- one\n- two\n  - nested\n\n1. first\n2. second\n\n| A | B |\n|---|---|\n| 1 | 2 |\n");
+    const own = await imp("own.odt", Buffer.from(Odf.odt(doc)));
+    const b = own ? own.body : "";
+    ok(!!own, "an .odt from the app's writer (no title in meta.xml) imports as a page named after the file");
+    ok(/^# Report/m.test(b) && /\*\*bold\*\*/.test(b) && /\*italic\*/.test(b) && /\[link\]\(https:\/\/example\.com\/a\)/.test(b), "headings, bold, italic and links come back: " + JSON.stringify(b.slice(0, 200)));
+    ok(/^- one$/m.test(b) && /^  - nested$/m.test(b) && /^1\. first$/m.test(b) && /\| A \| B \|/.test(b) && /\| 1 \| 2 \|/.test(b), "lists (nested, numbered) and the table come back: " + JSON.stringify(b));
+    const T_ = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    const content = `<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="${T_}" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:xlink="http://www.w3.org/1999/xlink">`
+      + `<office:automatic-styles><style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style><style:style style:name="P1" style:family="paragraph" style:parent-style-name="Title"/></office:automatic-styles>`
+      + `<office:body><office:text><text:p text:style-name="P1">Field notes</text:p><text:h text:outline-level="2">Day one</text:h>`
+      + `<text:p>A<text:s text:c="2"/>gap and <text:span text:style-name="T1">strong</text:span> words<text:note><text:note-body><text:p>hidden note</text:p></text:note-body></text:note><text:line-break/>next line</text:p>`
+      + `<text:p><draw:frame><draw:image xlink:href="Pictures/dot.png"/></draw:frame></text:p></office:text></office:body></office:document-content>`;
+    const styles = `<?xml version="1.0" encoding="UTF-8"?><office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><office:styles><style:style style:name="Title" style:display-name="Title" style:family="paragraph"/></office:styles></office:document-styles>`;
+    const pkg = Buffer.from(Zip.write([{ name: "mimetype", data: new TextEncoder().encode("application/vnd.oasis.opendocument.text") }, { name: "content.xml", data: new TextEncoder().encode(content) }, { name: "styles.xml", data: new TextEncoder().encode(styles) }, { name: "Pictures/dot.png", data: new Uint8Array(Buffer.from(PNG, "base64")) }]));
+    const hand = await imp("hand.odt", pkg); const h = hand ? hand.body : "";
+    ok(!!hand, "a paragraph in the Title style gives the title");
+    ok(/^## Day one$/m.test(h) && /A {2}gap and \*\*strong\*\* words/.test(h) && /words\nnext line/.test(h), "outline levels, spaces, an automatic bold style and a line break: " + JSON.stringify(h));
+    ok(/!\[image\]\(data:image\/png;base64,/.test(h) && !/hidden note/.test(h), "the picture comes from the package; the note is left out");
   });
 });

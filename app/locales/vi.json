@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Đã khôi phục phiên bản. Văn bản trước đó vẫn còn trong lịch sử.",
   "dx.hist.menu": "Lịch sử phiên bản",
   "dx.io.notDocx": "Tệp này không phải tài liệu Word.",
+  "dx.io.notOdt": "Tệp này không phải văn bản OpenDocument.",
   "dx.io.tags": "Nhãn",
   "dx.io.copyMd": "Sao chép dạng Markdown",
   "dx.io.copiedMd": "Đã sao chép trang dạng Markdown",

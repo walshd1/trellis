@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "نسخه بازیابی شد. متن پیشین در تاریخچه می‌ماند.",
   "dx.hist.menu": "تاریخچه نسخه‌ها",
   "dx.io.notDocx": "این پرونده یک سند Word نیست.",
+  "dx.io.notOdt": "این پرونده یک متن OpenDocument نیست.",
   "dx.io.tags": "برچسب‌ها",
   "dx.io.copyMd": "کپی به‌صورت Markdown",
   "dx.io.copiedMd": "صفحه به‌صورت Markdown کپی شد",

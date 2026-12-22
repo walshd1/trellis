@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "הגרסה שוחזרה. הטקסט הקודם נשאר בהיסטוריה.",
   "dx.hist.menu": "היסטוריית גרסאות",
   "dx.io.notDocx": "הקובץ הזה אינו מסמך Word.",
+  "dx.io.notOdt": "קובץ זה אינו מסמך טקסט OpenDocument.",
   "dx.io.tags": "תגיות",
   "dx.io.copyMd": "העתקה כ-Markdown",
   "dx.io.copiedMd": "הדף הועתק כ-Markdown",

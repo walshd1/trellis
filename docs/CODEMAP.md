@@ -3187,7 +3187,7 @@ Trellis document model for office exports (CONTRACT.md "Office exports")
 
 - Loads: lazy, loaded by `js/notes/docs-io.js Lazy.group("office")`
 - Defines: `TrellisDocModel`
-- Tests: features.smoke.js, globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js, regex-safety.test.js
+- Tests: features.smoke.js, globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js, regex-safety.test.js, wiki-tools.smoke.js
 
 <a id="f-lib-odf-js"></a>
 ### lib/odf.js
@@ -3196,7 +3196,7 @@ Trellis OpenDocument writers (CONTRACT.md "Office exports")
 
 - Loads: lazy, loaded by `js/notes/docs-io.js Lazy.group("office")`
 - Defines: `TrellisOdf`
-- Tests: features.smoke.js, globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js
+- Tests: features.smoke.js, globals.smoke.js, odf-sanitiser.test.js, odf.test.js, office-export.smoke.js, ooxml.test.js, wiki-tools.smoke.js
 
 <a id="f-lib-ooxml-js"></a>
 ### lib/ooxml.js
@@ -3849,7 +3849,7 @@ Trellis ZIP reader for imports (Todoist, TickTick, DGT GTD and OmniFocus backups
 
 - Loads: start-up
 - Defines (main: `Zip`): `Zip`
-- Tests: csl-citations.smoke.js*, docs-io.smoke.js, files-safety.smoke.js*, g-notes.smoke.js, globals.smoke.js*, helpers.test.js, home-analytics.test.js, inbound-coverage.test.js, io-extra.smoke.js*, io-extra.test.js, io-more.smoke.js, mindwtr-gaps.smoke.js, page-tree.smoke.js*, redteam-client3.smoke.js, render-safety.test.js, wave10-int.smoke.js, wave10-int.test.js, wave5-data.smoke.js*, wave9-data.smoke.js*, workspaces-scope.smoke.js*, zettel.smoke.js*, zip.test.js
+- Tests: csl-citations.smoke.js*, docs-io.smoke.js, files-safety.smoke.js*, g-notes.smoke.js, globals.smoke.js*, helpers.test.js, home-analytics.test.js, inbound-coverage.test.js, io-extra.smoke.js*, io-extra.test.js, io-more.smoke.js, mindwtr-gaps.smoke.js, page-tree.smoke.js*, redteam-client3.smoke.js, render-safety.test.js, wave10-int.smoke.js, wave10-int.test.js, wave5-data.smoke.js*, wave9-data.smoke.js*, wiki-tools.smoke.js, workspaces-scope.smoke.js*, zettel.smoke.js*, zip.test.js
 
 <a id="f-js-io-recovery-snapshots-js"></a>
 ### js/io/recovery-snapshots.js

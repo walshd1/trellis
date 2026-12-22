@@ -559,6 +559,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   with the section. Settings → General's "Change the default" link (from Convert to project) waits for the lazily loaded
   Adding and planning section before focusing its setting. Both came with moving Settings sections out of start-up.
   Tests: bench-features.smoke.js, wave7-ui.smoke.js W7U-11.
+- App: Pages → Import takes OpenDocument text (.odt): headings, paragraphs, bulleted and numbered lists, tables, bold /
+  italic / underline / strike-through, links, line breaks and pictures; notes are left out. Test: WKT-10.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or

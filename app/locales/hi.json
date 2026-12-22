@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "संस्करण पुनर्स्थापित हुआ। पहले का पाठ इतिहास में रहता है।",
   "dx.hist.menu": "संस्करण इतिहास",
   "dx.io.notDocx": "यह फ़ाइल Word दस्तावेज़ नहीं है।",
+  "dx.io.notOdt": "यह फ़ाइल OpenDocument टेक्स्ट नहीं है।",
   "dx.io.tags": "टैग",
   "dx.io.copyMd": "Markdown के रूप में कॉपी करें",
   "dx.io.copiedMd": "पेज Markdown के रूप में कॉपी हुआ",

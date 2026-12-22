@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versionen är återställd. Texten innan finns kvar i historiken.",
   "dx.hist.menu": "Versionshistorik",
   "dx.io.notDocx": "Den här filen är inte ett Word-dokument.",
+  "dx.io.notOdt": "Den här filen är inte en OpenDocument-text.",
   "dx.io.tags": "Etiketter",
   "dx.io.copyMd": "Kopiera som Markdown",
   "dx.io.copiedMd": "Sidan kopierad som Markdown",

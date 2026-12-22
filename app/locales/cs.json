@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Verze obnovena. Předchozí text zůstává v historii.",
   "dx.hist.menu": "Historie verzí",
   "dx.io.notDocx": "Tento soubor není dokument Word.",
+  "dx.io.notOdt": "Tento soubor není textový dokument OpenDocument.",
   "dx.io.tags": "Štítky",
   "dx.io.copyMd": "Kopírovat jako Markdown",
   "dx.io.copiedMd": "Stránka zkopírována jako Markdown",

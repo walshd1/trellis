@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Verzió visszaállítva. Az előző szöveg megmarad az előzményekben.",
   "dx.hist.menu": "Verzióelőzmények",
   "dx.io.notDocx": "Ez a fájl nem Word-dokumentum.",
+  "dx.io.notOdt": "Ez a fájl nem OpenDocument szöveg.",
   "dx.io.tags": "Címkék",
   "dx.io.copyMd": "Másolás Markdownként",
   "dx.io.copiedMd": "Az oldal Markdownként másolva",

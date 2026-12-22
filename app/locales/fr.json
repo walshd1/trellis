@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Version restaurée. Le texte précédent reste dans l’historique.",
   "dx.hist.menu": "Historique des versions",
   "dx.io.notDocx": "Ce fichier n’est pas un document Word.",
+  "dx.io.notOdt": "Ce fichier n’est pas un texte OpenDocument.",
   "dx.io.tags": "Étiquettes",
   "dx.io.copyMd": "Copier en Markdown",
   "dx.io.copiedMd": "Page copiée en Markdown",

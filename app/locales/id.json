@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versi dipulihkan. Teks sebelumnya tetap ada di riwayat.",
   "dx.hist.menu": "Riwayat versi",
   "dx.io.notDocx": "Berkas ini bukan dokumen Word.",
+  "dx.io.notOdt": "Berkas ini bukan teks OpenDocument.",
   "dx.io.tags": "Label",
   "dx.io.copyMd": "Salin sebagai Markdown",
   "dx.io.copiedMd": "Halaman disalin sebagai Markdown",

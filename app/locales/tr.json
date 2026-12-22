@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Sürüm geri yüklendi. Önceki metin geçmişte kalır.",
   "dx.hist.menu": "Sürüm geçmişi",
   "dx.io.notDocx": "Bu dosya bir Word belgesi değil.",
+  "dx.io.notOdt": "Bu dosya bir OpenDocument metni değil.",
   "dx.io.tags": "Etiketler",
   "dx.io.copyMd": "Markdown olarak kopyala",
   "dx.io.copiedMd": "Sayfa Markdown olarak kopyalandı",

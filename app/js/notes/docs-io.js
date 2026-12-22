@@ -7,6 +7,8 @@
  *  - Word documents (.docx): a small pure-JS reader of the OOXML package (word/document.xml, numbering, relationships, media):
  *    headings (Heading 1–6, Title), paragraphs with bold / italic / underline / strike / links / line breaks, bulleted and
  *    numbered lists with levels, tables, and pictures (data: images).
+ *  - OpenDocument text (.odt): content.xml's headings, paragraphs, lists, tables, inline styles, links and pictures
+ *    (the reader is in docs-io-readers.js).
  *  - Obsidian vaults (.zip with a .obsidian/ folder, or wiki-linked Markdown without Notion ids) into ordinary pages: folders
  *    become parent pages, notes pages; [[Note]], [[Note|alias]], [[Note#Heading]] become page links; ![[image.png]] and
  *    ![](image.png) become images; front matter's title and tags are kept (tags as a "Tags:" line). The slip-box importer
@@ -80,6 +82,7 @@ const DocsIO = (() => {
   async function docxToMd(bytes) { return (await readers()).docxToMd(bytes); }
   async function importDocx(f, parentId) { return (await readers()).importDocx(f, parentId); }
   AFP.importers.push({ match: f => /\.docx$/i.test(f.name), run: async (f, parentId) => ({ pages: [await importDocx(f, parentId)] }) });
+  AFP.importers.push({ match: f => /\.odt$/i.test(f.name), run: async (f, parentId) => ({ pages: [await (await readers()).importOdt(f, parentId)] }) }); // OpenDocument text (docs-io-readers.js)
 
   /* ---------- Obsidian vault → ordinary pages ---------- */
   const isVault = ents => ents.some(e => /(^|\/)\.obsidian\//.test(e.name)) || (!ents.some(e => /\.csv$/i.test(e.name)) && !ents.some(e => /\s[0-9a-f]{32}\.md$/i.test(e.name)) && ents.some(e => /\.md$/i.test(e.name) && /\[\[[^\]]+\]\]/.test(utf8(e.data).slice(0, 200000))));

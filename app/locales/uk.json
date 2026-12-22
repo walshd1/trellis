@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Версію відновлено. Попередній текст лишається в історії.",
   "dx.hist.menu": "Історія версій",
   "dx.io.notDocx": "Цей файл не є документом Word.",
+  "dx.io.notOdt": "Цей файл не є текстом OpenDocument.",
   "dx.io.tags": "Мітки",
   "dx.io.copyMd": "Копіювати як Markdown",
   "dx.io.copiedMd": "Сторінку скопійовано як Markdown",

@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versionen er gendannet. Teksten før findes stadig i historikken.",
   "dx.hist.menu": "Versionshistorik",
   "dx.io.notDocx": "Denne fil er ikke et Word-dokument.",
+  "dx.io.notOdt": "Denne fil er ikke et OpenDocument-tekstdokument.",
   "dx.io.tags": "Mærker",
   "dx.io.copyMd": "Kopiér som Markdown",
   "dx.io.copiedMd": "Siden er kopieret som Markdown",

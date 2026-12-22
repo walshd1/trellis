@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Η έκδοση επαναφέρθηκε. Το προηγούμενο κείμενο μένει στο ιστορικό.",
   "dx.hist.menu": "Ιστορικό εκδόσεων",
   "dx.io.notDocx": "Αυτό το αρχείο δεν είναι έγγραφο Word.",
+  "dx.io.notOdt": "Αυτό το αρχείο δεν είναι κείμενο OpenDocument.",
   "dx.io.tags": "Ετικέτες",
   "dx.io.copyMd": "Αντιγραφή ως Markdown",
   "dx.io.copiedMd": "Η σελίδα αντιγράφηκε ως Markdown",

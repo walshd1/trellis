@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "バージョンを復元しました。以前のテキストは履歴に残ります。",
   "dx.hist.menu": "バージョン履歴",
   "dx.io.notDocx": "このファイルは Word 文書ではありません。",
+  "dx.io.notOdt": "このファイルは OpenDocument テキストではありません。",
   "dx.io.tags": "タグ",
   "dx.io.copyMd": "Markdown としてコピー",
   "dx.io.copiedMd": "ページを Markdown としてコピーしました",

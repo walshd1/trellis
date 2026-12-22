@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "已還原版本。先前的文字保留在記錄中。",
   "dx.hist.menu": "版本記錄",
   "dx.io.notDocx": "此檔案不是 Word 文件。",
+  "dx.io.notOdt": "此檔案不是 OpenDocument 文字。",
   "dx.io.tags": "標籤",
   "dx.io.copyMd": "複製為 Markdown",
   "dx.io.copiedMd": "已將頁面複製為 Markdown",

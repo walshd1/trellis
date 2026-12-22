@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Версията е възстановена. Предишният текст остава в историята.",
   "dx.hist.menu": "История на версиите",
   "dx.io.notDocx": "Този файл не е документ на Word.",
+  "dx.io.notOdt": "Този файл не е текстов документ OpenDocument.",
   "dx.io.tags": "Етикети",
   "dx.io.copyMd": "Копирай като Markdown",
   "dx.io.copiedMd": "Страницата е копирана като Markdown",

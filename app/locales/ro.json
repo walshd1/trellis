@@ -7194,6 +7194,7 @@
   "dx.hist.restored": "Versiune restaurată. Textul de dinainte rămâne în istoric.",
   "dx.hist.menu": "Istoric versiuni",
   "dx.io.notDocx": "Acest fișier nu este un document Word.",
+  "dx.io.notOdt": "Acest fișier nu este un text OpenDocument.",
   "dx.io.tags": "Etichete",
   "dx.io.copyMd": "Copiază ca Markdown",
   "dx.io.copiedMd": "Pagina a fost copiată ca Markdown",
