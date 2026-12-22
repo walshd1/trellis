@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} đã bình luận: {text}",
   "plx.dWatch": "Trang đã thay đổi",
   "plx.dWatchBy": "{by} đã sửa trang",
+  "plx.dUnblocked": "Không còn bị chặn: “{by}” đã xong",
   "plx.reqA": "{name} là bắt buộc",
   "plx.req": "Bắt buộc",
   "nav.work": "Công việc",

@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} kommenterade: {text}",
   "plx.dWatch": "Sidan ändrades",
   "plx.dWatchBy": "{by} redigerade sidan",
+  "plx.dUnblocked": "Inte längre blockerad: ”{by}” är klar",
   "plx.reqA": "{name} är obligatorisk",
   "plx.req": "Obligatorisk",
   "nav.work": "Arbete",

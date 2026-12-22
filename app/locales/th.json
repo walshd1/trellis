@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} แสดงความคิดเห็น: {text}",
   "plx.dWatch": "หน้ามีการเปลี่ยนแปลง",
   "plx.dWatchBy": "{by} แก้ไขหน้านี้",
+  "plx.dUnblocked": "ไม่ถูกบล็อกแล้ว: “{by}” เสร็จแล้ว",
   "plx.reqA": "{name} จำเป็น",
   "plx.req": "จำเป็น",
   "nav.work": "งาน",

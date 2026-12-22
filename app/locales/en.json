@@ -7842,6 +7842,7 @@
   "plx.dComment": "{by} commented: {text}",
   "plx.dWatch": "The page changed",
   "plx.dWatchBy": "{by} edited the page",
+  "plx.dUnblocked": "No longer blocked: “{by}” is done",
   "plx.reqA": "{name} is required",
   "plx.req": "Required",
   "nav.work": "Work",

@@ -6,9 +6,9 @@
  * just enough days, and so on down the chain; a follower with room to spare stays where it is.
  * Loads lazily (lazy, loaded by js/plane/plane.js Lazy.group("planepages"), which loads when the browser is idle), not at
  * start-up. Registers: Pipes "task:patch" (sees a date change and, after it is saved, moves the followers), a
- * DRAWER_SECTIONS entry (Dependencies). ACT handlers: dep-shift, dep-lag, dep-fix. Sets Plane.depConflict(a, b, rel) (read
+ * DRAWER_SECTIONS entry (Dependencies), Store.on "change" (a completed blocker: a Notifications entry for each task it frees). ACT handlers: dep-shift, dep-lag, dep-fix. Sets Plane.depConflict(a, b, rel) (read
  * by js/projects/project-gantt.js) and Plane.shiftFollowers(id). Strings: plx.dep.* (locales/lazy.json).
- * Tests: test/industry-gaps.smoke.js (IG-07).
+ * Tests: test/industry-gaps.smoke.js (IG-07, IG-09).
  */
 "use strict";
 (() => {
@@ -47,6 +47,19 @@
     return patch;
   });
 
+  /* Unblocked (docs/benchmarks/GAPS-INDUSTRY.md row T12): when a task that was blocking others is completed, on this device
+     or by a change that arrives by sync, each task it blocked that no other open task still blocks gets an entry in the
+     Notifications inbox (js/plane/work-items.js "trellis:notify", kind "unblocked"). Test: test/industry-gaps.smoke.js IG-09. */
+  Store.on("change", cs => {
+    if (Store.from(cs, "load", "migrate", "restore", "sandbox")) return;
+    cs.ops.forEach(op => {
+      const a = op.rec; if (op.coll !== "tasks" || op.kind !== "put" || !a || !op.prev || a.cancelled || a.deletedAt || !isDoneStatus(a) || isDoneStatus(op.prev)) return;
+      (a.relations || []).forEach(r => {
+        const b = r.kind === "blocking" ? S.tasks[r.taskId] : null; if (!live(b) || Engine.isBlocked(b, S.tasks)) return;
+        document.dispatchEvent(new CustomEvent("trellis:notify", { detail: { kind: "unblocked", taskId: b.id, title: b.title, by: a.title || "" } }));
+      });
+    });
+  });
   /** The predecessors of t that it starts too soon after: [{a, rel}]. */
   const tooSoon = t => (t.relations || []).filter(r => AFTER[r.kind]).map(r => { const a = S.tasks[r.taskId]; const rel = a && (a.relations || []).find(x => FOLLOW[x.kind] && x.taskId === t.id); return rel && depConflict(a, t, rel) ? { a, rel } : null; }).filter(Boolean);
   DRAWER_SECTIONS.push(t => {

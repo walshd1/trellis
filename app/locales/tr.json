@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} yorum yaptı: {text}",
   "plx.dWatch": "Sayfa değişti",
   "plx.dWatchBy": "{by} sayfayı düzenledi",
+  "plx.dUnblocked": "Artık engelli değil: “{by}” tamamlandı",
   "plx.reqA": "{name} zorunlu",
   "plx.req": "Zorunlu",
   "nav.work": "İş",

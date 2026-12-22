@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} نظر داد: {text}",
   "plx.dWatch": "صفحه تغییر کرد",
   "plx.dWatchBy": "{by} صفحه را ویرایش کرد",
+  "plx.dUnblocked": "دیگر مسدود نیست: «{by}» انجام شد",
   "plx.reqA": "{name} الزامی است",
   "plx.req": "الزامی",
   "nav.work": "کار",

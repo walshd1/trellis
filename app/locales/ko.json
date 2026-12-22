@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by}님이 댓글을 남겼습니다: {text}",
   "plx.dWatch": "페이지가 변경됨",
   "plx.dWatchBy": "{by} 님이 페이지를 편집함",
+  "plx.dUnblocked": "차단 해제: “{by}” 완료",
   "plx.reqA": "{name} 필수",
   "plx.req": "필수",
   "nav.work": "작업",

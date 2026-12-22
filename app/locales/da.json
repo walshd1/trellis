@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} kommenterede: {text}",
   "plx.dWatch": "Siden er ændret",
   "plx.dWatchBy": "{by} redigerede siden",
+  "plx.dUnblocked": "Ikke længere blokeret: “{by}” er færdig",
   "plx.reqA": "{name} er påkrævet",
   "plx.req": "Påkrævet",
   "nav.work": "Arbejde",

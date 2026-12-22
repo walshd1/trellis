@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} 留言了：{text}",
   "plx.dWatch": "頁面已變更",
   "plx.dWatchBy": "{by} 編輯了頁面",
+  "plx.dUnblocked": "不再受阻:「{by}」已完成",
   "plx.reqA": "{name} 為必填",
   "plx.req": "必填",
   "nav.work": "工作",

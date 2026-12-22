@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} a comentat: {text}",
   "plx.dWatch": "Pagina s-a schimbat",
   "plx.dWatchBy": "{by} a editat pagina",
+  "plx.dUnblocked": "Nu mai este blocată: „{by}” este gata",
   "plx.reqA": "{name} este obligatoriu",
   "plx.req": "Obligatoriu",
   "nav.work": "Muncă",

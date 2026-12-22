@@ -36,7 +36,7 @@ The "Added" column names the test of a row once it is built.
 | T9 | Workload view: each person's assigned hours or points per week against a capacity | Asana, ClickUp, monday, Planner | Partial | The Planner compares your own planned work with your work hours; per-assignee counts on cycles | M | High for teams | |
 | T10 | Checklist items with their own assignee and due date | Trello, ClickUp | Partial | Steps are text and done; a step can become a task | S | Med | |
 | T11 | Merge two tasks into one (notes, comments, subtasks, attachments) | ClickUp, Asana | Missing | Mark as duplicate; merge for notes and tags | S | Med | |
-| T12 | Tell me when a task that blocked mine is completed | Asana, ClickUp | Missing | Blocked list and filters | S | Med | |
+| T12 | Tell me when a task that blocked mine is completed | Asana, ClickUp | Missing | Blocked list and filters | S | Med | IG-09 |
 | T13 | Threaded replies on item comments | Linear | Partial | Flat item comments with edit, reactions and mentions; replies on page comments | S | Med | |
 | T14 | Similar-item suggestions while typing a new item's title | Linear, GitHub | Partial | Similar tasks in the clarify step only | S | Med | |
 | T15 | Approvals: an item or step that is approved, sent back or rejected, with the decision recorded | Asana, ClickUp, monday | Missing | A custom state could imitate it | S | Med | |

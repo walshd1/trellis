@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} kommentoi: {text}",
   "plx.dWatch": "Sivu muuttui",
   "plx.dWatchBy": "{by} muokkasi sivua",
+  "plx.dUnblocked": "Ei enää estetty: ”{by}” on valmis",
   "plx.reqA": "{name} on pakollinen",
   "plx.req": "Pakollinen",
   "nav.work": "Työ",

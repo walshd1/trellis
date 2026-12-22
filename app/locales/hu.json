@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} hozzászólt: {text}",
   "plx.dWatch": "Az oldal megváltozott",
   "plx.dWatchBy": "{by} szerkesztette az oldalt",
+  "plx.dUnblocked": "Már nincs blokkolva: „{by}” elkészült",
   "plx.reqA": "{name} kötelező",
   "plx.req": "Kötelező",
   "nav.work": "Munka",

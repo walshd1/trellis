@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} がコメントしました: {text}",
   "plx.dWatch": "ページが変更されました",
   "plx.dWatchBy": "{by} さんがページを編集しました",
+  "plx.dUnblocked": "ブロック解除: 「{by}」が完了しました",
   "plx.reqA": "{name} は必須",
   "plx.req": "必須",
   "nav.work": "作業",

@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} reageerde: {text}",
   "plx.dWatch": "De pagina is gewijzigd",
   "plx.dWatchBy": "{by} heeft de pagina bewerkt",
+  "plx.dUnblocked": "Niet langer geblokkeerd: “{by}” is klaar",
   "plx.reqA": "{name} is verplicht",
   "plx.req": "Verplicht",
   "nav.work": "Werk",

@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} skomentował(a): {text}",
   "plx.dWatch": "Strona się zmieniła",
   "plx.dWatchBy": "{by} edytował(a) stronę",
+  "plx.dUnblocked": "Już niezablokowane: „{by}” ukończono",
   "plx.reqA": "{name} jest wymagane",
   "plx.req": "Wymagane",
   "nav.work": "Praca",

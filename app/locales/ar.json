@@ -7820,6 +7820,7 @@
   "plx.dComment": "علّق {by}: {text}",
   "plx.dWatch": "تغيّرت الصفحة",
   "plx.dWatchBy": "عدّل {by} الصفحة",
+  "plx.dUnblocked": "لم تعد محظورة: اكتملت «{by}»",
   "plx.reqA": "{name} مطلوب",
   "plx.req": "مطلوب",
   "nav.work": "العمل",

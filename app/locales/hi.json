@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} ने टिप्पणी की: {text}",
   "plx.dWatch": "पेज बदला",
   "plx.dWatchBy": "{by} ने पेज संपादित किया",
+  "plx.dUnblocked": "अब अवरुद्ध नहीं: “{by}” पूरा हो गया",
   "plx.reqA": "{name} आवश्यक है",
   "plx.req": "आवश्यक",
   "nav.work": "काम",

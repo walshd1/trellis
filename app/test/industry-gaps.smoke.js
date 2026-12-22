@@ -217,4 +217,29 @@ H.run(async () => {
     await ev(() => go("cycle-o2")); await p.waitForSelector(".pl-sec", { timeout: 10000 }).catch(() => {}); await settle(p);
     ok(await ev(() => S.route === "cycle-o2" && !document.querySelector(".pl-cap")), "a finished cycle shows none");
   });
+
+  /* IG-09: completing a task that blocked others files a Notifications entry for each task it frees ("No longer blocked"),
+     which opens that task; a task another open task still blocks gets none until that one is done too; cancelling a
+     blocker files none. */
+  await T("IG-09", async ({ p, ev, ok }) => {
+    const I = await ev(() => {
+      const mk = title => createTask({ title, status: "next" }); const a = mk("Blocker A"), a2 = mk("Blocker A2"), b = mk("Freed B"), c = mk("Held C"), x = mk("Dropped X"), y = mk("After X");
+      const link = (u, v) => { const [nu, nv] = Engine.relate(S.tasks[u.id], S.tasks[v.id], "blocking"); Object.assign(S.tasks[u.id], nu); Object.assign(S.tasks[v.id], nv); saveTask(S.tasks[u.id]); saveTask(S.tasks[v.id]); };
+      link(a, b); link(a, c); link(a2, c); link(x, y);
+      return { a: a.id, a2: a2.id, b: b.id, c: c.id, x: x.id, y: y.id };
+    });
+    const got = [];
+    await p.exposeFunction("__ig9", d => got.push(d)); await ev(() => document.addEventListener("trellis:notify", e => { if (e.detail.kind === "unblocked") window.__ig9({ t: e.detail.title, by: e.detail.by }); }));
+    await ev(id => completeTask(id), I.a); await settle(p);
+    ok(got.length === 1 && got[0].t === "Freed B" && got[0].by === "Blocker A", "one notice: the task with no other open blocker: " + JSON.stringify(got));
+    await ev(id => completeTask(id), I.a2); await settle(p);
+    ok(got.length === 2 && got[1].t === "Held C", "the other is told when its last blocker is done: " + JSON.stringify(got.slice(1)));
+    await ev(id => cancelTask(id), I.x); await settle(p);
+    ok(got.length === 2, "cancelling a blocker files none");
+    await ev(() => go("inbox-notifications")); await p.waitForSelector(".plw-n", { timeout: 10000 }).catch(() => {}); await settle(p);
+    const rows = await ev(() => [...document.querySelectorAll(".plw-n .plw-n-t")].map(e => e.textContent));
+    ok(rows.some(r => /Freed B/.test(r) && /No longer blocked/.test(r) && /Blocker A/.test(r)) && rows.some(r => /Held C/.test(r)), "both are in the Notifications inbox: " + JSON.stringify(rows));
+    await ev(() => { const r = [...document.querySelectorAll(".plw-n")].find(e => /Freed B/.test(e.textContent)); r.querySelector('[data-act="plw-n-open"]').click(); }); await settle(p);
+    ok(await ev(id => S.openId === id, I.b), "opening the entry opens the freed task");
+  });
 });

@@ -7820,6 +7820,7 @@
   "plx.dComment": "{by} okomentoval(a): {text}",
   "plx.dWatch": "Stránka se změnila",
   "plx.dWatchBy": "{by} upravil(a) stránku",
+  "plx.dUnblocked": "Už není blokováno: „{by}“ je hotovo",
   "plx.reqA": "{name} je povinné",
   "plx.req": "Povinné",
   "nav.work": "Práce",

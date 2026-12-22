@@ -283,6 +283,7 @@
     "afp.watchTree",
     "plx.dWatch",
     "plx.dWatchBy",
+    "plx.dUnblocked",
     "afp.trashKidsSub",
     "afp.trashKidsT",
     "afp.trashMore",

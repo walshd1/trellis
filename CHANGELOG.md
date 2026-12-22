@@ -597,6 +597,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `depShift` and relation field `lag`. Test: IG-07.
 - App: capacity hint. A current or upcoming cycle says what is planned beside what the finished cycles of its scope
   completed on average, and marks a plan more than a tenth above that. Test: IG-08.
+- App: unblocked notices. When a task that blocked others is completed (here, or by a change that arrives by sync), each
+  task it frees gets a "No longer blocked" entry in Notifications that opens it. A task another open task still blocks
+  waits for that one. Test: IG-09.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.
