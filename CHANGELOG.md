@@ -564,6 +564,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: a page can have a template for its new sub-pages (More → Template for new sub-pages…); Add sub-page, a new page
   under it and the Sub-page slash command start from that template, its variables filled in. Duplicate keeps the setting.
   Test: WKT-11.
+- App: a page's More → Check web links… lists the page's web addresses and, on Check now, asks each whether it answers
+  (from the browser, without cookies; no answer at all is reported, an error page still counts as an answer). Loaded on
+  first use. Test: WKT-12.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or

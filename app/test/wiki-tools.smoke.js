@@ -278,4 +278,26 @@ H.run(async () => {
     const off = await ev(id => { const before = new Set(AFP.pages().map(x => x.id)); ACT["afp-sub"](null, null, { v: id }); return AFP.pages().find(x => !before.has(x.id)); }, ids.m);
     ok(off && !off.body && !(await ev(id => AFP.get(id).subTpl, ids.m)), "No template turns it off");
   });
+
+  /* WKT-12: More → Check web links… lists a page's web addresses (Markdown links and bare ones, once each, trailing
+     punctuation left off) and Check now marks a local server answering 404 as answering and a closed local port as no answer. */
+  await T("WKT-12", async ({ p, ev, ok }) => {
+    const srv = require("http").createServer((q, r) => { r.writeHead(404); r.end(); }); await new Promise(r => srv.listen(0, "127.0.0.1", r));
+    const good = `http://127.0.0.1:${srv.address().port}/page`; // a local server that answers (with 404: still an answer)
+    const id = await ev(good => { const bad = "http://127.0.0.1:9/gone"; const pg = AFP.create({ title: "Links", body: `See [the app](${good}) and ${bad}. Again: ${good}` }); W9P.flush(); return pg.id; }, good);
+    await ev(id => go("page-" + id), id); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="dxl-open"]');
+    await p.waitForSelector("#modalWrap .dxl-list", { timeout: 8000 }).catch(() => {});
+    const rows = await ev(() => [...document.querySelectorAll("#modalWrap .dxl-list li .dxl-u")].map(a => a.getAttribute("href")));
+    ok(rows.length === 2 && rows[0] === good && rows[1] === "http://127.0.0.1:9/gone", "each address once, without the trailing full stop: " + JSON.stringify(rows));
+    await p.click('#modalWrap [data-act="dxl-run"]');
+    await p.waitForFunction(() => document.querySelectorAll("#modalWrap .dxl-ok, #modalWrap .dxl-bad").length === 2, null, { timeout: 20000 }).catch(() => {});
+    const st = await ev(() => [...document.querySelectorAll("#modalWrap .dxl-list li")].map(li => li.querySelector(".dxl-ok") ? "ok" : li.querySelector(".dxl-bad") ? "bad" : "?"));
+    srv.close();
+    ok(st.join() === "ok,bad", "a server that answers 404 counts as answering, a closed port does not: " + st.join());
+    ok(await ev(() => /1 did not answer/.test(document.querySelector("#modalWrap .dxl-sum").textContent)), "the summary counts the address that did not answer");
+    const none = await ev(() => { const pg = AFP.create({ title: "No links", body: "plain text" }); return pg.id; });
+    await ev(id => { closeModal(); ACT["dxl-open"](null, null, { v: id }); }, none);
+    ok(await ev(() => !!document.querySelector("#modalWrap") && !document.querySelector("#modalWrap .dxl-list") && !document.querySelector('#modalWrap [data-act="dxl-run"]')), "a page without web links says so and offers no check");
+  }, { route: r => (/^http:\/\/127\.0\.0\.1:\d+\//.test(r.request().url()) ? r.continue() : r.abort()) }); // only local addresses get through
 });

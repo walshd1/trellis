@@ -256,6 +256,10 @@
    "area": "notes",
    "note": "Lazy, loaded by js/notes/docs-io.js (DXI.docxToMd / importDocx / obsidian and the page importers that call them)."
   },
+  "js/notes/link-check.js": {
+   "area": "notes",
+   "note": "Lazy, the group \"linkcheck\" declared in js/notes/docs-io.js: a page's More → Check web links…."
+  },
   "js/notes/docs-org.js": {
    "area": "notes"
   },

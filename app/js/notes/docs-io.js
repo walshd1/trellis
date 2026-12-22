@@ -92,6 +92,9 @@ const DocsIO = (() => {
 
   /* ---------- export: Copy as Markdown ---------- */
   AFP.moreItems.push((p, b) => b("dxi-copymd", "copy", IT("io.copyMd", "Copy as Markdown")));
+  /* Check web links (js/notes/link-check.js, loaded on first use; test/wiki-tools.smoke.js WKT-12) */
+  Lazy.group("linkcheck", { files: ["js/notes/link-check.js"], area: "notes", kb: 5 }); Lazy.act("linkcheck", "dxl-open", "dxl-run");
+  AFP.moreItems.push((p, b) => b("dxl-open", "link", IT("lk.menu", "Check web links…")));
   ACT["dxi-copymd"] = (el, e, c) => { closeModal(); const p = DX.page(c.v); if (p) DX.copy(AFP.pageMd(p), IT("io.copiedMd", "Copied the page as Markdown")); };
 
   W._h = { utf8, IMG_EXT, extOf, norm, dirOf, dec, dataUrlOf }; // for js/notes/docs-io-readers.js
