@@ -241,7 +241,7 @@
   /* ---------- "More" dialog ---------- */
   ACT["afp-more"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const locked = !!p.locked || !!p.deletedAt;
-    const b = (act, icon, label, cls = "", mode = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}" data-mode="${mode}">${icH(icon)}<b>${label}</b></button>`;
+    const b = (act, icon, label, cls = "", mode = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}"${mode ? html` data-mode="${mode}"` : ""}>${icH(icon)}<b>${label}</b></button>`;
     const wsSel = multiWs() ? html`<label class="lbl">${IT("moveWs", "Workspace")}</label><select class="ctl" data-act-change="afp-move-ws" data-v="${p.id}">${[{ id: DEF, name: OrgWs.name(DEF) }].concat(OrgWs.list().filter(w => w.id !== DEF)).map(w => html`<option value="${w.id}" ${wsOf(p) === w.id ? "selected" : ""}>${w.name}</option>`)}</select>` : "";
     openModal(String(html`<h2>${titleOf(p)}</h2><div class="stack afp-menu">${[
       locked ? "" : [b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")), b("afp-move", "folder", IT("moveTo", "Move to…")), b("afp-icon", "spark", IT("changeIcon", "Change icon")), b("afp-cover", "afpcover", IT("changeCover", "Change cover"))],
