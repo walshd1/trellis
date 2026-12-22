@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Titta in",
   "dx.info.title": "Info",
   "dx.info.out": "Länkar till",
+  "dx.info.more": "och {count} till",
+  "dx.info.embeds": "Bäddar in",
   "dx.j.created": "Skapade den här dagen",
   "dx.j.updated": "Uppdaterade den här dagen",
   "dx.j.datePage": "Allt på det här datumet",

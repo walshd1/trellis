@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Snel bekijken",
   "dx.info.title": "Info",
   "dx.info.out": "Linkt naar",
+  "dx.info.more": "en nog {count}",
+  "dx.info.embeds": "Sluit in",
   "dx.j.created": "Op deze dag gemaakt",
   "dx.j.updated": "Op deze dag bijgewerkt",
   "dx.j.datePage": "Alles op deze datum",

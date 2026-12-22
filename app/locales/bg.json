@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Надникване",
   "dx.info.title": "Информация",
   "dx.info.out": "Връзки към",
+  "dx.info.more": "и още {count}",
+  "dx.info.embeds": "Вгражда",
   "dx.j.created": "Създадени в този ден",
   "dx.j.updated": "Обновени в този ден",
   "dx.j.datePage": "Всичко на тази дата",

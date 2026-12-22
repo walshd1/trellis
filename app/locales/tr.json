@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Göz at",
   "dx.info.title": "Bilgi",
   "dx.info.out": "Bağlantı verdikleri",
+  "dx.info.more": "ve {count} tane daha",
+  "dx.info.embeds": "Gömülü",
   "dx.j.created": "Bu gün oluşturulanlar",
   "dx.j.updated": "Bu gün güncellenenler",
   "dx.j.datePage": "Bu tarihteki her şey",

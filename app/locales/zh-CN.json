@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "速览",
   "dx.info.title": "信息",
   "dx.info.out": "链接到",
+  "dx.info.more": "以及另外 {count} 个",
+  "dx.info.embeds": "嵌入",
   "dx.j.created": "当天创建",
   "dx.j.updated": "当天更新",
   "dx.j.datePage": "此日期的全部内容",

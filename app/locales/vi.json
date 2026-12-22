@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Xem nhanh",
   "dx.info.title": "Thông tin",
   "dx.info.out": "Liên kết đến",
+  "dx.info.more": "và {count} mục khác",
+  "dx.info.embeds": "Nhúng",
   "dx.j.created": "Tạo trong ngày này",
   "dx.j.updated": "Cập nhật trong ngày này",
   "dx.j.datePage": "Mọi thứ trong ngày này",

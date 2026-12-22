@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "ดูด่วน",
   "dx.info.title": "ข้อมูล",
   "dx.info.out": "ลิงก์ไปยัง",
+  "dx.info.more": "และอีก {count} รายการ",
+  "dx.info.embeds": "ฝัง",
   "dx.j.created": "สร้างในวันนี้",
   "dx.j.updated": "อัปเดตในวันนี้",
   "dx.j.datePage": "ทุกอย่างในวันที่นี้",

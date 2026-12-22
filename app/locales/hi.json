@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "झलक",
   "dx.info.title": "जानकारी",
   "dx.info.out": "इनसे लिंक",
+  "dx.info.more": "और {count} और",
+  "dx.info.embeds": "एम्बेड",
   "dx.j.created": "इस दिन बनाए गए",
   "dx.j.updated": "इस दिन अपडेट किए गए",
   "dx.j.datePage": "इस तारीख़ का सब कुछ",

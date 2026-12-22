@@ -550,6 +550,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   device stays. Test: WKT-06.
 - App: All docs has a Not linked switch listing the orphan pages: no parent page, no link from a page or task, in no folder
   or collection. Test: WKT-07.
+- App: a page's Info names who edited it last, lists the pages and tasks linking to it (each opens on a click) and the
+  pages it embeds. Test: WKT-08.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or

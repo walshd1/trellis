@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Kurkista",
   "dx.info.title": "Tiedot",
   "dx.info.out": "Linkit kohteisiin",
+  "dx.info.more": "ja {count} muuta",
+  "dx.info.embeds": "Upottaa",
   "dx.j.created": "Luotu tänä päivänä",
   "dx.j.updated": "Päivitetty tänä päivänä",
   "dx.j.datePage": "Kaikki tältä päivältä",

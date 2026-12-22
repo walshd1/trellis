@@ -53,7 +53,7 @@
 | 37 | What's new | Missing | | |
 | 38 | Sandbox with sample content | Partial | Sample tasks; no sample pages | |
 | 39 | Invite by e-mail | Partial | Invite links | |
-| 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | |
+| 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | WKT-08 (last editor, the linking pages listed, embedded pages) |
 | 41 | Edit a page as raw source | Partial | Source mode for slip-box notes only | WKT-02 |
 | 42 | Link to a heading; send by mail | Partial | Copy link to a page or block | |
 

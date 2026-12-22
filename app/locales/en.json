@@ -7819,6 +7819,8 @@
   "dx.peek.peek": "Peek",
   "dx.info.title": "Info",
   "dx.info.out": "Links to",
+  "dx.info.more": "and {count} more",
+  "dx.info.embeds": "Embeds",
   "dx.j.created": "Created this day",
   "dx.j.updated": "Updated this day",
   "dx.j.datePage": "Everything on this date",

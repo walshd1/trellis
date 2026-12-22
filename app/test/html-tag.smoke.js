@@ -1537,14 +1537,16 @@ const SNAP_DXV = async ([[jid, aid, bid]]) => {
       + `<div class="afp-seg"><span class="afp-mention" data-route="page-${aid}" data-md="1">m</span><span class="afp-mention w11n-embed" data-route="page-${bid}" data-afp-tok="1">e</span></div><div class="afp-doc"><div class="afp-card" id="htc">c</div></div>`;
     vb.appendChild(host);
     const toggle = () => document.dispatchEvent(new Event("toggle"));
+    // Last edited by, the lists of linking and embedded pages and the Embeds row came after the conversion (WKT-08): left out of both sides
+    const infoNow = () => [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML.replace(/<div><dt>(Last edited by|Embeds)<\/dt><dd>.*?<\/dd><\/div>/g, "").replace(/<div class="dxr-info-l">.*?<\/div>/g, "")).join("|");
     const probe = document.createElement("details"); probe.className = "dxr-info"; host.appendChild(probe);
     probe.dispatchEvent(new Event("toggle", { bubbles: false })); host.querySelectorAll(".dxr-info[data-dxr-info]").forEach(d => { d.open = true; });
     probe.dispatchEvent(new Event("toggle", { bubbles: false })); toggle();
-    out.info = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+    out.info = infoNow();
     out.journal = host.querySelectorAll(".dxr-journal")[0].innerHTML; out["journal other"] = host.querySelectorAll(".dxr-journal")[1].innerHTML;
     host.querySelectorAll(".afp-mention, .afp-card").forEach((c, i) => { c.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); const b = document.getElementById("dxr-lvs"); out["switch " + i] = b ? b.innerHTML : ""; });
     AFP.update(aid, { createdBy: "Bob " + `<b>&amp;"` }); probe.dispatchEvent(new Event("toggle", { bubbles: false }));
-    out["info author"] = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+    out["info author"] = infoNow();
   } finally { host.remove(); closeModal(); }
   return out;
 };

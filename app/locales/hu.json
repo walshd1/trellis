@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Betekintés",
   "dx.info.title": "Infó",
   "dx.info.out": "Hivatkozik",
+  "dx.info.more": "és még {count}",
+  "dx.info.embeds": "Beágyaz",
   "dx.j.created": "Ezen a napon létrehozva",
   "dx.j.updated": "Ezen a napon frissítve",
   "dx.j.datePage": "Minden ezen a napon",

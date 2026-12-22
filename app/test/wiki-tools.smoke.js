@@ -187,4 +187,24 @@ H.run(async () => {
     await p.click('#viewBody .dxo-orphan input'); await settle(p);
     ok(await ev(() => [...document.querySelectorAll("#viewBody .dxo-t")].some(x => x.textContent === "Linked to")), "switching it off lists every page again");
   });
+
+  /* WKT-08: a page's Info names who edited it last, lists the pages linking to it (each one a link that opens it) and,
+     for a page that embeds others (![[Title]]), counts and lists them. */
+  await T("WKT-08", async ({ p, ev, ok }) => {
+    const ids = await ev(() => {
+      const a = AFP.create({ title: "Glossary", body: "terms" });
+      const b = AFP.create({ title: "Guide", body: `see [[page:${a.id}|the glossary]]` });
+      const c = AFP.create({ title: "Overview", body: "![[Glossary]]\n\nmore" });
+      const was = S.settings.myName; S.settings.myName = "Robin"; AFP.update(a.id, { body: "terms and more" }); S.settings.myName = was; // modifiedBy is stamped on local writes
+      return { a: a.id, b: b.id, c: c.id };
+    });
+    const info = async id => { await ev(id => go("page-" + id), id); await settle(p); await p.click(`#viewBody .dxr-info[data-dxr-info="${id}"] summary`); await settle(p); return ev(id => document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).innerHTML, id); };
+    const a = await info(ids.a);
+    ok(/Last edited by<\/dt><dd>Robin/.test(a), "Info names who edited the page last");
+    ok(/Linked from<\/dt><dd>1/.test(a) && new RegExp(`data-route="page-${ids.b}">Guide`).test(a), "Info lists the page linking here");
+    const c = await info(ids.c);
+    ok(/Embeds<\/dt><dd>1/.test(c) && new RegExp(`data-route="page-${ids.a}">Glossary`).test(c), "Info counts and lists the embedded page");
+    await p.click(`#viewBody .dxr-info[data-dxr-info="${ids.c}"] [data-route="page-${ids.a}"]`); await settle(p);
+    ok(await ev(id => S.route === "page-" + id, ids.a), "a listed page opens on a click");
+  });
 });

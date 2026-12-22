@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "نگاه سریع",
   "dx.info.title": "اطلاعات",
   "dx.info.out": "پیوند به",
+  "dx.info.more": "و {count} مورد دیگر",
+  "dx.info.embeds": "جاسازی‌ها",
   "dx.j.created": "ساخته‌شده در این روز",
   "dx.j.updated": "به‌روزشده در این روز",
   "dx.j.datePage": "همه‌چیز در این تاریخ",

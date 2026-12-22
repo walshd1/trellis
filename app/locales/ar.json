@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "إلقاء نظرة",
   "dx.info.title": "معلومات",
   "dx.info.out": "يرتبط بـ",
+  "dx.info.more": "و{count} غيرها",
+  "dx.info.embeds": "تضمين",
   "dx.j.created": "أُنشئت في هذا اليوم",
   "dx.j.updated": "حُدّثت في هذا اليوم",
   "dx.j.datePage": "كل شيء في هذا التاريخ",

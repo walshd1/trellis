@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Previzualizare",
   "dx.info.title": "Informații",
   "dx.info.out": "Trimite la",
+  "dx.info.more": "și încă {count}",
+  "dx.info.embeds": "Încorporează",
   "dx.j.created": "Create în această zi",
   "dx.j.updated": "Actualizate în această zi",
   "dx.j.datePage": "Tot ce e la această dată",

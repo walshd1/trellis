@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "ピーク",
   "dx.info.title": "情報",
   "dx.info.out": "リンク先",
+  "dx.info.more": "ほか {count} 件",
+  "dx.info.embeds": "埋め込み",
   "dx.j.created": "この日に作成",
   "dx.j.updated": "この日に更新",
   "dx.j.datePage": "この日付のすべて",

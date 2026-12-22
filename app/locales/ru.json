@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Предпросмотр",
   "dx.info.title": "Сведения",
   "dx.info.out": "Ссылается на",
+  "dx.info.more": "и ещё {count}",
+  "dx.info.embeds": "Встраивает",
   "dx.j.created": "Созданы в этот день",
   "dx.j.updated": "Изменены в этот день",
   "dx.j.datePage": "Всё за эту дату",

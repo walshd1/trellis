@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Podgląd",
   "dx.info.title": "Informacje",
   "dx.info.out": "Odnośniki do",
+  "dx.info.more": "i {count} więcej",
+  "dx.info.embeds": "Osadza",
   "dx.j.created": "Utworzone tego dnia",
   "dx.j.updated": "Zaktualizowane tego dnia",
   "dx.j.datePage": "Wszystko z tego dnia",

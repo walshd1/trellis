@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Перегляд",
   "dx.info.title": "Відомості",
   "dx.info.out": "Посилається на",
+  "dx.info.more": "і ще {count}",
+  "dx.info.embeds": "Вбудовує",
   "dx.j.created": "Створені цього дня",
   "dx.j.updated": "Оновлені цього дня",
   "dx.j.datePage": "Усе за цю дату",

@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "הצצה",
   "dx.info.title": "מידע",
   "dx.info.out": "מקשר אל",
+  "dx.info.more": "ועוד {count}",
+  "dx.info.embeds": "מטמיע",
   "dx.j.created": "נוצרו ביום זה",
   "dx.j.updated": "עודכנו ביום זה",
   "dx.j.datePage": "הכול בתאריך זה",

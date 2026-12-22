@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Kig",
   "dx.info.title": "Info",
   "dx.info.out": "Linker til",
+  "dx.info.more": "og {count} mere",
+  "dx.info.embeds": "Indlejrer",
   "dx.j.created": "Oprettet denne dag",
   "dx.j.updated": "Opdateret denne dag",
   "dx.j.datePage": "Alt på denne dato",

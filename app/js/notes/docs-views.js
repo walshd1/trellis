@@ -3,7 +3,8 @@
  * Globals: adds peek, decorateEmbeds, switchView to DocsViews (defined at start-up by js/notes/docs-png-export.js, which also
  * keeps the journal header placeholder and the Ctrl+click peek). Registers: ACT dxr-peek-open, dxr-sync, dxr-lv-peek, dxr-lv;
  * AFTER. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page waits for that group before it is drawn).
- * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-56). */
+ * Tests: test/r2-affine.smoke.js, test/pages-parity.smoke.js, test/r10.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-56),
+ * test/wiki-tools.smoke.js (WKT-08: Info). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
@@ -99,11 +100,17 @@
   const outgoing = p => new Set((String(p.body || "").match(/\[\[page:([A-Za-z0-9_-]+)/g) || []).map(x => x.slice(7))).size;
   /* The header holds stable placeholders (its HTML must not change with every edit, or the page re-renders under the
      caret); the numbers are filled in after each render and when Info opens. */
-  /** The page info list: words, characters, created, edited, backlinks and sub-pages. */
+  /** The pages a page embeds (![[Title]] blocks whose title names a page), for Info. */
+  const embedsOf = p => { const t = new Map(AFP.pages().map(x => [DX.titleOf(x).toLowerCase(), x])); return [...new Set((String(p.body || "").match(/!\[\[([^\]|#]+)/g) || []).map(m => m.slice(3).trim().toLowerCase()))].map(k => t.get(k)).filter(x => x && x.id !== p.id); };
+  /** The page info list: created, edited and by whom, words, the pages and tasks linking here (each one a link), the
+   *  links out and the pages it embeds (the XWiki comparison row 40; test/wiki-tools.smoke.js WKT-08). */
   function infoHTML(rec) {
-    let back = 0; try { back = AFP.backlinks(rec.id).length; } catch (e) { back = 0; }
+    let back = []; try { back = AFP.backlinks(rec.id); } catch (e) { back = []; }
+    const by = (typeof TrellisSpaces === "object" && TrellisSpaces.lastEditor && TrellisSpaces.lastEditor(rec)) || rec.modifiedBy || "";
     const row = (k, v) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`;
-    return String(html`${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back))}${row(IT("info.out", "Links to"), String(outgoing(rec)))}`);
+    const links = l => html`<div class="dxr-info-l">${l.slice(0, 8).map(x => html`<button type="button" class="linkish" data-act="nav" data-route="${x.route}">${x.label || LX("afp.untitled", "Untitled")}</button>`)}${l.length > 8 ? html`<span class="muted">${IT("info.more", "and {count} more", { count: l.length - 8 })}</span>` : ""}</div>`;
+    const emb = embedsOf(rec).map(x => ({ route: "page-" + x.id, label: DX.titleOf(x) }));
+    return String(html`${row(LX("i7.s.Created", "Created"), DX.fmtWhenTs(rec.createdAt))}${row(LX("i7.s.Updated", "Updated"), DX.fmtWhenTs(rec.updatedAt))}${rec.createdBy ? row(LX("om.k.createdBy", "Created by"), rec.createdBy) : ""}${by ? row(LX("om.k.modifiedBy", "Last edited by"), OM.who(by)) : ""}${row(LX("dx.ed.p.words", "Words"), String(words(rec)))}${row(LX("dx.ed.p.backlinks", "Linked from"), String(back.length))}${back.length ? links(back) : ""}${row(IT("info.out", "Links to"), String(outgoing(rec)))}${emb.length ? html`${row(IT("info.embeds", "Embeds"), String(emb.length))}${links(emb)}` : ""}`);
   }
   /** Info sits in the type / property row under the title (no extra line) and opens as a small panel over the page. */
   function placeInfo() {
@@ -135,6 +142,7 @@
   #modalWrap.dxr-peekwrap .modal{width:min(860px,calc(100vw - 32px));max-width:none}.dxr-peek-h{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.dxr-peek-t{font-size:18px}.dxr-peek-b{max-height:70vh;overflow-y:auto}.dxr-peek:focus{outline:none}
   .dxr-sync,.dxr-lvb{margin-inline-start:6px}.w11n-embed.dxr-editing{border-inline-start-color:var(--warn,#c80)}.dxr-synced .afe-ed{min-height:80px;padding-left:8px}
   .dxr-lvs{position:fixed;z-index:61;display:flex;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);padding:4px}.dxr-lvs[hidden]{display:none}
+  .dxr-info-l{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0 0 6px}.dxr-info-l .linkish{font-size:12px}
   .dxr-info{position:relative;font-size:13px}.dxr-info summary{cursor:pointer;display:inline-flex;gap:4px;align-items:center;list-style:none}.dxr-info summary::-webkit-details-marker{display:none}.dxr-info dl{position:absolute;top:100%;left:0;z-index:30;display:grid;grid-template-columns:repeat(2,minmax(110px,1fr));gap:4px 12px;margin:4px 0 0;padding:8px 10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow);min-width:260px;color:var(--muted)}.dxr-info dt{font-size:11.5px}.dxr-info dd{margin:0;color:var(--fg)}
   .dxr-journal{margin:4px 0 8px;font-size:13px}.dxr-jin{display:flex;flex-direction:column;gap:4px}.dxr-jl{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
   `);

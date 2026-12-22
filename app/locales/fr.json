@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Aperçu",
   "dx.info.title": "Infos",
   "dx.info.out": "Liens vers",
+  "dx.info.more": "et {count} de plus",
+  "dx.info.embeds": "Intègre",
   "dx.j.created": "Créés ce jour-là",
   "dx.j.updated": "Modifiés ce jour-là",
   "dx.j.datePage": "Tout à cette date",

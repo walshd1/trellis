@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Náhled",
   "dx.info.title": "Informace",
   "dx.info.out": "Odkazuje na",
+  "dx.info.more": "a {count} dalších",
+  "dx.info.embeds": "Vkládá",
   "dx.j.created": "Vytvořeno v tento den",
   "dx.j.updated": "Upraveno v tento den",
   "dx.j.datePage": "Vše k tomuto datu",

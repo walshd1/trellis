@@ -7797,6 +7797,8 @@
   "dx.peek.peek": "Intip",
   "dx.info.title": "Info",
   "dx.info.out": "Menautkan ke",
+  "dx.info.more": "dan {count} lainnya",
+  "dx.info.embeds": "Menyematkan",
   "dx.j.created": "Dibuat hari ini",
   "dx.j.updated": "Diperbarui hari ini",
   "dx.j.datePage": "Semua di tanggal ini",
