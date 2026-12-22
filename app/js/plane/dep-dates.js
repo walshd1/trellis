@@ -49,9 +49,10 @@
 
   /* Unblocked (docs/benchmarks/GAPS-INDUSTRY.md row T12): when a task that was blocking others is completed, on this device
      or by a change that arrives by sync, each task it blocked that no other open task still blocks gets an entry in the
-     Notifications inbox (js/plane/work-items.js "trellis:notify", kind "unblocked"). Test: test/industry-gaps.smoke.js IG-09. */
+     Notifications inbox (js/plane/work-items.js "trellis:notify", kind "unblocked"). Not for an import: it can complete thousands of tasks in one change set,
+     and a notice each made the 5000-task re-import a third slower. Test: test/industry-gaps.smoke.js IG-09. */
   Store.on("change", cs => {
-    if (Store.from(cs, "load", "migrate", "restore", "sandbox")) return;
+    if (Store.from(cs, "load", "migrate", "restore", "sandbox", "import")) return;
     cs.ops.forEach(op => {
       const a = op.rec; if (op.coll !== "tasks" || op.kind !== "put" || !a || !op.prev || a.cancelled || a.deletedAt || !isDoneStatus(a) || isDoneStatus(op.prev)) return;
       (a.relations || []).forEach(r => {

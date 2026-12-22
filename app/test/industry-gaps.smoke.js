@@ -220,7 +220,7 @@ H.run(async () => {
 
   /* IG-09: completing a task that blocked others files a Notifications entry for each task it frees ("No longer blocked"),
      which opens that task; a task another open task still blocks gets none until that one is done too; cancelling a
-     blocker files none. */
+     blocker files none, nor does an import. */
   await T("IG-09", async ({ p, ev, ok }) => {
     const I = await ev(() => {
       const mk = title => createTask({ title, status: "next" }); const a = mk("Blocker A"), a2 = mk("Blocker A2"), b = mk("Freed B"), c = mk("Held C"), x = mk("Dropped X"), y = mk("After X");
@@ -236,6 +236,10 @@ H.run(async () => {
     ok(got.length === 2 && got[1].t === "Held C", "the other is told when its last blocker is done: " + JSON.stringify(got.slice(1)));
     await ev(id => cancelTask(id), I.x); await settle(p);
     ok(got.length === 2, "cancelling a blocker files none");
+    // an import can complete thousands of tasks in one change set: it files no notices (and the big re-import keeps its speed,
+    // taskwarrior-big.smoke.js TWBIG-03, which was a third slower with them)
+    await ev(() => { const u = createTask({ title: "Imported blocker", status: "next" }), v = createTask({ title: "Imported follower", status: "next" }); relateTasks(u.id, v.id, "blocking"); Store.withOrigin("import", () => completeTask(u.id)); }); await settle(p);
+    ok(got.length === 2, "a blocker completed by an import files none: " + JSON.stringify(got.slice(2)));
     await ev(() => go("inbox-notifications")); await p.waitForSelector(".plw-n", { timeout: 10000 }).catch(() => {}); await settle(p);
     const rows = await ev(() => [...document.querySelectorAll(".plw-n .plw-n-t")].map(e => e.textContent));
     ok(rows.some(r => /Freed B/.test(r) && /No longer blocked/.test(r) && /Blocker A/.test(r)) && rows.some(r => /Held C/.test(r)), "both are in the Notifications inbox: " + JSON.stringify(rows));
@@ -273,4 +277,5 @@ H.run(async () => {
     ok((await snap()).aDel && await ev(() => document.querySelector("#modalWrap, .modal") === null || document.querySelector(".modal") === null), "picking it merges and closes the dialog");
     ok(await ev(I => /data-cm="mg-merge"/.test(taskMenuExtrasHTML(S.tasks[I.b], (cm, l) => `<button data-cm="${cm}">${l}</button>`)) && !/mg-merge/.test(taskMenuExtrasHTML({ id: "x", deletedAt: 1, relations: [] }, cm => cm)), I), "the task menu offers Merge for a live task, not for one in Trash");
   });
+
 });
