@@ -1,5 +1,6 @@
 /* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
- * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch).
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch;
+ * WKT-09: the image viewer).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
  * live merge of synced edits into them, the board drag in linked views, the page actions (new page, sub-page, favourite,
@@ -237,6 +238,27 @@
     toast(IT("trashed", "{count, plural, one {Moved the page to the Trash} other {Moved # pages to the Trash}}", { count: n }), () => restore(id));
     if (String(S.route) === "page-" + id || descendants(id).some(d => String(S.route) === "page-" + d.id)) go2(p.parentId && get(p.parentId) && !get(p.parentId).deletedAt ? "page-" + p.parentId : "pages");
   }
+
+  /* ---------- image viewer (the XWiki comparison row 12; test/wiki-tools.smoke.js WKT-09) ----------
+     A double click on a picture in a page (an image block or a gallery's) opens it large over the page with its caption;
+     Previous / Next (or the arrow keys) step through the page's pictures in order, Escape or Close shuts it. */
+  let lb = null; const LB_SEL = ".afp-doc [data-afe] img, .afp-doc .afe-fig img, .afp-doc .afe-gal-i img"; // pictures in the text, image blocks, galleries
+  /** Draw the image viewer for lb.list[lb.i]. */
+  function drawLb() {
+    const x = lb.list[lb.i], n = lb.list.length;
+    openModal(String(html`<div class="afp-lb"><img src="${x.src}" alt="${x.alt}"><p class="muted afp-lb-cap">${x.alt ? html`<span>${x.alt}</span> · ` : ""}${IT("lbOf", "{n} of {count}", { n: lb.i + 1, count: n })}</p>
+      <div class="row-btns">${n > 1 ? html`<button type="button" class="btn" data-act="afp-lb" data-v="-1">${IT("lbPrev", "Previous")}</button><button type="button" class="btn" data-act="afp-lb" data-v="1">${IT("lbNext", "Next")}</button>` : ""}<button type="button" class="btn primary" data-act="close-modal">${IT("lbClose", "Close")}</button></div></div>`));
+  }
+  document.addEventListener("dblclick", e => {
+    const im = e.target && e.target.closest && e.target.closest(LB_SEL); if (!im) return;
+    const all = /** @type {HTMLImageElement[]} */ ([...im.closest(".afp-doc").querySelectorAll(LB_SEL)]);
+    e.preventDefault(); lb = { list: all.map(x => ({ src: x.currentSrc || x.getAttribute("src") || "", alt: x.alt || "" })), i: Math.max(0, all.indexOf(/** @type {HTMLImageElement} */ (im))) }; drawLb();
+  });
+  ACT["afp-lb"] = (el, e, c) => { if (!lb) return; lb.i = (lb.i + +c.v + lb.list.length) % lb.list.length; drawLb(); };
+  document.addEventListener("keydown", e => {
+    if (!lb || !document.querySelector("#modalWrap .afp-lb") || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault(); ACT["afp-lb"](null, e, { v: e.key === "ArrowLeft" ? "-1" : "1" });
+  });
 
   /* ---------- "More" dialog ---------- */
   ACT["afp-more"] = (el, e, c) => {
@@ -477,6 +499,7 @@
   };
   /* the rules only these page bodies use (the sidebar tree, search, Trash, print and other files use the rest, in js/notes/pages.js) */
   addStyle(`
+  .modal:has(.afp-lb){max-width:min(1200px,96vw);width:auto}.afp-lb img{display:block;max-width:100%;max-height:78vh;margin:0 auto;object-fit:contain}.afp-lb-cap{text-align:center;margin:8px 0}
   .afp-trash-kids{max-height:40vh;overflow:auto;margin:4px 0 12px;padding-left:20px}
   .afp-cover-acts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
   @media (hover:none){.afp-cover-acts{opacity:1}}

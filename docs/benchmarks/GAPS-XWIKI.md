@@ -25,7 +25,7 @@
 | 9 | Copy with sub-pages; rename rewrites links; delete wizard; restore | Partial | Duplicate copied only the page; page links are by id; Trash restores | WKT-01 (copy), WKT-04 (Move to Trash lists the sub-pages) |
 | 10 | Comments on a text selection (annotations) | Present | js/notes/docs-comments.js | |
 | 11 | Threaded page comments | Present | Replies, resolve, side panel | |
-| 12 | Attachment versions, move to another page, lightbox, image styles | Partial | Files library, rename, users list; image width presets and captions | |
+| 12 | Attachment versions, move to another page, lightbox, image styles | Partial | Files library, rename, users list; image width presets and captions | WKT-09 (image viewer) |
 | 13 | Export PDF, ODT, RTF, HTML of a subtree, native package | Partial | PDF, ODT / DOCX / ODP, Markdown, ZIP with sub-pages, HTML of one page, PNG | |
 | 14 | Import Office files, other wikis, CSV | Partial | .md, .txt, .html, .docx, Notion, Obsidian; CSV for tasks only | |
 | 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | |

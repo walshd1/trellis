@@ -5,7 +5,7 @@
    (source mode) and js/notes/docs-history-ui.js (the history dialog).
    Run: node test/wiki-tools.smoke.js */
 "use strict";
-const { harness, newPage } = require("./docs-lib");
+const { harness, newPage, PNG } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
 const H = harness("wiki-tools.smoke.js");
 const { T } = H;
@@ -206,5 +206,24 @@ H.run(async () => {
     ok(/Embeds<\/dt><dd>1/.test(c) && new RegExp(`data-route="page-${ids.a}">Glossary`).test(c), "Info counts and lists the embedded page");
     await p.click(`#viewBody .dxr-info[data-dxr-info="${ids.c}"] [data-route="page-${ids.a}"]`); await settle(p);
     ok(await ev(id => S.route === "page-" + id, ids.a), "a listed page opens on a click");
+  });
+
+  /* WKT-09: a double click on a picture in a page opens the image viewer with its caption and its place among the page's
+     pictures; Next and the arrow keys step through them (wrapping), Close and Escape shut it. */
+  await T("WKT-09", async ({ p, ev, ok }) => {
+    const dot = () => "data:image/png;base64," + PNG;
+    const pid = await newPage(p, "Pictures", `![Red square](${dot()})\n\ntext\n\n![Blue square](${dot()})`); await settle(p);
+    const n = await ev(() => document.querySelectorAll("#viewBody .afp-doc [data-afe] img").length);
+    ok(n === 2, "the page shows two pictures: " + n);
+    await p.dblclick("#viewBody .afp-doc [data-afe] img >> nth=0"); await settle(p);
+    const cap = () => ev(() => { const b = document.querySelector("#modalWrap .afp-lb"); return b ? b.querySelector(".afp-lb-cap").textContent : null; });
+    ok(/Red square · 1 of 2/.test(await cap() || ""), "the viewer opens on the picture with its caption: " + await cap());
+    await p.click('#modalWrap [data-act="afp-lb"][data-v="1"]'); await settle(p);
+    ok(/Blue square · 2 of 2/.test(await cap() || ""), "Next shows the next picture");
+    await p.keyboard.press("ArrowRight"); await settle(p);
+    ok(/Red square · 1 of 2/.test(await cap() || ""), "the arrow key steps on and wraps round");
+    await p.keyboard.press("Escape"); await settle(p);
+    ok(await cap() === null, "Escape closes it");
+    void pid;
   });
 });

@@ -552,6 +552,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   or collection. Test: WKT-07.
 - App: a page's Info names who edited it last, lists the pages and tasks linking to it (each opens on a click) and the
   pages it embeds. Test: WKT-08.
+- App: a double click on a picture in a page opens it large with its caption; Previous / Next or the arrow keys step
+  through the page's pictures. Test: WKT-09.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
