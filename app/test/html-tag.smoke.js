@@ -523,11 +523,13 @@ const SEED_DOCSORG = async () => {
 const SNAP_DOCSORG = ([[a, b, k, f, sub]]) => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, W = DocsOrg, out = {}, keepU = W.U();
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  // the Not linked switch came after the conversion (WKT-07): left out of both sides
+  const docs = () => String(BODY["dxo-docs"]()).replace(/<label class="switch dxo-orphan".*?<\/label>/, "");
   S.ui.dxoView = "v1";
-  for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = BODY["dxo-docs"](); }
-  W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = BODY["dxo-docs"]();
-  W.setU({ tag: "", when: "", coll: "", folder: "", fav: false, q: "zzz" }); out["docs none"] = BODY["dxo-docs"](); W.setU({ q: "" });
-  S.ui.dxoSel = new Set([a]); out["docs selected"] = BODY["dxo-docs"](); S.ui.dxoConfirm = true; out["docs confirm"] = BODY["dxo-docs"](); S.ui.dxoConfirm = false; S.ui.dxoSel = new Set();
+  for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = docs(); }
+  W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = docs();
+  W.setU({ tag: "", when: "", coll: "", folder: "", fav: false, q: "zzz" }); out["docs none"] = docs(); W.setU({ q: "" });
+  S.ui.dxoSel = new Set([a]); out["docs selected"] = docs(); S.ui.dxoConfirm = true; out["docs confirm"] = docs(); S.ui.dxoConfirm = false; S.ui.dxoSel = new Set();
   out["tag hostile"] = BODY["dxo-tag"]({ tag: "t" + X }); out["tag plain"] = BODY["dxo-tag"]({ tag: "plain" }); out["tag none"] = BODY["dxo-tag"]({ tag: "nope" + X });
   for (const v of ["list", "grid", "views"]) { S.ui.dxoObjView = v; out["coll " + v] = BODY["dxo-obj"]({ oid: k }); out["folder " + v] = BODY["dxo-obj"]({ oid: f }); }
   S.ui.dxoObjView = "list"; out["sub folder"] = BODY["dxo-obj"]({ oid: sub });
