@@ -73,6 +73,7 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `benchmarks/SCORECARD.md` | Record | Benchmark scorecard by round |
 | `benchmarks/FULL-*.md` | Record | One full benchmark per compared product |
 | `benchmarks/GAPS-XWIKI.md` | Plan | Wiki page features compared with XWiki's user docs, and the order they are built in |
+| `benchmarks/GAPS-INDUSTRY.md` | Plan | Gaps against Jira, Linear, GitHub, Asana, Trello, ClickUp, monday.com, Planner, Confluence, Notion and Obsidian, and the order they are built in |
 | `archive/CONTRACT-ROUNDS.md` | Record | The module contract as it was, by build round |
 | `archive/ROUNDS.md` | Record | Round history of the split grab-bag files |
 | `archive/TEST-RENAMES.md` | Record | Old and new names of the test files renamed by clean code audit A11 |
