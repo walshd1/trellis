@@ -1,5 +1,5 @@
 /* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
- * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch;
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates;
  * WKT-09: the image viewer).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
@@ -211,15 +211,23 @@
     const el = $q(`[data-afp-title="${CSS.escape(id)}"]`);
     if (el) { if (document.activeElement !== el) el.focus(); } else if (n < 40 && S.route === "page-" + id) setTimeout(() => focusTitle(id, n + 1), 50);
   }
+  /** A new sub-page k of a page that has a sub-page template (page.subTpl, chosen in the parent's More menu) starts with that
+   *  template's text, its variables filled in (the XWiki comparison row 15; test/wiki-tools.smoke.js WKT-11). → k */
+  function withTpl(k) {
+    const par = k && k.parentId ? get(k.parentId) : null; const tid = par && par.subTpl;
+    const body = tid && typeof NoteTemplates === "object" && NoteTemplates.bodyOf ? NoteTemplates.bodyOf(tid, { title: k.title || "", id: k.id }) : "";
+    if (body) update(k.id, { body });
+    return k;
+  }
   /** Create a page (under a parent, which opens in the sidebar) and open it with its title focused. */
   function newPage(parentId, title) {
-    const p = create({ parentId: parentId || null, title: title || "" });
+    const p = withTpl(create({ parentId: parentId || null, title: title || "" }));
     if (parentId) { S.ui.expanded["pg-" + parentId] = true; }
     go2("page-" + p.id); focusTitle(p.id);
     return p;
   }
   ACT["afp-new"] = (el, e, c) => { if (e) e.stopPropagation(); newPage(c.v || null); };
-  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = create({ parentId: p.id }); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
+  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = withTpl(create({ parentId: p.id })); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
   ACT["afp-fav"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { favorite: !p.favorite }); } };
   ACT["afp-full"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { full: !p.full }); invalidateHeader(); render(); } };
   ACT["afp-lock"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { locked: !p.locked }); toast(p.locked ? IT("lockedT", "Page locked. Unlock it to edit.") : IT("unlockedT", "Page unlocked.")); } };
@@ -269,6 +277,7 @@
       locked ? "" : [b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")), b("afp-move", "folder", IT("moveTo", "Move to…")), b("afp-icon", "spark", IT("changeIcon", "Change icon")), b("afp-cover", "afpcover", IT("changeCover", "Change cover"))],
       b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
       lpGet("wkWatch", {})[p.id] ? b("afp-watch", "bell", IT("unwatch", "Stop watching")) : [b("afp-watch", "bell", IT("watch", "Watch this page"), "", "page"), b("afp-watch", "bell", IT("watchTree", "Watch this page and its sub-pages"), "", "tree")],
+      typeof NoteTemplates === "object" && NoteTemplates.templates && NoteTemplates.templates().length && !p.tplBox ? b("afp-subtpl", "list", IT("subTpl", "Template for new sub-pages…")) : "",
       b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
       W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
       p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger")
@@ -286,6 +295,14 @@
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="afp-trash-go" data-v="${p.id}">${IT("trashAll", "Move all to the Trash")}</button></div>`));
   };
   ACT["afp-trash-go"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  /* Template for new sub-pages: one of the templates (or none) for the pages made under this one (withTpl). */
+  ACT["afp-subtpl"] = (el, e, c) => {
+    const p = get(c.v); if (!p) return; const cur = p.subTpl || "";
+    const opt = (id, label) => html`<label class="choice"><input type="radio" name="afp-subtpl" data-act-change="afp-subtpl-set" data-v="${p.id}" value="${id}" ${cur === id ? "checked" : ""}><b>${label}</b></label>`;
+    openModal(String(html`<h2>${IT("subTpl", "Template for new sub-pages…")}</h2><p class="sub">${IT("subTplSub", "New pages made under “{title}” start with this template's text.", { title: titleOf(p) })}</p>
+      <div class="stack">${opt("", IT("subTplNone", "No template"))}${NoteTemplates.templates().map(t => opt(t.id, titleOf(t)))}</div><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${IT("done", "Done")}</button></div>`));
+  };
+  ACT["afp-subtpl-set"] = el => { const p = get(el.dataset.v); if (!p) return; update(p.id, { subTpl: el.value || null }); };
   /* Watch (lpGet("wkWatch"), per device): edits that arrive by sync to the page, or with "tree" to a page under it, go to
      Notifications (the Store observer in js/notes/pages.js). The same button with no mode stops watching. */
   ACT["afp-watch"] = (el, e, c) => {
@@ -549,7 +566,7 @@
   .afp-swb{width:44px;height:28px;border-radius:6px;border:1px solid var(--line)}
   .afp-turn-b span{white-space:normal;text-align:left}
   `);
-  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion }; // for js/notes/pages.js
+  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion, withTpl }; // for js/notes/pages.js
 })();
 // The styles of this file's markup, loaded with it (start-up CSS in js/notes/docs-editor.js, js/notes/pages.js, js/notes/zettel.js, js/objects/objects.js until 2026-12).
 addStyle(`

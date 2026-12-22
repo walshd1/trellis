@@ -258,4 +258,24 @@ H.run(async () => {
     ok(/^## Day one$/m.test(h) && /A {2}gap and \*\*strong\*\* words/.test(h) && /words\nnext line/.test(h), "outline levels, spaces, an automatic bold style and a line break: " + JSON.stringify(h));
     ok(/!\[image\]\(data:image\/png;base64,/.test(h) && !/hidden note/.test(h), "the picture comes from the package; the note is left out");
   });
+
+  /* WKT-11: More → "Template for new sub-pages…" picks a template for a page; Add sub-page then starts the new page with that
+     template's text (its variables filled in), other pages' sub-pages don't, and No template turns it off. */
+  await T("WKT-11", async ({ p, ev, ok }) => {
+    const ids = await ev(() => { const box = NoteTemplates.tplBox(); const t = AFP.create({ title: "Minutes", parentId: box.id, body: "## Attendees\n\n- \n\n## Notes {{title}}" }); const m = AFP.create({ title: "Meetings" }); const o = AFP.create({ title: "Other" }); W9P.flush(); return { t: t.id, m: m.id, o: o.id }; });
+    await ev(id => go("page-" + id), ids.m); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-subtpl"]'); await settle(p);
+    await p.check(`#modalWrap input[name="afp-subtpl"][value="${ids.t}"]`); await settle(p);
+    ok(await ev(([m, t]) => AFP.get(m).subTpl === t, [ids.m, ids.t]), "the template is kept on the page");
+    await ev(() => closeModal());
+    const kid = await ev(id => { const before = new Set(AFP.pages().map(x => x.id)); ACT["afp-sub"](null, null, { v: id }); return AFP.pages().find(x => !before.has(x.id)); }, ids.m);
+    ok(kid && /## Attendees/.test(kid.body) && !/\{\{title\}\}/.test(kid.body), "Add sub-page starts from the template, its variables filled in: " + JSON.stringify(kid && kid.body));
+    const other = await ev(id => { const before = new Set(AFP.pages().map(x => x.id)); ACT["afp-sub"](null, null, { v: id }); return AFP.pages().find(x => !before.has(x.id)); }, ids.o);
+    ok(other && !other.body, "a page without a sub-page template makes empty sub-pages");
+    await ev(id => go("page-" + id), ids.m); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-subtpl"]'); await settle(p);
+    await p.check('#modalWrap input[name="afp-subtpl"][value=""]'); await settle(p); await ev(() => closeModal());
+    const off = await ev(id => { const before = new Set(AFP.pages().map(x => x.id)); ACT["afp-sub"](null, null, { v: id }); return AFP.pages().find(x => !before.has(x.id)); }, ids.m);
+    ok(off && !off.body && !(await ev(id => AFP.get(id).subTpl, ids.m)), "No template turns it off");
+  });
 });

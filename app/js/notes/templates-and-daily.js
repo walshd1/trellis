@@ -85,6 +85,8 @@ const NoteTemplates = (() => {
     });
     flush(); return n;
   }
+  /** The text a new page gets from template tid, its variables filled in (o: {title, id}); "" when it is gone. */
+  W.bodyOf = (tid, o = {}) => { const t = AFP.get(tid); return t && !t.deletedAt ? C.expand(t.body || "", ctxFor(o)).marked : ""; };
   W.templates = templates; W.tplBox = tplBox; W.typeBody = typeBody; W.setDefault = setDefault; W.newFromTemplate = newFromTemplate; W.addStarters = addStarters; W.tplFor = tplFor; W.dailyTpl = dailyTpl;
 
   /* ---------- {{cursor}}: put the caret where the template asked, then drop the marker ---------- */

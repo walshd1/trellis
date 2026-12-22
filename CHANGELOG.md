@@ -561,6 +561,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Tests: bench-features.smoke.js, wave7-ui.smoke.js W7U-11.
 - App: Pages → Import takes OpenDocument text (.odt): headings, paragraphs, bulleted and numbered lists, tables, bold /
   italic / underline / strike-through, links, line breaks and pictures; notes are left out. Test: WKT-10.
+- App: a page can have a template for its new sub-pages (More → Template for new sub-pages…); Add sub-page, a new page
+  under it and the Sub-page slash command start from that template, its variables filled in. Duplicate keeps the setting.
+  Test: WKT-11.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or

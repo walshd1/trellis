@@ -28,7 +28,7 @@
 | 12 | Attachment versions, move to another page, lightbox, image styles | Partial | Files library, rename, users list; image width presets and captions | WKT-09 (image viewer) |
 | 13 | Export PDF, ODT, RTF, HTML of a subtree, native package | Partial | PDF, ODT / DOCX / ODP, Markdown, ZIP with sub-pages, HTML of one page, PNG | |
 | 14 | Import Office files, other wikis, CSV | Partial | .md, .txt, .html, .docx, Notion, Obsidian; CSV for tasks only | WKT-10 (.odt) |
-| 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | |
+| 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | WKT-11 (a template for a page's new sub-pages) |
 | 16 | User-defined record types with forms (an app builder) | Present | Object types, properties, Sets | |
 | 17 | Sortable, filterable live tables | Present | Database views, Sets, All docs | |
 | 18 | Tags and a tag cloud | Partial | Page tags and tag lists; no cloud | |

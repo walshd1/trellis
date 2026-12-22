@@ -987,7 +987,7 @@ Trellis templates (Todoist / TickTick / Things / OmniFocus)
 
 - Loads: start-up
 - Defines (main: `Template`): `Template`, `applyTemplate`, `applyQuickTemplate`
-- Tests: bench-features.smoke.js, globals.smoke.js*, html-tag.smoke.js*, parse.test.js*, sp-vik.smoke.js*, todo-tt.smoke.js*, wave11-notes.smoke.js*
+- Tests: bench-features.smoke.js, globals.smoke.js*, html-tag.smoke.js*, parse.test.js*, sp-vik.smoke.js*, todo-tt.smoke.js*, wave11-notes.smoke.js*, wiki-tools.smoke.js*
 
 <a id="f-js-tasks-cross-tool-extras-js"></a>
 ### js/tasks/cross-tool-extras.js
@@ -2783,7 +2783,7 @@ Note templates ({{date}} … {{cursor}}, a default per note type) and daily note
 
 - Loads: start-up; From js/wave11-notes.js (step 3), at its slot in section order. Creates NoteTemplates (the merged test hook; {core} when it stops early). NoteTemplates._h holds the IIFE helpers the next two files use.
 - Defines (main: `NoteTemplates`): `NoteTemplates`
-- Tests: csl-citations.smoke.js, wave11-notes.smoke.js
+- Tests: csl-citations.smoke.js, wave11-notes.smoke.js, wiki-tools.smoke.js*
 
 <a id="f-js-notes-templates-and-daily-ui-js"></a>
 ### js/notes/templates-and-daily-ui.js
@@ -3120,7 +3120,7 @@ App-wide search dialogs (Search
 Settings → Notes → Templates and daily notes
 
 - Loads: lazy, loaded by `js/notes/templates-and-daily-ui.js Lazy.group("w11n")`; The Settings section moved out of start-up from js/notes/templates-and-daily-ui.js (Lazy group "w11n", 2026-12).
-- Tests: features.smoke.js
+- Tests: features.smoke.js, wave11-notes.smoke.js
 
 <a id="f-js-notes-wikilinks-js"></a>
 ### js/notes/wikilinks.js

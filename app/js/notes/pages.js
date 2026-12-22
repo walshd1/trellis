@@ -120,7 +120,7 @@ const AppflowyPages = (() => {
       const c = create({ title, body: p.body, parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order });
       c.full = !!p.full;
       // the object's type, property values and local properties come along (a copy is the same kind of object)
-      ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
+      ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured", "subTpl"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
       put(c);
       // its sub-pages (not those in the Trash) are copied under the copy, keeping their titles and order
       children(p.id, { all: true }).forEach(k => copy(k, k.title || "", c.id, k.order));
@@ -263,7 +263,7 @@ const AppflowyPages = (() => {
   const edReady = () => { if (hasAFE() && W._v) return true; Lazy.use("editor", () => renderBody()); return false; };
   const pageHTML = p => W._v.pageHTML(p), taskPageHTML = t => W._v.taskPageHTML(t);
   const pagePicker = o => Lazy.use("editor", () => W._v.pagePicker(o)); // the [[ link slash item
-  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-trash-go", "afp-watch", "afp-lb", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
+  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-trash-go", "afp-watch", "afp-lb", "afp-subtpl", "afp-subtpl-set", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
   const edWait = () => `<p class="muted afp-wait" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
   BODY["afp-page"] = m => { const p = get(m.pageId); return !p ? "" : edReady() ? pageHTML(p) : edWait(); }; bodyLayers("afp-page");
   BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return !t ? "" : edReady() ? taskPageHTML(t) : edWait(); };
@@ -332,7 +332,7 @@ const AppflowyPages = (() => {
   /** Register the page slash items with the block editor once (sub-page, link to page, linked view, table of contents, …). */
   function regSlash() {
     if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
-    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
+    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = W._v ? W._v.withTpl(create({ parentId: d.id })) : create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
     AFE.registerSlash({ id: "afp-linkpage", label: () => IT("linkPage", "Link to page"), keywords: "page link mention card", icon: "🔗", run: st => { const c = slashCtx(st); if (!c) return notHere(); const d = docOf(c.key); pagePicker({ exclude: d && d.id, parentForNew: d && d.kind === "page" ? d.id : null, done: p => { if (p) insertBlockAfter(c.key, c.i, { t: "page", id: p.id, label: titleOf(p) }); } }); } });
     AFE.registerSlash({ id: "afp-view", label: () => IT("insView", "Linked view"), keywords: "database grid board calendar table kanban view project filter", icon: "▦", run: st => { const c = slashCtx(st); if (!c) return notHere(); S.ui.afpInsAt = c; ACT["afp-view"](document.createElement("button"), null, { v: c.key }); } });
     AFE.registerSlash({ id: "afp-toc", label: () => IT("outline", "Outline"), keywords: "toc table of contents outline headings", icon: "☰", run: st => { const c = slashCtx(st); if (!c) return notHere(); insertBlockAfter(c.key, c.i, { t: "toc" }); } });
