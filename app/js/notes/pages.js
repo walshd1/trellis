@@ -39,6 +39,13 @@ const AppflowyPages = (() => {
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;
   const children = (id, o) => pages(o).filter(p => (id ? p.parentId === id : !parentOk(p))).sort(byOrder);
+  /* Hidden pages (page.hidden, set in More → Hide from lists; the XWiki comparison row 6): left out, with their sub-pages, of
+     the sidebar tree, the Pages index, search and All docs until "Show hidden pages" on the Pages index is on (kept on this
+     device, lpGet "wkShowHidden"). Links, favourites and Recent still open them. Test: wiki-tools.smoke.js WKT-13. */
+  const showHidden = () => lpGet("wkShowHidden", false) === true;
+  const isHidden = p => !showHidden() && (!!p.hidden || ancestors(p).some(a => a.hidden));
+  W.isHidden = isHidden;
+  ACT["afp-show-hidden"] = el => { lpSet("wkShowHidden", !!el.checked); render(); };
   /** Every page under a page (children, their children, …). */
   const descendants = id => { const out = []; const walk = pid => vals().forEach(p => { if (p && p.parentId === pid && !out.includes(p)) { out.push(p); walk(p.id); } }); walk(id); return out; };
   /** A page's ancestors, outermost first (cycles stopped). */
@@ -263,14 +270,15 @@ const AppflowyPages = (() => {
   const edReady = () => { if (hasAFE() && W._v) return true; Lazy.use("editor", () => renderBody()); return false; };
   const pageHTML = p => W._v.pageHTML(p), taskPageHTML = t => W._v.taskPageHTML(t);
   const pagePicker = o => Lazy.use("editor", () => W._v.pagePicker(o)); // the [[ link slash item
-  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-trash-go", "afp-watch", "afp-lb", "afp-subtpl", "afp-subtpl-set", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
+  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-trash-go", "afp-watch", "afp-lb", "afp-subtpl", "afp-subtpl-set", "afp-hide", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
   const edWait = () => `<p class="muted afp-wait" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
   BODY["afp-page"] = m => { const p = get(m.pageId); return !p ? "" : edReady() ? pageHTML(p) : edWait(); }; bodyLayers("afp-page");
   BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return !t ? "" : edReady() ? taskPageHTML(t) : edWait(); };
   BODY["afp-index"] = () => {
-    const rows = (id, depth) => children(id).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
-    const h = rows(null, 0);
-    return h ? `<div class="afp-index">${h}</div>` : (typeof emptyHTML === "function" ? emptyHTML("note", IT("noPages", "No pages yet"), IT("noPagesSub", "Pages hold notes, plans and documents. Nest them, link them and embed project views in them.")) : "");
+    const sh = showHidden(); const nHid = pages().filter(p => p.hidden).length;
+    const rows = (id, depth) => children(id).filter(p => sh || !p.hidden).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
+    const h = rows(null, 0), tg = nHid ? `<label class="switch afp-hid"><input type="checkbox" data-act-change="afp-show-hidden" ${sh ? "checked" : ""}><span>${esc(IT("showHidden", "Show hidden pages ({n})", { n: nHid }))}</span></label>` : "";
+    return h || tg ? `<div class="afp-index">${tg}${h}</div>` : (typeof emptyHTML === "function" ? emptyHTML("note", IT("noPages", "No pages yet"), IT("noPagesSub", "Pages hold notes, plans and documents. Nest them, link them and embed project views in them.")) : "");
   };
   /* Board cards in an embedded kanban drag between columns like on the project page (SortableJS when it loaded; otherwise
      js/projects/project-pages.js's document-level HTML5 drag and drop already finds the view through its [data-pv] root). */
@@ -362,7 +370,7 @@ const AppflowyPages = (() => {
      ====================================================================== */
   function treeHTML(id, depth, ix) {
     if (!ix) { // wave 11: one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
-      const by = new Map(); pages().forEach(p => { const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+      const sh = showHidden(); const by = new Map(); pages().forEach(p => { if (p.hidden && !sh) return; const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
       by.forEach(l => l.sort(byOrder));
       const up = new Set(); const m = /^page-(.+)$/.exec(String(S.route || "")); const cur = m ? get(m[1]) : null; if (cur) ancestors(cur).forEach(a => up.add(a.id));
       ix = { kids: k => by.get(k) || [], up };
@@ -476,7 +484,7 @@ const AppflowyPages = (() => {
      ====================================================================== */
   function pageHits(q, o = {}) {
     const ws = String(q || "").toLowerCase().split(/\s+/).filter(w => w && !/[:<>=]/.test(w)); if (!ws.length) return [];
-    return pages({ all: o.all }).map(p => { const t = titleOf(p).toLowerCase(), b = plain(p.body).toLowerCase(); return { p, ok: ws.every(w => t.includes(w) || b.includes(w)), s: ws.filter(w => t.includes(w)).length }; }).filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
+    return pages({ all: o.all }).filter(p => !isHidden(p)).map(p => { const t = titleOf(p).toLowerCase(), b = plain(p.body).toLowerCase(); return { p, ok: ws.every(w => t.includes(w) || b.includes(w)), s: ws.filter(w => t.includes(w)).length }; }).filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
   }
   W.search = pageHits;
   /** A search excerpt of a page around the first matched word. */

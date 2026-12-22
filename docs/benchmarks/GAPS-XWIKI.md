@@ -19,7 +19,7 @@
 | 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
 | 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |
 | 5 | Language versions of one page | Missing | The interface is translated, pages are not | |
-| 6 | Hidden pages | Missing | | |
+| 6 | Hidden pages | Present | More → Hide from lists; Show hidden pages on the Pages index | WKT-13 |
 | 7 | "Someone is editing" lock; edit-conflict screen | Partial | Read-only lock; edits merge (EditMerge); shared edits get the newer copy | |
 | 8 | Pages that cannot have sub-pages | Missing | | low value |
 | 9 | Copy with sub-pages; rename rewrites links; delete wizard; restore | Partial | Duplicate copied only the page; page links are by id; Trash restores | WKT-01 (copy), WKT-04 (Move to Trash lists the sub-pages) |

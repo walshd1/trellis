@@ -1,5 +1,5 @@
 /* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
- * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates;
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates; WKT-13: hidden pages;
  * WKT-09: the image viewer).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
@@ -278,6 +278,7 @@
       b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
       lpGet("wkWatch", {})[p.id] ? b("afp-watch", "bell", IT("unwatch", "Stop watching")) : [b("afp-watch", "bell", IT("watch", "Watch this page"), "", "page"), b("afp-watch", "bell", IT("watchTree", "Watch this page and its sub-pages"), "", "tree")],
       typeof NoteTemplates === "object" && NoteTemplates.templates && NoteTemplates.templates().length && !p.tplBox ? b("afp-subtpl", "list", IT("subTpl", "Template for new sub-pages…")) : "",
+      b("afp-hide", "list", p.hidden ? IT("unhide", "Show in lists") : IT("hide", "Hide from lists")),
       b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
       W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
       p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger")
@@ -295,6 +296,7 @@
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="afp-trash-go" data-v="${p.id}">${IT("trashAll", "Move all to the Trash")}</button></div>`));
   };
   ACT["afp-trash-go"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  ACT["afp-hide"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); update(p.id, { hidden: !p.hidden }); toast(p.hidden ? IT("hidden", "Hidden from the sidebar, the page list and search. Show hidden pages on the Pages page brings it back.") : IT("unhidden", "Shown in lists again")); render(); };
   /* Template for new sub-pages: one of the templates (or none) for the pages made under this one (withTpl). */
   ACT["afp-subtpl"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const cur = p.subTpl || "";

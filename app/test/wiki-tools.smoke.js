@@ -197,7 +197,7 @@ H.run(async () => {
       const a = AFP.create({ title: "Glossary", body: "terms" });
       const b = AFP.create({ title: "Guide", body: `see [[page:${a.id}|the glossary]]` });
       const c = AFP.create({ title: "Overview", body: "![[Glossary]]\n\nmore" });
-      const was = S.settings.myName; S.settings.myName = "Robin"; AFP.update(a.id, { body: "terms and more" }); S.settings.myName = was; // modifiedBy is stamped on local writes
+      S.settings.myName = "Robin"; AFP.update(a.id, { body: "terms and more" }); // modifiedBy is stamped on local writes (the name stays set: a later save of the page stamps it again)
       return { a: a.id, b: b.id, c: c.id };
     });
     const info = async id => { await ev(id => go("page-" + id), id); await settle(p); await p.click(`#viewBody .dxr-info[data-dxr-info="${id}"] summary`); await settle(p); return ev(id => document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).innerHTML, id); };
@@ -300,4 +300,26 @@ H.run(async () => {
     await ev(id => { closeModal(); ACT["dxl-open"](null, null, { v: id }); }, none);
     ok(await ev(() => !!document.querySelector("#modalWrap") && !document.querySelector("#modalWrap .dxl-list") && !document.querySelector('#modalWrap [data-act="dxl-run"]')), "a page without web links says so and offers no check");
   }, { route: r => (/^http:\/\/127\.0\.0\.1:\d+\//.test(r.request().url()) ? r.continue() : r.abort()) }); // only local addresses get through
+
+  /* WKT-13: More → Hide from lists takes a page and its sub-pages out of the sidebar tree, the Pages index, search and All
+     docs; a link still opens it; "Show hidden pages" on the Pages index brings them back; Show in lists undoes it. */
+  await T("WKT-13", async ({ p, ev, ok }) => {
+    const ids = await ev(() => { const a = AFP.create({ title: "Zebra archive" }); const k = AFP.create({ title: "Zebra child", parentId: a.id }); const o = AFP.create({ title: "Zebra open" }); W9P.flush(); return { a: a.id, k: k.id, o: o.id }; });
+    const seen = () => ev(ids => { const side = [...document.querySelectorAll('#side [data-nav-group="afp-pages"] [data-route]')].map(x => x.dataset.route); return { side: [ids.a, ids.k, ids.o].map(i => side.includes("page-" + i)), search: AFP.search("zebra").map(x => (x.p || x).title).sort(), docs: DocsOrg.allDocs({ q: "zebra" }).map(x => x.title).sort() }; }, ids);
+    await ev(id => { S.ui.expanded["pg-" + id] = true; go("page-" + id); }, ids.a); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-hide"]'); await settle(p);
+    let s = await seen();
+    ok(await ev(id => AFP.get(id).hidden === true, ids.a) && s.side.join() === "false,false,true", "the page and its sub-page leave the sidebar tree: " + s.side.join());
+    ok(s.search.join() === "Zebra open" && s.docs.join() === "Zebra open", "search and All docs leave them out: " + JSON.stringify([s.search, s.docs]));
+    ok(await ev(id => S.route === "page-" + id && !!document.querySelector(".afp-doc"), ids.a), "the hidden page itself stays open (links still reach it)");
+    await ev(() => go("pages")); await settle(p);
+    ok(await ev(ids => { const r = [...document.querySelectorAll(".afp-index [data-route]")].map(x => x.dataset.route); return !r.includes("page-" + ids.a) && !r.includes("page-" + ids.k) && r.includes("page-" + ids.o) && /\(1\)/.test(document.querySelector(".afp-hid").textContent); }, ids), "the Pages index leaves them out and offers Show hidden pages (1)");
+    await p.check('.afp-hid input'); await settle(p);
+    s = await seen();
+    ok(s.side.slice(0, 1).join() === "true" && s.search.length === 3 && s.docs.length === 3 && await ev(ids => !!document.querySelector(`.afp-index [data-route="page-${ids.k}"]`), ids), "Show hidden pages brings them back everywhere: " + JSON.stringify(s));
+    await p.uncheck('.afp-hid input'); await settle(p);
+    await ev(id => ACT["afp-hide"](null, null, { v: id }), ids.a); await settle(p);
+    s = await seen();
+    ok(s.side[0] && s.search.length === 3 && await ev(() => !document.querySelector(".afp-hid")), "Show in lists undoes it; the switch goes when nothing is hidden");
+  });
 });

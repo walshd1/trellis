@@ -2909,7 +2909,7 @@ Organisation of documents, start-up part
 
 - Loads: start-up
 - Defines (main: `DocsOrg`): `DocsOrg`, `DXO`
-- Tests: docs-org.smoke.js, html-tag.smoke.js*, html-tag.test.js*, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js
+- Tests: docs-org.smoke.js, html-tag.smoke.js*, html-tag.test.js*, io-more.smoke.js*, r10-notes.smoke.js*, sidebar-redraw.test.js, ui-layout.smoke.js, wiki-tools.smoke.js*
 
 <a id="f-js-notes-docs-png-export-js"></a>
 ### js/notes/docs-png-export.js

@@ -567,6 +567,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: a page's More → Check web links… lists the page's web addresses and, on Check now, asks each whether it answers
   (from the browser, without cookies; no answer at all is reported, an error page still counts as an answer). Loaded on
   first use. Test: WKT-12.
+- App: hidden pages. More → Hide from lists takes a page and its sub-pages out of the sidebar tree, the Pages index,
+  search and All docs; links, favourites and Recent still open it. "Show hidden pages" on the Pages index (kept on this
+  device) brings them back. Test: WKT-13.
+- Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
+  monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
+  documentation only), with an order of work.
 - Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
   the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
