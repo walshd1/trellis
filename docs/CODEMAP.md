@@ -388,7 +388,7 @@ The html tagged template (global HtmlTag
 
 - Loads: lazy, loaded by `js/ai/ai-writer.js`, `js/ai/chat.js`, `js/core/ui-lazy.js`, `js/objects/objects.js`, `js/plane/home-widgets.js`; Lazy: the html tagged template (HtmlTag), the first file of each Lazy group whose files use it ("planehome", "planepages").
 - Defines (main: `HtmlTag`): `HtmlTag`
-- Tests: edgeless-split.test.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, lazy.smoke.js, link-checks.test.js, native-shell.test.js, qc-omniproject.test.js
+- Tests: edgeless-split.test.js, features.smoke.js, globals.smoke.js, html-tag.smoke.js*, html-tag.test.js, industry-gaps.smoke.js*, lazy.smoke.js, link-checks.test.js, native-shell.test.js, qc-omniproject.test.js
 
 <a id="f-js-core-link-providers-js"></a>
 ### js/core/link-providers.js

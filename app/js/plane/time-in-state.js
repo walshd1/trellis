@@ -11,6 +11,7 @@
  * Tests: test/industry-gaps.smoke.js (IG-11).
  */
 (function () {
+  const { html } = HtmlTag; // js/core/html-tag.js, loaded before any Lazy group's files
   const T = LXP("plx.tis.");
   /** A length of time in the largest unit that fits: days (one decimal under ten), hours or minutes. */
   const fmt = ms => { const d = ms / 864e5, h = ms / 36e5; return d >= 1 ? T("d", "{n} d", { n: (d < 10 ? Math.round(d * 10) / 10 : Math.round(d)).toLocaleString() }) : h >= 1 ? T("h", "{n} h", { n: Math.round(h) }) : T("m", "{n} min", { n: Math.max(1, Math.round(ms / 6e4)) }); };

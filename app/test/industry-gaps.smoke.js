@@ -251,6 +251,11 @@ H.run(async () => {
      dates B lacks and A's relations (its subtask becomes B's), keeps B's own values, and puts A in Trash as a duplicate of
      B; Undo puts all of them back; the task menu's picker does the same merge. */
   await T("IG-10", async ({ p, ev, ok }) => {
+    // each file of the group takes the html tag from HtmlTag itself: the bare name only exists once the task panel's file has
+    // loaded, so the picker opened from the task menu before any task panel threw "html is not defined"
+    const fs = require("fs"), path = require("path"), dir = path.join(__dirname, "..", "js", "plane");
+    const bare = fs.readdirSync(dir).filter(f => /\bhtml`/.test(fs.readFileSync(path.join(dir, f), "utf8")) && !/\bhtml\b[^;\n]*= HtmlTag|\bhtml = /.test(fs.readFileSync(path.join(dir, f), "utf8")));
+    ok(!bare.length, "every js/plane file that uses the html tag declares it: " + bare.join(", "));
     const I = await ev(() => {
       const a = createTask({ title: "Fix login", status: "next", notes: "Seen on Safari", tags: ["bug", "web"], due: addDays(today(), 3), priority: 2 });
       const b = createTask({ title: "Login fails", status: "next", notes: "Reported twice", tags: ["bug"], priority: 3 });
@@ -302,4 +307,5 @@ H.run(async () => {
     ok(rows.length === 3 && /^Next action\s*Now=7 d$/.test(rows[1]) && rows[0] === "Inbox=2 d" && rows[2] === "Waiting for=1 d", "the task panel lists each state with its time: " + JSON.stringify(rows));
     await ev(() => closeDrawer());
   });
+
 });

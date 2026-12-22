@@ -11,6 +11,7 @@
  * Tests: test/industry-gaps.smoke.js (IG-10).
  */
 (function () {
+  const { html } = HtmlTag; // js/core/html-tag.js, loaded before any Lazy group's files
   const T = LXP("plx.mg.");
   /** a's list with b's entries added that it does not have yet (compared as JSON, or by key(x) when given). */
   const union = (a, b, key = x => JSON.stringify(x)) => { const seen = new Set((a || []).map(key)); return (a || []).concat((b || []).filter(x => !seen.has(key(x)) && seen.add(key(x)))); };
