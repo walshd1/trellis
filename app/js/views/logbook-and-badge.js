@@ -30,7 +30,9 @@
     vb.insertAdjacentHTML("beforeend", `<div class="group vx-linger"><div class="group-h">${ic("done")}${hd}<span class="n">${list.length}</span><span style="flex:1"></span><button class="btn sm" data-act="vx-logbook-now">${esc(VT("moveLogbook", "Move to Logbook"))}</button></div>${listHTML(list.sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0)), 0, hd)}</div>`);
   });
   ACT["vx-logbook-now"] = () => { const r = curRoute(); Object.keys(linger).forEach(id => { if (linger[id].route === r) delete linger[id]; }); saveLinger(); renderBody(); toast(VT("movedLogbook", "Moved to the Logbook")); };
-  SETTINGS_SECTIONS.push({ id: "vx-logbook", title: () => VT("lbTitle", "Logbook"), html: () => `<label class="lbl">${esc(VT("lbMove", "Move completed items to the Logbook"))}<select class="ctl" data-act-change="vx-set-sel" data-k="logbookMove" style="max-width:280px">${[["immediately", VT("lbNow", "Immediately")], ["daily", VT("lbDaily", "Daily (at the end of the day)")], ["manual", VT("lbManual", "Manually")]].map(([v, l]) => `<option value="${v}" ${lbMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("lbSub", "Daily and Manually keep checked items at the bottom of the list where you completed them, so you can see what you finished. History holds everything completed."))}</p>` });
+  // Settings → Logbook: its HTML is in js/views/logbook-section.js, loaded when the section is first drawn
+  Lazy.group("vx-logbook", { files: ["js/views/logbook-section.js"], area: "views", kb: 1, ctx: { VT, lbMode } });
+  Lazy.settings("vx-logbook", { id: "vx-logbook", title: () => VT("lbTitle", "Logbook") });
   ACT["vx-set-sel"] = el => { S.settings[el.dataset.k] = el.value; saveSettings(); scheduleRender(); };
   // App icon badge (Badging API: installed PWA / desktop; ignored where unsupported)
   const badgeMode = () => S.settings.badgeCount || "today";

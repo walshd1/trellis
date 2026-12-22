@@ -370,8 +370,11 @@ Goal: start-up loads only what the first screen and the background jobs need. Me
    `Lazy.act` stubs) moved into 23 small Lazy groups (`*-settings.js`, `*-section.js`), registered with
    `Lazy.settings`. The new `Lazy.ctx(id)` hands the start-up file's closure names to the group's file. **Done:**
    Automation, Automatic backups, Import by signing in, Debug log and Recovery snapshots, Holidays and workdays,
-   Notifications with Trellis closed, Zettelkasten and the 16 largest single sections. Left: about 70 smaller
-   sections (about 24 KB, most under 700 B, so each saves less than its stub costs to review), and the sections in
+   Notifications with Trellis closed, Zettelkasten and the 16 largest single sections; then 11 more (Templates and daily notes, Taskwarrior,
+   Editor, Adding and planning, Overdue and due soon, Adding tasks, Logbook, Sandbox, Date format, Forecast tag, Things
+   keys). Left: about 60 smaller sections. A trial of the next ten (380 to 560 B each) saved 1.4 KB in all, less than
+   the ten new files cost to review, so it was dropped; Citations (`js/notes/search.js`, also loaded in Node) and Undo
+   (one push of three sections in `js/tasks/interact.js`) need a hand edit. The sections in
    files that are not one IIFE (`js/integrations/google-connectors.js`, `js/tasks/outline.js`, `js/tasks/planning.js`).
 4. `ACT` handlers that only a click on lazily drawn markup reaches can follow with `Lazy.act`, file by file. Of the
    416 handlers start-up files define (110 KB of source), 63 (12.9 KB of source) are named by no start-up markup and
@@ -379,7 +382,7 @@ Goal: start-up loads only what the first screen and the background jobs need. Me
    `js/views/view-options.js`. A test or plug-in that calls one directly then gets a Promise (the stub's), so tests that
    call a handler and read the result at once await it (XO-49, XO-54 do now). **Open.**
 
-Start-up code weight: 2,914,109 B before step 1, 2,891,381 B after step 2, 2,845,799 B after step 3 (-68.3 KB).
+Start-up code weight: 2,914,109 B before step 1, 2,891,381 B after step 2, 2,845,799 B after step 3 (-68.3 KB), 2,837,816 B after the second batch of step 3.
 
 ## Waiting on the owner
 

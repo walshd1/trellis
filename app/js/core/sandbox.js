@@ -62,8 +62,9 @@
     try { c.result = Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); } catch (e) { console.error(e); c.result = Promise.reject(e); }
     return false;
   });
-  SETTINGS_SECTIONS.push({ id: "w5b-sandbox", title: () => IT("sbSection", "Sandbox (sample data)"), html: () => `<p class="muted w5b-small">${esc(IT("sbHelp", "Try Trellis, record a video or take screenshots with fictional sample data. Your library stays separate: nothing you do in the sandbox is saved or synced."))}</p>
-    <div class="fl-inline">${W.sandbox ? `<button type="button" class="btn" data-act="w5b-sb-reset">${esc(IT("sbReset", "Reset"))}</button><button type="button" class="btn primary" data-act="w5b-sb-exit">${esc(IT("sbExit", "Exit"))}</button>` : `<button type="button" class="btn" data-act="w5b-sb-open">${esc(IT("sbOpen", "Open sandbox…"))}</button>`}</div>` });
+  // Settings → Sandbox (sample data): its HTML is in js/core/sandbox-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-sandbox", { files: ["js/core/sandbox-section.js"], area: "core", kb: 1 });
+  Lazy.settings("w5b-sandbox", { id: "w5b-sandbox", title: () => IT("sbSection", "Sandbox (sample data)") });
   // Integrations that would reach outside stay off in the sandbox.
   const sbGuard = fn => function () { if (W.sandbox) return Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); };
   if (typeof Sources !== "undefined") {

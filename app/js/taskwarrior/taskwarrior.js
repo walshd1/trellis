@@ -278,10 +278,9 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
   // only the keys of this section's own controls
   ACT["twa-set"] = el => { const k = el.dataset.k; if (!/^twa(Comments|ShortIds|Expire)$/.test(k)) return; S.settings[k] = el.type === "checkbox" ? el.checked || null : el.value || null; saveSettings(); scheduleRender(); };
   Object.assign(window.SETTINGS_CATEGORY_OF || {}, { twa: "data" });
-  SETTINGS_SECTIONS.push({ id: "twa", title: () => "Taskwarrior", html: () => `<div class="fl-inline"><label class="btn sm io-file">${ic("note")}${esc(LX("io.twBtn", "Taskwarrior export (JSON)"))}<input type="file" hidden accept=".json,.jsonl,.txt,application/json,text/plain" data-act-change="io-import-taskwarrior"></label><button type="button" class="btn sm" data-act="twa-export">${ic("archive")}${esc(TT("expBtn", "Export Taskwarrior JSON"))}</button></div>
-    <label class="switch"><input type="checkbox" data-act-change="twa-set" data-k="twaComments" ${S.settings.twaComments ? "checked" : ""}><span>${esc(TT("showComments", "Show comments under task titles"))}</span></label>
-    <label class="switch"><input type="checkbox" data-act-change="twa-set" data-k="twaShortIds" ${S.settings.twaShortIds ? "checked" : ""}><span>${esc(TT("shortIds", "Short task numbers in lists"))}<div class="sub">${esc(TT("shortIdsSub", "Each list numbers its tasks 1, 2, 3… when you open it. Type #12 or 12-15 in Quick Open or a filter."))}</div></span></label>
-    <label class="lbl">${esc(TT("expAction", "When a task's expiry date passes"))}<select class="ctl" data-act-change="twa-set" data-k="twaExpire"><option value="" ${S.settings.twaExpire !== "archive" ? "selected" : ""}>${esc(TT("expTrash", "Move it to the Trash"))}</option><option value="archive" ${S.settings.twaExpire === "archive" ? "selected" : ""}>${esc(TT("expArchive", "Archive it"))}</option></select></label>` });
+  // Settings → Data → Taskwarrior: its HTML is in js/taskwarrior/taskwarrior-section.js, loaded when the section is first drawn
+  Lazy.group("twa", { files: ["js/taskwarrior/taskwarrior-section.js"], area: "taskwarrior", kb: 1 });
+  Lazy.settings("twa", { id: "twa", title: () => "Taskwarrior" });
 
   addStyle(`.twa-by{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 12px 8px 44px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}.twa-by .i{width:13px;height:13px}
 .twa-bychip{font-size:12px}.twa-anns{display:flex;flex-direction:column;gap:1px;margin-top:2px}.twa-ann{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.twa-ann-d{font-variant-numeric:tabular-nums;opacity:.8}

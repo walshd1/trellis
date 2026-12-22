@@ -2106,6 +2106,50 @@
   "js/calendar/holiday-settings.js": {
    "area": "calendar",
    "note": "The Settings section moved out of start-up from js/calendar/holiday-repeats.js (Lazy group \"ox-hol\", 2026-12)."
+  },
+  "js/core/sandbox-section.js": {
+   "area": "core",
+   "note": "The Settings section moved out of start-up from js/core/sandbox.js (Lazy group \"w5b-sandbox\", 2026-12)."
+  },
+  "js/notes/docs-png-export-section.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/docs-png-export.js (Lazy group \"dxr-editor\", 2026-12)."
+  },
+  "js/notes/templates-and-daily-ui-section.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/templates-and-daily-ui.js (Lazy group \"w11n\", 2026-12)."
+  },
+  "js/projects/tags-section.js": {
+   "area": "projects",
+   "note": "The Settings section moved out of start-up from js/projects/tags.js (Lazy group \"ox-forecast\", 2026-12)."
+  },
+  "js/settings/add-and-reminder-options-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/add-and-reminder-options.js (Lazy group \"spv-add\", 2026-12)."
+  },
+  "js/settings/adding-and-planning-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/adding-and-planning.js (Lazy group \"w5u-lists\", 2026-12)."
+  },
+  "js/settings/things-keys-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/things-keys.js (Lazy group \"w9u-thkeys\", 2026-12)."
+  },
+  "js/tasks/due-soon-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/due-soon.js (Lazy group \"fd-dates\", 2026-12)."
+  },
+  "js/taskwarrior/taskwarrior-section.js": {
+   "area": "taskwarrior",
+   "note": "The Settings section moved out of start-up from js/taskwarrior/taskwarrior.js (Lazy group \"twa\", 2026-12)."
+  },
+  "js/views/date-format-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/view-options.js (Lazy group \"datefmt\", 2026-12)."
+  },
+  "js/views/logbook-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/logbook-and-badge.js (Lazy group \"vx-logbook\", 2026-12)."
   }
  }
 }

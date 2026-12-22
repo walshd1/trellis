@@ -438,7 +438,9 @@
     const core = f === "iso" ? `${Y}-${M}-${D}` : f === "dmy" ? `${D}/${M}/${Y}` : f === "mdy" ? `${M}/${D}/${Y}` : f === "dmon" ? `${d.getDate()} ${d.toLocaleDateString(undefined, { month: "short" })} ${Y}` : d.toLocaleDateString();
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
-  SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
+  // Settings → Date format: its HTML is in js/views/date-format-section.js, loaded when the section is first drawn
+  Lazy.group("datefmt", { files: ["js/views/date-format-section.js"], area: "views", kb: 1, ctx: { DATE_FMTS } });
+  Lazy.settings("datefmt", { id: "datefmt", title: () => MGX("dateFmtTitle", "Date format") });
   ACT["mg-datefmt"] = el => { setSetting("dateFormat", el.value || null); invalidateHeader(); refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });

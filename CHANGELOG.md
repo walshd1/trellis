@@ -531,6 +531,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   code-block buttons, which arrive after the editor group's first decoration. Start-up code weight: 2,891,381 B to
   2,845,799 B; the baseline is lowered to it (limit 2,853,288 B) and the type baseline falls from 839 to 837. Clean
   code audit "Start-up minimum", step 3.
+- App: eleven more Settings sections load when Settings first draws them: Templates and daily notes, Taskwarrior,
+  Editor, Adding and planning, Overdue and due soon, Adding tasks, Logbook, Sandbox, Date format, Forecast tag and
+  Things keys (one `*-section.js` Lazy group each). Start-up code weight: 2,845,799 B to 2,837,816 B; the baseline is lowered to
+  it and the type baseline falls from 837 to 836. Clean code audit "Start-up minimum", step 3.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

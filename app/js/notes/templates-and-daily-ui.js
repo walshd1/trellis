@@ -117,14 +117,9 @@
   SIDE_AFTER.push(() => {
     try { const g = document.querySelector('#side [data-nav-group="afp-pages"]'); const nb = g && g.querySelector('[data-act="afp-new"]'); if (nb && !g.querySelector('[data-act="w11n-today"]')) nb.insertAdjacentHTML("beforebegin", `<button data-act="w11n-today" aria-label="${esc(IT("today", "Today's note"))}" title="${esc(IT("today", "Today's note"))}">${ic("w11nday")}</button>`); } catch (e) { console.error(e); }
   });
-  SETTINGS_SECTIONS.push({ id: "w11n", title: () => IT("setTitle", "Templates and daily notes"), html: () => {
-      const ts = templates(); const opt = (cur, sel) => `<option value="" ${!sel ? "selected" : ""}>${esc(IT("none", "None"))}</option>` + ts.map(t => `<option value="${esc(t.id)}" ${sel && sel.id === t.id ? "selected" : ""}>${esc(titleOf(t))}</option>`).join("");
-      return `<p class="muted">${esc(IT("setSub", "Templates are pages under the Templates page. New slip-box notes of a type and new daily notes start from the template chosen here."))}</p>`
-        + `<div class="hstack w11n-wrap"><button type="button" class="btn" data-act="w11n-tpl-open">${esc(IT("openTpl", "Open the Templates page"))}</button><button type="button" class="btn" data-act="w11n-starters">${esc(IT("starters", "Add starter templates"))}</button><button type="button" class="btn" data-act="w11n-today">${esc(IT("today", "Today's note"))}</button></div>`
-        + (zkOn() ? TYPES.map(t => `<label>${esc(IT("defFor", "Template for new {type} notes", { type: typeLabel(t) }))}<select class="ctl" data-act-change="w11n-set-def" data-what="${t}">${opt(t, tplFor(t))}</select></label>`).join("") : "")
-        + `<label>${esc(IT("defDaily", "Template for daily notes"))}<select class="ctl" data-act-change="w11n-set-def" data-what="daily">${opt("daily", dailyTpl())}</select></label>`
-        + `<label>${esc(IT("dayFmt", "Daily note title format"))}<input class="ctl" data-act-change="w11n-set-fmt" value="${esc(dayFmt())}" style="max-width:220px"><span class="muted w11n-small">${esc(IT("dayFmtSub", "For example YYYY-MM-DD or dddd D MMMM YYYY. Today: {ex}", { ex: C.formatDate(now(), dayFmt(), lang()) }))}</span></label>`;
-    } });
+  // Settings → Notes → Templates and daily notes: its HTML is in js/notes/templates-and-daily-ui-section.js, loaded when the section is first drawn
+  Lazy.group("w11n", { files: ["js/notes/templates-and-daily-ui-section.js"], area: "notes", kb: 2, ctx: { templates, tplFor, dailyTpl, zkOn, titleOf, lang, now, TYPES, typeLabel, dayFmt } });
+  Lazy.settings("w11n", { id: "w11n", title: () => IT("setTitle", "Templates and daily notes") });
     if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF.w11n = "general";
   ACT["w11n-set-def"] = el => { setDefault(el.dataset.what, el.value); if (/^settings/.test(String(S.route || ""))) renderBody(); };
   ACT["w11n-set-fmt"] = el => { const f = String(el.value || "").trim().slice(0, 60) || "YYYY-MM-DD"; const b = dailyBox(); AFP.update(b.id, { dailyBox: Object.assign({}, b.dailyBox || {}, { fmt: f }) }); flush(); if (/^settings/.test(String(S.route || ""))) renderBody(); };

@@ -10,10 +10,9 @@
   const cat = settingsCategory;
   /** A switch row of the Things lists settings for key k. */
   const sw = (k, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="w5u-set" data-k="${k}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</span></label>`;
-  SETTINGS_SECTIONS.push({ id: "w5u-lists", title: () => IT("setListsTitle", "Adding and planning"), html: () =>
-    sw("magicPlus", S.settings.magicPlus !== false, IT("setMagic", "Floating + button (Magic Plus)"), IT("setMagicSub", "Click it to add a to-do, or drag it between rows to insert one there; drag it to the left edge of a project list to add a heading."))
-    + sw("suggestDays", S.settings.suggestDays !== false, IT("setSugg", "Suggested days in task details"), IT("setSuggSub", "Shows how busy each of the next 7 days is and points out the lightest ones."))
-    + `<label class="lbl">${esc(IT("setToProj", "Create project from task: turn checklist items into tasks"))}<select class="ctl sm" data-act-change="w5u-set-sel" data-k="toProjExpand">${[["", IT("tpAuto", "On with the Things keys, otherwise off (Mindwtr)")], ["on", IT("tpOn", "On by default")], ["off", IT("tpOff", "Off by default")]].map(([v, l]) => `<option value="${v}" ${(S.settings.toProjExpand || "") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>` });
+  // Settings → Adding and planning: its HTML is in js/settings/adding-and-planning-section.js, loaded when the section is first drawn
+  Lazy.group("w5u-lists", { files: ["js/settings/adding-and-planning-section.js"], area: "settings", kb: 1, ctx: { sw } });
+  Lazy.settings("w5u-lists", { id: "w5u-lists", title: () => IT("setListsTitle", "Adding and planning") });
   SETTINGS_SECTIONS.push({ id: "w5u-sound", title: () => IT("setSoundTitle", "Completion sound"), html: () =>
     sw("doneSoundRise", S.settings.doneSoundRise !== false, IT("setRise", "Raise the pitch for tasks completed in a row"), IT("setRiseSub", "With the completion sound on, each task completed within two minutes of the last sounds a semitone higher (Super Productivity).")) });
   cat("w5u-lists", "general"); cat("w5u-sound", "time");
