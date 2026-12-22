@@ -9067,6 +9067,7 @@
   "plx.velPts": "Voltooide punten per cyclus",
   "plx.velItems": "Voltooide taken per cyclus",
   "plx.velAvg": "Gemiddelde van de laatste {n}: {v}",
+  "plx.copyBranch": "Git-branchnaam kopiëren",
   "r10p.pasteDirect": "Meerdere regels plakken voegt ze meteen toe",
   "r10p.pasteDirectH": "Eén taak per regel, zonder eerst te vragen.",
   "r10p.shareLit": "Gedeelde tekst letterlijk opslaan",

@@ -574,6 +574,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   it to change) and All docs can filter by it. Test: WKT-14.
 - App: velocity. The Cycles page shows, for each scope with two or more finished cycles, what each of the last eight
   completed (estimate points when there are any, else tasks) and the average of the last three. Test: IG-01.
+- App: copy a git branch name. In the task panel, beside an item's key, a button copies a branch name made of the key and
+  the title (`web-12-fix-the-login-page`); a pull request from that branch is linked to the item. Test: IG-02.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

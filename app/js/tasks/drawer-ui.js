@@ -5,7 +5,7 @@
  * runs. drawer.js keeps openDrawer / closeDrawer / renderDrawer, the hook lists, the attachments and copy helpers other
  * files use and an ACT stub for every handler here (so layers other files add keep wrapping them).
  * Defines DRAWER_H (the handlers keyed by ACT name), DRAWER_ON (the drawer's listeners), drawTask and the editors globally.
- * Tests: test/ui-interact.smoke.js, test/startup-split.test.js, test/startup-lazy.smoke.js. */
+ * Tests: test/industry-gaps.smoke.js (IG-02: branch name), test/ui-interact.smoke.js, test/startup-split.test.js, test/startup-lazy.smoke.js. */
 "use strict";
 // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files. var: this file's code runs at the top level, so these
 // are globals, which another such file declares too (a second const would stop it loading; html-tag.test.js HT-86).
@@ -117,7 +117,7 @@ function drawTask(t, dr) {
   const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => html`<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${x.name}</option>`);
   const done = isDoneStatus(t);
   const ident = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : "";
-  dr.innerHTML = String(html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button>` : ""}<span class="sp"></span>
+  dr.innerHTML = String(html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button><button class="chip btnchip" data-act="copy-branch" title="${LX("plx.copyBranch", "Copy a git branch name")}" aria-label="${LX("plx.copyBranch", "Copy a git branch name")}">${icH("link", "i mini")}</button>` : ""}<span class="sp"></span>
       <button class="icon-btn tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${icH("focus")}</button>
       <button class="icon-btn tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important">${icH("star")}</button>
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${icH("dots")}</button>
@@ -342,6 +342,11 @@ DRAWER_H["d-to-project"] = () => {
   toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { Store.place("tasks", snapshot); snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
   go("project-" + p.id);
 };
+/** A git branch name for an item: its key and its title in lower case, letters and digits joined by hyphens (accents dropped),
+ *  at most 60 characters: "web-12-fix-the-login-page". A pull request from a branch named so is linked to the item
+ *  (js/plane/importers.js matches the key). docs/benchmarks/GAPS-INDUSTRY.md row T4; test/industry-gaps.smoke.js IG-02. */
+const taskBranchName = (key, title) => { const slug = String(title || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""); return (String(key).toLowerCase() + (slug ? "-" + slug : "")).slice(0, 60).replace(/-$/, ""); };
+DRAWER_H["copy-branch"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = taskBranchName(`${p.identifier}-${t.num}`, t.title); Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };
 DRAWER_H["copy-ident"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = `${p.identifier}-${t.num}`; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };
 DRAWER_H["myday-toggle"] = (el, e, c) => { const t = c.task; updateTask(t.id, { myDay: VS(t, "myDay") === today() ? null : today() }); renderDrawer(); };
 DRAWER_H["ai-steps"] = async el => {

@@ -2540,7 +2540,8 @@ const SNAP_DRW = async ([pid]) => {
   const I = JSON.parse(pid), D = globalThis.__oldDrawerUI || { drawTask, linkTaskPicker }, out = {}, u = S.ui, dr = $("#drawer");
   const K = ["drawerMenu", "doneEdit", "backdate", "dsec", "notesMode", "cmtEdit", "cmtNewest", "actFilter", "actAll", "actOpen", "relQuery", "relKind"], keep = {}; K.forEach(k => { keep[k] = u[k]; });
   const keepOpen = S.openId;
-  const draw = (name, id) => { S.openId = id; D.drawTask(S.tasks[id], dr); out[name] = dr.innerHTML; };
+  // the Copy branch name button came after the conversion (industry-gaps.smoke.js IG-02 covers it): left out of both sides
+  const draw = (name, id) => { S.openId = id; D.drawTask(S.tasks[id], dr); out[name] = dr.innerHTML.replace(/<button class="chip btnchip" data-act="copy-branch"[^>]*>.*?<\/button>/g, ""); };
   try {
     K.forEach(k => { delete u[k]; }); u.dsec = { basic: true, scheduling: true, organization: true, details: true };
     draw("full", I.full); u.notesMode = { [I.full]: "edit" }; draw("full notes edit", I.full);

@@ -9067,6 +9067,7 @@
   "plx.velPts": "サイクルごとの完了ポイント",
   "plx.velItems": "サイクルごとの完了タスク",
   "plx.velAvg": "直近 {n} 回の平均: {v}",
+  "plx.copyBranch": "git ブランチ名をコピー",
   "r10p.pasteDirect": "複数行を貼り付けるとまとめて追加",
   "r10p.pasteDirectH": "確認せずに 1 行につき 1 タスクを追加します。",
   "r10p.shareLit": "共有されたテキストをそのまま保存",

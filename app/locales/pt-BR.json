@@ -9067,6 +9067,7 @@
   "plx.velPts": "Pontos concluídos por ciclo",
   "plx.velItems": "Tarefas concluídas por ciclo",
   "plx.velAvg": "Média dos últimos {n}: {v}",
+  "plx.copyBranch": "Copiar um nome de branch do git",
   "r10p.pasteDirect": "Colar várias linhas as adiciona de uma vez",
   "r10p.pasteDirectH": "Uma tarefa por linha, sem perguntar antes.",
   "r10p.shareLit": "Guardar texto compartilhado literalmente",

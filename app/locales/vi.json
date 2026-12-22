@@ -9067,6 +9067,7 @@
   "plx.velPts": "Điểm hoàn thành mỗi chu kỳ",
   "plx.velItems": "Công việc hoàn thành mỗi chu kỳ",
   "plx.velAvg": "Trung bình {n} chu kỳ gần nhất: {v}",
+  "plx.copyBranch": "Sao chép tên nhánh git",
   "r10p.pasteDirect": "Dán nhiều dòng sẽ thêm tất cả cùng lúc",
   "r10p.pasteDirectH": "Mỗi dòng một công việc, không hỏi trước.",
   "r10p.shareLit": "Lưu nguyên văn văn bản được chia sẻ",

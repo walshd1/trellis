@@ -343,6 +343,7 @@
     "plx.dashboard",
     "plx.updatesW",
     "plx.tItems",
+    "plx.copyBranch",
     "plx.vel",
     "plx.velAvg",
     "plx.velItems",

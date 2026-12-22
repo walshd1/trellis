@@ -1587,7 +1587,7 @@ Settings → Reminders → Date-only reminders
 The task drawer's body (js/tasks/drawer.js)
 
 - Loads: lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")`; The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group "drawer" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler.
-- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `tPart`
+- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `taskBranchName`, `tPart`
 - Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, net-sec.smoke.js, startup-lazy.smoke.js
 
 <a id="f-js-tasks-due-soon-section-js"></a>
@@ -5098,7 +5098,7 @@ Plane-style importers and pull-request links (docs/benchmarks/FULL-PLANE.md grou
 
 - Loads: lazy, loaded by `js/plane/pr-links.js Lazy.group("planeimport")`; Ends with plane-r2.js's pull-requests-through-the-server line (step 3). Loaded with the "planeimport" Lazy group (js/plane/pr-links.js).
 - Defines (main: `PLI`): `PLI`
-- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, plane-b.smoke.js, r2-plane.smoke.js, tracker-importers.test.js
+- Tests: area-split.test.js, features.smoke.js, html-tag.smoke.js, industry-gaps.smoke.js*, plane-b.smoke.js, r2-plane.smoke.js, tracker-importers.test.js
 
 <a id="f-js-plane-plane-pages-js"></a>
 ### js/plane/plane-pages.js
@@ -6627,6 +6627,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `tagMatch` | `js/tasks/planning.js` |
 | `TASK_MENU` | `js/tasks/outline.js` |
 | `taskAreaId` | `js/core/ui-sidebar.js` |
+| `taskBranchName` | `js/tasks/drawer-ui.js` |
 | `taskDetailsText` | `js/tasks/drawer.js` |
 | `taskLabelChoices` | `js/core/core-projects.js` |
 | `taskLink` | `js/tasks/drawer.js` |

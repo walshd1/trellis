@@ -9067,6 +9067,7 @@
   "plx.velPts": "Puncte finalizate pe ciclu",
   "plx.velItems": "Sarcini finalizate pe ciclu",
   "plx.velAvg": "Media ultimelor {n}: {v}",
+  "plx.copyBranch": "Copiază un nume de ramură git",
   "r10p.pasteDirect": "Lipirea mai multor rânduri le adaugă imediat",
   "r10p.pasteDirectH": "O sarcină pe rând, fără a întreba mai întâi.",
   "r10p.shareLit": "Păstrează textul partajat ad litteram",

@@ -9067,6 +9067,7 @@
   "plx.velPts": "Ukończone punkty na cykl",
   "plx.velItems": "Ukończone zadania na cykl",
   "plx.velAvg": "Średnia z ostatnich {n}: {v}",
+  "plx.copyBranch": "Kopiuj nazwę gałęzi git",
   "r10p.pasteDirect": "Wklejenie kilku wierszy dodaje je od razu",
   "r10p.pasteDirectH": "Jedno zadanie na wiersz, bez pytania.",
   "r10p.shareLit": "Zapisuj udostępniony tekst dosłownie",

@@ -9067,6 +9067,7 @@
   "plx.velPts": "Dokončené body za cyklus",
   "plx.velItems": "Dokončené úkoly za cyklus",
   "plx.velAvg": "Průměr posledních {n}: {v}",
+  "plx.copyBranch": "Kopírovat název větve gitu",
   "r10p.pasteDirect": "Vložení více řádků je přidá najednou",
   "r10p.pasteDirectH": "Jeden úkol na řádek, bez předchozího dotazu.",
   "r10p.shareLit": "Ukládat sdílený text doslovně",

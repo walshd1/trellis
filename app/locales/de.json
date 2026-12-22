@@ -9067,6 +9067,7 @@
   "plx.velPts": "Erledigte Punkte pro Zyklus",
   "plx.velItems": "Erledigte Aufgaben pro Zyklus",
   "plx.velAvg": "Durchschnitt der letzten {n}: {v}",
+  "plx.copyBranch": "Git-Branch-Namen kopieren",
   "r10p.pasteDirect": "Mehrere eingefügte Zeilen sofort hinzufügen",
   "r10p.pasteDirectH": "Eine Aufgabe pro Zeile, ohne vorher zu fragen.",
   "r10p.shareLit": "Geteilten Text wörtlich speichern",

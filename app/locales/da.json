@@ -9067,6 +9067,7 @@
   "plx.velPts": "Fuldførte point pr. cyklus",
   "plx.velItems": "Fuldførte opgaver pr. cyklus",
   "plx.velAvg": "Gennemsnit af de seneste {n}: {v}",
+  "plx.copyBranch": "Kopiér et git-grennavn",
   "r10p.pasteDirect": "Indsættelse af flere linjer tilføjer dem med det samme",
   "r10p.pasteDirectH": "Én opgave pr. linje uden at spørge først.",
   "r10p.shareLit": "Gem delt tekst ordret",

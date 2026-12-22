@@ -9067,6 +9067,7 @@
   "plx.velPts": "Avklarade poäng per cykel",
   "plx.velItems": "Avklarade uppgifter per cykel",
   "plx.velAvg": "Genomsnitt för de senaste {n}: {v}",
+  "plx.copyBranch": "Kopiera ett git-grennamn",
   "r10p.pasteDirect": "Att klistra in flera rader lägger till dem direkt",
   "r10p.pasteDirectH": "En uppgift per rad, utan att fråga först.",
   "r10p.shareLit": "Spara delad text ordagrant",

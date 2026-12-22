@@ -9089,6 +9089,7 @@
   "plx.velPts": "Points completed per cycle",
   "plx.velItems": "Tasks completed per cycle",
   "plx.velAvg": "Average of the last {n}: {v}",
+  "plx.copyBranch": "Copy a git branch name",
   "r10p.pasteDirect": "Pasting several lines adds them at once",
   "r10p.pasteDirectH": "One task per line, without asking first.",
   "r10p.shareLit": "Store shared text literally",

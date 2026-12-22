@@ -5,7 +5,7 @@
 "use strict";
 const { harness } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
-const H = harness("industry-gaps.smoke.js");
+const H = harness("industry-gaps.smoke.js", { lazy: ["planeimport"] }); // IG-02 reads the pull-request linker (PLI.refsIn)
 const { T } = H;
 
 H.run(async () => {
@@ -29,5 +29,18 @@ H.run(async () => {
     ok(await ev(() => { const x = Plane._velocity([{ id: "a", name: "A", end: "2026-01-02", snapshot: { done: 4, pointsDone: 0 } }, { id: "b", name: "B", end: "2026-01-01", snapshot: { done: 2, pointsDone: 0 } }]); return !x.points && x.rows.map(r => r.name + r.v).join() === "B2,A4" && x.avg === 3; }), "without points it counts completed tasks");
     await p.click('.pl-vel-b[data-route="cycle-c3"]'); await settle(p);
     ok(await ev(() => S.route === "cycle-c3"), "a bar opens its cycle");
+  });
+
+  /* IG-02: the task panel of an item with a key has a Copy branch name button beside the key: the key and the title in lower
+     case joined by hyphens, accents dropped, at most 60 characters; the pull-request linker finds the item's key in it. */
+  await T("IG-02", async ({ p, ev, ok }) => {
+    const tid = await ev(() => { const pj = createProject({ name: "Web" }); pj.identifier = "WEB"; saveProject(pj); const t = createTask({ title: "Fix the “Login” page: Zoë's émigré bug!", status: "next", projectId: pj.id }); if (!t.num) { t.num = 12; saveTask(t); } window.__clip = ""; try { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: s => { window.__clip = s; return Promise.resolve(); } } }); } catch (e) { /* the page's own clipboard */ } return t.id; });
+    await ev(id => openDrawer(id), tid); await p.waitForSelector('#drawer [data-act="copy-branch"]', { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => !!document.querySelector('#drawer [data-act="copy-ident"] + [data-act="copy-branch"]')), "the button sits beside the item's key");
+    await p.click('#drawer [data-act="copy-branch"]'); await settle(p);
+    const r = await ev(id => ({ clip: window.__clip, want: "web-" + S.tasks[id].num + "-fix-the-login-page-zoe-s-emigre-bug", refs: PLI.refsIn(window.__clip) }), tid);
+    ok(r.clip === r.want, "key and title, lower case, hyphens, accents dropped: " + r.clip);
+    ok(r.refs.length === 1 && /^WEB-\d+$/.test(r.refs[0]), "the pull-request linker reads the item's key from that branch name: " + r.refs.join());
+    ok(await ev(() => { const b = taskBranchName("AB-7", "x".repeat(80) + " tail"); return b.length === 60 && !/-$/.test(b) && taskBranchName("AB-7", "") === "ab-7" && taskBranchName("AB-7", "日本語 タスク") === "ab-7-日本語-タスク"; }), "at most 60 characters; an empty title gives the key alone; other scripts are kept");
   });
 });
