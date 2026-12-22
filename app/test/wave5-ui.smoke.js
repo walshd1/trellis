@@ -300,7 +300,10 @@ const T = async (id, fn, o = {}) => {
   /* W5U-14 Voice dictation through the Web Speech API (fake recogniser), and nothing when it's absent */
   const FAKE_SR = () => { window.__srs = []; window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { setTimeout(() => this.onstart && this.onstart(), 10); setTimeout(() => { const res = [Object.assign([{ transcript: "buy milk tomorrow" }], { isFinal: true })]; this.onresult && this.onresult({ resultIndex: 0, results: res }); }, 40); } stop() { setTimeout(() => this.onend && this.onend(), 10); } }; delete window.SpeechRecognition; };
   await T("W5U-14", async ({ ev, ok, p, wait, go }) => {
-    await go("inbox"); ok(await p.locator('#qaForm [data-act="px-dict"]').count() === 1, "microphone button in quick add");
+    await go("inbox");
+    // the button is drawn by the lazily loaded "ai" group (js/ai/speech-and-suggestions.js): wait for it rather than look once
+    await p.waitForSelector('#qaForm [data-act="px-dict"]', { state: "attached", timeout: 10000 }).catch(() => {});
+    ok(await p.locator('#qaForm [data-act="px-dict"]').count() === 1, "microphone button in quick add");
     await p.click('#qaForm [data-act="px-dict"]'); await wait(150);
     ok(await p.inputValue("#qa") === "buy milk tomorrow", "dictated text lands in quick add");
     await p.click('#qaForm [data-act="px-dict"]'); await wait(100);
