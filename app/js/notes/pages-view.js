@@ -1,4 +1,5 @@
-/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js.
+/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
  * live merge of synced edits into them, the board drag in linked views, the page actions (new page, sub-page, favourite,
@@ -240,18 +241,37 @@
   /* ---------- "More" dialog ---------- */
   ACT["afp-more"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const locked = !!p.locked || !!p.deletedAt;
-    const b = (act, icon, label, cls = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}">${icH(icon)}<b>${label}</b></button>`;
+    const b = (act, icon, label, cls = "", mode = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}" data-mode="${mode}">${icH(icon)}<b>${label}</b></button>`;
     const wsSel = multiWs() ? html`<label class="lbl">${IT("moveWs", "Workspace")}</label><select class="ctl" data-act-change="afp-move-ws" data-v="${p.id}">${[{ id: DEF, name: OrgWs.name(DEF) }].concat(OrgWs.list().filter(w => w.id !== DEF)).map(w => html`<option value="${w.id}" ${wsOf(p) === w.id ? "selected" : ""}>${w.name}</option>`)}</select>` : "";
     openModal(String(html`<h2>${titleOf(p)}</h2><div class="stack afp-menu">${[
       locked ? "" : [b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")), b("afp-move", "folder", IT("moveTo", "Move to…")), b("afp-icon", "spark", IT("changeIcon", "Change icon")), b("afp-cover", "afpcover", IT("changeCover", "Change cover"))],
       b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
+      lpGet("wkWatch", {})[p.id] ? b("afp-watch", "bell", IT("unwatch", "Stop watching")) : [b("afp-watch", "bell", IT("watch", "Watch this page"), "", "page"), b("afp-watch", "bell", IT("watchTree", "Watch this page and its sub-pages"), "", "tree")],
       b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
       W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
       p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger")
     ]}${wsSel}</div><p class="muted afp-small">${IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" })} · ${IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length })}</p><div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   };
   actLayers("afp-more");
-  ACT["afp-trash"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  /* Move to Trash: a page with sub-pages first lists what goes with it (they come back together from the Trash). */
+  ACT["afp-trash"] = (el, e, c) => {
+    const p = get(c.v); const kids = descendants(c.v).filter(d => !d.deletedAt); closeModal(); if (!p) return;
+    if (!kids.length) { trashPage(c.v); return; }
+    const shown = kids.slice(0, 12);
+    openModal(String(html`<h2>${IT("trashKidsT", "Move “{title}” and its sub-pages to the Trash?", { title: titleOf(p) })}</h2>
+      <p class="sub">${IT("trashKidsSub", "Its sub-pages go with it ({count}). You can restore them all from the Trash.", { count: kids.length })}</p>
+      <ul class="afp-trash-kids">${shown.map(k => html`<li>${titleOf(k)}</li>`)}${kids.length > shown.length ? html`<li class="muted">${IT("trashMore", "and {count} more", { count: kids.length - shown.length })}</li>` : ""}</ul>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="afp-trash-go" data-v="${p.id}">${IT("trashAll", "Move all to the Trash")}</button></div>`));
+  };
+  ACT["afp-trash-go"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  /* Watch (lpGet("wkWatch"), per device): edits that arrive by sync to the page, or with "tree" to a page under it, go to
+     Notifications (the Store observer in js/notes/pages.js). The same button with no mode stops watching. */
+  ACT["afp-watch"] = (el, e, c) => {
+    const w = Object.assign({}, lpGet("wkWatch", {})); const mode = el.dataset.mode;
+    if (mode) w[c.v] = mode; else delete w[c.v];
+    lpSet("wkWatch", Object.keys(w).length ? w : null); closeModal();
+    toast(mode ? IT("watchOn", "You'll see edits from your other devices and other people in Notifications.") : IT("watchOff", "Stopped watching"));
+  };
   ACT["afp-dup"] = (el, e, c) => { closeModal(); const d = duplicate(c.v); if (d) go2("page-" + d.id); };
   ACT["afp-move-ws"] = el => { moveWs(el.dataset.v, el.value); closeModal(); toast(IT("movedWs", "Moved the page to {name}.", { name: OrgWs.name(el.value) })); if (el.value !== activeWs()) go2("pages"); };
   ACT["afp-move"] = (el, e, c) => {
@@ -457,6 +477,7 @@
   };
   /* the rules only these page bodies use (the sidebar tree, search, Trash, print and other files use the rest, in js/notes/pages.js) */
   addStyle(`
+  .afp-trash-kids{max-height:40vh;overflow:auto;margin:4px 0 12px;padding-left:20px}
   .afp-cover-acts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
   @media (hover:none){.afp-cover-acts{opacity:1}}
   .afp-cover-prev{height:140px}

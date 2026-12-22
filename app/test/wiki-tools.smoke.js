@@ -1,0 +1,139 @@
+/* Page tools a wiki offers (2026-12 comparison with a wiki platform's public feature list), ids WKT-xx: duplicating a
+   page copies its sub-pages, and Move to Trash lists them first; every page can be edited as Markdown source; version history compares any two versions, as
+   Markdown or rendered, and steps through the changes. Each check failed before its change. Runs in any engine
+   (TRELLIS_BROWSER, through docs-lib.js). Covers js/notes/pages.js (AFP.duplicate), js/notes/pages-view.js (Move to Trash), js/notes/zettel-note-tools.js
+   (source mode) and js/notes/docs-history-ui.js (the history dialog).
+   Run: node test/wiki-tools.smoke.js */
+"use strict";
+const { harness, newPage } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
+const H = harness("wiki-tools.smoke.js");
+const { T } = H;
+
+H.run(async () => {
+  /* WKT-01: More → Duplicate copies the page and its sub-pages (all levels, in order, Trash left out); the copies of the
+     sub-pages keep their titles and bodies, and editing a copy leaves the original alone. */
+  await T("WKT-01", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Handbook", "Intro"); await settle(p);
+    const ids = await ev(pid => {
+      const a = AFP.create({ title: "Onboarding", body: "Day one", parentId: pid });
+      const b = AFP.create({ title: "Benefits", body: "Leave", parentId: pid });
+      const a1 = AFP.create({ title: "Laptop", body: "Order one", parentId: a.id });
+      const gone = AFP.create({ title: "Old notes", parentId: pid }); AFP.trash(gone.id);
+      return { a: a.id, b: b.id, a1: a1.id };
+    }, pid);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-dup"]'); await settle(p);
+    const tree = await ev(() => {
+      const id = location.hash.replace("#page-", ""); W9P.flush();
+      const kids = pid => Object.values(S.pages).filter(x => x.parentId === pid && !x.deletedAt).sort((x, y) => (x.order || 0) - (y.order || 0));
+      const walk = pid => kids(pid).map(x => ({ id: x.id, title: x.title, body: x.body, kids: walk(x.id) }));
+      return { id, title: S.pages[id].title, kids: walk(id) };
+    });
+    ok(tree.id !== pid && /Handbook/.test(tree.title), "the copy opens: " + tree.title);
+    ok(tree.kids.map(k => k.title).join(",") === "Onboarding,Benefits", "its sub-pages are copied in order, the trashed one left out: " + tree.kids.map(k => k.title));
+    ok(tree.kids[0].body === "Day one" && tree.kids[0].kids.length === 1 && tree.kids[0].kids[0].title === "Laptop" && tree.kids[0].kids[0].body === "Order one", "and their sub-pages, with their bodies");
+    ok(!tree.kids.some(k => Object.values(ids).includes(k.id)), "the sub-pages are new pages, not the originals moved");
+    await ev(id => AFP.update(id, { body: "Changed" }), tree.kids[0].id);
+    ok(await ev(id => S.pages[id].body === "Day one" && S.pages[id].parentId !== undefined, ids.a), "editing a copied sub-page leaves the original alone");
+  });
+
+  /* WKT-02: an ordinary page (not a slip-box note) offers "Edit as Markdown source" in its More dialog; the text area
+     holds the Markdown, typing saves it, and "Show the page formatted" brings the editor back with the new text. */
+  await T("WKT-02", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Plain page", "Some **bold** words"); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p);
+    ok(await p.locator('#modalWrap [data-act="w12n-src"]').count() === 1, "the More dialog offers source mode");
+    const ta = `#viewBody textarea[data-w12n-src="${pid}"]`;
+    await p.click('#modalWrap [data-act="w12n-src"]'); await settle(p);
+    await p.waitForSelector(ta, { timeout: 10000 });
+    ok((await p.inputValue(ta)) === "Some **bold** words", "the text area holds the Markdown");
+    await p.fill(ta, "Some **bold** words\n\n## Added"); await settle(p);
+    ok(await ev(id => (W9P.flush(), S.pages[id].body) === "Some **bold** words\n\n## Added", pid), "typing saves the Markdown");
+    await p.click(`#viewBody [data-act="w12n-src"][data-v="${pid}"]`); await settle(p);
+    ok(await ev(id => !document.querySelector(`textarea[data-w12n-src="${id}"]`) && /Added/.test(document.querySelector("#viewBody .afp-body").innerText), pid), "Show the page formatted brings the editor back with the new text");
+  });
+
+  /* WKT-03: Version history → "Compared with another version" diffs the selected version against one picked from the list
+     (older one first, whatever the order picked); "Show the Markdown" shows the blocks as source; Next / Previous change
+     step through the changed runs, wrapping round. */
+  await T("WKT-03", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Versions", "Alpha\n\nKeep"); await settle(p);
+    await ev(async pid => {
+      // each step closes the open version, so the next edit starts a new one (as leaving the page does)
+      const step = async body => { await DXH.record(pid, null); await DXH.close(pid); AFP.update(pid, { body }); W9P.flush(); await DXH.record(pid, null); };
+      await step("Alpha\n\nBeta\n\nKeep"); await step("Alpha\n\nBeta\n\nKeep\n\nGamma");
+    }, pid);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="dxh-open"]');
+    await p.waitForSelector("#modalWrap .dxh-diff .dxh-blk", { timeout: 10000 });
+    await p.click('#modalWrap [data-act="dxh-mode"][data-v="pick"]');
+    await p.waitForSelector('#modalWrap select[data-act-change="dxh-base"]', { timeout: 10000 });
+    const n = await ev(() => document.querySelectorAll('#modalWrap select[data-act-change="dxh-base"] option').length);
+    await p.selectOption('#modalWrap select[data-act-change="dxh-base"]', { index: n - 1 }); // the oldest version
+    await p.waitForFunction(() => document.querySelectorAll("#modalWrap .dxh-diff .dxh-add").length === 2, null, { timeout: 10000 }).catch(() => {});
+    const d = await ev(() => ({ add: [...document.querySelectorAll("#modalWrap .dxh-add")].map(x => x.textContent.replace(/^Added: /, "").trim()), del: document.querySelectorAll("#modalWrap .dxh-del").length }));
+    ok(d.add.join(",") === "Beta,Gamma" && d.del === 0, "the newest version against the oldest: Beta and Gamma added, nothing removed: " + JSON.stringify(d));
+    await p.check('#modalWrap input[data-act-change="dxh-raw"]');
+    await p.waitForSelector("#modalWrap .dxh-diff pre.dxh-src", { timeout: 10000 }).catch(() => {});
+    ok(await ev(() => [...document.querySelectorAll("#modalWrap .dxh-add pre.dxh-src")].map(x => x.textContent).join(",") === "Beta,Gamma"), "Show the Markdown shows the blocks as source");
+    const at = () => ev(() => [...document.querySelectorAll("#modalWrap .dxh-diff .dxh-at")].map(x => x.textContent.replace(/^Added: /, "").trim()).join(","));
+    await p.click('#modalWrap [data-act="dxh-jump"][data-v="1"]'); const a1 = await at();
+    await p.click('#modalWrap [data-act="dxh-jump"][data-v="1"]'); const a2 = await at();
+    await p.click('#modalWrap [data-act="dxh-jump"][data-v="1"]'); const a3 = await at();
+    await p.click('#modalWrap [data-act="dxh-jump"][data-v="-1"]'); const a4 = await at();
+    ok([a1, a2, a3, a4].join("|") === "Beta|Gamma|Beta|Gamma", "Next change steps Beta, Gamma and wraps; Previous goes back: " + [a1, a2, a3, a4].join("|"));
+  });
+
+  /* WKT-04: More → Move to Trash on a page with sub-pages first lists them (all levels, the trashed one left out) and counts
+     them; Cancel keeps everything, the confirm button trashes the page with them. A page without sub-pages goes at
+     once, as before. */
+  await T("WKT-04", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Project notes", "Top"); await settle(p);
+    const ids = await ev(pid => {
+      const a = AFP.create({ title: "Meeting 1", parentId: pid }); const a1 = AFP.create({ title: "Actions", parentId: a.id });
+      const gone = AFP.create({ title: "Draft", parentId: pid }); AFP.trash(gone.id); return { a: a.id, a1: a1.id };
+    }, pid);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-trash"]'); await settle(p);
+    const dlg = await ev(() => ({ items: [...document.querySelectorAll("#modalWrap .afp-trash-kids li")].map(x => x.textContent), sub: (document.querySelector("#modalWrap .sub") || {}).textContent }));
+    ok(dlg.items.join(",") === "Meeting 1,Actions" && /\(2\)/.test(dlg.sub || ""), "the dialog lists the sub-pages and counts them: " + JSON.stringify(dlg));
+    ok(await ev(pid => !AFP.get(pid).deletedAt, pid), "nothing is trashed yet");
+    await p.click('#modalWrap [data-act="close-modal"]'); await settle(p);
+    ok(await ev(pid => !AFP.get(pid).deletedAt, pid), "Cancel keeps the page");
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-trash"]'); await settle(p);
+    await p.click('#modalWrap [data-act="afp-trash-go"]'); await settle(p);
+    ok(await ev(([pid, ids]) => !!AFP.get(pid).deletedAt && !!AFP.get(ids.a).deletedAt && !!AFP.get(ids.a1).deletedAt, [pid, ids]), "the confirm button trashes the page and its sub-pages");
+    const leaf = await newPage(p, "Loose page", "x"); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-trash"]'); await settle(p);
+    ok(await ev(id => !!AFP.get(id).deletedAt && !document.querySelector('#modalWrap [data-act="afp-trash-go"]'), leaf), "a page without sub-pages goes at once");
+  });
+
+  /* WKT-05: Watch. More → "Watch this page and its sub-pages" records the page in the per-device watch list; an edit that
+     arrives by sync to a page under it adds one unread entry to Notifications (a second edit updates the same entry, a
+     local edit adds none); "Watch this page" leaves sub-pages out; Stop watching ends it. */
+  await T("WKT-05", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Handbook", "Intro"); await settle(p);
+    const kid = await ev(pid => AFP.create({ title: "Holidays", parentId: pid, body: "Ten days" }).id, pid);
+    const remote = (id, body) => ev(([id, body]) => { const r = JSON.parse(JSON.stringify(AFP.get(id))); r.body = body; r.modifiedBy = "Sam"; r.updatedAt = Date.now() + 5; Store.applyRemote([{ coll: "pages", rec: r }]); }, [id, body]);
+    const entries = () => ev(() => PLW.inbox().filter(e => e.k === "watch"));
+    const nav = async r => { await ev(r => go(r), r); await settle(p); };
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-watch"][data-mode="tree"]'); await settle(p);
+    ok(await ev(pid => lpGet("wkWatch", {})[pid] === "tree", pid), "the page is watched with its sub-pages");
+    await remote(kid, "Twelve days"); await settle(p);
+    let w = await entries();
+    ok(w.length === 1 && w[0].pid === kid && w[0].by === "Sam" && !w[0].read, "an edit by sync to a sub-page goes to Notifications: " + JSON.stringify(w));
+    await remote(kid, "Fifteen days"); await ev(id => AFP.update(id, { body: "Mine" }), kid); await settle(p);
+    ok((await entries()).length === 1, "a second edit keeps one unread entry; a local edit adds none");
+    await nav("inbox-notifications");
+    ok(await ev(() => /Sam edited the page/.test(document.body.textContent) && /Holidays/.test(document.body.textContent)), "Notifications shows who edited which page");
+    await nav("page-" + pid);
+    await p.click("[data-act=afp-more]"); await settle(p);
+    ok(await ev(() => /Stop watching/.test(document.querySelector('#modalWrap [data-act="afp-watch"]').textContent)), "the More dialog offers Stop watching");
+    await p.click('#modalWrap [data-act="afp-watch"]'); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-watch"][data-mode="page"]'); await settle(p);
+    ok(await ev(pid => lpGet("wkWatch", {})[pid] === "page", pid), "Watch this page watches the page alone");
+    await ev(() => PLW.inbox().splice(0));
+    await remote(kid, "Sixteen days"); await settle(p);
+    ok((await entries()).length === 0, "with the page alone watched, a sub-page's edit is not news");
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="afp-watch"]'); await settle(p);
+    ok(await ev(pid => !lpGet("wkWatch", {})[pid], pid), "Stop watching ends it");
+  });
+});

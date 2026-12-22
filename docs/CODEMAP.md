@@ -158,7 +158,7 @@ Trellis store: the write funnel for synced data and the canonical record state. 
 
 - Loads: start-up
 - Defines (main: `Store`): `Store`, `TSTORE`
-- Tests: arch.test.js*, atrest.smoke.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, deep-nesting.smoke.js*, delta-sync.smoke.js*, e2e-spaces-hostile.smoke.js*, e2e-spaces-hostile.test.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, html-tag.smoke.js*, html-tag.test.js*, inbox-mode.smoke.js*, live-edit.smoke.js*, live-upload-switch.smoke.js*, live.smoke.js*, native-shell.test.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e-refusals.test.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-people.smoke.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-flows.smoke.js, upgrade-paths.smoke.js*, wave9-pages.smoke.js, workspaces-scope.smoke.js*
+- Tests: arch.test.js*, atrest.smoke.js*, choices.smoke.js*, client-trust.smoke.js*, collab.smoke.js*, contract.test.js*, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, deep-nesting.smoke.js*, delta-sync.smoke.js*, e2e-spaces-hostile.smoke.js*, e2e-spaces-hostile.test.js*, edgeless-merge.test.js, edgeless-split.test.js*, edit-merge.test.js, extension-order.smoke.js*, files.smoke.js*, g-platform.smoke.js*, globals.smoke.js*, guarded-checks.test.js*, html-tag.smoke.js*, html-tag.test.js*, inbox-mode.smoke.js*, live-edit.smoke.js*, live-upload-switch.smoke.js*, live.smoke.js*, native-shell.test.js*, objects.smoke.js*, oplog.test.js, org-extra.smoke.js*, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p-signal.smoke.js*, p2p.smoke.js*, plane-a.smoke.js*, plane-b.smoke.js*, r10-collab.smoke.js*, r10-presets.smoke.js*, r11.smoke.js*, r12.smoke.js*, r14.test.js*, r15.test.js*, r16.test.js*, r17.test.js*, r2-plane.smoke.js*, restricted-projects.smoke.js*, resurrect-sync.smoke.js*, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-meta.smoke.js*, slip-box-extras.smoke.js*, space-view-state.smoke.js*, spaces-e2e-refusals.test.js*, spaces-e2e.smoke.js*, spaces-e2e.test.js*, spaces-people.smoke.js*, spaces-r3.smoke.js*, spaces.smoke.js*, store.test.js, sync-channels.test.js*, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, tab-writer.test.js*, taskwarrior-b.smoke.js*, taskwarrior-big.smoke.js*, taskwarrior-r2.smoke.js*, taskwarrior-r3.smoke.js*, taskwarrior-r4.smoke.js*, uda.test.js, ui-flows.smoke.js, upgrade-paths.smoke.js*, wave9-pages.smoke.js, wiki-tools.smoke.js*, workspaces-scope.smoke.js*
 
 <a id="f-js-core-core-js"></a>
 ### js/core/core.js
@@ -2684,7 +2684,7 @@ Folder: `app/js/notes`. Contract: [CONTRACT.md, notes](../app/CONTRACT.md#featur
 | [`js/notes/mermaid-render.js`](#f-js-notes-mermaid-render-js) | lazy, loaded by `js/notes/editor-core.js` | Mermaid diagrams in notes and pages |
 | [`js/notes/office-export.js`](#f-js-notes-office-export-js) | lazy, loaded by `js/notes/docs-io.js Lazy.group("office")` | Trellis office exports, UI (CONTRACT.md "Office exports" |
 | [`js/notes/pages-extras.js`](#f-js-notes-pages-extras-js) | lazy, loaded by `js/notes/docs-blocksel.js`, `js/notes/docs-views.js`, `js/projects/workspaces.js`, `js/whiteboard/whiteboard.js` | Page and editor extras loaded on first use |
-| [`js/notes/pages-view.js`](#f-js-notes-pages-view-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js. Split out of … |
+| [`js/notes/pages-view.js`](#f-js-notes-pages-view-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js, … |
 | [`js/notes/search-dialogs.js`](#f-js-notes-search-dialogs-js) | lazy, loaded by `js/notes/search.js` | App-wide search dialogs (Search |
 | [`js/notes/templates-and-daily-ui-section.js`](#f-js-notes-templates-and-daily-ui-section-js) | lazy, loaded by `js/notes/templates-and-daily-ui.js Lazy.group("w11n")` | Settings → Notes → Templates and daily notes |
 | [`js/notes/wikilinks.js`](#f-js-notes-wikilinks-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")` | Wiki links in pages (NoteTemplates |
@@ -2715,7 +2715,7 @@ AppFlowy parity, package B
 
 - Loads: start-up
 - Defines (main: `AppflowyPages`): `AppflowyPages`, `AFP`
-- Tests: ai-writer.smoke.js, csl-citations.smoke.js, docs-io.smoke.js, globals.smoke.js*, hooks-pipes.test.js, inbound-coverage.test.js, notes-split.test.js, page-tree.smoke.js, restore-pages.smoke.js*, track-sync.smoke.js*, ui-layout.smoke.js, wave11-notes.smoke.js
+- Tests: ai-writer.smoke.js, csl-citations.smoke.js, docs-io.smoke.js, globals.smoke.js*, hooks-pipes.test.js, inbound-coverage.test.js, notes-split.test.js, page-tree.smoke.js, restore-pages.smoke.js*, track-sync.smoke.js*, ui-layout.smoke.js, wave11-notes.smoke.js, wiki-tools.smoke.js
 
 <a id="f-js-notes-mentions-page-js"></a>
 ### js/notes/mentions-page.js
@@ -2990,7 +2990,7 @@ Built-in diagram renderers of js/notes/docs-embeds.js
 Version history for document pages, the history browser
 
 - Loads: lazy, loaded by `js/notes/docs-history.js Lazy.group("history")`; The history browser (dialog, diff), the Lazy group "history" of js/notes/docs-history.js.
-- Tests: features.smoke.js, html-tag.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, wiki-tools.smoke.js
 
 <a id="f-js-notes-docs-io-readers-js"></a>
 ### js/notes/docs-io-readers.js
@@ -3101,10 +3101,10 @@ Page and editor extras loaded on first use
 <a id="f-js-notes-pages-view-js"></a>
 ### js/notes/pages-view.js
 
-Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js. Split out of …
+Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js, …
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`
-- Tests: features.smoke.js, html-tag.smoke.js, link-checks.test.js, notes-split.test.js, page-tree.smoke.js, render-safety.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, link-checks.test.js, notes-split.test.js, page-tree.smoke.js, render-safety.smoke.js, wiki-tools.smoke.js
 
 <a id="f-js-notes-search-dialogs-js"></a>
 ### js/notes/search-dialogs.js
@@ -3153,7 +3153,7 @@ Slip-box extras, loaded on first use by js/notes/zettel-tools.js (ZKX.M
 Slip-box note tools (ZettelTools
 
 - Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`; Lazy, in the Lazy group "editor" (d-notes split): ZettelTools's note tools, out of js/notes/zettel-tools.js, which keeps ZettelTools and the #tag key listener.
-- Tests: features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js
+- Tests: features.smoke.js, html-tag.smoke.js, notes-lazy.smoke.js, wiki-tools.smoke.js
 
 <a id="f-js-notes-zettel-settings-js"></a>
 ### js/notes/zettel-settings.js
@@ -5020,7 +5020,7 @@ Plane-style work items (docs/benchmarks/FULL-PLANE.md group 6
 
 - Loads: start-up
 - Defines (main: `PLW`): `PLW`
-- Tests: crdt-fields.test.js, plane-b.smoke.js*, r2-plane.smoke.js*
+- Tests: crdt-fields.test.js, plane-b.smoke.js*, r2-plane.smoke.js*, wiki-tools.smoke.js*
 
 <a id="f-js-plane-types-js"></a>
 ### js/plane/types.js

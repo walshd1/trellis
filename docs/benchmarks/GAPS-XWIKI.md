@@ -1,0 +1,66 @@
+# Trellis vs XWiki: page features (gap list, 2026-12-22)
+
+- **Source basis:** XWiki's public user documentation only (the Features overview at
+  `xwiki.org/xwiki/bin/view/Documentation/UserGuide/Features/` and its Page Lifecycle, Page Editing, Version Control,
+  Attachments, Exports, Imports, Forms and Keyboard Shortcuts pages), read on 2026-12-22.
+- **Clean room:** no XWiki code was read. Each row describes the behaviour in our own words; Trellis builds its own version.
+- **Scope:** what a user does with wiki pages. Server operation (database choice, LDAP, distribution wizard, Solr,
+  logging levels, scheduler, CAPTCHA, wiki farms as server installs) is left out: Trellis is local-first and its sync server
+  has its own operator guide (docs/OPERATIONS.md).
+- **Status:** Present, Partial (what is missing is named), Missing. "Added" names the commit series and the test that covers a
+  row once it is built. Tests: `app/test/wiki-tools.smoke.js` (WKT-xx).
+
+## Rows
+
+| # | Feature | Status before | Trellis today | Added |
+|---|---|---|---|---|
+| 1 | Who changed each line of a page (blame) | Missing | Versions are whole snapshots with time and device | |
+| 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | |
+| 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
+| 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |
+| 5 | Language versions of one page | Missing | The interface is translated, pages are not | |
+| 6 | Hidden pages | Missing | | |
+| 7 | "Someone is editing" lock; edit-conflict screen | Partial | Read-only lock; edits merge (EditMerge); shared edits get the newer copy | |
+| 8 | Pages that cannot have sub-pages | Missing | | low value |
+| 9 | Copy with sub-pages; rename rewrites links; delete wizard; restore | Partial | Duplicate copied only the page; page links are by id; Trash restores | WKT-01 (copy), WKT-04 (Move to Trash lists the sub-pages) |
+| 10 | Comments on a text selection (annotations) | Present | js/notes/docs-comments.js | |
+| 11 | Threaded page comments | Present | Replies, resolve, side panel | |
+| 12 | Attachment versions, move to another page, lightbox, image styles | Partial | Files library, rename, users list; image width presets and captions | |
+| 13 | Export PDF, ODT, RTF, HTML of a subtree, native package | Partial | PDF, ODT / DOCX / ODP, Markdown, ZIP with sub-pages, HTML of one page, PNG | |
+| 14 | Import Office files, other wikis, CSV | Partial | .md, .txt, .html, .docx, Notion, Obsidian; CSV for tasks only | |
+| 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | |
+| 16 | User-defined record types with forms (an app builder) | Present | Object types, properties, Sets | |
+| 17 | Sortable, filterable live tables | Present | Database views, Sets, All docs | |
+| 18 | Tags and a tag cloud | Partial | Page tags and tag lists; no cloud | |
+| 19 | Likes on pages | Missing | Reactions on comments only | low value |
+| 20 | @mentions with a notification | Present | js/notes/mentions-page.js | |
+| 21 | Watch a page or subtree; follow a user; feeds | Missing | E-mail follow for tasks only | WKT-05 (a page or a subtree, in Notifications, per device) |
+| 22 | Send a page by e-mail | Missing | Publish links and Share | |
+| 23 | Guided tours | Present | The main screen's tour | |
+| 24 | Link checker for external links | Missing | | |
+| 25 | Index of orphan pages, deleted attachments | Partial | All pages, Files, Trash; orphans in the slip box only | |
+| 26 | Dashboards | Present | js/plane/dashboards.js | |
+| 27 | User directory | Partial | Settings → People | |
+| 28 | Colour and icon themes | Partial | Colour themes; per-item icons | |
+| 29 | Configurable keyboard shortcuts | Present | js/settings/key-rebinding.js | |
+| 30 | Print | Present | More → Print | |
+| 31 | Real-time co-editing | Present | Shared spaces (js/spaces/live-edit.js) | |
+| 32 | Syntax highlighting | Present | Code blocks | |
+| 33 | Breadcrumbs, jump to page, page tree | Present | | |
+| 34 | Rights per page and subtree | Present | Sharing levels inherited by sub-pages | |
+| 35 | Several wikis | Present | Workspaces and shared spaces | |
+| 36 | Content macros (TOC, include, boxes, code, gallery, chart, footnotes, anchors) | Present | A placeable list of sub-pages is the one gap | |
+| 37 | What's new | Missing | | |
+| 38 | Sandbox with sample content | Partial | Sample tasks; no sample pages | |
+| 39 | Invite by e-mail | Partial | Invite links | |
+| 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | |
+| 41 | Edit a page as raw source | Partial | Source mode for slip-box notes only | WKT-02 |
+| 42 | Link to a heading; send by mail | Partial | Copy link to a page or block | |
+
+## Order of work
+
+The rows are built in this order, most useful first for a local-first notes and tasks app, each with its WKT test: 9 (copy
+with sub-pages, a delete dialog listing the sub-pages), 41, 3 and 2, 21 (watch a page or subtree, in-app), 25, 40, 12
+(lightbox first), 14 (.odt, CSV to pages), 15, 24, 6, 18, 38 and 37, 7, 22 / 42 / 39, 28 / 27. Rows marked "low value"
+(4, 8, 19) and 1 and 5 come last, if at all. Every new screen loads through a Lazy group (the start-up budget,
+AGENTS.md).

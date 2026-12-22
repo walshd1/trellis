@@ -535,6 +535,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   Editor, Adding and planning, Overdue and due soon, Adding tasks, Logbook, Sandbox, Date format, Forecast tag and
   Things keys (one `*-section.js` Lazy group each). Start-up code weight: 2,845,799 B to 2,837,816 B; the baseline is lowered to
   it and the type baseline falls from 837 to 836. Clean code audit "Start-up minimum", step 3.
+- App: Duplicate (a page's More dialog) now copies the page's sub-pages too, at every level and in order, leaving out
+  those in the Trash; it copied the page alone although its description said otherwise. Test: WKT-01.
+- App: every page can be edited as Markdown source (More → Edit as Markdown source); slip-box notes keep their Source
+  button. Test: WKT-02.
+- App: version history compares the selected version with any other version (Compared with another version), can show
+  the blocks as Markdown, and steps through the changes with Previous change / Next change. Test: WKT-03.
+- App: Move to Trash on a page with sub-pages first lists them and asks; a page without sub-pages goes at once as before.
+  Test: WKT-04.
+- App: watch a page, or a page and its sub-pages (More → Watch); edits to it that arrive by sync go to Notifications, one
+  unread entry per page, naming who edited it. The watch list is kept per device. Test: WKT-05.
+- Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
+  the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

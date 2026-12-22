@@ -3,13 +3,13 @@
  * mode: the Markdown in a text area; a word goal with progress), an outline and a local graph of the note's links, footnotes
  * ([^id] with their definitions at the end) and ```query blocks (live slip-box search results), and the large attachments of an
  * import. Only while the Zettelkasten switch is on (ZK.on(); js/notes/zettel.js), except footnotes, query blocks and
- * attachments, which work on every page.
+ * attachments, which work on every page, and source mode, which every other page reaches from its More dialog.
  * Globals: adds changeId, tagMatches, tacKey, warm, headings, footDefs, footnotes, queries, decorate, fillAtts, … to ZettelTools
  * (defined at start-up by js/notes/zettel-tools.js). Registers: ACT w12n-copy-id, -copy-link, -edit-id, form:w12n-id, w12n-goal,
- * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd.
+ * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd; AFP.moreItems.
  * Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page, and so a note, is drawn once that group is in).
  * Tests: test/csl-citations.smoke.js (W12N-xx), test/slip-box-extras.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-28:
- * the markup is the same as before the html tag). */
+ * the markup is the same as before the html tag), test/wiki-tools.smoke.js (WKT-02: source mode on any page). */
 "use strict";
 (() => {
   if (!ZettelTools) return;
@@ -185,16 +185,18 @@
 
   /* ---------- source mode: the whole note as raw Markdown in a text area ---------- */
   ACT["w12n-src"] = (el, e, c) => {
-    const pid = c.v; const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`);
+    const pid = c.v; if (el && el.closest && el.closest("#modalWrap")) closeModal(); /* from the page's More dialog */ const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`);
     if (document.activeElement && doc && doc.contains(document.activeElement)) document.activeElement.blur(); flush();
     S.ui.w12nSrc = S.ui.w12nSrc === pid ? null : pid; renderBody();
     if (S.ui.w12nSrc) setTimeout(() => { const ta = $q(`textarea[data-w12n-src="${CSS.escape(pid)}"]`); if (ta) ta.focus(); }, 30);
   };
   W.srcMode = pid => S.ui.w12nSrc === pid;
+  // every other page reaches source mode from its More dialog (a slip-box note has the Source button in its head)
+  AFP.moreItems.push((p, b) => (isNote(p) ? "" : b("w12n-src", "w12nsrc", S.ui.w12nSrc === p.id ? IT("srcOff", "Show the page formatted") : IT("srcPage", "Edit as Markdown source"))));
   /** Source mode: replace the open note's editor with a text area of its Markdown (saved as it is typed). @param {string} pid @returns {boolean} */
   function mountSource(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); const body = doc && $q(".afp-body", doc); const p = AFP.get(pid); if (!body || !p) return false;
-    body.innerHTML = String(html`<textarea class="ctl w12n-srcta mono" data-w12n-src="${pid}" spellcheck="true" dir="auto" aria-label="${IT("srcAria", "Note text as Markdown")}"></textarea><p class="muted w12n-small">${IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted.")}</p>`);
+    body.innerHTML = String(html`<textarea class="ctl w12n-srcta mono" data-w12n-src="${pid}" spellcheck="true" dir="auto" aria-label="${IT("srcAria", "Note text as Markdown")}"></textarea><p class="muted w12n-small">${isNote(p) ? IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted.") : IT("srcHelpPage", "Source mode: you are editing the Markdown itself.")}${isNote(p) ? "" : html` <button type="button" class="btn sm" data-act="w12n-src" data-v="${pid}">${IT("srcOff", "Show the page formatted")}</button>`}</p>`);
     const ta = $q("textarea", body); ta.value = String(p.body || ""); const fit = () => { ta.style.height = "auto"; ta.style.height = Math.max(240, ta.scrollHeight + 4) + "px"; }; fit();
     ta.addEventListener("input", () => { AFP.update(pid, { body: ta.value }, true); fit(); });
     return true;

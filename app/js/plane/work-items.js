@@ -121,13 +121,15 @@ const PLW = (() => {
   };
   /* Docs notifications (FULL-AFFINE 151): mentions, replies and comments on pages (js/notes/docs-comments.js "trellis:notify")
      go into the same inbox, one inbox for items and docs; opening one opens the page at the comment. */
-  const docLine = e => { const p = e.pid && AFP.get(e.pid), t = !p && e.tid && Store.get("tasks", e.tid); return `<b>${esc(p ? AFP.titleOf(p) : t ? t.title || T("untitled", "Untitled") : e.ttl || T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(e.k === "mention" ? T("dMention", "{by} mentioned you: {text}", { by: e.by || "?", text: e.text }) : e.reply ? T("dReply", "{by} replied: {text}", { by: e.by || "?", text: e.text }) : T("dComment", "{by} commented: {text}", { by: e.by || "?", text: e.text }))}</span>`; };
+  const docLine = e => { const p = e.pid && AFP.get(e.pid), t = !p && e.tid && Store.get("tasks", e.tid); return `<b>${esc(p ? AFP.titleOf(p) : t ? t.title || T("untitled", "Untitled") : e.ttl || T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(e.k === "watch" ? (e.by ? T("dWatchBy", "{by} edited the page", { by: e.by }) : T("dWatch", "The page changed")) : e.k === "mention" ? T("dMention", "{by} mentioned you: {text}", { by: e.by || "?", text: e.text }) : e.reply ? T("dReply", "{by} replied: {text}", { by: e.by || "?", text: e.text }) : T("dComment", "{by} commented: {text}", { by: e.by || "?", text: e.text }))}</span>`; };
   document.addEventListener("trellis:notify", ev => {
-    const d = ev.detail || {}; if (!(d.pageId || d.taskId || d.route) || (d.kind !== "comment" && d.kind !== "mention")) return; // + spaces' mentions (js/spaces/collab.js)
+    const d = ev.detail || {}; if (!(d.pageId || d.taskId || d.route) || !["comment", "mention", "watch"].includes(d.kind)) return; // + spaces' mentions (js/spaces/collab.js), watched pages (js/notes/pages.js)
     const me = lc(S.settings.myName || ""); const mine = d.local && (!d.by || lc(d.by) === me || !me);
-    const k = d.kind === "mention" && (d.forMe || (d.people || []).some(n => lc(n) === me)) ? "mention" : "comment"; // a mention of someone else is a comment to you
+    const k = d.kind === "watch" ? "watch" : d.kind === "mention" && (d.forMe || (d.people || []).some(n => lc(n) === me)) ? "mention" : "comment"; // a mention of someone else is a comment to you
     if (mine || !prefOn(k)) return; // your own comment is not news; an event switched off is not shown
     const list = load(); if (list.some(x => x.cid && x.cid === d.commentId)) return;
+    const same = k === "watch" && list.find(x => x.k === "watch" && x.pid === d.pageId && !x.read); // one unread entry per watched page
+    if (same) { same.at = Date.now(); same.by = String(d.by || "").slice(0, 80); save(); return; }
     list.push({ id: newId(), pid: d.pageId || "", tid: d.taskId, rt: d.route, ttl: d.title, cid: d.commentId || "", th: d.threadId || "", reply: !!(d.threadId && d.threadId !== d.commentId), k, text: String(d.text || "").slice(0, 200), by: String(d.by || "").slice(0, 80), at: d.at || Date.now(), f: [], o: d.local ? "local" : "sync", read: false });
     save(); try { renderSide(); } catch (x) { /* no sidebar yet */ }
   });

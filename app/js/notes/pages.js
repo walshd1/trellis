@@ -115,13 +115,30 @@ const AppflowyPages = (() => {
   /** Copy a page (title "… (copy)", body, icon, cover, properties) next to it, with copies of its sub-pages. @returns {object|null} the copy */
   function duplicate(id) {
     const p = get(id); if (!p) return null;
-    const c = create({ title: IT("copyOf", "{title} (copy)", { title: titleOf(p) }), body: p.body, parentId: p.parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order: (p.order || 0) + 0.5 });
-    c.full = !!p.full;
-    // the object's type, property values and local properties come along (a copy is the same kind of object)
     const clone = v => JSON.parse(JSON.stringify(v));
-    ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
-    put(c); return c;
+    const copy = (p, title, parentId, order) => {
+      const c = create({ title, body: p.body, parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order });
+      c.full = !!p.full;
+      // the object's type, property values and local properties come along (a copy is the same kind of object)
+      ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
+      put(c);
+      // its sub-pages (not those in the Trash) are copied under the copy, keeping their titles and order
+      children(p.id, { all: true }).forEach(k => copy(k, k.title || "", c.id, k.order));
+      return c;
+    };
+    return copy(p, IT("copyOf", "{title} (copy)", { title: titleOf(p) }), p.parentId, (p.order || 0) + 0.5);
   }
+  /* Watched pages (lpGet("wkWatch"): {page id: "page" | "tree"}, per device; js/notes/pages-view.js sets it): an edit to the
+     title or text that arrives by sync, of the page or (for "tree") of a page under it, goes to Notifications. */
+  Store.on("change", cs => {
+    const w = lpGet("wkWatch", null); if (!w || !Store.from(cs, "remote", "sync")) return;
+    cs.ops.forEach(op => {
+      const p = op.rec; if (op.coll !== "pages" || op.kind !== "put" || !p || p.deletedAt || p.otype) return;
+      let f = null; try { f = op.fields; } catch (e) { /* a new record */ } if (f && !f.includes("body") && !f.includes("title")) return;
+      if (!w[p.id] && !ancestors(p).some(a => w[a.id] === "tree")) return;
+      document.dispatchEvent(new CustomEvent("trellis:notify", { detail: { kind: "watch", pageId: p.id, title: titleOf(p), by: p.modifiedBy || "" } }));
+    });
+  }, Store.PRIO.OBSERVE);
   /* Trash retention: pages deleted more than settings.trashDays ago are purged (like tasks). */
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => {
     const days = S.settings.trashDays || 90; const now = Date.now(); let n = 0;
