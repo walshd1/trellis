@@ -27,7 +27,7 @@ The "Added" column names the test of a row once it is built.
 |---|---|---|---|---|---|---|---|
 | T1 | Milestones: a dated marker inside a project, with its own progress, drawn on the Gantt and the Timeline | Asana, ClickUp, monday, Linear, GitHub, Planner | Missing | Modules and headings group work; the Timeline draws bars only | S | High | |
 | T2 | Velocity chart: points or items completed per finished cycle, with an average | Jira, Linear, ClickUp | Missing | Cycle progress, burndown and breakdowns | S | High | IG-01 |
-| T3 | Cycles created on a schedule (length, start weekday, how many ahead), with an optional gap between them | Linear, GitHub | Missing | Cycles are made by hand; unfinished items roll over | S | High | |
+| T3 | Cycles created on a schedule (length, start weekday, how many ahead), with an optional gap between them | Linear, GitHub | Missing | Cycles are made by hand; unfinished items roll over | S | High | IG-03 |
 | T4 | Copy a ready-made git branch name from an item (key and title) | Linear, Jira, GitHub | Partial | Pull requests naming an item key are linked and move its state; Copy identifier | S | High | IG-02 |
 | T5 | Burndown that shows scope added after the start, and a cycle report (added, finished, carried over) | Jira, Linear | Partial | Burndown uses the cycle's current items, so additions do not show | M | High | |
 | T6 | An item key typed in a description or comment becomes a link; the target shows "mentioned in" | Jira, Linear, GitHub | Partial | Typed relations, copy link, mentions of people | M | High | |

@@ -340,7 +340,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   ["pl-psettings", "pl-cycles", "pl-cycle", "pl-modules", "pl-module", "pl-analytics", "pl-stickies"].forEach(k => Lazy.body("planepages", k));
   Lazy.act("planepages", "pl-nav", "pl-ps-states", "pl-ps-st-name", "pl-ps-st-color", "pl-ps-st-default", "pl-ps-st-move", "pl-ps-st-del", "form:pl-ps-st-add",
     "pl-ps-est-edit", "pl-ps-est-cancel", "pl-ps-lb-color", "pl-ps-lb-del", "pl-ps-lb-used", "form:pl-ps-lb-add", "pl-ps-est-off", "pl-ps-est-type", "pl-ps-est-tpl", "form:pl-ps-est", "pl-ps-auto",
-    "pl-cycle-new", "pl-cycle-edit", "form:pl-cycle", "pl-cycle-archive", "pl-cycle-unarchive", "pl-cycle-del", "pl-transfer", "pl-transfer-go", "pl-burn", "pl-rollover",
+    "pl-cycle-new", "pl-cycle-edit", "form:pl-cycle", "pl-cycle-archive", "pl-cycle-unarchive", "pl-cycle-del", "pl-transfer", "pl-transfer-go", "pl-burn", "pl-rollover", "pl-auto",
     "pl-mod-new", "pl-mod-edit", "pl-mod-view", "pl-mod-person", "form:pl-mod", "pl-mod-status", "pl-mod-archive", "pl-mod-unarchive", "pl-mod-delete", "pl-ax",
     "pl-st-add", "pl-st-title", "pl-st-body", "pl-st-color", "pl-st-move", "pl-st-del");
   /** Open a project's settings dialog at once (as before the split), "Loading…" inside until plane-pages.js is in; its

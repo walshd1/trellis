@@ -576,6 +576,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   completed (estimate points when there are any, else tasks) and the average of the last three. Test: IG-01.
 - App: copy a git branch name. In the task panel, beside an item's key, a button copies a branch name made of the key and
   the title (`web-12-fix-the-login-page`); a pull request from that branch is linked to the item. Test: IG-02.
+- App: cycles on a schedule. "Create cycles on a schedule" on the Cycles page keeps upcoming workspace cycles ready:
+  choose the length in weeks, the weekday they start on, how many to keep ahead and the free days between them. Made
+  cycles are ordinary cycles. Off by default. Test: IG-03.
 - Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
   monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
   documentation only), with an order of work.

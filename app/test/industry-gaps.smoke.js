@@ -5,7 +5,7 @@
 "use strict";
 const { harness } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
-const H = harness("industry-gaps.smoke.js", { lazy: ["planeimport"] }); // IG-02 reads the pull-request linker (PLI.refsIn)
+const H = harness("industry-gaps.smoke.js", { lazy: ["planeimport", "planepages"] }); // IG-02 reads the pull-request linker (PLI.refsIn), IG-03 the cycle planner (Plane._autoPlan)
 const { T } = H;
 
 H.run(async () => {
@@ -42,5 +42,30 @@ H.run(async () => {
     ok(r.clip === r.want, "key and title, lower case, hyphens, accents dropped: " + r.clip);
     ok(r.refs.length === 1 && /^WEB-\d+$/.test(r.refs[0]), "the pull-request linker reads the item's key from that branch name: " + r.refs.join());
     ok(await ev(() => { const b = taskBranchName("AB-7", "x".repeat(80) + " tail"); return b.length === 60 && !/-$/.test(b) && taskBranchName("AB-7", "") === "ab-7" && taskBranchName("AB-7", "日本語 タスク") === "ab-7-日本語-タスク"; }), "at most 60 characters; an empty title gives the key alone; other scripts are kept");
+  });
+
+  /* IG-03: "Create cycles on a schedule" on the Cycles page keeps upcoming workspace cycles ready: each the chosen length,
+     starting on the chosen weekday, after the one before plus the free days; nothing overlaps an existing cycle, project
+     cycles are left alone, and nothing is made while the switch is off. */
+  await T("IG-03", async ({ p, ev, ok }) => {
+    // the plan, as a pure function (2026-11-18 was a Wednesday)
+    const plan = await ev(() => { const f = (list, cfg) => Plane._autoPlan(list, cfg, "2026-11-18").map(c => c.start + ".." + c.end); return {
+      empty: f([], { weeks: 2, dow: 1, ahead: 2, gap: 0 }),
+      after: f([{ id: "x", name: "Cycle 1", start: "2026-11-10", end: "2026-11-20" }, { id: "p", name: "P", start: "2026-12-01", end: "2026-12-30", projectId: "pj" }], { weeks: 1, dow: 1, ahead: 2, gap: 2 }),
+      full: f([{ id: "a", name: "A", start: "2026-11-23", end: "2026-11-29" }, { id: "b", name: "B", start: "2026-11-30", end: "2026-12-06" }], { weeks: 1, dow: 1, ahead: 2, gap: 0 }),
+      names: Plane._autoPlan([{ id: "x", name: "Cycle 2", start: "2026-11-01", end: "2026-11-05" }], { weeks: 1, dow: 3, ahead: 1, gap: 0 }, "2026-11-18").map(c => c.name + "@" + c.start).join() }; });
+    ok(plan.empty.join() === "2026-11-23..2026-12-06,2026-12-07..2026-12-20", "no cycles yet: two-week cycles from the next Monday: " + plan.empty.join());
+    ok(plan.after.join() === "2026-11-23..2026-11-29,2026-12-07..2026-12-13", "after the running cycle plus two free days, on a Monday; the project's cycle does not count: " + plan.after.join());
+    ok(plan.full.length === 0, "nothing to add when enough upcoming cycles exist");
+    ok(plan.names === "Cycle 3@2026-11-18,Cycle 4@2026-11-25", "names that are not taken; a cycle starting today is the current one, so one upcoming cycle follows it: " + plan.names);
+    await ev(() => go("cycles")); await p.waitForSelector(".pl-auto input", { timeout: 10000 }).catch(() => {}); await settle(p);
+    ok(await ev(() => (S.settings.cycles || []).length === 0 && !document.querySelector(".pl-auto-row")), "off at first: no cycles are made and the options are hidden");
+    await p.check(".pl-auto input"); await settle(p);
+    await p.selectOption('.pl-auto-row [data-k="ahead"]', "3"); await settle(p);
+    const made = await ev(() => (S.settings.cycles || []).map(c => ({ n: c.name, d: (new Date(c.end + "T12:00") - new Date(c.start + "T12:00")) / 864e5 + 1, dow: new Date(c.start + "T12:00").getDay(), auto: c.auto, pj: c.projectId })));
+    ok(made.length >= 3 && made.every(c => c.d === 14 && c.dow === 1 && c.auto && !c.pj), "switching it on makes the upcoming cycles: two weeks each, from a Monday: " + JSON.stringify(made));
+    ok(await ev(() => { const c = S.settings.cycles.slice().sort((a, b) => a.start.localeCompare(b.start)); return c.every((x, i) => !i || x.start > c[i - 1].end) && document.querySelectorAll(".pl-card").length === c.length; }), "they do not overlap and show on the page");
+    const n = made.length; await ev(() => SWEEP_HOOKS.forEach(f => f())); await settle(p);
+    ok(await ev(n => S.settings.cycles.length === n, n), "another sweep adds nothing");
   });
 });

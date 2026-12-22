@@ -8,7 +8,7 @@
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
  * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
- * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity)
+ * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule)
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
@@ -164,6 +164,46 @@
     return html`<div class="card pl-card" data-act="nav" data-route="cycle-${c.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${c.name}</b><span class="chip pl-st-${s}">${P.cycleStatusLabel(c, T)}</span>${raw((P.statusBadge || (() => ""))(c))}</div>
       <div class="pl-small muted">${range(c.start, c.end)} · ${scopeName(c)}${c.archivedAt ? " · archived" : ""}</div>${progressBar(ts)}<div class="pl-small">${progressText(ts)}</div></div>`;
   }
+  /* Cycles on a schedule (docs/benchmarks/GAPS-INDUSTRY.md row T3): with S.settings.cycleAuto = {on, weeks, dow, ahead, gap} the
+     workspace keeps `ahead` upcoming cycles, each `weeks` long, starting on weekday `dow` (0 = Sunday), `gap` free days after
+     the one before. Only workspace cycles (no project) are made, after the last dated one, so nothing overlaps; made cycles are
+     ordinary cycles (marked auto: true) that can be renamed, moved or deleted. Runs when this file loads, with the daily sweep
+     and when the settings change. Test: test/industry-gaps.smoke.js IG-03. */
+  const AUTO_DEF = { on: false, weeks: 2, dow: 1, ahead: 2, gap: 0 };
+  const autoCfg = () => Object.assign({}, AUTO_DEF, S.settings.cycleAuto || {});
+  /** The cycles to add so that `cfg.ahead` upcoming workspace cycles exist. Pure. @param {object[]} list every cycle @param {object} cfg @param {string} T today, YYYY-MM-DD @returns {object[]} */
+  function autoPlan(list, cfg, T) {
+    const add = n => (s => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); });
+    const mine = list.filter(c => !c.projectId && c.start && c.end); const out = [];
+    const weeks = Math.min(8, Math.max(1, +cfg.weeks || 2)), ahead = Math.min(6, Math.max(1, +cfg.ahead || 1)), gap = Math.min(28, Math.max(0, +cfg.gap || 0));
+    let last = mine.map(c => c.end).sort().pop() || null; let upcoming = mine.filter(c => c.start > T).length; let n = list.filter(c => !c.projectId).length;
+    while (upcoming < ahead && out.length < 8) {
+      let start = last && last >= T ? add(1 + gap)(last) : T;
+      for (let i = 0; i < 7 && parseYmd(start).getDay() !== (+cfg.dow || 0) % 7; i++) start = add(1)(start);
+      const end = add(weeks * 7 - 1)(start); let name;
+      do { name = LX("plx.autoName", "Cycle {n}", { n: ++n }); } while (list.concat(out).some(c => c.name === name));
+      out.push({ id: newId(), name, description: "", start, end, projectId: null, auto: true }); last = end; if (start > T) upcoming++;
+    }
+    return out;
+  }
+  P._autoPlan = autoPlan;
+  /** Make the scheduled cycles that are due (nothing while the switch is off). */
+  function autoCycles() {
+    const cfg = autoCfg(); if (!cfg.on) return;
+    const add = autoPlan(cycles(), cfg, today()); if (!add.length) return;
+    add.forEach(c => cycles().push(c)); saveSettings(); if (S.route === "cycles") renderBody();
+  }
+  SWEEP_HOOKS.push(autoCycles); setTimeout(autoCycles, 0);
+  /** The schedule controls at the top of the Cycles page. */
+  function autoHTML() {
+    const c = autoCfg(); const sel = (k, opts) => html`<select class="ctl sm" data-act-change="pl-auto" data-k="${k}" aria-label="${opts.label}">${opts.list.map(([v, l]) => html`<option value="${v}" ${String(c[k]) === String(v) ? "selected" : ""}>${l}</option>`)}</select>`;
+    const wd = i => new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: "long" }); // 7 January 2024 was a Sunday
+    return html`<label class="switch pl-auto"><input type="checkbox" data-act-change="pl-auto" data-k="on" ${c.on ? "checked" : ""}><span>${LX("plx.autoOn", "Create cycles on a schedule")}<span class="sub">${LX("plx.autoSub", "Keeps upcoming workspace cycles ready, one after the other.")}</span></span></label>${c.on ? html`<div class="pl-auto-row">
+      <label>${LX("plx.autoWeeks", "Length (weeks)")} ${sel("weeks", { label: LX("plx.autoWeeks", "Length (weeks)"), list: [1, 2, 3, 4, 6].map(n => [n, n]) })}</label>
+      <label>${LX("plx.autoDow", "Starts on")} ${sel("dow", { label: LX("plx.autoDow", "Starts on"), list: [1, 2, 3, 4, 5, 6, 0].map(i => [i, wd(i)]) })}</label>
+      <label>${LX("plx.autoAhead", "Upcoming cycles kept")} ${sel("ahead", { label: LX("plx.autoAhead", "Upcoming cycles kept"), list: [1, 2, 3, 4].map(n => [n, n]) })}</label>
+      <label>${LX("plx.autoGap", "Free days between cycles")} ${sel("gap", { label: LX("plx.autoGap", "Free days between cycles"), list: [0, 1, 2, 3, 7, 14].map(n => [n, n]) })}</label></div>` : ""}`;
+  }
   /* Velocity (docs/benchmarks/GAPS-INDUSTRY.md row T2): what the finished cycles of one scope completed, oldest first, with the
      average of the last three. Counts estimate points when any of those cycles completed some, else tasks. A finished cycle's
      numbers come from its frozen snapshot (plane.js freezeSnapshots), else from its tasks now. Test: test/industry-gaps.smoke.js IG-01. */
@@ -190,6 +230,7 @@
     const T = today(); const featOn = c => !c.projectId || !P.featureOn || P.featureOn(c.projectId, "cycles"); // Cycles switched off in a project: its cycles are hidden here too
     const live = cycles().filter(c => !c.archivedAt && featOn(c)); const arch = cycles().filter(c => c.archivedAt && featOn(c));
     let h = "" + html`<label class="switch pl-roll"><input type="checkbox" data-act-change="pl-rollover" ${S.settings.cycleAutoRollover ? "checked" : ""}><span>${I7s("Move unfinished tasks to the next cycle automatically")}<span class="sub">${I7s("When a cycle ends, its open tasks go to the next upcoming cycle in the same scope.")}</span></span></label>`;
+    h += autoHTML();
     if (!cycles().length) return h + emptyHTML("cycle", "No cycles yet", "Create a cycle to time-box a week or two of work, then add tasks to it from their details panel or the cycle page.");
     [["current", "Current"], ["upcoming", "Upcoming"], ["draft", I7s("Drafts")], ["completed", "Completed"]].forEach(([k, l]) => {
       const list = live.filter(c => P.cycleStatus(c, T) === k).sort((a, b) => (a.start || "").localeCompare(b.start || "") * (k === "completed" ? -1 : 1));
@@ -288,6 +329,7 @@
       toast(`Moved ${I7p(ids.length, "task")} to “${to.name}”`, () => ids.forEach(id => updateTask(id, { cycleId: from.id })));
     },
     "pl-burn": (el, e, c) => { ui().burn = c.v; renderBody(); },
+    "pl-auto": el => { const c = autoCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : +el.value; setSetting("cycleAuto", c); autoCycles(); renderBody(); },
     "pl-rollover": el => { setSetting("cycleAutoRollover", el.checked); if (el.checked) sweepCycles(); },
   });
 
@@ -441,6 +483,7 @@ addStyle(`
   .pl-auto{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
   .pl-est .seg{align-self:flex-start}
   .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+  .pl-auto-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 12px;font-size:13px}.pl-auto-row label{display:flex;gap:6px;align-items:center}
   .pl-vel{margin-bottom:10px}.pl-vel-bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin:10px 0 4px;overflow-x:auto}.pl-vel-b{flex:1 1 0;min-width:44px;max-width:90px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;color:inherit;text-decoration:none;font-size:12px}.pl-vel-b i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}.pl-vel-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
   .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
   .pl-card:hover{border-color:var(--accent)}
