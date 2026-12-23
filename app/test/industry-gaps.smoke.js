@@ -834,4 +834,28 @@ H.run(async () => {
     ok(await ev(() => S.settings.savedReplies.length === 0 && document.getElementById("cmr-text").value === "Hello\nThanks, looking into it."), "Remove saved reply removes the chosen one and keeps what is written");
     await ev(() => { ACT["cmr-cancel"](); closeDrawer(); });
   });
+
+  /* IG-32: a project's settings have an Assignment section: a default assignee for new tasks, and "assign to me when I
+     start it" (which asks for your name while none is set). A task that already has an assignee is left alone. */
+  await T("IG-32", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); setSetting("myName", ""); const pr = createProject({ name: "Auto assign" }); go("project-settings-" + pr.id); return pr.id; });
+    await p.waitForSelector('#viewBody .plaa-ps [data-act-change="plaa-def"]', { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#viewBody .plaa-ps").length === 1 && !document.querySelector("#viewBody .plaa-need") && !document.querySelector('#viewBody [data-act-change="plaa-self"]').checked), "the project's settings have one Assignment section, both choices off");
+    await p.fill('#viewBody [data-act-change="plaa-def"]', "Dana"); await p.dispatchEvent('#viewBody [data-act-change="plaa-def"]', "change");
+    await p.waitForFunction(id => S.projects[id].defAssignee === "Dana", I, { timeout: 10000 });
+    const made = await ev(id => { const a = createTask({ title: "New one", status: "inbox", projectId: id }).id, b = createTask({ title: "Has an owner", status: "inbox", projectId: id, assignee: "Kim" }).id, c = createTask({ title: "No project", status: "inbox" }).id; return { a, b, c }; }, I);
+    await p.waitForFunction(m => S.tasks[m.a].assignee === "Dana", made, { timeout: 10000 });
+    ok(await ev(m => S.tasks[m.b].assignee === "Kim" && !S.tasks[m.c].assignee && S.tasks[m.a].activity.some(x => x.field === "assignee" && x.to === "Dana" && x.by === "auto"), made), "a new task of the project gets the default assignee, noted in its activity; one with an assignee and one outside the project are left alone");
+    await p.fill('#viewBody [data-act-change="plaa-def"]', ""); await p.dispatchEvent('#viewBody [data-act-change="plaa-def"]', "change"); await p.waitForFunction(id => !S.projects[id].defAssignee, I, { timeout: 10000 });
+    await p.check('#viewBody [data-act-change="plaa-self"]'); await p.waitForSelector('#viewBody .plaa-need [data-act-change="plaa-me"]', { timeout: 10000 });
+    const t = await ev(id => createTask({ title: "Start me", status: "inbox", projectId: id }).id, I);
+    await ev(id => { updateTask(id, { status: "next" }); }, t); await ev(() => new Promise(r => requestAnimationFrame(() => r(0))));
+    ok(await ev(id => !S.tasks[id].assignee, t), "with no name set, starting a task assigns nobody and the section asks for your name");
+    await p.fill('#viewBody [data-act-change="plaa-me"]', "Robin"); await p.dispatchEvent('#viewBody [data-act-change="plaa-me"]', "change");
+    await p.waitForFunction(() => S.settings.myName === "Robin" && !document.querySelector("#viewBody .plaa-need"), null, { timeout: 10000 });
+    const u = await ev(id => { const a = createTask({ title: "Start me too", status: "inbox", projectId: id }).id, b = createTask({ title: "Someone else's", status: "inbox", projectId: id, assignee: "Kim" }).id; updateTask(a, { status: "next" }); updateTask(b, { status: "next" }); return { a, b }; }, I);
+    await p.waitForFunction(m => S.tasks[m.a].assignee === "Robin", u, { timeout: 10000 });
+    ok(await ev(m => S.tasks[m.b].assignee === "Kim", u), "once the name is given, starting an unassigned task assigns it to you; an assigned one keeps its assignee");
+    await ev(() => { setSetting("myName", ""); });
+  });
 });

@@ -2019,6 +2019,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/auto-assign.js": {
+   "area": "plane",
+   "note": "A project's default assignee for new tasks, and assigning a task to you when you start it; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/sprint-plan.js": {
    "area": "plane",
    "note": "Sprint planning: the backlog and a cycle side by side on the cycle's page, with running task and point totals, moved by button or by dragging; loaded with the \"planepages\" Lazy group."

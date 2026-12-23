@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a project's default assignee, and assign me when I start a task. Two choices in a project's settings: new
+  tasks with nobody assigned get the default assignee; an unassigned task that you move into a started state is
+  assigned to you. A task that already has an assignee is never changed. Tests: IG-32, IGU-27.
 - App: quote a comment and saved replies. Every comment in the task panel has a Quote button that opens its thread's
   reply field with the comment as quoted lines. The reply field can keep a reply to use again (up to 20), insert one
   from a list and remove one. Tests: IG-31, IGU-26.
