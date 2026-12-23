@@ -9286,6 +9286,8 @@
   "plx.mh.add": "Show in another project",
   "plx.mh.home": "Lives in “{name}”",
   "plx.tg.one": "A task takes only one tag of this group (the tags nested under this one)",
+  "plx.ot.late": "Completed late (days after the due date: {late})",
+  "plx.ot.ok": "Completed on time",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

@@ -9264,6 +9264,8 @@
   "plx.mh.add": "In einem weiteren Projekt zeigen",
   "plx.mh.home": "Gehört zu „{name}“",
   "plx.tg.one": "Eine Aufgabe erhält nur ein Schlagwort dieser Gruppe (die darunter verschachtelten Schlagwörter)",
+  "plx.ot.late": "Verspätet erledigt (Tage nach dem Fälligkeitsdatum: {late})",
+  "plx.ot.ok": "Pünktlich erledigt",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

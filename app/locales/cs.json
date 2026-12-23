@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Zobrazit v dalším projektu",
   "plx.mh.home": "Patří do „{name}“",
   "plx.tg.one": "Úkol může mít jen jeden štítek z této skupiny (štítky vnořené pod tímto)",
+  "plx.ot.late": "Dokončeno pozdě (dní po termínu: {late})",
+  "plx.ot.ok": "Dokončeno včas",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

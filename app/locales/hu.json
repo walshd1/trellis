@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Megjelenítés másik projektben",
   "plx.mh.home": "Ide tartozik: „{name}”",
   "plx.tg.one": "Egy feladat csak egy címkét kaphat ebből a csoportból (az ez alá ágyazott címkék)",
+  "plx.ot.late": "Késve készült el (napok a határidő után: {late})",
+  "plx.ot.ok": "Időben elkészült",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",

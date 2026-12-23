@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a completed task shows whether it met its due date. Its panel says "Completed on time" or "Completed late"
+  with the number of days after the due date. Tests: IG-36, IGU-31.
 - App: tag groups where a task takes one tag of the group. A tag's details dialog has a switch for it; the group's
   tags are those nested under the tag. Giving a task another tag of the group takes the earlier one off.
   Tests: IG-35, IGU-30.

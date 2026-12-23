@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Afficher dans un autre projet",
   "plx.mh.home": "Appartient à « {name} »",
   "plx.tg.one": "Une tâche ne prend qu’une seule étiquette de ce groupe (les étiquettes imbriquées sous celle-ci)",
+  "plx.ot.late": "Terminée en retard (jours après l’échéance : {late})",
+  "plx.ot.ok": "Terminée à temps",
   "bill.title": "Feuille de temps",
   "bill.prev": "Semaine précédente",
   "bill.next": "Semaine suivante",

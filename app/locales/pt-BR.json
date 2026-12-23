@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Mostrar em outro projeto",
   "plx.mh.home": "Pertence a “{name}”",
   "plx.tg.one": "Uma tarefa recebe apenas uma etiqueta deste grupo (as etiquetas aninhadas sob esta)",
+  "plx.ot.late": "Concluída com atraso (dias após o vencimento: {late})",
+  "plx.ot.ok": "Concluída no prazo",
   "bill.title": "Folha de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana seguinte",

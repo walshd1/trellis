@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Mostra in un altro progetto",
   "plx.mh.home": "Appartiene a “{name}”",
   "plx.tg.one": "Un’attività prende una sola etichetta di questo gruppo (le etichette annidate sotto questa)",
+  "plx.ot.late": "Completata in ritardo (giorni dopo la scadenza: {late})",
+  "plx.ot.ok": "Completata in tempo",
   "bill.title": "Foglio ore",
   "bill.prev": "Settimana precedente",
   "bill.next": "Settimana successiva",

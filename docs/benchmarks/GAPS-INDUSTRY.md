@@ -60,7 +60,7 @@ The "Added" column names the test of a row once it is built.
 | T33 | Votes on items, sortable | Jira, GitHub, Trello, monday | Partial | Reactions on items | S | Low | IG-33 |
 | T34 | Label groups where an item takes one label of the group | Linear | Partial | Nested tags | S | Low | IG-35 |
 | T35 | Link commits (not only pull requests) that name an item key | Jira, GitHub, Linear | Partial | Pull and merge requests | S | Low | |
-| T36 | A completed item shows whether it met its due date | monday | Missing | Completion time is stored | S | Low | |
+| T36 | A completed item shows whether it met its due date | monday | Missing | Completion time is stored | S | Low | IG-36 |
 | T37 | Column actions on a board: sort one column, move or archive all its cards, a numeric total in the header | Trello, monday, ClickUp | Partial (not verified) | Rename, collapse, colour, limit | S | Low | |
 | T38 | Dashboard widgets: line chart, table | monday, ClickUp, Asana | Partial | Bar, pie and number | S | Low | |
 | T39 | More property types: rating, progress bar, button, auto-number | ClickUp, monday | Partial | About twenty types | S each | Low | |

@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Arată în alt proiect",
   "plx.mh.home": "Aparține de „{name}”",
   "plx.tg.one": "O sarcină primește o singură etichetă din acest grup (etichetele imbricate sub aceasta)",
+  "plx.ot.late": "Finalizată cu întârziere (zile după termen: {late})",
+  "plx.ot.ok": "Finalizată la timp",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

@@ -916,4 +916,20 @@ H.run(async () => {
     ok(true, "tags nested under a group by Nest under follow the same rule");
     await ev(() => { OrgWs._h.setTagMeta("size", { one: false }); OrgWs._h.setTagMeta("mood", { one: false }); });
   });
+
+  /* IG-36: the panel of a completed task with a due date says whether it met the date: on time (also when early), or
+     late with the number of days; an open task, one without a due date and a cancelled one say nothing. */
+  await T("IG-36", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const day = k => SP.addDays(today(), k), at = k => parseYmd(day(k)).getTime() + 12 * 36e5;
+      const mk = (title, f) => createTask(Object.assign({ title, status: "done" }, f)).id;
+      const ids = { late: mk("Late one", { due: day(-5), completedAt: at(-2) }), ok: mk("On time", { due: day(-2), completedAt: at(-2) }), early: mk("Early", { due: day(3), completedAt: at(-1) }), nodue: mk("No due", { completedAt: at(-1) }), open: createTask({ title: "Open", status: "next", due: day(-9) }).id };
+      openDrawer(ids.late); return ids; });
+    await p.waitForSelector("#drawer .plot-row", { timeout: 10000 });
+    const line = id => ev(async id => { openDrawer(id); await new Promise(r => requestAnimationFrame(() => r(0))); const el = document.querySelector("#drawer .plot-row"); return el ? el.className.replace("sec-row plot-row ", "") + ":" + el.dataset.plot + ":" + el.textContent.trim() : "none"; }, id);
+    ok(await line(I.late) === "late:3:Completed late (days after the due date: 3)", "a task done three days after its due date says so: " + await line(I.late));
+    ok(await line(I.ok) === "ok:0:Completed on time" && await line(I.early) === "ok:0:Completed on time", "done on the due day or before it: on time");
+    ok(await line(I.nodue) === "none" && await line(I.open) === "none", "no due date, or not completed: nothing is shown");
+    ok(await ev(I => { const a = Plane.metDue(S.tasks[I.late]), b = Plane.metDue(Object.assign({}, S.tasks[I.late], { cancelled: true })); return a.late === 3 && b === null; }, I), "a cancelled task says nothing");
+    await ev(() => closeDrawer());
+  });
 });

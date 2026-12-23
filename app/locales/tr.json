@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Başka bir projede göster",
   "plx.mh.home": "“{name}” projesine ait",
   "plx.tg.one": "Bir görev bu gruptan yalnızca bir etiket alır (bunun altına yerleştirilen etiketler)",
+  "plx.ot.late": "Geç tamamlandı (son tarihten sonraki gün sayısı: {late})",
+  "plx.ot.ok": "Zamanında tamamlandı",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

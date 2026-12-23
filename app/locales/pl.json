@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Pokaż w innym projekcie",
   "plx.mh.home": "Należy do „{name}”",
   "plx.tg.one": "Zadanie przyjmuje tylko jedną etykietę z tej grupy (etykiety zagnieżdżone pod tą)",
+  "plx.ot.late": "Ukończono po terminie (dni po terminie: {late})",
+  "plx.ot.ok": "Ukończono na czas",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

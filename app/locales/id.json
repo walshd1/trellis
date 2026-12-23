@@ -9264,6 +9264,8 @@
   "plx.mh.add": "Tampilkan di proyek lain",
   "plx.mh.home": "Berada di “{name}”",
   "plx.tg.one": "Tugas hanya memakai satu tag dari grup ini (tag yang bersarang di bawah tag ini)",
+  "plx.ot.late": "Selesai terlambat (hari setelah tenggat: {late})",
+  "plx.ot.ok": "Selesai tepat waktu",
   "bill.title": "Lembar waktu",
   "bill.prev": "Minggu sebelumnya",
   "bill.next": "Minggu berikutnya",
