@@ -718,4 +718,33 @@ H.run(async () => {
     const off = await ev(async I => { const pr = S.projects[I.pid]; ACT["plru-on"]({ dataset: { pid: I.pid, v: pr.rules[0].id }, checked: false }); const id = createTask({ title: "Another bug", status: "next", projectId: I.pid }).id; Plane.rulesDrain(); return { en: S.projects[I.pid].rules[0].enabled, pri: S.tasks[id].priority || 0 }; }, I);
     ok(off.en === false && off.pri === 0, "a rule that is switched off does not run");
   });
+
+  /* IG-28: billable time. The Worklog page has a weekly Timesheet: tasks by days with hours to edit, row and week
+     totals, and the billable amount from the project's rate or the default; a task can be marked not billable; the
+     drawer has a Billable choice; the earlier-week button moves the grid. */
+  await T("IG-28", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("timetracking"); const pr = createProject({ name: "Client work" }); pr.rate = 80; saveProject(pr); S.settings.billRate = 50; S.settings.billCur = "EUR"; saveSettings();
+      const day = SP.weekOf(today(), calWeekStart()), a = createTask({ title: "Design review", status: "next", projectId: pr.id }), b = createTask({ title: "Inbox tidy", status: "next" });
+      SP._h.spAddSec(a, day, 5400); saveTask(a); SP._h.spAddSec(b, SP.addDays(day, 1), 3600); saveTask(b); S.ui.billWeek = null; go("worklog"); return { a: a.id, b: b.id, day, pid: pr.id };
+    });
+    await p.waitForSelector('#viewBody .bill-box tr[data-bill="' + I.a + '"]', { timeout: 10000 });
+    const one = await ev(I => { const q = s => document.querySelector("#viewBody .bill-box " + s), row = id => q('tr[data-bill="' + id + '"]'); return { boxes: document.querySelectorAll("#viewBody .bill-box").length, cell: row(I.a).querySelector('.bill-cell[data-v="' + I.day + '"]').value, amtA: row(I.a).querySelector(".bill-amt").textContent, amtB: row(I.b).querySelector(".bill-amt").textContent, total: q(".bill-total").textContent, sum: q(".bill-sum").textContent, first: document.querySelector("#viewBody").firstElementChild.className }; }, I);
+    ok(one.boxes === 1 && /bill-box/.test(one.first) && one.cell === "1.5" && one.total === "2.5", "the Worklog page starts with one Timesheet: 1.5 hours in the cell, 2.5 in the week: " + JSON.stringify(one));
+    ok(/120/.test(one.amtA) && /50/.test(one.amtB) && /170/.test(one.sum) && /€|EUR/.test(one.sum), "the project's rate (80) and the default rate (50) give 120 + 50 = 170 in the currency: " + one.amtA + " / " + one.amtB + " / " + one.sum);
+    await p.fill('#viewBody tr[data-bill="' + I.a + '"] .bill-cell[data-v="' + I.day + '"]', "2"); await p.dispatchEvent('#viewBody tr[data-bill="' + I.a + '"] .bill-cell[data-v="' + I.day + '"]', "change");
+    await p.waitForFunction(() => document.querySelector("#viewBody .bill-total").textContent === "3", null, { timeout: 10000 });
+    ok(await ev(I => S.tasks[I.a].tsd[I.day] === 7200 && /160/.test(document.querySelector('#viewBody tr[data-bill="' + I.a + '"] .bill-amt').textContent), I), "typing hours in a cell changes the task's tracked time and the amount");
+    await p.uncheck('#viewBody tr[data-bill="' + I.b + '"] input[data-act-change="bill-task"]');
+    await p.waitForFunction(I => document.querySelector('#viewBody tr[data-bill="' + I.b + '"] .bill-amt').textContent === "–", I, { timeout: 10000 });
+    ok(await ev(I => S.tasks[I.b].billable === false && /160/.test(document.querySelector("#viewBody .bill-sum").textContent) && /2 of 3 hours are billable/.test(document.querySelector("#viewBody .bill-note").textContent), I), "a task marked not billable leaves the amount, and the note counts billable hours");
+    const csv = await ev(() => SP.timesheetCSV(SP.timesheet(all(), S.projects, S.settings, SP.weekOf(today(), calWeekStart())), "EUR").split("\n"));
+    ok(csv.length === 4 && /^"Task";"Project";"Billable";/.test(csv[0]) && csv.some(l => /^"Design review";"Client work";"yes";.*"2";"80";"160";"EUR"$/.test(l)) && /^"Total";.*"3";"";"160";"EUR"$/.test(csv[3]), "the CSV export has a row per task and the totals: " + csv[1]);
+    await p.click('#viewBody [data-act="bill-week"][data-v="-7"]'); await p.waitForSelector("#viewBody .bill-empty", { timeout: 10000 });
+    ok(await ev(I => S.ui.billWeek === SP.addDays(I.day, -7) && !document.querySelector("#viewBody tr[data-bill]"), I), "the earlier-week button shows the week before, which is empty");
+    await ev(I => { S.ui.billWeek = null; openDrawer(I.a); }, I); await p.waitForSelector("#drawer .bill-dr select", { timeout: 10000 });
+    ok(await ev(() => /Project default \(billable\)/.test(document.querySelector("#drawer .bill-dr").textContent) && document.querySelectorAll("#drawer .bill-dr").length === 1), "the drawer's Time tracking section has a Billable choice that names the project default");
+    await p.selectOption("#drawer .bill-dr select", "0"); await p.waitForFunction(I => S.tasks[I.a].billable === false, I, { timeout: 10000 });
+    ok(await ev(I => Plane.psSections.map(f => f(S.projects[I.pid])).join("").includes('data-act-change="bill-prate"') && SP.timesheet(all(), S.projects, S.settings, I.day).amount === 0, I), "choosing No in the drawer stops billing the task; project settings carry the hourly rate");
+  });
 });

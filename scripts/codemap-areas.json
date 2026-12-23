@@ -1033,6 +1033,10 @@
   "js/tasks/time-tracking.js": {
    "area": "tasks"
   },
+  "js/tasks/billable.js": {
+   "area": "tasks",
+   "note": "Billable time: a billable flag per task, an hourly rate per project and a default, and the weekly timesheet grid with its CSV export on the Worklog page; loaded with the \"timetracking\" Lazy group."
+  },
   "js/tasks/time-tracking-ui.js": {
    "area": "tasks",
    "note": "Finish day, the Worklog and its export and the time-tracking Settings section, split from js/tasks/time-tracking.js: the \"timetracking\" Lazy group."

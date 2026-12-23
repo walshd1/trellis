@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: billable time. A project can carry an hourly rate, with a default rate and a currency for everything else; a
+  task is billable by its project's default or by its own Billable choice in the drawer. The Worklog page starts with
+  a weekly Timesheet: tasks by days with the hours to edit, totals, the billable amount and a CSV export.
+  Tests: IG-28, IGU-23.
 - App: rule builder. A project can keep rules in its settings: when a task is created, changes state, has a field
   changed, reaches its due date, or once a day; if up to two conditions hold; then move it to a state, set its
   priority, assignee or due date, add a tag or a comment, or create a task. Rules run in the app on the device that

@@ -34,6 +34,7 @@
    "span.hstack +button.btn.sm.afa-btn",
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
+   "div.sec-row.sp-dr +label.lbl.bill-dr",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
    "div.cmt +button.btn.sm.cmr-btn"
@@ -73,6 +74,7 @@
    "span.hstack +button.btn.sm.afa-btn",
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
+   "div.sec-row.sp-dr +label.lbl.bill-dr",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
    "div.cmt +button.btn.sm.cmr-btn"
@@ -123,6 +125,7 @@
    "span.hstack +button.btn.sm.afa-btn",
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
+   "div.sec-row.sp-dr +label.lbl.bill-dr",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
    "div.cmt +button.btn.sm.cmr-btn"
@@ -170,6 +173,7 @@
    "span.hstack +button.btn.sm.afa-btn",
    "div.w12u-card +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
+   "div.sec-row.sp-dr +label.lbl.bill-dr",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
    "div.cmt +button.btn.sm.cmr-btn"

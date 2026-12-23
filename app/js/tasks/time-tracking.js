@@ -366,7 +366,7 @@ const SP = (() => {
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); }; // dup-ok: the Node-safe Layers shim (CONTRACT.md section 5), as in engine.js and parse.js
   const behindRollL = viaLayers("sp:behindRoll", behindRoll);
   return { strToMs, parseDuration, fmtHM, fmtClock, msToString, msToClock, logicalDay, tsdOf, sumTsd, estimateRemaining, idleSplit, streak,
-    availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText,
+    availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText, csvCell,
     PRESETS, matchPanel: viaLayers("sp:matchPanel", matchPanel), panelPatch, mydaySections, behindMode, behindRoll: behindRollL, WH_DEF, hmToMin, addDays, ymd };
 })();
 if (typeof module !== "undefined") module.exports = SP;
@@ -715,7 +715,7 @@ ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), 
 /* ---------- routes ---------- */
 /* The "timetracking" Lazy group: Finish day, Worklog and its export, Settings → Time tracking (Features → Worklog and Finish day,
    featTimeTracking, on by default; its sidebar entries hide while it is off). Timers, tracked time, rows and the drawer stay here. */
-Lazy.group("timetracking", { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking", eager: "idle", kb: 25, area: "tasks", tools: ["superprod"],
+Lazy.group("timetracking", { files: ["js/tasks/time-tracking-ui.js", "js/tasks/billable.js"], key: "featTimeTracking", eager: "idle", kb: 34, area: "tasks", tools: ["superprod"],
   label: () => LX("lzf.tt", "Worklog and Finish day"), help: () => LX("lzf.ttH", "The Worklog and Finish day pages and the worklog export. Turning it off hides them; the timer, the play buttons and tracked time keep working.") });
 NAV_EXTRA.push({ group: "gtd", route: "finish-day", lazy: "timetracking", label: "Finish day", icon: "done" });
 NAV_EXTRA.push({ group: "more", route: "worklog", lazy: "timetracking", label: "Worklog", icon: "clock" });
