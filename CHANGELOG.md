@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: releases. A module's page has a Release block: mark the module as released (today's date, with undo) and
+  open release notes written from its tasks: finished tasks under their work item type, open ones under "Not
+  finished". The notes can be changed in the dialog and copied. Tests: IG-21, IGU-16.
 - App: formula property. A new property type whose value is worked out from other fields of the same task:
   `{Property name}`, numbers, text, `+ - * / %`, `&`, comparisons, `and` / `or` / `not` and a few functions (if, round,
   min, max, sum, days, today and others). The property manager has a Formulas block with each formula and its error.

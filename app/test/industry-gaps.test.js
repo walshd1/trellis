@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details and comment replies, and, from js/projects/, the form-logic rule and the formula property. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies and releases, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -212,6 +212,23 @@ ok("IGU-15 formula property: reads the project's properties by name and the task
   assert.strictEqual(G.AFDB.pmExtras.map(f => f({ id: "q", fields: [{ id: "c", name: "Cost", type: "number" }] })).join(""), "");
   let opened = 0; G.ACT["afd-pm-open"] = () => { opened++; }; G.saveProject = () => {}; G.ACT["afx-set"]({ dataset: { v: "p", x: "f7" }, value: "  {Cost} + 1 ", blur() {} });
   assert.deepStrictEqual([p.fields.find(f => f.id === "f7").formula, val("f7"), opened], ["{Cost} + 1", 21, 1]); G.ACT["afx-set"]({ dataset: { v: "p", x: "c" }, value: "9" }); assert.strictEqual(p.fields[0].formula, undefined);
+});
+ok("IGU-16 releases: the state of a module's release and its notes (by work item type, open tasks last, cancelled and Trash left out)", () => {
+  reset(); G.S.projects.p = { id: "p", itemTypes: [{ id: "bug", name: "Bug" }, { id: "feat", name: "Feature" }] };
+  const m = { id: "m1", name: "# Version 3", target: "2027-02-01", description: " Faster sync. \n" }, T2 = (title, status, extra) => mk(Object.assign({ title, status, modules: ["m1"], projectId: "p" }, extra));
+  T2("Crash on start", "done", { typeId: "bug" }); T2("Share links", "done", { typeId: "feat" }); T2("- Tidy\nup", "done"); T2("Later", "next"); T2("Dropped", "next", { cancelled: true }); T2("Binned", "done", { deletedAt: NOW }); mk({ title: "Elsewhere", status: "done", modules: ["m2"] });
+  const tasks = Object.values(G.S.tasks);
+  assert.deepStrictEqual(G.Plane.releaseInfo(m, tasks), { released: false, day: "2027-02-01", done: 3, total: 4, open: 1 });
+  assert.strictEqual(G.Plane.releaseNotes(m, tasks), "# Version 3\n\nPlanned for 2027-02-01\n\nFaster sync.\n\n## Bug\n\n- Crash on start\n\n## Feature\n\n- Share links\n\n## Other\n\n- Tidy up\n\n## Not finished\n\n- Later\n");
+  m.releasedAt = "2027-02-03"; assert.deepStrictEqual(G.Plane.releaseInfo(m, tasks), { released: true, day: "2027-02-03", done: 3, total: 4, open: 1 });
+  assert.match(G.Plane.releaseNotes(m, tasks), /^# Version 3\n\nReleased on 2027-02-03\n/);
+  assert.strictEqual(G.Plane.releaseNotes({ id: "none", name: "Empty" }, tasks), "# Empty\n\nNot released yet\n\nNo finished tasks.\n");
+  assert.strictEqual(G.Plane.releaseNotes({ id: "m2", name: "Two" }, tasks), "# Two\n\nNot released yet\n\n## Completed\n\n- Elsewhere\n");
+  G.S.settings.modules = [m]; G.S.route = "module-m1"; let saved = 0; G.saveSettings = () => { saved++; };
+  G.ACT["plr-undo"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [null, 1]); G.ACT["plr-release"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [TODAY, 2]); G.ACT["plr-release"]({ dataset: { v: "nope" } }); assert.strictEqual(saved, 2);
+  G.modal = ""; G.ACT["plr-notes"]({ dataset: { v: "m1" } }); assert.match(G.modal, /Release notes: # Version 3[\s\S]*id="plr-text"[\s\S]*## Bug[\s\S]*data-act="plr-copy"/);
+  let put = ""; const at = { insertAdjacentHTML: (w, h) => { put = w + h; } }, doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".pl-sec" ? at : null) } : null);
+  G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; // the releases entry: the file is loaded last assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

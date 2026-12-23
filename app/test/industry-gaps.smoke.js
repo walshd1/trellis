@@ -528,4 +528,28 @@ H.run(async () => {
     ok(/no function named “alert”/.test(e4), "only the listed functions exist; nothing is run as code: " + e4);
     await ev(() => closeModal());
   });
+
+  /* IG-21: a module can be released. Its page has a Release block: Mark as released sets today's date, the notes list
+     the finished tasks (by work item type when they have one) and the open ones under "Not finished", and Undo clears it. */
+  await T("IG-21", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages");
+      const mod = { id: "rel" + newId(), name: "Version 2.0", status: "in-progress", description: "Second big release.", start: null, target: "2027-01-15", projectId: null, members: [], links: [] };
+      (S.settings.modules = S.settings.modules || []).push(mod); saveSettings();
+      const mk = (title, status, extra) => { const t = createTask({ title, status }); Object.assign(t, { modules: [mod.id] }, extra || {}); saveTask(t); if (status === "done") completeTask(t.id); return t.id; };
+      mk("Export as PDF", "done"); mk("Dark theme", "done"); mk("Offline maps", "next"); const gone = mk("Dropped idea", "next"); trashTask(gone);
+      go("module-" + mod.id); return { id: mod.id };
+    });
+    await p.waitForSelector("#viewBody .plr-box", { timeout: 10000 });
+    const box = () => ev(() => document.querySelector("#viewBody .plr-box").innerText.replace(/\s+/g, " "));
+    ok(/Not released yet/.test(await box()) && /2 of 3 tasks finished/.test(await box()) && /1 tasks are not finished/.test(await box()) && await ev(() => document.querySelectorAll("#viewBody .plr-box").length === 1), "a module page has one Release block with its state and counts (a task in Trash is not counted): " + await box());
+    await p.click('#viewBody [data-act="plr-release"]'); await p.waitForSelector('#viewBody [data-act="plr-undo"]', { timeout: 10000 });
+    ok(await ev(I => S.settings.modules.find(m => m.id === I.id).releasedAt === today(), I) && /Released on/.test(await box()), "Mark as released keeps today's date on the module: " + await box());
+    await p.click('#viewBody [data-act="plr-notes"]'); await p.waitForSelector("#modalWrap #plr-text", { timeout: 10000 });
+    const notes = await ev(() => document.getElementById("plr-text").value);
+    ok(/^# Version 2\.0\n\nReleased on \d{4}-\d\d-\d\d\n\nSecond big release\.\n\n## Completed\n\n- Dark theme\n- Export as PDF\n\n## Not finished\n\n- Offline maps\n$/.test(notes) && !/Dropped/.test(notes), "the notes list finished tasks, then the open ones: " + JSON.stringify(notes));
+    ok(await ev(() => !!document.querySelector('#modalWrap [data-act="plr-copy"]')), "the notes dialog has a Copy button");
+    await ev(() => closeModal()); await p.click('#viewBody [data-act="plr-undo"]'); await p.waitForSelector('#viewBody [data-act="plr-release"]', { timeout: 10000 });
+    ok(await ev(I => S.settings.modules.find(m => m.id === I.id).releasedAt === null, I), "Undo release clears the date");
+  });
 });
