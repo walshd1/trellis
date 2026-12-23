@@ -6,10 +6,10 @@
  * is marked so, or, left on "Project default", when its rate is above zero (new task field `billable`: true, false or
  * absent). The Worklog page gains a Timesheet: one week as a grid of tasks by days, with the hours of each cell to
  * edit, a row total, the billable amount, the week's totals, earlier / later week buttons and a CSV export. The
- * drawer's Time tracking section gains a Billable choice; project settings gain the hourly rate.
+ * drawer gains a Billable choice; project settings gain the hourly rate.
  * What loads it: the Lazy group "timetracking" (js/tasks/time-tracking.js; loaded when idle while Features → Worklog
  * and Finish day is on, and on first use), so it is no start-up code. Adds an AFTER entry (the Timesheet), a
- * DRAWER_AFTER entry (the Billable choice), a Plane.psSections entry (the rate) and the actions bill-week, bill-cell,
+ * DRAWER_SECTIONS entry (the Billable choice), a Plane.psSections entry (the rate) and the actions bill-week, bill-cell,
  * bill-task, bill-rate, bill-cur, bill-prate, bill-csv.
  * API: SP.billRate(task, projects, settings) → rate per hour; SP.isBillable(task, projects, settings) → boolean;
  * SP.weekOf(day, weekStart) → the first day of that week; SP.timesheet(tasks, projects, settings, start) →
@@ -71,9 +71,8 @@
       : html`<div class="muted bill-empty">${T("empty", "No tracked time in this week.")}</div>`}</div>`;
   }
   AFTER.push(m => { const body = document.getElementById("viewBody"); if (!m || m.kind !== "worklog" || !body) return; const old = body.querySelector(".bill-box"); if (old) old.remove(); body.insertAdjacentHTML("afterbegin", String(block())); });
-  DRAWER_AFTER.push((t, dr) => { const box = t && dr && dr.querySelector(".sp-dr"); if (!box || box.querySelector(".bill-dr")) return;
-    const v = t.billable == null ? "" : t.billable ? "1" : "0", rate = billRate(t, S.projects, S.settings);
-    box.insertAdjacentHTML("beforeend", String(html`<label class="lbl bill-dr">${T("billable", "Billable")} <select class="ctl sm" data-act-change="bill-task" data-id="${t.id}"><option value="" ${v === "" ? "selected" : ""}>${rate > 0 ? T("defYes", "Project default (billable)") : T("defNo", "Project default (not billable)")}</option><option value="1" ${v === "1" ? "selected" : ""}>${L("afd.yes")}</option><option value="0" ${v === "0" ? "selected" : ""}>${L("edg.tpl.no")}</option></select></label>`)); });
+  DRAWER_SECTIONS.push(t => { if (t.deletedAt) return ""; const v = t.billable == null ? "" : t.billable ? "1" : "0", rate = billRate(t, S.projects, S.settings); // part of the drawer's own markup, not a change after the render, so it is there in every render
+    return String(html`<div class="sec-row bill-dr"><label class="lbl">${T("billable", "Billable")} <select class="ctl sm" data-act-change="bill-task" data-id="${t.id}"><option value="" ${v === "" ? "selected" : ""}>${rate > 0 ? T("defYes", "Project default (billable)") : T("defNo", "Project default (not billable)")}</option><option value="1" ${v === "1" ? "selected" : ""}>${L("afd.yes")}</option><option value="0" ${v === "0" ? "selected" : ""}>${L("edg.tpl.no")}</option></select></label></div>`); });
   Plane.psSections.push(p => String(html`<section class="bill-ps"><h3>${T("ps", "Billing")}</h3><label class="lbl">${T("prate", "Hourly rate for this project's time (0: use the default rate)")} <input type="number" min="0" step="any" class="ctl sm bill-n" data-act-change="bill-prate" data-pid="${p.id}" value="${num(p.rate)}"></label></section>`));
   Object.assign(ACT, {
     "bill-week": el => { const d = +el.dataset.v; S.ui.billWeek = d ? SP.addDays(start(), d) : null; renderBody(); },

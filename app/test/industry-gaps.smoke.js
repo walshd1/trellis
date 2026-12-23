@@ -743,7 +743,7 @@ H.run(async () => {
     await p.click('#viewBody [data-act="bill-week"][data-v="-7"]'); await p.waitForSelector("#viewBody .bill-empty", { timeout: 10000 });
     ok(await ev(I => S.ui.billWeek === SP.addDays(I.day, -7) && !document.querySelector("#viewBody tr[data-bill]"), I), "the earlier-week button shows the week before, which is empty");
     await ev(I => { S.ui.billWeek = null; openDrawer(I.a); }, I); await p.waitForSelector("#drawer .bill-dr select", { timeout: 10000 });
-    ok(await ev(() => /Project default \(billable\)/.test(document.querySelector("#drawer .bill-dr").textContent) && document.querySelectorAll("#drawer .bill-dr").length === 1), "the drawer's Time tracking section has a Billable choice that names the project default");
+    ok(await ev(() => /Project default \(billable\)/.test(document.querySelector("#drawer .bill-dr").textContent) && document.querySelectorAll("#drawer .bill-dr").length === 1), "the drawer has a Billable choice that names the project default");
     await p.selectOption("#drawer .bill-dr select", "0"); await p.waitForFunction(I => S.tasks[I.a].billable === false, I, { timeout: 10000 });
     ok(await ev(I => Plane.psSections.map(f => f(S.projects[I.pid])).join("").includes('data-act-change="bill-prate"') && SP.timesheet(all(), S.projects, S.settings, I.day).amount === 0, I), "choosing No in the drawer stops billing the task; project settings carry the hourly rate");
   });

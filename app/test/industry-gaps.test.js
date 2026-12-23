@@ -248,7 +248,7 @@ ok("IGU-17 workflow rules: which state may follow which, a comment needed on a m
   G.ACT["form:plf-move"]({ id: { value: t.id }, state: { value: "c" }, text: { value: " Reviewed " } });
   assert.deepStrictEqual([moves, t.comments.map(c => c.text), P.stateGuard(t, st[0], st[2])], [[[t.id, "c", true]], ["Reviewed"], false]);
   G.ACT["plf-note"]({ dataset: { pid: "p", v: "c" }, checked: false }); assert.deepStrictEqual(p.flowNote, []);
-  p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 2](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
+  p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 1](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
   assert.deepStrictEqual(opts.map(o => o.disabled), [false, false, true]);
 });
 ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the summary, set and clear with undo", () => {
@@ -409,8 +409,8 @@ ok("IGU-23 billable time: rates and the billable flag, the week of a day, the ti
   const savedP = []; G.saveProject = p => savedP.push(p.id); G.ACT["bill-prate"]({ dataset: { pid: "b" }, value: "40" }); G.ACT["bill-prate"]({ dataset: { pid: "zz" }, value: "40" }); assert.deepStrictEqual([pj.b.rate, savedP], [40, ["b"]]);
   assert.match(G.Plane.psSections.map(f => f(pj.a)).join(""), /class="bill-ps"[\s\S]*data-act-change="bill-prate" data-pid="a" value="80"/);
   const dl = []; G.saveDownload = (n, d, ty) => dl.push([n, d.split("\n").length, ty]); G.S.ui.billWeek = "2026-11-16"; G.ACT["bill-csv"](); assert.deepStrictEqual(dl, [["timesheet-2026-11-16.csv", 6, "text/csv"]]);
-  let ins = ""; const dr = { querySelector: s => (s === ".sp-dr" ? { querySelector: () => null, insertAdjacentHTML: (w, h) => { ins = h; } } : null) }, da = G.DRAWER_AFTER[G.DRAWER_AFTER.length - 1];
-  da(null, dr); da(t2, null); assert.strictEqual(ins, ""); da(t2, dr); assert.match(ins, /class="lbl bill-dr"[\s\S]*Project default \(billable\)[\s\S]*<option value="0" selected>No</); G.S.settings.billRate = 0; pj.b.rate = 0; t2.billable = null; da(t2, dr); assert.match(ins, /<option value="" selected>Project default \(not billable\)/);
+  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 1];
+  assert.match(ds(t2), /class="sec-row bill-dr"[\s\S]*Project default \(billable\)[\s\S]*<option value="0" selected>No</); G.S.settings.billRate = 0; pj.b.rate = 0; t2.billable = null; assert.match(ds(t2), /<option value="" selected>Project default \(not billable\)/);
   G.document.getElementById = doc; G.S.ui.billWeek = null; G.L = L0;
 });
 
