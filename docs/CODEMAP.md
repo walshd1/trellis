@@ -230,7 +230,7 @@ Trellis UI shell, part 3 of 9, the shell's string helpers (L, LX, LXP), srSay, a
 
 - Loads: start-up; Part 3 of the UI shell (split out of js/core/ui-base.js, CORE-03): L / LX / LXP, srSay, addStyle, the shell icons and the per-device layout preferences.
 - Defines (main: `Menu`): `addStyle`, `dragDrop`, `lpGet`, `lpSet`, `areaSw`, `L`, `LX`, `LXP`, `srSay`, `Menu`, `LP_KEY`, `LP`, `finePointer`, `isPhone`
-- Tests: drag-drop.smoke.js, fixes-data.smoke.js*, inbound-coverage.test.js, menu.smoke.js, notes-split.test.js, ui-flows.smoke.js
+- Tests: drag-drop.smoke.js, fixes-data.smoke.js*, inbound-coverage.test.js, industry-gaps.smoke.js*, menu.smoke.js, notes-split.test.js, ui-flows.smoke.js
 
 <a id="f-js-core-ui-render-js"></a>
 ### js/core/ui-render.js

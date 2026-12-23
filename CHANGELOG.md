@@ -626,6 +626,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: replies on a task's comments. Each comment has a Reply button; replies are drawn under their comment, indented,
   oldest first. Threads are one level deep, and a reply outlives the comment it answers. New comment field `re`.
   Tests: IG-17, IGU-12.
+- Fix: the task menu's lazy items ("Add to agenda…", "Merge into…", "Ask for approval") keep one order. They come from
+  two Lazy groups that load side by side, so their order followed whichever finished first (and the XO-16 pin failed now
+  and then). Each now carries a position (`at`) and sorts the list after its push. Test: IG-18.
 - Tests: `app/test/industry-gaps.test.js` runs the logic of the industry-gap features in Node (time in state, cumulative
   flow, workload, similar tasks, approvals, merging, dependency dates, unblocked notices), so the unit coverage counts
   them. Ids IGU-01 to IGU-10.

@@ -48,10 +48,11 @@
     "apv-set": el => { const n = document.getElementById("apv-note"); setApproval(el.dataset.id, el.dataset.v, n ? n.value : ""); redraw(); },
     "apv-clear": el => { setApproval(el.dataset.id, ""); redraw(); },
   });
-  TASK_MENU.push({
+  TASK_MENU.push({ at: 30,
     html: (one, mb) => (one && !one.deletedAt && !(approval(one) && approval(one).state === "pending") ? mb("apv-ask", esc(approval(one) ? T("askAgain", "Ask again") : T("ask", "Ask for approval")), "done") : ""),
     run: (cm, v, ids) => { if (cm !== "apv-ask") return false; ids.forEach(id => setApproval(id, "pending")); redraw(); return true; },
   });
+  TASK_MENU.sort((a, b) => (a.at || 0) - (b.at || 0)); // lazy items keep one order whichever Lazy group loads first (CONTRACT.md TASK_MENU)
   addStyle(`
   .apv-now,.apv-btns{margin:6px 0;align-items:center}.apv-in{width:100%;margin:4px 0}.apv-note{margin:2px 0 6px}.apv-step{margin:3px 0}
   .apv-chip.apv-approved{background:color-mix(in srgb,var(--ok,#16a34a) 18%,transparent)}.apv-chip.apv-rejected{background:color-mix(in srgb,var(--p1) 18%,transparent)}.apv-chip.apv-changes{background:color-mix(in srgb,var(--p2) 18%,transparent)}`);

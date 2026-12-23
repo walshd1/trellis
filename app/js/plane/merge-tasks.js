@@ -53,8 +53,9 @@
     "mg-open": (el, e, c) => openPicker(c.id || S.openId),
     "mg-pick": (el, e, c) => { closeModal(); if (mergeTasks(c.id, c.v) && S.openId === c.id) openDrawer(c.v); render(); },
   });
-  TASK_MENU.push({
+  TASK_MENU.push({ at: 20,
     html: (one, mb) => (one && !one.deletedAt ? mb("mg-merge", esc(T("menu", "Merge into…")), "copy") : ""),
     run: (cm, v, ids) => { if (cm !== "mg-merge") return false; setTimeout(() => openPicker(ids[0]), 0); return true; },
   });
+  TASK_MENU.sort((a, b) => (a.at || 0) - (b.at || 0)); // lazy items keep one order whichever Lazy group loads first (CONTRACT.md TASK_MENU)
 })();

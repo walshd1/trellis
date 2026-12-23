@@ -436,7 +436,8 @@ const Agendas = (() => {
     const c = clone(a); if (!(c.items || []).some(it => it.task === id)) c.items = (c.items || []).concat([{ id: newId(), sec: c.cap || c.sections[0].id, task: id }]);
     closeModal(); save(c); toast(T("added", "Added to the agenda for {name}.", { name: nameOf(c) }));
   };
-  TASK_MENU.push({ html: (t, mb) => (t && !t.deletedAt ? mb("agd-pick", esc(T("addTo", "Add to agenda…")), "people") : ""), run: (cm, v, ids) => { if (cm !== "agd-pick") return false; setTimeout(() => pick(ids[0]), 0); return true; } });
+  TASK_MENU.push({ at: 10, html: (t, mb) => (t && !t.deletedAt ? mb("agd-pick", esc(T("addTo", "Add to agenda…")), "people") : ""), run: (cm, v, ids) => { if (cm !== "agd-pick") return false; setTimeout(() => pick(ids[0]), 0); return true; } });
+  TASK_MENU.sort((a, b) => (a.at || 0) - (b.at || 0)); // lazy items keep one order whichever Lazy group loads first (CONTRACT.md TASK_MENU)
   DRAWER_AFTER.push((t, dr) => {
     const m = t && S.ui.drawerMenu && dr && dr.querySelector(".menu"); if (!m || m.querySelector('[data-do="agd-pick"]') || t.deletedAt) return;
     const hr = m.querySelector("hr"); const b = String(html`<button type="button" data-act="fl" data-do="agd-pick" data-id="${t.id}">${icH("people")}${T("addTo", "Add to agenda…")}</button>`);

@@ -452,4 +452,18 @@ H.run(async () => {
     await ev(id => { const t = S.tasks[id]; t.comments = t.comments.filter(c => c.id !== "c1"); saveTask(t); S.ui.cmtNewest = false; renderDrawer(); }, I); await settle(p);
     ok(await order() === "Second point|Reply to the first|And another" && await ev(() => document.querySelectorAll(".cmr-btn").length === 3), "when the answered comment is deleted its replies stay as comments of their own: " + await order());
   });
+
+  /* IG-18: the task menu's lazy items keep one order whichever Lazy group loads first: start-up items first, then the lazy
+     ones by their `at` (agendas, merge, approvals), also when a group's item is pushed again after the others. */
+  await T("IG-18", async ({ ev, ok }) => {
+    const r = await ev(async () => {
+      await Promise.all(["agendas", "planepages"].map(g => Lazy.load(g)));
+      const ats = () => TASK_MENU.map(e => e.at || 0).join(), t = createTask({ title: "Menu order", status: "next" }), labels = () => taskMenuExtrasHTML(t, (cm, label) => "[" + cm + "]").match(/\[(agd-pick|mg-merge|apv-ask)\]/g).join("");
+      const first = ats(), l1 = labels(), i = TASK_MENU.findIndex(e => e.at === 10), agd = TASK_MENU.splice(i, 1)[0];
+      TASK_MENU.push(agd); const late = labels(); TASK_MENU.sort((a, b) => (a.at || 0) - (b.at || 0)); // what a late-loading group's file does after its push
+      return { first, l1, late, again: labels(), lazy: TASK_MENU.filter(e => e.at).length };
+    });
+    ok(/^(0,)+10,20,30$/.test(r.first) && r.lazy === 3, "start-up items first, then the lazy ones by their position: " + r.first);
+    ok(r.l1 === "[agd-pick][mg-merge][apv-ask]" && r.late === "[mg-merge][apv-ask][agd-pick]" && r.again === r.l1, "an item pushed after the others goes back to its place once its file sorts the list: " + r.l1);
+  });
 });
