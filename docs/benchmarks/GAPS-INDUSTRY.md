@@ -46,7 +46,7 @@ The "Added" column names the test of a row once it is built.
 | T19 | Cumulative flow diagram: items per state over time | Jira, Linear, GitHub, ClickUp | Missing | History and burndown per filter; stacked bars by current values | M | Med | IG-12 |
 | T20 | Formula property: a column computed from other fields of the same row | Asana, ClickUp, monday, Notion, Obsidian Bases | Missing | Rollups and column calculations | M | Med | IG-20 |
 | T21 | Releases / versions: a release page with progress, date, released or not, and generated notes | Jira, GitHub | Partial | Modules with status, dates and progress | M | Med | IG-21 |
-| T22 | Workflow rules: which state may follow which; a field or comment required on a move | Jira | Missing | States in five groups; required properties per item type | M | Med | |
+| T22 | Workflow rules: which state may follow which; a field or comment required on a move | Jira | Missing | States in five groups; required properties per item type | M | Med | IG-22 |
 | T23 | Baselines: snapshot the planned dates and show drift on the Gantt | monday, Planner | Missing | | M | Med | |
 | T24 | Critical path and slack on the Gantt | ClickUp, monday, Planner | Missing | Needs T7 | M | Med | |
 | T25 | Gantt handling: drag from bar to bar to link, zoom on a project's Gantt, export as image or PDF | Asana, ClickUp, monday, Planner | Partial | Bars move and resize with keyboard support; zoom on the Timeline only | M | Med | |

@@ -2011,6 +2011,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/workflow-rules.js": {
+   "area": "plane",
+   "note": "Workflow rules: which state may follow which and which moves need a comment; the guard asked by Plane.setTaskState and the Workflow rules section of project settings; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/releases.js": {
    "area": "plane",
    "note": "Releases: mark a module as released and write release notes from its tasks; the Release block of a module's page; loaded with the \"planepages\" Lazy group."

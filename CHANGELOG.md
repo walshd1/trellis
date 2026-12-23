@@ -629,6 +629,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: workflow rules. A project with workflow states can say which state may follow which, and which states need
+  a comment to move into (project settings, Workflow rules). A refused move shows a message and changes nothing; the
+  task panel greys out the refused states; a move that needs a comment opens a small dialog first. Moves by sync and
+  completing a task by its checkbox are not checked. `Plane.setTaskState` asks the new `Plane.stateGuard` before a
+  move. Tests: IG-22, IGU-17.
 - App: releases. A module's page has a Release block: mark the module as released (today's date, with undo) and
   open release notes written from its tasks: finished tasks under their work item type, open ones under "Not
   finished". The notes can be changed in the dialog and copied. Tests: IG-21, IGU-16.

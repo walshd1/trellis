@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies and releases, and, from js/projects/, the form-logic rule and the formula property. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases and workflow rules, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -228,7 +228,28 @@ ok("IGU-16 releases: the state of a module's release and its notes (by work item
   G.ACT["plr-undo"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [null, 1]); G.ACT["plr-release"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [TODAY, 2]); G.ACT["plr-release"]({ dataset: { v: "nope" } }); assert.strictEqual(saved, 2);
   G.modal = ""; G.ACT["plr-notes"]({ dataset: { v: "m1" } }); assert.match(G.modal, /Release notes: # Version 3[\s\S]*id="plr-text"[\s\S]*## Bug[\s\S]*data-act="plr-copy"/);
   let put = ""; const at = { insertAdjacentHTML: (w, h) => { put = w + h; } }, doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".pl-sec" ? at : null) } : null);
-  G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; // the releases entry: the file is loaded last assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
+  G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; // the releases entry: the last file that adds one assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
+});
+ok("IGU-17 workflow rules: which state may follow which, a comment needed on a move, the guard, the settings section and its switches", () => {
+  reset(); const P = G.Plane, st = [{ id: "a", name: "Todo", group: "unstarted", color: "#111" }, { id: "b", name: "Doing", group: "started", color: "#222" }, { id: "c", name: "Done", group: "completed", color: "#333" }];
+  const p = G.S.projects.p = { id: "p", states: st }; G.saveProject = () => {}; P.psRefresh = () => {};
+  assert.deepStrictEqual([P.flowAllows(p, "a", "c"), P.flowAllows(null, "a", "c"), P.flowNeedsNote(p, "c"), P.flowNeedsNote(null, "c")], [true, true, false, false]);
+  G.ACT["plf-allow"]({ dataset: { pid: "p", v: "a", x: "c" }, checked: false }); assert.deepStrictEqual(p.flow, { a: ["b"] });
+  assert.deepStrictEqual([P.flowAllows(p, "a", "c"), P.flowAllows(p, "a", "b"), P.flowAllows(p, "a", "a"), P.flowAllows(p, "b", "c"), P.flowAllows(p, null, "c")], [false, true, true, true, true]);
+  const t = mk({ projectId: "p", state: "a", title: "T" }); toasts.length = 0; G.modal = "";
+  assert.deepStrictEqual([P.stateGuard(t, st[0], st[2]), toasts.length, /“Todo” to “Done”/.test(toasts[0].msg), P.stateGuard(t, st[0], st[1]), P.stateGuard(t, null, st[2]), P.stateGuard(mk({ title: "no project" }), st[0], st[2])], [false, 1, true, true, true, true]);
+  const html = P.psSections.map(f => f(p)).join("");
+  assert.match(html, /Workflow rules[\s\S]*data-v="a" data-x="b" checked[\s\S]*data-v="a" data-x="c"\s+aria-label="From Todo to Done"/); assert.strictEqual(P.psSections.map(f => f({ id: "q", states: null })).join("").includes("plf-ps"), false);
+  G.ACT["plf-allow"]({ dataset: { pid: "p", v: "a", x: "c" }, checked: true }); assert.deepStrictEqual(p.flow, {});
+  G.ACT["plf-note"]({ dataset: { pid: "p", v: "c" }, checked: true }); assert.deepStrictEqual([p.flowNote, P.flowNeedsNote(p, "c")], [["c"], true]);
+  assert.strictEqual(P.stateGuard(t, st[0], st[2]), false); assert.match(G.modal, /Move to “Done”[\s\S]*data-form="plf-move"[\s\S]*name="state" value="c"/);
+  const moves = []; P.setTaskState = (id, sid) => { moves.push([id, sid, P.stateGuard(t, st[0], st[2])]); };
+  G.ACT["form:plf-move"]({ id: { value: t.id }, state: { value: "c" }, text: { value: "  " } }); assert.strictEqual(moves.length, 0);
+  G.ACT["form:plf-move"]({ id: { value: t.id }, state: { value: "c" }, text: { value: " Reviewed " } });
+  assert.deepStrictEqual([moves, t.comments.map(c => c.text), P.stateGuard(t, st[0], st[2])], [[[t.id, "c", true]], ["Reviewed"], false]);
+  G.ACT["plf-note"]({ dataset: { pid: "p", v: "c" }, checked: false }); assert.deepStrictEqual(p.flowNote, []);
+  p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 1](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
+  assert.deepStrictEqual(opts.map(o => o.disabled), [false, false, true]);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

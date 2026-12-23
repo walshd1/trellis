@@ -552,4 +552,31 @@ H.run(async () => {
     await ev(() => closeModal()); await p.click('#viewBody [data-act="plr-undo"]'); await p.waitForSelector('#viewBody [data-act="plr-release"]', { timeout: 10000 });
     ok(await ev(I => S.settings.modules.find(m => m.id === I.id).releasedAt === null, I), "Undo release clears the date");
   });
+
+  /* IG-22: workflow rules. A project can stop tasks moving from one state to another and can ask for a comment on a
+     move into a state: a refused move changes nothing, the panel greys the refused state out, and a move that needs a
+     comment happens once the comment is written. */
+  await T("IG-22", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); const pr = createProject({ name: "Ruled" }); Plane.enableStates(S.projects[pr.id]);
+      const st = Plane.sortStates(S.projects[pr.id].states), a = st.find(s => s.group === "unstarted"), b = st.find(s => s.group === "started"), c = st.find(s => s.group === "completed");
+      const t = createTask({ title: "Ship it", status: "next", projectId: pr.id }); Plane.setTaskState(t.id, a.id);
+      ACT["plf-allow"]({ dataset: { pid: pr.id, v: a.id, x: c.id }, checked: false });
+      return { pid: pr.id, id: t.id, a: a.id, b: b.id, c: c.id, cName: c.name };
+    });
+    const state = () => ev(I => S.tasks[I.id].state, I);
+    ok(await ev(I => { const pr = S.projects[I.pid]; return !Plane.flowAllows(pr, I.a, I.c) && Plane.flowAllows(pr, I.a, I.b) && Plane.flowAllows(pr, I.b, I.c) && /data-x="[^"]*"\s*aria-label/.test(Plane.psSections.map(f => f(pr)).join("")) && Plane.psSections.map(f => f(pr)).join("").includes("plf-ps"); }, I), "project settings have a Workflow rules section, and unticking one pair refuses only that move");
+    await ev(I => Plane.setTaskState(I.id, I.c), I); await settle(p);
+    ok(await state() === I.a && await ev(I => !isDoneStatus(S.tasks[I.id]), I), "a refused move changes nothing");
+    await ev(I => openDrawer(I.id), I); await p.waitForSelector("#pl-d-state", { timeout: 10000 });
+    ok(await p.waitForFunction(I => { const o = [...document.querySelectorAll("#pl-d-state option")]; return o.find(x => x.value === I.c).disabled && !o.find(x => x.value === I.b).disabled; }, I, { timeout: 10000 }).then(() => true, () => false), "the panel's State list greys out the refused state only");
+    await p.selectOption("#pl-d-state", I.b); await p.waitForFunction(I => S.tasks[I.id].state === I.b, I, { timeout: 10000 });
+    ok(await state() === I.b, "an allowed move still works from the panel");
+    await ev(I => { ACT["plf-note"]({ dataset: { pid: I.pid, v: I.c }, checked: true }); Plane.setTaskState(I.id, I.c); }, I);
+    await p.waitForSelector('#modalWrap form[data-form="plf-move"]', { timeout: 10000 });
+    ok(await state() === I.b, "a move that needs a comment waits for it");
+    await p.fill('#modalWrap form[data-form="plf-move"] textarea', "Checked by QA"); await p.click('#modalWrap form[data-form="plf-move"] button.primary');
+    await p.waitForFunction(I => S.tasks[I.id].state === I.c, I, { timeout: 10000 });
+    ok(await ev(I => { const t = S.tasks[I.id]; return isDoneStatus(t) && (t.comments || []).some(c => c.text === "Checked by QA") && document.getElementById("modalWrap").hidden; }, I), "with the comment written the task moves, and the comment is on the task");
+  });
 });
