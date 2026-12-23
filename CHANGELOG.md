@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: subscribe to a saved filter. Its page has a Notify me choice: when a task enters the view, a daily summary, or
+  both. Notices go to the Notifications inbox and open the view; they are sent while the app is open.
+  Tests: IG-29, IGU-24.
 - App: billable time. A project can carry an hourly rate, with a default rate and a currency for everything else; a
   task is billable by its project's default or by its own Billable choice in the drawer. The Worklog page starts with
   a weekly Timesheet: tasks by days with the hours to edit, totals, the billable amount and a CSV export.

@@ -747,4 +747,32 @@ H.run(async () => {
     await p.selectOption("#drawer .bill-dr select", "0"); await p.waitForFunction(I => S.tasks[I.a].billable === false, I, { timeout: 10000 });
     ok(await ev(I => Plane.psSections.map(f => f(S.projects[I.pid])).join("").includes('data-act-change="bill-prate"') && SP.timesheet(all(), S.projects, S.settings, I.day).amount === 0, I), "choosing No in the drawer stops billing the task; project settings carry the hourly rate");
   });
+
+  /* IG-29: subscribe to a saved view. A saved filter's page has a Notify me choice; with "when a task enters", a task
+     that comes to match the filter puts one notice in the Notifications inbox that opens the view; the daily summary
+     is sent once a day. */
+  await T("IG-29", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("filterbuilder"); createTask({ title: "Old urgent thing", status: "next", tags: ["vsubtest"] });
+      const f = { id: "vs" + newId(), name: "Urgent work", query: "#vsubtest" }; setSetting("filters", (S.settings.filters || []).concat([f])); go("filter-" + f.id); return { fid: f.id };
+    });
+    await p.waitForSelector("#viewBody .vsub-bar select", { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#viewBody .vsub-bar").length === 1 && document.querySelector("#viewBody .vsub-bar select").value === "" && /Notify me/.test(document.querySelector("#viewBody .vsub-bar").textContent)), "a saved filter's page has one Notify me choice, set to Never");
+    await p.selectOption("#viewBody .vsub-bar select", "enter");
+    await p.waitForFunction(I => ((S.settings.filters.find(f => f.id === I.fid) || {}).sub || {}).enter === true, I, { timeout: 10000 });
+    const seen = await ev(() => { window.__vs = []; document.addEventListener("trellis:notify", e => { if (e.detail && e.detail.kind === "view") window.__vs.push(e.detail); }); return ViewSubs._seen.size; });
+    ok(seen === 1 && (await ev(() => window.__vs.length)) === 0, "choosing the view remembers what it holds and notifies of nothing");
+    const made = await ev(() => { const a = createTask({ title: "Server is down", status: "next", tags: ["vsubtest"] }); createTask({ title: "Unrelated", status: "next" }); return a.id; });
+    await p.waitForFunction(() => window.__vs.length === 1, null, { timeout: 10000 });
+    const n = await ev(() => window.__vs[0]);
+    ok(n.route === "filter-" + I.fid && n.title === "Urgent work" && n.text === "Entered this view: Server is down", "a task that enters the view sends one notice that names it: " + JSON.stringify(n));
+    await ev(() => go("inbox-notifications")); await p.waitForFunction(() => /Urgent work/.test(document.getElementById("viewBody").textContent), null, { timeout: 10000 });
+    ok(await ev(() => /Entered this view: Server is down/.test(document.getElementById("viewBody").textContent)), "the notice is in the Notifications inbox");
+    await p.click('#viewBody .plw-n-main'); await p.waitForFunction(I => S.route === "filter-" + I.fid, I, { timeout: 10000 });
+    ok(true, "opening the notice opens the view");
+    await ev(m => updateTask(m, { title: "Server is down again" }), made); await ev(() => ViewSubs.scan());
+    ok((await ev(() => window.__vs.length)) === 1, "a task already in the view does not notify again");
+    const day = await ev(I => { ACT["vsub-set"]({ value: "both", dataset: { v: I.fid } }); const d = SP.addDays(today(), 1); ViewSubs.daily(today()); const a = window.__vs.length; ViewSubs.daily(d); const b = window.__vs.length; ViewSubs.daily(d); return { a, b, c: window.__vs.length, text: window.__vs[window.__vs.length - 1].text, ran: S.settings.filters.find(f => f.id === I.fid).sub.ran === d }; }, I);
+    ok(day.a === 1 && day.b === 2 && day.c === 2 && day.text === "2 tasks in this view today" && day.ran, "the daily summary starts the next day and is sent once: " + JSON.stringify(day));
+  });
 });

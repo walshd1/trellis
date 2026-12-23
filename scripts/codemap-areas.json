@@ -1112,6 +1112,10 @@
   "js/views/views.js": {
    "area": "views"
   },
+  "js/views/view-subs.js": {
+   "area": "views",
+   "note": "Subscribe to a saved filter: a notice in the Notifications inbox when a task enters the view, a daily summary, or both; loaded with the \"filterbuilder\" Lazy group."
+  },
   "js/views/views-pages.js": {
    "area": "views",
    "note": "The History, Trash and Progress pages, split from js/views/views.js for the start-up weight: the \"vwpages\" Lazy group."

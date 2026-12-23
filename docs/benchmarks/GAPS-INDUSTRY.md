@@ -52,7 +52,7 @@ The "Added" column names the test of a row once it is built.
 | T25 | Gantt handling: drag from bar to bar to link, zoom on a project's Gantt, export as image or PDF | Asana, ClickUp, monday, Planner | Partial | Bars move and resize with keyboard support; zoom on the Timeline only | M | Med | IG-25 (link by dragging, SVG image, print; zoom on a project's Gantt is still open) |
 | T26 | Goals with a measurable target (number, currency, yes/no, linked work) that rolls up | Asana, ClickUp, Planner | Partial | Initiatives roll up progress; daily and weekly completion goals | M | Med | IG-26 |
 | T27 | Billable time: billable flag, hourly rate, weekly timesheet grid | ClickUp | Partial | Timer, worklog with manual edits and export | M | Med | IG-28 |
-| T28 | Subscribe to a saved view: notify on a schedule or when an item enters it | Jira, Linear | Partial | Per-item subscribe; daily digest of due items | M | Med | |
+| T28 | Subscribe to a saved view: notify on a schedule or when an item enters it | Jira, Linear | Partial | Per-item subscribe; daily digest of due items | M | Med | IG-29 (in the app; no e-mail) |
 | T29 | Backlog and cycle planning on one screen, with running point totals | Jira | Partial | Backlog group and cycle pages, separately | M | Med | |
 | T30 | One task shown in several projects at once | Asana, ClickUp, Trello, monday | Partial | One project per task; many modules, boards by rule, relations | L | Med | |
 | T31 | Quote a comment in a reply; saved replies | GitHub | Missing | | S | Low | |
