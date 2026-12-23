@@ -787,6 +787,8 @@ H.run(async () => {
       const ids = { a: mk("Login form", 3), b: mk("Password reset", 5), c: mk("Audit log", 8), d: mk("Already planned", 2, { cycleId: c.id }) }; createTask({ title: "Other project task", status: "next", projectId: other.id, points: 13 });
       S.ui.plsp = null; go("cycle-" + c.id); return Object.assign({ cid: c.id }, ids);
     });
+    // The drag as its events, sent in one step in the page: a mouse drag can lose its start to a re-render that lands between press and move.
+    const drag = (from, to) => p.evaluate(([f, t]) => { const src = document.querySelector(f), dst = document.querySelector(t); if (!src || !dst) return false; const dt = new DataTransfer(); src.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: dt })); return ["dragover", "drop"].map(k => dst.dispatchEvent(new DragEvent(k, { bubbles: true, cancelable: true, dataTransfer: dt }))).every(x => x === false); }, [from, to]);
     await p.waitForSelector("#viewBody .plsp-open", { timeout: 10000 });
     ok(await ev(() => !document.querySelector("#viewBody .plsp-box") && document.querySelectorAll("#viewBody .plsp-open").length === 1), "a cycle's page has one Plan this cycle button and no panel until it is pressed");
     await p.click("#viewBody .plsp-open"); await p.waitForSelector("#viewBody .plsp-box", { timeout: 10000 });
@@ -796,10 +798,10 @@ H.run(async () => {
     await p.click('#viewBody [data-plsp="backlog"] [data-act="plsp-move"][data-id="' + I.b + '"]');
     await p.waitForFunction(() => document.querySelector('#viewBody [data-plsp-tot="cycle"]').textContent === "Tasks: 2 · Points: 7", null, { timeout: 10000 });
     ok((await tot()).b === "Tasks: 2 · Points: 11" && await ev(I => S.tasks[I.b].cycleId === I.cid, I), "the arrow adds a task to the cycle and both totals follow");
-    await p.dragAndDrop('#viewBody .plsp-row[data-id="' + I.c + '"]', '#viewBody [data-plsp="cycle"]');
+    ok(await drag('#viewBody .plsp-row[data-id="' + I.c + '"]', '#viewBody [data-plsp="cycle"]') === true, 'the drag events were delivered');
     await p.waitForFunction(I => S.tasks[I.c].cycleId === I.cid, I, { timeout: 10000 });
     ok((await tot()).c === "Tasks: 3 · Points: 15", "dragging a task into the cycle's list adds it");
-    await p.dragAndDrop('#viewBody .plsp-row[data-id="' + I.d + '"]', '#viewBody [data-plsp="backlog"]');
+    ok(await drag('#viewBody .plsp-row[data-id="' + I.d + '"]', '#viewBody [data-plsp="backlog"]') === true, 'the drag events were delivered');
     await p.waitForFunction(I => !S.tasks[I.d].cycleId, I, { timeout: 10000 });
     ok((await tot()).b === "Tasks: 2 · Points: 5", "dragging a task back puts it in the backlog");
     await p.fill("#viewBody .plsp-q", "login"); await p.dispatchEvent("#viewBody .plsp-q", "change");
