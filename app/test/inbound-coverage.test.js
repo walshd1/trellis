@@ -65,6 +65,7 @@ const ALLOW = {
   "js/tasks/row-order.js#drop#2": "in-app drag state only",
   "js/notes/pages.js#drop#1": "in-app drag state only (dragId)",
   "js/calendar/calendar-page.js#drop#1": "in-app drag state only (calDragInfo)",
+  "js/plane/sprint-plan.js#drop#1": "in-app drag state only (the task id its own dragstart recorded; the dropped data is never read)",
   // ---- native shell events with no payload ----
   "js/platform/platform.js#tauri#4": "trellis://reminder-fired carries nothing used: it reschedules reminders",
   "js/platform/platform.js#capacitor#2": "Capacitor resume: no payload",

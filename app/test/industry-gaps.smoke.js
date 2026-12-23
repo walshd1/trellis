@@ -775,4 +775,37 @@ H.run(async () => {
     const day = await ev(I => { ACT["vsub-set"]({ value: "both", dataset: { v: I.fid } }); const d = SP.addDays(today(), 1); ViewSubs.daily(today()); const a = window.__vs.length; ViewSubs.daily(d); const b = window.__vs.length; ViewSubs.daily(d); return { a, b, c: window.__vs.length, text: window.__vs[window.__vs.length - 1].text, ran: S.settings.filters.find(f => f.id === I.fid).sub.ran === d }; }, I);
     ok(day.a === 1 && day.b === 2 && day.c === 2 && day.text === "2 tasks in this view today" && day.ran, "the daily summary starts the next day and is sent once: " + JSON.stringify(day));
   });
+
+  /* IG-30: backlog and cycle planning on one screen. A cycle's page has a Plan this cycle button; the panel shows the
+     backlog beside the cycle with running task and point totals; the arrow button and dragging move a task across;
+     the search narrows the backlog. */
+  await T("IG-30", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); const pr = createProject({ name: "Sprint board" }), other = createProject({ name: "Elsewhere" });
+      const mk = (title, points, extra) => createTask(Object.assign({ title, status: "next", projectId: pr.id, points }, extra)).id;
+      const c = { id: "cy" + newId(), name: "Sprint 12", start: today(), end: SP.addDays(today(), 13), projectId: pr.id }; S.settings.cycles = (S.settings.cycles || []).concat([c]); saveSettings();
+      const ids = { a: mk("Login form", 3), b: mk("Password reset", 5), c: mk("Audit log", 8), d: mk("Already planned", 2, { cycleId: c.id }) }; createTask({ title: "Other project task", status: "next", projectId: other.id, points: 13 });
+      S.ui.plsp = null; go("cycle-" + c.id); return Object.assign({ cid: c.id }, ids);
+    });
+    await p.waitForSelector("#viewBody .plsp-open", { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#viewBody .plsp-box") && document.querySelectorAll("#viewBody .plsp-open").length === 1), "a cycle's page has one Plan this cycle button and no panel until it is pressed");
+    await p.click("#viewBody .plsp-open"); await p.waitForSelector("#viewBody .plsp-box", { timeout: 10000 });
+    const tot = () => ev(() => ({ b: document.querySelector('#viewBody [data-plsp-tot="backlog"]').textContent, c: document.querySelector('#viewBody [data-plsp-tot="cycle"]').textContent, rows: [...document.querySelectorAll('#viewBody [data-plsp="backlog"] .plsp-row')].map(r => r.querySelector(".plsp-t").textContent.trim()) }));
+    const one = await tot();
+    ok(one.b === "Tasks: 3 · Points: 16" && one.c === "Tasks: 1 · Points: 2" && one.rows.join("|") === "Audit log|Login form|Password reset", "the backlog of the cycle's project is beside the cycle, each with its total: " + JSON.stringify(one));
+    await p.click('#viewBody [data-plsp="backlog"] [data-act="plsp-move"][data-id="' + I.b + '"]');
+    await p.waitForFunction(() => document.querySelector('#viewBody [data-plsp-tot="cycle"]').textContent === "Tasks: 2 · Points: 7", null, { timeout: 10000 });
+    ok((await tot()).b === "Tasks: 2 · Points: 11" && await ev(I => S.tasks[I.b].cycleId === I.cid, I), "the arrow adds a task to the cycle and both totals follow");
+    await p.dragAndDrop('#viewBody .plsp-row[data-id="' + I.c + '"]', '#viewBody [data-plsp="cycle"]');
+    await p.waitForFunction(I => S.tasks[I.c].cycleId === I.cid, I, { timeout: 10000 });
+    ok((await tot()).c === "Tasks: 3 · Points: 15", "dragging a task into the cycle's list adds it");
+    await p.dragAndDrop('#viewBody .plsp-row[data-id="' + I.d + '"]', '#viewBody [data-plsp="backlog"]');
+    await p.waitForFunction(I => !S.tasks[I.d].cycleId, I, { timeout: 10000 });
+    ok((await tot()).b === "Tasks: 2 · Points: 5", "dragging a task back puts it in the backlog");
+    await p.fill("#viewBody .plsp-q", "login"); await p.dispatchEvent("#viewBody .plsp-q", "change");
+    await p.waitForFunction(() => document.querySelectorAll('#viewBody [data-plsp="backlog"] .plsp-row').length === 1, null, { timeout: 10000 });
+    ok((await tot()).b === "Tasks: 1 · Points: 3", "the search narrows the backlog and its total");
+    await p.click('#viewBody [data-act="plsp-open"][data-v=""]'); await p.waitForSelector("#viewBody .plsp-open", { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#viewBody .plsp-box")), "Close planning puts the button back");
+  });
 });

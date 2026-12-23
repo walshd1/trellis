@@ -2019,6 +2019,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/sprint-plan.js": {
+   "area": "plane",
+   "note": "Sprint planning: the backlog and a cycle side by side on the cycle's page, with running task and point totals, moved by button or by dragging; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/rules.js": {
    "area": "plane",
    "note": "Rule builder: a project's when / if / then rules, run in the app on the device that made the change (and on a timer for due-date and daily rules), with a cap on chained rules; loaded with the \"planepages\" Lazy group."

@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: backlog and cycle planning on one screen. A cycle's page has a Plan this cycle button: the backlog and the
+  cycle side by side, each with a running total of tasks and points, the cycle's beside what recent cycles completed.
+  A task moves across by its arrow button or by dragging; the backlog can be searched. Tests: IG-30, IGU-25.
 - App: subscribe to a saved filter. Its page has a Notify me choice: when a task enters the view, a daily summary, or
   both. Notices go to the Notifications inbox and open the view; they are sent while the app is open.
   Tests: IG-29, IGU-24.
