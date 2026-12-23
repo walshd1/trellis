@@ -2011,6 +2011,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/critical-path.js": {
+   "area": "plane",
+   "note": "Critical path: the slack of each open, dated task from its precedes / blocking links, and its marks on a project's Gantt; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/baselines.js": {
    "area": "plane",
    "note": "Baselines: a snapshot of a project's planned task dates, drawn on its Gantt as a strip under each bar with the difference in days; loaded with the \"planepages\" Lazy group."

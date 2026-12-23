@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: critical path and slack on the Gantt. A project's Gantt has a Critical path tick box: when on, the tasks
+  whose delay would move the project's last day are outlined, and every other dated task has a dashed line as long
+  as the days it could slip. Worked out from precedes / blocking links and their lag. Tests: IG-24, IGU-19.
 - App: baselines on the Gantt. A project's Gantt has Set baseline: it keeps each dated task's planned start and
   end. The Gantt then draws the planned dates as a thin strip under each bar and, next to a bar whose end moved, the
   difference in days; the toolbar says how many open tasks end later or earlier. Update and Clear, with undo.

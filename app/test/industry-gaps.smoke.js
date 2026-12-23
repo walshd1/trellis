@@ -604,4 +604,26 @@ H.run(async () => {
     await p.click('#viewBody [data-act="plb-clear"]'); await p.waitForFunction(() => !document.querySelector("#viewBody .g-base"), null, { timeout: 10000 });
     ok(await ev(I => S.projects[I.pid].baseline === null && !!document.querySelector('#viewBody [data-act="plb-set"]'), I), "Clear baseline removes the strips and the baseline");
   });
+
+  /* IG-24: critical path on a project's Gantt. With the tick box on, the chain of linked tasks that sets the project's
+     last day is outlined, and a task that could slip shows a dashed line as long as its slack. */
+  await T("IG-24", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); await Lazy.load("gantt"); const pr = createProject({ name: "Chain" });
+      const d = k => addDays(today(), k), mk = (title, s, e) => { const t = createTask({ title, status: "next", projectId: pr.id }); updateTask(t.id, { start: s, end: e }); return t.id; };
+      const a = mk("Design", d(1), d(2)), b = mk("Build", d(3), d(6)), c = mk("Docs", d(1), d(2)), e = mk("Ship", d(7), d(8));
+      relateTasks(a, b, "precedes"); relateTasks(b, e, "precedes"); relateTasks(c, e, "precedes");
+      go("project-" + pr.id); return { pid: pr.id, a, b, c, e };
+    });
+    await p.waitForSelector('#projHead [data-act="pj-view"]', { timeout: 10000 });
+    const tab = await ev(I => (S.projects[I.pid].views.find(v => /gantt/i.test([v.kind, v.type, v.name].join(" "))) || {}).id, I);
+    await p.click('#projHead [data-act="pj-view"][data-v="' + tab + '"]'); await p.waitForSelector("#viewBody .g-ctl .plc-ctl", { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#viewBody .g-crit") && !document.querySelector("#viewBody .g-slack") && !document.querySelector('#viewBody [data-act-change="plc-on"]').checked), "the Gantt's toolbar has a Critical path box, off at first, with no marks");
+    await p.check('#viewBody [data-act-change="plc-on"]'); await p.waitForSelector("#viewBody .g-crit", { timeout: 10000 });
+    const g = await ev(I => { const crit = [...document.querySelectorAll("#viewBody .g-bar.g-crit")].map(x => x.dataset.gbar), sl = [...document.querySelectorAll("#viewBody .g-slack")].map(x => [x.dataset.gslack, parseFloat(x.style.width)]);
+      return { crit: [I.a, I.b, I.e].every(id => crit.includes(id)) && crit.length === 3, sl: sl.length === 1 && sl[0][0] === I.c && sl[0][1] === 120, tip: document.querySelector('#viewBody [data-gbar="' + I.c + '"]').title, cp: Plane.criticalPath(all().filter(t => t.projectId === I.pid)).slack[I.c] }; }, I);
+    ok(g.crit && g.sl && /^Slack: 4 d/.test(g.tip) && g.cp === 4, "the chain Design → Build → Ship is critical; Docs has 4 days of slack, drawn as a line 4 days long: " + JSON.stringify(g));
+    await p.uncheck('#viewBody [data-act-change="plc-on"]'); await p.waitForFunction(() => !document.querySelector("#viewBody .g-crit"), null, { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#viewBody .g-slack")), "unticking the box removes the marks");
+  });
 });

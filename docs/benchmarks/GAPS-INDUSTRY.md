@@ -48,7 +48,7 @@ The "Added" column names the test of a row once it is built.
 | T21 | Releases / versions: a release page with progress, date, released or not, and generated notes | Jira, GitHub | Partial | Modules with status, dates and progress | M | Med | IG-21 |
 | T22 | Workflow rules: which state may follow which; a field or comment required on a move | Jira | Missing | States in five groups; required properties per item type | M | Med | IG-22 |
 | T23 | Baselines: snapshot the planned dates and show drift on the Gantt | monday, Planner | Missing | | M | Med | IG-23 |
-| T24 | Critical path and slack on the Gantt | ClickUp, monday, Planner | Missing | Needs T7 | M | Med | |
+| T24 | Critical path and slack on the Gantt | ClickUp, monday, Planner | Missing | Needs T7 | M | Med | IG-24 |
 | T25 | Gantt handling: drag from bar to bar to link, zoom on a project's Gantt, export as image or PDF | Asana, ClickUp, monday, Planner | Partial | Bars move and resize with keyboard support; zoom on the Timeline only | M | Med | |
 | T26 | Goals with a measurable target (number, currency, yes/no, linked work) that rolls up | Asana, ClickUp, Planner | Partial | Initiatives roll up progress; daily and weekly completion goals | M | Med | |
 | T27 | Billable time: billable flag, hourly rate, weekly timesheet grid | ClickUp | Partial | Timer, worklog with manual edits and export | M | Med | |
