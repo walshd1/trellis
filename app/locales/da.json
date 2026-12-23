@@ -9266,6 +9266,8 @@
   "plx.tg.one": "En opgave får kun ét mærke fra denne gruppe (mærkerne indlejret under dette)",
   "plx.ot.late": "Fuldført for sent (dage efter forfaldsdatoen: {late})",
   "plx.ot.ok": "Fuldført til tiden",
+  "plx.cm.title": "Commits",
+  "plx.cm.linked": "Nyligt tilknyttede commits: {commits}",
   "bill.title": "Timeseddel",
   "bill.prev": "Tidligere uge",
   "bill.next": "Senere uge",

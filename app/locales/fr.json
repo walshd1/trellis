@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Une tâche ne prend qu’une seule étiquette de ce groupe (les étiquettes imbriquées sous celle-ci)",
   "plx.ot.late": "Terminée en retard (jours après l’échéance : {late})",
   "plx.ot.ok": "Terminée à temps",
+  "plx.cm.title": "Commits",
+  "plx.cm.linked": "Commits nouvellement liés : {commits}",
   "bill.title": "Feuille de temps",
   "bill.prev": "Semaine précédente",
   "bill.next": "Semaine suivante",

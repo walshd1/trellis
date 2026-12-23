@@ -932,4 +932,28 @@ H.run(async () => {
     ok(await ev(I => { const a = Plane.metDue(S.tasks[I.late]), b = Plane.metDue(Object.assign({}, S.tasks[I.late], { cancelled: true })); return a.late === 3 && b === null; }, I), "a cancelled task says nothing");
     await ev(() => closeDrawer());
   });
+
+  /* IG-37: checking a project's repository also reads its commits (network faked): a commit whose message names an
+     item key is recorded on that task and shown on its panel as a chip that opens it; a second check adds nothing. */
+  await T("IG-37", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); await Lazy.load("planeimport");
+      const pj = createProject({ name: "Commit links" }); pj.identifier = "CMT"; pj.prLink = { provider: "github", repo: "acme/web" }; saveProject(pj);
+      const a = createTask({ title: "Named by a commit", status: "next", projectId: pj.id }), b = createTask({ title: "Not named", status: "next", projectId: pj.id });
+      const sha = c => c.repeat(40), urls = [];
+      PLI.fetchImpl = async url => { urls.push(url.replace(/\?.*/, "")); return { ok: true, json: async () => (/\/commits$/.test(url.replace(/\?.*/, "")) ? [
+        { sha: sha("a"), commit: { message: "Fix sign-in (CMT-" + S.tasks[a.id].num + ")\n\nDetails", author: { date: "2026-12-01T10:00:00Z" } }, html_url: "https://github.com/acme/web/commit/" + sha("a") },
+        { sha: sha("b"), commit: { message: "cmt-" + S.tasks[a.id].num + ": follow-up <b>x</b>", author: { date: "2026-12-02T10:00:00Z" } }, html_url: "javascript:alert(1)" },
+        { sha: sha("c"), commit: { message: "Unrelated OTHER-1" }, html_url: "" }] : []) }; };
+      const r1 = await PLI.runLinks(pj.id), r2 = await PLI.runLinks(pj.id); openDrawer(a.id);
+      return { a: a.id, b: b.id, r1, r2, urls: urls.slice(0, 2) }; });
+    await p.waitForSelector("#drawer .plcm-dr .plcm-c", { timeout: 10000 });
+    ok(I.r1.commits === 2 && I.r1.prs === 0 && I.r2.commits === 0 && I.urls.join() === "https://api.github.com/repos/acme/web/pulls,https://api.github.com/repos/acme/web/commits", "two commits linked on the first check, none again on the second: " + JSON.stringify([I.r1, I.r2, I.urls]));
+    const st = await ev(I => ({ a: S.tasks[I.a].commits.map(c => c.id.slice(0, 3) + ":" + c.title + ":" + c.at.slice(0, 10)), b: S.tasks[I.b].commits || null }), I);
+    ok(st.a.join("|") === "aaa:Fix sign-in (CMT-1):2026-12-01|bbb:cmt-1: follow-up <b>x</b>:2026-12-02" && st.b === null, "recorded on the named task only, with the message's first line: " + JSON.stringify(st));
+    const chips = await ev(() => [...document.querySelectorAll("#drawer .plcm-dr .plcm-c")].map(a => a.getAttribute("href") + " " + a.textContent.trim() + " " + a.rel));
+    ok(chips.join("|") === "# bbbbbbb cmt-1: follow-up <b>x</b> noopener|https://github.com/acme/web/commit/" + "a".repeat(40) + " aaaaaaa Fix sign-in (CMT-1) noopener", "the panel shows them newest first; only an http(s) address is a link: " + JSON.stringify(chips));
+    ok(await ev(() => !document.querySelector("#drawer .plcm-dr b")), "markup in a commit message is shown as text");
+    ok(await ev(I => { openDrawer(I.b); return !document.querySelector("#drawer .plcm-dr"); }, I), "a task no commit names shows no Commits section");
+    await ev(() => closeDrawer());
+  });
 });

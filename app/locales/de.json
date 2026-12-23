@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Eine Aufgabe erhält nur ein Schlagwort dieser Gruppe (die darunter verschachtelten Schlagwörter)",
   "plx.ot.late": "Verspätet erledigt (Tage nach dem Fälligkeitsdatum: {late})",
   "plx.ot.ok": "Pünktlich erledigt",
+  "plx.cm.title": "Commits",
+  "plx.cm.linked": "Neu verknüpfte Commits: {commits}",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

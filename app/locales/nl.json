@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Een taak krijgt maar één label uit deze groep (de labels die hieronder zijn genest)",
   "plx.ot.late": "Te laat voltooid (dagen na de vervaldatum: {late})",
   "plx.ot.ok": "Op tijd voltooid",
+  "plx.cm.title": "Commits",
+  "plx.cm.linked": "Nieuw gekoppelde commits: {commits}",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

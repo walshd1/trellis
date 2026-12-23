@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Una tarea solo lleva una etiqueta de este grupo (las etiquetas anidadas bajo esta)",
   "plx.ot.late": "Completada con retraso (días después del vencimiento: {late})",
   "plx.ot.ok": "Completada a tiempo",
+  "plx.cm.title": "Commits",
+  "plx.cm.linked": "Commits recién vinculados: {commits}",
   "bill.title": "Hoja de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana siguiente",

@@ -154,7 +154,24 @@ const PLI = (() => {
     }
     return out;
   }
-  Object.assign(H, { detect, parse, defaultMapping, buildPlan, guessGroup, guessPrio, refsIn, normGithubPRs, normGitlabMRs, planLinks, fetchPRs });
+  const line1 = m => String(m || "").split("\n")[0].slice(0, 200);
+  /** GitHub commits as {provider, id (the full hash), title (the message's first line), text, url, at}; the sync server answers in the same shape. */
+  const normGithubCommits = list => (Array.isArray(list) ? list : []).map(c => { const m = (c && c.commit) || {}; return { provider: "github", id: String((c && c.sha) || ""), title: line1(m.message), text: String(m.message || ""), url: (c && c.html_url) || "", at: (m.author || {}).date || "" }; });
+  /** GitLab commits in the same shape as normGithubCommits. */
+  const normGitlabCommits = list => (Array.isArray(list) ? list : []).map(c => { c = c || {}; return { provider: "gitlab", id: String(c.id || ""), title: line1(c.title || c.message), text: String(c.message || c.title || ""), url: c.web_url || "", at: c.committed_date || "" }; });
+  /** The newest commits of a repository's default branch (one page, at most 100). */
+  async function fetchCommits(cfg, token, fetchImpl) {
+    const enc = encodeURIComponent, gl = cfg.provider === "gitlab";
+    const base = gl ? String(cfg.base || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "") : String(cfg.base || "https://api.github.com").replace(/\/+$/, "");
+    const r = await fetchImpl(gl ? `${base}/api/v4/projects/${enc(cfg.repo)}/repository/commits?per_page=100` : `${base}/repos/${String(cfg.repo).split("/").map(enc).join("/")}/commits?per_page=100`,
+      { headers: gl ? { Authorization: "Bearer " + token } : { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
+    if (!r.ok) throw new Error((gl ? "GitLab" : "GitHub") + " answered " + r.status);
+    return (gl ? normGitlabCommits : normGithubCommits)(await r.json());
+  }
+  const COMMITS_KEPT = 30;
+  /** A task's commit list after adding one (the newest COMMITS_KEPT are kept), or null when it is already there or has no id. */
+  const withCommit = (list, c) => (!c.id || list.some(x => x.id === c.id) ? null : list.concat([{ id: c.id, provider: c.provider, title: c.title, url: c.url, at: c.at }]).slice(-COMMITS_KEPT));
+  Object.assign(H, { detect, parse, defaultMapping, buildPlan, guessGroup, guessPrio, refsIn, normGithubPRs, normGitlabMRs, planLinks, fetchPRs, normGithubCommits, normGitlabCommits, fetchCommits, withCommit });
   if (!globalThis.document) return H;
 
   /* ======================================================================================== UI */
@@ -224,13 +241,15 @@ const PLI = (() => {
   });
 
   /* ---------------------------------------------------------------- pull requests: project settings, linking, panel */
-  /** Link PRs to items and move states. Returns {linked, moved}. */
+  /** Link PRs and commits to the items they name, and move states by PR. Returns {linked, moved, prs, commits}; a commits request that fails leaves the pull requests linked. */
   async function runLinks(pid) {
     const p = S.projects[pid]; if (!p || !p.prLink || !p.prLink.repo) throw new Error(T("needRepo", "Set the repository first."));
     const srv = H.viaServer ? await H.viaServer() : null; // the user's sync server fetches it (SSRF-safe, no CORS limits) when there is one
-    const prs = srv ? ((await (await srv.post("/v1/integrations/prs", { provider: p.prLink.provider, repo: p.prLink.repo, base: p.prLink.base || "", token: getTok(pid) })).json()).items || []) : await fetchPRs(p.prLink, getTok(pid), H.fetchImpl);
-    const links = planLinks(prs, all().filter(t => t.projectId === pid), S.projects);
-    let linked = 0, moved = 0;
+    const got = srv ? await (await srv.post("/v1/integrations/prs", { provider: p.prLink.provider, repo: p.prLink.repo, base: p.prLink.base || "", token: getTok(pid), commits: true })).json() : { items: await fetchPRs(p.prLink, getTok(pid), H.fetchImpl), commits: await fetchCommits(p.prLink, getTok(pid), H.fetchImpl).catch(() => []) };
+    const prs = got.items || [], mine = all().filter(t => t.projectId === pid);
+    const links = planLinks(prs, mine, S.projects), named = planLinks(LST(got.commits), mine, S.projects);
+    let linked = 0, moved = 0, commits = 0;
+    Store.batch(() => named.forEach(({ taskId, pr: c }) => { const t = S.tasks[taskId], next = t && withCommit(LST(t.commits), c); if (next) { updateTask(t.id, { commits: next }); commits++; } }));
     Store.batch(() => links.forEach(({ taskId, pr }) => {
       const t = S.tasks[taskId]; if (!t) return; const prev = LST(t.prs).find(x => x.id === pr.id);
       const rec = { id: pr.id, provider: pr.provider, number: pr.number, title: pr.title, state: pr.state, url: pr.url };
@@ -242,7 +261,7 @@ const PLI = (() => {
       if (target && (!prev || prev.state !== pr.state) && t.state !== target) { P.setTaskState(t.id, target); moved++; }
     }));
     setLast(pid, { at: Date.now(), prs: prs.length, err: "" });
-    return { linked, moved, prs: prs.length };
+    return { linked, moved, prs: prs.length, commits };
   }
   H.runLinks = runLinks;
   H.getLast = getLast;
@@ -256,7 +275,7 @@ const PLI = (() => {
   }
   H.autoRun = autoRun;
   Object.assign(ACT, {
-    "pli-pr-run": async el => { try { const r = await runLinks(el.dataset.pid); toast(T("linkedN", "Checked {prs} pull requests: {linked} newly linked, {moved} items moved.", r)); render(); } catch (e) { toast(String(e.message || e)); } },
+    "pli-pr-run": async el => { try { const r = await runLinks(el.dataset.pid); toast(T("linkedN", "Checked {prs} pull requests: {linked} newly linked, {moved} items moved.", r) + (r.commits ? " " + T("cm.linked", "Commits newly linked: {commits}", r) : "")); render(); } catch (e) { toast(String(e.message || e)); } },
   });
 
   return H;

@@ -9266,6 +9266,8 @@
   "plx.tg.one": "タスクはこのグループのタグを 1 つだけ持てます (このタグの下に入れ子にしたタグ)",
   "plx.ot.late": "期限後に完了 (期限からの日数: {late})",
   "plx.ot.ok": "期限内に完了",
+  "plx.cm.title": "コミット",
+  "plx.cm.linked": "新しくリンクされたコミット: {commits}",
   "bill.title": "タイムシート",
   "bill.prev": "前の週",
   "bill.next": "次の週",

@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Bir görev bu gruptan yalnızca bir etiket alır (bunun altına yerleştirilen etiketler)",
   "plx.ot.late": "Geç tamamlandı (son tarihten sonraki gün sayısı: {late})",
   "plx.ot.ok": "Zamanında tamamlandı",
+  "plx.cm.title": "Commit'ler",
+  "plx.cm.linked": "Yeni bağlanan commit'ler: {commits}",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

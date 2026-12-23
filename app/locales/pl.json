@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Zadanie przyjmuje tylko jedną etykietę z tej grupy (etykiety zagnieżdżone pod tą)",
   "plx.ot.late": "Ukończono po terminie (dni po terminie: {late})",
   "plx.ot.ok": "Ukończono na czas",
+  "plx.cm.title": "Commity",
+  "plx.cm.linked": "Nowo powiązane commity: {commits}",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

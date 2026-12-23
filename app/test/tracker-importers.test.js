@@ -55,4 +55,19 @@ ok("PLB-92 pull requests: identifiers found in title, body or branch; GitHub and
   await assert.rejects(PLI.fetchPRs({ provider: "github", repo: "nope/x" }, "t", fake), /404/);
 });
 
+ok("PLB-92b commits: GitHub and GitLab commits in one shape, the request sent, a refusal, and a task's list of commits", async () => {
+  const calls = [], fake = async (url, o) => { calls.push(url + " " + o.headers.Authorization); if (/nope/.test(url)) return { ok: false, status: 404 };
+    return { ok: true, json: async () => (/gitlab/.test(url) ? [{ id: "c".repeat(40), title: "API-3 fix", message: "API-3 fix\n\nbody", web_url: "https://gitlab.example.com/x/-/commit/c", committed_date: "2026-12-02T08:00:00Z" }, null] : [{ sha: "a".repeat(40), commit: { message: "WEB-12 login\n\nmore", author: { date: "2026-12-01T10:00:00Z" } }, html_url: "https://github.com/acme/web/commit/a" }, { sha: "b".repeat(40) }]) }; };
+  const gh = await PLI.fetchCommits({ provider: "github", repo: "acme/web" }, "tok", fake), gl = await PLI.fetchCommits({ provider: "gitlab", repo: "acme/api", base: "https://gitlab.example.com/api/v4/" }, "t2", fake);
+  assert.deepStrictEqual(calls, ["https://api.github.com/repos/acme/web/commits?per_page=100 Bearer tok", "https://gitlab.example.com/api/v4/projects/acme%2Fapi/repository/commits?per_page=100 Bearer t2"]);
+  assert.deepStrictEqual(gh, [{ provider: "github", id: "a".repeat(40), title: "WEB-12 login", text: "WEB-12 login\n\nmore", url: "https://github.com/acme/web/commit/a", at: "2026-12-01T10:00:00Z" }, { provider: "github", id: "b".repeat(40), title: "", text: "", url: "", at: "" }]);
+  assert.deepStrictEqual(gl, [{ provider: "gitlab", id: "c".repeat(40), title: "API-3 fix", text: "API-3 fix\n\nbody", url: "https://gitlab.example.com/x/-/commit/c", at: "2026-12-02T08:00:00Z" }, { provider: "gitlab", id: "", title: "", text: "", url: "", at: "" }]);
+  assert.deepStrictEqual([PLI.normGithubCommits(null), PLI.normGitlabCommits("x")], [[], []]);
+  await assert.rejects(PLI.fetchCommits({ provider: "github", repo: "nope/x" }, "t", fake), /GitHub answered 404/); await assert.rejects(PLI.fetchCommits({ provider: "gitlab", repo: "nope/x" }, "t", fake), /GitLab answered 404/);
+  assert.deepStrictEqual(PLI.planLinks(gh.concat(gl), [{ id: "a", projectId: "p", num: 12 }, { id: "c", projectId: "q", num: 3 }], { p: { identifier: "WEB" }, q: { identifier: "API" } }).map(l => l.taskId + ":" + l.pr.id.slice(0, 2)), ["a:aa", "c:cc"]);
+  const one = PLI.withCommit([], gh[0]); assert.deepStrictEqual(one, [{ id: "a".repeat(40), provider: "github", title: "WEB-12 login", url: "https://github.com/acme/web/commit/a", at: "2026-12-01T10:00:00Z" }]);
+  assert.deepStrictEqual([PLI.withCommit(one, gh[0]), PLI.withCommit(one, gl[1])], [null, null]);
+  const many = Array.from({ length: 30 }, (x, i) => ({ id: "h" + i })), next = PLI.withCommit(many, gh[0]); assert.deepStrictEqual([next.length, next[0].id, next[29].id], [30, "h1", "a".repeat(40)]);
+});
+
 Promise.all(pending).then(() => console.log(`tracker-importers.test.js: ${n} checks passed`), e => { console.error(e); process.exit(1); });

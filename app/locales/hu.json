@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Egy feladat csak egy címkét kaphat ebből a csoportból (az ez alá ágyazott címkék)",
   "plx.ot.late": "Késve készült el (napok a határidő után: {late})",
   "plx.ot.ok": "Időben elkészült",
+  "plx.cm.title": "Commitok",
+  "plx.cm.linked": "Újonnan összekapcsolt commitok: {commits}",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",

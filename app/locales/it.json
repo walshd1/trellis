@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Un’attività prende una sola etichetta di questo gruppo (le etichette annidate sotto questa)",
   "plx.ot.late": "Completata in ritardo (giorni dopo la scadenza: {late})",
   "plx.ot.ok": "Completata in tempo",
+  "plx.cm.title": "Commit",
+  "plx.cm.linked": "Commit appena collegati: {commits}",
   "bill.title": "Foglio ore",
   "bill.prev": "Settimana precedente",
   "bill.next": "Settimana successiva",

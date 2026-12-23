@@ -9266,6 +9266,8 @@
   "plx.tg.one": "Tehtävällä voi olla vain yksi tämän ryhmän tunniste (tämän alle sijoitetut tunnisteet)",
   "plx.ot.late": "Valmistui myöhässä (päiviä määräpäivän jälkeen: {late})",
   "plx.ot.ok": "Valmistui ajallaan",
+  "plx.cm.title": "Commitit",
+  "plx.cm.linked": "Juuri linkitetyt commitit: {commits}",
   "bill.title": "Tuntilista",
   "bill.prev": "Aiempi viikko",
   "bill.next": "Myöhempi viikko",

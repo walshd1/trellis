@@ -62,7 +62,7 @@ H.run(async () => {
     }, [s.pid, s.tid]);
     await ev(() => PLI.autoRun()); await settle(p);
     const r = await ev(([pid, tid]) => ({ pages: window.__pages, prs: (S.tasks[tid].prs || []).length, last: PLI.getLast(pid) }), [s.pid, s.tid]);
-    ok(r.pages.join() === "1,2" && r.prs === 1 && r.last && r.last.prs === 120, "the automatic run reads two pages and links the PR from page 2: " + JSON.stringify(r));
+    ok(r.pages.join() === "1,2,0" && r.prs === 1 && r.last && r.last.prs === 120, "the automatic run reads two pages (then the commits, a request with no page) and links the PR from page 2: " + JSON.stringify(r));
     await ev(pid => go("project-" + pid), s.pid); await settle(p); await p.click('#view [data-act="pl-ps"]'); await settle(p);
     ok(/Checked .*120 pull requests/.test(await ev(() => document.querySelector("#modalWrap .pli-last").innerText)), "project settings show the last check");
   });
