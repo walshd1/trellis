@@ -43,6 +43,7 @@
         <label class="chip plf-note"><input type="checkbox" data-act-change="plf-note" data-pid="${p.id}" data-v="${a.id}" ${flowNeedsNote(p, a.id) ? "checked" : ""}>${T("note", "Comment needed to move here")}</label></div>`)}</section>`);
   });
   const save = p => { saveProject(p); P.psRefresh(); };
+  P._psSave = save; // js/plane/rules.js saves a project's rules the same way
   Object.assign(ACT, {
     "plf-allow": el => { const p = S.projects[el.dataset.pid]; if (!p || !p.states) return; const from = el.dataset.v, others = p.states.map(s => s.id).filter(id => id !== from);
       const set = new Set(others.filter(id => flowAllows(p, from, id))); if (el.checked) set.add(el.dataset.x); else set.delete(el.dataset.x);

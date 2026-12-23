@@ -32,7 +32,7 @@ The "Added" column names the test of a row once it is built.
 | T5 | Burndown that shows scope added after the start, and a cycle report (added, finished, carried over) | Jira, Linear | Partial | Burndown uses the cycle's current items, so additions do not show | M | High | IG-05 |
 | T6 | An item key typed in a description or comment becomes a link; the target shows "mentioned in" | Jira, Linear, GitHub | Partial | Typed relations, copy link, mentions of people | M | High | IG-06 |
 | T7 | Dependency-driven dates: moving a task shifts the tasks that follow it, a date conflict is flagged, optional lag days | Asana, ClickUp, monday, Planner | Partial | Relation kinds and Gantt arrows; a drag moves only the dragged task | M | High | IG-07 |
-| T8 | Rule builder: when something happens (or on a schedule), if a filter matches, then set a field, move, assign, comment or create | Jira, GitHub, Linear, Asana, Trello, ClickUp, monday | Partial | Fixed automations (auto-archive, auto-close, roll-over, complete parent), webhooks, plug-in hooks | L | High | |
+| T8 | Rule builder: when something happens (or on a schedule), if a filter matches, then set a field, move, assign, comment or create | Jira, GitHub, Linear, Asana, Trello, ClickUp, monday | Partial | Fixed automations (auto-archive, auto-close, roll-over, complete parent), webhooks, plug-in hooks | L | High | IG-27 (in the app, per project; no server-side schedules) |
 | T9 | Workload view: each person's assigned hours or points per week against a capacity | Asana, ClickUp, monday, Planner | Partial | The Planner compares your own planned work with your work hours; per-assignee counts on cycles | M | High for teams | IG-14 (a card on Analytics) |
 | T10 | Checklist items with their own assignee and due date | Trello, ClickUp | Partial | Steps are text and done; a step can become a task | S | Med | IG-16 |
 | T11 | Merge two tasks into one (notes, comments, subtasks, attachments) | ClickUp, Asana | Missing | Mark as duplicate; merge for notes and tags | S | Med | IG-10 |
@@ -111,4 +111,7 @@ and linked views; public links with expiry, visitor comments and votes; version 
 ## Order of work
 
 Small and high value first: D1, T2, T4, T1, T3; then T5, T6, T7; then the Med rows by size. T8 (the rule builder) is the
-one large High row and gets its own design note before any code.
+one large High row. Its design, as decided: rules belong to a project and run in the app only, on the device that made
+the change, so they work with end-to-end encrypted libraries and need no server change; a change that arrives by sync
+fires nothing; chained rules stop three deep and one rule never fires twice in a chain; daily and due-date rules run
+while the app is open (there is no unattended schedule).

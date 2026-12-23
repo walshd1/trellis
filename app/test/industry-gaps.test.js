@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases, workflow rules, baselines, the critical path, the Gantt tools and goal targets, and, from js/projects/, the form-logic rule and the formula property. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases, workflow rules, baselines, the critical path, the Gantt tools, goal targets and the rule builder, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -322,6 +322,63 @@ ok("IGU-21 goal targets: progress of number, money, yes / no and linked-work tar
   G.ACT["plgo-remove"]({ dataset: { v: "i1" } }); assert.deepStrictEqual([ini.goal, toasts[0].msg], [null, "Target removed"]); G.AFTER[G.AFTER.length - 1](); assert.match(put, /No target yet[\s\S]*Set a target/);
   toasts[0].undo(); assert.deepStrictEqual(ini.goal, { kind: "work" }); G.modal = ""; G.ACT["plgo-edit"]({ dataset: { v: "i1" } }); assert.match(G.modal, /Target: Grow[\s\S]*data-form="plgo"[\s\S]*value="work" selected/);
   G.document.getElementById = doc; G.S.route = ""; G.ACT["plgo-now"]({ dataset: { v: "nope" }, value: "1" });
+});
+ok("IGU-22 rule builder: events of a change, triggers and conditions, actions, chains capped and never the same rule twice, sync changes ignored, due and daily rules once, the dialog", () => {
+  reset(); const EN = require("../locales/en.json"), L0 = G.L; G.L = k => EN[k] || k; // this file reuses strings of other features by key
+  const st = [{ id: "a", name: "Todo", group: "unstarted", seq: 1 }, { id: "b", name: "Doing", group: "started", seq: 2 }, { id: "c", name: "Shipped", group: "completed", seq: 3 }];
+  const pr = G.S.projects.p = { id: "p", name: "P", states: st, rules: [] }; G.saveProject = () => {}; P.psRefresh = () => {};
+  const puts = []; G.updateTask = (id, patch) => { const prev = JSON.stringify(G.S.tasks[id]); Object.assign(G.S.tasks[id], patch); puts.push(id); P.rulesChange({ origins: ["local"], ops: [{ coll: "tasks", kind: "put", rec: G.S.tasks[id], prev }] }); };
+  G.createTask = f => { const t = mk(f); P.rulesChange({ origins: ["local"], ops: [{ coll: "tasks", kind: "put", rec: t }] }); return t; }; G.completeTask = id => G.updateTask(id, { status: "done" });
+  P.setTaskState = (id, sid) => G.updateTask(id, { state: sid });
+  // events
+  const t0 = { status: "next", state: "a", priority: 1, tags: ["x"], due: null, assignee: "" };
+  assert.deepStrictEqual([P.ruleEvent(null, t0), P.ruleEvent(t0, Object.assign({}, t0, { state: "b" })), P.ruleEvent(t0, Object.assign({}, t0, { status: "done", tags: ["x", "y"], due: "2026-01-01" })), P.ruleEvent(t0, Object.assign({}, t0, { title: "new" }))],
+    [{ created: true, state: false, fields: [] }, { created: false, state: true, fields: [] }, { created: false, state: true, fields: ["due", "tags"] }, { created: false, state: false, fields: [] }]);
+  // triggers and conditions
+  const t = mk({ projectId: "p", state: "b", status: "next", title: "Login Bug", priority: 3, tags: ["Urgent", "web"], assignee: "Ana" });
+  const m = (r, ev) => P.ruleMatches(Object.assign({ id: "x", name: "x", if: [], then: [] }, r), Object.assign({ created: false, state: false, fields: [] }, ev), t, pr);
+  assert.deepStrictEqual([m({ on: "created" }, { created: true }), m({ on: "created" }, {}), m({ on: "state", detail: "" }, { state: true }), m({ on: "state", detail: "b" }, { state: true }), m({ on: "state", detail: "c" }, { state: true }), m({ on: "state", detail: "next" }, { state: true }),
+    m({ on: "field", detail: "tags" }, { fields: ["tags"] }), m({ on: "field", detail: "due" }, { fields: ["tags"] }), m({ on: "due" }, { due: true }), m({ on: "daily" }, {}), m({ on: "nope" }, { created: true }), m({ on: "created", enabled: false }, { created: true })],
+    [true, false, true, true, false, true, true, false, true, false, false, false]);
+  const c = (f, op, v) => m({ on: "created", if: [{ f, op, v }] }, { created: true });
+  assert.deepStrictEqual([c("title", "has", "bug"), c("title", "is", "login bug"), c("title", "is", "bug"), c("title", "not", "bug"), c("tag", "is", "urgent"), c("tag", "has", "we"), c("tag", "not", "web"), c("tag", "not", "api"), c("priority", "is", "3"), c("priority", "is", "high"), c("priority", "is", "low"),
+    c("status", "is", "Doing"), c("status", "is", "b"), c("status", "is", "next"), c("status", "is", "Next action"), c("status", "not", "Shipped"), c("assignee", "is", "ana"), c("assignee", "is", ""), c("", "is", "anything")],
+    [true, true, false, true, true, true, false, true, true, true, false, true, true, true, true, true, true, false, true]);
+  assert.strictEqual(m({ on: "created", if: [{ f: "title", op: "has", v: "bug" }, { f: "tag", op: "is", v: "api" }] }, { created: true }), false); assert.strictEqual(P.ruleMatches(null, {}, t, pr), false); assert.strictEqual(m({ on: "created" }, { created: true }) && P.ruleMatches({ on: "created" }, { created: true }, Object.assign({}, t, { deletedAt: 1 }), pr), false);
+  // actions
+  const a = mk({ projectId: "p", state: "a", tags: ["one"], comments: [] });
+  P.ruleApply({ id: "r", name: "All", then: [{ do: "priority", v: "9" }, { do: "assignee", v: " Sam " }, { do: "due", v: "3" }, { do: "tag", v: "two" }, { do: "tag", v: "one" }, { do: "comment", v: "Hello" }, { do: "state", v: "b" }, { do: "create", v: "Follow up" }, { do: "unknown", v: "x" }] }, a); P.rulesDrain();
+  assert.deepStrictEqual([a.priority, a.assignee, a.due, a.tags, a.comments.map(x => [x.text, x.by]), a.state, a.activity.filter(x => x.field === "rule").map(x => [x.to, x.by]), Object.values(G.S.tasks).filter(x => x.title === "Follow up").map(x => [x.projectId, x.status])],
+    [G.PRIO_NAMES.length - 1, "Sam", G.addDays(TODAY, 3), ["one", "two"], [["Hello", "All"]], "b", [["All", "rule"]], [["p", "next"]]]);
+  pr.flow = { b: ["c"] }; P.ruleApply({ id: "r", name: "Back", then: [{ do: "state", v: "a" }] }, a); assert.strictEqual(a.state, "b"); P.ruleApply({ id: "r", name: "On", then: [{ do: "state", v: "c" }] }, a); assert.strictEqual(a.state, "c"); delete pr.flow;
+  const plain = mk({ projectId: "q" }); G.S.projects.q = { id: "q", name: "Q", rules: [] }; P.ruleApply({ id: "r", name: "S", then: [{ do: "state", v: "waiting" }] }, plain); assert.strictEqual(plain.status, "waiting"); P.ruleApply({ id: "r", name: "S", then: [{ do: "state", v: "done" }] }, plain); assert.strictEqual(plain.status, "done"); P.ruleApply({ id: "r", name: "S", then: [{ do: "state", v: "bogus" }] }, plain); assert.strictEqual(plain.status, "done"); P.rulesDrain();
+  // chains: r1 (created) → tag; r2 (tags) → assignee; r3 (assignee) → priority; r4 (priority) would be a fourth link and is cut; r2 never runs twice
+  pr.rules = [{ id: "r1", name: "One", on: "created", if: [], then: [{ do: "tag", v: "t1" }] }, { id: "r2", name: "Two", on: "field", detail: "tags", if: [], then: [{ do: "assignee", v: "Sam" }, { do: "tag", v: "t2" }] },
+    { id: "r3", name: "Three", on: "field", detail: "assignee", if: [], then: [{ do: "priority", v: "2" }] }, { id: "r4", name: "Four", on: "field", detail: "priority", if: [], then: [{ do: "comment", v: "too deep" }] }];
+  const ch = G.createTask({ projectId: "p", state: "a", title: "Chain" }); P.rulesDrain();
+  assert.deepStrictEqual([ch.tags, ch.assignee, ch.priority, ch.comments, ch.activity.filter(x => x.field === "rule").map(x => x.to)], [["t1", "t2"], "Sam", 2, [], ["One", "Two", "Three"]]);
+  G.updateTask(ch.id, { priority: 4 }); P.rulesDrain(); assert.deepStrictEqual(ch.comments.map(x => x.text), ["too deep"]); // a change by hand starts a new chain
+  // not this device's change, not a task of a project with rules, not a put
+  const quiet = mk({ projectId: "p", state: "a" }); ["remote", "sync", "load", "migrate", "restore", "sandbox", "import"].forEach(o => P.rulesChange({ origins: [o], ops: [{ coll: "tasks", kind: "put", rec: quiet }] }));
+  P.rulesChange({ origins: ["local"], ops: [{ coll: "projects", kind: "put", rec: pr }, { coll: "tasks", kind: "delete", rec: quiet }, { coll: "tasks", kind: "put", rec: mk({}) }, { coll: "tasks", kind: "put", rec: mk({ projectId: "q" }) }, { coll: "tasks", kind: "put", rec: Object.assign(mk({ projectId: "p" }), { deletedAt: 1 }) }] }); P.rulesDrain();
+  assert.deepStrictEqual([quiet.tags, quiet.activity], [[], []]);
+  // due and daily rules
+  pr.rules = [{ id: "d1", name: "Daily", on: "daily", if: [{ f: "tag", op: "is", v: "stale" }], then: [{ do: "comment", v: "Still open" }] }, { id: "d2", name: "Due", on: "due", if: [], then: [{ do: "priority", v: "4" }] }, { id: "d3", name: "Off", on: "daily", enabled: false, if: [], then: [{ do: "tag", v: "never" }] }];
+  const s1 = mk({ projectId: "p", state: "a", tags: ["stale"] }), s2 = mk({ projectId: "p", state: "a", due: "2026-11-09T10:00" }), s3 = mk({ projectId: "p", state: "a", due: "2026-11-11" }), s4 = mk({ projectId: "p", state: "a", status: "done", due: "2026-11-01", tags: ["stale"] });
+  P.rulesTick("2026-11-10"); P.rulesTick("2026-11-10"); P.rulesDrain();
+  assert.deepStrictEqual([s1.comments.map(x => x.text), s2.priority, s2.ruled, s3.priority, s4.comments, s4.priority, pr.rules[0].ran, s1.tags], [["Still open"], 4, { d2: "2026-11-09" }, undefined, [], undefined, "2026-11-10", ["stale"]]);
+  s2.priority = 1; P.rulesTick("2026-11-11"); P.rulesDrain(); assert.deepStrictEqual([s1.comments.length, s2.priority, s3.priority, s3.ruled], [2, 1, 4, { d2: "2026-11-11" }]); // the next day: daily again; the same due date not again
+  s2.due = "2026-11-11"; P.rulesTick("2026-11-11"); assert.strictEqual(s2.priority, 4); P.rulesDrain(); // a new due date fires once more
+  // settings section and dialog
+  pr.rules = [{ id: "u1", name: "Ship it", on: "state", detail: "c", if: [{ f: "tag", op: "not", v: "wip" }], then: [{ do: "state", v: "a" }, { do: "priority", v: "3" }], enabled: false }];
+  const sec = P.psSections[P.psSections.length - 1](pr); assert.match(sec, /class="plru-ps"[\s\S]*data-plru="u1"[\s\S]*When a task changes state → Shipped · if Tag is not “wip” · then Move to state: Todo, Set priority: High[\s\S]*data-act="plru-new"/); assert.doesNotMatch(sec, /data-v="u1" checked/);
+  G.modal = ""; G.ACT["plru-edit"]({ dataset: { pid: "p", v: "u1" } }); assert.match(G.modal, /Edit rule[\s\S]*value="Ship it"[\s\S]*value="state" selected[\s\S]*value="c" selected[\s\S]*name="cv0" value="wip"[\s\S]*name="av1" value="3"/);
+  const form = (v, o) => Object.assign({ dataset: { pid: "p", v }, name: { value: " New name " }, on: { value: "field" }, detail: { value: "c" }, cf0: { value: "title" }, co0: { value: "zz" }, cv0: { value: " x " }, cf1: { value: "" }, co1: { value: "is" }, cv1: { value: "" }, ad0: { value: "tag" }, av0: { value: " t " }, ad1: { value: "" }, av1: { value: "" } }, o);
+  G.ACT["form:plru"](form("u1")); assert.deepStrictEqual(pr.rules, [{ id: "u1", name: "New name", on: "field", detail: "priority", if: [{ f: "title", op: "is", v: "x" }], then: [{ do: "tag", v: "t" }], enabled: false }]);
+  G.ACT["form:plru"](form("", { on: { value: "state" }, detail: { value: "tags" } })); assert.deepStrictEqual([pr.rules.length, pr.rules[1].on, pr.rules[1].detail, pr.rules[1].enabled, /^ru/.test(pr.rules[1].id)], [2, "state", "", true, true]);
+  toasts.length = 0; G.ACT["form:plru"](form("", { ad0: { value: "" } })); assert.deepStrictEqual([pr.rules.length, toasts[0].msg], [2, "A rule needs an action."]); G.ACT["form:plru"](form("", { name: { value: "  " } })); assert.strictEqual(pr.rules.length, 2);
+  G.ACT["plru-on"]({ dataset: { pid: "p", v: "u1" }, checked: true }); assert.strictEqual(pr.rules[0].enabled, true); toasts.length = 0; G.ACT["plru-del"]({ dataset: { pid: "p", v: "u1" } }); assert.deepStrictEqual([pr.rules.length, toasts[0].msg], [1, "Rule deleted"]); toasts[0].undo(); assert.strictEqual(pr.rules.length, 2);
+  G.modal = ""; G.ACT["plru-new"]({ dataset: { pid: "p" } }); assert.match(G.modal, /New rule[\s\S]*data-form="plru"/); G.ACT["plru-edit"]({ dataset: { pid: "p", v: "none" } }); G.ACT["plru-del"]({ dataset: { pid: "none", v: "x" } }); G.L = L0;
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

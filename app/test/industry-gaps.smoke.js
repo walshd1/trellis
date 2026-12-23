@@ -685,4 +685,37 @@ H.run(async () => {
     await p.waitForFunction(() => /No target yet/.test(document.querySelector("#viewBody .plgo-box").textContent), null, { timeout: 10000 });
     ok(await ev(I => S.settings.initiatives.find(x => x.id === I.id).goal === null, I), "Remove target clears it");
   });
+
+  /* IG-27: the rule builder. A rule made in the dialog shows in project settings as a sentence; creating a task that
+     matches runs it; a rule's change fires a second rule (a chain) but never itself again; a change that arrives by
+     sync fires nothing; a rule that is switched off does not run. */
+  await T("IG-27", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const pr = createProject({ name: "Support desk" }); return { pid: pr.id }; });
+    await ev(I => ACT["plru-new"]({ dataset: { pid: I.pid } }), I); await p.waitForSelector('#modalWrap form[data-form="plru"]', { timeout: 10000 });
+    await p.fill('#modalWrap [name="name"]', "Triage bugs"); await p.selectOption('#modalWrap [name="on"]', "created");
+    await p.selectOption('#modalWrap [name="cf0"]', "title"); await p.selectOption('#modalWrap [name="co0"]', "has"); await p.fill('#modalWrap [name="cv0"]', "bug");
+    await p.selectOption('#modalWrap [name="ad0"]', "priority"); await p.fill('#modalWrap [name="av0"]', "3");
+    await p.selectOption('#modalWrap [name="ad1"]', "tag"); await p.fill('#modalWrap [name="av1"]', "triage");
+    await p.click('#modalWrap form[data-form="plru"] button.primary');
+    await p.waitForFunction(I => (S.projects[I.pid].rules || []).length === 1, I, { timeout: 10000 });
+    const row = await ev(I => { const pr = S.projects[I.pid], h = Plane.psSections.map(f => f(pr)).join(""); const d = document.createElement("div"); d.innerHTML = h; const r = d.querySelector(".plru-ps [data-plru]"); return { rule: pr.rules[0], text: r ? r.textContent : "", box: !!(r && r.querySelector('input[data-act-change="plru-on"]:checked')) }; }, I);
+    ok(row.rule.on === "created" && row.rule.if.length === 1 && row.rule.then.length === 2 && /Triage bugs/.test(row.text) && /When a task is created/.test(row.text) && /Title contains “bug”/.test(row.text) && /Set priority: High, Add tag: triage/.test(row.text) && row.box, "the dialog saves a rule, and project settings show it as a sentence, switched on: " + row.text);
+    await ev(I => { const pr = S.projects[I.pid]; pr.rules = pr.rules.concat([
+      { id: "r2", name: "Tagged goes to Sam", on: "field", detail: "tags", if: [{ f: "tag", op: "is", v: "triage" }], then: [{ do: "assignee", v: "Sam" }, { do: "comment", v: "Picked up by the triage rule" }], enabled: true },
+      { id: "r3", name: "Loop back", on: "field", detail: "assignee", if: [], then: [{ do: "tag", v: "seen" }], enabled: true },
+      { id: "r4", name: "Done makes a follow-up", on: "state", detail: "done", if: [], then: [{ do: "create", v: "Tell the customer" }], enabled: true }]); saveProject(pr); }, I);
+    const made = await ev(I => ({ bug: createTask({ title: "Login bug on mobile", status: "next", projectId: I.pid }).id, other: createTask({ title: "Write the guide", status: "next", projectId: I.pid }).id }), I);
+    await p.waitForFunction(m => (S.tasks[m.bug].tags || []).includes("seen"), made, { timeout: 10000 });
+    const t = await ev(m => { const a = S.tasks[m.bug], b = S.tasks[m.other]; return { pri: a.priority, tags: a.tags, who: a.assignee, cm: (a.comments || []).map(c => c.text), runs: (a.activity || []).filter(x => x.field === "rule").map(x => x.to), oPri: b.priority || 0, oTags: b.tags || [], oRuns: (b.activity || []).filter(x => x.field === "rule").length }; }, made);
+    ok(t.pri === 3 && t.tags.join() === "triage,seen" && t.who === "Sam" && t.cm.join() === "Picked up by the triage rule", "creating a matching task runs the rule, whose change fires the next rule, three deep: " + JSON.stringify(t));
+    ok(t.runs.join("|") === "Triage bugs|Tagged goes to Sam|Loop back" && t.oPri === 0 && !t.oTags.length && t.oRuns === 0, "each rule ran once (no rule twice in a chain), is in the task's activity, and a task that does not match is untouched: " + t.runs.join("|"));
+    const before = await ev(I => all().filter(x => x.projectId === I.pid).length, I);
+    await ev(m => completeTask(m.other), made);
+    await p.waitForFunction(I => all().some(x => x.projectId === I.pid && x.title === "Tell the customer"), I, { timeout: 10000 });
+    ok(await ev(a => all().filter(x => x.projectId === a.I.pid).length === a.before + 1, { I, before }), "a state rule creates one follow-up task when a task is done");
+    const remote = await ev(async I => { const r = Object.assign({}, createTask({ title: "placeholder", status: "next" }), { title: "Remote bug", projectId: I.pid }); Store.withOrigin("remote", () => Store.put("tasks", r)); Plane.rulesDrain(); const x = S.tasks[r.id]; return { pri: x.priority || 0, tags: x.tags || [] }; }, I);
+    ok(remote.pri === 0 && !remote.tags.length, "a change that arrives by sync fires no rule: " + JSON.stringify(remote));
+    const off = await ev(async I => { const pr = S.projects[I.pid]; ACT["plru-on"]({ dataset: { pid: I.pid, v: pr.rules[0].id }, checked: false }); const id = createTask({ title: "Another bug", status: "next", projectId: I.pid }).id; Plane.rulesDrain(); return { en: S.projects[I.pid].rules[0].enabled, pri: S.tasks[id].priority || 0 }; }, I);
+    ok(off.en === false && off.pri === 0, "a rule that is switched off does not run");
+  });
 });

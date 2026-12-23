@@ -629,6 +629,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: rule builder. A project can keep rules in its settings: when a task is created, changes state, has a field
+  changed, reaches its due date, or once a day; if up to two conditions hold; then move it to a state, set its
+  priority, assignee or due date, add a tag or a comment, or create a task. Rules run in the app on the device that
+  made the change (a change that arrives by sync fires nothing), chain at most three deep, obey the project's workflow
+  rules and leave an entry in the task's activity. Tests: IG-27, IGU-22.
 - App: measurable targets on initiatives. An initiative can carry a target: a number or an amount of money (from a
   start value to a target value), yes / no, or linked work (the done share of its projects' and epics' tasks). Its
   page has a Target block with a progress bar and the current value; the Initiatives page shows the progress on each
