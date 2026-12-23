@@ -2003,6 +2003,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/comment-replies.js": {
+   "area": "plane",
+   "note": "Replies on a task's comments: one-level threads in the task panel, a Reply button and field; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/step-details.js": {
    "area": "plane",
    "note": "An assignee and a due date on a checklist step: a button per step in the task panel and its dialog; loaded with the \"planepages\" Lazy group."

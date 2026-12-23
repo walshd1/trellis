@@ -433,4 +433,23 @@ H.run(async () => {
     await ev(() => Lazy.load("ttpages")); await p.click('.step [data-act="step-promote"][data-v="st1"]'); await settle(p);
     ok(await ev(([id, soon]) => { const n = all().find(t => t.title === "Book venue"); return !!n && n.assignee === "Ana" && n.due === soon && !S.tasks[id].steps.some(s => s.id === "st1"); }, [I.id, I.soon]), "promoting the step makes a task with its assignee and due date");
   });
+
+  /* IG-17: a comment has a Reply button; a reply is stored with the comment it answers and drawn under it, indented, oldest
+     first, in either list order; a reply to a reply joins the same thread; when the answered comment is deleted the reply
+     stays as a comment of its own. */
+  await T("IG-17", async ({ p, ev, ok }) => {
+    const I = await ev(() => { const t = createTask({ title: "Thread me", status: "next" }); t.comments = [{ id: "c1", text: "First point", at: 1000 }, { id: "c2", text: "Second point", at: 2000 }]; saveTask(t); S.ui.cmtNewest = false; openDrawer(t.id); return t.id; });
+    await p.waitForSelector('.cmt [data-act="cmr-open"][data-v="c2"]', { timeout: 10000 });
+    await p.click('.cmt [data-act="cmr-open"][data-v="c1"]'); await p.waitForSelector("#cmr-text", { timeout: 10000 });
+    ok(await ev(() => document.activeElement.id === "cmr-text" && document.querySelector(".cmr-form").previousElementSibling.querySelector('[data-act="cmt-del"]').dataset.v === "c1"), "Reply opens a field under that comment, with the focus in it");
+    await p.fill("#cmr-text", "Reply to the first"); await p.click('[data-act="cmr-post"]'); await p.waitForSelector(".cmt.cmt-reply", { timeout: 10000 });
+    const order = () => ev(() => [...document.querySelectorAll("#drawer .cmt")].filter(el => el.querySelector(".cmt-body")).map(el => (el.classList.contains("cmt-reply") ? ">" : "") + el.querySelector(".cmt-body").textContent.trim()).join("|"));
+    const a = await ev(id => { const c = S.tasks[id].comments; return { n: c.length, re: c[2].re, form: !!document.getElementById("cmr-text"), btns: document.querySelectorAll(".cmr-btn").length }; }, I);
+    ok(a.n === 3 && a.re === "c1" && !a.form && a.btns === 2 && await order() === "First point|>Reply to the first|Second point", "the reply is stored with the comment it answers and drawn under it; replies have no Reply button: " + await order());
+    await ev(id => { const r = S.tasks[id].comments[2]; const n = Plane.replyTo(id, r.id, "And another"); S.ui.cmtNewest = true; renderDrawer(); return n.re; }, I); await settle(p);
+    ok(await ev(id => S.tasks[id].comments[3].re === "c1", I) && await order() === "Second point|First point|>Reply to the first|>And another", "a reply to a reply joins the same thread; newest first keeps replies under their comment, oldest first: " + await order());
+    ok(await ev(id => [Plane.replyTo(id, "c1", "   "), Plane.replyTo(id, "nope", "x"), Plane.replyTo("nope", "c1", "x")].every(x => x === null) && Plane.commentThreads(S.tasks[id]).map(th => th.c.id + ":" + th.replies.length).join() === "c1:2,c2:0", I), "empty text, an unknown comment and an unknown task are refused; the threads list");
+    await ev(id => { const t = S.tasks[id]; t.comments = t.comments.filter(c => c.id !== "c1"); saveTask(t); S.ui.cmtNewest = false; renderDrawer(); }, I); await settle(p);
+    ok(await order() === "Second point|Reply to the first|And another" && await ev(() => document.querySelectorAll(".cmr-btn").length === 3), "when the answered comment is deleted its replies stay as comments of their own: " + await order());
+  });
 });

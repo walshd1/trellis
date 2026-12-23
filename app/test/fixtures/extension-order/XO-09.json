@@ -35,7 +35,8 @@
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
-   "div.step.done +button.icon-btn.sm.step-info"
+   "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
  {
@@ -73,7 +74,8 @@
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
-   "div.step.done +button.icon-btn.sm.step-info"
+   "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
  {
@@ -122,7 +124,8 @@
    "div.d-body +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
-   "div.step.done +button.icon-btn.sm.step-info"
+   "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
  {
@@ -168,7 +171,8 @@
    "div.w12u-card +div#w9aCop.w9a-cop",
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
-   "div.step.done +button.icon-btn.sm.step-info"
+   "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmr-btn"
   ]
  }
 ]
