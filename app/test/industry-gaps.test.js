@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases, workflow rules, baselines and the critical path, and, from js/projects/, the form-logic rule and the formula property. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases, workflow rules, baselines, the critical path and the Gantt tools, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -228,7 +228,7 @@ ok("IGU-16 releases: the state of a module's release and its notes (by work item
   G.ACT["plr-undo"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [null, 1]); G.ACT["plr-release"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [TODAY, 2]); G.ACT["plr-release"]({ dataset: { v: "nope" } }); assert.strictEqual(saved, 2);
   G.modal = ""; G.ACT["plr-notes"]({ dataset: { v: "m1" } }); assert.match(G.modal, /Release notes: # Version 3[\s\S]*id="plr-text"[\s\S]*## Bug[\s\S]*data-act="plr-copy"/);
   let put = ""; const at = { insertAdjacentHTML: (w, h) => { put = w + h; } }, doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".pl-sec" ? at : null) } : null);
-  G.AFTER[G.AFTER.length - 3](); G.document.getElementById = doc; // the releases entry (baselines.js and critical-path.js add the two after it) assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
+  G.AFTER[G.AFTER.length - 4](); G.document.getElementById = doc; // the releases entry (baselines.js, critical-path.js and gantt-tools.js add the three after it) assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
 });
 ok("IGU-17 workflow rules: which state may follow which, a comment needed on a move, the guard, the settings section and its switches", () => {
   reset(); const P = G.Plane, st = [{ id: "a", name: "Todo", group: "unstarted", color: "#111" }, { id: "b", name: "Doing", group: "started", color: "#222" }, { id: "c", name: "Done", group: "completed", color: "#333" }];
@@ -267,7 +267,7 @@ ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the 
   p.baseline = base; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 }; const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) };
   const bar = { dataset: { gbar: a.id }, style: { left: "120px", width: "180px" }, insertAdjacentHTML: (w, h) => made.push(w + h) }, doc = G.document.getElementById;
   G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => [bar, { dataset: { gbar: c.id }, style: {}, insertAdjacentHTML: () => { throw Error("no strip for a task outside the baseline"); } }] } : null);
-  G.AFTER[G.AFTER.length - 2](); G.document.getElementById = doc; G.S.route = ""; // the baselines entry
+  G.AFTER[G.AFTER.length - 3](); G.document.getElementById = doc; G.S.route = ""; // the baselines entry
   assert.match(made[0], /data-act="plb-set"[^>]*>Update baseline[\s\S]*data-act="plb-clear"[\s\S]*Baseline from 2026-11-18: 1 later, 0 earlier/);
   assert.match(made[1], /^afterend<i class="g-base" data-gbase="[^"]+" style="left:60px;width:90px" title="Baseline: 2026-11-20 → 2026-11-22"><\/i><span class="g-drift late"[^>]*style="left:306px" title="5 d later than the baseline">\+5<\/span>$/);
 });
@@ -283,11 +283,24 @@ ok("IGU-19 critical path: slack from precedes / blocking links and lag; lone tas
   assert.deepStrictEqual(P.criticalPath([fin, und]), { end: null, slack: {} });
   G.S.projects.p = { id: "p" }; [a, b, c].forEach(t => { t.projectId = "p"; }); e.relations = []; e.projectId = "p"; c.relations[0].lag = 0; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 };
   const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) }, barOf = t => ({ dataset: { gbar: t.id }, style: { left: "0px", width: "60px" }, title: "x", classList: { add: k => made.push(t.id + ":" + k) }, insertAdjacentHTML: (w, h) => made.push(h) });
-  const bars = [barOf(a), barOf(c)], doc = G.document.getElementById, run = () => { made.length = 0; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => bars } : null); G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; };
+  const bars = [barOf(a), barOf(c)], doc = G.document.getElementById, run = () => { made.length = 0; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => bars } : null); G.AFTER[G.AFTER.length - 2](); G.document.getElementById = doc; }; // the critical-path entry
   run(); assert.strictEqual(made.length, 1); assert.match(made[0], /class="lbl pj-check plc-ctl"><input type="checkbox" data-act-change="plc-on" > Critical path/);
   G.ACT["plc-on"]({ checked: true }); run(); assert.match(made[0], /data-act-change="plc-on" checked>/); assert.strictEqual(made[1], a.id + ":g-crit");
   assert.match(made[2], /^<i class="g-slack" data-gslack="[^"]+" style="left:60px;width:120px" title="Slack: 4 d"><\/i>$/); assert.deepStrictEqual([bars[0].title, bars[1].title], ["Critical: a delay moves the project's last day · x", "Slack: 4 d · x"]);
   G.ACT["plc-on"]({ checked: false }); G.S.route = "";
+});
+ok("IGU-20 Gantt tools: the SVG image of a Gantt (escaped text, checked colours, month and today marks) and linking two tasks once, with undo", () => {
+  reset(); const P = G.Plane;
+  const svg = P.ganttSVG({ title: 'A <b> & "c"', from: "2026-11-28", days: 10, dw: 30, today: "2026-11-30", rows: [{ name: "Dig <hole>", bars: [{ x: 30, w: 60, color: "rgb(10, 20, 30)", done: false }] }, { name: "Pour", bars: [{ x: 120, w: 0, color: 'red" onload="x', done: true }] }] });
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="500" height="98"/); assert.match(svg, /<title>A &lt;b&gt; &amp; &quot;c&quot;<\/title>/); assert.match(svg, />Dig &lt;hole&gt;<\/text>/);
+  assert.match(svg, /<rect x="230" y="40" width="60" height="16" rx="4" fill="rgb\(10, 20, 30\)" fill-opacity="0.8"\/>/); assert.match(svg, /<rect x="320" y="68" width="2" height="16" rx="4" fill="#6b7280" fill-opacity="0.35"\/>/);
+  assert.deepStrictEqual([(svg.match(/font-weight="600">2026-1[12]</g) || []).length, /stroke="#dc2626"/.test(svg), /onload/.test(svg), svg.endsWith("</svg>")], [2, true, false, true]);
+  assert.strictEqual(/stroke="#dc2626"/.test(P.ganttSVG({ title: "t", from: "2026-11-28", days: 2, dw: 30, today: "2026-12-25", rows: [] })), false);
+  const a = mk({ title: "A" }), b = mk({ title: "B" }); let drawn = 0; G.renderBody = () => { drawn++; }; toasts.length = 0;
+  G.relateTasks = (x, y, kind) => { G.S.tasks[x].relations = (G.S.tasks[x].relations || []).concat([{ taskId: y, kind }]); }; G.unrelateTasks = (x, y) => { G.S.tasks[x].relations = G.S.tasks[x].relations.filter(r => r.taskId !== y); };
+  assert.deepStrictEqual([P.ganttLink(a.id, b.id), a.relations, drawn, toasts[0].msg], [true, [{ taskId: b.id, kind: "precedes" }], 1, "“A” now precedes “B”"]);
+  assert.deepStrictEqual([P.ganttLink(a.id, b.id), a.relations.length, toasts[1].msg, P.ganttLink(a.id, a.id), P.ganttLink(a.id, "nope")], [false, 1, "These tasks are linked already.", false, false]);
+  toasts[0].undo(); assert.deepStrictEqual([a.relations, drawn], [[], 2]); G.renderBody = () => {};
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

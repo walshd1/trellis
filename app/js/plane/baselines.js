@@ -34,7 +34,8 @@
     return out;
   }
   Object.assign(P, { baselineTake, baselineDrift, baselineSummary });
-  const projectOpen = () => (String(S.route || "").startsWith("project-") ? S.projects[S.route.slice(8)] : null);
+  /** The project whose page is open, or null. Shared with the other Gantt files of the group (critical-path.js, gantt-tools.js). */
+  const projectOpen = P._projectOpen = () => (String(S.route || "").startsWith("project-") ? S.projects[S.route.slice(8)] : null);
   const tasksOf = p => all().filter(t => t.projectId === p.id);
   /** The toolbar controls: set or update, clear, and the summary line. */
   const controls = p => { const b = p.baseline, g = b ? baselineSummary(b, tasksOf(p)) : null;

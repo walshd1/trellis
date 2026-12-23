@@ -7,7 +7,7 @@
  * latest end; a task with no slack is critical. The project's Gantt gains a Critical path tick box: when on, critical
  * bars are outlined and each other bar has a dashed line as long as its slack, with the days in its tooltip.
  * Done, cancelled and undated tasks and tasks in Trash are left out. Links that form a loop are not followed round.
- * What loads it: the Lazy group "planepages" (js/plane/plane.js; eager "idle"), after cfd.js (Plane._pagesUi), so it is
+ * What loads it: the Lazy group "planepages" (js/plane/plane.js; eager "idle"), after cfd.js (Plane._pagesUi) and baselines.js (Plane._projectOpen), so it is
  * no start-up code. Adds an AFTER entry (the tick box and the marks, drawn over the Gantt that
  * js/projects/project-gantt.js made) and the action plc-on.
  * API: Plane.criticalPath(tasks) → {end: "YYYY-MM-DD" | null, slack: {[task id]: days}}.
@@ -36,7 +36,7 @@
   }
   P.criticalPath = criticalPath;
   AFTER.push(() => {
-    const p = String(S.route || "").startsWith("project-") && S.projects[S.route.slice(8)], body = document.getElementById("viewBody"), ctl = p && body && body.querySelector(".g-ctl"); if (!ctl || ctl.querySelector(".plc-ctl")) return;
+    const p = P._projectOpen(), body = document.getElementById("viewBody"), ctl = p && body && body.querySelector(".g-ctl"); if (!ctl || ctl.querySelector(".plc-ctl")) return;
     const on = !!state().crit;
     ctl.insertAdjacentHTML("beforeend", String(html`<label class="lbl pj-check plc-ctl"><input type="checkbox" data-act-change="plc-on" ${on ? "checked" : ""}> ${T("on", "Critical path")}</label>`));
     if (!on) return;

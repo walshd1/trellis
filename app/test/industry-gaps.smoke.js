@@ -626,4 +626,33 @@ H.run(async () => {
     await p.uncheck('#viewBody [data-act-change="plc-on"]'); await p.waitForFunction(() => !document.querySelector("#viewBody .g-crit"), null, { timeout: 10000 });
     ok(await ev(() => !document.querySelector("#viewBody .g-slack")), "unticking the box removes the marks");
   });
+
+  /* IG-25: Gantt handling. Dragging a bar's link handle onto another bar makes the first task precede the second;
+     the toolbar saves the Gantt as an SVG image and prints it alone. */
+  await T("IG-25", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); await Lazy.load("gantt"); const pr = createProject({ name: "Drag <links> & more" });
+      const d = k => addDays(today(), k), mk = (title, s, e) => { const t = createTask({ title, status: "next", projectId: pr.id }); updateTask(t.id, { start: s, end: e }); return t.id; };
+      const a = mk("Frame", d(1), d(2)), b = mk("Roof", d(4), d(6));
+      go("project-" + pr.id); return { pid: pr.id, a, b };
+    });
+    await p.waitForSelector('#projHead [data-act="pj-view"]', { timeout: 10000 });
+    const tab = await ev(I => (S.projects[I.pid].views.find(v => /gantt/i.test([v.kind, v.type, v.name].join(" "))) || {}).id, I);
+    await p.click('#projHead [data-act="pj-view"][data-v="' + tab + '"]'); await p.waitForSelector("#viewBody .g-ctl .plg-ctl", { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#viewBody .g-bar [data-glink]").length === 2 && !!document.querySelector('#viewBody [data-act="plg-svg"]') && !!document.querySelector('#viewBody [data-act="plg-print"]')), "each bar has a link handle, and the toolbar has Save as image and Print");
+    const box = async sel => { const r = await p.locator(sel).boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+    await p.hover('#viewBody [data-gbar="' + I.a + '"]'); const h = await box('#viewBody [data-gbar="' + I.a + '"] [data-glink]'), to = await box('#viewBody [data-gbar="' + I.b + '"]');
+    await p.mouse.move(h.x, h.y); await p.mouse.down(); await p.mouse.move((h.x + to.x) / 2, to.y, { steps: 4 }); await p.mouse.move(to.x, to.y, { steps: 4 });
+    ok(await ev(I => document.querySelector('#viewBody [data-gbar="' + I.b + '"]').classList.contains("g-link-to"), I), "while dragging, the bar under the pointer is marked");
+    await p.mouse.up(); await p.waitForFunction(I => (S.tasks[I.a].relations || []).some(r => r.taskId === I.b && r.kind === "precedes"), I, { timeout: 10000 });
+    ok(await ev(I => (S.tasks[I.b].relations || []).some(r => r.taskId === I.a && r.kind === "follows") && S.tasks[I.a].start === addDays(today(), 1) && document.querySelectorAll("#viewBody .g-arrow").length === 1, I), "dropping on another bar links the two tasks (an arrow is drawn) and moves neither");
+    ok(await ev(I => Plane.ganttLink(I.a, I.b) === false && (S.tasks[I.a].relations || []).length === 1, I), "linking the same two tasks again changes nothing");
+    const svg = await ev(I => Plane.ganttSVG(Plane.ganttModel(document.getElementById("viewBody"), S.projects[I.pid].name)), I);
+    ok(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/.test(svg) && /<title>Drag &lt;links&gt; &amp; more<\/title>/.test(svg) && />Frame<\/text>/.test(svg) && />Roof<\/text>/.test(svg) && (svg.match(/<rect x=/g) || []).length === 2 && !/<script|onload=/i.test(svg), "the image is an SVG with a row per task and a bar each, the title escaped");
+    const [dl] = await Promise.all([p.waitForEvent("download", { timeout: 15000 }).catch(() => null), p.click('#viewBody [data-act="plg-svg"]')]);
+    ok(!dl || /-gantt\.svg$/.test(dl.suggestedFilename()), "Save as image downloads a .svg file" + (dl ? ": " + dl.suggestedFilename() : " (no download event in this browser)"));
+    await ev(() => { window.__printed = 0; window.print = () => { window.__printed = document.body.classList.contains("plg-printing") ? 1 : -1; }; });
+    await p.click('#viewBody [data-act="plg-print"]');
+    ok(await ev(() => window.__printed === 1) && await p.waitForFunction(() => !document.body.classList.contains("plg-printing"), null, { timeout: 5000 }).then(() => true, () => false), "Print prints with the Gantt-only page style on, then takes it off");
+  });
 });
