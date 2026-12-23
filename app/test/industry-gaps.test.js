@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); G.activeProjects = () => Object.values(G.S.projects || {}).filter(p => !p.deletedAt); require("../js/plane/multi-home.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -228,7 +228,7 @@ ok("IGU-16 releases: the state of a module's release and its notes (by work item
   G.ACT["plr-undo"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [null, 1]); G.ACT["plr-release"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [TODAY, 2]); G.ACT["plr-release"]({ dataset: { v: "nope" } }); assert.strictEqual(saved, 2);
   G.modal = ""; G.ACT["plr-notes"]({ dataset: { v: "m1" } }); assert.match(G.modal, /Release notes: # Version 3[\s\S]*id="plr-text"[\s\S]*## Bug[\s\S]*data-act="plr-copy"/);
   let put = ""; const at = { insertAdjacentHTML: (w, h) => { put = w + h; } }, doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".pl-sec" ? at : null) } : null);
-  G.AFTER[G.AFTER.length - 8](); G.document.getElementById = doc; // the releases entry (baselines.js, critical-path.js and gantt-tools.js add the three after it) assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
+  G.AFTER[G.AFTER.length - 9](); G.document.getElementById = doc; // the releases entry (baselines.js, critical-path.js and gantt-tools.js add the three after it) assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
 });
 ok("IGU-17 workflow rules: which state may follow which, a comment needed on a move, the guard, the settings section and its switches", () => {
   reset(); const P = G.Plane, st = [{ id: "a", name: "Todo", group: "unstarted", color: "#111" }, { id: "b", name: "Doing", group: "started", color: "#222" }, { id: "c", name: "Done", group: "completed", color: "#333" }];
@@ -267,7 +267,7 @@ ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the 
   p.baseline = base; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 }; const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) };
   const bar = { dataset: { gbar: a.id }, style: { left: "120px", width: "180px" }, insertAdjacentHTML: (w, h) => made.push(w + h) }, doc = G.document.getElementById;
   G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => [bar, { dataset: { gbar: c.id }, style: {}, insertAdjacentHTML: () => { throw Error("no strip for a task outside the baseline"); } }] } : null);
-  G.AFTER[G.AFTER.length - 7](); G.document.getElementById = doc; G.S.route = ""; // the baselines entry
+  G.AFTER[G.AFTER.length - 8](); G.document.getElementById = doc; G.S.route = ""; // the baselines entry
   assert.match(made[0], /data-act="plb-set"[^>]*>Update baseline[\s\S]*data-act="plb-clear"[\s\S]*Baseline from 2026-11-18: 1 later, 0 earlier/);
   assert.match(made[1], /^afterend<i class="g-base" data-gbase="[^"]+" style="left:60px;width:90px" title="Baseline: 2026-11-20 → 2026-11-22"><\/i><span class="g-drift late"[^>]*style="left:306px" title="5 d later than the baseline">\+5<\/span>$/);
 });
@@ -283,7 +283,7 @@ ok("IGU-19 critical path: slack from precedes / blocking links and lag; lone tas
   assert.deepStrictEqual(P.criticalPath([fin, und]), { end: null, slack: {} });
   G.S.projects.p = { id: "p" }; [a, b, c].forEach(t => { t.projectId = "p"; }); e.relations = []; e.projectId = "p"; c.relations[0].lag = 0; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 };
   const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) }, barOf = t => ({ dataset: { gbar: t.id }, style: { left: "0px", width: "60px" }, title: "x", classList: { add: k => made.push(t.id + ":" + k) }, insertAdjacentHTML: (w, h) => made.push(h) });
-  const bars = [barOf(a), barOf(c)], doc = G.document.getElementById, run = () => { made.length = 0; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => bars } : null); G.AFTER[G.AFTER.length - 6](); G.document.getElementById = doc; }; // the critical-path entry
+  const bars = [barOf(a), barOf(c)], doc = G.document.getElementById, run = () => { made.length = 0; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => bars } : null); G.AFTER[G.AFTER.length - 7](); G.document.getElementById = doc; }; // the critical-path entry
   run(); assert.strictEqual(made.length, 1); assert.match(made[0], /class="lbl pj-check plc-ctl"><input type="checkbox" data-act-change="plc-on" > Critical path/);
   G.ACT["plc-on"]({ checked: true }); run(); assert.match(made[0], /data-act-change="plc-on" checked>/); assert.strictEqual(made[1], a.id + ":g-crit");
   assert.match(made[2], /^<i class="g-slack" data-gslack="[^"]+" style="left:60px;width:120px" title="Slack: 4 d"><\/i>$/); assert.deepStrictEqual([bars[0].title, bars[1].title], ["Critical: a delay moves the project's last day · x", "Slack: 4 d · x"]);
@@ -318,8 +318,8 @@ ok("IGU-21 goal targets: progress of number, money, yes / no and linked-work tar
   G.ACT["form:plgo"](form("yesno")); assert.deepStrictEqual(ini.goal, { kind: "yesno", now: false }); G.ACT["plgo-now"]({ dataset: { v: "i1" }, checked: true }); assert.strictEqual(ini.goal.now, true);
   G.ACT["form:plgo"](form("bogus", "1", "3", "")); assert.strictEqual(ini.goal.kind, "number"); G.ACT["form:plgo"](form("work")); assert.deepStrictEqual(ini.goal, { kind: "work" });
   G.S.route = "initiative-i1"; let put = ""; const doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: () => null, insertAdjacentHTML: (w, h) => { put = w + h; } } : null);
-  G.AFTER[G.AFTER.length - 4](); assert.match(put, /^afterbegin<div class="card pl-sec plgo-box" data-plgo="i1">[\s\S]*aria-valuenow="25"[\s\S]*1 of 4 linked tasks done[\s\S]*data-act="plgo-remove"/); assert.doesNotMatch(put, /plgo-now/);
-  G.ACT["plgo-remove"]({ dataset: { v: "i1" } }); assert.deepStrictEqual([ini.goal, toasts[0].msg], [null, "Target removed"]); G.AFTER[G.AFTER.length - 4](); assert.match(put, /No target yet[\s\S]*Set a target/);
+  G.AFTER[G.AFTER.length - 5](); assert.match(put, /^afterbegin<div class="card pl-sec plgo-box" data-plgo="i1">[\s\S]*aria-valuenow="25"[\s\S]*1 of 4 linked tasks done[\s\S]*data-act="plgo-remove"/); assert.doesNotMatch(put, /plgo-now/);
+  G.ACT["plgo-remove"]({ dataset: { v: "i1" } }); assert.deepStrictEqual([ini.goal, toasts[0].msg], [null, "Target removed"]); G.AFTER[G.AFTER.length - 5](); assert.match(put, /No target yet[\s\S]*Set a target/);
   toasts[0].undo(); assert.deepStrictEqual(ini.goal, { kind: "work" }); G.modal = ""; G.ACT["plgo-edit"]({ dataset: { v: "i1" } }); assert.match(G.modal, /Target: Grow[\s\S]*data-form="plgo"[\s\S]*value="work" selected/);
   G.document.getElementById = doc; G.S.route = ""; G.ACT["plgo-now"]({ dataset: { v: "nope" }, value: "1" });
 });
@@ -396,7 +396,7 @@ ok("IGU-23 billable time: rates and the billable flag, the week of a day, the ti
     '"Zeta";"Alpha";"yes";"1.5";"0";"0.5";"0";"0";"0";"0";"2";"80";"160";"EUR"', '"\'=SUM(A1)";"Beta";"yes";"0";"1";"0";"0";"0";"0";"0";"1";"50";"50";"EUR"', '"Total";"";"";"1.5";"1";"0.5";"0.5";"0";"0";"2";"5.5";"";"235";"EUR"']);
   // the page, the actions and the drawer
   G.S.projects = pj; G.S.settings.billRate = 50; G.S.settings.billCur = "eur"; G.S.ui.billWeek = "2026-11-16"; let put = "", gone = 0; const doc = G.document.getElementById;
-  G.document.getElementById = id => (id === "viewBody" ? { querySelector: () => ({ remove: () => { gone++; } }), insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 3];
+  G.document.getElementById = id => (id === "viewBody" ? { querySelector: () => ({ remove: () => { gone++; } }), insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 4];
   after({ kind: "inbox" }); assert.strictEqual(put, ""); after({ kind: "worklog" });
   assert.match(put, /^afterbegin<div class="card bill-box">[\s\S]*Timesheet[\s\S]*data-bill="t\d+"[\s\S]*value="1.5"[\s\S]*class="mono bill-total">5.5<[\s\S]*3.5 of 5.5 hours are billable/); assert.match(put, /bill-sum">[^<]*235/); assert.strictEqual(gone, 1); assert.doesNotMatch(put, /<a[^>]*>=SUM\(A1\)<\/a>[\s\S]*<script/);
   G.ACT["bill-week"]({ dataset: { v: "-7" } }); assert.strictEqual(G.S.ui.billWeek, "2026-11-09"); G.ACT["bill-week"]({ dataset: { v: "7" } }); G.ACT["bill-week"]({ dataset: { v: "7" } }); assert.strictEqual(G.S.ui.billWeek, "2026-11-23"); G.ACT["bill-week"]({ dataset: { v: "0" } }); assert.strictEqual(G.S.ui.billWeek, null);
@@ -409,7 +409,7 @@ ok("IGU-23 billable time: rates and the billable flag, the week of a day, the ti
   const savedP = []; G.saveProject = p => savedP.push(p.id); G.ACT["bill-prate"]({ dataset: { pid: "b" }, value: "40" }); G.ACT["bill-prate"]({ dataset: { pid: "zz" }, value: "40" }); assert.deepStrictEqual([pj.b.rate, savedP], [40, ["b"]]);
   assert.match(G.Plane.psSections.map(f => f(pj.a)).join(""), /class="bill-ps"[\s\S]*data-act-change="bill-prate" data-pid="a" value="80"/);
   const dl = []; G.saveDownload = (n, d, ty) => dl.push([n, d.split("\n").length, ty]); G.S.ui.billWeek = "2026-11-16"; G.ACT["bill-csv"](); assert.deepStrictEqual(dl, [["timesheet-2026-11-16.csv", 6, "text/csv"]]);
-  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 2];
+  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 3];
   assert.match(ds(t2), /class="sec-row bill-dr"[\s\S]*Project default \(billable\)[\s\S]*<option value="0" selected>No</); G.S.settings.billRate = 0; pj.b.rate = 0; t2.billable = null; assert.match(ds(t2), /<option value="" selected>Project default \(not billable\)/);
   G.document.getElementById = doc; G.S.ui.billWeek = null; G.L = L0;
 });
@@ -431,7 +431,7 @@ ok("IGU-24 view subscriptions: new ids, the first look only remembers, one notic
   ["load", "migrate", "restore", "sandbox", "import"].forEach(o => V.changed(cs(o, "tasks"))); V.changed(cs("local", "projects")); assert.strictEqual(timers, 0);
   G.S.settings.filters[0].sub = { enter: true }; V.changed(cs("local", "tasks")); V.changed(cs("remote", "tasks")); assert.strictEqual(timers, 2); G.S.settings.filters.forEach(f => { f.sub = {}; }); V.changed(cs("local", "tasks")); assert.strictEqual(timers, 2); G.setTimeout = so; G.clearTimeout = co;
   // the choice
-  G.S.route = "filter-f2"; let put = ""; const doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: () => null, insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 2];
+  G.S.route = "filter-f2"; let put = ""; const doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: () => null, insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 3];
   after(); assert.match(put, /^afterbegin<div class="hstack vsub-bar">[\s\S]*Notify me[\s\S]*data-act-change="vsub-set" data-v="f2"[\s\S]*<option value="" selected>Never/); put = ""; G.S.route = "filter-none"; after(); G.S.route = "inbox"; after(); assert.strictEqual(put, "");
   toasts.length = 0; G.ACT["vsub-set"]({ value: "both", dataset: { v: "f2" } }); assert.deepStrictEqual([G.S.settings.filters[1].sub, toasts[0].msg, V._seen.has("f2")], [{ enter: true, daily: true, ran: TODAY }, "You will be notified about “Cold”.", true]);
   G.S.route = "filter-f2"; after(); assert.match(put, /<option value="both" selected>Both/); G.ACT["vsub-set"]({ value: "enter", dataset: { v: "f2" } }); assert.deepStrictEqual(G.S.settings.filters[1].sub, { enter: true, daily: false, ran: null });
@@ -447,7 +447,7 @@ ok("IGU-25 sprint planning: the two lists and their totals, project scope, the s
   assert.deepStrictEqual([P.planModel(free, ts, "").backlog.map(t => t.title), P.planModel(c, ts, " ALPHA ").totals.backlog, P.planModel(c, ts, "zzz").backlog, P.planModel(c, [], "").totals], [["Urgent", "Alpha task", "Bravo", "Other"], { n: 1, points: 5 }, [], { backlog: { n: 0, points: 0 }, cycle: { n: 0, points: 0 } }]);
   assert.deepStrictEqual([P._planMove(a.id, "c1"), a.cycleId, P._planMove(a.id, "c1"), P._planMove(a.id, "nope"), P._planMove("none", "c1"), P._planMove(d.id, ""), d.cycleId, P._planMove(d.id, "")], [true, "c1", false, false, false, true, null, false]);
   G.S.route = "cycle-c1"; G.S.ui.plsp = null; let put = "", removed = 0; const doc = G.document.getElementById;
-  G.document.getElementById = id => (id === "viewBody" ? { querySelectorAll: () => [{ remove: () => { removed++; } }], insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 1];
+  G.document.getElementById = id => (id === "viewBody" ? { querySelectorAll: () => [{ remove: () => { removed++; } }], insertAdjacentHTML: (w, h) => { put = w + h; } } : null); const after = G.AFTER[G.AFTER.length - 2];
   after(); assert.match(put, /^afterbegin<button class="btn sm plsp-open" data-act="plsp-open" data-v="c1">Plan this cycle</); assert.strictEqual(removed, 1);
   G.ACT["plsp-open"]({ dataset: { v: "c1" } }); P._capacity = () => ({ planned: 3, avg: 2, of: 3, points: true, over: true }); after();
   assert.match(put, /class="card pl-sec plsp-box" data-plsp-box="c1"[\s\S]*data-plsp="backlog" data-v=""[\s\S]*data-plsp-tot="backlog">Tasks: 3 · Points: 7<[\s\S]*class="ctl sm plsp-q"[\s\S]*data-id="t\d+"[\s\S]*data-plsp="cycle" data-v="c1"[\s\S]*<b>Sprint 1<\/b>[\s\S]*data-plsp-tot="cycle">Tasks: 1 · Points: 3<[\s\S]*data-plsp-cap="over">Recent cycles completed 2</);
@@ -494,6 +494,26 @@ ok("IGU-28 votes: one vote per name, taking it back, the count, the drawer butto
   assert.match(row(u)[0], /class="chip btnchip plvt-btn on" data-act="plvt-vote" data-id="t\d+" aria-pressed="true" title="Take my vote back">▲ Votes: 1</); assert.match(row(t)[0], /plvt-btn " data-act="plvt-vote"[^>]*aria-pressed="false" title="Vote for this task">▲ Votes: 1</); assert.strictEqual(row(gone), null);
   let drawn = 0; const rd = G.renderDrawer; G.renderDrawer = () => { drawn++; }; G.ACT["plvt-vote"]({ dataset: { id: u.id } }); G.ACT["plvt-vote"]({ dataset: { id: "none" } }); assert.deepStrictEqual([u.votes, drawn], [[], 1]); G.renderDrawer = rd;
   assert.deepStrictEqual([H.SORTS.filter(s => s[0] === "votes"), H.LIST_VAL.votes(t), H.LIST_VAL.votes(u), H.LIST_VAL.votes({})], [[["votes", "Votes"]], 1, null, null]); G.S.settings.myName = "";
+});
+ok("IGU-29 one task in several projects: the cleaned list, storing it, the panel row, the chips on a project's page", () => {
+  reset(); const P = G.Plane; G.S.projects = { a: { id: "a", name: "Website" }, b: { id: "b", name: "Launch" }, c: { id: "c", name: "Gone", deletedAt: 1 }, d: { id: "d", name: "Docs" } };
+  const t = mk({ projectId: "a", alsoIn: ["b", "b", "a", "c", "zz", "d"] }), none = mk({ alsoIn: ["a"] }), gone = mk({ projectId: "a", deletedAt: 1 }), odd = mk({ projectId: "a", alsoIn: "b" });
+  assert.deepStrictEqual([P.alsoIn(t), P.alsoIn(none), P.alsoIn(odd), P.alsoIn(null), P.alsoIn({ projectId: "a", alsoIn: Array.from({ length: 30 }, (x, i) => "p" + i) })], [["b", "d"], ["a"], [], [], []]);
+  for (let i = 0; i < 14; i++) G.S.projects["p" + i] = { id: "p" + i, name: "P" + i };
+  assert.deepStrictEqual([P.setAlsoIn(t.id, Array.from({ length: 14 }, (x, i) => "p" + i)).length, P.setAlsoIn(t.id, ["b", "a", "b"]), t.alsoIn, P.setAlsoIn(gone.id, ["b"]), P.setAlsoIn("zz", ["b"])], [10, ["b"], ["b"], null, null]);
+  for (let i = 0; i < 14; i++) delete G.S.projects["p" + i];
+  const row = x => (G.DRAWER_SECTIONS.map(f => f(x)).join("").match(/<div class="sec-row plmh-row">.*?<\/div>/s) || [""])[0];
+  assert.match(row(t), /Also in<\/span><button type="button" class="chip btnchip plmh-chip" data-act="plmh-del" data-id="t\d+" data-v="b" title="Remove from “Launch”">Launch ×<\/button><select class="ctl sm plmh-add" data-act-change="plmh-add"[^>]*><option value="">Show in another project<\/option><option value="d">Docs<\/option><\/select>/);
+  assert.deepStrictEqual([row(gone), row(mk({})), /plmh-chip/.test(row(odd)), /value="a"/.test(row(odd))], ["", "", false, false]);
+  let drawn = 0; const rd = G.renderDrawer, rb = G.renderBody; G.renderDrawer = () => { drawn++; }; G.renderBody = () => { drawn += 10; };
+  G.ACT["plmh-add"]({ dataset: { id: t.id }, value: "d" }); G.ACT["plmh-add"]({ dataset: { id: t.id }, value: "" }); G.ACT["plmh-add"]({ dataset: { id: "zz" }, value: "d" }); assert.deepStrictEqual([t.alsoIn, drawn], [["b", "d"], 11]);
+  G.ACT["plmh-del"]({ dataset: { id: t.id, v: "b" } }); assert.deepStrictEqual([t.alsoIn, drawn], [["d"], 22]); G.renderDrawer = rd; G.renderBody = rb;
+  const own = mk({ projectId: "d" }), stray = mk({ projectId: "b" }), put = [], el = (id, kind) => ({ dataset: { id }, classList: { has: false, contains() { return this.has; }, add() { this.has = true; } }, matches: () => kind === "row", querySelector: () => (kind === "tr" ? { insertAdjacentHTML: (w, h) => put.push("td:" + h) } : null), insertAdjacentHTML: (w, h) => put.push(h) });
+  const els = [el(t.id, "row"), el(own.id, "row"), el(stray.id, "row"), el("zz", "row"), el(t.id, "tr"), el(t.id, "other")], doc = G.document.getElementById, after = G.AFTER[G.AFTER.length - 1];
+  G.document.getElementById = id => (id === "viewBody" ? { querySelectorAll: () => els } : null); G.S.route = "project-d"; after(); after();
+  assert.deepStrictEqual([put.length, els.map(e => e.classList.has)], [2, [true, false, false, false, true, true]]); assert.match(put[0], /^<span class="chip sm plmh-home" title="Lives in “Website”">↗ Website<\/span>$/); assert.match(put[1], /^td:<span/);
+  put.length = 0; ["project-settings-d", "project-zz", "inbox"].forEach(r => { G.S.route = r; els.forEach(e => { e.classList.has = false; }); after(); }); assert.strictEqual(put.length, 0);
+  G.document.getElementById = doc; G.S.route = ""; G.S.projects = {};
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

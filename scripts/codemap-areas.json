@@ -2019,6 +2019,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/multi-home.js": {
+   "area": "plane",
+   "note": "One task in several projects: the Also in row of the task panel and the home-project chip on guest rows; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/votes.js": {
    "area": "plane",
    "note": "Votes on tasks: a Vote button in the task panel and a Votes entry in a project view's sort menu; loaded with the \"planepages\" Lazy group."

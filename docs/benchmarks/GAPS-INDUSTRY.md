@@ -54,7 +54,7 @@ The "Added" column names the test of a row once it is built.
 | T27 | Billable time: billable flag, hourly rate, weekly timesheet grid | ClickUp | Partial | Timer, worklog with manual edits and export | M | Med | IG-28 |
 | T28 | Subscribe to a saved view: notify on a schedule or when an item enters it | Jira, Linear | Partial | Per-item subscribe; daily digest of due items | M | Med | IG-29 (in the app; no e-mail) |
 | T29 | Backlog and cycle planning on one screen, with running point totals | Jira | Partial | Backlog group and cycle pages, separately | M | Med | IG-30 |
-| T30 | One task shown in several projects at once | Asana, ClickUp, Trello, monday | Partial | One project per task; many modules, boards by rule, relations | L | Med | |
+| T30 | One task shown in several projects at once | Asana, ClickUp, Trello, monday | Partial | One project per task; many modules, boards by rule, relations | L | Med | IG-34 (home project plus an `alsoIn` list; totals count own tasks only) |
 | T31 | Quote a comment in a reply; saved replies | GitHub | Missing | | S | Low | IG-31 |
 | T32 | Default assignee per project; assign yourself when you start an item | Jira, Linear | Missing | Assign to me in shared spaces | S | Low | IG-32 |
 | T33 | Votes on items, sortable | Jira, GitHub, Trello, monday | Partial | Reactions on items | S | Low | IG-33 |

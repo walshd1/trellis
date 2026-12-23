@@ -161,7 +161,7 @@
     return { kind, o, view, ro: kind === "project" && o.status === "archived", save: () => saveOwner(kind, o) };
   }
   /** The tasks an owner shows: a project's tasks, a registered owner kind's tasks, or a saved filter's matches. */
-  const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id) : OWNERS[kind] ? OWNERS[kind].tasks(o) : all().filter(fCompile(o.query, o.includeNulls).test));
+  const ownerTasks = (kind, o) => (kind === "project" ? all().filter(t => t.projectId === o.id || (t.alsoIn || []).includes(o.id)) : OWNERS[kind] ? OWNERS[kind].tasks(o) : all().filter(fCompile(o.query, o.includeNulls).test));
 
   /* ---------- routes ---------- */
   ROUTES.push(route => {

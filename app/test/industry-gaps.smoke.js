@@ -875,4 +875,24 @@ H.run(async () => {
       return { desc: cmp("desc"), asc: cmp("asc"), entry: H.SORTS.filter(s => s[0] === "votes").map(s => s[1]).join() }; }, I);
     ok(sorted.desc === "BAC" && sorted.asc === "ABC" && sorted.entry === "Votes", "the sort menu has one Votes entry; most votes first when descending, tasks without votes last either way: " + JSON.stringify(sorted));
   });
+
+  /* IG-34: one task in several projects. The task panel's Also in row adds and removes extra projects; the task then
+     shows in that project's list with a chip naming its home project, stays in its home project, and is the same
+     record in both; the other project's own task count does not include it. */
+  await T("IG-34", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const a = createProject({ name: "Website" }), b = createProject({ name: "Launch" });
+      const t = createTask({ title: "Fix login bug", status: "next", projectId: a.id }).id, own = createTask({ title: "Launch party", status: "next", projectId: b.id }).id; go("project-" + b.id); openDrawer(t); return { a: a.id, b: b.id, t, own }; });
+    await p.waitForSelector("#drawer .plmh-row .plmh-add", { timeout: 10000 });
+    const rows = () => ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => S.tasks[r.dataset.id].title + (r.querySelector(".plmh-home") ? " [" + r.querySelector(".plmh-home").textContent.trim() + "]" : "")).sort().join("|"));
+    ok(await rows() === "Launch party" && await ev(I => !document.querySelector("#drawer .plmh-chip") && ![...document.querySelectorAll("#drawer .plmh-add option")].some(o => o.value === I.a), I), "before: the other project lists only its own task; the Also in list does not offer the home project");
+    await p.selectOption("#drawer .plmh-add", I.b); await p.waitForSelector("#drawer .plmh-chip", { timeout: 10000 });
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody .row[data-id]").length === 2, null, { timeout: 10000 });
+    ok(await rows() === "Fix login bug [↗ Website]|Launch party" && await ev(I => S.tasks[I.t].projectId === I.a && S.tasks[I.t].alsoIn.join() === I.b, I), "choosing a project shows the task there too, with a chip naming its home project; its home project is unchanged: " + await rows());
+    ok(await ev(I => { const U = ProjectUI, n = k => U.ownerTasks("project", S.projects[k]).map(t => t.title).sort().join(); return n(I.a) === "Fix login bug" && n(I.b) === "Fix login bug,Launch party" && Object.values(S.tasks).filter(t => t.projectId === I.b).length === 1; }, I), "it is one record listed by both projects; the other project still owns one task");
+    await ev(I => { completeTask(I.t); }, I); await p.waitForFunction(I => isDoneStatus(S.tasks[I.t]), I, { timeout: 10000 });
+    ok(await ev(I => ProjectUI.ownerTasks("project", S.projects[I.b]).filter(isDoneStatus).length === 1, I), "completing it is seen from the other project as well");
+    await p.click("#drawer .plmh-chip"); await p.waitForFunction(() => !document.querySelector("#drawer .plmh-chip"), null, { timeout: 10000 });
+    ok(await ev(I => S.tasks[I.t].alsoIn.length === 0 && ProjectUI.ownerTasks("project", S.projects[I.b]).length === 1, I), "pressing the chip removes the task from that project only");
+    await ev(() => closeDrawer());
+  });
 });
