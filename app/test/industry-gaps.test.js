@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases and workflow rules, and, from js/projects/, the form-logic rule and the formula property. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details, comment replies, releases, workflow rules and baselines, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -228,7 +228,7 @@ ok("IGU-16 releases: the state of a module's release and its notes (by work item
   G.ACT["plr-undo"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [null, 1]); G.ACT["plr-release"]({ dataset: { v: "m1" } }); assert.deepStrictEqual([m.releasedAt, saved], [TODAY, 2]); G.ACT["plr-release"]({ dataset: { v: "nope" } }); assert.strictEqual(saved, 2);
   G.modal = ""; G.ACT["plr-notes"]({ dataset: { v: "m1" } }); assert.match(G.modal, /Release notes: # Version 3[\s\S]*id="plr-text"[\s\S]*## Bug[\s\S]*data-act="plr-copy"/);
   let put = ""; const at = { insertAdjacentHTML: (w, h) => { put = w + h; } }, doc = G.document.getElementById; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".pl-sec" ? at : null) } : null);
-  G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; // the releases entry: the last file that adds one assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
+  G.AFTER[G.AFTER.length - 2](); G.document.getElementById = doc; // the releases entry (baselines.js adds the last one) assert.match(put, /^afterend<div class="card pl-sec plr-box" data-plr="m1">[\s\S]*Released on 2026-11-18[\s\S]*3 of 4 tasks finished[\s\S]*data-act="plr-undo"/);
 });
 ok("IGU-17 workflow rules: which state may follow which, a comment needed on a move, the guard, the settings section and its switches", () => {
   reset(); const P = G.Plane, st = [{ id: "a", name: "Todo", group: "unstarted", color: "#111" }, { id: "b", name: "Doing", group: "started", color: "#222" }, { id: "c", name: "Done", group: "completed", color: "#333" }];
@@ -250,6 +250,26 @@ ok("IGU-17 workflow rules: which state may follow which, a comment needed on a m
   G.ACT["plf-note"]({ dataset: { pid: "p", v: "c" }, checked: false }); assert.deepStrictEqual(p.flowNote, []);
   p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 1](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
   assert.deepStrictEqual(opts.map(o => o.disabled), [false, false, true]);
+});
+ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the summary, set and clear with undo", () => {
+  reset(); const P = G.Plane; G.S.projects.p = { id: "p" };
+  const a = mk({ projectId: "p", start: "2026-11-20", end: "2026-11-22" }), b = mk({ projectId: "p", due: "2026-11-25" }), c = mk({ projectId: "p" }), d = mk({ projectId: "p", start: "2026-11-21", end: "2026-11-21", deletedAt: NOW }), e = mk({ projectId: "p", start: "2026-11-23", end: "2026-11-24", status: "done" });
+  const base = P.baselineTake([a, b, c, d, e], TODAY);
+  assert.deepStrictEqual(base, { at: TODAY, dates: { [a.id]: ["2026-11-20", "2026-11-22"], [b.id]: ["2026-11-25", "2026-11-25"], [e.id]: ["2026-11-23", "2026-11-24"] } });
+  assert.deepStrictEqual([P.baselineDrift(base, a), P.baselineDrift(base, c), P.baselineDrift(null, a), P.baselineSummary(base, [a, b, c, e])], [{ start: 0, end: 0 }, null, null, { late: 0, early: 0, same: 2 }]);
+  Object.assign(a, { start: "2026-11-22", end: "2026-11-27" }); b.due = "2026-11-24"; e.end = "2026-11-30"; c.due = "2026-12-01";
+  assert.deepStrictEqual([P.baselineDrift(base, a), P.baselineDrift(base, b), P.baselineDrift(base, c), P.baselineSummary(base, [a, b, c, e])], [{ start: 2, end: 5 }, { start: -1, end: -1 }, null, { late: 1, early: 1, same: 0 }]);
+  delete b.due; assert.strictEqual(P.baselineDrift(base, b), null);
+  const p = G.S.projects.p; toasts.length = 0; G.saveProject = () => {}; G.ACT["plb-set"]({ dataset: { v: "p" } });
+  assert.deepStrictEqual([p.baseline.at, Object.keys(p.baseline.dates).sort(), toasts[0].msg], [TODAY, [a.id, c.id, e.id].sort(), "Baseline saved"]);
+  const kept = p.baseline; G.ACT["plb-clear"]({ dataset: { v: "p" } }); assert.deepStrictEqual([p.baseline, toasts[1].msg], [null, "Baseline cleared"]); toasts[1].undo(); assert.strictEqual(p.baseline, kept); toasts[0].undo(); assert.strictEqual(p.baseline, null);
+  G.ACT["plb-set"]({ dataset: { v: "nope" } }); assert.strictEqual(toasts.length, 2);
+  p.baseline = base; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 }; const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) };
+  const bar = { dataset: { gbar: a.id }, style: { left: "120px", width: "180px" }, insertAdjacentHTML: (w, h) => made.push(w + h) }, doc = G.document.getElementById;
+  G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => [bar, { dataset: { gbar: c.id }, style: {}, insertAdjacentHTML: () => { throw Error("no strip for a task outside the baseline"); } }] } : null);
+  G.AFTER[G.AFTER.length - 1](); G.document.getElementById = doc; G.S.route = "";
+  assert.match(made[0], /data-act="plb-set"[^>]*>Update baseline[\s\S]*data-act="plb-clear"[\s\S]*Baseline from 2026-11-18: 1 later, 0 earlier/);
+  assert.match(made[1], /^afterend<i class="g-base" data-gbase="[^"]+" style="left:60px;width:90px" title="Baseline: 2026-11-20 → 2026-11-22"><\/i><span class="g-drift late"[^>]*style="left:306px" title="5 d later than the baseline">\+5<\/span>$/);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

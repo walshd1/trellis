@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: baselines on the Gantt. A project's Gantt has Set baseline: it keeps each dated task's planned start and
+  end. The Gantt then draws the planned dates as a thin strip under each bar and, next to a bar whose end moved, the
+  difference in days; the toolbar says how many open tasks end later or earlier. Update and Clear, with undo.
+  Tests: IG-23, IGU-18.
 - App: workflow rules. A project with workflow states can say which state may follow which, and which states need
   a comment to move into (project settings, Workflow rules). A refused move shows a message and changes nothing; the
   task panel greys out the refused states; a move that needs a comment opens a small dialog first. Moves by sync and

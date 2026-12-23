@@ -2011,6 +2011,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/baselines.js": {
+   "area": "plane",
+   "note": "Baselines: a snapshot of a project's planned task dates, drawn on its Gantt as a strip under each bar with the difference in days; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/workflow-rules.js": {
    "area": "plane",
    "note": "Workflow rules: which state may follow which and which moves need a comment; the guard asked by Plane.setTaskState and the Workflow rules section of project settings; loaded with the \"planepages\" Lazy group."

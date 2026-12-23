@@ -579,4 +579,29 @@ H.run(async () => {
     await p.waitForFunction(I => S.tasks[I.id].state === I.c, I, { timeout: 10000 });
     ok(await ev(I => { const t = S.tasks[I.id]; return isDoneStatus(t) && (t.comments || []).some(c => c.text === "Checked by QA") && document.getElementById("modalWrap").hidden; }, I), "with the comment written the task moves, and the comment is on the task");
   });
+
+  /* IG-23: a baseline on a project's Gantt. Set baseline keeps each task's planned dates; after a task moves, the
+     Gantt draws the planned dates as a strip under the bar and the difference in days after it; Clear removes both. */
+  await T("IG-23", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); await Lazy.load("gantt"); const pr = createProject({ name: "Planned" }), P0 = S.projects[pr.id];
+      const d = k => addDays(today(), k), mk = (title, s, e) => { const t = createTask({ title, status: "next", projectId: pr.id }); updateTask(t.id, { start: s, end: e }); return t.id; };
+      const a = mk("Dig", d(1), d(3)), b = mk("Pour", d(4), d(5));
+      go("project-" + pr.id); return { pid: pr.id, a, b };
+    });
+    await p.waitForSelector('#projHead [data-act="pj-view"]', { timeout: 10000 });
+    const tab = await ev(I => (S.projects[I.pid].views.find(v => /gantt/i.test([v.kind, v.type, v.name].join(" "))) || {}).id, I);
+    await p.click('#projHead [data-act="pj-view"][data-v="' + tab + '"]');
+    await p.waitForSelector("#viewBody .g-ctl .plb-ctl", { timeout: 10000 });
+    ok(await ev(() => !!document.querySelector('#viewBody [data-act="plb-set"]') && !document.querySelector("#viewBody .g-base") && !document.querySelector('#viewBody [data-act="plb-clear"]')), "the Gantt's toolbar offers Set baseline; without one there are no strips");
+    await p.click('#viewBody [data-act="plb-set"]'); await p.waitForSelector("#viewBody .g-base", { timeout: 10000 });
+    ok(await ev(I => { const b = S.projects[I.pid].baseline; return b.at === today() && Object.keys(b.dates).length === 2 && document.querySelectorAll("#viewBody .g-base").length === 2 && !document.querySelector("#viewBody .g-drift"); }, I), "Set baseline keeps both tasks' dates and draws a strip under each bar, with no difference yet");
+    await ev(I => { const t = S.tasks[I.b]; updateTask(I.b, { start: addDays(t.start, 2), end: addDays(t.end, 3) }); renderBody(); }, I);
+    await p.waitForSelector("#viewBody .g-drift.late", { timeout: 10000 });
+    const g = await ev(I => { const bar = document.querySelector('#viewBody [data-gbar="' + I.b + '"]'), base = document.querySelector('#viewBody [data-gbase="' + I.b + '"]'), dr = document.querySelector('#viewBody [data-gdrift="' + I.b + '"]');
+      return { shift: parseFloat(bar.style.left) - parseFloat(base.style.left), baseW: parseFloat(base.style.width), drift: dr.textContent, info: document.querySelector("#viewBody .plb-info").textContent, others: document.querySelectorAll("#viewBody .g-drift").length, d: Plane.baselineDrift(S.projects[I.pid].baseline, S.tasks[I.b]) }; }, I);
+    ok(g.shift === 60 && g.baseW === 60 && g.drift === "+3" && g.others === 1 && /1 later, 0 earlier/.test(g.info) && g.d.start === 2 && g.d.end === 3, "a task moved later keeps its strip at the planned days and shows +3; the toolbar counts it: " + JSON.stringify(g));
+    await p.click('#viewBody [data-act="plb-clear"]'); await p.waitForFunction(() => !document.querySelector("#viewBody .g-base"), null, { timeout: 10000 });
+    ok(await ev(I => S.projects[I.pid].baseline === null && !!document.querySelector('#viewBody [data-act="plb-set"]'), I), "Clear baseline removes the strips and the baseline");
+  });
 });
