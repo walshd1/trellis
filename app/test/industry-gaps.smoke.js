@@ -808,4 +808,28 @@ H.run(async () => {
     await p.click('#viewBody [data-act="plsp-open"][data-v=""]'); await p.waitForSelector("#viewBody .plsp-open", { timeout: 10000 });
     ok(await ev(() => !document.querySelector("#viewBody .plsp-box")), "Close planning puts the button back");
   });
+
+  /* IG-31: every comment has a Quote button that opens its thread's reply field with the comment as quoted lines; the
+     posted reply shows the quote as a block quote. The reply field keeps saved replies: save one, insert it from the
+     list, remove it. */
+  await T("IG-31", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); setSetting("savedReplies", []); const t = createTask({ title: "Quote me", status: "next" }); t.comments = [{ id: "q1", text: "Ship on Friday?\nOr Monday.", at: 1000 }, { id: "q2", text: "Friday works", at: 2000, re: "q1" }, { id: "q3", text: "Unrelated", at: 3000 }]; saveTask(t); S.ui.cmtNewest = false; S.ui.cmtReply = null; openDrawer(t.id); return t.id; });
+    await p.waitForSelector('.cmt [data-act="cmr-quote"][data-v="q3"]', { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#drawer .cmq-btn").length === 3 && !document.getElementById("cmr-text")), "each comment, replies too, has one Quote button");
+    await p.click('.cmt [data-act="cmr-quote"][data-v="q2"]'); await p.waitForSelector("#cmr-text", { timeout: 10000 });
+    ok(await ev(() => { const ta = document.getElementById("cmr-text"); return ta.value === "> Friday works\n\n" && document.activeElement === ta && ta.selectionStart === ta.value.length && document.querySelector('[data-act="cmr-post"]').dataset.v === "q1" && !document.getElementById("cmr-pick"); }), "Quote on a reply opens the thread's reply field holding the quoted text, the cursor after it; no list while nothing is saved");
+    await p.click('.cmt [data-act="cmr-quote"][data-v="q1"]'); await p.waitForFunction(() => document.getElementById("cmr-text").value.includes("> Or Monday."), null, { timeout: 10000 });
+    ok(await ev(() => document.getElementById("cmr-text").value === "> Friday works\n\n> Ship on Friday?\n> Or Monday.\n\n"), "a second quote in the same thread is added under what is already written, each line quoted");
+    await p.type("#cmr-text", "Friday it is."); await p.click('[data-act="cmr-save"]'); await p.waitForSelector("#cmr-pick", { timeout: 10000 });
+    ok(await ev(() => S.settings.savedReplies.length === 1 && document.getElementById("cmr-text").value.endsWith("Friday it is.") && document.querySelectorAll("#cmr-pick option").length === 2), "Save as a saved reply keeps the text, leaves the field as it was and shows the list");
+    await p.click('[data-act="cmr-post"]'); await p.waitForFunction(() => !document.getElementById("cmr-text"), null, { timeout: 10000 });
+    ok(await ev(id => { const c = S.tasks[id].comments[3], el = [...document.querySelectorAll("#drawer .cmt")].find(x => x.querySelector('[data-act="cmt-del"][data-v="' + c.id + '"]')); return c.re === "q1" && /Friday works/.test(el.querySelector(".cmt-body blockquote").textContent) && /Or Monday/.test([...el.querySelectorAll(".cmt-body blockquote")].pop().textContent) && [...el.querySelector(".cmt-body").children].pop().textContent.trim() === "Friday it is."; }, I), "the posted reply joins the thread and shows the quotes as block quotes above the answer");
+    await ev(() => { setSetting("savedReplies", [{ id: "s1", text: "Thanks, looking into it." }]); }); await p.click('.cmt [data-act="cmr-open"][data-v="q3"]'); await p.waitForSelector("#cmr-pick", { timeout: 10000 });
+    await p.fill("#cmr-text", "Hello"); await p.selectOption("#cmr-pick", "s1");
+    await p.waitForFunction(() => document.getElementById("cmr-text").value === "Hello\nThanks, looking into it.", null, { timeout: 10000 });
+    ok(true, "choosing a saved reply adds it to the field on a new line");
+    await p.click('[data-act="cmr-forget"]'); await p.waitForFunction(() => !document.getElementById("cmr-pick"), null, { timeout: 10000 });
+    ok(await ev(() => S.settings.savedReplies.length === 0 && document.getElementById("cmr-text").value === "Hello\nThanks, looking into it."), "Remove saved reply removes the chosen one and keeps what is written");
+    await ev(() => { ACT["cmr-cancel"](); closeDrawer(); });
+  });
 });

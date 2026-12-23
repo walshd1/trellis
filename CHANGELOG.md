@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: quote a comment and saved replies. Every comment in the task panel has a Quote button that opens its thread's
+  reply field with the comment as quoted lines. The reply field can keep a reply to use again (up to 20), insert one
+  from a list and remove one. Tests: IG-31, IGU-26.
 - App: backlog and cycle planning on one screen. A cycle's page has a Plan this cycle button: the backlog and the
   cycle side by side, each with a running total of tasks and points, the cycle's beside what recent cycles completed.
   A task moves across by its arrow button or by dragging; the backlog can be searched. Tests: IG-30, IGU-25.

@@ -457,5 +457,14 @@ ok("IGU-25 sprint planning: the two lists and their totals, project scope, the s
   [a, b, o, d].forEach(t => { t.cycleId = "c2"; }); after(); assert.match(put, /Nothing in the backlog\./); G.ACT["plsp-open"]({ dataset: { v: "" } }); assert.strictEqual(G.S.ui.plsp.id, null);
   put = ""; free.archivedAt = 1; after(); G.S.route = "cycle-zz"; after(); G.S.route = "cycles"; after(); assert.strictEqual(put, ""); G.document.getElementById = doc; G.S.route = ""; G.S.settings.cycles = [];
 });
+ok("IGU-26 quote and saved replies: quoted lines, the saved list's limits, removing one", () => {
+  reset(); const P = G.Plane; G.S.settings.savedReplies = undefined;
+  assert.deepStrictEqual([P.quoteOf("One\nTwo"), P.quoteOf("  x  "), P.quoteOf(""), P.quoteOf(null), P.quoteOf("a".repeat(600)).length], ["> One\n> Two\n\n", "> x\n\n", "", "", 504]);
+  const r = P.saveReply("  Thanks!  "); assert.deepStrictEqual([r.text, typeof r.id, G.S.settings.savedReplies.length, P.saveReply("Thanks!"), P.saveReply("   "), P.saveReply(null)], ["Thanks!", "string", 1, null, null, null]);
+  assert.strictEqual(P.saveReply("b".repeat(3000)).text.length, 2000);
+  for (let i = 0; i < 30; i++) P.saveReply("Reply " + i); assert.strictEqual(G.S.settings.savedReplies.length, 20); assert.strictEqual(P.saveReply("One more"), null);
+  assert.deepStrictEqual([P.forgetReply(r.id), P.forgetReply(r.id), P.forgetReply("nope"), G.S.settings.savedReplies.length, G.S.settings.savedReplies.some(x => x.text === "Thanks!")], [true, false, false, 19, false]);
+  G.S.settings.savedReplies = "broken"; assert.strictEqual(P.saveReply("After a broken value").text, "After a broken value"); assert.strictEqual(G.S.settings.savedReplies.length, 1); G.S.settings.savedReplies = [];
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

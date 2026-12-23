@@ -36,6 +36,7 @@
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmq-btn",
    "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
@@ -75,6 +76,7 @@
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmq-btn",
    "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
@@ -125,6 +127,7 @@
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmq-btn",
    "div.cmt +button.btn.sm.cmr-btn"
   ]
  },
@@ -172,6 +175,7 @@
    "div#w9aCop.w9a-cop +span.lbl,button.btn.sm.w9a-cop-go",
    "div.step +button.icon-btn.sm.step-info",
    "div.step.done +button.icon-btn.sm.step-info",
+   "div.cmt +button.btn.sm.cmq-btn",
    "div.cmt +button.btn.sm.cmr-btn"
   ]
  }
