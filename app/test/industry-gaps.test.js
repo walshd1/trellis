@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details and comment replies, and the form-logic rule of js/projects/form-logic.js. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details and comment replies, and, from js/projects/, the form-logic rule and the formula property. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -40,7 +40,10 @@ G.LXP = p => (k, en, v) => G.LX(p + k, en, v);
 G.planeStateOf = t => (G.Plane.projectStates(t.projectId) || []).find(s => s.id === t.state) || null;
 G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plane.fallbackGroup(t); };
 ["time-in-state", "cfd", "workload", "similar-add", "approvals", "merge-tasks", "dep-dates", "step-details", "comment-replies"].forEach(f => require("../js/plane/" + f + ".js"));
-G.AFTER = []; G.AFDB = { _h: {} }; require("../js/projects/form-logic.js"); // the rule itself; the drawn form is the browser test's
+const TYPES = {};
+G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
+  getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -187,6 +190,28 @@ ok("IGU-13 form logic: a rule is met by the named answer without case (any answe
   const rules = { cost: { when: "kind", is: "purchase" }, why: { when: "rush", is: "" } };
   assert.deepStrictEqual([L.visible(keys, rules, {}), L.visible(keys, rules, { kind: ["Purchase"] }), L.visible(keys, rules, { kind: ["Purchase"], rush: ["yes"] }), L.visible(keys, null, {})], [["kind", "rush"], ["kind", "cost", "rush"], keys, keys]);
   assert.deepStrictEqual([L.visible(keys, { cost: { when: "kind", is: "x" }, why: { when: "cost", is: "" } }, { kind: ["y"], cost: ["5"] }), L.visible(keys, { kind: { when: "cost", is: "" } }, { cost: ["5"] }), L.visible(keys, { cost: { when: "", is: "x" } }, {}), L.visible(keys, { cost: { when: "cost", is: "" } }, { cost: ["1"] })], [["kind", "rush"], ["cost", "rush", "why"], keys, ["kind", "rush", "why"]]);
+});
+ok("IGU-14 formula: numbers, text, comparisons, logic and functions; a missing value and a division by zero give nothing; errors are named, never thrown", () => {
+  const F = G.AFDB.formula, vals = { a: 6, b: 4, s: "Tea", none: null, flag: true, d1: "2026-11-01", d2: "2026-11-18" }, get = n => (n.toLowerCase() in vals ? vals[n.toLowerCase()] : undefined);
+  const v = x => F.calc(x, get).value, e = x => (F.calc(x, get).error || {}).key || null;
+  assert.deepStrictEqual([v("1 + 2 * 3"), v("(1 + 2) * 3"), v("-{a} + 10 % 4"), v("{a} / {b}"), v("{A} / 0"), v("{a} * {none}"), v("0.1 + 0.2"), v("")], [7, 9, -4, 1.5, null, null, 0.3, null]);
+  assert.deepStrictEqual([v('{s} & " x" & 2'), v('"a\\"b"'), v("len({s})"), v("upper({s}) & lower({s})"), v("{a} > {b} and not ({a} = 6) or {flag}"), v('{s} = "tea"'), v("{none} = 0"), v("{none} != 1"), v("empty({none})")], ["Tea x2", 'a"b', 3, "TEAtea", true, true, false, true, true]);
+  assert.deepStrictEqual([v('if({a} > 5, "big", "small")'), v("if({none}, 1)"), v("round(2.345, 2)"), v("round(2.5)"), v("floor(-1.5) + ceil(1.2) + abs(-3)"), v("min({a}, {b}, {none})"), v("max(1, 9, 3)"), v("sum({a}, {b}, {none})"), v("days({d1}, {d2})"), v("days({d1}, {none})"), v("today()"), v("true")], ["big", null, 2.35, 3, 3, 4, 9, 10, 17, null, TODAY, true]);
+  assert.deepStrictEqual([e("1 +"), e("1 + * 2"), e("(1 + 2"), e("{zzz} + 1"), e("nope(1)"), e("{s} * 2"), e("1 2"), e("#"), e("days({s}, {d1})"), e("constructor(1)"), e("1 + 1")], ["end", "syntax", "end", "name", "fn", "num", "syntax", "syntax", "date", "fn", null]);
+  assert.match(F.errorText(F.calc("{zzz}", get).error), /no property named “zzz”/); assert.strictEqual(F.errorText(null), "");
+});
+ok("IGU-15 formula property: reads the project's properties by name and the task's own fields; a formula may read another; a loop is an error; the manager lists formulas", () => {
+  reset(); const fx = (id, name, formula) => ({ id, name, type: "formula", formula });
+  const p = G.S.projects.p = { id: "p", fields: [{ id: "c", name: "Cost", type: "number" }, { id: "k", name: "Kind", type: "select", options: [{ id: "o1", name: "Tools" }] }, { id: "m", name: "Tags", type: "multi", options: [{ id: "x", name: "red" }, { id: "y", name: "big" }] }, { id: "ok", name: "Paid", type: "checkbox" }, { id: "dr", name: "Span", type: "daterange" },
+    fx("f1", "Net", "{cost} * 2"), fx("f2", "Gross", "{Net} + {Points}"), fx("f3", "Loop A", "{Loop B} + 1"), fx("f4", "Loop B", "{Loop A} + 1"), fx("f5", "Label", '{Kind} & "/" & {Tags} & "/" & {Paid} & "/" & {Title} & "/" & {Span}'), fx("f6", "Late", "days({Due}, {Completed}) > 0"), fx("f7", "Bad", "{Cost} +")] };
+  const t = mk({ projectId: "p", title: "Drill", points: 3, due: "2026-11-10", completedAt: Date.UTC(2026, 10, 12), cf: { c: 20, k: "o1", m: ["x", "y"], dr: { start: "2026-12-01", end: "2026-12-05" } } }), val = id => G.AFDB.formula.value(t, p.fields.find(f => f.id === id));
+  assert.deepStrictEqual([val("f1"), val("f2"), val("f3"), val("f5"), val("f6"), val("f7")], [40, 43, null, "Tools/red, big/false/Drill/2026-12-01", true, null]);
+  assert.deepStrictEqual([TYPES.formula.computed, TYPES.formula.value(t, p.fields[5]), TYPES.formula.text(40, {}), TYPES.formula.text(true, {}), TYPES.formula.text(null, {}), TYPES.formula.text("x", {}), TYPES.formula.compare(2, 10) < 0, TYPES.formula.compare("b", "a") > 0], [true, 40, "40", "✓", "", "x", true, true]);
+  const box = G.AFDB.pmExtras.map(f => f(p)).join("");
+  assert.match(box, /Formulas[\s\S]*Net<input[^>]*data-x="f1"[^>]*value="\{cost\} \* 2"/); assert.match(box, /data-afx-err="f3">The formula refers to itself\./); assert.match(box, /data-afx-err="f7">The formula ends too soon\./); assert.doesNotMatch(box, /data-afx-err="f1"/);
+  assert.strictEqual(G.AFDB.pmExtras.map(f => f({ id: "q", fields: [{ id: "c", name: "Cost", type: "number" }] })).join(""), "");
+  let opened = 0; G.ACT["afd-pm-open"] = () => { opened++; }; G.saveProject = () => {}; G.ACT["afx-set"]({ dataset: { v: "p", x: "f7" }, value: "  {Cost} + 1 ", blur() {} });
+  assert.deepStrictEqual([p.fields.find(f => f.id === "f7").formula, val("f7"), opened], ["{Cost} + 1", 21, 1]); G.ACT["afx-set"]({ dataset: { v: "p", x: "c" }, value: "9" }); assert.strictEqual(p.fields[0].formula, undefined);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

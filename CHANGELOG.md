@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: formula property. A new property type whose value is worked out from other fields of the same task:
+  `{Property name}`, numbers, text, `+ - * / %`, `&`, comparisons, `and` / `or` / `not` and a few functions (if, round,
+  min, max, sum, days, today and others). The property manager has a Formulas block with each formula and its error.
+  The formula is read by its own small parser; nothing is run as code. Tests: IG-20, IGU-14, IGU-15.
 - Fix: the task menu's lazy items ("Add to agenda…", "Merge into…", "Ask for approval") keep one order. They come from
   two Lazy groups that load side by side, so their order followed whichever finished first (and the XO-16 pin failed now
   and then). Each now carries a position (`at`) and sorts the list after its push. Test: IG-18.

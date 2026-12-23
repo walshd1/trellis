@@ -496,4 +496,36 @@ H.run(async () => {
     ok(await ev(I => { const t = all().find(x => x.title === "New chairs"), cf = (t && t.custom) || (t && t.cf) || {}; const flat = JSON.stringify(t); return !!t && /Event on Friday/.test(flat) && !/250/.test(flat); }, I), "the hidden question's answer is not sent; the shown ones are");
     ok(await ev(I => { const L = AFDB.formLogic, keys = [I.kind, I.cost, I.why]; return L.visible(keys, { [I.cost]: { when: I.kind, is: "x" }, [I.why]: { when: I.cost, is: "" } }, { [I.kind]: ["y"], [I.cost]: ["5"] }).join() === I.kind && L.visible(keys, { [I.kind]: { when: I.cost, is: "" } }, { [I.cost]: ["5"] }).join() === [I.cost, I.why].join(); }, I), "a question that depends on a hidden one stays hidden; a rule naming a later question never shows");
   });
+
+  /* IG-20: a Formula property is worked out from other fields of the same row: it can be added in the property manager,
+     its formula is typed there, the grid shows the result per task, a bad formula shows its error, and a task with a
+     missing value shows nothing. */
+  await T("IG-20", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("database"); const p = createProject({ name: "Budget" }), pr = S.projects[p.id];
+      const cost = AFDB.addField(pr, "Cost", "number"), qty = AFDB.addField(pr, "Qty", "number"), kind = AFDB.addField(pr, "Kind", "select"), total = AFDB.addField(pr, "Total", "formula");
+      pr.fields.find(f => f.id === kind.id).options = [{ id: "o1", name: "Tools", color: "#2a78d6" }]; saveProject(pr);
+      const a = createTask({ title: "Drill", status: "next", projectId: p.id, due: "2026-12-31" }), b = createTask({ title: "Paint", status: "next", projectId: p.id });
+      a.cf = { [cost.id]: 40, [qty.id]: 3, [kind.id]: "o1" }; saveTask(a); b.cf = { [cost.id]: 12 }; saveTask(b);
+      go("project-" + p.id); return { pid: p.id, total: total.id, a: a.id, b: b.id, type: total.type, types: Object.keys(AFDB.PROP_TYPES).includes("formula") };
+    });
+    ok(I.type === "formula" && I.types, "Formula is a property type a project can add");
+    await ev(I => ACT["afd-pm-open"]({ dataset: { v: I.pid } }), I); await p.waitForSelector('#modalWrap [data-act-change="afx-set"]', { timeout: 10000 });
+    const set = async v => { await p.fill('#modalWrap [data-act-change="afx-set"]', v); await p.dispatchEvent('#modalWrap [data-act-change="afx-set"]', "change"); await settle(p); };
+    await set("{cost} * {Qty}");
+    const vals = () => ev(I => { const f = S.projects[I.pid].fields.find(x => x.id === I.total); return [AFDB.formula.value(S.tasks[I.a], f), AFDB.formula.value(S.tasks[I.b], f)]; }, I);
+    ok(JSON.stringify(await vals()) === "[120,null]" && await ev(() => !document.querySelector("#modalWrap .afx-err")), "the formula multiplies two properties (names without case); a task missing one shows nothing: " + JSON.stringify(await vals()));
+    await ev(() => closeModal()); await settle(p);
+    ok(await ev(I => { const td = document.querySelector('#viewBody td[data-r="' + I.a + '"][data-c="cf:' + I.total + '"]'), tb = document.querySelector('#viewBody td[data-r="' + I.b + '"][data-c="cf:' + I.total + '"]'); return !td || (/120/.test(td.textContent) && tb.textContent.trim() === ""); }, I), "the grid shows the result in the formula column");
+    await ev(I => ACT["afd-pm-open"]({ dataset: { v: I.pid } }), I); await p.waitForSelector('#modalWrap [data-act-change="afx-set"]', { timeout: 10000 });
+    await set('if({Kind} = "tools", round({Cost} * 1.2, 1) & " with tax", "n/a") & " · " & (days({Created}, {Due}) > -9999)');
+    ok(JSON.stringify(await vals()) === '["48 with tax · true","n/a · false"]', "text, a choice by its name, if, round and dates work together (a comparison with a missing date is false): " + JSON.stringify(await vals()));
+    await set("{Cost} * {Nope}"); const e1 = await ev(() => (document.querySelector("#modalWrap .afx-err") || {}).textContent || "");
+    await set("{Cost} * ("); const e2 = await ev(() => (document.querySelector("#modalWrap .afx-err") || {}).textContent || "");
+    await set("{Total} + 1"); const e3 = await ev(() => (document.querySelector("#modalWrap .afx-err") || {}).textContent || "");
+    ok(/no property named “Nope”/.test(e1) && /ends too soon/.test(e2) && /refers to itself/.test(e3) && JSON.stringify(await vals()) === "[null,null]", "an unknown name, an unfinished formula and a formula that reads itself each show their error, and the cells are empty: " + [e1, e2, e3].join(" | "));
+    await set('alert(1)'); const e4 = await ev(() => (document.querySelector("#modalWrap .afx-err") || {}).textContent || "");
+    ok(/no function named “alert”/.test(e4), "only the listed functions exist; nothing is run as code: " + e4);
+    await ev(() => closeModal());
+  });
 });
