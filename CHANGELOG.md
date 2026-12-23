@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: measurable targets on initiatives. An initiative can carry a target: a number or an amount of money (from a
+  start value to a target value), yes / no, or linked work (the done share of its projects' and epics' tasks). Its
+  page has a Target block with a progress bar and the current value; the Initiatives page shows the progress on each
+  card. Tests: IG-26, IGU-21.
 - App: Gantt handling. On a project's Gantt each bar has a small handle after its end: drag it onto another bar and
   the first task precedes the second (with undo). The toolbar gains Save as image (the Gantt as an SVG file) and
   Print (the Gantt alone, full width; the browser's print dialog offers PDF). Zoom on a project's Gantt is not part

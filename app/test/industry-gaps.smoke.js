@@ -655,4 +655,34 @@ H.run(async () => {
     await p.click('#viewBody [data-act="plg-print"]');
     ok(await ev(() => window.__printed === 1) && await p.waitForFunction(() => !document.body.classList.contains("plg-printing"), null, { timeout: 5000 }).then(() => true, () => false), "Print prints with the Gantt-only page style on, then takes it off");
   });
+
+  /* IG-26: a measurable target on an initiative. The initiative's page has a Target block: a number target shows its
+     progress and takes a new current value; a linked-work target follows the done tasks; the Initiatives page shows
+     the progress on each card. */
+  await T("IG-26", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); const pr = createProject({ name: "Sales push" });
+      const a = createTask({ title: "Call list", status: "next", projectId: pr.id }), b = createTask({ title: "Follow up", status: "next", projectId: pr.id }); completeTask(a.id); void b;
+      const ini = { id: "ini" + newId(), name: "Win ten customers", description: "", status: "active", lead: null, start: null, target: null, projectIds: [pr.id], epicIds: [], createdAt: Date.now() };
+      S.settings.initiatives = (S.settings.initiatives || []).concat([ini]); saveSettings(); go("initiative-" + ini.id); return { id: ini.id };
+    });
+    await p.waitForSelector("#viewBody .plgo-box", { timeout: 10000 });
+    ok(await ev(() => /No target yet/.test(document.querySelector("#viewBody .plgo-box").textContent) && document.querySelectorAll("#viewBody .plgo-box").length === 1 && !document.querySelector("#viewBody .plgo-bar")), "an initiative's page has one Target block, empty at first");
+    await p.click('#viewBody [data-act="plgo-edit"]'); await p.waitForSelector('#modalWrap form[data-form="plgo"]', { timeout: 10000 });
+    await p.fill('#modalWrap [name="to"]', "10"); await p.fill('#modalWrap [name="unit"]', "customers"); await p.click('#modalWrap form[data-form="plgo"] button.primary');
+    await p.waitForSelector("#viewBody .plgo-bar", { timeout: 10000 });
+    await p.fill("#viewBody .plgo-now", "4"); await p.dispatchEvent("#viewBody .plgo-now", "change");
+    await p.waitForFunction(() => /40%/.test(document.querySelector("#viewBody .plgo-pct").textContent), null, { timeout: 10000 });
+    const one = await ev(I => ({ g: S.settings.initiatives.find(x => x.id === I.id).goal, text: document.querySelector("#viewBody .plgo-text").textContent, w: document.querySelector("#viewBody .plgo-bar i").style.width, now: document.querySelector("#viewBody .plgo-bar").getAttribute("aria-valuenow") }), I);
+    ok(one.g.kind === "number" && one.g.now === 4 && one.g.to === 10 && one.text === "4 customers of 10 customers" && one.w === "40%" && one.now === "40", "a number target shows 4 of 10 as 40%: " + JSON.stringify(one));
+    await p.click('#viewBody [data-act="plgo-edit"]'); await p.waitForSelector('#modalWrap form[data-form="plgo"]', { timeout: 10000 });
+    await p.selectOption('#modalWrap [name="kind"]', "work"); await p.click('#modalWrap form[data-form="plgo"] button.primary');
+    await p.waitForFunction(() => /50%/.test((document.querySelector("#viewBody .plgo-pct") || {}).textContent || ""), null, { timeout: 10000 });
+    ok(await ev(() => /1 of 2 linked tasks done/.test(document.querySelector("#viewBody .plgo-text").textContent) && !document.querySelector("#viewBody .plgo-now")), "a linked-work target follows the done tasks of the initiative's projects and has no value to type");
+    await ev(() => go("initiatives")); await p.waitForSelector("#viewBody .plt-icard .plgo-line", { timeout: 10000 });
+    ok(await ev(I => /Target: 50% · 1 of 2 linked tasks done/.test(document.querySelector('#viewBody .plt-icard[data-route="initiative-' + I.id + '"] .plgo-line').textContent), I), "the Initiatives page shows the target's progress on the card");
+    await ev(I => go("initiative-" + I.id), I); await p.waitForSelector('#viewBody [data-act="plgo-remove"]', { timeout: 10000 }); await p.click('#viewBody [data-act="plgo-remove"]');
+    await p.waitForFunction(() => /No target yet/.test(document.querySelector("#viewBody .plgo-box").textContent), null, { timeout: 10000 });
+    ok(await ev(I => S.settings.initiatives.find(x => x.id === I.id).goal === null, I), "Remove target clears it");
+  });
 });

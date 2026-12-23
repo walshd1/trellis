@@ -2011,6 +2011,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/goal-targets.js": {
+   "area": "plane",
+   "note": "Goal targets: a measurable target on an initiative (number, money, yes / no or linked work), its progress and the Target block of the initiative page; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/gantt-tools.js": {
    "area": "plane",
    "note": "Gantt handling: link two tasks by dragging from one bar to another, save the Gantt as an SVG image, print it alone; loaded with the \"planepages\" Lazy group."

@@ -50,7 +50,7 @@ The "Added" column names the test of a row once it is built.
 | T23 | Baselines: snapshot the planned dates and show drift on the Gantt | monday, Planner | Missing | | M | Med | IG-23 |
 | T24 | Critical path and slack on the Gantt | ClickUp, monday, Planner | Missing | Needs T7 | M | Med | IG-24 |
 | T25 | Gantt handling: drag from bar to bar to link, zoom on a project's Gantt, export as image or PDF | Asana, ClickUp, monday, Planner | Partial | Bars move and resize with keyboard support; zoom on the Timeline only | M | Med | IG-25 (link by dragging, SVG image, print; zoom on a project's Gantt is still open) |
-| T26 | Goals with a measurable target (number, currency, yes/no, linked work) that rolls up | Asana, ClickUp, Planner | Partial | Initiatives roll up progress; daily and weekly completion goals | M | Med | |
+| T26 | Goals with a measurable target (number, currency, yes/no, linked work) that rolls up | Asana, ClickUp, Planner | Partial | Initiatives roll up progress; daily and weekly completion goals | M | Med | IG-26 |
 | T27 | Billable time: billable flag, hourly rate, weekly timesheet grid | ClickUp | Partial | Timer, worklog with manual edits and export | M | Med | |
 | T28 | Subscribe to a saved view: notify on a schedule or when an item enters it | Jira, Linear | Partial | Per-item subscribe; daily digest of due items | M | Med | |
 | T29 | Backlog and cycle planning on one screen, with running point totals | Jira | Partial | Backlog group and cycle pages, separately | M | Med | |
