@@ -895,4 +895,25 @@ H.run(async () => {
     ok(await ev(I => S.tasks[I.t].alsoIn.length === 0 && ProjectUI.ownerTasks("project", S.projects[I.b]).length === 1, I), "pressing the chip removes the task from that project only");
     await ev(() => closeDrawer());
   });
+
+  /* IG-35: a tag's details dialog has the switch "A task takes only one tag of this group". With it on, giving a task
+     another tag of the group takes the earlier one off; tags outside the group stay; with it off nothing is removed. */
+  await T("IG-35", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const t = createTask({ title: "Sized task", status: "next", tags: ["size/small", "urgent"] }).id; createTask({ title: "Holder", status: "next", tags: ["size", "size/large", "mood", "happy", "sad"] });
+      OrgWs._h.setTagMeta("happy", { parent: "mood" }); OrgWs._h.setTagMeta("sad", { parent: "mood" }); ACT["ox-tag-details"](null, null, { v: "size" }); return t; });
+    await p.waitForSelector('#modalWrap .pltg-one input', { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#modalWrap .pltg-one").length === 1 && !document.querySelector("#modalWrap .pltg-one input").checked), "the tag details dialog has one group switch, off");
+    await ev(id => { updateTask(id, { tags: ["size/small", "urgent", "size/large"] }); }, I); await ev(() => new Promise(r => requestAnimationFrame(() => r(0))));
+    ok(await ev(id => S.tasks[id].tags.join() === "size/small,urgent,size/large", I), "with the switch off a task can carry two tags of the group");
+    await p.check("#modalWrap .pltg-one input"); await p.waitForFunction(() => S.settings.tagMeta.size && S.settings.tagMeta.size.one === true, null, { timeout: 10000 });
+    await p.click('#modalWrap form[data-form="ox-tag-details"] button.primary'); await p.waitForFunction(() => !document.querySelector('#modalWrap form[data-form="ox-tag-details"]'), null, { timeout: 10000 });
+    ok(await ev(() => S.settings.tagMeta.size.one === true), "saving the dialog keeps the switch");
+    await ev(id => { updateTask(id, { tags: ["urgent", "size/large", "size/medium"] }); }, I);
+    await p.waitForFunction(id => S.tasks[id].tags.join() === "urgent,size/medium", I, { timeout: 10000 });
+    ok(true, "with it on, a new tag of the group replaces the earlier one and other tags stay");
+    await ev(id => { OrgWs._h.setTagMeta("mood", { one: true }); updateTask(id, { tags: ["urgent", "size/medium", "happy"] }); updateTask(id, { tags: ["urgent", "size/medium", "happy", "sad"] }); }, I);
+    await p.waitForFunction(id => S.tasks[id].tags.join() === "urgent,size/medium,sad", I, { timeout: 10000 });
+    ok(true, "tags nested under a group by Nest under follow the same rule");
+    await ev(() => { OrgWs._h.setTagMeta("size", { one: false }); OrgWs._h.setTagMeta("mood", { one: false }); });
+  });
 });

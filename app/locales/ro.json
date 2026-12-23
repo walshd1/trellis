@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Elimină din „{name}”",
   "plx.mh.add": "Arată în alt proiect",
   "plx.mh.home": "Aparține de „{name}”",
+  "plx.tg.one": "O sarcină primește o singură etichetă din acest grup (etichetele imbricate sub aceasta)",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

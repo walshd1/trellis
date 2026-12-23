@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Ta bort från ”{name}”",
   "plx.mh.add": "Visa i ett annat projekt",
   "plx.mh.home": "Hör hemma i ”{name}”",
+  "plx.tg.one": "En uppgift får bara en etikett ur den här gruppen (etiketterna som ligger under denna)",
   "bill.title": "Tidrapport",
   "bill.prev": "Tidigare vecka",
   "bill.next": "Senare vecka",

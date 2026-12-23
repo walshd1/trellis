@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "从“{name}”移除",
   "plx.mh.add": "在另一个项目中显示",
   "plx.mh.home": "属于“{name}”",
+  "plx.tg.one": "任务只能带有此组中的一个标签(嵌套在此标签下的标签)",
   "bill.title": "工时表",
   "bill.prev": "上一周",
   "bill.next": "下一周",

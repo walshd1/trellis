@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "從「{name}」移除",
   "plx.mh.add": "在另一個專案中顯示",
   "plx.mh.home": "屬於「{name}」",
+  "plx.tg.one": "工作只能帶有此群組中的一個標籤(巢狀於此標籤下的標籤)",
   "bill.title": "工時表",
   "bill.prev": "上一週",
   "bill.next": "下一週",

@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Fjern fra “{name}”",
   "plx.mh.add": "Vis i et andet projekt",
   "plx.mh.home": "Hører til i “{name}”",
+  "plx.tg.one": "En opgave får kun ét mærke fra denne gruppe (mærkerne indlejret under dette)",
   "bill.title": "Timeseddel",
   "bill.prev": "Tidligere uge",
   "bill.next": "Senere uge",

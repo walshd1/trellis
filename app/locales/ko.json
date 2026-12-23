@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "“{name}”에서 제거",
   "plx.mh.add": "다른 프로젝트에도 표시",
   "plx.mh.home": "소속: “{name}”",
+  "plx.tg.one": "작업은 이 그룹의 태그를 하나만 가집니다(이 태그 아래에 중첩된 태그)",
   "bill.title": "작업 시간표",
   "bill.prev": "이전 주",
   "bill.next": "다음 주",

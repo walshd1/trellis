@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Odebrat z „{name}“",
   "plx.mh.add": "Zobrazit v dalším projektu",
   "plx.mh.home": "Patří do „{name}“",
+  "plx.tg.one": "Úkol může mít jen jeden štítek z této skupiny (štítky vnořené pod tímto)",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

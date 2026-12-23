@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Remover de “{name}”",
   "plx.mh.add": "Mostrar em outro projeto",
   "plx.mh.home": "Pertence a “{name}”",
+  "plx.tg.one": "Uma tarefa recebe apenas uma etiqueta deste grupo (as etiquetas aninhadas sob esta)",
   "bill.title": "Folha de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana seguinte",

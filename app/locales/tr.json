@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "“{name}” projesinden kaldır",
   "plx.mh.add": "Başka bir projede göster",
   "plx.mh.home": "“{name}” projesine ait",
+  "plx.tg.one": "Bir görev bu gruptan yalnızca bir etiket alır (bunun altına yerleştirilen etiketler)",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

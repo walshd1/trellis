@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "「{name}」から外す",
   "plx.mh.add": "別のプロジェクトにも表示",
   "plx.mh.home": "所属: 「{name}」",
+  "plx.tg.one": "タスクはこのグループのタグを 1 つだけ持てます (このタグの下に入れ子にしたタグ)",
   "bill.title": "タイムシート",
   "bill.prev": "前の週",
   "bill.next": "次の週",

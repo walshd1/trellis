@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Aus „{name}“ entfernen",
   "plx.mh.add": "In einem weiteren Projekt zeigen",
   "plx.mh.home": "Gehört zu „{name}“",
+  "plx.tg.one": "Eine Aufgabe erhält nur ein Schlagwort dieser Gruppe (die darunter verschachtelten Schlagwörter)",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Verwijderen uit “{name}”",
   "plx.mh.add": "In een ander project tonen",
   "plx.mh.home": "Hoort bij “{name}”",
+  "plx.tg.one": "Een taak krijgt maar één label uit deze groep (de labels die hieronder zijn genest)",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

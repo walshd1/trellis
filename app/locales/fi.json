@@ -9263,6 +9263,7 @@
   "plx.mh.remove": "Poista projektista ”{name}”",
   "plx.mh.add": "Näytä toisessa projektissa",
   "plx.mh.home": "Kuuluu projektiin ”{name}”",
+  "plx.tg.one": "Tehtävällä voi olla vain yksi tämän ryhmän tunniste (tämän alle sijoitetut tunnisteet)",
   "bill.title": "Tuntilista",
   "bill.prev": "Aiempi viikko",
   "bill.next": "Myöhempi viikko",
