@@ -858,4 +858,21 @@ H.run(async () => {
     ok(await ev(m => S.tasks[m.b].assignee === "Kim", u), "once the name is given, starting an unassigned task assigns it to you; an assigned one keeps its assignee");
     await ev(() => { setSetting("myName", ""); });
   });
+
+  /* IG-33: the task panel has a Vote button with the count; pressing it adds your vote and pressing again takes it
+     back; a project's list can be sorted by Votes, most first, tasks without votes last. */
+  await T("IG-33", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); setSetting("myName", ""); const pr = createProject({ name: "Vote here" });
+      const mk = (title, votes) => createTask({ title, status: "next", projectId: pr.id, votes }).id; const ids = { a: mk("Alpha idea", ["Kim"]), b: mk("Bravo idea", ["Kim", "Lee", "Sam"]), c: mk("Charlie idea") }; openDrawer(ids.a); return Object.assign({ pid: pr.id }, ids); });
+    await p.waitForSelector("#drawer .plvt-btn", { timeout: 10000 });
+    const btn = () => ev(() => { const b = document.querySelector("#drawer .plvt-btn"); return b.textContent.trim() + "|" + b.getAttribute("aria-pressed") + "|" + document.querySelectorAll("#drawer .plvt-btn").length; });
+    ok(await btn() === "▲ Votes: 1|false|1", "the task panel has one Vote button with the count: " + await btn());
+    await p.click("#drawer .plvt-btn"); await p.waitForFunction(() => document.querySelector("#drawer .plvt-btn").getAttribute("aria-pressed") === "true", null, { timeout: 10000 });
+    ok(await btn() === "▲ Votes: 2|true|1" && await ev(I => S.tasks[I.a].votes.join() === "Kim,me", I), "pressing it adds my vote");
+    await p.click("#drawer .plvt-btn"); await p.waitForFunction(() => document.querySelector("#drawer .plvt-btn").getAttribute("aria-pressed") === "false", null, { timeout: 10000 });
+    ok(await btn() === "▲ Votes: 1|false|1" && await ev(I => S.tasks[I.a].votes.join() === "Kim", I), "pressing it again takes my vote back and leaves the others");
+    const sorted = await ev(I => { closeDrawer(); const H = ProjectUI._h, cmp = d => Object.values(S.tasks).filter(t => t.projectId === I.pid).sort(H.cmpBy([[H.LIST_VAL.votes, d]])).map(t => t.title[0]).join("");
+      return { desc: cmp("desc"), asc: cmp("asc"), entry: H.SORTS.filter(s => s[0] === "votes").map(s => s[1]).join() }; }, I);
+    ok(sorted.desc === "BAC" && sorted.asc === "ABC" && sorted.entry === "Votes", "the sort menu has one Votes entry; most votes first when descending, tasks without votes last either way: " + JSON.stringify(sorted));
+  });
 });

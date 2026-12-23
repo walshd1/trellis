@@ -57,7 +57,7 @@ The "Added" column names the test of a row once it is built.
 | T30 | One task shown in several projects at once | Asana, ClickUp, Trello, monday | Partial | One project per task; many modules, boards by rule, relations | L | Med | |
 | T31 | Quote a comment in a reply; saved replies | GitHub | Missing | | S | Low | IG-31 |
 | T32 | Default assignee per project; assign yourself when you start an item | Jira, Linear | Missing | Assign to me in shared spaces | S | Low | IG-32 |
-| T33 | Votes on items, sortable | Jira, GitHub, Trello, monday | Partial | Reactions on items | S | Low | |
+| T33 | Votes on items, sortable | Jira, GitHub, Trello, monday | Partial | Reactions on items | S | Low | IG-33 |
 | T34 | Label groups where an item takes one label of the group | Linear | Partial | Nested tags | S | Low | |
 | T35 | Link commits (not only pull requests) that name an item key | Jira, GitHub, Linear | Partial | Pull and merge requests | S | Low | |
 | T36 | A completed item shows whether it met its due date | monday | Missing | Completion time is stored | S | Low | |

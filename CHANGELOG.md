@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: votes on tasks. The task panel has a Vote button with the count (press again to take the vote back); a
+  project's views can be sorted by Votes, tasks without votes last. Tests: IG-33, IGU-28.
 - App: a project's default assignee, and assign me when I start a task. Two choices in a project's settings: new
   tasks with nobody assigned get the default assignee; an unassigned task that you move into a started state is
   assigned to you. A task that already has an assignee is never changed. Tests: IG-32, IGU-27.

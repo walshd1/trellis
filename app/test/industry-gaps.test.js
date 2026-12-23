@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -409,7 +409,7 @@ ok("IGU-23 billable time: rates and the billable flag, the week of a day, the ti
   const savedP = []; G.saveProject = p => savedP.push(p.id); G.ACT["bill-prate"]({ dataset: { pid: "b" }, value: "40" }); G.ACT["bill-prate"]({ dataset: { pid: "zz" }, value: "40" }); assert.deepStrictEqual([pj.b.rate, savedP], [40, ["b"]]);
   assert.match(G.Plane.psSections.map(f => f(pj.a)).join(""), /class="bill-ps"[\s\S]*data-act-change="bill-prate" data-pid="a" value="80"/);
   const dl = []; G.saveDownload = (n, d, ty) => dl.push([n, d.split("\n").length, ty]); G.S.ui.billWeek = "2026-11-16"; G.ACT["bill-csv"](); assert.deepStrictEqual(dl, [["timesheet-2026-11-16.csv", 6, "text/csv"]]);
-  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 1];
+  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 2];
   assert.match(ds(t2), /class="sec-row bill-dr"[\s\S]*Project default \(billable\)[\s\S]*<option value="0" selected>No</); G.S.settings.billRate = 0; pj.b.rate = 0; t2.billable = null; assert.match(ds(t2), /<option value="" selected>Project default \(not billable\)/);
   G.document.getElementById = doc; G.S.ui.billWeek = null; G.L = L0;
 });
@@ -483,6 +483,17 @@ ok("IGU-27 auto-assign: the default assignee on create, me on start, never over 
     let saved = 0; const ps = P._psSave, pr = P.psRefresh; P._psSave = () => { saved++; }; P.psRefresh = () => { saved += 10; };
     G.ACT["plaa-def"]({ dataset: { pid: "p" }, value: " Lee " }); G.ACT["plaa-self"]({ dataset: { pid: "p" }, checked: false }); G.ACT["plaa-def"]({ dataset: { pid: "none" }, value: "x" }); G.ACT["plaa-me"]({ value: "  " }); G.ACT["plaa-me"]({ value: " Sam " });
     assert.deepStrictEqual([p.defAssignee, p.selfAssign, saved, G.S.settings.myName], ["Lee", false, 12, "Sam"]); P._psSave = ps; P.psRefresh = pr; G.updateTask = was; G.S.settings.myName = ""; G.S.projects = {};
+});
+ok("IGU-28 votes: one vote per name, taking it back, the count, the drawer button, the sort entry and its values", () => {
+  reset(); const P = G.Plane, H = G.ProjectUI._h; G.S.settings.myName = "";
+  const t = mk({ votes: ["Kim"] }), u = mk({}), gone = mk({ deletedAt: 1 }), odd = mk({ votes: "broken" });
+  assert.deepStrictEqual([P.voteCount(t), P.voteCount(u), P.voteCount(odd), P.voteCount(null), P.voter()], [1, 0, 0, 0, "me"]);
+  assert.deepStrictEqual([P.toggleVote(t.id), t.votes, P.toggleVote(t.id, "Lee"), P.toggleVote(t.id, "Lee"), P.toggleVote(t.id), t.votes, P.toggleVote(gone.id), P.toggleVote("none"), P.toggleVote(odd.id), odd.votes], [true, ["Kim", "me"], true, false, false, ["Kim"], null, null, true, ["me"]]);
+  G.S.settings.myName = "  Robin  "; assert.deepStrictEqual([P.voter(), P.toggleVote(u.id), u.votes], ["Robin", true, ["Robin"]]);
+  const row = x => G.DRAWER_SECTIONS.map(f => f(x)).join("").match(/<div class="sec-row plvt-row">.*?<\/div>/s);
+  assert.match(row(u)[0], /class="chip btnchip plvt-btn on" data-act="plvt-vote" data-id="t\d+" aria-pressed="true" title="Take my vote back">▲ Votes: 1</); assert.match(row(t)[0], /plvt-btn " data-act="plvt-vote"[^>]*aria-pressed="false" title="Vote for this task">▲ Votes: 1</); assert.strictEqual(row(gone), null);
+  let drawn = 0; const rd = G.renderDrawer; G.renderDrawer = () => { drawn++; }; G.ACT["plvt-vote"]({ dataset: { id: u.id } }); G.ACT["plvt-vote"]({ dataset: { id: "none" } }); assert.deepStrictEqual([u.votes, drawn], [[], 1]); G.renderDrawer = rd;
+  assert.deepStrictEqual([H.SORTS.filter(s => s[0] === "votes"), H.LIST_VAL.votes(t), H.LIST_VAL.votes(u), H.LIST_VAL.votes({})], [[["votes", "Votes"]], 1, null, null]); G.S.settings.myName = "";
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
