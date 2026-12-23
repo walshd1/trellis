@@ -466,4 +466,34 @@ H.run(async () => {
     ok(/^(0,)+10,20,30$/.test(r.first) && r.lazy === 3, "start-up items first, then the lazy ones by their position: " + r.first);
     ok(r.l1 === "[agd-pick][mg-merge][apv-ask]" && r.late === "[mg-merge][apv-ask][agd-pick]" && r.again === r.l1, "an item pushed after the others goes back to its place once its file sorts the list: " + r.l1);
   });
+
+  /* IG-19: a Form view question can be shown only when an earlier answer matches. The editor's Logic block sets the rule;
+     in the form the question is hidden and disabled until the answer matches, a question that depends on a hidden one
+     stays hidden, and a hidden question's answer is not sent. */
+  await T("IG-19", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("database"); const p = createProject({ name: "Requests" }), pr = S.projects[p.id];
+      const kind = AFDB.addField(pr, "Kind", "select"), cost = AFDB.addField(pr, "Cost", "number"), rush = AFDB.addField(pr, "Rush", "checkbox"), why = AFDB.addField(pr, "Why rush", "text");
+      pr.fields.find(f => f.id === kind.id).options = [{ id: "o1", name: "Purchase", color: "#2a78d6" }, { id: "o2", name: "Question", color: "#eb6834" }];
+      const v = ProjectUI.makeView("Ask", "form", ""); v.form = { fields: ["cf:" + kind.id, "cf:" + cost.id, "cf:" + rush.id, "cf:" + why.id] }; pr.views.push(v); pr.viewId = v.id; saveProject(pr); go("project-" + p.id);
+      return { pid: p.id, vid: v.id, kind: "cf:" + kind.id, cost: "cf:" + cost.id, rush: "cf:" + rush.id, why: "cf:" + why.id, costId: cost.id, whyId: why.id };
+    });
+    await p.waitForSelector("#viewBody form[data-afd-form]", { timeout: 10000 });
+    await p.click('#viewBody [data-act="afd-form-edit"]'); await p.waitForSelector("#viewBody .afl-box .afl-row", { timeout: 10000 });
+    ok(await ev(I => [...document.querySelectorAll(".afl-row")].map(r => r.dataset.afl).join() === [I.cost, I.rush, I.why].join() && !document.querySelector('[data-act-change="afl-is"]') && document.querySelectorAll('.afl-row[data-afl="' + I.cost + '"] option').length === 2, I), "the editor lists each question after the first, with only earlier questions to choose from");
+    await p.selectOption(`.afl-row[data-afl="${I.cost}"] select`, I.kind); await p.waitForSelector(`.afl-row[data-afl="${I.cost}"] [data-act-change="afl-is"]`, { timeout: 10000 });
+    await p.fill(`.afl-row[data-afl="${I.cost}"] [data-act-change="afl-is"]`, "purchase"); await p.dispatchEvent(`.afl-row[data-afl="${I.cost}"] [data-act-change="afl-is"]`, "change"); await settle(p);
+    await p.selectOption(`.afl-row[data-afl="${I.why}"] select`, I.rush); await settle(p);
+    ok(await ev(I => JSON.stringify(S.projects[I.pid].views.find(v => v.id === I.vid).form.rules) === JSON.stringify({ [I.cost]: { when: I.kind, is: "purchase" }, [I.why]: { when: I.rush, is: "" } }), I), "the rules are saved on the view");
+    await p.click('#viewBody [data-act="afd-form-edit"]'); await p.waitForSelector("#viewBody form[data-afd-form]", { timeout: 10000 });
+    const state = () => ev(I => [I.kind, I.cost, I.rush, I.why].map(k => { const f = document.querySelector('#viewBody [name="' + k + '"]'); return f.closest(".afd-q").hidden || f.disabled ? "-" : "+"; }).join(""), I);
+    ok(await state() === "+-+-", "at first the questions with a rule are hidden and disabled: " + await state());
+    await p.selectOption(`#viewBody [name="${I.kind}"]`, "o1"); const s1 = await state(); await p.check(`#viewBody [name="${I.rush}"]`); const s2 = await state();
+    ok(s1 === "+++-" && s2 === "++++", "choosing Purchase shows Cost; ticking Rush shows Why rush: " + s1 + " " + s2);
+    await p.fill(`#viewBody [name="${I.cost}"]`, "250"); await p.fill(`#viewBody [name="${I.why}"]`, "Event on Friday"); await p.selectOption(`#viewBody [name="${I.kind}"]`, "o2");
+    ok(await state() === "+-++", "another choice hides Cost again: " + await state());
+    await p.fill('#viewBody [name="__title"]', "New chairs"); await p.click('#viewBody form[data-form="afd-form-submit"] button.primary'); await p.waitForSelector("#viewBody .afd-form-done", { timeout: 10000 });
+    ok(await ev(I => { const t = all().find(x => x.title === "New chairs"), cf = (t && t.custom) || (t && t.cf) || {}; const flat = JSON.stringify(t); return !!t && /Event on Friday/.test(flat) && !/250/.test(flat); }, I), "the hidden question's answer is not sent; the shown ones are");
+    ok(await ev(I => { const L = AFDB.formLogic, keys = [I.kind, I.cost, I.why]; return L.visible(keys, { [I.cost]: { when: I.kind, is: "x" }, [I.why]: { when: I.cost, is: "" } }, { [I.kind]: ["y"], [I.cost]: ["5"] }).join() === I.kind && L.visible(keys, { [I.kind]: { when: I.cost, is: "" } }, { [I.cost]: ["5"] }).join() === [I.cost, I.why].join(); }, I), "a question that depends on a hidden one stays hidden; a rule naming a later question never shows");
+  });
 });

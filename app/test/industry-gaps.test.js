@@ -1,6 +1,6 @@
 /* The logic of the industry-gap features, run in Node without a browser. Each file under js/plane/ that these features
    added is loaded with small stand-ins for the app's globals, and its exported functions are checked directly: time in
-   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details and comment replies. The
+   state, cumulative flow, workload, similar tasks while adding, approvals, merging tasks, dependency dates, step details and comment replies, and the form-logic rule of js/projects/form-logic.js. The
    browser side (panels, cards, menus) is covered by industry-gaps.smoke.js. Ids IGU-xx.
    Run: node test/industry-gaps.test.js */
 "use strict";
@@ -40,6 +40,7 @@ G.LXP = p => (k, en, v) => G.LX(p + k, en, v);
 G.planeStateOf = t => (G.Plane.projectStates(t.projectId) || []).find(s => s.id === t.state) || null;
 G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plane.fallbackGroup(t); };
 ["time-in-state", "cfd", "workload", "similar-add", "approvals", "merge-tasks", "dep-dates", "step-details", "comment-replies"].forEach(f => require("../js/plane/" + f + ".js"));
+G.AFTER = []; G.AFDB = { _h: {} }; require("../js/projects/form-logic.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -179,6 +180,13 @@ ok("IGU-12 comment replies: a reply names the first comment of its thread; threa
   r2.at = r1.at - 5; assert.deepStrictEqual(P.commentThreads(t).map(th => th.c.id + ":" + th.replies.map(x => x.text).join("+")), ["c1:Again+Yes", "c2:"]);
   t.comments = t.comments.filter(c => c.id !== "c1"); assert.deepStrictEqual(P.commentThreads(t).map(th => th.c.text + ":" + th.replies.length), ["Second:0", "Yes:0", "Again:0"]);
   assert.deepStrictEqual(P.commentThreads({}), []);
+});
+ok("IGU-13 form logic: a rule is met by the named answer without case (any answer when empty); a question shows only when its rule names an earlier, shown question", () => {
+  const L = G.AFDB.formLogic, keys = ["kind", "cost", "rush", "why"];
+  assert.deepStrictEqual([L.met({ when: "kind", is: " Purchase " }, { kind: ["purchase"] }), L.met({ when: "kind", is: "purchase" }, { kind: ["Question"] }), L.met({ when: "kind", is: "" }, { kind: [" "] }), L.met({ when: "kind", is: "" }, { kind: "x" }), L.met({ when: "labels", is: "diy" }, { labels: ["urgent", "DIY"] }), L.met({ when: "gone", is: "" }, {})], [true, false, false, true, true, false]);
+  const rules = { cost: { when: "kind", is: "purchase" }, why: { when: "rush", is: "" } };
+  assert.deepStrictEqual([L.visible(keys, rules, {}), L.visible(keys, rules, { kind: ["Purchase"] }), L.visible(keys, rules, { kind: ["Purchase"], rush: ["yes"] }), L.visible(keys, null, {})], [["kind", "rush"], ["kind", "cost", "rush"], keys, keys]);
+  assert.deepStrictEqual([L.visible(keys, { cost: { when: "kind", is: "x" }, why: { when: "cost", is: "" } }, { kind: ["y"], cost: ["5"] }), L.visible(keys, { kind: { when: "cost", is: "" } }, { cost: ["5"] }), L.visible(keys, { cost: { when: "", is: "x" } }, {}), L.visible(keys, { cost: { when: "cost", is: "" } }, { cost: ["1"] })], [["kind", "rush"], ["cost", "rush", "why"], keys, ["kind", "rush", "why"]]);
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
