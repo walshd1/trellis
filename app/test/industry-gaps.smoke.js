@@ -956,4 +956,29 @@ H.run(async () => {
     ok(await ev(I => { openDrawer(I.b); return !document.querySelector("#drawer .plcm-dr"); }, I), "a task no commit names shows no Commits section");
     await ev(() => closeDrawer());
   });
+
+  /* IG-38: a board column's menu sorts the column once, moves all its cards to another column and archives all its
+     cards (after a confirmation); the header shows the column's estimate-point total. */
+  await T("IG-38", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const pj = createProject({ name: "Column actions" }), v = ProjectUI.makeView("Board", "kanban"); pj.views = (pj.views || []).concat([v]); pj.viewId = v.id; saveProject(pj);
+      const mk = (title, f) => createTask(Object.assign({ title, status: "next", projectId: pj.id }, f)).id;
+      const ids = [mk("Charlie", { due: "2027-03-03", priority: 1, points: 3 }), mk("alpha", { priority: 4, points: 5 }), mk("Bravo", { due: "2027-01-01", priority: 2 })];
+      location.hash = "#project-" + pj.id; return { pid: pj.id, vid: v.id, b: v.buckets.map(b => b.id), ids }; });
+    await p.waitForSelector(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-sum`, { timeout: 10000 });
+    const col = i => ev(([I, i]) => [...document.querySelectorAll(`#viewBody .kb-col[data-bucket="${I.b[i]}"] [data-kb-card]`)].map(c => S.tasks[c.dataset.kbCard].title).join(), [I, i]);
+    ok(await ev(I => document.querySelector(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-sum`).textContent === "Σ 8" && !document.querySelector(`#viewBody .kb-col[data-bucket="${I.b[1]}"] .plca-sum`), I) && await col(0) === "Charlie,alpha,Bravo", "the header shows the column's points total, and none for an empty column");
+    const menu = async act => { await p.click(`#viewBody .kb-col[data-bucket="${I.b[0]}"] [data-act="pj-pop"]`); await p.waitForSelector(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-menu ${act}`, { timeout: 10000 }); };
+    const sorted = [];
+    for (const k of ["title", "due", "priority"]) { await menu(`[data-act="plca-sort"][data-k="${k}"]`); await p.click(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-menu [data-act="plca-sort"][data-k="${k}"]`); await p.waitForFunction(I => !document.querySelector(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-menu`), I, { timeout: 10000 }); sorted.push(await col(0)); }
+    ok(sorted.join("|") === "alpha,Bravo,Charlie|Bravo,Charlie,alpha|alpha,Bravo,Charlie", "sorted once by title, by due date (no date last) and by priority (highest first): " + sorted.join("|"));
+    await menu('[data-act-change="plca-move"]'); await p.selectOption(`#viewBody .kb-col[data-bucket="${I.b[0]}"] .plca-menu [data-act-change="plca-move"]`, I.b[1]);
+    await p.waitForFunction(I => document.querySelectorAll(`#viewBody .kb-col[data-bucket="${I.b[1]}"] [data-kb-card]`).length === 3, I, { timeout: 10000 });
+    ok(await col(0) === "" && await col(1) === "alpha,Bravo,Charlie" && await ev(I => document.querySelector(`#viewBody .kb-col[data-bucket="${I.b[1]}"] .plca-sum`).textContent === "Σ 8", I), "all its cards moved to the other column in order, and the total went with them");
+    const m1 = `#viewBody .kb-col[data-bucket="${I.b[1]}"]`;
+    await p.click(`${m1} [data-act="pj-pop"]`); await p.click(`${m1} .plca-menu [data-act="plca-arch-ask"]`); await p.waitForSelector(`${m1} .plca-menu [data-act="plca-arch"]`, { timeout: 10000 });
+    ok(await ev(I => I.ids.every(id => S.tasks[id].status === "next"), I), "the first press only asks");
+    await p.click(`${m1} .plca-menu [data-act="plca-arch"]`); await p.waitForFunction(I => I.ids.every(id => S.tasks[id].status === "archived"), I, { timeout: 10000 });
+    await p.waitForFunction(m1 => !document.querySelector(m1 + " [data-kb-card]"), m1, { timeout: 10000 });
+    ok(true, "confirming archives every card of the column, and the column is empty");
+  });
 });

@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: actions on one board column. A column's menu can sort the column once (by due date, priority or title),
+  move all its cards to another column, and archive all its cards after a confirmation; the header shows the
+  column's estimate-point total. Tests: IG-38, IGU-33.
 - App and server: commits that name an item key are linked to the task. Checking a project's GitHub or GitLab
   repository also reads its newest commits (at most 100); a commit whose message names a key such as WEB-12 is
   recorded on that task and shown on its panel. `POST /v1/integrations/prs` takes `commits: true` and then also

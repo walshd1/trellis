@@ -2019,6 +2019,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/column-actions.js": {
+   "area": "plane",
+   "note": "A board column's menu entries to sort it once, move or archive all its cards, and the points total in its header; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/commit-links.js": {
    "area": "plane",
    "note": "The task panel chips for commits whose message names the task's key; loaded with the \"planepages\" Lazy group."
