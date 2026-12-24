@@ -3,6 +3,8 @@
 const SearchQuery = (() => {
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const FIELDS = ["tag", "type", "title", "in", "created", "modified", "updated", "id"];
+  /** More field terms, added by lazy code with their key pushed to FIELDS: key → value → test of a search document (js/notes/search-scope.js: under:, line:, section:). */
+  const MORE = {};
   // Task-only terms: evaluated by js/core/parse.js (tasks) and false for notes and pages.
   const TASK_KEYS = ["status", "context", "assigned", "person", "project", "area", "location", "where", "due", "planned", "start", "review", "energy", "search", "priority"];
   const MSG = {
@@ -97,6 +99,7 @@ const SearchQuery = (() => {
     if (key === "in") { const v = lc(val); const sc = { notes: "notes", note: "notes", docs: "notes", pages: "pages", page: "pages", zk: "zk", slipbox: "zk", box: "zk", zettel: "zk", tasks: "tasks", task: "tasks" }[v]; return sc ? { k: "in", v: sc } : { k: "bad", e: err("scope", val) }; }
     if (key === "created" || key === "modified" || key === "updated") return { k: "date", f: key === "created" ? "created" : "modified", v: val, key };
     if (key === "id") return { k: "id", v: lc(val) };
+    if (MORE[key]) return { k: "more", key, v: val };
     return { k: "word", v: lc(key + ":" + val) };
   }
   /** Split a query into tokens: words, "phrases", /regexes/, field:value pairs, parentheses, - and OR. */
@@ -202,6 +205,7 @@ const SearchQuery = (() => {
           return d => { const t = d[n.f]; return typeof t === "number" && t > 0 && t >= r[0] && t < r[1]; };
         }
         case "id": return d => lc(d.id).startsWith(n.v);
+        case "more": adv = true; return MORE[n.key](n.v);
         case "ext": return d => (o.ext ? !!o.ext(n.raw, d) : false);
         case "bad": errors.push(n.e); return () => false;
         default: return () => false;
@@ -247,6 +251,6 @@ const SearchQuery = (() => {
     h += escH(s.slice(last, b)) + (b < s.length ? "…" : "");
     return { html: h, hit: true };
   }
-  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS };
+  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS, more: MORE };
 })();
 if (typeof module !== "undefined") module.exports = { SearchQuery };

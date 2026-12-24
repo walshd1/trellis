@@ -32,6 +32,7 @@
       ["type:literature", IT("hType", "Note type: fleeting, literature, permanent, structure, note, page or task"), B], ['title:"smart notes"', IT("hTitle", "Words in the title"), B],
       ["in:notes  in:zk  in:pages  in:tasks", IT("hIn", "Where to search: notes and pages, slip-box notes, pages or tasks"), B],
       ["created:2026-11  modified:7d  created:2026-01-01..2026-03-31", IT("hDate", "Created or modified on a day, in a month or year, in the last 7 days, or in a range"), B],
+      ['under:Handbook  under:"Team handbook"', IT("hUnder", "Only the page with that title and the pages below it, or the pages in a folder with that name"), IT("hNotes", "Notes and pages")], ['line:"budget approved"  section:"budget approved"', IT("hNear", "Every word on one line, or in one section under a heading"), IT("hNotes", "Notes and pages")],
       ["/chunk(s|ing)/", IT("hRegex", "Regular expression, case-insensitive; a slow pattern stops after a short time limit"), B],
       ["status:next  @phone  project:Home  due:<=7d", IT("hMw", "Mindwtr task terms"), IT("hTasks", "Tasks only")], ["priority >= 3 && dueDate < now+7d", IT("hVik", "Vikunja conditions"), IT("hTasks", "Tasks only")], ["cf.Stage = Done", IT("hCf", "Task properties"), IT("hTasks", "Tasks only")],
     ];

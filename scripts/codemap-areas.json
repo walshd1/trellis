@@ -278,6 +278,10 @@
    "area": "notes",
    "note": "The preview card of a linked page on hovering or focusing a page link; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/search-scope.js": {
+   "area": "notes",
+   "note": "Search terms under:, line: and section: for notes and pages (a page's subtree or a folder; words on one line or in one section); loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-verify.js": {
    "area": "notes",
    "note": "A page verified by an owner until a date (page.verified); the header chip asks for a new review after that day. Loaded with the \"editor\" Lazy group."

@@ -1252,4 +1252,20 @@ H.run(async () => {
     const c = await ev(() => { const v = DXH.nameVersion({ name: "x", note: "y", keep: true }, "  ", ""); return [v.name, v.note, v.keep, DXH.nameVersion({}, "n".repeat(200), "t".repeat(900)).name.length, DXH.nameVersion({}, "", "t".repeat(900)).note.length]; });
     ok(c[0] === undefined && c[1] === undefined && c[2] === true && c[3] === 80 && c[4] === 300, "clearing removes the name and the note (the version stays kept); both are cut to their limits: " + JSON.stringify(c));
   });
+
+  /* IG-50: search within a page's subtree or a folder, and for words that sit together. under: keeps the named page
+     and the pages below it (or a folder's pages); line: and section: want every word on one line or in one section;
+     the terms combine with others and can be negated; the syntax help lists them. */
+  await T("IG-50", async ({ p, ev, ok }) => {
+    const R = await ev(async () => { await Lazy.load("editor"); const mk = (title, body, parentId) => AFP.create({ title, body, parentId }).id;
+      const hb = mk("Zeta Handbook", "Intro about quokka."), leave = mk("Zeta Leave", "# Rules\n\nquokka budget was raised.\nIt was approved later.\n\n# Other\n\nnothing", hb), forms = mk("Zeta Forms", "quokka budget approved on one line", leave), out = mk("Zeta Outside", "quokka budget approved elsewhere");
+      const f = DocsOrg.create("folder", "Zeta Folder"); DocsOrg.moveToFolder(out, f.id);
+      const run = q => { const div = document.createElement("div"); div.innerHTML = Search.notesGroupHTML(q, 50).html; return [...new Set((div.textContent.match(/Zeta (Handbook|Leave|Forms|Outside)/g) || []).map(x => x.slice(5)))].sort().join(","); };
+      return { all: run("quokka"), under: run('quokka under:"Zeta Handbook"'), sub: run("quokka under:" + leave), folder: run('quokka under:"zeta folder"'), not: run('quokka -under:"Zeta Handbook"'), line: run('line:"budget approved"'), section: run('section:"budget approved"'), both: run('section:"budget approved" under:"Zeta Leave" -line:"budget approved"'), fields: SearchQuery.FIELDS.includes("under") }; });
+    ok(R.fields && R.all === "Forms,Handbook,Leave,Outside" && R.under === "Forms,Handbook,Leave" && R.sub === "Forms,Leave" && R.folder === "Outside" && R.not === "Outside", "under: keeps a page's subtree or a folder's pages, and can be negated: " + JSON.stringify(R));
+    ok(R.line === "Forms,Outside" && R.section === "Forms,Leave,Outside" && R.both === "Leave", "line: wants the words on one line, section: in one section, and they combine: " + JSON.stringify([R.line, R.section, R.both]));
+    await ev(() => ACT["w11s-syntax"]()); await p.waitForSelector("#modalWrap .w11s-help", { timeout: 15000 });
+    ok(await ev(() => { const t = document.querySelector("#modalWrap .w11s-help").textContent; return /under:Handbook/.test(t) && /section:"budget approved"/.test(t); }), "the search syntax help lists the new terms");
+    await ev(() => closeModal());
+  });
 });

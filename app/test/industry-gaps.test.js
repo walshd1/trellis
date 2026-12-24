@@ -684,5 +684,26 @@ ok("IGU-42 the card of a linked page: title, icon, the pages above it, the start
   const long = A.hoverCard(pages.d); assert.deepStrictEqual([long.text.length, long.text.endsWith("word…"), long.path, long.icon], [320, true, [], ""]);
   assert.deepStrictEqual(A.hoverCard(pages.e), { title: "Empty", icon: "", path: [], text: "" });
 });
+ok("IGU-43 search scope: words on one line or in one section, a page's subtree, a folder; the query table", () => {
+  const Q = require("../js/notes/search-query.js").SearchQuery, NOW = { now: new Date() }; G.SearchQuery = Q;
+  const doc0 = G.document; G.document = undefined; // the file stops after its pure part where there is no document
+  try { delete require.cache[require.resolve("../js/notes/search-scope.js")]; require("../js/notes/search-scope.js"); } finally { G.document = doc0; }
+  const X = Q.scope;
+  assert.deepStrictEqual(X.wordsOf("  Budget   APPROVED "), ["budget", "approved"]);
+  const text = "The budget was discussed.\nNothing approved yet.\nBudget finally Approved in May.";
+  assert.deepStrictEqual([X.sameLine(text, ["budget", "approved"]), X.sameLine(text, ["budget", "nothing"]), X.sameLine(text, []), X.sameLine("", ["a"])], [true, false, false, false]);
+  const md = "intro budget\n# One\nbudget here\n```\n# not a heading approved\n```\n## Two\napproved there\n# Three\nalpha\nbeta";
+  assert.deepStrictEqual([X.sameSection(md, ["budget", "approved"]), X.sameSection(md, ["budget", "there"]), X.sameSection(md, ["alpha", "beta"]), X.sameSection(md, ["intro", "here"]), X.sameSection(md, ["two", "approved"]), X.sameSection(md, [])], [true, false, true, false, true, false]);
+  const pages = { a: { id: "a", title: "Team Handbook" }, b: { id: "b", title: "Leave", parentId: "a" }, c: { id: "c", title: "Forms", parentId: "b" }, d: { id: "d", title: "Elsewhere" }, l1: { id: "l1", title: "L1", parentId: "l2" }, l2: { id: "l2", title: "L2", parentId: "l1" } };
+  const folders = [{ id: "f1", title: "Projects", members: ["f2"] }, { id: "f2", title: "Alpha", parentId: "f1", members: ["d"] }];
+  const o = { get: id => pages[id], title: p => p.title, folders: () => folders }, u = (id, v) => X.under(pages[id], v, o);
+  assert.deepStrictEqual([u("c", "team handbook"), u("a", "Team Handbook"), u("c", "leave"), u("c", "B"), u("d", "team handbook"), u("c", "team"), u("c", ""), X.under(null, "x", o)], [true, true, true, true, false, false, false, false]);
+  assert.deepStrictEqual([u("d", "alpha"), u("d", "projects"), u("d", "f1"), u("c", "projects"), u("l1", "nothing"), u("l1", "l2")], [true, true, true, false, false, true]);
+  const doc = { kind: "page", title: "T", text: "under:x plain", id: "p1" }; assert.strictEqual(Q.compile("under:x", NOW).test(doc), true, "an unregistered key is a plain word, as before");
+  Q.more.under = v => d => d.id === v; Q.FIELDS.push("under");
+  try {
+    assert.deepStrictEqual([Q.compile("under:p1", NOW).test(doc), Q.compile("under:zz", NOW).test(doc), Q.compile("-under:zz plain", NOW).test(doc), Q.compile('under:"p1"', NOW).test(doc), Q.compile("under:p1", NOW).needsAdvanced], [true, false, true, true, true]);
+  } finally { delete Q.more.under; Q.FIELDS.pop(); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

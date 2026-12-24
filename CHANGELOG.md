@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: three more search terms for notes and pages. `under:Handbook` keeps the page with that title and the pages
+  below it (or the pages in a folder with that name); `line:"budget approved"` wants every word on one line and
+  `section:"budget approved"` in one section under a heading. They combine with the other terms and can be negated;
+  the search syntax help lists them. Tests: IG-50, IGU-43.
 - App: a saved version of a page can be given a name and a note saying what changed (Version history). The list shows
   both; a named version is kept and the next edit starts a new one. The name stays on this device. Tests: IG-49.
 - App: hovering a link to a page (or moving keyboard focus to it) shows a small card with where the page sits, its
