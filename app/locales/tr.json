@@ -9340,6 +9340,7 @@
   "pgv.save": "Doğrulandı olarak işaretle",
   "pgv.done": "{date} tarihine kadar doğrulandı olarak işaretlendi.",
   "pgv.cleared": "İşaret kaldırıldı.",
+  "pgh.empty": "Bu sayfada henüz metin yok.",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

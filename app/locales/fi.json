@@ -9340,6 +9340,7 @@
   "pgv.save": "Merkitse vahvistetuksi",
   "pgv.done": "Merkitty vahvistetuksi {date} asti.",
   "pgv.cleared": "Merkintä poistettiin.",
+  "pgh.empty": "Tällä sivulla ei ole vielä tekstiä.",
   "bill.title": "Tuntilista",
   "bill.prev": "Aiempi viikko",
   "bill.next": "Myöhempi viikko",

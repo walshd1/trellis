@@ -9340,6 +9340,7 @@
   "pgv.save": "Contrassegna come verificata",
   "pgv.done": "Contrassegnata come verificata fino al {date}.",
   "pgv.cleared": "Il contrassegno è stato rimosso.",
+  "pgh.empty": "Questa pagina non ha ancora testo.",
   "bill.title": "Foglio ore",
   "bill.prev": "Settimana precedente",
   "bill.next": "Settimana successiva",

@@ -9340,6 +9340,7 @@
   "pgv.save": "Tandai terverifikasi",
   "pgv.done": "Ditandai terverifikasi sampai {date}.",
   "pgv.cleared": "Tanda dihapus.",
+  "pgh.empty": "Halaman ini belum berisi teks.",
   "bill.title": "Lembar waktu",
   "bill.prev": "Minggu sebelumnya",
   "bill.next": "Minggu berikutnya",

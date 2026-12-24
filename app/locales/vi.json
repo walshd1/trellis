@@ -9340,6 +9340,7 @@
   "pgv.save": "Đánh dấu đã xác minh",
   "pgv.done": "Đã đánh dấu là đã xác minh đến {date}.",
   "pgv.cleared": "Đã gỡ dấu.",
+  "pgh.empty": "Trang này chưa có nội dung.",
   "bill.title": "Bảng chấm công",
   "bill.prev": "Tuần trước",
   "bill.next": "Tuần sau",

@@ -9340,6 +9340,7 @@
   "pgv.save": "Megjelölés ellenőrzöttként",
   "pgv.done": "Ellenőrzöttként megjelölve {date}-ig.",
   "pgv.cleared": "A jelölés eltávolítva.",
+  "pgh.empty": "Ezen az oldalon még nincs szöveg.",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",

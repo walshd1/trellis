@@ -9362,6 +9362,7 @@
   "pgv.save": "Mark as verified",
   "pgv.done": "Marked as verified until {date}.",
   "pgv.cleared": "The mark was removed.",
+  "pgh.empty": "This page has no text yet.",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

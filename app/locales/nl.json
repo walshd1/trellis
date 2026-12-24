@@ -9340,6 +9340,7 @@
   "pgv.save": "Markeren als geverifieerd",
   "pgv.done": "Gemarkeerd als geverifieerd tot {date}.",
   "pgv.cleared": "De markering is verwijderd.",
+  "pgh.empty": "Deze pagina heeft nog geen tekst.",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

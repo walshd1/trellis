@@ -274,6 +274,10 @@
    "area": "notes",
    "note": "The publish reference tree:<page id>: a page and its sub-pages as one public page with a contents list; loaded with the \"publish\" Lazy group."
   },
+  "js/notes/page-hover.js": {
+   "area": "notes",
+   "note": "The preview card of a linked page on hovering or focusing a page link; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-verify.js": {
    "area": "notes",
    "note": "A page verified by an owner until a date (page.verified); the header chip asks for a new review after that day. Loaded with the \"editor\" Lazy group."

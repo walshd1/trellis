@@ -9340,6 +9340,7 @@
   "pgv.save": "확인됨으로 표시",
   "pgv.done": "{date}까지 확인됨으로 표시했습니다.",
   "pgv.cleared": "표시를 제거했습니다.",
+  "pgh.empty": "이 페이지에는 아직 텍스트가 없습니다.",
   "bill.title": "작업 시간표",
   "bill.prev": "이전 주",
   "bill.next": "다음 주",

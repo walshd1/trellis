@@ -361,6 +361,7 @@ declare var AFE: any;
 declare var PagesStore: any;
 /** js/notes/pages.js */
 declare var AFP: any;
+declare var Zettel: any; // js/notes/zettel.js (start-up): the slip box; Zettel.on() says whether Zettelkasten mode is on
 /** js/notes/zettel.js */
 declare var ZK: any;
 /** js/plane/plane.js */

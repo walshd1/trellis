@@ -9340,6 +9340,7 @@
   "pgv.save": "Marchează ca verificată",
   "pgv.done": "Marcată ca verificată până la {date}.",
   "pgv.cleared": "Marcajul a fost eliminat.",
+  "pgh.empty": "Această pagină nu are încă text.",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

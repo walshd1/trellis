@@ -9340,6 +9340,7 @@
   "pgv.save": "Marcar como verificada",
   "pgv.done": "Marcada como verificada hasta el {date}.",
   "pgv.cleared": "Se quitó la marca.",
+  "pgh.empty": "Esta página aún no tiene texto.",
   "bill.title": "Hoja de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana siguiente",

@@ -1218,4 +1218,23 @@ H.run(async () => {
     await p.waitForFunction(() => !document.querySelector(".pgv-chip"), null, { timeout: 10000 });
     ok(await ev(id => AFP.get(id).verified === null && AFP.reviewDue().length === 0, id), "removing the mark clears it");
   });
+
+  /* IG-48: hovering a link to a page shows a card with the page's place in the tree, its title and the start of its
+     text; moving away or pressing Escape closes it; a trashed page shows none. */
+  await T("IG-48", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); AFP.test.hoverDelay = 0;
+      const top = AFP.create({ title: "Handbook", body: "Top." }).id, target = AFP.create({ title: "Leave policy", body: "# Rules\n\nTwenty-five days a year. " + "More text. ".repeat(60), parentId: top }).id, empty = AFP.create({ title: "Blank", body: "" }).id;
+      const src = AFP.create({ title: "Notes", body: "See [[Leave policy]] and [[Blank]]." }).id; return { target, empty, src, zk: Zettel.on() }; });
+    await ev(I => go("page-" + I.src), I); await p.waitForSelector(`[data-zk-prev="${I.target}"]`, { timeout: 15000 });
+    ok(!I.zk && await ev(() => !document.querySelector("#pgh-pop:not([hidden])")), "no card before hovering");
+    await p.hover(`[data-zk-prev="${I.target}"]`); await p.waitForSelector("#pgh-pop:not([hidden])", { timeout: 10000 });
+    const a = await ev(() => { const b = document.getElementById("pgh-pop"); return { path: b.querySelector(".pgh-path").textContent, title: b.querySelector(".pgh-h b").textContent, text: b.querySelector(".pgh-b").textContent, role: b.getAttribute("role"), zk: !!document.querySelector("#zk-pop:not([hidden])") }; });
+    ok(a.path === "Handbook" && a.title === "Leave policy" && /^Rules Twenty-five days a year\./.test(a.text) && a.text.endsWith("…") && a.text.length <= 321 && a.role === "tooltip" && !a.zk, "the card shows where the page sits, its title and the start of its text: " + JSON.stringify([a.path, a.title, a.text.slice(0, 40), a.text.length]));
+    await p.keyboard.press("Escape"); ok(await ev(() => document.getElementById("pgh-pop").hidden), "Escape closes the card");
+    await p.hover(`[data-zk-prev="${I.empty}"]`); await p.waitForSelector("#pgh-pop:not([hidden])", { timeout: 10000 });
+    ok(await ev(() => /no text yet/.test(document.querySelector("#pgh-pop .pgh-b").textContent) && !document.querySelector("#pgh-pop .pgh-path")), "a page without text says so, a top page shows no path");
+    await p.mouse.move(2, 2); await p.waitForFunction(() => document.getElementById("pgh-pop").hidden, null, { timeout: 10000 });
+    const gone = await ev(I => { AFP.trash(I.target); const el = document.createElement("span"); el.dataset.zkPrev = I.target; AFP.showHover(el); return document.getElementById("pgh-pop").hidden; }, I);
+    ok(gone, "moving away closes the card; a trashed page shows none");
+  });
 });

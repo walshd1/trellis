@@ -9340,6 +9340,7 @@
   "pgv.save": "Označit jako ověřené",
   "pgv.done": "Označeno jako ověřené do {date}.",
   "pgv.cleared": "Označení bylo odebráno.",
+  "pgh.empty": "Tato stránka zatím nemá žádný text.",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

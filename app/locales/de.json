@@ -9340,6 +9340,7 @@
   "pgv.save": "Als bestätigt markieren",
   "pgv.done": "Als bestätigt markiert bis {date}.",
   "pgv.cleared": "Die Markierung wurde entfernt.",
+  "pgh.empty": "Diese Seite hat noch keinen Text.",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

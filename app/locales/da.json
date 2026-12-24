@@ -9340,6 +9340,7 @@
   "pgv.save": "Markér som bekræftet",
   "pgv.done": "Markeret som bekræftet til {date}.",
   "pgv.cleared": "Mærket blev fjernet.",
+  "pgh.empty": "Denne side har ingen tekst endnu.",
   "bill.title": "Timeseddel",
   "bill.prev": "Tidligere uge",
   "bill.next": "Senere uge",

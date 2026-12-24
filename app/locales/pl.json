@@ -9340,6 +9340,7 @@
   "pgv.save": "Oznacz jako zweryfikowaną",
   "pgv.done": "Oznaczono jako zweryfikowaną do {date}.",
   "pgv.cleared": "Oznaczenie zostało usunięte.",
+  "pgh.empty": "Ta strona nie ma jeszcze tekstu.",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

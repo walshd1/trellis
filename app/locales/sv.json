@@ -9340,6 +9340,7 @@
   "pgv.save": "Markera som verifierad",
   "pgv.done": "Markerad som verifierad till {date}.",
   "pgv.cleared": "Markeringen togs bort.",
+  "pgh.empty": "Den här sidan har ingen text ännu.",
   "bill.title": "Tidrapport",
   "bill.prev": "Tidigare vecka",
   "bill.next": "Senare vecka",

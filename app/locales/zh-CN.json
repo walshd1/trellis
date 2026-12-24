@@ -9340,6 +9340,7 @@
   "pgv.save": "标记为已验证",
   "pgv.done": "已标记为验证至 {date}。",
   "pgv.cleared": "标记已移除。",
+  "pgh.empty": "此页面还没有文字。",
   "bill.title": "工时表",
   "bill.prev": "上一周",
   "bill.next": "下一周",

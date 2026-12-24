@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: hovering a link to a page (or moving keyboard focus to it) shows a small card with where the page sits, its
+  title and the start of its text. Until now only the slip box had this, and only with Zettelkasten mode on.
+  Tests: IG-48, IGU-42.
 - App: a page can be marked as verified. More → "Verify this page…" records who checked it and until which day; the
   page header shows "Verified by … until …" and, from the day after, asks for a new review. Tests: IG-47, IGU-41.
 - App and server: publish a page with its sub-pages. The Share dialog of a page that has sub-pages offers "With

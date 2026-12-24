@@ -673,5 +673,16 @@ ok("IGU-41 a verified page: the state on a day, the day a check holds until, the
   assert.ok(/pgv-ok/.test(chip(pages[0])) && /Verified by Kim until (<|&lt;)2027-03-10(>|&gt;)/.test(chip(pages[0])), chip(pages[0])); assert.ok(/pgv-due/.test(chip(pages[1])) && /Review due/.test(chip(pages[1])));
   assert.deepStrictEqual([chip(pages[2]), String(head[0](pages[0], "tasks")), more[0]({ deletedAt: 5 }, () => "x"), more[0]({}, a => a)], ["", "", "", "pgv-open"]);
 });
+ok("IGU-42 the card of a linked page: title, icon, the pages above it, the start of its text", () => {
+  const pages = { a: { id: "a", title: "Top" }, b: { id: "b", title: "Mid", parentId: "a" }, c: { id: "c", title: "Leaf", icon: "🌿", parentId: "b", body: "  One\n\n two   three " }, d: { id: "d", title: "Long", body: "word ".repeat(100) }, e: { id: "e", title: "Empty" } };
+  const anc = p => { const out = []; let c = p; while (c && c.parentId) { c = pages[c.parentId]; if (c) out.unshift(c); } return out; };
+  G.AFP = { test: {}, get: id => pages[id], _h: { plain: md => String(md || ""), titleOf: p => p.title, ancestors: anc, iconH: i => i } }; G.Zettel = { on: () => false };
+  const D = G.document, had = D.addEventListener; D.addEventListener = D.addEventListener || (() => {});
+  delete require.cache[require.resolve("../js/notes/page-hover.js")]; require("../js/notes/page-hover.js"); if (!had) delete D.addEventListener;
+  const A = G.AFP;
+  assert.deepStrictEqual(A.hoverCard(pages.c), { title: "Leaf", icon: "🌿", path: ["Top", "Mid"], text: "One two three" });
+  const long = A.hoverCard(pages.d); assert.deepStrictEqual([long.text.length, long.text.endsWith("word…"), long.path, long.icon], [320, true, [], ""]);
+  assert.deepStrictEqual(A.hoverCard(pages.e), { title: "Empty", icon: "", path: [], text: "" });
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

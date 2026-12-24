@@ -9340,6 +9340,7 @@
   "pgv.save": "確認済みにする",
   "pgv.done": "{date} まで確認済みにしました。",
   "pgv.cleared": "マークを外しました。",
+  "pgh.empty": "このページにはまだテキストがありません。",
   "bill.title": "タイムシート",
   "bill.prev": "前の週",
   "bill.next": "次の週",

@@ -626,6 +626,7 @@
     "pgv.save",
     "pgv.done",
     "pgv.cleared",
+    "pgh.empty",
     "bill.title",
     "bill.prev",
     "bill.next",
