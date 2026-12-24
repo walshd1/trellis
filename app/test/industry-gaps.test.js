@@ -968,5 +968,31 @@ ok("IGU-55 PDF highlights: page numbers, the link to a page, adding and removing
     assert.strictEqual(G.FilesUI.sections.length, 1);
   } finally { Object.assign(G, was); }
 });
+ok("IGU-56 suggested edits: where two texts differ, words, carrying a proposal over, accept and reject", () => {
+  const keep = ["AFP", "ACT", "addStyle", "HtmlTag", "S"], was = Object.fromEntries(keep.map(k => [k, G[k]]));
+  const pg = { id: "p1", body: "one\ntwo\nthree\nfour\nfive" }, pages = { p1: pg, lk: { id: "lk", body: "x", locked: true } };
+  G.AFP = { moreItems: [], headExtras: [], get: id => pages[id], update: (id, patch) => { Object.assign(pages[id], patch); } };
+  G.ACT = {}; G.addStyle = () => {}; G.HtmlTag = { html: () => "" }; G.S = { settings: { myName: "Kim" } };
+  try {
+    delete require.cache[require.resolve("../js/notes/page-suggest.js")]; require("../js/notes/page-suggest.js"); const SG = G.AFP.suggest, L = s => s.split("");
+    assert.deepStrictEqual(SG.ranges(L("abc"), L("abc")), []); assert.deepStrictEqual(SG.ranges([], L("ab")), [{ a0: 0, a1: 0, b0: 0, b1: 2 }]);
+    assert.deepStrictEqual(SG.ranges(L("abcdef"), L("abXdeYYf")), [{ a0: 2, a1: 3, b0: 2, b1: 3 }, { a0: 5, a1: 5, b0: 5, b1: 7 }], "a replaced item and an insertion, in order");
+    assert.deepStrictEqual(SG.ranges(L("abcd"), L("ad")), [{ a0: 1, a1: 3, b0: 1, b1: 1 }], "a removal");
+    const big = Array.from({ length: 2100 }, (_, i) => "a" + i), big2 = Array.from({ length: 2100 }, (_, i) => "b" + i);
+    assert.deepStrictEqual(SG.ranges(["s"].concat(big, ["e"]), ["s"].concat(big2, ["e"])), [{ a0: 1, a1: 2101, b0: 1, b1: 2101 }], "too large to match: one change between the shared start and end");
+    assert.deepStrictEqual(SG.words("two days a week", "three days a  week now"), [{ op: "del", text: "two" }, { op: "add", text: "three" }, { op: "same", text: " days a" }, { op: "del", text: " " }, { op: "add", text: "  " }, { op: "same", text: "week" }, { op: "add", text: " now" }]);
+    assert.deepStrictEqual(SG.rebase("a\nb\nc\nd\ne", "a\nb\nc\nd\ne\nf", "a\nB\nc\nd\ne"), { body: "a\nB\nc\nd\ne\nf", dropped: 0 }, "an edit elsewhere and the proposal both hold");
+    assert.deepStrictEqual(SG.rebase("a\nb\nc\nd\ne", "a\nb2\nc\nd\ne", "a\nB\nc\nd\nE"), { body: "a\nb2\nc\nd\nE", dropped: 1 }, "a proposed change to an edited line is left out");
+    assert.deepStrictEqual(SG.rebase("a\nb\nc", "a\nb\nc", "a\nc"), { body: "a\nc", dropped: 0 });
+    assert.strictEqual(SG.save("p1", "one\nTWO\nthree\nfour\nfive\nsix"), 2); assert.deepStrictEqual([pg.body, pg.sugg.by, pg.sugg.base], ["one\ntwo\nthree\nfour\nfive", "Kim", pg.body], "the page keeps its text");
+    assert.strictEqual(SG.resolve("p1", 0, true), true); assert.strictEqual(pg.body, "one\nTWO\nthree\nfour\nfive"); assert.strictEqual(SG.count(pg), 1);
+    assert.strictEqual(SG.resolve("p1", 5, true), false); assert.strictEqual(SG.resolve("p1", 0, false), true); assert.deepStrictEqual([pg.body, pg.sugg], ["one\nTWO\nthree\nfour\nfive", null], "rejecting the last change ends the proposal");
+    SG.save("p1", "ONE\nTWO\nthree\nfour\nFIVE"); pg.body = "one\nTWO\nthree\nfour\nfive!";
+    assert.deepStrictEqual([SG.pending(pg).body, SG.pending(pg).dropped, SG.count(pg)], ["ONE\nTWO\nthree\nfour\nfive!", 1, 1], "after the page was edited: one change still fits, one does not");
+    assert.strictEqual(SG.resolveAll("p1", true), true); assert.deepStrictEqual([pg.body, pg.sugg], ["ONE\nTWO\nthree\nfour\nfive!", null]);
+    assert.strictEqual(SG.save("p1", pg.body), 0); assert.strictEqual(pg.sugg, null, "the same text is no proposal");
+    assert.strictEqual(SG.save("lk", "y"), -1); assert.strictEqual(pages.lk.sugg, undefined, "a locked page takes none");
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

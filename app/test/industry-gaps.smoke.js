@@ -1773,4 +1773,42 @@ H.run(async () => {
     await ev(() => go("file-igtxt")); await p.waitForSelector("#foPrev pre.fo-text", { timeout: 15000 });
     ok(await ev(() => !document.querySelector(".fom") && !!document.querySelector(".fo-page")), "a file that is not a PDF has no such section");
   });
+
+  /* IG-66: suggested edits. Page More → Suggest edits keeps a changed text beside the page; the chip opens the review
+     with each change in place; Accept writes one into the page, Reject drops one; a proposal is carried over when the
+     page changes, and a change that no longer fits is left out; a locked page takes no suggestions. */
+  await T("IG-66", async ({ p, ev, ok }) => {
+    const BODY = "# Policy\n\nStaff may work from home two days a week.\n\nRequests go to the team lead.\n\nLast line stays.";
+    const id = await ev(async BODY => { await Lazy.load("editor"); setSetting("myName", "Kim"); const pg = AFP.create({ title: "Policy", body: BODY }); go("page-" + pg.id); return pg.id; }, BODY);
+    await p.waitForSelector(".afp-body .afe-ed", { timeout: 15000 });
+    await ev(id => ACT["afp-more"](document.body, null, { v: id }), id); await p.waitForSelector('#modalWrap [data-act="sg-edit"]', { timeout: 10000 });
+    await p.click('#modalWrap [data-act="sg-edit"]'); await p.waitForSelector("#modalWrap .sg-ed .afe-ed", { timeout: 10000 });
+    await p.click("#modalWrap .sg-ed .afe-ed"); await p.keyboard.press("Control+End"); await p.keyboard.type(" More.");
+    await p.click('#modalWrap [data-act="sg-save"]'); await p.waitForFunction(id => !!AFP.get(id).sugg, id, { timeout: 10000 });
+    await p.waitForSelector(".sg-chip", { timeout: 10000 });
+    const one = await ev(id => { const x = AFP.get(id); return { body: x.body, prop: x.sugg.body, by: x.sugg.by, chip: document.querySelector(".sg-chip").textContent, shown: document.querySelector(".afp-body .afe-ed").innerText.includes("More.") }; }, id);
+    ok(one.body === BODY && /Last line stays\. More\.\s*$/.test(one.prop) && one.by === "Kim" && one.chip === "✎ Suggested edits: 1" && !one.shown, "what is typed in the suggestion editor is kept beside the page; the page keeps its text and shows a chip: " + JSON.stringify([one.chip, one.by, one.shown]));
+    const n2 = await ev(([id, BODY]) => { const n = AFP.suggest.save(id, BODY.replace("two days", "three days").replace("Last line stays.", "A new paragraph.\n\nLast line stays. More.")); render(); return n; }, [id, BODY]);
+    await p.waitForFunction(() => (document.querySelector(".sg-chip") || {}).textContent === "✎ Suggested edits: 2", null, { timeout: 10000 });
+    await p.click(".sg-chip"); await p.waitForSelector("#modalWrap .sg-hunk", { timeout: 10000 });
+    const rev = await ev(() => ({ n: document.querySelectorAll("#modalWrap .sg-hunk").length, del: [...document.querySelectorAll('#modalWrap .sg-hunk[data-sg-k="0"] del')].map(d => d.lastChild.textContent), ins: [...document.querySelectorAll('#modalWrap .sg-hunk[data-sg-k="0"] ins')].map(d => d.lastChild.textContent),
+      line: document.querySelector('#modalWrap .sg-hunk[data-sg-k="0"] .sg-text').innerText.replace(/\s+/g, " ").trim(), by: document.querySelector("#modalWrap .sg-by").textContent, same: [...document.querySelectorAll("#modalWrap .sg-same")].map(d => d.textContent), h2: [...document.querySelectorAll('#modalWrap .sg-hunk[data-sg-k="1"] ins')].length }));
+    ok(n2 === 2 && rev.n === 2 && rev.del.join() === "two" && rev.ins.join() === "three" && /Staff may work from home Removed: two ?Added: three days a week\./.test(rev.line) && /Suggested by Kim · Suggested edits: 2/.test(rev.by) && rev.same.includes("# Policy") && rev.same.includes("Requests go to the team lead.") && rev.h2 === 3,
+      "the review shows the page's lines with each change in place, word by word inside a changed line: " + JSON.stringify(rev));
+    await p.click('#modalWrap .sg-hunk[data-sg-k="0"] [data-act="sg-acc"]');
+    await p.waitForFunction(id => /three days/.test(AFP.get(id).body) && document.querySelectorAll("#modalWrap .sg-hunk").length === 1 && /three days/.test(document.querySelector(".afp-body .afe-ed").innerText), id, { timeout: 10000 });
+    ok(await ev(id => !/A new paragraph/.test(AFP.get(id).body) && AFP.suggest.count(AFP.get(id)) === 1 && document.querySelector(".sg-chip").textContent === "✎ Suggested edits: 1", id), "Accept writes that one change into the page (the page shows it); the other stays proposed");
+    await p.click('#modalWrap .sg-hunk[data-sg-k="0"] [data-act="sg-rej"]');
+    await p.waitForFunction(id => AFP.get(id).sugg === null && document.getElementById("modalWrap").hidden && !document.querySelector(".sg-chip"), id, { timeout: 10000 });
+    ok(await ev(([id, BODY]) => AFP.get(id).body === BODY.replace("two days", "three days"), [id, BODY]), "Reject drops the change; with none left the proposal, the chip and the dialog are gone");
+    await ev(id => { const b = AFP.get(id).body; AFP.suggest.save(id, b.replace("three days", "four days").replace("Last line stays.", "Last line stays!")); AFP.update(id, { body: b.replace("Last line stays.", "The last line was rewritten.") }); render(); }, id);
+    await p.waitForFunction(() => (document.querySelector(".sg-chip") || {}).textContent === "✎ Suggested edits: 1", null, { timeout: 10000 });
+    await p.click(".sg-chip"); await p.waitForSelector("#modalWrap .sg-hunk", { timeout: 10000 });
+    const left = await ev(() => document.querySelector("#modalWrap .sg-by").textContent);
+    await p.click('#modalWrap [data-act="sg-all"][data-k="1"]'); await p.waitForFunction(id => AFP.get(id).sugg === null && document.getElementById("modalWrap").hidden, id, { timeout: 10000 });
+    ok(/Left out because the page changed there: 1/.test(left) && await ev(id => { const b = AFP.get(id).body; return /four days/.test(b) && /The last line was rewritten\./.test(b) && !/stays!/.test(b); }, id), "after the page was edited the proposal is carried over; the change that no longer fits is left out and counted; Accept all writes the rest");
+    await ev(id => { AFP.update(id, { locked: true }); ACT["afp-more"](document.body, null, { v: id }); }, id); await p.waitForSelector("#modalWrap .modal", { timeout: 10000 });
+    ok(await ev(id => !document.querySelector('#modalWrap [data-act="sg-edit"]') && AFP.suggest.save(id, "x") === -1 && !AFP.get(id).sugg, id), "a locked page takes no suggestions");
+    await ev(() => closeModal());
+  });
 });

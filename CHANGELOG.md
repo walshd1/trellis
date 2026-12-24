@@ -635,6 +635,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: suggested edits. Page → More → "Suggest edits" opens the page's text in an editor of its own; what is changed
+  there is kept beside the page as a proposal (a new page field, `sugg`) and the page stays as it is. A chip under
+  the title ("Suggested edits: n") opens the review: the page's lines with each proposed change in place, removed
+  words struck through and added words marked, with Accept and Reject on each and Accept all / Reject all. If the
+  page was edited after the proposal was made, the proposal is carried over to the new text and the changes that no
+  longer fit are left out and counted. Not for locked pages, slip-box notes or whiteboards. Tests: IG-66, IGU-56.
 - App: PDF pages and highlights. The page of a PDF file has a section "Pages and highlights": type a page number to
   show the PDF at that page, copy a link to the page (`[[file:<id>#page=<n>|name, p. n]]`; in a page or a note its
   chip opens the PDF at that page), and keep highlights: passages pasted from the PDF with their page number, listed

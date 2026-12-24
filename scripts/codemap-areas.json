@@ -310,6 +310,10 @@
    "area": "notes",
    "note": "News block: a page's sub-pages as dated posts, newest first, with New post and a post date on each post; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/page-suggest.js": {
+   "area": "notes",
+   "note": "Suggested edits: a proposed text kept beside a page, reviewed change by change (accept, reject), carried over when the page changes; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."
