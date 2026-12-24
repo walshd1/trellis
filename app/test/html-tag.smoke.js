@@ -3218,6 +3218,7 @@ run(async () => {
   await T("HT-67", async ({ p, ev, ok }) => { // js/taskwarrior/shortcuts.js
     // A slot number from synced settings used to go into its attributes as it was; it is escaped now.
     await ev(() => { S.settings.featTaskwarrior = true; return Lazy.load("taskwarrior"); }); // before the fixture replaces TW4U
+    await ev(() => Lazy.load("editor")); // its files add palette commands, which the section lists: loaded now, not by the idle load between the two renderings
     const bad = await ev(() => { const keep = S.settings.userShortcuts; S.settings.userShortcuts = { slots: [{ n: '1"><img src=x onerror=alert(1)>', name: "", target: "" }], scripts: [] };
       try { return TW4U.html(); } finally { S.settings.userShortcuts = keep; } });
     ok(!/<img/.test(bad) && /data-n="1&quot;&gt;&lt;img/.test(bad), "a slot number with markup is escaped in the shortcuts section");

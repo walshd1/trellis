@@ -242,6 +242,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-06", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("editor")); // its files add palette entries (random page, bookmarks); else the list depends on whether the idle load has run
     await p.ev(() => {
       S.settings.w11sSaved = [{ id: "ss1", name: "Weeds", q: "weed", where: "all", pinned: true, updatedAt: 1 }]; saveSettings();
       if (window.OrgPlugins) OrgPlugins.running = { fake: { name: "Fake", commands: [{ id: "hello", label: "Say hello" }] } };
