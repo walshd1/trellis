@@ -3,7 +3,8 @@
  * The whole board, the selected frame or the selection as PNG (the standalone SVG drawn on a canvas at 2×), SVG (R.toSvg:
  * colours resolved; R.svgSafe: no scripts, no foreignObject, no event attributes, no href except data: pictures) or PDF
  * (TrellisEdgeless.pdf: one page per frame, or one page for the board / selection, each a JPEG with its title as text;
- * js/io/pdf-writer.js's PDF writer only sets text, so frames are rasterised). */
+ * js/io/pdf-writer.js's PDF writer only sets text, so frames are rasterised). The board also goes out as a JSON Canvas
+ * file (js/io/json-canvas.js, loaded on demand; test IG-57). */
 "use strict";
 (() => {
   const R = Edgeless._, M = R.M, IT = R.IT;
@@ -28,12 +29,17 @@
     });
   }
   const toBlob = (cv, type, q) => new Promise(res => cv.toBlob(res, type, q));
-  /** Export the board, the selected frame or the selection as SVG, PNG (2×) or PDF (one page per frame) and save it; toasts when the board is empty. @param {"svg"|"png"|"pdf"} fmt @param {"board"|"frame"|"sel"} which */
+  /** Export the board, the selected frame or the selection as SVG, PNG (2×) or PDF (one page per frame), or the board as a JSON Canvas file, and save it; toasts when the board is empty. @param {"svg"|"png"|"pdf"|"canvas"} fmt @param {"board"|"frame"|"sel"} which */
   async function exportAs(fmt, which) {
     const s = st(); if (!s || !s.els.size) { toast(IT("nothingExport", "The board is empty.")); return; }
     R.endEdit(true); const sc = scope(which); const name = fileBase() + (sc.frame ? " - " + String(sc.frame.title || "frame").slice(0, 40).replace(/[\\/:*?"<>|]+/g, " ") : "");
     try {
-      if (fmt === "svg") { const o = R.toSvg(sc); save(new Blob([o.svg], { type: "image/svg+xml" }), name + ".svg"); }
+      if (fmt === "canvas") { // an open board format (js/io/json-canvas.js); what has no form there is left out and counted
+        await lzJS("io/json-canvas"); const o = AFP.jsonCanvas.toCanvas([...s.els.values()], { title: id => { const p = AFP.get(id); return p ? AFP.titleOf(p) : id; } });
+        save(new Blob([JSON.stringify(o.canvas, null, "\t")], { type: "application/json" }), name + ".canvas");
+        if (o.skipped) toast(LX("jcv.skippedOut", "{n} elements have no JSON Canvas form and were left out.", { n: o.skipped }));
+      }
+      else if (fmt === "svg") { const o = R.toSvg(sc); save(new Blob([o.svg], { type: "image/svg+xml" }), name + ".svg"); }
       else if (fmt === "png") { const o = R.toSvg(sc); const cv = await raster(o.svg, o.box, 2); save(await toBlob(cv, "image/png"), name + ".png"); }
       else if (fmt === "pdf") {
         const frames = which === "board" ? M.frames([...s.els.values()]) : sc.frame ? [sc.frame] : [];
@@ -53,7 +59,7 @@
   R.exportAs = exportAs;
   ACT["edg-export-m"] = el => {
     const r = el.getBoundingClientRect(); const s = st(); const sel = [...s.sel].map(id => s.els.get(id)).filter(Boolean); const fr = sel.some(e => e.type === "frame");
-    const items = [[IT("ex.png", "Board as PNG"), "edg-export", "png:board"], [IT("ex.svg", "Board as SVG"), "edg-export", "svg:board"], [IT("ex.pdf", "Board as PDF (a page per frame)"), "edg-export", "pdf:board"]];
+    const items = [[IT("ex.png", "Board as PNG"), "edg-export", "png:board"], [IT("ex.svg", "Board as SVG"), "edg-export", "svg:board"], [IT("ex.pdf", "Board as PDF (a page per frame)"), "edg-export", "pdf:board"], [LX("jcv.menu", "Board as JSON Canvas"), "edg-export", "canvas:board"]];
     if (fr) items.push("-", [IT("ex.fpng", "Selected frame as PNG"), "edg-export", "png:frame"], [IT("ex.fsvg", "Selected frame as SVG"), "edg-export", "svg:frame"], [IT("ex.fpdf", "Selected frame as PDF"), "edg-export", "pdf:frame"]);
     if (sel.length) items.push("-", [IT("ex.spng", "Selection as PNG"), "edg-export", "png:sel"], [IT("ex.ssvg", "Selection as SVG"), "edg-export", "svg:sel"]);
     R.menuAt(r.left, r.bottom + 4, items, IT("export", "Export"));

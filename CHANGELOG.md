@@ -629,6 +629,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: whiteboards as JSON Canvas files (the open `.canvas` format), both ways. A board's Export menu has "Board as
+  JSON Canvas": shapes, texts, sticky notes and notes become text nodes, cards of pages become file nodes, frames
+  become groups, a mind map becomes its outline, attached connectors become edges; pen strokes, pictures and free
+  connectors have no form there and are counted in a notice. Pages → Import takes a `.canvas` file as a new
+  whiteboard page; every element is checked by the board model and nothing is fetched. Tests: IG-57, IGU-50.
 - App: a button block on a page. Slash → "Button" adds a button; "Edit" sets its label and what one click does: make
   a sub-page from a template and open it, add a task to a project and open it, or set this page's status. A button
   whose template or project is gone says so. Published pages and exports leave buttons out. Markdown form:

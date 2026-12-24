@@ -2037,6 +2037,13 @@ informational issues. All are fixed with regression tests, except the residuals 
   (`DXI.htmlToPage`), so a script, an event handler or a `javascript:` link in a note is dropped. Web links are kept
   only when they are `http(s)`; pictures come from the file itself; imported pages hold remote images until clicked.
   The MD5 in that file only matches an Evernote picture to its place in the note; it protects nothing.
+- **Whiteboards imported from a JSON Canvas file.** A `.canvas` file is untrusted. Its size is checked like any
+  import and it is read with `SafeJSON` (at most 5 MB, a shallow depth). Every element made from it passes the board
+  model's `validateElement` (the check the server applies to uploaded boards) or is left out, the whole board passes
+  `validateBoard`, and at most `MAX_ELEMENTS` elements are made. Text arrives as a note's Markdown, drawn by the
+  editor's sanitising renderer; a link node becomes a link only when it is `http(s)`, anything else is shown as code;
+  a file node is matched by name against the pages and never opened or fetched (`app/js/io/json-canvas.js`; tests
+  IG-57, IGU-50).
   `app/js/io/notes-import.js`, IG-54, IGU-47.
 - **Sharing a project into a space.** The copy leaves the Inbox mark, the personal publication settings and attachments'
   device name and Dropbox location behind; the Inbox project can't be shared (a clear message instead of a second Inbox in

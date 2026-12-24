@@ -134,7 +134,7 @@ const IOP = (() => {
     return { pages, projects: [] };
   }
   W.onenote = onenote; W.mht = mht;
-  W.importFile = async (f, parentId) => (/\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : /\.enex$/i.test(f.name) || (/\.zip$/i.test(f.name) && !(await bearZip(f))) ? (await more()).importFiles([f], parentId) : bear([f], parentId));
+  W.importFile = async (f, parentId) => (/\.canvas$/i.test(f.name) ? lzJS("io/json-canvas").then(() => AFP.jsonCanvas.importFile(f, parentId)) : /\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : /\.enex$/i.test(f.name) || (/\.zip$/i.test(f.name) && !(await bearZip(f))) ? (await more()).importFiles([f], parentId) : bear([f], parentId));
   W.act["iop-notes"] = el => { const fs = files(el); if (fs.length) return more().then(m => m.importFiles(fs, null)).then(done, fail); };
   W.act["iop-bear"] = el => { const fs = files(el); if (fs.length) return bear(fs, null).then(done, fail); };
   W.act["iop-onenote"] = el => { const fs = files(el); if (fs.length) return onenote(fs, null).then(done, fail); };

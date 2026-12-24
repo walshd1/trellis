@@ -71,7 +71,7 @@ const IOPS = (() => {
   const look = () => lzJS("io/io-look").then(() => IOPL);
   const W = { core, look, clip: null, bm: "" };
   // before the Obsidian reader (Bear backups have [[links]])
-  AFP.importers.unshift({ match: f => /\.(bear2bk|textpack|textbundle|bearnote|mht|mhtml|enex)$/i.test(f.name) || (/\.zip$/i.test(f.name) && core().then(m => m.isBearZip(f))), run: (f, p) => core().then(m => m.importFile(f, p)) });
+  AFP.importers.unshift({ match: f => /\.(bear2bk|textpack|textbundle|bearnote|mht|mhtml|enex|canvas)$/i.test(f.name) || (/\.zip$/i.test(f.name) && core().then(m => m.isBearZip(f))), run: (f, p) => core().then(m => m.importFile(f, p)) });
   const lazy = (ld, ks) => ks.split(" ").forEach(k => { ACT[k] = (...a) => ld().then(m => m.act[k](...a)); });
   lazy(core, "iop-bear iop-onenote iop-csv iop-exp iop-bm iop-notes");
   lazy(look, "iop-km-exp iop-km-imp iop-wp");

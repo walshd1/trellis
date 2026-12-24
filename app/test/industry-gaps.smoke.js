@@ -1454,4 +1454,35 @@ H.run(async () => {
     const r = await ev(async I => { const pub = DocsPublish.pageDoc(I.id); return { pub: pub.md, slash: !!(AFE.slashItems ? AFE.slashItems().find(x => x.id === "pgb-button") : true), md: AFP.buttons.buttonMd("status", "ready", "Mark as ready") }; }, I);
     ok(r.slash && r.md === "[[button:status|ready|Mark as ready]]" && !/button:/.test(r.pub) && /Intro/.test(r.pub), "the slash command is registered; a published page leaves the buttons out: " + JSON.stringify(r.pub));
   });
+
+  /* IG-57: whiteboards as JSON Canvas files. A board's Export menu writes a .canvas file (nodes and edges; a pen stroke
+     is left out with a notice); Pages → Import reads one back as a new whiteboard page that passes the board model and
+     opens. */
+  await T("IG-57", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { const M = TrellisEdgeless; let z = null; const k = () => (z = M.keyBetween(z, null));
+      const doc = AFP.create({ title: "Roadmap", body: "Where we go" }).id, b = AFP.create({ title: "Flow board" }).id;
+      const els = [{ id: "fr", type: "frame", x: 0, y: 0, w: 700, h: 400, z: k(), title: "Flow" }, { id: "a", type: "shape", kind: "rounded", x: 40, y: 60, w: 160, h: 80, z: k(), text: "Start", style: { fill: "green" } },
+        { id: "b", type: "sticky", x: 320, y: 60, w: 140, h: 140, z: k(), text: "Idea", style: { fill: "yellow" } }, { id: "card", type: "embed", x: 40, y: 220, w: 280, h: 120, z: k(), doc },
+        { id: "pen", type: "stroke", tool: "pen", x: 500, y: 300, w: 20, h: 20, z: k(), pts: [0, 0, 20, 20] }, { id: "c", type: "connector", from: { id: "a", a: [1, 0.5] }, to: { id: "b", a: [0, 0.5] }, z: k(), text: "then" }];
+      const bad = M.validateBoard(els); AFP.update(b, { mode: "edgeless", edgeless: els }); return { doc, b, bad }; });
+    await ev(I => go("page-" + I.b), I); await p.waitForSelector("#viewBody [data-act=edg-export-m]", { timeout: 20000 });
+    await p.click("#viewBody [data-act=edg-export-m]");
+    const [d] = await Promise.all([p.waitForEvent("download"), p.click('#viewBody .edg-menu [data-act=edg-export][data-v="canvas:board"]')]);
+    const text = require("fs").readFileSync(await d.path(), "utf8"), cv = JSON.parse(text);
+    ok(I.bad === null && d.suggestedFilename() === "Flow board.canvas" && cv.nodes.map(n => n.type + ":" + n.id).join(",") === "group:fr,text:a,text:b,file:card" && cv.nodes[1].color === "4" && cv.nodes[3].file === "Roadmap.md" && cv.nodes.every(n => [n.x, n.y, n.width, n.height].every(Number.isInteger)),
+      "Export → Board as JSON Canvas writes the nodes: " + d.suggestedFilename() + " " + cv.nodes.map(n => n.type + ":" + n.id).join(","));
+    ok(cv.edges.length === 1 && cv.edges[0].fromNode === "a" && cv.edges[0].toNode === "b" && cv.edges[0].fromSide === "right" && cv.edges[0].toSide === "left" && cv.edges[0].toEnd === "arrow" && cv.edges[0].label === "then", "and the connector as an edge: " + JSON.stringify(cv.edges));
+    const said = await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some(t => /1 elements have no JSON Canvas form/.test(t.textContent)), null, { timeout: 10000 }).then(() => true, () => false);
+    ok(said, "the pen stroke has no form in the format: a notice says one element was left out");
+    const R = await ev(async text => { const f = new File([text], "Flow copy.canvas", { type: "application/json" });
+      let hit = false; for (const i of AFP.importers) { if (i.match && await i.match(f)) { hit = true; const r = await i.run(f, null); const pg = AFP.get(r.pages[0].id);
+        return { hit, title: AFP.titleOf(pg), mode: pg.mode, types: pg.edgeless.map(e => e.type).join(","), bad: TrellisEdgeless.validateBoard(pg.edgeless), id: pg.id, fresh: pg.edgeless.every(e => !["fr", "a", "b", "card", "c"].includes(e.id)), conn: pg.edgeless.find(e => e.type === "connector"), ids: pg.edgeless.map(e => e.id), doc: (pg.edgeless.find(e => e.type === "embed") || {}).doc }; } }
+      return { hit }; }, text);
+    ok(R.hit && R.title === "Flow copy" && R.mode === "edgeless" && R.types === "frame,note,note,embed,connector" && R.bad === null && R.fresh && R.doc === I.doc, "Pages → Import takes the .canvas file as a new whiteboard: " + JSON.stringify([R.title, R.mode, R.types, R.bad]));
+    ok(R.conn && R.ids.includes(R.conn.from.id) && R.ids.includes(R.conn.to.id) && R.conn.text === "then" && String(R.conn.from.a) === "1,0.5", "the edge is a connector between the new elements, its side kept");
+    await ev(R => go("page-" + R.id), R); await p.waitForSelector("#viewBody .edg", { timeout: 20000 });
+    const shown = await p.waitForFunction(() => /Start/.test(document.querySelector("#viewBody .edg").textContent) && /Idea/.test(document.querySelector("#viewBody .edg").textContent), null, { timeout: 15000 }).then(() => true, () => false);
+    const junk = await ev(async () => { const f = new File(['{"nodes": "no"}'], "bad.canvas"); const n = AFP.pages({ all: true }).length; let err = ""; for (const i of AFP.importers) { if (i.match && await i.match(f)) { try { await i.run(f, null); } catch (e) { err = String(e.message || e); } break; } } return { err, same: AFP.pages({ all: true }).length === n }; });
+    ok(shown && /not a JSON Canvas file/.test(junk.err) && junk.same, "the imported board opens and shows its text; a file that is not a canvas is refused and makes no page: " + junk.err);
+  });
 });

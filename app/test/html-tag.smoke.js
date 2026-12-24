@@ -2035,8 +2035,8 @@ const SEED_PV = () => {
 const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, A = AFP, V = A._v, out = {}, keep = { cal: S.ui.afpCal, m: A.moreItems.length, h: A.headExtras.length, x: A.pageExtras.length };
   const norm = h => { const t = document.createElement("template"); t.innerHTML = h; return t.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); };
-  // the Watch items (WKT-05), Hide from lists (WKT-13), Page status (WKT-14) and .odt (WKT-10) and .enex (IG-54) in the import picker came after the conversion: left out of both sides
-  const modal = () => norm(document.querySelector("#modalWrap .modal").innerHTML).replace(/<button type="button" class="choice afp-mi "[^>]*data-act="afp-(?:watch|hide|pstatus)"[^>]*>.*?<\/button>/g, "").replace(".docx,.odt,.enex,", ".docx,").replace(",application/vnd.oasis.opendocument.text", "");
+  // the Watch items (WKT-05), Hide from lists (WKT-13), Page status (WKT-14) and .odt (WKT-10), .enex (IG-54) and .canvas (IG-57) in the import picker came after the conversion: left out of both sides
+  const modal = () => norm(document.querySelector("#modalWrap .modal").innerHTML).replace(/<button type="button" class="choice afp-mi "[^>]*data-act="afp-(?:watch|hide|pstatus)"[^>]*>.*?<\/button>/g, "").replace(".docx,.odt,.enex,.canvas,", ".docx,").replace(",application/vnd.oasis.opendocument.text", "");
   const act = (name, v, ds = {}) => { ACT[name]({ dataset: ds }, null, { v }); const h = modal(); closeModal(); return h; };
   S.ui.afpCal = "2026-03";
   try {

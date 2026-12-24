@@ -814,5 +814,61 @@ ok("IGU-49 button lines: writing and reading; what a click does; exports leave t
     assert.ok(!/button:/.test(JSON.stringify(doc)) && /Before/.test(JSON.stringify(doc)) && /After/.test(JSON.stringify(doc)), "an export leaves the button line out");
   } finally { Object.assign(G, was); }
 });
+ok("IGU-50 JSON Canvas: a board out and back; colours, sides, arrowheads; what is refused or left out", () => {
+  const E = require("../lib/edgeless-model.js"), M = E.TrellisEdgeless || E.default || E; const wasM = G.TrellisEdgeless; G.TrellisEdgeless = M; G.AFP = {};
+  try {
+    delete require.cache[require.resolve("../js/io/json-canvas.js")]; require("../js/io/json-canvas.js"); const C = G.AFP.jsonCanvas;
+    let z = null; const k = () => (z = M.keyBetween(z, null));
+    const els = [
+      { id: "fr", type: "frame", x: 0, y: 0, w: 800, h: 600, z: k(), title: "Plan" },
+      { id: "a", type: "shape", kind: "rect", x: 10.4, y: 20.6, w: 100, h: 50, z: k(), text: "Start", style: { fill: "green" } },
+      { id: "b", type: "sticky", x: 300, y: 20, w: 120, h: 120, z: k(), text: "Idea", style: { fill: "yellow" } },
+      { id: "n", type: "note", x: 10, y: 200, w: 300, h: 160, z: k(), md: "# Note\n\n- one" },
+      { id: "card", type: "embed", x: 400, y: 200, w: 300, h: 120, z: k(), doc: "p1" },
+      { id: "pen", type: "stroke", tool: "pen", x: 5, y: 5, w: 10, h: 10, z: k(), pts: [0, 0, 10, 10] },
+      { id: "c1", type: "connector", from: { id: "a", a: [1, 0.5] }, to: { id: "b", a: "auto" }, z: k(), text: "then", style: { stroke: "#abc" } },
+      { id: "c2", type: "connector", from: { id: "b", a: [0.5, 1] }, to: { id: "n", a: [0.1, 0.5] }, sa: "triangle", ea: "none", z: k() },
+      { id: "c3", type: "connector", from: { id: "a" }, to: { x: 900, y: 900 }, z: k() },
+    ];
+    assert.strictEqual(M.validateBoard(els), null, "the sample board is valid");
+    const out = C.toCanvas(els.slice().reverse(), { title: id => (id === "p1" ? "Road/map: 2026" : id) });
+    assert.deepStrictEqual(out.canvas.nodes, [
+      { id: "fr", type: "group", x: 0, y: 0, width: 800, height: 600, label: "Plan" },
+      { id: "a", type: "text", x: 10, y: 21, width: 100, height: 50, color: "4", text: "Start" },
+      { id: "b", type: "text", x: 300, y: 20, width: 120, height: 120, color: "3", text: "Idea" },
+      { id: "n", type: "text", x: 10, y: 200, width: 300, height: 160, text: "# Note\n\n- one" },
+      { id: "card", type: "file", x: 400, y: 200, width: 300, height: 120, file: "Road map 2026.md" },
+    ], "nodes in stacking order, whole numbers, preset colours, a safe file name");
+    assert.deepStrictEqual(out.canvas.edges, [
+      { id: "c1", fromNode: "a", fromSide: "right", fromEnd: "none", toNode: "b", toEnd: "arrow", color: "#AABBCC", label: "then" },
+      { id: "c2", fromNode: "b", fromSide: "bottom", fromEnd: "arrow", toNode: "n", toSide: "left", toEnd: "none" },
+    ]);
+    assert.strictEqual(out.skipped, 2, "the pen stroke and the connector with a free end are counted");
+    let n = 0; const o = { newId: () => "id" + (++n), pageByFile: f => (/road map 2026\.md$/i.test(f) ? "p1" : null) };
+    const back = C.fromCanvas(JSON.parse(JSON.stringify(out.canvas)), o);
+    assert.strictEqual(M.validateBoard(back.elements), null); assert.strictEqual(back.skipped, 0);
+    assert.deepStrictEqual(back.elements.map(e => e.type), ["frame", "note", "note", "note", "embed", "connector", "connector"]);
+    const by = Object.fromEntries(back.elements.map(e => [e.id, e]));
+    assert.deepStrictEqual([by.id1.title, by.id2.md, by.id2.style, by.id2.x, by.id5.doc, by.id6.from, by.id6.to, by.id6.text, by.id6.style, by.id7.sa, by.id7.ea, by.id7.to],
+      ["Plan", "Start", { fill: "green" }, 10, "p1", { id: "id2", a: [1, 0.5] }, { id: "id3", a: "auto" }, "then", { stroke: "#aabbcc" }, "arrow", "none", { id: "id4", a: [0, 0.5] }]);
+    assert.ok(back.elements.every((e, i, a) => !i || a[i - 1].z < e.z), "stacking order follows the file's order");
+    n = 0; const odd = C.fromCanvas({ nodes: [
+      { id: "t", type: "text", x: 0, y: 0, width: 10, height: 10, text: "ok", color: "7" },
+      { id: "t", type: "text", x: 0, y: 0, width: 10, height: 10, text: "same id" },
+      { id: "l1", type: "link", x: 0, y: 0, width: 10, height: 10, url: "https://example.org/a?b=1" },
+      { id: "l2", type: "link", x: 0, y: 0, width: 10, height: 10, url: "javascript:alert(1)" },
+      { id: "f", type: "file", x: 1e12, y: -1e12, width: 5e9, height: 0, file: "Vault/Unknown `x`.png", subpath: "#part" },
+      { id: "v", type: "video", x: 0, y: 0, width: 10, height: 10 },
+      { id: "nan", type: "text", x: "1", y: 0, width: 10, height: 10, text: "x" }, null, "junk",
+    ], edges: [{ id: "e1", fromNode: "t", toNode: "l1", fromSide: "up", toSide: "top" }, { id: "e2", fromNode: "t", toNode: "missing" }, 7] }, o);
+    assert.strictEqual(M.validateBoard(odd.elements), null); assert.strictEqual(odd.skipped, 7);
+    assert.deepStrictEqual(odd.elements.map(e => [e.type, e.md || "", e.style || null]), [["note", "ok", null], ["note", "<https://example.org/a?b=1>", null], ["note", "`javascript:alert(1)`", null], ["note", "`Vault/Unknown  x .png#part`", null], ["connector", "", null]]);
+    assert.deepStrictEqual([odd.elements[3].x, odd.elements[3].y, odd.elements[3].w, odd.elements[3].h, odd.elements[4].from.a, odd.elements[4].to.a, odd.elements[4].sa, odd.elements[4].ea], [M.MAX_COORD, -M.MAX_COORD, M.MAX_SIZE, 1, "auto", [0.5, 0], "none", "arrow"]);
+    const many = C.fromCanvas({ nodes: Array.from({ length: M.MAX_ELEMENTS + 50 }, (_, i) => ({ id: "n" + i, type: "text", x: i, y: 0, width: 10, height: 10, text: "" })) }, o);
+    assert.deepStrictEqual([many.elements.length, many.skipped], [M.MAX_ELEMENTS, 50]);
+    for (const bad of [null, [], "x", {}, { nodes: {} }, { nodes: [], edges: "no" }]) assert.throws(() => C.fromCanvas(bad, o), /not a JSON Canvas file/);
+    assert.deepStrictEqual(C.fromCanvas({ nodes: [] }, o), { elements: [], skipped: 0 });
+  } finally { G.TrellisEdgeless = wasM; }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
