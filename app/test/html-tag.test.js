@@ -182,6 +182,7 @@ function loadFiles(file, st) {
     Store: { on: () => {}, all: () => [] }, OrgWs: { multi: () => false }, TrellisSpaces: { isSpaceWs: ws => ws === "space", readOnly: () => true },
     OM: { row: id => rows[id] || null, route: r => r.r, icon: r => r.i, title: r => r.t },
     AFP: { iconHTML: i => (i ? `<span class="ico">${i}</span>` : "") }, attSrc: a => a.url, fmtSize: n => (n == null ? "?" : n + " B"),
+    lzJS: () => new Promise(() => {}), // the PDF page's lazy section (js/objects/file-marks.js) is not loaded here
     openModal: h => { st.modal = h; }, addStyle: () => {}, renderBody: () => {}, toast: () => {}, Promise, Object, Array, Set, Date, String, Math,
     URL: { createObjectURL: () => "blob:x/1\"2", revokeObjectURL: () => {} }, Blob: function Blob() {}, fetch: async () => ({ blob: async () => st.blob }),
   };

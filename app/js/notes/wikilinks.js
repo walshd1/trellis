@@ -312,7 +312,7 @@
     if (!r) { const c = caretCtx(); if (!c || c.ed !== ed) return; r = rangeBack(c.blk, c.r, c.q.length + 2); } if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("insertText", false, " ");
     const s2 = getSelection(); const cr = s2.rangeCount ? s2.getRangeAt(0) : null; if (!cr) return;
-    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text; const fm = /^\[\[file:([A-Za-z0-9_-]+)/.exec(text); if (fm) { chip.dataset.act = "nav"; chip.dataset.route = "file-" + fm[1]; chip.textContent = "📎 " + chip.textContent; }
+    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text; const fm = /^\[\[file:([A-Za-z0-9_-]+)(?:#page=(\d{1,5}))?/.exec(text); if (fm) { chip.dataset.act = "nav"; chip.dataset.route = "file-" + fm[1] + (fm[2] ? "@" + fm[2] : ""); /* @n: a page of a PDF (js/objects/file-marks.js) */ chip.textContent = "📎 " + chip.textContent; }
     const at = cr.cloneRange(); at.setStart(cr.startContainer, Math.max(0, cr.startOffset - 1)); at.collapse(true); at.insertNode(chip);
     const st2 = window.AFE && AFE.state ? AFE.state(ed) : null; if (st2) AFE.commit(st2); else ed.dispatchEvent(new Event("input", { bubbles: true }));
   }

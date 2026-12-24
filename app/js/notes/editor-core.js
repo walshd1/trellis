@@ -89,7 +89,7 @@
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
     INL_EXT.forEach(x => { s = s.replace(x.re, (...a) => K(mode === "edit" ? atom(a[0], x.cls, x.html(a, E), x.extra) : `<span class="${x.cls}">${x.html(a, E)}</span>`)); }); // registerInline
-    s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, id, label) => { const l = "📎 " + E(label || id); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${E(id)}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${E(id)}">${l}</a>`); }); // a file object (js/objects/files.js)
+    s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:#page=(\d{1,5}))?(?:\|([^\]\n]+))?\]\]/gi, (m, id, pg, label) => { const l = "📎 " + E(label || id), r = E(id) + (pg ? "@" + pg : ""); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${r}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${r}">${l}</a>`); }); // a file object, or with #page=n a page of a PDF (js/objects/files.js)
     s = s.replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, kind, id, label) => {
       const o = typeof S !== "undefined" ? (kind.toLowerCase() === "task" ? S.tasks[id] : S.projects[id]) : null; const lbl = label || (o && (o.title || o.name)) || id;
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));

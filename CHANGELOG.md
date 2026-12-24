@@ -635,6 +635,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: PDF pages and highlights. The page of a PDF file has a section "Pages and highlights": type a page number to
+  show the PDF at that page, copy a link to the page (`[[file:<id>#page=<n>|name, p. n]]`; in a page or a note its
+  chip opens the PDF at that page), and keep highlights: passages pasted from the PDF with their page number, listed
+  by page, each jumping to its page (a new field `marks` on the file's record, so they sync). The app shows PDFs in
+  the browser's own viewer, so a highlight is a quoted passage beside it, not a mark on the page. Tests: IG-65, IGU-55.
 - App: news posts. The slash command "News" adds a news block to a page: its sub-pages as posts, newest first,
   each with its date, its title and the start of its text (ten at first, then "Show all"), and "New post", which
   makes a sub-page dated today. A post shows "Posted" with its date under its title, where the date can be changed

@@ -947,5 +947,26 @@ ok("IGU-54 news: the block's line, a post's excerpt, the order of posts", () => 
     assert.strictEqual(N.LIMIT, 10); void day;
   } finally { Object.assign(G, was); }
 });
+ok("IGU-55 PDF highlights: page numbers, the link to a page, adding and removing", () => {
+  const keep = ["FilesUI", "ACT", "addStyle", "HtmlTag", "newId", "toast"], was = Object.fromEntries(keep.map(k => [k, G[k]]));
+  const e = { id: "att1", name: "Spec [v2] | final\n.pdf", rec: { marks: [{ id: "b", page: 9, text: "nine", at: 2 }, { id: "a", page: 2, text: "two", at: 5 }, { id: "c", page: 2, text: "two, earlier", at: 1 }, { id: "", page: 1, text: "no id" }, { id: "x", page: 0, text: "no page" }, null] } };
+  let locked = false, n = 0; const patches = [];
+  G.FilesUI = { sections: [], entry: id => (id === "att1" ? e : null), locked: () => locked, previewKind: () => "pdf", pageAt: () => 0, patch: (id, p) => { patches.push(p); Object.assign(e.rec, p); } };
+  G.ACT = {}; G.addStyle = () => {}; G.HtmlTag = { html: () => "" }; G.newId = () => "n" + (++n); G.toast = () => {};
+  try {
+    delete require.cache[require.resolve("../js/objects/file-marks.js")]; require("../js/objects/file-marks.js"); const M = G.FilesUI.marks;
+    assert.deepStrictEqual([1, "12", 3.9, 0, -2, "x", 100000, 99999, ""].map(M.pageNo), [1, 12, 3, 0, 0, 0, 0, 99999, 0]);
+    assert.strictEqual(M.linkTo(e, 7), "[[file:att1#page=7|Spec [v2  final.pdf, p. 7]]", "the name cannot close the link or start its label");
+    assert.deepStrictEqual(M.list(e).map(m => m.id), ["c", "a", "b"], "by page, then by time; broken entries left out");
+    const m = M.add("att1", "4", "  a   passage\nover two lines  ");
+    assert.deepStrictEqual([m.page, m.text, m.id], [4, "a passage over two lines", "n1"]); assert.deepStrictEqual(M.list(e).map(x => x.id), ["c", "a", "n1", "b"]);
+    assert.deepStrictEqual([M.add("att1", 0, "x"), M.add("att1", 3, "   "), M.add("nofile", 3, "x")], [null, null, null], "a page and some text are needed");
+    assert.strictEqual(M.add("att1", 1, "y".repeat(5000)).text.length, 2000);
+    locked = true; assert.strictEqual(M.add("att1", 3, "x"), null); assert.strictEqual(M.remove("att1", "a"), false, "a view-only file is not changed"); locked = false;
+    assert.strictEqual(M.remove("att1", "a"), true); assert.strictEqual(M.remove("att1", "a"), false); assert.ok(!M.list(e).some(x => x.id === "a"));
+    e.rec.marks = Array.from({ length: M.MAX }, (_, i) => ({ id: "m" + i, page: 1, text: "t", at: i })); assert.strictEqual(M.add("att1", 1, "one too many"), null, "at most 200");
+    assert.strictEqual(G.FilesUI.sections.length, 1);
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

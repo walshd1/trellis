@@ -408,7 +408,7 @@ const OM = (() => {
     if ((m = /^type-(.+)$/.exec(r))) { const t = type(m[1]); if (!t) return null; return { kind: "om-type", typeId: t.id, title: `${t.icon} ${t.name}`, noQuickAdd: true, wide: true, headKey: "om-type" + t.id + t.name + t.icon }; }
     if ((m = /^set-(.+)$/.exec(r))) { const s = live(m[1]); if (!s || s.otype !== "set") return null; return { kind: "om-set", setId: s.id, title: s.title || IT("newSet", "New query"), noQuickAdd: true, wide: true, headKey: "om-set" + s.id + s.title }; }
     if (r === "files") return { kind: "om-files", title: LX("om.g.files", "Files"), noQuickAdd: true, wide: true, headKey: "om-files" };
-    if ((m = /^file-(.+)$/.exec(r))) return { kind: "om-file", attId: m[1], title: LX("afe.slash.file", "File"), noQuickAdd: true, wide: true, headKey: "om-file" + m[1] };
+    if ((m = /^file-(.+?)(?:@(\d{1,5}))?$/.exec(r))) return { kind: "om-file", attId: m[1], page: m[2], title: LX("afe.slash.file", "File"), noQuickAdd: true, wide: true, headKey: "om-file" + m[1] };
     if ((m = /^date-(\d{4}-\d{2}-\d{2})$/.exec(r))) return { kind: "om-date", day: m[1], title: fmtDate ? fmtDate(m[1]) : m[1], noQuickAdd: true, headKey: "om-date" + m[1] };
     return null;
   });

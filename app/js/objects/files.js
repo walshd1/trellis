@@ -12,8 +12,11 @@
  * in a space where this member can only view, the file page is read-only.
  * Previews: images (<img>), PDF (<object> on a blob: URL), audio and video (native controls), text (the first 200 KB as
  * plain text). Other kinds offer the file to open in a new tab.
+ * A PDF can be shown at a page: the route "file-<attachment id>@<n>" (what the chip of a `[[file:<id>#page=<n>|…]]` link
+ * opens) or showPage; the page is kept in S.ui.foAt = {id, page} and the viewer is given #page=<n>. The first PDF page shown loads js/objects/file-marks.js, which adds
+ * the "Pages and highlights" section through `sections` (functions (entry, locked) → markup, drawn under the preview).
  * API: FilesUI = {body(m), after(m), entries(), entry(id), ensureRec(id), setTags(id, tags), rename(id, name), previewKind(e),
- *   remove(id) (no questions), askRemove(id), add(files), ready}
+ *   remove(id) (no questions), askRemove(id), add(files), sections, locked(e), patch(id, patch), pageAt(id), showPage(id, n), ready}
  * Tests: test/fileobj.test.js, test/files.smoke.js (FO-xx), test/html-tag.test.js (HT-07…HT-10: the same markup as before
  * the html tag). */
 "use strict";
@@ -54,6 +57,19 @@ const FilesUI = (() => {
     const e = entry(id); if (!e) return null; if (e.rec) return e.rec;
     const r = OM.newRec("file", Object.assign({ title: e.name, att: e.id }, e.ws !== "default" ? { workspaceId: e.ws } : {}), F.recId(e.id));
     cache = null; return r;
+  }
+  /** Change fields of a file's record (made on first need). @returns {object | null} the record */
+  function patch(id, p) { const r = ensureRec(id); if (!r) return null; OM.patchRec("pages", r.id, p); cache = null; return r; }
+  const sections = [];
+  /** The markup of the extra sections of a file's page (see `sections`); one that throws draws nothing. */
+  const extra = (e, lock) => sections.map(f => { try { return String(f(e, lock) || ""); } catch (x) { console.error(x); return ""; } }).join("");
+  /** The page a PDF is to be shown at (0: from its start). */
+  const pageAt = id => { const a = S.ui.foAt; return a && a.id === id && a.page >= 1 ? Math.floor(a.page) : 0; };
+  /** Show a PDF file at a page: on its own page the preview is drawn again, from elsewhere the file's page opens. */
+  function showPage(id, n) {
+    S.ui.foAt = { id, page: n };
+    const el = document.getElementById("foPrev"), e = entry(id);
+    if (el && e && document.querySelector(`[data-fo-page="${CSS.escape(id)}"]`)) { el.dataset.done = ""; preview(el, e); } else go("file-" + id + "@" + n);
   }
   /** Set a file's tags (trimmed, without #, at most 60 characters each, no repeats) on its file record. @param {string} id @param {string[]} tags */
   function setTags(id, tags) { const r = ensureRec(id); if (!r) return; OM.patchRec("pages", r.id, { tags: [...new Set(tags.map(t => String(t).trim().replace(/^#/, "").slice(0, 60)).filter(Boolean))] }); cache = null; }
@@ -133,7 +149,7 @@ const FilesUI = (() => {
       <div class="hstack fo-head">${S.ui.foRen === id && !lock ? html`<form class="hstack" data-form="fo-ren" data-id="${id}"><input class="ctl" name="n" value="${e.name}" maxlength="200" required aria-label="${L("tpl.rename")}"><button type="submit" class="btn sm primary">${L("tpl.rename")}</button></form>` : html`<h2 class="fo-title">${e.name}</h2>${lock ? "" : html`<button type="button" class="btn sm" data-act="fo-rename" data-v="${id}">${L("tpl.rename")}</button>`}`}</div>
       <p class="muted fo-meta">${kindName(e.kind)} · ${fmtSize(e.size)} · ${L("dx.hist.added")} ${day(e.addedAt)}${owner ? html` · ${useChip(e.owner)}` : ""}</p>
       ${lock ? html`<p class="banner">${IT("fRO", "This file is in a shared space where you can only view.")}</p>` : ""}
-      <div class="fo-prev" id="foPrev" data-kind="${previewKind(e)}"></div>
+      <div class="fo-prev" id="foPrev" data-kind="${previewKind(e)}"></div>${raw(extra(e, lock))}
       <div class="fo-sec"><div class="om-sec-t">${L("filters.tags")}</div><div class="fo-tagrow">${e.tags.map(t => html`<span class="chip">#${t}${lock ? "" : html`<button type="button" class="icon-btn sm" data-act="fo-tag-rm" data-id="${id}" data-v="${t}" aria-label="${L("interact.delete")} #${t}">${raw(ic("x"))}</button>`}</span>`)}
         ${lock ? "" : html`<form class="om-inline" data-form="fo-tag-add" data-id="${id}"><input class="ctl sm" name="t" maxlength="60" placeholder="${L("dx.org.tagAdd")}" aria-label="${L("dx.org.tagAdd")}"></form>`}</div></div>
       <div class="fo-sec"><div class="hstack"><div class="om-sec-t">${L("afd.props")}</div>${lock ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="fo-prop-add" data-v="${id}">${raw(ic("plus"))}${LX("om.addProp", "Add property")}</button>`}</div>${rid ? html`<div class="om-props" data-om-props="pages:${rid}"></div>` : ""}</div>
@@ -163,17 +179,25 @@ const FilesUI = (() => {
       let blob = null; try { blob = await (await fetch(s)).blob(); } catch (x) { blob = null; }
       if (!el.isConnected) return;
       if (!blob) { el.innerHTML = String(none()); return; }
-      if (kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = String(html`<object class="fo-pdf" type="application/pdf" data="${blobUrl}" aria-label="${alt}">${none()}</object>`); }
+      if (kind === "pdf") { blobUrl = URL.createObjectURL(new Blob([blob], { type: "application/pdf" })); el.innerHTML = String(html`<object class="fo-pdf" type="application/pdf" data="${blobUrl + (pageAt(e.id) ? "#page=" + pageAt(e.id) : "")}" aria-label="${alt}">${none()}</object>`); }
       else { const t = await blob.slice(0, 200 * 1024).text(); if (!el.isConnected) return; const pre = document.createElement("pre"); pre.className = "fo-text"; pre.dir = "auto"; pre.textContent = t; el.textContent = ""; el.appendChild(pre); }
     } else el.innerHTML = String(none());
   }
 
   /* ---------------------------------------------------------------- wiring */
-  const body = m => (m.kind === "om-files" ? libHTML() : fileHTML(m.attId));
+  let routeSeen = "";
+  /** The body of the Files library or of a file's page. A route that names a page of a PDF sets the page shown, once: later
+      redraws keep the page shown last. */
+  function body(m) {
+    if (m.kind === "om-files") return libHTML();
+    if (m.page && S.route !== routeSeen) S.ui.foAt = { id: m.attId, page: Number(m.page) };
+    routeSeen = S.route; return fileHTML(m.attId);
+  }
   /** After a render of a file's page: draw its preview. */
   function after(m) {
     if (m.kind !== "om-file") return;
     const e = entry(m.attId); const el = document.getElementById("foPrev"); if (e && el) preview(el, e);
+    if (e && previewKind(e) === "pdf" && !FilesUI.marks) lzJS("core/html-tag").then(() => lzJS("objects/file-marks")).then(() => { if (document.querySelector(`[data-fo-page="${CSS.escape(e.id)}"]`)) renderBody(); }, () => { /* the page works without the section */ });
     if (document.querySelector(".fo-page [data-om-props]")) OM.fillPanels();
   }
   document.addEventListener("input", ev => { if (ev.target && ev.target.id === "foQ") { ui().q = ev.target.value; const tb = document.getElementById("foRows"); if (tb) tb.innerHTML = rowsHTML(); } });
@@ -202,5 +226,5 @@ const FilesUI = (() => {
   .fo-uses{margin:0}.fo-warn{margin:8px 0}
   .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   @media (max-width:700px){.fo-tbl th:nth-child(4),.fo-tbl td:nth-child(4){display:none}}`);
-  return { body, after, entries, entry, ensureRec, setTags, rename, remove, askRemove, add, previewKind, ready: true };
+  return { body, after, entries, entry, ensureRec, setTags, rename, remove, askRemove, add, previewKind, sections, locked: ro, patch, pageAt, showPage, ready: true };
 })();

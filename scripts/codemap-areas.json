@@ -407,6 +407,10 @@
   "js/core/engine.js": {
    "area": "core"
   },
+  "js/objects/file-marks.js": {
+   "area": "objects",
+   "note": "A PDF file's \"Pages and highlights\" section: go to a page, copy a link to a page, quoted passages kept with their page; loaded by files.js on the first PDF page."
+  },
   "js/objects/files.js": {
    "area": "objects"
   },

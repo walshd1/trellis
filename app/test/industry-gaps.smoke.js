@@ -1736,4 +1736,41 @@ H.run(async () => {
     const pub = await ev(I => ({ gone: (() => { const d = document.createElement("div"); d.innerHTML = AFE.mdToHtml("[[news:nopage123]]"); return /This news block's page is gone/.test(d.textContent); })(), isPost: [AFP.news.isPost(AFP.get(I.old)), AFP.news.isPost(AFP.get(I.home))] }), I);
     ok(pub.gone && pub.isPost[0] === true && pub.isPost[1] === false, "a post's title opens it; a block whose page is gone says so; sub-pages of a news page are posts, other pages are not: " + JSON.stringify(pub));
   });
+
+  /* IG-65: PDF pages and highlights. A PDF file's page has a page number that moves the viewer (#page=n), a link to
+     the page to copy, and highlights (pasted passages with their page) that jump to their page; a [[file:id#page=n|…]]
+     link in a page is a chip that opens the PDF at that page; other kinds of file have no such section. */
+  await T("IG-65", async ({ p, ev, ok }) => {
+    await ev(() => { const pdf = "data:application/pdf;base64," + btoa("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF");
+      createTask({ title: "Spec task", status: "next", attachments: [{ id: "igpdf", name: "spec.pdf", type: "application/pdf", size: 50, data: pdf, addedAt: Date.now() }, { id: "igtxt", name: "n.txt", type: "text/plain", size: 4, data: "data:text/plain,abcd", addedAt: Date.now() }] });
+      globalThis.__clip = []; Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: t => { globalThis.__clip.push(t); return Promise.resolve(); } } });
+      go("file-igpdf"); });
+    const data = () => ev(() => (document.querySelector("#foPrev object.fo-pdf") || { data: "" }).data);
+    const at = n => p.waitForFunction(n => { const o = document.querySelector("#foPrev object.fo-pdf"); return !!o && (n ? o.data.endsWith("#page=" + n) : !/#page=/.test(o.data)); }, n, { timeout: 15000 });
+    await p.waitForSelector(".fo-page .fom [data-fom-n]", { timeout: 15000 }); await at(0);
+    ok(/^blob:[^#]+$/.test(await data()) && await ev(() => document.querySelector(".fom .muted").textContent === "No highlights yet."), "a PDF's page has the section; the PDF opens at its start");
+    await p.fill(".fom [data-fom-n]", "7"); await p.click('.fom [data-act="fom-go"]'); await at(7);
+    await p.fill(".fom [data-fom-n]", "7"); await p.click('.fom-go [data-act="fom-copy"]'); await p.waitForFunction(() => globalThis.__clip.length === 1, null, { timeout: 10000 });
+    ok(await ev(() => globalThis.__clip[0]) === "[[file:igpdf#page=7|spec.pdf, p. 7]]", "Go to page shows the PDF at that page; the copied link names the file and the page: " + await ev(() => globalThis.__clip[0]));
+    const addMark = async (n, text, count) => { await p.fill(".fom [data-fom-n]", String(n)); await p.fill('.fom form[data-form="fom-add"] textarea', text); await p.click('.fom form[data-form="fom-add"] button[type="submit"]');
+      await p.waitForFunction(c => (FilesUI.entry("igpdf").rec && FilesUI.entry("igpdf").rec.marks || []).length === c && document.querySelectorAll(".fom-list li").length === c, count, { timeout: 10000 }); };
+    await addMark(3, "A <b>bold</b>   claim", 1); await at(3); await addMark(2, "An earlier point", 2); await at(2);
+    const list = await ev(() => [...document.querySelectorAll(".fom-list li")].map(li => [li.querySelector('[data-act="fom-jump"]').textContent, li.querySelector("q").textContent, !!li.querySelector("q b")]));
+    ok(JSON.stringify(list) === JSON.stringify([["p. 2", "An earlier point", false], ["p. 3", "A <b>bold</b> claim", false]]) && await ev(() => document.querySelector(".fom [data-fom-n]").value === "2"), "highlights are kept on the file's record and listed by page, their text as text: " + JSON.stringify(list));
+    await p.click('.fom-list li:nth-child(2) [data-act="fom-jump"]'); await at(3);
+    await p.click('.fom-list li:nth-child(1) [data-act="fom-copy"]'); await p.waitForFunction(() => globalThis.__clip.length === 2, null, { timeout: 10000 });
+    ok(await ev(() => globalThis.__clip[1]) === "[[file:igpdf#page=2|spec.pdf, p. 2]]", "a highlight jumps to its page and gives the link to it");
+    await p.click('.fom-list li:nth-child(1) [data-act="fom-del"]'); await p.waitForFunction(() => document.querySelectorAll(".fom-list li").length === 1 && FilesUI.entry("igpdf").rec.marks.length === 1, null, { timeout: 10000 });
+    ok(await ev(() => FilesUI.entry("igpdf").rec.marks[0].text === "A <b>bold</b> claim" && FilesUI.entry("igpdf").rec.marks[0].page === 3), "Remove takes one highlight away");
+    await ev(async () => { await Lazy.load("editor"); const pg = AFP.create({ title: "Reading notes", body: "See [[file:igpdf#page=12|spec.pdf, p. 12]] and [[file:igpdf|spec.pdf]]." }); go("page-" + pg.id); });
+    await p.waitForSelector('.afp-body .afe-tlink[data-route="file-igpdf@12"]', { timeout: 15000 });
+    const chips = await ev(() => [...document.querySelectorAll(".afp-body .afe-tlink")].map(c => [c.dataset.act, c.dataset.route, c.textContent]));
+    const read = await ev(() => { const d = document.createElement("div"); d.innerHTML = AFE.renderHTML("[[file:igpdf#page=4|x <i>y</i>]]"); const a = d.querySelector("a.md-link"); return !!a && a.dataset.route === "file-igpdf@4" && a.dataset.act === "nav" && !a.querySelector("i"); });
+    await p.click('.afp-body .afe-tlink[data-route="file-igpdf@12"]'); await at(12);
+    ok(read && JSON.stringify(chips) === JSON.stringify([["nav", "file-igpdf@12", "📎 spec.pdf, p. 12"], ["nav", "file-igpdf", "📎 spec.pdf"]]) && await ev(() => S.route === "file-igpdf@12" && document.querySelector(".fom [data-fom-n]").value === "12"), "a link to a page of the PDF is a chip that opens the file at that page: " + JSON.stringify(chips));
+    await p.fill(".fom [data-fom-n]", "5"); await p.click('.fom [data-act="fom-go"]'); await at(5);
+    await ev(() => renderBody()); await at(5); // a redraw keeps the page shown last, not the one the link asked for
+    await ev(() => go("file-igtxt")); await p.waitForSelector("#foPrev pre.fo-text", { timeout: 15000 });
+    ok(await ev(() => !document.querySelector(".fom") && !!document.querySelector(".fo-page")), "a file that is not a PDF has no such section");
+  });
 });
