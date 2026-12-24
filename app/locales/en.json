@@ -9304,6 +9304,8 @@
   "plx.pt.ratingOf": "{n} of 5",
   "plx.pt.progress": "Progress bar",
   "plx.pt.autonumber": "Auto-number",
+  "plx.cu.help": "The CSV that ClickUp saves when you export a List, Folder or Space. Each list becomes a project and each status a section; due and start dates, priorities, tags, the first assignee, estimates and subtasks come across.",
+  "plx.cu.btn": "ClickUp export (CSV)",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

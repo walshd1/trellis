@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} / 5",
   "plx.pt.progress": "Edistymispalkki",
   "plx.pt.autonumber": "Automaattinen numero",
+  "plx.cu.help": "CSV-tiedosto, jonka ClickUp tallentaa, kun viet listan, kansion tai tilan. Jokaisesta listasta tulee projekti ja jokaisesta tilasta osio; määräpäivät ja aloituspäivät, prioriteetit, tunnisteet, ensimmäinen vastuuhenkilö, arviot ja alitehtävät siirtyvät mukana.",
+  "plx.cu.btn": "ClickUp-vienti (CSV)",
   "bill.title": "Tuntilista",
   "bill.prev": "Aiempi viikko",
   "bill.next": "Myöhempi viikko",

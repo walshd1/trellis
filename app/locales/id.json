@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} dari 5",
   "plx.pt.progress": "Bilah progres",
   "plx.pt.autonumber": "Nomor otomatis",
+  "plx.cu.help": "CSV yang disimpan ClickUp saat Anda mengekspor List, Folder, atau Space. Setiap daftar menjadi proyek dan setiap status menjadi bagian; tenggat dan tanggal mulai, prioritas, tag, penerima tugas pertama, estimasi, dan subtugas ikut terbawa.",
+  "plx.cu.btn": "Ekspor ClickUp (CSV)",
   "bill.title": "Lembar waktu",
   "bill.prev": "Minggu sebelumnya",
   "bill.next": "Minggu berikutnya",

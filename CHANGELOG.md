@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: import a ClickUp CSV export (Settings → Import). Each list becomes a project and each status a section;
+  dates, priorities, tags, the first assignee, estimates and subtasks come across, and importing the same file
+  again updates the same tasks. Tests: IG-40, CU-01, CU-02.
 - App: three more property types for a project's tables: Rating (1 to 5, shown as stars), Progress bar (0 to 100)
   and Auto-number (read-only: the task's number in its project). Tests: IG-39, IGU-34.
 - App: actions on one board column. A column's menu can sort the column once (by due date, priority or title),

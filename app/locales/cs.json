@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} z 5",
   "plx.pt.progress": "Ukazatel průběhu",
   "plx.pt.autonumber": "Automatické číslo",
+  "plx.cu.help": "Soubor CSV, který ClickUp uloží při exportu seznamu, složky nebo prostoru. Každý seznam se stane projektem a každý stav sekcí; přenesou se termíny a začátky, priority, štítky, první řešitel, odhady a podúkoly.",
+  "plx.cu.btn": "Export z ClickUp (CSV)",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

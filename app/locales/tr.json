@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "5 üzerinden {n}",
   "plx.pt.progress": "İlerleme çubuğu",
   "plx.pt.autonumber": "Otomatik numara",
+  "plx.cu.help": "Bir liste, klasör veya alan dışa aktarıldığında ClickUp'ın kaydettiği CSV. Her liste bir proje, her durum bir bölüm olur; son tarihler ve başlangıç tarihleri, öncelikler, etiketler, ilk atanan kişi, tahminler ve alt görevler aktarılır.",
+  "plx.cu.btn": "ClickUp dışa aktarımı (CSV)",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

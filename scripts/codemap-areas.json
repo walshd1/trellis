@@ -1405,6 +1405,10 @@
    "area": "io",
    "note": "Lazy, loaded by js/io/import-ui.js (Settings → Data → Export / Import settings, lzJS on the first click). Fills in SettingsFile, the registry js/core/ui-base.js defines at start-up (SettingsFile.allow). New with the settings file (prefs-json)."
   },
+  "js/io/clickup-csv.js": {
+   "area": "io",
+   "note": "ClickUp CSV export as an import plan (lists as projects, statuses as sections); loaded with the \"importers\" Lazy group; module.exports in Node."
+  },
   "js/io/outlook-tasks.js": {
    "area": "io",
    "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page."

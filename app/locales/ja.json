@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "5 段階中 {n}",
   "plx.pt.progress": "進捗バー",
   "plx.pt.autonumber": "自動番号",
+  "plx.cu.help": "ClickUp でリスト、フォルダ、スペースをエクスポートしたときに保存される CSV です。各リストがプロジェクトに、各ステータスがセクションになり、期限と開始日、優先度、タグ、最初の担当者、見積もり、サブタスクが引き継がれます。",
+  "plx.cu.btn": "ClickUp エクスポート (CSV)",
   "bill.title": "タイムシート",
   "bill.prev": "前の週",
   "bill.next": "次の週",

@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} sur 5",
   "plx.pt.progress": "Barre de progression",
   "plx.pt.autonumber": "Numéro automatique",
+  "plx.cu.help": "Le fichier CSV que ClickUp enregistre lorsque vous exportez une liste, un dossier ou un espace. Chaque liste devient un projet et chaque statut une section ; les échéances et dates de début, les priorités, les étiquettes, la première personne assignée, les estimations et les sous-tâches sont repris.",
+  "plx.cu.btn": "Export ClickUp (CSV)",
   "bill.title": "Feuille de temps",
   "bill.prev": "Semaine précédente",
   "bill.next": "Semaine suivante",

@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} de 5",
   "plx.pt.progress": "Barra de progreso",
   "plx.pt.autonumber": "Numeración automática",
+  "plx.cu.help": "El CSV que ClickUp guarda al exportar una lista, una carpeta o un espacio. Cada lista se convierte en un proyecto y cada estado en una sección; se conservan las fechas de vencimiento e inicio, las prioridades, las etiquetas, la primera persona asignada, las estimaciones y las subtareas.",
+  "plx.cu.btn": "Exportación de ClickUp (CSV)",
   "bill.title": "Hoja de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana siguiente",

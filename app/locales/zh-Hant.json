@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n}/5",
   "plx.pt.progress": "進度列",
   "plx.pt.autonumber": "自動編號",
+  "plx.cu.help": "ClickUp 匯出清單、資料夾或空間時儲存的 CSV。每個清單會成為一個專案,每個狀態成為一個區段;到期日與開始日、優先順序、標籤、第一位負責人、估算和子工作都會匯入。",
+  "plx.cu.btn": "ClickUp 匯出(CSV)",
   "bill.title": "工時表",
   "bill.prev": "上一週",
   "bill.next": "下一週",

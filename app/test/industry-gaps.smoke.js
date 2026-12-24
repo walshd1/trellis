@@ -999,4 +999,27 @@ H.run(async () => {
     ok(nums[0] === nums[2] && nums[1] === nums[0] + 1 && nums[3], "Auto-number is the task's number in its project and cannot be set: " + JSON.stringify(nums));
     ok(await ev(() => ["rating", "progress", "autonumber"].every(k => PROP_TYPES[k] && typeof AFDB.typeLabel(k) === "string" && AFDB.typeLabel(k) !== k)) && await ev(I => { const f = AFDB.fieldsOf(S.projects[S.tasks[I.a].projectId]).find(x => x.id === I.r); AFDB.set(I.a, f, PROP_TYPES.rating.parse("0")); return (S.tasks[I.a].cf || {})[I.r] === undefined; }, I), "each type has a name in the type list, and a rating of 0 clears the value");
   });
+
+  /* IG-40: Settings → Import has a ClickUp card; picking a ClickUp CSV export shows the preview, and importing it makes
+     a project per list with the statuses as sections, the tasks with their fields and the subtask link; importing the
+     same file again adds nothing. */
+  await T("IG-40", async ({ p, ev, ok }) => {
+    const csv = ["Task ID,Task Name,Task Content,Status,Due Date,Parent ID,Assignees,Tags,Priority,List Name,Time Estimated",
+      'cu1,Plan the launch,"Agenda, first",in progress,12/24/2026,,"[Kim Lee, Sam Roe]","[launch, Q4]",1,Launch list,5400000',
+      "cu2,Book the venue,,to do,,cu1,,,high,Launch list,", "cu3,Send invitations,,complete,,,,,4,Launch list,"].join("\r\n");
+    const file = { name: "clickup-export.csv", mimeType: "text/csv", buffer: Buffer.from(csv) }, input = '#viewBody input[data-act-change="io-import-clickup"]';
+    await ev(() => { location.hash = "#settings/import"; }); await p.waitForSelector(input, { state: "attached", timeout: 15000 });
+    ok(await ev(() => [...document.querySelectorAll("#viewBody .io-imp b")].some(b => b.textContent === "ClickUp")), "Settings → Import has a ClickUp card");
+    await p.setInputFiles(input, file); await p.waitForSelector('#modalWrap [data-act="io-apply"]', { timeout: 15000 });
+    ok(/ClickUp/.test(await p.locator("#modalWrap").innerText()), "the preview names the source");
+    await p.click('#modalWrap [data-act="io-apply"]'); await p.waitForFunction(() => Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "clickup").length === 3, null, { timeout: 15000 });
+    const st = await ev(() => { const ts = Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "clickup").sort((a, b) => a.ext.id.localeCompare(b.ext.id)), pj = S.projects[ts[0].projectId], sec = id => ((pj.sections || []).find(x => x.id === id) || {}).title || "";
+      return { pj: pj.name, same: ts.every(t => t.projectId === pj.id), rows: ts.map(t => [t.title, t.status, sec(t.sectionId), String(t.due || "").slice(0, 10), t.priority, (t.tags || []).join("+"), t.assignee || "", t.estimate || 0].join("|")), notes: ts[0].notes, kid: JSON.stringify(ts[1].relations || ts[1].parentId || "").includes(ts[0].id) }; });
+    ok(st.pj === "Launch list" && st.same && st.rows.join(" ; ") === "Plan the launch|next|in progress|2026-12-24|4|launch+q4|Kim Lee|90 ; Book the venue|next|to do||3|||0 ; Send invitations|done|||1|||0" && st.notes === "Agenda, first" && st.kid, "one project for the list, statuses as sections, fields read, the complete task done: " + JSON.stringify(st));
+    await ev(() => { closeModal(); location.hash = "#inbox"; }); await ev(() => { location.hash = "#settings/import"; }); await p.waitForSelector(input, { state: "attached", timeout: 15000 });
+    await p.setInputFiles(input, file); await p.waitForSelector('#modalWrap [data-act="io-apply"]', { timeout: 15000 });
+    const again = await ev(() => document.querySelector('#modalWrap [data-act="io-apply"]').disabled); if (!again) { await p.click('#modalWrap [data-act="io-apply"]'); await ev(() => new Promise(r => requestAnimationFrame(() => r(0)))); }
+    ok(await ev(() => Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "clickup").length) === 3, "importing the same file again adds no second copy");
+    await ev(() => { closeModal(); });
+  });
 });

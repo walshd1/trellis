@@ -30,7 +30,7 @@
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: the sources (js/io/import-preview.js reads their files) ---------- */
-  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", outlook: "Outlook Tasks CSV", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
+  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", outlook: "Outlook Tasks CSV", clickup: "ClickUp", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
   /* ---------- importers: matching, apply, undo ---------- */
   /* Re-import matching by external id (red team R11-03 and the Taskwarrior round-2 re-audit):
      - only tasks of the open workspace (Store.visible) that this device may edit are matched ("here"), trashed ones
@@ -395,7 +395,7 @@
      The parsers (js/taskwarrior/tw-format.js, the Taskwarrior format on TWA; js/io/importers.js Importers, js/io/importers-more.js ImportFormats), reading files and the preview
      (js/io/import-preview.js) and the export formats (js/io/export-formats.js) load on first use: these stubs keep the
      actions and the two Settings sections at their old place. Callers elsewhere run `await Lazy.use("importers")` first. */
-  Lazy.group("importers", { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], key: "featImporters", kb: 140, area: "io",
+  Lazy.group("importers", { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/clickup-csv.js", "js/io/import-preview.js", "js/io/export-formats.js"], key: "featImporters", kb: 140, area: "io",
     label: () => LX("lzf.imp", "Importers and export formats"), help: () => LX("lzf.impH", "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off.") });
   const KINDS = Object.keys(SRC);
   Lazy.act("importers", "io-file", ...KINDS.map(k => "io-import-" + k), "io-obs-opt", "io-dupes", "io-apply", "io-cancel", "io-undo");

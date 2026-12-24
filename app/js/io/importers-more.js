@@ -752,6 +752,6 @@ ul{list-style:none;padding-left:20px;margin:4px 0}ul.tasks{padding-left:0}li{mar
   }
 
 
-  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV)
+  return { vikunja, trello, wekan, planka, msTodo, ics, remindersCSV, taskpaper, obsidian, detectJSON, toTaskPaper, toHTML, toTodoistCSV, ruleText, htmlText, frontmatter, fnv, kit: { IMP, newPlan, projectNamed, section, task, finish, dateOf, fnv } }; // kit: js/io/outlook-tasks.js (Outlook Tasks CSV), js/io/clickup-csv.js
 })();
 if (typeof module !== "undefined") module.exports = ImportFormats;

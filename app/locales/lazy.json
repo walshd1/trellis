@@ -573,6 +573,8 @@
     "plx.pt.ratingOf",
     "plx.pt.progress",
     "plx.pt.autonumber",
+    "plx.cu.help",
+    "plx.cu.btn",
     "bill.title",
     "bill.prev",
     "bill.next",

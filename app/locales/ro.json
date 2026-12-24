@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} din 5",
   "plx.pt.progress": "Bară de progres",
   "plx.pt.autonumber": "Număr automat",
+  "plx.cu.help": "Fișierul CSV pe care ClickUp îl salvează când exportați o listă, un dosar sau un spațiu. Fiecare listă devine un proiect și fiecare stare o secțiune; se păstrează termenele și datele de început, prioritățile, etichetele, primul responsabil, estimările și subsarcinile.",
+  "plx.cu.btn": "Export ClickUp (CSV)",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} trên 5",
   "plx.pt.progress": "Thanh tiến độ",
   "plx.pt.autonumber": "Số tự động",
+  "plx.cu.help": "Tệp CSV mà ClickUp lưu khi bạn xuất một List, Folder hoặc Space. Mỗi danh sách thành một dự án và mỗi trạng thái thành một mục; hạn và ngày bắt đầu, mức ưu tiên, thẻ, người được giao đầu tiên, ước lượng và nhiệm vụ con đều được giữ.",
+  "plx.cu.btn": "Tệp xuất ClickUp (CSV)",
   "bill.title": "Bảng chấm công",
   "bill.prev": "Tuần trước",
   "bill.next": "Tuần sau",

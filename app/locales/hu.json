@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} / 5",
   "plx.pt.progress": "Folyamatjelző",
   "plx.pt.autonumber": "Automatikus sorszám",
+  "plx.cu.help": "A CSV-fájl, amelyet a ClickUp ment, amikor egy listát, mappát vagy teret exportál. Minden listából projekt, minden állapotból szakasz lesz; a határidők és kezdési dátumok, a prioritások, a címkék, az első felelős, a becslések és az alfeladatok átkerülnek.",
+  "plx.cu.btn": "ClickUp-export (CSV)",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",

@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} van 5",
   "plx.pt.progress": "Voortgangsbalk",
   "plx.pt.autonumber": "Automatisch nummer",
+  "plx.cu.help": "Het CSV-bestand dat ClickUp opslaat wanneer je een lijst, map of space exporteert. Elke lijst wordt een project en elke status een sectie; verval- en startdatums, prioriteiten, labels, de eerste toegewezen persoon, schattingen en subtaken komen mee.",
+  "plx.cu.btn": "ClickUp-export (CSV)",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

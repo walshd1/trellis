@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n}/5",
   "plx.pt.progress": "进度条",
   "plx.pt.autonumber": "自动编号",
+  "plx.cu.help": "ClickUp 在导出列表、文件夹或空间时保存的 CSV。每个列表成为一个项目,每个状态成为一个分区;截止日期和开始日期、优先级、标签、第一位负责人、估算和子任务都会导入。",
+  "plx.cu.btn": "ClickUp 导出(CSV)",
   "bill.title": "工时表",
   "bill.prev": "上一周",
   "bill.next": "下一周",

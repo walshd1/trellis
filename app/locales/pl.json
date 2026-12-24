@@ -9282,6 +9282,8 @@
   "plx.pt.ratingOf": "{n} z 5",
   "plx.pt.progress": "Pasek postępu",
   "plx.pt.autonumber": "Numer automatyczny",
+  "plx.cu.help": "Plik CSV zapisywany przez ClickUp przy eksporcie listy, folderu lub przestrzeni. Każda lista staje się projektem, a każdy status sekcją; przenoszone są terminy i daty rozpoczęcia, priorytety, etykiety, pierwsza przypisana osoba, szacunki i podzadania.",
+  "plx.cu.btn": "Eksport z ClickUp (CSV)",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

@@ -42,12 +42,13 @@
   function parseKind(kind, files, opts) {
     try { return parseKindNow(kind, files, opts); } catch (e) { console.error(e); return { error: IT("parseFail", "This file could not be read: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
   }
-  /** The import plan for files of a source (kind: vikunja, trello, mstodo, wekan, planka, reminders, outlook, taskpaper, obsidian, taskwarrior); a JSON file of another known source is read as that one. May throw (parseKind catches). */
+  /** The import plan for files of a source (kind: vikunja, trello, mstodo, wekan, planka, reminders, outlook, clickup, taskpaper, obsidian, taskwarrior); a JSON file of another known source is read as that one. May throw (parseKind catches). */
   function parseKindNow(kind, files, opts) {
     const now = new Date(); const o = Object.assign({ now }, opts || {});
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
     if (kind === "obsidian") { const v = vaultOf(files); return ImportFormats.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
     if (kind === "outlook") return ImportFormats.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
+    if (kind === "clickup") return ImportFormats.clickupCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o)); // js/io/clickup-csv.js
     if (kind === "taskpaper") return ImportFormats.taskpaper(files.map(f => f.text).join("\n"), Object.assign({ contexts: allContexts() }, o)); // @home naming an existing context imports as that context
     if (kind === "reminders") {
       const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
