@@ -1842,4 +1842,35 @@ H.run(async () => {
     await p.click('#viewBody .g-zoom [data-v="day"]'); await p.waitForFunction(() => document.querySelector("#viewBody .g-body").style.getPropertyValue("--dw") === "30px", null, { timeout: 10000 });
     ok((await read()).width === 90 && model.dw === 12 && model.w === 36 && model.days === week.track / 12, "the saved image is drawn at the zoom in use; back at Day the bars have their old width: " + JSON.stringify(model));
   });
+
+  /* IG-68: the property type Button. Each row shows a button; the property manager chooses what it does; a click does
+     it to that row's task; the property holds no value. */
+  await T("IG-68", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("database"); const pj = createProject({ name: "Buttons <b>" }); const P = S.projects[pj.id];
+      const f = AFDB.addField(P, "Do", "button"); const v = ProjectUI.makeView("Grid", "table"); v.cols = ["title", "cf:" + f.id]; P.views = (P.views || []).concat([v]); P.viewId = v.id; saveProject(P);
+      const a = createTask({ title: "First row", status: "next", projectId: pj.id }), b = createTask({ title: "Second row", status: "next", projectId: pj.id });
+      setSetting("myName", ""); location.hash = "#project-" + pj.id; return { pid: pj.id, a: a.id, b: b.id, f: f.id, type: f.type }; });
+    await p.waitForSelector("#viewBody .ptm-btn", { timeout: 10000 });
+    const btn = id => '#viewBody .ptm-btn[data-v="' + id + '"]';
+    const first = await ev(I => ({ n: document.querySelectorAll("#viewBody .ptm-btn").length, text: document.querySelector('#viewBody .ptm-btn[data-v="' + I.a + '"]').textContent, label: AFDB.typeLabel("button") }), I);
+    await p.click(btn(I.a)); await p.waitForFunction(I => isDoneStatus(S.tasks[I.a]), I, { timeout: 10000 });
+    ok(I.type === "button" && first.n === 2 && first.text === "Mark done" && first.label === "Button" && await ev(I => !isDoneStatus(S.tasks[I.b]) && !S.openId, I), "a new button property marks its row's task done, and only that one: " + JSON.stringify(first));
+    await ev(I => AFDB.openProperties(I.pid), I); await p.waitForSelector("#modalWrap select.ptm-act", { timeout: 10000 });
+    const opts = await ev(() => [...document.querySelectorAll("#modalWrap select.ptm-act option")].map(o => o.value + ":" + o.textContent).join("|"));
+    await p.selectOption("#modalWrap select.ptm-act", "today"); await p.waitForFunction(I => (AFDB.fieldsOf(S.projects[I.pid]).find(x => x.id === I.f).button || {}).act === "today", I, { timeout: 10000 });
+    await ev(() => closeModal()); await p.waitForFunction(I => (document.querySelector('#viewBody .ptm-btn[data-v="' + I.b + '"]') || {}).textContent === "Due today", I, { timeout: 10000 });
+    await p.click(btn(I.b)); await p.waitForFunction(I => S.tasks[I.b].due === today(), I, { timeout: 10000 });
+    ok(opts === "done:Mark done|today:Due today|start:Start today|me:Assign to me|dup:Duplicate|open:Open", "the property manager chooses what the button does; the button then sets the due date: " + opts);
+    const setAct = act => ev(([I, act]) => { const P = S.projects[I.pid]; P.fields = AFDB.fieldsOf(P).map(f => (f.id === I.f ? Object.assign({}, f, { button: { act } }) : f)); saveProject(P); render(); }, [I, act]);
+    await setAct("me"); await p.waitForFunction(I => (document.querySelector('#viewBody .ptm-btn[data-v="' + I.b + '"]') || {}).textContent === "Assign to me", I, { timeout: 10000 });
+    await p.click(btn(I.b)); await p.waitForSelector(".toast", { timeout: 10000 });
+    const noName = await ev(I => !S.tasks[I.b].assignee, I);
+    await ev(() => setSetting("myName", "Kim")); await p.click(btn(I.b)); await p.waitForFunction(I => S.tasks[I.b].assignee === "Kim", I, { timeout: 10000 });
+    ok(noName, "Assign to me needs a name in Settings, then assigns the task");
+    await setAct("open"); await p.waitForFunction(I => (document.querySelector('#viewBody .ptm-btn[data-v="' + I.b + '"]') || {}).textContent === "Open", I, { timeout: 10000 });
+    await p.click(btn(I.b)); await p.waitForFunction(I => S.openId === I.b, I, { timeout: 10000 });
+    await ev(() => closeDrawer());
+    await setAct("nonsense"); await p.waitForFunction(I => (document.querySelector('#viewBody .ptm-btn[data-v="' + I.b + '"]') || {}).textContent === "Mark done", I, { timeout: 10000 });
+    ok(await ev(I => { const f = AFDB.fieldsOf(S.projects[I.pid]).find(x => x.id === I.f); AFDB.set(I.b, f, 5); return (S.tasks[I.b].cf || {})[I.f] === undefined && AFDB.getV(S.tasks[I.b], f) == null; }, I), "Open opens the task; an unknown choice counts as Mark done; the property holds no value");
+  });
 });

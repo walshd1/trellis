@@ -635,6 +635,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: the property type Button. Every row of a table shows a button that does one thing to its task; the property
+  manager chooses what: mark done, due today, start today, assign to me, duplicate or open. The property holds no
+  value, and the button does nothing in a shared space a member can only view. Tests: IG-68.
 - App: a project's Gantt has a zoom of its own: Day, Week or Month (30, 12 or 4 px per day), kept on the view. In Week
   the header names the first day of each week, in Month only the months. Dragging bars, the baseline and slack marks,
   linking by dragging and the saved image all follow the zoom. Tests: IG-67.
