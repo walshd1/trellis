@@ -1099,4 +1099,31 @@ H.run(async () => {
     await ev(w => { closeDrawer(); setSetting("priorityStyle", w.style); setSetting("prioNames", w.names || null); }, was);
     ok(await ev(() => prioLabel(4) !== "" && S.settings.priorityStyle !== "custom"), "the style is put back");
   });
+
+  /* IG-43: response-time targets. Project settings take hours per priority; an open task counts down in its panel,
+     turns late once the target has passed (with a chip on its row), and a completed task says whether it met it. */
+  await T("IG-43", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const pr = createProject({ name: "Targets" }), H = 3600e3, mk = (title, priority, ago) => { const t = createTask({ title, status: "next", projectId: pr.id, priority }); const x = S.tasks[t.id]; x.createdAt = Date.now() - ago * H; saveTask(x); return t.id; };
+      const ids = { pid: pr.id, fresh: mk("Fresh urgent", 4, 1), soon: mk("Nearly out", 4, 7), late: mk("Too late", 4, 30), none: mk("No target", 2, 30), nopri: mk("No priority", 0, 30) }; go("project-settings-" + pr.id); return ids; });
+    await p.waitForSelector('#viewBody .plrt-ps [data-act-change="plrt-set"][data-v="4"]', { timeout: 10000 });
+    await p.fill('#viewBody .plrt-ps [data-act-change="plrt-set"][data-v="4"]', "8"); await p.dispatchEvent('#viewBody .plrt-ps [data-act-change="plrt-set"][data-v="4"]', "change");
+    await p.waitForFunction(id => (S.projects[id].targets || {})[4] === 8, I.pid, { timeout: 10000 });
+    const st = await ev(I => { const pr = S.projects[I.pid], f = id => { const r = Plane.targetOf(S.tasks[id], pr, Date.now()); return r ? r.state : "none"; }; return [f(I.fresh), f(I.soon), f(I.late), f(I.none), f(I.nopri)].join(); }, I);
+    ok(st === "ok,soon,late,none,none", "eight hours for the top priority: fresh, nearly out, late; other priorities have no target: " + st);
+    await ev(I => openDrawer(I.fresh), I); await p.waitForSelector("#drawer .plrt-row.ok", { timeout: 10000 });
+    const fresh = await ev(() => document.querySelector("#drawer .plrt-row").textContent);
+    ok(/^(6|7)\D.*left to respond$/.test(fresh), "the panel counts down: " + fresh);
+    await ev(I => openDrawer(I.late), I); await p.waitForSelector("#drawer .plrt-row.late", { timeout: 10000 });
+    const late = await ev(() => document.querySelector("#drawer .plrt-row").textContent);
+    ok(/^Response target missed by /.test(late) && /2[12]\D/.test(late), "a late task says by how much: " + late);
+    await ev(I => { closeDrawer(); go("project-" + I.pid); }, I); await p.waitForSelector("#viewBody .plrt-chip.late", { timeout: 10000 });
+    const chips = await ev(() => [...document.querySelectorAll("#viewBody .plrt-chip")].map(c => c.className.replace("pl-chip plrt-chip ", "")).sort().join());
+    ok(chips === "late,soon", "rows show a chip for the late and the nearly-out task only: " + chips);
+    await ev(I => { completeTask(I.fresh); completeTask(I.late); }, I);
+    const done = await ev(I => [I.fresh, I.late].map(id => Plane.targetOf(S.tasks[id], S.projects[I.pid], Date.now()).state).join(), I);
+    await ev(I => openDrawer(I.late), I); await p.waitForSelector("#drawer .plrt-row.missed", { timeout: 10000 });
+    ok(done === "met,missed" && /^Done after the response target \(/.test(await ev(() => document.querySelector("#drawer .plrt-row").textContent)), "completed tasks say whether they met the target: " + done);
+    await ev(I => { closeDrawer(); ACT["plrt-set"]({ dataset: { pid: I.pid, v: "4" }, value: "" }); }, I);
+    ok(await ev(I => !("targets" in S.projects[I.pid]) && Plane.targetOf(S.tasks[I.soon], S.projects[I.pid], Date.now()) === null, I), "clearing the hours removes the target");
+  });
 });

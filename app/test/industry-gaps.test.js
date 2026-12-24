@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); G.activeProjects = () => Object.values(G.S.projects || {}).filter(p => !p.deletedAt); require("../js/plane/multi-home.js"); G.MODAL_AFTER = G.MODAL_AFTER || []; G.OrgWs = { _h: { tagMeta: () => G.S.settings.tagMeta || {}, setTagMeta: () => {} } }; require("../js/plane/tag-groups.js"); require("../js/plane/on-time.js"); require("../js/plane/commit-links.js"); const uiState = { pop: null, confirm: null }; G.BUCKET_MENU = G.BUCKET_MENU || []; G.ProjectUI._gh = { ui: () => uiState }; require("../js/plane/column-actions.js"); G.AFDB.getV = G.AFDB.getV || ((t, f) => (t.cf || {})[f.id]); require("../js/projects/prop-types-more.js"); G.prioLabel = G.prioLabel || (n => "P" + n); require("../js/plane/project-links.js"); require("../js/plane/type-states.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); G.activeProjects = () => Object.values(G.S.projects || {}).filter(p => !p.deletedAt); require("../js/plane/multi-home.js"); G.MODAL_AFTER = G.MODAL_AFTER || []; G.OrgWs = { _h: { tagMeta: () => G.S.settings.tagMeta || {}, setTagMeta: () => {} } }; require("../js/plane/tag-groups.js"); require("../js/plane/on-time.js"); require("../js/plane/commit-links.js"); const uiState = { pop: null, confirm: null }; G.BUCKET_MENU = G.BUCKET_MENU || []; G.ProjectUI._gh = { ui: () => uiState }; require("../js/plane/column-actions.js"); G.AFDB.getV = G.AFDB.getV || ((t, f) => (t.cf || {})[f.id]); require("../js/projects/prop-types-more.js"); G.prioLabel = G.prioLabel || (n => "P" + n); require("../js/plane/project-links.js"); require("../js/plane/type-states.js"); G.ROW_META = G.ROW_META || []; G.prioChoices = G.prioChoices || (() => [[4, "P1"], [3, "P2"], [2, "P3"], [0, "P4"]]); require("../js/plane/response-targets.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -409,7 +409,7 @@ ok("IGU-23 billable time: rates and the billable flag, the week of a day, the ti
   const savedP = []; G.saveProject = p => savedP.push(p.id); G.ACT["bill-prate"]({ dataset: { pid: "b" }, value: "40" }); G.ACT["bill-prate"]({ dataset: { pid: "zz" }, value: "40" }); assert.deepStrictEqual([pj.b.rate, savedP], [40, ["b"]]);
   assert.match(G.Plane.psSections.map(f => f(pj.a)).join(""), /class="bill-ps"[\s\S]*data-act-change="bill-prate" data-pid="a" value="80"/);
   const dl = []; G.saveDownload = (n, d, ty) => dl.push([n, d.split("\n").length, ty]); G.S.ui.billWeek = "2026-11-16"; G.ACT["bill-csv"](); assert.deepStrictEqual(dl, [["timesheet-2026-11-16.csv", 6, "text/csv"]]);
-  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 5];
+  const ds = G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 6];
   assert.match(ds(t2), /class="sec-row bill-dr"[\s\S]*Project default \(billable\)[\s\S]*<option value="0" selected>No</); G.S.settings.billRate = 0; pj.b.rate = 0; t2.billable = null; assert.match(ds(t2), /<option value="" selected>Project default \(not billable\)/);
   G.document.getElementById = doc; G.S.ui.billWeek = null; G.L = L0;
 });
@@ -541,7 +541,7 @@ ok("IGU-31 met the due date: late by whole days, on time when early or on the da
   assert.deepStrictEqual([row({}), row({ completedAt: at("2026-03-12") }), row({ status: "next" })], ['<div class="sec-row plot-row ok" data-plot="0">Completed on time</div>', '<div class="sec-row plot-row late" data-plot="2">Completed late (days after the due date: 2)</div>', ""]);
 });
 ok("IGU-32 commit chips: newest first, short hash and title, only http(s) links, nothing without commits", () => {
-  reset(); const row = commits => G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 1]({ id: "t", commits });
+  reset(); const row = commits => G.DRAWER_SECTIONS[G.DRAWER_SECTIONS.length - 2]({ id: "t", commits });
   assert.deepStrictEqual([row(undefined), row([]), row("x"), row([null, {}, { title: "no id" }])], ["", "", "", ""]);
   assert.strictEqual(row([{ id: "a".repeat(40), title: "First <b>", url: "https://x.test/c/a", at: "2026-12-01T10:00:00Z" }, { id: "b".repeat(40), title: "T".repeat(80), url: "javascript:alert(1)" }]),
     '<div class="plcm-dr"><div class="section-t">Commits</div><div class="hstack pl-wrap"><a class="chip plcm-c" href="#" target="_blank" rel="noopener" title=""><code>bbbbbbb</code> ' + "T".repeat(60) + '</a><a class="chip plcm-c" href="https://x.test/c/a" target="_blank" rel="noopener" title="2026-12-01"><code>aaaaaaa</code> First <b></a></div></div>'); // this harness's esc is the identity; IG-37 checks the escaping on the page
@@ -578,7 +578,7 @@ ok("IGU-35 projects that wait for projects: the list, loops refused, the table r
     { id: "b", name: "Bravo", lead: "", health: "", priority: 4, pct: 0, start: "", due: "", after: ["Alpha"] }, { id: "c", name: "charlie", lead: "", health: "", priority: 4, pct: 0, start: "", due: "", after: ["Bravo"] },
     { id: "a", name: "Alpha", lead: "Kim", health: "on", priority: 2, pct: 40, start: "2026-12-01", due: "2026-12-05", after: [] }, { id: "f", name: "After gone", lead: "", health: "", priority: 0, pct: 0, start: "", due: "", after: ["Alpha"] }]);
   G.S.projects = pj; const was = G.activeProjects; G.activeProjects = () => [pj.a, pj.b, pj.c, pj.f];
-  try { const sec = P.psSections[P.psSections.length - 2], a = sec(pj.a), b = sec(pj.b);
+  try { const sec = P.psSections[P.psSections.length - 3], a = sec(pj.a), b = sec(pj.b);
     assert.match(a, /^<section class="plpl-ps"><h3>Details<\/h3>/); assert.match(a, /data-k="lead" data-pid="a" value="Kim"/); assert.match(a, /<option value="on" selected>On track<\/option>/); assert.match(a, /<option value="2" selected>/);
     assert.deepStrictEqual((a.match(/<option value="([a-f])">/g) || []), [], "every other project waits for this one, so none is offered");
     assert.match(b, /class="chip plpl-chip">Alpha<button class="icon-btn sm" data-act="plpl-after-del" data-pid="b" data-v="a" aria-label="Stop waiting for Alpha">/); assert.deepStrictEqual((b.match(/<option value="([a-f])">/g) || []), ['<option value="f">']);
@@ -598,7 +598,7 @@ ok("IGU-36 states per work item type: which states a type uses, the guard, the s
   G.S.projects = { p: pr }; const toasts = []; const wasToast = G.toast; G.toast = m => toasts.push(m);
   try { const t = { id: "t", projectId: "p", typeId: "bug", state: "a" };
     assert.deepStrictEqual([P.stateGuard(t, sts[0], sts[1]), P.stateGuard(t, sts[0], sts[2]), P.stateGuard({ id: "u", projectId: "p", typeId: "story", state: "a" }, sts[0], sts[1]), toasts], [false, true, true, ["This type of item doesn't use the state “Doing” in this project."]]);
-    const sec = P.psSections[P.psSections.length - 1], h = sec(pr);
+    const sec = P.psSections[P.psSections.length - 2], h = sec(pr);
     assert.match(h, /^<section class="plts-ps"><h3>States per type<\/h3>/); assert.match(h, /data-plts="bug"[\s\S]*data-v="bug" data-x="a" checked aria-label="Bug uses Todo"[\s\S]*data-v="bug" data-x="b"\s+aria-label="Bug uses Doing"/);
     assert.deepStrictEqual([sec({ id: "q", states: sts }), sec({ id: "q", itemTypes: pr.itemTypes }), sec({ id: "q", states: sts.slice(0, 1), itemTypes: pr.itemTypes })], ["", "", ""]);
     const saved = []; const ps = P._psSave, rf = P.psRefresh; P._psSave = p => saved.push(p.id); P.psRefresh = () => saved.push("refresh");
@@ -608,6 +608,22 @@ ok("IGU-36 states per work item type: which states a type uses, the guard, the s
       assert.deepStrictEqual([pr.itemTypes[1].states, saved, toasts[1]], [["a"], ["p", "p", "p", "refresh", "p"], "A type needs at least one state."]);
     } finally { P._psSave = ps; P.psRefresh = rf; }
   } finally { G.toast = wasToast; G.S.projects = {}; }
+});
+ok("IGU-37 response targets: the state of a task's target, the span text, the settings section and its action", () => {
+  reset(); const P = G.Plane, H = 3600e3, now = 1e12, pr = { id: "p", targets: { 4: 8, 2: 0, 1: 48 } }, mk = (o) => Object.assign({ id: "t", projectId: "p", status: "next", priority: 4, createdAt: now - H }, o);
+  const st = (t, p = pr) => { const r = P.targetOf(t, p, now); return r ? r.state + ":" + Math.round(r.left / H * 10) / 10 : null; };
+  assert.deepStrictEqual([st(mk({})), st(mk({ createdAt: now - 6.5 * H })), st(mk({ createdAt: now - 30 * H })), st(mk({ priority: 2 })), st(mk({ priority: 0 })), st(mk({ priority: 3 })), st(mk({ priority: 1, createdAt: now - 47 * H })), st(mk({ deletedAt: 1 })), st(mk({ cancelled: true })), st(mk({ createdAt: 0 })), st(mk({}), { id: "q" }), st(null), st(mk({}), null)],
+    ["ok:7", "soon:1.5", "late:-22", null, null, null, "soon:1", null, null, null, null, null, null]);
+  assert.deepStrictEqual([st(mk({ status: "done", completedAt: now - 0.5 * H })), st(mk({ status: "done", createdAt: now - 30 * H, completedAt: now - 20 * H })), st(mk({ status: "done" }))], ["met:7.5", "missed:-2", null]);
+  assert.deepStrictEqual([P.spanText(2 * 86400e3 + 3 * H + 59e3, "en"), P.spanText(-(3 * H + 20 * 60e3), "en"), P.spanText(45 * 60e3, "en"), P.spanText(10, "en"), P.spanText(86400e3, "en"), P.spanText(3 * H, "de")], ["2 days 3 hr", "3 hr 20 min", "45 min", "1 min", "1 day", "3 Std."]);
+  const sec = P.psSections[P.psSections.length - 1], h = sec(pr);
+  assert.match(h, /^<section class="plrt-ps"><h3>Response targets<\/h3>/); assert.match(h, /data-pid="p" data-v="4" value="8" aria-label="Hours for priority /); assert.match(h, /data-v="2" value="" /);
+  G.S.projects = { p: pr }; const saved = []; const ps = P._psSave; P._psSave = p => saved.push(p.id);
+  try { const act = (v, value, pid = "p") => G.ACT["plrt-set"]({ dataset: { pid, v }, value });
+    act("3", "2.5"); act("4", ""); act("1", "99999"); act("9", "4"); act("0", "4"); act("3", "1", "nope");
+    assert.deepStrictEqual([pr.targets, saved.length], [{ 1: 8760, 3: 2.5 }, 3]);
+    act("1", "0"); act("3", "-4"); assert.strictEqual("targets" in pr, false, "no hours left: the field goes");
+  } finally { P._psSave = ps; G.S.projects = {}; }
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

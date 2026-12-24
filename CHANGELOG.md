@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: response-time targets. Project settings gain "Response targets": the hours a task of each priority may stay
+  open, counted from when it was created. An open task counts down in its panel and turns to the warning colour once
+  late; rows show a chip for tasks that are late or nearly out of time; a completed task says whether it met the
+  target. Tests: IG-43, IGU-37.
 - App: custom priority levels. Settings → Priorities → Style gains "Your own levels": choose 2 to 5 levels and name
   each one; the names show wherever a priority does. Stored priorities do not change. Test: IG-42b.
 - App: different states per work item type. In a project with workflow states and work item types, project settings
