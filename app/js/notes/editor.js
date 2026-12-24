@@ -1115,6 +1115,7 @@
   function tableCmd(st, v) {
     const cell = st.tcell; if (!cell || !cell.isConnected) return; const table = cell.closest("table"); const row = cell.parentElement; const ci = [...row.children].indexOf(cell);
     const rows = $all("tr", table); const mkCell = tag => { const c = document.createElement(tag); c.innerHTML = "<br>"; return c; };
+    AFE.tableOps.forEach(o => o.before && o.before(table, v, cell));
     const al = (table.dataset.align || "").split(","); const setAl = (k, a) => { while (al.length <= k) al.push(""); al[k] = a; table.dataset.align = al.join(","); rows.forEach(r => { const c = r.children[k]; if (c) c.style.textAlign = a; }); };
     if (v === "rowAbove" || v === "rowBelow") { const nr = document.createElement("tr"); [...row.children].forEach(() => nr.appendChild(mkCell("td"))); if (row.parentElement.tagName === "THEAD") { const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); } else if (v === "rowAbove") row.before(nr); else row.after(nr); placeCaret(nr.children[Math.min(ci, nr.children.length - 1)]); }
     else if (v === "colLeft" || v === "colRight") { rows.forEach(r => { const ref = r.children[ci]; const c = mkCell(ref ? ref.tagName.toLowerCase() : "td"); if (r.parentElement.tagName === "THEAD") c.textContent = IT("col", "Column {n}", { n: r.children.length + 1 }); if (!ref) r.appendChild(c); else if (v === "colLeft") ref.before(c); else ref.after(c); }); al.splice(v === "colLeft" ? ci : ci + 1, 0, ""); table.dataset.align = al.join(","); }
@@ -1122,8 +1123,8 @@
     else if (v === "delCol") { if (row.children.length <= 1) return; rows.forEach(r => { if (r.children[ci]) r.children[ci].remove(); }); al.splice(ci, 1); table.dataset.align = al.join(","); placeCaret(row.children[Math.max(0, ci - 1)]); }
     else if (v === "head") {
       const thead = table.tHead;
-      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
-      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
+      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; if (c.colSpan > 1) d.colSpan = c.colSpan; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
+      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; if (c.colSpan > 1) h.colSpan = c.colSpan; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
     else if (v === "cellCode") { // wave 12 (AppFlowy row 16): a code block inside the cell
@@ -1133,6 +1134,7 @@
     else if (v === "cellImg") { st.cellImg = cell; openMedia(st, "image"); return; } // an image inside the cell (insertMediaFrom)
     else if (v === "delTable") { const n = table.nextElementSibling; table.remove(); if (st.tbar) { st.tbar.remove(); st.tbar = null; } normalize(st); if (n) placeCaret(n); }
     const tool = AFE.tableTools.find(x => x.v === v); if (tool && tool.run(st, cell, table, ci) === false) return; // false: nothing to save
+    AFE.tableOps.forEach(o => o.after && o.after(table, v));
     commit(st, true); tableBar(st);
   }
   document.addEventListener("selectionchange", () => { const a = document.activeElement; const st = a && STATES.get(a); if (st) tableBar(st); });
@@ -1373,6 +1375,7 @@
 
   /* the editing API (js/notes/editor-core.js documents each) and the drawer hook editor-core.js's DRAWER_AFTER entry calls */
   Object.assign(AFE, {
+    tableOps: [], // around every table toolbar command: {before?(table, v, cell), after?(table, v)} (merged cells, js/notes/editor-tables.js)
     tableTools: [], // more table toolbar buttons: {v, label, title(), cls?, run(st, cell, table, column) → false when nothing changed} (js/notes/editor-tables.js)
     mount, readMinutes, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },

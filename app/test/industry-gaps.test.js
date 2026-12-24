@@ -994,5 +994,13 @@ ok("IGU-56 suggested edits: where two texts differ, words, carrying a proposal o
     assert.strictEqual(SG.save("lk", "y"), -1); assert.strictEqual(pages.lk.sugg, undefined, "a locked page takes none");
   } finally { Object.assign(G, was); }
 });
+ok("IGU-57 merged table cells on a published page: a span comment becomes colspan / rowspan, covered cells are left out", () => {
+  const R = require("../lib/doc-render.js"), render = (R.TrellisDocRender || R).render;
+  const html = render("| A | B | C |\n| --- | --- | --- |\n| <!-- bg:yellow --> <!-- span:2x2 --> one | <!-- span:0x0 --> | c1 |\n| <!-- span:0x0 --> | <!-- span:0x0 --> | c2 |\n| a3 | <!-- span:9x9 | c3 |", {});
+  assert.ok(html.includes('<tbody><tr><td colspan="2" rowspan="2">one</td><td>c1</td></tr><tr><td>c2</td></tr><tr><td>a3</td>'), html);
+  assert.ok(!html.includes("<!--") && html.includes("<td>&lt;!-- span:9x9</td>"), "no comment is left in the page; one that is not closed is shown as text: " + html);
+  const plain = render("| A | B |\n| --- | --- |\n| x <!-- span:2x1 --> | y |", {});
+  assert.ok(/<td>x\s*<\/td><td>y<\/td>/.test(plain), "only a comment at the start of a cell counts: " + plain);
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

@@ -136,7 +136,9 @@ function blocks(L, a, b, o, depth) {
       /** @param {number} k */
       const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
       const noHead = head.every((/** @type {string} */ c) => !c);
-      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c, o)}</th>`).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => `<td${st(k)}>${inline(r[k] || "", o)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      /** One cell: a merged cell ("<!-- span:2x1 -->", columns x rows) spans, a cell it covers ("span:0x0") is left out (app/js/notes/editor-tables.js). @param {string} tag @param {string} c @param {number} k */
+      const tc = (tag, c, k) => { const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); return s && !+s[1] ? "" : `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${st(k)}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`; };
+      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => tc("th", c, k)).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => tc("td", r[k] || "", k)).join("")}</tr>`).join("")}</tbody></table></div>`);
       i = j; continue;
     }
     if (tm) { i++; continue; }

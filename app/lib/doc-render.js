@@ -93,7 +93,8 @@ function blocks(L, a, b, o, depth) {
       let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
       const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
       const noHead = head.every(( c) => !c);
-      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c, o)}</th>`).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => `<td${st(k)}>${inline(r[k] || "", o)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      const tc = (tag, c, k) => { const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); return s && !+s[1] ? "" : `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${st(k)}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`; };
+      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => tc("th", c, k)).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => tc("td", r[k] || "", k)).join("")}</tr>`).join("")}</tbody></table></div>`);
       i = j; continue;
     }
     if (tm) { i++; continue; }

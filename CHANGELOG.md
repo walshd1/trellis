@@ -635,6 +635,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: page tables can merge and split cells. The table toolbar has Merge right, Merge down and Split. A merged cell
+  is the top left cell of its block with `<!-- span:2x1 -->` (columns x rows, up to 9 each) at the start of its text;
+  the cells it covers stay in the Markdown table, empty, with `<!-- span:0x0 -->`, so other Markdown readers still see
+  a table. The texts of merged cells are joined in the first cell. A row or column added inside a merged cell makes it
+  larger, a deleted one smaller; rows cannot be moved or sorted while a cell spans rows, nor columns moved while one
+  spans columns. A header cell cannot be merged with a body cell. Published pages draw the merged cells; other
+  exports show the covered cells as empty cells. Tests: IG-69, IGU-57.
 - App: the property type Button. Every row of a table shows a button that does one thing to its task; the property
   manager chooses what: mark done, due today, start today, assign to me, duplicate or open. The property holds no
   value, and the button does nothing in a shared space a member can only view. Tests: IG-68.

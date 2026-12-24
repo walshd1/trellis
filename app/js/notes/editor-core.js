@@ -474,7 +474,8 @@
         case "table": {
           const wd = (b.meta && b.meta.widths) || []; const al = (k, first) => { const st = (b.align && b.align[k] ? `text-align:${b.align[k]};` : "") + (first && wd[k] > 0 ? `width:${wd[k]}px;min-width:${wd[k]}px;` : ""); return st ? ` style="${st}"` : ""; };
           const cell = (tag, c, k, first) => { const g = /^<!-- bg:([a-z]+) -->\s*/.exec(c); if (g) c = c.slice(g[0].length); // a cell's colour
-            return `<${tag}${g && COLORS.includes(g[1]) ? ` class="afe-bg-${g[1]}"` : ""}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`; };
+            const s = /^<!-- span:(\d)x(\d) -->\s*/.exec(c); if (s) c = c.slice(s[0].length); // a merged cell (columns x rows); 0x0: a cell it covers (js/notes/editor-tables.js)
+            return `<${tag}${g && COLORS.includes(g[1]) ? ` class="afe-bg-${g[1]}"` : ""}${s ? +s[1] ? ` colspan="${s[1]}" rowspan="${s[2]}"` : " hidden" : ""}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`; };
           const body = b.rows.map((r, ri) => `<tr>${b.head.map((_, k) => cell("td", r[k] || "", k, b.noHead && !ri)).join("")}</tr>`).join("");
           return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.meta && b.meta.opts ? ` data-opts="${b.meta.opts}"` : ""}${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k, true)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
         }
@@ -557,8 +558,8 @@
     return lines.join("\n");
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
-  /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") when it has one, then its text with pipes escaped. */
-  const cellMd = c => (colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|");
+  /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") and its span comment ("<!-- span:2x1 --> ") when it has them, then its text with pipes escaped. */
+  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|")).trim();
   /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };

@@ -43,7 +43,7 @@
     if (e.key !== "Tab" || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
     const cell = caretCell(); if (!cell) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    const ed = edOf(cell); const table = cell.closest("table"); const all = [...table.querySelectorAll("th, td")]; let nx = all[all.indexOf(cell) + (e.shiftKey ? -1 : 1)];
+    const ed = edOf(cell); const table = cell.closest("table"); const all = [...table.querySelectorAll("th, td")].filter(c => !c.hidden); let nx = all[all.indexOf(cell) + (e.shiftKey ? -1 : 1)];
     if (!nx && !e.shiftKey) {
       const last = table.rows[table.rows.length - 1]; const tr = document.createElement("tr");
       [...last.cells].forEach(() => { const td = document.createElement("td"); td.appendChild(document.createElement("br")); tr.appendChild(td); });
@@ -73,16 +73,85 @@
   /** Move body row i of a table to position j (the header row stays). @returns {boolean} whether it moved */
   function moveRow(table, i, j) {
     const rows = [...table.rows]; const a = rows[i], b = rows[j]; if (!a || !b || i === j) return false;
+    if (spanned(table, "rowSpan")) return splitFirst();
     if (a.parentElement.tagName === "THEAD" || b.parentElement.tagName === "THEAD") return false; // the header row stays on top
     const w = [...(rows[0] || a).cells].map(c => c.style.width); if (j < i) b.before(a); else b.after(a); keepWidths(table, w); return true;
   }
   /** Move column i of a table to position j (its cells in every row, and its alignment). @returns {boolean} whether it moved */
   function moveCol(table, i, j) {
     const rows = [...table.rows]; if (!rows.length || i === j || j < 0 || j >= rows[0].cells.length) return false;
+    if (spanned(table, "colSpan")) return splitFirst();
     rows.forEach(r => { const c = r.cells[i], d = r.cells[j]; if (!c || !d) return; if (j < i) d.before(c); else d.after(c); });
     const al = (table.dataset.align || "").split(","); if (table.dataset.align) { while (al.length <= Math.max(i, j)) al.push(""); const [x] = al.splice(i, 1); al.splice(j, 0, x); table.dataset.align = al.join(","); }
     return true;
   }
+  /* Merged cells (docs/benchmarks/GAPS-INDUSTRY.md row D9). A merged cell is the top left cell of its block with a
+     comment at the start of its text, "<!-- span:2x1 -->" (columns x rows, up to 9 each); the cells it covers stay in
+     the pipe table, empty, with "<!-- span:0x0 -->", so every row keeps its number of cells and other Markdown readers
+     still see a table. js/notes/editor-core.js reads and writes both comments (colspan / rowspan on the cell, hidden on
+     a covered one). Here: the toolbar's Merge right, Merge down and Split; the spans follow added and deleted rows and
+     columns (AFE.tableOps); rows cannot be moved or sorted while a cell spans rows, nor columns moved while one spans
+     columns. A header cell cannot be merged with a body cell. */
+  const cellsOf = table => [...table.rows].map(r => [...r.cells]);
+  /** A cell's span as [columns, rows], each 1 to 9. */
+  const spanOf = c => [Math.min(9, c.colSpan || 1), Math.min(9, c.rowSpan || 1)];
+  /** Set a cell's span (no attribute for 1). */
+  const setSpan = (c, cs, rs) => { [["colspan", cs], ["rowspan", rs]].forEach(([k, n]) => { if (n > 1) c.setAttribute(k, Math.min(9, n)); else c.removeAttribute(k); }); };
+  /** Whether a cell of the table spans more than one column ("colSpan") or row ("rowSpan"). */
+  const spanned = (table, k) => [...table.querySelectorAll("td, th")].some(c => !c.hidden && c[k] > 1);
+  /** Say that merged cells are in the way. @returns {false} */
+  const splitFirst = () => { toast(IT("t.splitFirst", "Split the merged cells first.")); return false; };
+  /** Make a table's covered cells match its merged cells: a span is cut at the table's edge, at the end of its header or
+   *  body and where it would overlap an earlier one; a cell that becomes covered gives its content to the merged cell and
+   *  is hidden; a cell no longer covered is shown again. */
+  function fixSpans(table) {
+    const g = cellsOf(table), by = new Map();
+    g.forEach((row, ri) => row.forEach((c, ci) => {
+      const a = by.get(c);
+      if (a) { // covered by the merged cell a
+        if (!c.hidden && (c.textContent.replace(/\u200b/g, "").trim() || c.querySelector("img"))) { if (a.innerHTML === "<br>") a.innerHTML = ""; else a.append(" "); a.append(...c.childNodes); }
+        c.innerHTML = "<br>"; c.hidden = true; setSpan(c, 1, 1); cellColor(c, ""); return;
+      }
+      c.hidden = false; let [cs, rs] = spanOf(c); cs = Math.min(cs, row.length - ci);
+      let room = 1; while (g[ri + room] && g[ri + room][ci] && g[ri + room][ci].parentElement.parentElement === c.parentElement.parentElement) room++;
+      rs = Math.min(rs, room);
+      const block = []; for (let y = 0; y < rs; y++) for (let x = 0; x < cs; x++) if (x || y) block.push(g[ri + y][ci + x]);
+      if (block.some(b => !b || by.has(b))) { setSpan(c, 1, 1); return; }
+      setSpan(c, cs, rs); block.forEach(b => by.set(b, c));
+    }));
+  }
+  /** Where a cell is in its table: {g: every row's cells, ri, ci}. */
+  const placeOf = (table, cell) => { const g = cellsOf(table), ri = g.findIndex(r => r.includes(cell)); return { g, ri, ci: ri < 0 ? -1 : g[ri].indexOf(cell) }; };
+  /** Merge a cell with its neighbour to the right ("r") or below ("d"): with a neighbour of the same height (or width),
+   *  merged or not, or with plain cells along the whole edge. @returns {boolean} whether it merged */
+  function mergeCell(table, cell, dir) {
+    const { g, ri, ci } = placeOf(table, cell); if (ri < 0 || cell.hidden) return false;
+    const [cs, rs] = spanOf(cell), right = dir === "r";
+    const edge = []; for (let k = 0; k < (right ? rs : cs); k++) edge.push((g[right ? ri + k : ri + rs] || [])[right ? ci + cs : ci + k]);
+    const n = edge[0]; if (!n || n.hidden || n.parentElement.parentElement !== cell.parentElement.parentElement) return false;
+    const [ncs, nrs] = spanOf(n); let add = 0;
+    if ((right ? nrs : ncs) === (right ? rs : cs)) add = right ? ncs : nrs;
+    else if (edge.every(c => c && !c.hidden && c.colSpan * c.rowSpan === 1)) add = 1;
+    if (!add || (right ? cs : rs) + add > 9) return false;
+    setSpan(n, 1, 1); setSpan(cell, right ? cs + add : cs, right ? rs : rs + add); fixSpans(table); return true;
+  }
+  /** Split a merged cell back into single cells (its content stays in the first). @returns {boolean} whether it was merged */
+  function splitCell(table, cell) { if (cell.colSpan * cell.rowSpan === 1) return false; setSpan(cell, 1, 1); fixSpans(table); return true; }
+  // the toolbar's own add and delete commands: a span grows or shrinks when the row or column is inside it
+  AFE.tableOps.push({
+    before(table, v, cell) {
+      const { g, ri, ci } = placeOf(table, cell); if (ri < 0) return;
+      const col = v === "colLeft" ? ci : v === "colRight" ? ci + 1 : -1, rowAt = v === "rowAbove" ? ri : v === "rowBelow" ? ri + 1 : -1;
+      g.forEach((r, y) => r.forEach((c, x) => {
+        if (c.hidden) return; const [cs, rs] = spanOf(c);
+        if (col >= 0 && x < col && col < x + cs) setSpan(c, cs + 1, rs);
+        else if (v === "delCol" && r.length > 1 && x < ci && ci < x + cs) setSpan(c, cs - 1, rs);
+        else if (rowAt >= 0 && y < rowAt && rowAt < y + rs) setSpan(c, cs, rs + 1);
+        else if (v === "delRow" && y < ri && ri < y + rs) setSpan(c, cs, rs - 1);
+      }));
+    },
+    after(table) { if (table.isConnected && table.querySelector("[colspan], [rowspan], [hidden]")) fixSpans(table); },
+  });
   /** Widths live on the first row's cells; after a row moves to the top, put them back on the new first row. */
   function keepWidths(table, w) { const rows = [...table.rows]; rows.forEach((r, k) => [...r.cells].forEach((c, ci) => { const v = k === 0 ? w[ci] || "" : ""; if (k === 0 || c.style.width) { c.style.width = v; c.style.minWidth = v; } })); }
   /* Header column, numbered column, cell colour, sort by a column (docs/benchmarks/GAPS-INDUSTRY.md row D9).
@@ -103,6 +172,7 @@
   /** Sort a table's body rows by column ci: ascending, or descending when they already are ascending. @returns {boolean} whether there was anything to sort */
   function sortBy(table, ci) {
     const tb = table.tBodies[0]; if (!tb || tb.rows.length < 2) return false;
+    if (spanned(table, "rowSpan")) return splitFirst();
     const rows = [...tb.rows], texts = rows.map(r => (r.cells[ci] ? r.cells[ci].textContent : ""));
     let ord = sortOrder(texts); if (ord.every((x, i) => x === i)) ord = sortOrder(texts, true);
     const w = [...table.rows[0].cells].map(c => c.style.width); ord.forEach(i => tb.appendChild(rows[i])); keepWidths(table, w); return true;
@@ -114,10 +184,13 @@
     { v: "hcol", label: "H▸", title: () => IT("t.hcol", "Header column on/off"), run: (st, cell, table) => { toggleOpt(table, "hcol"); } },
     { v: "num", label: "#", title: () => IT("t.num", "Numbered rows on/off"), run: (st, cell, table) => { toggleOpt(table, "num"); } },
     { v: "sort", label: "A↓", title: () => IT("t.sort", "Sort the rows by this column"), run: (st, cell, table, ci) => { if (!sortBy(table, ci)) return false; putCaret(cell, 0); } }, // a moved row loses the caret: put it back, so the toolbar stays
+    { v: "mergeR", label: "⊞→", title: () => IT("t.mergeR", "Merge with the cell to the right"), run: (st, cell, table) => { if (!mergeCell(table, cell, "r")) { toast(IT("t.noMerge", "These cells cannot be merged.")); return false; } } },
+    { v: "mergeD", label: "⊞↓", title: () => IT("t.mergeD", "Merge with the cell below"), run: (st, cell, table) => { if (!mergeCell(table, cell, "d")) { toast(IT("t.noMerge", "These cells cannot be merged.")); return false; } } },
+    { v: "split", label: "⊟", title: () => IT("t.split", "Split the merged cell"), run: (st, cell, table) => splitCell(table, cell) && undefined },
     { v: "bg", label: "🎨", title: () => IT("t.bg", "Cell colour"), run: st => { st.tbar.classList.toggle("w9u-pal-on"); return false; } },
     { v: "bg-none", label: "∅", cls: "w9u-sw", title: () => LX("afe.color.default", "Default"), run: (st, cell) => { cellColor(cell, ""); } },
     ...CELL_COLORS.map(c => ({ v: "bg-" + c, label: " ", cls: "w9u-sw afe-bg-" + c, title: () => LX("afe.color." + c, c), run: (st, cell) => { cellColor(cell, c); } })));
-  W.table = { moveRow, moveCol, toggleOpt, sortOrder, sortBy, cellColor };
+  W.table = { moveRow, moveCol, toggleOpt, sortOrder, sortBy, cellColor, mergeCell, splitCell, fixSpans };
   // Column resize: drag the right edge of any cell (6 px band). Row / column grips appear on hover: drag to reorder.
   const EDGE = 6;
   /** The cell whose right edge (left in right-to-left text) the pointer is on, for resizing its column, or null. */

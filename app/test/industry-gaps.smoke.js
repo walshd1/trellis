@@ -1873,4 +1873,35 @@ H.run(async () => {
     await setAct("nonsense"); await p.waitForFunction(I => (document.querySelector('#viewBody .ptm-btn[data-v="' + I.b + '"]') || {}).textContent === "Mark done", I, { timeout: 10000 });
     ok(await ev(I => { const f = AFDB.fieldsOf(S.projects[I.pid]).find(x => x.id === I.f); AFDB.set(I.b, f, 5); return (S.tasks[I.b].cf || {})[I.f] === undefined && AFDB.getV(S.tasks[I.b], f) == null; }, I), "Open opens the task; an unknown choice counts as Mark done; the property holds no value");
   });
+
+  /* IG-69: merged cells in a page table. A merged cell carries "<!-- span:2x1 -->" (columns x rows) and the cells it
+     covers "<!-- span:0x0 -->"; the editor keeps both and draws one wide cell. The toolbar merges to the right and
+     downwards and splits again; a column added inside a merged cell widens it, a deleted row shortens it; rows are
+     not sorted while a cell spans rows. */
+  await T("IG-69", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const body = "| A | B | C |\n| --- | --- | --- |\n| <!-- span:2x1 --> one | <!-- span:0x0 --> | c1 |\n| a2 | b2 | c2 |\n| a3 | b3 | c3 |";
+      return { id: AFP.create({ title: "Merged cells", body }).id, body, rt: AFE.roundTrip(body), view: AFE.renderHTML(body) }; });
+    ok(I.rt.trim() === I.body && /<td colspan="2" rowspan="1">one<\/td><td hidden><\/td><td>c1<\/td>/.test(I.view), "the editor keeps the span comments; the reading view has one cell over two columns: " + I.rt.split("\n")[2]);
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afe-ed table.ux-table tbody td", { timeout: 15000 });
+    const cellSel = (r, c) => `.afe-ed table.ux-table tbody tr:nth-child(${r}) td:nth-child(${c})`;
+    const tool = async (r, c, v) => { await p.click(cellSel(r, c)); await p.waitForSelector(`.afe-tbar [data-tv="${v}"]`, { timeout: 10000 }); await p.click(`.afe-tbar [data-tv="${v}"]`); };
+    const rowsMd = () => ev(I => AFP.get(I.id).body.split("\n").slice(2), I), wait = re => p.waitForFunction(([id, re]) => new RegExp(re).test(AFP.get(id).body), [I.id, re], { timeout: 10000 });
+    const seen = await ev(() => { const t = document.querySelector(".afe-ed table.ux-table"), r = t.tBodies[0].rows[0]; return [...r.cells].filter(c => c.offsetParent).length + " " + Math.round(r.cells[0].getBoundingClientRect().width) + ">" + Math.round(t.tBodies[0].rows[1].cells[0].getBoundingClientRect().width); });
+    ok(/^2 \d+>\d+$/.test(seen) && +seen.split(/[ >]/)[1] > +seen.split(">")[1], "the first row shows two cells, the merged one wider than a plain cell: " + seen);
+    await tool(2, 1, "mergeR"); await wait("span:2x1 --> a2 b2");
+    await tool(2, 1, "mergeD"); await wait("span:2x2 --> a2 b2 a3 b3");
+    const merged = await rowsMd();
+    ok(merged.join("\n") === "| <!-- span:2x1 --> one | <!-- span:0x0 --> | c1 |\n| <!-- span:2x2 --> a2 b2 a3 b3 | <!-- span:0x0 --> | c2 |\n| <!-- span:0x0 --> | <!-- span:0x0 --> | c3 |", "Merge right, then Merge down: one cell over two columns and two rows holds the four texts: " + merged.join(" / "));
+    await tool(2, 3, "sort"); await p.waitForSelector(".toast", { timeout: 10000 });
+    await tool(3, 3, "mergeR"); // nothing to the right of the last column
+    ok((await rowsMd()).join("\n") === merged.join("\n"), "rows are not sorted while a cell spans rows, and the last column has nothing to merge with");
+    await tool(1, 1, "colRight"); await wait("span:3x1 --> one");
+    const wider = await rowsMd();
+    ok(wider[0] === "| <!-- span:3x1 --> one | <!-- span:0x0 --> | <!-- span:0x0 --> | c1 |" && /^\| <!-- span:3x2 --> a2 b2 a3 b3 \|/.test(wider[1]) && wider[2] === "| <!-- span:0x0 --> | <!-- span:0x0 --> | <!-- span:0x0 --> | c3 |", "a column added inside the merged cells widens them: " + wider.join(" / "));
+    await tool(3, 4, "delRow"); await wait("span:3x1 --> a2 b2 a3 b3");
+    await tool(1, 1, "split"); await p.waitForFunction(id => !/span:3x1 --> one/.test(AFP.get(id).body), I.id, { timeout: 10000 });
+    const end = await rowsMd();
+    ok(end.join("\n") === "| one |  |  | c1 |\n| <!-- span:3x1 --> a2 b2 a3 b3 | <!-- span:0x0 --> | <!-- span:0x0 --> | c2 |", "a deleted row shortens the merged cell; Split gives single cells again, the text in the first: " + end.join(" / "));
+  });
 });
