@@ -47,6 +47,7 @@
   const stateL = s => (s === "decided" ? T("decided", "Decided") : s === "dropped" ? T("dropped", "Dropped") : T("open", "Open"));
   /** The editor state of the editor an element sits in, or null. */
   const stOf = el => { for (let x = el; x; x = x.parentElement) { const st = AFE.state(x); if (st) return st; } return null; };
+  marks.stOf = stOf; // js/notes/page-buttons.js uses it
   AFE.registerInline({ re: STATUS_RE, has: "@status(", cls: "pgm-st", extra: ' data-act="pgm-st-edit" role="button" tabindex="0"', html: (a, esc) => `<span class="pgm-chip pgm-${colorOf(a[1])}">${esc(a[2].trim())}</span>` });
   AFE.registerBlock({ id: "decision", line: DEC_RE, render: (md, mode) => { const d = decisionOf(md) || { state: "open", date: "", text: "" };
     return String(html`<div class="pgm-dec pgm-dec-${d.state}"><span class="chip pgm-dec-s">${T("decision", "Decision")} · ${stateL(d.state)}${d.date ? " · " + fmtDate(d.date) : ""}</span><span class="pgm-dec-t">${d.text}</span>${mode === "edit" ? html`<button type="button" class="btn sm pgm-dec-edit" data-act="pgm-dec-edit">${T("edit", "Edit")}</button>` : ""}</div>`); } });

@@ -786,5 +786,33 @@ ok("IGU-48 a page's Markdown cut into slides: rules, top headings, code blocks, 
   assert.strictEqual(S(Array.from({ length: 700 }, (_, i) => "# " + i).join("\n")).length, 500);
   assert.ok(/pgp-open/.test(more[0]({ id: "p" }, (act, icon, label) => act + icon + label)) && more[0]({ id: "p", deletedAt: 1 }, () => "x") === "");
 });
+ok("IGU-49 button lines: writing and reading; what a click does; exports leave the line out", () => {
+  const reg = { blk: [], slash: [] }, calls = [], pages = { p1: { id: "p1", title: "Plan" }, t1: { id: "t1", title: "Meeting" }, gone: { id: "gone", deletedAt: 1 }, bin: { id: "bin", deletedAt: 1 } };
+  G.AFP = { marks: { stOf: () => null }, get: id => pages[id] || null, titleOf: p => p.title, update: (id, patch) => { calls.push(["update", id, patch]); Object.assign(pages[id], patch); }, pageStatuses: { draft: () => "Draft", progress: () => "In progress", ready: () => "Ready" } };
+  G.AFE = { registerBlock: x => reg.blk.push(x), registerSlash: x => reg.slash.push(x) }; G.addStyle = G.addStyle || (() => {});
+  G.document = G.document || { activeElement: null };
+  const was = { S: G.S, toast: G.toast, render: G.render, createTask: G.createTask, openDrawer: G.openDrawer, NoteTemplates: G.NoteTemplates };
+  G.S = { projects: { pr1: { id: "pr1", name: "Work" }, old: { id: "old", deletedAt: 1 } } }; G.toast = m => calls.push(["toast", m]); G.render = () => calls.push(["render"]);
+  G.createTask = f => { calls.push(["task", f.projectId]); return { id: "k1" }; }; G.openDrawer = id => calls.push(["drawer", id]);
+  G.NoteTemplates = { newFromTemplate: (tid, o) => { calls.push(["tpl", tid, o.parentId, o.title]); return { id: "n1" }; } };
+  try {
+    delete require.cache[require.resolve("../js/notes/page-buttons.js")]; require("../js/notes/page-buttons.js"); const B = G.AFP.buttons;
+    assert.deepStrictEqual([B.buttonMd("status", "ready", " Mark  ready "), B.buttonMd("page", "t|1", "New [meeting]\nnote"), B.buttonMd("task", "pr1", ""), B.buttonMd("delete", "x", "y"), B.buttonMd("status", "", "Clear")], ["[[button:status|ready|Mark ready]]", "[[button:page|t1|New [meeting note]]", "", "", "[[button:status||Clear]]"]);
+    assert.deepStrictEqual([B.buttonOf(" [[button:task|pr1|Add a bug]] "), B.buttonOf("[[button:status||Clear | it]]"), B.buttonOf("[[button:run|x|y]]"), B.buttonOf("[[button:page|t1|x]] tail"), B.buttonOf(null)], [{ kind: "task", target: "pr1", label: "Add a bug" }, { kind: "status", target: "", label: "Clear | it" }, null, null, null]);
+    assert.ok(reg.blk[0].id === "button" && reg.blk[0].line.test("[[button:page|t1|New]]") && !reg.blk[0].line.test("text [[button:page|t1|New]]") && reg.slash[0].id === "pgb-button");
+    const run = (kind, target, pid) => { calls.length = 0; return [B.run({ kind, target, label: "x" }, pid || "p1"), calls.map(c => c[0]).join(",")]; };
+    assert.deepStrictEqual(run("page", "t1"), ["page:n1", "tpl"]); assert.deepStrictEqual(calls[0], ["tpl", "t1", "p1", "Meeting"]);
+    assert.deepStrictEqual(run("task", "pr1"), ["task:k1", "task,drawer"]);
+    assert.deepStrictEqual(run("status", "ready"), ["status:ready", "update,render,toast"]); assert.strictEqual(pages.p1.pstatus, "ready");
+    assert.deepStrictEqual(run("status", ""), ["status:", "update,render,toast"]); assert.strictEqual(pages.p1.pstatus, null);
+    assert.deepStrictEqual([run("page", "gone"), run("page", "nope"), run("task", "old"), run("task", "constructor"), run("status", "shipped")], Array(5).fill(["", "toast"]), "a target that is gone or unknown: a notice, nothing else");
+    assert.deepStrictEqual([run("status", "ready", "bin"), run("status", "ready", "nope")], [["", ""], ["", ""]], "a page in the Trash or a missing page: nothing");
+    const edit = reg.blk[0].render("[[button:status|ready|<b>Go</b>]]", "edit"), read = reg.blk[0].render("[[button:task|old|Go]]", "read");
+    assert.ok(/data-act="pgb-run"/.test(edit) && /data-act="pgb-edit"/.test(edit) && /&lt;b&gt;Go&lt;\/b&gt;/.test(edit) && !/<b>Go/.test(edit), "the label is drawn as text");
+    assert.ok(/data-act="pgb-run"/.test(read) && !/pgb-edit/.test(read) && /title="/.test(read) && !/primary/.test(read), "read mode has no Edit; a button whose target is gone is marked");
+    const M = require("../lib/docmodel.js"), doc = (M.TrellisDocModel || M).fromMarkdown("Before\n\n[[button:status|ready|Go]]\n\nAfter");
+    assert.ok(!/button:/.test(JSON.stringify(doc)) && /Before/.test(JSON.stringify(doc)) && /After/.test(JSON.stringify(doc)), "an export leaves the button line out");
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

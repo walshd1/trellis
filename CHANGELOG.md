@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a button block on a page. Slash → "Button" adds a button; "Edit" sets its label and what one click does: make
+  a sub-page from a template and open it, add a task to a project and open it, or set this page's status. A button
+  whose template or project is gone says so. Published pages and exports leave buttons out. Markdown form:
+  `[[button:<kind>|<target>|<label>]]`. Tests: IG-56, IGU-49.
 - Fix: the slide presenter's check for a page that starts with its own title used a pattern that could backtrack on a
   long run of spaces (the regex lint in CI refused it); it now anchors on the first visible character. Test: IG-55.
 - App: present a page as slides. Page More → "Present" shows the page over the whole window, one slide at a time: a

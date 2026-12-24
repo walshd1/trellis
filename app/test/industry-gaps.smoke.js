@@ -1415,4 +1415,43 @@ H.run(async () => {
     ok(s2b.n === "2 / 5" && await ev(() => !document.querySelector("#pgp") && AFP.presenting() === null && S.route.startsWith("page-")), "the Next button works; Esc leaves the presentation and the page is still open");
     ok(await ev(I => AFP.get(I.id).body.startsWith("Where we stand.") && !/pgp/.test(AFP.get(I.id).body), I), "presenting changes nothing in the page");
   });
+
+  /* IG-56: a button block. The slash command adds one; Edit sets the label, what it does and its target; a click sets
+     the page's status, makes a sub-page from a template (and opens it) or adds a task to a project (and opens it); a
+     button whose target is gone says so; a published page leaves the button out. */
+  await T("IG-56", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const box = NoteTemplates.tplBox(), tpl = AFP.create({ title: "Meeting notes", parentId: box.id, body: "## Agenda\n\n- {{title}}" }).id;
+      const proj = createProject({ name: "Bugs" }).id;
+      const id = AFP.create({ title: "Team hub", body: "Intro\n\n[[button:status|ready|Mark as ready]]\n\n[[button:page|" + tpl + "|New meeting]]\n\n[[button:task|" + proj + "|Report a bug]]\n\n[[button:page|nope|Broken]]" }).id;
+      return { id, tpl, proj }; });
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afe-ext-button .pgb-b", { timeout: 15000 });
+    const drawn = await ev(() => [...document.querySelectorAll(".afe-ext-button")].map(b => b.querySelector(".pgb-b").textContent + ":" + b.querySelector(".pgb-b").classList.contains("primary") + ":" + !!b.querySelector(".pgb-edit")));
+    ok(drawn.join(" | ") === "Mark as ready:true:true | New meeting:true:true | Report a bug:true:true | Broken:false:true", "the four buttons are drawn, the broken one marked: " + drawn.join(" | "));
+    await p.click(".afe-ext-button >> nth=0 >> .pgb-b"); await p.waitForFunction(id => AFP.get(id).pstatus === "ready", I.id, { timeout: 10000 });
+    await p.waitForSelector(".afp-pst-ready", { timeout: 10000 }).catch(() => {});
+    const st = await ev(I => ({ chip: !!document.querySelector(".afp-pst-ready"), body: AFP.get(I.id).body }), I);
+    ok(st.chip && st.body.includes("[[button:status|ready|Mark as ready]]"), "a click sets the page's status (the chip shows it); the page's text is unchanged: " + JSON.stringify(st));
+    await p.waitForSelector(".afe-ext-button .pgb-b", { timeout: 15000 });
+    await p.click(".afe-ext-button >> nth=3 >> .pgb-b");
+    const said = await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some(t => /target is gone/.test(t.textContent)), null, { timeout: 10000 }).then(() => true, () => false);
+    ok(said && await ev(I => AFP.pages({ all: true }).filter(x => x.parentId === I.id).length === 0 && S.route === "page-" + I.id, I), "the broken button makes nothing and says its target is gone");
+    await p.click(".afe-ext-button >> nth=2 >> .pgb-b"); await p.waitForFunction(() => !!S.openId && !document.querySelector("#drawer").hidden, null, { timeout: 10000 });
+    ok(await ev(I => S.tasks[S.openId].projectId === I.proj && !S.tasks[S.openId].deletedAt, I), "Report a bug adds a task to the project and opens it");
+    await ev(() => closeDrawer());
+    // edit the first button: label and action (a template instead of a status)
+    await p.click(".afe-ext-button >> nth=0 >> .pgb-edit", { force: true }); await p.waitForSelector('form[data-form="pgb"]', { timeout: 10000 });
+    const dlg = await ev(() => { const f = document.querySelector('form[data-form="pgb"]'); return f.label.value + ":" + f.kind.value + ":" + f["t-status"].value + ":" + [...f.querySelectorAll("[data-pgb-for]")].filter(x => !x.hidden).map(x => x.dataset.pgbFor).join(","); });
+    await p.fill('form[data-form="pgb"] input[name="label"]', "Start a meeting"); await p.selectOption('form[data-form="pgb"] select[name="kind"]', "page");
+    const shown = await ev(() => [...document.querySelectorAll('form[data-form="pgb"] [data-pgb-for]')].filter(x => !x.hidden).map(x => x.dataset.pgbFor).join(","));
+    await p.selectOption('form[data-form="pgb"] select[name="t-page"]', I.tpl); await p.click('form[data-form="pgb"] button.primary');
+    await p.waitForFunction(I => AFP.get(I.id).body.includes("[[button:page|" + I.tpl + "|Start a meeting]]"), I, { timeout: 10000 });
+    ok(dlg === "Mark as ready:status:ready:status" && shown === "page" && await ev(I => !AFP.get(I.id).body.includes("Mark as ready") && AFP.get(I.id).body.startsWith("Intro"), I), "Edit shows the button's settings, switches the target chooser with the action and saves the new line: " + dlg + " → " + shown);
+    await p.click(".afe-ext-button >> nth=0 >> .pgb-b"); await p.waitForFunction(I => S.route.startsWith("page-") && S.route !== "page-" + I.id, I, { timeout: 10000 });
+    const made = await ev(I => { const n = AFP.get(S.route.slice(5)); return n.parentId === I.id && AFP.titleOf(n) === "Meeting notes" && /## Agenda/.test(n.body) && /- Meeting notes/.test(n.body) && !/\{\{/.test(n.body); }, I);
+    ok(made, "the button makes a sub-page from the template, its variables filled in, and opens it");
+    // the slash command adds a default button; a published page leaves buttons out
+    const r = await ev(async I => { const pub = DocsPublish.pageDoc(I.id); return { pub: pub.md, slash: !!(AFE.slashItems ? AFE.slashItems().find(x => x.id === "pgb-button") : true), md: AFP.buttons.buttonMd("status", "ready", "Mark as ready") }; }, I);
+    ok(r.slash && r.md === "[[button:status|ready|Mark as ready]]" && !/button:/.test(r.pub) && /Intro/.test(r.pub), "the slash command is registered; a published page leaves the buttons out: " + JSON.stringify(r.pub));
+  });
 });
