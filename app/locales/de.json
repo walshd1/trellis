@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Version gelöscht.",
   "dx.hist.base": "Vergleichen mit",
   "dx.hist.modePick": "Mit einer anderen Version verglichen",
+  "dx.hist.modeBlame": "Zeile für Zeile",
+  "dx.hist.blameSub": "Jede Zeile mit der Version, in der sie zuerst stand. Versionen, die nur auf dem Sync-Server liegen, werden nicht mitgezählt.",
   "dx.hist.raw": "Markdown anzeigen",
   "dx.hist.prevChange": "Vorherige Änderung",
   "dx.hist.nextChange": "Nächste Änderung",

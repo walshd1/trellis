@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Sürüm silindi.",
   "dx.hist.base": "Karşılaştır",
   "dx.hist.modePick": "Başka bir sürümle karşılaştırıldı",
+  "dx.hist.modeBlame": "Satır satır",
+  "dx.hist.blameSub": "Her satır, ilk kez yer aldığı sürümle birlikte. Yalnızca eşitleme sunucusunda tutulan sürümler sayılmaz.",
   "dx.hist.raw": "Markdown’ı göster",
   "dx.hist.prevChange": "Önceki değişiklik",
   "dx.hist.nextChange": "Sonraki değişiklik",

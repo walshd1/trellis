@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Wersja usunięta.",
   "dx.hist.base": "Porównaj z",
   "dx.hist.modePick": "W porównaniu z inną wersją",
+  "dx.hist.modeBlame": "Wiersz po wierszu",
+  "dx.hist.blameSub": "Każdy wiersz z wersją, w której pojawił się po raz pierwszy. Wersje przechowywane tylko na serwerze synchronizacji nie są liczone.",
   "dx.hist.raw": "Pokaż Markdown",
   "dx.hist.prevChange": "Poprzednia zmiana",
   "dx.hist.nextChange": "Następna zmiana",

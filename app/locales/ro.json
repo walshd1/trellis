@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versiunea a fost ștearsă.",
   "dx.hist.base": "Compară cu",
   "dx.hist.modePick": "Comparată cu altă versiune",
+  "dx.hist.modeBlame": "Rând cu rând",
+  "dx.hist.blameSub": "Fiecare rând cu versiunea în care a apărut prima dată. Versiunile păstrate doar pe serverul de sincronizare nu sunt numărate.",
   "dx.hist.raw": "Arată Markdown-ul",
   "dx.hist.prevChange": "Modificarea anterioară",
   "dx.hist.nextChange": "Modificarea următoare",

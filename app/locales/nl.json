@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versie verwijderd.",
   "dx.hist.base": "Vergelijken met",
   "dx.hist.modePick": "Vergeleken met een andere versie",
+  "dx.hist.modeBlame": "Regel voor regel",
+  "dx.hist.blameSub": "Elke regel met de versie waarin die voor het eerst stond. Versies die alleen op de synchronisatieserver staan, tellen niet mee.",
   "dx.hist.raw": "Markdown tonen",
   "dx.hist.prevChange": "Vorige wijziging",
   "dx.hist.nextChange": "Volgende wijziging",

@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versionen er slettet.",
   "dx.hist.base": "Sammenlign med",
   "dx.hist.modePick": "Sammenlignet med en anden version",
+  "dx.hist.modeBlame": "Linje for linje",
+  "dx.hist.blameSub": "Hver linje med den version, den først optrådte i. Versioner, der kun ligger på synkroniseringsserveren, tælles ikke med.",
   "dx.hist.raw": "Vis Markdown",
   "dx.hist.prevChange": "Forrige ændring",
   "dx.hist.nextChange": "Næste ændring",

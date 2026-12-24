@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versio poistettiin.",
   "dx.hist.base": "Vertaa",
   "dx.hist.modePick": "Verrattuna toiseen versioon",
+  "dx.hist.modeBlame": "Rivi riviltä",
+  "dx.hist.blameSub": "Jokainen rivi ja versio, jossa se oli ensimmäisen kerran. Vain synkronointipalvelimella olevia versioita ei lasketa.",
   "dx.hist.raw": "Näytä Markdown",
   "dx.hist.prevChange": "Edellinen muutos",
   "dx.hist.nextChange": "Seuraava muutos",

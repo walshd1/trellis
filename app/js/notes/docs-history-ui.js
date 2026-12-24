@@ -3,7 +3,8 @@
  * or as Markdown, with previous / next change), and Restore with a confirm step. Recording, retention, the synced history and restore itself stay at start-up in js/notes/docs-history.js
  * (DocsHistory / DXH), which loads this file as the Lazy group "history" (Features → Page history, featDocsHistory) on the
  * first DXH.open or ACT dxh-open. Sets DXH.open, DXH.diff and DXH.blocks.
- * Keep and Delete per version: test/wiki-tools.smoke.js (WKT-06).
+ * Keep and Delete per version: test/wiki-tools.smoke.js (WKT-06). "Line by line" (docs/benchmarks/GAPS-XWIKI.md row 1):
+ * each line of the selected version with the version that first had it (DXH.blame; test/wiki-tools.smoke.js WKT-16).
  * Registers: ACT dxh-open, dxh-pick, dxh-mode, dxh-base, dxh-raw, dxh-jump, dxh-restore, dxh-keep, dxh-del, form:dxh-name
  * (a name and a note for a version: DXH.nameVersion; version fields name, note); a style sheet. Lazy (not at start-up).
  * Tests: test/docs-history.smoke.js (DXH-xx), test/slip-box-extras.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-49),
@@ -59,6 +60,33 @@
       return html`${dh}<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${v.id}" aria-pressed="${UI.sel === v.id}"><b>${t}</b>${i === 0 ? html` <span class="chip">${IT("hist.latest", "Latest")}</span>` : ""}${v.keep ? html` <span class="chip dxh-kept">${IT("hist.kept", "Kept")}</span>` : ""}<span class="muted dxh-dev">${v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device")}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? html`<span class="muted dxh-dev">${labelOf(v)}</span>` : ""}${v.name ? html`<span class="dxh-name">${v.name}</span>` : ""}${v.note ? html`<span class="muted dxh-dev dxh-note">${v.note}</span>` : ""}</button>`;
     })}`);
   }
+  /** Which version first had each line of the newest of the given versions (oldest first, each {body, …}): the lines of
+   *  one version are matched with the next one's (longest common subsequence); a line that stays keeps its version, a new
+   *  or changed line gets the version it appears in. Two very long texts (over four million line pairs) are not matched:
+   *  every line then counts as new in the later one. @returns {{t: string, v: object}[]} one entry per line */
+  function blame(vs) {
+    let cur = [];
+    vs.forEach(v => {
+      const y = String(v.body || "").replace(/\r\n?/g, "\n").split("\n"), n = cur.length, m = y.length;
+      if (!n || n * m > 4e6) { cur = y.map(t => ({ t, v })); return; }
+      const L = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+      for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i][j] = cur[i].t === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+      const out = []; let i = 0, j = 0;
+      while (j < m) { if (i < n && cur[i].t === y[j]) { out.push(cur[i]); i++; j++; } else if (i < n && L[i + 1][j] >= L[i][j + 1]) i++; else out.push({ t: y[j++], v }); }
+      cur = out;
+    });
+    return cur;
+  }
+  /** The "Line by line" pane: the selected version's lines (row i of the list, v with its text), each run of lines
+   *  labelled with the day and device of the version that first had them. Only versions whose text is on this device
+   *  are counted (a version kept on the sync server alone is skipped, apart from the selected one). */
+  async function blameHTML(i, v) {
+    const older = []; for (const r of UI.rows.slice(i + 1).reverse()) { if (r.remote) continue; try { const f = await full(UI.pid, r); if (f) older.push(f); } catch (e) { /* a version that cannot be read is skipped */ } }
+    const lines = blame(older.concat([v])), day = x => new Date(x.at).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+    return String(html`<p class="muted dxh-blsub">${IT("hist.blameSub", "Each line with the version that first had it. Versions kept only on the sync server are not counted.")}</p><div class="dxh-blame">${lines.map((l, k) => { const first = !k || lines[k - 1].v !== l.v;
+      return html`<div class="dxh-bl ${first ? "dxh-bl1" : ""}"><span class="dxh-bw" title="${new Date(l.v.at).toLocaleString()}">${first ? day(l.v) + " · " + (l.v.name || l.v.devName || IT("hist.thisDev", "This device")) : ""}</span><span class="dxh-bt">${l.t}</span></div>`; })}</div>`);
+  }
+  W.blame = blame;
   /** When the versions are compared ("pick"), a list of the other versions to compare the selected one with. */
   function baseHTML() {
     const others = UI.rows.filter(r => r.id !== UI.sel);
@@ -72,6 +100,7 @@
     const i = UI.rows.findIndex(r => r.id === UI.sel); if (i < 0) return "";
     let v, base; try { v = await full(UI.pid, UI.rows[i]); } catch (e) { return String(html`<p class="afa-err" role="alert">${e.message}</p>`); }
     const p = DX.page(UI.pid) || {};
+    if (UI.mode === "blame") return blameHTML(i, v);
     if (UI.mode === "pick") {
       if (!UI.rows.some(r => r.id === UI.base && r.id !== UI.sel)) UI.base = (UI.rows[i + 1] || UI.rows[i - 1] || {}).id || null;
       const j = UI.rows.findIndex(r => r.id === UI.base); let o = null; try { o = j >= 0 ? await full(UI.pid, UI.rows[j]) : null; } catch (e) { o = null; }
@@ -104,7 +133,7 @@
     UI.pid = pid; UI.rows = await list(pid); UI.sel = UI.rows[0] ? UI.rows[0].id : null; UI.mode = "prev"; UI.confirm = UI.del = false;
     openModal(String(html`<div class="dxh"><h2>${IT("hist.titleOf", "Version history: {title}", { title: DX.titleOf(p) })}</h2>
       <p class="sub">${IT("hist.sub", "Saved automatically as you edit (at most one version every few minutes, and when you leave the page). Restoring keeps every version.")}</p>
-      <div class="dxh-grid"><nav class="dxh-list" aria-label="${IT("hist.versions", "Versions")}"></nav><section class="dxh-main"><div class="seg dxh-mode" role="group"><button type="button" class="${UI.mode === "prev" ? "on" : ""}" data-act="dxh-mode" data-v="prev">${IT("hist.modePrev", "Changes in this version")}</button><button type="button" data-act="dxh-mode" data-v="now">${IT("hist.modeNow", "Compared with now")}</button><button type="button" data-act="dxh-mode" data-v="pick">${IT("hist.modePick", "Compared with another version")}</button></div><div class="dxh-tools"><label class="switch"><input type="checkbox" data-act-change="dxh-raw"><span>${IT("hist.raw", "Show the Markdown")}</span></label><button type="button" class="btn sm" data-act="dxh-jump" data-v="-1">${IT("hist.prevChange", "Previous change")}</button><button type="button" class="btn sm" data-act="dxh-jump" data-v="1">${IT("hist.nextChange", "Next change")}</button></div><div class="dxh-diff" aria-live="polite"></div></section></div>
+      <div class="dxh-grid"><nav class="dxh-list" aria-label="${IT("hist.versions", "Versions")}"></nav><section class="dxh-main"><div class="seg dxh-mode" role="group"><button type="button" class="${UI.mode === "prev" ? "on" : ""}" data-act="dxh-mode" data-v="prev">${IT("hist.modePrev", "Changes in this version")}</button><button type="button" data-act="dxh-mode" data-v="now">${IT("hist.modeNow", "Compared with now")}</button><button type="button" data-act="dxh-mode" data-v="pick">${IT("hist.modePick", "Compared with another version")}</button><button type="button" data-act="dxh-mode" data-v="blame">${IT("hist.modeBlame", "Line by line")}</button></div><div class="dxh-tools"><label class="switch"><input type="checkbox" data-act-change="dxh-raw"><span>${IT("hist.raw", "Show the Markdown")}</span></label><button type="button" class="btn sm" data-act="dxh-jump" data-v="-1">${IT("hist.prevChange", "Previous change")}</button><button type="button" class="btn sm" data-act="dxh-jump" data-v="1">${IT("hist.nextChange", "Next change")}</button></div><div class="dxh-diff" aria-live="polite"></div></section></div>
       <form data-form="dxh-name" class="hstack dxh-nameform"><input class="ctl" name="name" maxlength="80" placeholder="${IT("hist.namePh", "Name this version")}" aria-label="${IT("hist.namePh", "Name this version")}"><input class="ctl dxh-noteinp" name="note" maxlength="300" placeholder="${IT("hist.notePh", "What changed (optional)")}" aria-label="${IT("hist.notePh", "What changed (optional)")}"><button class="btn">${IT("hist.nameSave", "Save name")}</button></form>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button><button type="button" class="btn" data-act="dxh-keep"></button><button type="button" class="btn danger" data-act="dxh-del">${IT("hist.del", "Delete this version")}</button><button type="button" class="btn primary" data-act="dxh-restore">${IT("hist.restore", "Restore this version")}</button></div></div>`));
     const m = $1("#modalWrap .modal"); if (m) m.classList.add("dxh-modal");
@@ -162,7 +191,9 @@
     if (ok) { toast(IT("hist.restored", "Restored the version. The text before it is kept in the history.")); UI.rows = await list(UI.pid); UI.sel = UI.rows[0] && UI.rows[0].id; draw(); }
   };
 
-  addStyle(`
+  addStyle(`.dxh-blame{font:12px/1.5 var(--mono,ui-monospace,monospace);overflow:auto}.dxh-bl{display:grid;grid-template-columns:minmax(120px,26%) 1fr;gap:10px}.dxh-bl1{border-top:1px solid var(--line)}
+  .dxh-bw{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font,inherit)}.dxh-bt{white-space:pre-wrap;overflow-wrap:anywhere;min-height:1.5em}
+  
   .modal.dxh-modal{max-width:min(980px,96vw);width:96vw}
   .dxh-grid{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;min-height:320px;max-height:62vh}
   .dxh-list{overflow-y:auto;display:flex;flex-direction:column;gap:2px;border-right:1px solid var(--line);padding-right:8px}

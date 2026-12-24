@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versão excluída.",
   "dx.hist.base": "Comparar com",
   "dx.hist.modePick": "Comparada com outra versão",
+  "dx.hist.modeBlame": "Linha por linha",
+  "dx.hist.blameSub": "Cada linha com a versão em que apareceu pela primeira vez. Versões guardadas apenas no servidor de sincronização não são contadas.",
   "dx.hist.raw": "Mostrar o Markdown",
   "dx.hist.prevChange": "Alteração anterior",
   "dx.hist.nextChange": "Próxima alteração",

@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "نسخه حذف شد.",
   "dx.hist.base": "مقایسه با",
   "dx.hist.modePick": "مقایسه با نسخه‌ای دیگر",
+  "dx.hist.modeBlame": "سطر به سطر",
+  "dx.hist.blameSub": "هر سطر همراه با نسخه‌ای که نخستین بار در آن آمده است. نسخه‌هایی که فقط روی سرور همگام‌سازی هستند شمرده نمی‌شوند.",
   "dx.hist.raw": "نمایش Markdown",
   "dx.hist.prevChange": "تغییر قبلی",
   "dx.hist.nextChange": "تغییر بعدی",

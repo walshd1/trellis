@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versi dihapus.",
   "dx.hist.base": "Bandingkan dengan",
   "dx.hist.modePick": "Dibandingkan dengan versi lain",
+  "dx.hist.modeBlame": "Baris demi baris",
+  "dx.hist.blameSub": "Setiap baris dengan versi tempat baris itu pertama kali muncul. Versi yang hanya disimpan di server sinkronisasi tidak dihitung.",
   "dx.hist.raw": "Tampilkan Markdown",
   "dx.hist.prevChange": "Perubahan sebelumnya",
   "dx.hist.nextChange": "Perubahan berikutnya",

@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "已删除该版本。",
   "dx.hist.base": "对比",
   "dx.hist.modePick": "与另一个版本对比",
+  "dx.hist.modeBlame": "逐行",
+  "dx.hist.blameSub": "每一行及其首次出现的版本。仅保存在同步服务器上的版本不计入。",
   "dx.hist.raw": "显示 Markdown",
   "dx.hist.prevChange": "上一处更改",
   "dx.hist.nextChange": "下一处更改",

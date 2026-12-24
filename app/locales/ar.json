@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "حُذف الإصدار.",
   "dx.hist.base": "قارن مع",
   "dx.hist.modePick": "مقارنة بإصدار آخر",
+  "dx.hist.modeBlame": "سطرًا بسطر",
+  "dx.hist.blameSub": "كل سطر مع الإصدار الذي ظهر فيه أول مرة. لا تُحتسب الإصدارات المحفوظة على خادم المزامنة فقط.",
   "dx.hist.raw": "إظهار Markdown",
   "dx.hist.prevChange": "التغيير السابق",
   "dx.hist.nextChange": "التغيير التالي",

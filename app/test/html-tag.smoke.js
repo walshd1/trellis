@@ -1348,7 +1348,7 @@ const SEED_DXH = async () => {
 const SNAP_DXH = async ([[pid, qid]]) => {
   const out = {};
   // the third mode button, the tools row (WKT-03), Keep / Delete (WKT-06) and the name form (IG-49) came after the conversion: left out of both sides
-  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#").replace(/<button type="button"[^>]*data-v="pick">[^<]*<\/button>/, "").replace(/<div class="dxh-tools">.*?<\/button><\/div>/, "").replace(/<button type="button" class="btn[^"]*"[^>]*data-act="dxh-(keep|del)"[^>]*>[^<]*<\/button>/g, "").replace(/\s*<form data-form="dxh-name".*?<\/form>/, "");
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#").replace(/<button type="button"[^>]*data-v="pick">[^<]*<\/button>/, "").replace(/<button type="button"[^>]*data-v="blame">[^<]*<\/button>/, "").replace(/<div class="dxh-tools">.*?<\/button><\/div>/, "").replace(/<button type="button" class="btn[^"]*"[^>]*data-act="dxh-(keep|del)"[^>]*>[^<]*<\/button>/g, "").replace(/\s*<form data-form="dxh-name".*?<\/form>/, "");
   const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
   const settled = async () => { await until(() => { const d = document.querySelector("#modalWrap .dxh-diff"); return d && d.innerHTML && !/Loading…/.test(d.innerHTML); }); return wrap(); };
   const rows = (await DXH.list(pid)).map(v => v.id);

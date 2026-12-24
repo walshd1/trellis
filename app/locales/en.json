@@ -7235,6 +7235,8 @@
   "dx.hist.deleted": "Deleted the version.",
   "dx.hist.base": "Compare with",
   "dx.hist.modePick": "Compared with another version",
+  "dx.hist.modeBlame": "Line by line",
+  "dx.hist.blameSub": "Each line with the version that first had it. Versions kept only on the sync server are not counted.",
   "dx.hist.raw": "Show the Markdown",
   "dx.hist.prevChange": "Previous change",
   "dx.hist.nextChange": "Next change",

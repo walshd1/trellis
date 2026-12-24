@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "버전을 삭제했습니다.",
   "dx.hist.base": "비교 대상",
   "dx.hist.modePick": "다른 버전과 비교",
+  "dx.hist.modeBlame": "줄별로",
+  "dx.hist.blameSub": "각 줄과 그 줄이 처음 나타난 버전입니다. 동기화 서버에만 있는 버전은 세지 않습니다.",
   "dx.hist.raw": "Markdown 보기",
   "dx.hist.prevChange": "이전 변경",
   "dx.hist.nextChange": "다음 변경",

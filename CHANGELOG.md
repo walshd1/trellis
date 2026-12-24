@@ -635,6 +635,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: version history shows a page line by line. The new view "Line by line" lists each line of the selected version
+  with the day and the device (or the version's name) of the version that first had it, worked out by matching the
+  lines of each kept version with the next. Versions kept only on the sync server are not counted. Tests: WKT-16.
 - App: a tag cloud in All docs. The switch "Tag cloud" in the filter bar shows every tag of the workspace's docs, larger
   the more docs carry it (five sizes, by the logarithm of the count), with the count beside it; a tag opens its page.
   Tests: WKT-15.

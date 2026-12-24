@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Verze byla smazána.",
   "dx.hist.base": "Porovnat s",
   "dx.hist.modePick": "Porovnáno s jinou verzí",
+  "dx.hist.modeBlame": "Řádek po řádku",
+  "dx.hist.blameSub": "Každý řádek s verzí, ve které se poprvé objevil. Verze uložené jen na synchronizačním serveru se nepočítají.",
   "dx.hist.raw": "Zobrazit Markdown",
   "dx.hist.prevChange": "Předchozí změna",
   "dx.hist.nextChange": "Další změna",

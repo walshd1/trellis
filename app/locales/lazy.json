@@ -260,6 +260,8 @@
     "dx.hist.nameSave",
     "dx.hist.unkeep",
     "dx.hist.modePick",
+    "dx.hist.modeBlame",
+    "dx.hist.blameSub",
     "dx.hist.nextChange",
     "dx.hist.prevChange",
     "dx.hist.raw",

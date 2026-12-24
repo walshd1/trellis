@@ -366,4 +366,21 @@ H.run(async () => {
     ok(true, "a tag in the cloud opens the tag's page with its two docs");
     await ev(() => DocsOrg.setU({ cloud: false }));
   });
+
+  /* WKT-16: version history, "Line by line". Each line of the selected version is shown with the version that first had
+     it: a line that stayed keeps its first version, a changed or added line gets the later one, a removed line is gone. */
+  await T("WKT-16", async ({ p, ev, ok }) => {
+    const pure = await ev(async () => { await Lazy.load("history"); const v = (id, body) => ({ id, at: 1, body });
+      const a = v("a", "one\ntwo\nthree"), b = v("b", "one\ntwo changed\nthree\nfour"), c = v("c", "zero\none\nthree\nfour");
+      return [DXH.blame([a]), DXH.blame([a, b]), DXH.blame([a, b, c]), DXH.blame([])].map(r => r.map(l => l.t + "=" + l.v.id).join(",")).join(" | "); });
+    ok(pure === "one=a,two=a,three=a | one=a,two changed=b,three=a,four=b | zero=c,one=a,three=a,four=b | ", "each line is given the version that first had it: " + pure);
+    const id = await ev(async () => { const pg = AFP.create({ title: "Lines", body: "alpha\nbeta <b>bold</b>" });
+      await DXH.record(pg.id); await DXH.close(pg.id); AFP.update(pg.id, { body: "alpha\nbeta <b>bold</b>\ngamma" }); await DXH.record(pg.id); // close: the next edit starts a new version
+      await DXH.open(pg.id); return pg.id; });
+    await p.waitForSelector('#modalWrap .dxh-mode [data-v="blame"]', { timeout: 15000 });
+    await p.click('#modalWrap .dxh-mode [data-v="blame"]'); await p.waitForSelector("#modalWrap .dxh-blame .dxh-bl", { timeout: 10000 });
+    const view = await ev(() => ({ rows: [...document.querySelectorAll("#modalWrap .dxh-blame .dxh-bl")].map(r => (r.querySelector(".dxh-bw").textContent ? "L" : "-") + ":" + r.querySelector(".dxh-bt").textContent).join("|"), raw: !document.querySelector("#modalWrap .dxh-blame b"), on: document.querySelector('#modalWrap .dxh-mode [data-v="blame"]').classList.contains("on") }));
+    ok(view.on && view.raw && view.rows === "L:alpha|-:beta <b>bold</b>|L:gamma", "the dialog labels the first line of each run and shows the text as written: " + view.rows);
+    await ev(() => closeModal()); void id;
+  });
 });

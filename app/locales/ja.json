@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "バージョンを削除しました。",
   "dx.hist.base": "比較対象",
   "dx.hist.modePick": "別のバージョンと比較",
+  "dx.hist.modeBlame": "行ごと",
+  "dx.hist.blameSub": "各行と、その行が最初に現れたバージョン。同期サーバーにのみあるバージョンは数えません。",
   "dx.hist.raw": "Markdown を表示",
   "dx.hist.prevChange": "前の変更",
   "dx.hist.nextChange": "次の変更",

@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "הגרסה נמחקה.",
   "dx.hist.base": "השוואה עם",
   "dx.hist.modePick": "בהשוואה לגרסה אחרת",
+  "dx.hist.modeBlame": "שורה אחר שורה",
+  "dx.hist.blameSub": "כל שורה עם הגרסה שבה הופיעה לראשונה. גרסאות שנשמרות רק בשרת הסנכרון אינן נספרות.",
   "dx.hist.raw": "הצגת ה־Markdown",
   "dx.hist.prevChange": "השינוי הקודם",
   "dx.hist.nextChange": "השינוי הבא",

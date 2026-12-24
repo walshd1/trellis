@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Đã xóa phiên bản.",
   "dx.hist.base": "So sánh với",
   "dx.hist.modePick": "So với một phiên bản khác",
+  "dx.hist.modeBlame": "Từng dòng",
+  "dx.hist.blameSub": "Mỗi dòng kèm phiên bản đầu tiên có dòng đó. Các phiên bản chỉ lưu trên máy chủ đồng bộ không được tính.",
   "dx.hist.raw": "Hiện Markdown",
   "dx.hist.prevChange": "Thay đổi trước",
   "dx.hist.nextChange": "Thay đổi sau",

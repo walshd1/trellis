@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "Versionen togs bort.",
   "dx.hist.base": "Jämför med",
   "dx.hist.modePick": "Jämfört med en annan version",
+  "dx.hist.modeBlame": "Rad för rad",
+  "dx.hist.blameSub": "Varje rad med den version där den först fanns. Versioner som bara finns på synkroniseringsservern räknas inte.",
   "dx.hist.raw": "Visa Markdown",
   "dx.hist.prevChange": "Föregående ändring",
   "dx.hist.nextChange": "Nästa ändring",

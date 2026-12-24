@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "संस्करण हटाया गया।",
   "dx.hist.base": "इससे तुलना करें",
   "dx.hist.modePick": "किसी दूसरे संस्करण से तुलना",
+  "dx.hist.modeBlame": "पंक्ति दर पंक्ति",
+  "dx.hist.blameSub": "हर पंक्ति उस संस्करण के साथ जिसमें वह पहली बार आई। केवल सिंक सर्वर पर रखे संस्करण नहीं गिने जाते।",
   "dx.hist.raw": "Markdown दिखाएँ",
   "dx.hist.prevChange": "पिछला बदलाव",
   "dx.hist.nextChange": "अगला बदलाव",

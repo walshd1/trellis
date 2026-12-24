@@ -14,7 +14,7 @@
 
 | # | Feature | Status before | Trellis today | Added |
 |---|---|---|---|---|
-| 1 | Who changed each line of a page (blame) | Missing | Versions are whole snapshots with time and device | |
+| 1 | Who changed each line of a page (blame) | Present | Version history → Line by line: each line of the selected version with the day and device (or name) of the version that first had it, worked out from the snapshots on this device (js/notes/docs-history-ui.js; WKT-16) | |
 | 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | WKT-06 (Keep a version past retention; delete one by hand) |
 | 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
 | 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |

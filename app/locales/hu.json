@@ -7213,6 +7213,8 @@
   "dx.hist.deleted": "A verzió törölve.",
   "dx.hist.base": "Összehasonlítás ezzel",
   "dx.hist.modePick": "Egy másik verzióval összevetve",
+  "dx.hist.modeBlame": "Sorról sorra",
+  "dx.hist.blameSub": "Minden sor azzal a verzióval, amelyben először szerepelt. A csak a szinkronizálási kiszolgálón tárolt verziók nem számítanak.",
   "dx.hist.raw": "Markdown megjelenítése",
   "dx.hist.prevChange": "Előző változás",
   "dx.hist.nextChange": "Következő változás",
