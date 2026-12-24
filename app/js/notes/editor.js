@@ -1367,7 +1367,7 @@
 
   /* the editing API (js/notes/editor-core.js documents each) and the drawer hook editor-core.js's DRAWER_AFTER entry calls */
   Object.assign(AFE, {
-    mount, insertHTML: (st, html) => insertBlock(st, html),
+    mount, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md)); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     patch: (st, md) => patchState(st, md),

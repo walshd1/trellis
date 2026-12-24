@@ -66,6 +66,7 @@ function inline(src, o) {
   h = h.replace(/&lt;(u|sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
     .replace(/&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, "$1")
     .replace(/&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, "<mark>$1</mark>")
+    .replace(/@status\([a-z]+\|([^()|\n]{1,60})\)/g, "<mark>$1</mark>") // a status chip (app/js/notes/page-marks.js): its text, already escaped, highlighted
     .replace(/&lt;br\s*\/?&gt;/g, "<br>");
   h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>")
     .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")

@@ -705,5 +705,23 @@ ok("IGU-43 search scope: words on one line or in one section, a page's subtree, 
     assert.deepStrictEqual([Q.compile("under:p1", NOW).test(doc), Q.compile("under:zz", NOW).test(doc), Q.compile("-under:zz plain", NOW).test(doc), Q.compile('under:"p1"', NOW).test(doc), Q.compile("under:p1", NOW).needsAdvanced], [true, false, true, true, true]);
   } finally { delete Q.more.under; Q.FIELDS.pop(); }
 });
+ok("IGU-44 status chips and decision lines: writing, reading, the decisions of a text; the published form", () => {
+  const reg = { inl: [], blk: [], slash: [] }, more = [];
+  G.AFP = { moreItems: more, _h: { descendants: () => [] }, get: () => null, pages: () => [] }; G.AFE = { registerInline: x => reg.inl.push(x), registerBlock: x => reg.blk.push(x), registerSlash: x => reg.slash.push(x) };
+  G.addStyle = G.addStyle || (() => {});
+  delete require.cache[require.resolve("../js/notes/page-marks.js")]; require("../js/notes/page-marks.js"); const M = G.AFP.marks;
+  assert.deepStrictEqual([M.statusMd("green", " On  track "), M.statusMd("teal", "x"), M.statusMd("red", "a|b (c) [d]\ne"), M.statusMd("red", " | "), M.statusMd("blue", "y".repeat(90)).length], ["@status(green|On track)", "@status(gray|x)", "@status(red|a b c d e)", "", "@status(blue|".length + 61]);
+  assert.deepStrictEqual([M.decisionMd("open", "2026-01-02", "Ship it"), M.decisionMd("decided", "2026-01-02", "Ship [it] | now"), M.decisionMd("dropped", "soon", "No"), M.decisionMd("maybe", "", "Hm"), M.decisionMd("open", "", "  ")], ["[[decision:open||Ship it]]", "[[decision:decided|2026-01-02|Ship it now]]", "[[decision:dropped||No]]", "[[decision:open||Hm]]", ""]);
+  assert.deepStrictEqual([M.decisionOf("  [[decision:decided|2026-01-02|Ship it]] "), M.decisionOf("[[decision:open||x]] tail"), M.decisionOf("[[decision:later||x]]"), M.decisionOf(null)], [{ state: "decided", date: "2026-01-02", text: "Ship it" }, null, null, null]);
+  const md = "a\n[[decision:open||One]]\n```\n[[decision:open||in code]]\n```\n~~~\n[[decision:open||tilde]]\n~~~\ntext [[decision:open||inline]]\n[[decision:dropped|2026-02-03|Two]]";
+  assert.deepStrictEqual(M.decisionsIn(md).map(d => d.state + ":" + d.text + ":" + d.date), ["open:One:", "dropped:Two:2026-02-03"]); assert.deepStrictEqual(M.decisionsIn(""), []);
+  const inl = reg.inl[0], hit = s => { inl.re.lastIndex = 0; return inl.re.exec(s); };
+  assert.deepStrictEqual([reg.inl.length, reg.blk[0].id, reg.slash.map(x => x.id), inl.has], [1, "decision", ["pgm-status", "pgm-decision"], "@status("]);
+  assert.ok(hit("x @status(green|On track) y") && !hit("@status(GREEN|x)") && !hit("@status(green|a|b)") && !hit("@status(green|)") && !hit("@status(green|a\nb)"));
+  assert.strictEqual(inl.html(hit("@status(teal|<b>)"), s => s.replace(/</g, "&lt;")), '<span class="pgm-chip pgm-gray">&lt;b></span>');
+  assert.ok(reg.blk[0].line.test(M.decisionMd("decided", "2026-01-02", "x")) && !reg.blk[0].line.test("see [[decision:open||x]]"));
+  const R = require("../lib/doc-render.js"), render = (R.TrellisDocRender || R).render;
+  assert.strictEqual(render("Is @status(green|On <b>track</b>) and @status(red|a|b)", {}), "<p>Is <mark>On &lt;b&gt;track&lt;/b&gt;</mark> and @status(red|a|b)</p>");
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

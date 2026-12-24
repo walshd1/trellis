@@ -37,7 +37,7 @@
   };
 
   /* registries (see the header) */
-  const EXT_BLOCKS = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
+  const EXT_BLOCKS = []; const INL_EXT = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
   /* live co-editing (step S7, js/spaces/live-edit.js): {change(st) after every change of an editor's content, keep(node) → true for
      a top-level block that holds a live session (patchState leaves its node in place)} */
   const LIVE_HOOKS = [];
@@ -88,6 +88,7 @@
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
+    INL_EXT.forEach(x => { s = s.replace(x.re, (...a) => K(mode === "edit" ? atom(a[0], x.cls, x.html(a, E), x.extra) : `<span class="${x.cls}">${x.html(a, E)}</span>`)); }); // registerInline
     s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, id, label) => { const l = "📎 " + E(label || id); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${E(id)}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${E(id)}">${l}</a>`); }); // a file object (js/objects/files.js)
     s = s.replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, kind, id, label) => {
       const o = typeof S !== "undefined" ? (kind.toLowerCase() === "task" ? S.tasks[id] : S.projects[id]) : null; const lbl = label || (o && (o.title || o.name)) || id;
@@ -663,7 +664,7 @@
     if (!/==|\$|@date\(|@remind\(|<pre|title="mention"|&lt;u&gt;|afe-c-|afe-bg-|afe-ext/.test(html)) return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html; const root = tpl.content;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const nodes = []; let n;
-    while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.closest("code,pre,a,script,style,.afe-math,.afe-atom,math,.katex")) continue; if (/==|\$|@date\(|@remind\(|<u>/.test(n.nodeValue)) nodes.push(n); }
+    while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.closest("code,pre,a,script,style,.afe-math,.afe-atom,math,.katex")) continue; if (/==|\$|@date\(|@remind\(|<u>/.test(n.nodeValue) || INL_EXT.some(x => n.nodeValue.includes(x.has))) nodes.push(n); }
     nodes.forEach(t => {
       const v = t.nodeValue; const h = inlLite(v); if (h === E(v)) return;
       const span = document.createElement("template"); span.innerHTML = h; t.replaceWith(span.content);
@@ -682,6 +683,7 @@
     let h = E(v); const keep = []; const K = x => { keep.push(x); return "\u0002" + (keep.length - 1) + "\u0003"; };
     h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), false)}</span>`));
     h = h.replace(DATE_RE, (m, kind, d, tm) => K(`<span class="afe-date${kind === "remind" ? " afe-remind" : ""}">${kind === "remind" ? "⏰ " : "📅 "}${E(dateLabel(d, tm))}</span>`));
+    INL_EXT.forEach(x => { h = h.replace(x.re, (...a) => K(`<span class="${x.cls}">${x.html(a, String)}</span>`)); }); // the text is escaped already
     h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
     return h.replace(/\u0002(\d+)\u0003/g, (m, i) => keep[+i]);
   }
@@ -854,6 +856,8 @@
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
     state: el => STATES.get(el), CDN, noCdn: false, COLORS,
     /* registries (header "REGISTRIES"); a registered fence or line block re-renders editors mounted after it */
+    /** An inline chip written as text: {re (global, on one line), has (a string every match holds), cls, html(match, esc) → inner HTML, extra? (attributes of the editor's atom)}; kept as its own text in the Markdown (js/notes/page-marks.js: @status(colour|text)). */
+    registerInline: x => { if (x && x.re && x.has && x.html instanceof Function) INL_EXT.push(x); },
     registerBlock: x => { if (x && x.id && x.render instanceof Function && (x.line || x.fence) && !EXT_BLOCKS.some(y => y.id === x.id)) EXT_BLOCKS.push(x); },
     registerPreview: (lang, fn) => { if (lang && fn instanceof Function) { PREVIEWS[lang] = fn; if (!LANGS.includes(lang)) LANGS.push(lang); } },
     registerKey: fn => { if (fn instanceof Function) KEY_HOOKS.push(fn); },
@@ -873,7 +877,7 @@
        (js/sync/edit-merge.js); liveApplied(st) */
   };
   Object.defineProperty(AFE, "_k", { value: K });
-  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js"], eager: "idle", kb: 282, area: "notes" });
+  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js"], eager: "idle", kb: 282, area: "notes" });
   /* Editor pop-ups survive a pending save (AppFlowy bug 5; from js/notes/editor-tables.js) */
   // Clicking a non-text control inside the block editor (the callout icon, a table grip, a pop-up button) moves focus off the
   // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.

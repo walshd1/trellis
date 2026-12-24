@@ -1268,4 +1268,33 @@ H.run(async () => {
     ok(await ev(() => { const t = document.querySelector("#modalWrap .w11s-help").textContent; return /under:Handbook/.test(t) && /section:"budget approved"/.test(t); }), "the search syntax help lists the new terms");
     await ev(() => closeModal());
   });
+
+  /* IG-51: a status chip inside text and a decision block. Both are plain text in the Markdown and survive the
+     editor's round trip; the chip's dialog changes its text and colour; the block's dialog changes its state and
+     stamps the day; Page More → Decisions lists the decisions of the page and its sub-pages, or of every page. */
+  await T("IG-51", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); const M = AFP.marks;
+      const body = "Launch is " + M.statusMd("green", "On track") + " for now.\n\n" + M.decisionMd("open", "", "Ship on Friday") + "\n\n```\n" + M.decisionMd("decided", "2026-01-02", "inside code") + "\n```";
+      const top = AFP.create({ title: "Plan", body }).id, sub = AFP.create({ title: "Sub plan", body: M.decisionMd("decided", "2026-03-04", "Use <b>Postgres</b>"), parentId: top }).id; AFP.create({ title: "Other", body: M.decisionMd("dropped", "2026-05-06", "Rewrite it all") });
+      return { top, sub, body, rt: AFE.roundTrip(body), view: AFE.renderHTML(body), mine: AFP.decisions(top).map(d => d.state + ":" + d.text + "@" + d.page.title).join("|"), all: AFP.decisions().length }; });
+    ok(I.rt.trim() === I.body && /class="pgm-st"><span class="pgm-chip pgm-green">On track<\/span>/.test(I.view) && /pgm-dec pgm-dec-open/.test(I.view) && !/pgm-dec-edit/.test(I.view), "both are kept as written by the editor and drawn in the reading view: " + I.rt.slice(0, 80));
+    ok(I.mine === "open:Ship on Friday@Plan|decided:Use <b>Postgres</b>@Sub plan" && I.all === 3, "the decisions of a page and its sub-pages are found, not the one inside a code block: " + I.mine);
+    await ev(I => go("page-" + I.top), I); await p.waitForSelector(".afe-atom.pgm-st", { timeout: 15000 });
+    await p.click(".afe-atom.pgm-st"); await p.waitForSelector('#modalWrap form[data-form="pgm-st"]', { timeout: 10000 });
+    await p.fill('#modalWrap form[data-form="pgm-st"] [name="text"]', "At (risk)"); await p.click('#modalWrap [data-act="pgm-st-color"][data-v="red"]'); await p.click('#modalWrap form[data-form="pgm-st"] .btn.primary');
+    await p.waitForSelector(".afe-atom.pgm-st .pgm-red", { timeout: 10000 });
+    await p.click(".pgm-dec-edit"); await p.waitForSelector('#modalWrap form[data-form="pgm-dec"]', { timeout: 10000 });
+    await p.selectOption('#modalWrap form[data-form="pgm-dec"] [name="state"]', "decided"); await p.fill('#modalWrap form[data-form="pgm-dec"] [name="text"]', "Ship on Monday"); await p.click('#modalWrap form[data-form="pgm-dec"] .btn.primary');
+    await p.waitForSelector(".pgm-dec.pgm-dec-decided", { timeout: 10000 });
+    await p.waitForFunction(id => /Ship on Monday/.test(AFP.get(id).body) && /At risk/.test(AFP.get(id).body), I.top, { timeout: 10000 });
+    const b = await ev(I => ({ body: AFP.get(I.top).body, day: today() }), I);
+    ok(b.body.includes("@status(red|At risk)") && b.body.includes("[[decision:decided|" + b.day + "|Ship on Monday]]") && b.body.includes("inside code"), "the dialogs write the new chip and the decided state with today's date into the page: " + b.body.slice(0, 120));
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.top }), I); await p.waitForSelector('#modalWrap [data-act="pgm-list"]', { timeout: 10000 }); await p.click('#modalWrap [data-act="pgm-list"]');
+    await p.waitForSelector("#modalWrap .pgm-list .pgm-row", { timeout: 10000 });
+    const l1 = await ev(() => [...document.querySelectorAll("#modalWrap .pgm-row")].map(r => r.querySelector(".pgm-dec-t").textContent + "@" + r.querySelector("[data-act=nav]").textContent).join("|"));
+    await p.click('#modalWrap .pgm-list input[type="checkbox"]'); await p.waitForFunction(() => document.querySelectorAll("#modalWrap .pgm-row").length === 3, null, { timeout: 10000 });
+    const safe = await ev(() => !document.querySelector("#modalWrap .pgm-row b") && /Rewrite it all/.test(document.querySelector("#modalWrap .pgm-list").textContent));
+    ok(l1 === "Ship on Monday@Plan|Use <b>Postgres</b>@Sub plan" && safe, "the list shows the page's decisions with their pages, then every page's, text escaped: " + l1);
+    await ev(() => closeModal());
+  });
 });

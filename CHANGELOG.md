@@ -629,6 +629,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a coloured status chip inside text and a decision block. `/status` puts a small coloured label in the line
+  (click it to change its text and colour); `/decision` adds a decision that is open, decided or dropped, with the
+  day; Page More → "Decisions…" lists the decisions of a page and its sub-pages, or of every page. Both are plain
+  text in the Markdown (`@status(colour|text)`, `[[decision:state|date|text]]`). A published page shows a status as
+  highlighted text. The editor gained an inline registry (`AFE.registerInline`) for this. Tests: IG-51, IGU-44.
 - App: three more search terms for notes and pages. `under:Handbook` keeps the page with that title and the pages
   below it (or the pages in a folder with that name); `line:"budget approved"` wants every word on one line and
   `section:"budget approved"` in one section under a heading. They combine with the other terms and can be negated;
