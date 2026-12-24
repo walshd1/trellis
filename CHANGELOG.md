@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- Fix: the slide presenter's check for a page that starts with its own title used a pattern that could backtrack on a
+  long run of spaces (the regex lint in CI refused it); it now anchors on the first visible character. Test: IG-55.
 - App: present a page as slides. Page More → "Present" shows the page over the whole window, one slide at a time: a
   new slide starts at each rule and at each top heading, the first slide carries the page's title. Arrow keys, Space,
   Page Up and Down, Home and End move; F switches full screen; Esc leaves. Nothing is saved, and no other shortcut of

@@ -31,7 +31,7 @@
   /** The slides of a page: its title first (with what comes before the first break), unless the page starts with its own title as a heading. */
   function deck(p) {
     const parts = slidesOf(p.body), title = AFP.titleOf(p), lead = /^#{1,6}\s/.test(parts[0] || "") ? "" : parts.shift() || "";
-    const h = /^#{1,6}\s+(.*)$/.exec((parts[0] || "").split("\n")[0]);
+    const h = /^#{1,6}\s+(\S.*)$/.exec((parts[0] || "").split("\n")[0]);
     if (lead || !h || h[1].trim() !== title) parts.unshift("# " + title.replace(/\s+/g, " ") + (lead ? "\n\n" + lead : ""));
     return parts;
   }
