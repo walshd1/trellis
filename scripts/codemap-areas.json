@@ -302,6 +302,10 @@
    "area": "notes",
    "note": "Bookmark a heading or block of a page (kept on the page, synced), grouped in one list that opens the page at the block; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/graph-timelapse.js": {
+   "area": "notes",
+   "note": "Graph time-lapse: the nodes of the graph appear in the order they were made, with play, pause and a slider; loaded on first use from the graph's Time-lapse button."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."

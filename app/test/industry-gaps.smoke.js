@@ -1659,4 +1659,44 @@ H.run(async () => {
     const r2 = await rowsOf(), pal = await ev(() => PAL_EXTRA.some(x => { try { return (typeof x.label === "function" ? x.label() : x.label) === "Bookmarks"; } catch (e) { return false; } }));
     ok(JSON.stringify(r2) === JSON.stringify(["#Money", "Budget Bookmarked page", "#No group", "Same line Bookmarked page"]) && pal, "a rewritten block says so when its bookmark is opened; Remove takes a bookmark off the list; the command palette has Bookmarks: " + JSON.stringify(r2));
   });
+
+  /* IG-63: graph time-lapse. The graph has a Time-lapse button; while it runs only the nodes made up to the moment
+     shown are drawn (their labels tell), the slider moves through time, Play runs to the end, Close shows all again. */
+  await T("IG-63", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); const day = 86400000, t0 = Date.UTC(2020, 0, 1);
+      const ids = ["Lapse one", "Lapse two", "Lapse three", "Lapse four"].map((title, i) => { const pg = AFP.create({ title, body: "x" }); AFP.update(pg.id, { createdAt: t0 + i * 100 * day }); return pg.id; });
+      AFP.update(ids[1], { body: "to [[page:" + ids[0] + "|one]]" }); AFP.update(ids[3], { body: "to [[page:" + ids[2] + "|three]]" });
+      return { ids, t0, day }; });
+    await ev(() => go("graph")); await p.waitForSelector("#zk-canvas", { timeout: 20000 });
+    await p.waitForSelector('.zk-gwrap .zk-lapse', { timeout: 20000 });
+    const mine = () => ev(() => ZK.perf.labels.map(l => l.full).filter(t => /^Lapse /.test(t)).sort());
+    const lapseAt = t => ev(([t]) => { const g = ZK.graph(); const was = g.lapse; g.lapse = { t }; ZK.drawGraph(document.getElementById("zk-canvas")); const out = ZK.perf.labels.map(l => l.full).filter(x => /^Lapse /.test(x)).sort(); g.lapse = was; ZK.drawGraph(document.getElementById("zk-canvas")); return out; }, [t]);
+    await ev(() => { const u = ZK.test.gui ? ZK.test.gui() : null; if (u) u.titles = true; });
+    const all0 = await mine();
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await p.click('.zk-gwrap .zk-lapse'); await p.waitForSelector(".zkl-bar", { timeout: 15000 });
+    const s0 = await ev(() => ({ st: ZK.lapse.state(), out: document.querySelector(".zkl-bar output").textContent, btn: document.querySelector('.zkl-bar [data-act="zkl-play"]').getAttribute("aria-label"), focus: document.activeElement === document.querySelector('.zkl-bar [data-act="zkl-play"]') }));
+    ok(all0.length === 4 && s0.st && s0.st.playing === false && s0.st.frac === 0 && s0.btn === "Play" && s0.focus && /1 of \d+$/.test(s0.out), "with reduced motion the time-lapse opens paused at the first node, with a bar that has the focus: " + JSON.stringify([all0.length, s0]));
+    const mid = await lapseAt(I.t0 + 150 * I.day), early = await lapseAt(I.t0 - 1);
+    ok(JSON.stringify(mid) === JSON.stringify(["Lapse one", "Lapse two"]) && early.length === 0, "at a moment in time only what was made by then is drawn: " + JSON.stringify([mid, early]));
+    const hit = await ev(I => { const g = ZK.graph(), c = g.cache, cv = document.getElementById("zk-canvas"), r = cv.getBoundingClientRect(), i = c.nodes.findIndex(n => n.p.id === I.ids[3]), x = r.left + c.x[i] * g.view.s + g.view.tx, y = r.top + c.y[i] * g.view.s + g.view.ty;
+      const hov = () => { cv.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y, bubbles: true })); cv.dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true })); return g.hover; };
+      g.lapse = { t: I.t0 + 150 * I.day }; g.hover = null; const hidden = hov(); g.lapse = null; g.hover = null; const shown = hov(); g.hover = null; ZK.lapse.seek(0); return { hidden, shown: shown === I.ids[3] }; }, I);
+    ok(hit.hidden === null && hit.shown, "a node not yet shown cannot be hovered or opened: " + JSON.stringify(hit));
+    await p.locator(".zkl-range").fill("1000");
+    await p.waitForFunction(() => ZK.lapse.state().frac === 1, null, { timeout: 10000 });
+    const end = await ev(() => ({ out: document.querySelector(".zkl-bar output").textContent, n: ZK.perf.labels.filter(l => /^Lapse /.test(l.full)).length, st: ZK.lapse.state() }));
+    ok(end.n === 4 && new RegExp("(\\d+) of \\1$").test(end.out) && /\d{4}/.test(end.out), "the slider moves through time; at the end everything is there and the bar shows the date and the count: " + JSON.stringify(end));
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+    await ev(() => { ZK.lapse.seek(0); }); await p.click('.zkl-bar [data-act="zkl-play"]');
+    const playing = await ev(() => ({ st: ZK.lapse.state().playing, label: document.querySelector('.zkl-bar [data-act="zkl-play"]').getAttribute("aria-label") }));
+    await p.waitForFunction(() => { const s = ZK.lapse.state(); return s && s.frac === 1 && !s.playing; }, null, { timeout: 45000 });
+    ok(playing.st === true && playing.label === "Pause", "Play runs the time-lapse to the end and stops there: " + JSON.stringify(playing));
+    await ev(() => render()); await p.waitForSelector(".zkl-bar", { timeout: 10000 });
+    ok(await ev(() => ZK.lapse.state().frac === 1 && document.querySelectorAll(".zkl-bar").length === 1), "a redraw of the view keeps the bar and its place in time");
+    await p.focus(".zkl-range"); await p.keyboard.press("Escape");
+    await p.waitForFunction(() => !document.querySelector(".zkl-bar"), null, { timeout: 10000 });
+    const closed = await ev(() => ({ st: ZK.lapse.state(), lapse: ZK.graph().lapse, focus: document.activeElement === document.querySelector(".zk-gwrap .zk-lapse"), n: ZK.perf.labels.filter(l => /^Lapse /.test(l.full)).length }));
+    ok(closed.st === null && closed.lapse === null && closed.focus && closed.n === 4, "Esc closes it: the whole graph is back and the focus returns to the button: " + JSON.stringify(closed));
+  });
 });

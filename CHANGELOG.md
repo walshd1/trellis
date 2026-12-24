@@ -635,6 +635,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: graph time-lapse. The graph (the slip box's and the graph of every object) has a "Time-lapse" button: the
+  nodes appear in the order they were made, one after another at an even pace, each link once both its ends are
+  there. The bar under the graph has Play / Pause, a slider to move through time by hand, the date reached and the
+  count, and Close (Esc). The layout does not change and nothing is stored; with "reduce motion" set it opens paused.
+  Tests: IG-63, IGU-53.
 - App: bookmark a heading or any block of a page. The block menu has "Bookmark" / "Remove bookmark". "Bookmarks" in
   Page More and the command palette lists every bookmark by group and page: a click opens the page at the block and
   flashes it; each bookmark can be put in a group (type a name or pick one in use) or removed. Bookmarks are kept on

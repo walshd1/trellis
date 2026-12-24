@@ -914,5 +914,18 @@ ok("IGU-52 page links: mentions are found and linked in plain text only", () => 
     pages.t.title = "ab"; pages.t.zk.aliases = []; assert.deepStrictEqual(L.unlinked("t"), [], "a name under three characters is not searched for");
   } finally { Object.assign(G, was); }
 });
+ok("IGU-53 graph time-lapse: the moment shown at each point of the playback", () => {
+  const keep = ["ZK", "ACT", "AFTER_LAST", "addStyle", "document"], was = Object.fromEntries(keep.map(k => [k, G[k]]));
+  G.ZK = {}; G.ACT = {}; G.AFTER_LAST = []; G.addStyle = () => {}; G.document = { addEventListener: () => {} };
+  try {
+    delete require.cache[require.resolve("../js/notes/graph-timelapse.js")]; require("../js/notes/graph-timelapse.js"); const L = G.ZK.lapse;
+    const times = [10, 20, 30, 1000, 5000];
+    assert.deepStrictEqual([0, 0.24, 0.25, 0.5, 0.75, 0.99, 1].map(f => L.at(times, f)), [10, 10, 20, 30, 1000, 1000, 5000], "even pace by rank, whatever the gaps");
+    assert.deepStrictEqual([-1, 2, NaN].map(f => L.at(times, f)), [10, 5000, 10], "fractions outside 0 to 1 are clamped");
+    assert.strictEqual(L.at([7], 0), 7); assert.strictEqual(L.at([7], 1), 7); assert.strictEqual(L.at([], 0.5), Infinity, "an empty graph hides nothing");
+    assert.deepStrictEqual([0, 10, 100, 400, 5000].map(L.duration), [4000, 4000, 6000, 24000, 30000], "4 to 30 seconds");
+    assert.strictEqual(L.state(), null);
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

@@ -95,7 +95,8 @@
     x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
     const u = gui(); const ns = Math.max(0.3, Math.min(3, +u.size || 1)), lw = Math.max(0.3, Math.min(4, +u.link || 1)); const rad = n => Math.min(10, 3 + Math.sqrt(n.deg) * 1.4) * ns;
     x.strokeStyle = cssVar("--muted", "#888"); x.globalAlpha = g.nodes.length > 400 ? 0.25 : 0.45; x.lineWidth = lw;
-    const hid = k => g.nodes[g.edges[k][0]].hub || g.nodes[g.edges[k][1]].hub; // cluster hubs (mode "all") are not drawn
+    const late = lateFn(g); // a time-lapse (js/notes/graph-timelapse.js) hides what was made after the moment it shows
+    const hid = k => g.nodes[g.edges[k][0]].hub || g.nodes[g.edges[k][1]].hub || late(g.edges[k][0]) || late(g.edges[k][1]); // cluster hubs (mode "all") are not drawn
     [false, true].forEach(dash => { x.beginPath(); x.setLineDash(dash ? [4, 3] : []); g.edges.forEach(([a, b], k) => { if (hid(k) || !!(g.rel && g.rel[k]) !== dash) return; x.moveTo(g.x[a] * v.s + v.tx, g.y[a] * v.s + v.ty); x.lineTo(g.x[b] * v.s + v.tx, g.y[b] * v.s + v.ty); }); x.stroke(); });
     x.setLineDash([]);
     if (u.arrows && g.edges.length <= 4000) { // arrowheads at the linked note (both ends when the notes link each other)
@@ -109,7 +110,7 @@
     const cand = [];
     g.nodes.forEach((n, i) => {
       const sx = g.x[i] * v.s + v.tx, sy = g.y[i] * v.s + v.ty; if (sx < -20 || sy < -20 || sx > w + 20 || sy > h + 20) return;
-      if (n.hub) return;
+      if (n.hub || late(i)) return;
       const r = rad(n); x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fillStyle = n.color; x.fill();
       if (u.icons && n.icon) { x.save(); x.font = Math.round(Math.max(10, r * 1.7)) + "px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(n.icon, sx, sy + 0.5); x.restore(); }
       const hot = n.p.id === g.center || n.p.id === G.hover; if (hot) { x.lineWidth = 2; x.strokeStyle = acc; x.stroke(); }
@@ -131,13 +132,15 @@
     });
     W.perf.labels = placed; W.perf.draw = performance.now() - t0;
   }
+  /** i → whether node i of graph g was made after the moment a running time-lapse shows (G.lapse = {t}; never without one). */
+  const lateFn = g => { const t = G.lapse ? G.lapse.t : Infinity; return i => { const p = g.nodes[i].p; return (+(p && (p.createdAt || p.created)) || 0) > t; }; };
   /** The graph node under a canvas point, or -1. */
   function nodeAt(cv, px, py) {
-    const g = G.cache, v = G.view; if (!g || !v) return -1; let best = -1, bd = 144;
-    for (let i = 0; i < g.nodes.length; i++) { if (g.nodes[i].hub) continue; const dx = g.x[i] * v.s + v.tx - px, dy = g.y[i] * v.s + v.ty - py; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
+    const g = G.cache, v = G.view; if (!g || !v) return -1; let best = -1, bd = 144; const late = lateFn(g);
+    for (let i = 0; i < g.nodes.length; i++) { if (g.nodes[i].hub || late(i)) continue; const dx = g.x[i] * v.s + v.tx - px, dy = g.y[i] * v.s + v.ty - py; const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
     return best;
   }
-  W.graph = () => G; W.computeGraph = computeGraph; W.graphData = graphData;
+  W.graph = () => G; W.computeGraph = computeGraph; W.graphData = graphData; W.drawGraph = drawGraph;
   /** Screen position of a node's dot (for tests and keyboard focus). */
   W.nodePos = pid => { const g = G.cache, v = G.view; if (!g || !v) return null; const i = g.nodes.findIndex(n => n.p.id === pid); if (i < 0) return null; const cv = $q("#zk-canvas"); const r = cv.getBoundingClientRect(); return { x: r.left + g.x[i] * v.s + v.tx, y: r.top + g.y[i] * v.s + v.ty }; };
   /** Pointer, wheel and keyboard handling on the graph canvas (pan, zoom, drag a node, hover, click to open), bound once. */
@@ -340,7 +343,11 @@
   AFTER.push(m => {
     if (!m || m.kind !== "zk" || (m.zk !== "zk-graph" && m.zk !== "graph")) return; const cv = $q("#zk-canvas"); if (!cv) return;
     computeGraph(); bindCanvas(cv); fitRoom(cv); drawGraph(cv);
+    // the time-lapse button, over the graph's corner (the code is js/notes/graph-timelapse.js, loaded on the first click)
+    // (its own click listener, not an ACT name: the button only exists once this lazy file has drawn the graph)
+    if (!cv.parentElement.querySelector(".zk-lapse")) { cv.parentElement.insertAdjacentHTML("beforeend", `<button type="button" class="btn sm zk-lapse">▶ ${esc(LX("zkl.open", "Time-lapse"))}</button>`); cv.parentElement.querySelector(".zk-lapse").addEventListener("click", () => lzJS("notes/graph-timelapse").then(() => W.lapse.toggle())); }
   });
+  addStyle(`.zk-gwrap{position:relative}.zk-lapse{position:absolute;inset-block-start:8px;inset-inline-end:8px;opacity:.85}`);
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && on() && $q("#viewBody .zk-head")) setTimeout(() => atomize(seg), 0); });
   // live word count
   let wcT = null;
