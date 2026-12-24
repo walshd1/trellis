@@ -230,9 +230,10 @@ H.run(async () => {
     await newPage(p, "Picture me", "# Heading\n\nSome text\n\n- one\n- two\n\n```\ncode\n```"); await settle(p);
     await ev(() => { DX.saved = []; });
     await p.click('#viewBody [data-act="afp-more"]'); await settle(p); await p.click('#modalWrap [data-act="dxr-png"]'); await settle(p);
+    await p.waitForFunction(() => (DX.saved || []).length > 0 && DXR.lastPng, null, { timeout: 15000 }).catch(() => {}); // the PNG is encoded off the click's task: wait for the save, the check below reports what arrived
     const s = await ev(() => (DX.saved || []).map(x => [x.filename, x.type]));
     const png = await ev(() => DXR.lastPng);
-    ok(s.some(x => x[0] === "Picture me.png" && x[1] === "image/png") && png && png.w === 1600 && png.h > 400, "a 2× PNG of the page is saved: " + JSON.stringify(png));
+    ok(s.some(x => x[0] === "Picture me.png" && x[1] === "image/png") && png && png.w === 1600 && png.h > 400, "a 2× PNG of the page is saved: " + JSON.stringify(png) + " " + JSON.stringify(s));
   });
 
   /* R2F-10 (85): selected list blocks → "Turn into database": a project with one row per item (done kept), shown in place. */
