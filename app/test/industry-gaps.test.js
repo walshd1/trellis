@@ -625,5 +625,19 @@ ok("IGU-37 response targets: the state of a task's target, the span text, the se
     act("1", "0"); act("3", "-4"); assert.strictEqual("targets" in pr, false, "no hours left: the field goes");
   } finally { P._psSave = ps; G.S.projects = {}; }
 });
+ok("IGU-38 history queries: the words are taken out of a query, a task's change log answers them, the layer joins them", () => {
+  const layers = {}; G.Layers = G.Layers || { add: (k, fn) => { layers[k] = fn; } }; const wasAdd = G.Layers.add; G.Layers.add = (k, fn) => { layers[k] = fn; };
+  G.scheduleRender = G.scheduleRender || (() => {}); delete require.cache[require.resolve("../js/plane/history-query.js")]; require("../js/plane/history-query.js"); G.Layers.add = wasAdd;
+  const P = G.Plane, now = Date.parse("2026-12-20T12:00:00"), D = 86400e3;
+  assert.deepStrictEqual(P.historyTerms('p1 was:state=Review  changed:due CHANGED:State>7d was:assignee="Dana K" #tag changed:x<2026-12-01 was:project=Alpha'), { rest: "p1 #tag", terms: [{ kind: "was", field: "state", op: "=", value: "Review" }, { kind: "changed", field: "due", op: "", value: "" }, { kind: "changed", field: "state", op: ">", value: "7d" }, { kind: "was", field: "assignee", op: "=", value: "Dana K" }, { kind: "changed", field: "x", op: "<", value: "2026-12-01" }, { kind: "was", field: "projectid", op: "=", value: "Alpha" }] });
+  assert.deepStrictEqual([P.historyTerms("was:state"), P.historyTerms("was:state>x changed:due=3 nowas:state=x changed:"), P.historyTerms(null)], [{ rest: "was:state", terms: [] }, { rest: "was:state>x changed:due=3 nowas:state=x changed:", terms: [] }, { rest: "", terms: [] }]);
+  const t = { id: "t", state: "s1", tags: ["Now"], assignee: "Lee", activity: [{ at: now - 10 * D, field: "state", from: "Todo", to: "Review" }, { at: now - 2 * D, field: "state", from: "Review", to: "Done" }, { at: now - 3 * D, field: "tags", from: ["Old", "x"], to: ["Now"] }, null, { at: now - D, field: "assignee", from: null, to: "Lee" }] };
+  const m = (kind, field, op, value, task = t) => P.historyMatch(task, { kind, field, op: op || "", value: value || "" }, now);
+  assert.deepStrictEqual([m("was", "state", "=", "review"), m("was", "state", "=", "TODO"), m("was", "state", "=", "s1"), m("was", "state", "=", "Blocked"), m("was", "tags", "=", "old"), m("was", "tags", "=", "now"), m("was", "assignee", "=", "lee"), m("was", "assignee", "=", ""), m("was", "due", "=", "x")], [true, true, true, false, true, true, true, false, false]);
+  assert.deepStrictEqual([m("changed", "state"), m("changed", "due"), m("changed", "state", ">", "7d"), m("changed", "state", ">", "1d"), m("changed", "state", "<", "7d"), m("changed", "state", ">", "2026-12-18"), m("changed", "state", ">", "2026-12-19"), m("changed", "state", "<", "2026-12-11"), m("changed", "state", ">", "soon"), m("changed", "state", null, null, { id: "u" })], [true, false, true, false, true, true, false, true, false, false]);
+  const inner = a => ({ q: a[0], test: x => a[0] !== "never" && !!x, errors: a[0] === "bad(" ? ["syntax"] : [], parts: a[0].includes(",") ? [{ query: "a", test: () => true }] : undefined }), run = q => layers["filter:compile"]([q, { o: 1 }], inner);
+  assert.strictEqual(layers["filter:search"], layers["filter:compile"]);
+  assert.deepStrictEqual([run("p1").q, run("p1 was:state=Review").q, run("was:state=Review").test(t), run("was:state=Blocked").test(t), run("never was:state=Review").test(t), run("bad( changed:state>soon").errors, run("was:state=Review").parts !== undefined, run("a, b was:state=Blocked").parts[0].test(t), run("a, b was:state=Review").parts[0].test(t)], ["p1", "p1", true, false, false, ["syntax", "changed:state>soon"], false, false, true]);
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

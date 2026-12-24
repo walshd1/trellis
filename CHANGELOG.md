@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: filter and search queries over a task's history. `was:state=Review` finds tasks that were in a state (or had
+  an assignee, a priority, a tag…) at some time; `changed:due` finds tasks whose due date was changed;
+  `changed:state>2026-12-01` and `changed:priority>7d` limit it to after a day or to the last days (`<` for
+  before). Answered from each task's own change log. Tests: IG-44, IGU-38.
 - App: response-time targets. Project settings gain "Response targets": the hours a task of each priority may stay
   open, counted from when it was created. An open task counts down in its panel and turns to the warning colour once
   late; rows show a chip for tasks that are late or nearly out of time; a completed task says whether it met the

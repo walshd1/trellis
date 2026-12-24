@@ -1126,4 +1126,24 @@ H.run(async () => {
     await ev(I => { closeDrawer(); ACT["plrt-set"]({ dataset: { pid: I.pid, v: "4" }, value: "" }); }, I);
     ok(await ev(I => !("targets" in S.projects[I.pid]) && Plane.targetOf(S.tasks[I.soon], S.projects[I.pid], Date.now()) === null, I), "clearing the hours removes the target");
   });
+
+  /* IG-44: queries over history. was:<field>=<value> finds a task that had the value once; changed:<field> and
+     changed:<field>><date> find changes; the words join the rest of the query; a saved filter lists the matches. */
+  await T("IG-44", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const pr = createProject({ name: "History" }); Plane.enableStates(S.projects[pr.id]);
+      const st = Plane.sortStates(S.projects[pr.id].states), a = st.find(s => s.group === "unstarted"), b = st.find(s => s.group === "started"), c = st.find(s => s.group === "completed");
+      const mk = title => createTask({ title, status: "next", projectId: pr.id }).id, moved = mk("Hist moved twice"), still = mk("Hist never moved"), old = mk("Hist moved long ago");
+      Plane.setTaskState(moved, a.id); Plane.setTaskState(moved, b.id); Plane.setTaskState(moved, a.id); updateTask(moved, { assignee: "Dana K" }); updateTask(moved, { assignee: "Lee" });
+      Plane.setTaskState(old, b.id); const o = S.tasks[old]; o.activity.forEach(x => { x.at = Date.now() - 40 * 86400e3; }); saveTask(o);
+      const ids = q => { const f = compileFilter(q); return Object.values(S.tasks).filter(t => !t.deletedAt && /^Hist /.test(t.title) && f.test(t)).map(t => t.title.slice(5)).sort().join("|") + (f.errors && f.errors.length ? " !" + f.errors.join(";") : ""); };
+      return { pid: pr.id, bName: b.name, was: ids(`was:state="${b.name}"`), wasNow: ids(`was:state="${a.name}"`), who: ids('was:assignee="dana k"'), changed: ids("changed:state"), recent: ids("changed:state>7d"), before: ids("changed:state<7d"), day: ids("changed:state>2020-01-01"), and: ids(`was:state="${b.name}" changed:assignee`), none: ids("changed:due"), bad: ids("changed:state>soon"), plain: ids("was:state") === ids("") }; });
+    ok(I.was === "moved long ago|moved twice" && I.wasNow === "moved long ago|moved twice" && I.who === "moved twice", "was: finds a task that had the state or the assignee once: " + JSON.stringify([I.was, I.wasNow, I.who]));
+    ok(I.changed === "moved long ago|moved twice" && I.recent === "moved twice" && I.before === "moved long ago" && I.day === "moved long ago|moved twice" && I.none === "", "changed: with and without a date: " + JSON.stringify([I.changed, I.recent, I.before, I.day, I.none]));
+    ok(I.and === "moved twice" && /!changed:state>soon$/.test(I.bad), "the words join each other with and; a date that can't be read is reported: " + JSON.stringify([I.and, I.bad]));
+    await ev(I => { const f = { id: "f-hist", name: "Was in progress", query: `was:state="${I.bName}" changed:state>7d` }; setSetting("filters", (S.settings.filters || []).filter(x => x.id !== f.id).concat([f])); go("filter-f-hist"); }, I);
+    await p.waitForFunction(() => [...document.querySelectorAll("#viewBody .task-row, #viewBody [data-task-id], #viewBody .row")].some(r => /Hist moved twice/.test(r.textContent)), null, { timeout: 10000 });
+    const shown = await ev(() => { const txt = document.querySelector("#viewBody").textContent; return [/Hist moved twice/.test(txt), /Hist never moved/.test(txt), /Hist moved long ago/.test(txt)].join(); });
+    ok(shown === "true,false,false", "a saved filter with the words lists only the task that matches: " + shown);
+    await ev(() => { setSetting("filters", (S.settings.filters || []).filter(x => x.id !== "f-hist")); go("inbox"); });
+  });
 });
