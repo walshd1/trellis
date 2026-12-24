@@ -641,6 +641,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (a new page field, `postAt`; a sub-page without one counts from the day it was made). The line is `[[news]]` or
   `[[news:<page id>]]`, so a home page can show another page's news. Published pages and exports leave the block
   out. Tests: IG-64, IGU-54.
+- App, fix: a whiteboard opened in the moment its code was still loading stayed empty until the page was drawn again.
+  The page drew the board's slot (the first files of the group had run) but nothing mounted the board when the load
+  ended. The start-up part now mounts it then. This made IG-57 fail now and then. Tests: EDG-91.
 - App: graph time-lapse. The graph (the slip box's and the graph of every object) has a "Time-lapse" button: the
   nodes appear in the order they were made, one after another at an even pace, each link once both its ends are
   there. The bar under the graph has Play / Pause, a slider to move through time by hand, the date reached and the
