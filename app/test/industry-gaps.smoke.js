@@ -1505,4 +1505,24 @@ H.run(async () => {
     const line = await ev(() => { const h = document.createElement("div"); document.body.appendChild(h); AFE.mount(h, { value: Array.from({ length: 450 }, (_, i) => "w" + i).join(" "), readOnly: true }); const t = h.querySelector(".afe-count").textContent; h.remove(); return { none: !document.querySelector(".pgr-rt"), t }; });
     ok(line.none && /^450 words · [\d,.\s]+ characters · 3 min read$/.test(line.t), "a short page shows none; an editor's count line ends with the reading time: " + line.t);
   });
+
+  /* IG-59: move one block to another page from its own menu. The block menu of a block in a page has "Move to…"; picking
+     a page moves that block (and only it) to the end of the other page's text; a locked page is not offered. */
+  await T("IG-59", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      return { a: AFP.create({ title: "Source page", body: "First paragraph\n\n## Moving heading\n\nLast paragraph" }).id, b: AFP.create({ title: "Target page", body: "Already here" }).id, c: AFP.update(AFP.create({ title: "Target locked", body: "x" }).id, { locked: true }) || 1 }; });
+    await ev(I => go("page-" + I.a), I); await p.waitForSelector(".afp-doc .afe-ed h2", { timeout: 15000 });
+    await p.hover(".afp-doc .afe-ed h2"); await p.waitForSelector(".afp-doc .afe-grip", { state: "visible", timeout: 10000 }); await p.click(".afp-doc .afe-grip");
+    await p.waitForSelector(".afe-block-menu", { timeout: 10000 });
+    const item = p.locator(".afe-block-menu [role=menuitem], .afe-block-menu button, .afe-block-menu .afe-mi").filter({ hasText: "Move to…" }).first();
+    ok(await item.count() === 1, "the block menu has Move to…");
+    await item.click(); await p.waitForSelector("#pgx-mq", { timeout: 10000 }); await p.fill("#pgx-mq", "Target");
+    await p.waitForFunction(() => document.querySelectorAll('#pgx-mres [data-act="pgx-move-to"]').length > 0, null, { timeout: 10000 });
+    const offered = await ev(() => [...document.querySelectorAll('#pgx-mres [data-act="pgx-move-to"]')].map(b => b.textContent.trim()));
+    ok(offered.includes("Target page") && !offered.includes("Target locked") && !offered.includes("Source page"), "the dialog offers other pages by name, not a locked one, not this one: " + offered.join(" | "));
+    await p.click('#pgx-mres [data-act="pgx-move-to"][data-k="page"]:has-text("Target page")');
+    await p.waitForFunction(I => /Moving heading/.test(AFP.get(I.b).body) && !/Moving heading/.test(AFP.get(I.a).body), I, { timeout: 10000 });
+    const r = await ev(I => ({ a: AFP.get(I.a).body, b: AFP.get(I.b).body, shown: !document.querySelector(".afp-doc .afe-ed h2"), toast: [...document.querySelectorAll(".toast")].some(t => /Moved 1 block to Target page/.test(t.textContent)) }), I);
+    ok(r.a === "First paragraph\n\nLast paragraph" && r.b === "Already here\n\n## Moving heading" && r.shown && r.toast, "only that block moves, to the end of the other page, as Markdown; a notice names the page: " + JSON.stringify([r.a, r.b]));
+  });
 });

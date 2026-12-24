@@ -635,6 +635,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: move one block to another page from its own menu. The block menu (the grip beside a block) has "Move to…":
+  pick a page or a task by name and the block leaves this page and is added at the end of the other's text. Until
+  now this needed the block selected first (Esc) and the selection bar. Test: IG-59.
 - App: reading time. A page of 100 words or more shows under its title how long it takes to read ("3 min read"): 200
   words a minute, the words counted as the word count does. The count line of an editor (task notes) ends with the
   same figure. `AFE.readMinutes(markdown)`, `AFP.readTime(page)`. Test: IG-58.

@@ -90,7 +90,7 @@ The "Added" column names the test of a row once it is built.
 | D13 | Suggested edits: proposed insertions and deletions shown in place, accepted or rejected | Notion, Confluence | Missing | Comments on a selection, live co-editing, version compare | L | Med | |
 | D14 | Import and export whiteboards in the open JSON Canvas format | Obsidian | Done | Export → Board as JSON Canvas; Pages → Import takes a .canvas file as a new whiteboard. Strokes, pictures and free connectors have no form in the format and are left out (counted) | S | Low | IG-57 |
 | D15 | Estimated reading time on a page | Confluence | Done | Under the title of a page of 100 words or more, and after the word count of any editor: minutes at 200 words a minute | S | Low | IG-58 |
-| D16 | Move a block to another page from the block menu | Notion | Missing | Turn a block into a sub-page | S | Low | |
+| D16 | Move a block to another page from the block menu | Notion | Done | Block menu → Move to…: a page or a task picked by name; the block leaves this page and is added at the end of the other's text. The same for several blocks from the selection bar | S | Low | IG-59 |
 | D17 | Fold any heading or list item in place; fold all | Obsidian | Partial | Toggle headings and toggle lists as their own block types | S | Low | |
 | D18 | Unlinked mentions, merge two pages and random page on ordinary pages | Obsidian | Partial | All three in slip-box mode only | S | Low | |
 | D19 | Bookmark a heading or block; group bookmarks | Obsidian | Partial | Favourite pages, pinned searches, copy link to block | S | Low | |

@@ -5,12 +5,17 @@
  * Ctrl+Z / Ctrl+Y end the selection and go to the editor's history (js/notes/editor.js).
  * Globals: adds sel, selKey, turnInto, colour, toDatabase to DXK (js/notes/docs-editor.js, which keeps the AFE.registerKey
  * stub at its place). Lazy: in the Lazy group "editor" of js/notes/editor-core.js (loaded before a page editor mounts).
- * Tests: test/docs-editor.smoke.js (DXK-xx), test/notes-lazy.smoke.js (the align undo). */
+ * A block's own menu (the grip) has "Move to…" too: the same dialog and move for that one block, without selecting it
+ * first (docs/benchmarks/GAPS-INDUSTRY.md row D16; AFE.registerBlockMenu).
+ * Tests: test/docs-editor.smoke.js (DXK-xx), test/notes-lazy.smoke.js (the align undo), test/industry-gaps.smoke.js (IG-59). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const { IT, esc, $all } = DX;
   const W = DXK;
+
+  // one block from its own menu: the selection bar's "Move to…" (js/notes/pages-extras.js) for that block alone
+  AFE.registerBlockMenu((st, blk) => (st.opts.readOnly || !st.ed.closest("[data-afp-doc]") ? [] : [{ icon: "➜", label: LX("afp.moveTo", "Move to…"), run: (s, b) => lzJS("notes/pages-extras").then(() => PagesX.blocks("move", s, [b], () => {})) }]));
 
   /* ---------- block selection ---------- */
   const B = { st: null, sel: [], anchor: null };
