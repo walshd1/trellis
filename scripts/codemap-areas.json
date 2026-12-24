@@ -282,6 +282,10 @@
    "area": "notes",
    "note": "Search terms under:, line: and section: for notes and pages (a page's subtree or a folder; words on one line or in one section); loaded with the \"editor\" Lazy group."
   },
+  "js/notes/page-archive.js": {
+   "area": "notes",
+   "note": "Archive a page with the pages below it: out of the lists and the search, kept, and restorable (page.archivedAt); loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-marks.js": {
    "area": "notes",
    "note": "A coloured status chip inside text (@status(colour|text)) and a decision block ([[decision:state|date|text]]) with a list of decisions; loaded with the \"editor\" Lazy group."

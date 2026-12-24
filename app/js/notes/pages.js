@@ -33,8 +33,8 @@ const AppflowyPages = (() => {
   const wsOf = p => { const w = (p && p.workspaceId) || DEF; const o = OW(); return w !== DEF && o && !o.list().some(x => x.id === w) ? DEF : w; };
   const visible = p => !multiWs() || wsOf(p) === activeWs();
   const searchAllWs = () => multiWs() && typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true;
-  /** Live pages of the open workspace (or every workspace with {all: true}). */
-  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && !p.otype && (o.all || visible(p))); // otype: a non-document object kept in the pages collection (collections, folders: docs-org.js)
+  /** Live pages of the open workspace (or every workspace with {all: true}); archived pages (page.archivedAt, js/notes/page-archive.js) only with {archived: true}. */
+  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && !p.otype && (!p.archivedAt || o.archived) && (o.all || visible(p))); // otype: a non-document object kept in the pages collection (collections, folders: docs-org.js)
   const titleOf = p => (p && String(p.title || "").trim()) || IT("untitled", "Untitled");
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;

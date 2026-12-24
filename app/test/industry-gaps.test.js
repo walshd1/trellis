@@ -723,5 +723,25 @@ ok("IGU-44 status chips and decision lines: writing, reading, the decisions of a
   const R = require("../lib/doc-render.js"), render = (R.TrellisDocRender || R).render;
   assert.strictEqual(render("Is @status(green|On <b>track</b>) and @status(red|a|b)", {}), "<p>Is <mark>On &lt;b&gt;track&lt;/b&gt;</mark> and @status(red|a|b)</p>");
 });
+ok("IGU-45 archive a page: what an archive changes, what a restore brings back, the list of archived pages", () => {
+  const db = {}, mk = (id, o) => (db[id] = Object.assign({ id, title: id }, o)), more = [], head = [];
+  mk("a", {}); mk("a1", { parentId: "a" }); mk("a2", { parentId: "a1" }); mk("a3", { parentId: "a", deletedAt: 5 }); mk("a4", { parentId: "a", archivedAt: 7, archivedWith: null }); mk("b", {});
+  const kids = id => Object.values(db).filter(p => p.parentId === id).flatMap(p => [p].concat(kids(p.id)));
+  G.AFP = { moreItems: more, headExtras: head, _h: { descendants: kids }, get: id => db[id], update: (id, patch) => Object.assign(db[id], patch), titleOf: p => p.title,
+    pages: (o = {}) => Object.values(db).filter(p => !p.deletedAt && (!p.archivedAt || o.archived)) };
+  G.addStyle = G.addStyle || (() => {});
+  delete require.cache[require.resolve("../js/notes/page-archive.js")]; require("../js/notes/page-archive.js"); const A = G.AFP;
+  assert.deepStrictEqual(A.archiveSet(db.a, kids("a"), 100), [{ id: "a", patch: { archivedAt: 100, archivedWith: null } }, { id: "a1", patch: { archivedAt: 100, archivedWith: "a" } }, { id: "a2", patch: { archivedAt: 100, archivedWith: "a" } }]);
+  assert.deepStrictEqual([A.archiveSet(null, [], 1), A.archiveSet(db.a3, [], 1), A.archiveSet(db.a4, [], 1)], [[], [], []]);
+  assert.strictEqual(A.archive("a"), 3); assert.strictEqual(A.archive("a"), 0); assert.strictEqual(A.archive("nope"), 0);
+  assert.deepStrictEqual([db.a.archivedWith, db.a1.archivedWith, db.a2.archivedWith, db.a3.archivedAt, db.a4.archivedAt, db.b.archivedAt], [null, "a", "a", undefined, 7, undefined]);
+  assert.deepStrictEqual(A.archived().map(p => p.id), ["a", "a4"]); assert.deepStrictEqual(A.pages().map(p => p.id), ["b"]);
+  assert.strictEqual(A.unarchive("a"), 3); assert.strictEqual(A.unarchive("a"), 0);
+  assert.deepStrictEqual([db.a.archivedAt, db.a1.archivedAt, db.a2.archivedWith, db.a1.parentId, db.a4.archivedAt, db.a3.deletedAt], [null, null, null, "a", 7, 5]);
+  assert.deepStrictEqual(A.archived().map(p => p.id), ["a4"]);
+  const b = (act, icon, label) => `<button data-act="${act}" data-v="x">${label}</button>`;
+  assert.ok(/pga-archive/.test(more[0](db.b, b)) && /pga-list/.test(more[0](db.b, b)) && /pga-restore/.test(more[0](db.a4, b)) && more[0](db.a3, b) === "");
+  assert.ok(/data-v="a4"/.test(String(head[0](db.a4, "pages"))) && String(head[0](db.b, "pages")) === "" && String(head[0](db.a4, "task")) === "");
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

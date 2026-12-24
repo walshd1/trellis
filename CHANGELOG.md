@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: archive a page. Page More → "Archive" takes a page and the pages below it out of the sidebar, the Pages
+  list, search and link suggestions, without moving them to the Trash: they are kept, links to them still open them
+  (with an "Archived · Restore" chip), and "Archived pages…" lists them and puts them back where they were. New page
+  fields `archivedAt` and `archivedWith`. Tests: IG-52, IGU-45.
 - App: a coloured status chip inside text and a decision block. `/status` puts a small coloured label in the line
   (click it to change its text and colour); `/decision` adds a decision that is open, decided or dropped, with the
   day; Page More → "Decisions…" lists the decisions of a page and its sub-pages, or of every page. Both are plain

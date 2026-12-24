@@ -1297,4 +1297,24 @@ H.run(async () => {
     ok(l1 === "Ship on Monday@Plan|Use <b>Postgres</b>@Sub plan" && safe, "the list shows the page's decisions with their pages, then every page's, text escaped: " + l1);
     await ev(() => closeModal());
   });
+
+  /* IG-52: archive a page. The page and the pages below it leave the page lists and the search but are kept (not in
+     the Trash) and still open; the archive dialog lists the page; restoring puts all of them back. */
+  await T("IG-52", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); const top = AFP.create({ title: "Yak plan", body: "wombat notes" }).id, kid = AFP.create({ title: "Yak budget", body: "wombat numbers", parentId: top }).id, other = AFP.create({ title: "Yak other", body: "wombat elsewhere" }).id; return { top, kid, other }; });
+    const seen = () => ev(I => { const div = document.createElement("div"); div.innerHTML = Search.notesGroupHTML("wombat", 50).html; const titles = AFP.pages({ all: true }).map(x => x.title);
+      return { search: [...new Set(div.textContent.match(/Yak (plan|budget|other)/g) || [])].sort().join(","), list: ["Yak plan", "Yak budget", "Yak other"].filter(t => titles.includes(t)).join(","), kept: !!AFP.get(I.top) && !AFP.get(I.top).deletedAt && AFP.get(I.kid).body === "wombat numbers", arch: AFP.archived().map(x => x.title).join(",") }; }, I);
+    await ev(I => go("page-" + I.top), I); await p.waitForSelector(`[data-afp-title="${I.top}"]`, { timeout: 15000 });
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.top }), I); await p.waitForSelector('#modalWrap [data-act="pga-archive"]', { timeout: 10000 });
+    ok(await ev(() => !document.querySelector('#modalWrap [data-act="pga-list"]')), "with nothing archived the menu offers Archive only");
+    await p.click('#modalWrap [data-act="pga-archive"]'); await p.waitForFunction(id => !!AFP.get(id).archivedAt && S.route === "pages", I.top, { timeout: 10000 });
+    const a = await seen();
+    ok(a.search === "Yak other" && a.list === "Yak other" && a.kept && a.arch === "Yak plan", "the page and its sub-page leave the lists and the search, are kept, and the archive lists the page once: " + JSON.stringify(a));
+    await ev(I => go("page-" + I.kid), I); await p.waitForSelector(".pga-chip", { timeout: 15000 });
+    ok(await ev(I => document.querySelector(".pga-chip").dataset.v === I.top && AFP.get(I.kid).archivedWith === I.top, I), "an archived page still opens and says so; a sub-page restores with its parent");
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.other }), I); await p.waitForSelector('#modalWrap [data-act="pga-list"]', { timeout: 10000 }); await p.click('#modalWrap [data-act="pga-list"]');
+    await p.waitForSelector("#modalWrap .pga-list .pga-row", { timeout: 10000 }); await p.click('#modalWrap .pga-row [data-act="pga-restore"]'); await p.waitForSelector("#modalWrap .pga-none", { timeout: 10000 });
+    const b = await seen(); await ev(() => closeModal());
+    ok(b.search === "Yak budget,Yak other,Yak plan" && b.list === "Yak plan,Yak budget,Yak other" && b.arch === "" && await ev(I => AFP.get(I.kid).archivedAt === null && AFP.get(I.kid).parentId === I.top, I), "restoring from the archive dialog puts both pages back where they were: " + JSON.stringify(b));
+  });
 });
