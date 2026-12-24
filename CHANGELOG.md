@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: three more property types for a project's tables: Rating (1 to 5, shown as stars), Progress bar (0 to 100)
+  and Auto-number (read-only: the task's number in its project). Tests: IG-39, IGU-34.
 - App: actions on one board column. A column's menu can sort the column once (by due date, priority or title),
   move all its cards to another column, and archive all its cards after a confirmation; the header shows the
   column's estimate-point total. Tests: IG-38, IGU-33.

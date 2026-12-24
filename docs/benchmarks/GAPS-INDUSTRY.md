@@ -62,8 +62,8 @@ The "Added" column names the test of a row once it is built.
 | T35 | Link commits (not only pull requests) that name an item key | Jira, GitHub, Linear | Partial | Pull and merge requests | S | Low | IG-37 |
 | T36 | A completed item shows whether it met its due date | monday | Missing | Completion time is stored | S | Low | IG-36 |
 | T37 | Column actions on a board: sort one column, move or archive all its cards, a numeric total in the header | Trello, monday, ClickUp | Partial (not verified) | Rename, collapse, colour, limit | S | Low | IG-38 |
-| T38 | Dashboard widgets: line chart, table | monday, ClickUp, Asana | Partial | Bar, pie and number | S | Low | |
-| T39 | More property types: rating, progress bar, button, auto-number | ClickUp, monday | Partial | About twenty types | S each | Low | |
+| T38 | Dashboard widgets: line chart, table | monday, ClickUp, Asana | Present (the list was wrong) | Bar, pie, line over time, table and number | S | Low | R10P-13 (existing test) |
+| T39 | More property types: rating, progress bar, button, auto-number | ClickUp, monday | Partial | About twenty types; rating, progress bar and auto-number added (a button type is still open: it needs an action setting per property) | S each | Low | IG-39 |
 | T40 | Importers for ClickUp and monday exports | | Partial | Trello, Asana, Jira, Linear, Vikunja, Planka, Todoist, CSV | S | Low | |
 | T41 | Project-to-project dependencies on the timeline; project fields (lead, health, priority) as a table | Linear, Jira | Partial | Status updates, dates, starred project | M | Low | |
 | T42 | Custom priority levels; different states per item type | Jira | Missing | Five priorities; states per project | M | Low | |

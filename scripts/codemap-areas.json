@@ -1820,6 +1820,10 @@
    "area": "views",
    "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's views/quick-open.js loads at #60): its capture-phase palette keydown listener calls stopImmediatePropagation, so its order among keydown listeners must not change."
   },
+  "js/projects/prop-types-more.js": {
+   "area": "projects",
+   "note": "Three more property types: rating (stars), progress bar and auto-number; loaded with the \"database\" Lazy group."
+  },
   "js/projects/formula.js": {
    "area": "projects",
    "note": "Formula property type: a value worked out from other fields of the same task by a small parser (no code is run), and the Formulas block of the property manager; loaded with the \"database\" Lazy group."

@@ -981,4 +981,22 @@ H.run(async () => {
     await p.waitForFunction(m1 => !document.querySelector(m1 + " [data-kb-card]"), m1, { timeout: 10000 });
     ok(true, "confirming archives every card of the column, and the column is empty");
   });
+
+  /* IG-39: the property types Rating, Progress bar and Auto-number can be chosen for a project property; a table
+     shows stars, a bar with the percentage and the task's number; typed values are kept within range. */
+  await T("IG-39", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("database"); const pj = createProject({ name: "More types" }); const P = S.projects[pj.id];
+      const r = AFDB.addField(P, "Stars", "rating"), g = AFDB.addField(P, "Ready", "progress"), n = AFDB.addField(P, "No", "autonumber");
+      const v = ProjectUI.makeView("Grid", "table"); v.cols = ["title", "cf:" + r.id, "cf:" + g.id, "cf:" + n.id]; P.views = (P.views || []).concat([v]); P.viewId = v.id; saveProject(P);
+      const a = createTask({ title: "First row", status: "next", projectId: pj.id }), b = createTask({ title: "Second row", status: "next", projectId: pj.id });
+      const D = PROP_TYPES; AFDB.set(a.id, r, D.rating.parse("4")); AFDB.set(a.id, g, D.progress.parse("140")); AFDB.set(b.id, r, D.rating.parse("9")); AFDB.set(b.id, g, D.progress.parse("37,4"));
+      location.hash = "#project-" + pj.id; return { a: a.id, b: b.id, r: r.id, g: g.id, n: n.id, types: [r.type, g.type, n.type] }; });
+    await p.waitForSelector("#viewBody .ptm-rate", { timeout: 10000 });
+    const st = await ev(I => ({ cf: [S.tasks[I.a].cf, S.tasks[I.b].cf].map(c => c[I.r] + "/" + c[I.g]), stars: [...document.querySelectorAll("#viewBody .ptm-rate")].map(e => e.getAttribute("aria-label") + ":" + e.textContent), bars: [...document.querySelectorAll("#viewBody .ptm-prog")].map(e => e.querySelector("[role=progressbar]").getAttribute("aria-valuenow") + ":" + e.querySelector("i").style.width + ":" + e.textContent) }), I);
+    ok(I.types.join() === "rating,progress,autonumber" && st.cf.join() === "4/100,5/37", "the three types can be added, and typed values stay within 1 to 5 and 0 to 100: " + JSON.stringify(st.cf));
+    ok(st.stars.join("|") === "4 of 5:★★★★★|5 of 5:★★★★★" && st.bars.join("|") === "100:100%:100%|37:37%:37%", "the table shows stars and a bar with the percentage: " + JSON.stringify([st.stars, st.bars]));
+    const nums = await ev(I => { const f = S.tasks[I.a] && AFDB.fieldsOf(S.projects[S.tasks[I.a].projectId]).find(x => x.id === I.n); AFDB.set(I.a, f, 99); return [AFDB.getV(S.tasks[I.a], f), AFDB.getV(S.tasks[I.b], f), S.tasks[I.a].num, (S.tasks[I.a].cf || {})[I.n] === undefined]; }, I);
+    ok(nums[0] === nums[2] && nums[1] === nums[0] + 1 && nums[3], "Auto-number is the task's number in its project and cannot be set: " + JSON.stringify(nums));
+    ok(await ev(() => ["rating", "progress", "autonumber"].every(k => PROP_TYPES[k] && typeof AFDB.typeLabel(k) === "string" && AFDB.typeLabel(k) !== k)) && await ev(I => { const f = AFDB.fieldsOf(S.projects[S.tasks[I.a].projectId]).find(x => x.id === I.r); AFDB.set(I.a, f, PROP_TYPES.rating.parse("0")); return (S.tasks[I.a].cf || {})[I.r] === undefined; }, I), "each type has a name in the type list, and a rating of 0 clears the value");
+  });
 });

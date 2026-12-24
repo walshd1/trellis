@@ -384,7 +384,7 @@ const PROP_TYPES = {};
   // manager are js/projects/database-ui.js (with js/projects/database-calendar.js), the Lazy group "database": loaded on first use
   // and prefetched when the browser is idle. Every ACT, AFTER, DRAWER_SECTIONS entry and document listener it needs is stubbed
   // here at its old place (Lazy.act; the others delegate to W._ui / W._ev once it is loaded), so registry order is unchanged.
-  Lazy.group("database", { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js", "js/projects/form-logic.js", "js/projects/formula.js"], eager: "idle", kb: 100, area: "projects" });
+  Lazy.group("database", { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js", "js/projects/form-logic.js", "js/projects/formula.js", "js/projects/prop-types-more.js"], eager: "idle", kb: 100, area: "projects" });
   const EV = (W._ev = {}); // DOM event handlers database-ui.js and database-calendar.js fill in: name → fn(event)
   const ev = k => e => { const f = EV[k]; if (f) f(e); };
   const LZ = "<span data-afd-lz hidden></span>"; // marks a drawer section drawn before the group loaded
