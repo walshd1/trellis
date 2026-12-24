@@ -25,6 +25,7 @@
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));
     try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/core/sandbox-samples.js)
+    lzJS("notes/sandbox-pages").then(() => SandboxPages.fill(), console.error); // sample pages (lazy)
   }
   /** Open the sandbox (refused while a sync runs): save pending edits, flush the real store, switch to a no-op store,
    * clear the selection and filters, fill the samples, show the banner and go to the Inbox. */

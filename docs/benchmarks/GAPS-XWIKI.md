@@ -51,7 +51,7 @@
 | 35 | Several wikis | Present | Workspaces and shared spaces | |
 | 36 | Content macros (TOC, include, boxes, code, gallery, chart, footnotes, anchors) | Present | A placeable list of sub-pages is the one gap | |
 | 37 | What's new | Missing | | |
-| 38 | Sandbox with sample content | Partial | Sample tasks; no sample pages | |
+| 38 | Sandbox with sample content | Present | Sample tasks, projects and three sample pages (a table and a checklist, a draft with headings, a linked sub-page), in the interface language; never saved (js/core/sandbox.js, js/notes/sandbox-pages.js; WKT-17) | |
 | 39 | Invite by e-mail | Partial | Invite links | |
 | 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | WKT-08 (last editor, the linking pages listed, embedded pages) |
 | 41 | Edit a page as raw source | Partial | Source mode for slip-box notes only | WKT-02 |

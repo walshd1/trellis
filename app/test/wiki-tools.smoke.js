@@ -383,4 +383,22 @@ H.run(async () => {
     ok(view.on && view.raw && view.rows === "L:alpha|-:beta <b>bold</b>|L:gamma", "the dialog labels the first line of each run and shows the text as written: " + view.rows);
     await ev(() => closeModal()); void id;
   });
+
+  /* WKT-17: the sandbox has sample pages: three pages (one a sub-page the draft links to), with a table and a checklist;
+     Reset brings them back once, not twice; after leaving the sandbox the library has none of them. */
+  await T("WKT-17", async ({ p, ev, ok }) => {
+    const real = await newPage(p, "Real library page", "kept"); await settle(p);
+    await ev(() => W5BUI.enterSandbox()); await p.waitForFunction(() => AFP.pages().length === 3, null, { timeout: 15000 });
+    const st = await ev(real => { const ps = AFP.pages(), k = ps.find(x => /^Kitchen/.test(x.title)), n = ps.find(x => /^Newsletter/.test(x.title)), i = ps.find(x => x.parentId === (n || {}).id);
+      return { titles: ps.map(x => x.title).sort().join(" | "), real: !!AFP.get(real), table: /<table/.test(AFE.renderHTML(k.body)) && /Sage green/.test(k.body), todo: /- \[x\] Remove the handles\n- \[ \] Sand and clean the doors/.test(k.body), link: !!i && n.body.includes("[[page:" + i.id + "|Ideas for later issues]]"), heads: (n.body.match(/^## /gm) || []).length }; }, real);
+    ok(st.titles === "Ideas for later issues | Kitchen refresh: notes | Newsletter: first issue" && !st.real, "the sandbox holds three sample pages and not the library's own: " + st.titles);
+    ok(st.table && st.todo && st.link && st.heads === 3, "a table, a checklist, three headings and a link to the sub-page: " + JSON.stringify(st));
+    await ev(() => { AFP.update(AFP.pages()[0].id, { title: "Edited in the sandbox" }); ACT["w5b-sb-reset"](); });
+    await p.waitForFunction(() => AFP.pages().length === 3 && !AFP.pages().some(x => x.title === "Edited in the sandbox"), null, { timeout: 15000 });
+    await settle(p);
+    ok(await ev(() => AFP.pages().length === 3 && SandboxPages.fill() === 0), "Reset brings the sample pages back once; filling again adds nothing");
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 }); await settle(p);
+    const back = await ev(real => ({ real: !!AFP.get(real), samples: AFP.pages().filter(x => /Kitchen|Newsletter|Ideas for later/.test(x.title)).length, sb: Sandbox.active }), real);
+    ok(back.real && !back.samples && !back.sb, "after leaving the sandbox the library has its own page and none of the samples: " + JSON.stringify(back));
+  });
 });

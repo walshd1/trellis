@@ -314,6 +314,10 @@
    "area": "notes",
    "note": "Suggested edits: a proposed text kept beside a page, reviewed change by change (accept, reject), carried over when the page changes; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/sandbox-pages.js": {
+   "area": "notes",
+   "note": "Three sample pages for the sandbox, in the interface language; loaded by js/core/sandbox.js when it fills the sandbox."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."
