@@ -1022,4 +1022,33 @@ H.run(async () => {
     ok(await ev(() => Object.values(S.tasks).filter(t => !t.deletedAt && t.ext && t.ext.system === "clickup").length) === 3, "importing the same file again adds no second copy");
     await ev(() => { closeModal(); });
   });
+
+  /* IG-41: project settings have Details (lead, health, priority) and "Starts after these projects"; a link that would
+     close a loop is not offered; the Projects page shows the fields as a table; the Timeline draws a line between the
+     projects' bars, marked late when the project starts before the other ends. */
+  await T("IG-41", async ({ p, ev, ok, go }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const day = k => SP.addDays(today(), k), mk = (name, s, e) => { const x = createProject({ name }); x.start = day(s); x.due = day(e); saveProject(x); return x.id; };
+      const ids = { a: mk("Dep Alpha", 0, 4), b: mk("Dep Bravo", 6, 9), c: mk("Dep Charlie", 2, 8) }; const c = S.projects[ids.c]; c.after = [ids.a]; saveProject(c); return ids; });
+    await go("project-settings-" + I.b); await p.waitForSelector('#viewBody .plpl-ps [data-act-change="plpl-after-add"]', { timeout: 10000 });
+    await p.fill('#viewBody [data-act-change="plpl-set"][data-k="lead"]', "Kim Lee"); await p.dispatchEvent('#viewBody [data-act-change="plpl-set"][data-k="lead"]', "change");
+    await p.waitForFunction(id => S.projects[id].lead === "Kim Lee", I.b, { timeout: 10000 });
+    await p.selectOption('#viewBody [data-act-change="plpl-set"][data-k="health"]', "risk"); await p.waitForFunction(id => S.projects[id].health === "risk", I.b, { timeout: 10000 });
+    await p.selectOption('#viewBody [data-act-change="plpl-set"][data-k="priority"]', "4"); await p.waitForFunction(id => S.projects[id].priority === 4, I.b, { timeout: 10000 });
+    await p.selectOption('#viewBody [data-act-change="plpl-after-add"]', I.a); await p.waitForFunction(I => (S.projects[I.b].after || []).join() === I.a, I, { timeout: 10000 });
+    await p.waitForSelector("#viewBody .plpl-ps .plpl-chip", { timeout: 10000 });
+    ok(await ev(() => document.querySelector("#viewBody .plpl-ps .plpl-chip").textContent.trim().startsWith("Dep Alpha")), "lead, health, priority and a project to wait for are set in project settings");
+    await go("project-settings-" + I.a); await p.waitForSelector("#viewBody .plpl-ps", { timeout: 10000 });
+    const offered = await ev(() => [...document.querySelectorAll('#viewBody [data-act-change="plpl-after-add"] option')].map(o => o.textContent));
+    ok(!offered.includes("Dep Bravo") && !offered.includes("Dep Charlie") && !offered.includes("Dep Alpha") && await ev(I => Plane.afterLoops(S.projects, I.a, I.b) && !Plane.afterLoops(S.projects, I.b, I.c), I), "a project that already waits for this one is not offered (no loops): " + JSON.stringify(offered.slice(0, 4)));
+    await go("projects"); await p.waitForSelector("#viewBody .plpl-bar [data-act=plpl-table]", { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#viewBody .plpl-tbl")), "the Projects page has a Table switch, off at first");
+    await p.click("#viewBody .plpl-bar [data-act=plpl-table]"); await p.waitForSelector("#viewBody .plpl-tbl tbody tr", { timeout: 10000 });
+    const row = await ev(I => { const tr = document.querySelector(`#viewBody .plpl-tbl [data-plpl-row="${I.b}"]`), all = [...document.querySelectorAll("#viewBody .plpl-tbl tbody tr")]; return { first: all[0] === tr, cells: [...tr.children].map(c => c.textContent.trim()).filter((x, i) => [0, 1, 2, 4, 7].includes(i)), cls: tr.querySelector(".plpl-h").className, bars: document.querySelectorAll("#viewBody .plpl-bar").length }; }, I);
+    ok(row.first && row.cells.join("|") === "Dep Bravo|Kim Lee|At risk|0%|Dep Alpha" && row.cls === "plpl-h risk" && row.bars === 1, "the table lists the project first (highest priority) with its lead, health and what it waits for: " + JSON.stringify(row));
+    await p.click("#viewBody .plpl-bar [data-act=plpl-table]"); await p.waitForFunction(() => !document.querySelector("#viewBody .plpl-tbl"), null, { timeout: 10000 });
+    await go("timeline"); await p.waitForSelector("#viewBody .plpl-deps path", { timeout: 10000 });
+    const deps = await ev(I => [...document.querySelectorAll("#viewBody .plpl-deps path")].map(x => (x.dataset.plplDep === I.a + ">" + I.b ? "a>b" : x.dataset.plplDep === I.a + ">" + I.c ? "a>c" : "?") + ":" + (x.classList.contains("late") ? "late" : "ok") + ":" + x.querySelector("title").textContent).sort(), I);
+    ok(deps.join(" | ") === "a>b:ok:Dep Bravo starts after Dep Alpha | a>c:late:Dep Charlie starts after Dep Alpha · it starts before that project ends" && await ev(() => document.querySelectorAll("#viewBody .plpl-deps").length === 1), "the Timeline draws both links, the early starter marked late: " + JSON.stringify(deps));
+    await ev(I => { Object.values(I).forEach(id => { const x = S.projects[id]; x.after = []; saveProject(x); }); }, I);
+  });
 });

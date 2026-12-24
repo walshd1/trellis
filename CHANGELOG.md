@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: project details and projects that wait for other projects. Project settings gain Lead, Health and Priority
+  and "Starts after these projects" (a link that would close a loop is not offered). The Projects page has a Table
+  switch that lists these fields, and the Timeline draws a line between the two projects' bars, in the warning
+  colour when a project starts before the one it waits for ends. Tests: IG-41, IGU-35.
 - App: import a ClickUp CSV export (Settings → Import). Each list becomes a project and each status a section;
   dates, priorities, tags, the first assignee, estimates and subtasks come across, and importing the same file
   again updates the same tasks. Tests: IG-40, CU-01, CU-02.

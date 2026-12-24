@@ -65,7 +65,7 @@ The "Added" column names the test of a row once it is built.
 | T38 | Dashboard widgets: line chart, table | monday, ClickUp, Asana | Present (the list was wrong) | Bar, pie, line over time, table and number | S | Low | R10P-13 (existing test) |
 | T39 | More property types: rating, progress bar, button, auto-number | ClickUp, monday | Partial | About twenty types; rating, progress bar and auto-number added (a button type is still open: it needs an action setting per property) | S each | Low | IG-39 |
 | T40 | Importers for ClickUp and monday exports | | Partial | Trello, Asana, Jira, Linear, Vikunja, Planka, Todoist, CSV; ClickUp CSV added (monday is still open: its export is an Excel workbook whose layout must be checked against a real export first) | S | Low | IG-40 |
-| T41 | Project-to-project dependencies on the timeline; project fields (lead, health, priority) as a table | Linear, Jira | Partial | Status updates, dates, starred project | M | Low | |
+| T41 | Project-to-project dependencies on the timeline; project fields (lead, health, priority) as a table | Linear, Jira | Partial | Status updates, dates, starred project | M | Low | IG-41 |
 | T42 | Custom priority levels; different states per item type | Jira | Missing | Five priorities; states per project | M | Low | |
 | T43 | Response-time targets per priority with a countdown | Linear, Jira | Missing | Due dates and reminders | M | Low | |
 | T44 | Queries over history ("state was X", "changed after") | Jira | Missing | Filters on current values | M | Low | |
