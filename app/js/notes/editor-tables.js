@@ -85,7 +85,39 @@
   }
   /** Widths live on the first row's cells; after a row moves to the top, put them back on the new first row. */
   function keepWidths(table, w) { const rows = [...table.rows]; rows.forEach((r, k) => [...r.cells].forEach((c, ci) => { const v = k === 0 ? w[ci] || "" : ""; if (k === 0 || c.style.width) { c.style.width = v; c.style.minWidth = v; } })); }
-  W.table = { moveRow, moveCol };
+  /* Header column, numbered column, cell colour, sort by a column (docs/benchmarks/GAPS-INDUSTRY.md row D9).
+     Header column and numbered column are options of the table, kept in its extras line ("opts=hcol,num") and drawn by
+     the style rules below; a cell's colour is a comment at the start of the cell's text ("<!-- bg:yellow -->"), both
+     read and written by js/notes/editor-core.js. Sorting reorders the rows once; the header row stays on top. */
+  /** The options switched on for a table (from its data-opts). */
+  const optsOf = t => (t.dataset.opts || "").match(/[a-z]+/g) || [];
+  /** Switch a table option ("hcol": the first column is a header; "num": the rows are numbered) on or off. @returns {boolean} whether it is on now */
+  function toggleOpt(table, o) { const a = optsOf(table), on = !a.includes(o), n = on ? a.concat(o) : a.filter(x => x !== o); if (n.length) table.dataset.opts = n.join(" "); else delete table.dataset.opts; return on; }
+  /** The order that sorts cell texts: by value when every filled cell is a number, otherwise as text in the user's language
+   *  (digits compared as numbers); empty cells last; equal cells keep their order. @param {string[]} texts @param {boolean} [desc] @returns {number[]} indices */
+  function sortOrder(texts, desc) {
+    const v = texts.map(t => String(t ?? "").trim()), num = s => (/^[-+]?(\d{1,3}([ ,\u00a0]\d{3})+|\d+)(\.\d+)?%?$/.test(s) ? parseFloat(s.replace(/[ ,\u00a0%]/g, "")) : NaN);
+    const allNum = v.every(s => !s || !isNaN(num(s))), col = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    return v.map((s, i) => i).sort((a, b) => (!v[a] || !v[b] ? (v[a] ? -1 : v[b] ? 1 : 0) : (allNum ? num(v[a]) - num(v[b]) : col.compare(v[a], v[b])) * (desc ? -1 : 1)) || a - b);
+  }
+  /** Sort a table's body rows by column ci: ascending, or descending when they already are ascending. @returns {boolean} whether there was anything to sort */
+  function sortBy(table, ci) {
+    const tb = table.tBodies[0]; if (!tb || tb.rows.length < 2) return false;
+    const rows = [...tb.rows], texts = rows.map(r => (r.cells[ci] ? r.cells[ci].textContent : ""));
+    let ord = sortOrder(texts); if (ord.every((x, i) => x === i)) ord = sortOrder(texts, true);
+    const w = [...table.rows[0].cells].map(c => c.style.width); ord.forEach(i => tb.appendChild(rows[i])); keepWidths(table, w); return true;
+  }
+  /** Give a cell a background colour (one of AFE's colour names), or none. */
+  function cellColor(cell, c) { [...cell.classList].forEach(x => { if (/^afe-bg-/.test(x)) cell.classList.remove(x); }); if (c) cell.classList.add("afe-bg-" + c); if (!cell.className) cell.removeAttribute("class"); }
+  const CELL_COLORS = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"];
+  AFE.tableTools.push(
+    { v: "hcol", label: "H▸", title: () => IT("t.hcol", "Header column on/off"), run: (st, cell, table) => { toggleOpt(table, "hcol"); } },
+    { v: "num", label: "#", title: () => IT("t.num", "Numbered rows on/off"), run: (st, cell, table) => { toggleOpt(table, "num"); } },
+    { v: "sort", label: "A↓", title: () => IT("t.sort", "Sort the rows by this column"), run: (st, cell, table, ci) => { if (!sortBy(table, ci)) return false; putCaret(cell, 0); } }, // a moved row loses the caret: put it back, so the toolbar stays
+    { v: "bg", label: "🎨", title: () => IT("t.bg", "Cell colour"), run: st => { st.tbar.classList.toggle("w9u-pal-on"); return false; } },
+    { v: "bg-none", label: "∅", cls: "w9u-sw", title: () => LX("afe.color.default", "Default"), run: (st, cell) => { cellColor(cell, ""); } },
+    ...CELL_COLORS.map(c => ({ v: "bg-" + c, label: " ", cls: "w9u-sw afe-bg-" + c, title: () => LX("afe.color." + c, c), run: (st, cell) => { cellColor(cell, c); } })));
+  W.table = { moveRow, moveCol, toggleOpt, sortOrder, sortBy, cellColor };
   // Column resize: drag the right edge of any cell (6 px band). Row / column grips appear on hover: drag to reorder.
   const EDGE = 6;
   /** The cell whose right edge (left in right-to-left text) the pointer is on, for resizing its column, or null. */
@@ -133,6 +165,11 @@
     window.addEventListener("pointermove", mv, true); window.addEventListener("pointerup", up, true);
   }, true);
 
+  addStyle(`.ux-table[data-opts~="hcol"] td:first-child{font-weight:600;background:var(--surface2,var(--surface))}
+  .ux-table[data-opts~="num"]{counter-reset:w9u-row}.ux-table[data-opts~="num"] tbody tr{counter-increment:w9u-row}
+  .ux-table[data-opts~="num"] tbody td:first-child::before{content:counter(w9u-row) ". ";color:var(--muted);font-variant-numeric:tabular-nums}
+  .afe-tbar:not(.w9u-pal-on) .w9u-sw{display:none}.afe-tb.w9u-sw{min-inline-size:24px;border:1px solid var(--line)}
+  `);
   addStyle(`
   /* 4. Phone layout (AppFlowy bug 7): no block-handle gutter at <= 520 px; the + / grip handle sits at the right edge. */
   /* 6. Table extras */

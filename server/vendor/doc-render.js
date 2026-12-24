@@ -85,14 +85,16 @@ function blocks(L, a, b, o, depth) {
       if (m[2].toLowerCase() === "gallery") { let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; } out.push(`<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`); i = j + 1; continue; }
       i++; continue;
     }
-    const tm = /^\s*<!--\s*trellis:table\b[^>]*-->\s*$/.test(ln);
+    const tm = /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
+    const topt = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(",");
+    const tcls = (topt.includes("hcol") ? " hc" : "") + (topt.includes("num") ? " nm" : "");
     const h0 = tm ? i + 1 : i;
     if (h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1])) {
       const head = cells(L[h0]); const al = cells(L[h0 + 1]).map(( c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
       let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
       const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
       const noHead = head.every(( c) => !c);
-      out.push(`<div class="tw"><table>${noHead ? "" : `<thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c, o)}</th>`).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => `<td${st(k)}>${inline(r[k] || "", o)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c, o)}</th>`).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => `<td${st(k)}>${inline(r[k] || "", o)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
       i = j; continue;
     }
     if (tm) { i++; continue; }
@@ -164,7 +166,7 @@ a{color:var(--accent)}pre{background:var(--code);padding:12px;border-radius:8px;
 blockquote{margin:1em 0;padding:0 0 0 14px;border-left:3px solid var(--line);color:var(--muted)}.callout{margin:1em 0;padding:10px 14px;border-radius:8px;background:var(--soft)}
 hr{border:0;border-top:1px solid var(--line);margin:2em 0}hr.dots{border:0;text-align:center}hr.dots::after{content:"• • •";color:var(--muted);letter-spacing:.6em}
 img{max-width:100%;height:auto;border-radius:6px}figure{margin:1em 0}figcaption{color:var(--muted);font-size:13px}.img-missing{color:var(--muted);font-style:italic}
-.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--soft)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--soft)}table.hc td:first-child{font-weight:600;background:var(--soft)}table.nm{counter-reset:r}table.nm tbody tr{counter-increment:r}table.nm tbody td:first-child::before{content:counter(r) ". ";color:var(--muted)}
 li.task{list-style:none;margin-left:-1.2em}details{margin:.6em 0}summary{cursor:pointer;font-weight:600}mark{background:#f6e7a6;color:inherit}.mention{color:var(--accent)}.muted{color:var(--muted)}
 .toc{border:1px solid var(--line);border-radius:8px;padding:8px 14px}.toc ol{margin:0;padding-left:1em}.gallery{display:flex;flex-wrap:wrap;gap:8px}.gallery img{width:160px;height:120px;object-fit:cover}
 .pubform{display:flex;flex-direction:column;gap:14px;margin-top:16px}.fld{display:flex;flex-direction:column;gap:4px}.fld label{font-weight:600;font-size:14px}

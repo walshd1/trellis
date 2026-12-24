@@ -1317,4 +1317,30 @@ H.run(async () => {
     const b = await seen(); await ev(() => closeModal());
     ok(b.search === "Yak budget,Yak other,Yak plan" && b.list === "Yak plan,Yak budget,Yak other" && b.arch === "" && await ev(I => AFP.get(I.kid).archivedAt === null && AFP.get(I.kid).parentId === I.top, I), "restoring from the archive dialog puts both pages back where they were: " + JSON.stringify(b));
   });
+
+  /* IG-53: page tables. A header column and numbered rows are options in the table's extras line; a cell's colour is
+     a comment at the start of the cell; all three survive the editor's round trip. The toolbar sorts the rows by the
+     caret's column (numbers by value, then the other way round), colours a cell and switches the numbering off. */
+  await T("IG-53", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const body = "<!-- trellis:table opts=hcol,num -->\n| Name | Qty |\n| --- | --- |\n| pear | 10 |\n| <!-- bg:yellow --> apple | 9 |\n| fig | 100 |";
+      const wide = "<!-- trellis:table widths=120,80 opts=num -->\n| A | B |\n| --- | --- |\n| <!-- bg:teal --> x | y |", S = W9U.table.sortOrder;
+      return { id: AFP.create({ title: "Table extras", body }).id, body, rt: AFE.roundTrip(body), view: AFE.renderHTML(body), wide: AFE.roundTrip(wide),
+        sorts: [S(["b", "", "a10", "a9", "B"]), S(["10", "9", "1,000", ""]), S(["10", "9", "x"]), S(["2", "1", "2"], true), S([])].map(o => o.join("")).join("|") }; });
+    ok(I.rt.trim() === I.body && /<table class="ux-table" data-opts="hcol num">/.test(I.view) && /<td class="afe-bg-yellow">apple<\/td>/.test(I.view), "the options and the cell colour are kept by the editor and drawn in the reading view: " + I.rt.slice(0, 60));
+    ok(I.wide.trim() === "<!-- trellis:table widths=120,80 opts=num -->\n| A | B |\n| --- | --- |\n| x | y |", "widths and options share the extras line; an unknown colour is dropped: " + I.wide.slice(0, 60));
+    ok(I.sorts === "32041|1023|102|021|", "sort order: text with digits as numbers and empty cells last; numbers by value; mixed as text; descending keeps ties in order: " + I.sorts);
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afe-ed table.ux-table tbody td", { timeout: 15000 });
+    const look = await ev(() => { const t = document.querySelector(".afe-ed table.ux-table"), c = t.tBodies[0].rows[0].cells[0]; return getComputedStyle(c).fontWeight + " " + /counter\(/.test(getComputedStyle(c, "::before").content); });
+    ok(look === "600 true", "the first column is drawn as a header and the rows are numbered: " + look);
+    const names = () => ev(() => [...document.querySelector(".afe-ed table.ux-table").tBodies[0].rows].map(r => r.cells[0].textContent.trim()).join(","));
+    await p.click(".afe-ed table.ux-table tbody tr:nth-child(1) td:nth-child(2)"); await p.waitForSelector(".afe-tbar [data-tv=sort]", { timeout: 10000 });
+    await p.click('.afe-tbar [data-tv="sort"]'); const up = await names(); await p.click('.afe-tbar [data-tv="sort"]'); const down = await names();
+    ok(up === "apple,pear,fig" && down === "fig,pear,apple", "Sort orders the rows by the caret's column, then the other way round: " + up + " / " + down);
+    await p.click(".afe-ed table.ux-table tbody tr:nth-child(2) td:nth-child(1)"); await p.click('.afe-tbar [data-tv="bg"]'); await p.click('.afe-tbar [data-tv="bg-green"]');
+    await p.click(".afe-ed table.ux-table tbody tr:nth-child(3) td:nth-child(1)"); await p.click('.afe-tbar [data-tv="bg-none"]'); await p.click('.afe-tbar [data-tv="num"]');
+    await p.waitForFunction(id => /bg:green/.test(AFP.get(id).body) && !/opts=hcol,num/.test(AFP.get(id).body), I.id, { timeout: 10000 });
+    const b = await ev(I => AFP.get(I.id).body, I);
+    ok(b === "<!-- trellis:table opts=hcol -->\n| Name | Qty |\n| --- | --- |\n| fig | 100 |\n| <!-- bg:green --> pear | 10 |\n| apple | 9 |", "the page keeps the new order, the new colour, the cleared colour and the option switched off: " + b.replace(/\n/g, " / "));
+  });
 });

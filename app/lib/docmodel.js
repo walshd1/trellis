@@ -245,7 +245,7 @@ const RE = {
   fnDef: /^\[\^([^\]\s]{1,64})\]:[ \t]*(?![ \t])(.*)$/,
   mathOpen: /^\s*\$\$(.*)$/,
   details: /^\s*<details(\s+open)?\s*>\s*$/i,
-  widths: /^\s*<!--\s*trellis:table\s+widths=([\d,\s]+)-->\s*$/,
+  widths: /^\s*<!--\s*trellis:table\s+widths=([\d,\s]+)(?:opts=[a-z,]+\s*)?-->\s*$/,
   comment: /^\s*<!--[\s\S]*-->\s*$/,
 };
 const indentOf = s => { let n = 0; for (const ch of s) { if (ch === " ") n++; else if (ch === "\t") n += 4 - (n % 4); else break; } return n; };

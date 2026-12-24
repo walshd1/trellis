@@ -629,6 +629,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: page tables gain four toolbar buttons: a header column, numbered rows, a cell colour (the editor's nine
+  colours) and "sort the rows by this column" (numbers by value, text in the user's language; a second press sorts
+  the other way; the header row stays on top). The first two are options in the table's extras line
+  (`<!-- trellis:table opts=hcol,num -->`), the colour is a comment at the start of the cell (`<!-- bg:yellow -->`):
+  other Markdown tools show neither. Published pages draw the header column and the numbering; exports keep the
+  column widths beside the new options. `AFE.tableTools` lets lazy code add table toolbar buttons. Merging cells is
+  still open. Tests: IG-53, IGU-46.
 - App: archive a page. Page More → "Archive" takes a page and the pages below it out of the sidebar, the Pages
   list, search and link suggestions, without moving them to the Trash: they are kept, links to them still open them
   (with an "Archived · Restore" chip), and "Archived pages…" lists them and puts them back where they were. New page

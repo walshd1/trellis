@@ -743,5 +743,18 @@ ok("IGU-45 archive a page: what an archive changes, what a restore brings back, 
   assert.ok(/pga-archive/.test(more[0](db.b, b)) && /pga-list/.test(more[0](db.b, b)) && /pga-restore/.test(more[0](db.a4, b)) && more[0](db.a3, b) === "");
   assert.ok(/data-v="a4"/.test(String(head[0](db.a4, "pages"))) && String(head[0](db.b, "pages")) === "" && String(head[0](db.a4, "task")) === "");
 });
+ok("IGU-46 table options outside the editor: a published page draws them from fixed class names; exports keep the widths", () => {
+  const R = require("../lib/doc-render.js"), render = (R.TrellisDocRender || R).render, M = require("../lib/docmodel.js"), model = (M.TrellisDocModel || M).fromMarkdown;
+  const t = "| Name | Qty |\n| --- | --- |\n| <!-- bg:yellow --> apple | 9 |";
+  assert.strictEqual(render("<!-- trellis:table widths=120,80 opts=hcol,num -->\n" + t, {}), '<div class="tw"><table class="hc nm"><thead><tr><th>Name</th><th>Qty</th></tr></thead><tbody><tr><td> apple</td><td>9</td></tr></tbody></table></div>');
+  assert.ok(/<table class="nm">/.test(render("<!-- trellis:table opts=num -->\n" + t, {})) && /<table><thead>/.test(render("<!-- trellis:table widths=120,80 -->\n" + t, {})) && /<table><thead>/.test(render(t, {})));
+  const bad = render('<!-- trellis:table opts=hcol" onmouseover="x,NUM,evil -->\n' + t, {});
+  assert.ok(/<table class="hc">/.test(bad) && !/onmouseover|evil/.test(bad), "only the two known options become class names: " + bad.slice(0, 60));
+  const find = (n, f) => (n && typeof n === "object" ? (f(n) ? [n] : []).concat(Object.values(n).flatMap(x => find(x, f))) : []);
+  const widthsOf = md => JSON.stringify(find(model(md), n => Array.isArray(n.widths)).map(n => n.widths));
+  assert.strictEqual(widthsOf("<!-- trellis:table widths=120,80 opts=hcol,num -->\n" + t), widthsOf("<!-- trellis:table widths=120,80 -->\n" + t));
+  assert.ok(/120/.test(widthsOf("<!-- trellis:table widths=120,80 opts=num -->\n" + t)), "the export model still reads the widths: " + widthsOf("<!-- trellis:table widths=120,80 opts=num -->\n" + t));
+  assert.ok(!/bg:yellow|trellis:table/.test(JSON.stringify(model("<!-- trellis:table opts=num -->\n" + t))), "neither comment reaches an exported document");
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
