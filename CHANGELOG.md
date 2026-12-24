@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a saved version of a page can be given a name and a note saying what changed (Version history). The list shows
+  both; a named version is kept and the next edit starts a new one. The name stays on this device. Tests: IG-49.
 - App: hovering a link to a page (or moving keyboard focus to it) shows a small card with where the page sits, its
   title and the start of its text. Until now only the slip box had this, and only with Zettelkasten mode on.
   Tests: IG-48, IGU-42.

@@ -1237,4 +1237,19 @@ H.run(async () => {
     const gone = await ev(I => { AFP.trash(I.target); const el = document.createElement("span"); el.dataset.zkPrev = I.target; AFP.showHover(el); return document.getElementById("pgh-pop").hidden; }, I);
     ok(gone, "moving away closes the card; a trashed page shows none");
   });
+
+  /* IG-49: a saved version of a page can be given a name and a note saying what changed. The list shows both, the
+     named version is kept and closed (the next edit starts a new version), and clearing the name removes it. */
+  await T("IG-49", async ({ p, ev, ok }) => {
+    const id = await ev(async () => { await Lazy.load("history"); const id = AFP.create({ title: "Spec", body: "First draft." }).id; await DXH.open(id); return id; });
+    await p.waitForSelector('#modalWrap form[data-form="dxh-name"]', { timeout: 15000 }); await p.waitForSelector("#modalWrap .dxh-v.on", { timeout: 10000 });
+    await p.fill('#modalWrap form[data-form="dxh-name"] [name="name"]', "  Sent to   legal "); await p.fill('#modalWrap form[data-form="dxh-name"] [name="note"]', "Added the liability clause");
+    await p.click('#modalWrap form[data-form="dxh-name"] button'); await p.waitForSelector("#modalWrap .dxh-v .dxh-name", { timeout: 10000 });
+    const a = await ev(async id => { const v = (await DXH.list(id))[0]; return { name: v.name, note: v.note, keep: v.keep, closed: v.closed, row: document.querySelector("#modalWrap .dxh-v.on").textContent, inp: document.querySelector('form[data-form="dxh-name"] [name="name"]').value }; }, id);
+    ok(a.name === "Sent to legal" && a.note === "Added the liability clause" && a.keep === true && a.closed === true && /Sent to legal/.test(a.row) && /liability clause/.test(a.row) && a.inp === "Sent to legal", "the version carries its name and note, is kept and closed, and the list shows them: " + JSON.stringify(a));
+    const b = await ev(async id => { closeModal(); AFP.update(id, { body: "Second draft." }); await DXH.record(id, null); const l = await DXH.list(id); return { n: l.length, newest: l[0].name || "", named: l.filter(v => v.name).map(v => v.body) }; }, id);
+    ok(b.n === 2 && b.newest === "" && b.named.length === 1 && b.named[0] === "First draft.", "an edit after naming starts a new version; the named one keeps its text: " + JSON.stringify(b));
+    const c = await ev(() => { const v = DXH.nameVersion({ name: "x", note: "y", keep: true }, "  ", ""); return [v.name, v.note, v.keep, DXH.nameVersion({}, "n".repeat(200), "t".repeat(900)).name.length, DXH.nameVersion({}, "", "t".repeat(900)).note.length]; });
+    ok(c[0] === undefined && c[1] === undefined && c[2] === true && c[3] === 80 && c[4] === 300, "clearing removes the name and the note (the version stays kept); both are cut to their limits: " + JSON.stringify(c));
+  });
 });

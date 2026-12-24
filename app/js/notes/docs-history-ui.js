@@ -4,7 +4,8 @@
  * (DocsHistory / DXH), which loads this file as the Lazy group "history" (Features → Page history, featDocsHistory) on the
  * first DXH.open or ACT dxh-open. Sets DXH.open, DXH.diff and DXH.blocks.
  * Keep and Delete per version: test/wiki-tools.smoke.js (WKT-06).
- * Registers: ACT dxh-open, dxh-pick, dxh-mode, dxh-base, dxh-raw, dxh-jump, dxh-restore, dxh-keep, dxh-del; a style sheet. Lazy (not at start-up).
+ * Registers: ACT dxh-open, dxh-pick, dxh-mode, dxh-base, dxh-raw, dxh-jump, dxh-restore, dxh-keep, dxh-del, form:dxh-name
+ * (a name and a note for a version: DXH.nameVersion; version fields name, note); a style sheet. Lazy (not at start-up).
  * Tests: test/docs-history.smoke.js (DXH-xx), test/slip-box-extras.smoke.js, test/features.smoke.js, test/html-tag.smoke.js (HT-49),
  * test/wiki-tools.smoke.js (WKT-03). */
 "use strict";
@@ -55,7 +56,7 @@
       const d = new Date(v.at).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
       const dh = d !== day ? html`<div class="dxh-day">${d}</div>` : ""; day = d;
       const t = new Date(v.at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-      return html`${dh}<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${v.id}" aria-pressed="${UI.sel === v.id}"><b>${t}</b>${i === 0 ? html` <span class="chip">${IT("hist.latest", "Latest")}</span>` : ""}${v.keep ? html` <span class="chip dxh-kept">${IT("hist.kept", "Kept")}</span>` : ""}<span class="muted dxh-dev">${v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device")}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? html`<span class="muted dxh-dev">${labelOf(v)}</span>` : ""}</button>`;
+      return html`${dh}<button type="button" class="dxh-v ${UI.sel === v.id ? "on" : ""}" data-act="dxh-pick" data-v="${v.id}" aria-pressed="${UI.sel === v.id}"><b>${t}</b>${i === 0 ? html` <span class="chip">${IT("hist.latest", "Latest")}</span>` : ""}${v.keep ? html` <span class="chip dxh-kept">${IT("hist.kept", "Kept")}</span>` : ""}<span class="muted dxh-dev">${v.dev === me ? IT("hist.thisDev", "{name} (this device)", { name: v.devName || "" }) : v.devName || IT("hist.otherDev", "Another device")}${v.remote || v.synced ? " · ☁" : ""}</span>${labelOf(v) ? html`<span class="muted dxh-dev">${labelOf(v)}</span>` : ""}${v.name ? html`<span class="dxh-name">${v.name}</span>` : ""}${v.note ? html`<span class="muted dxh-dev dxh-note">${v.note}</span>` : ""}</button>`;
     })}`);
   }
   /** When the versions are compared ("pick"), a list of the other versions to compare the selected one with. */
@@ -90,6 +91,8 @@
     const p = DX.page(UI.pid); const rb = $1('[data-act="dxh-restore"]', box);
     const v = UI.rows.find(r => r.id === UI.sel), kb = $1('[data-act="dxh-keep"]', box), db = $1('[data-act="dxh-del"]', box);
     const last = v && !v.remote && (await newest(UI.pid) || {}).id === v.id; // the newest version on this device is the one edits go into
+    const nf = $1('form[data-form="dxh-name"]', box); // the name and note of the selected version (row D5 of docs/benchmarks/GAPS-INDUSTRY.md)
+    if (nf) { nf.name.value = (v && v.name) || ""; nf.note.value = (v && v.note) || ""; [...nf.elements].forEach(x => { x.disabled = !v || !!v.remote; }); }
     if (kb) { kb.disabled = !v || !!v.remote; kb.textContent = v && v.keep ? IT("hist.unkeep", "Don't keep") : IT("hist.keep", "Keep this version"); }
     if (db) { db.disabled = !v || !!v.remote || last; db.textContent = UI.del ? IT("hist.delConfirm", "Confirm delete") : IT("hist.del", "Delete this version"); }
     if (rb) { rb.disabled = !UI.sel || !p || p.locked || !!p.deletedAt || UI.rows[0] && UI.rows[0].id === UI.sel && UI.rows[0].body === p.body; rb.textContent = UI.confirm ? IT("hist.confirm", "Confirm restore") : IT("hist.restore", "Restore this version"); }
@@ -102,6 +105,7 @@
     openModal(String(html`<div class="dxh"><h2>${IT("hist.titleOf", "Version history: {title}", { title: DX.titleOf(p) })}</h2>
       <p class="sub">${IT("hist.sub", "Saved automatically as you edit (at most one version every few minutes, and when you leave the page). Restoring keeps every version.")}</p>
       <div class="dxh-grid"><nav class="dxh-list" aria-label="${IT("hist.versions", "Versions")}"></nav><section class="dxh-main"><div class="seg dxh-mode" role="group"><button type="button" class="${UI.mode === "prev" ? "on" : ""}" data-act="dxh-mode" data-v="prev">${IT("hist.modePrev", "Changes in this version")}</button><button type="button" data-act="dxh-mode" data-v="now">${IT("hist.modeNow", "Compared with now")}</button><button type="button" data-act="dxh-mode" data-v="pick">${IT("hist.modePick", "Compared with another version")}</button></div><div class="dxh-tools"><label class="switch"><input type="checkbox" data-act-change="dxh-raw"><span>${IT("hist.raw", "Show the Markdown")}</span></label><button type="button" class="btn sm" data-act="dxh-jump" data-v="-1">${IT("hist.prevChange", "Previous change")}</button><button type="button" class="btn sm" data-act="dxh-jump" data-v="1">${IT("hist.nextChange", "Next change")}</button></div><div class="dxh-diff" aria-live="polite"></div></section></div>
+      <form data-form="dxh-name" class="hstack dxh-nameform"><input class="ctl" name="name" maxlength="80" placeholder="${IT("hist.namePh", "Name this version")}" aria-label="${IT("hist.namePh", "Name this version")}"><input class="ctl dxh-noteinp" name="note" maxlength="300" placeholder="${IT("hist.notePh", "What changed (optional)")}" aria-label="${IT("hist.notePh", "What changed (optional)")}"><button class="btn">${IT("hist.nameSave", "Save name")}</button></form>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("close", "Close")}</button><button type="button" class="btn" data-act="dxh-keep"></button><button type="button" class="btn danger" data-act="dxh-del">${IT("hist.del", "Delete this version")}</button><button type="button" class="btn primary" data-act="dxh-restore">${IT("hist.restore", "Restore this version")}</button></div></div>`));
     const m = $1("#modalWrap .modal"); if (m) m.classList.add("dxh-modal");
     await draw();
@@ -127,6 +131,22 @@
     const n = await newest(UI.pid); if (n && n.id === v.id) { if (full.keep) n.keep = true; else delete n.keep; } // the cached newest version is written back as edits arrive
     await W.put(full); UI.rows = await list(UI.pid); draw();
   };
+  /** Set or clear a version's name and note. A named version is closed (later edits start a new version) and kept. @param {any} v a version record @param {string} name @param {string} note */
+  function nameVersion(v, name, note) {
+    const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80), t = String(note || "").replace(/\s+/g, " ").trim().slice(0, 300);
+    if (n) { v.name = n; v.keep = true; v.closed = true; } else delete v.name;
+    if (t) { v.note = t; v.closed = true; } else delete v.note;
+    return v;
+  }
+  W.nameVersion = nameVersion;
+  /* A name and a note for the selected version, kept with it on this device (not in the synced history). */
+  ACT["form:dxh-name"] = async f => {
+    const v = UI.rows.find(r => r.id === UI.sel); if (!v || v.remote) return;
+    const full = await W.get(v.id); if (!full) return;
+    nameVersion(full, f.name.value, f.note.value);
+    const n = await newest(UI.pid); if (n && n.id === v.id) nameVersion(n, f.name.value, f.note.value); // the cached newest version is written back as edits arrive
+    await W.put(full); UI.rows = await list(UI.pid); draw();
+  };
   ACT["dxh-del"] = async () => {
     const v = UI.rows.find(r => r.id === UI.sel); if (!v || v.remote) return;
     if (!UI.del) { UI.del = true; draw(); return; }
@@ -149,7 +169,7 @@
   .dxh-day{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:8px 0 2px}
   .dxh-v{display:flex;flex-direction:column;align-items:flex-start;text-align:left;padding:6px 8px;border-radius:6px}
   .dxh-v:hover{background:var(--surface-2)} .dxh-v.on{background:var(--accent-soft)}
-  .dxh-dev{font-size:12px}
+  .dxh-dev{font-size:12px}.dxh-name{display:block;font-weight:600}.dxh-nameform{margin-block:8px;flex-wrap:wrap}.dxh-nameform .ctl{flex:1;min-inline-size:140px}.dxh-nameform .dxh-noteinp{flex:2}
   .dxh-main{display:flex;flex-direction:column;gap:8px;min-width:0}
   .dxh-diff{overflow:auto;min-width:0;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface)}
   .dxh-blk{padding:2px 8px;border-left:3px solid transparent;margin:2px 0;border-radius:3px;overflow-x:auto}
