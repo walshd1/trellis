@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Groeperen op tag",
   "dx.org.tagRename": "Tag hernoemen",
   "dx.org.tagEmpty": "Geen document heeft deze tag.",
+  "dx.org.cloud": "Tagwolk",
   "dx.org.tagDel": "Tag {name} verwijderen",
   "dx.org.tagAdd": "Tag toevoegen",
   "dx.org.viewName": "Naam van de weergave",

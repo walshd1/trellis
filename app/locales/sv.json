@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Gruppera efter tagg",
   "dx.org.tagRename": "Byt namn på tagg",
   "dx.org.tagEmpty": "Inget dokument har den här taggen.",
+  "dx.org.cloud": "Taggmoln",
   "dx.org.tagDel": "Ta bort taggen {name}",
   "dx.org.tagAdd": "Lägg till tagg",
   "dx.org.viewName": "Vyns namn",

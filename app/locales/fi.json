@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Ryhmittele tunnisteen mukaan",
   "dx.org.tagRename": "Nimeä tunniste uudelleen",
   "dx.org.tagEmpty": "Millään dokumentilla ei ole tätä tunnistetta.",
+  "dx.org.cloud": "Tunnistepilvi",
   "dx.org.tagDel": "Poista tunniste {name}",
   "dx.org.tagAdd": "Lisää tunniste",
   "dx.org.viewName": "Näkymän nimi",

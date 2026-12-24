@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Kelompokkan menurut tag",
   "dx.org.tagRename": "Ganti nama tag",
   "dx.org.tagEmpty": "Tidak ada dokumen dengan tag ini.",
+  "dx.org.cloud": "Awan tag",
   "dx.org.tagDel": "Hapus tag {name}",
   "dx.org.tagAdd": "Tambahkan tag",
   "dx.org.viewName": "Nama tampilan",

@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Seskupit podle štítku",
   "dx.org.tagRename": "Přejmenovat štítek",
   "dx.org.tagEmpty": "Žádný dokument nemá tento štítek.",
+  "dx.org.cloud": "Mrak štítků",
   "dx.org.tagDel": "Odebrat štítek {name}",
   "dx.org.tagAdd": "Přidat štítek",
   "dx.org.viewName": "Název zobrazení",

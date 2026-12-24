@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "टैग के अनुसार समूह",
   "dx.org.tagRename": "टैग का नाम बदलें",
   "dx.org.tagEmpty": "इस टैग वाला कोई दस्तावेज़ नहीं है।",
+  "dx.org.cloud": "टैग क्लाउड",
   "dx.org.tagDel": "टैग {name} हटाएँ",
   "dx.org.tagAdd": "टैग जोड़ें",
   "dx.org.viewName": "दृश्य का नाम",

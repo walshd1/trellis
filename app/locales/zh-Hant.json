@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "依標籤分組",
   "dx.org.tagRename": "重新命名標籤",
   "dx.org.tagEmpty": "沒有文件帶有此標籤。",
+  "dx.org.cloud": "標籤雲",
   "dx.org.tagDel": "移除標籤 {name}",
   "dx.org.tagAdd": "新增標籤",
   "dx.org.viewName": "檢視名稱",

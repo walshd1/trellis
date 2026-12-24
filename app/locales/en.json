@@ -7822,6 +7822,7 @@
   "dx.org.gTag": "Group by tag",
   "dx.org.tagRename": "Rename tag",
   "dx.org.tagEmpty": "No doc has this tag.",
+  "dx.org.cloud": "Tag cloud",
   "dx.org.tagDel": "Remove tag {name}",
   "dx.org.tagAdd": "Add a tag",
   "dx.org.viewName": "View name",

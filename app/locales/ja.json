@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "タグでグループ化",
   "dx.org.tagRename": "タグ名を変更",
   "dx.org.tagEmpty": "このタグの付いたドキュメントはありません。",
+  "dx.org.cloud": "タグクラウド",
   "dx.org.tagDel": "タグ {name} を外す",
   "dx.org.tagAdd": "タグを追加",
   "dx.org.viewName": "ビュー名",

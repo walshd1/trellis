@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "קיבוץ לפי תגית",
   "dx.org.tagRename": "שינוי שם התגית",
   "dx.org.tagEmpty": "לאף מסמך אין את התגית הזו.",
+  "dx.org.cloud": "ענן תגיות",
   "dx.org.tagDel": "הסרת התגית {name}",
   "dx.org.tagAdd": "הוספת תגית",
   "dx.org.viewName": "שם התצוגה",

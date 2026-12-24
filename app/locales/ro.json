@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Grupează după etichetă",
   "dx.org.tagRename": "Redenumește eticheta",
   "dx.org.tagEmpty": "Niciun document nu are această etichetă.",
+  "dx.org.cloud": "Nor de etichete",
   "dx.org.tagDel": "Elimină eticheta {name}",
   "dx.org.tagAdd": "Adaugă o etichetă",
   "dx.org.viewName": "Numele vizualizării",

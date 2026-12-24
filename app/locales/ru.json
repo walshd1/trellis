@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Группировать по тегу",
   "dx.org.tagRename": "Переименовать тег",
   "dx.org.tagEmpty": "Нет документов с этим тегом.",
+  "dx.org.cloud": "Облако тегов",
   "dx.org.tagDel": "Убрать тег {name}",
   "dx.org.tagAdd": "Добавить тег",
   "dx.org.viewName": "Название представления",

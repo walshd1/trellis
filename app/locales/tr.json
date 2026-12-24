@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Etikete göre grupla",
   "dx.org.tagRename": "Etiketi yeniden adlandır",
   "dx.org.tagEmpty": "Bu etikete sahip belge yok.",
+  "dx.org.cloud": "Etiket bulutu",
   "dx.org.tagDel": "{name} etiketini kaldır",
   "dx.org.tagAdd": "Etiket ekle",
   "dx.org.viewName": "Görünüm adı",

@@ -31,7 +31,7 @@
 | 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | WKT-11 (a template for a page's new sub-pages) |
 | 16 | User-defined record types with forms (an app builder) | Present | Object types, properties, Sets | |
 | 17 | Sortable, filterable live tables | Present | Database views, Sets, All docs | |
-| 18 | Tags and a tag cloud | Partial | Page tags and tag lists; no cloud | |
+| 18 | Tags and a tag cloud | Present | Page tags and tag lists; All docs → Tag cloud: every tag sized by the number of docs that carry it, a click opens the tag's page (js/notes/docs-org-ui.js; WKT-15) | |
 | 19 | Likes on pages | Missing | Reactions on comments only | low value |
 | 20 | @mentions with a notification | Present | js/notes/mentions-page.js | |
 | 21 | Watch a page or subtree; follow a user; feeds | Missing | E-mail follow for tasks only | WKT-05 (a page or a subtree, in Notifications, per device) |

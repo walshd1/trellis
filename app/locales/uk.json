@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Групувати за тегом",
   "dx.org.tagRename": "Перейменувати тег",
   "dx.org.tagEmpty": "Немає документів із цим тегом.",
+  "dx.org.cloud": "Хмара тегів",
   "dx.org.tagDel": "Прибрати тег {name}",
   "dx.org.tagAdd": "Додати тег",
   "dx.org.viewName": "Назва подання",

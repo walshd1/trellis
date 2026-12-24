@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "گروه‌بندی بر اساس برچسب",
   "dx.org.tagRename": "تغییر نام برچسب",
   "dx.org.tagEmpty": "هیچ سندی این برچسب را ندارد.",
+  "dx.org.cloud": "ابر برچسب‌ها",
   "dx.org.tagDel": "برداشتن برچسب {name}",
   "dx.org.tagAdd": "افزودن برچسب",
   "dx.org.viewName": "نام نما",

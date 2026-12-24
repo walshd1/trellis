@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Csoportosítás címke szerint",
   "dx.org.tagRename": "Címke átnevezése",
   "dx.org.tagEmpty": "Egy dokumentumnak sincs ilyen címkéje.",
+  "dx.org.cloud": "Címkefelhő",
   "dx.org.tagDel": "{name} címke eltávolítása",
   "dx.org.tagAdd": "Címke hozzáadása",
   "dx.org.viewName": "Nézet neve",

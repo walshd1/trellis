@@ -346,4 +346,24 @@ H.run(async () => {
     await ev(id => { ACT["afp-pstatus-set"]({ dataset: { v: id }, value: "" }); go("page-" + id); }, ids.a); await settle(p);
     ok(await ev(id => !AFP.get(id).pstatus && !document.querySelector(".afp-doc .afp-pst"), ids.a), "No status takes the chip away");
   });
+
+  /* WKT-15: All docs has a tag cloud. With "Tag cloud" switched on every tag of the docs is listed by name, larger the
+     more docs carry it, with the count; a click opens the tag's page. Hostile tag text is shown as text. */
+  await T("WKT-15", async ({ p, ev, ok }) => {
+    await ev(() => { const mk = (t, tags) => DocsOrg.setTags(AFP.create({ title: t, body: "x" }).id, tags);
+      for (let i = 0; i < 9; i++) mk("Cloud " + i, i < 1 ? ["rare", "Common", "<i>odd"] : i < 3 ? ["common", "middle"] : ["common"]);
+      DocsOrg.setU({ cloud: false, tag: "", q: "" }); go("docs"); });
+    await p.waitForSelector(".dxo-cloudsw input", { timeout: 15000 });
+    const off = await ev(() => !document.querySelector(".dxo-cloud"));
+    await p.click(".dxo-cloudsw"); await p.waitForSelector(".dxo-cloud .dxo-cl", { timeout: 10000 });
+    const cl = await ev(() => { const pick = n => DocsOrg.tagCloud().filter(c => ["rare", "common", "middle", "<i>odd"].includes(c.tag.toLowerCase())).map(c => c.tag.toLowerCase() + ":" + c.n + ":" + c.size).join(" ");
+      const b = t => [...document.querySelectorAll(".dxo-cloud .dxo-cl")].find(x => x.firstChild.nodeValue.toLowerCase() === "#" + t);
+      return { data: pick(), px: ["rare", "middle", "common"].map(t => parseFloat(getComputedStyle(b(t)).fontSize)), odd: !!b("<i>odd") && !document.querySelector(".dxo-cloud i"), n: b("common").querySelector(".dxo-cln").textContent, kept: DocsOrg.U().cloud === true }; });
+    ok(off && cl.kept && /common:9:5/.test(cl.data) && /rare:1:1/.test(cl.data) && /middle:2:2/.test(cl.data) && /<i>odd:1:1/.test(cl.data), "the cloud is off until switched on; each tag has its count and a size from 1 to 5: " + cl.data);
+    ok(cl.px[0] < cl.px[1] && cl.px[1] < cl.px[2] && cl.n === "9" && cl.odd, "a tag on more docs is drawn larger, with its count; tag text is not markup: " + cl.px.join(" < "));
+    await ev(() => [...document.querySelectorAll(".dxo-cloud .dxo-cl")].find(x => x.firstChild.nodeValue === "#middle").click());
+    await p.waitForFunction(() => /^#?doctag-middle/.test(location.hash) && document.querySelectorAll(".dxo-list .dxo-row").length === 2, null, { timeout: 10000 });
+    ok(true, "a tag in the cloud opens the tag's page with its two docs");
+    await ev(() => DocsOrg.setU({ cloud: false }));
+  });
 });

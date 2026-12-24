@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Agrupar por etiqueta",
   "dx.org.tagRename": "Renombrar etiqueta",
   "dx.org.tagEmpty": "Ningún documento tiene esta etiqueta.",
+  "dx.org.cloud": "Nube de etiquetas",
   "dx.org.tagDel": "Quitar la etiqueta {name}",
   "dx.org.tagAdd": "Añadir una etiqueta",
   "dx.org.viewName": "Nombre de la vista",

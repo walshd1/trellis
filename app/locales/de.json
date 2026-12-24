@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Nach Tag gruppieren",
   "dx.org.tagRename": "Tag umbenennen",
   "dx.org.tagEmpty": "Kein Dokument hat dieses Tag.",
+  "dx.org.cloud": "Schlagwortwolke",
   "dx.org.tagDel": "Tag {name} entfernen",
   "dx.org.tagAdd": "Tag hinzufügen",
   "dx.org.viewName": "Name der Ansicht",

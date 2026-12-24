@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "태그별로 묶기",
   "dx.org.tagRename": "태그 이름 바꾸기",
   "dx.org.tagEmpty": "이 태그가 있는 문서가 없습니다.",
+  "dx.org.cloud": "태그 클라우드",
   "dx.org.tagDel": "{name} 태그 제거",
   "dx.org.tagAdd": "태그 추가",
   "dx.org.viewName": "보기 이름",

@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "按标签分组",
   "dx.org.tagRename": "重命名标签",
   "dx.org.tagEmpty": "没有文档带有此标签。",
+  "dx.org.cloud": "标签云",
   "dx.org.tagDel": "移除标签 {name}",
   "dx.org.tagAdd": "添加标签",
   "dx.org.viewName": "视图名称",

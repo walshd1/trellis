@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "تجميع حسب الوسم",
   "dx.org.tagRename": "إعادة تسمية الوسم",
   "dx.org.tagEmpty": "لا يوجد مستند بهذا الوسم.",
+  "dx.org.cloud": "سحابة الوسوم",
   "dx.org.tagDel": "إزالة الوسم {name}",
   "dx.org.tagAdd": "إضافة وسم",
   "dx.org.viewName": "اسم طريقة العرض",

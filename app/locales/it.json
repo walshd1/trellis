@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Raggruppa per tag",
   "dx.org.tagRename": "Rinomina tag",
   "dx.org.tagEmpty": "Nessun documento ha questo tag.",
+  "dx.org.cloud": "Nuvola di tag",
   "dx.org.tagDel": "Rimuovi il tag {name}",
   "dx.org.tagAdd": "Aggiungi un tag",
   "dx.org.viewName": "Nome della vista",

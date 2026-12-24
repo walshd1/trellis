@@ -635,6 +635,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: a tag cloud in All docs. The switch "Tag cloud" in the filter bar shows every tag of the workspace's docs, larger
+  the more docs carry it (five sizes, by the logarithm of the count), with the count beside it; a tag opens its page.
+  Tests: WKT-15.
 - App: page tables can merge and split cells. The table toolbar has Merge right, Merge down and Split. A merged cell
   is the top left cell of its block with `<!-- span:2x1 -->` (columns x rows, up to 9 each) at the start of its text;
   the cells it covers stay in the Markdown table, empty, with `<!-- span:0x0 -->`, so other Markdown readers still see

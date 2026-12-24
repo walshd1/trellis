@@ -527,7 +527,7 @@ const SNAP_DOCSORG = ([[a, b, k, f, sub]]) => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, W = DocsOrg, out = {}, keepU = W.U();
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
   // the Not linked switch came after the conversion (WKT-07): left out of both sides
-  const docs = () => String(BODY["dxo-docs"]()).replace(/<label class="switch dxo-orphan".*?<\/label>/, "");
+  const docs = () => String(BODY["dxo-docs"]()).replace(/<label class="switch dxo-orphan".*?<\/label>/, "").replace(/<label class="switch dxo-cloudsw".*?<\/label>/, ""); // switches added after the checked copy was taken
   S.ui.dxoView = "v1";
   for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = docs(); }
   W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = docs();

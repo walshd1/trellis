@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "จัดกลุ่มตามแท็ก",
   "dx.org.tagRename": "เปลี่ยนชื่อแท็ก",
   "dx.org.tagEmpty": "ไม่มีเอกสารที่มีแท็กนี้",
+  "dx.org.cloud": "กลุ่มแท็ก",
   "dx.org.tagDel": "เอาแท็ก {name} ออก",
   "dx.org.tagAdd": "เพิ่มแท็ก",
   "dx.org.viewName": "ชื่อมุมมอง",

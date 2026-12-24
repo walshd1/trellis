@@ -7800,6 +7800,7 @@
   "dx.org.gTag": "Gruppér efter tag",
   "dx.org.tagRename": "Omdøb tag",
   "dx.org.tagEmpty": "Intet dokument har dette tag.",
+  "dx.org.cloud": "Tagsky",
   "dx.org.tagDel": "Fjern tagget {name}",
   "dx.org.tagAdd": "Tilføj tag",
   "dx.org.viewName": "Visningens navn",
