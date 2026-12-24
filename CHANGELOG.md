@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App and server: publish a page with its sub-pages. The Share dialog of a page that has sub-pages offers "With
+  sub-pages": one public page with a contents list, each page under its title. Hidden sub-pages (and what is under
+  them), trashed pages and pages of another workspace or space are never included, and the server's check that a
+  personal token cannot publish a shared space's page covers the new reference too. Tests: IG-46, IGU-40, R10-03.
 - App: comments pinned to a point on an image attachment. Each image attached to a task has a comments button in
   the task panel: click a point on the picture, write a comment, and it shows as a numbered pin with the comment
   listed underneath. The comments are kept on the attachment and sync with the task. Tests: IG-45, IGU-39.

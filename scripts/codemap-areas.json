@@ -270,6 +270,10 @@
   "js/notes/docs-publish.js": {
    "area": "notes"
   },
+  "js/notes/docs-publish-tree.js": {
+   "area": "notes",
+   "note": "The publish reference tree:<page id>: a page and its sub-pages as one public page with a contents list; loaded with the \"publish\" Lazy group."
+  },
   "js/notes/docs-publish-ui.js": {
    "area": "notes",
    "note": "The Share dialogs, HTML export and Settings list, the Lazy group \"publish\" of js/notes/docs-publish.js (with lib/doc-render.js)."

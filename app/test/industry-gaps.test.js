@@ -647,5 +647,19 @@ ok("IGU-39 image pins: the point of a click in percent, adding a comment, the li
   assert.deepStrictEqual([P.addPin(a, { id: "2", x: 1, y: 1, text: "   " }), P.addPin(a, { id: "3", x: -5, y: 500, text: "x".repeat(600), at: 6 }).text.length, a.pins.length, a.pins[1].x, a.pins[1].y, a.pins[1].by], [null, 500, 2, 0, 100, ""]);
   const full = { pins: Array.from({ length: 50 }, (_, i) => ({ id: "p" + i })) }; assert.deepStrictEqual([P.addPin(full, { id: "z", x: 1, y: 1, text: "one more" }), full.pins.length, P.addPin({ pins: "bad" }, { id: "q", x: 1, y: 1, text: "ok", at: 1 }).id], [null, 50, "q"]);
 });
+ok("IGU-40 a page with its sub-pages as one copy: the pages taken, the one document, images and limits", () => {
+  const pages = { r: { id: "r", title: "Root", body: "Intro\n# A" }, a: { id: "a", title: "  Kid   one ", parentId: "r", body: "![pic](attachment:x) and ![two](attachment:y)" }, a1: { id: "a1", title: "Deep", parentId: "a", body: "###### six" }, h: { id: "h", title: "Hidden", parentId: "r", hidden: true }, h1: { id: "h1", title: "Under hidden", parentId: "h" }, o: { id: "o", title: "Other", parentId: "r", workspaceId: "w2" }, loop: { id: "loop", title: "Loop", parentId: "a1" } };
+  const kids = id => Object.values(pages).filter(p => p.parentId === id).concat(id === "loop" ? [pages.r] : []);
+  G.DocsPublish = { kinds: {}, pageDoc: id => { const p = pages[id]; let n = 0; const images = {}; const md = String(p.body || "").replace(/!\[([^\]]*)\]\(attachment:(\w+)\)/g, (m, alt, k) => { const key = "img:" + (++n); images[key] = "data:" + k; return `![${alt}](${key})`; }); return { md, images }; } };
+  G.DX = { page: id => pages[id] || null, titleOf: p => String(p.title || "").trim() || "Untitled" }; G.AFP = { _h: { children: id => kids(id) } };
+  delete require.cache[require.resolve("../js/notes/docs-publish-tree.js")]; require("../js/notes/docs-publish-tree.js"); const W = G.DocsPublish;
+  assert.deepStrictEqual(W.treeParts("r").map(x => x.id + x.depth), ["r0", "a1", "a12", "loop3"]); assert.deepStrictEqual([W.treeParts("nope"), W.treeParts("h").map(x => x.id)], [[], ["h", "h1"]]);
+  assert.strictEqual(W.treeMarkdown([{ title: "T", depth: 0, md: "x\n# H\n```\n# code\n```\n~~~\n## c2\n~~~\n#nospace\n###### deep" }, { title: "Far\ndown", depth: 9, md: "" }]), "[[toc]]\n\n# T\n\nx\n## H\n```\n# code\n```\n~~~\n## c2\n~~~\n#nospace\n###### deep\n\n###### Far down\n\n\n");
+  const d = W.kinds.tree("r");
+  assert.deepStrictEqual([d.kind, d.title, d.count, Object.keys(d.doc.images), d.doc.images["img:t2"]], ["page", "Root", 4, ["img:t1", "img:t2"], "data:y"]);
+  assert.strictEqual(d.doc.md, "[[toc]]\n\n# Root\n\nIntro\n## A\n\n## Kid one\n\n![pic](img:t1) and ![two](img:t2)\n\n### Deep\n\n###### six\n\n#### Loop\n\n\n"); assert.strictEqual(W.kinds.tree("nope"), null);
+  pages.big = { id: "big", title: "Big", body: "x".repeat(1024 * 1024) }; pages.big2 = { id: "big2", title: "Big 2", parentId: "big", body: "y".repeat(1024 * 1024) }; pages.big3 = { id: "big3", title: "Small after", parentId: "big", body: "z" };
+  assert.strictEqual(W.kinds.tree("big").count, 1, "a page that would take the text past the limit ends the copy");
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

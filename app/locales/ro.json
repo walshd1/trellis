@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Adaugă o etichetă în acest dosar",
   "dx.pub.mode": "Ce să partajezi",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Cu subpagini",
+  "dx.pub.treeNote": "O singură pagină publică cu cuprins: această pagină și cele de sub ea ({n} în total). Subpaginile ascunse și paginile din alt spațiu de lucru sunt lăsate deoparte.",
   "om.isDefType": "Tip implicit",
   "om.setDefType": "Setează ca tip implicit",
   "om.descDefault": "Arată descrierea sub titlu",

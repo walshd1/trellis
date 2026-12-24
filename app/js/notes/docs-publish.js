@@ -24,6 +24,8 @@
  * Publishing, featPublish, on by default; strings lzf.pub*). This file keeps what must run while that is off: building the
  * copies, publishing, the auto-update (Store.on), the form answers (SWEEP_HOOKS), and the menu entries, header button and
  * Settings section at their places (hidden while off). lib/doc-render.js is loaded (lzSrc) before a copy is built.
+ * A page with its sub-pages: the reference "tree:<page id>" (js/notes/docs-publish-tree.js, DXP.kinds.tree); recOf, touches
+ * and the auto-update here treat it as its first page.
  * More kinds: DXP.kinds[name] = id → {kind: "page", title, doc} publishes "name:<id>" as a page (js/review/agendas.js adds
  * "agenda"; the copy is built there, the publishing, auto-update and server rendering are the ones above).
  * API: DXP = {pageDoc(pid), viewDoc(kind, id), formDoc(pid), docFor(ref), publish(o), unpublish(id), rotate(id), list(),
@@ -115,7 +117,7 @@ const DocsPublish = (() => {
   /** The record a ref copies ({coll, rec}) or null (saved filters live in the personal settings). */
   function recOf(ref) {
     const [kind, a, b] = String(ref || "").split(":");
-    if (kind === "page" || kind === "board") { const p = DX.page(a); return p ? { coll: "pages", rec: p } : null; }
+    if (kind === "page" || kind === "board" || kind === "tree") { const p = DX.page(a); return p ? { coll: "pages", rec: p } : null; } // tree: a page with its sub-pages; its first page decides the namespace (js/notes/docs-publish-tree.js)
     if (kind === "view" && a === "project") { const p = S.projects[b]; return p ? { coll: "projects", rec: p } : null; }
     if (kind === "form") { const p = S.projects[a]; return p ? { coll: "projects", rec: p } : null; }
     return null;
@@ -240,6 +242,7 @@ const DocsPublish = (() => {
     // R10-01: a change to a record of another namespace (a space's task for a personal copy) never re-publishes it
     if (op.coll !== "settings" && recWs(op.rec && op.rec.workspaceId ? op.rec : { workspaceId: wsOfJson(op.prev) }) !== ws) return false;
     if (kind === "page" || kind === "board") return op.coll === "pages" && op.id === a;
+    if (kind === "tree") return op.coll === "pages"; // any page of the namespace may be in the tree, or have just left it
     if (kind === "form") return op.coll === "projects" && op.id === a;
     if (kind === "view" && a === "project") return (op.coll === "projects" && op.id === b) || (op.coll === "tasks" && ((op.rec && op.rec.projectId === b) || projOfJson(op.prev) === b));
     if (kind === "view" && a === "filter") return op.coll === "tasks" || op.coll === "settings";
@@ -248,7 +251,7 @@ const DocsPublish = (() => {
   /** Re-publish a reference after its content changed (not for a personal view of a space's items or an end-to-end encrypted space), unless the copy is unchanged. */
   function autoPublish(ref) {
     if (personalViewInSpace(ref) || e2eSpace(ref)) return; // (an e2e space's item: never re-published by itself) // R10-01: kept as last uploaded until a personal workspace is open again
-    lzSrc("lib/doc-render.js").then(() => {
+    lzSrc("lib/doc-render.js").then(() => (/^tree:/.test(ref) ? lzSrc("js/notes/docs-publish-tree.js") : 0)).then(() => {
       const d = docFor(ref); if (!d) return;
       const j = JSON.stringify([d.title, d.doc]); if (lastDoc.get(ref) === j) return;
       publish(ref, { auto: true }).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
@@ -267,7 +270,7 @@ const DocsPublish = (() => {
      The Share dialog, the standalone HTML export and Settings → Published to the web load on first use. The More menu entries,
      the project header's Share button and the Settings section keep their places here and hide while the group is off;
      publishing itself, the auto-update above and the form answers stay, so items already published keep updating. */
-  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
+  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
     label: () => LX("lzf.pub", "Publishing"), help: () => LX("lzf.pubH", "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.") });
   /** Open the Share dialog for a reference (loads the dialog first; js/notes/docs-publish-ui.js replaces this). @param {string} ref */
   const open = ref => Lazy.use("publish", () => W.open(ref));

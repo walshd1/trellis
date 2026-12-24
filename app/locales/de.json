@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Diesem Ordner ein Tag hinzufügen",
   "dx.pub.mode": "Was geteilt wird",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Mit Unterseiten",
+  "dx.pub.treeNote": "Eine öffentliche Seite mit Inhaltsverzeichnis: diese Seite und die Seiten darunter (insgesamt {n}). Ausgeblendete Unterseiten und Seiten eines anderen Arbeitsbereichs bleiben außen vor.",
   "om.isDefType": "Standardtyp",
   "om.setDefType": "Als Standardtyp festlegen",
   "om.descDefault": "Beschreibung unter dem Titel zeigen",

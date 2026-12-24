@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "向此文件夹添加标签",
   "dx.pub.mode": "共享内容",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "包含子页面",
+  "dx.pub.treeNote": "一个带目录的公开页面:此页面及其下的页面(共 {n} 个)。隐藏的子页面和其他工作区的页面不包含在内。",
   "om.isDefType": "默认类型",
   "om.setDefType": "设为默认类型",
   "om.descDefault": "在标题下显示描述",

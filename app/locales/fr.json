@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Ajouter une étiquette à ce dossier",
   "dx.pub.mode": "Que partager",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Avec les sous-pages",
+  "dx.pub.treeNote": "Une seule page publique avec un sommaire : cette page et celles qui se trouvent dessous ({n} au total). Les sous-pages masquées et les pages d'un autre espace de travail sont exclues.",
   "om.isDefType": "Type par défaut",
   "om.setDefType": "Définir comme type par défaut",
   "om.descDefault": "Afficher la description sous le titre",

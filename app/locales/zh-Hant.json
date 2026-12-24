@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "在此資料夾加入標籤",
   "dx.pub.mode": "分享內容",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "包含子頁面",
+  "dx.pub.treeNote": "一個附目錄的公開頁面:此頁面及其下的頁面(共 {n} 個)。隱藏的子頁面和其他工作區的頁面不包含在內。",
   "om.isDefType": "預設類型",
   "om.setDefType": "設為預設類型",
   "om.descDefault": "在標題下顯示描述",

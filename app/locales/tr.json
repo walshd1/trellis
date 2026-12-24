@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Bu klasöre etiket ekle",
   "dx.pub.mode": "Ne paylaşılacak",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Alt sayfalarla",
+  "dx.pub.treeNote": "İçindekiler listesi olan tek bir herkese açık sayfa: bu sayfa ve altındaki sayfalar (toplam {n}). Gizli alt sayfalar ve başka bir çalışma alanının sayfaları dışarıda bırakılır.",
   "om.isDefType": "Varsayılan tür",
   "om.setDefType": "Varsayılan tür yap",
   "om.descDefault": "Açıklamayı başlığın altında göster",

@@ -7824,6 +7824,8 @@
   "dx.org.folderTag": "Add a tag to this folder",
   "dx.pub.mode": "What to share",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "With sub-pages",
+  "dx.pub.treeNote": "One public page with a contents list: this page and the pages under it ({n} in all). Hidden sub-pages and pages of another workspace are left out.",
   "om.isDefType": "Default type",
   "om.setDefType": "Set as default type",
   "om.descDefault": "Show the description under the title",

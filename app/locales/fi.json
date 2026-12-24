@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Lisää tunniste tähän kansioon",
   "dx.pub.mode": "Mitä jaetaan",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Alasivuineen",
+  "dx.pub.treeNote": "Yksi julkinen sivu sisällysluettelolla: tämä sivu ja sen alla olevat sivut (yhteensä {n}). Piilotetut alasivut ja toisen työtilan sivut jätetään pois.",
   "om.isDefType": "Oletustyyppi",
   "om.setDefType": "Aseta oletustyypiksi",
   "om.descDefault": "Näytä kuvaus otsikon alla",

@@ -1173,4 +1173,25 @@ H.run(async () => {
     ok(left.text === "Second" && left.pins === 1 && !left.other, "a comment can be deleted; the rest keep their points: " + JSON.stringify(left));
     await ev(() => { closeModal(); closeDrawer(); setSetting("myName", ""); });
   });
+
+  /* IG-46: publish a page with its sub-pages as one page. The copy has a contents list and every page under a heading
+     with its title, deeper pages one level down; a hidden sub-page (and what is under it) and a page of another
+     workspace are left out; the Share dialog offers "With sub-pages" and says how many pages go. */
+  await T("IG-46", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("publish"); const mk = (title, body, parentId) => AFP.create({ title, body, parentId }).id;
+      const root = mk("Handbook", "Welcome.\n\n# Rules\n\n```\n# not a heading\n```"), a = mk("Onboarding <b>", "# Day one\n\nBring ID.", root), a1 = mk("Laptop", "Pick it up.", a), b = mk("Benefits", "Leave.", root), h = mk("Salaries", "Secret numbers.", root), h1 = mk("Bands", "More secrets.", h), other = mk("Elsewhere", "Other team's page.", root), alone = mk("Alone", "No children.");
+      AFP.update(h, { hidden: true }); AFP.update(other, { workspaceId: "ws-other" }); void [a1, b, h1];
+      const d = DXP.docFor("tree:" + root), html = TrellisDocRender.render(d.doc.md, { images: d.doc.images });
+      return { root, alone, title: d.title, count: d.count, md: d.doc.md, parts: DXP.treeParts(root).map(x => x.title + ":" + x.depth).join("|"), toc: (html.match(/<nav class="toc">[\s\S]*?<\/nav>/) || [""])[0].replace(/<[^>]+>/g, "|").replace(/\|+/g, "|"), safe: !/<b>/.test(html) && html.includes("Onboarding &lt;b&gt;"), secret: /Secret|Bands|Elsewhere/.test(d.doc.md), rec: DXP.recOf("tree:" + root).rec.id === root, none: DXP.docFor("tree:nope"), single: DXP.treeParts(alone).length }; });
+    ok(I.title === "Handbook" && I.count === 4 && I.parts === "Handbook:0|Onboarding <b>:1|Laptop:2|Benefits:1" && !I.secret, "the copy holds the page and its sub-pages in tree order, without the hidden branch or another workspace's page: " + I.parts);
+    ok(I.md.startsWith("[[toc]]\n\n# Handbook\n\nWelcome.\n\n## Rules\n\n```\n# not a heading\n```\n\n## Onboarding <b>\n\n### Day one\n\nBring ID.\n\n### Laptop\n\nPick it up.\n\n## Benefits"), "each page sits under its title, headings moved down with the tree, code left alone: " + JSON.stringify(I.md.slice(0, 200)));
+    ok(I.toc === "|Handbook|Rules|Onboarding &lt;b&gt;|Day one|Laptop|Benefits|" && I.safe && I.rec && I.none === null && I.single === 1, "the rendered page has a contents list, titles escaped; the copy's namespace is its first page's: " + I.toc);
+    await ev(I => DXP.open("page:" + I.root), I); await p.waitForSelector('#modalWrap .dxp-mode [data-act="dxp-mode"][data-v^="tree:"]', { timeout: 10000 });
+    await p.click('#modalWrap .dxp-mode [data-act="dxp-mode"][data-v^="tree:"]'); await p.waitForSelector("#modalWrap .dxp-tree", { timeout: 10000 });
+    const dlg = await ev(() => ({ note: document.querySelector("#modalWrap .dxp-tree").textContent, on: document.querySelector('#modalWrap .dxp-mode .on').dataset.v.split(":")[0] }));
+    ok(/\(4 in all\)/.test(dlg.note) && dlg.on === "tree", "the Share dialog offers With sub-pages and says how many pages go: " + dlg.note);
+    await ev(I => { closeModal(); DXP.open("page:" + I.alone); }, I); await p.waitForSelector("#modalWrap .dxp", { timeout: 10000 });
+    ok(await ev(() => !document.querySelector('#modalWrap [data-v^="tree:"]')), "a page without sub-pages is not offered the choice");
+    await ev(() => closeModal());
+  });
 });

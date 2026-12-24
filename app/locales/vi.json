@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Thêm thẻ vào thư mục này",
   "dx.pub.mode": "Chia sẻ gì",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Kèm trang con",
+  "dx.pub.treeNote": "Một trang công khai có mục lục: trang này và các trang bên dưới (tổng cộng {n}). Trang con bị ẩn và trang của không gian làm việc khác bị bỏ qua.",
   "om.isDefType": "Loại mặc định",
   "om.setDefType": "Đặt làm loại mặc định",
   "om.descDefault": "Hiện mô tả dưới tiêu đề",

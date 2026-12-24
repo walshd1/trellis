@@ -27,7 +27,7 @@ const GROUPS = {
   planehome: { files: ["js/plane/home-ui.js", "js/plane/home-widgets.js"], key: "featPlaneHome" },
   importers: { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/clickup-csv.js", "js/io/import-preview.js", "js/io/export-formats.js"], global: "IOX", key: "featImporters" },
   history: { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory" },
-  publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], global: "TrellisDocRender", key: "featPublish" },
+  publish: { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], global: "TrellisDocRender", key: "featPublish" },
   comments: { files: ["js/notes/docs-comments-ui.js"], key: "featDocComments" },
   docsai: { files: ["js/notes/docs-ai-ui.js"], key: "featDocsAI" },
   docsorg: { files: ["js/notes/docs-org-ui.js"] },

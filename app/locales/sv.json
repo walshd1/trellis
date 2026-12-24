@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Lägg till en tagg i mappen",
   "dx.pub.mode": "Vad som delas",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Med undersidor",
+  "dx.pub.treeNote": "En offentlig sida med innehållsförteckning: den här sidan och sidorna under den ({n} totalt). Dolda undersidor och sidor från en annan arbetsyta utelämnas.",
   "om.isDefType": "Standardtyp",
   "om.setDefType": "Ange som standardtyp",
   "om.descDefault": "Visa beskrivningen under rubriken",

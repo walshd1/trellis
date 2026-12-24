@@ -38,6 +38,7 @@ describe("red team R10: the publish ref check", () => {
   test("R10-03 the creator's own space: a live record is refused (SE-14), a deleted one is not", async () => {
     assert.equal(await probe(TOKEN_A, "page:pgHiring"), "403 space_content");
     assert.equal(await probe(TOKEN_A, "form:projAcquire"), "403 space_content");
+    assert.equal(await probe(TOKEN_A, "tree:pgHiring"), "403 space_content", "a page with its sub-pages (tree:) is caught by its first page like page:");
     assert.equal(await probe(TOKEN_A, "board:pgGone"), "201", "a deleted record does not count");
     assert.equal(await probe(TOKEN_A, "page:pgNope"), "201");
   });

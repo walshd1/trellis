@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Føj et tag til mappen",
   "dx.pub.mode": "Hvad der deles",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Med undersider",
+  "dx.pub.treeNote": "Én offentlig side med indholdsfortegnelse: denne side og siderne under den ({n} i alt). Skjulte undersider og sider fra et andet arbejdsområde udelades.",
   "om.isDefType": "Standardtype",
   "om.setDefType": "Angiv som standardtype",
   "om.descDefault": "Vis beskrivelsen under titlen",

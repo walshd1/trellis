@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Aggiungi un tag a questa cartella",
   "dx.pub.mode": "Cosa condividere",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Con le sottopagine",
+  "dx.pub.treeNote": "Un'unica pagina pubblica con indice: questa pagina e quelle sottostanti ({n} in tutto). Le sottopagine nascoste e le pagine di un altro spazio di lavoro sono escluse.",
   "om.isDefType": "Tipo predefinito",
   "om.setDefType": "Imposta come tipo predefinito",
   "om.descDefault": "Mostra la descrizione sotto il titolo",

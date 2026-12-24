@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Adicionar uma etiqueta a esta pasta",
   "dx.pub.mode": "O que compartilhar",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Com subpáginas",
+  "dx.pub.treeNote": "Uma única página pública com sumário: esta página e as que estão abaixo dela ({n} no total). Subpáginas ocultas e páginas de outro espaço de trabalho ficam de fora.",
   "om.isDefType": "Tipo padrão",
   "om.setDefType": "Definir como tipo padrão",
   "om.descDefault": "Mostrar a descrição abaixo do título",

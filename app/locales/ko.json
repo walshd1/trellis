@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "이 폴더에 태그 추가",
   "dx.pub.mode": "공유할 내용",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "하위 페이지 포함",
+  "dx.pub.treeNote": "목차가 있는 공개 페이지 하나: 이 페이지와 그 아래 페이지(모두 {n}개). 숨긴 하위 페이지와 다른 작업 공간의 페이지는 제외됩니다.",
   "om.isDefType": "기본 유형",
   "om.setDefType": "기본 유형으로 설정",
   "om.descDefault": "제목 아래에 설명 표시",

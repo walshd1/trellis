@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "このフォルダーにタグを追加",
   "dx.pub.mode": "共有する内容",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "サブページを含める",
+  "dx.pub.treeNote": "目次付きの 1 つの公開ページ: このページとその下のページ(全 {n} ページ)。非表示のサブページと別のワークスペースのページは含まれません。",
   "om.isDefType": "既定のタイプ",
   "om.setDefType": "既定のタイプにする",
   "om.descDefault": "タイトルの下に説明を表示",

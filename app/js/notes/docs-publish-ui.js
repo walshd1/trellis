@@ -38,7 +38,10 @@
     const cur = mine()[UI.ref]; const isPage = d.kind === "page";
     let h = "" + html`<div class="dxp"><h2>${IT("pub.title", "Share “{name}”", { name: d.title })}</h2>`;
     const [rk, rid] = String(UI.ref).split(":");
-    if ((rk === "page" || rk === "board") && hasBoard(rid)) h += html`<div class="seg dxp-mode" role="group" aria-label="${IT("pub.mode", "What to share")}"><button type="button" class="${rk === "page" ? "on" : ""}" data-act="dxp-mode" data-v="page:${rid}" aria-pressed="${rk === "page"}">${LX("afp.page", "Page")}</button><button type="button" class="${rk === "board" ? "on" : ""}" data-act="dxp-mode" data-v="board:${rid}" aria-pressed="${rk === "board"}">${IT("pub.mBoard", "Edgeless")}</button></div>`;
+    const subs = rk === "page" || rk === "board" || rk === "tree" ? DocsPublish.treeParts(rid).length - 1 : 0, board = rk !== "view" && rk !== "form" && hasBoard(rid); // sub-pages a "tree:" copy would add (js/notes/docs-publish-tree.js)
+    const modeB = (k, label) => html`<button type="button" class="${rk === k ? "on" : ""}" data-act="dxp-mode" data-v="${k}:${rid}" aria-pressed="${rk === k}">${label}</button>`;
+    if ((rk === "page" || rk === "board" || rk === "tree") && (board || subs > 0)) h += html`<div class="seg dxp-mode" role="group" aria-label="${IT("pub.mode", "What to share")}">${modeB("page", LX("afp.page", "Page"))}${board ? modeB("board", IT("pub.mBoard", "Edgeless")) : ""}${subs > 0 ? modeB("tree", IT("pub.mTree", "With sub-pages")) : ""}</div>`;
+    if (rk === "tree") h += html`<p class="sub dxp-tree" role="note">${IT("pub.treeNote", "One public page with a contents list: this page and the pages under it ({n} in all). Hidden sub-pages and pages of another workspace are left out.", { n: d.count })}</p>`;
     const sws = spaceOf(UI.ref);
     if (sws && !mayPublish(UI.ref)) {
       h += html`<p class="sub dxp-admins" role="note">${IT("pub.spaceAdmins", "Only admins of {space} can publish its items.", { space: spaceName(sws) })}</p>`;

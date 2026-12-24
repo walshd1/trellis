@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Címke hozzáadása a mappához",
   "dx.pub.mode": "Mit osszunk meg",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Aloldalakkal",
+  "dx.pub.treeNote": "Egyetlen nyilvános oldal tartalomjegyzékkel: ez az oldal és az alatta lévők (összesen {n}). A rejtett aloldalak és más munkaterület oldalai kimaradnak.",
   "om.isDefType": "Alapértelmezett típus",
   "om.setDefType": "Beállítás alapértelmezett típusnak",
   "om.descDefault": "Leírás megjelenítése a cím alatt",

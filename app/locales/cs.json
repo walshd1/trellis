@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Přidat štítek do této složky",
   "dx.pub.mode": "Co sdílet",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "S podstránkami",
+  "dx.pub.treeNote": "Jedna veřejná stránka s obsahem: tato stránka a stránky pod ní (celkem {n}). Skryté podstránky a stránky z jiného pracovního prostoru se vynechají.",
   "om.isDefType": "Výchozí typ",
   "om.setDefType": "Nastavit jako výchozí typ",
   "om.descDefault": "Zobrazit popis pod názvem",

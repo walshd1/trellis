@@ -679,6 +679,8 @@
     "plx.velItems",
     "plx.velPts",
     "dx.pub.footer",
+    "dx.pub.mTree",
+    "dx.pub.treeNote",
     "om.openDate",
     "om.fileExisting",
     "om.noHits",

@@ -76,7 +76,7 @@ The "Added" column names the test of a row once it is built.
 | # | Feature | Seen in | Status | What Trellis has today | Size | Value | Added |
 |---|---|---|---|---|---|---|---|
 | D1 | A status label on a page (draft, in progress, ready), by the title and in page lists, filterable | Confluence, Notion | Missing | A page can show a property in its text | S | High | WKT-14 |
-| D2 | Publish a page with its sub-pages as one small site, optionally behind a password | Notion, Confluence | Partial | One item per public link, with expiry, votes and comments | M | High | |
+| D2 | Publish a page with its sub-pages as one small site, optionally behind a password | Notion, Confluence | Partial | One item per public link, with expiry, votes and comments; a page can now be published with its sub-pages as one page with a contents list (a password is still open: it needs a new check on the server's public route, to be designed with the maintainer) | M | High | IG-46 |
 | D3 | Mark a page as verified by an owner until a date, then ask for a re-review | Notion, Confluence | Missing | Watch and Lock | S | Med | |
 | D4 | Preview of the linked page on hovering a link | Obsidian, Confluence | Partial | Ctrl+click opens a side peek | S | Med | |
 | D5 | Name a saved version or add a note saying what changed | Confluence, Notion | Partial | Versions with time and device; keep, delete, compare | S | Med | |

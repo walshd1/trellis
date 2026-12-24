@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Tambahkan tag ke folder ini",
   "dx.pub.mode": "Apa yang dibagikan",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Dengan subhalaman",
+  "dx.pub.treeNote": "Satu halaman publik dengan daftar isi: halaman ini dan halaman di bawahnya (seluruhnya {n}). Subhalaman tersembunyi dan halaman dari ruang kerja lain tidak disertakan.",
   "om.isDefType": "Tipe bawaan",
   "om.setDefType": "Jadikan tipe bawaan",
   "om.descDefault": "Tampilkan deskripsi di bawah judul",

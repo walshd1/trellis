@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Dodaj tag do tego folderu",
   "dx.pub.mode": "Co udostępnić",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Z podstronami",
+  "dx.pub.treeNote": "Jedna publiczna strona ze spisem treści: ta strona i strony pod nią (łącznie {n}). Ukryte podstrony i strony z innego obszaru roboczego są pomijane.",
   "om.isDefType": "Typ domyślny",
   "om.setDefType": "Ustaw jako typ domyślny",
   "om.descDefault": "Pokaż opis pod tytułem",

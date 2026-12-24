@@ -7802,6 +7802,8 @@
   "dx.org.folderTag": "Een tag aan deze map toevoegen",
   "dx.pub.mode": "Wat delen",
   "dx.pub.mBoard": "Edgeless",
+  "dx.pub.mTree": "Met subpagina's",
+  "dx.pub.treeNote": "Eén openbare pagina met inhoudsopgave: deze pagina en de pagina's eronder ({n} in totaal). Verborgen subpagina's en pagina's van een andere werkruimte blijven weg.",
   "om.isDefType": "Standaardtype",
   "om.setDefType": "Instellen als standaardtype",
   "om.descDefault": "Beschrijving onder de titel tonen",
