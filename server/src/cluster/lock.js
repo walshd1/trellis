@@ -5,7 +5,9 @@
  *
  * - File lock (TRELLIS_CONTROL_LOCK=file, the default; one host or a shared folder): DATA_DIR/_control.lock holds
  *   {id, url, expiresAt}. Taking or renewing it runs inside a mutex made with mkdir (atomic on POSIX; a mutex older than
- *   10 s is stale and removed): free, expired or already ours → written (temporary file, fsync, rename) with a new expiry.
+ *   the lock's lifetime, at most 10 s and at least 1 s, is stale and removed: a holder killed inside it must not delay a
+ *   take-over past the lifetime it was configured with): free, expired or already ours → written (temporary file, fsync,
+ *   rename) with a new expiry.
  * - Kubernetes Lease (TRELLIS_CONTROL_LOCK=k8s-lease): the coordination.k8s.io/v1 Lease TRELLIS_CONTROL_LEASE_NAME in the
  *   service account's namespace, through the in-cluster API (https://kubernetes.default.svc, or KUBERNETES_SERVICE_HOST /
  *   _PORT) with the mounted token and CA (/var/run/secrets/kubernetes.io/serviceaccount/). Create when missing; renew when
@@ -27,19 +29,19 @@ const { safeJsonParse } = require("../security");
 
 /** A file lock (see the header). */
 function createFileLock({ file, id, url = null, ttlMs = 15000, now = Date.now }) {
-  const mutex = file + ".mutex";
-  /** Run fn inside the mkdir mutex (a stale mutex, older than 10 s, is removed). */
+  const mutex = file + ".mutex", staleMs = Math.min(10000, Math.max(1000, ttlMs));
+  /** Run fn inside the mkdir mutex (a stale mutex, older than staleMs, is removed). */
   async function withMutex(fn) {
     for (let i = 0; i < 200; i++) {
       try { fs.mkdirSync(mutex); break; }
       catch (e) {
         if (e.code !== "EEXIST") throw e;
-        try { if (Date.now() - fs.statSync(mutex).mtimeMs > 10000) fs.rmdirSync(mutex); } catch (x) { /* gone */ }
+        try { if (Date.now() - fs.statSync(mutex).mtimeMs > staleMs) fs.rmdirSync(mutex); } catch (x) { /* gone */ }
         if (i === 199) return false;
         await new Promise(r => setTimeout(r, 10));
       }
     }
-    try { return await fn(); } finally { try { fs.rmdirSync(mutex); } catch (e) { /* a mutex left behind is removed as stale after 10 s */ } }
+    try { return await fn(); } finally { try { fs.rmdirSync(mutex); } catch (e) { /* a mutex left behind is removed as stale after staleMs */ } }
   }
   const read = () => { try { const j = safeJsonParse(fs.readFileSync(file, "utf8")); return j && typeof j.id === "string" ? j : null; } catch (e) { return null; } };
   function write(j) {

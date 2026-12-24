@@ -63,6 +63,22 @@ function fakeK8s() {
   return { server, leases, seen };
 }
 
+test("O-CT-01b file lock: a mutex left by a killed holder is cleared after the lock's lifetime, not after 10 s", async () => {
+  const f = path.join(tmpDir("lock-stale"), "_control.lock"), mutex = f + ".mutex";
+  const age = ms => { const d = new Date(Date.now() - ms); fs.utimesSync(mutex, d, d); };
+  const a = createFileLock({ file: f, id: "a", url: "http://a", ttlMs: 1500 });
+  fs.mkdirSync(mutex); age(2000); // as kill -9 inside the mutex leaves it, two seconds ago
+  assert.equal(await a.acquire(), true, "the lock is taken although a mutex was left behind, without waiting for it to be 10 s old");
+  assert.equal(fs.existsSync(mutex), false);
+  // with the default lifetime a mutex of that age may still be in use: it is respected
+  const b = createFileLock({ file: f, id: "b", url: "http://b", ttlMs: 15000 });
+  fs.mkdirSync(mutex); age(5000);
+  assert.equal(await b.acquire(), false, "a 5 s old mutex is not stale for a 15 s lock");
+  assert.equal(fs.existsSync(mutex), true); age(10500);
+  assert.equal(await b.acquire(), true, "a mutex older than 10 s is cleared; a's lock has expired by now, so b takes it");
+  assert.equal(fs.existsSync(mutex), false);
+});
+
 test("O-CT-02 Kubernetes Lease client against a fake API server", async () => {
   const k = fakeK8s();
   await new Promise(r => k.server.listen(0, "127.0.0.1", r));

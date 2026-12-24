@@ -640,6 +640,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   flashes it; each bookmark can be put in a group (type a name or pick one in use) or removed. Bookmarks are kept on
   their page (a new field, `bmarks`, synced with it); the page's text is not changed. A bookmark follows its block
   when other text changes; if the block itself is rewritten, opening the bookmark says so. Test: IG-62.
+- Server, control node: a leader killed while it was renewing its file lock left the lock's mutex folder behind, and
+  the other replicas waited until that folder was 10 s old before one could take over, whatever the lock's lifetime
+  was. The mutex now counts as stale after the lock's lifetime (`TRELLIS_CONTROL_LOCK_TTL_MS`; at most 10 s, at least
+  1 s), so the default (15 s) behaves as before and a shorter lifetime is honoured. This made the hand-over test
+  O-CT-03 fail now and then. Test: O-CT-01b.
 - App: unlinked mentions, merge and random page on ordinary pages (they were slip-box only). Under a page, "Unlinked
   mentions" lists the pages that name it (its title or an alias, whole words) without linking, with the words around
   the mention; "Link" turns the first mention into a link and can be undone. Page More → "Merge into…" adds the
