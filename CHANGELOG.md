@@ -635,6 +635,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: bookmark a heading or any block of a page. The block menu has "Bookmark" / "Remove bookmark". "Bookmarks" in
+  Page More and the command palette lists every bookmark by group and page: a click opens the page at the block and
+  flashes it; each bookmark can be put in a group (type a name or pick one in use) or removed. Bookmarks are kept on
+  their page (a new field, `bmarks`, synced with it); the page's text is not changed. A bookmark follows its block
+  when other text changes; if the block itself is rewritten, opening the bookmark says so. Test: IG-62.
 - App: unlinked mentions, merge and random page on ordinary pages (they were slip-box only). Under a page, "Unlinked
   mentions" lists the pages that name it (its title or an alias, whole words) without linking, with the words around
   the mention; "Link" turns the first mention into a link and can be undone. Page More → "Merge into…" adds the

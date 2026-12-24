@@ -1611,4 +1611,52 @@ H.run(async () => {
     await ev(I => ACT["pgl-random"](document.body, null, { v: I.dst }), I); await p.waitForFunction(I => /^page-/.test(String(S.route)) && String(S.route) !== "page-" + I.dst, I, { timeout: 10000 });
     ok(!rnd.self && !rnd.trashed && rnd.n > 1 && rnd.pal, "a random page is another page, never this one or a trashed one, and the command palette offers it: " + JSON.stringify(rnd));
   });
+
+  /* IG-62: bookmark a heading or block and group bookmarks. The block menu adds and removes a bookmark without
+     changing the page's text; the list shows bookmarks by group and page, opens the page at the block, sets a group,
+     removes one; a bookmark follows its block when text is added above it and says so when the block is rewritten. */
+  await T("IG-62", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const a = AFP.create({ title: "Bookmarked page", body: "Intro\n\n## Budget\n\nNumbers here\n\n## Risks\n\nSame line\n\nSame line" }).id;
+      const b = AFP.create({ title: "Other page", body: "Elsewhere\n\n## Later" }).id;
+      return { a, b, body: AFP.get(a).body }; });
+    await ev(I => go("page-" + I.a), I); await p.waitForSelector(".afp-body .afe-ed h2", { timeout: 15000 });
+    const menu = async (sel, label) => { await p.hover(sel); await p.waitForSelector(".afp-doc .afe-grip", { state: "visible", timeout: 10000 }); await p.click(".afp-doc .afe-grip:visible"); await p.waitForSelector(".afe-block-menu", { timeout: 10000 });
+      const it = p.locator(".afe-block-menu .afe-mi").filter({ hasText: new RegExp("^\\S*\\s*" + label + "$") }).first(); const n = await it.count(); if (n) await it.click(); else await p.keyboard.press("Escape"); return n; };
+    ok(await menu(".afp-body .afe-ed h2 >> nth=0", "Bookmark") === 1, "a heading's block menu has Bookmark");
+    await p.waitForFunction(I => (AFP.get(I.a).bmarks || []).length === 1, I, { timeout: 10000 });
+    ok(await menu(".afp-body .afe-ed p >> nth=3", "Bookmark") === 1, "so has any other block");
+    await p.waitForFunction(I => (AFP.get(I.a).bmarks || []).length === 2, I, { timeout: 10000 });
+    const st = await ev(I => ({ m: AFP.get(I.a).bmarks.map(b => [b.key, b.label, b.group || ""]), body: AFP.get(I.a).body === I.body, toast: [...document.querySelectorAll(".toast")].some(t => /Bookmarked “Same line”/.test(t.textContent)) }), I);
+    ok(JSON.stringify(st.m) === JSON.stringify([["h2|Budget|0", "Budget", ""], ["p|Same line|1", "Same line", ""]]) && st.body && st.toast, "the bookmarks are kept on the page by block (the second of two equal lines is told apart); the text is unchanged: " + JSON.stringify(st));
+    ok(await menu(".afp-body .afe-ed h2 >> nth=0", "Bookmark") === 0 && await menu(".afp-body .afe-ed h2 >> nth=0", "Remove bookmark") === 1, "a bookmarked block offers Remove bookmark instead");
+    await p.waitForFunction(I => AFP.get(I.a).bmarks.length === 1, I, { timeout: 10000 });
+    await ev(I => { AFP.bookmarks.add(I.a, "h2|Budget|0", "Budget"); AFP.bookmarks.add(I.b, "h2|Later|0", "Later"); }, I);
+    // the list: groups, jump, remove
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.a }), I); await p.waitForSelector('#modalWrap [data-act="pgk-open"]', { timeout: 10000 }); await p.click('#modalWrap [data-act="pgk-open"]');
+    await p.waitForSelector("#modalWrap .pgk-row", { timeout: 10000 });
+    const rowsOf = () => ev(() => [...document.querySelectorAll("#modalWrap .pgk-list > *")].map(x => (x.tagName === "H3" ? "#" + x.textContent : x.querySelector(".afp-kid").innerText.replace(/\s+/g, " ").trim())));
+    const r0 = await rowsOf();
+    ok(JSON.stringify(r0) === JSON.stringify(["#No group", "Same line Bookmarked page", "Budget Bookmarked page", "Later Other page"]), "the list shows every page's bookmarks, by page: " + JSON.stringify(r0));
+    await p.fill('#modalWrap .pgk-row:has-text("Later") .pgk-in', "Money"); await p.locator('#modalWrap .pgk-row:has-text("Later") .pgk-in').blur();
+    await p.waitForFunction(() => document.querySelectorAll("#modalWrap .pgk-list h3").length === 2, null, { timeout: 10000 }); // the list is drawn again
+    await p.fill('#modalWrap .pgk-row:has-text("Budget") .pgk-in', "Money"); await p.locator('#modalWrap .pgk-row:has-text("Budget") .pgk-in').blur();
+    await p.waitForFunction(() => { const h = document.querySelector("#modalWrap .pgk-list h3"); return !!h && h.nextElementSibling.textContent.includes("Budget"); }, null, { timeout: 10000 });
+    const r1 = await rowsOf(), opts = await ev(() => [...document.querySelectorAll("#pgk-groups option")].map(o => o.value));
+    ok(JSON.stringify(r1) === JSON.stringify(["#Money", "Budget Bookmarked page", "Later Other page", "#No group", "Same line Bookmarked page"]) && opts.join() === "Money", "a bookmark can be put in a group; groups come first and are offered for the next one: " + JSON.stringify([r1, opts]));
+    await ev(I => AFP.update(I.a, { body: "A new first line\n\n" + AFP.get(I.a).body }), I);
+    await p.click('#modalWrap .pgk-row:has-text("Later") [data-act="pgk-go"]');
+    await p.waitForFunction(I => String(S.route) === "page-" + I.b && AFP.bookmarks.at === AFP.get(I.b).bmarks[0].id, I, { timeout: 10000 });
+    ok(await ev(() => { const h = document.querySelector(".afp-body .afe-ed h2"); return h.textContent === "Later" && h.classList.contains("afe-flash"); }), "a click opens the other page at the bookmarked heading and flashes it");
+    await ev(I => AFP.bookmarks.jump(I.a, AFP.get(I.a).bmarks.find(b => b.label === "Budget").id), I);
+    await p.waitForFunction(I => String(S.route) === "page-" + I.a && !!document.querySelector(".afp-body .afe-ed h2.afe-flash"), I, { timeout: 10000 });
+    ok(await ev(() => document.querySelector(".afp-body .afe-ed h2.afe-flash").textContent === "Budget"), "the bookmark still finds its heading after a line was added above it");
+    await ev(I => { AFP.update(I.b, { body: "Elsewhere\n\n## Much later" }); go("page-" + I.b); }, I); await p.waitForSelector(".afp-body .afe-ed h2", { timeout: 15000 });
+    await ev(I => { AFP.bookmarks.at = ""; AFP.bookmarks.jump(I.b, AFP.get(I.b).bmarks[0].id); }, I);
+    await p.waitForFunction(() => [...document.querySelectorAll(".toast")].some(t => /has changed or is gone/.test(t.textContent)), null, { timeout: 15000 });
+    await ev(() => ACT["pgk-open"]()); await p.waitForSelector("#modalWrap .pgk-row", { timeout: 10000 });
+    await p.click('#modalWrap .pgk-row:has-text("Later") [data-act="pgk-del"]'); await p.waitForFunction(I => AFP.get(I.b).bmarks.length === 0, I, { timeout: 10000 });
+    const r2 = await rowsOf(), pal = await ev(() => PAL_EXTRA.some(x => { try { return (typeof x.label === "function" ? x.label() : x.label) === "Bookmarks"; } catch (e) { return false; } }));
+    ok(JSON.stringify(r2) === JSON.stringify(["#Money", "Budget Bookmarked page", "#No group", "Same line Bookmarked page"]) && pal, "a rewritten block says so when its bookmark is opened; Remove takes a bookmark off the list; the command palette has Bookmarks: " + JSON.stringify(r2));
+  });
 });
