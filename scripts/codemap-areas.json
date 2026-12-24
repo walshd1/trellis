@@ -294,6 +294,10 @@
    "area": "notes",
    "note": "Fold any heading or list of a page in place (kept on this device, drawn by a style sheet, the text untouched); loaded with the \"editor\" Lazy group."
   },
+  "js/notes/page-links.js": {
+   "area": "notes",
+   "note": "Unlinked mentions under a page with one-click linking, merge a page into another, open a random page (ordinary pages; the slip box has its own); loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."

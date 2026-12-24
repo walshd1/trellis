@@ -635,6 +635,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: unlinked mentions, merge and random page on ordinary pages (they were slip-box only). Under a page, "Unlinked
+  mentions" lists the pages that name it (its title or an alias, whole words) without linking, with the words around
+  the mention; "Link" turns the first mention into a link and can be undone. Page More → "Merge into…" adds the
+  page's text to the end of another page under a heading, moves its sub-pages there, points every link to it (in
+  pages and task notes) at the other page and puts it in the Trash. "Open a random page" is in Page More and the
+  command palette. Tests: IG-61, IGU-52.
 - App: fold any heading or list in a page. The block menu of a heading has "Fold": everything below it, up to the
   next heading of the same or a higher level, is hidden and the heading shows "⋯" (click it to open). A list with
   sub-items folds the same way. Page More has "Fold all" and "Unfold all". Folds are a view on this device: the

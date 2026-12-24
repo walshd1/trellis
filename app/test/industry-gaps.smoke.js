@@ -1570,4 +1570,45 @@ H.run(async () => {
     const l2 = await more(); await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 0, null, { timeout: 10000 }); const v4 = await vis();
     ok(l1 === "Fold all" && v3 === "11000010000c" && l2 === "Unfold all" && v4 === "11111111111C" && await ev(I => AFP.get(I.id).body === I.body, I), "Page More folds every heading and list, then opens them all; the text is still the same: " + [l1, v3, l2, v4].join(" "));
   });
+
+  /* IG-61: unlinked mentions, merge and random page on ordinary pages. A page lists the pages that name it without a
+     link, and Link turns the mention into one (undo puts it back); Merge into… moves text, sub-pages and links to the
+     other page and puts the old one in the Trash; Open a random page opens another page. */
+  await T("IG-61", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const t = AFP.create({ title: "Heat pump", body: "About the pump." }).id, kid = AFP.create({ title: "Pump kid", parentId: t, body: "k" }).id;
+      const a = AFP.create({ title: "Mentions it", body: "Intro line\n\nWe may buy a heat pump next year.\n\n`heat pump` in code" }).id;
+      const b = AFP.create({ title: "Links it", body: "See [[page:" + t + "|the pump]] and [[Heat pump#Costs]] and the heat pump." }).id;
+      const c = AFP.create({ title: "Other", body: "Nothing here about heating. Heat pumps are plural." }).id;
+      const dst = AFP.create({ title: "Heating", body: "Existing text." }).id;
+      const task = createTask({ title: "IG-61 task", notes: "Read [[page:" + t + "]] first" }).id;
+      return { t, kid, a, b, c, dst, task }; });
+    await ev(I => go("page-" + I.t), I); await p.waitForSelector(".pgl-um", { timeout: 15000 });
+    const rows = await ev(() => [...document.querySelectorAll(".pgl-um .pgl-row")].map(r => r.querySelector(".afp-kid").innerText.replace(/\s+/g, " ").trim() + (r.querySelector('[data-act="pgl-link"]') ? " +" : "")));
+    ok(rows.length === 1 && rows[0] === "Mentions it We may buy a heat pump next year. +", "the page lists the one page that names it without a link, with the line around the mention: " + JSON.stringify(rows));
+    await p.click('.pgl-um [data-act="pgl-link"]');
+    await p.waitForFunction(I => /\[\[page:/.test(AFP.get(I.a).body), I, { timeout: 10000 });
+    const linked = await ev(I => ({ body: AFP.get(I.a).body, gone: !document.querySelector(".pgl-um"), back: [...document.querySelectorAll(".afp-back:not(.pgl-um) .afp-kid")].map(x => x.innerText.trim()) }), I);
+    ok(linked.body === "Intro line\n\nWe may buy a [[page:" + I.t + "|heat pump]] next year.\n\n`heat pump` in code" && linked.gone && linked.back.includes("Mentions it"), "Link turns the first plain mention into a link with the words as written; the page moves to Linked from: " + JSON.stringify(linked));
+    await p.click(".toast button"); await p.waitForFunction(I => !/\[\[page:/.test(AFP.get(I.a).body), I, { timeout: 10000 });
+    await p.waitForSelector(".pgl-um", { timeout: 10000 });
+    ok(await ev(I => AFP.get(I.a).body === "Intro line\n\nWe may buy a heat pump next year.\n\n`heat pump` in code", I), "Undo puts the text back and the mention is listed again");
+    // merge the page into another
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.t }), I); await p.waitForSelector('#modalWrap [data-act="pgl-merge"]', { timeout: 10000 });
+    const items = await ev(() => ["pgl-random", "pgl-merge"].map(a => document.querySelector('#modalWrap [data-act="' + a + '"]').innerText.trim()));
+    await p.click('#modalWrap [data-act="pgl-merge"]'); await p.waitForSelector("#afp-pq", { timeout: 10000 }); await p.fill("#afp-pq", "Heating");
+    await p.click('#afp-pres [data-act="afp-pick"]:has-text("Heating")'); await p.waitForSelector('#modalWrap [data-act="pgl-merge-do"]', { timeout: 10000 });
+    const ask = await ev(() => document.querySelector("#modalWrap h2").textContent);
+    await p.click('#modalWrap [data-act="pgl-merge-do"]');
+    await p.waitForFunction(I => String(S.route) === "page-" + I.dst && !!AFP.get(I.t).deletedAt, I, { timeout: 10000 });
+    const m = await ev(I => ({ dst: AFP.get(I.dst).body, kid: AFP.get(I.kid).parentId === I.dst && !AFP.get(I.kid).deletedAt, b: AFP.get(I.b).body, task: S.tasks[I.task].notes, toast: [...document.querySelectorAll(".toast")].some(x => /Merged into Heating/.test(x.textContent)) }), I);
+    ok(items.join("|") === "Open a random page|Merge into…" && ask === "Merge “Heat pump” into “Heating”?", "Page More has both entries and the merge asks first: " + items.join("|") + " / " + ask);
+    ok(m.dst === "Existing text.\n\n## Heat pump\n\nAbout the pump." && m.kid && m.toast, "the text is added under a heading with the old title, the sub-page moves and is not trashed: " + JSON.stringify(m.dst));
+    ok(m.b === "See [[page:" + I.dst + "|the pump]] and [[page:" + I.dst + "#Costs|Heat pump]] and the heat pump." && m.task === "Read [[page:" + I.dst + "]] first", "links by id and by title, in pages and task notes, now point at the other page: " + JSON.stringify([m.b, m.task]));
+    ok(await ev(I => AFP.links.merge(I.c, I.c) === false && (AFP.update(I.c, { locked: true }), AFP.links.merge(I.c, I.dst)) === false && !AFP.get(I.c).deletedAt, I), "a page is not merged into itself, and a locked page is not merged");
+    // random page: never the current one; the palette has the command
+    const rnd = await ev(I => { const seen = new Set(); for (let i = 0; i < 60; i++) seen.add(AFP.links.random(I.dst).id); return { self: seen.has(I.dst), trashed: seen.has(I.t), n: seen.size, pal: PAL_EXTRA.some(x => { try { return (typeof x.label === "function" ? x.label() : x.label) === "Open a random page"; } catch (e) { return false; } }) }; }, I);
+    await ev(I => ACT["pgl-random"](document.body, null, { v: I.dst }), I); await p.waitForFunction(I => /^page-/.test(String(S.route)) && String(S.route) !== "page-" + I.dst, I, { timeout: 10000 });
+    ok(!rnd.self && !rnd.trashed && rnd.n > 1 && rnd.pal, "a random page is another page, never this one or a trashed one, and the command palette offers it: " + JSON.stringify(rnd));
+  });
 });

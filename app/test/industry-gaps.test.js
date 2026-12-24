@@ -894,5 +894,25 @@ ok("IGU-51 folds: which blocks a folded heading or list hides", () => {
     assert.deepStrictEqual([item({ id: "p", body: "# A\n\ntext" }), item({ id: "p", body: "- a\n  - b" }), item({ id: "p", body: "plain\n- flat list" }), item({ id: "p", body: "# A", deletedAt: 1 }), item({ id: "p", body: "# A", mode: "edgeless" })], ["pgf-all:Fold all", "pgf-all:Fold all", "", "", ""]);
   } finally { Object.assign(G, was); }
 });
+ok("IGU-52 page links: mentions are found and linked in plain text only", () => {
+  const keep = ["AFP", "ACT", "PALETTE_PROVIDERS", "addStyle", "NoteTemplates"], was = Object.fromEntries(keep.map(k => [k, G[k]]));
+  const pages = { t: { id: "t", title: "Solar Panel", zk: { box: true, aliases: ["PV module"] } }, q: { id: "q", title: "Roof", body: "" }, lock: { id: "lock", title: "L", body: "solar panel", locked: true } };
+  G.AFP = { pageExtras: [], moreItems: [], get: id => pages[id], titleOf: p => p.title, update: (id, patch) => Object.assign(pages[id], patch), pages: () => Object.values(pages) };
+  G.ACT = {}; G.PALETTE_PROVIDERS = []; G.addStyle = () => {}; G.NoteTemplates = { resolve: inner => ({ p: /^page:t\b/.test(inner) ? pages.t : null }) };
+  try {
+    delete require.cache[require.resolve("../js/notes/page-links.js")]; require("../js/notes/page-links.js"); const L = G.AFP.links;
+    assert.strictEqual(L.mapPlain("a `b` c [[d]] e [f](g) <i> j\n# k\nl\n```\nm\n```\nn", x => x.toUpperCase()), "A `b` C [[d]] E [f](g) <i> J\n# k\nL\n```\nm\n```\nN");
+    assert.strictEqual(L.mapPlain("", x => "[" + x + "]"), "[]");
+    const link = body => { pages.q.body = body; return [L.linkMention("q", "t"), pages.q.body]; };
+    assert.deepStrictEqual(link("We fit a solar panel and another Solar Panel."), [true, "We fit a [[page:t|solar panel]] and another Solar Panel."], "the first mention, in the words as written");
+    assert.deepStrictEqual(link("The PV module is new."), [true, "The [[page:t|PV module]] is new."], "an alias counts");
+    assert.deepStrictEqual(link("solar panels and `solar panel` and [[Solar Panel]]\n## Solar Panel"), [false, "solar panels and `solar panel` and [[Solar Panel]]\n## Solar Panel"], "not inside a longer word, code, a link or a heading");
+    assert.deepStrictEqual(link("Türsolar panel, solar panel."), [true, "Türsolar panel, [[page:t|solar panel]]."], "letters of any script bound a word");
+    assert.strictEqual(L.linkMention("lock", "t"), false, "a locked page is not changed");
+    pages.q.body = "A solar panel here.\nSecond line."; pages.lock.body = "see [[page:t]] and solar panel";
+    assert.deepStrictEqual(L.unlinked("t").map(u => [u.p.id, u.ctx]), [["q", "A solar panel here."]], "pages that already link are left out; the context is the mention's line");
+    pages.t.title = "ab"; pages.t.zk.aliases = []; assert.deepStrictEqual(L.unlinked("t"), [], "a name under three characters is not searched for");
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
