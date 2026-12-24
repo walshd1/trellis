@@ -1525,4 +1525,49 @@ H.run(async () => {
     const r = await ev(I => ({ a: AFP.get(I.a).body, b: AFP.get(I.b).body, shown: !document.querySelector(".afp-doc .afe-ed h2"), toast: [...document.querySelectorAll(".toast")].some(t => /Moved 1 block to Target page/.test(t.textContent)) }), I);
     ok(r.a === "First paragraph\n\nLast paragraph" && r.b === "Already here\n\n## Moving heading" && r.shown && r.toast, "only that block moves, to the end of the other page, as Markdown; a notice names the page: " + JSON.stringify([r.a, r.b]));
   });
+
+  /* IG-60: fold headings and lists. The block menu of a heading folds its section (a page card in it included); a
+     list folds its sub-items; the text is not changed; a fold survives a redraw and leaving the page; the "⋯" opens
+     it; the caret landing in a fold opens it; Page More folds and unfolds all. */
+  await T("IG-60", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); localStorage.removeItem("trellis-page-folds-v1");
+      const card = AFP.create({ title: "Carded page", body: "x" }).id;
+      const id = AFP.create({ title: "Folding", body: "Lead\n\n# One\n\nUnder one\n\n## One A\n\nDeep text\n\n[[page:" + card + "]]\n\nAfter card\n\n# Two\n\n- top\n  - nested item\n- second\n\nEnd text" }).id;
+      return { id, card, body: AFP.get(id).body, at: AFP.get(id).updatedAt }; });
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afp-body .afe-ed h1", { timeout: 15000 });
+    const vis = () => ev(() => { const texts = []; for (const w = document.createTreeWalker(document.querySelector(".afp-body"), NodeFilter.SHOW_TEXT); w.nextNode();) texts.push(w.currentNode);
+      const shown = t => texts.some(n => n.nodeValue.trim() === t && n.parentElement.getClientRects().length > 0), card = document.querySelector(".afp-body > :not(.afp-seg)");
+      return ["Lead", "One", "Under one", "One A", "Deep text", "After card", "Two", "top", "nested item", "second", "End text"].map(t => (shown(t) ? 1 : 0)).join("") + (card && card.getClientRects().length ? "C" : "c"); });
+    const menu = async (sel, label) => { await p.hover(sel); await p.waitForSelector(".afp-doc .afe-grip", { state: "visible", timeout: 10000 }); await p.click(".afp-doc .afe-grip:visible"); await p.waitForSelector(".afe-block-menu", { timeout: 10000 });
+      const it = p.locator(".afe-block-menu .afe-mi").filter({ hasText: new RegExp("^\\S*\\s*" + label + "$") }).first(); const n = await it.count(); if (n) await it.click(); else await p.keyboard.press("Escape"); return n; };
+    const v0 = await vis();
+    ok(v0 === "11111111111C" && await ev(() => !(document.getElementById("pgf-style") || {}).textContent), "nothing is folded at first: " + v0);
+    ok(await menu(".afp-body .afe-ed h1 >> nth=0", "Fold") === 1, "a heading's block menu has Fold");
+    await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 1, null, { timeout: 10000 });
+    const v1 = await vis(), mark = await ev(() => getComputedStyle(document.querySelector(".afp-body .afe-ed h1"), "::after").content);
+    ok(v1 === "11000011111c" && /⋯/.test(mark), "folding a top heading hides its section, the lower heading and the page card in it, up to the next top heading; it shows ⋯: " + v1);
+    const same = await ev(I => ({ body: AFP.get(I.id).body === I.body, at: AFP.get(I.id).updatedAt === I.at, cls: document.querySelector(".afp-body .afe-ed h1").className, ls: Object.keys(JSON.parse(localStorage.getItem("trellis-page-folds-v1")))[0] === I.id }), I);
+    ok(same.body && same.at && !/pgf/.test(same.cls) && same.ls, "the page's text and its edit time are unchanged, the editor's blocks carry no fold marks, the fold is kept on this device under the page: " + JSON.stringify(same));
+    await ev(() => { go("inbox"); }); await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afp-body .afe-ed h1", { timeout: 15000 });
+    await p.waitForFunction(() => !!(document.getElementById("pgf-style") || {}).textContent, null, { timeout: 10000 });
+    ok(await vis() === "11000011111c", "the fold is still there after leaving the page and coming back");
+    ok(await menu(".afp-body .afe-ed ul >> nth=0", "Fold") === 1, "a list with sub-items has Fold too");
+    await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 2, null, { timeout: 10000 });
+    const v2 = await vis();
+    ok(v2 === "11000011011c", "folding the list hides its sub-item only: " + v2);
+    // the ⋯ after the folded heading opens it
+    const box = await ev(() => { const h = document.querySelector(".afp-body .afe-ed h1"), r = document.createRange(); r.selectNodeContents(h); const rs = r.getClientRects(), last = rs[rs.length - 1]; return { x: last.right + 14, y: (last.top + last.bottom) / 2 }; });
+    await p.mouse.click(box.x, box.y);
+    await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 1, null, { timeout: 10000 });
+    ok(await vis() === "11111111011C", "a click on the ⋯ after the heading opens its section");
+    // the caret landing inside a folded list opens it
+    await ev(() => { const li = [...document.querySelectorAll(".afp-body .afe-ed li")].find(x => x.textContent.trim() === "nested item"), r = document.createRange(); r.selectNodeContents(li); r.collapse(false); document.querySelector(".afp-body .afe-ed ul").closest(".afe-ed").focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 0, null, { timeout: 10000 });
+    ok(await vis() === "11111111111C" && await ev(() => localStorage.getItem("trellis-page-folds-v1") === null), "a fold opens when the caret lands inside it; with none left the device keeps nothing");
+    // Page More: Fold all, then Unfold all
+    const more = async label => { await ev(I => ACT["afp-more"](document.body, null, { v: I.id }), I); await p.waitForSelector('#modalWrap [data-act="pgf-all"]', { timeout: 10000 }); const t = (await p.locator('#modalWrap [data-act="pgf-all"]').innerText()).trim(); await p.click('#modalWrap [data-act="pgf-all"]'); return t; };
+    const l1 = await more(); await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 4, null, { timeout: 10000 }); const v3 = await vis();
+    const l2 = await more(); await p.waitForFunction(() => AFP.folds.keys(document.querySelector(".afp-body").dataset.afpDoc).size === 0, null, { timeout: 10000 }); const v4 = await vis();
+    ok(l1 === "Fold all" && v3 === "11000010000c" && l2 === "Unfold all" && v4 === "11111111111C" && await ev(I => AFP.get(I.id).body === I.body, I), "Page More folds every heading and list, then opens them all; the text is still the same: " + [l1, v3, l2, v4].join(" "));
+  });
 });

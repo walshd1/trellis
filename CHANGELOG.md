@@ -635,6 +635,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: fold any heading or list in a page. The block menu of a heading has "Fold": everything below it, up to the
+  next heading of the same or a higher level, is hidden and the heading shows "⋯" (click it to open). A list with
+  sub-items folds the same way. Page More has "Fold all" and "Unfold all". Folds are a view on this device: the
+  page's text is not changed and nothing syncs; a fold opens by itself when the caret lands inside it. Tests: IG-60,
+  IGU-51.
 - App: move one block to another page from its own menu. The block menu (the grip beside a block) has "Move to…":
   pick a page or a task by name and the block leaves this page and is added at the end of the other's text. Until
   now this needed the block selected first (Esc) and the selection bar. Test: IG-59.

@@ -870,5 +870,29 @@ ok("IGU-50 JSON Canvas: a board out and back; colours, sides, arrowheads; what i
     assert.deepStrictEqual(C.fromCanvas({ nodes: [] }, o), { elements: [], skipped: 0 });
   } finally { G.TrellisEdgeless = wasM; }
 });
+ok("IGU-51 folds: which blocks a folded heading or list hides", () => {
+  const more = [], was = { AFTER: G.AFTER, document: G.document, MutationObserver: G.MutationObserver, ACT: G.ACT, lsGetJSON: G.lsGetJSON, lsSetJSON: G.lsSetJSON };
+  G.lsGetJSON = (k, d) => d; G.lsSetJSON = () => {};
+  G.AFP = { moreItems: more }; G.AFE = { registerBlockMenu: () => {} }; G.AFTER = []; G.ACT = G.ACT || {};
+  G.document = { addEventListener: () => {}, getElementById: () => null, querySelectorAll: () => [] }; G.MutationObserver = class { observe() {} };
+  try {
+    delete require.cache[require.resolve("../js/notes/page-folds.js")]; require("../js/notes/page-folds.js"); const F = G.AFP.folds;
+    const h = (level, key) => ({ kind: "h", level, key }), x = { kind: "x" }, l = key => ({ kind: "l", key });
+    const seq = [x, h(1, "a"), x, h(2, "b"), x, l("L"), h(2, "c"), x, h(1, "d"), x];
+    const show = set => F.plan(seq, new Set(set)).map(r => (r.hide ? "-" : r.folded ? "F" : ".")).join("");
+    assert.strictEqual(show([]), "..........");
+    assert.strictEqual(show(["b"]), "...F--....", "a folded heading hides up to the next heading of its level");
+    assert.strictEqual(show(["a"]), ".F------..", "a higher heading hides the lower ones under it");
+    assert.strictEqual(show(["a", "b", "c"]), ".F------..", "folds inside a folded section wait until it opens");
+    assert.strictEqual(show(["c", "d"]), "......F-F-", "the last section runs to the end");
+    assert.strictEqual(show(["L"]), ".....F....", "a folded list hides nothing but its own sub-items");
+    assert.strictEqual(show(["b", "L"]), "...F--....", "a list inside a folded section is hidden, not folded");
+    assert.strictEqual(show(["zz"]), "..........", "an unknown key folds nothing");
+    assert.deepStrictEqual(F.plan([], new Set(["a"])), []);
+    assert.deepStrictEqual(F.plan([h(3, "k"), x, h(4, "m"), x, h(3, "n")], new Set(["k"])).map(r => r.hide), [false, true, true, true, false]);
+    const item = (p, n) => more[0](p, (act, icon, label) => act + ":" + label) || "";
+    assert.deepStrictEqual([item({ id: "p", body: "# A\n\ntext" }), item({ id: "p", body: "- a\n  - b" }), item({ id: "p", body: "plain\n- flat list" }), item({ id: "p", body: "# A", deletedAt: 1 }), item({ id: "p", body: "# A", mode: "edgeless" })], ["pgf-all:Fold all", "pgf-all:Fold all", "", "", ""]);
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
