@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: different states per work item type. In a project with workflow states and work item types, project settings
+  gain "States per type": untick a state a type never uses, and a task of that type can no longer be moved there
+  (the task panel greys it out). Tests: IG-42, IGU-36.
 - App: project details and projects that wait for other projects. Project settings gain Lead, Health and Priority
   and "Starts after these projects" (a link that would close a loop is not offered). The Projects page has a Table
   switch that lists these fields, and the Timeline draws a line between the two projects' bars, in the warning

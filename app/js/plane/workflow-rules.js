@@ -12,7 +12,9 @@
  * Plane.stateGuard (asked by Plane.setTaskState before a move), adds a Plane.psSections entry (the Workflow rules
  * section of project settings), a DRAWER_AFTER entry (the task panel's State list greys out the refused states) and the
  * actions plf-allow, plf-note and form:plf-move.
- * API: Plane.flowAllows(project, fromId, toId) → boolean; Plane.flowNeedsNote(project, toId) → boolean.
+ * API: Plane.flowAllows(project, fromId, toId) → boolean; Plane.flowNeedsNote(project, toId) → boolean;
+ * Plane.typeAllowsState(project, typeId, stateId) → boolean (row T42: a work item type's own states; the same guard
+ * refuses a move to a state the task's type does not use; test IG-42, IGU-36).
  * Tests: test/industry-gaps.smoke.js (IG-22), test/industry-gaps.test.js (IGU-17).
  */
 (function () {
@@ -22,11 +24,14 @@
   const flowAllows = (p, fromId, toId) => { const to = fromId && p && p.flow && p.flow[fromId]; return !Array.isArray(to) || fromId === toId || to.includes(toId); };
   /** Whether a move into the state needs a comment. */
   const flowNeedsNote = (p, toId) => !!(p && Array.isArray(p.flowNote) && p.flowNote.includes(toId));
-  Object.assign(P, { flowAllows, flowNeedsNote });
+  /** Whether a work item type may be in the state: a type with a `states` list only uses those (js/plane/type-states.js sets it). */
+  const typeAllowsState = (p, typeId, stateId) => { const ty = typeId && p && Array.isArray(p.itemTypes) && p.itemTypes.find(x => x.id === typeId); return !ty || !Array.isArray(ty.states) || ty.states.includes(stateId); };
+  Object.assign(P, { flowAllows, flowNeedsNote, typeAllowsState });
   let pass = false; // true while the comment dialog's own move runs
   /** Asked by Plane.setTaskState before a person's move: false refuses it (with a message, or the comment dialog). */
   P.stateGuard = (t, from, s) => {
     const p = S.projects[t.projectId]; if (pass || !p) return true;
+    if (!typeAllowsState(p, t.typeId, s.id)) { toast(T("typeBlocked", "This type of item doesn't use the state “{b}” in this project.", { b: s.name })); renderDrawer(); scheduleRender(); return false; }
     if (!flowAllows(p, from && from.id, s.id)) { toast(T("blocked", "A task can't move from “{a}” to “{b}” in this project.", { a: from.name, b: s.name })); renderDrawer(); scheduleRender(); return false; }
     if (!flowNeedsNote(p, s.id)) return true;
     openModal(String(html`<h2>${T("noteTitle", "Move to “{s}”", { s: s.name })}</h2><p class="sub">${T("noteSub", "This project asks for a comment on this move.")}</p>

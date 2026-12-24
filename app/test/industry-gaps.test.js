@@ -43,7 +43,7 @@ G.planeGroupOf = t => { const s = G.planeStateOf(t); return s ? s.group : G.Plan
 const TYPES = {};
 G.AFTER = []; G.AFDB = { pmExtras: [], registerType: (id, d) => { TYPES[id] = d; }, _h: { fieldsOf: p => (p && p.fields) || [], projOf: t => G.S.projects[t.projectId], typeOf: f => TYPES[f.type] || {}, isEmpty: v => v == null || v === "" || (Array.isArray(v) && !v.length),
   getV: (t, f) => (TYPES[f.type] && TYPES[f.type].value ? TYPES[f.type].value(t, f) : (t.cf || {})[f.id]), optOf: (f, id) => (f.options || []).find(o => o.id === id), fmtNum: v => String(v) } };
-require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); G.activeProjects = () => Object.values(G.S.projects || {}).filter(p => !p.deletedAt); require("../js/plane/multi-home.js"); G.MODAL_AFTER = G.MODAL_AFTER || []; G.OrgWs = { _h: { tagMeta: () => G.S.settings.tagMeta || {}, setTagMeta: () => {} } }; require("../js/plane/tag-groups.js"); require("../js/plane/on-time.js"); require("../js/plane/commit-links.js"); const uiState = { pop: null, confirm: null }; G.BUCKET_MENU = G.BUCKET_MENU || []; G.ProjectUI._gh = { ui: () => uiState }; require("../js/plane/column-actions.js"); G.AFDB.getV = G.AFDB.getV || ((t, f) => (t.cf || {})[f.id]); require("../js/projects/prop-types-more.js"); G.prioLabel = G.prioLabel || (n => "P" + n); require("../js/plane/project-links.js"); // the rule itself; the drawn form is the browser test's
+require("../js/projects/formula.js"); require("../js/projects/form-logic.js"); require("../js/plane/releases.js"); require("../js/plane/workflow-rules.js"); require("../js/plane/baselines.js"); require("../js/plane/critical-path.js"); require("../js/plane/gantt-tools.js"); require("../js/plane/goal-targets.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"]; G.parseYmd = d => new Date(String(d).slice(0, 10) + "T00:00:00Z"); G.ymd = d => d.toISOString().slice(0, 10); require("../js/plane/rules.js"); G.setInterval = si; G.setTimeout = so; } G.SP = require("../js/tasks/time-tracking.js"); G.saveDownload = () => {}; require("../js/tasks/billable.js"); { const si = G.setInterval, so = G.setTimeout; G.setInterval = G.setTimeout = () => 0; G.compileFilter = () => ({ test: () => false }); G.ViewSubs = require("../js/views/view-subs.js"); G.setInterval = si; G.setTimeout = so; } require("../js/plane/sprint-plan.js"); require("../js/plane/auto-assign.js"); G.ProjectUI._h = { SORTS: [["manual", "Manual"]], LIST_VAL: {} }; require("../js/plane/votes.js"); G.activeProjects = () => Object.values(G.S.projects || {}).filter(p => !p.deletedAt); require("../js/plane/multi-home.js"); G.MODAL_AFTER = G.MODAL_AFTER || []; G.OrgWs = { _h: { tagMeta: () => G.S.settings.tagMeta || {}, setTagMeta: () => {} } }; require("../js/plane/tag-groups.js"); require("../js/plane/on-time.js"); require("../js/plane/commit-links.js"); const uiState = { pop: null, confirm: null }; G.BUCKET_MENU = G.BUCKET_MENU || []; G.ProjectUI._gh = { ui: () => uiState }; require("../js/plane/column-actions.js"); G.AFDB.getV = G.AFDB.getV || ((t, f) => (t.cf || {})[f.id]); require("../js/projects/prop-types-more.js"); G.prioLabel = G.prioLabel || (n => "P" + n); require("../js/plane/project-links.js"); require("../js/plane/type-states.js"); // the rule itself; the drawn form is the browser test's
 const P = G.Plane;
 let seq = 0;
 const mk = f => { const t = Object.assign({ id: "t" + ++seq, title: "Task " + seq, status: "next", notes: "", tags: [], contexts: [], steps: [], comments: [], attachments: [], links: [], relations: [], activity: [], createdAt: NOW - 30 * D }, f); G.S.tasks[t.id] = t; return t; };
@@ -248,7 +248,7 @@ ok("IGU-17 workflow rules: which state may follow which, a comment needed on a m
   G.ACT["form:plf-move"]({ id: { value: t.id }, state: { value: "c" }, text: { value: " Reviewed " } });
   assert.deepStrictEqual([moves, t.comments.map(c => c.text), P.stateGuard(t, st[0], st[2])], [[[t.id, "c", true]], ["Reviewed"], false]);
   G.ACT["plf-note"]({ dataset: { pid: "p", v: "c" }, checked: false }); assert.deepStrictEqual(p.flowNote, []);
-  p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 1](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
+  p.flow = { a: ["b"] }; const opts = ["a", "b", "c"].map(value => ({ value, disabled: false })); G.DRAWER_AFTER[G.DRAWER_AFTER.length - 2](t, { querySelector: q => (q === "#pl-d-state" ? { options: opts } : null) });
   assert.deepStrictEqual(opts.map(o => o.disabled), [false, false, true]);
 });
 ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the summary, set and clear with undo", () => {
@@ -578,7 +578,7 @@ ok("IGU-35 projects that wait for projects: the list, loops refused, the table r
     { id: "b", name: "Bravo", lead: "", health: "", priority: 4, pct: 0, start: "", due: "", after: ["Alpha"] }, { id: "c", name: "charlie", lead: "", health: "", priority: 4, pct: 0, start: "", due: "", after: ["Bravo"] },
     { id: "a", name: "Alpha", lead: "Kim", health: "on", priority: 2, pct: 40, start: "2026-12-01", due: "2026-12-05", after: [] }, { id: "f", name: "After gone", lead: "", health: "", priority: 0, pct: 0, start: "", due: "", after: ["Alpha"] }]);
   G.S.projects = pj; const was = G.activeProjects; G.activeProjects = () => [pj.a, pj.b, pj.c, pj.f];
-  try { const sec = P.psSections[P.psSections.length - 1], a = sec(pj.a), b = sec(pj.b);
+  try { const sec = P.psSections[P.psSections.length - 2], a = sec(pj.a), b = sec(pj.b);
     assert.match(a, /^<section class="plpl-ps"><h3>Details<\/h3>/); assert.match(a, /data-k="lead" data-pid="a" value="Kim"/); assert.match(a, /<option value="on" selected>On track<\/option>/); assert.match(a, /<option value="2" selected>/);
     assert.deepStrictEqual((a.match(/<option value="([a-f])">/g) || []), [], "every other project waits for this one, so none is offered");
     assert.match(b, /class="chip plpl-chip">Alpha<button class="icon-btn sm" data-act="plpl-after-del" data-pid="b" data-v="a" aria-label="Stop waiting for Alpha">/); assert.deepStrictEqual((b.match(/<option value="([a-f])">/g) || []), ['<option value="f">']);
@@ -589,6 +589,25 @@ ok("IGU-35 projects that wait for projects: the list, loops refused, the table r
       assert.deepStrictEqual([pj.c.lead, pj.c.health, pj.c.priority, pj.a.after, pj.c.after, saved.length], ["Sam", "", 4, undefined, ["a"], 9]);
     } finally { P._psSave = ps; }
   } finally { G.activeProjects = was; G.S.projects = {}; }
+});
+ok("IGU-36 states per work item type: which states a type uses, the guard, the settings section", () => {
+  reset(); const P = G.Plane, sts = [{ id: "a", name: "Todo", group: "unstarted", order: 1 }, { id: "b", name: "Doing", group: "started", order: 2 }, { id: "c", name: "Done", group: "completed", order: 3 }];
+  const pr = { id: "p", states: sts, itemTypes: [{ id: "bug", name: "Bug", icon: "B", states: ["c", "a", "gone"] }, { id: "story", name: "Story" }] };
+  assert.deepStrictEqual([P.typeAllowsState(pr, "bug", "a"), P.typeAllowsState(pr, "bug", "b"), P.typeAllowsState(pr, "story", "b"), P.typeAllowsState(pr, "epic", "b"), P.typeAllowsState(pr, null, "b"), P.typeAllowsState({ id: "q" }, "bug", "b"), P.typeAllowsState(null, "bug", "b")], [true, false, true, true, true, true, true]);
+  assert.deepStrictEqual([P.typeStates(pr, pr.itemTypes[0]), P.typeStates(pr, pr.itemTypes[1])], [["a", "c"], ["a", "b", "c"]]);
+  G.S.projects = { p: pr }; const toasts = []; const wasToast = G.toast; G.toast = m => toasts.push(m);
+  try { const t = { id: "t", projectId: "p", typeId: "bug", state: "a" };
+    assert.deepStrictEqual([P.stateGuard(t, sts[0], sts[1]), P.stateGuard(t, sts[0], sts[2]), P.stateGuard({ id: "u", projectId: "p", typeId: "story", state: "a" }, sts[0], sts[1]), toasts], [false, true, true, ["This type of item doesn't use the state “Doing” in this project."]]);
+    const sec = P.psSections[P.psSections.length - 1], h = sec(pr);
+    assert.match(h, /^<section class="plts-ps"><h3>States per type<\/h3>/); assert.match(h, /data-plts="bug"[\s\S]*data-v="bug" data-x="a" checked aria-label="Bug uses Todo"[\s\S]*data-v="bug" data-x="b"\s+aria-label="Bug uses Doing"/);
+    assert.deepStrictEqual([sec({ id: "q", states: sts }), sec({ id: "q", itemTypes: pr.itemTypes }), sec({ id: "q", states: sts.slice(0, 1), itemTypes: pr.itemTypes })], ["", "", ""]);
+    const saved = []; const ps = P._psSave, rf = P.psRefresh; P._psSave = p => saved.push(p.id); P.psRefresh = () => saved.push("refresh");
+    try { const act = (v, x, checked) => G.ACT["plts-set"]({ dataset: { pid: "p", v, x }, checked });
+      act("bug", "b", true); assert.strictEqual("states" in pr.itemTypes[0], false, "all ticked: the list goes");
+      act("story", "b", false); act("story", "c", false); act("story", "a", false); act("nope", "a", false); act("story", "zz", true);
+      assert.deepStrictEqual([pr.itemTypes[1].states, saved, toasts[1]], [["a"], ["p", "p", "p", "refresh", "p"], "A type needs at least one state."]);
+    } finally { P._psSave = ps; P.psRefresh = rf; }
+  } finally { G.toast = wasToast; G.S.projects = {}; }
 });
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

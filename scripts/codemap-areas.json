@@ -2027,6 +2027,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/type-states.js": {
+   "area": "plane",
+   "note": "Which of a project's states each work item type uses; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/project-links.js": {
    "area": "plane",
    "note": "Project lead, health and priority, the Projects page table, and projects that wait for other projects with their lines on the Timeline; loaded with the \"planepages\" Lazy group."

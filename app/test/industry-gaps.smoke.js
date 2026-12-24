@@ -1051,4 +1051,28 @@ H.run(async () => {
     ok(deps.join(" | ") === "a>b:ok:Dep Bravo starts after Dep Alpha | a>c:late:Dep Charlie starts after Dep Alpha · it starts before that project ends" && await ev(() => document.querySelectorAll("#viewBody .plpl-deps").length === 1), "the Timeline draws both links, the early starter marked late: " + JSON.stringify(deps));
     await ev(I => { Object.values(I).forEach(id => { const x = S.projects[id]; x.after = []; saveProject(x); }); }, I);
   });
+
+  /* IG-42: states per work item type. Project settings list each type with the project's states; a state a type does
+     not use is refused when a task of that type is moved there and greyed out in the task panel; another type still
+     moves there; a type keeps at least one state. */
+  await T("IG-42", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("planepages"); const pr = createProject({ name: "Typed states" }); Plane.enableStates(S.projects[pr.id]);
+      const P0 = S.projects[pr.id]; P0.itemTypes = [{ id: "ty-bug", name: "Bug <b>", icon: "🐞", fields: null }, { id: "ty-story", name: "Story", icon: "📖", fields: null }]; saveProject(P0);
+      const st = Plane.sortStates(P0.states), a = st.find(s => s.group === "unstarted"), b = st.find(s => s.group === "started"), c = st.find(s => s.group === "completed");
+      const bug = createTask({ title: "Crash", status: "next", projectId: pr.id, typeId: "ty-bug" }), story = createTask({ title: "Login", status: "next", projectId: pr.id, typeId: "ty-story" });
+      Plane.setTaskState(bug.id, a.id); Plane.setTaskState(story.id, a.id); go("project-settings-" + pr.id); return { pid: pr.id, a: a.id, b: b.id, c: c.id, bName: b.name, bug: bug.id, story: story.id, n: st.length }; });
+    await p.waitForSelector('#viewBody .plts-ps [data-plts="ty-bug"]', { timeout: 10000 });
+    const sec = await ev(() => ({ rows: document.querySelectorAll("#viewBody .plts-ps [data-plts]").length, boxes: document.querySelectorAll('#viewBody .plts-ps [data-plts="ty-bug"] input:checked').length, name: document.querySelector('#viewBody .plts-ps [data-plts="ty-bug"] .plts-ty').innerHTML.includes("&lt;b&gt;") }));
+    ok(sec.rows === 2 && sec.boxes === I.n && sec.name, "project settings list each type with every state ticked, names escaped: " + JSON.stringify(sec));
+    await p.uncheck(`#viewBody .plts-ps [data-plts="ty-bug"] input[data-x="${I.b}"]`); await p.waitForFunction(I => (S.projects[I.pid].itemTypes[0].states || []).length === I.n - 1, I, { timeout: 10000 });
+    const moved = await ev(I => { Plane.setTaskState(I.bug, I.b); Plane.setTaskState(I.story, I.b); return { bug: S.tasks[I.bug].state === I.a, story: S.tasks[I.story].state === I.b, toast: [...document.querySelectorAll(".toast")].map(x => x.textContent).join("|"), ok: [Plane.typeAllowsState(S.projects[I.pid], "ty-bug", I.b), Plane.typeAllowsState(S.projects[I.pid], "ty-story", I.b), Plane.typeAllowsState(S.projects[I.pid], "epic", I.b)] }; }, I);
+    ok(moved.bug && moved.story && moved.toast.includes(I.bName) && moved.ok.join() === "false,true,true", "a Bug can't move to the unticked state, a Story can: " + JSON.stringify(moved));
+    await ev(I => openDrawer(I.bug), I); await p.waitForSelector("#pl-d-state", { timeout: 10000 });
+    const opts = await ev(I => [...document.querySelectorAll("#pl-d-state option")].filter(o => o.disabled).map(o => o.value).join() === I.b, I);
+    ok(opts, "the task panel greys out the state its type does not use");
+    await ev(() => closeDrawer()); await ev(I => go("project-settings-" + I.pid), I); await p.waitForSelector('#viewBody .plts-ps [data-plts="ty-story"]', { timeout: 10000 });
+    const one = await ev(I => { const pr = S.projects[I.pid], ids = pr.states.map(s => s.id); ids.slice(1).forEach(x => ACT["plts-set"]({ dataset: { pid: I.pid, v: "ty-story", x }, checked: false })); const kept = pr.itemTypes[1].states.join() === ids[0]; ACT["plts-set"]({ dataset: { pid: I.pid, v: "ty-story", x: ids[0] }, checked: false }); const still = pr.itemTypes[1].states.join() === ids[0];
+      ids.forEach(x => ACT["plts-set"]({ dataset: { pid: I.pid, v: "ty-story", x }, checked: true })); return { kept, still, all: !("states" in pr.itemTypes[1]) }; }, I);
+    ok(one.kept && one.still && one.all, "a type keeps at least one state, and ticking them all again removes its list: " + JSON.stringify(one));
+  });
 });
