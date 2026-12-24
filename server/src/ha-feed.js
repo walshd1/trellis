@@ -213,7 +213,16 @@ function createFeed(dataDir, opts = {}) {
         if (!k) { if (scanned) { feed.note(f.rel, false); n++; } else known.set(f.rel, { size: f.st.size, mtimeMs: f.st.mtimeMs, ino: f.st.ino, sha256: null }); continue; }
         if (k.size !== f.st.size || k.mtimeMs !== f.st.mtimeMs || k.ino !== f.st.ino) { feed.note(f.rel, false); n++; }
       }
-      for (const rel of [...known.keys()]) if (!seen.has(rel) && !ring.some(e => !e.ready && e.path === rel)) { known.delete(rel); feed.note(rel, true); n++; }
+      const pending = rel => ring.some(e => !e.ready && e.path === rel);
+      for (const rel of [...known.keys()]) {
+        if (seen.has(rel) || pending(rel)) continue;
+        // Not in the list is not yet "removed": a file written (and noted, and hashed) after the folder was listed is
+        // missing from it too. Look at the file itself; only one that is really gone is a delete. Any other error
+        // (EMFILE, EIO …) is not a delete either: the next scan looks again.
+        try { await fsp.lstat(path.join(dataDir, ...rel.split("/"))); continue; } catch (e) { if (!isGone(e)) continue; }
+        if (!known.has(rel) || pending(rel)) continue; // noted meanwhile
+        known.delete(rel); feed.note(rel, true); n++;
+      }
       scanned = true;
       return n;
     },

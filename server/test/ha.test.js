@@ -302,6 +302,30 @@ describe("the standby's parsers and puller against a fake primary", () => {
       fs.writeFileSync(path.join(dir, "g.json"), "new"); assert.equal(await feed.scan(), 1, "the scan reports an unreported file");
     } finally { feed.close(); }
   });
+  test("feed: a file written while a scan is listing the folder is not reported as deleted", async () => {
+    // The scan lists the folder, then takes every known file missing from that list as removed. A file written and
+    // noted after the list was read, and hashed before the scan got to that step, was reported as a delete: a standby
+    // removed a file the primary has until the next scan (this is what made the test above fail in CI now and then).
+    const dir = tmpDir("feed-race");
+    const fsp = require("node:fs/promises"), realDir = fsp.readdir;
+    const feed = HAF.createFeed(dir, { scanMs: 0, instance: "inst" });
+    try {
+      await feed.scan(); // the first scan only learns what is there
+      const late = path.join(dir, "late.json"); let once = true;
+      fsp.readdir = async function (p, ...a) {
+        const list = await realDir.call(this, p, ...a);
+        if (once && p === dir) { once = false; fs.writeFileSync(late, "x"); HAF.noteWrite(late); await waitUntil(() => feed.seq() === 1, 10000); }
+        return list; // read before the write: the file is not in it
+      };
+      assert.equal(await feed.scan(), 0, "the scan adds no entry for the file");
+      assert.deepEqual(feed.since(0, "inst").changes.map(x => [x.path, !!x.deleted]), [["late.json", false]]);
+      fsp.readdir = realDir;
+      assert.equal(await feed.scan(), 0, "and the next scan knows the file");
+      fs.rmSync(late); assert.equal(await feed.scan(), 1, "a file really removed without a note is still reported");
+      await waitUntil(() => feed.seq() === 2, 10000);
+      assert.deepEqual(feed.since(1, "inst").changes, [{ seq: 2, path: "late.json", deleted: true }]);
+    } finally { fsp.readdir = realDir; feed.close(); }
+  });
   test("feed: a file that is there but cannot be read now (EMFILE) is never reported or listed as deleted", async () => {
     const dir = tmpDir("feed-emfile");
     const fsp = require("node:fs/promises"), realRead = fsp.readFile, realStat = fsp.stat;

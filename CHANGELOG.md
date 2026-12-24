@@ -629,6 +629,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- Server (standby replication): a file written while the change feed's safety-net scan was listing the data folder
+  could be reported to the standby as deleted (the scan took "known but not in the list" as removed), so the standby
+  removed a file the primary has until the next scan, a minute later, reported it again. The scan now looks at the
+  file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
+  server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
+  without the fix).
 - App: whiteboards as JSON Canvas files (the open `.canvas` format), both ways. A board's Export menu has "Board as
   JSON Canvas": shapes, texts, sticky notes and notes become text nodes, cards of pages become file nodes, frames
   become groups, a mind map becomes its outline, attached connectors become edges; pen strokes, pictures and free
