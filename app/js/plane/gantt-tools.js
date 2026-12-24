@@ -44,7 +44,7 @@
   }
   /** The model of a drawn Gantt (root holds its .g-ctl and .g-wrap). */
   function ganttModel(root, title) {
-    const dw = ProjectUI._gh.DW, from = root.querySelector('[data-act-change="pj-grange"][data-v="from"]').value, tracks = [...root.querySelectorAll(".g-wrap .g-row")];
+    const dw = ProjectUI._gantt.dayW(root), from = root.querySelector('[data-act-change="pj-grange"][data-v="from"]').value, tracks = [...root.querySelectorAll(".g-wrap .g-row")];
     const rows = tracks.map(row => ({ name: (row.querySelector(".g-name") || {}).textContent || "", bars: [...row.querySelectorAll(".g-track > [data-gbar], .g-track > [data-gsum]")].map(b => ({ x: parseFloat(b.style.left) || 0, w: parseFloat(b.style.width) || 0, color: getComputedStyle(b).borderTopColor, done: b.classList.contains("done") })) }));
     const track = root.querySelector(".g-wrap .g-track");
     return { title, from, days: Math.round((track ? parseFloat(track.style.width) : 0) / dw), dw, today: today(), rows: rows.map(r => Object.assign(r, { name: r.name.trim() })) };

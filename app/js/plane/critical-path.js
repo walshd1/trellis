@@ -40,7 +40,7 @@
     const on = !!state().crit;
     ctl.insertAdjacentHTML("beforeend", String(html`<label class="lbl pj-check plc-ctl"><input type="checkbox" data-act-change="plc-on" ${on ? "checked" : ""}> ${T("on", "Critical path")}</label>`));
     if (!on) return;
-    const cp = criticalPath(all().filter(t => t.projectId === p.id)), DW = ProjectUI._gh.DW;
+    const cp = criticalPath(all().filter(t => t.projectId === p.id)), DW = ProjectUI._gantt.dayW(body); // px per day at the Gantt's zoom
     body.querySelectorAll(".g-track > [data-gbar]").forEach(bar => {
       const n = cp.slack[bar.dataset.gbar]; if (n == null) return;
       if (!n) { bar.classList.add("g-crit"); bar.title = T("critical", "Critical: a delay moves the project's last day") + " · " + bar.title; return; }

@@ -294,7 +294,7 @@
      (loaded on first draw, prefetched when idle). These stubs keep their places (projectViewHTML, BODY.timeline, the timeline
      AFTER, bindViews): before the group is in, a Gantt view or the Timeline shows "Loading…" and the body is drawn again once
      it has loaded, only while that placeholder is still on screen and no field in the body has focus. */
-  Lazy.group("gantt", { files: ["js/projects/project-gantt.js"], eager: "idle", kb: 18, area: "projects" });
+  Lazy.group("gantt", { files: ["js/projects/project-gantt.js"], eager: "idle", kb: 22, area: "projects" });
   const GT = () => (Lazy.loaded("gantt") ? window.ProjectUI._gantt : null);
   let ganttWaiting = false;
   /** The placeholder drawn until the "gantt" group is in; asks for it once and redraws the body when it arrives. */

@@ -43,7 +43,7 @@
   AFTER.push(() => {
     const p = projectOpen(), body = document.getElementById("viewBody"), ctl = p && body && body.querySelector(".g-ctl"); if (!ctl || ctl.querySelector(".plb-ctl")) return;
     ctl.insertAdjacentHTML("beforeend", String(controls(p)));
-    const b = p.baseline, DW = ProjectUI._gh.DW; if (!b) return;
+    const b = p.baseline, DW = ProjectUI._gantt.dayW(body); if (!b) return; // px per day at the Gantt's zoom
     body.querySelectorAll(".g-track > [data-gbar]").forEach(bar => {
       const t = S.tasks[bar.dataset.gbar], d = t && baselineDrift(b, t); if (!d) return;
       const left = parseFloat(bar.style.left) - d.start * DW, days = diffDays(b.dates[t.id][0], b.dates[t.id][1]) + 1;

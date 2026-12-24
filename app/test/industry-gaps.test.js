@@ -264,7 +264,7 @@ ok("IGU-18 baselines: a snapshot of planned dates, the difference per task, the 
   assert.deepStrictEqual([p.baseline.at, Object.keys(p.baseline.dates).sort(), toasts[0].msg], [TODAY, [a.id, c.id, e.id].sort(), "Baseline saved"]);
   const kept = p.baseline; G.ACT["plb-clear"]({ dataset: { v: "p" } }); assert.deepStrictEqual([p.baseline, toasts[1].msg], [null, "Baseline cleared"]); toasts[1].undo(); assert.strictEqual(p.baseline, kept); toasts[0].undo(); assert.strictEqual(p.baseline, null);
   G.ACT["plb-set"]({ dataset: { v: "nope" } }); assert.strictEqual(toasts.length, 2);
-  p.baseline = base; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 }; const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) };
+  p.baseline = base; G.S.route = "project-p"; G.ProjectUI._gantt = { dayW: () => 30 }; const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) };
   const bar = { dataset: { gbar: a.id }, style: { left: "120px", width: "180px" }, insertAdjacentHTML: (w, h) => made.push(w + h) }, doc = G.document.getElementById;
   G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => [bar, { dataset: { gbar: c.id }, style: {}, insertAdjacentHTML: () => { throw Error("no strip for a task outside the baseline"); } }] } : null);
   G.AFTER[G.AFTER.length - 11](); G.document.getElementById = doc; G.S.route = ""; // the baselines entry
@@ -281,7 +281,7 @@ ok("IGU-19 critical path: slack from precedes / blocking links and lag; lone tas
   c.relations[0].lag = 3; assert.strictEqual(P.criticalPath([a, b, c, e]).slack[c.id], 1); c.relations[0].lag = 9; assert.strictEqual(P.criticalPath([a, b, c, e]).slack[c.id], 0);
   link(e, a, "precedes"); const loop = P.criticalPath([a, b, e]); assert.deepStrictEqual([typeof loop.slack[a.id], loop.end], ["number", d(8)]);
   assert.deepStrictEqual(P.criticalPath([fin, und]), { end: null, slack: {} });
-  G.S.projects.p = { id: "p" }; [a, b, c].forEach(t => { t.projectId = "p"; }); e.relations = []; e.projectId = "p"; c.relations[0].lag = 0; G.S.route = "project-p"; G.ProjectUI._gh = { DW: 30 };
+  G.S.projects.p = { id: "p" }; [a, b, c].forEach(t => { t.projectId = "p"; }); e.relations = []; e.projectId = "p"; c.relations[0].lag = 0; G.S.route = "project-p"; G.ProjectUI._gantt = { dayW: () => 30 };
   const made = [], ctl = { querySelector: () => null, insertAdjacentHTML: (w, h) => made.push(h) }, barOf = t => ({ dataset: { gbar: t.id }, style: { left: "0px", width: "60px" }, title: "x", classList: { add: k => made.push(t.id + ":" + k) }, insertAdjacentHTML: (w, h) => made.push(h) });
   const bars = [barOf(a), barOf(c)], doc = G.document.getElementById, run = () => { made.length = 0; G.document.getElementById = id => (id === "viewBody" ? { querySelector: q => (q === ".g-ctl" ? ctl : null), querySelectorAll: () => bars } : null); G.AFTER[G.AFTER.length - 10](); G.document.getElementById = doc; }; // the critical-path entry
   run(); assert.strictEqual(made.length, 1); assert.match(made[0], /class="lbl pj-check plc-ctl"><input type="checkbox" data-act-change="plc-on" > Critical path/);

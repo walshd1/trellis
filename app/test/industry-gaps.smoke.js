@@ -1811,4 +1811,35 @@ H.run(async () => {
     ok(await ev(id => !document.querySelector('#modalWrap [data-act="sg-edit"]') && AFP.suggest.save(id, "x") === -1 && !AFP.get(id).sugg, id), "a locked page takes no suggestions");
     await ev(() => closeModal());
   });
+
+  /* IG-67: zoom on a project's Gantt. Day, Week and Month change the width of a day; the choice is kept on the view;
+     bars keep their days when dragged at another zoom; the saved image follows the zoom. */
+  await T("IG-67", async ({ p, ev, ok }) => {
+    const I = await ev(async () => {
+      await Lazy.load("planepages"); await Lazy.load("gantt"); const pr = createProject({ name: "Zoomed" });
+      const t = createTask({ title: "Walls", status: "next", projectId: pr.id }); updateTask(t.id, { start: addDays(today(), 2), end: addDays(today(), 4) });
+      go("project-" + pr.id); return { pid: pr.id, a: t.id };
+    });
+    await p.waitForSelector('#projHead [data-act="pj-view"]', { timeout: 10000 });
+    const tab = await ev(I => (S.projects[I.pid].views.find(v => /gantt/i.test([v.kind, v.type, v.name].join(" "))) || {}).id, I);
+    await p.click('#projHead [data-act="pj-view"][data-v="' + tab + '"]'); await p.waitForSelector("#viewBody .g-ctl .g-zoom", { timeout: 10000 });
+    const read = () => ev(I => { const bar = document.querySelector('#viewBody [data-gbar="' + I.a + '"]'), b = document.querySelector("#viewBody .g-body"), from = document.querySelector('#viewBody [data-act-change="pj-grange"][data-v="from"]').value;
+      return { dw: ProjectUI._gantt.dayW(document.getElementById("viewBody")), css: b.style.getPropertyValue("--dw"), left: parseFloat(bar.style.left) / diffDays(from, S.tasks[I.a].start), width: parseFloat(bar.style.width), days: document.querySelectorAll("#viewBody .g-days .g-day").length, wk: document.querySelectorAll("#viewBody .g-days .g-wkd").length,
+        on: [...document.querySelectorAll("#viewBody .g-zoom button")].filter(x => x.classList.contains("on") && x.getAttribute("aria-pressed") === "true").map(x => x.dataset.v).join(), track: parseFloat(document.querySelector("#viewBody .g-track").style.width) }; }, I);
+    const day = await read();
+    ok(day.dw === 30 && day.left === 30 && day.width === 90 && day.on === "day" && day.days === day.track / 30 && day.wk === 0, "a Gantt starts at Day: 30 px a day, every day named: " + JSON.stringify(day));
+    await p.click('#viewBody .g-zoom [data-v="week"]'); await p.waitForFunction(() => document.querySelector("#viewBody .g-body").style.getPropertyValue("--dw") === "12px", null, { timeout: 10000 });
+    const week = await read(), kept = await ev(([I, tab]) => S.projects[I.pid].views.find(v => v.id === tab).ganttZoom, [I, tab]);
+    ok(week.dw === 12 && week.left === 12 && week.width === 36 && week.on === "week" && kept === "week" && week.wk === week.days && week.days >= 5 && week.days <= 6 && week.track === day.track / 30 * 12, "Week: 12 px a day, the first day of each week named, the choice kept on the view: " + JSON.stringify(week));
+    const r = await p.locator('#viewBody [data-gbar="' + I.a + '"]').boundingBox(), x = r.x + 8, y = r.y + r.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 13, y, { steps: 3 }); await p.mouse.move(x + 25, y, { steps: 3 }); await p.mouse.up();
+    await p.waitForFunction(I => S.tasks[I.a].start === addDays(today(), 4), I, { timeout: 10000 });
+    ok(await ev(I => S.tasks[I.a].end === addDays(today(), 6), I), "dragging a bar 25 px at Week moves it two days");
+    const model = await ev(() => { const m = Plane.ganttModel(document.getElementById("viewBody"), "Zoomed"), bar = m.rows.flatMap(r => r.bars)[0]; return { dw: m.dw, days: m.days, w: bar && bar.w }; });
+    await p.click('#viewBody .g-zoom [data-v="month"]'); await p.waitForFunction(() => document.querySelector("#viewBody .g-body").style.getPropertyValue("--dw") === "4px", null, { timeout: 10000 });
+    const month = await read();
+    ok(month.dw === 4 && month.left === 4 && month.width === 12 && month.days === 0 && await ev(() => document.querySelectorAll("#viewBody .g-months .g-month").length >= 1), "Month: 4 px a day and the month names alone: " + JSON.stringify(month));
+    await p.click('#viewBody .g-zoom [data-v="day"]'); await p.waitForFunction(() => document.querySelector("#viewBody .g-body").style.getPropertyValue("--dw") === "30px", null, { timeout: 10000 });
+    ok((await read()).width === 90 && model.dw === 12 && model.w === 36 && model.days === week.track / 12, "the saved image is drawn at the zoom in use; back at Day the bars have their old width: " + JSON.stringify(model));
+  });
 });

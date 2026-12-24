@@ -635,6 +635,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: a project's Gantt has a zoom of its own: Day, Week or Month (30, 12 or 4 px per day), kept on the view. In Week
+  the header names the first day of each week, in Month only the months. Dragging bars, the baseline and slack marks,
+  linking by dragging and the saved image all follow the zoom. Tests: IG-67.
 - App: suggested edits. Page → More → "Suggest edits" opens the page's text in an editor of its own; what is changed
   there is kept beside the page as a proposal (a new page field, `sugg`) and the page stays as it is. A chip under
   the title ("Suggested edits: n") opens the review: the page's lines with each proposed change in place, removed

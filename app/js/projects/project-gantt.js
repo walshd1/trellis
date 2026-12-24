@@ -7,7 +7,9 @@
  * view or the Timeline, or when the browser is idle. project-pages.js keeps the routes, the sidebar entry, the gantt and timeline
  * ACTs, span / projectSpan / ganttRange / ganttApply (ProjectUI) and stubs at the old places of ganttHTML, timelineHTML,
  * centerTimeline and bindGantt; shared helpers come from ProjectUI._gh.
- * Exposes: ProjectUI._gantt = {ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt}.
+ * A project's Gantt has a day / week / month zoom of its own (30, 12 or 4 px per day), kept on the view as ganttZoom
+ * (action pj-gzoom); files that draw over a Gantt ask dayW(root) for the px per day.
+ * Exposes: ProjectUI._gantt = {ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt, dayW}.
  * Tests: test/industry-gaps.smoke.js (IG-04: milestone diamonds; IG-07: dependency conflicts), test/ui-project.smoke.js, test/sp-vik.smoke.js, test/wave9-ui.smoke.js. */
 "use strict";
 (() => {
@@ -59,23 +61,31 @@
       return html`<span class="g-ms ${pr && pr.late ? "late" : ""}" data-gms="${m.id}" style="left:${g.left + dw / 2}px" title="${m.name} · ${fmtDate(m.date)}${pr ? ` · ${pr.done}/${pr.total}` : ""}"></span>`; });
   }
   const hasMs = p => (p.milestones || []).some(m => m.date);
+  const G_ZOOM = { day: DW, week: 12, month: 4 }; // a project Gantt's zoom: px per day
+  /** The zoom of a Gantt view: "day" unless the view's ganttZoom says "week" or "month". */
+  const zoomOf = v => (v && Object.hasOwn(G_ZOOM, v.ganttZoom) ? v.ganttZoom : "day");
+  /** The px per day of the Gantt drawn inside an element (its .g-body carries --dw); the add-ons that draw over a Gantt ask this. */
+  const dayW = root => { const b = root && root.querySelector(".g-body"); return (b && parseFloat(b.style.getPropertyValue("--dw"))) || DW; };
+  // Zoom buttons of a project's Gantt: the choice is kept on the view (ganttZoom)
+  ACT["pj-gzoom"] = el => { const c = ProjectUI.ctxOf(el); if (!c || !c.view || !Object.hasOwn(G_ZOOM, el.dataset.v)) return; c.view.ganttZoom = el.dataset.v; c.save(); };
   /** The Gantt view: day and month header, weekend and today marks, bars with move / resize handles and dependency arrows, the undated list and the range controls. */
   function ganttHTML(R, v, tasks) {
-    const T = today(), { from, to, n } = ganttRange(v);
+    const T = today(), { from, to, n } = ganttRange(v), zoom = zoomOf(v), dw = G_ZOOM[zoom];
     const { rows, undated } = ganttRows(R, v, tasks);
-    const W = n * DW, idx = {};
+    const W = n * dw, idx = {};
     const days = [], months = []; let m0 = null, mStart = 0;
     for (let i = 0; i < n; i++) {
       const d = addDays(from, i), dt = parseYmd(d), wk = dt.getDay() === 0 || dt.getDay() === 6;
-      days.push(html`<div class="g-day ${wk ? "wk" : ""} ${d === T ? "today" : ""}" style="left:${i * DW}px">${dt.getDate()}</div>`);
+      if (zoom === "day") days.push(html`<div class="g-day ${wk ? "wk" : ""} ${d === T ? "today" : ""}" style="left:${i * dw}px">${dt.getDate()}</div>`);
+      else if (zoom === "week" && dt.getDay() === calWeekStart()) days.push(html`<div class="g-day g-wkd" style="left:${i * dw}px;width:${7 * dw}px">${dt.getDate()}</div>`); // week: the first day of each week; month: the month names alone
       const mk = d.slice(0, 7);
       if (mk !== m0 || i === n - 1) {
         const endI = mk !== m0 ? i : i + 1;
-        if (m0) months.push(html`<div class="g-month" style="left:${mStart * DW}px;width:${(endI - mStart) * DW}px">${parseYmd(m0 + "-01").toLocaleDateString(undefined, { month: "short", year: "numeric" })}</div>`);
-        if (mk !== m0) { m0 = mk; mStart = i; if (i === n - 1) months.push(html`<div class="g-month" style="left:${i * DW}px;width:${DW}px"></div>`); }
+        if (m0) months.push(html`<div class="g-month" style="left:${mStart * dw}px;width:${(endI - mStart) * dw}px">${parseYmd(m0 + "-01").toLocaleDateString(undefined, { month: "short", year: "numeric" })}</div>`);
+        if (mk !== m0) { m0 = mk; mStart = i; if (i === n - 1) months.push(html`<div class="g-month" style="left:${i * dw}px;width:${dw}px"></div>`); }
       }
     }
-    const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * DW, width: (b - a + 1) * DW, visible: b >= 0 && a <= n - 1 }; };
+    const pos = (s, e) => { const a = diffDays(from, s), b = diffDays(from, e); return { a, b, left: a * dw, width: (b - a + 1) * dw, visible: b >= 0 && a <= n - 1 }; };
     const body = [];
     rows.forEach((r, i) => {
       idx[r.t.id] = i;
@@ -99,19 +109,19 @@
       const j = idx[rel.taskId]; if (j == null) return;
       const A = rows[idx[r.t.id]], B = rows[j];
       const sa = A.group && A.ext ? A.ext : span(A.t), sb = B.group && B.ext ? B.ext : span(B.t);
-      const x1 = (diffDays(from, sa.e) + 1) * DW, y1 = idx[r.t.id] * RH + RH / 2, x2 = diffDays(from, sb.s) * DW, y2 = j * RH + RH / 2;
+      const x1 = (diffDays(from, sa.e) + 1) * dw, y1 = idx[r.t.id] * RH + RH / 2, x2 = diffDays(from, sb.s) * dw, y2 = j * RH + RH / 2;
       const mx = x1 + 8;
       paths.push(html`<path d="M${x1} ${y1} H${mx} V${y2} H${Math.max(x2 - 1, mx - 6)}" class="g-arrow ${rel.kind}${conf(A.t, B.t, rel) ? " conflict" : ""}" marker-end="url(#gah-${v.id})"><title>${Engine.RELATIONS[rel.kind].label}${conf(A.t, B.t, rel) ? " · " + LX("plx.dep.conflict", "Date conflict") : ""}</title></path>`);
     }));
     const todayI = diffDays(from, T);
-    const ctl = html`<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label>${Plane.depConflict && !R.ro ? html`<label class="lbl pj-check g-dep"><input type="checkbox" data-act-change="dep-shift" ${S.settings.depShift ? "checked" : ""}> ${LX("plx.dep.shift", "Move the tasks that follow too")}</label>` : ""}</div>`;
+    const ctl = html`<div class="filters pj-toolbar g-ctl"><label class="lbl">From <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="from" value="${from}"></label><label class="lbl">To <input type="date" class="ctl sm" data-act-change="pj-grange" data-v="to" value="${to}"></label><span class="seg sm g-zoom" role="group" aria-label="${PT("timeline.zoom", "Zoom")}">${[["day", "Day"], ["week", "Week"], ["month", "Month"]].map(([k, l]) => html`<button type="button" class="${zoom === k ? "on" : ""}" data-act="pj-gzoom" data-v="${k}" aria-pressed="${zoom === k}">${PT("timeline." + k, l)}</button>`)}</span><label class="lbl pj-check"><input type="checkbox" data-act-change="pj-gundated" ${v.showUndated ? "checked" : ""}> Show tasks without dates</label>${Plane.depConflict && !R.ro ? html`<label class="lbl pj-check g-dep"><input type="checkbox" data-act-change="dep-shift" ${S.settings.depShift ? "checked" : ""}> ${LX("plx.dep.shift", "Move the tasks that follow too")}</label>` : ""}</div>`;
     const psp = R.kind === "project" ? projectSpan(R.o, tasks) : null;
-    const prow = psp || (R.kind === "project" && hasMs(R.o)) ? html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${R.o.name}">${icH("folder")}${R.o.name}</span></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(R.o, psp, pos) : ""}${msMarksHTML(R.o, pos, DW)}</div></div>` : "";
+    const prow = psp || (R.kind === "project" && hasMs(R.o)) ? html`<div class="g-row g-prow"><div class="g-name"><span class="g-pname" title="${R.o.name}">${icH("folder")}${R.o.name}</span></div><div class="g-track" style="width:${W}px">${psp ? projBarHTML(R.o, psp, pos) : ""}${msMarksHTML(R.o, pos, dw)}</div></div>` : "";
     const h = [ctl, html`<div class="g-wrap"><div class="g-grid" style="width:calc(var(--gn) + ${W}px)">
       <div class="g-head"><div class="g-corner">Task</div><div class="g-scale" style="width:${W}px"><div class="g-months">${months}</div><div class="g-days">${days}</div></div></div>${prow}
-      <div class="g-body" style="--dw:${DW}px">${body.length ? body : html`<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
+      <div class="g-body" style="--dw:${dw}px">${body.length ? body : html`<div class="g-row"><div class="g-name muted">No dated tasks</div><div class="g-track" style="width:${W}px"></div></div>`}
         <svg class="g-arrows" width="${W}" height="${Math.max(1, rows.length) * RH}" aria-hidden="true"><defs><marker id="gah-${v.id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="g-ah"/></marker></defs>${paths}</svg>
-        ${todayI >= 0 && todayI < n ? html`<div class="g-today" style="left:calc(var(--gn) + ${todayI * DW + DW / 2}px)" title="Today"></div>` : ""}</div></div></div>`];
+        ${todayI >= 0 && todayI < n ? html`<div class="g-today" style="left:calc(var(--gn) + ${todayI * dw + dw / 2}px)" title="Today"></div>` : ""}</div></div></div>`];
     const wd = PT("ix.withoutDates", "Without dates");
     if (v.showUndated) h.push(html`<div class="group"><div class="group-h">${wd}<span class="n">${undated.length}</span></div>${undated.length ? raw(listHTML(undated.sort(byDefault), { noProject: R.kind === "project" }, esc(wd))) : html`<p class="muted">Every task here has a date.</p>`}</div>`);
     if (R.kind === "project" && !R.ro) h.push(html`<form class="inline-add" data-form="pj-add-gantt"><input class="ctl" name="t" placeholder="+ Add a task starting today" aria-label="Add a task to the timeline"></form>`);
@@ -175,7 +185,7 @@
       bar.addEventListener("pointerdown", e => {
         if (e.button !== 0) return;
         const mode = e.target.closest("[data-grs]") ? "resize" : "move";
-        const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width);
+        const x0 = e.clientX, left0 = parseFloat(bar.style.left), w0 = parseFloat(bar.style.width), DW = dayW(bar.closest(".g-wrap")); // px per day at this Gantt's zoom
         let days = 0;
         S.dragging = true; bar.classList.add("dragging");
         try { bar.setPointerCapture(e.pointerId); } catch (err) {}
@@ -204,7 +214,7 @@
     });
   }
 
-  window.ProjectUI._gantt = { ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt };
+  window.ProjectUI._gantt = { ganttHTML, ganttRows, timelineHTML, centerTimeline, bindGantt, dayW };
 })();
 // The styles of this file's markup, loaded with it (start-up CSS in js/projects/project-pages.js, js/views/view-options.js until 2026-12).
 addStyle(`
@@ -216,6 +226,7 @@ addStyle(`
   .g-months{position:relative;height:20px}
   .g-days{position:relative;height:24px}
   .g-day{position:absolute;top:0;width:30px;height:24px;font-size:10.5px;text-align:center;line-height:24px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .g-day.g-wkd{text-align:start;box-sizing:border-box;padding-inline-start:3px;border-inline-start:1px solid var(--line);overflow:hidden}
   .g-day.wk{background:color-mix(in srgb,var(--line) 45%,transparent)}
   .g-day.today{color:var(--accent);font-weight:700}
   .g-body{position:relative}
