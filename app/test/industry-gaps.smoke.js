@@ -1146,4 +1146,31 @@ H.run(async () => {
     ok(shown === "true,false,false", "a saved filter with the words lists only the task that matches: " + shown);
     await ev(() => { setSetting("filters", (S.settings.filters || []).filter(x => x.id !== "f-hist")); go("inbox"); });
   });
+
+  /* IG-45: comments pinned to a point on an image attachment. The task panel has a comments button on an image's row;
+     a click on the picture picks a point, the comment is saved on the attachment with the point in percent, shows as a
+     numbered pin and in the list (escaped), and can be deleted. */
+  await T("IG-45", async ({ p, ev, ok }) => {
+    const id = await ev(async () => { await Lazy.load("planepages"); const c = document.createElement("canvas"); c.width = 200; c.height = 100; const g = c.getContext("2d"); g.fillStyle = "#268"; g.fillRect(0, 0, 200, 100);
+      const t = createTask({ title: "Pinned picture", status: "next", attachments: [{ id: "ip-a", name: "shot <b>.png", type: "image/png", size: 300, data: c.toDataURL("image/png"), addedAt: Date.now() }, { id: "ip-b", name: "notes.txt", type: "text/plain", size: 4, data: "data:text/plain,abcd", addedAt: Date.now() }] }); setSetting("myName", "Kim"); openDrawer(t.id); return t.id; });
+    await p.waitForSelector("#drawer .plip-open", { timeout: 10000 });
+    const btn = await ev(() => ({ n: document.querySelectorAll("#drawer .plip-open").length, txt: document.querySelector("#drawer .plip-open").textContent.trim(), v: document.querySelector("#drawer .plip-open").dataset.v }));
+    ok(btn.n === 1 && btn.txt === "💬 0" && btn.v === "ip-a", "only the image's row has the comments button: " + JSON.stringify(btn));
+    await p.click("#drawer .plip-open"); await p.waitForSelector("#modalWrap .plip-img", { timeout: 10000 });
+    await p.waitForFunction(() => { const i = document.querySelector("#modalWrap .plip-img"); return i.complete && i.naturalWidth > 0; }, null, { timeout: 10000 });
+    ok(await ev(() => !document.querySelector("#modalWrap .plip-form") && document.querySelector("#modalWrap h2").innerHTML.includes("&lt;b&gt;")), "the dialog shows the picture, no form until a point is picked, the name escaped");
+    const box = await ev(() => { const r = document.querySelector("#modalWrap .plip-img").getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+    await p.mouse.click(box.x + box.w * 0.25, box.y + box.h * 0.5); await p.waitForSelector("#modalWrap .plip-form input", { timeout: 10000 });
+    ok(await ev(() => document.querySelectorAll("#modalWrap .plip-pin.new").length === 1 && document.activeElement.name === "text"), "a click picks a point and the comment field takes the focus");
+    await p.fill("#modalWrap .plip-form input", "Logo is <i>off</i> centre"); await p.keyboard.press("Enter");
+    await p.waitForFunction(id => ((S.tasks[id].attachments[0].pins) || []).length === 1, id, { timeout: 10000 });
+    const one = await ev(id => { const pin = S.tasks[id].attachments[0].pins[0], el = document.querySelector('#modalWrap .plip-pin[data-plip-pin="1"]'), li = document.querySelector("#modalWrap .plip-list li"); return { x: Math.abs(pin.x - 25) < 2, y: Math.abs(pin.y - 50) < 3, by: pin.by, text: pin.text, style: el.style.left === pin.x + "%" && el.style.top === pin.y + "%", safe: !li.querySelector("i") && li.querySelector(".plip-text").textContent === pin.text, who: /Kim/.test(li.textContent), form: !!document.querySelector("#modalWrap .plip-form"), chip: document.querySelector("#drawer .plip-open").textContent.trim() }; }, id);
+    ok(one.x && one.y && one.by === "Kim" && one.text === "Logo is <i>off</i> centre" && one.style && one.safe && one.who && !one.form && one.chip === "💬 1", "the comment is saved at the point in percent, pinned and listed with its writer, escaped: " + JSON.stringify(one));
+    await p.mouse.click(box.x + box.w * 0.9, box.y + box.h * 0.1); await p.waitForSelector("#modalWrap .plip-form input", { timeout: 10000 }); await p.fill("#modalWrap .plip-form input", "Second"); await p.keyboard.press("Enter");
+    await p.waitForFunction(id => S.tasks[id].attachments[0].pins.length === 2, id, { timeout: 10000 });
+    await p.click("#modalWrap .plip-list li:first-child [data-act=plip-del]"); await p.waitForFunction(id => S.tasks[id].attachments[0].pins.length === 1, id, { timeout: 10000 });
+    const left = await ev(id => ({ text: S.tasks[id].attachments[0].pins[0].text, pins: document.querySelectorAll("#modalWrap .plip-pin").length, other: "pins" in S.tasks[id].attachments[1] }), id);
+    ok(left.text === "Second" && left.pins === 1 && !left.other, "a comment can be deleted; the rest keep their points: " + JSON.stringify(left));
+    await ev(() => { closeModal(); closeDrawer(); setSetting("myName", ""); });
+  });
 });

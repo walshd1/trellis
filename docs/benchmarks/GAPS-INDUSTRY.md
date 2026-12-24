@@ -69,7 +69,7 @@ The "Added" column names the test of a row once it is built.
 | T42 | Custom priority levels; different states per item type | Jira | Present | Each work item type can say which states it uses; Settings → Priorities has "Your own levels" (2 to 5 named levels, one scale for the whole workspace) | M | Low | IG-42, IG-42b |
 | T43 | Response-time targets per priority with a countdown | Linear, Jira | Present | Hours per priority on a project, counted from creation (calendar hours; no working-hours calendar and no pausing) | M | Low | IG-43 |
 | T44 | Queries over history ("state was X", "changed after") | Jira | Present | `was:<field>=<value>`, `changed:<field>` and `changed:<field>><date>` in filter and search queries, answered from each task's change log (its last 200 changes; joined with "and" at the top level only) | M | Low | IG-44 |
-| T45 | Comments pinned to a point on an image or PDF attachment | Asana, ClickUp | Missing | | M | Low | |
+| T45 | Comments pinned to a point on an image or PDF attachment | Asana, ClickUp | Partial | Images: numbered pins with comments, kept on the attachment (PDFs are still open: the app has no PDF page view to pin on) | M | Low | IG-45 |
 
 ## Pages, notes and databases
 

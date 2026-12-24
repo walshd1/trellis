@@ -2027,6 +2027,10 @@
    "area": "plane",
    "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/image-pins.js": {
+   "area": "plane",
+   "note": "Comments pinned to a point on an image attachment (the dialog and the task panel button); loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/history-query.js": {
    "area": "plane",
    "note": "was: and changed: in filter and search queries, answered from a task's change log; loaded with the \"planepages\" Lazy group."
