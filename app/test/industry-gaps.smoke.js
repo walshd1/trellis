@@ -1280,6 +1280,8 @@ H.run(async () => {
     ok(I.rt.trim() === I.body && /class="pgm-st"><span class="pgm-chip pgm-green">On track<\/span>/.test(I.view) && /pgm-dec pgm-dec-open/.test(I.view) && !/pgm-dec-edit/.test(I.view), "both are kept as written by the editor and drawn in the reading view: " + I.rt.slice(0, 80));
     ok(I.mine === "open:Ship on Friday@Plan|decided:Use <b>Postgres</b>@Sub plan" && I.all === 3, "the decisions of a page and its sub-pages are found, not the one inside a code block: " + I.mine);
     await ev(I => go("page-" + I.top), I); await p.waitForSelector(".afe-atom.pgm-st", { timeout: 15000 });
+    const grey = await ev(() => { const d = document.createElement("span"); d.className = "pgm-chip pgm-gray"; document.querySelector(".afe-ed").appendChild(d); const c = getComputedStyle(d).backgroundColor, bg = getComputedStyle(document.documentElement).getPropertyValue("--surface").trim(), bg2 = getComputedStyle(document.documentElement).getPropertyValue("--surface-2").trim(); d.style.background = bg2; const want = getComputedStyle(d).backgroundColor; d.remove(); return { c, want, bg, bg2 }; });
+    ok(grey.c === grey.want && grey.bg !== grey.bg2, "a grey status chip stands on the theme's second surface colour, not the page's: " + grey.c);
     await p.click(".afe-atom.pgm-st"); await p.waitForSelector('#modalWrap form[data-form="pgm-st"]', { timeout: 10000 });
     await p.fill('#modalWrap form[data-form="pgm-st"] [name="text"]', "At (risk)"); await p.click('#modalWrap [data-act="pgm-st-color"][data-v="red"]'); await p.click('#modalWrap form[data-form="pgm-st"] .btn.primary');
     await p.waitForSelector(".afe-atom.pgm-st .pgm-red", { timeout: 10000 });
@@ -1331,8 +1333,8 @@ H.run(async () => {
     ok(I.wide.trim() === "<!-- trellis:table widths=120,80 opts=num -->\n| A | B |\n| --- | --- |\n| x | y |", "widths and options share the extras line; an unknown colour is dropped: " + I.wide.slice(0, 60));
     ok(I.sorts === "32041|1023|102|021|", "sort order: text with digits as numbers and empty cells last; numbers by value; mixed as text; descending keeps ties in order: " + I.sorts);
     await ev(I => go("page-" + I.id), I); await p.waitForSelector(".afe-ed table.ux-table tbody td", { timeout: 15000 });
-    const look = await ev(() => { const t = document.querySelector(".afe-ed table.ux-table"), c = t.tBodies[0].rows[0].cells[0]; return getComputedStyle(c).fontWeight + " " + /counter\(/.test(getComputedStyle(c, "::before").content); });
-    ok(look === "600 true", "the first column is drawn as a header and the rows are numbered: " + look);
+    const look = await ev(() => { const t = document.querySelector(".afe-ed table.ux-table"), c = t.tBodies[0].rows[0].cells[0]; return getComputedStyle(c).fontWeight + " " + /counter\(/.test(getComputedStyle(c, "::before").content) + " " + (() => { const d = document.createElement("span"); d.style.background = "var(--surface-2)"; t.after(d); const want = getComputedStyle(d).backgroundColor; d.remove(); return getComputedStyle(c).backgroundColor === want; })(); });
+    ok(look === "600 true true", "the first column is drawn as a header (bold, on the theme's second surface colour) and the rows are numbered: " + look);
     const names = () => ev(() => [...document.querySelector(".afe-ed table.ux-table").tBodies[0].rows].map(r => r.cells[0].textContent.trim()).join(","));
     await p.click(".afe-ed table.ux-table tbody tr:nth-child(1) td:nth-child(2)"); await p.waitForSelector(".afe-tbar [data-tv=sort]", { timeout: 10000 });
     await p.click('.afe-tbar [data-tv="sort"]'); const up = await names(); await p.click('.afe-tbar [data-tv="sort"]'); const down = await names();

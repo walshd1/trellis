@@ -629,6 +629,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- Fix: the grey status chip and a table's header column were drawn on the page's own colour, so neither stood out:
+  their style named a theme colour that does not exist (`--surface2` for `--surface-2`). Tests: IG-51, IG-53 (each
+  now compares the drawn colour with the theme's).
 - App: import notes from Evernote, Google Keep and Confluence. Settings → Data has an "Evernote, Google Keep, Confluence"
   button, and Pages → Import takes the same files. An Evernote `.enex` file becomes a page named after the file with a
   page per note (text, to-dos, pictures, tags, the date and the source link; encrypted text becomes a notice). The

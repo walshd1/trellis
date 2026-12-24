@@ -78,7 +78,7 @@
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.close", "Close")}</button></div></div>`));
   }
   AFP.moreItems.push((p, b) => (p.deletedAt ? "" : b("pgm-list", "check", T("menu", "Decisions…"))));
-  addStyle(`.pgm-chip{display:inline-block;padding:0 7px;border-radius:9px;font-size:.78em;font-weight:600;text-transform:uppercase;letter-spacing:.03em;line-height:1.6;border:1px solid transparent;background:var(--surface2,var(--surface));color:var(--fg)}
+  addStyle(`.pgm-chip{display:inline-block;padding:0 7px;border-radius:9px;font-size:.78em;font-weight:600;text-transform:uppercase;letter-spacing:.03em;line-height:1.6;border:1px solid transparent;background:var(--surface-2);color:var(--fg)}
   .pgm-green{background:color-mix(in srgb,#2e9e5b 22%,transparent)}.pgm-blue{background:color-mix(in srgb,#2f7de1 22%,transparent)}.pgm-yellow{background:color-mix(in srgb,#d9a514 26%,transparent)}.pgm-red{background:color-mix(in srgb,#d64545 22%,transparent)}.pgm-purple{background:color-mix(in srgb,#8b5cf6 22%,transparent)}
   .pgm-st[data-act]{cursor:pointer}.pgm-colors button{min-inline-size:32px;min-block-size:28px;cursor:pointer}.pgm-colors button.on{border-color:var(--fg)}
   .pgm-dec{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;border:1px solid var(--line);border-inline-start:4px solid var(--accent);border-radius:8px;margin-block:6px}

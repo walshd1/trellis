@@ -165,7 +165,7 @@
     window.addEventListener("pointermove", mv, true); window.addEventListener("pointerup", up, true);
   }, true);
 
-  addStyle(`.ux-table[data-opts~="hcol"] td:first-child{font-weight:600;background:var(--surface2,var(--surface))}
+  addStyle(`.ux-table[data-opts~="hcol"] td:first-child{font-weight:600;background:var(--surface-2)}
   .ux-table[data-opts~="num"]{counter-reset:w9u-row}.ux-table[data-opts~="num"] tbody tr{counter-increment:w9u-row}
   .ux-table[data-opts~="num"] tbody td:first-child::before{content:counter(w9u-row) ". ";color:var(--muted);font-variant-numeric:tabular-nums}
   .afe-tbar:not(.w9u-pal-on) .w9u-sw{display:none}.afe-tb.w9u-sw{min-inline-size:24px;border:1px solid var(--line)}
