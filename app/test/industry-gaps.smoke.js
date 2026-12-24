@@ -1389,4 +1389,30 @@ H.run(async () => {
     await p.waitForFunction(() => AFP.pages({ all: true }).some(x => x.title === "From the button" && x.body === "Hello Keep"), null, { timeout: 15000 });
     ok(true, "the Settings button takes a single Keep note file");
   });
+
+  /* IG-55: present a page as slides. Page More → Present opens the page over the window; the first slide carries the
+     title and the lead text; arrow keys, End and Home move through slides cut at top headings and rules; a key that is
+     a shortcut elsewhere does nothing; Esc leaves and gives the focus back. */
+  await T("IG-55", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor");
+      const id = AFP.create({ title: "Quarter plan", body: "Where we stand.\n\n# Goals\n\n- Ship it\n\n## Detail\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n---\n\nA thought on its own.\n\n# Risks\n\n```\n# not a slide\n```" }).id;
+      return { id, own: AFP.present(AFP.create({ title: "Same", body: "# Same\n\nbody" }).id), ownN: AFP.presenting().n, none: AFP.present("nope") }; });
+    await ev(() => AFP.presentEnd());
+    ok(I.own === 1 && I.ownN === 1 && I.none === 0, "a page that starts with its own title as a heading gets no second title slide; an unknown page shows nothing");
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(`[data-afp-title="${I.id}"]`, { timeout: 15000 });
+    await ev(I => ACT["afp-more"](document.body, null, { v: I.id }), I); await p.waitForSelector('#modalWrap [data-act="pgp-open"]', { timeout: 10000 }); await p.click('#modalWrap [data-act="pgp-open"]');
+    await p.waitForSelector("#pgp .pgp-slide .afe-ed", { timeout: 10000 });
+    const at = () => ev(() => ({ n: document.querySelector("#pgp .pgp-n").textContent, t: document.querySelector("#pgp .pgp-slide").innerText.replace(/\s+/g, " ").trim(), h: (document.querySelector("#pgp .pgp-slide h1, #pgp .pgp-slide h2") || {}).textContent || "", ro: document.querySelector("#pgp .afe-ed").isContentEditable, focus: !!document.activeElement.closest("#pgp"), prev: document.querySelector('#pgp [data-act="pgp-prev"]').disabled, next: document.querySelector('#pgp [data-act="pgp-next"]').disabled }));
+    const s1 = await at();
+    ok(s1.n === "1 / 5" && s1.h === "Quarter plan" && /Where we stand\./.test(s1.t) && !s1.ro && s1.focus && s1.prev && !s1.next && await ev(() => document.querySelector("#pgp").getAttribute("role") === "dialog" && !document.querySelector("#modalWrap .modal") && getComputedStyle(document.querySelector("#pgp .afe-count") || document.body).display !== "block"), "the first slide: the title and the lead text, read-only, focused, in a dialog, without the word count: " + JSON.stringify(s1));
+    await p.keyboard.press("ArrowRight"); const s2 = await at(); await p.keyboard.press("Space"); const s3 = await at(); await p.keyboard.press("PageDown"); const s4 = await at();
+    ok(s2.n === "2 / 5" && s2.h === "Goals" && /Ship it/.test(s2.t) && !/Detail/.test(s2.t) && s3.h === "Detail" && await ev(() => !!document.querySelector("#pgp .pgp-slide table")) === false && /A thought on its own\./.test(s4.t) && s4.n === "4 / 5", "→, Space and Page Down move on: a slide per top heading, per second-level heading and after a rule: " + [s2.n, s2.h, s3.h, s4.t].join(" | "));
+    await p.keyboard.press("ArrowLeft"); const tbl = await ev(() => !!document.querySelector("#pgp .pgp-slide table")); await p.keyboard.press("End"); const s5 = await at(); await p.keyboard.press("ArrowRight"); const s5b = await at(); await p.keyboard.press("Home"); const s0 = await at();
+    ok(tbl && s5.n === "5 / 5" && s5.h === "Risks" && /# not a slide/.test(s5.t) && s5.next && s5b.n === "5 / 5" && s0.n === "1 / 5", "← goes back (the table slide); End and Home jump; the last slide is the end; a heading inside code is no slide: " + [s5.n, s5.h, s0.n].join(" | "));
+    const route = await ev(() => S.route); await p.keyboard.press("g"); await p.keyboard.press("i"); await p.keyboard.press("/"); await p.keyboard.press("n");
+    ok(await ev(r => S.route === r && !!document.querySelector("#pgp") && !document.querySelector("#modalWrap .modal") && !S.search, route), "keys that are shortcuts elsewhere do nothing under the slides");
+    await p.click('#pgp [data-act="pgp-next"]'); const s2b = await at(); await p.keyboard.press("Escape");
+    ok(s2b.n === "2 / 5" && await ev(() => !document.querySelector("#pgp") && AFP.presenting() === null && S.route.startsWith("page-")), "the Next button works; Esc leaves the presentation and the page is still open");
+    ok(await ev(I => AFP.get(I.id).body.startsWith("Where we stand.") && !/pgp/.test(AFP.get(I.id).body), I), "presenting changes nothing in the page");
+  });
 });

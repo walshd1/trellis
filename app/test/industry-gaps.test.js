@@ -774,5 +774,17 @@ ok("IGU-47 note imports: MD5 against Node's, Evernote times and to-do marks, ENM
   assert.deepStrictEqual([N.keepNote({ textContent: "First line\nmore", isTrashed: false }).title, N.keepNote({ listContent: [{ text: "Only item" }], isTrashed: false }).title, N.keepNote({ textContent: "", attachments: [{ filePath: "a.jpg" }], userEditedTimestampUsec: 1 }).title], ["First line", "Only item", "Google Keep"]);
   assert.ok(N.isKeepNote(K) && !N.isKeepNote({ name: "package", version: "1" }) && !N.isKeepNote("x"));
 });
+ok("IGU-48 a page's Markdown cut into slides: rules, top headings, code blocks, the outline line", () => {
+  const more = []; G.AFP = { moreItems: more, get: () => null, titleOf: p => p.title }; G.addStyle = G.addStyle || (() => {});
+  delete require.cache[require.resolve("../js/notes/page-present.js")]; require("../js/notes/page-present.js"); const S = G.AFP.slidesOf;
+  assert.deepStrictEqual(S("intro\n\n# One\na\n\n## Sub\nb\n\n### Deep\nc\n\n# Two\nd"), ["intro", "# One\na", "## Sub\nb\n\n### Deep\nc", "# Two\nd"]);
+  assert.deepStrictEqual(S("## A\na\n### A1\nb\n## B\nc"), ["## A\na\n### A1\nb", "## B\nc"], "the highest level used cuts; the one below it only under level 1");
+  assert.deepStrictEqual(S("one\n\n---\n\ntwo\n***\nthree\n\n___\n"), ["one", "two", "three"], "a rule cuts and is dropped");
+  assert.deepStrictEqual(S("# A\n```\n# not a heading\n---\n```\nafter\n~~~\n# nor this\n~~~\n# B"), ["# A\n```\n# not a heading\n---\n```\nafter\n~~~\n# nor this\n~~~", "# B"]);
+  assert.deepStrictEqual(S("[[toc]]\n\n# A\n| a | b |\n| --- | --- |\n| 1 | 2 |\n#tag is no heading\n\r\n# B"), ["# A\n| a | b |\n| --- | --- |\n| 1 | 2 |\n#tag is no heading", "# B"]);
+  assert.deepStrictEqual([S(""), S(null), S("\n\n---\n\n"), S("just text")], [[], [], [], ["just text"]]);
+  assert.strictEqual(S(Array.from({ length: 700 }, (_, i) => "# " + i).join("\n")).length, 500);
+  assert.ok(/pgp-open/.test(more[0]({ id: "p" }, (act, icon, label) => act + icon + label)) && more[0]({ id: "p", deletedAt: 1 }, () => "x") === "");
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

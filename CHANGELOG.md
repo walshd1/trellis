@@ -629,6 +629,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: present a page as slides. Page More → "Present" shows the page over the whole window, one slide at a time: a
+  new slide starts at each rule and at each top heading, the first slide carries the page's title. Arrow keys, Space,
+  Page Up and Down, Home and End move; F switches full screen; Esc leaves. Nothing is saved, and no other shortcut of
+  the app runs under the slides. Tests: IG-55, IGU-48.
 - Fix: the grey status chip and a table's header column were drawn on the page's own colour, so neither stood out:
   their style named a theme colour that does not exist (`--surface2` for `--surface-2`). Tests: IG-51, IG-53 (each
   now compares the drawn colour with the theme's).
