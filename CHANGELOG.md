@@ -629,6 +629,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: import notes from Evernote, Google Keep and Confluence. Settings → Data has an "Evernote, Google Keep, Confluence"
+  button, and Pages → Import takes the same files. An Evernote `.enex` file becomes a page named after the file with a
+  page per note (text, to-dos, pictures, tags, the date and the source link; encrypted text becomes a notice). The
+  Keep folder of a Google Takeout archive becomes pages under "Google Keep" (text, lists as to-dos, links, pictures,
+  labels as tags; archived notes are archived, trashed ones skipped). The HTML export of a Confluence space becomes
+  its page tree, with links between its pages kept as page links. Written from the public format descriptions and
+  tested with made-up files: other attachments, Confluence comments and its XML export are not read. Tests: IG-54,
+  IGU-47.
 - App: page tables gain four toolbar buttons: a header column, numbered rows, a cell colour (the editor's nine
   colours) and "sort the rows by this column" (numbers by value, text in the user's language; a second press sorts
   the other way; the header row stays on top). The first two are options in the table's extras line

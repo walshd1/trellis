@@ -9379,6 +9379,7 @@
   "w9u.t.num": "Lignes numérotées oui/non",
   "w9u.t.sort": "Trier les lignes selon cette colonne",
   "w9u.t.bg": "Couleur de la cellule",
+  "nim.crypt": "(Texte chiffré : déchiffrez-le dans Evernote puis exportez de nouveau.)",
   "bill.title": "Feuille de temps",
   "bill.prev": "Semaine précédente",
   "bill.next": "Semaine suivante",

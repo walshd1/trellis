@@ -756,5 +756,23 @@ ok("IGU-46 table options outside the editor: a published page draws them from fi
   assert.ok(/120/.test(widthsOf("<!-- trellis:table widths=120,80 opts=num -->\n" + t)), "the export model still reads the widths: " + widthsOf("<!-- trellis:table widths=120,80 opts=num -->\n" + t));
   assert.ok(!/bg:yellow|trellis:table/.test(JSON.stringify(model("<!-- trellis:table opts=num -->\n" + t))), "neither comment reaches an exported document");
 });
+ok("IGU-47 note imports: MD5 against Node's, Evernote times and to-do marks, ENML to HTML, a Keep note as a page", () => {
+  G.IOP = { _h: {} }; G.esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); // as js/core/core.js escapes
+  delete require.cache[require.resolve("../js/io/notes-import.js")]; require("../js/io/notes-import.js"); const N = G.IOP.notes, crypto = require("node:crypto");
+  const node = b => crypto.createHash("md5").update(b).digest("hex");
+  [0, 1, 3, 55, 56, 57, 63, 64, 65, 119, 120, 128, 1000, 70001].forEach(n => { const b = new Uint8Array(n); for (let i = 0; i < n; i++) b[i] = (i * 131 + n) & 255; assert.strictEqual(N.md5(b), node(b), "md5 of " + n + " bytes"); });
+  assert.strictEqual(N.md5(new TextEncoder().encode("abc")), "900150983cd24fb0d6963f7d28e17f72");
+  assert.deepStrictEqual([N.when("20240102T030405Z"), N.when(" 19991231T235959Z "), N.when("2024-01-02"), N.when(null)], [Date.UTC(2024, 0, 2, 3, 4, 5), Date.UTC(1999, 11, 31, 23, 59, 59), 0, 0]);
+  assert.strictEqual(N.todoMd("☑ done\n- ☐ open\n  * ☐ deep\ntext ☐ inside\n☐"), "- [x] done\n- [ ] open\n  - [ ] deep\ntext ☐ inside\n- [ ] ");
+  const res = [{ hash: "a".repeat(32), url: "data:image/png;base64,AA==", name: 'm"ap.png', mime: "image/png" }, { hash: "b".repeat(32), url: "", name: "", mime: "application/pdf" }, { hash: "c".repeat(32), url: "data:image/gif;base64,BB==", name: "late.gif", mime: "image/gif" }];
+  const h = N.enmlHtml(`<?xml version="1.0"?><!DOCTYPE en-note SYSTEM "x"><en-note><en-todo checked="true"/>A<en-todo></en-todo>B<en-media hash="${"B".repeat(32)}" type="application/pdf"/><en-media type="image/png" hash="${"a".repeat(32)}"></en-media><en-media hash="${"f".repeat(32)}"/><en-media/><en-crypt cipher="AES">QUJD</en-crypt></en-note>`, res);
+  assert.strictEqual(h, '<div>☑ A☐ B<p>📎 application/pdf</p><img src="data:image/png;base64,AA==" alt="m&quot;ap.png"><img src="data:image/gif;base64,BB==" alt="late.gif"><p><em>(Encrypted text: decrypt it in Evernote and export again.)</em></p></div>');
+  const K = { title: " Shopping ", textContent: "a\r\nb", listContent: [{ text: "Milk\nfat", isChecked: true }, { text: "Eggs" }, null], labels: [{ name: " home " }, { name: "" }, 7], isArchived: true, createdTimestampUsec: "1700000000000000", userEditedTimestampUsec: 5,
+    attachments: [{ filePath: "p.png" }, {}], annotations: [{ url: "https://e.example/a(b)", title: "T [1]\nx" }, { url: "javascript:alert(1)", title: "bad" }, { url: "http://e.example/c" }] };
+  assert.deepStrictEqual(N.keepNote(K), { title: "Shopping", body: "a\nb\n\n- [x] Milk fat\n- [ ] Eggs\n- [ ] \n\n- [T  1  x](https://e.example/a%28b%29)\n- [http://e.example/c](http://e.example/c)", tags: ["home"], created: 1700000000000, archived: true, files: ["p.png"] });
+  assert.deepStrictEqual([N.keepNote(Object.assign({}, K, { isTrashed: true })), N.keepNote({ title: "x" }), N.keepNote({ textContent: "", isTrashed: false }), N.keepNote([]), N.keepNote(null)], [null, null, null, null, null]);
+  assert.deepStrictEqual([N.keepNote({ textContent: "First line\nmore", isTrashed: false }).title, N.keepNote({ listContent: [{ text: "Only item" }], isTrashed: false }).title, N.keepNote({ textContent: "", attachments: [{ filePath: "a.jpg" }], userEditedTimestampUsec: 1 }).title], ["First line", "Only item", "Google Keep"]);
+  assert.ok(N.isKeepNote(K) && !N.isKeepNote({ name: "package", version: "1" }) && !N.isKeepNote("x"));
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

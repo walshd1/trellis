@@ -1343,4 +1343,48 @@ H.run(async () => {
     const b = await ev(I => AFP.get(I.id).body, I);
     ok(b === "<!-- trellis:table opts=hcol -->\n| Name | Qty |\n| --- | --- |\n| fig | 100 |\n| <!-- bg:green --> pear | 10 |\n| apple | 9 |", "the page keeps the new order, the new colour, the cleared colour and the option switched off: " + b.replace(/\n/g, " / "));
   });
+
+  /* IG-54: notes from other tools. An Evernote .enex file, the Keep folder of a Google Takeout archive and the HTML
+     export of a Confluence space, all made up here, go through Pages → Import (AFP.importFiles) and one Keep note
+     through the Settings button. Each becomes pages under a page of its own; hostile markup in a note is dropped. */
+  await T("IG-54", async ({ p, ev, ok }) => {
+    const PNG1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const r = await ev(async PNG1 => {
+      await Lazy.load("editor"); const m = await IOPS.core(); await m.isBearZip(new File([Zip.write([{ name: "a.txt", data: new TextEncoder().encode("x") }])], "probe.zip")); // loads js/io/notes-import.js
+      const N = IOP.notes, png = Uint8Array.from(atob(PNG1), c => c.charCodeAt(0)), enc = s => new TextEncoder().encode(s), zip = files => Zip.write(files.map(([name, data]) => ({ name, data: typeof data === "string" ? enc(data) : data })));
+      const enex = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE en-export SYSTEM "http://xml.evernote.com/pub/evernote-export4.dtd">\n<en-export export-date="20260101T000000Z" application="Evernote" version="10.0">
+<note><title>Trip &amp; plan</title><content><![CDATA[<?xml version="1.0" encoding="UTF-8" standalone="no"?><!DOCTYPE en-note SYSTEM "http://xml.evernote.com/pub/enml2.dtd"><en-note><div>Pack <b>bags</b></div><div><en-todo checked="true"/>Passport</div><div><en-todo/>Tickets</div><div><en-media type="image/png" hash="${N.md5(png)}"/></div><en-crypt hint="h">AAAA</en-crypt><script>window.pwned = 1</script><img src="x" onerror="window.pwned = 2"></en-note>]]` + `></content><created>20240102T030405Z</created><updated>20240103T030405Z</updated><tag>travel</tag><tag>2024</tag><note-attributes><source-url>https://example.com/a(b)</source-url></note-attributes><resource><data encoding="base64">${PNG1}</data><mime>image/png</mime><resource-attributes><file-name>map.png</file-name></resource-attributes></resource></note>
+<note><title>Second</title><content><![CDATA[<en-note><div>Plain words</div></en-note>]]` + `></content></note>\n</en-export>`;
+      const keep = zip([["Takeout/archive_browser.html", "<html></html>"], ["Takeout/Keep/Labels.txt", "home"], ["Takeout/Keep/pic.png", png],
+        ["Takeout/Keep/Shopping.json", JSON.stringify({ title: "Shopping", textContent: "", listContent: [{ text: "Milk", isChecked: true }, { text: "Eggs", isChecked: false }], labels: [{ name: "home" }], isTrashed: false, isArchived: false, isPinned: true, createdTimestampUsec: 1700000000000000, userEditedTimestampUsec: 1700000001000000, attachments: [{ filePath: "pic.png", mimetype: "image/png" }], annotations: [{ url: "https://example.org/x", title: "Example [1]" }, { url: "javascript:alert(1)", title: "bad" }] })],
+        ["Takeout/Keep/Old idea.json", JSON.stringify({ title: "", textContent: "Line one\nLine two", isTrashed: false, isArchived: true, userEditedTimestampUsec: 1700000002000000 })],
+        ["Takeout/Keep/Gone.json", JSON.stringify({ title: "Gone note", textContent: "x", isTrashed: true, userEditedTimestampUsec: 1 })]]);
+      const page = (title, crumbs, body) => `<html><head><title>Docs Space : ${title}</title></head><body><div id="main-header"><div id="breadcrumb-section"><ol id="breadcrumbs"><li class="first"><span><a href="index.html">Docs Space</a></span></li>${crumbs.map(c => `<li><span><a href="${c[0]}">${c[1]}</a></span></li>`).join("")}</ol></div><h1 id="title-heading" class="pagetitle"><span id="title-text">Docs Space : ${title}</span></h1></div><div id="content" class="view"><div class="page-metadata">Created by someone</div><div id="main-content" class="wiki-content group">${body}</div></div></body></html>`;
+      const conf = zip([["DOCS/index.html", "<html><head><title>Docs Space</title></head><body><h2>Available Pages:</h2><ul><li><a href=\"Home_1.html\">Home</a></li></ul></body></html>"],
+        ["DOCS/Deep_3.html", page("Deep", [["Home_1.html", "Home"], ["Setup-guide_2.html", "Setup guide"]], "<p>Go <a href=\"Home_1.html\">back home</a> or <a href=\"https://example.org/out.html\">out</a> <img class=\"emoticon emoticon-smile\" src=\"images/icons/emoticons/smile.png\" alt=\"(smile)\"></p><p><img src=\"attachments/3/9.png?version=1&amp;api=v2\"></p><script>window.pwned = 3</script>")],
+        ["DOCS/Home_1.html", page("Home", [], "<p>Welcome.</p>")], ["DOCS/Setup-guide_2.html", page("Setup guide", [["Home_1.html", "Home"]], "<h2>Install</h2><p>Install it.</p>")],
+        ["DOCS/attachments/3/9.png", png], ["DOCS/styles/site.css", "body{}"]]);
+      const a = await AFP.importFiles([new File([enex], "Holiday.enex")], null), b = await AFP.importFiles([new File([keep], "takeout-1.zip")], null), c = await AFP.importFiles([new File([conf], "DOCS.zip")], null);
+      let refused = ""; try { await N.importFiles([new File([zip([["readme.txt", "hello"]])], "other.zip")], null); } catch (e) { refused = String(e && e.message); }
+      const all = AFP.pages({ all: true, archived: true }), by = t => all.find(x => x.title === t), up = x => (x && x.parentId ? AFP.get(x.parentId).title : ""), trip = by("Trip & plan"), shop = by("Shopping"), old = by("Line one"), deep = by("Deep");
+      return { counts: [a.pages.length, b.pages.length, c.pages.length].join(","), refused, pwned: window.pwned || 0,
+        trip: trip && trip.body, tripUp: up(trip), tripAt: trip && trip.createdAt === Date.UTC(2024, 0, 2, 3, 4, 5), tripTags: trip ? DocsOrg.tagsOf(trip).sort().join(",") : "", tripMark: trip && String(trip.importId).split(":")[0], second: (by("Second") || {}).body,
+        shop: shop && shop.body, shopUp: up(shop), shopAt: shop && shop.createdAt, shopTags: shop ? DocsOrg.tagsOf(shop).join(",") : "", old: old && old.body, oldArch: !!(old && old.archivedAt) && !AFP.pages({ all: true }).includes(old), gone: !!by("Gone note"),
+        chain: [deep, deep && AFP.get(deep.parentId), deep && AFP.get(AFP.get(deep.parentId).parentId), deep && AFP.get(AFP.get(AFP.get(deep.parentId).parentId).parentId)].map(x => x && x.title).join(" < "), deep: deep && deep.body, home: (by("Home") || {}).id, setup: (by("Setup guide") || {}).body };
+    }, PNG1);
+    ok(r.counts === "3,3,4" && r.pwned === 0 && /known export/.test(r.refused), "each file makes a page of its own and its notes under it; no script of a note runs; an unknown ZIP is refused: " + r.counts + " / " + r.refused);
+    ok(r.tripUp === "Holiday" && /Pack \*\*bags\*\*/.test(r.trip) && /^- \[x\] Passport$/m.test(r.trip) && /^- \[ \] Tickets$/m.test(r.trip) && /!\[[^\]]*\]\(data:image\/png;base64,/.test(r.trip) && /Encrypted text/.test(r.trip) && !/pwned|onerror|<script/.test(r.trip) && /\(https:\/\/example\.com\/a%28b%29\)/.test(r.trip),
+      "Evernote: text, to-dos, the picture, a notice for encrypted text and the source link; hostile markup dropped: " + JSON.stringify((r.trip || "").replace(/data:image[^)]*/g, "data:…").slice(0, 260)));
+    ok(r.tripAt && r.tripTags === "2024,travel" && r.tripMark === "evernote" && /Plain words/.test(r.second || ""), "Evernote: the note's date, tags and import mark; a note with nothing but text: " + r.tripTags + " " + r.tripMark);
+    ok(r.shopUp === "Google Keep" && /^- \[x\] Milk\n- \[ \] Eggs$/m.test(r.shop) && /- \[Example  1 ?\]\(https:\/\/example\.org\/x\)/.test(r.shop) && !/javascript:/.test(r.shop) && /!\[\]\(data:image\/png;base64,/.test(r.shop) && r.shopAt === 1700000000000 && r.shopTags === "home",
+      "Keep: the list as to-dos, its web link (not the javascript: one), its picture, date and label: " + JSON.stringify((r.shop || "").replace(/data:image[^)]*/g, "data:…")));
+    ok(r.old === "Line one\nLine two" && r.oldArch && !r.gone, "Keep: a note without a title is named by its first line; an archived note is archived; a trashed one is skipped: " + JSON.stringify(r.old));
+    ok(r.chain === "Deep < Setup guide < Home < Docs Space" && r.deep.includes("[[page:" + r.home + "|back home]]") && /\[out\]\(https:\/\/example\.org\/out\.html\)/.test(r.deep) && /\(smile\)/.test(r.deep) && /!\[[^\]]*\]\(data:image\/png;base64,/.test(r.deep) && !/pwned|Created by/.test(r.deep + r.setup) && /Install it\./.test(r.setup),
+      "Confluence: the tree from the breadcrumbs, links between pages as page links, the picture from the archive, only the main content: " + r.chain + " / " + JSON.stringify((r.deep || "").replace(/data:image[^)]*/g, "data:…").slice(0, 200)));
+    await ev(() => go("settings/data")); await p.waitForSelector('#viewBody input[data-act-change="iop-notes"]', { state: "attached", timeout: 20000 });
+    await p.waitForFunction(() => !document.querySelector("script[data-lazy-loading]") && Lazy.loaded("importers") !== false, null, { timeout: 20000 }).catch(() => {});
+    await p.setInputFiles('#viewBody input[data-act-change="iop-notes"]', { name: "Note.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ title: "From the button", textContent: "Hello Keep", isTrashed: false, userEditedTimestampUsec: 5 })) });
+    await p.waitForFunction(() => AFP.pages({ all: true }).some(x => x.title === "From the button" && x.body === "Hello Keep"), null, { timeout: 15000 });
+    ok(true, "the Settings button takes a single Keep note file");
+  });
 });

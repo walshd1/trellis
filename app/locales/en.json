@@ -9401,6 +9401,7 @@
   "w9u.t.num": "Numbered rows on/off",
   "w9u.t.sort": "Sort the rows by this column",
   "w9u.t.bg": "Cell colour",
+  "nim.crypt": "(Encrypted text: decrypt it in Evernote and export again.)",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

@@ -1800,6 +1800,10 @@
    "area": "io",
    "note": "Lazy, loaded by js/io/export-zip.js (its start-up part IOPS: Settings sections iop-io, iop-keys, iop-wp, the Bear / OneNote AFP.importers entry, the wallpaper AFTER hook, the ?clip=1 landing): Bear and OneNote import, whole-space Markdown export, CSV as a collection, web clipper. Global IOP."
   },
+  "js/io/notes-import.js": {
+   "area": "io",
+   "note": "Lazy, loaded by js/io/io-more-core.js on first use: import notes from Evernote (.enex), Google Keep (a Takeout archive or its .json files) and the HTML export of a Confluence space. Sets IOP.notes."
+  },
   "js/io/io-look.js": {
    "area": "io",
    "note": "Lazy, loaded by js/io/export-zip.js: shortcut map file (import / export) and the app wallpaper (settings.wallpaper, synced). Global IOPL."

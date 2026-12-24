@@ -2030,6 +2030,14 @@ informational issues. All are fixed with regression tests, except the residuals 
   URL fragment and in its message; the app takes only the first message from its opener carrying that nonce (another site
   can neither post content nor swap it before Save) and the dialog names the origin that sent it. Nothing is saved without
   Save, as before. `app/js/io/export-zip.js`, `app/js/io/io-more-core.js`, IOP-07, IOP-07b.
+- **Notes imported from other tools.** An Evernote `.enex` file, a Google Keep archive and a Confluence HTML export are
+  untrusted files. Their size is checked like any import (`TrellisInbound.fileText`, the ZIP limits of
+  `app/js/io/zip.js`), JSON is read with `SafeJSON`, XML and HTML are parsed without running or fetching anything, and
+  every note's HTML goes through the same sanitiser and Markdown conversion as an imported HTML file
+  (`DXI.htmlToPage`), so a script, an event handler or a `javascript:` link in a note is dropped. Web links are kept
+  only when they are `http(s)`; pictures come from the file itself; imported pages hold remote images until clicked.
+  The MD5 in that file only matches an Evernote picture to its place in the note; it protects nothing.
+  `app/js/io/notes-import.js`, IG-54, IGU-47.
 - **Sharing a project into a space.** The copy leaves the Inbox mark, the personal publication settings and attachments'
   device name and Dropbox location behind; the Inbox project can't be shared (a clear message instead of a second Inbox in
   the space); a moved project's personal publications are unpublished, and the notice says whether the project moved or a

@@ -20,6 +20,7 @@ const IOP = (() => {
   const files = el => { const f = [...((el && el.files) || [])]; if (el) el.value = ""; return f; };
   // imported text holds its remote images until clicked (js/security/client-hardening.js RTC.ext: importId)
   const mark = (p, src) => { AFP.update(p.id, { importId: src + ":" + hash(p.title + "|" + p.createdAt + "|" + p.id) }, true); return p; };
+  W._h = { utf8, base, norm, dec, dataUrl, mark, readZip: f => readZip(f), bin: s => bin(s) }; // for js/io/notes-import.js
 
   /* ================================================================ Bear */
   /* Bear exports: a backup (.bear2bk: a ZIP of TextBundles), TextPack (.textpack: one zipped TextBundle), TextBundle /
@@ -29,7 +30,12 @@ const IOP = (() => {
   const zips = new WeakMap();
   const readZip = async f => { if (!zips.has(f)) zips.set(f, await Zip.read(f)); return zips.get(f); };
   const bundleRe = /^(.*?\.(?:textbundle|bearnote))\//i;
-  W.isBearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /** Whether a ZIP file is a Bear backup. */
+  const bearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /* Evernote, Google Keep and Confluence exports: js/io/notes-import.js, loaded when one may be at hand */
+  const more = () => lzJS("io/notes-import").then(() => W.notes);
+  // the start-up part (js/io/export-zip.js) asks this for every .zip given to Pages → Import: also true for the ZIPs notes-import.js reads
+  W.isBearZip = async f => (await bearZip(f)) || (await more()).isZip(await readZip(f));
   const TAG_RE = /(^|[\s(])#([^\s#][^#\n]*?[^\s#\\])#(?=[\s.,;:!?)]|$)|(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}\p{N}_\-])(?=[\s.,;:!?)]|$)/gu;
   /** Bear #tags in a note (nested ones as #a/b), skipping code, headings and links. */
   function bearTags(md) {
@@ -128,7 +134,8 @@ const IOP = (() => {
     return { pages, projects: [] };
   }
   W.onenote = onenote; W.mht = mht;
-  W.importFile = (f, parentId) => (/\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : bear([f], parentId));
+  W.importFile = async (f, parentId) => (/\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : /\.enex$/i.test(f.name) || (/\.zip$/i.test(f.name) && !(await bearZip(f))) ? (await more()).importFiles([f], parentId) : bear([f], parentId));
+  W.act["iop-notes"] = el => { const fs = files(el); if (fs.length) return more().then(m => m.importFiles(fs, null)).then(done, fail); };
   W.act["iop-bear"] = el => { const fs = files(el); if (fs.length) return bear(fs, null).then(done, fail); };
   W.act["iop-onenote"] = el => { const fs = files(el); if (fs.length) return onenote(fs, null).then(done, fail); };
 

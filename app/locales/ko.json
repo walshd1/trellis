@@ -9379,6 +9379,7 @@
   "w9u.t.num": "행 번호 켜기/끄기",
   "w9u.t.sort": "이 열 기준으로 행 정렬",
   "w9u.t.bg": "셀 색",
+  "nim.crypt": "(암호화된 텍스트: Evernote에서 복호화한 뒤 다시 내보내세요.)",
   "bill.title": "작업 시간표",
   "bill.prev": "이전 주",
   "bill.next": "다음 주",
