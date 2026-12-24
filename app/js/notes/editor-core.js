@@ -879,7 +879,7 @@
        (js/sync/edit-merge.js); liveApplied(st) */
   };
   Object.defineProperty(AFE, "_k", { value: K });
-  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js"], eager: "idle", kb: 282, area: "notes" });
+  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js", "js/notes/page-readtime.js"], eager: "idle", kb: 282, area: "notes" });
   /* Editor pop-ups survive a pending save (AppFlowy bug 5; from js/notes/editor-tables.js) */
   // Clicking a non-text control inside the block editor (the callout icon, a table grip, a pop-up button) moves focus off the
   // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.

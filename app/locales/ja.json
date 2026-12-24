@@ -9405,6 +9405,7 @@
   "jcv.menu": "ボードを JSON Canvas として",
   "jcv.skippedOut": "{n} 個の要素は JSON Canvas で表せないため除外しました。",
   "jcv.skippedIn": "ファイル内の {n} 個の項目は読み取れなかったため除外しました。",
+  "afe.readTime": "読了 {min} 分",
   "bill.title": "タイムシート",
   "bill.prev": "前の週",
   "bill.next": "次の週",

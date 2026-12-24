@@ -9405,6 +9405,7 @@
   "jcv.menu": "Tavlen som JSON Canvas",
   "jcv.skippedOut": "{n} elementer har ingen form i JSON Canvas og blev udeladt.",
   "jcv.skippedIn": "{n} elementer i filen kunne ikke læses og blev udeladt.",
+  "afe.readTime": "{min} min. læsning",
   "bill.title": "Timeseddel",
   "bill.prev": "Tidligere uge",
   "bill.next": "Senere uge",

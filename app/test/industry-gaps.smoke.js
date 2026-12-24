@@ -1485,4 +1485,24 @@ H.run(async () => {
     const junk = await ev(async () => { const f = new File(['{"nodes": "no"}'], "bad.canvas"); const n = AFP.pages({ all: true }).length; let err = ""; for (const i of AFP.importers) { if (i.match && await i.match(f)) { try { await i.run(f, null); } catch (e) { err = String(e.message || e); } break; } } return { err, same: AFP.pages({ all: true }).length === n }; });
     ok(shown && /not a JSON Canvas file/.test(junk.err) && junk.same, "the imported board opens and shows its text; a file that is not a canvas is refused and makes no page: " + junk.err);
   });
+
+  /* IG-58: reading time. A page of 100 words or more shows the minutes it takes to read under its title, following the
+     text at the next redraw; a short page shows none; an editor's count line ends with the same figure. */
+  await T("IG-58", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); const words = n => Array.from({ length: n }, (_, i) => "word" + i).join(" ");
+      return { id: AFP.create({ title: "Long read", body: "# Heading\n\n" + words(450) }).id, short: AFP.create({ title: "Short", body: words(99) }).id,
+        m: [AFE.readMinutes(""), AFE.readMinutes("# \n\n---"), AFE.readMinutes("one"), AFE.readMinutes(words(200)), AFE.readMinutes(words(201)), AFE.readMinutes(words(1000)), AFE.readMinutes("```\n" + words(400) + "\n```"), AFE.readMinutes(null), AFE.readMinutes("**" + words(200) + "** [x](https://example.org/a/b/c)")], cjk: AFE.readMinutes("今日は良い天気ですね。".repeat(60)),
+        rt: [AFP.readTime(null), AFP.readTime({ body: words(99) }), AFP.readTime({ body: words(100) }), AFP.readTime({ body: words(900) })] }; });
+    ok(I.m.join(",") === "0,0,1,1,2,5,2,0,2" && I.cjk >= 1 && I.cjk <= 4, "minutes: 200 words a minute, at least one for any text, none without words; markup and addresses do not count; a text without spaces is split into words: " + I.m.join(",") + " / " + I.cjk);
+    ok(I.rt.join(",") === "0,0,1,5", "a page's reading time starts at 100 words: " + I.rt.join(","));
+    await ev(I => go("page-" + I.id), I); await p.waitForSelector(".pgr-rt", { timeout: 15000 });
+    const chip = await ev(() => document.querySelector(".pgr-rt").textContent);
+    ok(chip === "3 min read", "the page shows its reading time under the title: " + chip);
+    await ev(I => { AFP.update(I.id, { body: AFP.get(I.id).body + " " + Array.from({ length: 160 }, (_, i) => "more" + i).join(" ") }); render(); }, I);
+    const later = await p.waitForFunction(() => { const c = document.querySelector(".pgr-rt"); return !!c && c.textContent === "4 min read"; }, null, { timeout: 15000 }).then(() => true, () => false);
+    ok(later, "it follows the text at the next redraw");
+    await ev(I => go("page-" + I.short), I); await p.waitForFunction(I => S.route === "page-" + I.short && !!document.querySelector(`[data-afp-title="${I.short}"]`), I, { timeout: 15000 });
+    const line = await ev(() => { const h = document.createElement("div"); document.body.appendChild(h); AFE.mount(h, { value: Array.from({ length: 450 }, (_, i) => "w" + i).join(" "), readOnly: true }); const t = h.querySelector(".afe-count").textContent; h.remove(); return { none: !document.querySelector(".pgr-rt"), t }; });
+    ok(line.none && /^450 words · [\d,.\s]+ characters · 3 min read$/.test(line.t), "a short page shows none; an editor's count line ends with the reading time: " + line.t);
+  });
 });

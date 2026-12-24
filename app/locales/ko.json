@@ -9405,6 +9405,7 @@
   "jcv.menu": "보드를 JSON Canvas로",
   "jcv.skippedOut": "요소 {n}개는 JSON Canvas 형식이 없어 제외했습니다.",
   "jcv.skippedIn": "파일의 항목 {n}개는 읽을 수 없어 제외했습니다.",
+  "afe.readTime": "읽는 데 {min}분",
   "bill.title": "작업 시간표",
   "bill.prev": "이전 주",
   "bill.next": "다음 주",

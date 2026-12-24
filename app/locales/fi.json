@@ -9405,6 +9405,7 @@
   "jcv.menu": "Taulu JSON Canvas -muodossa",
   "jcv.skippedOut": "{n} elementillä ei ole JSON Canvas -muotoa, ja ne jätettiin pois.",
   "jcv.skippedIn": "{n} tiedoston kohdetta ei voitu lukea, ja ne jätettiin pois.",
+  "afe.readTime": "{min} min lukuaika",
   "bill.title": "Tuntilista",
   "bill.prev": "Aiempi viikko",
   "bill.next": "Myöhempi viikko",

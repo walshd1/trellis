@@ -286,6 +286,10 @@
    "area": "notes",
    "note": "Button block on a page: one click makes a sub-page from a template, adds a task to a project or sets the page's status; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/page-readtime.js": {
+   "area": "notes",
+   "note": "A page's estimated reading time under its title; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."

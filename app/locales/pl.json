@@ -9405,6 +9405,7 @@
   "jcv.menu": "Tablica jako JSON Canvas",
   "jcv.skippedOut": "{n} elementów nie ma odpowiednika w JSON Canvas i zostało pominiętych.",
   "jcv.skippedIn": "{n} pozycji z pliku nie udało się odczytać i zostało pominiętych.",
+  "afe.readTime": "{min} min czytania",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

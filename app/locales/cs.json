@@ -9405,6 +9405,7 @@
   "jcv.menu": "Tabule jako JSON Canvas",
   "jcv.skippedOut": "{n} prvků nemá v JSON Canvas podobu a bylo vynecháno.",
   "jcv.skippedIn": "{n} položek souboru se nepodařilo přečíst a bylo vynecháno.",
+  "afe.readTime": "{min} min čtení",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

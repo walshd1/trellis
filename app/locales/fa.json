@@ -9405,6 +9405,7 @@
   "jcv.menu": "تخته به‌صورت JSON Canvas",
   "jcv.skippedOut": "{n} عنصر در JSON Canvas معادلی ندارند و کنار گذاشته شدند.",
   "jcv.skippedIn": "{n} مورد از فایل خوانده نشد و کنار گذاشته شد.",
+  "afe.readTime": "{min} دقیقه مطالعه",
   "bill.title": "برگهٔ زمان",
   "bill.prev": "هفتهٔ قبل",
   "bill.next": "هفتهٔ بعد",

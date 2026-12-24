@@ -1177,12 +1177,17 @@
     if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
   }
 
-  /** Update the editor's word count line (unless the editor is mounted with count: false). */
+  /** Minutes to read a Markdown text at 200 words a minute, the words counted as the word count does (so a script written
+   *  without spaces is split by the browser's word rules); 0 for a text without words, else at least 1
+   *  (docs/benchmarks/GAPS-INDUSTRY.md row D15). */
+  const readMinutes = md => { const w = stats(md).words; return w ? Math.max(1, Math.ceil(w / 200)) : 0; };
+  /** Update the editor's word count line, with the reading time after it (unless the editor is mounted with count: false). */
   function updateCount(st) {
     if (st.opts.count === false) return;
     let el = st.countEl; if (!el || !el.isConnected) { el = document.createElement("div"); el.className = "afe-count afe-ui muted"; el.setAttribute("aria-live", "polite"); st.wrap.appendChild(el); st.countEl = el; }
-    const s = stats(st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed)); el.textContent = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
-    if (!/\d/.test(el.textContent)) el.textContent = s.words + " words · " + s.chars + " characters";
+    const md = st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed), s = stats(md), min = readMinutes(md); let txt = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
+    if (!/\d/.test(txt)) txt = s.words + " words · " + s.chars + " characters";
+    el.textContent = min ? txt + " · " + IT("readTime", "{min} min read", { min }) : txt; // one write, so the line changes once
   }
 
   /* ---------- live code highlighting (keeps the caret) ---------- */
@@ -1369,7 +1374,7 @@
   /* the editing API (js/notes/editor-core.js documents each) and the drawer hook editor-core.js's DRAWER_AFTER entry calls */
   Object.assign(AFE, {
     tableTools: [], // more table toolbar buttons: {v, label, title(), cls?, run(st, cell, table, column) → false when nothing changed} (js/notes/editor-tables.js)
-    mount, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
+    mount, readMinutes, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md)); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     patch: (st, md) => patchState(st, md),

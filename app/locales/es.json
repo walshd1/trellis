@@ -9405,6 +9405,7 @@
   "jcv.menu": "Pizarra como JSON Canvas",
   "jcv.skippedOut": "{n} elementos no tienen forma en JSON Canvas y se omitieron.",
   "jcv.skippedIn": "{n} elementos del archivo no se pudieron leer y se omitieron.",
+  "afe.readTime": "{min} min de lectura",
   "bill.title": "Hoja de horas",
   "bill.prev": "Semana anterior",
   "bill.next": "Semana siguiente",

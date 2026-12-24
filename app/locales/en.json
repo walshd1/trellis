@@ -9427,6 +9427,7 @@
   "jcv.menu": "Board as JSON Canvas",
   "jcv.skippedOut": "{n} elements have no JSON Canvas form and were left out.",
   "jcv.skippedIn": "{n} items of the file could not be read and were left out.",
+  "afe.readTime": "{min} min read",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

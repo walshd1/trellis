@@ -9405,6 +9405,7 @@
   "jcv.menu": "Bord als JSON Canvas",
   "jcv.skippedOut": "{n} elementen hebben geen vorm in JSON Canvas en zijn weggelaten.",
   "jcv.skippedIn": "{n} items uit het bestand konden niet worden gelezen en zijn weggelaten.",
+  "afe.readTime": "{min} min leestijd",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

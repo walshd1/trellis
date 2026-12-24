@@ -9405,6 +9405,7 @@
   "jcv.menu": "Papan sebagai JSON Canvas",
   "jcv.skippedOut": "{n} elemen tidak memiliki bentuk di JSON Canvas dan dilewati.",
   "jcv.skippedIn": "{n} item dalam berkas tidak dapat dibaca dan dilewati.",
+  "afe.readTime": "{min} mnt baca",
   "bill.title": "Lembar waktu",
   "bill.prev": "Minggu sebelumnya",
   "bill.next": "Minggu berikutnya",

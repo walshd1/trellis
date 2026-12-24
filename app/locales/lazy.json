@@ -691,6 +691,7 @@
     "jcv.menu",
     "jcv.skippedOut",
     "jcv.skippedIn",
+    "afe.readTime",
     "bill.title",
     "bill.prev",
     "bill.next",

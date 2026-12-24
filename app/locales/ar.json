@@ -9405,6 +9405,7 @@
   "jcv.menu": "اللوحة بصيغة JSON Canvas",
   "jcv.skippedOut": "{n} من العناصر ليس لها مقابل في JSON Canvas وتم استبعادها.",
   "jcv.skippedIn": "تعذّرت قراءة {n} من عناصر الملف وتم استبعادها.",
+  "afe.readTime": "{min} د قراءة",
   "bill.title": "جدول الوقت",
   "bill.prev": "الأسبوع السابق",
   "bill.next": "الأسبوع التالي",

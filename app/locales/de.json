@@ -9405,6 +9405,7 @@
   "jcv.menu": "Board als JSON Canvas",
   "jcv.skippedOut": "{n} Elemente haben keine Entsprechung in JSON Canvas und wurden ausgelassen.",
   "jcv.skippedIn": "{n} Einträge der Datei konnten nicht gelesen werden und wurden ausgelassen.",
+  "afe.readTime": "{min} Min. Lesezeit",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

@@ -9405,6 +9405,7 @@
   "jcv.menu": "הלוח כ-JSON Canvas",
   "jcv.skippedOut": "ל-{n} רכיבים אין צורה ב-JSON Canvas והם הושמטו.",
   "jcv.skippedIn": "לא ניתן היה לקרוא {n} פריטים בקובץ והם הושמטו.",
+  "afe.readTime": "{min} דק׳ קריאה",
   "bill.title": "גיליון שעות",
   "bill.prev": "שבוע קודם",
   "bill.next": "שבוע מאוחר יותר",

@@ -9405,6 +9405,7 @@
   "jcv.menu": "Tabla ca JSON Canvas",
   "jcv.skippedOut": "{n} elemente nu au o formă în JSON Canvas și au fost omise.",
   "jcv.skippedIn": "{n} elemente din fișier nu au putut fi citite și au fost omise.",
+  "afe.readTime": "{min} min de citit",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

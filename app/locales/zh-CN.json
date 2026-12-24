@@ -9405,6 +9405,7 @@
   "jcv.menu": "将白板导出为 JSON Canvas",
   "jcv.skippedOut": "{n} 个元素在 JSON Canvas 中没有对应形式，已略过。",
   "jcv.skippedIn": "文件中有 {n} 项无法读取，已略过。",
+  "afe.readTime": "阅读约 {min} 分钟",
   "bill.title": "工时表",
   "bill.prev": "上一周",
   "bill.next": "下一周",

@@ -9405,6 +9405,7 @@
   "jcv.menu": "Tábla JSON Canvas formátumban",
   "jcv.skippedOut": "{n} elemnek nincs JSON Canvas megfelelője, ezek kimaradtak.",
   "jcv.skippedIn": "A fájl {n} elemét nem sikerült beolvasni, ezek kimaradtak.",
+  "afe.readTime": "{min} perc olvasás",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",
