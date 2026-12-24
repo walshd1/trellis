@@ -661,5 +661,17 @@ ok("IGU-40 a page with its sub-pages as one copy: the pages taken, the one docum
   pages.big = { id: "big", title: "Big", body: "x".repeat(1024 * 1024) }; pages.big2 = { id: "big2", title: "Big 2", parentId: "big", body: "y".repeat(1024 * 1024) }; pages.big3 = { id: "big3", title: "Small after", parentId: "big", body: "z" };
   assert.strictEqual(W.kinds.tree("big").count, 1, "a page that would take the text past the limit ends the copy");
 });
+ok("IGU-41 a verified page: the state on a day, the day a check holds until, the pages due", () => {
+  const pages = [{ id: "a", verified: { by: "Kim", at: 1, until: "2027-03-10" } }, { id: "b", verified: { until: "2027-03-09" } }, { id: "c" }, { id: "d", verified: null }, { id: "e", verified: { until: "soon" } }, { id: "f", verified: { until: "2026-12-31" } }];
+  const head = [], more = []; G.AFP = { headExtras: head, moreItems: more, pages: () => pages, get: id => pages.find(p => p.id === id) };
+  const E = require("../js/core/engine.js"); G.addDays = G.addDays || (E.Engine || E).addDays; G.today = () => "2027-03-10"; G.fmtDate = s => "<" + s + ">"; G.addStyle = G.addStyle || (() => {});
+  delete require.cache[require.resolve("../js/notes/page-verify.js")]; require("../js/notes/page-verify.js"); const A = G.AFP;
+  assert.deepStrictEqual(pages.map(p => A.verifyState(p, "2027-03-10")), ["ok", "due", "", "", "", "due"]); assert.strictEqual(A.verifyState(null, "2027-03-10"), "");
+  assert.deepStrictEqual([A.verifyUntil("2027-03-10", 90), A.verifyUntil("2027-12-31", 1), A.verifyUntil("2028-02-28", 2), A.verifyUntil("2027-03-10", -1)], ["2027-06-08", "2028-01-01", "2028-03-01", "2027-03-09"]);
+  assert.deepStrictEqual([A.reviewDue().map(p => p.id), A.reviewDue("2026-01-01").length], [["b", "f"], 0]);
+  const chip = p => String(head[0](p, "pages"));
+  assert.ok(/pgv-ok/.test(chip(pages[0])) && /Verified by Kim until (<|&lt;)2027-03-10(>|&gt;)/.test(chip(pages[0])), chip(pages[0])); assert.ok(/pgv-due/.test(chip(pages[1])) && /Review due/.test(chip(pages[1])));
+  assert.deepStrictEqual([chip(pages[2]), String(head[0](pages[0], "tasks")), more[0]({ deletedAt: 5 }, () => "x"), more[0]({}, a => a)], ["", "", "", "pgv-open"]);
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);

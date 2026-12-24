@@ -629,6 +629,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
   editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
   Tests: IG-19, IGU-13.
+- App: a page can be marked as verified. More → "Verify this page…" records who checked it and until which day; the
+  page header shows "Verified by … until …" and, from the day after, asks for a new review. Tests: IG-47, IGU-41.
 - App and server: publish a page with its sub-pages. The Share dialog of a page that has sub-pages offers "With
   sub-pages": one public page with a contents list, each page under its title. Hidden sub-pages (and what is under
   them), trashed pages and pages of another workspace or space are never included, and the server's check that a

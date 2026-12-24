@@ -1194,4 +1194,28 @@ H.run(async () => {
     ok(await ev(() => !document.querySelector('#modalWrap [data-v^="tree:"]')), "a page without sub-pages is not offered the choice");
     await ev(() => closeModal());
   });
+
+  /* IG-47: a page verified by an owner until a date. More → "Verify this page…" opens a dialog with the user's name and
+     a day 90 days ahead; saving shows "Verified by … until …" in the page header and stores page.verified; once the day
+     has passed the chip asks for a review and the page is in AFP.reviewDue(); the mark can be removed. */
+  await T("IG-47", async ({ p, ev, ok }) => {
+    const id = await ev(async () => { await Lazy.load("editor"); S.settings.myName = "Kim"; return AFP.create({ title: "Runbook", body: "Steps." }).id; });
+    await ev(id => go("page-" + id), id); await p.waitForSelector(`[data-afp-title="${id}"]`, { timeout: 15000 });
+    ok(await ev(() => !document.querySelector(".pgv-chip")), "a page without the mark shows no chip");
+    await ev(id => ACT["afp-more"](document.body, null, { v: id }), id); await p.waitForSelector('#modalWrap [data-act="pgv-open"]', { timeout: 10000 });
+    await p.click('#modalWrap [data-act="pgv-open"]'); await p.waitForSelector('#modalWrap form[data-form="pgv-save"]', { timeout: 10000 });
+    const f = await ev(() => { const f = document.querySelector('form[data-form="pgv-save"]'); return { by: f.by.value, until: f.until.value, want: AFP.verifyUntil(today(), 90), clear: !!f.querySelector('[data-act="pgv-clear"]') }; });
+    ok(f.by === "Kim" && f.until === f.want && !f.clear, "the dialog starts with the user's name and a day 90 days ahead: " + JSON.stringify(f));
+    await p.click('#modalWrap [data-act="pgv-span"][data-v="30"]');
+    const d30 = await ev(() => [document.querySelector('form[data-form="pgv-save"]').until.value, AFP.verifyUntil(today(), 30)]);
+    await p.click('#modalWrap form[data-form="pgv-save"] .btn.primary'); await p.waitForSelector(".pgv-chip.pgv-ok", { timeout: 10000 });
+    const a = await ev(id => ({ v: AFP.get(id).verified, chip: document.querySelector(".pgv-chip").textContent, due: AFP.reviewDue().length }), id);
+    ok(d30[0] === d30[1] && a.v.by === "Kim" && a.v.until === d30[1] && a.v.at > 0 && /Kim/.test(a.chip) && a.due === 0, "saving stores who and until when and shows it in the header: " + a.chip);
+    await ev(id => { const pg = AFP.get(id); AFP.update(id, { verified: { ...pg.verified, until: AFP.verifyUntil(today(), -1) } }); render(); }, id); await p.waitForSelector(".pgv-chip.pgv-due", { timeout: 10000 });
+    const b = await ev(id => ({ chip: document.querySelector(".pgv-chip").textContent, due: AFP.reviewDue().map(x => x.id).includes(id) }), id);
+    ok(/Review due/.test(b.chip) && b.due, "after that day the header asks for a review and the page is listed as due: " + b.chip);
+    await p.click(".pgv-chip"); await p.waitForSelector('#modalWrap [data-act="pgv-clear"]', { timeout: 10000 }); await p.click('#modalWrap [data-act="pgv-clear"]');
+    await p.waitForFunction(() => !document.querySelector(".pgv-chip"), null, { timeout: 10000 });
+    ok(await ev(id => AFP.get(id).verified === null && AFP.reviewDue().length === 0, id), "removing the mark clears it");
+  });
 });
