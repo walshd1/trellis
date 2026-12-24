@@ -1075,4 +1075,28 @@ H.run(async () => {
       ids.forEach(x => ACT["plts-set"]({ dataset: { pid: I.pid, v: "ty-story", x }, checked: true })); return { kept, still, all: !("states" in pr.itemTypes[1]) }; }, I);
     ok(one.kept && one.still && one.all, "a type keeps at least one state, and ticking them all again removes its list: " + JSON.stringify(one));
   });
+
+  /* IG-42b: custom priority levels. Settings → Priorities offers "Your own levels": the number of levels (2 to 5) and
+     a name for each; the task panel's priority buttons and a task's priority text use them; the other styles are
+     unchanged. */
+  await T("IG-42b", async ({ p, ev, ok }) => {
+    const was = await ev(() => ({ style: S.settings.priorityStyle, names: S.settings.prioNames, built: [prioLabel(4, "todoist"), prioLabel(4, "mindwtr"), prioChoices("todoist").length, prioLabel(3, "custom"), prioChoices("custom").length] }));
+    ok(was.built.join() === "P1,Urgent,4,High,6", "with no names set the custom style uses the built-in names: " + was.built.join());
+    await ev(() => openSettingsAt("prio")); await p.waitForSelector('#viewBody [data-sec="prio"] select[data-k="priorityStyle"]', { timeout: 10000 });
+    await p.selectOption('#viewBody [data-sec="prio"] select[data-k="priorityStyle"]', "custom");
+    await p.waitForSelector("#viewBody .fl-prio-names [data-act-change=prio-levels]", { timeout: 10000 });
+    await p.selectOption("#viewBody .fl-prio-names [data-act-change=prio-levels]", "3");
+    await p.waitForFunction(() => document.querySelectorAll("#viewBody .fl-prio-names [data-act-change=prio-name]").length === 3, null, { timeout: 10000 });
+    await p.fill('#viewBody .fl-prio-names [data-act-change=prio-name][data-v="3"]', "Blocker <b>"); await p.dispatchEvent('#viewBody .fl-prio-names [data-act-change=prio-name][data-v="3"]', "change");
+    await p.waitForFunction(() => (S.settings.prioNames || [])[3] === "Blocker <b>", null, { timeout: 10000 });
+    await p.fill('#viewBody .fl-prio-names [data-act-change=prio-name][data-v="1"]', "   "); await p.dispatchEvent('#viewBody .fl-prio-names [data-act-change=prio-name][data-v="1"]', "change");
+    const set = await ev(() => ({ names: S.settings.prioNames.join("|"), choices: prioChoices().map(x => x.join(":")).join("|"), label: [prioLabel(3), prioLabel(1), prioLabel(0), prioLabel(5)].join("|"), field: document.querySelector('#viewBody .fl-prio-names [data-v="3"]').value }));
+    ok(set.names === "None|Low|Medium|Blocker <b>" && set.choices === "0:None|1:Low|2:Medium|3:Blocker <b>" && set.label === "Blocker <b>|Low||Do now" && set.field === "Blocker <b>", "three levels with one renamed; an empty name is not saved; a task above the top level keeps the built-in name: " + JSON.stringify(set));
+    await ev(() => { const t = createTask({ title: "Custom prio", status: "next", priority: 3 }); openDrawer(t.id); });
+    await p.waitForSelector('#drawer [data-act="d-prio"]', { timeout: 10000 });
+    const dr = await ev(() => { const b = [...document.querySelectorAll('#drawer [data-act="d-prio"]')]; return { n: b.length, on: (b.find(x => x.classList.contains("on")) || {}).textContent, raw: b.some(x => x.querySelector("b")) }; });
+    ok(dr.n === 4 && dr.on.trim() === "Blocker <b>" && !dr.raw, "the task panel offers the custom levels, the name escaped: " + JSON.stringify(dr));
+    await ev(w => { closeDrawer(); setSetting("priorityStyle", w.style); setSetting("prioNames", w.names || null); }, was);
+    ok(await ev(() => prioLabel(4) !== "" && S.settings.priorityStyle !== "custom"), "the style is put back");
+  });
 });

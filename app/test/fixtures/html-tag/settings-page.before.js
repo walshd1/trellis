@@ -64,7 +64,7 @@
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));
     h += sec("prio", esc(LX("settings.prio", "Priorities")), `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}${swc("estimates", esc(LX("settings.estimates", "Time estimates")), esc(LX("settings.estimatesSub", "Estimate field, row chips and the estimate quick-add token. Off hides them and ignores the token.")), true)}
-      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"]])}
+      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"], ["custom", LX("settings.prioCustom", "Your own levels")]])}
       ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
     h += sec("focus", esc(L("settings.focus")), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
       ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}

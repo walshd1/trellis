@@ -65,8 +65,8 @@
       ${raw(swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true))}
       ${raw(timec("defaultDueTime", "Default due time (leave empty for date-only)"))}`, o("qa"));
     h += sec("prio", LX("settings.prio", "Priorities"), `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}${swc("estimates", esc(LX("settings.estimates", "Time estimates")), esc(LX("settings.estimatesSub", "Estimate field, row chips and the estimate quick-add token. Off hides them and ignores the token.")), true)}
-      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"]])}
-      ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
+      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"], ["custom", LX("settings.prioCustom", "Your own levels")]])}
+      ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>${st.priorityStyle === "custom" ? prioNamesHTML() : ""}`, o("prio"));
     h += sec("focus", L("settings.focus"), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
       ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}
       ${swc("includeFocusStep", "Include the Focus step in Daily Review", "", true)}${rvCtxSw()}`, o("focus"));
@@ -118,6 +118,12 @@
     const slotHTML = html`<label class="fl-field">${LX("settings.tabSlot", "Fourth tab on phones")}<select class="ctl" data-act-change="tab-slot" style="max-width:240px">${slotKeys.map(k => html`<option value="${k}" ${slot === k ? "selected" : ""}>${cat.items[k].label}</option>`)}</select><span class="sub">${LX("settings.tabSlotSub", "The tab between Capture and More in the phone tab bar. Review is the default.")}</span></label>`;
     return String(html`${slotHTML}<p class="muted" style="margin:0;font-size:12px">${LX("settings.sidebarSub", "Hide views you don't use. Inbox and Projects always stay. Saved on this device only; hidden views still open from search and links.")}</p><div class="st-check">${keys.map(k => html`<label class="switch"><input type="checkbox" data-act-change="nav-hide" data-v="${k}" ${hid.includes(k) ? "" : "checked"}><span>${cat.items[k].label}</span></label>`)}</div>${raw(typeof smartNavSettingsHTML === "function" ? smartNavSettingsHTML(cat) : "")}`);
   }
+  /** The editor of the "custom" priority style: how many levels (2 to 5) and each level's name (settings.prioNames, read by core.js prioNames). */
+  const prioNamesHTML = () => { const n = prioNames(); return String(html`<div class="fl-grid fl-prio-names"><label>${LX("settings.prioLevels", "Number of levels")}<select class="ctl" data-act-change="prio-levels">${[2, 3, 4, 5].map(k => html`<option value="${k}" ${n.length - 1 === k ? "selected" : ""}>${k}</option>`)}</select></label>
+    ${n.slice(1).map((l, i) => html`<label>${LX("settings.prioLevel", "Level {n} (lowest first)", { n: i + 1 })}<input class="ctl" data-act-change="prio-name" data-v="${i + 1}" value="${l}" maxlength="24"></label>`)}</div>`); };
+  const savePrioNames = n => { setSetting("prioNames", n); refreshSettings(); renderBody(); };
+  ACT["prio-levels"] = el => { const k = Math.min(5, Math.max(2, +el.value || 5)), n = prioNames(); savePrioNames(PRIO_NAMES.slice(0, k + 1).map((d, i) => (i && n[i]) || d)); };
+  ACT["prio-name"] = el => { const i = +el.dataset.v, n = prioNames().slice(), v = el.value.trim().slice(0, 24); if (i > 0 && i < n.length && v) { n[i] = v; savePrioNames(n); } };
   ACT["tab-slot"] = el => { lpSet("tabSlot", el.value === "review" ? null : el.value); if (typeof renderTabbar === "function") renderTabbar(); };
   /** Settings → Sidebar: show or hide one sidebar entry (layout pref navHidden) and redraw the sidebar. */
   ACT["nav-hide"] = el => { const k = el.dataset.v; const hid = navHidden().filter(x => x !== k); if (!el.checked) hid.push(k); lpSet("navHidden", hid.length ? hid : null); renderSide(); };

@@ -166,7 +166,7 @@ Trellis store: the write funnel for synced data and the canonical record state. 
 Trellis core, part 1 of 5, DOM and date helpers ($, $$, esc, fmtDate, fmtDateCal …), newId, the icons, the shared helpers (CONTRACT.md section 5 "Shared helpers") and …
 
 - Loads: start-up
-- Defines: `fmtDate`, `fmtDateCal`, `fmtTime`, `fmtWhen`, `fmtEst`, `fmtSize`, `fmtAgo`, `filterLabel`, `prioLabel`, `prioChoices`, `$`, `$$`, `esc`, `newId`, `pad`, `ymd`, `sondMin`, `wallNow`, `today`, `nowStr`, `parseYmd`, `diffDays`, `addMonths`, `norm`, `clone`, `sleep`, `hasOwn`, `isPlainObj`, `lc`, `lcTrim`, `hmToMin`, `cloneOpt`, `lsGetJSON`, `lsSetJSON`, `b64FromBytes`, `bytesFromB64`, `b64FromText`, `textFromB64`, `isClaudeHost`, `isTypingEl`, `curProject`, `curTask`, `settingsCategory`, `rsT`, `refreshSettingsSoon`, `refreshSettingsPage`, `settingsKit`, `saveDownload`, `ctx`, `CALF`, `calLong`, `ICONS`, `ic`, `STATUS`, `PALETTE`, `ESTIMATES`, `LEVELS`, `levelLabel`, `DEFAULT_FILTER_NAMES`, `PRIO_NAMES`, `prioClass`, `r`, `c`, `stamp`, `cls`
+- Defines: `fmtDate`, `fmtDateCal`, `fmtTime`, `fmtWhen`, `fmtEst`, `fmtSize`, `fmtAgo`, `filterLabel`, `prioLabel`, `prioChoices`, `$`, `$$`, `esc`, `newId`, `pad`, `ymd`, `sondMin`, `wallNow`, `today`, `nowStr`, `parseYmd`, `diffDays`, `addMonths`, `norm`, `clone`, `sleep`, `hasOwn`, `isPlainObj`, `lc`, `lcTrim`, `hmToMin`, `cloneOpt`, `lsGetJSON`, `lsSetJSON`, `b64FromBytes`, `bytesFromB64`, `b64FromText`, `textFromB64`, `isClaudeHost`, `isTypingEl`, `curProject`, `curTask`, `settingsCategory`, `rsT`, `refreshSettingsSoon`, `refreshSettingsPage`, `settingsKit`, `saveDownload`, `ctx`, `CALF`, `calLong`, `ICONS`, `ic`, `STATUS`, `PALETTE`, `ESTIMATES`, `LEVELS`, `levelLabel`, `DEFAULT_FILTER_NAMES`, `PRIO_NAMES`, `prioNames`, `prioClass`, `r`, `c`, `stamp`, `cls`
 - Tests: browser-lib.test.js, calendar-display-dates.test.js, contract.test.js, helpers.test.js, html-tag.test.js, ids.test.js, input-safety.test.js, live-upload-switch.test.js, save-errors.smoke.js, save-errors.test.js, server-trust.test.js, space-view-state.smoke.js, sw-cache.smoke.js, test-recorders.test.js, ui-flows.smoke.js
 
 <a id="f-js-core-core-state-js"></a>
@@ -6649,6 +6649,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `prioChoices` | `js/core/core.js` |
 | `prioClass` | `js/core/core.js` |
 | `prioLabel` | `js/core/core.js` |
+| `prioNames` | `js/core/core.js` |
 | `progressExtrasHTML` | `js/tasks/cross-tool-extras.js` |
 | `PROJECT_VIEW_EXT` | `js/projects/database.js` |
 | `PROJECT_WIDE_KINDS` | `js/projects/database.js` |

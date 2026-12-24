@@ -1,6 +1,6 @@
 {
   "note": "Per-file tsc error counts for app/tsconfig.check.json + app/tsconfig.worker.json (scripts/typecheck.js). A file may not go above its count, and a file not listed must have none. Lower it after a fix: node scripts/typecheck.js --update. Raising a count needs --allow-increase and a reason in the pull request.",
-  "total": 836,
+  "total": 834,
   "files": {
     "app/js/ai/ai-build.js": 2,
     "app/js/ai/ai-canvas.js": 2,
@@ -26,7 +26,7 @@
     "app/js/core/parse-quickadd.js": 8,
     "app/js/core/parse.js": 3,
     "app/js/core/render-while-focused.js": 1,
-    "app/js/core/ui-filters.js": 5,
+    "app/js/core/ui-filters.js": 4,
     "app/js/core/ui-layout.js": 3,
     "app/js/core/ui-lazy.js": 1,
     "app/js/core/ui-quickadd.js": 10,
@@ -104,7 +104,7 @@
     "app/js/plane/required-and-updates.js": 2,
     "app/js/plane/types-pages.js": 2,
     "app/js/plane/types.js": 2,
-    "app/js/plane/views.js": 2,
+    "app/js/plane/views.js": 1,
     "app/js/plane/work-items.js": 1,
     "app/js/platform/native-shell.js": 13,
     "app/js/platform/platform-pure.js": 22,
