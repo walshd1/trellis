@@ -1699,4 +1699,41 @@ H.run(async () => {
     const closed = await ev(() => ({ st: ZK.lapse.state(), lapse: ZK.graph().lapse, focus: document.activeElement === document.querySelector(".zk-gwrap .zk-lapse"), n: ZK.perf.labels.filter(l => /^Lapse /.test(l.full)).length }));
     ok(closed.st === null && closed.lapse === null && closed.focus && closed.n === 4, "Esc closes it: the whole graph is back and the focus returns to the button: " + JSON.stringify(closed));
   });
+
+  /* IG-64: news posts. The slash command adds a news block for the page; the block lists the page's sub-pages newest
+     first with date, title and the start of the text; New post makes a sub-page dated today; a post's date can be
+     changed; twelve posts show ten and "Show all"; another page can show this page's news. */
+  await T("IG-64", async ({ p, ev, ok }) => {
+    const I = await ev(async () => { await Lazy.load("editor"); const day = 86400000, now = Date.now();
+      const par = AFP.create({ title: "Team news", body: "" }).id;
+      const mk = (title, body, ago, postAt) => { const x = AFP.create({ title, parentId: par, body }); AFP.update(x.id, Object.assign({ createdAt: now - ago * day }, postAt ? { postAt } : {})); return x.id; };
+      const old = mk("Old post", "The oldest text.", 30), mid = mk("Middle post", "# Heading\n\nMiddle **text** with a [link](https://example.org).", 10), neu = mk("Pinned ahead", "Dated in the future.", 20, "2099-01-01");
+      const home = AFP.create({ title: "Home", body: "Welcome\n\n[[news:" + par + "]]" }).id;
+      return { par, old, mid, neu, home, today: today() }; });
+    await ev(I => go("page-" + I.par), I); await p.waitForSelector(".afp-body .afe-ed", { timeout: 15000 });
+    await p.click(".afp-body .afe-ed"); await p.keyboard.type("/news"); await p.waitForSelector(".afe-menu, .afe-pop", { timeout: 10000 }); await p.keyboard.press("Enter");
+    await p.waitForSelector(".afp-body .pgn", { timeout: 10000 });
+    await p.waitForFunction(I => /\[\[news:/.test(AFP.get(I.par).body), I, { timeout: 10000 });
+    const posts = () => ev(() => [...document.querySelectorAll(".afp-body .pgn .pgn-post")].map(a => [a.querySelector(".pgn-t").textContent, a.querySelector("time").getAttribute("datetime"), a.querySelector("p").textContent]));
+    const first = await posts(), line = await ev(I => AFP.get(I.par).body.trim(), I);
+    ok(line === "[[news:" + I.par + "]]", "the slash command writes the block's line for this page: " + line);
+    ok(first.length === 3 && first.map(x => x[0]).join("|") === "Pinned ahead|Middle post|Old post" && first[0][1] === "2099-01-01" && first[1][2] === "Middle text with a link." && first[2][2] === "The oldest text.", "the posts are listed newest first by their date, with the start of their text as plain words: " + JSON.stringify(first));
+    await p.click('.afp-body .pgn [data-act="pgn-new"]');
+    await p.waitForFunction(I => /^page-/.test(String(S.route)) && String(S.route) !== "page-" + I.par, I, { timeout: 10000 });
+    const np = await ev(I => { const x = AFP.get(String(S.route).slice(5)); return { id: x.id, parent: x.parentId === I.par, postAt: x.postAt === I.today, title: x.title }; }, I);
+    await p.waitForSelector('.afp-doc .pgn-date input[type="date"]', { timeout: 10000 });
+    ok(np.parent && np.postAt && np.title === "New post" && await ev(() => document.querySelector(".afp-doc .pgn-date").textContent.trim().startsWith("Posted")), "New post makes a sub-page dated today and opens it; it shows its post date: " + JSON.stringify(np));
+    await p.fill('.afp-doc .pgn-date input[type="date"]', "2000-02-03"); await p.locator('.afp-doc .pgn-date input[type="date"]').blur();
+    await p.waitForFunction(id => AFP.get(id).postAt === "2000-02-03", np.id, { timeout: 10000 });
+    await ev(I => { for (let i = 0; i < 9; i++) { const x = AFP.create({ title: "Filler " + i, parentId: I.par, body: "f" }); AFP.update(x.id, { postAt: "2010-01-0" + (i + 1) }); } go("page-" + I.home); }, I);
+    await p.waitForSelector(".afp-body .pgn .pgn-post", { timeout: 15000 });
+    const home = await ev(() => ({ n: document.querySelectorAll(".afp-body .pgn .pgn-post").length, chip: (document.querySelector('.afp-body .pgn .pgn-head .chip') || {}).textContent, more: (document.querySelector('.afp-body .pgn [data-act="pgn-all"]') || {}).textContent, last: [...document.querySelectorAll(".afp-body .pgn .pgn-t")].pop().textContent }));
+    ok(home.n === 10 && home.chip === "Team news" && home.more === "Show all 13 posts" && home.last !== "New post", "another page shows this page's news by its line: ten posts, the page's name and Show all: " + JSON.stringify(home));
+    await p.click('.afp-body .pgn [data-act="pgn-all"]'); await p.waitForFunction(() => document.querySelectorAll(".afp-body .pgn .pgn-post").length === 13, null, { timeout: 10000 });
+    const all = await posts();
+    ok(all[12][0] === "New post" && all[12][1] === "2000-02-03" && !await ev(() => document.querySelector('.afp-body .pgn [data-act="pgn-all"]')) && await ev(I => AFP.get(I.home).body === "Welcome\n\n[[news:" + I.par + "]]", I), "Show all lists every post, the re-dated one last; the page's text is unchanged");
+    await p.click('.afp-body .pgn .pgn-t >> nth=0'); await p.waitForFunction(I => String(S.route) === "page-" + I.neu, I, { timeout: 10000 });
+    const pub = await ev(I => ({ gone: (() => { const d = document.createElement("div"); d.innerHTML = AFE.mdToHtml("[[news:nopage123]]"); return /This news block's page is gone/.test(d.textContent); })(), isPost: [AFP.news.isPost(AFP.get(I.old)), AFP.news.isPost(AFP.get(I.home))] }), I);
+    ok(pub.gone && pub.isPost[0] === true && pub.isPost[1] === false, "a post's title opens it; a block whose page is gone says so; sub-pages of a news page are posts, other pages are not: " + JSON.stringify(pub));
+  });
 });

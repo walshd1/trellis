@@ -635,6 +635,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: news posts. The slash command "News" adds a news block to a page: its sub-pages as posts, newest first,
+  each with its date, its title and the start of its text (ten at first, then "Show all"), and "New post", which
+  makes a sub-page dated today. A post shows "Posted" with its date under its title, where the date can be changed
+  (a new page field, `postAt`; a sub-page without one counts from the day it was made). The line is `[[news]]` or
+  `[[news:<page id>]]`, so a home page can show another page's news. Published pages and exports leave the block
+  out. Tests: IG-64, IGU-54.
 - App: graph time-lapse. The graph (the slip box's and the graph of every object) has a "Time-lapse" button: the
   nodes appear in the order they were made, one after another at an even pace, each link once both its ends are
   there. The bar under the graph has Play / Pause, a slider to move through time by hand, the date reached and the

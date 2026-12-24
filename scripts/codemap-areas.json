@@ -306,6 +306,10 @@
    "area": "notes",
    "note": "Graph time-lapse: the nodes of the graph appear in the order they were made, with play, pause and a slider; loaded on first use from the graph's Time-lapse button."
   },
+  "js/notes/page-news.js": {
+   "area": "notes",
+   "note": "News block: a page's sub-pages as dated posts, newest first, with New post and a post date on each post; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-present.js": {
    "area": "notes",
    "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."

@@ -96,7 +96,7 @@ The "Added" column names the test of a row once it is built.
 | D19 | Bookmark a heading or block; group bookmarks | Obsidian | Done | Block menu → Bookmark on any heading or block of a page; Page More or the command palette → Bookmarks lists them by group and page, opens the page at the block, sets a bookmark's group, removes it. Kept on the page (synced), the text unchanged. Also favourite pages, pinned searches | S | Low | IG-62 |
 | D20 | Graph time-lapse: notes appearing in creation order | Obsidian | Done | Time-lapse button on the graph (the slip box's and the graph of every object): nodes appear in the order they were made, links once both ends are there; Play / Pause, a slider, the date and count; opens paused with reduced motion | S | Low | IG-63 |
 | D21 | Link to a page of a PDF; highlights on a PDF | Obsidian | Missing | The browser's own PDF viewer | M | Low | |
-| D22 | Dated news posts inside a space, newest first | Confluence | Missing | Daily notes; a database Feed view | M | Low | |
+| D22 | Dated news posts inside a space, newest first | Confluence | Done | Slash → News: a block that lists a page's sub-pages as posts, newest first, with date, title and the start of the text; New post; a post's date can be changed on the post; the block can show another page's news (a home page). Also daily notes and the database Feed view | M | Low | IG-64 |
 
 ## Checked and already present
 

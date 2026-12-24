@@ -55,7 +55,7 @@ const DocsPublish = (() => {
     });
     md = md.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
       .replace(/\[([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
-      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+|button:[^\]]+)\]\]\s*$/gm, "");
+      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+|button:[^\]]+|news(?::[^\]]+)?)\]\]\s*$/gm, "");
     return { md, images };
   }
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };

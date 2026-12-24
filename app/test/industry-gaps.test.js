@@ -927,5 +927,25 @@ ok("IGU-53 graph time-lapse: the moment shown at each point of the playback", ()
     assert.strictEqual(L.state(), null);
   } finally { Object.assign(G, was); }
 });
+ok("IGU-54 news: the block's line, a post's excerpt, the order of posts", () => {
+  const keep = ["AFP", "AFE", "ACT", "addStyle", "HtmlTag", "WikiLinks", "S"], was = Object.fromEntries(keep.map(k => [k, G[k]]));
+  const day = 86400000, at = (y, m, d) => new Date(y, m - 1, d, 12).getTime();
+  const pages = { par: { id: "par", title: "Team", body: "Intro\n[[news]]" }, a: { id: "a", parentId: "par", createdAt: at(2026, 3, 1) }, b: { id: "b", parentId: "par", createdAt: at(2026, 1, 1), postAt: "2026-05-02" },
+    c: { id: "c", parentId: "par", createdAt: at(2026, 3, 1) + 1000 }, d: { id: "d", parentId: "par", createdAt: at(2026, 6, 1), deletedAt: 5 }, e: { id: "e", parentId: "par", createdAt: at(2026, 2, 1), postAt: "soon" }, lone: { id: "lone", createdAt: at(2026, 1, 1) } };
+  G.AFP = { headExtras: [], get: id => pages[id], _h: { children: id => Object.values(pages).filter(p => p.parentId === id) } };
+  G.AFE = { registerBlock: () => {}, registerSlash: () => {} }; G.ACT = {}; G.addStyle = () => {}; G.HtmlTag = { html: () => "" };
+  G.WikiLinks = { inlinePlain: s => String(s).replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)\]\]/g, "$1").replace(/[*_`]/g, "") }; G.S = { route: "page-par" };
+  try {
+    delete require.cache[require.resolve("../js/notes/page-news.js")]; require("../js/notes/page-news.js"); const N = G.AFP.news;
+    assert.deepStrictEqual(["[[news]]", " [[news:abc_1-Z]] ", "[[news:]]", "[[news:a b]]", "[[newsletter]]", "x [[news]]"].map(l => N.newsOf(l)), [{ pid: "" }, { pid: "abc_1-Z" }, null, null, null, null]);
+    assert.strictEqual(N.excerpt("# Title\n\n![pic](x.png)\n[[toc]]\n```js\ncode\n```\n| a | b |\n---\n> A *quoted* line\n- [x] done item with a [[page:p1|link]]\n\nLast."), "A quoted line done item with a link Last.");
+    assert.strictEqual(N.excerpt("one two three four five six seven", 20), "one two three four…", "cut at a whole word");
+    assert.strictEqual(N.excerpt("abcdefghijklmnopqrstuvwxyz", 10), "abcdefghij…"); assert.strictEqual(N.excerpt(""), "");
+    assert.deepStrictEqual([N.dayOf(pages.a), N.dayOf(pages.b), N.dayOf(pages.e)], ["2026-03-01", "2026-05-02", "2026-02-01"], "postAt when it is a date, else the day the page was made");
+    assert.deepStrictEqual(N.postsOf("par").map(p => p.id), ["b", "c", "a", "e"], "newest first; the same day: the later made first; the trashed one left out");
+    assert.deepStrictEqual([N.isPost(pages.a), N.isPost(pages.lone), N.isPost(pages.d), N.isPost(Object.assign({}, pages.lone, { postAt: "2026-01-02" }))], [true, false, false, true]);
+    assert.strictEqual(N.LIMIT, 10); void day;
+  } finally { Object.assign(G, was); }
+});
 
 console.log(`industry-gaps.test.js: ${n} checks passed`);
