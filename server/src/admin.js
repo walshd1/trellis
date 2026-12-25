@@ -202,9 +202,12 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   function presented(req) {
     const m = /^Bearer\s+(tads_[A-Za-z0-9_-]{43})\s*$/.exec(req.headers.authorization || "");
     if (m) return { token: m[1], viaCookie: false };
-    for (const part of String(req.headers.cookie || "").split(";")) {
+    // only the name this server sets for the request's transport (as src/accounts.js presented): over https the __Host-
+    // cookie, which a sibling host or a plain-http page cannot set; an unprefixed one there is ignored, wherever it stands
+    const name = cookieName(secureReq(req));
+    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) {
       const kv = /^\s*(__Host-trellis-admin|trellis-admin)=(tads_[A-Za-z0-9_-]{43})\s*$/.exec(part);
-      if (kv) return { token: kv[2], viaCookie: true };
+      if (kv && kv[1] === name) return { token: kv[2], viaCookie: true };
     }
     return null;
   }

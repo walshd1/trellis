@@ -285,7 +285,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       <label>${T("name", "Device name")}<input class="ctl" name="name" maxlength="80" value="${P.name || devName()}" required></label>${P.err ? html`<p class="afa-err" role="alert">${P.err}</p>` : ""}
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("pairGo", "Get a code")}</button></div></form>`;
     else if (P.step === "code") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p>${T("codeHelp", "On a device that is already set up, open Settings → Sync → Devices → Add a device and type this code:")}</p><p class="dv-code mono" data-dv-code="${P.code}">${P.code.slice(0, 4) + " " + P.code.slice(4)}</p>${srvFp(P.url)}<p class="muted" role="status">${T("waiting", "Waiting for the other device…")}</p>${btnCancel()}`;
-    else if (P.step === "sas") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p>${T("sasNew", "Check that the other device shows this code, then approve there:")}</p><p class="dv-code mono" data-dv-sas="${P.sas}">${P.sas}</p>${srvFp(P.url)}<p class="muted">${T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering.")}</p><p class="muted" role="status">${T("waitApprove", "Waiting for approval…")}</p>${btnCancel()}`;
+    else if (P.step === "sas") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p>${T("sasNew", "Check that the other device shows this code, then approve there:")}</p><p class="dv-code mono" data-dv-sas="${P.sas}">${P.sas}</p>${srvFp(P.url)}<p class="muted">${T("sasWarn", "If the codes differ, decline on the other device: someone may be interfering.")}</p>${P.confirmed ? html`<p class="muted" role="status">${T("waitApprove", "Waiting for approval…")}</p>${btnCancel()}` : html`<p>${T("sasAsk", "Confirm here too: this device takes the sync key only after you say the codes match.")}</p><div class="row-btns"><button type="button" class="btn" data-act="dv-pair-differ">${T("sasDiffer", "The codes differ")}</button><button type="button" class="btn primary" data-act="dv-pair-same">${T("sasSame", "The codes match")}</button></div>`}`;
     else if (P.step === "working") h = html`<h2>${T("pairTitle", "Add this device")}</h2><p role="status">${T("finishing", "Approved. Setting up this device…")}</p>`;
     else h = html`<h2>${T("pairTitle", "Add this device")}</h2><p class="afa-err" role="alert" data-dv-err="1">${P.err}</p>${btnClose()}`;
     const box = document.querySelector("#modalWrap .dv-dlg.dv-p"); if (box) box.innerHTML = String(h); else openModal(String(html`<div class="dv-dlg dv-p">${h}</div>`));
@@ -306,7 +306,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     P.kp = await DA.keyPair();
     const r = await api("/v1/devices/pair-request", { url, token: null, method: "POST", body: Object.assign({ pub: P.kp.pub, name: P.name, platform: platform() }, P.prev ? { prev: P.prev } : {}) });
     if (r.status !== 201 || !r.json) { P.err = r.status === 0 ? T("offline", "The sync server can't be reached.") : r.status === 429 || r.status === 503 ? tooMany(r) : r.status === 404 ? T("oldServer", "This sync server doesn't support adding devices yet. Update it.") : T("srvErr", "The server answered {status}.", { status: r.status }); drawP(); return; }
-    Object.assign(P, { step: "code", id: r.json.id, secret: r.json.secret, code: r.json.code, nonceN: DA.nonce(), committed: false, revealed: false });
+    Object.assign(P, { step: "code", id: r.json.id, secret: r.json.secret, code: r.json.code, nonceN: DA.nonce(), committed: false, revealed: false, confirmed: false, box: null });
     drawP(); pollP();
   };
   /** Follow the request: commit once claimed, reveal after the approver's nonce (then show the comparison code), finish
@@ -321,11 +321,17 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     if (r.status === 200) {
       if (j.state === "claimed" && !P.committed) { P.pubA = j.pubA; P.committed = true; await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: H, method: "POST", body: { step: "commit", commit: await DA.commit(P.kp.pub, P.pubA, P.nonceN) } }); }
       else if (j.state === "nonce" && !P.revealed && j.pubA === P.pubA) { P.revealed = true; P.nonceA = j.nonceA; await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: H, method: "POST", body: { step: "reveal", nonce: P.nonceN } }); P.sas = await DA.sas(P.kp.pub, P.pubA, P.nonceN, P.nonceA); P.step = "sas"; drawP(); }
-      else if (j.state === "approved" && j.box && P.revealed) { await finishP(j.box); return; }
+      // The box is opened only after the person confirmed the code HERE as well. The approver's check alone protects the
+      // approver; without this one a server could answer "claimed" and "approved" itself, with its own key and a box
+      // holding a sync key it knows, and this device would adopt that key and upload its library under it (security
+      // review of 2026-12-25; docs/SECURITY-MODEL.md 5d).
+      else if (j.state === "approved" && j.box && P.revealed) { P.box = j.box; if (P.confirmed) { await finishP(j.box); return; } }
       else if (j.state === "denied") { P.step = "err"; P.err = T("denied", "The other device declined."); drawP(); return; }
     }
     P.timer = setTimeout(pollP, nextPoll(r, P.pollMs || 2000)); // the server allows one status read every 2 s per request
   }
+  ACT["dv-pair-same"] = async () => { if (P.step !== "sas") return; P.confirmed = true; if (P.box) { stopP(); await finishP(P.box); } else drawP(); };
+  ACT["dv-pair-differ"] = () => { stopP(); P.box = null; P.step = "err"; P.err = T("sasDiffErr", "Nothing was added: the codes differed. Someone may be interfering with this device's connection. Decline on the other device too."); drawP(); };
   /** Does the server key in the approver's box match this device's pin for url (js/sync/server-trust.js matchPin)? Without
    * the trust module the comparison cannot run, so the answer is no (refused, as js/sync/trellis-sync-http.js trustFor
    * refuses a pinned server then), never a skipped check. */

@@ -59,6 +59,9 @@ function send(res, status, body, headers = {}) {
 }
 
 function sendError(res, err) {
+  // a JSON object where a string or number belongs ({"email": {"toString": 1}}) makes String() or a template throw this
+  // TypeError: the request is wrong, not the server (400)
+  if (!err.status && err instanceof TypeError && /^Cannot convert object to primitive value/.test(err.message)) err = Object.assign(new Error("a field has the wrong type"), { status: 400 });
   const status = err.status || 500;
   const body = Object.assign({ error: status >= 500 && !err.expose ? "internal error" : err.message }, err.extra || {});
   send(res, status, body, err.headers || {}); // err.headers: e.g. Retry-After on a cluster node's 503 during a move

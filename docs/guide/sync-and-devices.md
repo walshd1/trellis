@@ -252,7 +252,8 @@ On a device that is already set up:
 
 3. Open Settings → Sync → Devices, select "Add a device…" and type the code from the new device.
 4. Both screens now show a short comparison code. Check that they match. If they differ, select "Codes differ:
-   decline": someone may be interfering.
+   decline" here and "The codes differ" on the new device: someone may be interfering.
+   On the new device select "The codes match". It takes the sync key only after you have confirmed there too.
 5. Select "Codes match: approve…" and confirm with this device's app lock PIN or passphrase, or "Use passkey". This is
    asked every time. Without an app lock you can type your recovery words instead, or set a PIN first.
 

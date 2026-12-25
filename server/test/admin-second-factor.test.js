@@ -301,6 +301,13 @@ test("LA-10 cookies, CSRF and no CORS", async () => {
     assert.equal(opt.headers.get("access-control-allow-origin"), null);
     const tls = await h.api("POST", "/admin/api/login", { token: null, body: { name: "alice", password: PW }, headers: { "X-Forwarded-Proto": "https", Host: "sync.example" } });
     assert.match(tls.headers.get("set-cookie"), /^__Host-trellis-admin=tads_[^;]+; Path=\/; HttpOnly; SameSite=Strict; Secure; Max-Age=\d+$/, "over https: __Host- prefix and Secure");
+    // over https only the __Host- cookie is read: an unprefixed one (which a sibling host under the same domain could set)
+    // is ignored, also when it stands first
+    const tok = /^__Host-trellis-admin=(tads_[^;]+)/.exec(tls.headers.get("set-cookie"))[1]; const viaTls = { "X-Forwarded-Proto": "https", Host: "sync.example" };
+    const stateOf = Cookie => h.api("GET", "/admin/api/state", { token: null, headers: Object.assign({ Cookie }, viaTls) }).then(r => !!(r.json && r.json.session));
+    assert.equal(await stateOf("__Host-trellis-admin=" + tok), true);
+    assert.equal(await stateOf("trellis-admin=" + tok), false, "the unprefixed name is not a session over https");
+    assert.equal(await stateOf("trellis-admin=tads_" + "A".repeat(43) + "; __Host-trellis-admin=" + tok), true, "a planted unprefixed cookie does not shadow the real one");
     const page = await fetch(h.base + "/admin");
     assert.equal(page.status, 200); assert.match(page.headers.get("content-security-policy"), /script-src 'self'; style-src 'self'/); assert.doesNotMatch(page.headers.get("content-security-policy"), /unsafe/);
     assert.equal(page.headers.get("x-frame-options"), "DENY"); assert.equal(page.headers.get("cache-control"), "no-store");

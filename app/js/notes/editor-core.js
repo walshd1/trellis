@@ -84,6 +84,9 @@
   function inl(src, mode) {
     let s = String(src == null ? "" : src).replace(ZW, "");
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
+    // A value bound for an attribute (href, src, title, alt) carries no placeholder: one restored inside a quoted attribute
+    // closed it and gave the tag attributes of the writer's choosing (data-act, style). Its kept fragment goes back as text.
+    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").replace(/<[^>]*>/g, "").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
     s = s.replace(/\\([\\`*_{}[\]()#+\-.!$|=~<>])/g, (m, c) => K(E(c)));
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
@@ -95,12 +98,15 @@
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));
       return K(kind.toLowerCase() === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${E(id)}">${E(lbl)}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${E(id)}">${E(lbl)}</a>`);
     });
-    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
+    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
     s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
+      // the link's text stays in the line (formatted with the rest, its placeholders restored at the end): a second inl() on it
+      // read this call's placeholder numbers against its own empty list and drew code in a link as "undefined"
+      href = unK(href); title = unK(title);
       if (!safeHref(href)) return K(E(txt));
       const real = href.startsWith("attachment:") ? srcOf(href) || "#" : href;
-      if (title === "mention") return K(`<a href="${E(real)}" class="afe-mention" title="mention" data-href="${E(href)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}><span class="afe-fav" aria-hidden="true">${E((hostOf(href) || "?").slice(0, 1).toUpperCase())}</span>${inl(txt, mode)}</a>`);
-      return K(`<a href="${E(real)}"${href !== real ? ` data-href="${E(href)}"` : ""}${title ? ` title="${E(title)}"` : ""}${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inl(txt, mode)}</a>`);
+      if (title === "mention") return K(`<a href="${E(real)}" class="afe-mention" title="mention" data-href="${E(href)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}><span class="afe-fav" aria-hidden="true">${E((hostOf(href) || "?").slice(0, 1).toUpperCase())}</span>`) + txt + K("</a>");
+      return K(`<a href="${E(real)}"${href !== real ? ` data-href="${E(href)}"` : ""}${title ? ` title="${E(title)}"` : ""}${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>`) + txt + K("</a>");
     });
     s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\u0002]+[^\s<).,;:!?\u0002])/g, (m, p, u) => p + K(`<a href="${E(u)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>${E(u)}</a>`));
     let h = E(s);

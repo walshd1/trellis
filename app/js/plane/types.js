@@ -58,8 +58,8 @@ const PLT = (() => {
     return h + (cur && cur.builtin === undefined ? "" : "") + `</div>`;
   });
   ACT["plt-type"] = el => { const t = S.tasks[el.dataset.id]; if (t) { updateTask(t.id, { typeId: el.value || null }); renderDrawer(); } };
-  ROW_META.push(t => { const ty = typeById(t); if (!ty) return ""; const pr = isEpic(t) ? epicProgress(t) : null; return `<span class="plt-chip" title="${esc(ty.name)}">${ty.icon} ${esc(ty.name)}${pr && pr.total ? ` · ${pr.done}/${pr.total}` : ""}</span>`; });
-  PU.TCOLS["pl:type"] = { label: "Type", lx: () => T("type", "Type"), val: t => { const ty = typeById(t); return ty ? ty.name.toLowerCase() : null; }, html: t => { const ty = typeById(t); return ty ? `<span class="plt-chip">${ty.icon} ${esc(ty.name)}</span>` : ""; } };
+  ROW_META.push(t => { const ty = typeById(t); if (!ty) return ""; const pr = isEpic(t) ? epicProgress(t) : null; return `<span class="plt-chip" title="${esc(ty.name)}">${esc(ty.icon)} ${esc(ty.name)}${pr && pr.total ? ` · ${pr.done}/${pr.total}` : ""}</span>`; });
+  PU.TCOLS["pl:type"] = { label: "Type", lx: () => T("type", "Type"), val: t => { const ty = typeById(t); return ty ? ty.name.toLowerCase() : null; }, html: t => { const ty = typeById(t); return ty ? `<span class="plt-chip">${esc(ty.icon)} ${esc(ty.name)}</span>` : ""; } };
   AF.BI["pl:type"] = { kind: "text", get: t => (typeById(t) || {}).name || "", inline: "choice", choices: t => [["", T("noType", "No type")]].concat(typesFor(S.projects[t.projectId]).map(x => [x.id, `${x.icon} ${x.name}`])), value: t => t.typeId || "", set: (t, v) => updateTask(t.id, { typeId: v || null }) };
   AF.EXTRA_COLS.push("pl:type");
   AF.GROUPERS["pl:type"] = {

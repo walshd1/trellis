@@ -6,6 +6,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Security
+- A review of forward secrecy, rendering of untrusted text, outgoing requests, sessions and common errors; the findings,
+  the fixes and what is still open are in docs/SECURITY-MODEL.md "Security review of 25 December 2026".
+- Adding a device: the new device now asks "The codes match" / "The codes differ" as well, and takes the sync key only
+  after that. Before, an approval alone finished the pairing, so a malicious sync server could pose as the approving
+  device and give the new device a key the server knew.
+- Stored text is drawn as text in five more places (an image inside a link's address on a page, a work item type's icon,
+  a reaction's key, a task's pomodoro estimate, three settings): a space editor or an imported file could plant a
+  clickable element there. Code inside a link's text on a page is drawn again (it showed "undefined").
+- The analytics CSV export puts an apostrophe before formula-like names.
+- Server: the OmniProject ingest secret is sent only to the address it was saved for (**upgrade note:** paste the ingest
+  secret once more in Settings → Integrations → OmniProject); attachments are served only under the name the disk has
+  for them (a case-folding file system let another spelling pass the restricted-project checks); the administration
+  console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
+
 ### Fixed
 - Settings: an address typed into a form was wiped when focus moved to the form's next field and a background redraw
   arrived before the next keystroke (Settings → Sync → Account sign-in: the e-mail address vanished while the page was

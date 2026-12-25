@@ -262,7 +262,7 @@ function weekStreak(log, goal, T) {
 }
 /** Progress page extras: weekly goal progress, week streak, days off, karma, completions per day and the goal settings. */
 function progressExtrasHTML() {
-  const st = S.settings; const T = today(); const log = st.log || {}; const goal = st.weeklyGoal || 25;
+  const st = S.settings; const T = today(); const log = st.log || {}; const goal = +st.weeklyGoal || 25;
   const w = weekStartOf(T); const done = weekDone(w, log); const pct = Math.min(100, Math.round(done / goal * 100)); const ws = weekStreak(log, goal, T);
   const off = st.daysOff || []; const vac = (st.vacations || [])[0] || {};
   const wdName = d => parseYmd(addDays("2026-11-15", d)).toLocaleDateString(undefined, { weekday: "short" }); // 2026-11-15 is a Sunday

@@ -31,7 +31,7 @@ in several places. By topic:
 | AI and the MCP connector | [Server, MCP and project features (December 2026)](#server-mcp-and-project-features-december-2026), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026) ("AI session rule") |
 | Desktop and mobile shells | [Round 10 clean-room build, wave D (server and native shells)](#round-10-clean-room-build-wave-d-server-and-native-shells), [Round 10 clean-room wave A: installed fonts, rename in the row, copy actions](#round-10-clean-room-wave-a-installed-fonts-rename-in-the-row-copy-actions), [Wave H: the offline speech engine](#wave-h-the-offline-speech-engine); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("Desktop", "Android") |
 | Cluster, standby and operations | [§5e](#5e-cluster-routing-proxy-nodes-and-the-control-node-package-o-scale), [§5i](#5i-the-message-bus-rabbitmq--kafka), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026) (operations, cluster, warm standby); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("HA and deploy") |
-| What is still open | [§7](#7-known-residual-risks), and the "Residual" or "Still open" paragraphs at the end of many sections |
+| What is still open | [§7](#7-known-residual-risks), [Security review of 25 December 2026](#security-review-of-25-december-2026), and the "Residual" or "Still open" paragraphs at the end of many sections |
 
 ## 1. Assets
 
@@ -987,7 +987,11 @@ commits to a random nonce (`SHA-256("trellis-pair-commit-v1|pubN|pubA|nonceN")`)
 device reveals its own (the server checks the commitment too), and both screens show a 6-digit code from
 `SHA-256("trellis-pair-sas-v1|pubN|pubA|nonceN|nonceA")`. Because the new device committed before it saw the approver's
 nonce, a server or relay that swaps either public key cannot choose keys that make the two codes match (one chance in a
-million per attempt, and a mismatch cancels). Once the codes match and the second factor passes, the approver seals the
+million per attempt, and a mismatch cancels). Both people confirm: the approver before the box is sealed, and the new
+device before it opens the box ("The codes match"; until then an "approved" answer and its box are only held). The second
+confirmation is what stops a server from playing the approver itself: without it a server could answer "claimed" and
+"approved" with its own key and a box holding a sync key it knows, and the new device would adopt that key and upload its
+library under it. Once the codes match and the second factor passes, the approver seals the
 library key (and the server address) under AES-256-GCM with a key from `HKDF(ECDH secret, salt = SHA-256(request id), info =
 "trellis-pair-box-v1|pubN|pubA|nonceN|nonceA")`, request id as AAD; the server relays only that ciphertext. The new device
 registers its own credential with the request's one-time secret. Requests live in memory for 10 minutes, each step is taken
@@ -2283,3 +2287,63 @@ routes fall through to the server's ordinary 404 and no timer runs. Code: `serve
   browser vendor's speech service). In an end-to-end encrypted space the vendor service, which sends the audio off the
   device, is refused unless the user allows it on that device (`dictServiceE2e`, device-local, not synced). The in-app
   model and on-device recognition keep the audio on the device. Tests: `app/test/dictation.test.js` DI-01…06.
+
+### Security review of 25 December 2026
+
+Five read-only reviews (rendering of untrusted text, outgoing requests, sessions and cross-origin access, cryptography,
+common implementation errors), each finding traced or reproduced on 127.0.0.1 before it was accepted.
+
+**Forward secrecy: what the design has and does not have.** Stated here because no earlier section says it.
+
+| Channel | Forward secrecy |
+|---|---|
+| Pairing a new device through the server (§5d) | Yes: both ECDH keys are fresh and not extractable. |
+| A direct device-to-device session (§5c) | Yes, per session: fresh ECDH on both sides, signatures over the transcript. |
+| Library sync to a server or folder (§5) | No, and inherent: one passphrase-derived key per salt seals every snapshot, delta batch and (by HKDF) attachment. Whoever later learns the passphrase or the key reads everything stored or recorded under that salt. |
+| An encrypted shared space (§5b) | None inside an epoch; each epoch has a fresh random key. A member device's ECDH key is static, so whoever takes it later can unwrap every epoch key wrapped to it in the roster. There is no ratchet. |
+| A space's live channel | No: live messages are sealed under a key derived from the epoch key. It could have its own exchange; it does not. |
+| Invite links | No: the link key wraps the live epoch key, and the server keeps the wrap. |
+| Direct-sync signalling blobs | No: a key per epoch and day; they carry connection data only. |
+| Transport | Outside the code: TLS is the reverse proxy's. Use TLS 1.3, or ECDHE suites only on TLS 1.2. |
+
+**Fixed in this review** (each with a regression test):
+
+- Pairing: the new device confirms the code before it opens the box (above; `app/test/device-pairing.smoke.js` JDS-02).
+- Markup injection from stored data: a placeholder of the page renderer inside a link's address or title, a work item
+  type's icon, a reaction's key, a task's pomodoro estimate and three settings were drawn without escaping. Script could
+  not run (the CSP has no inline script and the sanitizer drops handlers), but an element with a `data-act` attribute and a
+  full-screen style could be planted by a space editor or an imported file, so that any click ran an action of the
+  writer's choosing (`app/test/render-injection.smoke.js` RIJ-01 to RIJ-03).
+- The analytics CSV export neutralises formula-like names like the other CSV exports (RIJ-04).
+- The OmniProject ingest secret is bound to the address it was saved for (`notify.origin`); the general sources route and
+  the MCP sources tool could move the source to another host and the next notification carried the secret there
+  (`server/test/omniproject.test.js` QC-07). After an upgrade the secret has to be pasted once more.
+- Attachments are served, replaced and deleted only under the name the disk has for them: on a file system that folds case
+  another spelling passed the restricted-project checks, and a "Blobs/<hash>" upload skipped the hash check
+  (`server/test/security-input.test.js` SEC-I20).
+- The administration console reads only the cookie name of the request's transport, like the account API
+  (`server/test/admin-second-factor.test.js` LA-10).
+- An object where a string belongs answers 400, not 500 (SEC-I20).
+
+**Still open** (found, not fixed):
+
+- **A workspace connection link binds whoever opens it.** `POST /v1/workspace/{microsoft|google}/connect` returns a link
+  that needs no Trellis sign-in; a person who opens a link another library made and approves the provider's consent screen
+  connects their Microsoft 365 or Google account to that library. Needs a confirmation in the requesting app before the
+  tokens are stored.
+- **Key generations are authenticated only by the key that sealed them.** Someone who knows a library's old passphrase and
+  can write to the sync location can publish an envelope under a new salt with a higher generation; a device on which the
+  old passphrase is typed once follows it. The same person can stop later rotations from being followed.
+- **A passphrase rotation does not re-seal attachments** uploaded before it; they stay readable with the old key.
+- **A passphrase reset of a hosted account keeps device credentials and passkeys** added before it, so an intruder's
+  device or passkey outlives the reset.
+- **An invite link's preview hands out the wrapped epoch key** without using an invite use, and expiry does not rotate the
+  key; the inviting device keeps the link key in plain device storage.
+- **Internal host names can be told from missing ones** by a token holder on the routes that fetch an address
+  (`/v1/fetch-ics`, `/v1/link-preview`, `/v1/webdav/request`, `/v1/integrations/prs`, Nextcloud and IMAP set-up).
+- **Desktop request guard:** a host written with a trailing dot is resolved a second time after the check, and fewer
+  credential headers are dropped on a redirect to another origin than on the server.
+- **Wording:** the app says a removed member "cannot read anything written after the removal"; the 48-hour grace window
+  and the cases in §5b make that too strong.
+- The binding cookies of the OIDC and workspace sign-in flows have no `__Host-` prefix; the Origin check of the cookie
+  routes compares the host and not the scheme (the CSRF header and JSON content type still gate every write).

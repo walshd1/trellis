@@ -45,7 +45,7 @@ const KIND_RE = /^[a-z][a-z0-9_.-]{0,99}$/;
 const EMAIL_RE = /^[^\s@<>(),;:"]+@[^\s@<>(),;:".]+(?:\.[^\s@<>(),;:".]+)+$/; // domain labels hold no ".", so the match is linear
 const CHAT = new Set(["slack", "teams", "discord"]);
 const REPLAY_MS = 5 * 60000, REFRESH_GAP_MS = 60000, MAX_BODY = 256 * 1024;
-const DEFAULT = () => ({ notify: { on: false, secret: "", kind: "mention", target: "", fallbackSlack: true, sent: {}, lastError: null, lastAt: null, lastVia: null }, webhook: { secret: "", seen: {}, lastEvent: null, lastAt: null }, dirty: false, lastRefresh: 0 });
+const DEFAULT = () => ({ notify: { on: false, secret: "", origin: "", kind: "mention", target: "", fallbackSlack: true, sent: {}, lastError: null, lastAt: null, lastVia: null }, webhook: { secret: "", seen: {}, lastEvent: null, lastAt: null }, dirty: false, lastRefresh: 0 });
 const { stamp: localIso } = require("../vendor/engine.js"); // local "YYYY-MM-DDTHH:MM"
 const slackEsc = x => String(x == null ? "" : x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -69,6 +69,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   const sourceOf = ic => (ic.sources || []).find(s => s.type === TYPE) || null;
   // a private address, a name that does not resolve and one that does not answer read alike (src/safe-fetch.js isUnreachable)
   const UNREACHABLE = "the OmniProject address could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
+  const MOVED = "the ingest secret was saved for another OmniProject address: paste it again";
   const failMsg = e => (isUnreachable(e) ? UNREACHABLE : `${(e && e.code) || "error"}: ${String((e && e.message) || "").slice(0, 200)}`);
 
   /** Public view: no token or secret, only whether one is saved. */
@@ -110,7 +111,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
     const cat = await catalogueFor({ baseUrl, token }); // proves the address and token work before anything is saved
     const mine = { id: prev.id || undefined, type: TYPE, baseUrl, token, user, planId: projects, includeUnassigned, writeBack: "writeBack" in body ? !!body.writeBack : !!prev.writeBack, label: "OmniProject", projectName: typeof body.projectName === "string" && body.projectName.trim() ? body.projectName.trim().slice(0, 120) : prev.projectName || "OmniProject" };
     await integrations.update(ns, cc => integrations.applyPatch(cc, { sources: cc.sources.filter(s => s.type !== TYPE).map(s => ({ id: s.id, type: s.type })).concat([mine]) }));
-    if (moved) await update(ns, c => { c.notify.secret = ""; c.notify.on = false; });
+    if (moved) await update(ns, c => { c.notify.secret = ""; c.notify.origin = ""; c.notify.on = false; });
     audit("integration.connect", { ns, target: "integration:" + TYPE, provider: TYPE, host: (() => { try { return new URL(baseUrl).host; } catch { return ""; } })(), replaced: !!prev.id || undefined });
     return Object.assign(await view(ns), { catalogue: cat });
   }
@@ -147,6 +148,10 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   /* ---------- notifications ---------- */
   /** POST one notification to the hub's ingest. → {ok, chat, dispatch, error} */
   async function ingest(src, c, n) {
+    // The ingest secret goes only to the address it was saved for (notify.origin, set with the secret). The source's address
+    // can change without this file knowing (PATCH /v1/integrations, the MCP sources tool), and a second OmniProject source
+    // can be listed first: either sent the secret to the new host (security review of 2026-12-25).
+    if (!c.notify.origin || originOf(src.baseUrl) !== c.notify.origin) return { ok: false, chat: false, dispatch: [], error: MOVED };
     const body = { notification: { id: n.id, kind: c.notify.kind || "mention", title: n.title.slice(0, 500), body: n.body ? n.body.slice(0, 2000) : null, projectId: n.projectId || null, issueId: n.issueId || null } };
     if (c.notify.target) body.target = { email: c.notify.target };
     try {
@@ -271,7 +276,8 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
       if (M === "PATCH" || M === "PUT") {
         const body = await readJson(req, config.maxJsonBody);
         const before = await load(ns);
-        const c = await update(ns, cc => applyPatch(cc, body));
+        const src = sourceOf(await integrations.load(ns));
+        const c = await update(ns, cc => { applyPatch(cc, body); if (body.notify && typeof body.notify === "object" && "secret" in body.notify) cc.notify.origin = cc.notify.secret && src ? originOf(src.baseUrl) : ""; return cc; });
         if (before.notify.on !== c.notify.on) audit(c.notify.on ? "integration.connect" : "integration.disconnect", { ns, target: "integration:omniproject-notify", provider: "omniproject-notify" });
         return send(res, 200, await view(ns));
       }

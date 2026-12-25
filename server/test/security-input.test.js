@@ -166,3 +166,29 @@ test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TREL
     assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_audit.head").sort(), ["_audit.log"], "keep 0: no older files at all (a lowered keep removes the extra ones)");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("SEC-I20 an attachment is served only under the name the disk has for it; a wrong-typed field is a 400", async () => {
+  // A file system that folds case opens att/secret.txt for "ATT/SECRET.TXT", a name no record holds, so the restricted-
+  // project checks (which compare names) passed it. A folder link stands in for the folded name here: the request path
+  // and the path the disk resolves differ, and the answer is 404 for read, replace and delete.
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
+  try {
+    assert.equal((await h.api("PUT", "/v1/attachments/att/secret.txt", { raw: "hidden", headers: { "Content-Type": "text/plain" } })).status, 201);
+    const dirs = fs.readdirSync(h.dataDir).map(n => path.join(h.dataDir, n, "attachments")).filter(d => fs.existsSync(path.join(d, "att", "secret.txt")));
+    assert.equal(dirs.length, 1);
+    fs.symlinkSync(path.join(dirs[0], "att"), path.join(dirs[0], "ATT"));
+    fs.symlinkSync(path.join(dirs[0], "att", "secret.txt"), path.join(dirs[0], "att", "SECRET.TXT"));
+    assert.equal((await h.api("GET", "/v1/attachments/att/secret.txt")).status, 200);
+    for (const p of ["/v1/attachments/ATT/secret.txt", "/v1/attachments/att/SECRET.TXT"]) {
+      assert.equal((await h.api("GET", p)).status, 404, "read " + p);
+      assert.equal((await h.api("PUT", p, { raw: "changed", headers: { "Content-Type": "text/plain" } })).status, 404, "replace " + p);
+      assert.equal((await h.api("DELETE", p)).status, 404, "delete " + p);
+    }
+    assert.equal((await h.api("PUT", "/v1/attachments/ATT/new.txt", { raw: "x", headers: { "Content-Type": "text/plain" } })).status, 404, "a new file under the other name of a folder");
+    assert.equal((await h.api("GET", "/v1/attachments/att/secret.txt")).text, "hidden", "the file is untouched");
+    assert.equal((await h.api("PUT", "/v1/attachments/fresh/dir/a.txt", { raw: "x", headers: { "Content-Type": "text/plain" } })).status, 201, "new folders still work");
+    // an object where a string belongs: the request is wrong (it used to be a 500 with an error line)
+    const bad = await h.api("PUT", "/v1/data", { body: { version: { toString: 1 }, deviceId: "x" } });
+    assert.equal(bad.status, 400, bad.text);
+  } finally { await h.close(); }
+});

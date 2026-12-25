@@ -302,7 +302,7 @@ Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk action
 
 - Loads: start-up
 - Defines: `openModal`, `closeModal`, `go`, `setNavOpen`, `filtersChanged`, `togglePick`, `renderBulkBar`, `bulkBarFill`, `bulkSetDate`, `submitQuickAdd`, `qaSubmitNow`, `kbMove`, `chordStatus`, `manualSync`, `emacsKey`, `helpModal`, `helpSheet`, `qaHelpTable`, `mw`, `modalLocked`, `scopeOf`, `fscope`, `BULK_EXTRA`, `BULK_AFTER`, `BULK_DATE_FIELDS`, `ARMED`, `qaSubmitting`, `refTimer`, `seq`, `visibleRows`, `kbTask`, `emacsPrefix`, `seqTimer`
-- Tests: extension-order.smoke.js, inbound-coverage.test.js, r10-views.smoke.js, r12.smoke.js
+- Tests: extension-order.smoke.js, inbound-coverage.test.js, r10-views.smoke.js, r12.smoke.js, render-injection.smoke.js
 
 <a id="f-js-core-flush-pending-writes-js"></a>
 ### js/core/flush-pending-writes.js
@@ -1140,7 +1140,7 @@ Focus statistics (tt)
 Pomodoro options (tt)
 
 - Loads: start-up; From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h.
-- Tests: features.smoke.js, startup-split.test.js
+- Tests: features.smoke.js, render-injection.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-reschedule-js"></a>
 ### js/tasks/reschedule.js
@@ -2771,7 +2771,7 @@ Trellis block editor for notes and pages (AFE
 
 - Loads: start-up; The start-up part of the block editor (renderer, registries, preview layer, drawer and block-link hooks), at js/notes/editor.js's old place; it registers the Lazy group "editor" (js/notes/editor.js, js/notes/editor-tables.js).
 - Defines (main: `W9UTable`): `W9UTable`, `AFE`
-- Tests: csp-hashes.test.js, fuzz.test.js, live-upload-switch.test.js, notes-split.test.js
+- Tests: csp-hashes.test.js, fuzz.test.js, live-upload-switch.test.js, notes-split.test.js, render-injection.smoke.js
 
 <a id="f-js-notes-pages-js"></a>
 ### js/notes/pages.js
@@ -5305,7 +5305,7 @@ Plane-style work items (docs/benchmarks/FULL-PLANE.md group 6
 
 - Loads: start-up
 - Defines (main: `PLW`): `PLW`
-- Tests: crdt-fields.test.js, plane-b.smoke.js*, r2-plane.smoke.js*, wiki-tools.smoke.js*
+- Tests: crdt-fields.test.js, plane-b.smoke.js*, r2-plane.smoke.js*, render-injection.smoke.js, wiki-tools.smoke.js*
 
 <a id="f-js-plane-types-js"></a>
 ### js/plane/types.js
@@ -5314,7 +5314,7 @@ Plane-style work-item types, epics and initiatives (docs/benchmarks/FULL-PLANE.m
 
 - Loads: start-up
 - Defines (main: `PLT`): `PLT`
-- Tests: area-split.test.js, html-tag.smoke.js*, industry-gaps.test.js*
+- Tests: area-split.test.js, html-tag.smoke.js*, industry-gaps.test.js*, render-injection.smoke.js
 
 <a id="f-js-plane-home-analytics-js"></a>
 ### js/plane/home-analytics.js
@@ -5323,7 +5323,7 @@ Plane-style analytics, Home and project features at start-up (docs/benchmarks/FU
 
 - Loads: start-up
 - Defines (main: `PLH`): `PLH`
-- Tests: features.smoke.js*, home-analytics.test.js, html-tag.smoke.js*, html-tag.test.js*
+- Tests: features.smoke.js*, home-analytics.test.js, html-tag.smoke.js*, html-tag.test.js*, render-injection.smoke.js
 
 <a id="f-js-plane-pr-links-js"></a>
 ### js/plane/pr-links.js

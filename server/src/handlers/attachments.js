@@ -58,6 +58,21 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
     if (!full.startsWith(root + path.sep)) throw new HttpError(400, "invalid attachment path");
     return { root, full, rel: clean.join("/") };
   }
+  /** The request's path names the file as the disk does: on a file system that folds case (macOS, Windows, a bind mount
+      from either) "ATT/SECRET.TXT" opens att/secret.txt, a name no record holds, so the checks below (which compare the
+      requested name with the names in records) passed it; a "Blobs/<hash>" upload wrote into blobs/ without its hash check.
+      The nearest existing part of the path must resolve to itself (a symbolic link inside the folder fails the same way):
+      404 otherwise, as for a missing file (security review of 2026-12-25). */
+  async function exactName(root, full) {
+    const real = await fsp.realpath(root).catch(() => null); if (!real) return; // no attachments yet
+    const parts = path.relative(root, full).split(path.sep);
+    for (let i = parts.length; i > 0; i--) {
+      const got = await fsp.realpath(path.join(root, ...parts.slice(0, i))).catch(() => null);
+      if (got === null) continue;
+      if (got !== path.join(real, ...parts.slice(0, i))) throw new HttpError(404, "attachment not found");
+      return;
+    }
+  }
   async function walk(dir, base = dir) {
     let out = [];
     let entries = [];
@@ -139,8 +154,8 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
       }
       return send(res, 200, M === "DELETE" ? { deleted, skippedRecent } : { orphans, skippedRecent, dryRun: true });
     }
-    const { full, rel } = attachmentPath(ns, segs);
-    try { await attachmentSeen(ns, rel); if (M === "PUT" || M === "DELETE") await attachmentWritable(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name; replace or delete: editor on its records
+    const { root, full, rel } = attachmentPath(ns, segs);
+    try { await exactName(root, full); await attachmentSeen(ns, rel); if (M === "PUT" || M === "DELETE") await attachmentWritable(ns, rel); } catch (e) { if (M === "PUT") req.resume(); throw e; } // read, replace or delete: not a file only hidden records name; replace or delete: editor on its records
     if (M === "GET" || M === "HEAD") {
       // one open file gives the size, the ETag, the signed hash and the body: a DELETE or replace meanwhile changes none of them
       const f = await openFile(full);

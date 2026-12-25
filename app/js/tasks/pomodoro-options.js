@@ -50,7 +50,7 @@
   /* Estimated pomodoros: a task's estimate shown as pomodoros, with the sessions already focused on it. */
   const pomosDone = t => focusRecords().filter(r => r.taskId === t.id && r.mode === "pomodoro").length;
   W.pomosDone = pomosDone;
-  ROW_META.push(t => { if (!t || !isOpen(t)) return ""; const est = t.estimatePomos || 0; const done = est ? pomosDone(t) : 0; return est ? `<span class="chip tt-pomos" title="${esc(TT("pomosTitle", "Pomodoros done / estimated"))}">${ic("hourglass")}${done}/${est}</span>` : ""; });
+  ROW_META.push(t => { if (!t || !isOpen(t)) return ""; const est = Math.floor(+t.estimatePomos) || 0; const done = est > 0 ? pomosDone(t) : 0; return est > 0 ? `<span class="chip tt-pomos" title="${esc(TT("pomosTitle", "Pomodoros done / estimated"))}">${ic("hourglass")}${done}/${est}</span>` : ""; });
   DRAWER_SECTIONS.push(t => {
     if (!t || t.deletedAt) return "";
     return `<div class="tt-dpomo"><label class="lbl">${esc(TT("pomosLabel", "Estimated pomodoros"))}<input type="number" class="ctl sm" min="0" max="99" value="${esc(t.estimatePomos || "")}" data-act-change="tt-pomos" data-id="${esc(t.id)}" style="width:80px" aria-label="${esc(TT("pomosLabel", "Estimated pomodoros"))}"></label><span class="muted">${esc(TT("pomosDone", "{count} done", { count: pomosDone(t) }))}</span></div>`;

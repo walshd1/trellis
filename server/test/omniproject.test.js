@@ -13,7 +13,10 @@
          routed to e-mail only falls back to the account's own Slack webhook (unless Slack reminders are on there).
    QC-05 webhook: unsigned, wrongly signed, stale and replayed deliveries are refused; a genuine notification refreshes the
          source; webhook.test is accepted without a refresh; the address is a secret revoked on disconnect.
-   QC-06 SSRF: a hub on a private address is refused unless the operator allows it. */
+   QC-06 SSRF: a hub on a private address is refused unless the operator allows it.
+   QC-07 the ingest secret stays with the address it was saved for: after the source's address is changed through the
+         general PATCH /v1/integrations (which the connect route's own check does not see), nothing is sent to the new
+         host; the secret has to be pasted again. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -184,6 +187,24 @@ describe("OmniProject hub", () => {
     assert.equal(soon.json.refresh, "soon");
     now = new Date(2026, 10, 18, 10, 2);
     assert.equal((await h.app.omni.tick(new Date(now))).refreshed, 1);
+  });
+
+  test("QC-07 the ingest secret is not sent to an address it was not saved for", async () => {
+    const src = (await h.api("GET", "/v1/integrations")).json.sources.find(x => x.type === "omniproject");
+    // another host (the Slack stand-in plays it) through the general sources route, with a token of the caller's own
+    const moved = await h.api("PATCH", "/v1/integrations", { body: { sources: [{ id: src.id, type: "omniproject", baseUrl: slack.base, token: "x" }] } });
+    assert.equal(moved.status, 200, moved.text);
+    const seen = slack.got.length, hub = omni.ingested.length;
+    const t = await h.api("POST", "/v1/integrations/omniproject/notify/test");
+    assert.equal(t.status, 200, t.text); assert.match(String(t.json.error), /saved for another OmniProject address/);
+    assert.equal(slack.got.slice(seen).some(g => /ingest/.test(String(g.path || g.url || "")) || /ingest-secret-123/.test(JSON.stringify(g))), false, "nothing reached the new host");
+    assert.equal(omni.ingested.length, hub);
+    // back at its own address the old secret is still not used until it is pasted again there
+    const back = await h.api("POST", "/v1/integrations/omniproject/connect", { body: { baseUrl: omni.base, token: "omni-read-token", user: ME } });
+    assert.equal(back.status, 200, back.text);
+    await h.api("PATCH", "/v1/integrations/omniproject", { body: { notify: { secret: "ingest-secret-123", on: true } } });
+    const again = await h.api("POST", "/v1/integrations/omniproject/notify/test");
+    assert.equal(again.json.error, null, again.text); assert.equal(omni.ingested.length, hub + 1, "pasted again for its address: delivered");
   });
 
   test("QC-06 a private hub address is refused without the allow-list; disconnect removes everything", async () => {
