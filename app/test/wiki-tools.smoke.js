@@ -204,7 +204,8 @@ H.run(async () => {
     for (let i = 0; i < 5 && !(await ev(id => AFP.get(id).modifiedBy === "Robin", ids.a)); i++) { await ev(([id, i]) => { AFP.update(id, { body: "terms and more " + i }); W9P.flush(); }, [ids.a, i]); await settle(p); }
     const info = async id => { await ev(id => go("page-" + id), id); await settle(p); await p.click(`#viewBody .dxr-info[data-dxr-info="${id}"] summary`); await settle(p); return ev(id => document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).innerHTML, id); };
     const a = await info(ids.a);
-    ok(/Last edited by<\/dt><dd>Robin/.test(a), "Info names who edited the page last");
+    const who = await ev(id => ({ by: AFP.get(id).modifiedBy, dx: DX.page(id).modifiedBy, same: DX.page(id) === AFP.get(id), open: document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"]`).open, dl: document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).textContent.slice(0, 200), name: S.settings.myName, row: (/Last edited by<\/dt><dd>([^<]*)/.exec(document.querySelector(`#viewBody .dxr-info[data-dxr-info="${id}"] dl`).innerHTML) || [])[1] }), ids.a); // shown when the check fails now and then, to find out why
+    ok(/Last edited by<\/dt><dd>Robin/.test(a), "Info names who edited the page last: " + JSON.stringify(who));
     ok(/Linked from<\/dt><dd>1/.test(a) && new RegExp(`data-route="page-${ids.b}">Guide`).test(a), "Info lists the page linking here");
     const c = await info(ids.c);
     ok(/Embeds<\/dt><dd>1/.test(c) && new RegExp(`data-route="page-${ids.a}">Glossary`).test(c), "Info counts and lists the embedded page");
