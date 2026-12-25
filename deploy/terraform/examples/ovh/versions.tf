@@ -3,7 +3,7 @@ terraform {
   required_providers {
     ovh = {
       source  = "ovh/ovh"
-      version = "2.26.0"
+      version = "2.27.0"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
