@@ -320,7 +320,7 @@ const AppflowyPages = (() => {
   }
   /** Turn a text block of a page into a sub-page (its first line the title, the rest the body), leaving a link to it. */
   function turnIntoSubpage(pageId, idx) {
-    const p = get(pageId); if (!p) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
+    const p = get(pageId); if (!p || p.noSubs) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
     const lines = bl.md.split("\n"); const first = lines[0].replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, "").trim();
     const k = create({ parentId: p.id, title: plain(first).trim().slice(0, 300), body: lines.slice(1).map(l => l.replace(/^ {2}/, "")).join("\n").trim() });
     const segs = segments(p.body); const s = segs[bl.si]; s.md = s.md.replace(bl.md, pageToken(k));
@@ -340,7 +340,7 @@ const AppflowyPages = (() => {
   /** Register the page slash items with the block editor once (sub-page, link to page, linked view, table of contents, …). */
   function regSlash() {
     if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
-    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = W._v ? W._v.withTpl(create({ parentId: d.id })) : create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
+    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked || d.noSubs) return notHere(); const k = W._v ? W._v.withTpl(create({ parentId: d.id })) : create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
     AFE.registerSlash({ id: "afp-linkpage", label: () => IT("linkPage", "Link to page"), keywords: "page link mention card", icon: "🔗", run: st => { const c = slashCtx(st); if (!c) return notHere(); const d = docOf(c.key); pagePicker({ exclude: d && d.id, parentForNew: d && d.kind === "page" ? d.id : null, done: p => { if (p) insertBlockAfter(c.key, c.i, { t: "page", id: p.id, label: titleOf(p) }); } }); } });
     AFE.registerSlash({ id: "afp-view", label: () => IT("insView", "Linked view"), keywords: "database grid board calendar table kanban view project filter", icon: "▦", run: st => { const c = slashCtx(st); if (!c) return notHere(); S.ui.afpInsAt = c; ACT["afp-view"](document.createElement("button"), null, { v: c.key }); } });
     AFE.registerSlash({ id: "afp-toc", label: () => IT("outline", "Outline"), keywords: "toc table of contents outline headings", icon: "☰", run: st => { const c = slashCtx(st); if (!c) return notHere(); insertBlockAfter(c.key, c.i, { t: "toc" }); } });
@@ -540,12 +540,20 @@ const AppflowyPages = (() => {
     saveDownload(filename, data, type).then(ok => toast(ok ? IT("savedF", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   W.pageMd = pageMd;
+  /** The folder paths of root and its sub-pages in an export (all: archived ones too); equal names get a number. →
+      {paths: {id: path without extension}, rel(fromId, toId, ext, enc?): the link from one file to another}. Both exports
+      with sub-pages use it (Markdown here, HTML in js/notes/wiki-extras.js). */
+  const exportPaths = W.exportPaths = (root, all) => {
+    const paths = {}, used = new Set();
+    const walk = (p, dir) => { const b = (dir ? dir + "/" : "") + safeName(titleOf(p)); let n = b, i = 1; while (used.has(n.toLowerCase())) n = b + " " + ++i; used.add(n.toLowerCase()); paths[p.id] = n; children(p.id, { all }).forEach(k => walk(k, n)); };
+    walk(root, "");
+    return { paths, rel: (from, to, ext, enc = x => x) => { const a = dirOf(paths[from]).split("/").filter(Boolean), b = paths[to].split("/"); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).map(enc).join("/") + ext; } };
+  };
   ACT["afp-exp-md"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); deliver(safeName(titleOf(p)) + ".md", pageMd(p), "text/markdown"); };
   ACT["afp-exp-zip"] = (el, e, c) => {
     const root = get(c.v); if (!root || typeof Zip === "undefined") return; closeModal();
-    const paths = {}; const walk = (p, dir) => { const n = safeName(titleOf(p)); paths[p.id] = (dir ? dir + "/" : "") + n; children(p.id, { all: true }).forEach(k => walk(k, paths[p.id])); }; walk(root, "");
-    const rel = (from, to) => { const a = dirOf(paths[from.id]).split("/").filter(Boolean), b = paths[to.id].split("/"); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).join("/") + ".md"; };
-    const files = Object.keys(paths).map(id => { const p = get(id); return { name: paths[id] + ".md", data: pageMd(p, q => (paths[q.id] ? rel(p, q) : "")) }; });
+    const { paths, rel } = exportPaths(root, true);
+    const files = Object.keys(paths).map(id => { const p = get(id); return { name: paths[id] + ".md", data: pageMd(p, q => (paths[q.id] ? rel(id, q.id, ".md") : "")) }; });
     deliver(safeName(titleOf(root)) + ".zip", Zip.write(files), "application/zip");
   };
   ACT["afp-print"] = (el, e, c) => { closeModal(); W.printed = (W.printed || 0) + 1; document.body.classList.add("afp-printing"); try { if (!W.test.noPrint) window.print(); } finally { setTimeout(() => document.body.classList.remove("afp-printing"), 600); } };

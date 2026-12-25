@@ -479,6 +479,9 @@ H.run(async () => {
     ok(r.parent === r.leafParent && r.move === false && r.kidParent === null && r.kids === 0, "a page made under it lands beside it and a move into it is refused: " + JSON.stringify(r));
     await ev(id => ACT["afp-sub"](null, null, { v: id }), id); await p.waitForFunction(() => /cannot have sub-pages/.test(document.body.textContent), null, { timeout: 10000 });
     ok(await ev(id => AFP.children(id).length === 0, id), "the Sub-page action makes nothing and says why");
+    // regression: turning a text block into a sub-page still wrote the new page's link into this page and made the page beside it
+    const t = await ev(id => { const n = AFP.pages().length, body = AFP.get(id).body; const made = AFP.turnIntoSubpage(id, 0); return { made, same: AFP.pages().length === n && AFP.get(id).body === body }; }, id);
+    ok(t.made === null && t.same, "a text block of it is not turned into a sub-page: " + JSON.stringify(t));
     await more();
     ok(await ev(({ id, kid }) => !AFP.get(id).noSubs && AFP.move(kid, id) && AFP.get(kid).parentId === id, { id, kid }), "Allow sub-pages undoes it");
   });
@@ -526,7 +529,10 @@ H.run(async () => {
     ok(Object.values(files).every(h => /^<!doctype html>/.test(h) && !/<script|onerror=alert\(1\)>/i.test(h.replace(/&lt;[^&]*&gt;/g, ""))) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(a), "every file is a standalone document without script; stored markup is text");
     // the Markdown export with sub-pages had the same fault: a link from a sub-page up to a page above it came out as ".md"
     const md = await ev(async ({ id, ids }) => { AFP.update(ids.c, { body: "Back to [[page:" + ids.a + "]] and [[page:" + id + "]]." }); AFP.test.noDownload = true; AFP.saved.length = 0; ACT["afp-exp-zip"](null, null, { v: id }); return Array.from(AFP.saved[0].bytes); }, { id, ids });
-    const deepMd = Buffer.from((await Zip.read(Uint8Array.from(md))).find(f => /Deep\.md$/.test(f.name)).data).toString("utf8");
+    const mdFiles = await Zip.read(Uint8Array.from(md));
+    const deepMd = Buffer.from(mdFiles.find(f => /Deep\.md$/.test(f.name)).data).toString("utf8");
+    // regression: two sub-pages with the same title were written to one path (the HTML export numbered them, this one did not)
+    ok(mdFiles.map(f => f.name).sort().join("|") === "Guide.md|Guide/Set up & run 2.md|Guide/Set up & run.md|Guide/Set up & run/Deep.md", "the Markdown export tells same names apart too: " + mdFiles.map(f => f.name).sort().join("|"));
     ok(/\]\(\.\.\/Set%20up%20&%20run\.md\)/.test(deepMd) && /\]\(\.\.\/\.\.\/Guide\.md\)/.test(deepMd), "the Markdown export links a sub-page to the pages above it: " + deepMd.split("\n").pop());
   });
 

@@ -57,6 +57,20 @@ const CDN_STYLE = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.mi
 const CDN_FONT = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/fonts/"];
 /** Hosts of the embed players the app loads after a click, sandboxed (app/js/notes/docs-embeds.js; same list as app/index.html). */
 const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.loom.com", "https://www.figma.com", "https://open.spotify.com", "https://codepen.io", "https://maps.google.com", "https://www.openstreetmap.org", "https://docs.google.com", "https://calendar.google.com", "https://www.desmos.com", "https://excalidraw.com", "https://app.diagrams.net", "https://w.soundcloud.com", "https://miro.com"];
+/** Whether cookies of this request are https cookies ("__Host-", Secure): it came over TLS, or the public URL is https (a
+ *  TLS proxy in front that the server is not told about). */
+const secureRequest = (req, config) => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
+/** The host the request names (the forwarded one behind a trusted proxy), lower case. */
+const requestHost = (req, config) => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+/** True when the request carries an Origin that is not this server (base: its public address): another host, or a
+ *  plain-http page of this host on a request that came over TLS (a page a network attacker can write). An https Origin
+ *  on a request the server saw as http is a TLS proxy in front: allowed. No Origin header → false. One rule for the
+ *  cookie routes of src/admin.js and src/accounts.js. */
+function foreignOrigin(req, config, base) {
+  const o = req.headers.origin; if (!o) return false;
+  let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(base).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
+  return (a !== b && a !== requestHost(req, config)) || (plain && secureRequest(req, config));
+}
 const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
 // two years (the preload list's minimum is one); includeSubDomains + preload only with TRELLIS_SYNC_HSTS_PRELOAD=1 (docs/SECURITY-MODEL.md 5h)
 const HSTS = "max-age=63072000";
@@ -196,4 +210,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

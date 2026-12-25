@@ -276,8 +276,9 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
       if (M === "PATCH" || M === "PUT") {
         const body = await readJson(req, config.maxJsonBody);
         const before = await load(ns);
-        const src = sourceOf(await integrations.load(ns));
-        const c = await update(ns, cc => { applyPatch(cc, body); if (body.notify && typeof body.notify === "object" && "secret" in body.notify) cc.notify.origin = cc.notify.secret && src ? originOf(src.baseUrl) : ""; return cc; });
+        const sets = body.notify && typeof body.notify === "object" && "secret" in body.notify; // only then is the source read
+        const src = sets ? sourceOf(await integrations.load(ns)) : null;
+        const c = await update(ns, cc => { applyPatch(cc, body); if (sets) cc.notify.origin = cc.notify.secret && src ? originOf(src.baseUrl) : ""; return cc; });
         if (before.notify.on !== c.notify.on) audit(c.notify.on ? "integration.connect" : "integration.disconnect", { ns, target: "integration:omniproject-notify", provider: "omniproject-notify" });
         return send(res, 200, await view(ns));
       }

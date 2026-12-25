@@ -84,26 +84,24 @@
 
   /* ---------- HTML of a page with its sub-pages ---------- */
   const LINK = "https://trellis-export.invalid/p/"; // stands in for a link to an exported page until its file is written
-  const safe = s => DX.safeName(s);
+  const LINK_RE = new RegExp(LINK.replace(/[.\/]/g, "\\$&") + "([A-Za-z0-9_-]+)", "g");
   /** The files of the export: one HTML document per page, in folders by parent. @returns {Promise<{name: string, data: string}[]>} */
   async function htmlFiles(pid) {
     const root = AFP.get(pid); if (!root) return [];
-    await lzSrc("lib/doc-render.js"); const R = TrellisDocRender, paths = {}, used = new Set();
-    const walk = (p, dir) => { let n = (dir ? dir + "/" : "") + safe(AFP.titleOf(p)), i = 1; while (used.has(n.toLowerCase())) n = (dir ? dir + "/" : "") + safe(AFP.titleOf(p)) + " " + (++i); used.add(n.toLowerCase()); paths[p.id] = n; AFP.children(p.id).forEach(k => walk(k, n)); };
-    walk(root, "");
-    const rel = (from, to) => { const a = paths[from].split("/").slice(0, -1), b = paths[to].split("/"); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).map(encodeURIComponent).join("/") + ".html"; };
+    await lzSrc("lib/doc-render.js"); const R = TrellisDocRender, { paths, rel: to } = AFP.exportPaths(root); // js/notes/pages.js: the Markdown export's paths
+    const rel = (from, id) => to(from, id, ".html", encodeURIComponent);
     const a = (from, to, text) => `<a href="${R.esc(rel(from, to))}">${R.esc(text)}</a>`;
     return Object.keys(paths).map(id => {
-      const p = AFP.get(id), kids = AFP.children(id).filter(k => paths[k.id]);
+      const p = AFP.get(id), kids = AFP.children(id);
       const md = String(AFP.pageMd(p, q => (paths[q.id] ? LINK + q.id : ""))).replace(/^# .*\n+/, ""), d = DocsPublish.pageDoc(id, md || " ");
-      const body = R.render(d.md, { images: d.images }).replace(/https:\/\/trellis-export\.invalid\/p\/([A-Za-z0-9_-]+)/g, (m, q) => (paths[q] ? R.esc(rel(id, q)) : m));
-      const nav = (id !== root.id && p.parentId && paths[p.parentId] ? `<p>↑ ${a(id, p.parentId, AFP.titleOf(AFP.get(p.parentId)))}</p>` : "")
+      const body = R.render(d.md, { images: d.images }).replace(LINK_RE, (m, q) => (paths[q] ? R.esc(rel(id, q)) : m));
+      const nav = (p.parentId && paths[p.parentId] ? `<p>↑ ${a(id, p.parentId, AFP.titleOf(AFP.get(p.parentId)))}</p>` : "")
         + (kids.length ? `<h2>${R.esc(LX("afp.subPages", "Sub-pages"))}</h2><ul>${kids.map(k => `<li>${a(id, k.id, AFP.titleOf(k))}</li>`).join("")}</ul>` : "");
       return { name: paths[id] + ".html", data: R.page({ title: AFP.titleOf(p), bodyHTML: body + nav, lang: document.documentElement.lang || "en", footer: LX("dx.pub.footer", "Exported from Trellis on {date}", { date: new Date().toLocaleDateString() }) }) };
     });
   }
   AFP.moreItems.push((p, b) => (AFP.children(p.id).length ? b("wkx-html", "copy", T("expHtml", "Export with sub-pages as HTML (.zip)")) : ""));
-  ACT["wkx-html"] = async (el, e, c) => { const p = AFP.get(c.v); if (!p) return; closeModal(); PagesStore.flush(); const files = await htmlFiles(p.id); if (files.length) DX.deliver(safe(AFP.titleOf(p)) + " (HTML).zip", Zip.write(files), "application/zip"); };
+  ACT["wkx-html"] = async (el, e, c) => { const p = AFP.get(c.v); if (!p) return; closeModal(); PagesStore.flush(); const files = await htmlFiles(p.id); if (files.length) DX.deliver(DX.safeName(AFP.titleOf(p)) + " (HTML).zip", Zip.write(files), "application/zip"); };
 
   /* ---------- CSV to pages ---------- */
   /** A CSV text as a page with one sub-page per row. @returns {object[]} the pages made, the parent first */

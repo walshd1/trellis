@@ -64,10 +64,12 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
       The nearest existing part of the path must resolve to itself (a symbolic link inside the folder fails the same way):
       404 otherwise, as for a missing file (security review of 2026-12-25). */
   async function exactName(root, full) {
-    const real = await fsp.realpath(root).catch(() => null); if (!real) return; // no attachments yet
+    // the folder and the file are resolved together: an existing file costs one round, not two in a row
+    const [real, whole] = await Promise.all([fsp.realpath(root).catch(() => null), fsp.realpath(full).catch(() => null)]);
+    if (!real) return; // no attachments yet
     const parts = path.relative(root, full).split(path.sep);
     for (let i = parts.length; i > 0; i--) {
-      const got = await fsp.realpath(path.join(root, ...parts.slice(0, i))).catch(() => null);
+      const got = i === parts.length ? whole : await fsp.realpath(path.join(root, ...parts.slice(0, i))).catch(() => null);
       if (got === null) continue;
       if (got !== path.join(real, ...parts.slice(0, i))) throw new HttpError(404, "attachment not found");
       return;

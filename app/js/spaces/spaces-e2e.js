@@ -158,7 +158,7 @@ const TrellisSpacesE2E = (() => {
       on K_s, is refused). Bound to the invite and its role (R13-02); an admin's device takes it only for the current
       epoch and an invite it has a record of. */
   async function joinProof(spaceId, epoch, kinv, kid, tag, role, pk) {
-    const bits = pk ? fromB64u(pk) : fromB64u(await proofKey(kinv));
+    const bits = fromB64u(pk || await proofKey(kinv));
     const k = await subtle().importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     return "p3." + epoch + "." + tag + "." + b64u(new Uint8Array(await subtle().sign("HMAC", k, te.encode(JSON.stringify([spaceId, epoch, kid, tag, role])))));
   }
@@ -412,7 +412,7 @@ const TrellisSpacesE2E = (() => {
     async function maintain(view) {
       const s = await refresh(); const mine = await ident(); const role = s.role(mine.kid); const done = [];
       if (role !== "owner" && role !== "admin") return done;
-      // records made before the proof key was kept alone: k_inv is replaced by it
+      // records made before the proof key was kept alone: k_inv is replaced by it (so every record below has pk)
       const old = invites(); if (Object.values(old).some(r => plain(r) && typeof r.kinv === "string")) { const nu = {}; for (const [t, r] of Object.entries(old)) { nu[t] = r; if (plain(r) && typeof r.kinv === "string") { nu[t] = Object.assign({}, r, { pk: await proofKey(r.kinv) }); delete nu[t].kinv; } } MS("invites", nu); }
       const can = r => (role === "owner" ? r !== "owner" : r === "editor" || r === "commenter" || r === "viewer");
       for (const m of (view && Array.isArray(view.members) ? view.members : [])) {
@@ -421,8 +421,8 @@ const TrellisSpacesE2E = (() => {
         // proof, nor can anyone holding only an older epoch's key)
         const pm = PROOF_RE.exec(String(m.proof || "")); const pe = pm ? Number(pm[1]) : 0;
         const all = invites(); const rec = pm && own(all, pm[2]) && plain(all[pm[2]]) ? all[pm[2]] : null;
-        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof (rec.pk || rec.kinv) !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
-        if ((await joinProof(spaceId, pe, rec.kinv, m.kid, pm[2], rec.role, rec.pk)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof rec.pk !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if ((await joinProof(spaceId, pe, null, m.kid, pm[2], rec.role, rec.pk)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
         try {
           await add(m, rec.role); done.push({ add: m.kid, role: rec.role });
           const cur = invites(); if (own(cur, pm[2])) MS("invites", Object.assign({}, cur, { [pm[2]]: Object.assign({}, cur[pm[2]], { used: (Number(cur[pm[2]].used) || 0) + 1 }) }));
@@ -464,12 +464,12 @@ const TrellisSpacesE2E = (() => {
     /** Joined by a link: keep the invite's key as a wrap to this device's own key; → {epoch, role, proof}. The role is the
         one sealed in the wrap; a server that states another one (role from preview) changed the invite. */
     async function takeInvite(keyWrap, kinv, said, want) {
-      const o = await openInviteWrap(spaceId, keyWrap, kinv); const mine = await ident();
+      const o = await openInviteWrap(spaceId, keyWrap, kinv); const mine = await ident(), tag = await inviteTag(keyWrap);
       if (o.role && said && said !== o.role) throw ERR("bad_wrap", "The server states another role than the invite's: it was not used.");
-      if (want && (want.epoch !== o.epoch || want.tag !== await inviteTag(keyWrap))) throw ERR("bad_wrap", "The server gave another key than the one it named before the join: it was not used.");
+      if (want && (want.epoch !== o.epoch || want.tag !== tag)) throw ERR("bad_wrap", "The server gave another key than the one it named before the join: it was not used.");
       const sw = Object.assign({}, M("selfWraps", {}) || {}); sw[o.epoch] = await wrapTo(mine.dhPub, mine.kid, o.epoch, o.raw); MS("selfWraps", sw);
       await setKey(o.epoch, o.raw);
-      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, kinv, mine.kid, await inviteTag(keyWrap), o.role) : null };
+      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, kinv, mine.kid, tag, o.role) : null };
     }
 
     /* ---------- the sync codec (js/sync/sync-delta.js encSync, js/sync/sync.js runEncSnapshot) ---------- */

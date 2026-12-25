@@ -453,11 +453,11 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     return Object.values(all).filter(e => e.kind === "device" && nsSet.has(e.ns)).map(e => Object.assign({ ns: e.ns }, view(e, null)));
   }
   /** A removal by the server administrator (src/admin.js): like DELETE /v1/devices/:id from elsewhere. → secrets revoked, or -1. */
-  const removeByAdmin = (ns, id, wipe) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName: "the server administrator" });
-  /** A removal by the library's hosted account (src/accounts.js), following the library's erase setting. → revoked, or -1. */
-  /** wipe: false signs the device out without asking it to erase its data, whatever the library's setting (a passphrase
-      reset that signs everything out: src/accounts.js); left out, the library's setting decides. */
-  const removeFor = (ns, id, { byName = "your account", wipe } = {}) => remove(ns, id, { wipe: wipe === undefined ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  /** A removal by the library's hosted account (src/accounts.js) → revoked, or -1. wipe left out (or null): the library's
+      erase setting decides; false signs the device out without asking it to erase its data (a passphrase reset that signs
+      everything out). */
+  const removeFor = (ns, id, { byName = "your account", wipe } = {}) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  const removeByAdmin = (ns, id, wipe) => removeFor(ns, id, { byName: "the server administrator", wipe });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
   async function route(req, res, ctx) {

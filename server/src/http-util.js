@@ -186,4 +186,10 @@ function pageWindow(q) {
 }
 const truthy = v => v === "1" || v === "true" || v === "yes";
 
-module.exports = { readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };
+/** The value of the request's cookie `name` (exact name; the first one), or "". The header is read up to 8192 bytes.
+ *  Callers check the value's shape. */
+function cookieValue(req, name) {
+  for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const i = part.indexOf("="); if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim(); }
+  return "";
+}
+module.exports = { cookieValue, readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };

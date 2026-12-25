@@ -58,8 +58,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
+const { cookieValue } = require("./http-util");
 const { sha256 } = require("./store");
-const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
@@ -185,8 +186,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   const enrolled = () => enrolledIn(load());
 
   /* ---------- sessions ---------- */
-  const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  const secureReq = req => secureRequest(req, config);
+  const hostOf = req => requestHost(req, config);
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
   const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
@@ -204,12 +205,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     if (m) return { token: m[1], viaCookie: false };
     // only the name this server sets for the request's transport (as src/accounts.js presented): over https the __Host-
     // cookie, which a sibling host or a plain-http page cannot set; an unprefixed one there is ignored, wherever it stands
-    const name = cookieName(secureReq(req));
-    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) {
-      const kv = /^\s*(__Host-trellis-admin|trellis-admin)=(tads_[A-Za-z0-9_-]{43})\s*$/.exec(part);
-      if (kv && kv[1] === name) return { token: kv[2], viaCookie: true };
-    }
-    return null;
+    const v = cookieValue(req, cookieName(secureReq(req)));
+    return /^tads_[A-Za-z0-9_-]{43}$/.test(v) ? { token: v, viaCookie: true } : null;
   }
   /** Drop expired sessions from j. */
   function prune(j) {
@@ -242,11 +239,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The request's Origin, when sent, must be this server (login CSRF, cross-site posts). */
   function sameOrigin(req) {
-    const o = req.headers.origin; if (!o) return;
-    let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    // the scheme counts too: a plain-http page of this host (one a network attacker can write) is not this origin when
-    // the request came over TLS. (An https Origin on a request this server saw as http is a TLS proxy in front: allowed.)
-    if ((a !== b && a !== hostOf(req)) || (plain && secureReq(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    if (foreignOrigin(req, config, publicBase(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" }); // src/security.js: host and scheme
   }
   /** A state-changing request: JSON only, same origin, and for a cookie session the CSRF header. */
   function checkWrite(req, sess) {
@@ -823,7 +816,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     const clear = { "Set-Cookie": `${oidcCookie(secure)}=; Path=${secure ? "/" : "/admin/oidc"}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0` };
     if (ipThrottled(req)) return htmlPage(res, 429, "Too many attempts", "Try again later.", clear);
     // only the name set for this transport: over https the __Host- one, which a sibling host or a plain-http page cannot set
-    const bind = (String(req.headers.cookie || "").slice(0, 8192).split(";").map(x => x.trim()).map(x => /^([^=]+)=([A-Za-z0-9_-]{43})$/.exec(x)).find(m => m && m[1] === oidcCookie(secure)) || [])[2] || "";
+    const bind = (/^[A-Za-z0-9_-]{43}$/.exec(cookieValue(req, oidcCookie(secure))) || [""])[0];
     if (url.searchParams.get("error")) { audit("admin.signin", { result: "fail", via: "oidc", reason: "provider:" + String(url.searchParams.get("error")).slice(0, 40) }); return htmlPage(res, 403, "Sign-in cancelled", "The identity provider did not sign you in.", clear); }
     let who;
     try { who = await oidc.callback({ state: url.searchParams.get("state"), code: url.searchParams.get("code"), bind }); }

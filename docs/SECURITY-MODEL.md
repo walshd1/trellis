@@ -2390,8 +2390,11 @@ common implementation errors), each finding traced or reproduced on 127.0.0.1 be
   revoked or expired invite. The inviting device keeps the key that checks join proofs and no longer the link's key
   (`server/test/spaces-e2e.test.js` SE2-08, `app/test/spaces-e2e.test.js` E2E-08).
 - A host name that resolves to a private address gets the answer of a name that does not exist (`502`, one message) on
-  the routes that fetch an address; an address written as a number is still refused as private
-  (`server/test/fetch-ics.test.js`, `server/test/ssrf.test.js` SSRF-09, `server/test/imap-capture.test.js` W13I-06).
+  the routes that fetch an address; an address written as a number is still refused as private. The rule is in the
+  outgoing guard itself (`safe-fetch.js` `vet` throws one error for both), so no route can answer them differently: the
+  first version of this fix translated the error per route and missed the WebDAV relay, the pull-request source and the
+  Nextcloud set-up (`server/test/sec-residuals.test.js` SRV-OUTBOUND-04, `server/test/fetch-ics.test.js`,
+  `server/test/ssrf.test.js` SSRF-09, `server/test/imap-capture.test.js` W13I-06).
 - Desktop request guard: a trailing dot is taken off the host before the check, so the client connects to the name and
   addresses that were checked; the credential headers dropped on a redirect to another origin are the server's list
   (`desktop/src-tauri/src/lib.rs` unit tests).

@@ -40,7 +40,7 @@
   /** Whether a page is a post: it has a post date, or its parent shows its sub-pages as news. */
   const isPost = p => !!p && !p.deletedAt && (!!p.postAt || (!!p.parentId && hasNews(AFP.get(p.parentId))));
   /** A new post under a page, dated today, opened. @returns {object | null} the new page */
-  function newPost(pid) { const par = AFP.get(pid); if (!par || par.deletedAt) return null; const p = AFP.create({ title: T("newPost", "New post"), parentId: par.id }); AFP.update(p.id, { postAt: today() }); go("page-" + p.id); return p; }
+  function newPost(pid) { const par = AFP.get(pid); if (!par || par.deletedAt || par.noSubs) return null; /* a page that takes no sub-pages has no posts */ const p = AFP.create({ title: T("newPost", "New post"), parentId: par.id }); AFP.update(p.id, { postAt: today() }); go("page-" + p.id); return p; }
   const routePid = () => (/^page-([A-Za-z0-9_-]+)/.exec(String(S.route)) || [])[1] || "";
   const showAll = new Set(); // page ids whose block shows every post (until the app is reloaded)
   /** The inside of a news block for a page. */

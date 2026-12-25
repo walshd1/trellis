@@ -46,19 +46,17 @@ const SyncRot = (() => {
     && Array.isArray(r.signers) && r.signers.length <= MAX_SIGNERS && r.signers.every(s => FP.test(s)) && (r.n === undefined || typeof r.n === "string");
   /** The bytes a record's signature covers. */
   const bytes = r => new TextEncoder().encode(PRE + JSON.stringify([r.from, r.to, r.gen, r.spki, r.signers, name(r.n)]));
-  /** base64 → bytes (atob is a global in the browser and in Node). */
-  const unb64 = s => { const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
   /** Read a chain of records with the fingerprints in `pins` as the trust to start from. A record counts when its
    *  signature verifies and its signer is trusted at that point; it then adds its signers to the trust. → {ok: a record
    *  for exactly (to, gen) counts; pins: the trust after the chain (only what counted); by: {id, n} the
    *  signer of a record for (to, gen) whose signature verifies, trusted or not, else null; chain: the usable records}.
-   *  I = {verify(spki, bytes, sig) → Promise<boolean>, fingerprint(spki) → Promise<string>} (js/spaces/identity.js). */
+   *  I = {verify(spki, bytes, sig as base64) → Promise<boolean>, fingerprint(spki) → Promise<string>} (js/spaces/identity.js). */
   async function walk(chain, to, gen, pins, I) {
     const list = (Array.isArray(chain) ? chain.slice(-MAX_CHAIN) : []).filter(good), trust = new Set(pins);
     let ok = false, by = null;
     for (const r of list) {
       let id = "", valid = false;
-      try { id = await I.fingerprint(r.spki); valid = FP.test(id) && await I.verify(r.spki, bytes(r), unb64(r.sig)); } catch (e) { valid = false; }
+      try { id = await I.fingerprint(r.spki); valid = FP.test(id) && await I.verify(r.spki, bytes(r), r.sig); } catch (e) { valid = false; }
       if (!valid) continue;
       const here = r.to === to && r.gen === gen, counts = trust.has(id);
       if (counts) r.signers.forEach(s => trust.add(s));
@@ -66,7 +64,7 @@ const SyncRot = (() => {
     }
     return { ok, pins: [...trust], by, chain: list };
   }
-  const core = { good, bytes, walk, MAX_CHAIN, MAX_SIGNERS };
+  const core = { good, bytes, walk };
   if (!globalThis.document) return { core }; // Node: the pure part only
 
   /* ---------- the device's state ---------- */
@@ -78,7 +76,7 @@ const SyncRot = (() => {
     if (o.pins && typeof o.pins === "object") Object.keys(o.pins).filter(k => FP.test(k)).slice(-MAX_PINS).forEach(k => { pins[k] = { n: name(o.pins[k] && o.pins[k].n), at: Number(o.pins[k] && o.pins[k].at) || 0 }; });
     const sg = x => (x && SALT.test(x.salt) && Number.isSafeInteger(x.gen) ? x : null), p = sg(o.pending);
     return { pins, chain: recs(o.chain), next: o.next ? recs(o.next) : null, ok: sg(o.ok) ? { salt: o.ok.salt, gen: o.ok.gen } : null,
-      pending: p ? { salt: p.salt, gen: p.gen, by: p.by && FP.test(p.by.id) ? { id: p.by.id, n: name(p.by.n) } : null, signed: !!p.signed, chain: recs(p.chain) } : null,
+      pending: p ? { salt: p.salt, gen: p.gen, by: p.by && FP.test(p.by.id) ? { id: p.by.id, n: name(p.by.n) } : null, chain: recs(p.chain) } : null,
       refused: (Array.isArray(o.refused) ? o.refused : []).filter(s => SALT.test(s)).slice(-32) };
   }
   let st = load(), mine = null, busy = null;
@@ -103,7 +101,7 @@ const SyncRot = (() => {
   async function check(salt, gen, chain) {
     const I = await ident(), r = await walk(chain, salt, gen, Object.keys(st.pins), I);
     if (r.ok) { r.pins.forEach(id => pin(id, "")); if (r.by) pin(r.by.id, r.by.n); st.ok = { salt, gen }; st.next = r.chain; st.pending = null; save(); again(); return; }
-    st.pending = { salt, gen, by: r.by, signed: !!r.by, chain: r.by ? r.chain : [] }; save();
+    st.pending = { salt, gen, by: r.by, chain: r.by ? r.chain : [] }; save();
     try { toast(T("pendT", "Check this key change")); } catch (e) { /* no page */ }
     redraw();
   }
@@ -114,8 +112,8 @@ const SyncRot = (() => {
     if (st.ok && st.ok.salt === salt && st.ok.gen === gen) return true;
     if (st.refused.includes(salt)) throw stop("bad_file", "errRefused", "Sync data under a key you chose to ignore was not used.");
     const chain = meta && meta.fr && Array.isArray(meta.fr.rot) ? meta.fr.rot : null, p = st.pending;
-    const waits = p && p.salt === salt && p.gen === gen && (p.signed || !chain); // an unsigned change is read again once a record arrives
-    if (!waits && !busy) busy = check(salt, gen, chain).catch(() => { st.pending = { salt, gen, by: null, signed: false, chain: [] }; save(); redraw(); }).then(() => { busy = null; }); // no signing library here: ask
+    const waits = p && p.salt === salt && p.gen === gen && (p.by || !chain); // an unsigned change is read again once a record arrives
+    if (!waits && !busy) busy = check(salt, gen, chain).catch(() => { st.pending = { salt, gen, by: null, chain: [] }; save(); redraw(); }).then(() => { busy = null; }); // no signing library here: ask
     throw waits ? stop("key_change", "errPending", "The sync key was changed by a device this device does not know. Open Settings → Sync to check it.")
       : stop("key_change", "errChecking", "The sync key was changed on another device. Trellis is checking who changed it: sync again in a moment.");
   }
@@ -128,7 +126,7 @@ const SyncRot = (() => {
     const s = SyncEnc.state(); if (!s.on || !SALT.test(String(from)) || from === s.salt || !(s.gen > 0)) return;
     const I = await ident(), signers = [...new Set(Object.keys(st.pins).filter(k => k !== mine.id).slice(-(MAX_SIGNERS - 1)).concat(mine.id))];
     const r = { v: 1, from, to: s.salt, gen: s.gen, spki: mine.spki, n: devName(), signers, sig: "" };
-    const sig = await I.sign(bytes(r)); let bin = ""; sig.forEach(b => { bin += String.fromCharCode(b); }); r.sig = btoa(bin);
+    r.sig = TrellisBytes.toB64(await I.sign(bytes(r)));
     st.chain = st.chain.filter(x => x.to !== r.to).concat(r).slice(-MAX_CHAIN); st.ok = null; st.next = null; st.pending = null; save();
   }
   // Change sync passphrase: the record is signed as soon as the new key is in place, before the next sync seals with it
@@ -145,14 +143,14 @@ const SyncRot = (() => {
    *  waits to be deleted (js/tasks/attachments-reseal.js does both). */
   function stale() {
     const s = SyncEnc.state(); if (!s.on || !s.unlocked) return false;
-    if (((M().get("blobReseal", null) || {}).old || []).length) return true;
+    if (Number((M().get("blobReseal", null) || {}).due) <= Date.now()) return true; // an old copy's time to go has come
     return [S.tasks, S.projects].some(c => Object.values(c || {}).some(o => o && !o.deletedAt && (o.attachments || []).some(a => a && a.blob && a.blobEnc && a.blobEnc.salt !== s.salt)));
   }
   Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(() => { if (stale()) return lzJS("tasks/attachments-reseal").then(() => ServerFeatures.reseal.pass()); }).catch(() => {}); });
 
   /* ---------- pairing ---------- */
   /** What a device being paired takes from this one: the fingerprints it trusts (itself included) and its chain. */
-  async function pinsOut() { await ident(); return { pins: Object.keys(st.pins).slice(-MAX_PINS).map(id => ({ id, n: st.pins[id].n })), chain: st.chain }; }
+  async function pinsOut() { await ident(); return { pins: Object.keys(st.pins).map(id => ({ id, n: st.pins[id].n })), chain: st.chain }; }
   /** A paired device takes them (the box came from a device the person approved with the comparison code). */
   function pinsIn(o) {
     if (!o || typeof o !== "object") return;
@@ -180,6 +178,6 @@ const SyncRot = (() => {
   ACT["rot-ignore"] = () => { const p = st.pending; if (!p) return; st.refused = st.refused.filter(s => s !== p.salt).concat(p.salt).slice(-32); st.pending = null; save(); toast(T("ignored", "The key change was ignored.")); redraw(); };
 
   SyncFresh.rot = { record, statusHTML }; // js/sync/freshness.js seals the records in its mark and draws the question
-  return { core, may, record, statusHTML, pinsOut, pinsIn, sign, state: () => structuredClone(st), reload: () => { st = load(); }, fp };
+  return { core, may, pinsOut, pinsIn, state: () => structuredClone(st), fp };
 })();
 if (typeof module === "object" && module) module.exports = SyncRot;

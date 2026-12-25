@@ -65,8 +65,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
-const { HttpError } = require("./http-util");
-const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext, ipKey } = require("./security");
+const { HttpError, cookieValue } = require("./http-util");
+const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
 const U = require("./account-util");
@@ -82,7 +82,7 @@ const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FL
 const SIGNUP_TTL = 2 * DAY, RESET_TTL = HOUR, CHALLENGE_TTL = 3 * MIN, PASSKEYS_MAX = 10;
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
-const COOKIE_RE = /^\s*(__Host-trellis-acct|trellis-acct)=(tas_[A-Za-z0-9_.-]{40,80})\s*$/;
+const COOKIE_RE = /^tas_[A-Za-z0-9_.-]{40,80}$/; // a session cookie's value
 const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
 
@@ -224,8 +224,8 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   if (spaces && spaces.setNsLimits) spaces.setNsLimits(nsLimits);
 
   /* ---------- transport, cookies, CSRF ---------- */
-  const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+  const secureReq = req => secureRequest(req, config);
+  const hostOf = req => requestHost(req, config);
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.saasAllowHttp) throw new HttpError(403, "accounts need https (set TRELLIS_SYNC_PUBLIC_URL behind a TLS proxy)", { code: "https_required" });
@@ -257,16 +257,12 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     // only the name this server sets for the request's transport: over https the __Host- cookie, which no other host (a
     // sibling under the same domain, a plain-http page) can set; an unprefixed one there is ignored, wherever it stands
     const name = cookieName(req);
-    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m && m[1] === name) return m[2]; }
-    return null;
+    const v = cookieValue(req, name);
+    return COOKIE_RE.test(v) ? v : null;
   }
   function sameOrigin(req) {
-    const o = req.headers.origin; if (!o) return;
-    if (appOrigin(req)) return; // a listed app origin (bearer sessions only, see presented)
-    let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    // the scheme counts too: a plain-http page of this host (one a network attacker can write) is not this origin when
-    // the request came over TLS. (An https Origin on a request this server saw as http is a TLS proxy in front: allowed.)
-    if ((a !== b && a !== hostOf(req)) || (plain && secureReq(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    if (!req.headers.origin || appOrigin(req)) return; // a listed app origin: bearer sessions only, see presented
+    if (foreignOrigin(req, config, publicBase(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" }); // src/security.js: host and scheme
   }
   /** A state-changing request: same origin, JSON, and with a session the CSRF header. */
   function checkWrite(req, sess) {

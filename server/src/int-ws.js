@@ -44,11 +44,11 @@
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");
-const { readBody, send, HttpError } = require("./http-util");
+const { readBody, send, HttpError, cookieValue } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
-const { safeJsonParse, safeEqual } = require("./security");
+const { safeJsonParse, safeEqual, secureRequest } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
@@ -408,7 +408,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
 
   /** The binding cookie's name and path: over https "__Host-trellis-ws" at "/" (the prefix means no sibling host and no
       plain-http page can set it); "trellis-ws" at "/oauth/ws" over plain http (development). */
-  const isSecure = req => String(config.publicUrl || "").startsWith("https:") || !!(req && req.socket && req.socket.encrypted);
+  const isSecure = req => (req ? secureRequest(req, config) : /^https:/i.test(config.publicUrl || "")); // the rule of every cookie (src/security.js)
   const cookieOf = req => (isSecure(req) ? { name: "__Host-trellis-ws", path: "/", secure: "; Secure" } : { name: "trellis-ws", path: "/oauth/ws", secure: "" });
   /** A small page. form: markup after the text (the code form of the begin page; the only caller passes fixed markup). */
   function page(res, status, title, text, form = "") {
@@ -443,8 +443,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
     }
     if (p === "/oauth/ws/callback" && req.method === "GET") {
       const st = q.get("state") || ""; const x = pending.get(st); pending.delete(st);
-      const cn = cookieOf(req).name;
-      const bind = (String(req.headers.cookie || "").slice(0, 8192).split(";").map(s => s.trim()).find(s => s.startsWith(cn + "=")) || "").slice(cn.length + 1);
+      const bind = cookieValue(req, cookieOf(req).name);
       if (!x || !x.begun || clock().getTime() - x.at > STATE_TTL_MS || !bind || !safeEqual(sha256(bind), x.bindHash)) { authFailed(); page(res, 400, "Connection not completed", "This sign-in is unknown, was already used, or was started in another browser. Start again from Trellis."); return true; }
       if (q.get("error")) { page(res, 400, "Connection cancelled", `The sign-in service said: ${String(q.get("error_description") || q.get("error")).slice(0, 200)}`); return true; }
       const code = q.get("code") || "";

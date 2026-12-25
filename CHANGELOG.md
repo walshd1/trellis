@@ -23,7 +23,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   - An invite link to an end-to-end encrypted space gives the key only to a join, which uses the invite; the preview
     no longer hands it out. Used, revoked and expired invites keep no key on the server, and the inviting device no
     longer stores the link's key. Apps from before this change need an admin to let them in after joining by link.
-  - The server gives one answer for a host name that does not exist and one that points into a private network.
+  - The server gives one answer for a host name that does not exist and one that points into a private network, on
+    every route that fetches an address (the rule now lives in the outgoing guard).
   - Desktop app: a host written with a trailing dot is checked and connected to under the same name; more credential
     headers are dropped when a redirect leads to another site.
   - The sign-in flow cookies are bound to the host (`__Host-`) over https, and a plain-http page of the server's own
@@ -55,6 +56,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Export with sub-pages as Markdown: two sub-pages with the same title were written to one file; they are numbered
+  now, as in the HTML export (both exports share one path helper; WKT-23).
+- A page set to "Do not allow sub-pages": turning a text block into a sub-page, the Sub-page slash command, a news post
+  and a translation no longer make a page beside it while writing a sub-page link into it (WKT-21).
 - Export with sub-pages (.zip): a link from a sub-page to a page above it pointed at ".md" instead of that page's file.
 - Settings: an address typed into a form was wiped when focus moved to the form's next field and a background redraw
   arrived before the next keystroke (Settings → Sync → Account sign-in: the e-mail address vanished while the page was
@@ -70,6 +75,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   area with a link to its chapter. Both are written from the code: labels are quoted as the app shows them, and each
   feature says what it needs (a sync server, a shared space, an AI provider, one of the apps). The docs index test
   (`scripts/docs-index.test.js`) covers the new files.
+
+### Clean code: audit of the key change, page extras and security fixes
+
+- Server: one rule for "is this an https request", the request's host and the Origin check of the cookie routes
+  (`security.js` `secureRequest`, `requestHost`, `foreignOrigin`; the workspace cookie now follows a trusted proxy like the
+  others), one cookie reader (`http-util.js` `cookieValue`) in place of four, one device removal function, one place that
+  drops the key wrap of a dead invite; the OmniProject settings route reads the sources file only when it needs it; an
+  attachment's path is checked in one round.
+- App: the key change file keeps no derived `signed` flag, uses the shared base64 helper and exports only what is used;
+  the invite code drops a path that could no longer be reached; the re-seal pass asks the server only when it has work,
+  checks for the old key before downloading, does not retry a failed copy in the same session and writes its state only
+  when it changed.
 
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context

@@ -276,6 +276,10 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
       assert.equal((await api("POST", "/v1/plugins/fetch", { url: `http://${name}:${P}/p.zip` })).status, 502, name);
     }
     const lp = await api("GET", "/v1/link-preview?url=" + encodeURIComponent(`http://redir.public-example.com:${P}/redir-private`));
+    // the pull-request source: a private name and a missing one get the same answer
+    const prs = name => api("POST", "/v1/integrations/prs", { provider: "github", repo: "o/r", base: `https://${name}`, token: "x".repeat(20) });
+    const pPriv = await prs("internal.public-example.com"), pGone = await prs("no-such-host.public-example.com");
+    assert.equal(pPriv.status, 502, pPriv.text); assert.equal(pGone.status, 502, pGone.text); assert.equal(pPriv.text, pGone.text);
     assert.equal(lp.status, 502, lp.text); // the redirect names a host that resolves to a private address: the "not found" answer
     assert.deepEqual(reached(h0, /internal-admin|\/page|p\.zip/), []);
   });

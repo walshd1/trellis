@@ -428,6 +428,8 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   /** Who `actor` (a role) may manage: the owner everyone but itself, admins editors / commenters / viewers / pending. */
   const canManage = (actor, target) => (actor === "owner" ? target !== "owner" : actor === "admin" ? A.rankOf(target) < A.RANK.admin : false);
   const inviteState = (inv, t) => (inv.revokedAt ? "revoked" : inv.expiresAt <= t ? "expired" : inv.uses >= inv.maxUses ? "used" : "active");
+  /** An invite that is used up, revoked or expired keeps no key wrap (run wherever invites change). */
+  const dropDeadWraps = (sp, t) => { for (const x of Object.values(sp.invites)) if (x.keyWrap && inviteState(x, t) !== "active") delete x.keyWrap; };
   const inviteView = (inv, t) => ({ id: inv.id, role: inv.role, mode: inv.mode, expiresAt: iso(inv.expiresAt), maxUses: inv.maxUses, uses: inv.uses, createdBy: inv.createdBy, createdAt: iso(inv.createdAt), revokedAt: inv.revokedAt ? iso(inv.revokedAt) : null, state: inviteState(inv, t) });
   const INVITES_MAX = 100, REMOVED_MAX = 500, RETIRED_MAX = 5000;
   /** Removed members are kept (their nodes stay reserved) up to REMOVED_MAX; the oldest then leave only their nodes behind. */
@@ -485,7 +487,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
     const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: projShare ? { project: shareOf.project, level: shareOf.level } : { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
-      for (const x of Object.values(sp.invites)) if (x.keyWrap && inviteState(x, t) !== "active") delete x.keyWrap; // expired, used or revoked: the wrap goes
+      dropDeadWraps(sp, t);
       if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
       if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
       sp.invites[sha256(secret)] = inv;
@@ -498,7 +500,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const e = Object.values(sp.invites).find(x => x.id === iid);
       if (!e) throw new HttpError(404, "invite not found");
       if (!e.revokedAt) { e.revokedAt = now(); record(sp, auth.ns, "invite.revoke", { by: auth.memberId, invite: iid }); }
-      delete e.keyWrap; // a revoked invite's key wrap is not kept
+      dropDeadWraps(sp, now());
     });
     return send(res, 200, { ok: true });
   }
@@ -547,7 +549,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     let used = null;
     try {
       const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {
-        check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = Object.assign({}, cc.inv); if (cc.inv.uses >= cc.inv.maxUses) delete cc.inv.keyWrap; /* used up: the wrap is not kept */ },
+        check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = Object.assign({}, cc.inv); dropDeadWraps(s, now()); },
       }));
       // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
       if (used && used.share && used.share.project && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInviteShare(s2, r.memberId, used.share)) record(s2, ns, "project.share", { by: used.createdBy, member: r.memberId, project: used.share.project, level: used.share.level, invite: used.id }); }); // G11

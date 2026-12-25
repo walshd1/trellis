@@ -15,7 +15,7 @@ const crypto = require("node:crypto");
 const { atomicWrite, sha256 } = require("./store");
 const { sealerFor, openFields, sealedText, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { sendMail } = require("./smtp");
-const { isBlocked } = require("./safe-fetch");
+const { isBlocked, isUnknownName } = require("./safe-fetch");
 const { sourceFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
 const { safeJsonParse } = require("./security");
@@ -127,7 +127,7 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   // network. fetchImpl is a test seam only (the app passes none).
   const safe = sourceFetch(config, lookup);
   // a host that resolves into a private range and one that does not resolve fail alike (UNREACHABLE)
-  fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || (e instanceof TypeError && /host name could not be found/.test(e.message)) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
+  fetchImpl = fetchImpl || ((u, init) => safe.fetch(u, init).catch(e => { throw isBlocked(e) || isUnknownName(e) ? Object.assign(new TypeError(UNREACHABLE), { code: "unreachable" }) : e; }));
   let tokenProvider = null; // wave Q: (ns, sourceType) → a Microsoft 365 access token from src/int-ws.js, for sources with auth "workspace"
   /** Check the base URLs of sources about to be saved → throws HttpError(400). safe.checkSaved: the syntax, and addresses
    *  on a private network (or localhost) refused; a host name is not looked up here but on each call, and a call to a name

@@ -31,7 +31,7 @@
   function setLang(pid, code) { const p = AFP.get(pid); if (!p || p.locked || (code && !known(code))) return false; AFP.update(pid, { lang: code || null }); return true; }
   /** Add a version of page pid in language code: a sub-page of the original with its title and text. Returns it, or null (unknown or taken language, a page in the Trash). */
   function add(pid, code) {
-    const o = originOf(AFP.get(pid)); if (!o || o.deletedAt || !known(code) || o.lang === code || family(o).some(x => x.lang === code)) return null;
+    const o = originOf(AFP.get(pid)); if (!o || o.deletedAt || o.noSubs || !known(code) || o.lang === code || family(o).some(x => x.lang === code)) return null;
     const v = AFP.create({ title: o.title, body: o.body, parentId: o.id }); AFP.update(v.id, { lang: code, langOf: o.id });
     return AFP.get(v.id);
   }
