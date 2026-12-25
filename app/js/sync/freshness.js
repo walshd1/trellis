@@ -237,7 +237,7 @@ const SyncFresh = (() => {
   ACT["sfr-x"] = el => { st.dismissed[el.dataset.v] = Date.now(); save(); redraw(); };
   ACT["sfr-days"] = el => { const d = Number(el.value); M().set("syncFreshCfg", Object.assign({}, cfg(), { days: d, ms: undefined })); redraw(); };
   addStyle(`.sfr-row{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;padding:3px 0}.sfr-ic{flex:none;align-self:center}.sfr-warn{display:flex;gap:8px;align-items:baseline;justify-content:space-between}.sfr-warn>span{min-width:0;overflow-wrap:anywhere}`);
-  /** rot: set by js/sync/sync-rot.js ({record(), statusHTML()}: the signed key changes sealed in the mark, and its question). */
+  /** rot: set by js/sync/sync-rot.js ({record(), statusHTML(), may()}: the signed key changes sealed in the mark, its question, and the keyring's gate). */
   const api = { hook, synced: afterSync, statusHTML, sectionHTML, title: () => T_("title", "Last confirmed writes"), state: () => st, assess: () => assess(st, opts()), core, rot: /** @type {any} */ (null) };
   return api;
 })();

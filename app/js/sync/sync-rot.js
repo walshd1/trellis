@@ -177,7 +177,7 @@ const SyncRot = (() => {
     st.ok = { salt: p.salt, gen: p.gen }; st.next = p.chain.length ? p.chain : null; st.pending = null; save(); toast(T("done", "This device now uses the new key.")); redraw(); again(); };
   ACT["rot-ignore"] = () => { const p = st.pending; if (!p) return; st.refused = st.refused.filter(s => s !== p.salt).concat(p.salt).slice(-32); st.pending = null; save(); toast(T("ignored", "The key change was ignored.")); redraw(); };
 
-  SyncFresh.rot = { record, statusHTML }; // js/sync/freshness.js seals the records in its mark and draws the question
+  SyncFresh.rot = { record, statusHTML, may }; // js/sync/freshness.js seals the records in its mark and draws the question; js/sync/sync.js asks may
   return { core, may, pinsOut, pinsIn, state: () => structuredClone(st), fp };
 })();
 if (typeof module === "object" && module) module.exports = SyncRot;

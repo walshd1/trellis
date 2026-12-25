@@ -58,10 +58,13 @@ function send(res, status, body, headers = {}) {
   res.end(res.req && res.req.method === "HEAD" ? undefined : payload);
 }
 
+/** What this engine says when String() or a template is given an object that cannot become text ({"toString": 1}):
+ *  asked of the engine once, so the rule below does not depend on the wording of one version. */
+const NOT_PRIMITIVE = (() => { try { return String({ toString: 1, valueOf: 1 }); } catch (e) { return e.message; } })();
 function sendError(res, err) {
   // a JSON object where a string or number belongs ({"email": {"toString": 1}}) makes String() or a template throw this
-  // TypeError: the request is wrong, not the server (400)
-  if (!err.status && err instanceof TypeError && /^Cannot convert object to primitive value/.test(err.message)) err = Object.assign(new Error("a field has the wrong type"), { status: 400 });
+  // TypeError: the request is wrong, not the server (400). Any other TypeError is a fault of the server (500).
+  if (!err.status && err instanceof TypeError && err.message === NOT_PRIMITIVE) err = Object.assign(new Error("a field has the wrong type"), { status: 400 });
   const status = err.status || 500;
   const body = Object.assign({ error: status >= 500 && !err.expose ? "internal error" : err.message }, err.extra || {});
   send(res, status, body, err.headers || {}); // err.headers: e.g. Retry-After on a cluster node's 503 during a move

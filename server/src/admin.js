@@ -60,7 +60,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { cookieValue } = require("./http-util");
 const { sha256 } = require("./store");
-const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, requestContext } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
@@ -189,7 +189,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   const secureReq = req => secureRequest(req, config);
   const hostOf = req => requestHost(req, config);
   const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
-  const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
+  const cookieName = secure => hostCookie("trellis-admin", secure).name;
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.adminAllowHttp) throw new HttpError(403, "server administration needs https (set TRELLIS_SYNC_PUBLIC_URL / a TLS proxy, or TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1 on a trusted network)", { code: "https_required" });
@@ -787,7 +787,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
 
   /* ---------- single sign-on ---------- */
   /** The sign-in flow's binding cookie: "__Host-trellis-oidc" over https (Path=/, Secure), "trellis-oidc" over plain http. */
-  const oidcCookie = secure => (secure ? "__Host-trellis-oidc" : "trellis-oidc");
+  const oidcCookie = secure => hostCookie("trellis-oidc", secure, "/admin/oidc");
+  const oidcSet = (secure, value, maxAge) => { const c = oidcCookie(secure); return `${c.name}=${value}; Path=${c.path}; HttpOnly; SameSite=Lax${c.secure}; Max-Age=${maxAge}`; };
   /** A small HTML answer for the browser (sign-in finished or failed); a same-site link back to /admin. */
   function htmlPage(res, status, title, text, headers = {}) {
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -810,13 +811,13 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         if (logger) logger.warn("single sign-on could not start", { code: e.code || null, err: String(e && e.message || e).slice(0, 300) });
         return htmlPage(res, 502, "Single sign-on is unavailable", (e.code ? e.message + ` (${e.code})` : "The identity provider could not be reached.") + " Sign in with your name and password instead.");
       }
-      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": `${oidcCookie(secure)}=${r.bind}; Path=${secure ? "/" : "/admin/oidc"}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=600` });
+      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": oidcSet(secure, r.bind, 600) });
       return res.end();
     }
-    const clear = { "Set-Cookie": `${oidcCookie(secure)}=; Path=${secure ? "/" : "/admin/oidc"}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0` };
+    const clear = { "Set-Cookie": oidcSet(secure, "", 0) };
     if (ipThrottled(req)) return htmlPage(res, 429, "Too many attempts", "Try again later.", clear);
     // only the name set for this transport: over https the __Host- one, which a sibling host or a plain-http page cannot set
-    const bind = (/^[A-Za-z0-9_-]{43}$/.exec(cookieValue(req, oidcCookie(secure))) || [""])[0];
+    const bind = (/^[A-Za-z0-9_-]{43}$/.exec(cookieValue(req, oidcCookie(secure).name)) || [""])[0];
     if (url.searchParams.get("error")) { audit("admin.signin", { result: "fail", via: "oidc", reason: "provider:" + String(url.searchParams.get("error")).slice(0, 40) }); return htmlPage(res, 403, "Sign-in cancelled", "The identity provider did not sign you in.", clear); }
     let who;
     try { who = await oidc.callback({ state: url.searchParams.get("state"), code: url.searchParams.get("code"), bind }); }

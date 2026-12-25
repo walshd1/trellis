@@ -259,6 +259,17 @@ describe("sign-up, verification, sign-in", () => {
     assert.equal((await b.other.call("POST", "/account/api/reset", { token: b.tok, passphrase: "a brand new passphrase", signOutAll: "yes" })).status, 400, "the flag is a boolean");
   });
 
+  test("PA-23 reset with signOutAll signs every device out in one go; one that is no device changes nothing", async () => {
+    const email = "reset-many@example.org", c = await h.signup(email), ds = [newDevice(), newDevice(), newDevice()];
+    for (const [i, d] of ds.entries()) assert.equal((await c.call("POST", "/account/api/devices", Object.assign({ name: "Device " + i, platform: "Linux" }, d))).status, 201);
+    const other = h.client();
+    assert.equal((await other.call("POST", "/account/api/reset-request", { email })).status, 202);
+    const tok = tokenIn((await h.waitMail({ to: email, kind: "account-reset" })).text, "reset");
+    assert.equal((await other.call("POST", "/account/api/reset", { token: tok, passphrase: "a brand new passphrase", signOutAll: true })).status, 200);
+    for (const d of ds) { const r = await h.api("GET", "/v1/tasks", { token: d.credential }); assert.equal(r.status, 401); assert.equal(r.json.code, "device_removed"); assert.equal(r.json.wipe, false); }
+    assert.match((await h.waitMail({ to: email, kind: "account-changed" })).text, /3 device\(s\) were signed out/);
+  });
+
   test("PA-19 inputs are bounded: long and malformed bodies are refused", async () => {
     const c = h.client();
     assert.equal((await c.call("POST", "/account/api/signup", { email: "a@example.org", passphrase: "x".repeat(2000) })).status, 400);

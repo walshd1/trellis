@@ -375,14 +375,19 @@ class Store {
   }
   /** Turn ns's secret of kind and id into kind newKind under the same hash, with patch merged in (a removed device's
    * tombstone: its credential keeps answering "removed", never authenticates) → the old entry, or null. */
-  retireSecret(ns, kind, id, newKind, patch = {}) {
+  retireSecret(ns, kind, id, newKind, patch = {}) { return this.retireSecrets(ns, kind, [id], newKind, patch).then(m => m.get(id) || null); }
+  /** retireSecret for several ids in one write → Map of id → the old entry (ids with no such secret are left out). */
+  retireSecrets(ns, kind, ids, newKind, patch = {}) {
     return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
-      const all = await this.loadSecrets();
-      const h = this.findSecret(ns, kind, id);
-      if (!h) return null;
-      const old = Object.assign({}, all[h]);
-      await this.persistSecrets([[h, Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch)]]);
-      return old;
+      const all = await this.loadSecrets(), olds = new Map(), changes = [];
+      for (const id of new Set(ids)) {
+        const h = this.findSecret(ns, kind, id);
+        if (!h) continue;
+        const old = Object.assign({}, all[h]);
+        olds.set(id, old); changes.push([h, Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch)]);
+      }
+      if (changes.length) await this.persistSecrets(changes);
+      return olds;
     }));
   }
   /** Move ns's secret of kind and id to the hash of a new secret (a device's new credential after a key rotation); the old

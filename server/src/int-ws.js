@@ -48,7 +48,7 @@ const { readBody, send, HttpError, cookieValue } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
-const { safeJsonParse, safeEqual, secureRequest } = require("./security");
+const { safeJsonParse, safeEqual, secureRequest, hostCookie } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
@@ -409,7 +409,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   /** The binding cookie's name and path: over https "__Host-trellis-ws" at "/" (the prefix means no sibling host and no
       plain-http page can set it); "trellis-ws" at "/oauth/ws" over plain http (development). */
   const isSecure = req => (req ? secureRequest(req, config) : /^https:/i.test(config.publicUrl || "")); // the rule of every cookie (src/security.js)
-  const cookieOf = req => (isSecure(req) ? { name: "__Host-trellis-ws", path: "/", secure: "; Secure" } : { name: "trellis-ws", path: "/oauth/ws", secure: "" });
+  const cookieOf = req => hostCookie("trellis-ws", isSecure(req), "/oauth/ws");
   /** A small page. form: markup after the text (the code form of the begin page; the only caller passes fixed markup). */
   function page(res, status, title, text, form = "") {
     const ck = cookieOf(res.req);

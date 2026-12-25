@@ -66,7 +66,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError, cookieValue } = require("./http-util");
-const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, requestContext, ipKey } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
 const U = require("./account-util");
@@ -230,7 +230,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.saasAllowHttp) throw new HttpError(403, "accounts need https (set TRELLIS_SYNC_PUBLIC_URL behind a TLS proxy)", { code: "https_required" });
   }
-  const cookieName = req => (secureReq(req) ? "__Host-trellis-acct" : "trellis-acct");
+  const cookieName = req => hostCookie("trellis-acct", secureReq(req)).name;
   const cookie = (req, token, maxAge) => `${cookieName(req)}=${token}; Path=/; HttpOnly; SameSite=Strict${secureReq(req) ? "; Secure" : ""}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
   const csrfOf = token => U.mac(key, "csrf", token).slice(0, 32);
   /* the app on other origins (TRELLIS_SYNC_SAAS_APP_ORIGINS; see the header): bearer sessions, CORS without credentials */
@@ -558,7 +558,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     await store.revokeSecret(e.ns, "account-reset");
     await store.revokeSecret(e.ns, "account-session"); // every session ends: whoever knew the old passphrase is signed out
     const { live } = await devices.entries(e.ns); let gone = 0;
-    if (all) { await store.revokeSecret(e.ns, "account-passkey"); for (const d of live) if ((await devices.removeFor(e.ns, d.id, { byName: "your account", wipe: false })) >= 0) gone++; }
+    if (all) { await store.revokeSecret(e.ns, "account-passkey"); gone = await devices.removeAllFor(e.ns, live.map(d => d.id), { wipe: false }); }
     audit("account.reset", { target: "account:" + a.id, actor: "account:" + a.id, signOutAll: all, passkeys: all ? hadKeys : 0, devices: gone });
     const kept = all ? `${hadKeys} passkey(s) were removed and ${gone} device(s) were signed out; add them again from a device you trust.` : (hadKeys || live.length ? `${hadKeys} passkey(s) and ${live.length} device(s) added before the reset still have access. If you do not know one of them, remove it under Settings → Sync → Account, or reset again and choose to sign out everything.` : "");
     sendMail(a.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was just reset, and every browser was signed out. ${kept}\n\nIf this wasn't you, reset it again at once and tell the operator of this service.\n`, "changed");

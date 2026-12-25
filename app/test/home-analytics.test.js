@@ -24,7 +24,8 @@ ok("PLB-81 XLSX: a valid package (content types, workbook, sheet) with numbers a
   assert.deepStrictEqual(names, ["[Content_Types].xml", "_rels/.rels", "xl/_rels/workbook.xml.rels", "xl/workbook.xml", "xl/worksheets/sheet1.xml"]);
   const sheet = files.find(f => f.name.endsWith("sheet1.xml")).data;
   assert.ok(sheet.includes('<c r="B2"><v>3</v></c>') && sheet.includes("In &lt;Progress&gt; &amp; co") && sheet.includes('r="A3"'));
-  assert.strictEqual(PLH.csvOf([["a,b", 1]]), '"a,b",1\r\n');
+  globalThis.Importers = require("../js/io/importers.js"); // the CSV writer the export shares (the app loads its Lazy group first)
+  assert.strictEqual(PLH.csvOf([["a,b", 1], ["=1+1", -2]]), '"a,b",1\r\n\'=1+1,-2\r\n');
 });
 
 console.log(`home-analytics.test.js: ${n} checks passed`);

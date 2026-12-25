@@ -76,7 +76,7 @@
   const stamp = () => today();
   Object.assign(ACT, {
     "plh-ax": el => { const u = ui(); u[el.dataset.k] = el.value; if (el.dataset.k === "x" && u.seg === el.value) u.seg = ""; renderBody(); },
-    "plh-csv": () => deliver(`analytics-${stamp()}.csv`, csvOf(tableRows(table())), "text/csv"),
+    "plh-csv": () => Lazy.use("importers", () => deliver(`analytics-${stamp()}.csv`, csvOf(tableRows(table())), "text/csv")),
     "plh-xlsx": () => deliver(`analytics-${stamp()}.xlsx`, Zip.write(xlsxFiles(tableRows(table()), T("analytics", "Analytics"))), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
   });
 

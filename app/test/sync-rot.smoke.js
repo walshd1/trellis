@@ -8,6 +8,8 @@
  *   RTS-02 A changes the passphrase again: B, which now trusts A, follows without a question.
  *   RTS-03 M, a device B never trusted, changes the key (what someone who only knows a passphrase can do): B is asked,
  *          naming M; "Ignore it": B keeps its own key, uses nothing sealed under M's, and is not asked again.
+ *   RTS-05 a device whose key-change file (js/sync/sync-rot.js) did not load meets a key change: the sync stops with a
+ *          plain message and the change is not followed (it was a ReferenceError naming a global).
  *   RTS-04 a large file attached before the change (js/tasks/attachments-reseal.js): after A's next sync its server copy
  *          is sealed under the new key and the record names it; the old key no longer opens what the record names; B
  *          downloads the same file; the old copy stays for three days and is then deleted from the server.
@@ -18,7 +20,7 @@
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const TOKEN = "rts-smoke-sealed-library-token-012345678";
-const P1 = "first sync passphrase for the drill", P2 = "second sync passphrase for the drill", P3 = "third sync passphrase for the drill", PM = "a passphrase only the stranger chose";
+const P1 = "first sync passphrase for the drill", P2 = "second sync passphrase for the drill", P3 = "third sync passphrase for the drill", PM = "a passphrase only the stranger chose", P5 = "a fifth passphrase for the drill";
 let n = 0; const fails = []; let id = "RTS-00";
 const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); } else console.log("  ok - " + id + ": " + m); };
 
@@ -140,6 +142,16 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     ok((await salt(B)) === s3 && !(await titles(B)).includes("RT M1 planted") && j4 === "err:bad_file" && !rb.pending && rb.refused.length === 1, "ignored: B keeps its key, has nothing of M's, and is not asked again (" + j4 + ")");
     await mk(B, "RT B2 after the stranger");
     ok(await B.ev(async () => { const c = TrellisSync.getCodec(); const t = await c.encode(JSON.stringify({ format: "trellis-sync", version: 2, deviceId: "x", tasks: {}, projects: {}, pages: {}, settings: {} }), { deviceId: TrellisStorage.deviceId() }); return JSON.parse(t).salt; }) === s3, "what B seals next is under its own key");
+    /* RTS-05 */
+    id = "RTS-05";
+    const C = await dev("Cut-off C"); await C.ctx.route("**/js/sync/sync-rot.js", r => r.abort());
+    ok((await join(C, PM, false)) === "ok" && (await salt(C)) === (await salt(M)), "C joins under the current key (its key-change file never loads)");
+    const sc = await salt(C);
+    await M.ev(p => SyncEnc.rotate(p), P5); await mk(M, "RT M2 under a fifth key");
+    r = [await sync(M), await sync(M)]; ok(r.includes("ok") && (await salt(M)) !== sc, "the key changes again: " + r.join(", "));
+    const j5 = await join(C, P5, false);
+    ok(/didn't load/.test(j5) && !/SyncRot|not defined|undefined/.test(j5), "C says that a part did not load, in words: " + j5);
+    ok((await salt(C)) === sc && !(await titles(C)).includes("RT M2 under a fifth key"), "and does not follow the change it could not check");
     for (const d of devs) ok(d.errs.length === 0, d.name + ": no page errors " + d.errs.join(" | ").slice(0, 200));
   } catch (e) { fails.push(id + ": " + (e && e.stack || e)); console.log("FAIL " + id + ": " + (e && e.stack || e)); }
   finally { for (const d of devs) await d.ctx.close().catch(() => {}); await browser.close(); if (srv) srv.close(); }

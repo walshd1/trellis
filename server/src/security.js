@@ -60,6 +60,10 @@ const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.
 /** Whether cookies of this request are https cookies ("__Host-", Secure): it came over TLS, or the public URL is https (a
  *  TLS proxy in front that the server is not told about). */
 const secureRequest = (req, config) => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
+/** The naming rule of every cookie this server sets, in one place: over https "__Host-<base>" at Path=/ with Secure (the
+ *  prefix means no sibling host and no plain-http page can set it); over plain http (development, a loopback host) the
+ *  bare name at devPath. → {name, path, secure: "; Secure" | ""}; the caller writes the other attributes. */
+const hostCookie = (base, secure, devPath = "/") => ({ name: secure ? "__Host-" + base : base, path: secure ? "/" : devPath, secure: secure ? "; Secure" : "" });
 /** The host the request names (the forwarded one behind a trusted proxy), lower case. */
 const requestHost = (req, config) => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
 /** True when the request carries an Origin that is not this server (base: its public address): another host, or a
@@ -210,4 +214,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

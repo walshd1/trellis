@@ -8,6 +8,8 @@
    HEC-02 src/edge-status.js admin routes: every refusal keeps its status, message and body (characterisation, written
           against the long form before the module moved to HttpError.coded)
    HEC-03 src/connect.js and src/signal.js use HttpError.coded, not a private copy of it
+   HEC-04 sendError answers 400 for the TypeError a wrong-typed field causes (an object where text belongs) and 500 for
+          any other TypeError
    Run: cd server && node --test test/http-error-coded.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -93,4 +95,16 @@ test("HEC-03 connect.js and signal.js build coded errors with HttpError.coded, n
     assert.doesNotMatch(s, /new HttpError\(\d+, [^;]*\{ code: "/, f + ": no long-form coded error");
     assert.match(s, /HttpError\.coded/, f);
   }
+});
+
+test("HEC-04 a field that cannot become text is the request's fault (400); another TypeError is the server's (500)", () => {
+  let thrown = null;
+  try { String(JSON.parse('{"toString": 1, "valueOf": 1}')); } catch (e) { thrown = e; }
+  assert.ok(thrown instanceof TypeError);
+  assert.deepEqual(answer(thrown), [400, JSON.stringify({ error: "a field has the wrong type" })]);
+  try { `${JSON.parse('{"toString": 1}')}`; } catch (e) { thrown = e; }
+  assert.equal(answer(thrown)[0], 400);
+  let other = null;
+  try { null.x; } catch (e) { other = e; }
+  assert.deepEqual(answer(other), [500, JSON.stringify({ error: "internal error" })]);
 });

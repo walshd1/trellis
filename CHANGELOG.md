@@ -87,6 +87,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the invite code drops a path that could no longer be reached; the re-seal pass asks the server only when it has work,
   checks for the old key before downloading, does not retry a failed copy in the same session and writes its state only
   when it changed.
+- The rest of that audit's list: one naming rule for the server's cookies (`security.js` `hostCookie`); an account reset
+  that signs every device out writes once per step, not once per device (`devices.js` `removeMany`, `store.js`
+  `retireSecrets`; PA-23); the analytics CSV export uses the writer of the other CSV exports, so the formula rule exists
+  once in the app's general CSV code; the keyring asks the key-change check through `SyncFresh.rot`, and a device whose
+  key-change file did not load says so in words and does not follow the change (RTS-05); the server's "a field has the
+  wrong type" answer asks the engine for its error text once and no longer matches one wording (HEC-04).
 
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context

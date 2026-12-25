@@ -39,9 +39,9 @@ const PLH = (() => {
       { name: "xl/worksheets/sheet1.xml", data: X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>` },
     ];
   }
-  /** Rows as CSV text (quoted where needed). A text cell a spreadsheet would run as a formula (a name starting with =, or
-   * with + - @ and holding ( | !) gets a leading ' as in the other CSV exports (js/io/importers.js csvCell); numbers stay. */
-  const csvOf = rows => rows.map(r => r.map(v => { let s = String(v == null ? "" : v); if (typeof v !== "number" && /^[\t\r]*(=|[+\-@].*[(|!])/.test(s)) s = "'" + s; return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n") + "\r\n";
+  /** Rows as CSV text: the writer of the other CSV exports (js/io/importers.js toCSVText, the "importers" Lazy group, which
+   *  the caller loads first), so a text cell a spreadsheet would run as a formula gets its leading ' by the one rule. */
+  const csvOf = rows => Importers.toCSVText(rows);
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 

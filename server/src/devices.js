@@ -236,16 +236,22 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   }
   /** Remove device id of ns: its entry becomes a tombstone (wipe: whether it should erase itself), its streams end and the
    * secrets it created are revoked. → number of secrets revoked, or -1 when there is no such device. */
-  async function remove(ns, id, { wipe, reason, byName = null, by = null }) {
-    const e = await store.retireSecret(ns, "device", id, "device-removed", { wipe: !!wipe, reason, removedAt: new Date(now()).toISOString() });
-    if (!e) return -1;
-    if (eventStream) eventStream.endVia(ns, "device:" + id);
-    seen.delete(ns + ":" + id);
-    const n = await store.revokeVia("viaDevice", ns + ":" + id);
+  async function remove(ns, id, o) { const n = (await removeMany(ns, [id], o)).get(id); return n === undefined ? -1 : n; }
+  /** remove() for several devices of ns with one write per step (an account reset that signs every device out) →
+   * Map of id → number of secrets revoked; an id that is no device of ns is left out. */
+  async function removeMany(ns, ids, { wipe, reason, byName = null, by = null }) {
+    const olds = await store.retireSecrets(ns, "device", ids, "device-removed", { wipe: !!wipe, reason, removedAt: new Date(now()).toISOString() });
+    const out = new Map([...olds.keys()].map(id => [id, 0]));
+    if (!olds.size) return out;
+    for (const id of olds.keys()) { if (eventStream) eventStream.endVia(ns, "device:" + id); seen.delete(ns + ":" + id); }
+    const via = new Map([...olds.keys()].map(id => [ns + ":" + id, id]));
+    await store.revokeWhere(e => { const id = via.get(e.viaDevice); if (id === undefined) return false; out.set(id, out.get(id) + 1); return true; }, ns);
     await store.pruneKind(ns, "device-removed", now() - TOMB_KEEP_MS, TOMB_MAX);
-    audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: n, target: "device:" + id });
-    if (reason !== "rotated") await activity(ns, { kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe });
-    return n;
+    for (const [id, e] of olds) {
+      audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: out.get(id), target: "device:" + id });
+      if (reason !== "rotated") await activity(ns, { kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe });
+    }
+    return out;
   }
 
   /* ---------- pairing (memory only) ---------- */
@@ -457,6 +463,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       erase setting decides; false signs the device out without asking it to erase its data (a passphrase reset that signs
       everything out). */
   const removeFor = (ns, id, { byName = "your account", wipe } = {}) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  /** removeFor for every id in one go → the number of devices removed. */
+  const removeAllFor = async (ns, ids, { byName = "your account", wipe } = {}) => (await removeMany(ns, ids, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName })).size;
   const removeByAdmin = (ns, id, wipe) => removeFor(ns, id, { byName: "the server administrator", wipe });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
@@ -611,7 +619,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };

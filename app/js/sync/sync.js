@@ -870,7 +870,9 @@ const SyncEnc = (() => {
     onFresh: (kind, info) => (globalThis.SyncFresh ? SyncFresh.hook(kind, info) : undefined), // js/sync/freshness.js, loaded before a sync
     // l-crypto: Argon2id for new salts and the upgrade of a PBKDF2 key; the write key's settings, generation and retired salts
     auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw),
-    mayFollow: (...a) => !globalThis.document || SyncRot.may(...a) }); // a key change needs a trusted device's signature (js/sync/sync-rot.js, loaded before a sync; none in Node)
+    // a key change needs a trusted device's signature (js/sync/sync-rot.js sets SyncFresh.rot; loaded before a sync, and
+    // when that load failed the change is not followed and the sync says why; none in Node)
+    mayFollow: (...a) => { if (!globalThis.document) return true; const F = globalThis.SyncFresh, r = F && F.rot; if (!r) throw Error(LX("om.loadFail", "That part of Trellis didn't load. Try again.")); return r.may(...a); } });
   /** The write key changed without a rotation here (it followed a newer key generation, or upgraded to Argon2id): the next
    * sync seals the whole snapshot again, and js/sync/devices.js re-registers this device's credential, keeping the others.
    * An upgrade here keeps the passphrase, so registered recovery words still open the key: their noted salt (device meta
