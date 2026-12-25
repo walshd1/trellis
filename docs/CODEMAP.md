@@ -789,7 +789,7 @@ Trellis sync channels
 
 - Loads: lazy, loaded by `js/sync/sync-settings.js`; Signed key changes: a device follows a new sync key only when a trusted device signed the change (loaded by sync-settings.js before a sync, after freshness.js).
 - Defines (main: `SyncRot`): `SyncRot`
-- Tests: device-pairing.smoke.js, sync-interrupted.smoke.js, sync-rot.smoke.js, sync-rot.test.js
+- Tests: device-pairing.smoke.js, key-derivation.smoke.js, sync-interrupted.smoke.js, sync-rot.smoke.js, sync-rot.test.js
 
 <a id="f-js-sync-sync-safety-section-js"></a>
 ### js/sync/sync-safety-section.js

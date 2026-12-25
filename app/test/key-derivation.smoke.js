@@ -6,7 +6,8 @@
  *   LCS-02 Settings → Sync → turn encryption on: a redraw from a script's load event keeps what is being typed; the meter appears on typing, a common password and a short one are refused
  *          with the reason; Generate a passphrase fills both fields with six words; turning on with it makes an Argon2id key
  *          and the server copy names {name: "argon2id", m: 65536, t: 3, p: 1}
- *   LCS-04 following a newer key generation (sealed under the same passphrase): the write key moves, meta deltaSnap is set, and
+ *   LCS-04 following a newer key generation (sealed under the same passphrase), once the person said "Use the new key" (the
+ *          change is unsigned: js/sync/sync-rot.js): the write key moves, meta deltaSnap is set, and
  *          the credential is re-registered (PUT …/credential) without removing the other devices (rekeyKeep)
  *   LCS-03 App lock: a common passphrase is refused, a PIN is not checked against the rules
  * Run: node app/test/key-derivation.smoke.js */
@@ -113,13 +114,21 @@ async function startServer() {
       TrellisStorage.meta.set("w5dServer", Object.assign({}, TrellisStorage.meta.get("w5dServer", {}), { deviceId: "dev-lcs", devGuid: null, rekey: null }));
       const s = TrellisSync.newSalt(); const k = await TrellisSync.deriveKey(pass, s, TrellisKdf.DEFAULT);
       const env = await TrellisSync.encryptText(JSON.stringify({ format: "trellis-sync", version: 1, deviceId: "other", tasks: {}, projects: {}, pages: {}, settings: {} }), k, s, TrellisKdf.DEFAULT, { deviceId: "other", ctr: Date.now() + 5000, gen: 5 });
-      await SyncEnc.ring.unlock(pass, [s + "#argon2id:65536:3:1"]); await SyncEnc.ring.decode(JSON.stringify(env));
+      await SyncEnc.ring.unlock(pass, [s + "#argon2id:65536:3:1"]);
+      // the change is not signed by a device this one trusts, so it is not followed until the person says so
+      // (js/sync/sync-rot.js; test/sync-rot.smoke.js); the sync that "Use the new key" starts is held back here
+      const first = await SyncEnc.ring.decode(JSON.stringify(env)).then(() => "followed", e => e && e.code);
+      for (let i = 0; i < 400 && !SyncRot.state().pending; i++) await new Promise(r => requestAnimationFrame(r));
+      const asked = { first, salt: SyncEnc.state().salt !== s, pending: !!SyncRot.state().pending };
+      const real = window.syncNow; window.syncNow = () => Promise.resolve(); try { ACT["rot-use"](); } finally { window.syncNow = real; }
+      await SyncEnc.ring.decode(JSON.stringify(env));
       const w = TrellisStorage.meta.get("w5dServer", {});
-      const out = { s, salt: SyncEnc.state().salt, gen: SyncEnc.state().gen, old: SyncEnc.state().old.count, snap: TrellisStorage.meta.get("deltaSnap", false), rekey: w.rekey, keep: w.rekeyKeep };
+      const out = { asked, s, salt: SyncEnc.state().salt, gen: SyncEnc.state().gen, old: SyncEnc.state().old.count, snap: TrellisStorage.meta.get("deltaSnap", false), rekey: w.rekey, keep: w.rekeyKeep };
       await TrellisDevices.ensure();
       const w2 = TrellisStorage.meta.get("w5dServer", {}); out.after = { rekey: w2.rekey || null, keep: w2.rekeyKeep || null, tokenChanged: w2.token !== w.token };
       return out;
     }, gen.a);
+    ok(fol.asked.first === "key_change" && fol.asked.salt && fol.asked.pending, "an unsigned key change is not followed before the person is asked: " + JSON.stringify(fol.asked));
     ok(fol.salt === fol.s && fol.gen === 5 && fol.old >= 1, "the device follows the newer generation; the older key stays, read-only (" + fol.old + ")");
     ok(fol.snap === true && fol.rekey === fol.s && fol.keep === true, "the next sync seals the whole snapshot; a re-registration keeping the other devices is due");
     ok(puts.length === 1 && puts[0].method === "PUT" && typeof puts[0].body.credential === "string" && !("others" in puts[0].body), "the credential is re-registered without removing the other devices: " + JSON.stringify(Object.keys(puts[0] ? puts[0].body : {})));
