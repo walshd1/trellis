@@ -16,6 +16,8 @@
             a batch from the commenter (skipped: not_editor) and a replayed op are all ignored or refused
      E2E-08 link invites: the joiner opens the key from the link, proves it, reads at once, and writes once an admin's device
             has added it (automatically, after checking the proof)
+     E2E-08b the app's join by link (app().join / joined): the preview names the wrap and the join brings it; a server that
+            states another role or brings another wrap is refused; an old invite record's link key becomes the proof key
      E2E-09 sealed live messages: round trip; replay, a 30 s old message, an unsigned or viewer's op, tampering refused
      E2E-10 snapshots: a rolled-back snapshot and one signed by a removed member are refused; viewers sync read-only
      E2E-11 loaded as the page loads it (classic scripts: the libraries are top-level consts, not properties of globalThis;
@@ -240,6 +242,54 @@ ok("E2E-08 link invites: the joiner opens the link's key, proves it, reads at on
     assert.deepStrictEqual(done, [{ add: me.kid, role: "editor" }], "the owner's device adds the proven link member");
     L.put("tasks", { id: "lee1", title: "From Lee" }); await L.sync();
     await O.sync(); assert.strictEqual(O.Store.get("tasks", "lee1").title, "From Lee");
+  } finally { await srv.close(); }
+});
+
+ok("E2E-08b the app's join by link: preview names the wrap, the join brings it, a swapped wrap is refused; a device's old invite record (the link key) becomes the proof key", async () => {
+  const srv = await server();
+  try {
+    const O = await makeSpace(srv); O.put("tasks", { id: "base", title: "base" }); await O.sync();
+    // the app layer (js/spaces/spaces.js hands these in), on a device of its own
+    const mk = name => {
+      const L = device(srv, name, { role: "editor" }); const store = {};
+      const meta = { get: (k, d) => (k in store ? store[k] : d), set: (k, v) => { store[k] = v; } };
+      let tamper = null;
+      const call = async (host, m, p, o) => { const r = await srv.call(m, p, o.body); if (r.status >= 400) throw Object.assign(new Error(r.text), { status: r.status }); return tamper ? tamper(r.json, o.body) : r.json; };
+      const app = E2E.app({ meta: () => meta, plain: x => !!x && typeof x === "object" && !Array.isArray(x), own: (o, k) => Object.prototype.hasOwnProperty.call(o, k), call, httpErr: (st, body) => Object.assign(new Error("http " + st), { status: st, body }), Identity: L.ident, Sync: TS, Roster: R });
+      return { L, app, store, meta, setTamper: f => { tamper = f; } };
+    };
+    const link = async role => { const w = await O.e2e.linkWrap({ role }); const inv = await invite(O, role, "link", { keyWrap: w.keyWrap }); O.e2e.linkMade(w.tag, inv.inviteId); return { w, j: { host: "h", spaceId: O.spaceId, secret: inv.secret, genesis: O.em.genesis, kinv: w.kinv } }; };
+    // the good path
+    const a = mk("Lee"); const me = await a.L.ident.get(); const l1 = await link("editor");
+    const extra = await a.app.join("ws1", l1.j, a.L.crdt.node);
+    assert.ok(/^p3\.1\./.test(extra.proof)); assert.strictEqual(extra.signPub, me.signPub);
+    assert.strictEqual((a.store["ws:ws1:e2e"] || {}).selfWraps, undefined, "no key before the join");
+    const r = await srv.call("POST", "/v1/join", Object.assign({ spaceId: O.spaceId, secret: l1.j.secret, name: "Lee", node: a.L.crdt.node }, extra));
+    assert.strictEqual(r.status, 201, r.text);
+    await a.app.joined("ws1", l1.j, a.L.crdt.node, r.json);
+    assert.ok(a.store["ws:ws1:e2e"].selfWraps[1], "the key came with the join and is kept");
+    await a.app.joined("ws1", l1.j, a.L.crdt.node, r.json); // nothing pending: a no-op
+    // the owner's device, holding a record from before (the link key itself), turns it into the proof key and lets Lee in
+    const inv0 = O.em.invites; O.em.invites = Object.assign({}, inv0, { [l1.w.tag]: Object.assign({}, inv0[l1.w.tag], { kinv: l1.w.kinv, pk: undefined }) });
+    const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
+    assert.deepStrictEqual(done.filter(d => d.add), [{ add: me.kid, role: "editor" }]);
+    assert.strictEqual(O.em.invites[l1.w.tag].kinv, undefined); assert.ok(/^[A-Za-z0-9_-]{43}$/.test(O.em.invites[l1.w.tag].pk));
+    // a server that states another role than the wrap it names, and one that brings another wrap than it named
+    const b = mk("Mo"); const l2 = await link("viewer");
+    b.setTamper((json, body) => (body.preview ? Object.assign({}, json, { role: "admin" }) : json));
+    await rejects(b.app.join("ws2", l2.j, b.L.crdt.node), "bad_wrap", "role and wrap disagree");
+    b.setTamper(null);
+    const extra2 = await b.app.join("ws2", l2.j, b.L.crdt.node);
+    const r2 = await srv.call("POST", "/v1/join", Object.assign({ spaceId: O.spaceId, secret: l2.j.secret, name: "Mo", node: b.L.crdt.node }, extra2));
+    assert.strictEqual(r2.status, 201, r2.text);
+    const other = await O.e2e.linkWrap({ role: "viewer" });
+    await rejects(b.app.joined("ws2", l2.j, b.L.crdt.node, Object.assign({}, r2.json, { keyWrap: other.keyWrap })), "bad_wrap", "another wrap than the preview named");
+    assert.strictEqual((b.store["ws:ws2:e2e"] || {}).selfWraps, undefined, "nothing is kept from it");
+    // a server from before the change hands the wrap to the preview: the old order still works
+    const c = mk("Nia"); const l3 = await link("viewer");
+    c.setTamper((json, body) => { if (!body.preview) return json; const o = Object.assign({}, json, { keyWrap: l3.w.keyWrap }); delete o.wrap; return o; });
+    const extra3 = await c.app.join("ws3", l3.j, c.L.crdt.node);
+    assert.ok(/^p3\./.test(extra3.proof)); assert.ok(c.store["ws:ws3:e2e"].selfWraps[1]);
   } finally { await srv.close(); }
 });
 
