@@ -18,7 +18,7 @@
 | 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | WKT-06 (Keep a version past retention; delete one by hand) |
 | 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
 | 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |
-| 5 | Language versions of one page | Missing | The interface is translated, pages are not | |
+| 5 | Language versions of one page | Present | More → Language versions…: linked pages per language, language buttons under the title, the page's `lang` (js/notes/page-langs.js; WKT-18). The reader picks the version; it is not chosen for them | |
 | 6 | Hidden pages | Present | More → Hide from lists; Show hidden pages on the Pages index | WKT-13 |
 | 7 | "Someone is editing" lock; edit-conflict screen | Partial | Read-only lock; edits merge (EditMerge); shared edits get the newer copy | |
 | 8 | Pages that cannot have sub-pages | Missing | | low value |

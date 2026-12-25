@@ -771,6 +771,7 @@
     "sg.del",
     "sg.ins",
     "sg.more",
+    "lgv.*",
     "bill.title",
     "bill.prev",
     "bill.next",

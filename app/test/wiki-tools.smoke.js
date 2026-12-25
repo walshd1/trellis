@@ -401,4 +401,31 @@ H.run(async () => {
     const back = await ev(real => ({ real: !!AFP.get(real), samples: AFP.pages().filter(x => /Kitchen|Newsletter|Ideas for later/.test(x.title)).length, sb: Sandbox.active }), real);
     ok(back.real && !back.samples && !back.sb, "after leaving the sandbox the library has its own page and none of the samples: " + JSON.stringify(back));
   });
+
+  /* WKT-18: language versions of a page. More → Language versions… sets the page's language and adds a version: a
+     sub-page with the original's title and text, linked to it. Both pages show the language buttons under the title
+     (the open one marked) and carry their language on title and text; a button opens the other version; a language in
+     use is not offered again; Unlink makes the version an ordinary page. */
+  await T("WKT-18", async ({ p, ev, ok }) => {
+    const id = await newPage(p, "Opening hours", "We open at nine."); await settle(p);
+    ok(await ev(() => !document.querySelector("#viewBody .lgv")), "a page without versions shows no language buttons");
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="lgv-open-dlg"]'); await p.waitForSelector("#modalWrap #lgvNew", { timeout: 10000 });
+    await p.selectOption('#modalWrap [data-act-change="lgv-set"]', "en"); await p.waitForFunction(id => AFP.get(id).lang === "en", id, { timeout: 10000 });
+    await p.waitForFunction(() => !document.querySelector('#modalWrap #lgvNew option[value="en"]'), null, { timeout: 10000 });
+    await p.selectOption("#modalWrap #lgvNew", "de"); await p.click('#modalWrap [data-act="lgv-add"]');
+    await p.waitForFunction(id => AFP.pages().some(x => x.langOf === id) && S.route !== "page-" + id, id, { timeout: 10000 }); await p.waitForSelector("#viewBody .lgv", { timeout: 10000 }); await settle(p);
+    const a = await ev(id => { const v = AFP.pages().find(x => x.langOf === id), doc = document.querySelector("#viewBody .afp-doc");
+      return { v: v.id, open: S.route === "page-" + v.id, sub: v.parentId === id, copy: v.title === "Opening hours" && v.body === AFP.get(id).body, lang: v.lang,
+        chips: [...document.querySelectorAll("#viewBody .lgv .lgv-chip")].map(c => c.textContent + (c.getAttribute("aria-current") ? "*" : "") + ":" + c.lang), marks: [doc.querySelector(".afp-title").lang, doc.querySelector("[data-afp-doc]").lang] }; }, id);
+    ok(a.open && a.sub && a.copy && a.lang === "de", "Add version makes a sub-page with the original's title and text, in the chosen language, and opens it: " + JSON.stringify(a));
+    ok(a.chips.join() === "English:en,Deutsch*:de" && a.marks.join() === "de,de", "both languages are offered under the title, the open one marked; title and text carry the language: " + JSON.stringify([a.chips, a.marks]));
+    await p.click('#viewBody .lgv .lgv-chip[lang="en"]'); await p.waitForFunction(id => S.route === "page-" + id && !!document.querySelector('#viewBody .lgv .lgv-chip[lang="en"][aria-current]'), id, { timeout: 10000 }); await settle(p);
+    ok(await ev(() => document.querySelector("#viewBody .afp-doc .afp-title").lang === "en"), "a language button opens that version");
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="lgv-open-dlg"]'); await p.waitForSelector("#modalWrap .lgv-list", { timeout: 10000 });
+    const d = await ev(id => ({ list: [...document.querySelectorAll("#modalWrap .lgv-list li")].map(li => li.querySelector(".lgv-link").textContent + "|" + li.querySelector("[data-act=lgv-unlink]").getAttribute("aria-label")),
+      offered: [...document.querySelectorAll("#modalWrap #lgvNew option")].map(o => o.value), again: AFP.langs.add(id, "de") }), id);
+    ok(d.list.join() === "Deutsch|Unlink Deutsch" && !d.offered.includes("de") && !d.offered.includes("en") && d.offered.includes("fr") && d.again === null, "the dialog lists the version; a language in use is not offered or added again: " + JSON.stringify([d.list, d.again]));
+    await p.click("#modalWrap [data-act=lgv-unlink]"); await p.waitForFunction(v => !AFP.get(v).langOf && !document.querySelector("#viewBody .lgv"), a.v, { timeout: 10000 });
+    ok(await ev(v => !!AFP.get(v) && AFP.get(v).lang === "de" && !AFP.langs.family(AFP.get(v)).length, a.v), "Unlink keeps the page and its language; the language buttons are gone");
+  });
 });
