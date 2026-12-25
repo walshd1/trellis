@@ -9535,6 +9535,8 @@
   "lgv.nav": "Languages",
   "lgv.added": "{name} version added. Translate its text.",
   "lgv.original": "Original",
+  "pmail.menu": "Send by e-mail",
+  "pmail.cut": "A long page: the e-mail holds its first part. Export the page to send all of it.",
   "bill.title": "Timesheet",
   "bill.prev": "Earlier week",
   "bill.next": "Later week",

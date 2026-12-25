@@ -9513,6 +9513,8 @@
   "lgv.nav": "語言",
   "lgv.added": "已新增{name}版本。請翻譯其內容。",
   "lgv.original": "原文",
+  "pmail.menu": "透過電子郵件傳送",
+  "pmail.cut": "頁面較長：郵件只包含開頭部分。要傳送全部內容，請匯出頁面。",
   "bill.title": "工時表",
   "bill.prev": "上一週",
   "bill.next": "下一週",

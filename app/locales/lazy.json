@@ -772,6 +772,7 @@
     "sg.ins",
     "sg.more",
     "lgv.*",
+    "pmail.*",
     "bill.title",
     "bill.prev",
     "bill.next",

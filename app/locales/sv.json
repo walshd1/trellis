@@ -9513,6 +9513,8 @@
   "lgv.nav": "Språk",
   "lgv.added": "Version på {name} tillagd. Översätt texten.",
   "lgv.original": "Original",
+  "pmail.menu": "Skicka med e-post",
+  "pmail.cut": "Lång sida: e-postmeddelandet innehåller bara början. Exportera sidan för att skicka allt.",
   "bill.title": "Tidrapport",
   "bill.prev": "Tidigare vecka",
   "bill.next": "Senare vecka",

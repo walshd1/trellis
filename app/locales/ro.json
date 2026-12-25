@@ -9513,6 +9513,8 @@
   "lgv.nav": "Limbi",
   "lgv.added": "Versiune adăugată: {name}. Traduceți textul.",
   "lgv.original": "Original",
+  "pmail.menu": "Trimite prin e-mail",
+  "pmail.cut": "Pagină lungă: e-mailul conține doar începutul. Exportați pagina pentru a o trimite întreagă.",
   "bill.title": "Foaie de pontaj",
   "bill.prev": "Săptămâna anterioară",
   "bill.next": "Săptămâna următoare",

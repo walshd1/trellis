@@ -9513,6 +9513,8 @@
   "lgv.nav": "Sprachen",
   "lgv.added": "Version auf {name} hinzugefügt. Übersetzen Sie den Text.",
   "lgv.original": "Original",
+  "pmail.menu": "Per E-Mail senden",
+  "pmail.cut": "Lange Seite: Die E-Mail enthält nur den Anfang. Exportieren Sie die Seite, um alles zu senden.",
   "bill.title": "Stundenzettel",
   "bill.prev": "Frühere Woche",
   "bill.next": "Spätere Woche",

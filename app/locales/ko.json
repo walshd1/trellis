@@ -9513,6 +9513,8 @@
   "lgv.nav": "언어",
   "lgv.added": "{name} 버전을 추가했습니다. 본문을 번역하세요.",
   "lgv.original": "원본",
+  "pmail.menu": "이메일로 보내기",
+  "pmail.cut": "긴 페이지입니다. 이메일에는 앞부분만 들어갑니다. 전체를 보내려면 페이지를 내보내세요.",
   "bill.title": "작업 시간표",
   "bill.prev": "이전 주",
   "bill.next": "다음 주",

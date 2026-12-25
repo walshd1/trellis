@@ -9513,6 +9513,8 @@
   "lgv.nav": "Sprog",
   "lgv.added": "Version på {name} tilføjet. Oversæt teksten.",
   "lgv.original": "Original",
+  "pmail.menu": "Send med e-mail",
+  "pmail.cut": "Lang side: e-mailen indeholder kun begyndelsen. Eksportér siden for at sende det hele.",
   "bill.title": "Timeseddel",
   "bill.prev": "Tidligere uge",
   "bill.next": "Senere uge",

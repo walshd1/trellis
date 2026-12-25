@@ -9513,6 +9513,8 @@
   "lgv.nav": "Talen",
   "lgv.added": "Versie in het {name} toegevoegd. Vertaal de tekst.",
   "lgv.original": "Origineel",
+  "pmail.menu": "Per e-mail verzenden",
+  "pmail.cut": "Lange pagina: de e-mail bevat alleen het begin. Exporteer de pagina om alles te verzenden.",
   "bill.title": "Urenstaat",
   "bill.prev": "Eerdere week",
   "bill.next": "Latere week",

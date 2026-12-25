@@ -9513,6 +9513,8 @@
   "lgv.nav": "Nyelvek",
   "lgv.added": "Változat hozzáadva: {name}. Fordítsa le a szövegét.",
   "lgv.original": "Eredeti",
+  "pmail.menu": "Küldés e-mailben",
+  "pmail.cut": "Hosszú oldal: az e-mail csak az elejét tartalmazza. A teljes elküldéséhez exportálja az oldalt.",
   "bill.title": "Munkaidő-nyilvántartás",
   "bill.prev": "Korábbi hét",
   "bill.next": "Későbbi hét",

@@ -9513,6 +9513,8 @@
   "lgv.nav": "Diller",
   "lgv.added": "Sürüm eklendi: {name}. Metnini çevirin.",
   "lgv.original": "Özgün",
+  "pmail.menu": "E-postayla gönder",
+  "pmail.cut": "Uzun sayfa: e-postada yalnızca başı var. Tamamını göndermek için sayfayı dışa aktarın.",
   "bill.title": "Zaman çizelgesi",
   "bill.prev": "Önceki hafta",
   "bill.next": "Sonraki hafta",

@@ -9513,6 +9513,8 @@
   "lgv.nav": "Langues",
   "lgv.added": "Version en {name} ajoutée. Traduisez son texte.",
   "lgv.original": "Original",
+  "pmail.menu": "Envoyer par e-mail",
+  "pmail.cut": "Page longue : l’e-mail n’en contient que le début. Exportez la page pour tout envoyer.",
   "bill.title": "Feuille de temps",
   "bill.prev": "Semaine précédente",
   "bill.next": "Semaine suivante",

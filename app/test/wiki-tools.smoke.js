@@ -429,4 +429,24 @@ H.run(async () => {
     await p.click("#modalWrap [data-act=lgv-unlink]"); await p.waitForFunction(v => !AFP.get(v).langOf && !document.querySelector("#viewBody .lgv"), a.v, { timeout: 10000 });
     ok(await ev(v => !!AFP.get(v) && AFP.get(v).lang === "de" && !AFP.langs.family(AFP.get(v)).length, a.v), "Unlink keeps the page and its language; the language buttons are gone");
   });
+
+  /* WKT-19: send a page by e-mail. More → Send by e-mail opens a mailto: link: the title as the subject, the page's
+     text as the message (without the title line); a long page is cut at a line end within the limit, ends with "…" and
+     a toast says so; a page with a public link starts with the link. Nothing is sent by the app. */
+  await T("WKT-19", async ({ p, ev, ok }) => {
+    const id = await newPage(p, "Trip plan & costs", "Day 1: arrive\n\n- [ ] Book the train\n\nSee you there."); await settle(p);
+    await ev(() => { window.__mail = []; document.addEventListener("click", e => { const a = e.target; if (a && a.tagName === "A" && /^mailto:/.test(a.getAttribute("href") || "")) { window.__mail.push(a.getAttribute("href")); e.preventDefault(); } }, true); });
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="pmail-send"]'); await p.waitForFunction(() => window.__mail.length === 1, null, { timeout: 10000 });
+    const m = await ev(() => { const u = new URL(window.__mail[0]); return { to: u.pathname, subject: u.searchParams.get("subject"), body: u.searchParams.get("body"), modal: !document.querySelector("#modalWrap").hidden }; });
+    ok(m.to === "" && m.subject === "Trip plan & costs" && m.body === "Day 1: arrive\n\n- [ ] Book the train\n\nSee you there." && !m.modal, "the mail program opens with the title as the subject and the page's text: " + JSON.stringify(m));
+    const long = await ev(id => { AFP.update(id, { body: Array.from({ length: 80 }, (x, i) => "Line " + i + " with some more words and an é to count").join("\n") }); const d = AFP.mail.draft(id);
+      return { cut: d.cut, size: encodeURIComponent(d.body).length, limit: AFP.mail.LIMIT, end: d.body.slice(-2), whole: d.body.split("\n").slice(0, -1).every((l, i) => l === "Line " + i + " with some more words and an é to count"), gone: AFP.mail.draft("nope") }; }, id);
+    ok(long.cut && long.size <= long.limit && long.size > long.limit - 200 && long.end === "\n…" && long.whole && long.gone === null, "a long page is cut at a line end within the limit and ends with …: " + JSON.stringify(long));
+    const pub = await ev(id => { const m = DocsPublish.mine(); m["page:" + id] = { id: "x1", url: "https://example.org/p/x1" }; DX.sl(DocsPublish.PKEY, m); const d = AFP.mail.draft(id); m["page:" + id].url = "javascript:alert(1)"; DX.sl(DocsPublish.PKEY, m); const bad = AFP.mail.draft(id);
+      return { first: d.body.split("\n")[0], size: encodeURIComponent(d.body).length <= AFP.mail.LIMIT, bad: bad.url === "" && !/javascript/.test(bad.body) }; }, id);
+    ok(pub.first === "https://example.org/p/x1" && pub.size && pub.bad, "a page with a public link starts with it and still fits; a link that is not https is left out: " + JSON.stringify(pub));
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="pmail-send"]'); await p.waitForFunction(() => window.__mail.length === 2, null, { timeout: 10000 });
+    await p.waitForFunction(() => /the e-mail holds its first part/.test(document.body.textContent), null, { timeout: 10000 });
+    ok(true, "a toast says that only the first part is in the e-mail");
+  });
 });

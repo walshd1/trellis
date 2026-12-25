@@ -9513,6 +9513,8 @@
   "lgv.nav": "Ngôn ngữ",
   "lgv.added": "Đã thêm phiên bản: {name}. Hãy dịch văn bản của nó.",
   "lgv.original": "Bản gốc",
+  "pmail.menu": "Gửi qua email",
+  "pmail.cut": "Trang dài: email chỉ chứa phần đầu. Hãy xuất trang để gửi toàn bộ.",
   "bill.title": "Bảng chấm công",
   "bill.prev": "Tuần trước",
   "bill.next": "Tuần sau",

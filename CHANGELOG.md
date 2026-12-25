@@ -635,6 +635,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
   server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
   without the fix).
+- App: send a page by e-mail. More → "Send by e-mail" opens your own mail program (a `mailto:` link; Trellis sends
+  nothing) with the page's title as the subject and its text as the message. A page with a public link starts with
+  the link. A long page is cut at a line end to what a mail link can carry (1,800 encoded characters), ends with "…"
+  and a toast says so. New file `app/js/notes/page-mail.js` in the Lazy group "editor" (`AFP.mail`); strings
+  `pmail.*` in the 30 catalogues. Tests: WKT-19 (4 checks).
 - App: language versions of a page. More → "Language versions…" sets the language of a page and adds versions in other
   languages: each is a page of its own (made as a sub-page with the original's title and text, to translate), linked
   to the original. A page and its versions show a row of language buttons under the title, the open one marked and

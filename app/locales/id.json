@@ -9513,6 +9513,8 @@
   "lgv.nav": "Bahasa",
   "lgv.added": "Versi ditambahkan: {name}. Terjemahkan teksnya.",
   "lgv.original": "Asli",
+  "pmail.menu": "Kirim lewat email",
+  "pmail.cut": "Halaman panjang: email hanya memuat bagian awalnya. Ekspor halaman untuk mengirim semuanya.",
   "bill.title": "Lembar waktu",
   "bill.prev": "Minggu sebelumnya",
   "bill.next": "Minggu berikutnya",

@@ -9513,6 +9513,8 @@
   "lgv.nav": "Jazyky",
   "lgv.added": "Verze přidána: {name}. Přeložte její text.",
   "lgv.original": "Originál",
+  "pmail.menu": "Poslat e-mailem",
+  "pmail.cut": "Dlouhá stránka: e-mail obsahuje jen začátek. Chcete-li poslat vše, stránku exportujte.",
   "bill.title": "Výkaz práce",
   "bill.prev": "Dřívější týden",
   "bill.next": "Pozdější týden",

@@ -9513,6 +9513,8 @@
   "lgv.nav": "Języki",
   "lgv.added": "Dodano wersję: {name}. Przetłumacz jej tekst.",
   "lgv.original": "Oryginał",
+  "pmail.menu": "Wyślij e-mailem",
+  "pmail.cut": "Długa strona: wiadomość zawiera tylko początek. Wyeksportuj stronę, aby wysłać całość.",
   "bill.title": "Karta czasu pracy",
   "bill.prev": "Wcześniejszy tydzień",
   "bill.next": "Późniejszy tydzień",

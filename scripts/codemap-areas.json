@@ -310,6 +310,10 @@
    "area": "notes",
    "note": "Language versions of a page: linked pages per language, a row of language buttons under the title, the page's lang attribute; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/page-mail.js": {
+   "area": "notes",
+   "note": "Send a page by e-mail: a mailto: link with the title, the public link and the start of the text; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-news.js": {
    "area": "notes",
    "note": "News block: a page's sub-pages as dated posts, newest first, with New post and a post date on each post; loaded with the \"editor\" Lazy group."

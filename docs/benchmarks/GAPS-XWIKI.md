@@ -35,7 +35,7 @@
 | 19 | Likes on pages | Missing | Reactions on comments only | low value |
 | 20 | @mentions with a notification | Present | js/notes/mentions-page.js | |
 | 21 | Watch a page or subtree; follow a user; feeds | Missing | E-mail follow for tasks only | WKT-05 (a page or a subtree, in Notifications, per device) |
-| 22 | Send a page by e-mail | Missing | Publish links and Share | |
+| 22 | Send a page by e-mail | Missing | Publish links and Share | WKT-19 (More → Send by e-mail: your mail program opens with the title, the public link when there is one and the text; a long page is cut; js/notes/page-mail.js) |
 | 23 | Guided tours | Present | The main screen's tour | |
 | 24 | Link checker for external links | Partial | A page's web links are asked whether they answer (a browser cannot read the status code, so a 404 page counts as answering) | WKT-12 |
 | 25 | Index of orphan pages, deleted attachments | Partial | All pages, Files, Trash; orphans in the slip box only | WKT-07 (All docs → Not linked) |
@@ -55,7 +55,7 @@
 | 39 | Invite by e-mail | Partial | Invite links | |
 | 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | WKT-08 (last editor, the linking pages listed, embedded pages) |
 | 41 | Edit a page as raw source | Partial | Source mode for slip-box notes only | WKT-02 |
-| 42 | Link to a heading; send by mail | Partial | Copy link to a page or block | |
+| 42 | Link to a heading; send by mail | Partial | Copy link to a page or block | WKT-19 (send by e-mail, row 22) |
 
 ## Order of work
 
