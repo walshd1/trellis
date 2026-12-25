@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} még nincs megerősítve, ezért semmi sem megy oda.",
   "w5d.mailUnverifiedErr": "Előbb erősítsd meg a címet: nyisd meg a megerősítő e-mailben lévő linket, vagy küldd el újra.",
   "w5d.mailVerify": "Megerősítő link küldése",
-  "w5d.mailVerifySent": "Megerősítő linket küldtünk ide: {to}. Nyisd meg, hogy elkezdj e-maileket kapni."
+  "w5d.mailVerifySent": "Megerősítő linket küldtünk ide: {to}. Nyisd meg, hogy elkezdj e-maileket kapni.",
+  "rot.pendT": "Ellenőrizd ezt a kulcscserét",
+  "rot.pendBy": "{name} (ujjlenyomat: {fp}) módosította ennek a könyvtárnak a szinkronizálási kulcsát. Ez az eszköz korábban még nem bízott meg abban az eszközben. Hasonlítsd össze az ujjlenyomatot azzal, amelyik azon az eszközön a Beállítások → Szinkronizálás alatt látható.",
+  "rot.pendOld": "Egy eszköz úgy módosította ennek a könyvtárnak a szinkronizálási kulcsát, hogy nem írta alá a változtatást: a Trellis egy régebbi verziója, vagy valaki, aki csak egy jelmondatot ismer.",
+  "rot.ignore": "Figyelmen kívül hagyás",
+  "rot.use": "Az új kulcs használata",
+  "rot.mine": "Ennek az eszköznek az ujjlenyomata kulcscserékhez: {fp}",
+  "rot.trusted": "Megbízható eszközök: {count}",
+  "rot.done": "Ez az eszköz mostantól az új kulcsot használja.",
+  "rot.ignored": "A kulcscsere figyelmen kívül lett hagyva.",
+  "rot.errRefused": "Nem lettek felhasználva azok a szinkronizálási adatok, amelyek olyan kulccsal készültek, amelyet figyelmen kívül hagytál.",
+  "rot.errPending": "A szinkronizálási kulcsot olyan eszköz módosította, amelyet ez az eszköz nem ismer. Az ellenőrzéshez nyisd meg: Beállítások → Szinkronizálás.",
+  "rot.errChecking": "A szinkronizálási kulcsot egy másik eszközön módosították. A Trellis ellenőrzi, ki módosította: szinkronizálj újra egy pillanat múlva."
 }

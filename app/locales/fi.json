@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "Osoitetta {to} ei ole vielä vahvistettu, joten sinne ei lähetetä mitään.",
   "w5d.mailUnverifiedErr": "Vahvista ensin osoite: avaa vahvistusviestin linkki tai lähetä viesti uudelleen.",
   "w5d.mailVerify": "Lähetä vahvistuslinkki",
-  "w5d.mailVerifySent": "Lähetimme vahvistuslinkin osoitteeseen {to}. Avaa se, niin alat saada sähköpostia."
+  "w5d.mailVerifySent": "Lähetimme vahvistuslinkin osoitteeseen {to}. Avaa se, niin alat saada sähköpostia.",
+  "rot.pendT": "Tarkista tämä avaimen vaihto",
+  "rot.pendBy": "{name} (sormenjälki {fp}) vaihtoi tämän kirjaston synkronointiavaimen. Tämä laite ei ole aiemmin luottanut siihen laitteeseen. Vertaa sormenjälkeä siihen, joka näkyy sillä laitteella kohdassa Asetukset → Synkronointi.",
+  "rot.pendOld": "Jokin laite vaihtoi tämän kirjaston synkronointiavaimen allekirjoittamatta muutosta: Trellisin vanhempi versio tai joku, joka tietää vain tunnuslauseen.",
+  "rot.ignore": "Ohita",
+  "rot.use": "Käytä uutta avainta",
+  "rot.mine": "Tämän laitteen sormenjälki avaimen vaihtoja varten: {fp}",
+  "rot.trusted": "Luotetut laitteet: {count}",
+  "rot.done": "Tämä laite käyttää nyt uutta avainta.",
+  "rot.ignored": "Avaimen vaihto ohitettiin.",
+  "rot.errRefused": "Synkronointitietoja, jotka on suojattu ohitettavaksi valitsemallasi avaimella, ei käytetty.",
+  "rot.errPending": "Synkronointiavaimen vaihtoi laite, jota tämä laite ei tunne. Tarkista asia kohdassa Asetukset → Synkronointi.",
+  "rot.errChecking": "Synkronointiavain vaihdettiin toisella laitteella. Trellis tarkistaa, kuka sen vaihtoi: synkronoi hetken kuluttua uudelleen."
 }

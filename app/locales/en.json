@@ -10378,5 +10378,17 @@
   "agd.tProgress": "Progress",
   "agd.tRisks": "Risks and issues",
   "agd.tNext": "Next steps",
-  "agd.tSimple": "Simple list"
+  "agd.tSimple": "Simple list",
+  "rot.pendT": "Check this key change",
+  "rot.pendBy": "{name} (fingerprint {fp}) changed this library's sync key. This device has not trusted that device before. Compare the fingerprint with the one in Settings → Sync on that device.",
+  "rot.pendOld": "A device changed this library's sync key without signing the change: an older version of Trellis, or someone who only knows a passphrase.",
+  "rot.ignore": "Ignore it",
+  "rot.use": "Use the new key",
+  "rot.mine": "This device's fingerprint for key changes: {fp}",
+  "rot.trusted": "Trusted devices: {count}",
+  "rot.done": "This device now uses the new key.",
+  "rot.ignored": "The key change was ignored.",
+  "rot.errRefused": "Sync data under a key you chose to ignore was not used.",
+  "rot.errPending": "The sync key was changed by a device this device does not know. Open Settings → Sync to check it.",
+  "rot.errChecking": "The sync key was changed on another device. Trellis is checking who changed it: sync again in a moment."
 }

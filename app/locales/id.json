@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} belum dikonfirmasi, jadi tidak ada yang dikirim ke sana.",
   "w5d.mailUnverifiedErr": "Konfirmasi alamatnya dulu: buka tautan di email konfirmasi, atau kirim ulang.",
   "w5d.mailVerify": "Kirim tautan konfirmasi",
-  "w5d.mailVerifySent": "Kami mengirim tautan konfirmasi ke {to}. Buka tautan itu untuk mulai menerima email."
+  "w5d.mailVerifySent": "Kami mengirim tautan konfirmasi ke {to}. Buka tautan itu untuk mulai menerima email.",
+  "rot.pendT": "Periksa perubahan kunci ini",
+  "rot.pendBy": "{name} (sidik jari {fp}) mengubah kunci sinkronisasi pustaka ini. Perangkat ini belum pernah memercayai perangkat tersebut. Bandingkan sidik jarinya dengan yang ada di Pengaturan → Sinkronisasi pada perangkat tersebut.",
+  "rot.pendOld": "Sebuah perangkat mengubah kunci sinkronisasi pustaka ini tanpa menandatangani perubahannya: versi Trellis yang lebih lama, atau seseorang yang hanya mengetahui frasa sandi.",
+  "rot.ignore": "Abaikan",
+  "rot.use": "Gunakan kunci baru",
+  "rot.mine": "Sidik jari perangkat ini untuk perubahan kunci: {fp}",
+  "rot.trusted": "Perangkat tepercaya: {count}",
+  "rot.done": "Perangkat ini sekarang menggunakan kunci baru.",
+  "rot.ignored": "Perubahan kunci diabaikan.",
+  "rot.errRefused": "Data sinkronisasi dengan kunci yang Anda pilih untuk diabaikan tidak digunakan.",
+  "rot.errPending": "Kunci sinkronisasi diubah oleh perangkat yang tidak dikenal perangkat ini. Buka Pengaturan → Sinkronisasi untuk memeriksanya.",
+  "rot.errChecking": "Kunci sinkronisasi diubah di perangkat lain. Trellis sedang memeriksa siapa yang mengubahnya: sinkronkan lagi sebentar lagi."
 }

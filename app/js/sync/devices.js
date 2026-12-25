@@ -72,7 +72,7 @@ const TrellisDevices = (() => {
   // in (rekeyKeep; js/sync/sync.js Hooks "syncEnc:switched"). A pending full rekey (rotation) is never downgraded.
   Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
 
-  Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 38 });
+  Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 44 });
   Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], area: "sync", kb: 30 });
   /** The pinned fingerprint line for a server address ("" when none is set): from the pins, without loading anything. */
   function fpLine(url) {

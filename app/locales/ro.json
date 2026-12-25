@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} nu este încă confirmată, deci nu se trimite nimic acolo.",
   "w5d.mailUnverifiedErr": "Confirmă mai întâi adresa: deschide linkul din e-mailul de confirmare sau retrimite-l.",
   "w5d.mailVerify": "Trimite un link de confirmare",
-  "w5d.mailVerifySent": "Am trimis un link de confirmare la {to}. Deschide-l ca să începi să primești e-mailuri."
+  "w5d.mailVerifySent": "Am trimis un link de confirmare la {to}. Deschide-l ca să începi să primești e-mailuri.",
+  "rot.pendT": "Verifică această schimbare de cheie",
+  "rot.pendBy": "{name} (amprentă {fp}) a schimbat cheia de sincronizare a acestei biblioteci. Acest dispozitiv nu a mai avut încredere în acel dispozitiv până acum. Compară amprenta cu cea din Setări → Sincronizare de pe acel dispozitiv.",
+  "rot.pendOld": "Un dispozitiv a schimbat cheia de sincronizare a acestei biblioteci fără să semneze schimbarea: o versiune mai veche de Trellis sau cineva care știe doar o frază de acces.",
+  "rot.ignore": "Ignoră",
+  "rot.use": "Folosește cheia nouă",
+  "rot.mine": "Amprenta acestui dispozitiv pentru schimbările de cheie: {fp}",
+  "rot.trusted": "Dispozitive de încredere: {count}",
+  "rot.done": "Acest dispozitiv folosește acum cheia nouă.",
+  "rot.ignored": "Schimbarea de cheie a fost ignorată.",
+  "rot.errRefused": "Datele de sincronizare protejate cu o cheie pe care ai ales să o ignori nu au fost folosite.",
+  "rot.errPending": "Cheia de sincronizare a fost schimbată de un dispozitiv pe care acest dispozitiv nu îl cunoaște. Deschide Setări → Sincronizare ca să verifici.",
+  "rot.errChecking": "Cheia de sincronizare a fost schimbată pe alt dispozitiv. Trellis verifică cine a schimbat-o: sincronizează din nou peste o clipă."
 }

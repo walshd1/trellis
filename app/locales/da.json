@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} er ikke bekræftet endnu, så der sendes ikke noget dertil.",
   "w5d.mailUnverifiedErr": "Bekræft først adressen: åbn linket i bekræftelsesmailen, eller send den igen.",
   "w5d.mailVerify": "Send et bekræftelseslink",
-  "w5d.mailVerifySent": "Vi har sendt et bekræftelseslink til {to}. Åbn det for at begynde at få e-mails."
+  "w5d.mailVerifySent": "Vi har sendt et bekræftelseslink til {to}. Åbn det for at begynde at få e-mails.",
+  "rot.pendT": "Tjek denne nøgleændring",
+  "rot.pendBy": "{name} (fingeraftryk {fp}) har ændret dette biblioteks synkroniseringsnøgle. Denne enhed har ikke tidligere stolet på den enhed. Sammenlign fingeraftrykket med det, der står under Indstillinger → Synkronisering på den enhed.",
+  "rot.pendOld": "En enhed har ændret dette biblioteks synkroniseringsnøgle uden at signere ændringen: en ældre version af Trellis eller en person, der kun kender en adgangssætning.",
+  "rot.ignore": "Ignorer den",
+  "rot.use": "Brug den nye nøgle",
+  "rot.mine": "Denne enheds fingeraftryk for nøgleændringer: {fp}",
+  "rot.trusted": "Betroede enheder: {count}",
+  "rot.done": "Denne enhed bruger nu den nye nøgle.",
+  "rot.ignored": "Nøgleændringen blev ignoreret.",
+  "rot.errRefused": "Synkroniseringsdata under en nøgle, du valgte at ignorere, blev ikke brugt.",
+  "rot.errPending": "Synkroniseringsnøglen blev ændret af en enhed, som denne enhed ikke kender. Åbn Indstillinger → Synkronisering for at tjekke det.",
+  "rot.errChecking": "Synkroniseringsnøglen blev ændret på en anden enhed. Trellis tjekker, hvem der ændrede den: synkroniser igen om et øjeblik."
 }

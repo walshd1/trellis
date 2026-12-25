@@ -166,6 +166,16 @@ unlocked on this device. Your other devices then ask for the new passphrase, and
 signed out and must be added again. A device keeps older keys, read-only, for data sealed before the change; "Forget
 old keys" removes them once every device has synced.
 
+A device follows a changed key only when a device it trusts made the change. A device you added with "Add a device"
+trusts the device that approved it, and follows without asking. A device you set up by typing the passphrase shows
+"Check this key change" in Settings → Sync the first time: it names the device that changed the key and shows a
+fingerprint. Compare it with "This device's fingerprint for key changes" in Settings → Sync on that device, then choose
+"Use the new key". If you did not change the passphrase and do not know the device, choose "Ignore it" and change your
+passphrase from a device you trust. Until you answer, that device does not sync.
+
+Large files on a Trellis Sync server are encrypted again with the new key after a change, by the device that attached
+them, and the copy under the old key is deleted from the server three days later.
+
 ### What changes on a sync server
 
 A sync server cannot read encrypted data. It stores it as it is and each device does the merging. The server's task

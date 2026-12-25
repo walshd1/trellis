@@ -1299,6 +1299,10 @@
    "area": "tasks",
    "note": "From js/wave10-data.js (step 3), at its slot in section order. Its ATTACHMENT_STORES entry (sync-server files) is pushed after js/tasks/attachments-large.js's (wave7-data.js's slot), so it is tried first and runs around it (step 5)."
   },
+  "js/tasks/attachments-reseal.js": {
+   "area": "tasks",
+   "note": "Seals large files' server copies again after the sync key changed and deletes the old copies (loaded by js/sync/sync-rot.js after a sync, only when needed)."
+  },
   "js/sync/live-push.js": {
    "area": "sync",
    "note": "From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
@@ -1588,6 +1592,10 @@
   "js/sync/freshness.js": {
    "area": "sync",
    "note": "Freshness signals: last confirmed writes, server claims, heartbeats and withholding warnings (loaded by sync-settings.js before a sync)."
+  },
+  "js/sync/sync-rot.js": {
+   "area": "sync",
+   "note": "Signed key changes: a device follows a new sync key only when a trusted device signed the change (loaded by sync-settings.js before a sync, after freshness.js)."
   },
   "js/sync/restored-notice.js": {
    "area": "sync",

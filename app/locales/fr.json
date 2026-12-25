@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} n’est pas encore confirmée, rien n’y est donc envoyé.",
   "w5d.mailUnverifiedErr": "Confirmez d’abord l’adresse : ouvrez le lien de l’e-mail de confirmation, ou renvoyez-le.",
   "w5d.mailVerify": "Envoyer un lien de confirmation",
-  "w5d.mailVerifySent": "Nous avons envoyé un lien de confirmation à {to}. Ouvrez-le pour commencer à recevoir des e-mails."
+  "w5d.mailVerifySent": "Nous avons envoyé un lien de confirmation à {to}. Ouvrez-le pour commencer à recevoir des e-mails.",
+  "rot.pendT": "Vérifiez ce changement de clé",
+  "rot.pendBy": "{name} (empreinte {fp}) a changé la clé de synchronisation de cette bibliothèque. Cet appareil n’a encore jamais fait confiance à cet autre appareil. Comparez l’empreinte avec celle affichée dans Réglages → Synchronisation sur cet autre appareil.",
+  "rot.pendOld": "Un appareil a changé la clé de synchronisation de cette bibliothèque sans signer le changement : une ancienne version de Trellis, ou quelqu’un qui ne connaît qu’une phrase secrète.",
+  "rot.ignore": "Ignorer",
+  "rot.use": "Utiliser la nouvelle clé",
+  "rot.mine": "Empreinte de cet appareil pour les changements de clé : {fp}",
+  "rot.trusted": "Appareils de confiance : {count}",
+  "rot.done": "Cet appareil utilise maintenant la nouvelle clé.",
+  "rot.ignored": "Le changement de clé a été ignoré.",
+  "rot.errRefused": "Les données de synchronisation liées à une clé que vous avez choisi d’ignorer n’ont pas été utilisées.",
+  "rot.errPending": "La clé de synchronisation a été changée par un appareil que cet appareil ne connaît pas. Ouvrez Réglages → Synchronisation pour vérifier.",
+  "rot.errChecking": "La clé de synchronisation a été changée sur un autre appareil. Trellis vérifie qui l’a changée : synchronisez de nouveau dans un instant."
 }

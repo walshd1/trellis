@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} aún no está confirmada, así que no se envía nada allí.",
   "w5d.mailUnverifiedErr": "Primero confirma la dirección: abre el enlace del correo de confirmación o vuelve a enviarlo.",
   "w5d.mailVerify": "Enviar un enlace de confirmación",
-  "w5d.mailVerifySent": "Enviamos un enlace de confirmación a {to}. Ábrelo para empezar a recibir correos."
+  "w5d.mailVerifySent": "Enviamos un enlace de confirmación a {to}. Ábrelo para empezar a recibir correos.",
+  "rot.pendT": "Comprueba este cambio de clave",
+  "rot.pendBy": "{name} (huella {fp}) cambió la clave de sincronización de esta biblioteca. Este dispositivo no había confiado antes en ese dispositivo. Compara la huella con la que aparece en Ajustes → Sincronización en ese dispositivo.",
+  "rot.pendOld": "Un dispositivo cambió la clave de sincronización de esta biblioteca sin firmar el cambio: una versión anterior de Trellis o alguien que solo conoce una frase de contraseña.",
+  "rot.ignore": "Ignorarlo",
+  "rot.use": "Usar la clave nueva",
+  "rot.mine": "Huella de este dispositivo para cambios de clave: {fp}",
+  "rot.trusted": "Dispositivos de confianza: {count}",
+  "rot.done": "Este dispositivo ya usa la clave nueva.",
+  "rot.ignored": "Se ignoró el cambio de clave.",
+  "rot.errRefused": "No se usaron los datos de sincronización de una clave que decidiste ignorar.",
+  "rot.errPending": "Un dispositivo que este dispositivo no conoce cambió la clave de sincronización. Abre Ajustes → Sincronización para comprobarlo.",
+  "rot.errChecking": "La clave de sincronización se cambió en otro dispositivo. Trellis está comprobando quién la cambió: vuelve a sincronizar en un momento."
 }

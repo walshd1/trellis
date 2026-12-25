@@ -16,7 +16,7 @@
  * "own" (another device's sealed mark says it pulled after one of this device's acknowledged writes, yet holds an older
  * counter for this device: the write never reached it). Each warning shows once per incident in Settings → Sync's status
  * area (statusHTML) until dismissed; nothing leaves the device but the mark inside existing sealed channels.
- * API: SyncFresh = {hook(kind, info), synced(ok), statusHTML(), sectionHTML(), title(), state(), assess(), core}. */
+ * API: SyncFresh = {hook(kind, info), synced(ok), statusHTML(), sectionHTML(), title(), state(), assess(), core, rot}. */
 "use strict";
 const SyncFresh = (() => {
   const DAY = 864e5, HOUR = 36e5, MAX_K = 32, MAX_ACKS = 40, MAX_SYNCS = 40, ID_RE = /^[\w.:-]{1,64}$/;
@@ -155,7 +155,7 @@ const SyncFresh = (() => {
    * stored; "due" → whether an idle device should send its heartbeat. Never throws into a sync. */
   function hook(kind, info) {
     const now = Date.now();
-    if (kind === "seal") { const r = seal(st, me(), now); save(); return r.fr; }
+    if (kind === "seal") { const r = seal(st, me(), now); save(); const rot = api.rot && api.rot.record(); return rot ? Object.assign(r.fr, { rot }) : r.fr; } // rot: the signed key changes (js/sync/sync-rot.js)
     if (kind === "ack") { ack(st, now); save(); return undefined; }
     if (kind === "due") return beatDue(st, T(), now);
     if (kind === "open") { if (take(st, me(), info, now)) save(); return undefined; }
@@ -199,8 +199,8 @@ const SyncFresh = (() => {
   }
   /** The quiet warnings in Settings → Sync's status area (js/sync/sync-settings.js pxSyncHTML): one per open incident. */
   function statusHTML() {
-    const list = assess(st, opts()).incidents; if (!list.length) return "";
-    return list.map(i => `<div class="px-msg sfr-warn" role="status" data-sfr="${esc(i.kind)}" data-sfr-id="${esc(i.id)}"><span>${esc(text(i))}</span> <button type="button" class="btn sm ghost" data-act="sfr-x" data-v="${esc(i.id)}">${esc(T_("dismiss", "Dismiss"))}</button></div>`).join("");
+    const list = assess(st, opts()).incidents, rot = api.rot ? api.rot.statusHTML() : ""; // a key change to check (js/sync/sync-rot.js)
+    return rot + list.map(i => `<div class="px-msg sfr-warn" role="status" data-sfr="${esc(i.kind)}" data-sfr-id="${esc(i.id)}"><span>${esc(text(i))}</span> <button type="button" class="btn sm ghost" data-act="sfr-x" data-v="${esc(i.id)}">${esc(T_("dismiss", "Dismiss"))}</button></div>`).join("");
   }
   const SVG = { lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', cloud: '<path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 9.5 4.25 4.25 0 0 0 7 18z"/>' };
   const icon = n => `<svg class="i mini" viewBox="0 0 24 24" aria-hidden="true">${SVG[n]}</svg>`;
@@ -237,7 +237,9 @@ const SyncFresh = (() => {
   ACT["sfr-x"] = el => { st.dismissed[el.dataset.v] = Date.now(); save(); redraw(); };
   ACT["sfr-days"] = el => { const d = Number(el.value); M().set("syncFreshCfg", Object.assign({}, cfg(), { days: d, ms: undefined })); redraw(); };
   addStyle(`.sfr-row{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap;padding:3px 0}.sfr-ic{flex:none;align-self:center}.sfr-warn{display:flex;gap:8px;align-items:baseline;justify-content:space-between}.sfr-warn>span{min-width:0;overflow-wrap:anywhere}`);
-  return { hook, synced: afterSync, statusHTML, sectionHTML, title: () => T_("title", "Last confirmed writes"), state: () => st, assess: () => assess(st, opts()), core };
+  /** rot: set by js/sync/sync-rot.js ({record(), statusHTML()}: the signed key changes sealed in the mark, and its question). */
+  const api = { hook, synced: afterSync, statusHTML, sectionHTML, title: () => T_("title", "Last confirmed writes"), state: () => st, assess: () => assess(st, opts()), core, rot: /** @type {any} */ (null) };
+  return api;
 })();
 if (typeof module === "object" && module.exports) module.exports = SyncFresh;
 else globalThis.SyncFresh = SyncFresh;

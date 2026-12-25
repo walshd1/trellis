@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} nie jest jeszcze potwierdzony, więc nic nie jest tam wysyłane.",
   "w5d.mailUnverifiedErr": "Najpierw potwierdź adres: otwórz link w e-mailu potwierdzającym lub wyślij go ponownie.",
   "w5d.mailVerify": "Wyślij link potwierdzający",
-  "w5d.mailVerifySent": "Wysłaliśmy link potwierdzający na {to}. Otwórz go, aby zacząć otrzymywać e-maile."
+  "w5d.mailVerifySent": "Wysłaliśmy link potwierdzający na {to}. Otwórz go, aby zacząć otrzymywać e-maile.",
+  "rot.pendT": "Sprawdź tę zmianę klucza",
+  "rot.pendBy": "{name} (odcisk {fp}) zmieniło klucz synchronizacji tej biblioteki. To urządzenie nie ufało dotąd tamtemu urządzeniu. Porównaj odcisk z tym, który widać na tamtym urządzeniu w Ustawienia → Synchronizacja.",
+  "rot.pendOld": "Jakieś urządzenie zmieniło klucz synchronizacji tej biblioteki bez podpisania zmiany: starsza wersja Trellis albo ktoś, kto zna tylko hasło.",
+  "rot.ignore": "Zignoruj",
+  "rot.use": "Użyj nowego klucza",
+  "rot.mine": "Odcisk tego urządzenia dla zmian klucza: {fp}",
+  "rot.trusted": "Zaufane urządzenia: {count}",
+  "rot.done": "To urządzenie używa teraz nowego klucza.",
+  "rot.ignored": "Zmiana klucza została zignorowana.",
+  "rot.errRefused": "Dane synchronizacji zabezpieczone kluczem, który postanowiono zignorować, nie zostały użyte.",
+  "rot.errPending": "Klucz synchronizacji został zmieniony przez urządzenie, którego to urządzenie nie zna. Otwórz Ustawienia → Synchronizacja, aby to sprawdzić.",
+  "rot.errChecking": "Klucz synchronizacji został zmieniony na innym urządzeniu. Trellis sprawdza, kto go zmienił: za chwilę zsynchronizuj ponownie."
 }

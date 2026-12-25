@@ -7,6 +7,7 @@
    JDS-02 pairing with the PIN: a new device shows a code; the approving device types it and both show the same 6-digit
           code; Approve asks for the app lock PIN every time (an unlock just before counts for nothing); a wrong PIN sends
           nothing; the right one sends the key end to end and the new device decrypts the library with its own credential.
+          The new device then trusts the approving device's signing key for key changes (js/sync/sync-rot.js).
    JDS-03 lockout: repeated wrong PINs bring the app lock's back-off; during it even the right PIN sends nothing; after it
           the right PIN approves.
    JDS-04 passkey: "Use passkey" with a virtual authenticator approves; user verification off, or a cancelled assertion,
@@ -155,6 +156,9 @@ async function startServer() {
     const cB = await cfgOf(B);
     ok(/^tdv_/.test(cB.token) && cB.deviceId && cB.deviceId !== cA.deviceId && await B.ev(() => SyncEnc.state().on && SyncEnc.state().unlocked), "B decrypts the library with its own credential and the key it was sent");
     ok(await B.ev(async () => { const c = TrellisStorage.meta.get("w5dServer", {}); return c.token === await TrellisDeviceAuth.credential(c.devGuid, SyncEnc.ring.getKey(SyncEnc.ring.salt)); }), "B's credential is derived the same way");
+    // signed key changes (js/sync/sync-rot.js): the box also carried the fingerprints A trusts, so B follows a key change A signs without asking
+    const fpsA = await A.ev(async () => (await SyncRot.pinsOut()).pins.map(p => p.id)), pinsB = await B.ev(() => Object.keys(SyncRot.state().pins));
+    ok(fpsA.length >= 1 && fpsA.every(f => pinsB.includes(f)), "B trusts the device that approved it for key changes: " + fpsA.length + " of " + pinsB.length);
     await A.ev(() => closeModal());
 
     // ---------------------------------------------------------------- JDS-03 lockout

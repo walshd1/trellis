@@ -276,6 +276,7 @@ declare var TrellisSpacesE2E: typeof import("../js/spaces/spaces-e2e.js");
 declare var TrellisSpaces: typeof import("../js/spaces/spaces.js");
 declare var TrellisCrdt: typeof import("../js/sync/crdt.js");
 declare var SyncFresh: typeof import("../js/sync/freshness.js");
+declare var SyncRot: any; // js/sync/sync-rot.js (lazy)
 declare var TrellisSyncChannels: typeof import("../js/sync/sync-channels.js");
 declare var TrellisDeltaSync: typeof import("../js/sync/sync-delta.js");
 declare var FolderFSA: typeof import("../js/sync/folder-fsa.js");

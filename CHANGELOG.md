@@ -14,6 +14,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Shared spaces: an invite link that waits for approval can be sent with your own mail program ("Send by e-mail").
 
 ### Security
+
+- **A changed sync key is followed only when a trusted device signed the change.** A device used to follow any data
+  that named a higher key generation and that a typed passphrase opened, so someone who knew an old passphrase and
+  could write to the sync location could move a device to a key of their own. The device that changes the passphrase
+  now signs the change with its own key; other devices follow when they trust that device (paired devices do), and
+  otherwise ask once in Settings → Sync with a fingerprint to compare ("Use the new key" or "Ignore it"). Devices set
+  up by typing the passphrase will see that question at the next passphrase change. `app/js/sync/sync-rot.js`, the gate
+  in `app/js/sync/sync.js`; tests ROT-01 to ROT-06, RTS-01 to RTS-03, JDS-02.
+- **Large files are encrypted again after a passphrase change.** Their server copies stayed under the old key for
+  good. The device that attached a file now seals it again under the new key; the old copy is deleted from the server
+  three days later (`app/js/tasks/attachments-reseal.js`; RTS-04).
 - A review of forward secrecy, rendering of untrusted text, outgoing requests, sessions and common errors; the findings,
   the fixes and what is still open are in docs/SECURITY-MODEL.md "Security review of 25 December 2026".
 - Adding a device: the new device now asks "The codes match" / "The codes differ" as well, and takes the sync key only

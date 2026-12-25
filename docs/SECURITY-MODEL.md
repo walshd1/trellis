@@ -583,6 +583,54 @@ and could change the sync data. Now:
   `app/test/e2e-default.smoke.js` E2S-01…07 (a local server served as `https://trellis-remote.test` through a Playwright
   route, `app/test/e2e-lib.js`).
 
+### Signed key changes (the library's sync key)
+
+The generation rule above stops a server: it cannot forge a sealed number. It did not stop someone who knows an **old
+passphrase** and can write to the sync location. They could seal data under a new salt, with a key from that old
+passphrase and a higher generation; a device on which the old passphrase was typed once followed it, wrote its library
+under a key they know, and never followed the real key again. Changing the passphrase on a timer does not help: a
+change was authenticated only by a key made from a passphrase.
+
+**The rule now** (`app/js/sync/sync-rot.js`; the gate is `cfg.mayFollow` in `Keyring.learn`, `app/js/sync/sync.js`): a
+device follows a new write key only when the change is **signed by a device it trusts**.
+
+- Every device has a signing key (`app/js/spaces/identity.js`: ECDSA P-256, not extractable, in IndexedDB). Its
+  fingerprint is shown in Settings → Sync.
+- The device that changes the key (Change sync passphrase, or the move to Argon2id) signs a record: old salt, new
+  salt, new generation, its public key and name, and the fingerprints it trusts. The last three records are sealed in
+  the mark of everything the devices write (`fr.rot`, next to the freshness mark of `app/js/sync/freshness.js`).
+- A device trusts a fingerprint in four ways only: its own; the ones the approving device handed over when it was
+  paired (in the pairing box, authenticated by the compared code, §5d); the signer and the signers list of a change it
+  followed; a signer the person confirmed on this device. A key is never trusted because data names it.
+- Data under a new salt with a higher generation is used only once a record for **exactly that salt and generation**
+  verifies with a trusted signer (a sealed generation far above the signed one is refused, so a device can no longer
+  be frozen that way). Until then the sync stops with a message and nothing sealed under that salt is merged.
+- No record, or an unknown signer: Settings → Sync asks once, with the signer's name and fingerprint to compare on
+  the other device. **Use the new key** trusts the signer; **Ignore it** refuses that salt for good.
+
+**Files after a key change** (`app/js/tasks/attachments-reseal.js`). A large attachment's server copy is sealed under a
+key made from the sync key of the time. After a key change the device that attached the file seals it again under
+the new key and uploads it (any other device does so a day later if it is still under an old key); the record then
+names the new copy. The old copy is deleted from the server three days later, once no record names it, so a device
+that was offline can still fetch it meanwhile.
+
+**Residual.**
+
+- A device set up by typing the passphrase (or before this version) trusts no other device, so it asks at the first
+  key change it meets; the person's comparison of the fingerprint is the check. Pair devices (§5d) to avoid the
+  question. An older app version follows by generation alone, as before.
+- A device that joins a library for the first time takes the key its passphrase opens.
+- Someone with an old passphrase and write access can still make devices ask, and a device that ignores their key
+  cannot use what the location holds until an honest device writes again: denial of service, not disclosure.
+- The first data written after the automatic move to Argon2id can go out before its record is signed; a device that
+  meets it asks, and reads the record from the next write.
+- Data already sealed under a retired key stays readable with that key until every device has written again and
+  "Forget old keys" was used; a file's old server copy for three days. A file attached before sync encryption was
+  turned on stays a plain server copy.
+
+Tests: `app/test/sync-rot.test.js` ROT-01 to ROT-06, `app/test/sync-rot.smoke.js` RTS-01 to RTS-04,
+`app/test/device-pairing.smoke.js` JDS-02 (a paired device trusts the approver).
+
 ### 5a. Device identity, signed batches and the signed roster (foundation for P2P sync and E2E spaces)
 
 Code: `app/js/spaces/identity.js`, `app/js/sync/sync.js` (Keyring `channel()`, `sealBatch4` / `openBatch4`), `app/lib/roster.js`
@@ -2324,6 +2372,9 @@ common implementation errors), each finding traced or reproduced on 127.0.0.1 be
 - The administration console reads only the cookie name of the request's transport, like the account API
   (`server/test/admin-second-factor.test.js` LA-10).
 - An object where a string belongs answers 400, not 500 (SEC-I20).
+- A key change of the library's sync key is followed only when a trusted device signed it, and large files are sealed
+  again after one ([Signed key changes](#signed-key-changes-the-librarys-sync-key); ROT-01 to ROT-06, RTS-01 to
+  RTS-04). Both were listed as open below when this review was first written.
 
 **Still open** (found, not fixed):
 
@@ -2331,10 +2382,6 @@ common implementation errors), each finding traced or reproduced on 127.0.0.1 be
   that needs no Trellis sign-in; a person who opens a link another library made and approves the provider's consent screen
   connects their Microsoft 365 or Google account to that library. Needs a confirmation in the requesting app before the
   tokens are stored.
-- **Key generations are authenticated only by the key that sealed them.** Someone who knows a library's old passphrase and
-  can write to the sync location can publish an envelope under a new salt with a higher generation; a device on which the
-  old passphrase is typed once follows it. The same person can stop later rotations from being followed.
-- **A passphrase rotation does not re-seal attachments** uploaded before it; they stay readable with the old key.
 - **A passphrase reset of a hosted account keeps device credentials and passkeys** added before it, so an intruder's
   device or passkey outlives the reset.
 - **An invite link's preview hands out the wrapped epoch key** without using an invite use, and expiry does not rotate the

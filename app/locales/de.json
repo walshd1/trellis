@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} ist noch nicht bestätigt, daher wird nichts dorthin gesendet.",
   "w5d.mailUnverifiedErr": "Bestätige zuerst die Adresse: Öffne den Link in der Bestätigungs-E-Mail oder sende sie erneut.",
   "w5d.mailVerify": "Bestätigungslink senden",
-  "w5d.mailVerifySent": "Wir haben einen Bestätigungslink an {to} geschickt. Öffne ihn, um E-Mails zu erhalten."
+  "w5d.mailVerifySent": "Wir haben einen Bestätigungslink an {to} geschickt. Öffne ihn, um E-Mails zu erhalten.",
+  "rot.pendT": "Diese Schlüsseländerung prüfen",
+  "rot.pendBy": "{name} (Fingerabdruck {fp}) hat den Sync-Schlüssel dieser Bibliothek geändert. Dieses Gerät hat jenem Gerät bisher nicht vertraut. Vergleiche den Fingerabdruck mit dem unter Einstellungen → Synchronisierung auf jenem Gerät.",
+  "rot.pendOld": "Ein Gerät hat den Sync-Schlüssel dieser Bibliothek geändert, ohne die Änderung zu signieren: eine ältere Version von Trellis oder jemand, der nur eine Passphrase kennt.",
+  "rot.ignore": "Ignorieren",
+  "rot.use": "Neuen Schlüssel verwenden",
+  "rot.mine": "Fingerabdruck dieses Geräts für Schlüsseländerungen: {fp}",
+  "rot.trusted": "Vertrauenswürdige Geräte: {count}",
+  "rot.done": "Dieses Gerät verwendet jetzt den neuen Schlüssel.",
+  "rot.ignored": "Die Schlüsseländerung wurde ignoriert.",
+  "rot.errRefused": "Sync-Daten unter einem Schlüssel, den du ignorieren wolltest, wurden nicht verwendet.",
+  "rot.errPending": "Der Sync-Schlüssel wurde von einem Gerät geändert, das dieses Gerät nicht kennt. Öffne Einstellungen → Synchronisierung, um das zu prüfen.",
+  "rot.errChecking": "Der Sync-Schlüssel wurde auf einem anderen Gerät geändert. Trellis prüft, wer ihn geändert hat: Synchronisiere gleich noch einmal."
 }

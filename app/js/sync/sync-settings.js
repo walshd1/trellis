@@ -292,7 +292,7 @@ ACT["px-diag-save"] = () => pxDiagOpen("save");
 /* ---------- freshness signals (js/sync/freshness.js, lazy; docs/SECURITY-MODEL.md section 5 "Withholding and freezing"):
    loaded before a sync runs (Layers "sync:prepare": its hook seals this device's mark and takes the evidence a sync opens),
    told how each sync ended, and drawn in Settings → Sync (the status area's warnings, the "Last confirmed writes" section) ---------- */
-const pxFresh = () => lzJS("sync/freshness");
+const pxFresh = () => lzJS("sync/freshness").then(() => lzJS("sync/sync-rot")); // and the signed key changes
 /** Settings → Sync's status area: the open withholding warnings (none until the file is loaded, which this starts). */
 const pxFreshHTML = cur => (!cur ? "" : globalThis.SyncFresh ? SyncFresh.statusHTML() : (pxFresh().then(() => pxRefresh(), Boolean), ""));
 Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(Boolean); return inner(args); });

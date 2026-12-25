@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} non è ancora confermato, quindi lì non viene inviato nulla.",
   "w5d.mailUnverifiedErr": "Conferma prima l’indirizzo: apri il link nell’e-mail di conferma oppure inviala di nuovo.",
   "w5d.mailVerify": "Invia un link di conferma",
-  "w5d.mailVerifySent": "Abbiamo inviato un link di conferma a {to}. Aprilo per iniziare a ricevere e-mail."
+  "w5d.mailVerifySent": "Abbiamo inviato un link di conferma a {to}. Aprilo per iniziare a ricevere e-mail.",
+  "rot.pendT": "Controlla questo cambio di chiave",
+  "rot.pendBy": "{name} (impronta {fp}) ha cambiato la chiave di sincronizzazione di questa libreria. Questo dispositivo non si è mai fidato prima di quel dispositivo. Confronta l'impronta con quella in Impostazioni → Sincronizzazione su quel dispositivo.",
+  "rot.pendOld": "Un dispositivo ha cambiato la chiave di sincronizzazione di questa libreria senza firmare la modifica: una versione precedente di Trellis, o qualcuno che conosce solo una passphrase.",
+  "rot.ignore": "Ignora",
+  "rot.use": "Usa la nuova chiave",
+  "rot.mine": "Impronta di questo dispositivo per i cambi di chiave: {fp}",
+  "rot.trusted": "Dispositivi attendibili: {count}",
+  "rot.done": "Questo dispositivo ora usa la nuova chiave.",
+  "rot.ignored": "Il cambio di chiave è stato ignorato.",
+  "rot.errRefused": "I dati di sincronizzazione protetti da una chiave che hai scelto di ignorare non sono stati usati.",
+  "rot.errPending": "La chiave di sincronizzazione è stata cambiata da un dispositivo che questo dispositivo non conosce. Apri Impostazioni → Sincronizzazione per controllare.",
+  "rot.errChecking": "La chiave di sincronizzazione è stata cambiata su un altro dispositivo. Trellis sta controllando chi l'ha cambiata: sincronizza di nuovo tra un momento."
 }

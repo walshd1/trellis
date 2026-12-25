@@ -1,0 +1,76 @@
+"use strict";
+/* Trellis: large files on the sync server are sealed again after the sync key changed (docs/SECURITY-MODEL.md section 5
+ * "Signed key changes": "Files after a key change").
+ *
+ * A large attachment's server copy is sealed under a key made from the sync key of the time (js/tasks/attachments-server.js
+ * blobBody; the record says which: blobEnc {v: 1, salt}). After a passphrase change the library is sealed again by the
+ * next sync, but these copies stayed under the old key, readable for good by whoever knew the old passphrase and could
+ * read the server's files. This pass closes that:
+ *   - an attachment whose blobEnc.salt is not the salt this device writes with is sealed again under the current key
+ *     (from this device's own copy of the file; else the server copy, opened with the old key while this device still
+ *     holds it) and uploaded; the record then names the new copy (blob, blobEnc), which the next sync carries;
+ *   - the device that attached the file does it at once; any other device only when the file is still under an old key
+ *     a day after it first saw that (the attaching device may be gone), so two devices rarely do the same work;
+ *   - the old copy is deleted from the server three days later, once no record of this library names it any more.
+ *     Three days: a device that was offline can still fetch the old copy meanwhile; if such a device brings back a
+ *     record that names the old copy (its edit of the task won the merge), the file is simply sealed again.
+ * Not covered: a file attached before sync encryption was turned on (a plain server copy; no blobEnc) stays as it is.
+ *
+ * What loads it: js/sync/sync-rot.js after a sync (Hooks "sync:after"), only while a sealed copy under another salt or an
+ * old copy to delete exists. State: device meta `blobReseal` = {since, old: [{h, at}]}; never synced.
+ * API: ServerFeatures.reseal = {pass(now?) → Promise<number sealed again>, state(), GRACE, WAIT}.
+ * Tests: test/sync-rot.smoke.js RTS-04.
+ */
+(() => {
+  const W = ServerFeatures, M = () => TrellisStorage.meta, DAY = 864e5, GRACE = 3 * DAY, WAIT = DAY;
+  /** The saved state, checked: when a copy under an old key was first seen, and the old copies still to delete. */
+  const state = () => { const o = M().get("blobReseal", null) || {}; return { since: Number(o.since) || 0, old: (Array.isArray(o.old) ? o.old : []).filter(x => x && /^[0-9a-f]{64}$/.test(x.h) && Number(x.at) > 0).slice(-500) }; };
+  /** Every live task's and project's attachment that has a sealed server copy, with how to save its owner. */
+  function sealed() {
+    const out = [];
+    for (const [coll, save] of /** @type {any[][]} */ ([[S.tasks, saveTask], [S.projects, saveProject]])) for (const o of Object.values(coll || {})) {
+      if (o && !o.deletedAt) for (const a of o.attachments || []) if (a && a.blob && a.blobEnc && typeof a.blobEnc.salt === "string") out.push({ coll, id: o.id, a, save });
+    }
+    return out;
+  }
+  const url = (srv, h) => srv.base + "/v1/attachments/blobs/" + h, auth = srv => ({ Authorization: "Bearer " + srv.token });
+  /** The file of attachment a: this device's copy, else the server copy opened with the key it was sealed under. */
+  async function fileOf(a, srv) {
+    const files = window.W7D && W7D.files, mine = files ? await files.getFile(a.id).catch(() => null) : null; if (mine) return mine;
+    const r = await fetch(url(srv, a.blob), { headers: auth(srv) }); if (!r.ok) throw new Error("HTTP " + r.status);
+    return W.blobFile(a, await W.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name));
+  }
+  let run = null;
+  /** One pass (calls made while it runs get the same promise). now: the time to reckon with (tests). */
+  function pass(now = Date.now()) { return run || (run = work(now).finally(() => { run = null; })); }
+  /** pass() without the coalescing. */
+  async function work(now) {
+    const sk = W.sealKey(); if (!sk) return 0; // encryption off, or locked: nothing is sealed or deleted
+    W._h.srvReset(); const srv = await W._h.server(); if (!srv) return 0; // asked afresh: a key change gave this device a new credential
+    const st = state(), me = TrellisStorage.deviceId(); let n = 0;
+    const stale = sealed().filter(x => x.a.blobEnc.salt !== sk.salt);
+    if (!stale.length) st.since = 0; else if (!st.since) st.since = now;
+    for (const x of stale) {
+      if (x.a.device !== me && now - st.since < WAIT) continue;
+      try {
+        const up = await W.blobBody(await fileOf(x.a, srv)); if (!up || !up.enc) break; // locked meanwhile
+        const r = await fetch(url(srv, up.hash), { method: "PUT", headers: Object.assign({ "Content-Type": "application/octet-stream" }, auth(srv)), body: up.body });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const o = x.coll[x.id]; if (!o || !(o.attachments || []).some(y => y.id === x.a.id && y.blob === x.a.blob)) continue; // changed meanwhile
+        o.attachments = o.attachments.map(y => (y.id === x.a.id ? Object.assign({}, y, { blob: up.hash, blobEnc: up.enc }) : y)); x.save(o);
+        st.old.push({ h: x.a.blob, at: now }); n++;
+      } catch (e) { W.blob.lastErr = String((e && e.message) || e); }
+    }
+    // old copies: deleted after the grace time, unless a record names one again (then it is in `stale` next time)
+    const keep = [], all = st.old.some(x => now - x.at >= GRACE) ? JSON.stringify([S.tasks, S.projects, S.pages]) : "";
+    for (const x of st.old) {
+      if (now - x.at < GRACE) { keep.push(x); continue; }
+      if (all.includes(x.h)) continue;
+      try { const r = await fetch(url(srv, x.h), { method: "DELETE", headers: auth(srv) }); if (!r.ok && r.status !== 404) keep.push(x); } catch (e) { keep.push(x); }
+    }
+    st.old = keep; M().set("blobReseal", st);
+    if (n && S.openId) renderDrawer();
+    return n;
+  }
+  W.reseal = { pass, state, GRACE, WAIT };
+})();

@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} är inte bekräftad än, så inget skickas dit.",
   "w5d.mailUnverifiedErr": "Bekräfta adressen först: öppna länken i bekräftelsemejlet eller skicka det igen.",
   "w5d.mailVerify": "Skicka en bekräftelselänk",
-  "w5d.mailVerifySent": "Vi har skickat en bekräftelselänk till {to}. Öppna den för att börja få e-post."
+  "w5d.mailVerifySent": "Vi har skickat en bekräftelselänk till {to}. Öppna den för att börja få e-post.",
+  "rot.pendT": "Kontrollera det här nyckelbytet",
+  "rot.pendBy": "{name} (fingeravtryck {fp}) har bytt det här bibliotekets synknyckel. Den här enheten har inte litat på den enheten tidigare. Jämför fingeravtrycket med det som visas under Inställningar → Synkronisering på den enheten.",
+  "rot.pendOld": "En enhet har bytt det här bibliotekets synknyckel utan att signera bytet: en äldre version av Trellis, eller någon som bara känner till en lösenfras.",
+  "rot.ignore": "Ignorera",
+  "rot.use": "Använd den nya nyckeln",
+  "rot.mine": "Den här enhetens fingeravtryck för nyckelbyten: {fp}",
+  "rot.trusted": "Betrodda enheter: {count}",
+  "rot.done": "Den här enheten använder nu den nya nyckeln.",
+  "rot.ignored": "Nyckelbytet ignorerades.",
+  "rot.errRefused": "Synkdata under en nyckel som du valde att ignorera användes inte.",
+  "rot.errPending": "Synknyckeln byttes av en enhet som den här enheten inte känner till. Öppna Inställningar → Synkronisering för att kontrollera det.",
+  "rot.errChecking": "Synknyckeln byttes på en annan enhet. Trellis kontrollerar vem som bytte den: synka igen om en stund."
 }

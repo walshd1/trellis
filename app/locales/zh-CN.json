@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} 尚未确认，因此不会向其发送任何内容。",
   "w5d.mailUnverifiedErr": "请先确认地址：打开确认邮件中的链接，或重新发送确认邮件。",
   "w5d.mailVerify": "发送确认链接",
-  "w5d.mailVerifySent": "我们已向 {to} 发送确认链接。打开它即可开始接收邮件。"
+  "w5d.mailVerifySent": "我们已向 {to} 发送确认链接。打开它即可开始接收邮件。",
+  "rot.pendT": "请检查这次密钥更改",
+  "rot.pendBy": "{name}（指纹 {fp}）更改了此资料库的同步密钥。此设备以前没有信任过那台设备。请将该指纹与那台设备上 设置 → 同步 中显示的指纹进行比对。",
+  "rot.pendOld": "有设备更改了此资料库的同步密钥，但没有为这次更改签名：可能是旧版本的 Trellis，也可能是只知道密码短语的人。",
+  "rot.ignore": "忽略",
+  "rot.use": "使用新密钥",
+  "rot.mine": "此设备用于密钥更改的指纹：{fp}",
+  "rot.trusted": "受信任的设备：{count}",
+  "rot.done": "此设备现在使用新密钥。",
+  "rot.ignored": "已忽略这次密钥更改。",
+  "rot.errRefused": "未使用你选择忽略的密钥下的同步数据。",
+  "rot.errPending": "同步密钥被此设备不认识的设备更改了。请打开 设置 → 同步 进行检查。",
+  "rot.errChecking": "同步密钥已在另一台设备上更改。Trellis 正在检查是谁更改的：请稍后再同步一次。"
 }

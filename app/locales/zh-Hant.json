@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} 尚未確認，因此不會傳送任何內容到該地址。",
   "w5d.mailUnverifiedErr": "請先確認地址：開啟確認郵件中的連結，或重新傳送確認郵件。",
   "w5d.mailVerify": "傳送確認連結",
-  "w5d.mailVerifySent": "我們已傳送確認連結到 {to}。開啟它即可開始接收郵件。"
+  "w5d.mailVerifySent": "我們已傳送確認連結到 {to}。開啟它即可開始接收郵件。",
+  "rot.pendT": "請檢查這次金鑰變更",
+  "rot.pendBy": "{name}（指紋 {fp}）變更了此資料庫的同步金鑰。此裝置以前沒有信任過那台裝置。請將該指紋與那台裝置上 設定 → 同步 中顯示的指紋進行比對。",
+  "rot.pendOld": "有裝置變更了此資料庫的同步金鑰，但沒有為這次變更簽署：可能是舊版本的 Trellis，也可能是只知道密碼片語的人。",
+  "rot.ignore": "忽略",
+  "rot.use": "使用新金鑰",
+  "rot.mine": "此裝置用於金鑰變更的指紋：{fp}",
+  "rot.trusted": "受信任的裝置：{count}",
+  "rot.done": "此裝置現在使用新金鑰。",
+  "rot.ignored": "已忽略這次金鑰變更。",
+  "rot.errRefused": "未使用你選擇忽略的金鑰下的同步資料。",
+  "rot.errPending": "同步金鑰被此裝置不認識的裝置變更了。請開啟 設定 → 同步 進行檢查。",
+  "rot.errChecking": "同步金鑰已在另一台裝置上變更。Trellis 正在檢查是誰變更的：請稍後再同步一次。"
 }

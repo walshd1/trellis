@@ -348,6 +348,9 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       // means this device reached another server than the one the approver trusts (5h)
       if (!pinOk(P.url, pay && pay.serverKey)) throw new Error(LX("trust.pairMismatch", "This device reached a server with a different identity than the device approving it trusts. Someone may be intercepting this device's connection: nothing was added."));
       if (pay && pay.enc) await SyncEnc.adopt(pay.enc);
+      // the devices the approver trusts to change the sync key, and its signed key changes (js/sync/sync-rot.js): this device
+      // then follows a key change one of them signs without asking
+      if (pay && pay.enc && pay.rot) { try { await pxFresh(); SyncRot.pinsIn(pay.rot); } catch (e) { console.error(e); } }
       const guid = DA.newGuid(); const cred = await credFor(guid); const id = await DA.publicId(guid);
       const pk = globalThis.TrellisTrust ? await TrellisTrust.proofKey(P.url).catch(() => null) : null; // bound to this device's key at once (5h)
       const r = await api("/v1/devices/pair-request/" + P.id, { url: P.url, token: null, headers: { "X-Pair-Secret": P.secret }, method: "POST", body: Object.assign({ step: "complete", id, credential: cred }, pk ? { proofKey: pk.spki } : {}) });
@@ -454,7 +457,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     if (SyncEnc.state().on) { enc = await SyncEnc.exportFor(); if (!enc) { A.step = "err"; A.err = T("unlockFirst", "Unlock sync encryption on this device first, then add the device again."); await deny(); drawA(); return; } }
     const ctx = { id: A.id, pubN: A.pubN, pubA: A.kp.pub, nonceN: A.nonceN, nonceA: A.nonceA };
     const sp = globalThis.TrellisTrust && TrellisTrust.pin(base()); // this device's pinned server key, handed to the new device (5h)
-    const box = await DA.seal(A.kp.priv, A.pubN, ctx, Object.assign({ v: 1, enc, url: base() }, sp ? { serverKey: { kid: sp.kid, publicKey: sp.publicKey } } : {}));
+    let rot = null; if (enc) { try { await pxFresh(); rot = await SyncRot.pinsOut(); } catch (e) { console.error(e); } } // see finishP
+    const box = await DA.seal(A.kp.priv, A.pubN, ctx, Object.assign({ v: 1, enc, url: base() }, rot ? { rot } : {}, sp ? { serverKey: { kid: sp.kid, publicKey: sp.publicKey } } : {}));
     const r = await api("/v1/devices/pair/" + A.id, { method: "POST", body: { step: "approve", box } });
     test.sent.push(r.status);
     if (r.status !== 200) { A.step = "err"; A.err = T("srvErr", "The server answered {status}.", { status: r.status || "offline" }); drawA(); return; }

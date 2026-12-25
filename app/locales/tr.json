@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} henüz onaylanmadı, bu yüzden oraya hiçbir şey gönderilmez.",
   "w5d.mailUnverifiedErr": "Önce adresi onaylayın: onay e-postasındaki bağlantıyı açın ya da e-postayı yeniden gönderin.",
   "w5d.mailVerify": "Onay bağlantısı gönder",
-  "w5d.mailVerifySent": "{to} adresine bir onay bağlantısı gönderdik. E-posta almaya başlamak için bağlantıyı açın."
+  "w5d.mailVerifySent": "{to} adresine bir onay bağlantısı gönderdik. E-posta almaya başlamak için bağlantıyı açın.",
+  "rot.pendT": "Bu anahtar değişikliğini kontrol edin",
+  "rot.pendBy": "{name} (parmak izi {fp}) bu kitaplığın eşitleme anahtarını değiştirdi. Bu cihaz o cihaza daha önce güvenmedi. Parmak izini o cihazdaki Ayarlar → Eşitleme bölümünde görünenle karşılaştırın.",
+  "rot.pendOld": "Bir cihaz bu kitaplığın eşitleme anahtarını değişikliği imzalamadan değiştirdi: Trellis'in eski bir sürümü ya da yalnızca bir parola bilen biri.",
+  "rot.ignore": "Yok say",
+  "rot.use": "Yeni anahtarı kullan",
+  "rot.mine": "Bu cihazın anahtar değişiklikleri için parmak izi: {fp}",
+  "rot.trusted": "Güvenilen cihazlar: {count}",
+  "rot.done": "Bu cihaz artık yeni anahtarı kullanıyor.",
+  "rot.ignored": "Anahtar değişikliği yok sayıldı.",
+  "rot.errRefused": "Yok saymayı seçtiğiniz bir anahtarla korunan eşitleme verileri kullanılmadı.",
+  "rot.errPending": "Eşitleme anahtarı, bu cihazın tanımadığı bir cihaz tarafından değiştirildi. Kontrol etmek için Ayarlar → Eşitleme bölümünü açın.",
+  "rot.errChecking": "Eşitleme anahtarı başka bir cihazda değiştirildi. Trellis kimin değiştirdiğini kontrol ediyor: birazdan yeniden eşitleyin."
 }

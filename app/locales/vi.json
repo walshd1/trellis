@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} chưa được xác nhận nên không gửi gì tới đó.",
   "w5d.mailUnverifiedErr": "Hãy xác nhận địa chỉ trước: mở liên kết trong email xác nhận hoặc gửi lại email đó.",
   "w5d.mailVerify": "Gửi liên kết xác nhận",
-  "w5d.mailVerifySent": "Chúng tôi đã gửi liên kết xác nhận tới {to}. Mở liên kết để bắt đầu nhận email."
+  "w5d.mailVerifySent": "Chúng tôi đã gửi liên kết xác nhận tới {to}. Mở liên kết để bắt đầu nhận email.",
+  "rot.pendT": "Kiểm tra thay đổi khóa này",
+  "rot.pendBy": "{name} (dấu vân tay {fp}) đã đổi khóa đồng bộ của thư viện này. Thiết bị này chưa từng tin cậy thiết bị đó. Hãy so sánh dấu vân tay với dấu vân tay trong Cài đặt → Đồng bộ trên thiết bị đó.",
+  "rot.pendOld": "Một thiết bị đã đổi khóa đồng bộ của thư viện này mà không ký vào thay đổi: một phiên bản Trellis cũ hơn, hoặc một người chỉ biết cụm mật khẩu.",
+  "rot.ignore": "Bỏ qua",
+  "rot.use": "Dùng khóa mới",
+  "rot.mine": "Dấu vân tay của thiết bị này cho các lần đổi khóa: {fp}",
+  "rot.trusted": "Thiết bị tin cậy: {count}",
+  "rot.done": "Thiết bị này hiện dùng khóa mới.",
+  "rot.ignored": "Đã bỏ qua thay đổi khóa.",
+  "rot.errRefused": "Dữ liệu đồng bộ thuộc một khóa mà bạn đã chọn bỏ qua không được sử dụng.",
+  "rot.errPending": "Khóa đồng bộ đã bị đổi bởi một thiết bị mà thiết bị này không biết. Hãy mở Cài đặt → Đồng bộ để kiểm tra.",
+  "rot.errChecking": "Khóa đồng bộ đã được đổi trên một thiết bị khác. Trellis đang kiểm tra ai đã đổi: hãy đồng bộ lại sau giây lát."
 }

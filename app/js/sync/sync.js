@@ -329,7 +329,7 @@ const TrellisSync = (() => {
       const n = meta && Number.isSafeInteger(meta.gen) && meta.gen >= 0 && meta.gen <= 1e6 ? meta.gen : null;
       let ch = false;
       if (joinable(env)) { adopt(env.salt, k); if (n != null) cfg.gen = n; ch = true; }
-      else if (n != null && env.salt !== cfg.salt && !retiredHas(env.salt) && (n > ownGen() || (n === ownGen() && String(env.salt) > String(cfg.salt)))) { switchTo(env.salt, k, n, "follow"); ch = true; }
+      else if (n != null && env.salt !== cfg.salt && !retiredHas(env.salt) && (n > ownGen() || (n === ownGen() && String(env.salt) > String(cfg.salt))) && (!cfg.mayFollow || cfg.mayFollow(env.salt, n, meta))) { switchTo(env.salt, k, n, "follow"); ch = true; }
       if (env.salt === cfg.salt && meta && Array.isArray(meta.retired)) meta.retired.slice(0, 32).forEach(s => { if (typeof s === "string" && s !== cfg.salt && !retiredHas(s)) { retire(s); ch = true; } });
       if (env.salt !== cfg.salt) { cfg.oldAt = Date.now(); ch = true; }
       return ch;
@@ -869,7 +869,8 @@ const SyncEnc = (() => {
     bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist(),
     onFresh: (kind, info) => (globalThis.SyncFresh ? SyncFresh.hook(kind, info) : undefined), // js/sync/freshness.js, loaded before a sync
     // l-crypto: Argon2id for new salts and the upgrade of a PBKDF2 key; the write key's settings, generation and retired salts
-    auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw) });
+    auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw),
+    mayFollow: (...a) => !globalThis.document || SyncRot.may(...a) }); // a key change needs a trusted device's signature (js/sync/sync-rot.js, loaded before a sync; none in Node)
   /** The write key changed without a rotation here (it followed a newer key generation, or upgraded to Argon2id): the next
    * sync seals the whole snapshot again, and js/sync/devices.js re-registers this device's credential, keeping the others.
    * An upgrade here keeps the passphrase, so registered recovery words still open the key: their noted salt (device meta

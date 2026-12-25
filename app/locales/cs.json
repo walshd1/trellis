@@ -10378,5 +10378,17 @@
   "w5d.mailUnconfirmed": "{to} zatím není potvrzená, takže se tam nic neposílá.",
   "w5d.mailUnverifiedErr": "Nejprve potvrďte adresu: otevřete odkaz v potvrzovacím e-mailu, nebo ho pošlete znovu.",
   "w5d.mailVerify": "Poslat potvrzovací odkaz",
-  "w5d.mailVerifySent": "Poslali jsme potvrzovací odkaz na {to}. Otevřete ho a začnou vám chodit e-maily."
+  "w5d.mailVerifySent": "Poslali jsme potvrzovací odkaz na {to}. Otevřete ho a začnou vám chodit e-maily.",
+  "rot.pendT": "Zkontrolujte tuto změnu klíče",
+  "rot.pendBy": "{name} (otisk {fp}) změnilo synchronizační klíč této knihovny. Toto zařízení onomu zařízení dosud nedůvěřovalo. Porovnejte otisk s tím, který je na onom zařízení v Nastavení → Synchronizace.",
+  "rot.pendOld": "Některé zařízení změnilo synchronizační klíč této knihovny, aniž změnu podepsalo: starší verze Trellis, nebo někdo, kdo zná jen heslo.",
+  "rot.ignore": "Ignorovat",
+  "rot.use": "Použít nový klíč",
+  "rot.mine": "Otisk tohoto zařízení pro změny klíče: {fp}",
+  "rot.trusted": "Důvěryhodná zařízení: {count}",
+  "rot.done": "Toto zařízení nyní používá nový klíč.",
+  "rot.ignored": "Změna klíče byla ignorována.",
+  "rot.errRefused": "Synchronizační data pod klíčem, který jste se rozhodli ignorovat, nebyla použita.",
+  "rot.errPending": "Synchronizační klíč změnilo zařízení, které toto zařízení nezná. Otevřete Nastavení → Synchronizace a zkontrolujte to.",
+  "rot.errChecking": "Synchronizační klíč byl změněn na jiném zařízení. Trellis ověřuje, kdo jej změnil: za chvíli synchronizujte znovu."
 }
