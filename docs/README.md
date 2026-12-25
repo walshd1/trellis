@@ -9,6 +9,9 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 
 | Document | Status | About |
 |---|---|---|
+| `FEATURES.md` | Living | Every feature of the app, one row each, grouped by area, with a link to its guide chapter |
+| `guide/README.md` | Living | The user guide: its chapters and how to keep them current |
+| `guide/*.md` | Living | The user guide, one chapter per area (tasks, views, projects, pages, sync, sharing, security, import, integrations, AI, settings) |
 | `OPERATIONS.md` | Living | Running the sync server: settings, backups, upgrades, clusters (its environment table is generated) |
 | `RUNBOOKS.md` | Living | What to do for each monitoring alert |
 | `CAPACITY.md` | Living | How many nodes and proxies a large deployment needs |

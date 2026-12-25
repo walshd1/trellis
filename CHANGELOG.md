@@ -6,6 +6,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Documentation
+- A user guide: `docs/guide/` has sixteen chapters (getting started, tasks, views and search, review and calendar,
+  projects, team planning, pages, slip box, whiteboards, sync and devices, sharing, privacy and security, import and
+  export, integrations, AI, settings and accessibility), and `docs/FEATURES.md` lists every feature in one table per
+  area with a link to its chapter. Both are written from the code: labels are quoted as the app shows them, and each
+  feature says what it needs (a sync server, a shared space, an AI provider, one of the apps). The docs index test
+  (`scripts/docs-index.test.js`) covers the new files.
+
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context
   and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error, and has
