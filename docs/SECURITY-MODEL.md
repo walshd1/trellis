@@ -2376,21 +2376,40 @@ common implementation errors), each finding traced or reproduced on 127.0.0.1 be
   again after one ([Signed key changes](#signed-key-changes-the-librarys-sync-key); ROT-01 to ROT-06, RTS-01 to
   RTS-04). Both were listed as open below when this review was first written.
 
-**Still open** (found, not fixed):
+- A workspace connection link no longer binds whoever opens it: `POST /v1/workspace/{microsoft|google}/connect` also
+  returns a six-digit code that only the requesting app shows. The link's page asks for it (with a warning for a person
+  who was sent the link) before it redirects to the provider; five wrong codes end the link
+  (`server/test/workspace-connections.test.js` QBW-12). A confirmation inside the app would not have helped: an attacker
+  would confirm in their own app.
+- A passphrase reset can also remove every passkey and sign out every device (`signOutAll` on `POST
+  /account/api/reset`, a tick box on the reset form). Devices are signed out, never told to erase their data. Without the
+  tick the "passphrase changed" mail says how many passkeys and devices still have access (`server/test/accounts.test.js`
+  PA-22).
+- The preview of an invite link to an end-to-end encrypted space names the key wrap (epoch, role, tag) and no longer
+  hands it out; the join brings it, uses the invite and leaves a member record. The server drops the wrap of a used-up,
+  revoked or expired invite. The inviting device keeps the key that checks join proofs and no longer the link's key
+  (`server/test/spaces-e2e.test.js` SE2-08, `app/test/spaces-e2e.test.js` E2E-08).
+- A host name that resolves to a private address gets the answer of a name that does not exist (`502`, one message) on
+  the routes that fetch an address; an address written as a number is still refused as private
+  (`server/test/fetch-ics.test.js`, `server/test/ssrf.test.js` SSRF-09, `server/test/imap-capture.test.js` W13I-06).
+- Desktop request guard: a trailing dot is taken off the host before the check, so the client connects to the name and
+  addresses that were checked; the credential headers dropped on a redirect to another origin are the server's list
+  (`desktop/src-tauri/src/lib.rs` unit tests).
+- Wording: the note on an encrypted space now says that a removed member is shut out once an admin's device has given
+  the space a new key, and that a member's device which has not seen the removal may write under the old key for up to
+  48 hours.
+- The binding cookies of the OIDC and workspace sign-in flows are `__Host-` cookies over https, read under that name
+  only, and the Origin check of the cookie routes refuses a plain-http origin of the same host on a request that came
+  over TLS (`server/test/admin-oidc.test.js` LO-00, `workspace-connections.test.js` QBW-13,
+  `admin-second-factor.test.js` LA-10, `accounts-cross-origin.test.js` PX-09).
 
-- **A workspace connection link binds whoever opens it.** `POST /v1/workspace/{microsoft|google}/connect` returns a link
-  that needs no Trellis sign-in; a person who opens a link another library made and approves the provider's consent screen
-  connects their Microsoft 365 or Google account to that library. Needs a confirmation in the requesting app before the
-  tokens are stored.
-- **A passphrase reset of a hosted account keeps device credentials and passkeys** added before it, so an intruder's
-  device or passkey outlives the reset.
-- **An invite link's preview hands out the wrapped epoch key** without using an invite use, and expiry does not rotate the
-  key; the inviting device keeps the link key in plain device storage.
-- **Internal host names can be told from missing ones** by a token holder on the routes that fetch an address
-  (`/v1/fetch-ics`, `/v1/link-preview`, `/v1/webdav/request`, `/v1/integrations/prs`, Nextcloud and IMAP set-up).
-- **Desktop request guard:** a host written with a trailing dot is resolved a second time after the check, and fewer
-  credential headers are dropped on a redirect to another origin than on the server.
-- **Wording:** the app says a removed member "cannot read anything written after the removal"; the 48-hour grace window
-  and the cases in §5b make that too strong.
-- The binding cookies of the OIDC and workspace sign-in flows have no `__Host-` prefix; the Origin check of the cookie
-  routes compares the host and not the scheme (the CSRF header and JSON content type still gate every write).
+**Still open** (what the fixes above leave):
+
+- **Workspace link:** a person talked into typing a code that someone sent them along with the link still connects their
+  account to the sender's library. The page warns against exactly that.
+- **Reset without the tick** keeps passkeys and devices; that is the person's choice and the mail states it.
+- **Invite links:** whoever holds a link and also has the server's copy of the wrap (the server's operator, before the
+  invite ran out) can open the key of that epoch; only a key change ends that. An app from before this change joins by
+  link without a proof and waits for an admin to let it in. A copy of the inviting device's storage can make join proofs
+  for its open invites (it cannot open the key).
+- **Timing** can still tell a name that was looked up from one that was not; the answers are the same.

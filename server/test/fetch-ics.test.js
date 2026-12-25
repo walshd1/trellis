@@ -52,8 +52,15 @@ describe("W6S-01 calendar feed fetch through the sync server", () => {
   });
   test("a public-looking name that resolves to a private address is refused (DNS check, pinned connection)", async () => {
     const h3 = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { icsLookup: async () => [{ address: "192.168.1.10", family: 4 }] });
-    try { const r = await h3.api("GET", "/v1/fetch-ics?url=" + encodeURIComponent("https://calendar.example.com/feed.ics")); assert.equal(r.status, 403); }
-    finally { await h3.close(); }
+    // refused with the answer of a name that does not exist: a token holder cannot tell which names exist inside the
+    // server's network (regression: 403 "private network" against 502 "not found")
+    const h4 = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" }, { icsLookup: async () => { throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }); } });
+    try {
+      const priv = await h3.api("GET", "/v1/fetch-ics?url=" + encodeURIComponent("https://calendar.example.com/feed.ics"));
+      const none = await h4.api("GET", "/v1/fetch-ics?url=" + encodeURIComponent("https://calendar.example.com/feed.ics"));
+      assert.equal(priv.status, 502); assert.equal(none.status, 502); assert.equal(priv.text, none.text);
+      assert.match(priv.json.error, /could not be found, or it is on a private network/);
+    } finally { await h3.close(); await h4.close(); }
   });
   test("size, time, redirect-loop and content limits", async () => {
     assert.equal((await get(feedBase + "/big")).status, 413);

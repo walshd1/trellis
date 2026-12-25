@@ -226,8 +226,9 @@ A shared space is protected on its own. Your sync passphrase does not cover it.
   still sees the space's name, the members' names and roles, and who sends data and when.
 - In a space that is not end-to-end encrypted, whoever runs the server can read everything in it. The space's screen
   says "Not end-to-end encrypted".
-- A removed member keeps what was already synced to them. In an encrypted space they cannot read anything written
-  after the removal.
+- A removed member keeps what was already synced to them. In an encrypted space they cannot read what is written once
+  an admin's device has given the space a new key. A member's device that has not yet seen the removal may keep writing
+  under the old key for up to 48 hours.
 - An invite link lets whoever has it join until it expires or is used up. For an encrypted space it carries the key.
   Send it privately.
 - The protection of an encrypted space holds only as long as the app itself is genuine. A server that also serves you

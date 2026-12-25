@@ -86,7 +86,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("POST", "/hooks/in/:secret", { body: raw({ ct: ["*"], max: "maxJsonBody" }), why: "incoming webhooks take JSON, form or text from any service: src/push-hooks.js parseInbound keeps known fields only" });
   add("POST", "/slack/in/:secret", { body: raw({ ct: ["application/x-www-form-urlencoded", "application/json", "none"], max: 64 * 1024 }), why: "the Slack signature covers the exact bytes: verified before parsing (src/push-hooks.js slackVerify)" });
   add("POST", "/omni/in/:secret", { body: raw({ ct: ["application/json", "none"], max: 1024 * 1024 }), why: "the OmniProject HMAC covers the exact bytes: verified before parsing (src/int-omniproject.js)" });
-  add("GET", "/oauth/ws/begin", { q: { s: S.str({ max: 200 }) } });
+  add("GET", "/oauth/ws/begin", { q: { s: S.str({ max: 200 }), c: S.str({ max: 16 }) } });
   add("GET", "/oauth/ws/callback", { q: "*", why: "the provider's OAuth parameters (code, state, error, session_state …): generic checks; state and the binding cookie are checked by src/int-ws.js" });
   add("POST", "/hooks/ws/:provider/:secret", { params: { provider: /^(?:graph|google)$/ }, q: { validationToken: S.str({ max: 1024 }) }, body: raw({ ct: ["*"], max: 512 * 1024 }), why: "Microsoft Graph / Google push notifications, parsed by src/int-ws.js" });
   add("GET POST", "/p/:slug", { params: { slug: /^[^/]{1,200}$/ }, q: "*", body: raw({ ct: ["application/x-www-form-urlencoded"], max: 64 * 1024 }), why: "published pages: visitors' links may carry any query (generic checks); forms post urlencoded fields that src/publish.js reads field by field" });
@@ -156,7 +156,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("POST", AC + "/signin/passkey/options", { body: P("WebAuthn options request", 8192) });
   add("POST", AC + "/signin/passkey", { body: P("a WebAuthn assertion (src/webauthn.js)", 16384) });
   add("POST", AC + "/reset-request", { body: PUBACC(S.obj({ email: EMAIL })) });
-  add("POST", AC + "/reset", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE })) });
+  add("POST", AC + "/reset", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE, signOutAll: S.bool() })) });
   add("POST", AC + "/signout", { body: EMPTY });
   add("GET", AC + "/me");
   add("POST", AC + "/passphrase", { body: PUBACC(S.obj({ current: PASSPHRASE, passphrase: PASSPHRASE })) });

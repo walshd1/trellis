@@ -485,6 +485,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     const secret = crypto.randomBytes(16).toString("base64url"), id = "i" + crypto.randomBytes(6).toString("hex"), t = now();
     const inv = Object.assign({ id, role, mode, expiresAt: t + ttl * 1000, maxUses, uses: 0, createdBy: auth.memberId, createdAt: t }, body.keyWrap ? { keyWrap: body.keyWrap } : {}, shareOf ? { share: projShare ? { project: shareOf.project, level: shareOf.level } : { page: shareOf.page, level: shareOf.level } } : {});
     await update(auth.ns, async sp => {
+      for (const x of Object.values(sp.invites)) if (x.keyWrap && inviteState(x, t) !== "active") delete x.keyWrap; // expired, used or revoked: the wrap goes
       if (Object.keys(sp.invites).length >= INVITES_MAX) for (const [h, x] of Object.entries(sp.invites)) if (inviteState(x, t) !== "active") delete sp.invites[h];
       if (Object.keys(sp.invites).length >= INVITES_MAX) throw new HttpError(409, `the space has the most open invites it keeps (${INVITES_MAX}); revoke some`, { code: "invites_max" });
       sp.invites[sha256(secret)] = inv;
@@ -497,6 +498,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
       const e = Object.values(sp.invites).find(x => x.id === iid);
       if (!e) throw new HttpError(404, "invite not found");
       if (!e.revokedAt) { e.revokedAt = now(); record(sp, auth.ns, "invite.revoke", { by: auth.memberId, invite: iid }); }
+      delete e.keyWrap; // a revoked invite's key wrap is not kept
     });
     return send(res, 200, { ok: true });
   }
@@ -530,9 +532,14 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     };
     const c = check(sp);
     if (!c.inv) return fail(c.status, c.msg, c.code);
-    // step S8: a link invite of an e2e space hands its key wrap to the preview too (the secret's holder may join anyway): the
-    // joiner opens it with the link's k_inv and proves holding the space key when it joins (proof, checked by admins' devices)
-    if (body.preview === true) return send(res, 200, Object.assign({ spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt), e2e: !!sp.e2e }, sp.e2e && c.inv.mode === "link" && c.inv.keyWrap ? { keyWrap: c.inv.keyWrap } : {}));
+    // step S8: the preview of a link invite of an e2e space names the key wrap (its epoch, role and tag) and never hands it
+    // out: that is all a join proof is made of (the link's k_inv signs them). The wrap itself goes only to a join, which
+    // uses the invite once and leaves a member record; a preview that gave it away let a link's holder take the space key
+    // unseen, as often as they liked, and keep it after the link ran out.
+    if (body.preview === true) {
+      const w = sp.e2e && c.inv.mode === "link" && /^i2\.(\d{1,9})\.(admin|editor|commenter|viewer)\./.exec(String(c.inv.keyWrap || ""));
+      return send(res, 200, Object.assign({ spaceId: sid, name: sp.name, role: c.inv.role, mode: c.inv.mode, expiresAt: iso(c.inv.expiresAt), e2e: !!sp.e2e }, w ? { wrap: { epoch: Number(w[1]), role: w[2], tag: crypto.createHash("sha256").update(c.inv.keyWrap).digest().subarray(0, 16).toString("base64url") } } : {}));
+    }
     const name = cleanName(body.name, 80) || "Member";
     const keys = checkKeys(body); checkNodeId(body.node);
     if (body.proof !== undefined && (typeof body.proof !== "string" || !/^(p1\.\d{1,9}|p[23]\.\d{1,9}\.[A-Za-z0-9_-]{22})\.[A-Za-z0-9_-]{43}$/.test(body.proof))) throw new HttpError(400, "`proof` must be a join proof (p3.<epoch>.<invite tag>.<mac>)");
@@ -540,7 +547,7 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     let used = null;
     try {
       const r = await addMember(sid, Object.assign({ name, role: c.inv.role, node: body.node, addedBy: c.inv.createdBy, status: c.inv.mode === "link" ? "active" : "pending", inviteId: c.inv.id, event: "join" }, keys, {
-        check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = cc.inv; },
+        check: s => { const cc = check(s); if (!cc.inv) throw Object.assign(new HttpError(cc.status, cc.msg || "this invite is not valid", { code: cc.code || "invite_invalid" }), { joinFail: true }); cc.inv.uses++; used = Object.assign({}, cc.inv); if (cc.inv.uses >= cc.inv.maxUses) delete cc.inv.keyWrap; /* used up: the wrap is not kept */ },
       }));
       // round 10: the invite's page share goes to the new member (an admin's or the owner's invite, made under its rules)
       if (used && used.share && used.share.project && !sp.e2e) await update(ns, async s2 => { if (!s2.e2e && lookup(s2, r.memberId) && SH.applyInviteShare(s2, r.memberId, used.share)) record(s2, ns, "project.share", { by: used.createdBy, member: r.memberId, project: used.share.project, level: used.share.level, invite: used.id }); }); // G11

@@ -84,6 +84,22 @@ async function flow(h, spec = {}, tweak = {}) {
   return { s, loc, q, cb, bind, state: q.state, code };
 }
 
+test("LO-00 over https the binding cookie is __Host-trellis-oidc, and no other name is read", async () => {
+  const h = await startApp(Object.assign(ENV(), { TRELLIS_SYNC_TRUST_PROXY: "1" }));
+  try {
+    const tls = { "X-Forwarded-Proto": "https" };
+    const s = await fetch(h.base + "/admin/oidc/start", { redirect: "manual", headers: tls }); assert.equal(s.status, 302);
+    assert.match(s.headers.get("set-cookie"), /^__Host-trellis-oidc=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Secure; Max-Age=600$/);
+    const bind = /=([^;]+)/.exec(s.headers.get("set-cookie"))[1];
+    const q = Object.fromEntries(new URL(s.headers.get("location")).searchParams);
+    const code = "code-" + crypto.randomBytes(8).toString("hex");
+    idp.codes.set(code, { challenge: q.code_challenge, nonce: q.nonce, redirectUri: q.redirect_uri, spec: {} });
+    // the same value under the unprefixed name (which a sibling host or a plain-http page could have set): refused
+    const cb = await fetch(h.base + `/admin/oidc/callback?code=${code}&state=${encodeURIComponent(q.state)}`, { redirect: "manual", headers: Object.assign({ Cookie: "trellis-oidc=" + bind }, tls) });
+    assert.match(await cb.text(), /bad_state/);
+  } finally { await h.close(); }
+});
+
 test("LO-01 the good flow: PKCE, state, nonce; TOTP still asked by default", async () => {
   const h = await startApp(ENV());
   try {

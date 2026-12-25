@@ -196,6 +196,7 @@ const TrellisSpaces = (() => {
     const sv = meta().get("w5dServer", {}) || {}; // on our own server, our token ties the membership to our library
     const r = await call(j.host, "POST", "/v1/join", { token: cleanBase(sv.url) === j.host ? sv.token : null, body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
+    if (j.kinv) await (await e2e()).joined(wsId, j, node, r); // the invite's key wrap comes with the join, not the preview
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
     if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only
     afterJoin(wsId);

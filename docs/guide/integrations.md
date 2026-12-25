@@ -202,6 +202,10 @@ server once, so it works on every device. After the server's owner has set it up
 - turn starred Gmail into Inbox tasks, checked every 5 minutes;
 - post reminders and a daily digest to Microsoft Teams or Google Chat.
 
+When you press Connect, Trellis shows a six-digit code and opens the sign-in page, which asks for that code first. The
+code proves the page was opened from your own app. Never type a code that someone else sent you: that would connect
+your account to their library.
+
 Setup for the owner: [../integrations/microsoft-365.md](../integrations/microsoft-365.md) and
 [../integrations/google-workspace.md](../integrations/google-workspace.md).
 

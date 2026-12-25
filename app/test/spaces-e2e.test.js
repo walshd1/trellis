@@ -216,15 +216,23 @@ ok("E2E-08 link invites: the joiner opens the link's key, proves it, reads at on
     const O = await makeSpace(srv); O.put("tasks", { id: "base", title: "Shared base" }); await O.sync();
     const w = await O.e2e.linkWrap({ role: "editor" });
     const inv = await invite(O, "editor", "link", { keyWrap: w.keyWrap });
-    // the joiner: preview (the wrap) → open with k_inv from the link fragment → proof → join
+    // the joiner: preview (names the wrap, never hands it out) → proof with k_inv from the link fragment → join (brings
+    // the wrap, uses the invite) → open it. Regression: the preview gave the wrap away without using the invite.
     const L = device(srv, "Lee", { role: "editor" }); const me = await L.ident.get();
     const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
-    assert.strictEqual(pv.json.keyWrap, w.keyWrap); assert.strictEqual(pv.json.e2e, true);
+    assert.strictEqual(pv.json.keyWrap, undefined, "the preview hands out no key wrap"); assert.strictEqual(pv.json.e2e, true);
+    assert.deepStrictEqual(pv.json.wrap, { epoch: 1, role: "editor", tag: w.tag });
+    assert.ok(!JSON.stringify(pv.json).includes(w.keyWrap.split(".")[4]), "nor its ciphertext anywhere");
+    // the inviting device keeps the proof key, not the link's key
+    const rec = O.em.invites[w.tag]; assert.strictEqual(rec.kinv, undefined); assert.ok(/^[A-Za-z0-9_-]{43}$/.test(rec.pk)); assert.notStrictEqual(rec.pk, w.kinv);
     L.attach(O.spaceId, null, null, O.em.genesis);
-    await rejects(E2E.openInviteWrap(O.spaceId, pv.json.keyWrap, Buffer.from(new Uint8Array(32)).toString("base64url")), "bad_wrap", "a wrong k_inv");
-    const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv);
-    const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof });
-    assert.strictEqual(j.status, 201, j.text); assert.strictEqual(j.json.status, "active");
+    await rejects(E2E.openInviteWrap(O.spaceId, w.keyWrap, Buffer.from(new Uint8Array(32)).toString("base64url")), "bad_wrap", "a wrong k_inv");
+    const proof = await E2E.joinProof(O.spaceId, pv.json.wrap.epoch, w.kinv, me.kid, pv.json.wrap.tag, pv.json.wrap.role);
+    const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof });
+    assert.strictEqual(j.status, 201, j.text); assert.strictEqual(j.json.status, "active"); assert.strictEqual(j.json.keyWrap, w.keyWrap, "the join brings the wrap");
+    await rejects(L.e2e.takeInvite(j.json.keyWrap, w.kinv, "editor", { epoch: 1, tag: "A".repeat(22) }), "bad_wrap", "another wrap than the preview named");
+    const t = await L.e2e.takeInvite(j.json.keyWrap, w.kinv, "editor", pv.json.wrap); assert.strictEqual(t.proof, proof);
+    assert.strictEqual((await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true })).status, 410, "used once: no more previews");
     L.attach(O.spaceId, j.json.memberId, j.json.token, O.em.genesis); L.em.selfWraps = Object.assign({}, L.em.selfWraps);
     L.role = "viewer"; await L.sync(); L.role = "editor"; // reads before it is in the roster (read-only until then)
     assert.strictEqual(L.Store.get("tasks", "base").title, "Shared base");

@@ -229,6 +229,36 @@ describe("sign-up, verification, sign-in", () => {
     assert.equal(await refused(stranger), "unknown_user");
   });
 
+  test("PA-22 reset with signOutAll: passkeys and device credentials added before it stop working; without it they stay", async () => {
+    // regression: a reset ended the sessions only, so a device credential or passkey an intruder had added outlived it
+    const setup = async email => {
+      const c = await h.signup(email); const d = newDevice();
+      assert.equal((await c.call("POST", "/account/api/devices", Object.assign({ name: "Laptop", platform: "Linux" }, d))).status, 201);
+      const o = await c.call("POST", "/account/api/passkeys/options", { passphrase: PASS }); const k = softKey();
+      assert.equal((await c.call("POST", "/account/api/passkeys", { name: "Phone", credential: k.create(o.json.publicKey, h.base) })).status, 201);
+      const other = h.client();
+      assert.equal((await other.call("POST", "/account/api/reset-request", { email })).status, 202);
+      return { d, k, other, tok: tokenIn((await h.waitMail({ to: email, kind: "account-reset" })).text, "reset") };
+    };
+    const pkSignIn = async k => { const f = h.client(); const so = await f.call("POST", "/account/api/signin/passkey/options", {}); return (await f.call("POST", "/account/api/signin/passkey", { credential: k.get(so.json.publicKey, h.base) })).status; };
+    // without the option: both stay, and the mail says so
+    const a = await setup("reset-keep@example.org");
+    assert.equal((await a.other.call("POST", "/account/api/reset", { token: a.tok, passphrase: "a brand new passphrase" })).status, 200);
+    assert.equal((await h.api("GET", "/v1/tasks", { token: a.d.credential })).status, 200);
+    assert.equal(await pkSignIn(a.k), 200);
+    assert.match((await h.waitMail({ to: "reset-keep@example.org", kind: "account-changed" })).text, /1 passkey\(s\) and 1 device\(s\) added before the reset still have access/);
+    // with it: both are gone, the device is signed out without an erase order
+    const b = await setup("reset-all@example.org");
+    const r = await b.other.call("POST", "/account/api/reset", { token: b.tok, passphrase: "a brand new passphrase", signOutAll: true });
+    assert.equal(r.status, 200, r.text);
+    const gone = await h.api("GET", "/v1/tasks", { token: b.d.credential });
+    assert.equal(gone.status, 401); assert.equal(gone.json.code, "device_removed"); assert.equal(gone.json.wipe, false, "signed out, not erased");
+    assert.equal(await pkSignIn(b.k), 401);
+    assert.equal(r.json.account.passkeys.length, 0);
+    assert.match((await h.waitMail({ to: "reset-all@example.org", kind: "account-changed" })).text, /1 passkey\(s\) were removed and 1 device\(s\) were signed out/);
+    assert.equal((await b.other.call("POST", "/account/api/reset", { token: b.tok, passphrase: "a brand new passphrase", signOutAll: "yes" })).status, 400, "the flag is a boolean");
+  });
+
   test("PA-19 inputs are bounded: long and malformed bodies are refused", async () => {
     const c = h.client();
     assert.equal((await c.call("POST", "/account/api/signup", { email: "a@example.org", passphrase: "x".repeat(2000) })).status, 400);

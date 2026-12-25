@@ -17,6 +17,7 @@
    QBW-09  Gmail: starred mail → one Inbox task per thread, not again
    QBW-10  Calendar / Drive push channels: token, resource id, message numbers, renewal replaces and stops the old one
    QBW-11  routes: API tokens refused, not configured → 501, unknown hook secret → 404
+   QBW-12  the begin link asks for the 6-digit code the requesting app shows; five wrong codes end the link
    Run: node --test server/test/workspace-connections.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -55,7 +56,7 @@ async function until(fn, ms = 5000) { const t = Date.now(); while (Date.now() - 
 async function connect(provider, features, fake, extra = {}) {
   const r = await h.api("POST", `/v1/workspace/${provider}/connect`, { body: { features } });
   assert.equal(r.status, 200, r.text);
-  const begin = await fetch(r.json.url, { redirect: "manual" });
+  const begin = await fetch(r.json.url + "&c=" + r.json.code, { redirect: "manual" });
   assert.equal(begin.status, 302);
   const cookie = /trellis-ws=([^;]+)/.exec(begin.headers.get("set-cookie"))[0];
   const auth = new URL(begin.headers.get("location"));
@@ -88,8 +89,8 @@ test("QBW-01 Microsoft connect: PKCE, state bound to the browser, tokens kept on
   assert.equal(again.status, 400);
   // a sign-in begun in another browser (no binding cookie) is refused, and the begin link works once only
   const r = await h.api("POST", "/v1/workspace/microsoft/connect", { body: { features: ["calendar"] } });
-  const b1 = await fetch(r.json.url, { redirect: "manual" }); assert.equal(b1.status, 302);
-  const b2 = await fetch(r.json.url, { redirect: "manual" }); assert.equal(b2.status, 400);
+  const b1 = await fetch(r.json.url + "&c=" + r.json.code, { redirect: "manual" }); assert.equal(b1.status, 302);
+  const b2 = await fetch(r.json.url + "&c=" + r.json.code, { redirect: "manual" }); assert.equal(b2.status, 400);
   const { code, state } = graph.codes.approve(b1.headers.get("location"));
   const noCookie = await fetch(`${h.base}/oauth/ws/callback?code=${code}&state=${state}`);
   assert.equal(noCookie.status, 400);
@@ -369,6 +370,37 @@ test("QBW-10 Calendar and Drive push channels", async () => {
   assert.deepEqual([r.json.created, r.json.stopped], [1, 1]);
   assert.ok(google.stopped.includes(old.id));
   assert.ok(drv);
+});
+
+test("QBW-12 the begin link alone connects nothing: the code the app shows has to be typed", async () => {
+  // regression: whoever opened a link another library made, and approved the provider's consent, connected their own
+  // account to that library; the page now asks for the code shown in the requesting app
+  const r = await h.api("POST", "/v1/workspace/microsoft/connect", { body: { features: ["calendar"] } });
+  assert.match(r.json.code, /^[0-9]{6}$/);
+  const first = await fetch(r.json.url, { redirect: "manual" });
+  assert.equal(first.status, 200); assert.equal(first.headers.get("location"), null); assert.ok(!/trellis-ws=[A-Za-z0-9_-]{8}/.test(first.headers.get("set-cookie") || ""), "no binding before the code");
+  const html = await first.text();
+  assert.match(html, /name="c"/); assert.match(html, /If someone sent you this link/); assert.ok(!html.includes(r.json.code), "the page never shows the code");
+  assert.match(first.headers.get("content-security-policy"), /form-action 'self'/);
+  const wrong = String((Number(r.json.code) + 1) % 1000000).padStart(6, "0");
+  for (let i = 0; i < 4; i++) { const w = await fetch(r.json.url + "&c=" + wrong, { redirect: "manual" }); assert.equal(w.status, 400); assert.match(await w.text(), /not the one Trellis shows/); }
+  const fifth = await fetch(r.json.url + "&c=" + wrong, { redirect: "manual" }); assert.equal(fifth.status, 400); assert.match(await fifth.text(), /Too many wrong codes/);
+  const late = await fetch(r.json.url + "&c=" + r.json.code, { redirect: "manual" }); assert.equal(late.status, 400, "after five wrong codes the link is dead, the right code too");
+});
+
+test("QBW-13 over https the binding cookie is __Host-trellis-ws, and no other name is read", async () => {
+  const was = h.config.publicUrl; h.config.publicUrl = "https://ws.example";
+  try {
+    const r = await h.api("POST", "/v1/workspace/microsoft/connect", { body: { features: ["calendar"] } });
+    const local = u => h.base + new URL(u).pathname + new URL(u).search;
+    const b = await fetch(local(r.json.url) + "&c=" + r.json.code, { redirect: "manual" }); assert.equal(b.status, 302);
+    assert.match(b.headers.get("set-cookie"), /^__Host-trellis-ws=[A-Za-z0-9_-]{20,}; Path=\/; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/);
+    const value = /=([^;]+)/.exec(b.headers.get("set-cookie"))[1];
+    const { code, state } = graph.codes.approve(b.headers.get("location"));
+    // the same value under the unprefixed name (which a sibling host could have set): refused
+    const tossed = await fetch(`${h.base}/oauth/ws/callback?code=${code}&state=${state}`, { headers: { Cookie: "trellis-ws=" + value } });
+    assert.equal(tossed.status, 400); assert.match(await tossed.text(), /another browser/);
+  } finally { h.config.publicUrl = was; }
 });
 
 test("QBW-11 routes: API tokens refused, unconfigured provider, disconnect", async () => {

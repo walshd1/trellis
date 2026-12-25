@@ -31,7 +31,7 @@ const dns = require("node:dns");
 const { sealerFor } = require("./sealed-secrets");
 const { atomicWrite, sha256 } = require("./store");
 const { nsLibraries } = require("./ns-jobs");
-const { isBlocked } = require("./safe-fetch");
+const { isBlocked, isUnknownName } = require("./safe-fetch");
 const { imapFetch } = require("./fetch-profiles");
 const { parseRaw, decodeWords, inertImages, cleanMailText } = require("./email-in");
 const T = require("./trellis");
@@ -275,7 +275,12 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       a = Array.isArray(a) ? a : [a]; if (!a.length) throw new ImapError("unreachable", "the mail server's name could not be found");
       return { address: a[0].address, family: a[0].family || net.isIP(a[0].address) };
     }
-    return safe.vet(new URL(`https://${net.isIP(host) === 6 ? `[${host}]` : host}/`), { what: "mail server" }); // the same checks as every outgoing request
+    // the same checks as every outgoing request. A host name gets one answer whether it was not found or resolves to a
+    // private address (else the set-up form tells which names exist inside the server's network)
+    return safe.vet(new URL(`https://${net.isIP(host) === 6 ? `[${host}]` : host}/`), { what: "mail server" }).catch(e => {
+      if (isUnknownName(e)) throw new ImapError("unreachable", "the mail server's name could not be found, or it is on a private network (an administrator can allow that with TRELLIS_IMAP_ALLOW_PRIVATE=1)");
+      throw e;
+    });
   }
   /** Connected, TLS, logged in → Conn. */
   async function open(c, password) {

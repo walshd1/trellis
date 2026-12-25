@@ -187,6 +187,18 @@ describe("account e-mail links open the listed app origin the request came from"
   });
 });
 
+test("PX-09 the Origin's scheme counts: a plain-http page of this server's host is refused over https", async () => {
+  const { startBilling } = require("./billing-helpers");
+  const h = await startBilling({ TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.org", TRELLIS_SYNC_SAAS_ALLOW_HTTP: "1" });
+  try {
+    await h.signup("scheme@example.org");
+    const signin = Origin => fetch(h.base + "/account/api/signin", { method: "POST", headers: { "Content-Type": "application/json", Origin }, body: JSON.stringify({ email: "scheme@example.org", passphrase: PASS }) });
+    const plain = await signin("http://sync.example.org");
+    assert.equal(plain.status, 403); assert.equal((await plain.json()).code, "csrf");
+    assert.equal((await signin("https://sync.example.org")).status, 200);
+  } finally { await h.close(); }
+});
+
 test("PX-08 billing mails link to the listed web origin the payer last signed in from, else the public URL", async () => {
   const { startBilling, subObj } = require("./billing-helpers");
   const h = await startBilling({ TRELLIS_SYNC_SAAS_APP_ORIGINS: WEB, TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.org", TRELLIS_SYNC_SAAS_ALLOW_HTTP: "1" });

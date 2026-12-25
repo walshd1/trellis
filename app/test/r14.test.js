@@ -228,7 +228,7 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
   // the link's holder (k_inv from the fragment) proves it and is let in with the invite's role
   const L = device(srv, "Lee", { role: "admin" }); const me = await L.ident.get(); L.attach(O.spaceId, null, null, O.em.genesis);
   const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
-  const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
+  const t = await L.e2e.takeInvite(w.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
   const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof }); assert.strictEqual(j.status, 201, j.text);
   assert.deepStrictEqual((await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`))).filter(d => d.add), [{ add: me.kid, role: "admin" }]);
 });

@@ -326,6 +326,10 @@ Some Trellis Sync servers have accounts. Settings → Sync → Account appears o
   account".
 - "Sign out" ends the session in this browser. The device keeps syncing until you remove it.
 - Changing or resetting the account passphrase signs out every other browser.
+- Devices and passkeys keep working after a reset. If someone else may have used your account, tick "Also remove
+  passkeys and sign out every device" on the reset form: every passkey is removed and every device is signed out
+  (devices keep their data and must be added again). Without the tick, the confirmation e-mail says how many passkeys
+  and devices still have access.
 
 The account passphrase signs you in to the server. It is not the sync passphrase: the sync passphrase encrypts your
 data and the server never has it. Deleting an account is described in

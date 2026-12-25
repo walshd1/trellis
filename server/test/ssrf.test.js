@@ -271,11 +271,12 @@ describe("SSRF-01..09 outgoing requests to user-supplied URLs (real server proce
   test("SSRF-09 link previews and plug-in download: private names refused, redirects from an allowed host to a private one refused", async () => {
     const h0 = hits.length;
     for (const name of ["internal.public-example.com", "v6mapped.public-example.com", "mixed.public-example.com"]) {
-      assert.equal((await api("GET", "/v1/link-preview?url=" + encodeURIComponent(`http://${name}:${P}/page`))).status, 403, name);
-      assert.equal((await api("POST", "/v1/plugins/fetch", { url: `http://${name}:${P}/p.zip` })).status, 403, name);
+      // refused with the answer of a name that does not exist (502), so internal names cannot be told from missing ones
+      assert.equal((await api("GET", "/v1/link-preview?url=" + encodeURIComponent(`http://${name}:${P}/page`))).status, 502, name);
+      assert.equal((await api("POST", "/v1/plugins/fetch", { url: `http://${name}:${P}/p.zip` })).status, 502, name);
     }
     const lp = await api("GET", "/v1/link-preview?url=" + encodeURIComponent(`http://redir.public-example.com:${P}/redir-private`));
-    assert.equal(lp.status, 403, lp.text);
+    assert.equal(lp.status, 502, lp.text); // the redirect names a host that resolves to a private address: the "not found" answer
     assert.deepEqual(reached(h0, /internal-admin|\/page|p\.zip/), []);
   });
 });

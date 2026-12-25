@@ -824,6 +824,45 @@ pub fn run() {
 mod tests {
     use super::*;
 
+    // regression: "example.com." passed the check as "example.com" and was then looked up a second time by the client
+    #[test]
+    fn a_trailing_dot_is_taken_off_the_address_before_the_check() {
+        let mut u = url::Url::parse("https://example.com./feed.ics?x=1").unwrap();
+        without_trailing_dot(&mut u).unwrap();
+        assert_eq!(u.as_str(), "https://example.com/feed.ics?x=1");
+        assert_eq!(
+            u.host_str(),
+            Some(host_of(&u).unwrap().as_str()),
+            "the client connects to the name that was checked"
+        );
+        let mut plain = url::Url::parse("http://10.0.0.1:8080/").unwrap();
+        without_trailing_dot(&mut plain).unwrap();
+        assert_eq!(plain.as_str(), "http://10.0.0.1:8080/");
+    }
+
+    // regression: only five names were dropped on a redirect to another origin; the server drops more
+    #[test]
+    fn credential_headers_dropped_on_a_cross_origin_redirect() {
+        for h in [
+            "Authorization",
+            "cookie",
+            "Proxy-Authorization",
+            "PRIVATE-TOKEN",
+            "X-Api-Key",
+            "x-goog-api-key",
+            "api-key",
+            "X-Redmine-API-Key",
+            "X-Bugzilla-Api-Key",
+            "Shortcut-Token",
+            "X-Auth-Token",
+        ] {
+            assert!(is_credential_header(h), "{h}");
+        }
+        for h in ["accept", "content-type", "depth", "if-none-match"] {
+            assert!(!is_credential_header(h), "{h}");
+        }
+    }
+
     #[test]
     fn locked_survives_a_poisoned_lock() {
         let m = Arc::new(Mutex::new(vec![1]));

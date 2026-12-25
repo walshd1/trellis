@@ -152,7 +152,8 @@ describe("W13I IMAP folder capture (fake server over TLS)", { skip: !haveOpenssl
 
   test("W13I-06 a host resolving to 127.0.0.1 is refused without the allow flag", async () => {
     const r = await h2.api("PUT", "/v1/integrations/imap", { body: cfg() });
-    assert.equal(r.status, 400); assert.equal(r.json.code, "blocked");
+    // a host NAME gets the answer of one that was not found (the form must not tell which names exist inside the network)
+    assert.equal(r.status, 400); assert.equal(r.json.code, "unreachable"); assert.match(r.json.error, /could not be found, or it is on a private network/);
     const ip = await h2.api("PUT", "/v1/integrations/imap", { body: cfg({ host: "127.0.0.1" }) });
     assert.equal(ip.status, 400); assert.equal(ip.json.code, "blocked");
     assert.equal((await h2.api("PUT", "/v1/integrations/imap", { body: cfg({ port: 2525 }) })).json.code, "port", "ports other than 993 / 143 are refused");

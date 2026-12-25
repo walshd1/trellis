@@ -295,6 +295,10 @@ test("LA-10 cookies, CSRF and no CORS", async () => {
     assert.equal((await w({ "X-Trellis-CSRF": csrf, "Content-Type": "application/x-www-form-urlencoded" }, "code=000000")).status, 415, "form posts refused");
     assert.equal((await w({ "X-Trellis-CSRF": csrf, Origin: h.base })).json.code, "bad_code", "same origin + header: through to the code check");
     assert.equal((await h.api("POST", "/admin/api/login", { token: null, body: { name: "alice", password: PW }, headers: { Origin: "https://evil.example" } })).json.code, "csrf", "login CSRF");
+    // the Origin's scheme counts: over TLS (here: said by the trusted proxy) a plain-http page of the same host is refused
+    const overTls = Origin => h.api("POST", "/admin/api/login", { token: null, body: { name: "alice", password: "wrong password here" }, headers: { Origin, "X-Forwarded-Proto": "https" } });
+    assert.equal((await overTls(h.base)).json.code, "csrf", "http://<this host> on a request that came over https");
+    assert.notEqual((await overTls(h.base.replace("http:", "https:"))).json.code, "csrf", "https://<this host> passes the Origin check");
     const cors = await h.api("GET", "/admin/api/state", { token: null, headers: { Origin: "https://app.example" } });
     assert.equal(cors.headers.get("access-control-allow-origin"), null, "no CORS on /admin even for an allowed origin");
     const opt = await fetch(h.base + "/admin/api/login", { method: "OPTIONS", headers: { Origin: "https://app.example", "Access-Control-Request-Method": "POST" } });

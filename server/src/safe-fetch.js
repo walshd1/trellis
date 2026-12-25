@@ -89,6 +89,8 @@ const isBlocked = e => !!e && e.code === "ERR_SSRF_BLOCKED";
 /** An outgoing request that got no HTTP answer: a refused (private) address, a name that does not resolve, a refused or
  *  timed-out connection (the TypeError safeFetch throws, like global fetch). Callers give all of them one message. */
 const isUnreachable = e => isBlocked(e) || e instanceof TypeError;
+/** vet() refused a host name after looking it up: it was not found, or it resolves to a private address. One answer for both. */
+const isUnknownName = e => !!e && (e.byLookup === true || (e instanceof TypeError && /host name could not be found/.test(e.message)));
 const fetchFailed = (cause, message = "fetch failed") => Object.assign(new TypeError(message), { cause });
 const hostOf = u => u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 const defaultLookup = host => dns.promises.lookup(host, { all: true, verbatim: true }); // looked up at call time (tests shim it)
@@ -142,7 +144,9 @@ function createSafeFetch(opts = {}) {
       if (!Array.isArray(addrs)) addrs = addrs && addrs.address ? [addrs] : [];
     }
     if (!addrs.length) throw fetchFailed(null, `the ${what}'s host name could not be found`);
-    if (!allowed && addrs.some(a => ipBlocked(a.address))) throw new BlockedError(`the ${what} is on a private network${allowHint}`);
+    // byLookup: a host NAME that resolved to a private address. A caller that answers a token holder gives it the answer
+    // of a name that was not found (isUnknownName below), so the two cannot be told apart from outside
+    if (!allowed && addrs.some(a => ipBlocked(a.address))) throw Object.assign(new BlockedError(`the ${what} is on a private network${allowHint}`), { byLookup: !net.isIP(host) });
     const a = addrs[0];
     return { address: a.address, family: a.family || net.isIP(a.address) };
   }
@@ -229,4 +233,4 @@ function createSafeFetch(opts = {}) {
   return { fetch: safeFetch, vet, checkSyntax, checkSaved, isAllowed };
 }
 
-module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable };
+module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable, isUnknownName };

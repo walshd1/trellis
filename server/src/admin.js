@@ -243,8 +243,10 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /** The request's Origin, when sent, must be this server (login CSRF, cross-site posts). */
   function sameOrigin(req) {
     const o = req.headers.origin; if (!o) return;
-    let a, b; try { a = new URL(o).host.toLowerCase(); b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    if (a !== b && a !== hostOf(req)) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
+    // the scheme counts too: a plain-http page of this host (one a network attacker can write) is not this origin when
+    // the request came over TLS. (An https Origin on a request this server saw as http is a TLS proxy in front: allowed.)
+    if ((a !== b && a !== hostOf(req)) || (plain && secureReq(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
   }
   /** A state-changing request: JSON only, same origin, and for a cookie session the CSRF header. */
   function checkWrite(req, sess) {
@@ -791,7 +793,8 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
 
   /* ---------- single sign-on ---------- */
-  const OIDC_COOKIE = "trellis-oidc";
+  /** The sign-in flow's binding cookie: "__Host-trellis-oidc" over https (Path=/, Secure), "trellis-oidc" over plain http. */
+  const oidcCookie = secure => (secure ? "__Host-trellis-oidc" : "trellis-oidc");
   /** A small HTML answer for the browser (sign-in finished or failed); a same-site link back to /admin. */
   function htmlPage(res, status, title, text, headers = {}) {
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -814,12 +817,13 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         if (logger) logger.warn("single sign-on could not start", { code: e.code || null, err: String(e && e.message || e).slice(0, 300) });
         return htmlPage(res, 502, "Single sign-on is unavailable", (e.code ? e.message + ` (${e.code})` : "The identity provider could not be reached.") + " Sign in with your name and password instead.");
       }
-      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": `${OIDC_COOKIE}=${r.bind}; Path=/admin/oidc; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=600` });
+      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": `${oidcCookie(secure)}=${r.bind}; Path=${secure ? "/" : "/admin/oidc"}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=600` });
       return res.end();
     }
-    const clear = { "Set-Cookie": `${OIDC_COOKIE}=; Path=/admin/oidc; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0` };
+    const clear = { "Set-Cookie": `${oidcCookie(secure)}=; Path=${secure ? "/" : "/admin/oidc"}; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0` };
     if (ipThrottled(req)) return htmlPage(res, 429, "Too many attempts", "Try again later.", clear);
-    const bind = (/(?:^|;\s*)trellis-oidc=([A-Za-z0-9_-]{43})(?:;|$)/.exec(String(req.headers.cookie || "")) || [])[1] || "";
+    // only the name set for this transport: over https the __Host- one, which a sibling host or a plain-http page cannot set
+    const bind = (String(req.headers.cookie || "").slice(0, 8192).split(";").map(x => x.trim()).map(x => /^([^=]+)=([A-Za-z0-9_-]{43})$/.exec(x)).find(m => m && m[1] === oidcCookie(secure)) || [])[2] || "";
     if (url.searchParams.get("error")) { audit("admin.signin", { result: "fail", via: "oidc", reason: "provider:" + String(url.searchParams.get("error")).slice(0, 40) }); return htmlPage(res, 403, "Sign-in cancelled", "The identity provider did not sign you in.", clear); }
     let who;
     try { who = await oidc.callback({ state: url.searchParams.get("state"), code: url.searchParams.get("code"), bind }); }

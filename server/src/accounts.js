@@ -263,8 +263,10 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   function sameOrigin(req) {
     const o = req.headers.origin; if (!o) return;
     if (appOrigin(req)) return; // a listed app origin (bearer sessions only, see presented)
-    let a, b; try { a = new URL(o).host.toLowerCase(); b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    if (a !== b && a !== hostOf(req)) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
+    // the scheme counts too: a plain-http page of this host (one a network attacker can write) is not this origin when
+    // the request came over TLS. (An https Origin on a request this server saw as http is a TLS proxy in front: allowed.)
+    if ((a !== b && a !== hostOf(req)) || (plain && secureReq(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
   }
   /** A state-changing request: same origin, JSON, and with a session the CSRF header. */
   function checkWrite(req, sess) {
@@ -553,11 +555,17 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (!e || e.kind !== "account-reset" || !(e.expiresAt > now())) { if (authFails) authFails.hit(ip); throw new HttpError(410, "this link has expired or was used; ask for a new one", { code: "link_expired" }); }
     const bad = U.passphraseProblem(b.passphrase); if (bad) throw new HttpError(400, bad, { code: "weak_passphrase" });
     const pw = await U.hashPassphrase(b.passphrase);
-    const a = await editAccount(e.ns, x => { if (x.id !== e.accountId) throw new HttpError(410, "this link has expired", { code: "link_expired" }); x.pw = pw; x.pwChangedAt = iso(); });
+    // signOutAll: the person thinks someone else had access. Passkeys and device credentials added before the reset would
+    // outlive it (an intruder's too), so they go as well; the devices are signed out, never asked to erase their data.
+    const all = b.signOutAll === true; let hadKeys = 0;
+    const a = await editAccount(e.ns, x => { if (x.id !== e.accountId) throw new HttpError(410, "this link has expired", { code: "link_expired" }); x.pw = pw; x.pwChangedAt = iso(); hadKeys = (x.passkeys || []).length; if (all) x.passkeys = []; });
     await store.revokeSecret(e.ns, "account-reset");
     await store.revokeSecret(e.ns, "account-session"); // every session ends: whoever knew the old passphrase is signed out
-    audit("account.reset", { target: "account:" + a.id, actor: "account:" + a.id });
-    sendMail(a.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was just reset, and every browser was signed out. If this wasn't you, reset it again at once and tell the operator of this service.\n`, "changed");
+    const { live } = await devices.entries(e.ns); let gone = 0;
+    if (all) { await store.revokeSecret(e.ns, "account-passkey"); for (const d of live) if ((await devices.removeFor(e.ns, d.id, { byName: "your account", wipe: false })) >= 0) gone++; }
+    audit("account.reset", { target: "account:" + a.id, actor: "account:" + a.id, signOutAll: all, passkeys: all ? hadKeys : 0, devices: gone });
+    const kept = all ? `${hadKeys} passkey(s) were removed and ${gone} device(s) were signed out; add them again from a device you trust.` : (hadKeys || live.length ? `${hadKeys} passkey(s) and ${live.length} device(s) added before the reset still have access. If you do not know one of them, remove it under Settings → Sync → Account, or reset again and choose to sign out everything.` : "");
+    sendMail(a.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was just reset, and every browser was signed out. ${kept}\n\nIf this wasn't you, reset it again at once and tell the operator of this service.\n`, "changed");
     const s = await openSession(req, e.ns, a, "pwd");
     return sendSession(req, res, send, 200, { account: await view({ ns: e.ns, account: a }) }, s);
   }

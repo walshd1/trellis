@@ -200,8 +200,9 @@ that check, on the device that made the link; anyone who gets the link first get
 - Publishing an item uploads a readable copy of that item and needs an extra tick. The copy is not updated
   automatically.
 - A member's device that is new waits with "Waiting for an admin's device to give this device the space key".
-- When a member is removed, the space gets a new key. The removed member keeps what was already synced, but cannot
-  read anything written after the removal.
+- When a member is removed, an admin's device gives the space a new key. The removed member keeps what was already
+  synced, and cannot read what is written under the new key. A member's device that has not yet seen the removal may
+  keep writing under the old key for up to 48 hours.
 - Large files attached to tasks go to the uploader's own sync server and are not sealed with the space's key.
 - The protection holds only as long as the app itself is genuine. A server that also serves you the Trellis app could
   serve a changed one. Use the desktop or mobile app, or a web address that is not the sync server, if that matters

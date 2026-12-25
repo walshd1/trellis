@@ -9,7 +9,8 @@
    SE2-05 what a member's sync request may carry: v4 envelopes of its own kid in an e2e space; v4 batches refused in plain spaces
    SE2-06 sealed comment operations: commenter and up, own kid only, stored opaquely, read with ?since=
    SE2-07 sealed live messages: relayed in e2e spaces only, w (editing) needs editor, `to` reaches one member, nothing kept
-   SE2-08 link invites of an e2e space: the preview hands over the key wrap; the joiner's proof is kept and shown to members
+   SE2-08 link invites of an e2e space: the preview names the key wrap (epoch, role, tag) and never hands it out; the join
+          brings it; a used-up or revoked invite keeps no wrap; the joiner's proof is kept and shown to members
    SE2-09 a hosted organisation's removal (removeLibraryMembers): token revoked, pending member gone, the space shows a
           re-key due (rekey) to every member until an admin's device signs the removal and a rotation
    Run: cd server && node --test test/spaces-e2e.test.js */
@@ -173,18 +174,27 @@ describe("end-to-end encrypted spaces (S8): server", () => {
     const raw = fs.readFileSync(path.join(h.dataDir, nsOf(sp.spaceId), "comments.json"), "utf8"); assert.ok(!raw.includes("plain"));
   });
 
-  test("SE2-08 link invites: the preview hands over the key wrap; the join proof is kept and shown to members", async () => {
+  test("SE2-08 link invites: the preview names the key wrap and keeps it; the join brings it; the join proof is kept and shown to members", async () => {
     const sp = await space("Links");
     const ed = await h.member(sp.spaceId, "editor");
-    const kw = "i1.1." + "a".repeat(16) + "." + "b".repeat(40);
+    const kw = "i2.1.editor." + "a".repeat(16) + "." + "b".repeat(40);
     const inv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "link", keyWrap: kw } });
     const pv = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, preview: true } });
-    assert.equal(pv.json.keyWrap, kw); assert.equal(pv.json.e2e, true);
+    // regression: the preview handed the wrap to anyone with the link, without using the invite
+    assert.equal(pv.json.keyWrap, undefined); assert.ok(!pv.text.includes("b".repeat(40))); assert.equal(pv.json.e2e, true);
+    assert.deepEqual(pv.json.wrap, { epoch: 1, role: "editor", tag: crypto.createHash("sha256").update(kw).digest().subarray(0, 16).toString("base64url") });
     const jk = deviceKeys(); const proof = "p1.1." + "c".repeat(43);
     const bad = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof: "nope" } });
     assert.equal(bad.status, 400, "a malformed proof");
     const j = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof } });
-    assert.equal(j.status, 201); assert.equal(j.json.status, "active");
+    assert.equal(j.status, 201); assert.equal(j.json.status, "active"); assert.equal(j.json.keyWrap, kw, "the join brings the wrap");
+    const stored = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(h.dataDir, nsOf(sp.spaceId), "space.json"), "utf8")).invites);
+    assert.ok(!stored().includes("b".repeat(40)), "used as often as it may be: the wrap is not kept");
+    const kw2 = "i2.1.viewer." + "a".repeat(16) + "." + "d".repeat(40);
+    const inv2 = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "viewer", mode: "link", keyWrap: kw2 } });
+    assert.ok(stored().includes("d".repeat(40)));
+    assert.equal((await h.api("DELETE", `/v1/spaces/${sp.spaceId}/invites/${inv2.json.inviteId}`, { token: sp.token })).status, 200);
+    assert.ok(!stored().includes("d".repeat(40)), "revoked: the wrap is not kept");
     const asOwner = (await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.members.find(m => m.id === j.json.memberId);
     assert.equal(asOwner.proof, proof); assert.equal(asOwner.kid, jk.kid);
     const plainInv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "approve" } });

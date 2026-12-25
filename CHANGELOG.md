@@ -15,6 +15,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- The remaining items of the security review of 25 December 2026 (docs/SECURITY-MODEL.md):
+  - Connecting Microsoft 365 or Google: the sign-in page asks for a six-digit code that only the app that asked shows,
+    so a link sent to someone else cannot connect their account to the sender's library.
+  - Resetting an account's passphrase can also remove every passkey and sign out every device (a tick box; devices
+    keep their data). Without it, the confirmation mail says how many passkeys and devices still have access.
+  - An invite link to an end-to-end encrypted space gives the key only to a join, which uses the invite; the preview
+    no longer hands it out. Used, revoked and expired invites keep no key on the server, and the inviting device no
+    longer stores the link's key. Apps from before this change need an admin to let them in after joining by link.
+  - The server gives one answer for a host name that does not exist and one that points into a private network.
+  - Desktop app: a host written with a trailing dot is checked and connected to under the same name; more credential
+    headers are dropped when a redirect leads to another site.
+  - The sign-in flow cookies are bound to the host (`__Host-`) over https, and a plain-http page of the server's own
+    host is refused as another origin.
+  - The note on encrypted spaces says what a removed member can still read more exactly.
+
 - **A changed sync key is followed only when a trusted device signed the change.** A device used to follow any data
   that named a higher key generation and that a typed passphrase opened, so someone who knew an old passphrase and
   could write to the sync location could move a device to a key of their own. The device that changes the passphrase
