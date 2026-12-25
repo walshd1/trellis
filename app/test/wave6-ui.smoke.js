@@ -110,6 +110,19 @@ const T = async (id, fn, o = {}) => {
     await ev(() => { S.settings.calHolidays = false; saveSettings(); S.ui.calMode = "month"; render(); }); await settle(p);
     ok(!/Christmas Day/.test(await ev(() => document.querySelector("#viewBody").innerText)), "holidays can be switched off");
   });
+  /* W6U-05b: when today is a holiday, today's number keeps its own colours (the ink on the accent circle), not the
+     holiday red on the accent circle, which was too faint to read; another holiday's number is still red. Found by
+     the a11y audit on a 25 December. */
+  await T("W6U-05b", async ({ p, ev, ok, go }) => {
+    await ev(() => Lazy.load("calendar"));
+    const days = await ev(() => { const t = today(), o = addDays(t, t.slice(8) === "15" ? 1 : (15 - Number(t.slice(8)))); S.settings.holidayCountry = "none"; S.settings.holidayDates = [t, o]; saveSettings(); S.ui.calMode = "month"; S.ui.calDay = t; return { t, o }; });
+    await go("calendar"); await p.waitForSelector(`#viewBody .tc-cell.today.w6u-holday[data-v="${days.t}"]`, { timeout: 15000 }); await settle(p);
+    const c = await ev(d => { const css = (el, k) => getComputedStyle(el)[k], num = v => document.querySelector(`#viewBody .tc-cell[data-v="${v}"] .tc-dn`), probe = document.createElement("i");
+      document.body.appendChild(probe); const col = v => { probe.style.color = `var(${v})`; return css(probe, "color"); }; const ink = col("--accent-ink"), red = col("--p1"), acc = col("--accent"); probe.remove();
+      return { today: css(num(d.t), "color") === ink && css(num(d.t), "backgroundColor") === acc, other: css(num(d.o), "color") === red, marked: document.querySelector(`#viewBody .tc-cell[data-v="${d.o}"]`).classList.contains("w6u-holday") }; }, days);
+    ok(c.today, "today's number on a holiday has the accent circle and its ink");
+    ok(c.other && c.marked, "another holiday's number is red");
+  });
 
   /* W6U-06 TickTick: Summary is a Smart list in the sidebar */
   await T("W6U-06", async ({ ev, ok }) => {

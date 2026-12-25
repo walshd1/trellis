@@ -652,6 +652,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   (a new page field, `postAt`; a sub-page without one counts from the day it was made). The line is `[[news]]` or
   `[[news:<page id>]]`, so a home page can show another page's news. Published pages and exports leave the block
   out. Tests: IG-64, IGU-54.
+- App, fix: on a holiday, today's number in the month calendar was holiday red on the accent circle, too faint to read
+  (the a11y audit failed on 25 December). Today's number keeps the accent circle's own ink; other holidays stay red.
+  Tests: W6U-05b.
 - App, fix: a whiteboard opened in the moment its code was still loading stayed empty until the page was drawn again.
   The page drew the board's slot (the first files of the group had run) but nothing mounted the board when the load
   ended. The start-up part now mounts it then. This made IG-57 fail now and then. Tests: EDG-91.
