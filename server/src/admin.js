@@ -58,7 +58,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
-const { cookieValue } = require("./http-util");
+const { cookieValue, htmlEsc: esc } = require("./http-util");
 const { sha256 } = require("./store");
 const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
@@ -787,7 +787,6 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   const oidcSet = (secure, value, maxAge) => setCookie("trellis-oidc", secure, value, { maxAge, sameSite: "Lax", devPath: "/admin/oidc" });
   /** A small HTML answer for the browser (sign-in finished or failed); a same-site link back to /admin. */
   function htmlPage(res, status, title, text, headers = {}) {
-    const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     const refresh = status === 200 ? '<meta http-equiv="refresh" content="0;url=/admin">' : "";
     res.writeHead(status, Object.assign({ "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", "Cache-Control": "no-store" }, headers));
     res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">${refresh}<title>${esc(title)}</title></head><body><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/admin">Back to server administration</a></p></body></html>`);

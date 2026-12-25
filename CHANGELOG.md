@@ -112,6 +112,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
   is used.
 
+### Clean code: what the second audit left
+
+- Request gate: a passthrough body can name the top-level fields its handler reads as text, a number or a boolean
+  (`inbound.js` `scalars`); the admin and account routes declare theirs, so an object sent where text belongs is refused
+  at the gate with the field's name instead of reaching the handler (PA-24). The generic "a field has the wrong type"
+  answer stays as the backstop.
+- Server: one HTML escaper for the pages the server writes itself (`http-util.js` `htmlEsc`; the workspace page now
+  escapes `'` too), one reader of `X-Forwarded-Proto` (`security.js` `forwardedProto`), and removing several devices
+  writes the activity file once.
+- App: the shared-space and direct-sync code load their scripts through the app's one loader (`lzSrc`), so a script is
+  never requested twice and the bundled build's files are used; the invite proof takes one key (`joinProof(…, pk, …)`,
+  `proofKey` exported); the key-change file uses the shared device-name helper.
+
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context
   and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error, and has

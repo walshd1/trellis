@@ -270,6 +270,16 @@ describe("sign-up, verification, sign-in", () => {
     assert.match((await h.waitMail({ to: email, kind: "account-changed" })).text, /3 device\(s\) were signed out/);
   });
 
+  test("PA-24 an object where text belongs is refused at the gate, by field name", async () => {
+    // regression: these reached the handler, whose String() threw, and ended in the generic "a field has the wrong type"
+    const c = await h.signup("typed-fields@example.org"); // (signed in: the organisation route asks for a session first)
+    for (const [path, body, field] of [["/account/api/signup", { email: { a: 1 }, passphrase: PASS }, "email"], ["/account/api/signin", { email: "who@example.org", passphrase: ["x"] }, "passphrase"], ["/account/api/orgs/accept", { token: {} }, "token"]]) {
+      const r = await c.call("POST", path, body);
+      assert.equal(r.status, 400, path + " " + r.text); assert.equal(r.json.code, "input_invalid"); assert.equal(r.json.reason, "type"); assert.equal(r.json.field, field);
+    }
+    assert.notEqual((await c.call("POST", "/account/api/signin", { email: "who@example.org", passphrase: null })).json.reason, "type", "null is left to the handler");
+  });
+
   test("PA-19 inputs are bounded: long and malformed bodies are refused", async () => {
     const c = h.client();
     assert.equal((await c.call("POST", "/account/api/signup", { email: "a@example.org", passphrase: "x".repeat(2000) })).status, 400);

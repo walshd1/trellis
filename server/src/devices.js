@@ -147,15 +147,19 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
    * Push for additions and removals (names left out where a device asked for private previews). A removed device is told
    * nothing (its streams are closed and its push subscriptions dropped). ev: {kind, device, name, by, byName, wipe, prev,
    * how}. */
-  async function activity(ns, ev) {
-    const e = Object.assign({ id: crypto.randomBytes(6).toString("base64url"), at: new Date(now()).toISOString() }, ev);
-    e.text = sentence(e);
-    await editFile(ns, j => { j.activity.push(e); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
-    const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
-    if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
-    if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
-      pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
-    return e;
+  const activity = async (ns, ev) => (await activities(ns, [ev]))[0];
+  /** Record several events of ns with one write of its file, then tell the other devices of each → the entries. */
+  async function activities(ns, evs) {
+    const es = evs.map(ev => { const e = Object.assign({ id: crypto.randomBytes(6).toString("base64url"), at: new Date(now()).toISOString() }, ev); e.text = sentence(e); return e; });
+    if (!es.length) return es;
+    await editFile(ns, j => { j.activity.push(...es); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
+    for (const e of es) {
+      const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
+      if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
+      if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
+        pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
+    }
+    return es;
   }
   /** The display name of whoever made an authenticated request: its device name, or the kind of key it used. */
   async function actorName(ns, a) {
@@ -247,10 +251,8 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     const via = new Map([...olds.keys()].map(id => [ns + ":" + id, id]));
     await store.revokeWhere(e => { const id = via.get(e.viaDevice); if (id === undefined) return false; out.set(id, out.get(id) + 1); return true; }, ns);
     await store.pruneKind(ns, "device-removed", now() - TOMB_KEEP_MS, TOMB_MAX);
-    for (const [id, e] of olds) {
-      audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: out.get(id), target: "device:" + id });
-      if (reason !== "rotated") await activity(ns, { kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe });
-    }
+    for (const id of olds.keys()) audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: out.get(id), target: "device:" + id });
+    if (reason !== "rotated") await activities(ns, [...olds].map(([id, e]) => ({ kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe })));
     return out;
   }
 

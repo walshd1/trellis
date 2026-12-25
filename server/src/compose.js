@@ -38,7 +38,7 @@ const { createImapWatch } = require("./imap-watch");
 const { createQuota } = require("./quota");
 const { createModels } = require("./models");
 const { send, createSelfHostCheck, hostnameOf } = require("./http-util");
-const { createLimiter, createAudit, auditSecrets, requestContext, forwardedIp } = require("./security");
+const { createLimiter, createAudit, auditSecrets, requestContext, forwardedIp, forwardedProto } = require("./security");
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal");
 const { createDevices } = require("./devices");
@@ -194,7 +194,7 @@ function buildContext(config, opts = {}, late = {}) {
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
     const fwd = config.trustProxy || !!req.trellisProxied;
-    const fproto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim().toLowerCase() : "";
+    const fproto = forwardedProto(req, config);
     const proto = fproto === "https" || fproto === "http" ? fproto : req.socket.encrypted ? "https" : "http";
     const fhost = fwd && req.headers["x-forwarded-host"] ? String(req.headers["x-forwarded-host"]).split(",")[0].trim() : "";
     if (fhost && hostnameOf(fhost)) return `${proto}://${fhost}`; // set by a proxy the operator trusts

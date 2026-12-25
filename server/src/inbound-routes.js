@@ -47,7 +47,9 @@ const SECTION_FIELDS = S.obj({ title: S.maybe(S.str({ max: 500, nfc: true })), n
 const LABEL = S.str({ max: 200, nfc: true });
 
 const J = (schema, max = "maxJsonBody", o = {}) => json(schema, Object.assign({ max }, o));
-const P = (why, max = "maxJsonBody", o = {}) => json(PASS(why), Object.assign({ max }, o));
+const P = (why, max = "maxJsonBody", { scalars, ...o } = {}) => json(PASS(why, scalars ? { scalars } : {}), Object.assign({ max }, o));
+/** P with the top-level fields the handler reads as text, a number or a boolean (an object there is refused at the gate). */
+const PS = (why, max, ...scalars) => P(why, max, { scalars });
 const EMPTY = J(S.obj({}), 4096); // a POST that takes no fields (an empty body or {})
 
 const DAV_METHODS = "GET HEAD PUT DELETE PROPFIND PROPPATCH REPORT MKCALENDAR MKCOL MOVE COPY LOCK UNLOCK";
@@ -103,27 +105,27 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", "/admin/oidc/jwks.json");
   add("POST", "/admin/oidc/backchannel-logout", { body: raw({ ct: ["application/x-www-form-urlencoded"], max: 64 * 1024 }), why: "a signed logout token (src/int-gov-oidc.js verifies it)" });
   const A = "/admin/api";
-  const ADMIN_PASS = why => P(why, 16 * 1024);
+  const ADMIN_PASS = (why, ...scalars) => P(why, 16 * 1024, scalars.length ? { scalars } : {});
   add("GET", A + "/state");
   add("POST", A + "/bootstrap", { body: J(S.obj({ setupKey: S.str({ max: 512 }), name: S.str({ max: 64, nfc: true }), password: S.str({ max: 1024 }), bearer: S.bool() }), 16 * 1024) });
   add("POST", A + "/login", { body: J(S.obj({ name: S.str({ max: 256, nfc: true }), password: S.str({ max: 1024 }), bearer: S.bool() }), 16 * 1024) });
   add("POST", A + "/login/mfa", { body: J(S.obj({ code: S.str({ max: 32 }), recovery: S.str({ max: 64 }) }), 16 * 1024) });
   add("POST", A + "/login/passkey", { body: ADMIN_PASS("a WebAuthn assertion (src/webauthn.js checks it)") });
   add("POST", A + "/webauthn/auth/options", { body: ADMIN_PASS("WebAuthn options request") });
-  add("POST", A + "/webauthn/register/:step", { params: { step: /^(?:options|verify)$/ }, body: ADMIN_PASS("WebAuthn registration (src/webauthn.js)") });
+  add("POST", A + "/webauthn/register/:step", { params: { step: /^(?:options|verify)$/ }, body: ADMIN_PASS("WebAuthn registration (src/webauthn.js)", "code", "name") });
   add("GET", A + "/passkeys"); add("PATCH", A + "/passkeys/:id", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 16 * 1024) });
-  add("DELETE", A + "/passkeys/:id", { body: ADMIN_PASS("step-up fields (a current second factor: code or assertion)") });
+  add("DELETE", A + "/passkeys/:id", { body: ADMIN_PASS("step-up fields (a current second factor: code or assertion)", "code") });
   add("POST", A + "/logout", { body: EMPTY });
   add("POST", A + "/totp/:step", { params: { step: /^(?:new|confirm)$/ }, body: J(S.obj({ code: S.str({ max: 32 }), password: S.str({ max: 1024 }), assertion: S.any("a passkey assertion for the step-up (src/admin.js stepUp; src/webauthn.js checks it)") }), 16 * 1024) });
-  add("POST", A + "/recovery-codes", { body: ADMIN_PASS("step-up fields (password or a second factor)") });
+  add("POST", A + "/recovery-codes", { body: ADMIN_PASS("step-up fields (password or a second factor)", "code") });
   add("GET", A + "/sessions"); add("DELETE", A + "/sessions/:id", { body: EMPTY });
-  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin.js checks each)") });
+  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin.js checks each)", "name", "password") });
   add("DELETE", A + "/admins/:id", { body: EMPTY });
   add("POST", A + "/admins/:id/policy", { body: J(S.obj({ requirePhishingResistant: S.bool() }), 16 * 1024) });
-  add("GET PUT POST", A + "/settings", { body: ADMIN_PASS("the server-wide sign-in policy") });
+  add("GET PUT POST", A + "/settings", { body: ADMIN_PASS("the server-wide sign-in policy", "requirePhishingResistant") });
   add("GET", A + "/audit", { q: { limit: INT_Q, action: S.str({ max: 80 }), actor: S.str({ max: 200 }), result: S.str({ max: 20 }), since: DATE, q: TEXT_Q } }); // src/audit-log.js read filters
   add("GET", A + "/audit/verify");
-  add("GET", A + "/ha"); add("POST", A + "/ha/promote", { body: ADMIN_PASS("promotion confirmation") });
+  add("GET", A + "/ha"); add("POST", A + "/ha/promote", { body: ADMIN_PASS("promotion confirmation", "confirm") });
   add("GET", A + "/features"); add("GET", A + "/devices"); add("GET", A + "/spaces");
   add("GET", A + "/accounts", { q: { limit: INT_Q } });
   add("GET", A + "/accounts/:id"); add("POST", A + "/accounts/:id/delete", { body: J(S.obj({ confirm: S.bool(), purge: S.bool(), reason: S.str({ max: 500 }) }), 16 * 1024) });
@@ -133,16 +135,16 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("DELETE", A + "/libraries/:id/tokens/:kind/:tid", { body: EMPTY });
   add("DELETE", A + "/libraries/:id/devices/:did", { q: { wipe: BOOLISH }, body: EMPTY });
   // package p-edge (src/edge.js): status incidents, abuse stats / bans / reports
-  add("GET POST", A + "/status/incidents", { body: P("an incident (src/edge-status.js checks each field)", 64 * 1024) });
-  add("PATCH DELETE", A + "/status/incidents/:id", { body: P("incident changes (src/edge-status.js)", 64 * 1024) });
-  add("POST", A + "/status/incidents/:id/updates", { body: P("an incident update (src/edge-status.js)", 64 * 1024) });
-  add("GET", A + "/abuse/stats"); add("GET POST", A + "/abuse/bans", { body: P("a ban (src/edge.js checks kind, value, reason, expiry)", 16 * 1024) });
+  add("GET POST", A + "/status/incidents", { body: PS("an incident (src/edge-status.js checks each field)", 64 * 1024, "kind", "title", "impact", "status", "startsAt", "endsAt", "message") });
+  add("PATCH DELETE", A + "/status/incidents/:id", { body: PS("incident changes (src/edge-status.js)", 64 * 1024, "title", "impact", "startsAt", "endsAt") });
+  add("POST", A + "/status/incidents/:id/updates", { body: PS("an incident update (src/edge-status.js)", 64 * 1024, "status", "message") });
+  add("GET", A + "/abuse/stats"); add("GET POST", A + "/abuse/bans", { body: PS("a ban (src/edge.js checks kind, value, reason, expiry)", 16 * 1024, "key", "minutes") });
   add("DELETE", A + "/abuse/bans/:id", { body: EMPTY });
   add("GET", A + "/abuse/reports", { q: { status: S.str({ max: 40 }) } });
-  add("POST", A + "/abuse/reports/:id", { body: P("a report decision (src/edge-reports.js)", 16 * 1024) });
+  add("POST", A + "/abuse/reports/:id", { body: PS("a report decision (src/edge-reports.js)", 16 * 1024, "action") });
   // package p-billing (src/billing.js)
   add("GET", A + "/billing"); add("GET", A + "/billing/subscriptions", { q: { limit: INT_Q, status: S.str({ max: 40 }) } });
-  add("POST", A + "/billing/:kind/:id/plan", { params: { kind: /^(?:accounts|orgs)$/ }, body: P("a plan change (src/billing.js checks the plan id)", 16 * 1024) });
+  add("POST", A + "/billing/:kind/:id/plan", { params: { kind: /^(?:accounts|orgs)$/ }, body: PS("a plan change (src/billing.js checks the plan id)", 16 * 1024, "plan") });
 
   /* ---------------- hosted accounts (src/accounts.js; same origin, session cookie + CSRF) ---------------- */
   const AC = "/account/api";
@@ -150,9 +152,9 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   const PASSPHRASE = S.str({ max: 1024 });
   const EMAIL = S.str({ max: 320, nfc: true });
   add("GET", AC, { why: "the account API root (404 from src/accounts.js)" }); add("GET", AC + "/info");
-  add("POST", AC + "/signup", { body: P("sign-up fields (e-mail, passphrase, proof of work, invite): src/accounts.js checks each", 8192) });
+  add("POST", AC + "/signup", { body: PS("sign-up fields (e-mail, passphrase, proof of work, invite): src/accounts.js checks each", 8192, "email", "passphrase") });
   add("POST", AC + "/verify", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE })) });
-  add("POST", AC + "/signin", { body: P("sign-in fields (e-mail, passphrase, second factor, bearer): src/accounts.js", 8192) });
+  add("POST", AC + "/signin", { body: PS("sign-in fields (e-mail, passphrase, second factor, bearer): src/accounts.js", 8192, "email", "passphrase") });
   add("POST", AC + "/signin/passkey/options", { body: P("WebAuthn options request", 8192) });
   add("POST", AC + "/signin/passkey", { body: P("a WebAuthn assertion (src/webauthn.js)", 16384) });
   add("POST", AC + "/reset-request", { body: PUBACC(S.obj({ email: EMAIL })) });
@@ -161,24 +163,24 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", AC + "/me");
   add("POST", AC + "/passphrase", { body: PUBACC(S.obj({ current: PASSPHRASE, passphrase: PASSPHRASE })) });
   add("GET", AC + "/sessions"); add("DELETE", AC + "/sessions/:id", { body: EMPTY });
-  add("POST", AC + "/passkeys/options", { body: P("step-up fields and WebAuthn options", 8192) });
-  add("POST", AC + "/passkeys", { body: P("a WebAuthn registration (src/webauthn.js)", 16384) });
+  add("POST", AC + "/passkeys/options", { body: PS("step-up fields and WebAuthn options", 8192, "passphrase") });
+  add("POST", AC + "/passkeys", { body: PS("a WebAuthn registration (src/webauthn.js)", 16384, "name") });
   add("DELETE", AC + "/passkeys/:id", { body: EMPTY });
-  add("GET POST", AC + "/devices", { body: P("an account device (src/accounts.js deviceRoute)", 8192) });
+  add("GET POST", AC + "/devices", { body: PS("an account device (src/accounts.js deviceRoute)", 8192, "account", "id", "credential", "name", "platform") });
   add("DELETE", AC + "/devices/:id", { body: EMPTY });
-  add("POST", AC + "/export", { body: P("step-up fields", 8192) });
-  add("POST", AC + "/delete", { body: P("step-up fields", 8192) });
+  add("POST", AC + "/export", { body: PS("step-up fields", 8192, "passphrase") });
+  add("POST", AC + "/delete", { body: PS("step-up fields", 8192, "passphrase") });
   add("POST", AC + "/delete/cancel", { body: EMPTY });
   add("GET POST", AC + "/orgs", { body: P("a new organisation (src/account-orgs.js)", 8192) });
-  add("POST", AC + "/orgs/accept", { body: P("an organisation invite (src/account-orgs.js)", 8192) });
-  add("GET PATCH DELETE", AC + "/orgs/:id", { body: P("organisation changes (src/account-orgs.js)", 8192) });
-  add("GET POST", AC + "/orgs/:id/invites", { body: P("an organisation invite (src/account-orgs.js)", 8192) });
+  add("POST", AC + "/orgs/accept", { body: PS("an organisation invite (src/account-orgs.js)", 8192, "token") });
+  add("GET PATCH DELETE", AC + "/orgs/:id", { body: PS("organisation changes (src/account-orgs.js)", 8192, "passphrase") });
+  add("GET POST", AC + "/orgs/:id/invites", { body: PS("an organisation invite (src/account-orgs.js)", 8192, "email", "role") });
   add("DELETE", AC + "/orgs/:id/invites/:iid", { body: EMPTY });
-  add("PATCH DELETE", AC + "/orgs/:id/members/:mid", { body: P("a member change (src/account-orgs.js)", 8192) });
-  add("POST", AC + "/orgs/:id/transfer", { body: P("a transfer (src/account-orgs.js)", 8192) });
-  add("GET POST", AC + "/orgs/:id/spaces", { body: P("an organisation space (src/account-orgs.js)", 8192) });
+  add("PATCH DELETE", AC + "/orgs/:id/members/:mid", { body: PS("a member change (src/account-orgs.js)", 8192, "role") });
+  add("POST", AC + "/orgs/:id/transfer", { body: PS("a transfer (src/account-orgs.js)", 8192, "passphrase", "to") });
+  add("GET POST", AC + "/orgs/:id/spaces", { body: PS("an organisation space (src/account-orgs.js)", 8192, "spaceId") });
   add("DELETE", AC + "/orgs/:id/spaces/:sid", { body: EMPTY });
-  add("GET", AC + "/billing"); add("POST", AC + "/billing/:op", { params: { op: /^(?:checkout|portal|cancel|resume)$/ }, body: P("a billing request (src/billing.js appRoute)", 8192) });
+  add("GET", AC + "/billing"); add("POST", AC + "/billing/:op", { params: { op: /^(?:checkout|portal|cancel|resume)$/ }, body: PS("a billing request (src/billing.js appRoute)", 8192, "org", "plan", "interval") });
   add("POST", "/billing/stripe/webhook", { body: raw({ ct: ["application/json"], max: 1024 * 1024 }), why: "the Stripe-Signature HMAC covers the exact bytes: verified before parsing (src/billing-stripe.js)" });
 
   /* ---------------- the public API (src/int-api.js; its own route table) ---------------- */

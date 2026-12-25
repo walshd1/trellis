@@ -46,7 +46,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
-const { HttpError } = require("./http-util");
+const { HttpError, htmlEsc: esc } = require("./http-util");
 const HAF = require("./ha-feed");
 const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
@@ -64,7 +64,6 @@ const COMP_NAMES = { api: "Sync API", web: "Web app", push: "Push notifications"
 const ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const NODE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
 const clean = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").replace(/\r\n?/g, "\n").trim().slice(0, n);
-const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const iso = t => new Date(t).toISOString();
 
 /* ---------- uptime samples ---------- */

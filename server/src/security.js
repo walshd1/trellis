@@ -94,14 +94,12 @@ const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; fo
 const HSTS = "max-age=63072000";
 const HSTS_PRELOAD = HSTS + "; includeSubDomains; preload";
 
+/** What a proxy this server trusts says the client used: the first X-Forwarded-Proto value in lower case, "" when the
+ *  header is missing or no proxy is trusted (TRELLIS_SYNC_TRUST_PROXY, or a request from the cluster's routing proxy,
+ *  whose node token src/cluster/node.js checked). The one reader of that header for a request to this server. */
+const forwardedProto = (req, config) => ((config.trustProxy || req.trellisProxied) ? String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() : "");
 /** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
-function overTls(req, config) {
-  if (req.socket && req.socket.encrypted) return true;
-  if (config.trustProxy && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
-  // a request from the cluster's routing proxy (node token checked by src/cluster/node.js): its X-Forwarded-Proto is trusted
-  if (req.trellisProxied && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
-  return false;
-}
+const overTls = (req, config) => !!(req.socket && req.socket.encrypted) || forwardedProto(req, config) === "https";
 /** Headers every answer carries; route-specific code may override them (writeHead wins over setHeader). */
 function applyBaseHeaders(req, res, config) {
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -228,4 +226,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

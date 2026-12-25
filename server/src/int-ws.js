@@ -44,7 +44,7 @@
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");
-const { readBody, send, HttpError, cookieValue } = require("./http-util");
+const { readBody, send, HttpError, cookieValue, htmlEsc } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
@@ -92,7 +92,6 @@ function jwtClaims(t) {
   if (p.length < 2) return {};
   try { const c = safeJsonParse(Buffer.from(p[1], "base64url").toString("utf8"), { maxDepth: 4 }); return c && typeof c === "object" ? c : {}; } catch { return {}; }
 }
-const htmlEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function createWorkspace({ store, service, config, clock = () => new Date(), logger = null, audit = () => {}, integrations = null, notify = null }) {
   const msOn = () => !!(config.msClientId && config.msClientSecret);

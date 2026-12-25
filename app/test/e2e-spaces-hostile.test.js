@@ -94,14 +94,14 @@ T("R13-02 join proofs: one made with an old epoch's key, for an invite this devi
     const seen = spyRoster(srv);
     const Z = await attacker();
     const proofs = [
-      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w.tag, "editor"), // the dropped invite, epoch 1
-      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, "AAAAAAAAAAAAAAAAAAAAAA", "editor"), // no record
+      await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, w.tag, "editor"), // the dropped invite, epoch 1
+      await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, "AAAAAAAAAAAAAAAAAAAAAA", "editor"), // no record
       "p1.1." + "A".repeat(43), // the first format
     ];
     // a fresh invite of epoch 2 this device made: a proof with the epoch-1 key for it fails too
     const w2 = await O.e2e.linkWrap({ role: "viewer" });
-    proofs.push(await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w2.tag, "viewer"));
-    proofs.push(await E2E.joinProof(O.spaceId, 2, raw1, Z.me.kid, w2.tag, "viewer")); // epoch 2 named, made with the epoch-1 key
+    proofs.push(await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, w2.tag, "viewer"));
+    proofs.push(await E2E.joinProof(O.spaceId, 2, await E2E.proofKey(raw1), Z.me.kid, w2.tag, "viewer")); // epoch 2 named, made with the epoch-1 key
     for (const proof of proofs) {
       O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdef", name: "New hire", role: "editor", kid: Z.me.kid, signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof }); return json; };
       const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));

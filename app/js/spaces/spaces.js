@@ -759,7 +759,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
    * present; one shared load, reset after a failure. */
   function loadE2E() {
     if (E2E_LIBS.every(x => x[1]())) return TrellisSync.useChannels().then(() => true);
-    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), TrellisSync.useChannels())
+    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : lzSrc(src))), TrellisSync.useChannels())
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }

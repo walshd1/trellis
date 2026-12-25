@@ -92,7 +92,7 @@ const SyncRot = (() => {
     if (!mine) { const g = await TrellisIdentity.get(); mine = { id: await TrellisIdentity.fingerprint(g.signPub), spki: g.signPub }; if (!st.pins[mine.id]) { pin(mine.id, devName()); save(); } }
     return TrellisIdentity;
   }
-  const devName = () => name(M().get("deviceName", "") || defaultDeviceName());
+  const devName = () => name(ServerFeatures._h.deviceName()); // js/tasks/date-only-reminders.js (start-up)
   const redraw = () => { try { window.refreshSettings(); } catch (e) { /* not drawn */ } };
   const again = () => { try { Promise.resolve(syncNow()).catch(() => {}); } catch (e) { /* the next sync */ } };
   const fp = id => String(id).slice(0, 16).replace(/(.{4})(?=.)/g, "$1-");

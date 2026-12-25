@@ -82,7 +82,8 @@ const S = {
   maybe: s => ({ t: "oneOf", alts: [{ t: "nul" }, s] }),
   enumOf: (...values) => ({ t: "enum", values }),
 };
-/** A declared passthrough body: the generic checks only (depth, prototype keys, control characters, sizes). */
+/** A declared passthrough body: the generic checks only (depth, prototype keys, control characters, sizes); with
+ *  o.scalars, also that those top-level fields are not objects or arrays. */
 const PASS = (why, o = {}) => Object.assign({ t: "any", why, pass: true }, o);
 
 const typeOf = v => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v);
@@ -90,7 +91,11 @@ const typeOf = v => (v === null ? "null" : Array.isArray(v) ? "array" : typeof v
 /** Check value against schema s → the value to use (identifiers in NFC, objects rebuilt without prototype). */
 function check(s, v, path = []) {
   switch (s.t) {
-    case "any": return v;
+    case "any":
+      // a passthrough body may name the top-level fields its handler reads as text, a number or a boolean: an object or
+      // an array there is refused here, by name, before the handler's String() could throw on it
+      if (s.scalars && v && typeof v === "object" && !Array.isArray(v)) for (const k of s.scalars) if (v[k] !== null && typeof v[k] === "object") fail("type", fieldName(path.concat(k)));
+      return v;
     case "nul": if (v !== null) fail("type", fieldName(path)); return v;
     case "bool": if (typeof v !== "boolean") fail("type", fieldName(path)); return v;
     case "int":

@@ -229,7 +229,7 @@ ok("E2E-08 link invites: the joiner opens the link's key, proves it, reads at on
     const rec = O.em.invites[w.tag]; assert.strictEqual(rec.kinv, undefined); assert.ok(/^[A-Za-z0-9_-]{43}$/.test(rec.pk)); assert.notStrictEqual(rec.pk, w.kinv);
     L.attach(O.spaceId, null, null, O.em.genesis);
     await rejects(E2E.openInviteWrap(O.spaceId, w.keyWrap, Buffer.from(new Uint8Array(32)).toString("base64url")), "bad_wrap", "a wrong k_inv");
-    const proof = await E2E.joinProof(O.spaceId, pv.json.wrap.epoch, w.kinv, me.kid, pv.json.wrap.tag, pv.json.wrap.role);
+    const proof = await E2E.joinProof(O.spaceId, pv.json.wrap.epoch, await E2E.proofKey(w.kinv), me.kid, pv.json.wrap.tag, pv.json.wrap.role);
     const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof });
     assert.strictEqual(j.status, 201, j.text); assert.strictEqual(j.json.status, "active"); assert.strictEqual(j.json.keyWrap, w.keyWrap, "the join brings the wrap");
     await rejects(L.e2e.takeInvite(j.json.keyWrap, w.kinv, "editor", { epoch: 1, tag: "A".repeat(22) }), "bad_wrap", "another wrap than the preview named");
