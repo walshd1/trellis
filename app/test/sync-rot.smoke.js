@@ -144,9 +144,11 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     ok(await B.ev(async () => { const c = TrellisSync.getCodec(); const t = await c.encode(JSON.stringify({ format: "trellis-sync", version: 2, deviceId: "x", tasks: {}, projects: {}, pages: {}, settings: {} }), { deviceId: TrellisStorage.deviceId() }); return JSON.parse(t).salt; }) === s3, "what B seals next is under its own key");
     /* RTS-05 */
     id = "RTS-05";
-    const C = await dev("Cut-off C"); await C.ctx.route("**/js/sync/sync-rot.js", r => r.abort());
-    ok((await join(C, PM, false)) === "ok" && (await salt(C)) === (await salt(M)), "C joins under the current key (its key-change file never loads)");
-    const sc = await salt(C);
+    const C = await dev("Cut-off C");
+    ok((await join(C, PM, false)) === "ok" && (await salt(C)) === (await salt(M)), "C joins under the current key");
+    // as if the key-change file had not loaded: nothing registered the check (the file is part of a bundle in the built
+    // app, so its request cannot be refused here)
+    const sc = await salt(C); await C.ev(async () => { await pxFresh(); SyncFresh.rot = null; });
     await M.ev(p => SyncEnc.rotate(p), P5); await mk(M, "RT M2 under a fifth key");
     r = [await sync(M), await sync(M)]; ok(r.includes("ok") && (await salt(M)) !== sc, "the key changes again: " + r.join(", "));
     const j5 = await join(C, P5, false);

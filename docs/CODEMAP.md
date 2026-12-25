@@ -712,7 +712,7 @@ Sync freshness: last confirmed writes per device, the server's own claims, heart
 
 - Loads: lazy, loaded by `js/sync/sync-settings.js`; Freshness signals: last confirmed writes, server claims, heartbeats and withholding warnings (loaded by sync-settings.js before a sync).
 - Defines (main: `SyncFresh`): `SyncFresh`
-- Tests: sync-freshness.smoke.js, sync-freshness.test.js
+- Tests: sync-freshness.smoke.js, sync-freshness.test.js, sync-rot.smoke.js*
 
 <a id="f-js-sync-kdf-worker-js"></a>
 ### js/sync/kdf-worker.js
