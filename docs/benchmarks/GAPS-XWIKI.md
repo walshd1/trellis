@@ -14,11 +14,11 @@
 
 | # | Feature | Status before | Trellis today | Added |
 |---|---|---|---|---|
-| 1 | Who changed each line of a page (blame) | Present | Version history → Line by line: each line of the selected version with the day and device (or name) of the version that first had it, worked out from the snapshots on this device (js/notes/docs-history-ui.js; WKT-16) | |
+| 1 | Who changed each line of a page (blame) | Missing | Versions are whole snapshots with time and device | WKT-16 (Version history → Line by line: each line with the day and device, or name, of the version that first had it, from the snapshots on this device; js/notes/docs-history-ui.js) |
 | 2 | Minor edits; delete versions by hand | Missing | Versions are thinned automatically (DXH cfg) | WKT-06 (Keep a version past retention; delete one by hand) |
 | 3 | Compare any two versions, raw or rendered, next / previous change | Partial | Diff against the version before or against now; Restore | WKT-03 |
 | 4 | Edit one heading's section | Missing | The block editor edits in place; Extract heading exists | low value |
-| 5 | Language versions of one page | Present | More → Language versions…: linked pages per language, language buttons under the title, the page's `lang` (js/notes/page-langs.js; WKT-18). The reader picks the version; it is not chosen for them | |
+| 5 | Language versions of one page | Missing | The interface is translated, pages are not | WKT-18 (More → Language versions…: linked pages per language, language buttons under the title, the page's `lang`; the reader picks the version, it is not chosen for them; js/notes/page-langs.js) |
 | 6 | Hidden pages | Present | More → Hide from lists; Show hidden pages on the Pages index | WKT-13 |
 | 7 | "Someone is editing" lock; edit-conflict screen | Partial | Read-only lock; edits merge (EditMerge); shared edits get the newer copy | |
 | 8 | Pages that cannot have sub-pages | Missing | | low value |
@@ -31,7 +31,7 @@
 | 15 | Page templates; templates offered only under a part of the tree | Partial | Templates with variables, defaults per note type | WKT-11 (a template for a page's new sub-pages) |
 | 16 | User-defined record types with forms (an app builder) | Present | Object types, properties, Sets | |
 | 17 | Sortable, filterable live tables | Present | Database views, Sets, All docs | |
-| 18 | Tags and a tag cloud | Present | Page tags and tag lists; All docs → Tag cloud: every tag sized by the number of docs that carry it, a click opens the tag's page (js/notes/docs-org-ui.js; WKT-15) | |
+| 18 | Tags and a tag cloud | Partial | Page tags and tag lists; no cloud | WKT-15 (All docs → Tag cloud: every tag sized by the number of docs that carry it; js/notes/docs-org-ui.js) |
 | 19 | Likes on pages | Missing | Reactions on comments only | low value |
 | 20 | @mentions with a notification | Present | js/notes/mentions-page.js | |
 | 21 | Watch a page or subtree; follow a user; feeds | Missing | E-mail follow for tasks only | WKT-05 (a page or a subtree, in Notifications, per device) |
@@ -40,7 +40,7 @@
 | 24 | Link checker for external links | Partial | A page's web links are asked whether they answer (a browser cannot read the status code, so a 404 page counts as answering) | WKT-12 |
 | 25 | Index of orphan pages, deleted attachments | Partial | All pages, Files, Trash; orphans in the slip box only | WKT-07 (All docs → Not linked) |
 | 26 | Dashboards | Present | js/plane/dashboards.js | |
-| 27 | User directory | Partial | Settings → People | |
+| 27 | User directory | Present | The People page: each person with a note, a link and their open and waiting tasks; the command palette finds a person by name (js/review/flows.js, js/views/palette-scopes.js). Listed as Partial at first by mistake | |
 | 28 | Colour and icon themes | Partial | Colour themes; per-item icons | |
 | 29 | Configurable keyboard shortcuts | Present | js/settings/key-rebinding.js | |
 | 30 | Print | Present | More → Print | |
@@ -50,8 +50,8 @@
 | 34 | Rights per page and subtree | Present | Sharing levels inherited by sub-pages | |
 | 35 | Several wikis | Present | Workspaces and shared spaces | |
 | 36 | Content macros (TOC, include, boxes, code, gallery, chart, footnotes, anchors) | Present | A placeable list of sub-pages is the one gap | |
-| 37 | What's new | Missing | | |
-| 38 | Sandbox with sample content | Present | Sample tasks, projects and three sample pages (a table and a checklist, a draft with headings, a linked sub-page), in the interface language; never saved (js/core/sandbox.js, js/notes/sandbox-pages.js; WKT-17) | |
+| 37 | What's new | Partial | Settings → About checks for a newer version on request and links to the release notes; no news feed inside the app (it would mean a network call the user did not ask for). Listed as Missing at first by mistake | not planned |
+| 38 | Sandbox with sample content | Partial | Sample tasks; no sample pages | WKT-17 (three sample pages in the interface language: a table and a checklist, a draft with headings, a linked sub-page; never saved; js/notes/sandbox-pages.js) |
 | 39 | Invite by e-mail | Partial | Invite links | |
 | 40 | Page information: authors, backlinks, included pages | Partial | Created / updated, word count, link counts | WKT-08 (last editor, the linking pages listed, embedded pages) |
 | 41 | Edit a page as raw source | Partial | Source mode for slip-box notes only | WKT-02 |
