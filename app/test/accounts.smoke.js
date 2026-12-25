@@ -142,7 +142,11 @@ let id = "PAS-00"; const SC = require("./smoke-lib.js").serialChecks(); const ok
       await q.fill(sec('form[data-form="acct-signin"] input[name="email"]'), "smoke@example.org");
       await q.fill(sec('form[data-form="acct-signin"] input[name="passphrase"]'), PASS);
       await q.click(sec('form[data-form="acct-signin"] button.primary'));
-      await q.waitForFunction(() => TrellisAccount.me() && TrellisAccount.me().email === "smoke@example.org", null, { timeout: 15000 });
+      await q.waitForFunction(() => TrellisAccount.me() && TrellisAccount.me().email === "smoke@example.org", null, { timeout: 15000 }).catch(async e => {
+        // say what the page shows, so a failure names its cause (an emptied field, a refused request, a click that reached nothing)
+        const seen = await q.evaluate(() => { const f = document.querySelector('#viewBody [data-sec="acct"] form[data-form="acct-signin"]'); return { form: !!f, email: f ? f.email.value : null, passLen: f ? f.passphrase.value.length : null, msg: (document.querySelector('#viewBody [data-sec="acct"] [data-acct-msg]') || {}).textContent || "", calls: TrellisAccount.test.calls, route: S.route }; }).catch(x => String(x));
+        throw new Error(e.message.split("\n")[0] + " " + JSON.stringify(seen));
+      });
       const kept = await q.evaluate(srv => sessionStorage.getItem("trellis-acct:" + srv) || "", h.base);
       ok(/^tas_/.test(kept) && (await c2.cookies()).length === 0, "a bearer session in sessionStorage, no cookie");
       await q.click(sec('[data-act="acct-signout"]'));

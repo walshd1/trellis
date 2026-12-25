@@ -6,6 +6,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Fixed
+- Settings: an address typed into a form was wiped when focus moved to the form's next field and a background redraw
+  arrived before the next keystroke (Settings → Sync → Account sign-in: the e-mail address vanished while the page was
+  still loading its sections, then sign-in failed). A text field of a form that is not submitted yet now keeps the
+  "being typed" mark after its change event, so redraws carry the typed values over. Tests: settings-redraw RD-13;
+  accounts PAS-07 now reports what the page shows when sign-in times out, and inbox-mode IBX-03 waits for the sidebar
+  instead of a fixed pause (both failed on WebKit in CI).
+
 ### Documentation
 - A user guide: `docs/guide/` has sixteen chapters (getting started, tasks, views and search, review and calendar,
   projects, team planning, pages, slip box, whiteboards, sync and devices, sharing, privacy and security, import and

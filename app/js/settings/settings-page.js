@@ -215,7 +215,9 @@
   const pickable = t => t && t.closest && t.closest("#viewBody") && (t.tagName === "SELECT" || /^(checkbox|radio|file)$/.test(t.type));
   const onCap = (n, f) => document.addEventListener(n, f, true);
   onCap("input", e => { const t = e.target; typedIn = t && t.closest && t.closest("#viewBody") ? t : null; });
-  onCap("change", e => { const t = e.target; typedIn = null; if (t === picking) picking = null; if (pickable(t) && !t.dataset.actChange && t.closest("form[data-form]")) { picked = t.closest("form"); heldOn = S.route; } });
+  // a text field of an unsubmitted form keeps the mark when focus leaves it (its change event): a redraw between the
+  // e-mail field and the passphrase field wiped the address typed first (test/settings-redraw.smoke.js RD-13; test/accounts.smoke.js PAS-07 on WebKit)
+  onCap("change", e => { const t = e.target; typedIn = t && t.form && t.form.dataset.form && isText(t) && t.closest("#viewBody") ? t : null; if (t === picking) picking = null; if (pickable(t) && !t.dataset.actChange && t.closest("form[data-form]")) { picked = t.closest("form"); heldOn = S.route; } });
   ["submit", "reset"].forEach(n => onCap(n, e => { if (n === "submit") typedIn = null; if (e.target === picked) picked = null; }));
   onCap("click", e => { const t = e.target; if (pickable(t) && t.type === "file") { picking = t; heldOn = S.route; } });
   onCap("cancel", e => { if (e.target === picking) picking = null; });
