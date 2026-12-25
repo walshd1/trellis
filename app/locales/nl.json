@@ -10390,5 +10390,10 @@
   "rot.ignored": "De sleutelwijziging is genegeerd.",
   "rot.errRefused": "Synchronisatiegegevens onder een sleutel die je hebt gekozen te negeren, zijn niet gebruikt.",
   "rot.errPending": "De synchronisatiesleutel is gewijzigd door een apparaat dat dit apparaat niet kent. Open Instellingen → Synchronisatie om dit te controleren.",
-  "rot.errChecking": "De synchronisatiesleutel is op een ander apparaat gewijzigd. Trellis controleert wie dat heeft gedaan: synchroniseer over een ogenblik opnieuw."
+  "rot.errChecking": "De synchronisatiesleutel is op een ander apparaat gewijzigd. Trellis controleert wie dat heeft gedaan: synchroniseer over een ogenblik opnieuw.",
+  "qws.codeMsg": "Typ deze code op de aanmeldpagina: {code}. Rond het aanmelden daar af en druk dan op Laden van de server.",
+  "qws.codeOpen": "De aanmeldpagina openen",
+  "acct.resetAll": "Ook toegangssleutels verwijderen en alle apparaten afmelden",
+  "acct.resetAllSub": "Kies dit als iemand anders je account gebruikt kan hebben. Je apparaten houden hun gegevens en moeten opnieuw worden toegevoegd.",
+  "sp.e2eNote2": "Alleen de apparaten van leden hebben de sleutel van deze ruimte; de server {host} bewaart verzegelde gegevens die hij niet kan lezen. Een verwijderd lid houdt wat al naar hem gesynchroniseerd is. Zodra het apparaat van een beheerder de ruimte een nieuwe sleutel heeft gegeven, kan het verwijderde lid niet lezen wat daarna wordt geschreven; het apparaat van een lid dat de verwijdering nog niet heeft gezien, kan nog tot 48 uur met de oude sleutel blijven schrijven."
 }

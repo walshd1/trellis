@@ -10390,5 +10390,10 @@
   "rot.ignored": "The key change was ignored.",
   "rot.errRefused": "Sync data under a key you chose to ignore was not used.",
   "rot.errPending": "The sync key was changed by a device this device does not know. Open Settings → Sync to check it.",
-  "rot.errChecking": "The sync key was changed on another device. Trellis is checking who changed it: sync again in a moment."
+  "rot.errChecking": "The sync key was changed on another device. Trellis is checking who changed it: sync again in a moment.",
+  "qws.codeMsg": "Type this code on the sign-in page: {code}. Finish signing in there, then press Load from the server.",
+  "qws.codeOpen": "Open the sign-in page",
+  "acct.resetAll": "Also remove passkeys and sign out every device",
+  "acct.resetAllSub": "Choose this if someone else may have used your account. Your devices keep their data and must be added again.",
+  "sp.e2eNote2": "Only members' devices hold this space's key; the server {host} stores sealed data it cannot read. A removed member keeps what was already synced to them. Once an admin's device has given the space a new key, they cannot read what is written after that; a member's device that has not yet seen the removal may keep writing under the old key for up to 48 hours."
 }

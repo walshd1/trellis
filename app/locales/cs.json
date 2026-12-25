@@ -10390,5 +10390,10 @@
   "rot.ignored": "Změna klíče byla ignorována.",
   "rot.errRefused": "Synchronizační data pod klíčem, který jste se rozhodli ignorovat, nebyla použita.",
   "rot.errPending": "Synchronizační klíč změnilo zařízení, které toto zařízení nezná. Otevřete Nastavení → Synchronizace a zkontrolujte to.",
-  "rot.errChecking": "Synchronizační klíč byl změněn na jiném zařízení. Trellis ověřuje, kdo jej změnil: za chvíli synchronizujte znovu."
+  "rot.errChecking": "Synchronizační klíč byl změněn na jiném zařízení. Trellis ověřuje, kdo jej změnil: za chvíli synchronizujte znovu.",
+  "qws.codeMsg": "Zadejte tento kód na přihlašovací stránce: {code}. Dokončete tam přihlášení a pak stiskněte Načíst ze serveru.",
+  "qws.codeOpen": "Otevřít přihlašovací stránku",
+  "acct.resetAll": "Odebrat také přístupové klíče a odhlásit všechna zařízení",
+  "acct.resetAllSub": "Zvolte tuto možnost, pokud váš účet mohl použít někdo jiný. Vaše zařízení si ponechají svá data a je třeba je přidat znovu.",
+  "sp.e2eNote2": "Klíč tohoto prostoru mají jen zařízení členů; server {host} ukládá zapečetěná data, která neumí přečíst. Odebraný člen si ponechá to, co už k němu bylo synchronizováno. Jakmile zařízení některého správce dá prostoru nový klíč, odebraný člen nepřečte nic, co se zapíše potom; zařízení člena, které o odebrání ještě neví, může až 48 hodin dál zapisovat se starým klíčem."
 }

@@ -10390,5 +10390,10 @@
   "rot.ignored": "Perubahan kunci diabaikan.",
   "rot.errRefused": "Data sinkronisasi dengan kunci yang Anda pilih untuk diabaikan tidak digunakan.",
   "rot.errPending": "Kunci sinkronisasi diubah oleh perangkat yang tidak dikenal perangkat ini. Buka Pengaturan → Sinkronisasi untuk memeriksanya.",
-  "rot.errChecking": "Kunci sinkronisasi diubah di perangkat lain. Trellis sedang memeriksa siapa yang mengubahnya: sinkronkan lagi sebentar lagi."
+  "rot.errChecking": "Kunci sinkronisasi diubah di perangkat lain. Trellis sedang memeriksa siapa yang mengubahnya: sinkronkan lagi sebentar lagi.",
+  "qws.codeMsg": "Ketik kode ini di halaman masuk: {code}. Selesaikan proses masuk di sana, lalu klik “Muat dari server”.",
+  "qws.codeOpen": "Buka halaman masuk",
+  "acct.resetAll": "Hapus juga kunci sandi dan keluarkan semua perangkat",
+  "acct.resetAllSub": "Pilih ini jika orang lain mungkin telah menggunakan akun Anda. Perangkat Anda tetap menyimpan datanya dan harus ditambahkan lagi.",
+  "sp.e2eNote2": "Hanya perangkat anggota yang memegang kunci ruang ini; server {host} menyimpan data tersegel yang tidak dapat dibacanya. Anggota yang dikeluarkan tetap memegang apa yang sudah disinkronkan kepadanya. Setelah perangkat seorang admin memberi ruang ini kunci baru, anggota yang dikeluarkan tidak dapat membaca apa yang ditulis setelah itu; perangkat anggota yang belum mengetahui pengeluaran itu mungkin terus menulis dengan kunci lama hingga 48 jam."
 }

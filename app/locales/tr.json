@@ -10390,5 +10390,10 @@
   "rot.ignored": "Anahtar değişikliği yok sayıldı.",
   "rot.errRefused": "Yok saymayı seçtiğiniz bir anahtarla korunan eşitleme verileri kullanılmadı.",
   "rot.errPending": "Eşitleme anahtarı, bu cihazın tanımadığı bir cihaz tarafından değiştirildi. Kontrol etmek için Ayarlar → Eşitleme bölümünü açın.",
-  "rot.errChecking": "Eşitleme anahtarı başka bir cihazda değiştirildi. Trellis kimin değiştirdiğini kontrol ediyor: birazdan yeniden eşitleyin."
+  "rot.errChecking": "Eşitleme anahtarı başka bir cihazda değiştirildi. Trellis kimin değiştirdiğini kontrol ediyor: birazdan yeniden eşitleyin.",
+  "qws.codeMsg": "Bu kodu giriş sayfasına yazın: {code}. Girişi orada tamamlayın, ardından Sunucudan yükle'ye basın.",
+  "qws.codeOpen": "Giriş sayfasını aç",
+  "acct.resetAll": "Geçiş anahtarlarını da kaldır ve tüm cihazların oturumunu kapat",
+  "acct.resetAllSub": "Hesabınızı başka biri kullanmış olabilirse bunu seçin. Cihazlarınız verilerini korur ve yeniden eklenmeleri gerekir.",
+  "sp.e2eNote2": "Bu alanın anahtarı yalnızca üyelerin cihazlarındadır; {host} sunucusu okuyamadığı mühürlü veriyi saklar. Çıkarılan bir üye kendisiyle zaten eşitlenmiş olanları saklar. Bir yöneticinin cihazı alana yeni bir anahtar verdikten sonra, çıkarılan üye bundan sonra yazılanları okuyamaz; çıkarmayı henüz görmemiş bir üyenin cihazı 48 saate kadar eski anahtarla yazmayı sürdürebilir."
 }

@@ -10390,5 +10390,10 @@
   "rot.ignored": "Avaimen vaihto ohitettiin.",
   "rot.errRefused": "Synkronointitietoja, jotka on suojattu ohitettavaksi valitsemallasi avaimella, ei käytetty.",
   "rot.errPending": "Synkronointiavaimen vaihtoi laite, jota tämä laite ei tunne. Tarkista asia kohdassa Asetukset → Synkronointi.",
-  "rot.errChecking": "Synkronointiavain vaihdettiin toisella laitteella. Trellis tarkistaa, kuka sen vaihtoi: synkronoi hetken kuluttua uudelleen."
+  "rot.errChecking": "Synkronointiavain vaihdettiin toisella laitteella. Trellis tarkistaa, kuka sen vaihtoi: synkronoi hetken kuluttua uudelleen.",
+  "qws.codeMsg": "Kirjoita tämä koodi kirjautumissivulle: {code}. Viimeistele kirjautuminen siellä ja paina sitten Lataa palvelimelta.",
+  "qws.codeOpen": "Avaa kirjautumissivu",
+  "acct.resetAll": "Poista myös pääsyavaimet ja kirjaa kaikki laitteet ulos",
+  "acct.resetAllSub": "Valitse tämä, jos joku muu on voinut käyttää tiliäsi. Laitteesi säilyttävät tietonsa, ja ne on lisättävä uudelleen.",
+  "sp.e2eNote2": "Tämän tilan avain on vain jäsenten laitteilla; palvelin {host} tallentaa sinetöityä dataa, jota se ei voi lukea. Poistettu jäsen säilyttää sen, mikä on jo synkronoitu hänelle. Kun ylläpitäjän laite on antanut tilalle uuden avaimen, poistettu jäsen ei voi lukea sen jälkeen kirjoitettua; jäsenen laite, joka ei ole vielä havainnut poistoa, voi jatkaa kirjoittamista vanhalla avaimella enintään 48 tuntia."
 }

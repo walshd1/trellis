@@ -10390,5 +10390,10 @@
   "rot.ignored": "A kulcscsere figyelmen kívül lett hagyva.",
   "rot.errRefused": "Nem lettek felhasználva azok a szinkronizálási adatok, amelyek olyan kulccsal készültek, amelyet figyelmen kívül hagytál.",
   "rot.errPending": "A szinkronizálási kulcsot olyan eszköz módosította, amelyet ez az eszköz nem ismer. Az ellenőrzéshez nyisd meg: Beállítások → Szinkronizálás.",
-  "rot.errChecking": "A szinkronizálási kulcsot egy másik eszközön módosították. A Trellis ellenőrzi, ki módosította: szinkronizálj újra egy pillanat múlva."
+  "rot.errChecking": "A szinkronizálási kulcsot egy másik eszközön módosították. A Trellis ellenőrzi, ki módosította: szinkronizálj újra egy pillanat múlva.",
+  "qws.codeMsg": "Írd be ezt a kódot a bejelentkezési oldalon: {code}. Ott fejezd be a bejelentkezést, majd nyomd meg a Betöltés a szerverről gombot.",
+  "qws.codeOpen": "Bejelentkezési oldal megnyitása",
+  "acct.resetAll": "A hitelesítőkulcsok eltávolítása és minden eszköz kijelentkeztetése is",
+  "acct.resetAllSub": "Ezt válaszd, ha valaki más is használhatta a fiókodat. Az eszközeid megtartják az adataikat, és újra hozzá kell adni őket.",
+  "sp.e2eNote2": "A tér kulcsa csak a tagok eszközein van meg; a(z) {host} szerver lepecsételt adatot tárol, amelyet nem tud elolvasni. Az eltávolított tag megtartja, ami már szinkronizálódott hozzá. Miután egy adminisztrátor eszköze új kulcsot adott a térnek, az eltávolított tag nem olvashatja el, amit ezután írnak; annak a tagnak az eszköze, amely még nem értesült az eltávolításról, legfeljebb 48 óráig tovább írhat a régi kulccsal."
 }

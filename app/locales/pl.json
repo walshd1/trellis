@@ -10390,5 +10390,10 @@
   "rot.ignored": "Zmiana klucza została zignorowana.",
   "rot.errRefused": "Dane synchronizacji zabezpieczone kluczem, który postanowiono zignorować, nie zostały użyte.",
   "rot.errPending": "Klucz synchronizacji został zmieniony przez urządzenie, którego to urządzenie nie zna. Otwórz Ustawienia → Synchronizacja, aby to sprawdzić.",
-  "rot.errChecking": "Klucz synchronizacji został zmieniony na innym urządzeniu. Trellis sprawdza, kto go zmienił: za chwilę zsynchronizuj ponownie."
+  "rot.errChecking": "Klucz synchronizacji został zmieniony na innym urządzeniu. Trellis sprawdza, kto go zmienił: za chwilę zsynchronizuj ponownie.",
+  "qws.codeMsg": "Wpisz ten kod na stronie logowania: {code}. Dokończ tam logowanie, a potem naciśnij Wczytaj z serwera.",
+  "qws.codeOpen": "Otwórz stronę logowania",
+  "acct.resetAll": "Usuń też klucze dostępu i wyloguj wszystkie urządzenia",
+  "acct.resetAllSub": "Wybierz tę opcję, jeśli ktoś inny mógł korzystać z Twojego konta. Twoje urządzenia zachowają swoje dane i trzeba je dodać ponownie.",
+  "sp.e2eNote2": "Klucz tej przestrzeni mają tylko urządzenia członków; serwer {host} przechowuje zapieczętowane dane, których nie może odczytać. Usunięty członek zachowuje to, co już do niego zsynchronizowano. Gdy urządzenie administratora nada przestrzeni nowy klucz, usunięty członek nie przeczyta tego, co zostanie zapisane później; urządzenie członka, które jeszcze nie wie o usunięciu, może nawet przez 48 godzin nadal zapisywać starym kluczem."
 }

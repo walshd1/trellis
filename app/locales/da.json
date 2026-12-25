@@ -10390,5 +10390,10 @@
   "rot.ignored": "Nøgleændringen blev ignoreret.",
   "rot.errRefused": "Synkroniseringsdata under en nøgle, du valgte at ignorere, blev ikke brugt.",
   "rot.errPending": "Synkroniseringsnøglen blev ændret af en enhed, som denne enhed ikke kender. Åbn Indstillinger → Synkronisering for at tjekke det.",
-  "rot.errChecking": "Synkroniseringsnøglen blev ændret på en anden enhed. Trellis tjekker, hvem der ændrede den: synkroniser igen om et øjeblik."
+  "rot.errChecking": "Synkroniseringsnøglen blev ændret på en anden enhed. Trellis tjekker, hvem der ændrede den: synkroniser igen om et øjeblik.",
+  "qws.codeMsg": "Indtast denne kode på loginsiden: {code}. Afslut login dér, og tryk derefter på Hent fra serveren.",
+  "qws.codeOpen": "Åbn loginsiden",
+  "acct.resetAll": "Fjern også adgangsnøgler, og log alle enheder ud",
+  "acct.resetAllSub": "Vælg dette, hvis en anden kan have brugt din konto. Dine enheder beholder deres data og skal tilføjes igen.",
+  "sp.e2eNote2": "Kun medlemmernes enheder har dette områdes nøgle; serveren {host} gemmer forseglede data, den ikke kan læse. Et fjernet medlem beholder det, der allerede er synkroniseret til det. Når en administrators enhed har givet området en ny nøgle, kan det fjernede medlem ikke læse det, der skrives derefter; et medlems enhed, der endnu ikke har set fjernelsen, kan blive ved med at skrive med den gamle nøgle i op til 48 timer."
 }

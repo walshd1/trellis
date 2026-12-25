@@ -10390,5 +10390,10 @@
   "rot.ignored": "Đã bỏ qua thay đổi khóa.",
   "rot.errRefused": "Dữ liệu đồng bộ thuộc một khóa mà bạn đã chọn bỏ qua không được sử dụng.",
   "rot.errPending": "Khóa đồng bộ đã bị đổi bởi một thiết bị mà thiết bị này không biết. Hãy mở Cài đặt → Đồng bộ để kiểm tra.",
-  "rot.errChecking": "Khóa đồng bộ đã được đổi trên một thiết bị khác. Trellis đang kiểm tra ai đã đổi: hãy đồng bộ lại sau giây lát."
+  "rot.errChecking": "Khóa đồng bộ đã được đổi trên một thiết bị khác. Trellis đang kiểm tra ai đã đổi: hãy đồng bộ lại sau giây lát.",
+  "qws.codeMsg": "Nhập mã này trên trang đăng nhập: {code}. Hoàn tất đăng nhập ở đó, rồi nhấp “Tải từ máy chủ”.",
+  "qws.codeOpen": "Mở trang đăng nhập",
+  "acct.resetAll": "Xóa cả khóa truy cập và đăng xuất mọi thiết bị",
+  "acct.resetAllSub": "Chọn mục này nếu có thể người khác đã dùng tài khoản của bạn. Các thiết bị của bạn vẫn giữ dữ liệu và phải được thêm lại.",
+  "sp.e2eNote2": "Chỉ thiết bị của thành viên giữ khóa của không gian này; máy chủ {host} lưu dữ liệu đã niêm phong mà nó không đọc được. Thành viên bị xóa giữ lại những gì đã được đồng bộ cho họ. Sau khi thiết bị của một quản trị viên cấp khóa mới cho không gian, thành viên bị xóa không đọc được những gì viết sau đó; thiết bị của một thành viên chưa biết về việc xóa có thể tiếp tục viết bằng khóa cũ trong tối đa 48 giờ."
 }

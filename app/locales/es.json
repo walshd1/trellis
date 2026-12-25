@@ -10390,5 +10390,10 @@
   "rot.ignored": "Se ignoró el cambio de clave.",
   "rot.errRefused": "No se usaron los datos de sincronización de una clave que decidiste ignorar.",
   "rot.errPending": "Un dispositivo que este dispositivo no conoce cambió la clave de sincronización. Abre Ajustes → Sincronización para comprobarlo.",
-  "rot.errChecking": "La clave de sincronización se cambió en otro dispositivo. Trellis está comprobando quién la cambió: vuelve a sincronizar en un momento."
+  "rot.errChecking": "La clave de sincronización se cambió en otro dispositivo. Trellis está comprobando quién la cambió: vuelve a sincronizar en un momento.",
+  "qws.codeMsg": "Escribe este código en la página de inicio de sesión: {code}. Termina de iniciar sesión allí y luego pulsa Cargar desde el servidor.",
+  "qws.codeOpen": "Abrir la página de inicio de sesión",
+  "acct.resetAll": "Quitar también las llaves de acceso y cerrar la sesión en todos los dispositivos",
+  "acct.resetAllSub": "Elige esto si alguien más puede haber usado tu cuenta. Tus dispositivos conservan sus datos y hay que añadirlos de nuevo.",
+  "sp.e2eNote2": "Solo los dispositivos de los miembros tienen la clave de este espacio; el servidor {host} guarda datos sellados que no puede leer. Un miembro eliminado conserva lo que ya se le sincronizó. Una vez que el dispositivo de un administrador ha dado al espacio una clave nueva, el miembro eliminado no puede leer lo que se escriba después; el dispositivo de un miembro que aún no se ha enterado de la eliminación puede seguir escribiendo con la clave antigua hasta 48 horas."
 }

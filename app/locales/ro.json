@@ -10390,5 +10390,10 @@
   "rot.ignored": "Schimbarea de cheie a fost ignorată.",
   "rot.errRefused": "Datele de sincronizare protejate cu o cheie pe care ai ales să o ignori nu au fost folosite.",
   "rot.errPending": "Cheia de sincronizare a fost schimbată de un dispozitiv pe care acest dispozitiv nu îl cunoaște. Deschide Setări → Sincronizare ca să verifici.",
-  "rot.errChecking": "Cheia de sincronizare a fost schimbată pe alt dispozitiv. Trellis verifică cine a schimbat-o: sincronizează din nou peste o clipă."
+  "rot.errChecking": "Cheia de sincronizare a fost schimbată pe alt dispozitiv. Trellis verifică cine a schimbat-o: sincronizează din nou peste o clipă.",
+  "qws.codeMsg": "Tastează acest cod pe pagina de conectare: {code}. Termină conectarea acolo, apoi apasă Încarcă de pe server.",
+  "qws.codeOpen": "Deschide pagina de conectare",
+  "acct.resetAll": "Elimină și cheile de acces și deconectează toate dispozitivele",
+  "acct.resetAllSub": "Alege această opțiune dacă altcineva ți-ar fi putut folosi contul. Dispozitivele tale își păstrează datele și trebuie adăugate din nou.",
+  "sp.e2eNote2": "Doar dispozitivele membrilor au cheia acestui spațiu; serverul {host} păstrează date sigilate pe care nu le poate citi. Un membru eliminat păstrează ce i s-a sincronizat deja. După ce dispozitivul unui administrator a dat spațiului o cheie nouă, membrul eliminat nu poate citi ce se scrie după aceea; dispozitivul unui membru care nu a aflat încă de eliminare poate continua să scrie cu cheia veche timp de cel mult 48 de ore."
 }

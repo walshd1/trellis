@@ -10390,5 +10390,10 @@
   "rot.ignored": "Die Schlüsseländerung wurde ignoriert.",
   "rot.errRefused": "Sync-Daten unter einem Schlüssel, den du ignorieren wolltest, wurden nicht verwendet.",
   "rot.errPending": "Der Sync-Schlüssel wurde von einem Gerät geändert, das dieses Gerät nicht kennt. Öffne Einstellungen → Synchronisierung, um das zu prüfen.",
-  "rot.errChecking": "Der Sync-Schlüssel wurde auf einem anderen Gerät geändert. Trellis prüft, wer ihn geändert hat: Synchronisiere gleich noch einmal."
+  "rot.errChecking": "Der Sync-Schlüssel wurde auf einem anderen Gerät geändert. Trellis prüft, wer ihn geändert hat: Synchronisiere gleich noch einmal.",
+  "qws.codeMsg": "Gib diesen Code auf der Anmeldeseite ein: {code}. Schließe die Anmeldung dort ab und tippe dann auf „Vom Server laden“.",
+  "qws.codeOpen": "Anmeldeseite öffnen",
+  "acct.resetAll": "Auch Passkeys entfernen und alle Geräte abmelden",
+  "acct.resetAllSub": "Wähle dies, wenn jemand anderes dein Konto benutzt haben könnte. Deine Geräte behalten ihre Daten und müssen erneut hinzugefügt werden.",
+  "sp.e2eNote2": "Nur die Geräte der Mitglieder haben den Schlüssel dieses Bereichs; der Server {host} speichert versiegelte Daten, die er nicht lesen kann. Ein entferntes Mitglied behält, was bereits zu ihm synchronisiert wurde. Sobald das Gerät eines Admins dem Bereich einen neuen Schlüssel gegeben hat, kann das entfernte Mitglied nicht lesen, was danach geschrieben wird; das Gerät eines Mitglieds, das die Entfernung noch nicht mitbekommen hat, kann bis zu 48 Stunden weiter mit dem alten Schlüssel schreiben."
 }

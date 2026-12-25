@@ -10390,5 +10390,10 @@
   "rot.ignored": "A troca de chave foi ignorada.",
   "rot.errRefused": "Os dados de sincronização de uma chave que você escolheu ignorar não foram usados.",
   "rot.errPending": "A chave de sincronização foi alterada por um dispositivo que este dispositivo não conhece. Abra Configurações → Sincronização para verificar.",
-  "rot.errChecking": "A chave de sincronização foi alterada em outro dispositivo. O Trellis está verificando quem a alterou: sincronize de novo em instantes."
+  "rot.errChecking": "A chave de sincronização foi alterada em outro dispositivo. O Trellis está verificando quem a alterou: sincronize de novo em instantes.",
+  "qws.codeMsg": "Digite este código na página de login: {code}. Termine de entrar por lá e depois toque em Carregar do servidor.",
+  "qws.codeOpen": "Abrir a página de login",
+  "acct.resetAll": "Remover também as chaves de acesso e desconectar todos os dispositivos",
+  "acct.resetAllSub": "Escolha isto se outra pessoa pode ter usado a sua conta. Seus dispositivos mantêm os dados e precisam ser adicionados de novo.",
+  "sp.e2eNote2": "Só os dispositivos dos membros têm a chave deste espaço; o servidor {host} guarda dados selados que não consegue ler. Um membro removido mantém o que já foi sincronizado com ele. Depois que o dispositivo de um administrador dá uma nova chave ao espaço, o membro removido não consegue ler o que for escrito a partir daí; o dispositivo de um membro que ainda não soube da remoção pode continuar escrevendo com a chave antiga por até 48 horas."
 }

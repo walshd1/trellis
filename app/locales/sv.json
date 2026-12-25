@@ -10390,5 +10390,10 @@
   "rot.ignored": "Nyckelbytet ignorerades.",
   "rot.errRefused": "Synkdata under en nyckel som du valde att ignorera användes inte.",
   "rot.errPending": "Synknyckeln byttes av en enhet som den här enheten inte känner till. Öppna Inställningar → Synkronisering för att kontrollera det.",
-  "rot.errChecking": "Synknyckeln byttes på en annan enhet. Trellis kontrollerar vem som bytte den: synka igen om en stund."
+  "rot.errChecking": "Synknyckeln byttes på en annan enhet. Trellis kontrollerar vem som bytte den: synka igen om en stund.",
+  "qws.codeMsg": "Skriv in den här koden på inloggningssidan: {code}. Slutför inloggningen där och tryck sedan på Hämta från servern.",
+  "qws.codeOpen": "Öppna inloggningssidan",
+  "acct.resetAll": "Ta även bort nycklar och logga ut alla enheter",
+  "acct.resetAllSub": "Välj det här om någon annan kan ha använt ditt konto. Dina enheter behåller sina data och måste läggas till igen.",
+  "sp.e2eNote2": "Bara medlemmarnas enheter har det här utrymmets nyckel; servern {host} lagrar förseglade data som den inte kan läsa. En borttagen medlem behåller det som redan synkats till den. När en administratörs enhet har gett utrymmet en ny nyckel kan den borttagna medlemmen inte läsa det som skrivs därefter; en medlems enhet som ännu inte har sett borttagningen kan fortsätta skriva med den gamla nyckeln i upp till 48 timmar."
 }

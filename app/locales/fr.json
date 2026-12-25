@@ -10390,5 +10390,10 @@
   "rot.ignored": "Le changement de clé a été ignoré.",
   "rot.errRefused": "Les données de synchronisation liées à une clé que vous avez choisi d’ignorer n’ont pas été utilisées.",
   "rot.errPending": "La clé de synchronisation a été changée par un appareil que cet appareil ne connaît pas. Ouvrez Réglages → Synchronisation pour vérifier.",
-  "rot.errChecking": "La clé de synchronisation a été changée sur un autre appareil. Trellis vérifie qui l’a changée : synchronisez de nouveau dans un instant."
+  "rot.errChecking": "La clé de synchronisation a été changée sur un autre appareil. Trellis vérifie qui l’a changée : synchronisez de nouveau dans un instant.",
+  "qws.codeMsg": "Saisissez ce code sur la page de connexion : {code}. Terminez la connexion sur cette page, puis appuyez sur Charger depuis le serveur.",
+  "qws.codeOpen": "Ouvrir la page de connexion",
+  "acct.resetAll": "Supprimer aussi les clés d’accès et déconnecter tous les appareils",
+  "acct.resetAllSub": "Choisissez cette option si quelqu’un d’autre a pu utiliser votre compte. Vos appareils gardent leurs données et doivent être ajoutés à nouveau.",
+  "sp.e2eNote2": "Seuls les appareils des membres détiennent la clé de cet espace ; le serveur {host} stocke des données scellées qu’il ne peut pas lire. Un membre retiré garde ce qui lui a déjà été synchronisé. Une fois que l’appareil d’un administrateur a donné une nouvelle clé à l’espace, le membre retiré ne peut plus lire ce qui est écrit ensuite ; l’appareil d’un membre qui n’a pas encore vu le retrait peut continuer d’écrire avec l’ancienne clé pendant 48 heures au plus."
 }
