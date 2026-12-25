@@ -10,6 +10,8 @@
  *          naming M; "Ignore it": B keeps its own key, uses nothing sealed under M's, and is not asked again.
  *   RTS-05 a device whose key-change file (js/sync/sync-rot.js) did not load meets a key change: the sync stops with a
  *          plain message and the change is not followed (it was a ReferenceError naming a global).
+ *   RTS-06 with sync encryption on, a sync does not run when its check files (js/sync/freshness.js, js/sync/sync-rot.js)
+ *          could not be loaded (it ran without them; checked on the unbundled app, where the files are requests).
  *   RTS-04 a large file attached before the change (js/tasks/attachments-reseal.js): after A's next sync its server copy
  *          is sealed under the new key and the record names it; the old key no longer opens what the record names; B
  *          downloads the same file; the old copy stays for three days and is then deleted from the server.
@@ -109,6 +111,10 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     ok((await A.ev(() => ServerFeatures.reseal.state().old.map(x => x.h))).includes(a1.blob), "A remembers to delete it");
     await A.ev(() => ServerFeatures.reseal.pass(Date.now() + ServerFeatures.reseal.GRACE + 1000));
     ok((await got(a1.blob)).status === 404 && (await got(a2.blob)).status === 200 && (await A.ev(() => ServerFeatures.reseal.state().old.length)) === 0, "three days later the old copy is deleted from the server; the new one stays");
+    // regression: with nothing left to do, the saved state read as "an old copy is due", and every sync ran a pass
+    const idle = await A.ev(async () => { let runs = 0; const R = ServerFeatures.reseal, pass = R.pass; R.pass = (...a) => { runs++; return pass(...a); };
+      try { await syncNow("selfhosted-web"); for (let i = 0; i < 5; i++) await lzJS("tasks/attachments-reseal"); } finally { R.pass = pass; } return runs; });
+    ok(idle === 0, "with every copy under the current key and no old copy left, a sync starts no pass: " + idle);
 
     /* RTS-02 */
     id = "RTS-02";
@@ -154,6 +160,13 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     const j5 = await join(C, P5, false);
     ok(/didn't load/.test(j5) && !/SyncRot|not defined|undefined/.test(j5), "C says that a part did not load, in words: " + j5);
     ok((await salt(C)) === sc && !(await titles(C)).includes("RT M2 under a fifth key"), "and does not follow the change it could not check");
+    /* RTS-06 */
+    id = "RTS-06";
+    const D = await dev("Offline-parts D"); let refused = 0;
+    await D.ctx.route(/\/js\/sync\/(freshness|sync-rot)\.js/, r => { refused++; return r.abort(); });
+    const j6 = await join(D, P5, false);
+    if (refused) ok(j6 !== "ok" && (await titles(D)).length === 0, "with sync encryption on, a sync whose check files did not load does not run: " + j6);
+    else console.log("  (RTS-06 not checked: this build serves those files inside a bundle)");
     for (const d of devs) ok(d.errs.length === 0, d.name + ": no page errors " + d.errs.join(" | ").slice(0, 200));
   } catch (e) { fails.push(id + ": " + (e && e.stack || e)); console.log("FAIL " + id + ": " + (e && e.stack || e)); }
   finally { for (const d of devs) await d.ctx.close().catch(() => {}); await browser.close(); if (srv) srv.close(); }

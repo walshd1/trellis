@@ -462,9 +462,11 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   /** A removal by the library's hosted account (src/accounts.js) → revoked, or -1. wipe left out (or null): the library's
       erase setting decides; false signs the device out without asking it to erase its data (a passphrase reset that signs
       everything out). */
-  const removeFor = (ns, id, { byName = "your account", wipe } = {}) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  /** The options of a removal asked for by the library's owner: wipe as given, else the library's setting. */
+  const ownerOpts = (ns, { byName = "your account", wipe } = {}) => ({ wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  const removeFor = (ns, id, o) => remove(ns, id, ownerOpts(ns, o));
   /** removeFor for every id in one go → the number of devices removed. */
-  const removeAllFor = async (ns, ids, { byName = "your account", wipe } = {}) => (await removeMany(ns, ids, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName })).size;
+  const removeAllFor = async (ns, ids, o) => (await removeMany(ns, ids, ownerOpts(ns, o))).size;
   const removeByAdmin = (ns, id, wipe) => removeFor(ns, id, { byName: "the server administrator", wipe });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
@@ -558,7 +560,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       let removed = 0;
       if (b.others === "remove") {
         const { live } = await entries(ns);
-        for (const e of live) if (e.id !== id && (await remove(ns, e.id, { wipe: false, reason: "rotated" })) >= 0) removed++;
+        removed = (await removeMany(ns, live.filter(e => e.id !== id).map(e => e.id), { wipe: false, reason: "rotated" })).size;
       }
       audit("device.rekey", { ns, id, removedOthers: removed });
       await activity(ns, { kind: "rekeyed", device: id, name: await actorName(ns, auth), removed });
@@ -601,10 +603,9 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
    * asking (it is the one acting). Each removal follows the library's "Erase removed devices" setting, reason
    * "phrase-off". → the removed devices [{id, name}]. */
   async function removeAddedByWords(ns, a) {
-    const list = await addedByWords(ns, a); const wipe = settings(ns).wipe; const out = [];
-    const byName = await actorName(ns, a);
-    for (const d of list) if ((await remove(ns, d.id, { wipe, reason: "phrase-off", by: who(a), byName })) >= 0) out.push(d);
-    return out;
+    const list = await addedByWords(ns, a);
+    const gone = await removeMany(ns, list.map(d => d.id), { wipe: settings(ns).wipe, reason: "phrase-off", by: who(a), byName: await actorName(ns, a) });
+    return list.filter(d => gone.has(d.id));
   }
 
   /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */

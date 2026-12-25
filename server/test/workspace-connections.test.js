@@ -394,7 +394,7 @@ test("QBW-13 over https the binding cookie is __Host-trellis-ws, and no other na
     const r = await h.api("POST", "/v1/workspace/microsoft/connect", { body: { features: ["calendar"] } });
     const local = u => h.base + new URL(u).pathname + new URL(u).search;
     const b = await fetch(local(r.json.url) + "&c=" + r.json.code, { redirect: "manual" }); assert.equal(b.status, 302);
-    assert.match(b.headers.get("set-cookie"), /^__Host-trellis-ws=[A-Za-z0-9_-]{20,}; Path=\/; Max-Age=600; HttpOnly; SameSite=Lax; Secure$/);
+    assert.match(b.headers.get("set-cookie"), /^__Host-trellis-ws=[A-Za-z0-9_-]{20,}; Path=\/; HttpOnly; SameSite=Lax; Secure; Max-Age=600$/);
     const value = /=([^;]+)/.exec(b.headers.get("set-cookie"))[1];
     const { code, state } = graph.codes.approve(b.headers.get("location"));
     // the same value under the unprefixed name (which a sibling host could have set): refused

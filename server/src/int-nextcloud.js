@@ -40,7 +40,6 @@
 const crypto = require("node:crypto");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { isBlocked } = require("./safe-fetch");
 const { nextcloudFetch } = require("./fetch-profiles");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsJob } = require("./ns-jobs");
@@ -81,7 +80,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   function serverBase(raw) {
     // the syntax, and a private address literal or local name refused; a name is looked up (and pinned) on each call only
     let u; try { u = sf.checkSaved(String(raw || "").trim().replace(/^(?!https?:\/\/)/i, "https://"), { what: "server address" }); }
-    catch (e) { throw new HttpError(400, isBlocked(e) ? "the server address is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
+    catch (e) { throw new HttpError(400, e.message); } // the guard's own words (a private address names TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)
     if (u.search || u.hash) throw new HttpError(400, "the server address can't have a query or fragment");
     let p = u.pathname.replace(/\/+$/, ""); if (p.endsWith("/index.php")) p = p.slice(0, -10);
     return u.origin + p;

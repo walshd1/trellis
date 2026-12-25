@@ -295,7 +295,7 @@ ACT["px-diag-save"] = () => pxDiagOpen("save");
 const pxFresh = () => lzJS("sync/freshness").then(() => lzJS("sync/sync-rot")); // and the signed key changes
 /** Settings → Sync's status area: the open withholding warnings (none until the file is loaded, which this starts). */
 const pxFreshHTML = cur => (!cur ? "" : globalThis.SyncFresh ? SyncFresh.statusHTML() : (pxFresh().then(() => pxRefresh(), Boolean), ""));
-Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(Boolean); return inner(args); });
+Layers.add("sync:prepare", async (args, inner) => { await pxFresh().catch(e => { if (SyncEnc.state().on) throw e; }); return inner(args); }); // encrypted: no sync without its checks
 Hooks.on("sync:after", c => { if (c && c.result) Promise.resolve(c.result).then(() => globalThis.SyncFresh && SyncFresh.synced(true), () => globalThis.SyncFresh && SyncFresh.synced(false)); });
 SETTINGS_SECTIONS.push({ id: "sfr-fresh", title: () => (globalThis.SyncFresh ? SyncFresh.title() : LX("sfr.title", "Last confirmed writes")), html: () => (globalThis.SyncFresh ? SyncFresh.sectionHTML() : (pxFresh().then(() => pxRefresh(), Boolean), "")) });
 try { SETTINGS_CATEGORY_OF["sfr-fresh"] = "sync"; } catch (e) { /* older settings layout */ }

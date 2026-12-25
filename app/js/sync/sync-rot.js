@@ -30,11 +30,12 @@
  * What loads it: js/sync/sync-settings.js before every sync (Layers "sync:prepare", after js/sync/freshness.js) and when
  * Settings → Sync is drawn. A classic script and a CommonJS module (the pure part: test/sync-rot.test.js).
  * State: device meta `syncRot` = {pins: {fingerprint: {n, at}}, chain: [record], next: [record] | null, ok: {salt, gen} |
- * null, pending: {salt, gen, by: {id, n} | null, signed, chain} | null, refused: [salt]}; never synced.
- * API: SyncRot.{may(salt, gen, meta), record(), statusHTML(), pinsOut() → Promise<{pins, chain}>, pinsIn(o), state(),
- *   core: {good, bytes, walk}}. Actions: rot-use, rot-ignore. Strings: rot.* (lazy).
+ * null, pending: {salt, gen, by: {id, n} | null, chain} | null, refused: [salt]}; never synced.
+ * API: SyncRot.{pinsOut() → Promise<{pins, chain}>, pinsIn(o), state(), fp(id), core: {good, bytes, walk}}; and
+ *   SyncFresh.rot = {record(), statusHTML(), may(salt, gen, meta)} (what js/sync/freshness.js and the keyring ask).
+ *   Actions: rot-use, rot-ignore. Strings: rot.* (lazy).
  * It also starts js/tasks/attachments-reseal.js after a sync while a large file's server copy is under an old key.
- * Tests: test/sync-rot.test.js (ROT-01 to ROT-06), test/sync-rot.smoke.js (RTS-01 to RTS-04).
+ * Tests: test/sync-rot.test.js (ROT-01 to ROT-06), test/sync-rot.smoke.js (RTS-01 to RTS-06).
  */
 const SyncRot = (() => {
   const MAX_CHAIN = 3, MAX_SIGNERS = 16, MAX_PINS = 64, PRE = "trellis-rot-v1\n";
@@ -143,7 +144,8 @@ const SyncRot = (() => {
    *  waits to be deleted (js/tasks/attachments-reseal.js does both). */
   function stale() {
     const s = SyncEnc.state(); if (!s.on || !s.unlocked) return false;
-    if (Number((M().get("blobReseal", null) || {}).due) <= Date.now()) return true; // an old copy's time to go has come
+    const old = (M().get("blobReseal", null) || {}).old, now = Date.now();
+    if (Array.isArray(old) && old.some(x => x && x.at + 3 * 864e5 <= now)) return true; // an old copy's time to go has come (GRACE in that file)
     return [S.tasks, S.projects].some(c => Object.values(c || {}).some(o => o && !o.deletedAt && (o.attachments || []).some(a => a && a.blob && a.blobEnc && a.blobEnc.salt !== s.salt)));
   }
   Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(() => { if (stale()) return lzJS("tasks/attachments-reseal").then(() => ServerFeatures.reseal.pass()); }).catch(() => {}); });
@@ -178,6 +180,6 @@ const SyncRot = (() => {
   ACT["rot-ignore"] = () => { const p = st.pending; if (!p) return; st.refused = st.refused.filter(s => s !== p.salt).concat(p.salt).slice(-32); st.pending = null; save(); toast(T("ignored", "The key change was ignored.")); redraw(); };
 
   SyncFresh.rot = { record, statusHTML, may }; // js/sync/freshness.js seals the records in its mark and draws the question; js/sync/sync.js asks may
-  return { core, may, pinsOut, pinsIn, state: () => structuredClone(st), fp };
+  return { core, pinsOut, pinsIn, state: () => structuredClone(st), fp };
 })();
 if (typeof module === "object" && module) module.exports = SyncRot;

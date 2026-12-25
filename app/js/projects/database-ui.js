@@ -256,12 +256,10 @@
     const fileSafe = s => s.replace(/[\\/:*?"<>|]+/g, " ").trim();
     return { c, v, cols, rows, name: `${fileSafe(c.o.name || "view")} - ${fileSafe(v.title || "grid")}` };
   }
-  ACT["afd-csv"] = el => {
+  ACT["afd-csv"] = el => Lazy.use("importers", () => { // the writer of every CSV export (js/io/importers.js): quoting, and no cell a spreadsheet would run as a formula
     const g = gridExport(el); if (!g) return; const { cols, rows, name } = g;
-    const cell = s => { s = String(s == null ? "" : s); { const f = s.replace(/^[\t\r]+/, ""); if (/^=/.test(f) || (/^[+\-@]/.test(f) && /[(|!]/.test(f))) s = "'" + s; } /* no formulas in Excel / LibreOffice (as importers.js formulaLike) */ return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const lines = [cols.map(x => cell(x.label)).join(",")].concat(rows.map(t => cols.map(x => cell(colTextR(t, x))).join(",")));
-    deliver(name + ".csv", lines.join("\r\n") + "\r\n", "text/csv");
-  };
+    deliver(name + ".csv", Importers.toCSVText([cols.map(x => x.label)].concat(rows.map(t => cols.map(x => colTextR(t, x))))), "text/csv");
+  });
 
   /* XLSX of the same visible columns and rows (lib/ooxml.js through lib/docmodel.js). */
   ACT["afd-xlsx"] = el => {

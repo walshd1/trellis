@@ -397,7 +397,7 @@ const TrellisSpacesE2E = (() => {
       const b = await env.rosterOps.checkpointBody();
       return post([await R.signOp({ ch, parents: b.parents, at: atOn(b.parents), op: b.op }, await signer())]);
     }
-    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, kinv}} (kinv: the link key, R14-08).
+    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, pk}} (pk: the proof key made from the link key, R14-08; never the link key itself).
        Only these let a member in without a person: for the current epoch, the invite's own role, within its expiry and uses.
        A rotation drops them (the server's copies are revoked too): a link made before it no longer lets anyone in. */
     const invites = () => { const o = M("invites", {}); return plain(o) ? o : {}; };
@@ -439,7 +439,8 @@ const TrellisSpacesE2E = (() => {
       }
       // a removal after the last rotation (the order): rotate
       const s2 = roster; let lastRm = -1, lastRot = -1;
-      s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = env.rosterOps && env.rosterOps.ops().find(o => o.id === id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
+      const opOf = new Map((env.rosterOps ? env.rosterOps.ops() : []).map(o => [o.id, o])); // read once: ops() sorts the whole roster
+      s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = opOf.get(id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
       // an active member without a wrap of the current epoch (let in concurrently with the rotation, R13-01): rotate too
       const unwrapped = [...s2.members.values()].some(m => m.status === "active" && m.dhPub && !s2.wrapFor(m.kid, s2.epoch));
       if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }

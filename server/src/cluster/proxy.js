@@ -76,6 +76,7 @@ const { createHealth } = require("./health");
 const { cleanUrl } = require("./map");
 const net = require("./net");
 const { createLimiter, forwardedIp, ipKey, safeJsonParse } = require("../security");
+const { cookieValue } = require("../http-util");
 const AU = require("../account-util"); // hosted accounts: the e-mail lookup key the nodes index (src/accounts.js)
 const { UPSTREAM_RE } = require("../obs"); // the strict shape of an upstream proxy's request id
 const { optionalLog } = require("../log");
@@ -510,7 +511,7 @@ function createProxy({ cfg, logger = null, bus = null }) {
     const tries = [];
     const om = /^\/account\/api\/orgs\/([A-Za-z0-9_-]{22})(?:\/|$)/.exec(p); if (om) tries.push("tor_" + om[1]);
     if (j && typeof j.token === "string" && j.token.length >= 16 && j.token.length <= 200) tries.push(j.token);
-    const cm = /(?:^|;\s*)(?:__Host-trellis-acct|trellis-acct)=(tas_[A-Za-z0-9_.-]{40,80})(?:;|$)/.exec(String(req.headers.cookie || "").slice(0, 8192)); if (cm) tries.push(cm[1]);
+    const ck = cookieValue(req, "__Host-trellis-acct") || cookieValue(req, "trellis-acct"); if (AU.SESSION_COOKIE_RE.test(ck)) tries.push(ck); // either name: this only picks the node, the node checks the session
     const bm = AU.SESSION_BEARER_RE.exec(String(req.headers.authorization || "")); if (bm) tries.push(bm[1]); // the app on another origin
     const uh = j && j.credential && j.credential.response && typeof j.credential.response.userHandle === "string" ? j.credential.response.userHandle : "";
     if (/^[A-Za-z0-9_-]{22}$/.test(uh)) tries.push("tpu_" + uh);

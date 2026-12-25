@@ -60,7 +60,7 @@ const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
 const { cookieValue } = require("./http-util");
 const { sha256 } = require("./store");
-const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, requestContext } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
@@ -188,7 +188,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /* ---------- sessions ---------- */
   const secureReq = req => secureRequest(req, config);
   const hostOf = req => requestHost(req, config);
-  const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
+  const loopback = req => loopbackRequest(req, config);
   const cookieName = secure => hostCookie("trellis-admin", secure).name;
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
   function needTransport(req) {
@@ -196,8 +196,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The Set-Cookie value for a session token (maxAge seconds; 0 clears it). */
   function cookie(req, token, maxAge) {
-    const secure = secureReq(req);
-    return `${cookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}; Max-Age=${maxAge}`;
+    return setCookie("trellis-admin", secureReq(req), token, { maxAge });
   }
   /** The session token a request presents: Authorization: Bearer tads_…, else the admin cookie. → {token, viaCookie} | null. */
   function presented(req) {
@@ -303,10 +302,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
    *  never a Host or X-Forwarded-Host a request names. null: not set up (the ceremonies answer 409 passkeys_unconfigured). */
-  function pinnedOrigin(req) {
-    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
-    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
-  }
+  const pinnedOrigin = req => originPin(req, config);
   const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_ADMIN_RP_ID and TRELLIS_SYNC_ADMIN_ORIGIN)", { code: "passkeys_unconfigured" });
   /** The WebAuthn RP id: TRELLIS_SYNC_ADMIN_RP_ID, else the pinned origin's host name. */
   const rpIdOf = req => { if (config.adminRpId) return config.adminRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
@@ -788,7 +784,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /* ---------- single sign-on ---------- */
   /** The sign-in flow's binding cookie: "__Host-trellis-oidc" over https (Path=/, Secure), "trellis-oidc" over plain http. */
   const oidcCookie = secure => hostCookie("trellis-oidc", secure, "/admin/oidc");
-  const oidcSet = (secure, value, maxAge) => { const c = oidcCookie(secure); return `${c.name}=${value}; Path=${c.path}; HttpOnly; SameSite=Lax${c.secure}; Max-Age=${maxAge}`; };
+  const oidcSet = (secure, value, maxAge) => setCookie("trellis-oidc", secure, value, { maxAge, sameSite: "Lax", devPath: "/admin/oidc" });
   /** A small HTML answer for the browser (sign-in finished or failed); a same-site link back to /admin. */
   function htmlPage(res, status, title, text, headers = {}) {
     const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);

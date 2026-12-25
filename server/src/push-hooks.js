@@ -126,7 +126,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
    *  not resolve (UNREACHABLE). */
   async function checkTarget(raw, { httpsOnly = false, what = "webhook" } = {}) {
     let u; try { u = safe.checkSaved(raw, { httpsOnly, what: `${what} address` }); }
-    catch (e) { throw new HttpError(400, isBlocked(e) ? `the ${what} address is on a private network (allow it with TRELLIS_SYNC_HOOK_ALLOW_HOSTS)` : e.message); }
+    catch (e) { throw new HttpError(400, e.message); } // the guard's own words (a private address names TRELLIS_SYNC_HOOK_ALLOW_HOSTS)
     return u.href;
   }
 

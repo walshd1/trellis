@@ -17,15 +17,16 @@
  * Not covered: a file attached before sync encryption was turned on (a plain server copy; no blobEnc) stays as it is.
  *
  * What loads it: js/sync/sync-rot.js after a sync (Hooks "sync:after"), only while a sealed copy under another salt or an
- * old copy whose time to go has come exists. State: device meta `blobReseal` = {since, due, old: [{h, at}]} (due: when the
- * first old copy may be deleted, 0 with none); never synced; written only when it changed.
+ * old copy whose time to go has come exists (its stale() reads `old` below; GRACE is repeated there, the one number this
+ * file does not own alone). State: device meta `blobReseal` = {since, old: [{h, at}]}; never synced; written only when it
+ * changed.
  * API: ServerFeatures.reseal = {pass(now?) → Promise<number sealed again>, state(), GRACE, WAIT}.
  * Tests: test/sync-rot.smoke.js RTS-04.
  */
 (() => {
   const W = ServerFeatures, M = () => TrellisStorage.meta, DAY = 864e5, GRACE = 3 * DAY, WAIT = DAY;
   /** The saved state, checked: when a copy under an old key was first seen, and the old copies still to delete. */
-  const state = () => { const o = M().get("blobReseal", null) || {}; return { since: Number(o.since) || 0, due: Number(o.due) || 0, old: (Array.isArray(o.old) ? o.old : []).filter(x => x && /^[0-9a-f]{64}$/.test(x.h) && Number(x.at) > 0).slice(-500) }; };
+  const state = () => { const o = M().get("blobReseal", null) || {}; return { since: Number(o.since) || 0, old: (Array.isArray(o.old) ? o.old : []).filter(x => x && /^[0-9a-f]{64}$/.test(x.h) && Number(x.at) > 0).slice(-500) }; };
   /** Every live task's and project's attachment that has a sealed server copy, with how to save its owner. */
   function sealed() {
     const out = [];
@@ -42,7 +43,7 @@
     const r = await fetch(url(srv, a.blob), { headers: auth(srv) }); if (!r.ok) throw new Error("HTTP " + r.status);
     return W.blobFile(a, await W.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name));
   }
-  const failed = new Set(); // attachment id + copy that could not be sealed again in this session (tried again after a restart)
+  const failed = new Set(); // what failed in this session and is tried again after a restart: attachment id + copy (sealing again), "del" + hash (deleting an old copy)
   let run = null;
   /** One pass (calls made while it runs get the same promise). now: the time to reckon with (tests). */
   function pass(now = Date.now()) { return run || (run = work(now).finally(() => { run = null; })); }
@@ -55,9 +56,11 @@
     // what this pass can do: copies this device should seal again now (its own at once, others' after the wait; not one
     // that failed in this session), and old copies past the grace time. With neither, the server is not asked at all.
     const todo = stale.filter(x => (x.a.device === me || now - st.since >= WAIT) && !failed.has(x.a.id + x.a.blob));
+    const put = () => { if (JSON.stringify(st) !== was) M().set("blobReseal", st); };
+    const goes = x => now - x.at >= GRACE && !failed.has("del" + x.h), expired = st.old.some(goes); // (a delete that failed waits for the next session)
     let srv = null;
-    if (todo.length || st.old.some(x => now - x.at >= GRACE)) { W._h.srvReset(); srv = await W._h.server(); } // asked afresh: a key change gave this device a new credential
-    if (!srv) { if (JSON.stringify(st) !== was) M().set("blobReseal", st); return 0; }
+    if (todo.length || expired) { W._h.srvReset(); srv = await W._h.server(); } // asked afresh: a key change gave this device a new credential
+    if (!srv) { put(); return 0; }
     for (const x of todo) {
       try {
         const up = await W.blobBody(await fileOf(x.a, srv)); if (!up || !up.enc) break; // locked meanwhile
@@ -69,14 +72,14 @@
       } catch (e) { failed.add(x.a.id + x.a.blob); W.blob.lastErr = String((e && e.message) || e); }
     }
     // old copies: deleted after the grace time, unless a record names one again (then it is in `stale` next time)
-    const keep = [], all = st.old.some(x => now - x.at >= GRACE) ? JSON.stringify([S.tasks, S.projects, S.pages]) : "";
+    const keep = [], all = expired ? JSON.stringify([S.tasks, S.projects, S.pages]) : "";
     for (const x of st.old) {
-      if (now - x.at < GRACE) { keep.push(x); continue; }
+      if (!goes(x)) { keep.push(x); continue; }
       if (all.includes(x.h)) continue;
-      try { const r = await fetch(url(srv, x.h), { method: "DELETE", headers: auth(srv) }); if (!r.ok && r.status !== 404) keep.push(x); } catch (e) { keep.push(x); }
+      let ok = false; try { const r = await fetch(url(srv, x.h), { method: "DELETE", headers: auth(srv) }); ok = r.ok || r.status === 404; } catch (e) { /* kept */ }
+      if (!ok) { keep.push(x); failed.add("del" + x.h); }
     }
-    st.old = keep; st.due = keep.length ? Math.min(...keep.map(x => x.at)) + GRACE : 0;
-    if (JSON.stringify(st) !== was) M().set("blobReseal", st);
+    st.old = keep; put();
     if (n && S.openId) renderDrawer();
     return n;
   }

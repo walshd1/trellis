@@ -48,7 +48,7 @@ const { readBody, send, HttpError, cookieValue } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
-const { safeJsonParse, safeEqual, secureRequest, hostCookie } = require("./security");
+const { safeJsonParse, safeEqual, secureRequest, hostCookie, setCookie } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
@@ -408,13 +408,12 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
 
   /** The binding cookie's name and path: over https "__Host-trellis-ws" at "/" (the prefix means no sibling host and no
       plain-http page can set it); "trellis-ws" at "/oauth/ws" over plain http (development). */
-  const isSecure = req => (req ? secureRequest(req, config) : /^https:/i.test(config.publicUrl || "")); // the rule of every cookie (src/security.js)
-  const cookieOf = req => hostCookie("trellis-ws", isSecure(req), "/oauth/ws");
+  const cookieOf = req => hostCookie("trellis-ws", secureRequest(req, config), "/oauth/ws"); // the rule of every cookie (src/security.js)
+  const bindCookie = (req, value, maxAge) => setCookie("trellis-ws", secureRequest(req, config), value, { maxAge, sameSite: "Lax", devPath: "/oauth/ws" });
   /** A small page. form: markup after the text (the code form of the begin page; the only caller passes fixed markup). */
   function page(res, status, title, text, form = "") {
-    const ck = cookieOf(res.req);
     send(res, status, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${htmlEsc(title)}</title><h1>${htmlEsc(title)}</h1><p>${htmlEsc(text)}</p>${form}</html>`,
-      { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" + (form ? "; form-action 'self'" : ""), "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Set-Cookie": `${ck.name}=; Path=${ck.path}; Max-Age=0; HttpOnly; SameSite=Lax${ck.secure}` });
+      { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" + (form ? "; form-action 'self'" : ""), "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Set-Cookie": bindCookie(res.req, "", 0) });
   }
   /** The begin page before the code was typed: what is about to happen, a warning, and the code field. */
   function askCode(res, st, x, wrong) {
@@ -437,8 +436,7 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
         return true;
       }
       const bind = rand(); x.begun = true; x.bindHash = sha256(bind);
-      const ck = cookieOf(req);
-      send(res, 302, "", { Location: authUrl(Object.assign({ state: st }, x)), "Cache-Control": "no-store", "Set-Cookie": `${ck.name}=${bind}; Path=${ck.path}; Max-Age=600; HttpOnly; SameSite=Lax${ck.secure}` });
+      send(res, 302, "", { Location: authUrl(Object.assign({ state: st }, x)), "Cache-Control": "no-store", "Set-Cookie": bindCookie(req, bind, 600) });
       return true;
     }
     if (p === "/oauth/ws/callback" && req.method === "GET") {

@@ -66,7 +66,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { HttpError, cookieValue } = require("./http-util");
-const { createLimiter, safeJsonParse, coarseIp, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, requestContext, ipKey } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
 const U = require("./account-util");
@@ -82,7 +82,7 @@ const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FL
 const SIGNUP_TTL = 2 * DAY, RESET_TTL = HOUR, CHALLENGE_TTL = 3 * MIN, PASSKEYS_MAX = 10;
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
-const COOKIE_RE = /^tas_[A-Za-z0-9_.-]{40,80}$/; // a session cookie's value
+const COOKIE_RE = U.SESSION_COOKIE_RE;
 const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
 
@@ -226,12 +226,12 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /* ---------- transport, cookies, CSRF ---------- */
   const secureReq = req => secureRequest(req, config);
   const hostOf = req => requestHost(req, config);
-  const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
+  const loopback = req => loopbackRequest(req, config);
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.saasAllowHttp) throw new HttpError(403, "accounts need https (set TRELLIS_SYNC_PUBLIC_URL behind a TLS proxy)", { code: "https_required" });
   }
   const cookieName = req => hostCookie("trellis-acct", secureReq(req)).name;
-  const cookie = (req, token, maxAge) => `${cookieName(req)}=${token}; Path=/; HttpOnly; SameSite=Strict${secureReq(req) ? "; Secure" : ""}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
+  const cookie = (req, token, maxAge) => setCookie("trellis-acct", secureReq(req), token, { maxAge });
   const csrfOf = token => U.mac(key, "csrf", token).slice(0, 32);
   /* the app on other origins (TRELLIS_SYNC_SAAS_APP_ORIGINS; see the header): bearer sessions, CORS without credentials */
   const appOrigins = new Set(config.saasAppOrigins || []);
@@ -367,10 +367,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
    * this machine); never a Host or X-Forwarded-Host a request names, which a page on another host or port could choose.
    * null: passkeys are not set up on this server (the ceremonies answer 409 passkeys_unconfigured).
    */
-  function pinnedOrigin(req) {
-    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
-    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
-  }
+  const pinnedOrigin = req => originPin(req, config);
   const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_SAAS_RP_ID and TRELLIS_SYNC_SAAS_ORIGIN)", { code: "passkeys_unconfigured" });
   /** The relying-party id: TRELLIS_SYNC_SAAS_RP_ID, else the pinned origin's host name. */
   const rpIdOf = req => { if (config.saasRpId) return config.saasRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };

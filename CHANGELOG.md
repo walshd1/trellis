@@ -56,6 +56,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
+  library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
+  deleted. The trigger is now read from the list of old copies itself (RTS-04).
+- With sync encryption on, a sync no longer runs when the files that check freshness and key changes could not be
+  loaded (it ran without sealing or checking the marks; RTS-06).
 - Export with sub-pages as Markdown: two sub-pages with the same title were written to one file; they are numbered
   now, as in the HTML export (both exports share one path helper; WKT-23).
 - A page set to "Do not allow sub-pages": turning a text block into a sub-page, the Sub-page slash command, a news post
@@ -93,6 +98,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   once in the app's general CSV code; the keyring asks the key-change check through `SyncFresh.rot`, and a device whose
   key-change file did not load says so in words and does not follow the change (RTS-05); the server's "a field has the
   wrong type" answer asks the engine for its error text once and no longer matches one wording (HEC-04).
+
+### Clean code: second audit of the same code
+
+- Server: one Set-Cookie writer (`security.js` `setCookie`), one loopback test and one passkey origin rule for the admin
+  and account code; the workspace cookie and the HSTS header use `secureRequest`; the cluster proxy reads the account
+  cookie with `cookieValue` and the shared session shape; `store.js` loses `retireSecret` and `revokeVia` (no callers)
+  and counts secrets from its index instead of listing every hash on each write; key rotation with "remove the others"
+  and turning sign-in words off remove their devices in one batch; the guard builds its "private network" error in one
+  place, and the Nextcloud and webhook set-up pass its words on instead of retyping them.
+- App: the grid view's CSV export uses the shared CSV writer (the last copy of the formula rule outside the time
+  report's own format); the shared-space upkeep reads the roster's operations once, not once per operation; a failed
+  delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
+  is used.
 
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context

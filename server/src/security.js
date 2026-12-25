@@ -64,6 +64,20 @@ const secureRequest = (req, config) => overTls(req, config) || /^https:/i.test(c
  *  prefix means no sibling host and no plain-http page can set it); over plain http (development, a loopback host) the
  *  bare name at devPath. → {name, path, secure: "; Secure" | ""}; the caller writes the other attributes. */
 const hostCookie = (base, secure, devPath = "/") => ({ name: secure ? "__Host-" + base : base, path: secure ? "/" : devPath, secure: secure ? "; Secure" : "" });
+/** A whole Set-Cookie value under that rule: HttpOnly always; sameSite "Strict" (sessions) or "Lax" (a cookie that must
+ *  come back on a redirect from another site); maxAge in seconds, 0 clears it. */
+const setCookie = (base, secure, value, { maxAge, sameSite = "Strict", devPath = "/" }) => {
+  const c = hostCookie(base, secure, devPath);
+  return `${c.name}=${value}; Path=${c.path}; HttpOnly; SameSite=${sameSite}${c.secure}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
+};
+/** Whether the request names this machine itself (localhost or a loopback address, any port). */
+const loopbackRequest = (req, config) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(requestHost(req, config));
+/** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
+ *  never a Host or X-Forwarded-Host a request names. null: not set up. */
+function pinnedOrigin(req, config) {
+  if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
+  return loopbackRequest(req, config) ? (secureRequest(req, config) ? "https://" : "http://") + requestHost(req, config) : null;
+}
 /** The host the request names (the forwarded one behind a trusted proxy), lower case. */
 const requestHost = (req, config) => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
 /** True when the request carries an Origin that is not this server (base: its public address): another host, or a
@@ -96,7 +110,7 @@ function applyBaseHeaders(req, res, config) {
   res.setHeader("Content-Security-Policy", API_CSP);
   // over TLS, behind a trusted https proxy, when forced, or when the configured public address is https (browsers ignore it on
   // plain http, so it costs nothing there and protects the next visit through the https name)
-  if (overTls(req, config) || config.hsts === true || /^https:/i.test(String(config.publicUrl || ""))) res.setHeader("Strict-Transport-Security", config.hstsPreload ? HSTS_PRELOAD : HSTS);
+  if (secureRequest(req, config) || config.hsts === true) res.setHeader("Strict-Transport-Security", config.hstsPreload ? HSTS_PRELOAD : HSTS);
 }
 /** CSP for the served web app (index.html and other pages). */
 function webAppCsp(nonce) {
@@ -214,4 +228,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
