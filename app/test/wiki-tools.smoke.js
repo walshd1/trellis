@@ -3,6 +3,8 @@
    Markdown or rendered, and steps through the changes. Each check failed before its change. Runs in any engine
    (TRELLIS_BROWSER, through docs-lib.js). Covers js/notes/pages.js (AFP.duplicate), js/notes/pages-view.js (Move to Trash), js/notes/zettel-note-tools.js
    (source mode) and js/notes/docs-history-ui.js (the history dialog).
+   WKT-20 to WKT-25 (js/notes/wiki-extras.js, js/settings/settings-page.js): likes on a page, a page that takes no sub-pages,
+   editing one section as Markdown, HTML export with sub-pages, a CSV file as pages, the icon weight.
    Run: node test/wiki-tools.smoke.js */
 "use strict";
 const { harness, newPage, PNG } = require("./docs-lib");
@@ -448,5 +450,112 @@ H.run(async () => {
     await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="pmail-send"]'); await p.waitForFunction(() => window.__mail.length === 2, null, { timeout: 10000 });
     await p.waitForFunction(() => /the e-mail holds its first part/.test(document.body.textContent), null, { timeout: 10000 });
     ok(true, "a toast says that only the first part is in the e-mail");
+  });
+  /* WKT-20: likes. The page header has a heart; a click adds your name to the page's likes and shows the count, a second
+     click takes it away; other people's likes stay. */
+  await T("WKT-20", async ({ p, ev, ok }) => {
+    const id = await newPage(p, "Liked page", "Text"); await settle(p);
+    await ev(id => { S.settings.myName = "Ana"; AFP.update(id, { likes: ["Ben"] }); renderBody(); }, id); await settle(p);
+    const st = () => ev(id => { const b = document.querySelector('[data-act="wkx-like"]'); return { likes: AFP.get(id).likes, on: b.getAttribute("aria-pressed"), text: b.textContent.replace(/\s+/g, ""), title: b.title }; }, id);
+    const s0 = await st(); ok(s0.on === "false" && s0.text === "♥1" && s0.title === "Liked by Ben", "the heart shows who likes the page: " + JSON.stringify(s0));
+    await p.click('[data-act="wkx-like"]'); await settle(p);
+    const s1 = await st(); ok(s1.likes.join() === "Ben,Ana" && s1.on === "true" && s1.text === "♥2" && s1.title === "Liked by Ben, Ana", "a click adds your name: " + JSON.stringify(s1));
+    await p.click('[data-act="wkx-like"]'); await settle(p);
+    const s2 = await st(); ok(s2.likes.join() === "Ben" && s2.on === "false", "a second click takes it away, the other like stays: " + JSON.stringify(s2));
+    ok(await ev(id => { AFP.update(id, { likes: "<b>x</b>" }); renderBody(); return document.querySelector('[data-act="wkx-like"]').textContent.trim() === "♥"; }, id), "a likes field that is not a list counts as none");
+  });
+
+  /* WKT-21: a page that takes no sub-pages. Page More sets it (refused while the page has sub-pages); then the Sub-page
+     button says why, a page made under it lands beside it, and a move into it is refused. Allowing them again undoes it. */
+  await T("WKT-21", async ({ p, ev, ok }) => {
+    const id = await newPage(p, "Leaf", "Text"); await settle(p);
+    const kid = await ev(id => AFP.create({ title: "Child", parentId: id }).id, id);
+    const more = async () => { await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="wkx-nosubs"]'); await settle(p); };
+    await more(); await p.waitForFunction(() => /sub-pages away first/.test(document.body.textContent), null, { timeout: 10000 });
+    ok(await ev(id => !AFP.get(id).noSubs, id), "a page with sub-pages is not changed, and a toast says to move them first");
+    await ev(kid => AFP.move(kid, null), kid); await more();
+    ok(await ev(id => AFP.get(id).noSubs === true, id), "without sub-pages the page is marked");
+    const r = await ev(({ id, kid }) => { const made = AFP.create({ title: "Wanted under Leaf", parentId: id }); return { parent: made.parentId, leafParent: AFP.get(id).parentId, move: AFP.move(kid, id), kidParent: AFP.get(kid).parentId, kids: AFP.children(id).length }; }, { id, kid });
+    ok(r.parent === r.leafParent && r.move === false && r.kidParent === null && r.kids === 0, "a page made under it lands beside it and a move into it is refused: " + JSON.stringify(r));
+    await ev(id => ACT["afp-sub"](null, null, { v: id }), id); await p.waitForFunction(() => /cannot have sub-pages/.test(document.body.textContent), null, { timeout: 10000 });
+    ok(await ev(id => AFP.children(id).length === 0, id), "the Sub-page action makes nothing and says why");
+    await more();
+    ok(await ev(({ id, kid }) => !AFP.get(id).noSubs && AFP.move(kid, id) && AFP.get(kid).parentId === id, { id, kid }), "Allow sub-pages undoes it");
+  });
+
+  /* WKT-22: edit one section. A heading's block menu has "Edit section as Markdown": the dialog holds the heading and
+     its text up to the next heading of the same or a higher level; saving replaces just that part; when the page changed
+     in between nothing is saved. A "#" line inside a code block is not a heading. */
+  await T("WKT-22", async ({ p, ev, ok }) => {
+    const body = "Lead\n\n# One\n\nUnder one\n\n```\n# not a heading\n```\n\n## One A\n\nDeep\n\n# Two\n\nUnder two";
+    const id = await newPage(p, "Sections", body); await settle(p); await p.waitForSelector(".afp-body .afe-ed h1", { timeout: 15000 });
+    const open = async sel => { await p.hover(sel); await p.waitForSelector(".afp-doc .afe-grip", { state: "visible", timeout: 10000 }); await p.click(".afp-doc .afe-grip:visible"); await p.waitForSelector(".afe-block-menu", { timeout: 10000 });
+      await p.locator(".afe-block-menu .afe-mi").filter({ hasText: "Edit section as Markdown" }).first().click(); await p.waitForSelector('#modalWrap form[data-form="wkx-sec"] textarea', { timeout: 10000 }); return p.inputValue('#modalWrap form[data-form="wkx-sec"] textarea'); };
+    const one = await open(".afp-body .afe-ed h1 >> nth=0");
+    ok(one === "# One\n\nUnder one\n\n```\n# not a heading\n```\n\n## One A\n\nDeep", "the dialog holds the section with its sub-section, up to the next heading of the same level: " + JSON.stringify(one));
+    await p.fill('#modalWrap form[data-form="wkx-sec"] textarea', "# One, edited\n\nNew text"); await p.click('#modalWrap form[data-form="wkx-sec"] button.primary'); await settle(p);
+    ok(await ev(id => AFP.get(id).body, id) === "Lead\n\n# One, edited\n\nNew text\n\n# Two\n\nUnder two", "saving replaces only that section: " + JSON.stringify(await ev(id => AFP.get(id).body, id)));
+    await p.waitForFunction(() => { const h = document.querySelectorAll(".afp-body .afe-ed h1"); return h.length === 2 && h[0].textContent === "One, edited"; }, null, { timeout: 10000 });
+    const two = await open(".afp-body .afe-ed h1 >> nth=1");
+    ok(two === "# Two\n\nUnder two", "the last section runs to the end: " + JSON.stringify(two));
+    await ev(id => AFP.update(id, { body: AFP.get(id).body + " and more" }), id);
+    await p.fill('#modalWrap form[data-form="wkx-sec"] textarea', "# Two\n\nMine"); await p.click('#modalWrap form[data-form="wkx-sec"] button.primary');
+    await p.waitForFunction(() => /changed in the meantime/.test(document.body.textContent), null, { timeout: 10000 });
+    ok(await ev(id => /Under two and more$/.test(AFP.get(id).body) && !document.querySelector("#modalWrap").hidden, id), "a page that changed in between is not overwritten; the dialog stays open");
+    await ev(() => closeModal());
+    ok(await ev(() => AFP.wikiX.section("a\n# x\ny", 5) === null && AFP.wikiX.putSection("nope", 0, "", "z") === false), "no such heading or page: nothing");
+  });
+
+  /* WKT-23: HTML export with sub-pages. Page More → "Export with sub-pages as HTML (.zip)" (only with sub-pages) saves a
+     ZIP with one standalone HTML file per page, in folders; each links to its parent and its sub-pages; a link to another
+     exported page in the text points at that page's file; no script, and stored markup is text. */
+  await T("WKT-23", async ({ p, ev, ok }) => {
+    const id = await newPage(p, "Guide", "Intro"); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p);
+    ok(await ev(() => { const n = document.querySelectorAll('#modalWrap [data-act="wkx-html"]').length; closeModal(); return n; }) === 0, "a page without sub-pages has no such entry");
+    const ids = await ev(id => { const a = AFP.create({ title: "Set up & run", body: "Steps <img src=x onerror=alert(1)>", parentId: id }), b = AFP.create({ title: "Set up & run", body: "Twin", parentId: id }), c = AFP.create({ title: "Deep", body: "Bottom", parentId: a.id });
+      AFP.update(id, { body: "Intro\n\nSee [[page:" + c.id + "]] first." }); DX.test.noDownload = true; DX.saved.length = 0; renderBody(); return { a: a.id, b: b.id, c: c.id }; }, id); await settle(p);
+    await p.click("[data-act=afp-more]"); await settle(p); await p.click('#modalWrap [data-act="wkx-html"]'); await p.waitForFunction(() => DX.saved.length === 1, null, { timeout: 20000 });
+    const z = await ev(() => { const s = DX.saved[0]; return { name: s.filename, bytes: Array.from(s.bytes) }; });
+    const files = {}; (await Zip.read(Uint8Array.from(z.bytes))).forEach(f => { files[f.name] = Buffer.from(f.data).toString("utf8"); });
+    ok(z.name === "Guide (HTML).zip" && Object.keys(files).sort().join("|") === "Guide.html|Guide/Set up & run 2.html|Guide/Set up & run.html|Guide/Set up & run/Deep.html", "one HTML file per page, in folders, same names told apart: " + Object.keys(files).sort().join("|"));
+    const root = files["Guide.html"], deep = files["Guide/Set up & run/Deep.html"], a = files["Guide/Set up & run.html"];
+    ok(/<a href="Guide\/Set%20up%20%26%20run\/Deep\.html"[^>]*>Deep<\/a>/.test(root) && !/trellis-export\.invalid/.test(root), "a link to an exported page in the text points at its file");
+    ok(/<li><a href="Guide\/Set%20up%20%26%20run\.html">Set up &amp; run<\/a><\/li><li><a href="Guide\/Set%20up%20%26%20run%202\.html">/.test(root), "the page lists its sub-pages");
+    ok(/↑ <a href="\.\.\/Set%20up%20%26%20run\.html">Set up &amp; run<\/a>/.test(deep) && /↑ <a href="\.\.\/Guide\.html">Guide<\/a>/.test(a), "a sub-page links up to its parent");
+    ok(Object.values(files).every(h => /^<!doctype html>/.test(h) && !/<script|onerror=alert\(1\)>/i.test(h.replace(/&lt;[^&]*&gt;/g, ""))) && /&lt;img src=x onerror=alert\(1\)&gt;/.test(a), "every file is a standalone document without script; stored markup is text");
+    // the Markdown export with sub-pages had the same fault: a link from a sub-page up to a page above it came out as ".md"
+    const md = await ev(async ({ id, ids }) => { AFP.update(ids.c, { body: "Back to [[page:" + ids.a + "]] and [[page:" + id + "]]." }); AFP.test.noDownload = true; AFP.saved.length = 0; ACT["afp-exp-zip"](null, null, { v: id }); return Array.from(AFP.saved[0].bytes); }, { id, ids });
+    const deepMd = Buffer.from((await Zip.read(Uint8Array.from(md))).find(f => /Deep\.md$/.test(f.name)).data).toString("utf8");
+    ok(/\]\(\.\.\/Set%20up%20&%20run\.md\)/.test(deepMd) && /\]\(\.\.\/\.\.\/Guide\.md\)/.test(deepMd), "the Markdown export links a sub-page to the pages above it: " + deepMd.split("\n").pop());
+  });
+
+  /* WKT-24: a CSV file as pages. Importing a .csv on its own makes a page named after the file and a sub-page per row:
+     the title from the "name" column, the other cells as lines, the "body" column as text; an empty row is skipped. */
+  await T("WKT-24", async ({ p, ev, ok }) => {
+    await newPage(p, "Elsewhere", ""); await settle(p);
+    const r = await ev(async () => {
+      const csv = 'Role,Name,Body,Team\nLead,"Ana, the first","Runs the *plan*.\nSecond line",Core\n,,,\nWriter,Ben,,\n';
+      const res = await AFP.importFiles([new File([csv], "People.csv", { type: "text/csv" })], null);
+      const top = res.pages[0], kids = AFP.children(top.id);
+      return { n: res.pages.length, projects: res.projects.length, top: top.title, kids: kids.map(k => ({ title: k.title, body: k.body, parent: k.parentId === top.id })) };
+    });
+    ok(r.n === 3 && r.projects === 0 && r.top === "People", "a page named after the file with a sub-page per row: " + JSON.stringify(r));
+    ok(r.kids[0].title === "Ana, the first" && r.kids[0].body === "**Role:** Lead\n\n**Team:** Core\n\nRuns the *plan*.\nSecond line" && r.kids[0].parent, "the name is the title, the other cells are lines, the body column is the text: " + JSON.stringify(r.kids[0]));
+    ok(r.kids[1].title === "Ben" && r.kids[1].body === "**Role:** Writer", "empty cells are left out: " + JSON.stringify(r.kids[1]));
+  });
+
+  /* WKT-25: icon weight. Settings → Theme has Thin / Regular / Thick; the choice sets the stroke width of every icon,
+     is kept on this device and is applied again at start. */
+  await T("WKT-25", async ({ p, ev, ok }) => {
+    await ev(() => go("settings/appearance")); await p.waitForSelector('[data-act="set-icons"]', { timeout: 15000 });
+    const w = () => ev(() => ({ sw: getComputedStyle([...document.querySelectorAll("svg.i")].find(e => !e.closest(".brand"))).strokeWidth, saved: lpGet("isw", ""), on: (document.querySelector('[data-act="set-icons"][aria-checked="true"]') || { dataset: {} }).dataset.v }));
+    const w0 = await w(); ok(w0.sw === "1.8px" && w0.saved === "" && w0.on === "", "icons start at the regular weight: " + JSON.stringify(w0));
+    await p.click('[data-act="set-icons"][data-v="2.4"]'); await p.waitForFunction(() => getComputedStyle([...document.querySelectorAll("svg.i")].find(e => !e.closest(".brand"))).strokeWidth === "2.4px", null, { timeout: 10000 });
+    const w1 = await w(); ok(w1.saved === "2.4" && w1.on === "2.4", "Thick draws every icon thicker and is kept: " + JSON.stringify(w1));
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+    ok(await ev(() => document.documentElement.style.getPropertyValue("--isw") === "2.4" && getComputedStyle([...document.querySelectorAll("svg.i")].find(e => !e.closest(".brand"))).strokeWidth === "2.4px"), "it is applied again at start");
+    await ev(() => { ACT["set-icons"]({ dataset: { v: "9;x" } }); });
+    ok(await ev(() => lpGet("isw", "") === "" && !document.documentElement.style.getPropertyValue("--isw")), "a value that is not on the list means regular");
   });
 });

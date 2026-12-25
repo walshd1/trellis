@@ -13,16 +13,16 @@ switched off in Settings → Choose how Trellis works → Features.
 | [Review and calendar](#review-and-calendar) | 46 | [guide/review-and-calendar.md](guide/review-and-calendar.md) |
 | [Projects](#projects) | 101 | [guide/projects.md](guide/projects.md) |
 | [Team planning](#team-planning) | 76 | [guide/team-planning.md](guide/team-planning.md) |
-| [Pages](#pages) | 89 | [guide/pages.md](guide/pages.md) |
+| [Pages](#pages) | 94 | [guide/pages.md](guide/pages.md) |
 | [Slip box](#slip-box) | 52 | [guide/slip-box.md](guide/slip-box.md) |
 | [Whiteboards](#whiteboards) | 42 | [guide/whiteboards.md](guide/whiteboards.md) |
 | [Sync and devices](#sync-and-devices) | 38 | [guide/sync-and-devices.md](guide/sync-and-devices.md) |
-| [Sharing](#sharing) | 39 | [guide/sharing.md](guide/sharing.md) |
+| [Sharing](#sharing) | 40 | [guide/sharing.md](guide/sharing.md) |
 | [Privacy and security](#privacy-and-security) | 26 | [guide/privacy-and-security.md](guide/privacy-and-security.md) |
 | [Import and export](#import-and-export) | 31 | [guide/import-export.md](guide/import-export.md) |
 | [Integrations](#integrations) | 32 | [guide/integrations.md](guide/integrations.md) |
 | [AI](#ai) | 28 | [guide/ai.md](guide/ai.md) |
-| [Settings and accessibility](#settings-and-accessibility) | 66 | [guide/settings-and-accessibility.md](guide/settings-and-accessibility.md) |
+| [Settings and accessibility](#settings-and-accessibility) | 67 | [guide/settings-and-accessibility.md](guide/settings-and-accessibility.md) |
 
 ## Getting started
 
@@ -593,6 +593,11 @@ Documents: the block editor, the page tree, templates, history, comments and sug
 | Language versions | Links pages that are versions of one page in other languages. | Page More → Language versions… |
 | Present as slides | Shows a page as full-window slides cut at dividers and top headings. | Page More → Present |
 | Send by e-mail | Opens your mail program with the page as the message. | Page More → Send by e-mail |
+| Likes | A heart in the page header adds or removes your name and shows the count. | Page header → ♥ |
+| Pages without sub-pages | Makes a page a leaf: new pages land beside it and none can be moved into it. | Page More → Do not allow sub-pages |
+| Edit one section | Edits a heading and its text as Markdown in a dialog. | A heading's block menu → Edit section as Markdown |
+| HTML export with sub-pages | Saves a page and its sub-pages as linked standalone HTML files in a ZIP. | Page More → Export with sub-pages as HTML (.zip) |
+| CSV file as pages | A .csv file imported on its own becomes a page with one sub-page per row. | Page More → Import Markdown or Notion here |
 | Check web links | Asks each web address in a page whether it answers. | Page More → Check web links… |
 | Print or save as PDF | Prints the page. | Page More → Print or save as PDF |
 | Page export and import entries | Exports a page as Markdown, ZIP, PNG or other formats and imports Markdown or Notion files. | Page More; Import in the Pages group |
@@ -760,6 +765,7 @@ Shared spaces and roles, live co-editing, publishing to a public link. Chapter: 
 | Shared spaces (Labs) | A workspace of its own that several people work in through a Trellis Sync server. | Settings → Sync → "Shared spaces (Labs)" → "Turn on shared spaces (experimental)" |
 | Create a space | Makes a space on your sync server with you as owner, end-to-end encrypted or not. | Shared spaces screen → "Create a space" |
 | Invite links | Makes a link with a role, an expiry, a number of uses and joining at once or after approval. | Space screen ("Manage") → "Invite" → "Make an invite link" |
+| Invite by e-mail | Opens your mail program with an invite link that waits for approval. | Space screen ("Manage") → "Invite" → "Send by e-mail" |
 | Join with an invite link | Shows the space's name, server and role before you join under a name you choose. | Open the link, or shared spaces screen → "Join with an invite link" |
 | Approve people waiting | Lets in or declines people who joined with an approval link. | Space screen → "Waiting to join" → "Let in" / "Decline" |
 | Roles | Owner, Admin, Editor, Commenter, Viewer and Guest decide what each member may do. | Space screen → "Members" |
@@ -964,6 +970,7 @@ Settings, feature switches, languages, themes, shortcuts, apps, accessibility. C
 | Show task age | Shows how long ago an open task was added. | Settings → Appearance → Time format and task rows |
 | Colour theme | System, Light or Dark, saved per device. | Settings → Appearance → Theme |
 | Palette | Default, E-Ink, Nord, Dracula, Gruvbox, Sepia or OLED black, per device. | Settings → Appearance → Theme → Palette |
+| Icon weight | Thin, regular or thick icons, per device. | Settings → Appearance → Theme → Icon weight |
 | Accent colour and list tint | Chooses the accent colour and an optional tint behind lists, per device. | Settings → Appearance → Colours |
 | List density | Comfortable, Compact, Condensed or Spacious rows. | Settings → Appearance → Appearance and language; Ctrl+Shift+C cycles |
 | Look and feel | Presets that change layout, spacing, colours and where the task panel opens to match a tool you know, plus a Notes look for the slip box. | Settings → Appearance → Look and feel |

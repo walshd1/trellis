@@ -106,8 +106,11 @@
   /** Settings → Theme (System / Light / Dark) as a radio group. */
   function themeHTML() {
     const cur = lpGet("theme", "system");
-    return String(html`<div class="fl-field">${L("settings.themeLabel")}<span class="seg theme-seg" role="radiogroup" aria-label="${L("settings.themeLabel")}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => html`<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${l}</button>`)}</span><div class="sub" style="margin-top:4px">${LX("settings.themeSub", "System follows your device. Saved on this device only.")}</div></div>${raw(typeof paletteHTML === "function" ? paletteHTML() : "")}`);
+    return String(html`<div class="fl-field">${L("settings.themeLabel")}<span class="seg theme-seg" role="radiogroup" aria-label="${L("settings.themeLabel")}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => html`<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${l}</button>`)}</span><div class="sub" style="margin-top:4px">${LX("settings.themeSub", "System follows your device. Saved on this device only.")}</div></div><div class="fl-field">${LX("wkx.icons", "Icon weight")}<span class="seg" role="radiogroup" aria-label="${LX("wkx.icons", "Icon weight")}">${[["1.3", LX("wkx.iconThin", "Thin")], ["", LX("wkx.iconRegular", "Regular")], ["2.4", LX("wkx.iconThick", "Thick")]].map(([v, l]) => html`<button type="button" role="radio" aria-checked="${lpGet("isw", "") === v}" class="${lpGet("isw", "") === v ? "on" : ""}" data-act="set-icons" data-v="${v}">${l}</button>`)}</span></div>${raw(typeof paletteHTML === "function" ? paletteHTML() : "")}`);
   }
+  // icon weight (docs/benchmarks/GAPS-XWIKI.md row 28): the stroke width of every icon, kept on this device; applyTheme
+  // (js/core/ui-layout.js) sets it at start. Tests: test/wiki-tools.smoke.js WKT-25
+  ACT["set-icons"] = el => { const v = ["1.3", "2.4"].includes(el.dataset.v) ? el.dataset.v : null; lpSet("isw", v); applyTheme(); refreshSettings(); };
   /** Settings → Sidebar: a switch per sidebar entry to show or hide it (navCatalog / navHidden). */
   function sidebarHTML() {
     if (typeof navCatalog !== "function") return "";

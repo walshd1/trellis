@@ -314,6 +314,10 @@
    "area": "notes",
    "note": "Send a page by e-mail: a mailto: link with the title, the public link and the start of the text; loaded with the \"editor\" Lazy group."
   },
+  "js/notes/wiki-extras.js": {
+   "area": "notes",
+   "note": "Page tools a wiki offers: likes, pages that take no sub-pages, editing one section as Markdown, HTML export with sub-pages, a CSV file as pages; loaded with the \"editor\" Lazy group."
+  },
   "js/notes/page-news.js": {
    "area": "notes",
    "note": "News block: a page's sub-pages as dated posts, newest first, with New post and a post date on each post; loaded with the \"editor\" Lazy group."

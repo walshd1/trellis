@@ -46,10 +46,10 @@ const DocsPublish = (() => {
   /* ---------- the copies ---------- */
   function attData(id) { try { return (window.W5BRich && W5BRich.attData && W5BRich.attData(id)) || ""; } catch (e) { return ""; } }
   /** A page → {md, images}: only this page's own text and images. */
-  function pageDoc(pid) {
+  function pageDoc(pid, body) {
     const p = DX.page(pid); if (!p) return null;
     const images = {}; let n = 0, total = 0;
-    let md = String(p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
+    let md = String(body || p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
       const d = attData(id); if (!d || !TrellisDocRender.safeImg(d, MAX_IMG_TOTAL) || total + d.length > MAX_IMG_TOTAL * 1.37) return alt ? `*${alt.split("|")[0]}*` : "";
       const k = "img:" + (++n); images[k] = d; total += d.length; return `![${alt}](${k})`;
     });

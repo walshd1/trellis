@@ -257,6 +257,7 @@ Open a page's **More** menu.
 | **Export as Markdown** | One `.md` file. |
 | **Copy as Markdown** | The page on the clipboard. |
 | **Export with sub-pages (.zip)** | The page and its sub-pages. Shown when the page has sub-pages. |
+| **Export with sub-pages as HTML (.zip)** | The same pages as standalone HTML files that link to each other. |
 | **Export as PDF** | A PDF made on your device, with an embedded font, images and table lines. |
 | **Print or save as PDF** | The browser's print dialog with the app's menus hidden. |
 | **Export as standalone HTML** | One self-contained HTML file. |

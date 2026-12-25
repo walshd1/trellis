@@ -431,6 +431,8 @@ first and last slide; F switches full screen where the browser has it; Esc close
 | **Send by e-mail** | Opens your own mail program with the title as subject and the text as message. A long page is cut and a notice says so. A page with a public link starts with that link. |
 | **Check web links…** | **Check now** asks each web address in the page whether it answers. Your browser contacts each site. |
 | **Export as Markdown**, **Export with sub-pages (.zip)** | Saves the page, or the page and its sub-pages, as Markdown files |
+| **Export with sub-pages as HTML (.zip)** | One HTML file per page, in folders, each linking to its parent and its sub-pages. The files open in any browser and hold no script. Shown when the page has sub-pages. |
+| **Do not allow sub-pages** / **Allow sub-pages** | Makes the page a leaf: a new page made under it lands beside it and pages cannot be moved into it. Move its sub-pages away first. |
 | **Export…**, **Export as PNG** | Other formats and a picture of the page; see [import-export.md](import-export.md) |
 | **Export as standalone HTML**, **Share and publish…** | See [sharing.md](sharing.md) |
 | **Import Markdown or Notion here** | Imports files as sub-pages of this page |
@@ -447,3 +449,13 @@ The Trash has a **Pages** tab. Each row shows when the page was deleted, the day
 good (90 days unless you change "Keep trash for (days)" in Settings) and how many sub-pages went with it. **Restore** brings the page and those sub-pages back; **Delete**, then
 **Confirm delete**, removes it permanently. A page opened from the Trash shows **This page is in the Trash.** with
 **Restore**, and cannot be edited.
+
+## Likes and editing one section
+
+- **Like a page:** the heart in the page's header adds your name (Settings → your name; "You" without one) and
+  shows how many people like the page; hover to see who. Select it again to take your like back. In a shared space
+  two likes made at the same moment on different devices can end up as one.
+- **Edit one section as Markdown:** open the block menu of a heading (the grip beside it) and select
+  "Edit section as Markdown". The dialog holds the heading and everything up to the next heading of the same or a
+  higher level. "Save" puts the text back in that place. If the page changed while the dialog was open, nothing is
+  saved and a notice says so; copy your text, close the dialog and open it again.

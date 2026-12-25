@@ -6,6 +6,13 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Added
+- Pages (the last rows of docs/benchmarks/GAPS-XWIKI.md): a heart in the page header to like a page; "Do not allow
+  sub-pages" in a page's More menu; "Edit section as Markdown" in a heading's block menu; "Export with sub-pages as
+  HTML (.zip)"; a .csv file imported on its own becomes a page with a sub-page per row.
+- Settings → Appearance → Theme: icon weight (thin, regular, thick), per device.
+- Shared spaces: an invite link that waits for approval can be sent with your own mail program ("Send by e-mail").
+
 ### Security
 - A review of forward secrecy, rendering of untrusted text, outgoing requests, sessions and common errors; the findings,
   the fixes and what is still open are in docs/SECURITY-MODEL.md "Security review of 25 December 2026".
@@ -22,6 +29,7 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Export with sub-pages (.zip): a link from a sub-page to a page above it pointed at ".md" instead of that page's file.
 - Settings: an address typed into a form was wiped when focus moved to the form's next field and a background redraw
   arrived before the next keystroke (Settings → Sync → Account sign-in: the e-mail address vanished while the page was
   still loading its sections, then sign-in failed). A text field of a form that is not submitted yet now keeps the

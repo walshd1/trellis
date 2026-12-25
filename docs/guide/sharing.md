@@ -54,6 +54,10 @@ Owners and admins invite. Open the space with "Manage" and fill in "Invite":
 Select "Make an invite link", then "Copy link" and send it privately. Anyone with the link can join until it expires
 or is used up. For an end-to-end encrypted space the link also carries the space's key.
 
+A link that joins "after I let them in" also has "Send by e-mail", which opens your own mail program with the
+space's name and the link; Trellis sends nothing itself. A link that carries the space's key has no such button,
+because mail providers can read e-mail.
+
 With "after I let them in", people who used the link appear under "Waiting to join" with "Let in" and "Decline".
 
 ### Joining a space

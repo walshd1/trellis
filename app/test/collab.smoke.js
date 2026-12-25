@@ -24,6 +24,9 @@
    COLL-09 the library tie (linkLibrary) takes the server and credential from W6D.syncServer() (the apps keep none in
            w5dServer), runs on join / open / after a sync and never from the poll: a 401 is not retried with the same
            credential, a 5xx or network failure backs off, and a 200 ties the membership on the server.
+   COLL-10 invite by e-mail (a wiki's "invite by e-mail"): an invite link that needs the admin's approval has "Send by e-mail",
+           which opens the mail program with the space's name as the subject and the link in the text; a link of an
+           end-to-end space that lets people in at once carries the space's key and is not offered by e-mail.
    Run: node app/test/collab.smoke.js */
 "use strict";
 const { browserType: chromium, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -474,6 +477,26 @@ const waitInbox = async (D, pred, ms = 6000) => { for (let i = 0; i < ms / 100; 
     ok(posts.length === 4 && (await lib()) === "tied", "then the server's 200 ties it: " + posts.length + " " + (await lib()));
     await linkAll(); await ticks(2);
     ok(posts.length === 4, "a tied membership is not posted again");
+  });
+
+  await T("COLL-10", async ({ ok, dev }) => {
+    const A = await dev("Alice Archer", TOKEN_A);
+    const make = async (ws, mode) => { await A.ev(ws => TrellisSpaces.loadUI().then(U => U.open(ws)), ws); await A.p.waitForSelector('form[data-form="spu-invite"]', { timeout: 10000 });
+      await A.p.selectOption('form[data-form="spu-invite"] select[name="mode"]', mode); await A.p.click('form[data-form="spu-invite"] button.primary'); await A.p.waitForSelector("#spu-link", { timeout: 10000 });
+      return { link: await A.p.inputValue("#spu-link"), mail: await A.p.locator('#modalWrap [data-act="spu-mail"]').count() }; };
+    const plain = await team(A, [], "Field & team");
+    const i1 = await make(plain, "approve");
+    ok(i1.mail === 1, "an invite that waits for approval has Send by e-mail");
+    await A.ev(() => { window.__mail = []; document.addEventListener("click", e => { const a = e.target; if (a && a.tagName === "A" && /^mailto:/.test(a.getAttribute("href") || "")) { window.__mail.push(a.getAttribute("href")); e.preventDefault(); } }, true); });
+    await A.p.click('#modalWrap [data-act="spu-mail"]'); await A.p.waitForFunction(() => window.__mail.length === 1, null, { timeout: 10000 });
+    const m = await A.ev(() => { const u = new URL(window.__mail[0]); return { to: u.pathname, subject: u.searchParams.get("subject"), body: u.searchParams.get("body") }; });
+    ok(m.to === "" && m.subject === "Invitation to Field & team on Trellis" && m.body.endsWith("\n\n" + i1.link) && /#join=/.test(i1.link), "the mail program opens with the space's name and the link: " + JSON.stringify(m));
+    await A.ev(() => closeModal());
+    const sealed = await team(A, [], "Sealed team", true);
+    const i2 = await make(sealed, "link");
+    ok(i2.mail === 0 && i2.link.split(".").length > i1.link.split(".").length, "a link that carries the space's key is not offered by e-mail");
+    const i3 = await make(sealed, "approve");
+    ok(i3.mail === 1, "the same space's approval link is");
   });
 
   await browser.close();

@@ -66,7 +66,7 @@ const AppflowyPages = (() => {
 
   /** Create a page (title, body, parent, icon, …) at the end of its siblings, stamped and saved. @returns {object} the page */
   function create(f = {}) {
-    const parent = f.parentId ? get(f.parentId) : null;
+    let parent = f.parentId ? get(f.parentId) : null; if (parent && parent.noSubs) parent = get(parent.parentId); // a page that takes no sub-pages: beside it (js/notes/wiki-extras.js)
     const sibs = children(parent ? parent.id : null);
     const p = { id: newPid(), title: String(f.title || "").slice(0, 300), body: String(f.body || ""), parentId: parent ? parent.id : null, order: f.order != null ? f.order : (sibs.length ? (sibs[sibs.length - 1].order || 0) + 1 : 1),
       icon: f.icon || "", cover: f.cover || null, full: S.settings.pageFull === true /* Settings → Editor: default width of new pages */, locked: false, favorite: false, createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
@@ -106,7 +106,7 @@ const AppflowyPages = (() => {
   function move(id, parentId, index) {
     const p = get(id); if (!p) return false; parentId = parentId || null;
     if (parentId === id || (parentId && descendants(id).some(d => d.id === parentId))) return false;
-    const par = parentId ? get(parentId) : null; if (parentId && !par) return false;
+    const par = parentId ? get(parentId) : null; if (parentId && (!par || par.noSubs)) return false;
     const sibs = children(parentId).filter(s => s.id !== id); const at = Math.max(0, Math.min(sibs.length, index == null ? sibs.length : index));
     const moved = [];
     sibs.splice(at, 0, p); sibs.forEach((s, i) => { if (s.order !== i + 1 || s === p) { s.order = i + 1; if (s !== p) { touch(s); moved.push(s); } } });
@@ -544,7 +544,7 @@ const AppflowyPages = (() => {
   ACT["afp-exp-zip"] = (el, e, c) => {
     const root = get(c.v); if (!root || typeof Zip === "undefined") return; closeModal();
     const paths = {}; const walk = (p, dir) => { const n = safeName(titleOf(p)); paths[p.id] = (dir ? dir + "/" : "") + n; children(p.id, { all: true }).forEach(k => walk(k, paths[p.id])); }; walk(root, "");
-    const rel = (from, to) => { const a = dirOf(paths[from.id]).split("/").filter(Boolean), b = paths[to.id].split("/"); let i = 0; while (i < a.length && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).join("/") + ".md"; };
+    const rel = (from, to) => { const a = dirOf(paths[from.id]).split("/").filter(Boolean), b = paths[to.id].split("/"); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).join("/") + ".md"; };
     const files = Object.keys(paths).map(id => { const p = get(id); return { name: paths[id] + ".md", data: pageMd(p, q => (paths[q.id] ? rel(p, q) : "")) }; });
     deliver(safeName(titleOf(root)) + ".zip", Zip.write(files), "application/zip");
   };
