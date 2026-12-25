@@ -63,7 +63,7 @@
     const p = el.dataset.v; const box = el.closest("[data-qws-f]"); const features = [...box.querySelectorAll("input:checked")].map(i => i.name);
     const tab = window.open("about:blank", "_blank"); // opened during the click, so pop-up blockers allow it
     try { const r = await api("POST", `/v1/workspace/${p}/connect`, { features }); // the server's page asks for r.code, so the person signing in is the one looking at this app (a link passed on connects nothing)
-      const msg = IT("codeMsg", "Type this code on the sign-in page: {code}. Finish signing in there, then press Load from the server.", { code: r.code });
+      const msg = r.code ? IT("codeMsg", "Type this code on the sign-in page: {code}. Finish signing in there, then press Load from the server.", { code: r.code }) : IT("connecting", "Finish signing in in the new tab, then press Load from the server."); // no code: a server from before the code
       if (tab) tab.location.href = r.url; else openModal(String(html`<h2>${IT("connect", "Connect {name}", { name: NAME(p) })}</h2><p>${msg}</p><div class="row-btns"><a class="btn primary" href="${r.url}" target="_blank" rel="noopener noreferrer">${IT("codeOpen", "Open the sign-in page")}</a></div>`));
       say("qws", msg, "ok"); W.ws = null; refresh(); }
     catch (e) { if (tab) tab.close(); say("qws", errMsg(e), "err"); }

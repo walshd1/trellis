@@ -16,6 +16,7 @@
     "lock.pkPrfOn",
     "lock.pkNoPrf",
     "sp.e2eRekey",
+    "sp.e2eNote2",
     "dgr.title",
     "dgr.sub",
     "dgr.saved",
