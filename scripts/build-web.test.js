@@ -478,7 +478,7 @@ function workerRun(fn, n, edges, o) {
         assert.equal(d.bomFormat, "CycloneDX"); assert.equal(d.specVersion, "1.5"); assert.match(d.serialNumber, /^urn:uuid:/);
         const refs = new Set([d.metadata.component["bom-ref"]]); for (const c of d.components) { refs.add(c["bom-ref"]); for (const s of c.components || []) refs.add(s["bom-ref"]); }
         for (const x of d.dependencies) for (const r of [x.ref, ...x.dependsOn]) assert.ok(refs.has(r), "graph names a listed component: " + r);
-        assert.ok(!d.components.some(c => /^(npm|cargo):/.test(c["bom-ref"])), "no lockfile tooling in a per-deliverable SBOM");
+        assert.ok(!d.components.some(c => /^(npm|cargo):/.test(c["bom-ref"]) && !c["bom-ref"].startsWith("npm:server:")), "no lockfile tooling in a per-deliverable SBOM (the server's own packages are part of the server)");
       };
       const web = SB.build("web"); check(web);
       assert.equal(web.metadata.component.name, "trellis-web");
