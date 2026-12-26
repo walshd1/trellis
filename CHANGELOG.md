@@ -112,6 +112,23 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
   is used.
 
+### Changed: key wrapping is standard HPKE, done by the hpke-js library
+
+- A shared space's key (and a direct-sync group's) is wrapped to each member device with HPKE base mode as RFC 9180
+  defines it: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, info `trellis-wrap-v2`, the same associated data as
+  before. The code is the hpke-js library (`@hpke/core` 1.10.1 and `@hpke/common` 1.13.0, MIT), not ours: its files are
+  joined unchanged into `app/lib/hpke.js` by `scripts/hpke-bundle.js` (the app has no bundler) and loaded on the first
+  wrap or unwrap, so start-up is not heavier. The primitives stay Web Crypto's and the device's private key stays
+  non-extractable. New wraps are `w2.<enc>.<ct>`; wraps made before (`w1`) still open with the code that made them, and
+  none is written. A device that has not been updated cannot open a `w2` wrap: update every device of a space.
+- Keeping it current: a new version is `npm install --save-dev --save-exact @hpke/core@<version>` then `npm run gen`;
+  `npm run gen:check` and CI fail while `app/lib/hpke.js` is not the installed packages. The generator refuses a version
+  the lockfile does not pin, a licence other than MIT, a dynamic import and any outside module (the library's Node
+  fallback is answered with an error: Web Crypto only).
+- Tests: `scripts/hpke-bundle.test.js` (HPB-01 to HPB-04: the bundle is the packages byte for byte, both open each
+  other's messages, the RFC 9180 A.3.1 vector), `app/test/identity.test.js` ID-04, ID-05, ID-11 (the packages open what
+  the app seals and the reverse), ID-12 (an old wrap still opens). The SBOM and THIRD_PARTY_NOTICES.md list both packages.
+
 ### Changed: the server may use a short, named list of npm packages
 
 - The sync server no longer has to be free of npm packages. It keeps Node's own cryptography and adds `jose` (MIT, no

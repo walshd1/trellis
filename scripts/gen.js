@@ -22,6 +22,7 @@ const check = process.argv.includes("--check");
 /** [label, script, args to write, args to check]; a null write runs the check in both modes. */
 const STEPS = [
   ["app/lib (ES-module sources)", "scripts/esm-lib.js", [], ["--check"]],
+  ["app/lib/hpke.js (the HPKE packages)", "scripts/hpke-bundle.js", [], ["--check"]],
   ["server/vendor", "server/scripts/vendor.js", [APP], null],
   ["locales and the embedded English block", "scripts/i18n-embed.js", [], ["--check"]],
   ["index.html preload block", "scripts/preload-sync.js", [], ["--check"]],

@@ -44,7 +44,7 @@ Both features stay **off by default**:
 - P-256 is used because it is universally available in WebCrypto, including WKWebView, Android WebView and WebView2. Ed25519 and X25519 can be added later as a second `alg`.
 - Private keys are created **non-extractable** and stored in IndexedDB through the existing `TrellisVault` pattern (js/security/secrets-and-allowlists.js). They are never kept in localStorage (WEB-03, SUP-05). Native shells may wrap them with the keyring and secure-storage plugin.
 - `fingerprint = base32(SHA-256(spkiSign || spkiDH))[0..26]`. It is shown as 4×5 groups in the UI.
-- API: `Identity.get() → {devId, signPub, dhPub, fp}`, `sign(bytes)`, `deriveShared(peerDhPub, info)`, `wrapFor(peerDhPub, keyBytes, aad)` and `unwrap(...)`. Wrapping is HPKE-style base mode: an ephemeral ECDH key, then HKDF-SHA256, then AES-256-GCM, with AAD = context.
+- API: `Identity.get() → {devId, signPub, dhPub, fp}`, `sign(bytes)`, `deriveShared(peerDhPub, info)`, `wrapFor(peerDhPub, keyBytes, aad)` and `unwrap(...)`. Wrapping is HPKE base mode (RFC 9180, by the hpke-js library since 2.0; before that our own HPKE-style construction, still readable): an ephemeral ECDH key, then HKDF-SHA256, then AES-256-GCM, with AAD = context.
 
 ### F-B. Envelope v4: signed sealed batches (in `app/js/sync/sync.js` Keyring, about 250 LOC)
 ```

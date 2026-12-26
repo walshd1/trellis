@@ -1,6 +1,8 @@
 # Dependency updates. Grouped weekly PRs keep the noise down; security updates are opened as soon as an advisory lands
 # (enable "Dependabot security updates" in the repository settings). The sync server's packages are a short named list
 # (scripts/server-deps.test.js); the root package pins the same versions, so a bump changes both (the /server entry below).
+# When @hpke/core changes, run `npm run gen` in the same change: app/lib/hpke.js is those packages joined into one file
+# (scripts/hpke-bundle.js), and `npm run gen:check` fails until it is regenerated.
 # When a vendored web library changes (sortablejs, marked, dompurify, hash-wasm), also update its pin and SHA-384 in
 # scripts/build-web.js VENDOR and the CDN <script> tags in app/index.html; build-web refuses a file that doesn't match.
 # Every ecosystem has a cooldown: a version update is proposed only once the release is 7 days old, so a hijacked

@@ -142,11 +142,13 @@ function generate(name, text) {
   return `${head}"use strict";\nconst ${G} = (() => {\n${body}\n})();\n${lib.extra ? lib.extra + "\n" : ""}${EXPORTS}${G};\n${kind === "global" ? `else globalThis.${G} = ${G};\n` : ""}`;
 }
 
+/** Files of app/lib that another generator writes (hpke.js: scripts/hpke-bundle.js, from npm packages). */
+const OTHER_GENERATED = ["hpke.js"];
 /** [{name, out, text}] for every source, plus the names of app/lib files with no source. */
 function plan() {
   const names = fs.readdirSync(SRC).filter(f => f.endsWith(".js")).map(f => f.slice(0, -3)).sort();
   const files = names.map(n => ({ name: n, out: path.join(OUT, n + ".js"), text: generate(n, fs.readFileSync(path.join(SRC, n + ".js"), "utf8")) }));
-  const orphans = fs.readdirSync(OUT).filter(f => f.endsWith(".js") && !names.includes(f.slice(0, -3)));
+  const orphans = fs.readdirSync(OUT).filter(f => f.endsWith(".js") && !names.includes(f.slice(0, -3)) && !OTHER_GENERATED.includes(f));
   const unused = Object.keys(LIBS).filter(n => !names.includes(n));
   return { files, orphans, unused };
 }

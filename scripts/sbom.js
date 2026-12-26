@@ -66,6 +66,13 @@ function webComponents() {
     c.components.push({ type: "file", "bom-ref": `web:${key}:${v.file}`, name: `vendor/${v.file}`, version: v.version, hashes: sriHashes(v.integrity), properties: [prop("from", v.from)] });
   }
   for (const c of out) if (c.components.length === 1) c.hashes = c.components[0].hashes; // one file: its hash is the library's
+  // the HPKE packages, joined into app/lib/hpke.js by scripts/hpke-bundle.js at the versions package-lock.json pins
+  const lock = readJSON(at("package-lock.json")).packages || {};
+  for (const name of ["@hpke/core", "@hpke/common"]) {
+    const e = lock["node_modules/" + name]; if (!e) continue;
+    out.push({ type: "library", "bom-ref": `web:${name}@${e.version}`, name, version: e.version, purl: npmPurl(name, e.version), scope: "required", licenses: [{ expression: e.license || "MIT" }],
+      hashes: sriHashes(e.integrity), externalReferences: [{ type: "distribution", url: e.resolved }], properties: [prop("source", "scripts/hpke-bundle.js (its CommonJS files joined unchanged into lib/hpke.js)")] });
+  }
   // CDN-only libraries with their SRI pins (js/notes/editor-core.js CDN + SRI tables)
   const ed = fs.readFileSync(at("app", "js", "notes", "editor-core.js"), "utf8");
   const katex = /KaTeX\/(\d+\.\d+\.\d+)\/katex\.min\.js/.exec(ed);

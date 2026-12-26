@@ -2030,6 +2030,9 @@
   "lib/bytes.js": {
    "area": "spaces"
   },
+  "lib/hpke.js": {
+   "area": "spaces"
+  },
   "lib/qr.js": {
    "area": "spaces"
   },

@@ -63,7 +63,7 @@ test("ID-04 wrapFor / unwrap: the recipient opens it; the AAD (context) is bound
   const key = globalThis.crypto.getRandomValues(new Uint8Array(32));
   const aad = JSON.stringify(["space-1", 2, "member-x", b.kid]);
   const w = await I.wrapFor(b.dhPub, key, aad);
-  assert.match(w, /^w1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]+$/);
+  assert.match(w, /^w2\.[A-Za-z0-9_-]{87}\.[A-Za-z0-9_-]{64}$/, "w2: the 65-byte encapsulated key, then the 32-byte key sealed with a 16-byte tag");
   assert.deepStrictEqual(Buffer.from(await B.unwrap(w, aad)), Buffer.from(key));
   await assert.rejects(B.unwrap(w, JSON.stringify(["space-1", 3, "member-x", b.kid])), e => e.code === "bad_wrap", "another epoch in the context");
   await assert.rejects(A.unwrap(w, aad), e => e.code === "bad_wrap", "another device's key");
@@ -76,14 +76,55 @@ test("ID-05 wrap tampering: each field flipped, truncated, swapped ephemeral key
   const key = new Uint8Array(32).fill(7); const w = await I.wrapFor(b.dhPub, key, "ctx");
   const parts = w.split(".");
   const flipB64u = s => { const ch = s[5] === "A" ? "B" : "A"; return s.slice(0, 5) + ch + s.slice(6); };
-  for (let i = 1; i < 4; i++) { const p = parts.slice(); p[i] = flipB64u(p[i]); await assert.rejects(B.unwrap(p.join("."), "ctx"), e => e.code === "bad_wrap", "field " + i); }
-  await assert.rejects(B.unwrap(parts.slice(0, 3).join("."), "ctx"), e => e.code === "bad_wrap");
-  await assert.rejects(B.unwrap("w2." + parts.slice(1).join("."), "ctx"), e => e.code === "bad_wrap");
+  for (let i = 1; i < 3; i++) { const p = parts.slice(); p[i] = flipB64u(p[i]); await assert.rejects(B.unwrap(p.join("."), "ctx"), e => e.code === "bad_wrap", "field " + i); }
+  await assert.rejects(B.unwrap(parts.slice(0, 2).join("."), "ctx"), e => e.code === "bad_wrap");
+  for (const v of ["w1", "w3", ""]) await assert.rejects(B.unwrap(v + "." + parts.slice(1).join("."), "ctx"), e => e.code === "bad_wrap", "version " + v);
+  await assert.rejects(B.unwrap(w + "." + parts[2], "ctx"), e => e.code === "bad_wrap", "a fourth field");
+  await assert.rejects(B.unwrap("w2." + "A".repeat(2100) + "." + parts[2], "ctx"), e => e.code === "bad_wrap", "over the length limit");
   await assert.rejects(B.unwrap(null, "ctx"), e => e.code === "bad_wrap");
-  // re-targeting: the ephemeral key of a wrap to C spliced into B's wrap does not open (both public keys are in the KDF info)
+  // re-targeting: the encapsulated key of a wrap to C spliced into B's wrap does not open (HPKE's key schedule covers both public keys)
   const wc = (await I.wrapFor(c.dhPub, key, "ctx")).split(".");
-  await assert.rejects(B.unwrap([parts[0], wc[1], parts[2], parts[3]].join("."), "ctx"), e => e.code === "bad_wrap");
+  await assert.rejects(B.unwrap([parts[0], wc[1], parts[2]].join("."), "ctx"), e => e.code === "bad_wrap");
   await assert.rejects(I.wrapFor("AAAA", key, "ctx"), e => e.code === "bad_key", "a malformed recipient key");
+});
+
+test("ID-11 the wrap is standard HPKE: the npm packages open what wrapFor seals, and unwrap opens what they seal", async () => {
+  // the suite of a w2 wrap, built from the packages themselves (not from the generated lib/hpke.js the app loads)
+  const H = require("@hpke/core"), suite = new H.CipherSuite({ kem: new H.DhkemP256HkdfSha256(), kdf: new H.HkdfSha256(), aead: new H.Aes256Gcm() });
+  const te = new TextEncoder(), info = te.encode("trellis-wrap-v2"), aad = te.encode("ctx-11"), key = globalThis.crypto.getRandomValues(new Uint8Array(32));
+  const u = s => new Uint8Array(Buffer.from(s, "base64url")), DH = { name: "ECDH", namedCurve: "P-256" };
+  // ours → the packages: a recipient key pair made here, so the test holds the private key
+  const kp = await globalThis.crypto.subtle.generateKey(DH, false, ["deriveBits"]);
+  const pub = Buffer.from(await globalThis.crypto.subtle.exportKey("spki", kp.publicKey)).toString("base64");
+  const [v, e, ct] = (await I.wrapFor(pub, key, "ctx-11")).split(".");
+  assert.strictEqual(v, "w2");
+  assert.deepStrictEqual(Buffer.from(await suite.open({ recipientKey: kp, enc: u(e), info }, u(ct), aad)), Buffer.from(key));
+  // the packages → ours: sealed to a device's public key, opened with its stored non-extractable key
+  const B = fresh().id, b = await B.get();
+  const to = await globalThis.crypto.subtle.importKey("spki", Buffer.from(b.dhPub, "base64"), DH, true, []);
+  const r = await suite.seal({ recipientPublicKey: to, info }, key, aad);
+  const w = ["w2", Buffer.from(r.enc).toString("base64url"), Buffer.from(r.ct).toString("base64url")].join(".");
+  assert.deepStrictEqual(Buffer.from(await B.unwrap(w, "ctx-11")), Buffer.from(key));
+  // another info string is another context: a wrap sealed under it does not open
+  const r2 = await suite.seal({ recipientPublicKey: to, info: te.encode("trellis-wrap-v3") }, key, aad);
+  await assert.rejects(B.unwrap(["w2", Buffer.from(r2.enc).toString("base64url"), Buffer.from(r2.ct).toString("base64url")].join("."), "ctx-11"), x => x.code === "bad_wrap");
+});
+
+test("ID-12 a wrap made before 2.0 (w1) still opens, and tampering with it is still refused", async () => {
+  // the w1 construction, written out here as the old wrapFor made it (js/spaces/identity.js header)
+  const S = globalThis.crypto.subtle, DH = { name: "ECDH", namedCurve: "P-256" }, te = new TextEncoder();
+  const B = fresh().id, b = await B.get(), key = new Uint8Array(32).fill(9), rpk = Buffer.from(b.dhPub, "base64");
+  const peer = await S.importKey("spki", rpk, DH, true, []), eph = await S.generateKey(DH, false, ["deriveBits"]);
+  const epk = new Uint8Array(await S.exportKey("spki", eph.publicKey));
+  const shared = await S.deriveBits({ name: "ECDH", public: peer }, eph.privateKey, 256);
+  const bits = await S.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: Buffer.concat([te.encode("trellis-wrap-v1\n"), epk, rpk]) }, await S.importKey("raw", shared, "HKDF", false, ["deriveBits"]), 256);
+  const k = await S.importKey("raw", bits, { name: "AES-GCM" }, false, ["encrypt"]), iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await S.encrypt({ name: "AES-GCM", iv, additionalData: te.encode("old-ctx") }, k, key));
+  const b64u = x => Buffer.from(x).toString("base64url"), w = ["w1", b64u(epk), b64u(iv), b64u(ct)].join(".");
+  assert.deepStrictEqual(Buffer.from(await B.unwrap(w, "old-ctx")), Buffer.from(key));
+  await assert.rejects(B.unwrap(w, "other-ctx"), e => e.code === "bad_wrap");
+  await assert.rejects(B.unwrap(["w1", b64u(epk), b64u(iv), b64u(ct).slice(0, -4) + "AAAA"].join("."), "old-ctx"), e => e.code === "bad_wrap");
+  assert.ok((await I.wrapFor(b.dhPub, key, "x")).startsWith("w2."), "no new w1 wrap is written");
 });
 
 test("ID-06 deriveShared: both sides get the same bytes; the info separates uses; length is honoured", async () => {
