@@ -455,7 +455,7 @@ Current numbers (December 2026, the baseline):
 
 ## Property-based and model-based tests
 
-The sync core (the hybrid logical clock, the snapshot and per-field merge, delta sync, seq-text, tombstone collection)
+The sync core (the hybrid logical clock, the snapshot and per-field merge, delta sync, tombstone collection)
 has two suites that check its guarantees on generated inputs instead of hand-picked examples. Both run in the unit tier
 (`node scripts/run-tests.js --unit`) and need no dependencies.
 
@@ -571,7 +571,7 @@ The score is (killed + timed out) / run.
 node scripts/mutate.js --preset=hlc                       # one module and its tests (PRESETS in the script)
 node scripts/mutate.js --preset=all --jobs=3 --json=dist/mutation/report.json
 node scripts/mutate.js --preset=sync-merge --seed=1 --max=200   # a fixed random sample of 200 mutants
-node scripts/mutate.js --preset=seq-text --lines=200-240  # only mutants on these lines
+node scripts/mutate.js --preset=live-text --lines=200-240  # only mutants on these lines
 node scripts/mutate.js --file=server/src/ha.js --region=ha-lease --test="..."  # only the marked region (see below)
 node scripts/mutate.js --preset=hlc --list                # print the mutants without running anything
 node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.js"
@@ -625,7 +625,7 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 | Module (preset) | Tests | Before | After |
 |---|---|---|---|
 | hlc (`app/lib/hlc.js`) | `hlc.test.js` | 67.6% (69 of 102) | 95.1% (97 of 102) |
-| seq-text (`app/lib/seq-text.js`) | `seq-text.test.js` | 75.7% (380 of 502) | 92.2% (463 of 502) |
+| live-text (`app/lib/live-text.js`: the layer around Yjs that replaced the hand-written seq-text module, which scored 92.2% before it was removed) | `live-text.test.js` | not measured yet | not measured yet |
 | sync-delta (`app/lib/sync-delta.js`) | `sync-delta.test.js` | 68.5% (315 of 460) | 95.7% (440 of 460) |
 | witness (`server/src/witness.js`) | `ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
 | ha-lease (`server/src/ha.js`, the regions marked `mutate:begin ha-lease`; 194 mutants since the markers replaced the line ranges, whose 190 the numbers here were measured on) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
@@ -636,17 +636,6 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 - **hlc.js** (5): `>=` → `>` in the zero-pad (line 33) and in `max` (49); `>` → `>=` in `compare` (47; differs only for
   two different non-string falsy values), in the floor's counter (77) and in `recv`'s counter (93). Each pair of values
   where the two forms differ cannot occur.
-- **seq-text.js** (39):
-  - Loop bounds in the diff's prefix and suffix scan and in the LCS (82, 83, 85, 300, 301, 318). Reading one past the
-    end gives `NaN`, which stops the loop as well.
-  - `return null` → `return undefined` where every caller only tests truthiness (96, 105, 183, 298; `false` at 251).
-  - Orders and clocks compared with `>=` where equal values cannot occur: one id, one counter, or `assoc` that is always
-    ±1 (107, 118, 150, 229, 234, 273, 275).
-  - Guards whose work happens anyway: `wake` with nothing ready (123); the duplicate check in `park`, which `apply`
-    cannot reach because it validates into a new object (132); `apply`'s bad-op guard, which its try/catch covers
-    (172, 173); `remove` of length 0 (196); `relPos` at the end (222); `posOf`'s id check (230); `delLen > 0` (214).
-  - LCS internals, not pinned: 306, 307, 309, 310, 315.
-  - The module-export test (328).
 - **sync-delta.js** (20):
   - `applyArray` guards that `checkPatch` already applied, which `patch()` always runs first (105).
   - `return null` → `undefined` (86, 162, 167).

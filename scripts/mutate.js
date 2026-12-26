@@ -47,7 +47,7 @@ const PRESETS = {
   // sync-merge.js: its own tests, a short convergence run, and the fast suites that test parts of it directly (safeJson
   // and the schema, settings stamps, the CRDT fields, the text merge, user-defined attributes)
   "sync-merge": { file: "app/lib/sync-merge.js", test: "node app/test/sync-merge.test.js && node app/test/safe-json.test.js && node app/test/settings-meta.test.js && node app/test/crdt.test.js && node app/test/edit-merge.test.js && node app/test/uda.test.js && node app/test/crdt-converge.test.js 2 250 2" },
-  "seq-text": { file: "app/lib/seq-text.js", test: "node app/test/seq-text.test.js" },
+  "live-text": { file: "app/lib/live-text.js", test: "node app/test/live-text.test.js" },
   "sync-delta": { file: "app/lib/sync-delta.js", test: "node app/test/sync-delta.test.js" },
   witness: { file: "server/src/witness.js", test: "cd server && node --test test/ha-witness.test.js" },
   // the lease and fencing parts: the promotion lease, effective role, promotion epochs, the write gate and the

@@ -36,8 +36,8 @@ or a lint), **runner** (runs tests or benchmarks), **library** (used by other sc
 | `gen.test.js` | test | Tests of `gen.js` (GEN-xx) | `node --test scripts/gen.test.js` | CI |
 | `grafana-dashboards.js` | deploy | The Grafana dashboards under `deploy/` | `node scripts/grafana-dashboards.js [--check]` | CI |
 | `helm-toyaml.js` | library | Helm's `toYaml` for the rendered rules | | `k8s-render.js` |
-| `hpke-bundle.js` | generator | `app/lib/hpke.js` from the `@hpke/core` and `@hpke/common` packages | `node scripts/hpke-bundle.js [--check]` | `gen.js`, CI |
-| `hpke-bundle.test.js` | test | Tests of the HPKE bundle (HPB-xx) | `node --test scripts/hpke-bundle.test.js` | CI |
+| `lib-bundle.js` | generator | The third-party libraries npm ships as many files, one classic script each: `app/lib/hpke.js` (`@hpke/core`, `@hpke/common`) and `app/lib/yjs.js` (`yjs`, `lib0`) | `node scripts/lib-bundle.js [--check]` | `gen.js`, CI |
+| `lib-bundle.test.js` | test | Tests of the bundled libraries, HPKE and Yjs (HPB-xx) | `node --test scripts/lib-bundle.test.js` | CI |
 | `i18n-embed.js` | generate | `app/locales/*.js` from the JSON catalogues | `node scripts/i18n-embed.js [--check]` | `gen.js`, `build-web.js` |
 | `i18n-sweep.js` | check | Moves strings only lazy code shows out of the start-up catalogue | `node scripts/i18n-sweep.js` | `app/test/i18n-sweep.test.js` |
 | `index.test.js` | test | This index lists every file here, and only files that exist (SIX-xx) | `node --test scripts/index.test.js` | CI |

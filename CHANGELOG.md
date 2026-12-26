@@ -112,12 +112,45 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
   is used.
 
+### Changed: the live text merge is Yjs
+
+- Two or three people typing in one paragraph of a shared space at once are now merged by the Yjs library, not by
+  code written here. The hand-written sequence CRDT (`lib/seq-text.js`, about 320 lines, and its tests) is removed.
+  `app/src/lib/live-text.js` (`TrellisLiveText`) is the layer around Yjs: the document every member builds the same
+  way (the block's base text as Yjs client 1), the checks on what others send, the limits and the join merge. The
+  live editor (`app/js/spaces/live-edit.js`) keeps its session handling: keys, messages, joining late, giving way,
+  the fall back to the per-block merge.
+- Yjs ships as the library itself: the npm packages `yjs` 13.6.33 and `lib0` 0.2.121 joined unchanged into
+  `app/lib/yjs.js` by `scripts/lib-bundle.js` (the generator that made `app/lib/hpke.js`, renamed from
+  `hpke-bundle.js` and now driven by a table of libraries). Updating is `npm install --save-dev --save-exact
+  yjs@<version>` and `npm run gen`; `npm run gen:check` fails until the file is regenerated. It loads only with
+  the live editor, so start-up is no heavier. The server vendors the same file (`server/vendor/yjs.js`).
+- **The format of a live op changed.** An op is `{u: "<one Yjs update, base64>"}` and a session's state is
+  `{v: 2, u}`. The server (`POST /v1/live`) and every member check each one with `TrellisLiveText.validOp`: Yjs
+  must decode it and it may hold only plain text of the block's one text (no formats, embeds, maps, other types,
+  nothing typed as the base), at most 4,096 bytes, 1,024 characters and 64 delete ranges. Ops that name characters
+  not seen yet wait inside Yjs, at most 65,536 bytes. A device on the older app and one on this app do not share a
+  live session; their typing still meets through the per-block merge when each saves. Update the devices of a
+  space together to co-edit live. Nothing stored changes: live sessions are never persisted.
+- Characters of two code units (emoji) stay whole: half of one typed alone becomes U+FFFD on every device, an insert
+  is never cut inside one, and an edit placed inside one moves to its edge.
+- Tooling that reads `app/lib` treats the joined libraries as third-party code: the coverage ratchet
+  (`scripts/coverage.js`, COV-11), the raw `JSON.parse` rule (`app/test/arch.test.js` ARCH-5) and the code map
+  (`scripts/codemap.js`, which lists each with its one global) leave their insides out.
+- Not changed: the record merge that sync uses (per-field clocks, per-item arrays, per-block text). Its format is
+  stored on every device and server.
+- Tests: `app/test/live-text.test.js` LVT-01 to LVT-18 (convergence in any order with duplicates, commutation, ops
+  out of order, positions, hostile and random updates, every bound, snapshots, speed, the join merge, same-place
+  typing, two-unit characters, a session's own log, ids, the same base everywhere), `app/test/sync-props.test.js`
+  SPR-13, `scripts/lib-bundle.test.js` HPB-01 to HPB-05, `server/test/live.test.js` LV-11, and the browser smokes
+  `live-edit.smoke.js` and `r10-collab.smoke.js`.
+
 ### Changed: key wrapping is standard HPKE, done by the hpke-js library
 
 - A shared space's key (and a direct-sync group's) is wrapped to each member device with HPKE base mode as RFC 9180
   defines it: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, info `trellis-wrap-v2`, the same associated data as
   before. The code is the hpke-js library (`@hpke/core` 1.10.1 and `@hpke/common` 1.13.0, MIT), not ours: its files are
-  joined unchanged into `app/lib/hpke.js` by `scripts/hpke-bundle.js` (the app has no bundler) and loaded on the first
+  joined unchanged into `app/lib/hpke.js` by `scripts/lib-bundle.js` (the app has no bundler) and loaded on the first
   wrap or unwrap, so start-up is not heavier. The primitives stay Web Crypto's and the device's private key stays
   non-extractable. New wraps are `w2.<enc>.<ct>`; wraps made before (`w1`) still open with the code that made them, and
   none is written. A device that has not been updated cannot open a `w2` wrap: update every device of a space.
@@ -125,7 +158,7 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `npm run gen:check` and CI fail while `app/lib/hpke.js` is not the installed packages. The generator refuses a version
   the lockfile does not pin, a licence other than MIT, a dynamic import and any outside module (the library's Node
   fallback is answered with an error: Web Crypto only).
-- Tests: `scripts/hpke-bundle.test.js` (HPB-01 to HPB-04: the bundle is the packages byte for byte, both open each
+- Tests: `scripts/lib-bundle.test.js` (HPB-01 to HPB-04: the bundle is the packages byte for byte, both open each
   other's messages, the RFC 9180 A.3.1 vector), `app/test/identity.test.js` ID-04, ID-05, ID-11 (the packages open what
   the app seals and the reverse), ID-12 (an old wrap still opens). The SBOM and THIRD_PARTY_NOTICES.md list both packages.
 

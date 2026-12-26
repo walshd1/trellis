@@ -6017,13 +6017,14 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 - `js/spaces/spaces-e2e.js` (lazy, loaded by `js/spaces/spaces.js`; `TrellisSpacesE2E`): Trellis end-to-end encrypted shared spaces, the device side (docs/P2P-MULTIUSER-PLAN.md 2.4, step S8. Stored: `trellis-chat-v1`, `trellis-cmt-del-v1`, `trellis-cmt-item-v1`, `trellis-comment-v1`, `trellis-invite-v1`, `trellis-invite-v2`, `trellis-join-v3`, `trellis-live-v1`, `trellis-note-v1`. Tests: edgeless-live.smoke.js, r14.test.js, roster-unknown-op.smoke.js, spaces-e2e.smoke.js, spaces-e2e.test.js.
 - `js/spaces/spaces-ui.js` (lazy, loaded by `js/spaces/spaces.js`): Trellis shared spaces. ACT: `spu-go`, `spu-home`, `spu-export`, `form:spu-create`, `form:spu-paste`, `form:spu-join`, `form:spu-invite`, `spu-copy`, `spu-letin`, `spu-approve`, `spu-role`, `spu-remove`, `spu-leave`, `form:spu-transfer`, `spu-audit`, `spu-forget`. Stored: `meta w5dServer`. Tests: roster-unknown-op.smoke.js, spaces-e2e.smoke.js, spaces-r3.smoke.js, spaces.smoke.js.
 - `lib/bytes.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisBytes`): Byte and text helpers shared by the signed roster (lib/roster.js), the peer protocol (lib/peer-proto.js), device identities (js/spaces/identity.js) and peer links … Tests: bytes.test.js.
-- `lib/hpke.js` (lazy, loaded by `js/spaces/identity.js` on the first wrap or unwrap; `TrellisHpke`): HPKE (RFC 9180), the npm packages `@hpke/core` and `@hpke/common` joined unchanged by `scripts/hpke-bundle.js` (generated: never edited by hand). Tests: scripts/hpke-bundle.test.js, identity.test.js.
+- `lib/hpke.js` (lazy, loaded by `js/spaces/identity.js` on the first wrap or unwrap; `TrellisHpke`): HPKE (RFC 9180), the npm packages `@hpke/core` and `@hpke/common` joined unchanged by `scripts/lib-bundle.js` (generated: never edited by hand). Tests: scripts/lib-bundle.test.js, identity.test.js.
 - `lib/gc-mark.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisGcMark`): Trellis tombstone watermark without a server (docs/P2P-MULTIUSER-PLAN.md 1.6, step P5. Tests: p2p-gc.test.js, r16.test.js.
 - `lib/p2p-rdv.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisRdv`): Trellis direct sync: rendezvous ids and sealed signalling messages (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P6; CONTRACT.md "Peer sync", "Signalling"). Pure: WebCrypto … Tests: p2p-rdv.test.js, p2p-signal.smoke.js.
 - `lib/peer-proto.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisPeerProto`): Trellis peer session protocol (docs/P2P-MULTIUSER-PLAN.md 1.3. Tests: bytes.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, p2p.smoke.js, peer-proto.test.js, e2e-spaces-hostile.test.js, r16.test.js, r17.test.js.
 - `lib/qr.js` (lazy, loaded by `js/spaces/p2p.js`; `TrellisQR`): Trellis QR code encoder (docs/P2P-MULTIUSER-PLAN.md 1.2 / 1.5. Tests: qr.test.js.
 - `lib/roster.js` (lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`; `TrellisRoster`): Trellis signed roster (docs/P2P-MULTIUSER-PLAN.md "F-C". Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, p2p-admin-key.smoke.js*, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.test.js.
-- `lib/seq-text.js` (lazy, loaded by `js/spaces/live.js`; `TrellisSeqText`): Trellis live character merge for one block of text (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7. Tests: live-edit.smoke.js, seq-text.test.js.
+- `lib/live-text.js` (lazy, loaded by `js/spaces/live.js` after `lib/yjs.js`; `TrellisLiveText`): Trellis live character merge for one block of text, done by Yjs (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7). Tests: live-edit.smoke.js, live-text.test.js, sync-props.test.js.
+- `lib/yjs.js` (lazy, loaded by `js/spaces/live.js`; `TrellisY`): the Yjs library, the npm packages `yjs` and `lib0` joined unchanged by `scripts/lib-bundle.js`. Tests: scripts/lib-bundle.test.js, live-text.test.js.
 
 **See also:** [Delta sync](#delta-sync) and [Per-field clocks](#per-field-clocks) (sync); docs/P2P-MULTIUSER-PLAN.md; docs/SECURITY-MODEL.md sections 5a–5c.
 
@@ -6031,22 +6032,35 @@ The multi-user networking layer of docs/P2P-MULTIUSER-PLAN.md: device identity a
 
 *From the old contract, "Workspaces and organisation extras (org-extra.js)":*
 
-**The same paragraph, live (step S7, js/spaces/live-edit.js `TrellisLiveEdit`, lib/seq-text.js `TrellisSeqText`).** In a shared
+**The same paragraph, live (step S7, js/spaces/live-edit.js `TrellisLiveEdit`, lib/live-text.js `TrellisLiveText`; before Yjs: `TrellisSeqText`).** In a shared
 space whose live channel is up, people with the editor role typing in the same paragraph, heading or list item of a page
 body or task notes at the same time all keep their text: the block gets a live session (a sequence CRDT of the block's
 text, keyed by record, field, segment, the block's ordinal `"o<i>"` and the hash of its text before the first edit, so two
-people starting from the same text share one), local typing becomes insert / delete ops over `/v1/live`, remote ops are
+people starting from the same text share one), local typing becomes ops over `/v1/live`, remote ops are
 applied to the block's own text nodes with the caret kept, and every member's editor then saves the same converged text
 through the normal path (so the per-block merge above loses nothing; while the session runs, `AFE.patch` keeps the
 block's node in place of an older synced version of it). Joining late or after a missed message: the member asks the
 others for the session's state (`sync`) and takes its own copy in without dropping a character
-(`TrellisSeqText.joinMerge`); two sessions for one block (one member typed from an older copy): the one that sorts second
+(`TrellisLiveText.joinMerge`, before Yjs `TrellisSeqText.joinMerge`); two sessions for one block (one member typed from an older copy): the one that sorts second
 gives way the same way. A session ends 6 s after its last op; the block is then just saved, and a stored change held back
 for it is shown (`EditMerge.refresh(coll, id)`). **Offline concurrent edits of one paragraph still resolve last writer
 wins** until the persistent per-block sequence state of plan step S10. Not live: personal workspaces (js/spaces/live-edit.js is
 never loaded), end-to-end encrypted spaces (no ops relayed until S8), viewers and commenters (the server refuses their
 ops; read-only editors follow through the saves), code blocks, tables and embeds; structure edits (splitting or joining
 paragraphs) travel through the saves; undo inside a co-edited block does not take characters back while its session runs.
+
+**Done by Yjs.** The live session's document is a Yjs text: `lib/live-text.js`
+(`TrellisLiveText`) around the Yjs library `lib/yjs.js` (`TrellisY`, the npm packages `yjs` and `lib0`, generated by
+`scripts/lib-bundle.js`). The hand-written sequence CRDT it replaced (the seq-text module, `TrellisSeqText`) is gone. What stayed: the session key, the
+messages and their limits, the join merge (`TrellisLiveText.joinMerge`), giving way, the 6 s end, the fallback to the
+per-block merge. What changed: an op is `{u: "<one Yjs update, base64>"}` (at most 4,096 bytes, 1,024 characters and 64
+delete ranges) and a session's state is `{v: 2, u}`; the server and every member check each one with
+`TrellisLiveText.validOp` (Yjs must decode it, and it may hold only plain text of the block's one text: no formats,
+embeds, maps or other types, never typed as the base). Every member builds the block's base text as Yjs client 1, so
+its characters have the same ids everywhere; each editing session types as a client id hashed from its site name. A
+device on the older app and one on this app do not share a live session (each refuses the other's ops, and a server
+on this version answers the old form with 400): their typing still meets through the per-block merge on save. Update
+the devices of a space together to co-edit live.
 
 #### Identity, envelope v4 and the signed roster
 
@@ -6069,7 +6083,7 @@ Keyring state gains `ch` only once a channel is used.
   `sign(bytes) → Uint8Array(64)`, `signer() → {kid, sign}`, static `verify(signPub, bytes, sig)`, `deriveShared(peerDhPub,
   info, length = 32)` (ECDH → HKDF-SHA256, zero salt), static `wrapFor(peerDhPub, keyBytes, aad)` → `"w2.<enc>.<ct>"`
   (base64url; HPKE base mode, RFC 9180, by the HPKE library `lib/hpke.js` (`TrellisHpke`: the npm packages `@hpke/core`
-  and `@hpke/common`, generated by `scripts/hpke-bundle.js`, loaded on first use): DHKEM(P-256, HKDF-SHA256),
+  and `@hpke/common`, generated by `scripts/lib-bundle.js`, loaded on first use): DHKEM(P-256, HKDF-SHA256),
   HKDF-SHA256, AES-256-GCM, info `"trellis-wrap-v2"`, the caller's context as associated data), `unwrap(wrapped, aad)`
   (`{code: "bad_wrap"}`; also opens the older `"w1.<epk>.<iv>.<ct>"` wraps: an ephemeral ECDH key, HKDF-SHA256 with info
   `"trellis-wrap-v1\n" + SPKI(ephemeral) +
@@ -6599,8 +6613,8 @@ described after the server's.
   `{b: block id, n: occurrence, i: block ordinal, o: text offset, pre?: ≤ 16 characters before it}`, null = left the
   editor) or `{member, name, tab, rec, canvas: {x, y}, sel: [elementId ≤ 50], out?: true, at}` (whiteboard; `out`: the
   pointer is off the board, the selection still counts; step S9), `op {member, name, tab,
-  rec, field, seg, block, base, q, ops ≤ 200, at}` (step S7: lib/seq-text.js ops, shape-checked with the vendored
-  `vendor/seq-text.js` and rebuilt from it; `base` `[0-9a-z]{1,64}`; `q` the sender's message counter), `sync {member,
+  rec, field, seg, block, base, q, ops ≤ 200, at}` (step S7: lib/live-text.js ops, each a Yjs update checked with the vendored
+  `vendor/live-text.js` and rebuilt from it; `base` `[0-9a-z]{1,64}`; `q` the sender's message counter), `sync {member,
   name, tab, rec, field, seg, block, base, want: true, at}` (a request for a live session's state, to every other member) or
   `{…, to, toTab, nonce, part, parts ≤ 64, state ≤ 3,600 characters, at}` (one piece of an answer, delivered only to member
   `to`'s tab `toTab`), `member {member, event: "removed" | "left"
@@ -6711,7 +6725,7 @@ until this device joins or creates a space: with none, every hook returns at onc
   `CSS.escape`d. `TrellisLive = {state(wsId), peers(wsId), cursors(wsId), posOf(ed, node, offset), resolve(ed, pos),
   blocks(ed), send(wsId, msg), onOp(fn), onSync(fn), onHello(fn), e2e(wsId), isLive(wsId), blockOf, textNodes, ctxOf, edOf,
   editorsFor, here, tick, presenceTick, render, TAB, T, test}`; `TrellisSpaces.test.noLive = true` keeps it from loading
-  (app/test/spaces.smoke.js). With it load lib/seq-text.js and js/spaces/live-edit.js (step S7, live co-editing: see "Open
+  (app/test/spaces.smoke.js). With it load lib/yjs.js, lib/live-text.js and js/spaces/live-edit.js (step S7, live co-editing: see "Open
   editors"; op batches at most every 50 ms, inserts of at most 256 characters and deletes of at most 64 ranges per op so a
   message stays under 4 KB in any script, retried until taken; after a `429` op and sync messages hold 1 s on their own,
   apart from presence and cursors). Tests: app/test/live.smoke.js LIVE-01…04 (three browsers against the real server:
@@ -6722,7 +6736,7 @@ until this device joins or creates a space: with none, every hook returns at onc
   sealed with no coordinate, element id, page id or name in it, no cursor kept by the server; a hidden tab's pointer gone
   for good past the heartbeat, and gone once stale when a tab dies silently); app/test/live-edit.smoke.js LE-01…04 (three
   browsers typing in one paragraph at once, start and end of one paragraph, a late joiner, two sessions for one block);
-  app/test/seq-text.test.js ST-01…11.
+  app/test/live-text.test.js LVT-01…18.
 - **Members screens** (Settings → Sync → Shared spaces (Labs), lazy): create, join by pasting a link, invite (role the
   member may grant, expiry 1 h…7 d, uses, approve or link mode; the link is shown once with Copy), let in pending members,
   change roles, remove (second click confirms), leave, transfer ownership (owner; second click), the audit log (admin+),
@@ -7229,7 +7243,7 @@ Id prefixes the chapters above name, with their suite and the chapter that names
 | SP | `server/test/spaces.test.js` | [spaces](#feature-spaces) |
 | SPE | `test/spaces-e2e.smoke.js` | [spaces](#feature-spaces) |
 | SPS | `test/spaces.smoke.js` | [spaces](#feature-spaces) |
-| ST | `test/seq-text.test.js` | [spaces](#feature-spaces) |
+| LVT | `test/live-text.test.js` | [spaces](#feature-spaces) |
 | TW2 | `test/taskwarrior-r2.test.js` | [taskwarrior](#feature-taskwarrior) |
 | TW2S | `test/taskwarrior-r2.smoke.js` | [taskwarrior](#feature-taskwarrior) |
 | TW3 | `test/taskwarrior-r3.test.js` | [taskwarrior](#feature-taskwarrior) |

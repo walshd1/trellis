@@ -25,7 +25,7 @@
    R10C-07 same-position live typing stress (Plane bug 3): live channel on, both people put the caret at the end of the same
            line and type different words at the same moment, several rounds (some right after a session ended, which used
            to start two sessions whose words were lined up letter by letter); every round both bodies converge with both words
-           whole. The pure counterpart is test/seq-text.test.js SQ-R10a/b.
+           whole. The pure counterpart is test/live-text.test.js LVT-12 and LVT-13.
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); R10C-06 needs Chromium's virtual authenticator (CDP), so other
    engines print a "skip - R10C-06: needs Chromium" line for it.
    Run: node app/test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */

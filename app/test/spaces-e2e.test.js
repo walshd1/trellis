@@ -298,7 +298,7 @@ ok("E2E-09 sealed live messages: round trip; replay, stale, unsigned or viewer o
   try {
     const O = await makeSpace(srv); const A = await join(O, "Ann", "editor"); const V = await join(O, "Vi", "viewer");
     await O.e2e.refresh(true); await A.e2e.refresh(true); await V.e2e.refresh(true);
-    const op = { kind: "op", rec: { coll: "pages", id: "p1" }, field: "body", seg: 0, block: "o1", base: "abc", q: 1, ops: [{ i: [1, 1], o: null, x: "h" }] };
+    const op = { kind: "op", rec: { coll: "pages", id: "p1" }, field: "body", seg: 0, block: "o1", base: "abc", q: 1, ops: [{ u: "AAEBAQAB" }] };
     const s = await O.e2e.sealLive(op, "t1"); assert.strictEqual(s.w, true); assert.ok(s.sig);
     assert.ok(!JSON.stringify(s).includes("pages"), "nothing readable");
     const ev = Object.assign({ member: O.memberId, name: "Olive", at: Date.now() }, s);

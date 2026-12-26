@@ -18,6 +18,9 @@
    SH-05 only admins set shares and project roles; admins/owner need none; an end-to-end space has no guests, shares or
          project roles (409 encrypted); removing a member drops its grants */
 const { test, describe, before, after } = require("node:test");
+const LT = require("../vendor/live-text.js");
+/** One valid live-text op: text typed at the start of a block (base) by an editing session (site). */
+const typed = (site, text, base = "") => LT.create(site, base).insert(0, text);
 const assert = require("node:assert/strict");
 const { startSpaces, task } = require("./helpers");
 const DL = require("../vendor/sync-delta.js");
@@ -171,9 +174,9 @@ describe("shared spaces: page shares, guests, project roles (round 10)", () => {
     assert.equal((await h.api("POST", P("/comments"), { token: ed.token, body: { coll: "tasks", id: "tX", op: "add", comment: { text: "x" } } })).status, 403, "viewer on X: no comments");
     await role("pX", ed.memberId, "commenter");
     assert.equal((await h.api("POST", P("/comments"), { token: ed.token, body: { coll: "tasks", id: "tX", op: "add", comment: { text: "ok" } } })).status, 201, "commenter on X: comments");
-    const op = await h.api("POST", "/v1/live", { token: ed.token, body: { kind: "op", tab: "t1", rec: { coll: "tasks", id: "tX" }, field: "notes", seg: 0, block: "b1", base: "abc", q: 1, ops: [{ i: ["edi1", 1], o: null, x: "a" }] } });
+    const op = await h.api("POST", "/v1/live", { token: ed.token, body: { kind: "op", tab: "t1", rec: { coll: "tasks", id: "tX" }, field: "notes", seg: 0, block: "b1", base: "abc", q: 1, ops: [typed("edi1", "a")] } });
     assert.equal(op.status, 403, "a live op on X: " + op.text);
-    const opY = await h.api("POST", "/v1/live", { token: ed.token, body: { kind: "op", tab: "t1", rec: { coll: "tasks", id: "tY" }, field: "notes", seg: 0, block: "b1", base: "abc", q: 1, ops: [{ i: ["edi1", 1], o: null, x: "a" }] } });
+    const opY = await h.api("POST", "/v1/live", { token: ed.token, body: { kind: "op", tab: "t1", rec: { coll: "tasks", id: "tY" }, field: "notes", seg: 0, block: "b1", base: "abc", q: 1, ops: [typed("edi1", "a")] } });
     assert.notEqual(opY.status, 403, "a live op on Y is not refused for the role: " + opY.text);
     assert.equal((await data()).tasks.tX.title, "Task in X", "nothing reached X");
     await role("pX", ed.memberId, null);

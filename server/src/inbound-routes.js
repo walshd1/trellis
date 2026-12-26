@@ -388,7 +388,7 @@ const MESSAGES = {
     types: {
       presence: S.obj({ kind: S.str(), tab: TAB, view: S.maybe(S.str({ max: 200 })), rec: S.maybe(REC), on: S.bool() }),
       cursor: S.obj({ kind: S.str(), tab: TAB, rec: REC, field: S.str({ max: 20 }), seg: S.int({ min: 0, max: 999 }), a: POS, h: POS, canvas: S.obj({ x: S.num(), y: S.num() }), sel: S.arr(S.str({ max: 80 }), { max: 200 }), out: S.bool() }, { req: ["kind", "rec"] }),
-      op: S.obj(Object.assign({ kind: S.str(), tab: TAB, q: S.int({ min: 0, max: 1e9 }), ops: S.arr(S.any("seq-text ops: vendor/seq-text.js validOps rebuilds them"), { min: 1, max: 200 }) }, SESSION), { req: ["kind", "rec", "block", "base", "ops"] }),
+      op: S.obj(Object.assign({ kind: S.str(), tab: TAB, q: S.int({ min: 0, max: 1e9 }), ops: S.arr(S.any("live-text ops: vendor/live-text.js validOps rebuilds them"), { min: 1, max: 200 }) }, SESSION), { req: ["kind", "rec", "block", "base", "ops"] }),
       sync: S.obj(Object.assign({ kind: S.str(), tab: TAB, want: S.bool(), to: S.str({ max: 40 }), toTab: S.maybe(TAB), nonce: S.str({ max: 16 }), part: S.int({ min: 0, max: 63 }), parts: S.int({ min: 1, max: 64 }), state: S.str({ max: 3600 }) }, SESSION), { req: ["kind", "rec", "block", "base"] }),
       changed: S.obj({ kind: S.str(), tab: TAB }),
       sealed: S.obj({ kind: S.str(), tab: TAB, w: S.bool(), epoch: S.int({ min: 1, max: 1e9 }), kid: S.str({ max: 26 }), ctr: S.int({ min: 1 }), iv: S.str({ max: 16 }), data: S.str({ min: 1, max: 3600 }), sig: S.str({ max: 120 }), to: S.str({ max: 40 }), toTab: S.maybe(TAB) }, { req: ["kind", "epoch", "kid", "ctr", "iv", "data"] }),

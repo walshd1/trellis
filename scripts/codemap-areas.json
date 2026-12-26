@@ -2033,6 +2033,12 @@
   "lib/hpke.js": {
    "area": "spaces"
   },
+  "lib/live-text.js": {
+   "area": "spaces"
+  },
+  "lib/yjs.js": {
+   "area": "spaces"
+  },
   "lib/qr.js": {
    "area": "spaces"
   },
@@ -2041,9 +2047,6 @@
   },
   "lib/search-rank.js": {
    "area": "notes"
-  },
-  "lib/seq-text.js": {
-   "area": "spaces"
   },
   "lib/sync-delta.js": {
    "area": "sync"

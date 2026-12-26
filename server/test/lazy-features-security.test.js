@@ -13,6 +13,9 @@
    ESEC-06 Slack capture: the request URL's secret is not logged; a replayed slash command (same trigger_id) adds one task;
            the reply escapes Slack markup of the title; the signing secret is never returned */
 const { test, describe, before, after } = require("node:test");
+const LT = require("../vendor/live-text.js");
+/** One valid live-text op: text typed at the start of a block (base) by an editing session (site). */
+const typed = (site, text, base = "") => LT.create(site, base).insert(0, text);
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
@@ -99,7 +102,7 @@ describe("e-sec: restricted projects under attack", () => {
   test("ESEC-02 live: messages naming a record the server does not hold yet reach no member with a view; restriction applies to open streams", async () => {
     const le = await openLive(h.base, ed.token, "e1"), la = await openLive(h.base, ad.token, "a1");
     try {
-      const op = { kind: "op", tab: "o1", rec: { coll: "pages", id: "gBrandNew" }, field: "body", block: "b1", base: "abc", q: 1, ops: [{ i: ["s1", 5], o: null, x: "Acquisition target: Foo Corp" }] };
+      const op = { kind: "op", tab: "o1", rec: { coll: "pages", id: "gBrandNew" }, field: "body", block: "b1", base: "abc", q: 1, ops: [typed("s1", "Acquisition target: Foo Corp")] };
       const sent = await h.api("POST", "/v1/live", { token: s.token, body: op });
       assert.equal(sent.status, 202, sent.text);
       await h.api("POST", "/v1/live", { token: s.token, body: { kind: "cursor", tab: "o1", rec: { coll: "pages", id: "gBrandNew" }, field: "body", a: { b: "b1", n: 0, i: 0, o: 4, pre: "Acqu" } } });
@@ -123,7 +126,7 @@ describe("e-sec: restricted projects under attack", () => {
   });
 
   test("ESEC-03 live: no editing messages for a record hidden through its parent", async () => {
-    const op = rec => ({ kind: "op", tab: "e1", rec, field: "notes", block: "b1", base: "abc", q: 1, ops: [{ i: ["s1", 5], o: null, x: "injected" }] });
+    const op = rec => ({ kind: "op", tab: "e1", rec, field: "notes", block: "b1", base: "abc", q: 1, ops: [typed("s1", "injected")] });
     const proj = await h.api("POST", "/v1/live", { token: ed.token, body: op({ coll: "tasks", id: "tR1" }) });
     const child = await h.api("POST", "/v1/live", { token: ed.token, body: op({ coll: "tasks", id: "tR2" }) });
     assert.equal(proj.status, 403, proj.text);
