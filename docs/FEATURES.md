@@ -908,7 +908,7 @@ Calendars, Google and Microsoft, trackers, capture, the API, the command line, t
 | Slack | A daily digest, reminders, Send to Slack on a task, and adding tasks from Slack. | Settings → Integrations → Automation; Slack: reminders, capture and sending tasks |
 | API tokens | Tokens with read, write or capture permission, an optional project limit and an expiry, for the REST API. | Settings → Sync → API tokens |
 | Command line | The trellis command reads and changes tasks from a terminal through the sync server. | A terminal |
-| MCP connector | Lets AI assistants list, search, capture and change tasks through the sync server or a local helper. | Set up on the sync server |
+| MCP connector | Lets AI assistants list, search, capture, add, edit and trash tasks, and create projects with sections, through the sync server or a local helper; each assistant gets its own access (capture only, read only, or read and write). | Set up on the sync server |
 | claude.ai connectors | Google Calendar, Gmail, Google Drive and Atlassian connectors of your Claude account, used by the claude.ai page. | claude.ai Settings → Connectors |
 | Obsidian vault | Watches a vault folder, imports its tasks and writes completions back to the notes. | Settings → Integrations → Obsidian vault (watch and write back) |
 | Plug-ins | Sandboxed plug-ins with their own commands, a catalogue of examples and sharing between your devices. | Settings → Integrations → Plugins and the other plug-in sections |

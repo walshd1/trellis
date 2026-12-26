@@ -112,6 +112,30 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
   is used.
 
+### Added: AI assistants can add and edit single tasks and projects through the server's connector
+
+- A comparison with what the Things app documents for AI assistants (public articles and release notes only, no
+  code): its local connection reads and writes everything, its cloud connection only adds items, both are off until
+  the user turns them on. Trellis already had the same three levels as scopes of a named secret (capture, read,
+  write), with a project limit, an expiry, revocation and an audit record per call. What it lacked was changing one
+  record through the server's connector: an assistant could capture a line of text or send back a whole snapshot.
+- New tools on `POST /mcp` (scope `write`), defined once in `server/src/mcp-tools.js` for the server and the local
+  helper: `trellis_add_task` (title or quick-add text, notes, project, section, dates, tags, contexts, priority, a
+  `checklist`), `trellis_update_task` (with `expectedVersion`), `trellis_delete_task` (to Trash; restorable, marked
+  destructive so a client asks first), `trellis_add_project` (with `sections`) and `trellis_update_project`
+  (`addSections`). `trellis_list_projects` now lists each project's sections. A task made this way has the origin
+  `mcp`. No tool removes anything for good.
+- They follow the REST API's rules for the same change: the field checks of `server/src/trellis.js`, the project
+  limit of a project-limited token (a new task lands in the secret's first project; quick add cannot file elsewhere
+  or create a project; no move out; the project tools are refused), `expectedVersion` as `If-Match`. A section id
+  must belong to the task's project. Read-only and capture-only secrets do not see these tools and are refused them.
+- The local helper (`server/src/mcp-stdio.js`, `--write`) gains `trellis_add_project`, `trellis_update_project`,
+  the `checklist` on `trellis_add_task` and `expectedVersion` on `trellis_update_task`. Through `--url` it cannot add
+  sections (the REST API has no route for that) and says so.
+- Not copied: tools that remove for good, reorder lists, change settings or drive windows.
+- Tests: `server/test/mcp-keys.test.js` MK-09 and MK-10, `server/test/mcp-stdio.test.js` LM-04, and the tool lists in
+  `mcp-client.test.js`, `mcp-tools.test.js` and `mcpb.test.js`.
+
 ### Changed: the live text merge is Yjs
 
 - Two or three people typing in one paragraph of a shared space at once are now merged by the Yjs library, not by

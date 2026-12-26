@@ -60,6 +60,34 @@ describe("local MCP helper (stdio)", () => {
     assert.equal(other.tasks.a.status, "next", "other devices' files are never rewritten");
   });
 
+  test("LM-04 with --write: a checklist, a project with sections, a stale version; --url refuses sections", async () => {
+    const r = await session(["--folder", dir, "--write"], [init,
+      call(1, "trellis_add_project", { name: "Garden", sections: ["Beds", "Shed"] }),
+      call(2, "trellis_add_task", { title: "Order seeds", checklist: ["Peas", "Beans"] }),
+      call(3, "trellis_update_task", { id: "b", fields: { priority: 1 }, expectedVersion: '"0000"' }),
+      call(4, "trellis_add_project", { name: "x", sections: [""] })]);
+    assert.equal(r.code, 0, r.err);
+    const by = Object.fromEntries(r.replies.map(x => [x.id, x]));
+    const pr = by[1].result.structuredContent.project;
+    assert.equal(pr.name, "Garden"); assert.deepEqual(pr.sections.map(x => x.name), ["Beds", "Shed"]);
+    assert.equal(by[2].result.isError, false); assert.equal(by[3].result.isError, true, "a stale expectedVersion is refused"); assert.equal(by[4].result.isError, true);
+    const r2 = await session(["--folder", dir, "--write"], [init, call(1, "trellis_update_project", { id: pr.id, fields: { name: "Garden 2" }, addSections: ["Pond"] })]);
+    assert.deepEqual(r2.replies.find(x => x.id === 1).result.structuredContent.project.sections.map(x => x.name), ["Beds", "Shed", "Pond"]);
+    const own = fs.readdirSync(dir).filter(n => /^trellis-sync-mcp-/.test(n));
+    const s = JSON.parse(fs.readFileSync(path.join(dir, own[0]), "utf8"));
+    assert.equal(s.projects[pr.id].name, "Garden 2"); assert.equal(s.projects[pr.id].sections[2].title, "Pond");
+    const seeds = Object.values(s.tasks).find(t => t.title === "Order seeds");
+    assert.deepEqual(seeds.steps.map(x => [x.text, x.done]), [["Peas", false], ["Beans", false]]);
+    assert.notEqual(s.tasks.b.priority, 1);
+    const h = await startApp();
+    try {
+      const c = await session(["--url", h.base, "--token", TOKEN_A, "--write"], [init, call(1, "trellis_add_project", { name: "Cloud project" }), call(2, "trellis_add_project", { name: "With sections", sections: ["A"] })]);
+      const cb = Object.fromEntries(c.replies.map(x => [x.id, x]));
+      assert.equal(cb[1].result.structuredContent.project.name, "Cloud project");
+      assert.equal(cb[2].result.isError, true); assert.match(cb[2].result.content[0].text, /sections/);
+    } finally { await h.close(); }
+  });
+
   test("LM-03 file mode and cloud mode (sync server REST)", async () => {
     const file = path.join(dir, "backup.json");
     fs.writeFileSync(file, JSON.stringify({ tasks: [task("x", "From backup")], projects: [] }));

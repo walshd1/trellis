@@ -304,7 +304,21 @@ sync server, needs Node 24 or later, and works over SSH. See [../cli.md](../cli.
 ## AI assistants (MCP connector)
 
 A sync server offers an MCP endpoint, so an AI assistant can list, search and read your tasks and, if you allow
-it, capture and change them.
+it, capture and change them. With write access an assistant can add a task with notes, dates, tags and a checklist,
+edit it, move it to Trash, and create a project with its sections. Nothing an assistant does removes a task for
+good: a deleted task is in Trash and can be restored.
+
+Three levels of access, from least to most:
+
+| Access | What the assistant can do |
+|---|---|
+| capture | Add tasks to your Inbox. It cannot read anything. |
+| read | List, search and read tasks and projects. It cannot change anything. |
+| read and write | Everything above, and change tasks and projects. |
+
+No assistant has access until you make a secret for it, and you can revoke each one on its own. What an assistant
+reads becomes part of your conversation with it, and the company behind that assistant stores it under its own
+terms.
 
 - **Named secrets** give each assistant its own access: read, capture or write, optionally limited to some projects
   and with an expiry. Every tool call is recorded in the server's audit log. Secrets are created with the server's

@@ -1165,7 +1165,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 The answer carries the secret once (`token`) and the `url` to use (`https://sync.example.com/mcp`). `GET /v1/mcp-keys` lists the secrets without their values; `DELETE /v1/mcp-keys/<id>` revokes one.
 
-- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
+- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, the change tools (`trellis_add_task`, `trellis_update_task`, `trellis_delete_task`, `trellis_add_project`, `trellis_update_project`), `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
 - **Project limit.** `projects: ["<id>", …]` limits the secret to tasks in those projects. Such a secret cannot use the whole-snapshot tools (`trellis_get_data`, `trellis_put_data`), the account tools (`trellis_notifications`, `trellis_sync_sources`) or `trellis_list_people`. For a project-limited or capture-only secret, `trellis_capture` takes the text as the title, as sent, and the task lands in the Inbox (no quick add, so the text cannot pick or create a project).
 - **Expiry.** `expiresAt` (ISO time) or `expiresInDays`. An expired or unknown secret gets `401` with `WWW-Authenticate: Bearer`, and counts as a failed login for the IP throttle.
 - **Path form.** `pathForm: true` also accepts the named secret as `/mcp/<secret>` for clients that cannot send a header. It keeps the secret's scopes and is not recommended.
@@ -1179,6 +1179,15 @@ Read tools for both forms:
 - `trellis_get_task`: `{id}`. One task in full.
 - `trellis_list_projects`: `{query?, cursor?, limit?}`. Live projects with their open task counts, paged the same way.
 - `trellis_search`: `{query, limit?}`.
+
+Change tools for both forms (scope `write`; the same field checks as the REST API, and nothing is removed for good):
+
+- `trellis_add_task`: `{title | input, notes?, projectId?, sectionId?, status?, due?, start?, tags?, contexts?, priority?, checklist?}`. `input` is quick-add text; `checklist` is a list of step texts (at most 200); `sectionId` must be a section of the task's project. The task's origin is `mcp`.
+- `trellis_update_task`: `{id, fields, expectedVersion?}`. `fields` as `PATCH /v1/tasks/:id`; `expectedVersion` is the task's version (a changed task is refused with 412).
+- `trellis_delete_task`: `{id}`. Moves the task to Trash; `trellis_restore_task` brings it back. Marked destructive, so a client asks first.
+- `trellis_add_project`: `{name, notes?, areaId?, parentId?, start?, due?, sections?}`. `sections` is a list of section names (at most 50); the answer and `trellis_list_projects` carry each section's id.
+- `trellis_update_project`: `{id, fields?, addSections?}`. `fields` as `PATCH /v1/projects/:id`.
+- A project-limited secret may use the three task tools, held to its projects as a project-limited API token is: a new task with no project lands in the secret's first project, quick add cannot file elsewhere or create a project, and a task cannot be moved out. It cannot use the two project tools.
 
 Every tool declares an `outputSchema` and returns `structuredContent` next to the text. Tasks carry an `origin` field (`source:<system>`, `form`, or who created it) when it is known.
 
@@ -1327,7 +1336,7 @@ local helper adds the same (write tools with `--write`; `trellis_list_people` is
 above in cloud mode.
 
 
-`src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields), `trellis_complete_task`, `trellis_update_task` and `trellis_delete_task`. Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
+`src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields, with a `checklist`), `trellis_complete_task`, `trellis_update_task`, `trellis_delete_task`, `trellis_add_project` and `trellis_update_project` (sections can be added with `--folder` or `--file`; with `--url` use the server's connector for those). Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
 
 ```jsonc
 // Claude Desktop: claude_desktop_config.json
