@@ -1,6 +1,6 @@
 # Trellis Sync Server
 
-A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
+A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with one small npm package (`jose`, for signed tokens; run `npm ci` once). It stores each account as a JSON file on disk and offers:
 
 - **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
@@ -33,6 +33,7 @@ server/
 
 ```bash
 cd server
+npm ci --ignore-scripts         # once: the server's one package (jose), from its lockfile
 export TRELLIS_SYNC_TOKENS="$(openssl rand -base64 32 | tr -d '=+/')"
 export TRELLIS_SYNC_DATA_DIR=./data TZ=Europe/London
 npm start                       # listens on :8787

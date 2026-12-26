@@ -1,5 +1,6 @@
 # Dependency updates. Grouped weekly PRs keep the noise down; security updates are opened as soon as an advisory lands
-# (enable "Dependabot security updates" in the repository settings). The sync server has no dependencies (CI enforces it).
+# (enable "Dependabot security updates" in the repository settings). The sync server's packages are a short named list
+# (scripts/server-deps.test.js); the root package pins the same versions, so a bump changes both (the /server entry below).
 # When a vendored web library changes (sortablejs, marked, dompurify, hash-wasm), also update its pin and SHA-384 in
 # scripts/build-web.js VENDOR and the CDN <script> tags in app/index.html; build-web refuses a file that doesn't match.
 # Every ecosystem has a cooldown: a version update is proposed only once the release is 7 days old, so a hijacked
@@ -20,6 +21,7 @@ updates:
     # a bump of package.json alone breaks the build and the Argon2id fallback, so they are updated by hand (see above).
     # TypeScript 7 (the native compiler) has no JS API yet, which scripts/build-web.js uses to strip comments.
     ignore:
+      - dependency-name: "jose" # the server's package: bumped in server/ and here in one change (the /server entry)
       - dependency-name: "dompurify"
       - dependency-name: "hash-wasm"
       - dependency-name: "marked"
@@ -28,6 +30,19 @@ updates:
         update-types: ["version-update:semver-major"]
     commit-message:
       prefix: "deps"
+
+  # The sync server's own packages. A bump must also change the root package.json and package-lock.json to the same
+  # version (npm install --package-lock-only --save-dev --save-exact <name>@<version>); scripts/server-deps.test.js
+  # fails until it does.
+  - package-ecosystem: npm
+    directory: /server
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "deps(server)"
 
   - package-ecosystem: npm
     directory: /desktop

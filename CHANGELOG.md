@@ -112,6 +112,23 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
   is used.
 
+### Changed: the server may use a short, named list of npm packages
+
+- The sync server no longer has to be free of npm packages. It keeps Node's own cryptography and adds `jose` (MIT, no
+  packages of its own) for compact JWS, in one file (`server/src/jws.js`): the check of identity-provider tokens
+  (`oidc-core.js`: form, header, algorithm list, key import and signature are the library's; issuer, audience and time
+  rules stay ours and keep their order and refusal codes), client assertions (`int-gov-oidc.js`), the Notify bearer
+  token and the VAPID token of Web Push. RSA keys under 2048 bits are now refused. Tests: `server/test/jws.test.js`
+  (JWS-01 to JWS-04, including tokens made by the code this replaces, `alg: none`, the HMAC-with-public-key confusion and
+  a `__proto__` payload).
+- The rule that replaces "no dependencies": `scripts/server-deps.test.js` (SDEP-01 to SDEP-04) names each package and
+  its reason, requires one exact version with its lockfile hash in `server/` and in the root package, lets one file load
+  it, and keeps the command-line client and the MCP helper free of it. CI installs the server's packages from the
+  lockfile without install scripts, audits them at moderate severity, the container image gets them in a build stage,
+  the SBOM lists them, and Dependabot watches `server/`. `AGENTS.md` and `CONTRIBUTING.md` "Dependencies of the server".
+- **Operators running from a checkout:** run `npm ci --ignore-scripts` in `server/` once before `npm start`. The
+  container image needs nothing new.
+
 ### Clean code: what the second audit left
 
 - Request gate: a passthrough body can name the top-level fields its handler reads as text, a number or a boolean

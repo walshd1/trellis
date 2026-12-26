@@ -49,10 +49,10 @@ describe("qd GOV.UK Notify", () => {
   });
   after(async () => { await h.close(); await F.close(); });
 
-  test("key format, JWT and phone helpers", () => {
+  test("key format, JWT and phone helpers", async () => {
     assert.deepEqual(parseKey(KEY), { serviceId: SERVICE, secret: SECRET });
     assert.equal(parseKey("not-a-key"), null);
-    const [hd, body, sig] = notifyJwt(parseKey(KEY), 1700000000).split(".");
+    const [hd, body, sig] = (await notifyJwt(parseKey(KEY), 1700000000)).split(".");
     assert.deepEqual(JSON.parse(Buffer.from(hd, "base64url")), { typ: "JWT", alg: "HS256" });
     assert.deepEqual(JSON.parse(Buffer.from(body, "base64url")), { iss: SERVICE, iat: 1700000000 });
     assert.equal(sig, crypto.createHmac("sha256", SECRET).update(hd + "." + body).digest("base64url"));

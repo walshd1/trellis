@@ -3,7 +3,7 @@
  *   node scripts/sbom.js                 write dist/sbom.cdx.json
  *   node scripts/sbom.js --out <file>    write somewhere else ("-" = stdout)
  *   node scripts/sbom.js --part web      only the web app: its vendored libraries (SHA-384 pins) and CDN-loaded files
- *   node scripts/sbom.js --part server   only the sync server package: no npm dependencies, the third-party files of
+ *   node scripts/sbom.js --part server   only the sync server package: its npm packages (server/package-lock.json), the third-party files of
  *                                        server/vendor (hashed from disk, compared with their pins) and the web app it
  *                                        serves at "/"
  *   node scripts/sbom.js --all           all three in one run: dist/sbom.cdx.json, dist/sbom-web.cdx.json and
@@ -17,7 +17,7 @@
  *   - npm: every package in package-lock.json, desktop/package-lock.json and mobile/package-lock.json (SHA-512 from the
  *     lockfile integrity; dev-only tooling has scope "excluded", the root devDependencies that build-web vendors are listed
  *     again under the web app with scope "required");
- *   - server: trellis-sync-server and its dependencies (none: it uses Node built-ins only; CI enforces that);
+ *   - server: trellis-sync-server and the packages of server/package-lock.json (a short list CI checks: scripts/server-deps.test.js);
  *   - desktop: every crate in desktop/src-tauri/Cargo.lock (SHA-256 checksums);
  *   - mobile: the Capacitor packages (mobile/package-lock.json). The Gradle and CocoaPods libraries of the generated native
  *     projects are not known until `npx cap add` runs, so they are not listed (a property on the mobile component says so).
@@ -201,12 +201,12 @@ function buildPart(part) {
   if (part !== "server") throw new Error(`unknown --part "${part}" (use web or server)`);
   const server = readJSON(at("server", "package.json"));
   const deps = Object.keys(Object.assign({}, server.dependencies, server.optionalDependencies));
-  const vendored = serverVendorComponents();
+  const vendored = serverVendorComponents(), npm = npmComponents(at("server", "package-lock.json"), "server");
   const meta = { type: "application", "bom-ref": "trellis-sync-server", name: server.name, version: server.version, description: "Trellis Sync Server (server/; the container image runs it and serves the web app at /)", licenses: MIT(), externalReferences: VCS(),
     properties: [prop("runtime-dependencies", deps.length ? deps.join(", ") : "none (Node.js built-ins only)")] };
   const webInServer = Object.assign({}, webApp, { properties: [prop("note", "served at / from TRELLIS_SYNC_WEB_DIR or the image's web/ directory (src/webapp.js)")] });
-  return documentFor(meta, [webInServer, ...vendored, ...web], [
-    { ref: "trellis-sync-server", dependsOn: ["trellis-web", ...vendored.map(c => c["bom-ref"])] },
+  return documentFor(meta, [webInServer, ...vendored, ...npm.components, ...web], [
+    { ref: "trellis-sync-server", dependsOn: ["trellis-web", ...vendored.map(c => c["bom-ref"]), ...npm.direct] }, ...npm.deps,
     { ref: "trellis-web", dependsOn: web.map(c => c["bom-ref"]) },
   ], version);
 }
@@ -221,6 +221,7 @@ function build(part) {
   const root = npmComponents(at("package-lock.json"), "root");
   const desktopNpm = npmComponents(at("desktop", "package-lock.json"), "desktop");
   const mobile = npmComponents(at("mobile", "package-lock.json"), "mobile");
+  const serverNpm = npmComponents(at("server", "package-lock.json"), "server");
   const cargo = cargoComponents(at("desktop", "src-tauri", "Cargo.lock"));
   const app = (ref, name, description, extra = {}) => Object.assign({ type: "application", "bom-ref": ref, name, version, description, licenses: MIT() }, extra);
   const parts = [
@@ -230,15 +231,15 @@ function build(part) {
     app("trellis-mobile", "trellis-mobile", "Mobile shell (Capacitor, mobile/)", { properties: [prop("note", "Gradle and CocoaPods libraries of the generated android/ and ios/ projects are not listed; they come from the Capacitor packages below")] }),
     app("trellis-build-tooling", "trellis-build-tooling", "Root package.json: test and build tooling and the sources of the vendored web libraries"),
   ];
-  const components = [...parts, ...web, ...root.components, ...desktopNpm.components, ...mobile.components, ...cargo.components];
+  const components = [...parts, ...web, ...root.components, ...serverNpm.components, ...desktopNpm.components, ...mobile.components, ...cargo.components];
   const dependencies = [
     { ref: "trellis", dependsOn: parts.map(p => p["bom-ref"]) },
     { ref: "trellis-web", dependsOn: web.map(c => c["bom-ref"]) },
-    { ref: "trellis-sync-server", dependsOn: [] },
+    { ref: "trellis-sync-server", dependsOn: serverNpm.direct },
     { ref: "trellis-desktop", dependsOn: ["trellis-web", ...(cargo.root ? cargo.root.dependsOn : []), ...desktopNpm.direct] },
     { ref: "trellis-mobile", dependsOn: ["trellis-web", ...mobile.direct] },
     { ref: "trellis-build-tooling", dependsOn: root.direct },
-    ...root.deps, ...desktopNpm.deps, ...mobile.deps, ...cargo.deps,
+    ...root.deps, ...serverNpm.deps, ...desktopNpm.deps, ...mobile.deps, ...cargo.deps,
   ];
   return documentFor({ type: "application", "bom-ref": "trellis", name: "trellis", version, description: "Trellis GTD task manager: web app, sync server, desktop and mobile shells", licenses: MIT(),
     externalReferences: VCS() }, components, dependencies, version);

@@ -5,7 +5,8 @@ Reporting a vulnerability: [SECURITY.md](../SECURITY.md).
 
 Trellis is a local-first task and notes app. The app (`app/`) keeps its data on the device and syncs it through a provider the
 user picks: the self-hosted Trellis Sync server (`server/`), a WebDAV folder, Google Drive, Dropbox or OneDrive, or a local
-folder. The server is optional and small: Node built-ins only, one namespace per token.
+folder. The server is optional and small: Node built-ins and a short, named list of npm packages (today `jose`, for compact JWS;
+CONTRIBUTING.md "Dependencies of the server"), one namespace per token.
 
 Tests for everything below: `server/test/security-*.test.js` (SEC-Hxx headers and CORS, SEC-Lxx limits and quotas, SEC-Ixx
 input, tokens and audit), `server/test/ssrf.test.js`, `app/test/render-safety.test.js` (W11X-Uxx, sync crypto and ZIP caps),

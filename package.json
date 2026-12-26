@@ -39,6 +39,7 @@
     "eslint": "9.39.5",
     "eslint-plugin-regexp": "2.10.0",
     "hash-wasm": "4.12.0",
+    "jose": "6.3.1",
     "marked": "12.0.2",
     "playwright": "1.65.2",
     "sortablejs": "1.15.2",

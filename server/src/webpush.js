@@ -1,12 +1,12 @@
 "use strict";
 /**
- * Web Push with Node's built-in crypto only (wave 10, Todoist #35 / Mindwtr 170).
+ * Web Push with Node's built-in crypto, and the jose package for the VAPID token (wave 10, Todoist #35 / Mindwtr 170).
  *   - VAPID (RFC 8292): an ES256 JWT signed with the server's P-256 key; header `Authorization: vapid t=<jwt>, k=<key>`.
  *   - Message encryption (RFC 8291) with the aes128gcm content coding (RFC 8188): one record, ECDH P-256 + HKDF-SHA-256.
  * Written from the RFC texts. encrypt() takes optional {salt, asPrivate} so tests can replay the RFC 8291 test vector.
  */
 const crypto = require("node:crypto");
-const { safeJsonParse } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON)
+const JWS = require("./jws"); // compact JWS (the jose package)
 
 const b64u = buf => Buffer.from(buf).toString("base64url");
 const unb64u = s => Buffer.from(String(s || "").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"), "base64url");
@@ -32,19 +32,11 @@ function publicKeyObject(publicKey) {
 
 /** VAPID JWT for a push endpoint: aud = the endpoint's origin, exp ≤ 24 h ahead (12 h by default), sub = contact. */
 function vapidJwt(endpoint, { publicKey, privateKey, subject = "mailto:admin@localhost", now = Date.now(), ttlSec = 12 * 3600 }) {
-  const aud = new URL(endpoint).origin;
-  const head = b64u(JSON.stringify({ typ: "JWT", alg: "ES256" }));
-  const body = b64u(JSON.stringify({ aud, exp: Math.floor(now / 1000) + ttlSec, sub: subject }));
-  const sig = crypto.sign("sha256", Buffer.from(`${head}.${body}`), { key: privateKeyObject(publicKey, privateKey), dsaEncoding: "ieee-p1363" });
-  return `${head}.${body}.${b64u(sig)}`;
+  return JWS.sign({ aud: new URL(endpoint).origin, exp: Math.floor(now / 1000) + ttlSec, sub: subject }, privateKeyObject(publicKey, privateKey), { alg: "ES256" });
 }
 /** Check a VAPID JWT against a public key (used by tests and the fake push service). → claims or null. */
-function verifyVapidJwt(jwt, publicKey) {
-  const [h, b, s] = String(jwt || "").split(".");
-  if (!h || !b || !s) return null;
-  const ok = crypto.verify("sha256", Buffer.from(`${h}.${b}`), { key: publicKeyObject(publicKey), dsaEncoding: "ieee-p1363" }, unb64u(s));
-  if (!ok) return null;
-  try { return safeJsonParse(unb64u(b).toString("utf8"), { maxDepth: 8 }); } catch { return null; }
+async function verifyVapidJwt(jwt, publicKey) {
+  try { return (await JWS.verify(jwt, publicKeyObject(publicKey), ["ES256"])).claims; } catch { return null; }
 }
 
 /**
@@ -94,7 +86,7 @@ function decrypt(body, { uaPrivate, uaPublic, auth }) {
  */
 async function sendPush(sub, payload, { vapid, fetchImpl, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("sendPush needs opts.fetchImpl (the server's safe fetcher)");
-  const { headers, body } = preparePush(sub, payload, { vapid, ttl, urgency, topic, now });
+  const { headers, body } = await preparePush(sub, payload, { vapid, ttl, urgency, topic, now });
   const r = await fetchImpl(sub.endpoint, { method: "POST", headers, body });
   try { await r.arrayBuffer(); } catch { /* ignore */ }
   return { status: r.status, ok: r.status >= 200 && r.status < 300, gone: r.status === 404 || r.status === 410 };
@@ -105,11 +97,11 @@ async function sendPush(sub, payload, { vapid, fetchImpl, ttl = 3600, urgency = 
  * VAPID-signed with these keys). The message bus carries it as a trellis.job.push job (src/push-hooks.js pushVia), so the
  * node that sends it needs neither the subscription's keys nor this server's VAPID key.
  */
-function preparePush(sub, payload, { vapid, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
+async function preparePush(sub, payload, { vapid, ttl = 3600, urgency = "high", topic = null, now = Date.now() } = {}) {
   const body = encrypt(typeof payload === "string" ? payload : JSON.stringify(payload), sub);
   const headers = {
     "Content-Type": "application/octet-stream", "Content-Encoding": "aes128gcm", TTL: String(ttl), Urgency: urgency,
-    Authorization: `vapid t=${vapidJwt(sub.endpoint, Object.assign({ now }, vapid))}, k=${vapid.publicKey}`,
+    Authorization: `vapid t=${await vapidJwt(sub.endpoint, Object.assign({ now }, vapid))}, k=${vapid.publicKey}`,
   };
   if (topic) headers.Topic = String(topic).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 32);
   return { endpoint: sub.endpoint, headers, body };

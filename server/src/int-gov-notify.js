@@ -24,6 +24,7 @@ const { createNsState } = require("./ns-state"); // the library's state file (sr
 const { isBlocked } = require("./safe-fetch");
 const { notifyFetch } = require("./fetch-profiles");
 const { safeJsonParse } = require("./security");
+const JWS = require("./jws"); // compact JWS (the jose package)
 const { HttpError } = require("./trellis");
 
 const KEY_RE = /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
@@ -40,11 +41,7 @@ function parseKey(key) {
   return m ? { serviceId: m[1], secret: m[2] } : null;
 }
 /** The per-request JWT Notify expects (HS256, {iss, iat}). */
-function notifyJwt(k, nowS) {
-  const enc = o => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const head = enc({ typ: "JWT", alg: "HS256" }), body = enc({ iss: k.serviceId, iat: nowS });
-  return `${head}.${body}.${crypto.createHmac("sha256", k.secret).update(head + "." + body).digest("base64url")}`;
-}
+const notifyJwt = (k, nowS) => JWS.sign({ iss: k.serviceId, iat: nowS }, k.secret, { alg: "HS256" });
 /** A phone number as Notify takes it (digits and a leading +), or null. */
 function cleanPhone(v) {
   const s = String(v || "").trim();
@@ -72,7 +69,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
     try {
       // the token carries real time, not clock(): Notify checks its iat against its own clock (within 30 s)
       r = await doFetch(`${baseUrl}/v2/notifications/${kind}`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15000),
-        headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + notifyJwt(key, Math.floor(Date.now() / 1000)) }, body: JSON.stringify(payload) });
+        headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + await notifyJwt(key, Math.floor(Date.now() / 1000)) }, body: JSON.stringify(payload) });
     } catch (e) {
       if (logger) logger.warn("GOV.UK Notify could not be reached", { reason: isBlocked(e) ? "private address" : "network" });
       throw new HttpError(424, "GOV.UK Notify could not be reached");

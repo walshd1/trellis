@@ -109,7 +109,7 @@ release with the December 2026 verification fixes); raise it, never lower it.
 
 - **SBOM:** `node scripts/sbom.js` writes `dist/sbom.cdx.json` (CycloneDX 1.5): the browser libraries the builds vendor
   (with their SHA-384 pins), the files the app loads from a CDN on first use (KaTeX, fonts), every npm package of the root,
-  desktop and mobile lockfiles, every crate of `desktop/src-tauri/Cargo.lock`, and the sync server (no dependencies). The
+  desktop and mobile lockfiles, every crate of `desktop/src-tauri/Cargo.lock`, and the sync server's packages (`server/package-lock.json`). The
   Gradle and CocoaPods libraries of the generated mobile projects are not listed. Per deliverable:
   `node scripts/sbom.js --all` writes all three in one run (CI and releases use it);
   `node scripts/sbom.js --part web` (`dist/sbom-web.cdx.json`: the web app's vendored DOMPurify, marked, SortableJS,

@@ -190,7 +190,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   async function pushVia(s, payload, nowMs, ns) {
     const o = { vapid: keys(), now: nowMs, ttl: 6 * 3600, topic: payload.tag ? sha256(String(payload.tag)).slice(0, 32) : null };
     if (!bus) return WP.sendPush(s, payload, Object.assign({ fetchImpl: pushFetch }, o));
-    const req = WP.preparePush(s, payload, o);
+    const req = await WP.preparePush(s, payload, o);
     const r = await bus.job("trellis.job.push", Object.assign({ endpoint: req.endpoint, headers: req.headers, body: WP.b64u(req.body) }, ns ? { ns } : {}));
     return r && r.queued ? { ok: true, status: 202, gone: false, queued: true } : r;
   }

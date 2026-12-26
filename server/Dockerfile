@@ -1,4 +1,4 @@
-# Trellis Sync Server + the Trellis web app (PWA build) in one small, dependency-free image (package o-ops hardening).
+# Trellis Sync Server + the Trellis web app (PWA build) in one small image (package o-ops hardening).
 # Build from the REPOSITORY ROOT (the web app lives in ../app):
 #   docker build -f server/Dockerfile -t trellis-sync .
 # Behind a Docker Hub rate limit, pull the same base image (same digest) through a mirror:
@@ -41,6 +41,15 @@ COPY app ./app
 COPY server/client ./server/client
 RUN cp -r /deps/node_modules ./node_modules && node scripts/build-web.js pwa --out /web
 
+# ---- stage 1b: the server's npm packages, exactly as server/package-lock.json names them (versions and hashes; no
+# install scripts run). scripts/server-deps.test.js keeps the list short and named. ----
+FROM ${NODE_IMAGE} AS serverdeps
+WORKDIR /srv
+COPY server/package.json server/package-lock.json ./
+RUN --mount=type=secret,id=build_ca,required=false \
+    if [ -f /run/secrets/build_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/build_ca; fi; \
+    npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+
 # ---- stage 2: the runtime file system (node, its shared libraries, CA bundle, users, writable dirs) ----
 FROM ${NODE_IMAGE} AS rootfs
 RUN set -eu; R=/rootfs; \
@@ -65,7 +74,7 @@ ARG VERSION=dev
 ARG REVISION=unknown
 ARG CREATED=unknown
 LABEL org.opencontainers.image.title="trellis-sync-server" \
-      org.opencontainers.image.description="Trellis sync server and web app: one Node process per data directory, no dependencies" \
+      org.opencontainers.image.description="Trellis sync server and web app: one Node process per data directory" \
       org.opencontainers.image.source="https://github.com/walshd1/trellis" \
       org.opencontainers.image.documentation="https://github.com/walshd1/trellis/blob/main/docs/OPERATIONS.md" \
       org.opencontainers.image.licenses="MIT" \
@@ -77,6 +86,7 @@ LABEL org.opencontainers.image.title="trellis-sync-server" \
 COPY --from=rootfs /rootfs/ /
 WORKDIR /app
 COPY server/package.json ./
+COPY --from=serverdeps /srv/node_modules ./node_modules
 COPY server/src ./src
 COPY server/vendor ./vendor
 COPY server/client ./client

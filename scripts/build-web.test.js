@@ -453,7 +453,7 @@ function workerRun(fn, n, edges, o) {
       for (let i = 1; i < seq.length; i++) { assert.equal(P.compareVersions(seq[i], seq[i - 1]), 1, `${seq[i]} > ${seq[i - 1]}`); assert.equal(P.compareVersions(seq[i - 1], seq[i]), -1); }
       assert.equal(P.compareVersions("v2.0.0-beta.1", "2.0.0-beta.1+build.7"), 0);
     });
-    t("SBOM: CycloneDX 1.5 with every vendored library (SRI hashes), npm, Cargo, and a dependency-free server", () => {
+    t("SBOM: CycloneDX 1.5 with every vendored library (SRI hashes), npm, Cargo, and the server's own packages", () => {
       const SB = require("./sbom.js"); const doc = SB.build();
       assert.equal(doc.bomFormat, "CycloneDX"); assert.equal(doc.specVersion, "1.5"); assert.match(doc.serialNumber, /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       assert.equal(doc.metadata.component.version, V.rootVersion());
@@ -467,7 +467,8 @@ function workerRun(fn, n, edges, o) {
       assert.ok(doc.components.some(c => c.name === "katex") && doc.components.some(c => c.name === "Inter"), "CDN-only libraries and fonts are listed");
       assert.ok(doc.components.some(c => c["bom-ref"].startsWith("cargo:tauri@")) && doc.components.some(c => c["bom-ref"].startsWith("npm:mobile:@capacitor/core")), "Cargo and mobile npm packages");
       const srv = doc.components.find(c => c["bom-ref"] === "trellis-sync-server");
-      assert.equal(srv.properties[0].value, "none (Node.js built-ins only)"); assert.deepStrictEqual(doc.dependencies.find(d => d.ref === "trellis-sync-server").dependsOn, []);
+      assert.equal(srv.properties[0].value, "jose"); assert.deepStrictEqual(doc.dependencies.find(d => d.ref === "trellis-sync-server").dependsOn, ["npm:server:jose"]);
+      assert.match(doc.components.find(c => c["bom-ref"] === "npm:server:jose").hashes[0].alg, /^SHA-/, "the server's package carries its lockfile hash");
       assert.deepStrictEqual(SB.parseCargoLock('version = 3\n\n[[package]]\nname = "a"\nversion = "1.0.0"\nsource = "registry+x"\ndependencies = [\n "b 2.0.0",\n]\n'), [{ name: "a", version: "1.0.0", source: "registry+x", checksum: undefined, dependencies: ["b 2.0.0"] }]);
       assert.equal(JSON.stringify(SB.build()), JSON.stringify(doc), "deterministic");
     });

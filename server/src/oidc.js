@@ -3,7 +3,7 @@
  * Optional single sign-on (OpenID Connect) for the server administrator (package l-auth; server/README.md "Server
  * administration"; docs/SECURITY-MODEL.md §4). For people who run an identity provider (Authelia, Keycloak, Authentik,
  * Google …). Node built-ins only: the SSRF-safe fetcher (src/safe-fetch.js, profile oidc in src/fetch-profiles.js: a
- * provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS), node:crypto JWK import and signature checks. The token form, key lookup,
+ * provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS), JWK import and signature checks by the jose package (src/jws.js). The token form, key lookup,
  * signature, audience and time checks and the pending sign-ins are shared with src/int-gov-oidc.js (src/oidc-core.js).
  *
  * Authorization Code flow with PKCE (S256), state and nonce: start() fetches the provider's discovery document

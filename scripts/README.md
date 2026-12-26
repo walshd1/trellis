@@ -53,6 +53,7 @@ or a lint), **runner** (runs tests or benchmarks), **library** (used by other sc
 | `retry-lib.test.js` | test | Tests of the retry rule | `node --test scripts/retry-lib.test.js` | CI |
 | `run-tests.js` | runner | App unit and smoke suites | `node scripts/run-tests.js --unit\|--smoke` | CI, `test-all.js` |
 | `sbom.js` | build | CycloneDX software bill of materials | `npm run sbom` | `release.yml`, CI |
+| `server-deps.test.js` | test | The server's npm packages: a named, pinned list (SDEP-xx) | `node --test scripts/server-deps.test.js` | CI |
 | `startup-metrics.js` | library | Start-up weight measures | | `codemap.js`, `app/test/startup.test.js` |
 | `strip-comments.js` | library | Token-safe comment stripper | | `build-web.js`, `bundle.js`, `esm-lib.js` |
 | `test-all.js` | runner | Every test tier this machine can run | `npm run test:all-tiers` | CI |

@@ -12,15 +12,16 @@
  *  - createProvider({issuer, clock, getDoc, acceptIssuer, extraCheck}) → {discovery(), keyFor(header), verifyJws(token,
  *    opts)}: the discovery document (its issuer accepted by acceptIssuer, the authorization, token and JWKS endpoints
  *    https; cached DISCOVERY_TTL_MS), the JWKS cache (fetched again once unless exactly one key fits the token's alg,
- *    curve, use and kid), and the JWS check, in this order: three non-empty base64url parts, a JSON object as claims,
- *    alg RS256 or ES256 (never none or HMAC), the key, the signature, then checkIssuer(claims) (the client's own rule),
+ *    curve, use and kid), and the JWS check, in this order: three non-empty base64url parts, a header naming RS256 or
+ *    ES256 (never none or HMAC), the key, the signature and a JSON object as claims (src/jws.js, the jose package;
+ *    RSA keys under 2048 bits are refused), then checkIssuer(claims) (the client's own rule),
  *    aud (and azp when there are several audiences), exp (unless requireExp is false), iat and nbf with SKEW_S of skew.
  *
  * Loaded by: src/oidc.js, src/int-gov-oidc.js. Tests: server/test/oidc-tokens.test.js (OT-01 to OT-04, the same table
  * against both clients), test/admin-oidc.test.js, test/admin-oidc-providers.test.js, test/gov-oidc.test.js, test/admin-webauthn.test.js.
  */
 const crypto = require("node:crypto");
-const { safeJsonParse } = require("./security");
+const JWS = require("./jws");
 
 const STATE_TTL_MS = 10 * 60 * 1000, DISCOVERY_TTL_MS = 60 * 60 * 1000, SKEW_S = 60, MAX_PENDING = 1000;
 const ALGS = { RS256: { kty: "RSA" }, ES256: { kty: "EC", crv: "P-256" } };
@@ -88,18 +89,17 @@ function createProvider({ issuer, clock, getDoc, acceptIssuer = di => di === iss
     let found = pick(jwks);
     if (found.length !== 1) { jwks = await getDoc((await discovery()).jwks_uri); found = pick(jwks); }
     if (found.length !== 1) throw new OidcError("unknown_key", "no unique signing key for the token");
-    try { return crypto.createPublicKey({ key: found[0], format: "jwk" }); } catch (e) { throw new OidcError("unknown_key", "the provider's signing key could not be read"); }
+    try { return await JWS.keyFromJwk(found[0], h.alg); } catch (e) { throw new OidcError("unknown_key", "the provider's signing key could not be read"); }
   }
   /** Verify a compact JWS from the provider → its claims. opts: {clientId, checkIssuer(claims), requireExp, what}. */
   async function verifyJws(token, { clientId, checkIssuer, requireExp = true, what = "token" }) {
-    const parts = String(token || "").split(".");
-    if (parts.length !== 3 || parts.some(x => !x || !/^[A-Za-z0-9_-]+$/.test(x))) throw new OidcError("bad_token", `the ${what} is not a compact JWS`);
-    let h = null, c = null;
-    try { h = safeJsonParse(Buffer.from(parts[0], "base64url").toString("utf8")); c = safeJsonParse(Buffer.from(parts[1], "base64url").toString("utf8")); } catch (e) { h = null; }
-    if (!h || !c || typeof c !== "object" || Array.isArray(c) || !Object.hasOwn(ALGS, h.alg)) throw new OidcError("bad_alg", `the ${what} must be signed with RS256 or ES256`);
+    // the form, the header, the algorithm and the signature are checked by src/jws.js (the jose package)
+    let h = null; try { h = JWS.header(token); } catch (e) { if (e.code === "form") throw new OidcError("bad_token", `the ${what} is not a compact JWS`); }
+    if (!h || !Object.hasOwn(ALGS, h.alg)) throw new OidcError("bad_alg", `the ${what} must be signed with RS256 or ES256`);
     const key = await keyFor(h);
-    const ok = crypto.verify("sha256", Buffer.from(parts[0] + "." + parts[1]), h.alg === "ES256" ? { key, dsaEncoding: "ieee-p1363" } : key, Buffer.from(parts[2], "base64url"));
-    if (!ok) throw new OidcError("bad_signature", `the ${what}'s signature does not verify`);
+    let c;
+    try { c = (await JWS.verify(token, key, Object.keys(ALGS))).claims; }
+    catch (e) { throw e.code === "signature" ? new OidcError("bad_signature", `the ${what}'s signature does not verify`) : new OidcError("bad_alg", `the ${what} must be signed with RS256 or ES256`); }
     const now = Math.floor(clock().getTime() / 1000);
     checkIssuer(c);
     const aud = Array.isArray(c.aud) ? c.aud : [c.aud];

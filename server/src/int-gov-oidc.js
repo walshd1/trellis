@@ -25,6 +25,7 @@
  */
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
+const JWS = require("./jws"); // compact JWS (the jose package)
 const { OidcError, okUrl, b64u, rand, sha, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
 const { govOidcFetch } = require("./fetch-profiles");
 const { readBody } = require("./http-util");
@@ -91,12 +92,7 @@ function loadSigningKey(pem, kidOverride) {
   return { key, alg, kid, jwk: Object.assign({}, members, { kid, alg, use: "sig" }) };
 }
 /** A compact JWS signed with sk. */
-function signJwt(sk, claims) {
-  const head = b64u(JSON.stringify({ alg: sk.alg, typ: "JWT", kid: sk.kid }));
-  const body = b64u(JSON.stringify(claims));
-  const sig = crypto.sign("sha256", Buffer.from(head + "." + body), sk.alg === "ES256" ? { key: sk.key, dsaEncoding: "ieee-p1363" } : sk.key);
-  return head + "." + body + "." + b64u(sig);
-}
+const signJwt = (sk, claims) => JWS.sign(claims, sk.key, { alg: sk.alg, kid: sk.kid });
 
 function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   // a suite preset (keycloak, nextcloud, proconnect: src/int-suites.js) has already filled in its values; it brings no defaults here
@@ -165,10 +161,10 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     return { url: u.toString(), state, bind };
   }
   /** The token request's client authentication → {headers, form fields}. */
-  function clientAuthFor(tokenEndpoint) {
+  async function clientAuthFor(tokenEndpoint) {
     if (clientAuth === "private_key_jwt") {
       const now = Math.floor(clock().getTime() / 1000);
-      return { headers: {}, form: { client_id: clientId, client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: signJwt(sk, { iss: clientId, sub: clientId, aud: tokenEndpoint, jti: rand(), iat: now, exp: now + 300 }) } };
+      return { headers: {}, form: { client_id: clientId, client_assertion_type: "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", client_assertion: await signJwt(sk, { iss: clientId, sub: clientId, aud: tokenEndpoint, jti: rand(), iat: now, exp: now + 300 }) } };
     }
     if (clientAuth === "client_secret_basic" && config.oidcClientSecret) return { headers: { Authorization: "Basic " + Buffer.from(encodeURIComponent(clientId) + ":" + encodeURIComponent(config.oidcClientSecret)).toString("base64") }, form: {} };
     return { headers: {}, form: Object.assign({ client_id: clientId }, clientAuth === "client_secret_post" && config.oidcClientSecret ? { client_secret: config.oidcClientSecret } : {}) };
@@ -185,7 +181,7 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     const p = pending.take(state, bind);
     if (typeof code !== "string" || !code || code.length > 2048) throw new OidcError("bad_code", "the provider sent no code");
     const d = await discovery();
-    const auth = clientAuthFor(d.token_endpoint);
+    const auth = await clientAuthFor(d.token_endpoint);
     const form = new URLSearchParams(Object.assign({ grant_type: "authorization_code", code, redirect_uri: p.redirectUri, code_verifier: p.verifier }, auth.form));
     const tok = await getDoc(d.token_endpoint, { method: "POST", headers: Object.assign({ "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" }, auth.headers), body: form.toString() });
     const c = await verifyIdToken(tok.id_token, p.nonce);
