@@ -3138,7 +3138,8 @@ tasks on the device, sends nothing and needs no AI provider.
 - Decide on neglected tasks (`CoachCore.neglected`: active, not waiting, not focused, untouched for 30 days, not in
   `coach.asked` within 30 days; observation `neglected` from three): five questions in the order of `ASK_STEPS` (needed,
   cost, when, who, next). `askState(answers)` says what the answers allow: archive (not needed, or nothing happens
-  without it), a hand-over (a new task "Hand over to <who>: <title>" and the task itself to Waiting For), a next action
+  without it), someone else's (two different outcomes: a hand-off adds "Hand off to <who>: <title>" and archives the
+  task; a delegation adds "Ask <who> to do: <title>" and moves the task to Waiting For with `assignee`), a next action
   (the head of `steps`), and Someday only for a task that is wanted, has no deadline and that nothing depends on. No
   bulk move exists on purpose.
 - Nudges (`CoachCore.nudges`, shown with the observations and as one line on the Focus card): `late`, `break` (a

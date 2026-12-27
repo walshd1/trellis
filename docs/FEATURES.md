@@ -280,7 +280,7 @@ The daily and weekly review, the planner, the calendar and focus. Chapter: [guid
 | Review reminders | Sends a morning briefing, an evening review reminder and a weekly review reminder. | Settings → Reminders |
 | Project review | Brings each project back on its own review interval. | Sidebar → Extras → **Project review** |
 | Coach | Suggests one task to do now with the reason, and starts a five-minute timer on it. Off until you switch Coaching mode on. | Sidebar → Extras → **Coach** |
-| Decide on neglected tasks | Asks five questions of a task untouched for a month (still needed, what if never done, by when, right person, next action) and archives it, hands it over, gives it a next action, or offers Someday only when the answers allow it. | Coach → **Decide on neglected tasks** |
+| Decide on neglected tasks | Asks five questions of a task untouched for a month (still needed, what if never done, by when, right person, next action) and archives it, hands it off (it is theirs), delegates it (Waiting For), gives it a next action, or offers Someday only when the answers allow it. | Coach → **Decide on neglected tasks** |
 | Energy and nudges | Offers a small task when your energy is low and the one you put off when it is high; suggests a break after fifty minutes of focus, closing the day in the evening and stopping at night. Can be switched off. | Coach; Focus page |
 | Picture it, then plan | Records the best outcome, the obstacle in you and an if-then plan on a task. | Coach → **Picture it, then plan** |
 | One-minute reset | Guides six slow breaths, then a move away from the screen. | Coach → **One-minute reset** |

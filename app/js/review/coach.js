@@ -17,6 +17,8 @@
  *   - Decide on neglected tasks: a task untouched for a month is asked five questions in order (still needed, what if it
  *     is never done, by when, the right person, the next action); it ends archived, handed over (a new hand-over task,
  *     the task itself to Waiting For), with a next action, or in Someday once the answers allow that;
+ *     (someone else's is one of two things: a hand-off, which archives the task, or a delegation, which is Waiting For);
+ *   - the Inbox suggestion starts Process inbox (ACT process, js/review/clarify.js);
  *   - Hand to AI: which tasks an assistant could draft, which it can only prepare and which need a person, with a prompt
  *     to copy (nothing is sent);
  * Coaching mode (settings.coachMode) is a switch, off by default, at the top of the page: off, the page shows the switch and
@@ -118,7 +120,7 @@
   const ROUTE_LABEL = { inbox: () => IT("goInbox", "Open the Inbox"), review: () => IT("goReview", "Open Review"), waiting: () => IT("goWaiting", "Open Waiting For") };
   const obsList = () => nudgeList().concat(C.observations({ tasks: tasks(), today: today(), now: Date.now(), settings: S.settings })).sort((a, b) => b.w - a.w);
   /** The button an observation offers: its session, or the page it points to. */
-  const obsAction = o => (o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { primary: true, v: o.session, id: o.id0 }) : o.route ? html`<button type="button" class="btn primary" data-act="nav" data-route="${o.route}">${ROUTE_LABEL[o.route]()}</button>` : "");
+  const obsAction = o => (o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { primary: true, v: o.session, id: o.id0 }) : o.id === "inbox" ? btn("process", IT("goProcess", "Process the Inbox"), { primary: true }) : o.route ? html`<button type="button" class="btn primary" data-act="nav" data-route="${o.route}">${ROUTE_LABEL[o.route]()}</button>` : "");
   /** The "One suggestion" card: the heaviest observation, Not now, and the others on request. */
   function obsCard() {
     const list = obsList(); if (!list.length) return html`<section class="card"><h3>${IT("obsT", "One suggestion")}</h3><p class="muted">${IT("obsNone", "Nothing stands out in your list right now.")}</p></section>`;
@@ -196,7 +198,7 @@
     if (S.tasks[id] && C.active(S.tasks[id])) saveCo({ asked: Object.assign({}, co().asked, { [id]: today() }) });
     s.i++; s.a = {}; render();
   }
-  const ASK_N = { gone: () => IT("anGone", "let go"), someday: () => IT("anSomeday", "moved to Someday"), handed: () => IT("anHanded", "handed over"), kept: () => IT("anKept", "given a next action"), skipped: () => IT("anSkipped", "skipped") };
+  const ASK_N = { gone: () => IT("anGone", "let go"), someday: () => IT("anSomeday", "moved to Someday"), handed: () => IT("anHanded", "handed off"), waiting: () => IT("anWaiting", "delegated"), kept: () => IT("anKept", "given a next action"), skipped: () => IT("anSkipped", "skipped") };
   SES.ask = s => {
     if (!s.ids) { s.ids = C.neglected(tasks(), today(), Date.now(), co().asked, 30, 8).map(t => t.id); s.i = 0; s.a = {}; s.n = {}; }
     const t = S.tasks[s.ids[s.i]];
@@ -205,7 +207,9 @@
       return html`${head(SESSIONS.ask(), kinds.length ? IT("askDone", "That is {n} decided.", { n: kinds.reduce((a, k) => a + s.n[k], 0) }) : IT("askNone", "No open task has gone untouched for a month. The list is alive."))}${kinds.length ? html`<ul class="coach-rest">${kinds.map(k => html`<li>${s.n[k]} ${ASK_N[k]()}</li>`)}</ul>` : ""}
         <div class="hstack">${left ? btn("coach-session", IT("askMore", "Decide on {n} more", { n: Math.min(8, left) }), { primary: true, v: "ask" }) : ""}${btn("coach-home", IT("done", "Done"))}</div>`;
     }
-    const a = s.a; const st = C.askState(a); const age = C.daysBetween(ymd(t.updatedAt || t.createdAt || Date.now()), today());
+    const a = s.a; const st = C.askState(a);
+    s.age = s.age || {}; if (s.age[t.id] == null) s.age[t.id] = C.daysBetween(ymd(t.updatedAt || t.createdAt || Date.now()), today()); // as it was when asked: the answers themselves touch the task
+    const age = s.age[t.id];
     const Qs = {
       needed: () => html`<p><strong>${IT("aqNeeded", "Is this still needed?")}</strong></p><div class="hstack">${btn("coach-ask", IT("yes", "Yes"), { primary: true, v: "needed:yes" })}${btn("coach-ask", IT("notSure", "Not sure"), { v: "needed:unsure" })}${btn("coach-ask", IT("no", "No"), { v: "needed:no" })}</div>`,
       cost: () => html`<p><strong>${IT("aqCost", "What happens if you never do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-cost"><label class="lbl">${IT("aqCostL", "In a few words (optional; it is saved on the task)")}<input class="ctl" name="cost" maxlength="200" autocomplete="off"></label>
@@ -217,7 +221,7 @@
         <div class="hstack"><button class="btn primary" name="go" value="save">${IT("anSave", "Save and go on")}</button><button class="btn" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button></div></form>`,
     };
     const end = st.archive ? html`<p><strong>${IT("aeGo", "Then it can go.")}</strong> ${IT("aeGoHelp", "Not needed, or nothing happens without it: taking it off the list is the honest decision. The archive keeps it findable.")}</p><div class="hstack">${btn("coach-apply", IT("archive", "Archive it"), { primary: true, id: t.id, v: "archive" })}${btn("coach-ask", IT("aeBack", "Wait, it is needed"), { v: "needed:yes" })}</div>`
-      : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp", "This adds a task for you to hand it over, and moves the task itself to Waiting For.")}</p><div class="hstack"><button class="btn primary">${IT("ahBtn", "Add the hand-over task")}</button></div></form>` : "";
+      : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp2", "These are two different things. Hand off: it becomes theirs; you get one task to tell them and this one leaves your lists. Delegate: you stay responsible; you get a task to ask them and this one moves to Waiting For so you follow up.")}</p><div class="hstack"><button class="btn primary" name="go" value="handoff">${IT("ahOff", "Hand off: it is theirs now")}</button><button class="btn" name="go" value="delegate">${IT("ahDel", "Delegate: I stay responsible")}</button></div></form>` : "";
     const answered = [a.needed ? IT("aaNeeded", "Needed: {v}", { v: a.needed === "yes" ? IT("yes", "Yes") : a.needed === "no" ? IT("no", "No") : IT("notSure", "Not sure") }) : "", a.cost ? IT("aaCost", "If never done: {v}", { v: a.costText || (a.cost === "matters" ? IT("avMatters", "it matters") : a.cost === "nice" ? IT("avNice", "nothing breaks") : IT("avNothing", "nothing")) }) : "", a.when ? IT("aaWhen", "By: {v}", { v: a.when === "none" ? IT("avNoDate", "no deadline") : fmtDate(a.when) }) : "", a.who ? IT("aaWho", "Whose: {v}", { v: a.who === "me" ? IT("avMe", "mine") : IT("avOther", "someone else's") }) : ""].filter(Boolean);
     return html`${head(SESSIONS.ask(), IT("progress", "{i} of {n}", { i: s.i + 1, n: s.ids.length }))}${taskLine(t)}<p class="muted">${IT("askAge", "Not touched for {n} days.", { n: age })}</p>
       ${answered.length ? html`<ul class="coach-rest coach-answers">${answered.map(x => html`<li>${x}</li>`)}</ul>` : ""}
@@ -232,12 +236,15 @@
   ACT["form:coach-ask-cost"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; const text = f.cost.value.trim(); s.a.cost = sub(e) || "matters"; s.a.costText = text; if (t && text && s.a.cost !== "nothing") addNote(t, IT("costNote", "If this is never done: {text}", { text })); renderBody(); };
   ACT["form:coach-ask-when"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; const d = f.when.value; if (sub(e) === "none" || !d) s.a.when = "none"; else { s.a.when = d; updateTask(t.id, { due: d }); } renderBody(); };
   ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
-  /** Hand a task over: a new task to ask the person (due on the same date), and the task itself waits for them. */
-  ACT["form:coach-ask-hand"] = f => {
-    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(); if (!t || !who) return;
-    createTask({ title: IT("handTitle", "Hand over to {who}: {title}", { who, title: t.title || "" }).slice(0, 300), status: "next", projectId: t.projectId, due: t.due || null, notes: IT("handNote", "From the coach: you decided {who} is the right person for this.", { who }) });
-    updateTask(t.id, { status: "waiting", focused: false, notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + IT("waitNote", "Waiting for {who} (handed over {day}).", { who, day: fmtDate(today()) }) });
-    toast(IT("handed", "A hand-over task was added and this one waits for {who}.", { who })); nextAsk("handed");
+  /** Someone else should do it, in one of two ways. Hand off: a task to tell the person, and the task itself is archived
+   *  (it is theirs now). Delegate: a task to ask the person, and the task itself moves to Waiting For with them as its
+   *  person (it stays mine to follow up). */
+  ACT["form:coach-ask-hand"] = (f, e) => {
+    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(); if (!t || !who) return; const off = sub(e) !== "delegate";
+    const notes = line => (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + line; const day = fmtDate(today());
+    createTask({ title: (off ? IT("offTitle", "Hand off to {who}: {title}", { who, title: t.title || "" }) : IT("delTitle", "Ask {who} to do: {title}", { who, title: t.title || "" })).slice(0, 300), status: "next", projectId: t.projectId, due: off ? null : t.due || null });
+    if (off) { updateTask(t.id, { focused: false, notes: notes(IT("offNote", "Handed off to {who} ({day}). It is theirs now.", { who, day })) }); archiveTask(t.id); toast(IT("offDone", "A task to tell {who} was added. This one has left your lists.", { who })); nextAsk("handed"); }
+    else { updateTask(t.id, { status: "waiting", focused: false, assignee: ensurePerson(who), notes: notes(IT("waitNote", "Waiting for {who} (delegated {day}).", { who, day })) }); toast(IT("delDone", "A task to ask {who} was added. This one waits for them.", { who })); nextAsk("waiting"); }
   };
 
   /** The ready tasks to pick one from, for a session that needs a task (kind) and has none yet. */
@@ -483,9 +490,9 @@
   /* ----- the page ----- */
   /* The sessions, grouped by what they are for. */
   const GROUPS = [
-    ["start", () => IT("gStart", "Get started"), ["unstick", "woop", "reset", "quick"]],
-    ["choose", () => IT("gChoose", "Choose what matters"), ["plan", "ask", "sort", "vital", "ai"]],
-    ["keep", () => IT("gKeep", "Keep going"), ["habit", "close"]],
+    { id: "start", label: () => IT("gStart", "Get started"), kinds: ["unstick", "woop", "reset", "quick"] },
+    { id: "choose", label: () => IT("gChoose", "Choose what matters"), kinds: ["plan", "ask", "sort", "vital", "ai"] },
+    { id: "keep", label: () => IT("gKeep", "Keep going"), kinds: ["habit", "close"] },
   ];
   const CARD_TEXT = { unstick: () => IT("cUnstick", "For the task that keeps not happening: find what is in the way and a first step."), woop: () => IT("cWoop", "Picture the result, name what gets in the way, and decide what you will do then."), reset: () => IT("cReset", "Six slow breaths and a move away from the screen, before something hard or after a long stretch."), quick: () => IT("cQuick", "Clear the five-minute tasks in one go."),
     ask: () => IT("cAsk", "For tasks untouched for a month: still needed, by when, by whom, what next? A shorter list you believe in."),
@@ -498,7 +505,7 @@
     if (!S.settings.coachMode) return String(html`<div class="coach">${switchCard()}${methodsCard(true)}</div>`);
     if (s && SES[s.kind]) return String(html`<div class="coach coach-session">${SES[s.kind](s)}</div>`);
     return String(html`<div class="coach">${switchCard()}${nowCard(false)}${obsCard()}
-      ${GROUPS.map(([id, label, kinds]) => html`<section class="coach-group" data-group="${id}" aria-label="${label()}"><h3 class="group-h">${label()}</h3><div class="rh-cards">${kinds.map(k => html`<div class="card rh-card"><h3>${SESSIONS[k]()}</h3><p>${CARD_TEXT[k]()}</p><div class="hstack">${btn("coach-session", IT("start", "Start"), { v: k })}</div></div>`)}</div></section>`)}
+      ${GROUPS.map(({ id, label, kinds }) => html`<section class="coach-group" data-group="${id}" aria-label="${label()}"><h3 class="group-h">${label()}</h3><div class="rh-cards">${kinds.map(k => html`<div class="card rh-card"><h3>${SESSIONS[k]()}</h3><p>${CARD_TEXT[k]()}</p><div class="hstack">${btn("coach-session", IT("start", "Start"), { v: k })}</div></div>`)}</div></section>`)}
       ${historyCard()}${methodsCard(false)}</div>`);
   };
   Layers.add("body:focus", (a, inner) => (S.settings.coachMode && !(POMO.running && POMO.mode === "work") ? String(html`<div class="coach coach-inline">${nowCard(true)}</div>`) : "") + inner(a));

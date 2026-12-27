@@ -260,7 +260,8 @@ const CoachCore = (() => {
   const ASK_STEPS = ["needed", "cost", "when", "who", "next"];
   /** What the answers so far allow for a neglected task: {archive, someday, handover, next (the step to ask next, or
    *  null)}. a: {needed: "yes" | "no" | "unsure", cost: "matters" | "nothing" | "nice", when: "YYYY-MM-DD" | "none",
-   *  who: "me" | "other"}. Someday is offered only for a task that is wanted, has no date and that nothing depends on:
+   *  who: "me" | "other"}. handover: someone else should do it, and the page then asks which of two different things
+   *  it is: a hand-off (it becomes theirs and leaves the list) or a delegation (it stays mine and waits for them). Someday is offered only for a task that is wanted, has no date and that nothing depends on:
    *  parking a task to feel better is not a decision. */
   function askState(a) {
     const x = a || {};

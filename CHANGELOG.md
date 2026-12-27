@@ -20,15 +20,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
 - Coach, as an anti-procrastination and prioritisation tool: Decide on neglected tasks asks a task untouched for a
   month five questions in order (still needed, what happens if it is never done, by when, the right person, the next
-  action) and then archives it, adds a hand-over task and moves it to Waiting For, or gives it a date and a next
-  action; Someday is offered only when the answers allow it, and there is no bulk move. An energy question (low, OK,
+  action) and then archives it, hands it off (a task to tell the person; the task leaves the lists), delegates it (a
+  task to ask the person; the task moves to Waiting For), or gives it a date and a next action; Someday is offered only when the answers allow it, and there is no bulk move. An energy question (low, OK,
   high) decides whether a small task or the one put off most is offered. Nudges, one at a time and each with Later: a
   break after fifty minutes of focus, stopping at night, closing the day in the evening, a slipped plan said without
   blame, progress on today's plan, a fresh start; the bodily ones can be switched off. New sessions: Picture it, then
   plan (mental contrasting with an if-then plan), One-minute reset (slow breathing, then moving), Close the day. Unstick
   a task knows three more reasons (no energy, distraction, fear it won't be good enough); Build a habit can pair the
   habit with a treat. Seven more methods are listed with their evidence labels. Sessions are grouped as Get started,
-  Choose what matters, Keep going. Tests: COA-17 to 21, COS-12 to 16.
+  Choose what matters, Keep going. The coach's Inbox suggestion starts Process inbox. Tests: COA-17 to 21, COS-12 to 16.
 - Pages (the last rows of docs/benchmarks/GAPS-XWIKI.md): a heart in the page header to like a page; "Do not allow
   sub-pages" in a page's More menu; "Edit section as Markdown" in a heading's block menu; "Export with sub-pages as
   HTML (.zip)"; a .csv file imported on its own becomes a page with a sub-page per row.

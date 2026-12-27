@@ -174,6 +174,7 @@ S0.run(async () => {
     await on();
     ok(/One suggestion/.test(await body()) && /13 items are waiting in your Inbox|12 items are waiting in your Inbox/.test(await p.innerText(".coach-obs")), "one suggestion, with its number");
     ok((await p.$$(".coach-obs > p")).length === 1, "only one is shown until asked");
+    ok(await p.$(".coach-obs > .hstack [data-act='process']"), "its button starts Process inbox");
     await p.click(".coach-obs [data-act='coach-more']"); await settle(p); ok((await p.$$(".coach-rest li")).length >= 2, "the others are a click away");
     await p.click(".coach-obs > .hstack [data-act='coach-hide']"); await settle(p);
     ok(!/items are waiting in your Inbox/.test(await p.innerText(".coach-obs")) && await ev(() => S.settings.coach.hide.inbox === "2026-11-23"), "Not now hides it for a week");
@@ -277,10 +278,17 @@ S0.run(async () => {
     ok(await ev(i => S.tasks[i].steps[0].text === "Buy two hinges" && S.settings.coach.asked[i] === "2026-11-16", id.c), "the next action heads its checklist, and it is not asked about again for a month");
     await click("Not sure"); await click("Something real: it matters"); await click("There is no deadline"); await click("Someone else should");
     ok(/Who should do it\?/.test(await body()) && !/Move to Someday/.test(await body()), "someone else's: who?");
-    await p.fill("[name=who]", "Priya"); await click("Add the hand-over task");
-    const h = await ev(i => ({ st: S.tasks[i].status, note: S.tasks[i].notes, hand: Object.values(S.tasks).filter(t => t.title === "Hand over to Priya: Update the team wiki" && t.status === "next").length }), id.d);
-    ok(h.st === "waiting" && /Waiting for Priya/.test(h.note) && h.hand === 1, "a hand-over task is added and the task itself waits for them");
-    ok(/That is 4 decided\./.test(await body()) && /1 let go/.test(await body()) && /1 moved to Someday/.test(await body()) && /1 handed over/.test(await body()) && /1 given a next action/.test(await body()), "the end says what was decided");
+    ok(/These are two different things/.test(await body()) && /Hand off: it is theirs now/.test(await body()) && /Delegate: I stay responsible/.test(await body()), "handing off and delegating are offered as two different things");
+    await p.fill("[name=who]", "Priya"); await click("Delegate: I stay responsible");
+    const h = await ev(i => ({ st: S.tasks[i].status, note: S.tasks[i].notes, who: !!S.tasks[i].assignee, ask: Object.values(S.tasks).filter(t => t.title === "Ask Priya to do: Update the team wiki" && t.status === "next").length }), id.d);
+    ok(h.st === "waiting" && /Waiting for Priya \(delegated/.test(h.note) && h.who && h.ask === 1, "delegated: a task to ask them is added and the task itself waits for them, with them as its person");
+    ok(/That is 4 decided\./.test(await body()) && /1 let go/.test(await body()) && /1 moved to Someday/.test(await body()) && /1 delegated/.test(await body()) && /1 given a next action/.test(await body()), "the end says what was decided");
+    const e = await ev(() => { const t = S.tasks[createTask({ title: "Run the bake sale", status: "next" }).id]; t.createdAt = t.updatedAt = Date.now() - 70 * 864e5; S.ui.coach.s = { kind: "ask" }; renderBody(); return t.id; });
+    await click("Yes"); await click("Something real: it matters");
+    ok(/Not touched for 70 days/.test(await body()), "the age shown stays as it was when asked, though the answers touch the task");
+    await click("There is no deadline"); await click("Someone else should"); await p.fill("[name=who]", "Omar"); await click("Hand off: it is theirs now");
+    const o = await ev(i => ({ gone: S.tasks[i].status === "archived" || !!S.tasks[i].archivedAt, note: S.tasks[i].notes, tell: Object.values(S.tasks).filter(t => t.title === "Hand off to Omar: Run the bake sale" && t.status === "next").length, waiting: S.tasks[i].status === "waiting" }), e);
+    ok(o.gone && !o.waiting && /Handed off to Omar/.test(o.note) && o.tell === 1 && /1 handed off/.test(await body()), "handed off: a task to tell them is added and the task itself leaves the lists, not to Waiting For");
   });
 
   await T("COS-11", async ({ p, ev, ok, on }) => {

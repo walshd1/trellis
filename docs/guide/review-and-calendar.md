@@ -128,7 +128,8 @@ With Coaching mode on, the page shows:
   priority, put off several times, in Today's Focus). **Start for 5 minutes** opens the Focus page with a five-minute
   timer on that task: starting is the hard part, and stopping after five minutes is fine. **Something else** shows
   another task. **I'm stuck on this** opens Unstick a task. The same card sits at the top of the Focus page.
-- **One suggestion** about your list, with the numbers behind it, for example "12 items are waiting in your Inbox".
+- **One suggestion** about your list, with the numbers behind it, for example "12 items are waiting in your Inbox"
+  (its button starts **Process inbox**, described above).
   **Not now** hides it for a week. The coach never counts missed days or broken streaks.
 - **How is your energy right now?** Answer Low, OK or High under the task. Low: the coach offers something small.
   High: it offers the task you keep putting off. The answer lasts for the day; press it again to take it back.
@@ -141,8 +142,10 @@ With Coaching mode on, the page shows:
   - **Decide on neglected tasks.** A task you have not touched for a month is asked five questions, one after the
     other: Is this still needed? What happens if you never do it? By when does it need to be done? Are you the right
     person to do it? What is the very next action? The answers decide what happens. Not needed, or nothing happens
-    without it: archive it. Someone else should do it: name them, and the coach adds a task to hand it over and
-    moves the task itself to Waiting For. Yours: the date is set and the next action goes to the top of its
+    without it: archive it. Someone else should do it: name them and choose between two different things. **Hand
+    off** means it becomes theirs: the coach adds a task for you to tell them, and the task itself leaves your lists.
+    **Delegate** means you stay responsible: the coach adds a task for you to ask them, and the task itself moves to
+    Waiting For with their name, so you follow up. Yours: the date is set and the next action goes to the top of its
     checklist. **Someday is only offered when the answers allow it** (you want it, it has no deadline and nothing
     depends on it); there is no button that moves old tasks away in bulk, because that only feels like progress.
     A task you decided on is not asked about again for a month.
