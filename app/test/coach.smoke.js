@@ -159,10 +159,11 @@ S0.run(async () => {
     ok(/Good to hand over\s*1/.test(txt) && /An assistant can prepare it\s*1/.test(txt) && /Better kept by you\s*3/.test(txt), "tasks are sorted into three groups");
     ok(/Draft the newsletter[\s\S]*first draft to check/.test(txt) && /Call the dentist[\s\S]*it needs you/.test(txt), "each with the reason");
     ok(!(await p.$(`[data-act='coach-ai-copy'][data-id='${id.call}']`)), "no prompt is offered for a task that needs a person");
+    await ev(() => { window.__sent = 0; }); const blocked = p.blocked.length; // from here on: a bundled build fetches the group's own files before this
     await p.click(`[data-act='coach-ai-copy'][data-id='${id.draft}']`); await settle(p);
     const c = await ev(() => ({ text: window.__copied, sent: window.__sent }));
     ok(/^Help me with this task: Draft the newsletter\n\nWhat I know so far:\nAudience: members\. Tone: friendly\.\n\nGive me a first draft/.test(c.text), "Copy a prompt copies the task and its notes");
-    ok(c.sent === 0, "and sends nothing");
+    ok(c.sent === 0 && p.blocked.length === blocked, "and sends nothing");
   });
 
   await T("COS-09", async ({ p, ev, ok, on, click, body }) => {
