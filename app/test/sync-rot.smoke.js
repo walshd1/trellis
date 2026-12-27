@@ -45,7 +45,7 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
       TrellisStorage.meta.set("w5dServer", { url: o.base, token: o.token }); TrellisStorage.meta.set("sync", { provider: "selfhosted-web" });
       await SyncEnc.enable(o.pass, { remember: true, derive: o.first });
       const run = () => syncNow("selfhosted-web");
-      return (o.first ? run() : SyncEnc.withPassphrase(o.pass, run)).then(() => "ok", e => "err:" + (e && (e.code || e.message)));
+      return (o.first ? run() : SyncEnc.withPassphrase(o.pass, run)).then(() => "ok", e => { globalThis.__joinErr = String(e && e.message); return "err:" + (e && (e.code || e.message)); }); // the text is kept for a failing check's label
     }, { base, token: TOKEN, pass, first });
     const sync = d => d.ev(() => syncNow("selfhosted-web").then(() => "ok", e => "err:" + (e && (e.code || e.status || e.message))));
     const mk = (d, title) => d.ev(t => createTask({ title: t, status: "next" }), title);
@@ -158,7 +158,7 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     await M.ev(p => SyncEnc.rotate(p), P5); await mk(M, "RT M2 under a fifth key");
     r = [await sync(M), await sync(M)]; ok(r.includes("ok") && (await salt(M)) !== sc, "the key changes again: " + r.join(", "));
     const j5 = await join(C, P5, false);
-    ok(/didn't load/.test(j5) && !/SyncRot|not defined|undefined/.test(j5), "C says that a part did not load, in words: " + j5);
+    ok(/didn't load/.test(j5) && !/SyncRot|not defined|undefined/.test(j5), "C says that a part did not load, in words: " + j5 + " (" + (await C.ev(() => globalThis.__joinErr)) + ")");
     ok((await salt(C)) === sc && !(await titles(C)).includes("RT M2 under a fifth key"), "and does not follow the change it could not check");
     /* RTS-06 */
     id = "RTS-06";
