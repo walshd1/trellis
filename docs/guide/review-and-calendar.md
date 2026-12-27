@@ -154,6 +154,16 @@ With Coaching mode on, the page shows:
     answers go into the task's notes. This is the best-studied technique on the page.
   - **One-minute reset.** Six slow breaths (in for four, out for six), then stand up and move. Use it before
     something you dread or after a long stretch. Skip the breathing if it feels uncomfortable.
+  - **Sharpen vague tasks.** A task called "Website" cannot be started. The coach shows one-word titles (and, in
+    English, two-word titles that do not begin with an action) one at a time and asks what exactly you will do. Rename
+    it, or say it is clear enough to you and it is not asked about again. Inbox items are left to Process inbox.
+  - **Finish what is started.** Lists tasks that are started and not finished: some checklist steps ticked, or focus
+    time in the last two weeks. You set how many may be in progress at once (three unless you change it). At that
+    number, **Do this now** offers a started task before anything new, and says so.
+  - **Set follow-up dates.** Goes through Waiting For tasks that have no follow-up date and asks when you will check:
+    in three days, a week, two weeks, a date of your choice, or "No follow-up needed".
+  - **Review Someday.** Shows Someday tasks nobody has touched for three months, one at a time: keep it, make it
+    active, or let it go. A task you keep is not shown again for three months.
   - **Close the day.** Shows what you finished today, lets you move what is still open to tomorrow or off the plan,
     and asks what tomorrow starts with.
   - **Unstick a task.** Choose what is in the way (too big, unclear, dread, boring, no energy, distraction, fear that
@@ -190,6 +200,29 @@ With Coaching mode on, the page shows:
 The coach is not medical advice. If low energy, low mood or trouble getting started lasts for weeks, talk to a doctor.
 
 The Coach page is in English in every language for now.
+
+### Your limits
+
+**Your limits** on the Coach page holds three settings. They are reminders, and nothing is ever blocked.
+
+- **Open tasks at most.** Leave it empty for no limit. Over the limit, the coach says by how many and offers
+  **Decide on neglected tasks**; adding a task while over it shows a short "one in, one out" reminder.
+- **Tasks in progress at most.** Three unless you change it; 0 turns it off.
+- **Plan only 70% of the day.** On unless you turn it off. **Plan the day** then counts 70% of your hours and leaves
+  the rest free for interruptions and things that take longer than planned.
+
+### What works for you
+
+The coach records, on this device only, when you use **Start for 5 minutes**, an if-then plan, **Picture it, then
+plan**, a named next action, or the day plan, and on which task. **What your history says** then shows:
+
+- how many tasks you added and finished in the last seven days, and so whether the list is growing or shrinking;
+- how many tasks are open and how old the oldest is;
+- what share of the tasks you put on a day plan were done within a day;
+- for each technique you have used at least five times, how often the task was then finished within three days.
+
+These are counts from your own list, not proof that a technique caused anything. They are there so you can keep what
+helps you and drop what does not.
 
 ## Agendas
 

@@ -1,7 +1,9 @@
 /* The coach's pure rules (js/review/coach-core.js, CoachCore), ids COA-xx: the Eisenhower quadrant and what the due date
  * says about urgency, unsorted tasks, the vital few, the day plan's shapes and capacity check, the one task to do now and
  * its reasons, quick wins, stuck tasks, if-then plans, which tasks suit an AI assistant, estimates against tracked time,
- * peak hours, the observations (and that hidden ones stay hidden), the quiz and tidying of the stored state.
+ * peak hours, the observations (and that hidden ones stay hidden), the quiz and tidying of the stored state; vague
+ * titles, the limit on started tasks, slack in the day, Waiting For without a follow-up date, Someday tasks to look at
+ * again, a limit on the list, and what the record of used techniques says (evidence, outcomes).
  * Run: node app/test/coach-core.test.js */
 "use strict";
 const assert = require("node:assert/strict");
@@ -138,15 +140,15 @@ ok("COA-14 observations: plain statements with their numbers, heaviest first; hi
   const ts = [...Array.from({ length: 12 }, (_, i) => task("inbox" + i, { status: "inbox" })), ...Array.from({ length: 4 }, (_, i) => task("late" + i, { due: "2026-11-0" + (i + 1) })), task("Tax return", { pushCount: 5 }), ...Array.from({ length: 3 }, (_, i) => task("q" + i, { estimate: 3 }))];
   const s = { tasks: ts, today: TODAY, now: NOW, settings: {} };
   const obs = C.observations(s); const ids = obs.map(o => o.id);
-  assert.deepEqual(ids, ["inbox", "overdue", "stuck", "noPlanToday", "unsorted", "review", "quick"]);
+  assert.deepEqual(ids, ["inbox", "overdue", "stuck", "noPlanToday", "unsorted", "vague", "review", "quick"]);
   assert.deepEqual([obs[1].n, obs[1].oldest, obs[1].session], [4, 15, "sort"]); assert.deepEqual([obs[0].n, obs[0].route], [12, "inbox"]);
   assert.equal(obs[2].title, "Tax return"); assert.equal(obs[2].pushed, 5); assert.equal(obs[2].session, "unstick");
   for (let i = 1; i < obs.length; i++) assert.ok(obs[i - 1].w >= obs[i].w);
   const hidden = C.observations(Object.assign({}, s, { settings: { coach: { hide: { overdue: "2026-11-23", inbox: "2026-11-16" }, planned: TODAY }, lastReview: "2026-11-14" } })).map(o => o.id);
-  assert.deepEqual(hidden, ["inbox", "stuck", "unsorted", "quick"], "overdue hidden until the 23rd; inbox's day has come; planned today; reviewed two days ago");
+  assert.deepEqual(hidden, ["inbox", "stuck", "unsorted", "vague", "quick"], "overdue hidden until the 23rd; inbox's day has come; planned today; reviewed two days ago");
   assert.deepEqual(C.observations({ tasks: [], today: TODAY, now: NOW, settings: {} }), [], "an empty list says nothing");
   const full = C.observations({ tasks: [task("a", { due: TODAY, estimate: 240 }), task("b", { focused: true, estimate: 200 }), task("c", { myDay: TODAY, estimate: 60 })], today: TODAY, now: NOW, settings: { coach: { hours: 6 } } });
-  assert.deepEqual([full[0].id, full[0].n, full[0].real, full[0].room], ["tooMuch", 3, 500, 360]);
+  assert.deepEqual([full[0].id, full[0].n, full[0].real, full[0].room], ["tooMuch", 3, 500, 252], "the day counts at 70%: the rest is slack");
   assert.ok(!JSON.stringify(obs).match(/streak|missed/i), "nothing counts streaks or missed days");
 });
 
@@ -248,6 +250,91 @@ ok("COA-21 neglected tasks: untouched for a month, oldest first; the answers dec
   assert.deepEqual([o.n, o.oldest, o.session], [3, 90, "ask"]);
   assert.equal(C.observations({ tasks: ts.slice(0, 2), today: TODAY, now: NOW, settings: {} }).find(x => x.id === "neglected"), undefined, "two are not a pattern");
   assert.deepEqual(C.tidy({ asked }, { [ts[6].id]: ts[6], [ts[7].id]: ts[7] }, TODAY, NOW).asked, { [ts[6].id]: "2026-11-01" });
+});
+
+ok("COA-22 a vague title is one word, or (in English) two words that do not begin with an action", () => {
+  assert.equal(C.vague("Website"), "short"); assert.equal(C.vague("  Mum  "), "short");
+  assert.equal(C.vague("Mum birthday"), "noVerb"); assert.equal(C.vague("Call dentist"), ""); assert.equal(C.vague("Email: Sam"), "");
+  assert.equal(C.vague("Write the report"), ""); assert.equal(C.vague("Mum birthday present"), "", "three words are left alone");
+  assert.equal(C.vague("Steuer Erklärung", false), "", "other languages: only the one-word rule"); assert.equal(C.vague("Steuer", false), "short");
+  const ts = [task("Website"), task("Taxes"), task("Mum birthday"), task("Garden", { status: "inbox" }), task("Sam", { status: "waiting" }), task("Old", { status: "done" }), task("Call Sam now")];
+  assert.deepEqual(C.vagueTasks(ts).map(x => x.title), ["Website", "Taxes", "Mum birthday"], "the Inbox is for Process inbox; waiting and done are left alone");
+  assert.deepEqual(C.vagueTasks(ts, { [ts[0].id]: 1 }).map(x => x.title), ["Taxes", "Mum birthday"], "a task called clear enough is not asked about again");
+  const o = C.observations({ tasks: ts, today: TODAY, now: NOW, settings: {} }).find(x => x.id === "vague");
+  assert.deepEqual([o.n, o.title, o.session], [3, "Website", "sharpen"]);
+  assert.equal(C.observations({ tasks: ts, today: TODAY, now: NOW, settings: {}, english: false }).find(x => x.id === "vague"), undefined, "two one-word titles are not a pattern");
+});
+
+ok("COA-23 started tasks, the limit on them, and finishing before starting", () => {
+  const half = task("Half done", { steps: [{ done: true }, { done: false }] }), all = task("All ticked", { steps: [{ done: true }] }), none = task("Not begun", { steps: [{ done: false }] });
+  const timed = task("Has focus time"), wait = task("Waiting", { status: "waiting", steps: [{ done: true }, { done: false }] }), heavy = task("Heavy", { due: "2026-11-10", tags: ["important"] });
+  const ts = [half, all, none, timed, wait, heavy];
+  assert.deepEqual(C.started(ts, [timed.id, wait.id]).map(x => x.title), ["Half done", "Has focus time"]);
+  assert.equal(C.wipLimit({}), 3); assert.equal(C.wipLimit({ wip: 0 }), 0); assert.equal(C.wipLimit({ wip: 5 }), 5); assert.equal(C.wipLimit(null), 3);
+  assert.equal(C.whatNow(ts, TODAY).t.id, heavy.id, "no limit given: the heaviest");
+  const w = C.whatNow(ts, TODAY, [], "", [half.id, timed.id], 2);
+  assert.equal(w.reasons[0], "finish"); assert.ok([half.id, timed.id].includes(w.t.id), "at the limit: a started task comes first");
+  assert.equal(C.whatNow(ts, TODAY, [], "", [half.id], 2).t.id, heavy.id, "under the limit: the heaviest");
+  assert.equal(C.whatNow(ts, TODAY, [half.id, timed.id], "", [half.id, timed.id], 2).t.id, heavy.id, "the started ones turned down: something else");
+  const four = [1, 2, 3, 4].map(i => task("Started " + i, { steps: [{ done: true }, { done: false }] }));
+  const o = C.observations({ tasks: four, today: TODAY, now: NOW, settings: {} }).find(x => x.id === "wip");
+  assert.deepEqual([o.n, o.limit, o.session], [4, 3, "finish"]);
+  assert.equal(C.observations({ tasks: four, today: TODAY, now: NOW, settings: { coach: { wip: 0 } } }).find(x => x.id === "wip"), undefined, "limit off");
+  assert.equal(C.observations({ tasks: four.slice(0, 3), today: TODAY, now: NOW, settings: {} }).find(x => x.id === "wip"), undefined, "at the limit is fine");
+});
+
+ok("COA-24 slack in the day, and a limit on the list", () => {
+  const ts = [task("a", { estimate: 200 }), task("b", { estimate: 60 })];
+  assert.equal(C.SLACK, 0.7);
+  assert.deepEqual(C.capacity(ts, 6, 1, C.SLACK), { minutes: 260, real: 260, room: 252, unknown: 0, over: true });
+  assert.equal(C.capacity(ts, 6, 1, 1).over, false); assert.equal(C.capacity(ts, 6, 1, 0).room, 360, "a fill that makes no sense counts the whole day"); assert.equal(C.capacity(ts, 6, 1, 2).room, 360);
+  const day = [task("a", { due: TODAY, estimate: 120 }), task("b", { focused: true, estimate: 120 }), task("c", { myDay: TODAY, estimate: 60 })];
+  assert.equal(C.observations({ tasks: day, today: TODAY, now: NOW, settings: { coach: { hours: 6 } } })[0].id, "tooMuch", "five hours of tasks do not fit 70% of six");
+  assert.equal(C.observations({ tasks: day, today: TODAY, now: NOW, settings: { coach: { hours: 6, slack: false } } }).find(x => x.id === "tooMuch"), undefined, "slack off: they fit the whole day");
+  const many = Array.from({ length: 12 }, (x, i) => task("Do thing number " + i));
+  const o = C.observations({ tasks: many, today: TODAY, now: NOW, settings: { coach: { cap: 10 } } }).find(x => x.id === "overCap");
+  assert.deepEqual([o.n, o.cap, o.over, o.session], [12, 10, 2, "ask"]);
+  assert.equal(C.observations({ tasks: many, today: TODAY, now: NOW, settings: { coach: { cap: 12 } } }).find(x => x.id === "overCap"), undefined, "at the limit is fine");
+  assert.equal(C.observations({ tasks: many, today: TODAY, now: NOW, settings: {} }).find(x => x.id === "overCap"), undefined, "no limit unless one is set");
+});
+
+ok("COA-25 Waiting For without a follow-up date, and Someday tasks to look at again", () => {
+  const w1 = task("Hear from Sam", { status: "waiting" }), w2 = task("Quote from Ana", { status: "waiting", reviewAt: "2026-11-20" }), w3 = task("Reply from Jo", { status: "waiting" }), w4 = task("Closed", { status: "done" });
+  assert.deepEqual(C.noFollowUp([w1, w2, w3, w4]).map(x => x.title), ["Hear from Sam", "Reply from Jo"]);
+  assert.deepEqual(C.noFollowUp([w1, w2, w3], { [w3.id]: 1 }).map(x => x.title), ["Hear from Sam"], "'no follow-up needed' is remembered");
+  const o = C.observations({ tasks: [w1, w2, w3], today: TODAY, now: NOW, settings: {} }).find(x => x.id === "noChase");
+  assert.deepEqual([o.n, o.session], [2, "chase"]);
+  const old = d => ({ status: "someday", updatedAt: NOW - d * DAY, createdAt: NOW - 400 * DAY });
+  const s1 = task("Learn the cello", old(200)), s2 = task("Walk the coast path", old(120)), s3 = task("New idea", old(10)), s4 = task("Seen lately", old(150)), s5 = task("Seen long ago", old(95));
+  const seen = { [s4.id]: "2026-10-20", [s5.id]: "2026-07-01" };
+  assert.deepEqual(C.somedayDue([s3, s2, s1, s4, s5], TODAY, NOW, seen).map(x => x.title), ["Learn the cello", "Walk the coast path", "Seen long ago"], "oldest first; one seen within 90 days waits");
+  assert.equal(C.observations({ tasks: [s1, s2, s5], today: TODAY, now: NOW, settings: { coach: { seen } } }).find(x => x.id === "someday").n, 3);
+  assert.equal(C.observations({ tasks: [s1, s2], today: TODAY, now: NOW, settings: {} }).find(x => x.id === "someday"), undefined);
+  assert.deepEqual(C.tidy({ seen, clear: { [s1.id]: 1, gone: 1 }, nochase: { [w4.id]: 1, [w1.id]: 1 } }, { [s4.id]: s4, [s1.id]: s1, [w1.id]: w1, [w4.id]: w4 }, TODAY, NOW),
+    { sorted: {}, hide: {}, seen: { [s4.id]: "2026-10-20" }, clear: { [s1.id]: 1 }, nochase: { [w1.id]: 1 } }, "notes about closed or missing tasks are dropped");
+});
+
+ok("COA-26 the record of used techniques: whether the task then got done, and how the list is doing", () => {
+  let log = []; const by = {}; const mk = (o) => { const t = task("t", o); by[t.id] = t; return t; };
+  /* six uses of the five-minute start: four done within three days, one done too late, one not done */
+  [1, 2, 3, 2.5].forEach(d => { const t = mk({ status: "done", completedAt: NOW - 20 * DAY + d * DAY }); log = C.logUse(log, "five", t.id, NOW - 20 * DAY); });
+  log = C.logUse(log, "five", mk({ status: "done", completedAt: NOW - 10 * DAY }).id, NOW - 20 * DAY);
+  log = C.logUse(log, "five", mk({}).id, NOW - 20 * DAY);
+  log = C.logUse(log, "five", mk({}).id, NOW - DAY); /* too recent to judge */
+  log = C.logUse(log, "woop", mk({ status: "done", completedAt: NOW - DAY }).id, NOW - 2 * DAY);
+  log = C.logUse(log, "five", "missing", NOW - 20 * DAY); log = C.logUse(log, "unknown", mk({}).id, NOW - 20 * DAY);
+  const ev = C.evidence(log, by, NOW);
+  assert.deepEqual(ev[0], { tech: "five", used: 7, judged: 6, done: 4, rate: 0.67 });
+  assert.deepEqual(ev[1], { tech: "woop", used: 1, judged: 1, done: 1, rate: null }, "fewer than five judged uses: no rate");
+  assert.equal(ev.length, 2, "uses of a missing task or an unknown technique are left out");
+  assert.equal(C.logUse(Array.from({ length: 300 }, () => ({})), "five", "x", NOW).length, 300, "the newest 300 are kept"); assert.equal(C.logUse(null, "five", "x", NOW)[0].tech, "five");
+  assert.deepEqual(C.evidence(null, {}, NOW), []);
+  const ts = [task("old", { createdAt: NOW - 40 * DAY }), task("new 1", { createdAt: NOW - 2 * DAY }), task("new 2", { createdAt: NOW - DAY }), task("new 3", { createdAt: NOW - 3 * DAY }),
+    task("done this week", { status: "done", createdAt: NOW - 30 * DAY, completedAt: NOW - 2 * DAY }), task("done long ago", { status: "done", createdAt: NOW - 60 * DAY, completedAt: NOW - 30 * DAY }), task("note", { status: "reference", createdAt: NOW - DAY })];
+  const p1 = task("planned, done", { status: "done", createdAt: NOW - 30 * DAY, completedAt: NOW - 5 * DAY + 3600e3 }), p2 = task("planned, not done", { createdAt: NOW - 30 * DAY });
+  const plog = [{ at: NOW - 5 * DAY, tech: "plan", id: p1.id }, { at: NOW - 5 * DAY, tech: "plan", id: p2.id }, { at: NOW - 3600e3, tech: "plan", id: p2.id }, { at: NOW - 30 * DAY, tech: "plan", id: p2.id }];
+  assert.deepEqual(C.outcomes(ts.concat([p1, p2]), plog, TODAY, NOW), { open: 5, added: 3, finished: 2, net: 1, oldest: 40, planned: 2, planDone: 1 }, "today's plan and plans older than two weeks are not counted");
+  assert.deepEqual(C.outcomes([], null, TODAY, NOW), { open: 0, added: 0, finished: 0, net: 0, oldest: 0, planned: 0, planDone: 0 });
 });
 
 console.log(`coach-core.test.js: ${n} checks passed`);

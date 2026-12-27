@@ -18,6 +18,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
   wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- Coach, keeping the list short and learning what works: a record on the device of which technique was used on which
+  task (Start for 5 minutes, if-then plan, Picture it then plan, a named next action, the day plan), and "What your
+  history says" now shows whether the list grew or shrank in the last week, how much of the day plans got done, and
+  for a technique used five times or more how often the task was then finished. New sessions: Sharpen vague tasks,
+  Finish what is started (a limit on tasks in progress, three by default; at the limit Do this now offers a started
+  task first), Set follow-up dates (Waiting For tasks with none; the Waiting For form in Decide on neglected tasks
+  now asks for one) and Review Someday (untouched for three months: keep, make active, let go). "Your limits" sets an
+  optional limit on open tasks with a one in, one out reminder, the limit on tasks in progress, and slack in the day:
+  Plan the day and the "too much today" suggestion now count 70% of the day's hours unless that is turned off.
+  Tests: COA-22 to 26, COS-17 to 20.
 - Coach, as an anti-procrastination and prioritisation tool: Decide on neglected tasks asks a task untouched for a
   month five questions in order (still needed, what happens if it is never done, by when, the right person, the next
   action) and then archives it, hands it off (delegating: the whole task becomes someone else's; a task to tell them

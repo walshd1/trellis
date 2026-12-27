@@ -48,16 +48,22 @@
   /** A task's project, due date and estimate on one line. */
   const meta = t => { const p = S.projects[t.projectId]; return [p && !p.inbox ? p.name : "", t.due ? IT("due", "due {when}", { when: fmtDate(t.due) }) : "", t.estimate ? mins(t.estimate) : ""].filter(Boolean).join(" · "); };
   const session = (kind, more) => { U().s = Object.assign({ kind }, more); renderBody(); };
+  const english = () => (document.documentElement.lang || "en").slice(0, 2) === "en";
+  /** Ids of the tasks with focus time in the last 14 days: with half-done checklists, what counts as started. */
+  const begun = () => { const ids = new Set(); const m = S.settings.metrics || {}; const from = ymd(Date.now() - 14 * 864e5); Object.keys(m).forEach(d => { if (d >= from) (m[d].focusSessions || []).forEach(x => { if (x.taskId) ids.add(x.taskId); }); }); return [...ids]; };
+  /** Record that a technique (CoachCore.TECH) was used on a task, so the page can later say whether it worked. */
+  const used = (tech, ...ids) => saveCo({ log: ids.reduce((l, id) => C.logUse(l, tech, id, Date.now()), co().log) });
 
   /* ----- do this now ----- */
   const energy = () => (co().energy && co().energy.day === today() ? co().energy.level : "");
   const ENERGY = { low: () => IT("eLow", "Low"), ok: () => IT("eOk", "OK"), high: () => IT("eHigh", "High") };
   /** "How is your energy?" with three buttons; the answer (kept for today) decides which task is offered. */
   const energyRow = () => (co().body === false ? "" : html`<div class="coach-energy" role="group" aria-label="${IT("energyQ", "How is your energy right now?")}"><span class="muted">${IT("energyQ", "How is your energy right now?")}</span>${Object.keys(ENERGY).map(k => html`<button type="button" class="btn sm ${energy() === k ? "primary" : ""}" aria-pressed="${energy() === k}" data-act="coach-energy" data-v="${k}">${ENERGY[k]()}</button>`)}</div>`);
-  const WHY = { lowEnergy: () => IT("whyLow", "it is small enough for a low-energy moment"), highEnergy: () => IT("whyHigh", "you have the energy for the one you keep putting off"), overdue: () => IT("whyOverdue", "it is overdue"), soon: () => IT("whySoon", "it is due soon"), important: () => IT("whyImportant", "you marked it important"), priority: () => IT("whyPriority", "it has a high priority"), postponed: () => IT("whyPostponed", "it has been put off several times"), focused: () => IT("whyFocused", "it is in Today's Focus"), quick: () => IT("whyQuick", "it takes five minutes or less") };
+  const WHY = { finish: () => IT("whyFinish", "it is already started, and finishing comes before starting"), lowEnergy: () => IT("whyLow", "it is small enough for a low-energy moment"), highEnergy: () => IT("whyHigh", "you have the energy for the one you keep putting off"), overdue: () => IT("whyOverdue", "it is overdue"), soon: () => IT("whySoon", "it is due soon"), important: () => IT("whyImportant", "you marked it important"), priority: () => IT("whyPriority", "it has a high priority"), postponed: () => IT("whyPostponed", "it has been put off several times"), focused: () => IT("whyFocused", "it is in Today's Focus"), quick: () => IT("whyQuick", "it takes five minutes or less") };
   /** Start the focus timer on task id for five minutes and open the Focus page: a start small enough to say yes to. */
   function startFive(id) {
     if (!S.tasks[id]) return;
+    used("five", id);
     if (POMO.running) { toast(IT("timerBusy", "A focus session is already running.")); go("focus"); return; }
     S.ui.focusTask = id;
     Object.assign(POMO, { kind: "countdown", cycle: 0, mode: "work", over: false, base: 0, running: true, startedAt: Date.now(), sessionStart: Date.now(), endsAt: Date.now() + 5 * 60000 });
@@ -66,7 +72,7 @@
   }
   /** The "Do this now" card: one task, why, and the ways to start it. compact: the Focus page's shorter form. */
   function nowCard(compact) {
-    const pick = C.whatNow(tasks(), today(), U().skip, energy());
+    const pick = C.whatNow(tasks(), today(), U().skip, energy(), C.started(tasks(), begun()).map(t => t.id), C.wipLimit(co()));
     if (!pick) return compact ? "" : html`<section class="card coach-now"><h3>${IT("nowT", "Do this now")}</h3><p class="muted">${U().skip.length ? IT("nowNoMore", "That was every task that is ready. Start over to see them again.") : IT("nowEmpty", "Nothing is waiting to be done. Add a task, or enjoy the gap.")}</p>${U().skip.length ? btn("coach-again", IT("startOver", "Start over")) : ""}</section>`;
     const t = pick.t; const why = pick.reasons.map(r => WHY[r]()).join(", ");
     return html`<section class="card coach-now" aria-label="${IT("nowT", "Do this now")}"><h3>${IT("nowT", "Do this now")}</h3>
@@ -97,6 +103,11 @@
     waiting: o => IT("oWaiting", "{n} things you are waiting for have not moved in two weeks. A short reminder to the other person often does it.", o),
     vital: o => IT("oVital", "{share}% of what you finished this month came from {top} of your {of} projects.", o),
     neglected: o => IT("oNeglected", "{n} of your {of} open tasks have not been touched for a month or more, the oldest for {oldest} days. A list that long is a weight. Each one deserves a decision: still needed, by when, by whom, and what comes next.", o),
+    overCap: o => IT("oOverCap", "You have {n} open tasks and set yourself a limit of {cap}. One in, one out: decide on {over} before adding more.", o),
+    vague: o => IT("oVague", "{n} tasks have titles too vague to start on, such as \"{title}\". A task that begins with an action is one you can begin.", o),
+    wip: o => IT("oWip", "{n} tasks are started and not finished; your limit is {limit}. Finish one before you start another.", o),
+    noChase: o => (o.n === 1 ? IT("oNoChase1", "1 thing you are waiting for has no follow-up date. Without one, waiting turns into forgetting.") : IT("oNoChaseN", "{n} things you are waiting for have no follow-up date. Without one, waiting turns into forgetting.", o)),
+    someday: o => IT("oSomeday", "{n} Someday tasks have not been looked at for three months. Someday is only honest if you look at it: keep, start or let go.", o),
     late: () => IT("nLate", "It is late. Sleep will do more for tomorrow than one more task. Write down tomorrow's first task and stop."),
     break: o => IT("nBreak", "You have been focused for {minutes} minutes. A five-minute break away from the screen (stand up, move, look out of a window) keeps the next stretch going.", o),
     planDone: o => IT("nPlanDone", "All {n} tasks of today's plan are done. Stopping here is allowed.", o),
@@ -117,9 +128,10 @@
     const o = nudgeList()[0]; if (!o) return "";
     return html`<p class="coach-nudge" role="status">${OBS[o.id](o)} ${o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { sm: true, v: o.session }) : ""}${btn("coach-hide", IT("later", "Later"), { sm: true, v: o.id, id: "n" })}</p>`;
   }
-  const SESSIONS = { ask: () => IT("sAsk", "Decide on neglected tasks"), woop: () => IT("sWoop", "Picture it, then plan"), reset: () => IT("sReset", "One-minute reset"), close: () => IT("sClose", "Close the day"), ai: () => IT("sAi", "Hand to AI"), sort: () => IT("sSort", "Sort by importance"), unstick: () => IT("sUnstick", "Unstick a task"), plan: () => IT("sPlan", "Plan the day"), quick: () => IT("sQuick", "Quick wins"), vital: () => IT("sVital", "The vital few"), habit: () => IT("sHabit", "Build a habit") };
+  const SESSIONS = { sharpen: () => IT("sSharpen", "Sharpen vague tasks"), finish: () => IT("sFinish", "Finish what is started"), chase: () => IT("sChase", "Set follow-up dates"), someday: () => IT("sSomeday", "Review Someday"), ask: () => IT("sAsk", "Decide on neglected tasks"), woop: () => IT("sWoop", "Picture it, then plan"), reset: () => IT("sReset", "One-minute reset"), close: () => IT("sClose", "Close the day"), ai: () => IT("sAi", "Hand to AI"), sort: () => IT("sSort", "Sort by importance"), unstick: () => IT("sUnstick", "Unstick a task"), plan: () => IT("sPlan", "Plan the day"), quick: () => IT("sQuick", "Quick wins"), vital: () => IT("sVital", "The vital few"), habit: () => IT("sHabit", "Build a habit") };
   const ROUTE_LABEL = { inbox: () => IT("goInbox", "Open the Inbox"), review: () => IT("goReview", "Open Review"), waiting: () => IT("goWaiting", "Open Waiting For") };
-  const obsList = () => nudgeList().concat(C.observations({ tasks: tasks(), today: today(), now: Date.now(), settings: S.settings })).sort((a, b) => b.w - a.w);
+  /** Everything the coach could say now, heaviest first: the nudges and the observations about the list. */
+  const obsList = () => nudgeList().concat(C.observations({ tasks: tasks(), today: today(), now: Date.now(), settings: S.settings, begun: begun(), english: english() })).sort((a, b) => b.w - a.w);
   /** The button an observation offers: its session, or the page it points to. */
   const obsAction = o => (o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { primary: true, v: o.session, id: o.id0 }) : o.id === "inbox" ? btn("process", IT("goProcess", "Process the Inbox"), { primary: true }) : o.route ? html`<button type="button" class="btn primary" data-act="nav" data-route="${o.route}">${ROUTE_LABEL[o.route]()}</button>` : "");
   /** The "One suggestion" card: the heaviest observation, Not now, and the others on request. */
@@ -186,6 +198,7 @@
     if (notes.length) patch.notes = (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + notes.join("\n");
     if (v("step")) patch.steps = [{ id: newId(), text: v("step"), done: false }].concat(t.steps || []);
     if (Object.keys(patch).length) updateTask(t.id, patch);
+    if (plan) used("ifThen", t.id);
     const sub = e && /** @type {any} */ (e).submitter; const five = !!sub && sub.value === "five";
     U().s = null;
     if (five) startFive(t.id); else { toast(IT("saved", "Saved on the task.")); render(); }
@@ -220,7 +233,7 @@
       who: () => html`<p><strong>${IT("aqWho", "Are you the right person to do it?")}</strong></p><div class="hstack">${btn("coach-ask", IT("awhoMe", "Yes, it is mine"), { primary: true, v: "who:me" })}${btn("coach-ask", IT("awhoOther2", "No: hand it off"), { v: "who:other" })}</div>`,
       next: () => html`<p><strong>${IT("aqNext", "What is the very next action?")}</strong></p><form class="stack coach-form" data-form="coach-ask-next" data-id="${t.id}"><label class="lbl">${IT("aqNextL", "Something you could do in one sitting, starting with a verb")}<input class="ctl" name="step" maxlength="300" required autocomplete="off" placeholder="${IT("fStepPh", "Open the file and write the heading")}"></label>
         <div class="hstack"><button class="btn primary" name="go" value="save">${IT("anSave", "Save and go on")}</button><button class="btn" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button></div></form>
-        <details class="coach-wait"><summary>${IT("awSum", "I cannot act yet: I am waiting for something from someone")}</summary><form class="stack coach-form" data-form="coach-ask-wait" data-id="${t.id}"><p class="muted">${IT("awHelp", "Waiting For is for a task that stays yours while someone owes you input or information.")}</p><label class="lbl">${IT("awWho", "From whom")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><label class="lbl">${IT("awWhat", "What you are waiting for (optional)")}<input class="ctl" name="what" maxlength="200" autocomplete="off"></label><div class="hstack"><button class="btn primary">${IT("toWaiting", "Move to Waiting For")}</button></div></form></details>`,
+        <details class="coach-wait"><summary>${IT("awSum", "I cannot act yet: I am waiting for something from someone")}</summary><form class="stack coach-form" data-form="coach-ask-wait" data-id="${t.id}"><p class="muted">${IT("awHelp", "Waiting For is for a task that stays yours while someone owes you input or information.")}</p><label class="lbl">${IT("awWho", "From whom")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><label class="lbl">${IT("awWhat", "What you are waiting for (optional)")}<input class="ctl" name="what" maxlength="200" autocomplete="off"></label><label class="lbl">${IT("awChase", "Check on it on")}<input class="ctl" type="date" name="chase" value="${addDays(today(), 7)}" min="${today()}"></label><div class="hstack"><button class="btn primary">${IT("toWaiting", "Move to Waiting For")}</button></div></form></details>`,
     };
     const end = st.archive ? html`<p><strong>${IT("aeGo", "Then it can go.")}</strong> ${IT("aeGoHelp", "Not needed, or nothing happens without it: taking it off the list is the honest decision. The archive keeps it findable.")}</p><div class="hstack">${btn("coach-apply", IT("archive", "Archive it"), { primary: true, id: t.id, v: "archive" })}${btn("coach-ask", IT("aeBack", "Wait, it is needed"), { v: "needed:yes" })}</div>`
       : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp3", "Handing off (delegating) transfers the whole task: it becomes theirs. You get one task to tell them, and this one leaves your lists. If it stays yours and you only need something from them, answer \"Yes, it is mine\" and use Waiting For.")}</p><div class="hstack"><button class="btn primary">${IT("ahOff2", "Hand it off")}</button>${btn("coach-ask", IT("ahMine", "No, it is mine"), { v: "who:me" })}</div></form>` : "";
@@ -237,7 +250,7 @@
   const addNote = (t, line) => updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + line });
   ACT["form:coach-ask-cost"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; const text = f.cost.value.trim(); s.a.cost = sub(e) || "matters"; s.a.costText = text; if (t && text && s.a.cost !== "nothing") addNote(t, IT("costNote", "If this is never done: {text}", { text })); renderBody(); };
   ACT["form:coach-ask-when"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; const d = f.when.value; if (sub(e) === "none" || !d) s.a.when = "none"; else { s.a.when = d; updateTask(t.id, { due: d }); } renderBody(); };
-  ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
+  ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); used("next", t.id); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
   /** Hand off (delegate): the whole task becomes someone else's. A task to tell the person is added and the task itself
    *  is archived with a note. Waiting For is something else: a task that stays mine while I wait for input (below). */
   ACT["form:coach-ask-hand"] = f => {
@@ -250,7 +263,7 @@
    *  the person and what I am waiting for. */
   ACT["form:coach-ask-wait"] = f => {
     const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(), what = f.what.value.trim(); if (!t || !who) return;
-    updateTask(t.id, { status: "waiting", focused: false, assignee: ensurePerson(who) });
+    updateTask(t.id, Object.assign({ status: "waiting", focused: false, assignee: ensurePerson(who) }, f.chase.value ? { reviewAt: f.chase.value } : {}));
     addNote(S.tasks[t.id], what ? IT("waitNote2", "Waiting for {who}: {what}", { who, what }) : IT("waitNote1", "Waiting for {who}.", { who }));
     toast(IT("waitDone", "Moved to Waiting For. It is still yours; {who} owes you something.", { who })); nextAsk("waiting");
   };
@@ -273,7 +286,7 @@
   ACT["form:coach-woop"] = (f, e) => {
     const t = S.tasks[f.dataset.id]; if (!t) return;
     const text = C.woop(f.outcome.value, f.obstacle.value, f.plan.value, [IT("wOutWord", "Best outcome:"), IT("wObsWord", "What could get in the way:"), IT("ifWord", "If"), IT("thenWord", "then I will")]);
-    if (text) updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + text });
+    if (text) { updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + text }); used("woop", t.id); }
     const sub = e && /** @type {any} */ (e).submitter; U().s = null;
     if (sub && sub.value === "five") startFive(t.id); else { toast(IT("saved", "Saved on the task.")); render(); }
   };
@@ -344,12 +357,12 @@
     if (!s.picks || s.shape !== shape) { s.shape = shape; s.picks = C.propose(shape, tasks(), T); }
     const slots = C.slots(shape); const used = new Set(slots.flatMap(x => s.picks[x.slot] || []));
     const picked = [...used].map(id => S.tasks[id]).filter(Boolean); const cal = C.calibration(tasks());
-    const cap = C.capacity(picked, co().hours, cal.ratio || 1);
+    const slack = co().slack !== false; const cap = C.capacity(picked, co().hours, cal.ratio || 1, slack ? C.SLACK : 1);
     const pool = C.candidates(tasks(), T, 30).filter(t => !used.has(t.id));
     return html`${head(SESSIONS.plan(), IT("planIntro", "A short list you can finish beats a long one you cannot. Pick a shape, adjust the proposal, and stop when the day is full."))}
       <div class="tabbar" role="tablist">${Object.keys(SHAPE).map(k => html`<button type="button" role="tab" aria-selected="${k === shape}" class="${k === shape ? "on" : ""}" data-act="coach-shape" data-v="${k}">${SHAPE[k]()}</button>`)}</div>
       ${slots.map(({ slot, n }) => html`<div class="group"><div class="group-h">${SLOT[slot]()}<span class="n">${(s.picks[slot] || []).length} / ${n}</span></div><div class="coach-list">${(s.picks[slot] || []).map(id => S.tasks[id]).filter(Boolean).map(t => html`<div class="coach-row">${taskLine(t)}${btn("coach-unpick", IT("remove", "Remove"), { sm: true, id: t.id })}</div>`)}${(s.picks[slot] || []).length ? "" : html`<p class="muted pad">${IT("slotEmpty", "Empty. Add a task from the list below, or leave it empty.")}</p>`}</div></div>`)}
-      <p class="${cap.over ? "coach-warn" : "muted"}" role="status">${cap.over ? IT("capOver", "About {real} of work for a day with {room}. Remove something, or it will roll over.", { real: mins(cap.real), room: mins(cap.room) }) : IT("capOk", "About {real} of work for a day with {room}.", { real: mins(cap.real), room: mins(cap.room) })}${cal.ratio ? " " + IT("capRatio", "Counted at {ratio} times your estimates, which is how long your tasks have taken.", { ratio: cal.ratio }) : ""}${cap.unknown ? " " + IT("capUnknown", "{n} have no estimate.", { n: cap.unknown }) : ""}</p>
+      <p class="${cap.over ? "coach-warn" : "muted"}" role="status">${cap.over ? IT("capOver", "About {real} of work for a day with {room}. Remove something, or it will roll over.", { real: mins(cap.real), room: mins(cap.room) }) : IT("capOk", "About {real} of work for a day with {room}.", { real: mins(cap.real), room: mins(cap.room) })}${slack ? " " + IT("capSlack", "That is {pct}% of your {hours} hours: the rest is left free for what comes up.", { pct: Math.round(C.SLACK * 100), hours: co().hours || 6 }) : ""}${cal.ratio ? " " + IT("capRatio", "Counted at {ratio} times your estimates, which is how long your tasks have taken.", { ratio: cal.ratio }) : ""}${cap.unknown ? " " + IT("capUnknown", "{n} have no estimate.", { n: cap.unknown }) : ""}</p>
       <div class="hstack">${btn("coach-plan-apply", IT("planApply", "Make this today's plan"), { primary: true })}<label class="lbl coach-hours">${IT("hours", "Hours for tasks in a day")}<input class="ctl sm" type="number" min="1" max="16" step="0.5" value="${co().hours || 6}" data-act-change="coach-hours"></label></div>
       <div class="group"><div class="group-h">${IT("poolT", "Other tasks that are ready")}<span class="n">${pool.length}</span></div><div class="coach-list">${pool.map(t => html`<div class="coach-row">${taskLine(t)}<span class="hstack">${slots.filter(x => (s.picks[x.slot] || []).length < x.n).map(x => btn("coach-pick", slots.length > 1 ? IT("addTo", "Add: {slot}", { slot: SLOT[x.slot]() }) : IT("add", "Add"), { sm: true, id: t.id, v: x.slot }))}</span></div>`)}</div></div>`;
   };
@@ -364,7 +377,7 @@
     const before = ids.map(id => ({ id, myDay: VS(S.tasks[id], "myDay") || null, focused: !!VS(S.tasks[id], "focused"), focusOrder: S.tasks[id].focusOrder }));
     const c = ctx(); let room = Engine.focusLimit(S.settings) - all().filter(x => VS(x, "focused") && isOpen(x) && Engine.startDayArrived(x, c) && !ids.includes(x.id)).length;
     ids.forEach((id, i) => { const focus = room-- > 0; updateTask(id, Object.assign({ myDay: T }, focus ? { focused: true, focusOrder: Date.now() + i } : {})); });
-    saveCo({ planned: T }); U().s = null;
+    saveCo({ planned: T }); used("plan", ...ids); U().s = null;
     toast(ids.length === 1 ? IT("planDone1", "1 task is planned for today.") : IT("planDoneN", "{n} tasks are planned for today.", { n: ids.length }), () => { before.forEach(b => { if (S.tasks[b.id]) updateTask(b.id, { myDay: b.myDay, focused: b.focused, focusOrder: b.focusOrder }); }); render(); });
     go("focus");
   };
@@ -446,14 +459,96 @@
     return html`${head(SESSIONS.quick(), IT("quickIntro", "Tasks with an estimate of five minutes or less. Do them in one go; small finishes make the next start easier."))}${list.length ? raw(listHTML(list)) : html`<p class="muted pad">${IT("quickNone", "No task has an estimate of five minutes or less. Give short tasks a small estimate and they will show up here.")}</p>`}`;
   };
 
+  /* ----- keeping the list short and startable ----- */
+  /** Step through the tasks of a session that asks about one task at a time: s.ids, s.i; n counts what was done. */
+  const stepper = (s, list) => { if (!s.ids) { s.ids = list().map(t => t.id); s.i = 0; s.n = 0; } while (s.i < s.ids.length && !S.tasks[s.ids[s.i]]) s.i++; return S.tasks[s.ids[s.i]]; };
+  /** The end of a stepping session: how many tasks were changed, and the way back. */
+  const stepDone = (kind, n) => html`${head(SESSIONS[kind]())}<p role="status">${n === 1 ? IT("stepDone1", "That was all of them: 1 changed.") : IT("stepDoneN", "That was all of them: {n} changed.", { n })}</p><div class="hstack">${btn("coach-home", IT("backToCoach", "Back to the coach"), { primary: true })}</div>`;
+  /** Go on to the next task of a stepping session; changed: count it. */
+  const stepNext = changed => { const s = U().s; if (changed) s.n++; s.i++; render(); };
+  ACT["coach-step-skip"] = () => stepNext(false);
+
+  /* Sharpen vague tasks: a title you can start on begins with an action. */
+  SES.sharpen = s => {
+    const t = stepper(s, () => C.vagueTasks(tasks(), co().clear, english())); if (!t) return stepDone("sharpen", s.n);
+    return html`${head(SESSIONS.sharpen(), IT("sharpIntro", "A task you cannot picture doing is a task you put off. Say what the action is, starting with a verb."))}
+      <p class="muted">${IT("count", "{i} of {n}", { i: s.i + 1, n: s.ids.length })}</p>${taskLine(t)}
+      <form class="stack coach-form" data-form="coach-sharpen" data-id="${t.id}"><label class="lbl">${IT("sharpL", "What exactly will you do?")}<input class="ctl" name="title" maxlength="300" required autocomplete="off" value="${t.title || ""}" placeholder="${IT("sharpPh", "Email Sam the draft of the website text")}"></label>
+      <div class="hstack"><button class="btn primary">${IT("sharpSave", "Rename the task")}</button>${btn("coach-clear", IT("sharpClear", "It is clear enough to me"), { id: t.id })}${btn("coach-step-skip", IT("skip", "Skip"))}</div></form>`;
+  };
+  ACT["form:coach-sharpen"] = f => { const t = S.tasks[f.dataset.id]; const title = f.title.value.trim(); if (!t || !title) return; const changed = title !== t.title; if (changed) updateTask(t.id, { title }); if (C.vague(title, english())) saveCo({ clear: Object.assign({}, co().clear, { [t.id]: 1 }) }); stepNext(changed); };
+  ACT["coach-clear"] = (el, e, c) => { saveCo({ clear: Object.assign({}, co().clear, { [c.id]: 1 }) }); stepNext(false); };
+
+  /* Finish what is started: a limit on work in progress. */
+  SES.finish = () => {
+    const list = C.started(tasks(), begun()); const lim = C.wipLimit(co());
+    return html`${head(SESSIONS.finish(), IT("finIntro", "Every started task takes up room in your head until it is done. Finish one of these before you start something new."))}
+      <p class="${lim && list.length > lim ? "coach-warn" : "muted"}" role="status">${lim ? IT("finCount", "{n} started; your limit is {limit}.", { n: list.length, limit: lim }) : IT("finCount0", "{n} started; no limit is set.", { n: list.length })}</p>
+      ${list.length ? html`<div class="coach-list">${list.map(t => html`<div class="coach-row">${taskLine(t)}<span class="hstack">${btn("coach-five", IT("five", "Start for 5 minutes"), { sm: true, primary: true, id: t.id })}${btn("coach-stuck", IT("stuckBtn", "I'm stuck on this"), { sm: true, id: t.id })}</span></div>`)}</div>` : html`<p class="muted pad">${IT("finNone", "Nothing is half done. A task counts as started when some of its steps are ticked or it has focus time in the last two weeks.")}</p>`}`;
+  };
+
+  /* Set follow-up dates: every Waiting For task gets a day to check on it, or a clear "none needed". */
+  SES.chase = s => {
+    const t = stepper(s, () => C.noFollowUp(tasks(), co().nochase)); if (!t) return stepDone("chase", s.n);
+    const who = typeof t.assignee === "string" ? t.assignee : ""; const d = n => addDays(today(), n);
+    return html`${head(SESSIONS.chase(), IT("chaseIntro", "Waiting For is for tasks that are yours while someone owes you something. Each needs a day when you will check, or it is quietly forgotten."))}
+      <p class="muted">${IT("count", "{i} of {n}", { i: s.i + 1, n: s.ids.length })}</p>${taskLine(t)}${who ? html`<p class="muted">${IT("chaseWho", "Waiting for {who}.", { who })}</p>` : ""}
+      <p><strong>${IT("chaseQ", "When will you check on this?")}</strong></p>
+      <div class="coach-choices">${btn("coach-chase", IT("in3", "In 3 days"), { id: t.id, v: d(3) })}${btn("coach-chase", IT("in7", "In a week"), { primary: true, id: t.id, v: d(7) })}${btn("coach-chase", IT("in14", "In two weeks"), { id: t.id, v: d(14) })}<label class="lbl">${IT("onDay", "On")}<input class="ctl" type="date" min="${today()}" data-act-change="coach-chase" data-id="${t.id}"></label></div>
+      <div class="hstack">${btn("coach-nochase", IT("noChase", "No follow-up needed"), { id: t.id })}${btn("coach-step-skip", IT("skip", "Skip"))}</div>`;
+  };
+  ACT["coach-chase"] = (el, e, c) => { const d = c.v || /** @type {any} */ (el).value; if (!d || !S.tasks[c.id]) return; updateTask(c.id, { reviewAt: d }); stepNext(true); };
+  ACT["coach-nochase"] = (el, e, c) => { saveCo({ nochase: Object.assign({}, co().nochase, { [c.id]: 1 }) }); stepNext(false); };
+
+  /* Review Someday: keep, start or let go, so that Someday stays a list of real maybes. */
+  SES.someday = s => {
+    const t = stepper(s, () => C.somedayDue(tasks(), today(), Date.now(), co().seen)); if (!t) return stepDone("someday", s.n);
+    return html`${head(SESSIONS.someday(), IT("smIntro", "Someday is for things you may really do one day. Look at each again: if the answer is no, letting it go is a decision, not a failure."))}
+      <p class="muted">${IT("count", "{i} of {n}", { i: s.i + 1, n: s.ids.length })}</p>${taskLine(t)}
+      <p><strong>${IT("smQ", "Do you still want to do this one day?")}</strong></p>
+      <div class="coach-choices">${btn("coach-someday", IT("smKeep", "Yes, keep it in Someday"), { id: t.id, v: "keep" })}${btn("coach-someday", IT("smStart", "Yes, and it is time: make it active"), { id: t.id, v: "start" })}${btn("coach-someday", IT("smGo", "No: let it go"), { id: t.id, v: "go" })}</div>`;
+  };
+  ACT["coach-someday"] = (el, e, c) => {
+    if (!S.tasks[c.id]) return;
+    if (c.v === "keep") saveCo({ seen: Object.assign({}, co().seen, { [c.id]: today() }) }); else if (c.v === "start") updateTask(c.id, { status: "next" }); else archiveTask(c.id);
+    stepNext(c.v !== "keep");
+  };
+
+  /* Limits the person sets for themselves: how long the list may get, how much may be in progress, slack in the day. */
+  const limitsCard = () => html`<details class="card coach-limits"><summary><strong>${IT("limT", "Your limits")}</strong></summary>
+    <label class="lbl">${IT("limCap", "Open tasks at most (empty: no limit)")}<input class="ctl sm" type="number" min="5" max="999" value="${co().cap || ""}" data-act-change="coach-cap"></label>
+    <label class="lbl">${IT("limWip", "Tasks in progress at most (0: no limit)")}<input class="ctl sm" type="number" min="0" max="20" value="${C.wipLimit(co())}" data-act-change="coach-wip"></label>
+    <label class="hstack coach-check"><input type="checkbox" data-act-change="coach-slack" ${co().slack !== false ? "checked" : ""}> ${IT("limSlack", "Plan only 70% of the day, and leave the rest for what comes up")}</label>
+    <p class="muted coach-fine">${IT("limFine", "Limits are yours to set and the coach only reminds you of them; nothing is blocked.")}</p></details>`;
+  ACT["coach-cap"] = el => { const n = Math.round(+/** @type {any} */ (el).value); saveCo({ cap: n >= 5 ? Math.min(999, n) : null }); renderBody(); };
+  ACT["coach-wip"] = el => { saveCo({ wip: Math.max(0, Math.min(20, Math.round(+/** @type {any} */ (el).value) || 0)) }); renderBody(); };
+  ACT["coach-slack"] = el => { saveCo({ slack: /** @type {any} */ (el).checked ? null : false }); renderBody(); };
+  /* One in, one out: a new task that takes the list over the limit gets one reminder (at most one in ten minutes). */
+  Hooks.on("task:save", ({ t }) => {
+    const cap = +co().cap; if (!S.settings.coachMode || !(cap > 0) || !t || !t.activity || t.activity.length !== 1 || t.activity[0].by !== "you" || Date.now() - t.activity[0].at > 2000) return;
+    const n = tasks().filter(C.active).length + (S.tasks[t.id] ? 0 : +C.active(t)); const u = U();
+    if (n > cap && !(u.capAt && Date.now() - u.capAt < 6e5)) { u.capAt = Date.now(); setTimeout(() => toast(IT("capToast", "That makes {n} open tasks; your limit is {cap}. One in, one out: the Coach can help you decide on one.", { n, cap })), 0); }
+  });
+
   /* ----- what the history says ----- */
+  const TECH_NAME = { five: () => IT("tFive", "Start for 5 minutes"), ifThen: () => IT("tIfThen", "An if-then plan"), woop: () => IT("tWoop", "Picture it, then plan"), next: () => IT("tNext", "Naming the next action"), plan: () => IT("tPlan", "Putting it on the day plan") };
+  /** "What your history says": estimates against time, the best hours, the vital projects, whether the list is
+   *  growing, how much of the day plans got done, and how often each technique was followed by a finished task. */
   function historyCard() {
     const ts = tasks(); const cal = C.calibration(ts); const pk = C.peakHours(ts, Date.now(), hourOf); const vp = C.vitalProjects(ts, Date.now());
     const lines = [];
     if (cal.ratio) lines.push(IT("hCal", "Tasks took about {ratio} times their estimate ({n} finished tasks with both numbers; {over}% ran over). Nearly everyone underestimates their own tasks.", { ratio: cal.ratio, n: cal.n, over: Math.round(cal.over * 100) }));
     if (pk) { const hh = h => new Date(2000, 0, 1, h).toLocaleTimeString(undefined, { hour: "numeric" }); lines.push(IT("hPeak", "{share}% of your tasks are finished between {from} and {to}. That may be your best time for the hard one.", { share: Math.round(pk.share * 100), from: hh(pk.from), to: hh(pk.from + 3) })); }
     if (vp.total >= 15 && vp.projects.length >= 2) lines.push(IT("vitalHist", "In the last 30 days, {share}% of what you finished came from {top} of {of} projects.", { share: Math.round(vp.share * 100), top: vp.top, of: vp.projects.length }));
-    return html`<section class="card"><h3>${IT("histT", "What your history says")}</h3>${lines.length ? html`<ul class="coach-rest">${lines.map(l => html`<li>${l}</li>`)}</ul>` : html`<p class="muted">${IT("histNone", "Not enough finished tasks yet. Estimates and tracked time on tasks make this useful.")}</p>`}</section>`;
+    const ev = C.evidence(co().log, S.tasks, Date.now()); const by = {}; tasks().forEach(t => { by[t.id] = t; });
+    const o = C.outcomes(ts, co().log, today(), Date.now());
+    if (o.added || o.finished) lines.push((o.net > 0 ? IT("oGrow", "In the last 7 days you added {added} tasks and finished {finished}: the list grew by {net}.", o) : o.net < 0 ? IT("oShrink", "In the last 7 days you added {added} tasks and finished {finished}: the list shrank by {by}.", Object.assign({ by: -o.net }, o)) : IT("oEven", "In the last 7 days you added {added} tasks and finished {finished}: the list stayed the same length.", o)) + " " + IT("oOpen", "{open} are open; the oldest is {oldest} days old.", o));
+    if (o.planned >= 5) lines.push(IT("oPlan", "Of {planned} tasks you put on a day plan in the last two weeks, {planDone} were done within a day ({pct}%).", Object.assign({ pct: Math.round(o.planDone / o.planned * 100) }, o)));
+    ev.filter(r => r.rate != null).forEach(r => lines.push(IT("evLine", "{tech}: used {judged} times, and the task got done within {days} {unit} in {pct}% of them.", { tech: TECH_NAME[r.tech](), judged: r.judged, days: C.TECH[r.tech], unit: C.TECH[r.tech] === 1 ? IT("dayOne", "day") : IT("dayMany", "days"), pct: Math.round(r.rate * 100) })));
+    const rated = ev.filter(r => r.rate != null); if (rated.length >= 2) { const best = rated.slice().sort((x, y) => y.rate - x.rate)[0]; const worst = rated.slice().sort((x, y) => x.rate - y.rate)[0]; if (best.rate - worst.rate >= 0.2) lines.push(IT("evBest", "So far \"{best}\" works better for you than \"{worst}\".", { best: TECH_NAME[best.tech](), worst: TECH_NAME[worst.tech]() })); }
+    const few = ev.filter(r => r.rate == null).reduce((n, r) => n + r.used, 0);
+    if (few && !rated.length) lines.push(IT("evFew", "The coach has recorded {n} uses of its techniques. After five of one kind it will say how often the task then got done.", { n: few }));
+    return html`<section class="card coach-history"><h3>${IT("histT", "What your history says")}</h3>${lines.length ? html`<ul class="coach-rest">${lines.map(l => html`<li>${l}</li>`)}</ul>` : html`<p class="muted">${IT("histNone", "Not enough finished tasks yet. Estimates and tracked time on tasks make this useful.")}</p>`}</section>`;
   }
 
   /* ----- methods and the quiz ----- */
@@ -501,10 +596,11 @@
   /* The sessions, grouped by what they are for. */
   const GROUPS = [
     { id: "start", label: () => IT("gStart", "Get started"), kinds: ["unstick", "woop", "reset", "quick"] },
-    { id: "choose", label: () => IT("gChoose", "Choose what matters"), kinds: ["plan", "ask", "sort", "vital", "ai"] },
-    { id: "keep", label: () => IT("gKeep", "Keep going"), kinds: ["habit", "close"] },
+    { id: "choose", label: () => IT("gChoose", "Choose what matters"), kinds: ["plan", "ask", "sharpen", "sort", "vital", "someday", "ai"] },
+    { id: "keep", label: () => IT("gKeep", "Keep going"), kinds: ["finish", "chase", "habit", "close"] },
   ];
   const CARD_TEXT = { unstick: () => IT("cUnstick", "For the task that keeps not happening: find what is in the way and a first step."), woop: () => IT("cWoop", "Picture the result, name what gets in the way, and decide what you will do then."), reset: () => IT("cReset", "Six slow breaths and a move away from the screen, before something hard or after a long stretch."), quick: () => IT("cQuick", "Clear the five-minute tasks in one go."),
+    sharpen: () => IT("cSharpen", "Turn one-word and vague tasks into actions you can start on."), finish: () => IT("cFinish", "See what is half done and finish one before starting another."), chase: () => IT("cChase", "Give everything you are waiting for a day to check on it."), someday: () => IT("cSomeday", "Look at old Someday tasks again: keep, start or let go."),
     ask: () => IT("cAsk", "For tasks untouched for a month: still needed, by when, by whom, what next? A shorter list you believe in."),
     plan: () => IT("cPlan", "Choose a short list for today and check it fits the day."), sort: () => IT("cSort", "Mark what matters and what is merely urgent, a few tasks at a time."), vital: () => IT("cVital", "Find the fifth of a list that carries most of the result."), ai: () => IT("cAi", "See which tasks an AI assistant could draft for you, and which are better kept by you."),
     habit: () => IT("cHabit", "Turn something you want to do regularly into a small action with a cue."), close: () => IT("cClose", "End the day on purpose: see what got done and choose what tomorrow starts with.") };
@@ -514,7 +610,7 @@
     const s = U().s;
     if (!S.settings.coachMode) return String(html`<div class="coach">${switchCard()}${methodsCard(true)}</div>`);
     if (s && SES[s.kind]) return String(html`<div class="coach coach-session">${SES[s.kind](s)}</div>`);
-    return String(html`<div class="coach">${switchCard()}${nowCard(false)}${obsCard()}
+    return String(html`<div class="coach">${switchCard()}${nowCard(false)}${obsCard()}${limitsCard()}
       ${GROUPS.map(({ id, label, kinds }) => html`<section class="coach-group" data-group="${id}" aria-label="${label()}"><h3 class="group-h">${label()}</h3><div class="rh-cards">${kinds.map(k => html`<div class="card rh-card"><h3>${SESSIONS[k]()}</h3><p>${CARD_TEXT[k]()}</p><div class="hstack">${btn("coach-session", IT("start", "Start"), { v: k })}</div></div>`)}</div></section>`)}
       ${historyCard()}${methodsCard(false)}</div>`);
   };
@@ -528,6 +624,6 @@
   .coach-check{justify-content:flex-start;cursor:pointer}.coach-choices{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.coach-form{max-width:560px}.coach-if{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
   .coach-warn{color:var(--warn);font-weight:600}.coach-hours{display:flex;align-items:center;gap:6px;margin-left:auto}.coach-hours input{width:70px}.coach-quiz{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px}
   .coach-method{border-bottom:1px solid var(--line);padding:6px 0}.coach-method summary{cursor:pointer;font-weight:600}.coach-method p{margin:6px 0}.coach-ev{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;border:1px solid var(--line);margin-left:6px;white-space:nowrap}
-  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-energy{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.coach-nudge{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.coach-nudge .coach-energy{display:inline-flex;margin:0 6px 0 0}.coach-breath{font-size:22px;font-weight:600;text-align:center;padding:26px 0;border-radius:12px;border:1px solid var(--line);transition:background 1s}.coach-breath[data-phase=in]{background:var(--accent-soft, transparent)}.coach-group{display:flex;flex-direction:column;gap:8px}.coach-wait{margin-top:12px}.coach-wait summary{cursor:pointer}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
+  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-energy{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.coach-nudge{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.coach-nudge .coach-energy{display:inline-flex;margin:0 6px 0 0}.coach-breath{font-size:22px;font-weight:600;text-align:center;padding:26px 0;border-radius:12px;border:1px solid var(--line);transition:background 1s}.coach-breath[data-phase=in]{background:var(--accent-soft, transparent)}.coach-group{display:flex;flex-direction:column;gap:8px}.coach-limits summary{cursor:pointer}.coach-limits .lbl{margin-top:8px;max-width:340px}.coach-wait{margin-top:12px}.coach-wait summary{cursor:pointer}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
   `);
 })();

@@ -289,7 +289,7 @@ const Flows = (() => {
   /* Coach (js/review/coach-core.js, js/review/coach.js): one suggestion, guided sessions for sorting, planning and starting,
      and the methods behind them. Start-up keeps the route, the BODY stub and the sidebar entry; the group loads on first
      use, or when idle while Coaching mode (settings.coachMode) is on, which shows its suggestion on the Focus page. */
-  Lazy.group("coach", { files: ["js/review/coach-core.js", "js/review/coach.js"], eagerWhen: s => s.coachMode, kb: 88, area: "review" });
+  Lazy.group("coach", { files: ["js/review/coach-core.js", "js/review/coach.js"], eagerWhen: s => s.coachMode, kb: 107, area: "review" });
   Lazy.body("coach", "coach");
   ROUTES.push(r => (r === "coach" ? { kind: "coach", noQuickAdd: true, title: LX("coach.title", "Coach") } : null));
   NAV_EXTRA.push({ group: "more", route: "coach", get label() { return LX("coach.title", "Coach"); }, icon: "spark" });

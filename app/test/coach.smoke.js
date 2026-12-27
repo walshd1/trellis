@@ -6,7 +6,9 @@
    board reads, urgency from the dates); The vital few; Hand to AI (the prompt is copied, nothing is sent); the quiz and the
    methods; hostile task titles are shown as text; the page at phone width; the energy question and the task it picks;
    nudges (a break after a long run of focus, the close of the day, a slipped plan) and Later; Close the day; Picture it,
-   then plan; the one-minute reset; Decide on neglected tasks (the five questions, and Someday only when they allow it).
+   then plan; the one-minute reset; Decide on neglected tasks (the five questions, and Someday only when they allow it);
+   Sharpen vague tasks; the limit on started tasks and Finish what is started; follow-up dates for Waiting For; Review
+   Someday; the limit on the list (one in, one out); what the record of used techniques says.
    Run: node app/test/coach.smoke.js   (ONLY=COS-03 runs one)
    Network is blocked; the clock is pinned to 2026-11-16 10:00; the browser locale is en-US. */
 "use strict";
@@ -103,7 +105,7 @@ S0.run(async () => {
     await p.click("[data-act='coach-session'][data-v='plan']"); await settle(p);
     ok(/1 big/.test(await body()) && /3 medium/.test(await body()) && /5 small/.test(await body()), "1-3-5 by default");
     ok(await ev(i => S.ui.coach.s.picks.big[0] === i.tax && S.ui.coach.s.picks.medium.includes(i.draft), id), "the proposal puts the two-hour task in the big slot");
-    ok(/About 3h23m of work for a day with 6h\./.test(await body()), "the capacity line adds up the estimates");
+    ok(/About 3h23m of work for a day with 4h12m\. That is 70% of your 6 hours: the rest is left free/.test(await body()), "the capacity line adds up the estimates and leaves slack in the day");
     await p.fill(".coach-hours input", "2"); await p.dispatchEvent(".coach-hours input", "change"); await settle(p);
     ok(await p.$(".coach-warn") && /Remove something/.test(await body()), "a day of two hours does not hold it: the page says so");
     await click("Six in order"); ok(/Six, most important first/.test(await body()) && await ev(() => S.ui.coach.s.picks.ranked.length === 6), "Six in order proposes six");
@@ -301,5 +303,86 @@ S0.run(async () => {
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "and so does Plan the day");
     ok(await ev(() => [...document.querySelectorAll(".coach button, .coach input, .coach select")].every(el => (el.textContent || "").trim() || el.getAttribute("aria-label") || el.closest("label") || el.name)), "every control has a name");
   }, { width: 400 });
+
+  await T("COS-17", async ({ p, ev, ok, on, click, body }) => {
+    /* vague titles: rename one, call one clear enough, and neither is asked about again */
+    const id = await ev(() => { const mk = (title, f = {}) => createTask(Object.assign({ title, status: "next" }, f)).id; return { a: mk("Website"), b: mk("Mum birthday"), c: mk("Taxes"), d: mk("Call the dentist") }; });
+    await on(); if (await p.$("[data-act='coach-more']")) { await p.click("[data-act='coach-more']"); await settle(p); }
+    ok(/3 tasks have titles too vague to start on, such as "Website"/.test(await body()), "three vague titles are a suggestion");
+    await p.click("[data-act='coach-session'][data-v='sharpen']"); await settle(p);
+    ok(/1 of 3/.test(await body()) && /What exactly will you do\?/.test(await body()) && await p.inputValue("[name=title]") === "Website", "one task at a time, its title ready to edit");
+    await p.fill("[name=title]", "Email Sam the draft of the website text"); await click("Rename the task");
+    ok(await ev(i => S.tasks[i].title === "Email Sam the draft of the website text", id.a), "the task is renamed");
+    await click("It is clear enough to me");
+    ok(await ev(i => S.settings.coach.clear[i] === 1 && S.tasks[i].title === "Mum birthday", id.b), "clear enough: the title stays and the answer is remembered");
+    await click("Skip");
+    ok(/That was all of them: 1 changed\./.test(await body()), "the end says how many changed");
+    await click("Back to the coach");
+    ok(await ev(() => CoachCore.vagueTasks(Object.values(S.tasks), S.settings.coach.clear).map(t => t.title).join() === "Taxes"), "only the skipped one is still vague");
+  });
+
+  await T("COS-18", async ({ p, ev, ok, on, body }) => {
+    /* a limit on started tasks: at the limit the coach offers a started one; over it, it says so */
+    const id = await ev(() => {
+      const mk = (title, f = {}) => createTask(Object.assign({ title, status: "next" }, f)).id; const half = [{ id: "a", text: "one", done: true }, { id: "b", text: "two", done: false }];
+      return { tax: mk("File the tax return", { due: "2026-11-10", tags: ["important"] }), s1: mk("Paint the fence", { steps: half }), s2: mk("Write the handbook", { steps: half }), s3: mk("Build the shelf", { steps: half }), s4: mk("Plan the trip", { steps: half }) };
+    });
+    await on();
+    ok(/Paint the fence|Write the handbook|Build the shelf|Plan the trip/.test(await p.innerText(".coach-now .coach-task")) && /it is already started, and finishing comes before starting/.test(await p.innerText(".coach-now")), "over the limit: Do this now offers a started task, not the overdue one, and says why");
+    if (await p.$("[data-act='coach-more']")) { await p.click("[data-act='coach-more']"); await settle(p); }
+    ok(/4 tasks are started and not finished; your limit is 3\./.test(await body()), "the suggestion names the count and the limit");
+    await p.click("[data-act='coach-session'][data-v='finish']"); await settle(p);
+    ok(/4 started; your limit is 3\./.test(await body()) && (await p.$$(".coach-row")).length === 4 && await p.$(".coach-warn"), "Finish what is started lists them");
+    await p.click("[data-act='coach-home']"); await settle(p);
+    await p.click(".coach-limits summary"); await p.fill(".coach-limits [data-act-change='coach-wip']", "0"); await p.dispatchEvent(".coach-limits [data-act-change='coach-wip']", "change"); await settle(p);
+    ok(await ev(() => S.settings.coach.wip === 0) && /File the tax return/.test(await p.innerText(".coach-now .coach-task")), "limit 0 turns it off: the heaviest task is offered again");
+    ok(id.tax && !/are started and not finished/.test(await body()), "and the suggestion is gone");
+  });
+
+  await T("COS-19", async ({ p, ev, ok, on, click, body }) => {
+    /* Waiting For needs a follow-up date; Someday needs looking at */
+    const id = await ev(() => {
+      const mk = (title, f = {}) => createTask(Object.assign({ title, status: "next" }, f)).id;
+      const o = { w1: mk("Hear back from Sam", { status: "waiting", assignee: "Sam" }), w2: mk("Quote from the roofer", { status: "waiting" }), s1: mk("Learn the cello", { status: "someday" }), s2: mk("Walk the coast path", { status: "someday" }), s3: mk("Write a novel", { status: "someday" }) };
+      [o.s1, o.s2, o.s3].forEach((i, n) => { S.tasks[i].updatedAt = S.tasks[i].createdAt = Date.now() - (200 - n) * 864e5; }); return o;
+    });
+    await on(); if (await p.$("[data-act='coach-more']")) { await p.click("[data-act='coach-more']"); await settle(p); }
+    ok(/2 things you are waiting for have no follow-up date/.test(await body()) && /3 Someday tasks have not been looked at for three months/.test(await body()), "both are suggestions");
+    await p.click("[data-act='coach-session'][data-v='chase']"); await settle(p);
+    ok(/Hear back from Sam/.test(await body()) && /Waiting for Sam\./.test(await body()) && /When will you check on this\?/.test(await body()), "one waiting task at a time, with the person");
+    await click("In a week");
+    ok(await ev(i => S.tasks[i].reviewAt === "2026-11-23" && S.tasks[i].status === "waiting", id.w1), "a follow-up date a week from today is set; the task stays in Waiting For");
+    await click("No follow-up needed");
+    ok(await ev(i => !S.tasks[i].reviewAt && S.settings.coach.nochase[i] === 1, id.w2) && /That was all of them: 1 changed\./.test(await body()), "no follow-up needed is remembered");
+    await click("Back to the coach");
+    ok(!/have no follow-up date|has no follow-up date/.test(await body()), "the suggestion is gone");
+    await p.click("[data-act='coach-session'][data-v='someday']"); await settle(p);
+    ok(/Learn the cello/.test(await body()) && /Do you still want to do this one day\?/.test(await body()), "Someday, oldest first");
+    await click("Yes, keep it in Someday"); await click("Yes, and it is time: make it active"); await click("No: let it go");
+    const r = await ev(i => ({ a: S.tasks[i.s1].status, seen: S.settings.coach.seen[i.s1], b: S.tasks[i.s2].status, c: S.tasks[i.s3].status === "archived" || !!S.tasks[i.s3].archivedAt }), id);
+    ok(r.a === "someday" && r.seen === "2026-11-16" && r.b === "next" && r.c, "kept (and not asked again for three months), made active, let go");
+    ok(/That was all of them: 2 changed\./.test(await body()), "the end counts the two that changed");
+  });
+
+  await T("COS-20", async ({ p, ev, ok, on, body }) => {
+    /* a limit on the list, and what the record of techniques says */
+    await ev(() => { for (let i = 0; i < 6; i++) createTask({ title: "Do thing number " + i, status: "next" }); });
+    await on();
+    await p.click(".coach-limits summary"); await p.fill(".coach-limits [data-act-change='coach-cap']", "5"); await p.dispatchEvent(".coach-limits [data-act-change='coach-cap']", "change"); await settle(p);
+    ok(await ev(() => S.settings.coach.cap === 5) && /You have 6 open tasks and set yourself a limit of 5\. One in, one out: decide on 1 before adding more\./.test(await body()), "over the limit: the coach says so");
+    await ev(() => { createTask({ title: "Do one more thing", status: "next" }); }); await p.waitForFunction(() => /That makes 7 open tasks; your limit is 5/.test(document.body.innerText));
+    ok(true, "adding a task over the limit gets a one in, one out reminder");
+    ok(await ev(() => !!S.tasks && Object.values(S.tasks).length === 7), "and the task is added all the same: nothing is blocked");
+    /* the record: six five-minute starts three weeks ago, four of them finished the next day */
+    await ev(() => {
+      const at = Date.now() - 21 * 864e5; const ids = Object.keys(S.tasks).slice(0, 6); const log = ids.map(id => ({ at, tech: "five", id }));
+      ids.slice(0, 4).forEach(id => { const t = S.tasks[id]; t.status = "done"; t.completedAt = at + 864e5; });
+      setSetting("coach", Object.assign({}, S.settings.coach, { log })); renderBody();
+    });
+    ok(/Start for 5 minutes: used 6 times, and the task got done within 3 days in 67% of them\./.test(await p.innerText(".coach-history")), "the history says how often a technique was followed by a finished task");
+    ok(/In the last 7 days you added 7 tasks and finished 0: the list grew by 7\./.test(await p.innerText(".coach-history")), "and whether the list is growing");
+    await p.click(".coach-now [data-act='coach-five']"); await settle(p);
+    ok(await ev(() => S.settings.coach.log.length === 7 && S.settings.coach.log[6].tech === "five" && !!S.tasks[S.settings.coach.log[6].id]), "Start for 5 minutes is recorded with its task");
+  });
 
 });

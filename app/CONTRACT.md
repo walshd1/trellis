@@ -3117,7 +3117,8 @@ tasks on the device, sends nothing and needs no AI provider.
   shows the switch and the methods as reading matter; nothing is suggested anywhere. On: the page shows its cards and the
   `body:focus` layer puts the "Do this now" card above the Focus page (not while a work session runs), with Turn off on it.
 - Data: `settings.coach = {sorted: {taskId: day}, hide: {observationId: day}, hours, shape, method, planned, closed,
-  energy, snooze: {nudgeId: ms}, body, asked: {taskId: day}}`, not in
+  energy, snooze: {nudgeId: ms}, body, asked: {taskId: day}, cap, wip, slack, clear: {taskId: 1}, nochase: {taskId: 1},
+  seen: {taskId: day}, log: [{at, tech, id}]}`, not in
   `SYNC_KEYS`; `CoachCore.tidy` drops entries of closed tasks and past days at every write. Everything else it writes is
   ordinary task data (the tags `urgent` and `important` that the Eisenhower board preset reads, `myDay`, `focused`,
   `planned`, `steps`, `notes`, `status`) and habit counters (`settings.counters`), so it syncs like any other edit.
@@ -3143,6 +3144,20 @@ tasks on the device, sends nothing and needs no AI provider.
   input: status `waiting` with `assignee` and a note, offered at the next-action step), a next action
   (the head of `steps`), and Someday only for a task that is wanted, has no deadline and that nothing depends on. No
   bulk move exists on purpose.
+- Keeping the list short and startable. `vague(title, english)` ("short": one word; "noVerb": two English words not
+  starting with a verb of `VERBS`) and `vagueTasks` (not Inbox, not waiting, not in `coach.clear`); session `sharpen`
+  renames or writes `coach.clear[taskId]`. `started(tasks, begun)` (some steps done and some not, or focus time in
+  the last 14 days) against `wipLimit(co)` (`coach.wip`, 3 when unset, 0 off): observation `wip`, session `finish`,
+  and `whatNow(…, begun, limit)` offers a started task first (reason `finish`). `capacity(…, fill)` with `SLACK` (0.7)
+  unless `coach.slack === false`. `coach.cap`: observation `overCap`, and a `task:save` hook shows one reminder when a
+  task just created by the person takes the list over it (at most one in ten minutes; nothing is blocked).
+  `noFollowUp` (waiting, no `reviewAt`, not in `coach.nochase`): observation `noChase`, session `chase` sets
+  `reviewAt`. `somedayDue` (someday, untouched 90 days, not in `coach.seen` within 90 days): observation `someday`,
+  session `someday` (keep writes `coach.seen[taskId] = day`, start sets status `next`, let go archives).
+- What works for this person. `coach.log = [{at, tech, id}]` (`logUse`, newest 300; `TECH`: five, ifThen, woop, next,
+  plan, each with the days a task has to get done). `evidence(log, tasksById, now)` gives used, judged, done and a
+  rate from five judged uses; `outcomes(tasks, log, today, now)` gives open, added, finished, net, oldest, planned and
+  planDone. Both are shown in "What your history says". Per device, like the rest of `coach`.
 - Nudges (`CoachCore.nudges`, shown with the observations and as one line on the Focus card): `late`, `break` (a
   `focusRun` of fifty minutes in `metrics[today].focusSessions`), `planDone`, `close`, `lapse`, `lowEnergy`, `progress`,
   `energy`, `freshStart`. Later / Not now writes `coach.snooze[id]` (`snoozeUntil`); `coach.body === false` drops the

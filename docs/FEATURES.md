@@ -282,6 +282,12 @@ The daily and weekly review, the planner, the calendar and focus. Chapter: [guid
 | Coach | Suggests one task to do now with the reason, and starts a five-minute timer on it. Off until you switch Coaching mode on. | Sidebar → Extras → **Coach** |
 | Decide on neglected tasks | Asks five questions of a task untouched for a month (still needed, what if never done, by when, right person, next action) and archives it, hands it off to someone else (the whole task becomes theirs), moves it to Waiting For (still yours, waiting for input), gives it a next action, or offers Someday only when the answers allow it. | Coach → **Decide on neglected tasks** |
 | Energy and nudges | Offers a small task when your energy is low and the one you put off when it is high; suggests a break after fifty minutes of focus, closing the day in the evening and stopping at night. Can be switched off. | Coach; Focus page |
+| Sharpen vague tasks | Finds one-word and vague task titles and asks what exactly you will do. | Coach → **Sharpen vague tasks** |
+| Limits on the list and on work in progress | Reminds you when the list passes a size you set (one in, one out) and when more tasks are started than your limit; offers a started task before a new one. | Coach → **Your limits**; **Finish what is started** |
+| Slack in the day plan | Plans 70% of your hours and leaves the rest for what comes up. | Coach → **Plan the day**; **Your limits** |
+| Follow-up dates for Waiting For | Asks when you will check on each thing you are waiting for. | Coach → **Set follow-up dates** |
+| Someday review | Brings back Someday tasks untouched for three months: keep, make active or let go. | Coach → **Review Someday** |
+| What works for you | Shows whether your list is growing, how much of your day plans got done, and how often each coach technique was followed by a finished task. | Coach → **What your history says** |
 | Picture it, then plan | Records the best outcome, the obstacle in you and an if-then plan on a task. | Coach → **Picture it, then plan** |
 | One-minute reset | Guides six slow breaths, then a move away from the screen. | Coach → **One-minute reset** |
 | Close the day | Shows what got done, moves what is left to tomorrow or off the plan, and sets tomorrow's first task. | Coach → **Close the day** |

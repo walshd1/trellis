@@ -115,12 +115,14 @@ const CoachCore = (() => {
     else { slots(135).forEach(({ slot, n }) => take(slot, n, t => sizeOf(t) === slot)); slots(135).forEach(({ slot, n }) => { pool.forEach(t => { if (out[slot].length < n && !used.has(t.id) && slot !== "big") { out[slot].push(t.id); used.add(t.id); } }); }); }
     return out;
   }
+  const SLACK = 0.7; // the share of a day a plan may take
   /** Whether a plan fits the day. tasks: the planned tasks; hours: what the day has; ratio: how long tasks really take
    *  against their estimates (calibration().ratio, 1 when unknown). → {minutes (estimated), real (corrected), room
-   *  (minutes the day has), unknown (tasks with no estimate), over (true when real is more than the room)}. */
-  function capacity(tasks, hours, ratio = 1) {
+   *  (minutes the day has), unknown (tasks with no estimate), over (true when real is more than the room)}. fill: the
+   *  share of the day a plan may take (SLACK, 0.7, leaves room for what comes up; 1 counts the whole day). */
+  function capacity(tasks, hours, ratio = 1, fill = 1) {
     const minutes = tasks.reduce((a, t) => a + (+t.estimate || 0), 0);
-    const real = Math.round(minutes * (ratio > 0 ? ratio : 1)); const room = Math.round((+hours > 0 ? +hours : 6) * 60);
+    const real = Math.round(minutes * (ratio > 0 ? ratio : 1)); const room = Math.round((+hours > 0 ? +hours : 6) * 60 * (fill > 0 && fill <= 1 ? fill : 1));
     return { minutes, real, room, unknown: tasks.filter(t => !(+t.estimate > 0)).length, over: real > room };
   }
 
@@ -147,9 +149,12 @@ const CoachCore = (() => {
     return out;
   }
   /** One task to do now, so nobody has to choose from a list: the heaviest candidate not in skip (ids already turned
-   *  down), matched to energy ("low", "ok", "high" or "") when it is given. → {t, reasons, left (how many others)} or null. */
-  function whatNow(tasks, today, skip = [], energy = "") {
+   *  down), matched to energy ("low", "ok", "high" or "") when it is given. begun: ids of started tasks (started()),
+   *  limit: how many may be in progress (0: no limit). → {t, reasons, left (how many others)} or null. */
+  function whatNow(tasks, today, skip = [], energy = "", begun = [], limit = 0) {
     const c = candidates(tasks, today, Infinity).filter(t => !skip.includes(t.id)); if (!c.length) return null;
+    /* At or over the limit on started tasks, the next task is one already started: finishing comes before starting. */
+    if (limit > 0 && begun.length >= limit) { const f = c.find(x => begun.includes(x.id)); if (f) return { t: f, reasons: ["finish"].concat(reasons(f, today)), left: c.length - 1 }; }
     /* Match the task to the energy the person reports: low → the heaviest task of half an hour or less (else the first
        that is not big); high → the one put off most (the frog), when there is one worth the name. */
     let t = c[0], why = [];
@@ -232,7 +237,7 @@ const CoachCore = (() => {
     const focused = act.filter(t => t.focused).length;
     if (co.planned !== today && !focused && nextish.length >= 5) add("noPlanToday", 48, { n: nextish.length, session: "plan" });
     const dueToday = act.filter(t => day(t.due) === today || day(t.myDay) === today || t.focused);
-    const cal = calibration(tasks); const cap = capacity(dueToday, co.hours, cal.ratio || 1);
+    const cal = calibration(tasks); const cap = capacity(dueToday, co.hours, cal.ratio || 1, co.slack === false ? 1 : SLACK);
     if (dueToday.length >= 3 && cap.over) add("tooMuch", 60, { n: dueToday.length, real: cap.real, room: cap.room, session: "plan" });
     if (cal.ratio >= 1.3) add("estimates", 25, { ratio: cal.ratio, n: cal.n });
     const quick = quickWins(tasks, today).length; if (quick >= 3) add("quick", 20, { n: quick, session: "quick" });
@@ -241,6 +246,12 @@ const CoachCore = (() => {
     if (waiting >= 3) add("waiting", 22, { n: waiting, route: "waiting" });
     const neg = neglected(tasks, today, now, co.asked);
     if (neg.length >= 3) add("neglected", 42 + Math.min(15, neg.length), { n: neg.length, of: act.length, oldest: daysBetween(day(new Date(neg[0].updatedAt || neg[0].createdAt).toISOString()), today), session: "ask" });
+    if (+co.cap > 0 && act.length > +co.cap) add("overCap", 58, { n: act.length, cap: +co.cap, over: act.length - +co.cap, session: "ask" });
+    const vg = vagueTasks(tasks, co.clear, s.english !== false); if (vg.length >= 3) add("vague", 33, { n: vg.length, title: vg[0].title || "", session: "sharpen" });
+    const wip = started(tasks, s.begun || []); const lim = wipLimit(co);
+    if (lim && wip.length > lim) add("wip", 46, { n: wip.length, limit: lim, session: "finish" });
+    const nc = noFollowUp(tasks, co.nochase); if (nc.length) add("noChase", 24 + Math.min(10, nc.length), { n: nc.length, session: "chase" });
+    const sd = somedayDue(tasks, today, now, co.seen); if (sd.length >= 3) add("someday", 18, { n: sd.length, session: "someday" });
     const vp = vitalProjects(tasks, now); if (vp.total >= 15 && vp.projects.length >= 4 && vp.top <= Math.ceil(vp.projects.length / 3)) add("vital", 15, { top: vp.top, of: vp.projects.length, share: Math.round(vp.share * 100), session: "vital" });
     return out.sort((a, b) => b.w - a.w);
   }
@@ -346,17 +357,82 @@ const CoachCore = (() => {
     const p = {}; Object.keys(QUIZ).forEach(q => { const a = QUIZ[q][answers && answers[q]]; if (a) Object.keys(a).forEach(m => { p[m] = (p[m] || 0) + a[m]; }); });
     return METHODS.map((id, i) => ({ id, points: p[id] || 0, i })).filter(x => x.points > 0).sort((a, b) => b.points - a.points || a.i - b.i).slice(0, 3).map(({ id, points }) => ({ id, points }));
   }
+  /* ----- keeping the list short and startable ----- */
+  /* Words an English task title can start with and be an action. Only used for two-word titles, so the list can be short. */
+  const VERBS = new Set("add,ask,book,buy,call,cancel,change,check,choose,clean,clear,close,collect,compare,confirm,cook,copy,create,decide,delete,deliver,draft,draw,email,file,fill,find,finish,fix,get,give,install,invite,learn,list,mail,make,measure,meet,merge,message,move,open,order,pack,pay,phone,pick,plan,post,prepare,print,read,record,register,remove,renew,repair,replace,reply,research,return,review,run,scan,schedule,sell,send,set,ship,sign,sort,start,submit,test,text,tidy,update,upload,visit,wash,watch,water,write".split(","));
+  /** Why a title is too vague to start on: "short" (one word, such as "Website"), "noVerb" (two words that do not begin
+   *  with an action, such as "Mum birthday"; English only) or "" when it reads as something to do. */
+  function vague(title, english = true) {
+    const w = String(title || "").trim().split(/\s+/).filter(Boolean);
+    if (w.length === 1) return "short";
+    return english && w.length === 2 && !VERBS.has(w[0].toLowerCase().replace(/[^a-z]/g, "")) ? "noVerb" : "";
+  }
+  /** The active, clarified tasks (not Inbox, not waiting) whose title is vague and that the person has not called clear
+   *  enough (clear: {taskId: 1}). */
+  const vagueTasks = (tasks, clear, english = true) => tasks.filter(t => active(t) && t.status !== "inbox" && t.status !== "waiting" && !own(clear, t.id) && vague(t.title, english));
+  const own = (o, k) => !!(o && o[k]); // the maps hold 1 or a day, never a falsy value
+  /** How many tasks may be in progress at once: settings.coach.wip (0 turns the limit off), 3 when not set. */
+  const wipLimit = co => (co && co.wip != null ? Math.max(0, +co.wip || 0) : 3);
+  /** Tasks that are started and not finished: active, not waiting, and either some but not all of their steps are done
+   *  or they are in begun (ids of tasks with recent focus time). Finishing these comes before starting another. */
+  function started(tasks, begun = []) {
+    return tasks.filter(t => active(t) && t.status !== "waiting" && t.status !== "inbox" && (begun.includes(t.id) || (Array.isArray(t.steps) && t.steps.some(x => x.done) && t.steps.some(x => !x.done))));
+  }
+  /** Waiting For tasks with no follow-up date (reviewAt), which are waited for and then forgotten; none: {taskId: 1}
+   *  for those the person said need no follow-up. */
+  const noFollowUp = (tasks, none) => tasks.filter(t => active(t) && t.status === "waiting" && !t.reviewAt && !own(none, t.id));
+  /** Someday tasks to look at again: open, not touched for days (90) or more, and not seen (seen: {taskId:
+   *  "YYYY-MM-DD"}) in that time. Oldest first. A Someday list nobody reviews is where tasks go to be forgotten. */
+  function somedayDue(tasks, today, now, seen, days = 90) {
+    return tasks.filter(t => open(t) && t.status === "someday" && now - (t.updatedAt || t.createdAt || now) >= days * DAY && !(own(seen, t.id) && daysBetween(seen[t.id], today) < days))
+      .sort((x, y) => (x.updatedAt || x.createdAt || 0) - (y.updatedAt || y.createdAt || 0));
+  }
+
+  /* ----- what works for this person ----- */
+  /* The techniques whose use is recorded, and how long (days) a task has to get done for the use to count as worked. */
+  const TECH = { five: 3, ifThen: 3, woop: 3, next: 3, plan: 1 };
+  /** The log with one more use: {at (ms), tech, id (task)}. The newest max (300) are kept. */
+  const logUse = (log, tech, id, now, max = 300) => (Array.isArray(log) ? log : []).concat([{ at: now, tech, id }]).slice(-max);
+  /** What the log says per technique: [{tech, used, judged, done, rate}], most used first. A use is judged once its
+   *  task is done or its days have passed; it worked when the task was completed within those days. Uses whose task is
+   *  gone are left out. rate is done / judged, or null with fewer than min (5) judged uses: too few to say anything. */
+  function evidence(log, tasksById, now, min = 5) {
+    const by = {};
+    (Array.isArray(log) ? log : []).forEach(u => {
+      const t = tasksById[u.id]; const days = TECH[u.tech]; if (!t || t.deletedAt || !days) return;
+      const r = by[u.tech] = by[u.tech] || { tech: u.tech, used: 0, judged: 0, done: 0, rate: null }; r.used++;
+      const ok = t.status === "done" && t.completedAt >= u.at && t.completedAt - u.at <= days * DAY;
+      if (ok || now - u.at > days * DAY) { r.judged++; if (ok) r.done++; }
+    });
+    return Object.keys(by).map(k => by[k]).map(r => Object.assign(r, { rate: r.judged >= min ? Math.round(r.done / r.judged * 100) / 100 : null })).sort((a, b) => b.used - a.used);
+  }
+  /** How the list itself is doing: {open (active tasks), added and finished (in the last 7 days), net (added -
+   *  finished: above zero the list is growing), oldest (days since the oldest active task was created), planned and
+   *  planDone (tasks put on a day plan in the 14 days before today, and how many were done within a day)}. */
+  function outcomes(tasks, log, today, now) {
+    const act = tasks.filter(active); const week = now - 7 * DAY;
+    const added = tasks.filter(t => !t.deletedAt && t.status !== "reference" && t.createdAt >= week).length;
+    const finished = tasks.filter(t => !t.deletedAt && t.status === "done" && t.completedAt >= week).length;
+    const first = act.reduce((a, t) => Math.min(a, t.createdAt || now), now);
+    const by = {}; tasks.forEach(t => { by[t.id] = t; });
+    const plans = (Array.isArray(log) ? log : []).filter(u => u.tech === "plan" && now - u.at <= 15 * DAY && now - u.at > DAY && by[u.id] && !by[u.id].deletedAt);
+    return { open: act.length, added, finished, net: added - finished, oldest: Math.floor((now - first) / DAY), planned: plans.length,
+      planDone: plans.filter(u => by[u.id].status === "done" && by[u.id].completedAt >= u.at && by[u.id].completedAt - u.at <= DAY).length };
+  }
+
   /** settings.coach without entries that no longer matter: sorted ids of tasks that are gone or closed, hidden
-   *  observations whose day has come, nudges whose snooze is over (now, ms) and an energy answer of another day. → a new object (the input is not changed). */
+   *  observations whose day has come, nudges whose snooze is over (now, ms), an energy answer of another day, and the notes about tasks (clear, nochase,
+   *  seen) that are closed or gone. → a new object (the input is not changed). */
   function tidy(co, tasksById, today, now = 0) {
     const out = Object.assign({}, co, { sorted: {}, hide: {} });
     if (co && co.asked) { out.asked = {}; Object.keys(co.asked).forEach(id => { if (active(tasksById[id]) && daysBetween(co.asked[id], today) < 30) out.asked[id] = co.asked[id]; }); }
     if (co && co.snooze) { out.snooze = {}; Object.keys(co.snooze).forEach(id => { if (co.snooze[id] > now) out.snooze[id] = co.snooze[id]; }); }
     if (co && co.energy && co.energy.day !== today) delete out.energy;
+    ["clear", "nochase", "seen"].forEach(k => { if (co && co[k]) { out[k] = {}; Object.keys(co[k]).forEach(id => { if (open(tasksById[id])) out[k][id] = co[k][id]; }); } });
     Object.keys((co && co.sorted) || {}).forEach(id => { if (active(tasksById[id])) out.sorted[id] = co.sorted[id]; });
     Object.keys((co && co.hide) || {}).forEach(id => { if (co.hide[id] > today) out.hide[id] = co.hide[id]; });
     return out;
   }
-  return { QUADRANTS, REASONS, METHODS, QUIZ, SHAPES, active, daysBetween, quadrant, unsorted, urgency, sortTags, vitalQuota, vitalProjects, slots, sizeOf, weight, candidates, frog, propose, capacity, quickWins, stuck, reasons, whatNow, ifThen, aiFit, aiSplit, aiPrompt, calibration, peakHours, observations, neglected, ASK_STEPS, askState, focusRun, dayState, nudges, snoozeUntil, woop, breath, recommend, tidy };
+  return { QUADRANTS, REASONS, METHODS, QUIZ, SHAPES, active, daysBetween, quadrant, unsorted, urgency, sortTags, vitalQuota, vitalProjects, slots, sizeOf, weight, candidates, frog, propose, capacity, quickWins, stuck, reasons, whatNow, ifThen, aiFit, aiSplit, aiPrompt, calibration, peakHours, observations, neglected, ASK_STEPS, askState, focusRun, dayState, nudges, snoozeUntil, woop, breath, recommend, tidy, SLACK, vague, vagueTasks, wipLimit, started, noFollowUp, somedayDue, TECH, logUse, evidence, outcomes };
 })();
 try { module.exports = CoachCore; } catch (e) { /* browser */ }
