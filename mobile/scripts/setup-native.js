@@ -21,12 +21,14 @@
  *             microphone usage texts.
  *    Round 10 (wave D): the sources in mobile/native/ are copied in. Android: the calendar provider plugin (201) with its
  *             permissions, registered in MainActivity. iOS: the App Group and EventKit plugins (27, 246, 201) in the App
- *             target, registered by TrellisBridgeViewController (Main.storyboard points at it), the App Group entitlement and
+ *             target, registered by TrellisBridgeViewController (CapacitorView.swift makes it), the App Group entitlement and
  *             calendar usage text; the Share Extension (27) and App Intents (246) sources are copied to ios/App/ShareExtension
- *             and ios/App/TrellisIntents. Xcode targets cannot be created from a script: add the Swift files to their targets,
- *             create a Share Extension target from ios/App/ShareExtension (Info.plist there) and an App Intents extension (or add
- *             TrellisIntents.swift to the App target), and give App, extension and intents the App Group
- *             group.app.trellis.tasks. Shared/TrellisQueue.swift belongs to all three.
+ *             and ios/App/TrellisIntents. The plug-ins, TrellisQueue.swift and TrellisIntents.swift are added to the
+ *             App target in project.pbxproj (pbxprojWithSources), and the template's CapacitorView.swift is pointed at
+ *             TrellisBridgeViewController (capacitorViewWithBridge; the template has had no Main.storyboard since
+ *             Capacitor 8). A new target is not made here: create the Share Extension target in Xcode from
+ *             ios/App/ShareExtension (Info.plist and TrellisQueue.swift there), and give the App and the extension the
+ *             App Group group.app.trellis.tasks.
  *    Version: Android versionName / versionCode and iOS MARKETING_VERSION / CURRENT_PROJECT_VERSION from the root
  *             package.json (scripts/version.js androidVersion / appleVersion).
  * 4. `npx cap sync <platform>`.
@@ -130,6 +132,32 @@ function pbxprojWithVersion(pbx, v = V.rootVersion()) {
   const { marketingVersion, buildNumber } = V.appleVersion(v);
   return sub(sub(pbx, /(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`, "MARKETING_VERSION"), /(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`, "CURRENT_PROJECT_VERSION");
 }
+/** The Swift sources of the iOS App target that the app itself brings (path: relative to ios/App/App, where patchIOS
+ *  copies them). TrellisIntents.swift is in the App target, so the Shortcuts actions need no extension of their own. */
+const IOS_APP_SOURCES = ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisSpeechPlugin.swift", "TrellisBridgeViewController.swift", "TrellisQueue.swift"]
+  .map(name => ({ name, path: name })).concat([{ name: "TrellisIntents.swift", path: "../TrellisIntents/TrellisIntents.swift" }]);
+/** A 24-digit object id for the project file, the same on every run for the same name and kind. */
+const pbxId = (kind, name) => ("7E11" + require("node:crypto").createHash("sha256").update(kind + ":" + name).digest("hex").slice(0, 20)).toUpperCase();
+/** Add Swift sources to the App target in the generated App.xcodeproj/project.pbxproj text: a file reference, a place
+ *  in the App group beside AppDelegate.swift, a build file and a line in the target's Sources phase for each. Without
+ *  this the copied files are on disk but compiled into nothing. Idempotent; throws when an anchor is missing. */
+function pbxprojWithSources(pbx, files = IOS_APP_SOURCES) {
+  for (const f of files) {
+    const ref = pbxId("ref", f.name), build = pbxId("build", f.name);
+    if (pbx.includes(ref)) continue;
+    const loc = f.path === f.name ? `path = ${f.name};` : `name = ${f.name}; path = ${f.path};`;
+    pbx = sub(pbx, /(\/\* End PBXBuildFile section \*\/)/, `\t\t${build} /* ${f.name} in Sources */ = {isa = PBXBuildFile; fileRef = ${ref} /* ${f.name} */; };\n$1`, "PBXBuildFile section");
+    pbx = sub(pbx, /(\/\* End PBXFileReference section \*\/)/, `\t\t${ref} /* ${f.name} */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; ${loc} sourceTree = "<group>"; };\n$1`, "PBXFileReference section");
+    pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* AppDelegate\.swift \*\/,)/, `$1\n$2${ref} /* ${f.name} */,`, "the App group (AppDelegate.swift)");
+    pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* AppDelegate\.swift in Sources \*\/,)/, `$1\n$2${build} /* ${f.name} in Sources */,`, "the Sources phase (AppDelegate.swift)");
+  }
+  return pbx;
+}
+/** The template's CapacitorView.swift (the SwiftUI app of Capacitor 8 and later, which has no Main.storyboard) with the
+ *  bridge view controller made by TrellisBridgeViewController, which registers the app's own plugins. Idempotent. */
+function capacitorViewWithBridge(text) {
+  return once(text, "TrellisBridgeViewController()", t => sub(t, /\bCAPBridgeViewController\(\)/, "TrellisBridgeViewController()", "CAPBridgeViewController() in CapacitorView.swift"));
+}
 /** The generated AndroidManifest.xml text with every Trellis patch: permissions, deep links, OAuth schemes, Share to
  *  Trellis, the Quick Settings tile, launcher shortcuts and no backups. Idempotent; throws when an anchor is missing. */
 function patchAndroidManifest(m, appId, oauthSchemes = OAUTH_SCHEMES) {
@@ -177,7 +205,7 @@ function patchGradle(g, v = V.rootVersion()) {
     }`, "release signing config"), /(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`, "release signing in buildTypes"));
   return gradleWithVersion(g, v);
 }
-if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion, patchAndroidManifest, patchGradle, sub, once }; return; }
+if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion, pbxprojWithSources, capacitorViewWithBridge, IOS_APP_SOURCES, patchAndroidManifest, patchGradle, sub, once }; return; }
 
 function patchAndroid() {
   const A = path.join(MOBILE, "android", "app", "src", "main");
@@ -291,13 +319,17 @@ function patchIOS() {
     write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));
   const sb = path.join(appDir, "Base.lproj", "Main.storyboard");
   if (fs.existsSync(sb)) write(sb, once(read(sb), 'customClass="TrellisBridgeViewController"', s => sub(s, /customClass="CAPBridgeViewController" customModule="Capacitor"/, 'customClass="TrellisBridgeViewController" customModule="App" customModuleProvider="target"', "Main.storyboard bridge view controller")));
-  console.log("iOS: add the copied Swift files and the Share Extension / App Intents targets in Xcode (see the header of scripts/setup-native.js)");
+  // Capacitor 8 and later: a SwiftUI app with no Main.storyboard; its CapacitorView makes the bridge view controller
+  const view = path.join(appDir, "CapacitorView.swift");
+  if (fs.existsSync(view)) write(view, capacitorViewWithBridge(read(view)));
+  else if (!fs.existsSync(sb)) throw new Error("setup-native: neither Main.storyboard nor CapacitorView.swift: the app's own plugins would not be registered");
+  console.log("iOS: the Share Extension target still has to be added in Xcode (see the header of scripts/setup-native.js)");
   const icon = path.join(appDir, "Assets.xcassets", "AppIcon.appiconset");
   if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));
   const splash = path.join(appDir, "Assets.xcassets", "Splash.imageset");
   if (fs.existsSync(splash)) for (const f of fs.readdirSync(splash)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "splash.png"), path.join(splash, f));
   const pbx = path.join(MOBILE, "ios", "App", "App.xcodeproj", "project.pbxproj");
-  if (fs.existsSync(pbx)) write(pbx, pbxprojWithVersion(read(pbx)));
+  if (fs.existsSync(pbx)) write(pbx, pbxprojWithSources(pbxprojWithVersion(read(pbx))));
   console.log("patched ios/");
 }
 

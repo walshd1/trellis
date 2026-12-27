@@ -18,10 +18,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
   wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- iOS: the app's own Swift code is now part of the build. `mobile/scripts/setup-native.js` copied the plug-ins
+  (App Group, calendar, name resolution, speech), the capture queue and the Shortcuts intents into the generated
+  project but put them in no target, and it pointed a `Main.storyboard` at the bridge view controller that the
+  Capacitor template no longer has, so the plug-ins were neither compiled nor registered. The script now adds the
+  files to the App target (`pbxprojWithSources`) and makes the template's `CapacitorView.swift` create
+  `TrellisBridgeViewController` (`capacitorViewWithBridge`); it stops when neither hook exists. The Share Extension
+  target is still added by hand. Tests: app/test/setup-native.test.js SN-05, SN-06.
 - CI: a CodeQL scan of the iOS shell's Swift code (`.github/workflows/codeql-swift.yml`): it generates the Capacitor
-  Xcode project, builds it unsigned on macOS and uploads the result to code scanning. Weekly, by hand, and when the
-  Swift sources or mobile dependencies change on main. Swift stays unticked in GitHub's default setup, which cannot
-  build a project that is not committed. Checked by scripts/ci-policy.test.js (CIP-02).
+  Xcode project, builds it unsigned on macOS, prints each finding and fails on one in the app's own code. Nothing is
+  uploaded, because GitHub refuses CodeQL results from a workflow while default setup is on. Weekly, by hand, and
+  when the Swift sources or mobile dependencies change on main. Checked by scripts/ci-policy.test.js (CIP-02).
 - Desktop (Linux): zbus 6.9.0 for the app's own D-Bus use (the device calendar, src/devcal.rs) and for notify-rust,
   which fixes RUSTSEC-2026-0724 there. zbus 6 has no blocking API, so each call now runs with `zbus::block_on`.
   zbus 5.19.0 (the Tauri 2 notification, opener and single-instance plug-ins) and 4.4.0 (keyring 3's secret-service)

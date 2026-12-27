@@ -3841,7 +3841,7 @@ HTTP, OAuth, file transports, task sources, calendar sync (Sources
 
 - Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: Sources keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and Sources.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires.
 - Defines (main: `Sources`): `Sources`
-- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, startup-split.test.js, todo-inert.smoke.js, wave11-notes.smoke.js*, wave9-data.smoke.js, worklog-sandbox.test.js*, ws2-gaps.test.js
+- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, setup-native.test.js*, startup-split.test.js, todo-inert.smoke.js, wave11-notes.smoke.js*, wave9-data.smoke.js, worklog-sandbox.test.js*, ws2-gaps.test.js
 
 <a id="f-js-integrations-accounts-js"></a>
 ### js/integrations/accounts.js
