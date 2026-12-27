@@ -7,6 +7,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- Coach (sidebar → Extras → Coach): help with doing the work and forming habits. Coaching mode is a switch, off by
+  default, that can be turned on and off at any point (the Coach page, or Turn off on its card on the Focus page). On, it
+  shows one task to do now with the reason and Start for 5 minutes; one suggestion about the list at a time, with Not
+  now; and guided sessions: Unstick a task (a first step and an if-then plan), Build a habit (a small action tied to a
+  daily cue, saved as a habit, no streak counting unless asked), Plan the day (1-3-5, six in order, or a frog and two,
+  checked against the hours of the day and how long your tasks really take), Hand to AI (which tasks an assistant could
+  draft, prepare, or should leave to you, with a prompt to copy; nothing is sent), Sort by importance (Eisenhower),
+  The vital few (Pareto) and Quick wins. Twelve methods are explained with how well each is studied, and a short quiz
+  suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
+  wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
+  app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
 - Pages (the last rows of docs/benchmarks/GAPS-XWIKI.md): a heart in the page header to like a page; "Do not allow
   sub-pages" in a page's More menu; "Edit section as Markdown" in a heading's block menu; "Export with sub-pages as
   HTML (.zip)"; a .csv file imported on its own becomes a page with a sub-page per row.

@@ -2261,6 +2261,14 @@
    "area": "taskwarrior",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
   },
+  "js/review/coach-core.js": {
+   "area": "review",
+   "note": "New: the coach's pure rules (CoachCore), the first file of the \"coach\" Lazy group of js/review/flows.js."
+  },
+  "js/review/coach.js": {
+   "area": "review",
+   "note": "New: the Coach page (one task to do now, guided sessions, methods), the \"coach\" Lazy group of js/review/flows.js."
+  },
   "js/review/agenda-core.js": {
    "area": "review",
    "note": "New: the agenda builder's pure data rules (AgendaCore), the first file of the \"agendas\" Lazy group of js/review/flows.js."

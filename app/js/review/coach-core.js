@@ -1,0 +1,257 @@
+/* The coach, the pure part (prefix coach): the rules behind the Coach page of js/review/coach.js. No DOM and no globals
+ * besides its own name: the first file of the Lazy group "coach" (registered by js/review/flows.js; loads on first use,
+ * or when the browser is idle while Coaching mode is on), and a CommonJS module in Node for its unit tests.
+ *
+ * What it works out from the task list, never changing it:
+ *   - the Eisenhower quadrant of a task (the tags urgent and important, as the Eisenhower board reads them), which open
+ *     tasks have not been sorted yet, and what the due date says about urgency (so the question asked is "does it
+ *     matter?", and urgency is a fact shown beside it, not a feeling);
+ *   - the vital few: how many tasks 20% of a list is, and which few projects hold most of the finished work;
+ *   - a day plan in one of three shapes (1-3-5, six in order, one frog and two more), the size of a task from its
+ *     estimate, and whether the plan fits the hours the day has, corrected by how long tasks really took;
+ *   - one task to do now, with the reasons for it (so a long list does not have to be chosen from), quick wins (an
+ *     estimate of five minutes or less) and stuck tasks (postponed often, or open and untouched for long);
+ *   - which tasks suit an AI assistant (a first draft to check), which only in part, and which need a person, from the
+ *     words of the title, with a prompt built from the task;
+ *   - how estimates compare with the time tracked, and the hours of the day most work is finished in;
+ *   - observations: at most a handful of plain statements about the list, each with the numbers behind it, ordered by
+ *     weight, of which the page shows one at a time;
+ *   - which method suits the answers of the short quiz.
+ *
+ * Data (settings.coach, kept on this device; not in lib/sync-merge.js SYNC_KEYS):
+ *   {sorted: {taskId: "YYYY-MM-DD"} (tasks sorted as neither urgent nor important and kept), hide: {observationId:
+ *    "YYYY-MM-DD"} (hidden until that day), hours (the hours a day has for tasks, default 6), shape ("135" | "six" |
+ *    "frog"), method (the quiz's answer), planned ("YYYY-MM-DD", the last day a plan was made)}
+ * settings.coachMode (true: Coaching mode is on. Off, the default, the Coach page shows only the switch and the methods,
+ *   and nothing is suggested anywhere).
+ * Tests: test/coach-core.test.js (COA-xx); the page: test/coach.smoke.js (COS-xx). */
+"use strict";
+const CoachCore = (() => {
+  const DAY = 864e5;
+  const day = s => (s ? String(s).slice(0, 10) : "");
+  const ms = d => Date.parse(d + "T00:00:00Z");
+  /** Whole days from day a to day b ("YYYY-MM-DD"); negative when b is before a. */
+  const daysBetween = (a, b) => Math.round((ms(b) - ms(a)) / DAY);
+  const open = t => !!t && !t.deletedAt && t.status !== "done" && t.status !== "archived";
+  /** Open tasks that are work to do: not reference material, not parked in Someday. */
+  const active = t => open(t) && t.status !== "reference" && t.status !== "someday";
+  const has = (t, tag) => Array.isArray(t.tags) && t.tags.includes(tag);
+  const median = a => { const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length ? (s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2) : 0; };
+
+  /* ----- Eisenhower ----- */
+  const QUADRANTS = ["do", "plan", "delegate", "drop"];
+  /** The quadrant the tags urgent and important put a task in: do, plan, delegate or drop. */
+  const quadrant = t => (has(t, "important") ? (has(t, "urgent") ? "do" : "plan") : has(t, "urgent") ? "delegate" : "drop");
+  /** Active tasks nobody has sorted: neither tag, and not kept as "neither" before. Oldest first, at most max. */
+  function unsorted(tasks, sorted = {}, max = Infinity) {
+    return tasks.filter(t => active(t) && !has(t, "urgent") && !has(t, "important") && !Object.hasOwn(sorted || {}, t.id))
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, max);
+  }
+  /** What the dates say about urgency: {kind: "overdue" | "soon" | "later" | "none", days} (days until the due date;
+   *  soon = within the next three days). A task with no due date is "none": nothing outside makes it urgent. */
+  function urgency(t, today) {
+    const d = day(t.due); if (!d) return { kind: "none", days: null };
+    const n = daysBetween(today, d);
+    return { kind: n < 0 ? "overdue" : n <= 3 ? "soon" : "later", days: n };
+  }
+  /** The tags of task t after sorting it as important and / or urgent (other tags kept, in order). */
+  function sortTags(t, important, urgent) {
+    const rest = (t.tags || []).filter(x => x !== "urgent" && x !== "important");
+    return rest.concat(important ? ["important"] : [], urgent ? ["urgent"] : []);
+  }
+
+  /* ----- the vital few ----- */
+  /** How many tasks to pick from a list of n: a fifth, at least one, at most ten. */
+  const vitalQuota = n => (n > 0 ? Math.min(10, Math.max(1, Math.round(n * 0.2))) : 0);
+  /** Where finished work went in the days before now: the smallest set of projects holding at least 80% of the tasks
+   *  completed. → {total, projects: [{id (null: no project), n}], top (how many of them make up the 80%), share}. */
+  function vitalProjects(tasks, now, days = 30) {
+    const by = new Map(); let total = 0;
+    tasks.forEach(t => { if (t && !t.deletedAt && t.completedAt && now - t.completedAt <= days * DAY && t.completedAt <= now) { const k = t.projectId || null; by.set(k, (by.get(k) || 0) + 1); total++; } });
+    const projects = [...by].map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n);
+    let acc = 0, top = 0; while (top < projects.length && acc < total * 0.8) acc += projects[top++].n;
+    return { total, projects, top, share: total ? acc / total : 0 };
+  }
+
+  /* ----- the day plan ----- */
+  const SHAPES = { 135: [["big", 1], ["medium", 3], ["small", 5]], six: [["ranked", 6]], frog: [["frog", 1], ["after", 2]] };
+  /** The slots of a shape, in order: [{slot, n}]. */
+  const slots = shape => (SHAPES[shape] || SHAPES[135]).map(([slot, n]) => ({ slot, n }));
+  /** A task's size from its estimate in minutes: big (90 or more), medium (30 to 89), small (less, or no estimate). */
+  const sizeOf = t => ((+t.estimate || 0) >= 90 ? "big" : (+t.estimate || 0) >= 30 ? "medium" : "small");
+  /** How much a task asks to be done first: due or overdue, important, priority, postponed, age. Higher is sooner. */
+  function weight(t, today) {
+    const u = urgency(t, today);
+    return (u.kind === "overdue" ? 40 : u.kind === "soon" ? 30 - u.days * 3 : 0) + (has(t, "important") ? 25 : 0) + (+t.priority || 0) * 4
+      + Math.min(15, (+t.pushCount || 0) * 3) + Math.min(10, t.createdAt ? Math.floor((ms(today) - t.createdAt) / (7 * DAY)) : 0) + (t.focused ? 12 : 0);
+  }
+  /** The tasks a day plan chooses from: active, started, not waiting on someone; heaviest first, at most max. Inbox
+   *  items come after every clarified task: they have not been looked at yet, but for someone who keeps everything in
+   *  the Inbox they are the list. */
+  function candidates(tasks, today, max = 40) {
+    return tasks.filter(t => active(t) && t.status !== "waiting" && !(day(t.start) > today))
+      .map(t => ({ t, w: weight(t, today) })).sort((a, b) => +(a.t.status === "inbox") - +(b.t.status === "inbox") || b.w - a.w || (a.t.createdAt || 0) - (b.t.createdAt || 0)).slice(0, max).map(x => x.t);
+  }
+  /** The frog: the important task put off most. Postponements count most, then importance and estimate. → task or null. */
+  function frog(tasks, today) {
+    const c = candidates(tasks, today, Infinity).map(t => ({ t, w: (+t.pushCount || 0) * 10 + (has(t, "important") ? 20 : 0) + (+t.priority || 0) * 5 + Math.min(20, (+t.estimate || 0) / 6) + Math.min(10, t.createdAt ? (ms(today) - t.createdAt) / (7 * DAY) : 0) }));
+    c.sort((a, b) => b.w - a.w);
+    return c.length && c[0].w > 0 ? c[0].t : null;
+  }
+  /** A first proposal for a shape: {slot: [task ids]}. 1-3-5 fills each size from the tasks of that size (then from what
+   *  is left); six in order takes the six heaviest; the frog shape takes the frog and the two heaviest others. */
+  function propose(shape, tasks, today) {
+    const pool = candidates(tasks, today); const out = {}; const used = new Set();
+    const take = (slot, n, pick) => { out[slot] = []; pool.forEach(t => { if (out[slot].length < n && !used.has(t.id) && pick(t)) { out[slot].push(t.id); used.add(t.id); } }); };
+    if (shape === "six") take("ranked", 6, () => true);
+    else if (shape === "frog") { const f = frog(tasks, today); out.frog = f ? [f.id] : []; if (f) used.add(f.id); take("after", 2, () => true); }
+    else { slots(135).forEach(({ slot, n }) => take(slot, n, t => sizeOf(t) === slot)); slots(135).forEach(({ slot, n }) => { pool.forEach(t => { if (out[slot].length < n && !used.has(t.id) && slot !== "big") { out[slot].push(t.id); used.add(t.id); } }); }); }
+    return out;
+  }
+  /** Whether a plan fits the day. tasks: the planned tasks; hours: what the day has; ratio: how long tasks really take
+   *  against their estimates (calibration().ratio, 1 when unknown). → {minutes (estimated), real (corrected), room
+   *  (minutes the day has), unknown (tasks with no estimate), over (true when real is more than the room)}. */
+  function capacity(tasks, hours, ratio = 1) {
+    const minutes = tasks.reduce((a, t) => a + (+t.estimate || 0), 0);
+    const real = Math.round(minutes * (ratio > 0 ? ratio : 1)); const room = Math.round((+hours > 0 ? +hours : 6) * 60);
+    return { minutes, real, room, unknown: tasks.filter(t => !(+t.estimate > 0)).length, over: real > room };
+  }
+
+  /* ----- quick wins and stuck tasks ----- */
+  /** Tasks that take five minutes or less by their estimate, shortest first. */
+  const quickWins = (tasks, today, max = 20) => candidates(tasks, today, Infinity).filter(t => +t.estimate > 0 && +t.estimate <= 5).sort((a, b) => a.estimate - b.estimate).slice(0, max);
+  /** Tasks that keep not happening: postponed three times or more, or active, older than 30 days and untouched for 21.
+   *  → [{t, pushed, age (days)}], most postponed first. */
+  function stuck(tasks, today, now, max = 10) {
+    return tasks.filter(t => active(t) && t.status !== "waiting").map(t => ({ t, pushed: +t.pushCount || 0, age: t.createdAt ? Math.floor((now - t.createdAt) / DAY) : 0, idle: t.updatedAt ? Math.floor((now - t.updatedAt) / DAY) : 0 }))
+      .filter(x => x.pushed >= 3 || (x.age >= 30 && x.idle >= 21)).sort((a, b) => b.pushed - a.pushed || b.age - a.age).slice(0, max).map(({ t, pushed, age }) => ({ t, pushed, age }));
+  }
+  const REASONS = ["big", "unclear", "dread", "dull", "blocked", "unneeded"];
+  /** Why a task is worth doing now, as ids the page puts into words: overdue, soon, important, priority, postponed,
+   *  focused, quick (five minutes or less). */
+  function reasons(t, today) {
+    const u = urgency(t, today); const out = [];
+    if (u.kind === "overdue" || u.kind === "soon") out.push(u.kind);
+    if (has(t, "important")) out.push("important");
+    if ((+t.priority || 0) >= 3) out.push("priority");
+    if ((+t.pushCount || 0) >= 3) out.push("postponed");
+    if (t.focused) out.push("focused");
+    if (+t.estimate > 0 && +t.estimate <= 5) out.push("quick");
+    return out;
+  }
+  /** One task to do now, so nobody has to choose from a list: the heaviest candidate not in skip (ids already turned
+   *  down). → {t, reasons, left (how many others there are)} or null. */
+  function whatNow(tasks, today, skip = []) {
+    const c = candidates(tasks, today, Infinity).filter(t => !skip.includes(t.id));
+    return c.length ? { t: c[0], reasons: reasons(c[0], today), left: c.length - 1 } : null;
+  }
+  /** The text an if-then plan adds to a task's notes: "If <when>, then I will <what>." (both trimmed; "" when one is empty). */
+  function ifThen(when, what, words = ["If", "then I will"]) {
+    const a = String(when || "").trim().replace(/[.,;]+$/, ""), b = String(what || "").trim().replace(/\.+$/, "");
+    return a && b ? `${words[0]} ${a}, ${words[1]} ${b}.` : "";
+  }
+
+  /* ----- handing work to an AI assistant ----- */
+  /* Words in a task's title that say what kind of work it is (English; a title in another language matches none and is
+     left as "unknown"). good: text and information work an assistant does well as a first draft. keep: work that needs a
+     person (being there, a relationship, a signature, money, health, a decision someone answers for). care: private
+     material that should not be pasted into a service without thought. */
+  const AI_WORDS = {
+    good: /\b(draft|write|rewrite|reword|summari[sz]e|summary|outline|brainstorm|ideas? for|research|compare|comparison|translate|proofread|edit|review (the )?(text|draft|doc|document|copy)|explain|list of|plan (the|a|an|for)|agenda|template|checklist|describe|reply to|respond to|email|letter|cover letter|blog|post|report|slides?|presentation|spreadsheet|formula|regex|script|code|refactor|debug|test cases?|documentation|docs|notes from|minutes|rename|categori[sz]e|tag)\b/i,
+    keep: /\b(call|phone|ring|meet|meeting with|visit|buy|pick up|collect|drop off|deliver|pay|sign|book|appointment|doctor|dentist|vet|gym|run|walk|clean|tidy|wash|cook|fix|repair|install|assemble|pack|post (the|a) (letter|parcel)|interview|hire|fire|fired|firing|apologi[sz]e|thank|decide|approve|negotiate|vote|attend|drive|travel|bank|tax return)\b/i,
+    care: /\b(password|passport|salary|payroll|medical|diagnosis|health record|bank|account number|contract|legal|lawsuit|confidential|nda|secret|ssn|national insurance|tax|invoice|client data|customer data|personal data|hr|disciplinary|performance review)\b/i,
+  };
+  /** How well a task suits an AI assistant, from the words of its title: {fit: "good" (a first draft to check) | "partly"
+   *  (an assistant can prepare it; a person does it) | "poor" | "unknown", why: [ids], care (true: private material)}.
+   *  why ids: draft (text or information work), human (needs a person), private. A guess from words, never a rule. */
+  function aiFit(t) {
+    const title = String((t && t.title) || ""); const good = AI_WORDS.good.test(title), keep = AI_WORDS.keep.test(title), care = AI_WORDS.care.test(title);
+    const why = [].concat(good ? ["draft"] : [], keep ? ["human"] : [], care ? ["private"] : []);
+    return { fit: good && !keep ? "good" : good && keep ? "partly" : keep ? "poor" : "unknown", why, care };
+  }
+  /** The ready tasks sorted into what an assistant could take: {good: [task], partly: [task], poor: [task]} (at most max
+   *  each; tasks whose words say nothing are left out). */
+  function aiSplit(tasks, today, max = 15) {
+    const out = { good: [], partly: [], poor: [] };
+    candidates(tasks, today, Infinity).forEach(t => { const f = aiFit(t).fit; if (out[f] && out[f].length < max) out[f].push(t); });
+    return out;
+  }
+  /** A prompt for an assistant, built from a task: what to produce, the notes as context, and a request to ask before
+   *  assuming. words: [intro, context label, closing] in the interface language. Nothing is sent; the page copies it. */
+  function aiPrompt(t, words) {
+    const notes = String(t.notes || "").trim().slice(0, 4000);
+    return [words[0] + " " + String(t.title || "").trim(), notes ? words[1] + "\n" + notes : "", words[2]].filter(Boolean).join("\n\n");
+  }
+
+  /* ----- what the history says ----- */
+  /** Estimates against tracked time over finished tasks that have both (minutes). → {n, ratio (the median of spent /
+   *  estimate, 0 with fewer than five samples), over (share that took longer than estimated)}. */
+  function calibration(tasks) {
+    const r = tasks.filter(t => t && !t.deletedAt && t.completedAt && +t.estimate > 0 && +t.timeSpent > 0).map(t => t.timeSpent / t.estimate).filter(x => x > 0.05 && x < 20);
+    return { n: r.length, ratio: r.length >= 5 ? Math.round(median(r) * 100) / 100 : 0, over: r.length ? r.filter(x => x > 1).length / r.length : 0 };
+  }
+  /** The three hours in a row most tasks were finished in, over the days before now (hourOf: ms → 0..23, the user's
+   *  clock). → {n, from (the first hour), share}, or null with fewer than 20 completions. */
+  function peakHours(tasks, now, hourOf, days = 60) {
+    const h = Array(24).fill(0); let n = 0;
+    tasks.forEach(t => { if (t && !t.deletedAt && t.completedAt && t.completedAt <= now && now - t.completedAt <= days * DAY) { h[hourOf(t.completedAt)]++; n++; } });
+    if (n < 20) return null;
+    let best = 0, from = 0; for (let i = 0; i <= 21; i++) { const s = h[i] + h[i + 1] + h[i + 2]; if (s > best) { best = s; from = i; } }
+    return { n, from, share: best / n };
+  }
+
+  /* ----- observations ----- */
+  /** Plain statements about the list, heaviest first: [{id, w, session? (the guided session that answers it), route?
+   *  (a page that does), …numbers}]. s: {tasks, today, now, settings, focusLimit}. Observations hidden until a later day
+   *  (settings.coach.hide) are left out. Nothing here counts streaks or missed days. */
+  function observations(s) {
+    const { tasks, today, now } = s; const st = s.settings || {}; const co = st.coach || {}; const out = [];
+    const act = tasks.filter(active); const add = (id, w, more) => { if (!(co.hide && co.hide[id] > today)) out.push(Object.assign({ id, w }, more)); };
+    const inbox = tasks.filter(t => open(t) && t.status === "inbox").length;
+    if (inbox >= 10) add("inbox", 50 + Math.min(20, inbox), { n: inbox, route: "inbox" });
+    const overdue = act.filter(t => day(t.due) && day(t.due) < today);
+    if (overdue.length >= 3) add("overdue", 55 + Math.min(20, overdue.length), { n: overdue.length, oldest: Math.max(...overdue.map(t => daysBetween(day(t.due), today))), session: "sort" });
+    const un = unsorted(tasks, co.sorted); const nextish = act.filter(t => t.status !== "waiting");
+    if (nextish.length >= 12 && un.length / nextish.length >= 0.6) add("unsorted", 45, { n: un.length, of: nextish.length, session: "sort" });
+    const urgentOnly = act.filter(t => has(t, "urgent")).length, planQ = act.filter(t => quadrant(t) === "plan").length;
+    if (urgentOnly >= 5 && planQ === 0) add("noPlan", 40, { n: urgentOnly, session: "sort" });
+    const st0 = stuck(tasks, today, now);
+    if (st0.length) add("stuck", 35 + Math.min(20, st0[0].pushed * 3), { n: st0.length, id0: st0[0].t.id, title: st0[0].t.title || "", pushed: st0[0].pushed, session: "unstick" });
+    const focused = act.filter(t => t.focused).length;
+    if (co.planned !== today && !focused && nextish.length >= 5) add("noPlanToday", 48, { n: nextish.length, session: "plan" });
+    const dueToday = act.filter(t => day(t.due) === today || day(t.myDay) === today || t.focused);
+    const cal = calibration(tasks); const cap = capacity(dueToday, co.hours, cal.ratio || 1);
+    if (dueToday.length >= 3 && cap.over) add("tooMuch", 60, { n: dueToday.length, real: cap.real, room: cap.room, session: "plan" });
+    if (cal.ratio >= 1.3) add("estimates", 25, { ratio: cal.ratio, n: cal.n });
+    const quick = quickWins(tasks, today).length; if (quick >= 3) add("quick", 20, { n: quick, session: "quick" });
+    const last = day(st.lastReview); if (act.length >= 10 && (!last || daysBetween(last, today) >= 10)) add("review", 30, { days: last ? daysBetween(last, today) : null, route: "review" });
+    const waiting = act.filter(t => t.status === "waiting" && t.updatedAt && now - t.updatedAt >= 14 * DAY).length;
+    if (waiting >= 3) add("waiting", 22, { n: waiting, route: "waiting" });
+    const vp = vitalProjects(tasks, now); if (vp.total >= 15 && vp.projects.length >= 4 && vp.top <= Math.ceil(vp.projects.length / 3)) add("vital", 15, { top: vp.top, of: vp.projects.length, share: Math.round(vp.share * 100), session: "vital" });
+    return out.sort((a, b) => b.w - a.w);
+  }
+
+  /* ----- the quiz ----- */
+  const METHODS = ["eisenhower", "pareto", "frog", "135", "six", "timebox", "pomodoro", "twomin", "ifthen", "review"];
+  /* question → answer → points per method */
+  const QUIZ = {
+    trouble: { choosing: { eisenhower: 3, pareto: 2, six: 1 }, starting: { frog: 3, ifthen: 3, pomodoro: 2 }, finishing: { pomodoro: 3, timebox: 2, 135: 1 }, toomuch: { 135: 3, pareto: 3, eisenhower: 2 }, forgetting: { review: 3, twomin: 2 } },
+    day: { meetings: { timebox: 3, twomin: 2, 135: 1 }, open: { frog: 2, six: 2, pomodoro: 2 }, interrupted: { 135: 2, twomin: 2, ifthen: 2 } },
+    style: { simple: { six: 3, frog: 2, twomin: 1 }, structured: { timebox: 3, eisenhower: 2, review: 2 }, flexible: { 135: 3, pareto: 2 } },
+  };
+  /** The methods that suit the quiz answers ({trouble, day, style}), best first: [{id, points}] (at most three with points). */
+  function recommend(answers) {
+    const p = {}; Object.keys(QUIZ).forEach(q => { const a = QUIZ[q][answers && answers[q]]; if (a) Object.keys(a).forEach(m => { p[m] = (p[m] || 0) + a[m]; }); });
+    return METHODS.map((id, i) => ({ id, points: p[id] || 0, i })).filter(x => x.points > 0).sort((a, b) => b.points - a.points || a.i - b.i).slice(0, 3).map(({ id, points }) => ({ id, points }));
+  }
+  /** settings.coach without entries that no longer matter: sorted ids of tasks that are gone or closed, hidden
+   *  observations whose day has come. → a new object (the input is not changed). */
+  function tidy(co, tasksById, today) {
+    const out = Object.assign({}, co, { sorted: {}, hide: {} });
+    Object.keys((co && co.sorted) || {}).forEach(id => { if (active(tasksById[id])) out.sorted[id] = co.sorted[id]; });
+    Object.keys((co && co.hide) || {}).forEach(id => { if (co.hide[id] > today) out.hide[id] = co.hide[id]; });
+    return out;
+  }
+  return { QUADRANTS, REASONS, METHODS, QUIZ, SHAPES, active, daysBetween, quadrant, unsorted, urgency, sortTags, vitalQuota, vitalProjects, slots, sizeOf, weight, candidates, frog, propose, capacity, quickWins, stuck, reasons, whatNow, ifThen, aiFit, aiSplit, aiPrompt, calibration, peakHours, observations, recommend, tidy };
+})();
+try { module.exports = CoachCore; } catch (e) { /* browser */ }

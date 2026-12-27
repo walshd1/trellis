@@ -111,6 +111,55 @@ Good to know:
 - **Project review** (sidebar → Extras) is a separate page: each project comes back on its own review interval, and
   **Mark reviewed** sets the next date. See [projects.md](projects.md).
 
+## Coach
+
+The Coach page (sidebar → Extras → **Coach**) helps with doing the work, not only with sorting it. It works from the tasks
+on your device: it sends nothing anywhere and needs no AI provider.
+
+**Coaching mode is off until you switch it on**, with the switch at the top of the Coach page, and you can switch it off
+again at any time, there or with **Turn off** on the coach's card on the Focus page. Off, nothing is suggested anywhere;
+the page only shows the switch and the methods to read. The switch is kept per device.
+
+With Coaching mode on, the page shows:
+
+- **Do this now.** One task instead of a list, with the reason it was picked (overdue, due soon, marked important, high
+  priority, put off several times, in Today's Focus). **Start for 5 minutes** opens the Focus page with a five-minute
+  timer on that task: starting is the hard part, and stopping after five minutes is fine. **Something else** shows
+  another task. **I'm stuck on this** opens Unstick a task. The same card sits at the top of the Focus page.
+- **One suggestion** about your list, with the numbers behind it, for example "12 items are waiting in your Inbox".
+  **Not now** hides it for a week. The coach never counts missed days or broken streaks.
+- **Guided sessions:**
+  - **Unstick a task.** Choose what is in the way (too big, unclear, dread, boring, waiting for someone, may not need
+    doing). The coach then asks for a first step of five minutes or less, which goes to the top of the task's checklist,
+    and optionally a plan of the form "If … then I will …", which is added to the task's notes. A task that is waiting
+    for someone moves to Waiting For; one that may not need doing can move to Someday or the archive. Every move has Undo.
+  - **Build a habit.** Name the habit, its two-minute version and something you already do every day. The coach saves
+    "After I …, I will …" as a habit on the [Habits](tasks.md) page, with an optional reminder. Streak counting is off
+    unless you tick it: a missed day does not undo a habit.
+  - **Plan the day.** Pick a shape (1 big, 3 medium and 5 small tasks; six in order of importance; or the one task you
+    least want to do and two more), adjust the proposal, and **Make this today's plan**. The line under the list adds up
+    the estimates and warns when they exceed the hours you set for a day. Once five finished tasks have both an estimate
+    and tracked time, the sum is corrected by how long your tasks really took.
+  - **Hand to AI.** Sorts your ready tasks into those an AI assistant could draft for you to check (writing,
+    summarising, research, lists), those it can only prepare (the agenda for a meeting you will hold) and those that
+    need you (calls, errands, signatures, decisions). It is a guess from the English words of each title. **Copy a
+    prompt** puts a prompt built from the task and its notes on your clipboard; nothing is sent until you paste it
+    somewhere. Tasks that look private (contracts, salaries, health) carry a reminder to leave details out.
+  - **Sort by importance.** A few tasks at a time, the coach asks whether the task would matter in a month and shows
+    what its date says about urgency. The answers set the tags `important` and `urgent`, which the Eisenhower board
+    under Boards reads, and each quadrant offers its next step: do it, give it a day, hand it on, or let it go.
+  - **The vital few.** Pick at most a fifth of a list, the tasks that would make the rest easier, and mark them
+    important.
+  - **Quick wins.** Every task with an estimate of five minutes or less.
+- **What your history says:** how long tasks took against their estimates, the hours in which you finish most, and
+  which projects your finished work went to.
+- **The methods** (if-then plans, the five-minute start, tiny habits, the Eisenhower matrix, Pareto, Eat the frog,
+  1-3-5, six in order, timeboxing, Pomodoro, the two-minute rule, the weekly review), each with when it fits and when
+  it backfires. Each carries a label: well studied, some evidence, or tradition. Most productivity methods are
+  tradition; the page says so. A three-question quiz suggests three to try.
+
+The Coach page is in English in every language for now.
+
 ## Agendas
 
 An agenda collects what you want to raise with a person or at a meeting until you next meet. Open **Agendas** in the

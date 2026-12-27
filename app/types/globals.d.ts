@@ -264,6 +264,7 @@ declare var W5B: typeof import("../js/projects/workspace-isolation.js");
 declare var OrgX: typeof import("../js/projects/workspaces.js");
 declare var Places: typeof import("../js/projects/places.js");
 declare var AgendaCore: typeof import("../js/review/agenda-core.js");
+declare var CoachCore: typeof import("../js/review/coach-core.js");
 declare var W12U: typeof import("../js/settings/look-presets.js");
 declare var TrellisIdentity: typeof import("../js/spaces/identity.js");
 declare var TrellisP2PApp: typeof import("../js/spaces/p2p-app.js");

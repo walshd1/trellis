@@ -1093,6 +1093,10 @@ code only when it is needed, and only what the user's settings ask for.
   the agendas' data is plain settings, so it syncs and backs up while the group is not loaded. The group registers the task
   menu item, the drawer's More-menu item and section, the People page's Agenda buttons and `DocsPublish.kinds.agenda`
   (js/notes/docs-publish.js: `kinds[name] = id → {kind: "page", title, doc}` publishes `name:<id>` as a page).
+- "coach" (js/review/flows.js; `eagerWhen: s => s.coachMode`): js/review/coach-core.js and js/review/coach.js, the Coach
+  page (section 6.7 "Coach"). Start-up keeps the route `coach` (kind `coach`, a `Lazy.body` stub) and the Coach sidebar
+  entry. With Coaching mode off nothing else of it loads until the page is opened; with it on, the group loads when the
+  browser is idle so its `body:focus` layer can put "Do this now" on the Focus page.
 - "a11y" (js/core/ui-layout.js, its last line; no switch, `eager: "idle"`; package k-a11y, docs/ACCESSIBILITY.md):
   js/core/a11y.js (`A11y`), the keyboard and screen-reader glue. A MODAL_AFTER step names the open dialog after its first
   heading (`aria-labelledby`, else `aria-label`) and moves focus into it; a `modal:html` Pipes step and the capture:open /
@@ -3087,6 +3091,8 @@ The guided GTD flows: Clarify, Weekly / Daily Review (with the optional Contexts
 - `js/review/flows-data.js` (lazy, loaded by `js/review/flows.js Lazy.group("flowsdata")`): Settings → Data's export, restore and import plans, prefix fl. Settings written: `areas`. Stored: `meta tombstones`. Strings: `plx.*`, `w11x.*`. Tests: features.smoke.js.
 - `js/review/agenda-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `AgendaCore`): Agendas, the pure part: templates, capture rules, Finish meeting's roll-over, the published Markdown, transcript parsing and the checks on drafted minutes. Strings: `agd.*`. Tests: agenda-core.test.js, agendas.smoke.js.
 - `js/review/agendas.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `Agendas`): Agendas: the agenda builder with templates and optional AI minutes, prefix agd, data-do agd-*. Registers: `BODY.agenda`, `AFTER`, `DRAWER_SECTIONS`, `DRAWER_AFTER`, `TASK_MENU`, `DocsPublish.kinds.agenda`. Settings written: `agendaTemplates`, `agendas`, `people`. Strings: `agd.*`. Tests: agendas.smoke.js, agenda-core.test.js.
+- `js/review/coach-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("coach")`; `CoachCore`): The coach's pure rules: the one task to do now and why, stuck tasks, if-then plans, day plans and their capacity check, importance and urgency, the vital few, which tasks suit an AI assistant, estimates against tracked time, observations, the method quiz. Tests: coach-core.test.js, coach.smoke.js.
+- `js/review/coach.js` (lazy, loaded by `js/review/flows.js Lazy.group("coach")`): The Coach page, prefix coach, ACT coach-* and form:coach-*. Registers: `BODY.coach`, `Layers "body:focus"`. Settings written: `coach`, `coachMode`, `counters`, `tagColors`. Strings: `coach.*`. Tests: coach.smoke.js.
 - `js/review/contexts-step.js` (lazy, loaded by `js/core/ui-base.js`; `ContextsStep`): Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strings w13e.*). Lazy: js/core/ui-base.js w13eh("ctxStep"). S.settings.reviewContexts adds … ACT: `w13e`. Strings: `afp.*`, `filters.*`, `ix.*`, `nav.*`, `review.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
 
 **Loading.** js/review/flows.js stays at start-up: the Settings route, its categories (`SETTINGS_CATEGORY_OF`, `openSettingsAt`) and
@@ -3100,6 +3106,37 @@ are `Lazy.act` / `Lazy.body` stubs, and a `data-do` button of a group that isn't
 calls into a group's code right after start-up first runs `Lazy.load("<group>")`.
 
 **See also:** [Settings added by the bench-gap work](#settings-added-by-the-bench-gap-work) (section 3: review interval, `autoCompleteParent`).
+
+#### Coach
+
+Help with doing the work, not only with sorting it (js/review/coach-core.js, js/review/coach.js; the Lazy group "coach" of
+js/review/flows.js; tests test/coach.smoke.js COS-xx, test/coach-core.test.js COA-xx). Rule-based and local: it reads the
+tasks on the device, sends nothing and needs no AI provider.
+
+- Coaching mode is `settings.coachMode`, off by default and not in `SYNC_KEYS` (a choice per device). Off: the Coach page
+  shows the switch and the methods as reading matter; nothing is suggested anywhere. On: the page shows its cards and the
+  `body:focus` layer puts the "Do this now" card above the Focus page (not while a work session runs), with Turn off on it.
+- Data: `settings.coach = {sorted: {taskId: day}, hide: {observationId: day}, hours, shape, method, planned}`, not in
+  `SYNC_KEYS`; `CoachCore.tidy` drops entries of closed tasks and past days at every write. Everything else it writes is
+  ordinary task data (the tags `urgent` and `important` that the Eisenhower board preset reads, `myDay`, `focused`,
+  `planned`, `steps`, `notes`, `status`) and habit counters (`settings.counters`), so it syncs like any other edit.
+- Do this now (`CoachCore.whatNow`): the heaviest ready task by `weight` (overdue, due soon, important, priority, put off
+  often, in Today's Focus) with its reasons. Start for 5 minutes starts the focus timer (`POMO`, a five-minute countdown)
+  on it; Something else skips it for the visit; I'm stuck on this opens Unstick.
+- One suggestion (`CoachCore.observations`): plain statements with their numbers, heaviest first, one shown; Not now hides
+  one for seven days. No observation counts streaks or missed days.
+- Sessions (`S.ui.coach.s`): Unstick a task (a reason from `REASONS`, then a first step at the head of `steps`, "Done
+  means" and an if-then line appended to `notes`, or Waiting For / Someday / archive with Undo); Build a habit (a `click`
+  counter titled "After I <cue>, I will <small action>", `trackStreaks` false unless ticked); Plan the day (`propose` for
+  the shapes 1-3-5, six in order, frog and two; `capacity` against `coach.hours`, multiplied by `calibration().ratio` once
+  five finished tasks have an estimate and tracked time; applying sets `myDay` and fills Today's Focus up to its limit);
+  Hand to AI (`aiFit` sorts ready tasks by the English words of their titles into a draft to check, a part to prepare
+  and work for a person; Copy a prompt puts `aiPrompt` on the clipboard and sends nothing); Sort by importance
+  (importance is asked first; an overdue or soon-due date answers urgency); The vital few (`vitalQuota`: a fifth, at most
+  ten); Quick wins (estimate of five minutes or less).
+- The methods list labels each method as well studied, some evidence, or tradition; the quiz is `CoachCore.recommend`.
+- English strings of lazy code go through `LX`'s plain fallback, which fills `{name}` only: `coach.*` strings use no ICU
+  plurals (a one and a many key instead).
 
 #### Agendas
 

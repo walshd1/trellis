@@ -10,6 +10,7 @@
      "flowsdata" js/review/flows-data.js     Settings → Data's export, restore and import plans: data-do export-*,
                                                copy-export, restore-*, imp-*, csv-*, back-settings
      "settingspage" js/settings/settings-page.js  The Settings page: BODY settings, data-do set, set-btn, pomo, gcal-sync
+     "coach"     js/review/coach-core.js, js/review/coach.js  The Coach page: BODY coach (route coach), ACT coach-*
      "agendas"   js/review/agenda-core.js, js/review/agendas.js  Agendas and agenda templates: BODY agenda (routes agendas,
                                                agenda-templates, agenda-<id>), data-do agd-*, the Agendas sidebar entry
    Globals: Flows (a global const: the internals the group files share: DO, U, b, mShow, plural, …; startClarify loads "clarify" first),
@@ -284,6 +285,14 @@ const Flows = (() => {
   Lazy.body("agendas", "agenda");
   ROUTES.push(r => (/^agenda(s|-[\w-]+)$/.test(r) ? { kind: "agenda", noQuickAdd: true, headKey: r, get title() { return Lazy.loaded("agendas") ? Agendas.title(r) : LX("agd.title", "Agendas"); } } : null));
   NAV_EXTRA.push({ group: "more", route: "agendas", get label() { return LX("agd.title", "Agendas"); }, icon: "people" }); // a getter: the label follows the UI language
+
+  /* Coach (js/review/coach-core.js, js/review/coach.js): one suggestion, guided sessions for sorting, planning and starting,
+     and the methods behind them. Start-up keeps the route, the BODY stub and the sidebar entry; the group loads on first
+     use, or when idle while Coaching mode (settings.coachMode) is on, which shows its suggestion on the Focus page. */
+  Lazy.group("coach", { files: ["js/review/coach-core.js", "js/review/coach.js"], eagerWhen: s => s.coachMode, kb: 58, area: "review" });
+  Lazy.body("coach", "coach");
+  ROUTES.push(r => (r === "coach" ? { kind: "coach", noQuickAdd: true, title: LX("coach.title", "Coach") } : null));
+  NAV_EXTRA.push({ group: "more", route: "coach", get label() { return LX("coach.title", "Coach"); }, icon: "spark" });
 
   /* ---------- CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");

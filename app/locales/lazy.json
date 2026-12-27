@@ -1499,6 +1499,8 @@
     "lock.pkErr",
     "lock.pkDone",
     "lock.pkRemoved",
-    "lock.noPin", "mg.pmSt.*"
+    "lock.noPin",
+    "mg.pmSt.*",
+    "coach.*"
   ]
 }
