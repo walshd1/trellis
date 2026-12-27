@@ -148,8 +148,9 @@ const ok = (c, m) => { n++; if (!c) { fails.push(id + ": " + m); console.log("FA
     ok((await salt(B)) === s3 && !(await titles(B)).includes("RT M1 planted") && j4 === "err:bad_file" && !rb.pending && rb.refused.length === 1, "ignored: B keeps its key, has nothing of M's, and is not asked again (" + j4 + ")");
     await mk(B, "RT B2 after the stranger");
     ok(await B.ev(async () => { const c = TrellisSync.getCodec(); const t = await c.encode(JSON.stringify({ format: "trellis-sync", version: 2, deviceId: "x", tasks: {}, projects: {}, pages: {}, settings: {} }), { deviceId: TrellisStorage.deviceId() }); return JSON.parse(t).salt; }) === s3, "what B seals next is under its own key");
-    // B stays on a key the others have retired. Its background upload (js/sync/live-upload.js) , started by an edit or by the server's push when M syncs (js/sync/live-push.js), could land between the
-    // next steps, and then C meets "sealed with an older key" before the refusal RTS-05 is about: B stops syncing here.
+    // B stays on a key the others have retired. A background sync of its own (the server's push when M syncs:
+    // js/sync/live-push.js) could land between the next steps, and then C meets "sealed with an older key" before the
+    // refusal RTS-05 is about: B stops syncing here.
     await B.ev(() => TrellisStorage.meta.set("sync", {}));
     /* RTS-05 */
     id = "RTS-05";

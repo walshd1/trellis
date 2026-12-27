@@ -633,7 +633,7 @@ The user's sync server for the app (PagesStore
 Live push from the sync server
 
 - Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks "sync:after" (step 5; it wrapped syncNow); its Hooks "tracking:after" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order.
-- Tests: features.smoke.js, inbound-coverage.test.js, inbound.test.js, server-trust.test.js, sw-cache.smoke.js, wave10-data.smoke.js
+- Tests: features.smoke.js, inbound-coverage.test.js, inbound.test.js, server-trust.test.js, sw-cache.smoke.js, sync-rot.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-sync-live-upload-js"></a>
 ### js/sync/live-upload.js
