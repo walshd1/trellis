@@ -140,7 +140,7 @@ const TrellisTrust = (() => {
     const bodyHash = bytes && (await TS.hashB64u(bytes));
     // a named cookie session ("s:<id>"): the answer is for that session, or for none ("s:-": the server did not use the
     // cookie, so no other session's answer can pass as ours)
-    for (const c of /^s:/.test(cred || "") && s.v === 2 ? [cred, "s:-"] : [cred]) if (await TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash, etag: r.headers.get("etag") || "", cred: c, epoch: r.headers.get("x-trellis-epoch") }), s.sig)) return true;
+    for (const c of (/^s:/.test(cred || "") && s.v === 2 ? [cred, "s:-"] : [cred])) if (await TS.verify(key.publicKey, TS.respText({ v: s.v, kid: s.kid, status: r.status, method, target, nonce, t: s.t, mode: s.mode, bodyHash, etag: r.headers.get("etag") || "", cred: c, epoch: r.headers.get("x-trellis-epoch") }), s.sig)) return true;
     return false;
   }
   /* Credentials (their hashes) this page sent to each server, newest last, at most 8: a cache replaying an earlier answer
