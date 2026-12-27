@@ -165,4 +165,89 @@ ok("COA-16 tidy drops kept-task ids of closed tasks and hidden observations whos
   assert.deepEqual(C.tidy(undefined, {}, TODAY), { sorted: {}, hide: {} });
 });
 
+ok("COA-17 what now follows the energy reported: low picks something small, high the task put off most", () => {
+  const big = task("Tax return", { estimate: 120, pushCount: 4, tags: ["important"], due: "2026-11-10" }), small = task("Reply to Ana", { estimate: 10 }), other = task("Plain");
+  assert.equal(C.whatNow([big, small, other], TODAY).t.id, big.id);
+  const low = C.whatNow([big, small, other], TODAY, [], "low"); assert.equal(low.t.id, small.id); assert.equal(low.reasons[0], "lowEnergy");
+  const high = C.whatNow([small, other, task("Dreaded", { pushCount: 3 }), big], TODAY, [big.id], "high"); assert.equal(high.t.title, "Dreaded"); assert.equal(high.reasons[0], "highEnergy");
+  assert.deepEqual(C.whatNow([other], TODAY, [], "high").reasons, [], "no frog worth the name: the usual pick, no claim");
+  assert.equal(C.whatNow([big], TODAY, [], "low").t.id, big.id, "only a big task: it is still offered");
+  assert.equal(C.whatNow([big, small], TODAY, [], "ok").t.id, big.id);
+});
+
+ok("COA-18 a run of focus adds sessions that follow each other; a break of ten minutes ends it", () => {
+  const at = (minAgo, minutes) => ({ start: NOW - minAgo * 60000, minutes });
+  assert.equal(C.focusRun([at(60, 25), at(30, 25)], NOW), 50, "two sessions, five minutes apart, the last ended five minutes ago");
+  assert.equal(C.focusRun([at(120, 50), at(30, 25)], NOW), 25, "forty minutes between them: only the last counts");
+  assert.equal(C.focusRun([at(60, 45)], NOW), 0, "ended fifteen minutes ago: that was a break");
+  assert.equal(C.focusRun([], NOW), 0); assert.equal(C.focusRun(null, NOW), 0); assert.equal(C.focusRun([{ start: NOW + 5, minutes: 9 }, null], NOW), 0);
+});
+
+ok("COA-19 nudges: a break, the night, the close of the day, a slipped plan without blame, energy, a fresh start", () => {
+  const dayOf = m => new Date(m).toISOString().slice(0, 10);
+  const base = { tasks: [], today: TODAY, now: NOW, hour: 10, weekday: 3, dom: 16, settings: {}, sessions: [], dayOf };
+  const ids = o => C.nudges(Object.assign({}, base, o)).map(n => n.id);
+  assert.deepEqual(ids({}), ["energy"], "a quiet morning: only the energy question");
+  assert.deepEqual(ids({ settings: { coach: { energy: { day: TODAY, level: "ok" } } } }), []);
+  assert.deepEqual(ids({ settings: { coach: { energy: { day: "2026-11-15", level: "low" } } } }), ["energy"], "yesterday's answer does not count");
+  const run = [{ start: NOW - 56 * 60000, minutes: 52 }];
+  const br = C.nudges(Object.assign({}, base, { sessions: run }))[0]; assert.deepEqual([br.id, br.minutes, br.session, br.nudge], ["break", 52, "reset", true]);
+  assert.deepEqual(ids({ sessions: run, settings: { coach: { snooze: { break: NOW + 1, energy: NOW + 1 } } } }), [], "put off");
+  assert.deepEqual(ids({ sessions: run, settings: { coach: { snooze: { break: NOW - 1, energy: NOW + 1 } } } }), ["break"], "the snooze is over");
+  assert.deepEqual(ids({ sessions: run, hour: 23, settings: { coach: { body: false, energy: { day: TODAY, level: "low" } } } }), [], "body nudges switched off: no break, no night, no energy");
+  assert.deepEqual(ids({ hour: 23 }), ["late"]); assert.deepEqual(ids({ hour: 3 }), ["late"]);
+  assert.deepEqual(ids({ settings: { coach: { energy: { day: TODAY, level: "low" } } } }), ["lowEnergy"]);
+  const done = task("d", { status: "done", completedAt: NOW - 3600000, myDay: TODAY }), open1 = task("o", { myDay: TODAY }), late = task("l", { myDay: "2026-11-15" });
+  const energyOk = { coach: { energy: { day: TODAY, level: "ok" } } };
+  const pr = C.nudges(Object.assign({}, base, { tasks: [done, open1], settings: energyOk }))[0]; assert.deepEqual([pr.id, pr.n, pr.of], ["progress", 1, 2]);
+  assert.deepEqual(ids({ tasks: [done, Object.assign({}, open1, { status: "done", completedAt: NOW })], settings: energyOk }), ["planDone"]);
+  const cl = C.nudges(Object.assign({}, base, { tasks: [done, open1], hour: 18, settings: energyOk })); assert.deepEqual(cl.map(n => n.id), ["close", "progress"]); assert.deepEqual([cl[0].done, cl[0].open, cl[0].session], [1, 1, "close"]);
+  assert.deepEqual(ids({ tasks: [done, open1], hour: 18, settings: { coach: { closed: TODAY, energy: { day: TODAY, level: "ok" } } } }), ["progress"], "closed already");
+  assert.deepEqual(ids({ hour: 18, settings: energyOk }), [], "nothing done and nothing planned: nothing to close");
+  const lp = C.nudges(Object.assign({}, base, { tasks: [late], settings: energyOk }))[0]; assert.deepEqual([lp.id, lp.n, lp.session], ["lapse", 1, "plan"]);
+  assert.deepEqual(ids({ tasks: [late], settings: { coach: { planned: TODAY, energy: { day: TODAY, level: "ok" } } } }), [], "today is planned: yesterday is not brought up");
+  assert.deepEqual(ids({ weekday: 1, settings: energyOk }), ["freshStart"]); assert.equal(C.nudges(Object.assign({}, base, { dom: 1, settings: energyOk }))[0].month, true);
+  assert.ok(!JSON.stringify(C.nudges(Object.assign({}, base, { tasks: [late, done, open1], sessions: run, hour: 18 }))).match(/streak|missed|fail/i));
+  assert.equal(C.snoozeUntil("break", NOW), NOW + 90 * 60000); assert.equal(C.snoozeUntil("close", NOW), NOW + 20 * 3600000);
+  const st = C.dayState([done, open1, late, task("focused", { focused: true }), task("gone", { status: "done", completedAt: NOW, deletedAt: 1 })], TODAY, dayOf);
+  assert.deepEqual([st.done.length, st.open.map(t => t.title), st.late.map(t => t.title)], [1, ["o", "focused"], ["l"]]);
+});
+
+ok("COA-20 WOOP lines for the notes; the breathing minute; tidy drops old snoozes and yesterday's energy", () => {
+  assert.equal(C.woop("I can relax at the weekend", "I get anxious and open my mail.", "take three breaths and open the form"), "Best outcome: I can relax at the weekend\nIf I get anxious and open my mail, then I will take three breaths and open the form.");
+  assert.equal(C.woop("", "I get tired", ""), "What could get in the way: I get tired"); assert.equal(C.woop("", "", "x"), ""); assert.equal(C.woop(null, undefined, null), "");
+  assert.equal(C.woop("A", "B", "C", ["Ergebnis:", "Hindernis:", "Wenn", "dann werde ich"]), "Ergebnis: A\nWenn B, dann werde ich C.");
+  assert.deepEqual(C.breath(0), { phase: "in", left: 4, cycle: 1 }); assert.deepEqual(C.breath(3.5), { phase: "in", left: 1, cycle: 1 });
+  assert.deepEqual(C.breath(4), { phase: "out", left: 6, cycle: 1 }); assert.deepEqual(C.breath(19.2), { phase: "out", left: 1, cycle: 2 });
+  assert.deepEqual(C.breath(59.9), { phase: "out", left: 1, cycle: 6 }); assert.deepEqual(C.breath(60), { phase: "done", left: 0, cycle: 6 }); assert.equal(C.breath(-3).phase, "in");
+  const out = C.tidy({ snooze: { break: NOW - 1, close: NOW + 5 }, energy: { day: "2026-11-15", level: "low" }, body: false }, {}, TODAY, NOW);
+  assert.deepEqual(out, { snooze: { close: NOW + 5 }, body: false, sorted: {}, hide: {} });
+  assert.deepEqual(C.tidy({ energy: { day: TODAY, level: "high" } }, {}, TODAY, NOW).energy, { day: TODAY, level: "high" });
+});
+
+ok("COA-21 neglected tasks: untouched for a month, oldest first; the answers decide what may happen to one", () => {
+  const old = (title, days, o = {}) => task(title, Object.assign({ createdAt: NOW - (days + 5) * DAY, updatedAt: NOW - days * DAY }, o));
+  const ts = [old("a", 40), old("b", 90), old("fresh", 10), old("waiting", 90, { status: "waiting" }), old("focused", 90, { focused: true }), old("someday", 90, { status: "someday" }), old("asked", 90), old("asked long ago", 90)];
+  const asked = { [ts[6].id]: "2026-11-01", [ts[7].id]: "2026-09-01" };
+  assert.deepEqual(C.neglected(ts, TODAY, NOW, asked).map(t => t.title).sort(), ["a", "asked long ago", "b"]);
+  assert.equal(C.neglected(ts, TODAY, NOW, asked)[2].title, "a", "oldest first: the least stale comes last");
+  assert.equal(C.neglected(ts, TODAY, NOW, asked, 30, 1).length, 1); assert.equal(C.neglected(ts, TODAY, NOW, null, 100).length, 0);
+  assert.deepEqual(C.ASK_STEPS, ["needed", "cost", "when", "who", "next"]);
+  const st = a => { const s = C.askState(a); return [s.next, s.archive, s.someday, s.handover]; };
+  assert.deepEqual(st({}), ["needed", false, false, false]); assert.deepEqual(st(null), ["needed", false, false, false]);
+  assert.deepEqual(st({ needed: "no" }), [null, true, false, false], "not needed: it may go, and Someday is not the answer");
+  assert.deepEqual(st({ needed: "yes" }), ["cost", false, false, false]);
+  assert.deepEqual(st({ needed: "unsure", cost: "nothing" }), [null, true, false, false], "nothing happens without it: it may go");
+  assert.deepEqual(st({ needed: "yes", cost: "matters" }), ["when", false, false, false]);
+  assert.deepEqual(st({ needed: "yes", cost: "matters", when: "none" }), ["who", false, false, false], "it matters: no Someday, even without a date");
+  assert.deepEqual(st({ needed: "yes", cost: "nice", when: "2026-12-01" }), ["who", false, false, false], "it has a date: no Someday");
+  assert.deepEqual(st({ needed: "yes", cost: "nice", when: "none" }), ["who", false, true, false], "wanted, no date, nothing depends on it: Someday is honest");
+  assert.deepEqual(st({ needed: "yes", cost: "matters", when: "none", who: "other" }), [null, false, false, true]);
+  assert.deepEqual(st({ needed: "yes", cost: "matters", when: "2026-12-01", who: "me" }), ["next", false, false, false]);
+  const o = C.observations({ tasks: ts, today: TODAY, now: NOW, settings: { coach: { asked } } }).find(x => x.id === "neglected");
+  assert.deepEqual([o.n, o.oldest, o.session], [3, 90, "ask"]);
+  assert.equal(C.observations({ tasks: ts.slice(0, 2), today: TODAY, now: NOW, settings: {} }).find(x => x.id === "neglected"), undefined, "two are not a pattern");
+  assert.deepEqual(C.tidy({ asked }, { [ts[6].id]: ts[6], [ts[7].id]: ts[7] }, TODAY, NOW).asked, { [ts[6].id]: "2026-11-01" });
+});
+
 console.log(`coach-core.test.js: ${n} checks passed`);

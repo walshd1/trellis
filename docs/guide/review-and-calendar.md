@@ -113,8 +113,10 @@ Good to know:
 
 ## Coach
 
-The Coach page (sidebar → Extras → **Coach**) helps with doing the work, not only with sorting it. It works from the tasks
-on your device: it sends nothing anywhere and needs no AI provider.
+The Coach page (sidebar → Extras → **Coach**) is an anti-procrastination and prioritisation tool. A to-do list is only
+useful if the things on it get done, and a list that is too long becomes a weight that stops progress. The coach helps
+you start, helps you choose, and helps you keep the list short enough to believe in. It works from the tasks on your
+device: it sends nothing anywhere and needs no AI provider.
 
 **Coaching mode is off until you switch it on**, with the switch at the top of the Coach page, and you can switch it off
 again at any time, there or with **Turn off** on the coach's card on the Focus page. Off, nothing is suggested anywhere;
@@ -128,13 +130,36 @@ With Coaching mode on, the page shows:
   another task. **I'm stuck on this** opens Unstick a task. The same card sits at the top of the Focus page.
 - **One suggestion** about your list, with the numbers behind it, for example "12 items are waiting in your Inbox".
   **Not now** hides it for a week. The coach never counts missed days or broken streaks.
-- **Guided sessions:**
-  - **Unstick a task.** Choose what is in the way (too big, unclear, dread, boring, waiting for someone, may not need
-    doing). The coach then asks for a first step of five minutes or less, which goes to the top of the task's checklist,
+- **How is your energy right now?** Answer Low, OK or High under the task. Low: the coach offers something small.
+  High: it offers the task you keep putting off. The answer lasts for the day; press it again to take it back.
+- **Nudges at the right moment**, one at a time, each with **Later**: a break after fifty minutes of focus in one
+  stretch; at night, a reminder that sleep will do more than one more task; in the evening, **Close the day**; a
+  plan that slipped yesterday, said without blame ("every plan slips"); progress on today's plan; a fresh start on a
+  Monday or the first of a month. Untick **Nudges about energy, breaks and winding down** under the switch to turn
+  the bodily ones off.
+- **Guided sessions**, in three groups: Get started, Choose what matters, Keep going.
+  - **Decide on neglected tasks.** A task you have not touched for a month is asked five questions, one after the
+    other: Is this still needed? What happens if you never do it? By when does it need to be done? Are you the right
+    person to do it? What is the very next action? The answers decide what happens. Not needed, or nothing happens
+    without it: archive it. Someone else should do it: name them, and the coach adds a task to hand it over and
+    moves the task itself to Waiting For. Yours: the date is set and the next action goes to the top of its
+    checklist. **Someday is only offered when the answers allow it** (you want it, it has no deadline and nothing
+    depends on it); there is no button that moves old tasks away in bulk, because that only feels like progress.
+    A task you decided on is not asked about again for a month.
+  - **Picture it, then plan.** Three short answers for a task you want done but keep not doing: the best thing about
+    having done it, what in you is most likely to get in the way, and what you will do when that happens. The
+    answers go into the task's notes. This is the best-studied technique on the page.
+  - **One-minute reset.** Six slow breaths (in for four, out for six), then stand up and move. Use it before
+    something you dread or after a long stretch. Skip the breathing if it feels uncomfortable.
+  - **Close the day.** Shows what you finished today, lets you move what is still open to tomorrow or off the plan,
+    and asks what tomorrow starts with.
+  - **Unstick a task.** Choose what is in the way (too big, unclear, dread, boring, no energy, distraction, fear that
+    it won't be good enough, waiting for someone, may not need doing). The coach then asks for a first step of five minutes or less, which goes to the top of the task's checklist,
     and optionally a plan of the form "If … then I will …", which is added to the task's notes. A task that is waiting
     for someone moves to Waiting For; one that may not need doing can move to Someday or the archive. Every move has Undo.
   - **Build a habit.** Name the habit, its two-minute version and something you already do every day. The coach saves
-    "After I …, I will …" as a habit on the [Habits](tasks.md) page, with an optional reminder. Streak counting is off
+    "After I …, I will …" as a habit on the [Habits](tasks.md) page, with an optional reminder and an optional treat
+    to pair it with. Streak counting is off
     unless you tick it: a missed day does not undo a habit.
   - **Plan the day.** Pick a shape (1 big, 3 medium and 5 small tasks; six in order of importance; or the one task you
     least want to do and two more), adjust the proposal, and **Make this today's plan**. The line under the list adds up
@@ -153,10 +178,13 @@ With Coaching mode on, the page shows:
   - **Quick wins.** Every task with an estimate of five minutes or less.
 - **What your history says:** how long tasks took against their estimates, the hours in which you finish most, and
   which projects your finished work went to.
-- **The methods** (if-then plans, the five-minute start, tiny habits, the Eisenhower matrix, Pareto, Eat the frog,
-  1-3-5, six in order, timeboxing, Pomodoro, the two-minute rule, the weekly review), each with when it fits and when
-  it backfires. Each carries a label: well studied, some evidence, or tradition. Most productivity methods are
+- **The methods** (if-then plans, picture it then plan, the five-minute start, tiny habits, short breaks, slow
+  breathing, going easy on yourself after a slip, pairing a chore with a treat, fresh starts, closing the day, the
+  Eisenhower matrix, Pareto, Eat the frog, 1-3-5, six in order, timeboxing, Pomodoro, the two-minute rule, the weekly
+  review), each with when it fits and when it backfires. Each carries a label: well studied, some evidence, or tradition. Most productivity methods are
   tradition; the page says so. A three-question quiz suggests three to try.
+
+The coach is not medical advice. If low energy, low mood or trouble getting started lasts for weeks, talk to a doctor.
 
 The Coach page is in English in every language for now.
 

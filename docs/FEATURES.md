@@ -280,13 +280,18 @@ The daily and weekly review, the planner, the calendar and focus. Chapter: [guid
 | Review reminders | Sends a morning briefing, an evening review reminder and a weekly review reminder. | Settings → Reminders |
 | Project review | Brings each project back on its own review interval. | Sidebar → Extras → **Project review** |
 | Coach | Suggests one task to do now with the reason, and starts a five-minute timer on it. Off until you switch Coaching mode on. | Sidebar → Extras → **Coach** |
+| Decide on neglected tasks | Asks five questions of a task untouched for a month (still needed, what if never done, by when, right person, next action) and archives it, hands it over, gives it a next action, or offers Someday only when the answers allow it. | Coach → **Decide on neglected tasks** |
+| Energy and nudges | Offers a small task when your energy is low and the one you put off when it is high; suggests a break after fifty minutes of focus, closing the day in the evening and stopping at night. Can be switched off. | Coach; Focus page |
+| Picture it, then plan | Records the best outcome, the obstacle in you and an if-then plan on a task. | Coach → **Picture it, then plan** |
+| One-minute reset | Guides six slow breaths, then a move away from the screen. | Coach → **One-minute reset** |
+| Close the day | Shows what got done, moves what is left to tomorrow or off the plan, and sets tomorrow's first task. | Coach → **Close the day** |
 | Unstick a task | Asks what is in the way of a task you keep putting off, then adds a first step and an if-then plan, or moves it to Waiting For or Someday. | Coach → **Unstick a task**; **I'm stuck on this** |
 | Build a habit | Turns something you want to do regularly into a small action tied to a daily cue, saved as a habit. | Coach → **Build a habit** |
 | Plan the day (coach) | Proposes a short list for today (1-3-5, six in order, or one frog and two more) and warns when it will not fit your hours. | Coach → **Plan the day** |
 | Hand to AI | Shows which tasks an AI assistant could draft, which it can only prepare and which need you, and copies a prompt. Nothing is sent. | Coach → **Hand to AI** |
 | Sort by importance | Asks whether each task matters and reads urgency from its date; sets the tags the Eisenhower board uses. | Coach → **Sort by importance** |
 | The vital few | Helps pick the fifth of a list that carries most of the result and marks it important. | Coach → **The vital few** |
-| Methods and quiz | Explains twelve self-organisation methods, with how well each is studied, and suggests three from a short quiz. | Coach → **The methods** |
+| Methods and quiz | Explains nineteen self-organisation and behaviour-change methods, with how well each is studied, and suggests three from a short quiz. | Coach → **The methods** |
 | Agendas | Collects what to raise with a person or at a meeting until the next session. | Sidebar → Extras → **Agendas** |
 | Agenda capture | Puts a task on an agenda through its context in quick add, or through Add to agenda… on any task. | Quick add; task menu → **Add to agenda…** |
 | Agenda templates | Starts an agenda from built-in or your own sections and standing items. | Agendas → **Templates** |

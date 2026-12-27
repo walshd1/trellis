@@ -4,7 +4,9 @@
    Unstick a task (a first step, an if-then plan, Waiting For with Undo); Build a habit (a habit counter, no streaks unless
    asked); Plan the day (shapes, the capacity check, My Day and Today's Focus); Sort by importance (the tags the Eisenhower
    board reads, urgency from the dates); The vital few; Hand to AI (the prompt is copied, nothing is sent); the quiz and the
-   methods; hostile task titles are shown as text; the page at phone width.
+   methods; hostile task titles are shown as text; the page at phone width; the energy question and the task it picks;
+   nudges (a break after a long run of focus, the close of the day, a slipped plan) and Later; Close the day; Picture it,
+   then plan; the one-minute reset; Decide on neglected tasks (the five questions, and Someday only when they allow it).
    Run: node app/test/coach.smoke.js   (ONLY=COS-03 runs one)
    Network is blocked; the clock is pinned to 2026-11-16 10:00; the browser locale is en-US. */
 "use strict";
@@ -37,7 +39,7 @@ S0.run(async () => {
     ok(/Coaching mode/.test(await body()) && /Off: nothing is suggested anywhere/.test(await body()) && /If-then plans/.test(await body()), "off: the switch, what it does, and the methods to read");
     await p.click(".coach-switch input"); await p.waitForSelector(".coach-now");
     ok(await ev(() => S.settings.coachMode === true), "the switch turns it on");
-    ok(/Do this now/.test(await body()) && /Guided sessions/.test(await body()) && /Hand to AI/.test(await body()), "on: Do this now and the sessions");
+    ok(/Do this now/.test(await body()) && /Get started/.test(await body()) && /Choose what matters/.test(await body()) && /Keep going/.test(await body()) && /Hand to AI/.test(await body()), "on: Do this now and the sessions");
     await go("focus"); await p.waitForSelector(".coach-inline .coach-now");
     ok(/File the tax return/.test(await p.innerText(".coach-inline")), "on: Focus shows the one task");
     await p.click(".coach-inline [data-act='coach-off']"); await settle(p);
@@ -183,11 +185,102 @@ S0.run(async () => {
 
   await T("COS-10", async ({ p, ev, ok, on, body }) => {
     await seed(ev); await on();
-    ok(/Most productivity methods are tradition, not science/.test(await body()) && (await p.$$(".coach-method")).length === 12, "twelve methods, with a plain note on the evidence");
+    ok(/Most productivity methods are tradition, not science/.test(await body()) && (await p.$$(".coach-method")).length === 19, "nineteen methods, with a plain note on the evidence");
     ok(await ev(() => document.querySelector(".coach-method .coach-ev").textContent === "Well studied" && document.querySelector(".coach-method summary").textContent.startsWith("If-then plans")), "the best-studied one comes first and says so");
     for (const [q, v] of [["trouble", "starting"], ["day", "open"], ["style", "simple"]]) { await p.selectOption(`[data-act-change='coach-quiz'][data-v='${q}']`, v); await settle(p); }
     ok(/Try these, one at a time/.test(await body()) && await ev(() => S.settings.coach.method === "frog"), "three answers give a recommendation");
     await p.click(".coach-method summary"); ok(await p.isVisible(".coach-method[open] [data-act='coach-session']"), "a method opens to its rule and Try it");
+  });
+
+  await T("COS-12", async ({ p, ev, ok, on }) => {
+    const id = await seed(ev); await on();
+    const card = () => p.innerText(".coach-now");
+    ok(/How is your energy right now\?/.test(await card()) && /File the tax return/.test(await card()), "the energy question sits under the task");
+    await p.click(".coach-now [data-act='coach-energy'][data-v='low']"); await settle(p);
+    ok(/Buy stamps|Call the dentist|Write the agenda/.test(await card()) && !/File the tax return/.test(await card()) && /small enough for a low-energy moment/.test(await card()), "low energy: a small task is offered, and the card says why");
+    ok(await ev(() => S.settings.coach.energy.level === "low" && S.settings.coach.energy.day === "2026-11-16") && await p.getAttribute(".coach-now [data-v='low']", "aria-pressed") === "true", "the answer is kept for today and shown as pressed");
+    await ev(() => { S.ui.coach.more = true; renderBody(); });
+    ok(/Low energy is information, not a fault/.test(await p.innerText("#viewBody")), "and a kind word about it is among the suggestions");
+    await p.click(".coach-now [data-act='coach-energy'][data-v='high']"); await settle(p);
+    ok(/File the tax return/.test(await card()) && /the one you keep putting off/.test(await card()), "high energy: the task put off most");
+    await p.click(".coach-now [data-act='coach-energy'][data-v='high']"); await settle(p);
+    ok(await ev(() => !S.settings.coach.energy), "pressing it again takes the answer back");
+    await p.uncheck("[data-act-change='coach-body']"); await settle(p);
+    ok(!(await p.$(".coach-energy")) && await ev(() => S.settings.coach.body === false), "the body nudges can be switched off: no energy question");
+    void id;
+  });
+
+  await T("COS-13", async ({ p, ev, ok, on, go, click, body }) => {
+    const id = await seed(ev);
+    await ev(i => { const now = Date.now(); S.settings.metrics = { "2026-11-16": { focusSessions: [{ start: now - 56 * 60000, minutes: 52, mode: "pomodoro", taskId: i.draft }] } }; updateTask(i.draft, { myDay: "2026-11-16" }); updateTask(i.call, { myDay: "2026-11-16" }); updateTask(i.plain, { myDay: "2026-11-15" }); completeTask(i.stamp); saveSettings(); }, id);
+    await on();
+    ok(/You have been focused for 52 minutes/.test(await p.innerText(".coach-obs")), "fifty-two minutes of focus in one run: a break is the first suggestion");
+    await go("focus"); await p.waitForSelector(".coach-nudge");
+    ok(/You have been focused for 52 minutes/.test(await p.innerText(".coach-nudge")), "and the one line on Focus");
+    await p.click(".coach-nudge [data-act='coach-hide']"); await settle(p);
+    ok(await ev(() => S.settings.coach.snooze.break > Date.now() + 80 * 60000) && !/focused for 52/.test(await p.innerText(".coach-inline")), "Later puts it off for ninety minutes");
+    await go("coach"); await ev(() => { S.ui.coach.more = true; renderBody(); });
+    ok(/1 task from yesterday's plan is still open\. Every plan slips/.test(await body()) && !/missed|failed|streak/i.test(await p.innerText(".coach-obs")), "yesterday's open task is named without blame");
+    await ev(() => { S.ui.coach.s = { kind: "close" }; renderBody(); });
+    ok(/Done today\s*1/.test(await body()) && /Buy stamps/.test(await body()) && /Still open from today\s*2/.test(await body()), "Close the day: what got done and what is still open");
+    await p.click(`[data-act='coach-carry'][data-id='${id.call}'][data-v='1']`); await settle(p);
+    await p.click(`[data-act='coach-carry'][data-id='${id.draft}'][data-v='']`); await settle(p);
+    ok(await ev(i => S.tasks[i.call].myDay === "2026-11-17" && !S.tasks[i.draft].myDay, id), "one moves to tomorrow, one leaves the plan");
+    await p.selectOption("[data-act-change='coach-first']", id.tax); await click("Close the day");
+    ok(await ev(i => S.settings.coach.closed === "2026-11-16" && S.tasks[i.tax].myDay === "2026-11-17" && S.tasks[i.tax].planned === "2026-11-17", id), "closing records the day and puts tomorrow's first task on tomorrow");
+  });
+
+  await T("COS-14", async ({ p, ev, ok, on, click, body }) => {
+    await seed(ev); const id = await ev(() => { const t = createTask({ title: "Work late", status: "next", myDay: "2026-11-16" }); return t.id; }); await on();
+    ok(/Time to close the day: 0 done, 1 still open/.test(await p.innerText(".coach-obs")), "at six in the evening the first suggestion is to close the day");
+    await p.clock.setFixedTime(new Date("2026-11-16T23:10:00")); await ev(() => renderBody());
+    ok(/It is late\. Sleep will do more for tomorrow/.test(await p.innerText(".coach-obs")), "at night it says to stop");
+    void id; void click; void body;
+  }, { time: "2026-11-16T18:00:00" });
+
+  await T("COS-15", async ({ p, ev, ok, on, click, body }) => {
+    const id = await seed(ev); await on();
+    await p.click("[data-act='coach-session'][data-v='woop']"); await settle(p);
+    ok(/Pick a task you want done but keep not doing/.test(await body()), "Picture it, then plan asks for a task");
+    await p.click(`[data-act='coach-session'][data-v='woop'][data-id='${id.tax}']`); await settle(p);
+    await p.fill("[name=outcome]", "A free weekend"); await p.fill("[name=obstacle]", "I open my mail instead"); await p.fill("[name=plan]", "close the mail tab and open the form");
+    await p.click("[data-form='coach-woop'] button[value=save]"); await settle(p);
+    ok(/Best outcome: A free weekend\nIf I open my mail instead, then I will close the mail tab and open the form\./.test(await ev(i => S.tasks[i].notes, id.tax)), "the outcome and the if-then plan are in the task's notes");
+    await p.click("[data-act='coach-session'][data-v='reset']"); await settle(p);
+    await click("Start the minute"); await p.waitForSelector("#coach-breath"); await p.clock.runFor(1000);
+    ok(/Breathe in · \d/.test(await p.innerText("#coach-breath")), "the reset counts the breath in");
+    await p.clock.runFor(5000); ok(/Breathe out, slowly · \d/.test(await p.innerText("#coach-breath")), "then out, for longer");
+    await p.clock.runFor(56000); await settle(p);
+    ok(/Now stand up, roll your shoulders/.test(await body()) && !(await p.$("#coach-breath")), "after a minute it says to move");
+  });
+
+  await T("COS-16", async ({ p, ev, ok, on, click, body }) => {
+    await seed(ev);
+    const id = await ev(() => { const o = {}; for (const [k, title] of [["a", "Renew the old domain"], ["b", "Learn Spanish"], ["c", "Fix the shed door"], ["d", "Update the team wiki"]]) { const t = S.tasks[createTask({ title, status: "next" }).id]; /* set in place: saving would count as a touch */ t.createdAt = t.updatedAt = Date.now() - (90 - k.charCodeAt(0) + 97) * 864e5; o[k] = t.id; } return o; });
+    await on(); await ev(() => { S.ui.coach.more = true; renderBody(); });
+    ok(/4 of your 11 open tasks have not been touched for a month or more/.test(await p.innerText(".coach-obs")), "four untouched tasks are named as a weight, with the numbers");
+    await p.click("[data-act='coach-session'][data-v='ask']"); await settle(p);
+    ok(/1 of 4/.test(await body()) && /Renew the old domain/.test(await body()) && /Not touched for 90 days/.test(await body()) && /Is this still needed\?/.test(await body()), "the oldest first: is it still needed?");
+    ok(!/Someday/.test(await body()), "Someday is not offered before the questions are answered");
+    await p.click("[data-act='coach-ask'][data-v='needed:no']"); await settle(p); ok(/Then it can go\./.test(await body()) && !/Move to Someday/.test(await body()), "not needed: it can go, and Someday is not the answer");
+    await click("Archive it"); ok(await ev(i => S.tasks[i].status === "archived" || !!S.tasks[i].archivedAt, id.a) && /2 of 4/.test(await body()), "archived, and on to the next");
+    await click("Yes"); ok(/What happens if you never do it\?/.test(await body()), "needed: what happens if you never do it?");
+    await p.fill("[name=cost]", "Nothing breaks"); await click("Nothing breaks, but I want it");
+    ok(/By when does it need to be done\?/.test(await body()), "then: by when?");
+    await click("There is no deadline");
+    ok(/Are you the right person to do it\?/.test(await body()) && /Someday is an honest place for this one/.test(await body()), "wanted, no deadline, nothing depends on it: now Someday is offered");
+    await click("Move to Someday"); ok(await ev(i => S.tasks[i].status === "someday" && /If this is never done: Nothing breaks/.test(S.tasks[i].notes), id.b), "moved to Someday, with the answer kept in its notes");
+    await click("Yes"); await click("Something real: it matters"); await p.fill("[name=when]", "2026-11-30"); await click("Set this date");
+    ok(await ev(i => S.tasks[i].due === "2026-11-30", id.c) && !/Move to Someday/.test(await body()), "it matters and has a date: the date is set and Someday is not offered");
+    await click("Yes, it is mine"); ok(/What is the very next action\?/.test(await body()), "mine: what is the very next action?");
+    await p.fill("[name=step]", "Buy two hinges"); await click("Save and go on");
+    ok(await ev(i => S.tasks[i].steps[0].text === "Buy two hinges" && S.settings.coach.asked[i] === "2026-11-16", id.c), "the next action heads its checklist, and it is not asked about again for a month");
+    await click("Not sure"); await click("Something real: it matters"); await click("There is no deadline"); await click("Someone else should");
+    ok(/Who should do it\?/.test(await body()) && !/Move to Someday/.test(await body()), "someone else's: who?");
+    await p.fill("[name=who]", "Priya"); await click("Add the hand-over task");
+    const h = await ev(i => ({ st: S.tasks[i].status, note: S.tasks[i].notes, hand: Object.values(S.tasks).filter(t => t.title === "Hand over to Priya: Update the team wiki" && t.status === "next").length }), id.d);
+    ok(h.st === "waiting" && /Waiting for Priya/.test(h.note) && h.hand === 1, "a hand-over task is added and the task itself waits for them");
+    ok(/That is 4 decided\./.test(await body()) && /1 let go/.test(await body()) && /1 moved to Someday/.test(await body()) && /1 handed over/.test(await body()) && /1 given a next action/.test(await body()), "the end says what was decided");
   });
 
   await T("COS-11", async ({ p, ev, ok, on }) => {

@@ -13,6 +13,10 @@
  *     estimate of five minutes or less) and stuck tasks (postponed often, or open and untouched for long);
  *   - which tasks suit an AI assistant (a first draft to check), which only in part, and which need a person, from the
  *     words of the title, with a prompt built from the task;
+ *   - neglected tasks (open and untouched for a month) and what the answers to five questions allow for each: is it
+ *     still needed, what happens if it is never done, by when, am I the right person, what is the next action;
+ *   - nudges that depend on the body and the time of day: a break after a long run of focus, a task matched to the energy
+ *     the person reports, the evening's close of the day, a plan that slipped (said without blame), a fresh start;
  *   - how estimates compare with the time tracked, and the hours of the day most work is finished in;
  *   - observations: at most a handful of plain statements about the list, each with the numbers behind it, ordered by
  *     weight, of which the page shows one at a time;
@@ -21,7 +25,10 @@
  * Data (settings.coach, kept on this device; not in lib/sync-merge.js SYNC_KEYS):
  *   {sorted: {taskId: "YYYY-MM-DD"} (tasks sorted as neither urgent nor important and kept), hide: {observationId:
  *    "YYYY-MM-DD"} (hidden until that day), hours (the hours a day has for tasks, default 6), shape ("135" | "six" |
- *    "frog"), method (the quiz's answer), planned ("YYYY-MM-DD", the last day a plan was made)}
+ *    "frog"), method (the quiz's answer), planned ("YYYY-MM-DD", the last day a plan was made), closed ("YYYY-MM-DD",
+ *    the last day closed), energy: {day, level: "low" | "ok" | "high"} (today's answer), snooze: {nudgeId: ms} (put off
+ *    until then), body (false: no nudges about the body), asked: {taskId: "YYYY-MM-DD"} (a neglected task was asked
+ *    about and kept that day)}
  * settings.coachMode (true: Coaching mode is on. Off, the default, the Coach page shows only the switch and the methods,
  *   and nothing is suggested anywhere).
  * Tests: test/coach-core.test.js (COA-xx); the page: test/coach.smoke.js (COS-xx). */
@@ -126,7 +133,7 @@ const CoachCore = (() => {
     return tasks.filter(t => active(t) && t.status !== "waiting").map(t => ({ t, pushed: +t.pushCount || 0, age: t.createdAt ? Math.floor((now - t.createdAt) / DAY) : 0, idle: t.updatedAt ? Math.floor((now - t.updatedAt) / DAY) : 0 }))
       .filter(x => x.pushed >= 3 || (x.age >= 30 && x.idle >= 21)).sort((a, b) => b.pushed - a.pushed || b.age - a.age).slice(0, max).map(({ t, pushed, age }) => ({ t, pushed, age }));
   }
-  const REASONS = ["big", "unclear", "dread", "dull", "blocked", "unneeded"];
+  const REASONS = ["big", "unclear", "dread", "dull", "blocked", "unneeded", "tired", "distracted", "perfect"];
   /** Why a task is worth doing now, as ids the page puts into words: overdue, soon, important, priority, postponed,
    *  focused, quick (five minutes or less). */
   function reasons(t, today) {
@@ -140,10 +147,15 @@ const CoachCore = (() => {
     return out;
   }
   /** One task to do now, so nobody has to choose from a list: the heaviest candidate not in skip (ids already turned
-   *  down). → {t, reasons, left (how many others there are)} or null. */
-  function whatNow(tasks, today, skip = []) {
-    const c = candidates(tasks, today, Infinity).filter(t => !skip.includes(t.id));
-    return c.length ? { t: c[0], reasons: reasons(c[0], today), left: c.length - 1 } : null;
+   *  down), matched to energy ("low", "ok", "high" or "") when it is given. → {t, reasons, left (how many others)} or null. */
+  function whatNow(tasks, today, skip = [], energy = "") {
+    const c = candidates(tasks, today, Infinity).filter(t => !skip.includes(t.id)); if (!c.length) return null;
+    /* Match the task to the energy the person reports: low → the heaviest task of half an hour or less (else the first
+       that is not big); high → the one put off most (the frog), when there is one worth the name. */
+    let t = c[0], why = [];
+    if (energy === "low") { const small = c.find(x => +x.estimate > 0 && +x.estimate <= 30) || c.find(x => sizeOf(x) !== "big"); if (small) { t = small; why = ["lowEnergy"]; } }
+    else if (energy === "high") { const f = frog(c, today); if (f && ((+f.pushCount || 0) >= 2 || sizeOf(f) === "big")) { t = f; why = ["highEnergy"]; } }
+    return { t, reasons: why.concat(reasons(t, today)), left: c.length - 1 };
   }
   /** The text an if-then plan adds to a task's notes: "If <when>, then I will <what>." (both trimmed; "" when one is empty). */
   function ifThen(when, what, words = ["If", "then I will"]) {
@@ -227,8 +239,96 @@ const CoachCore = (() => {
     const last = day(st.lastReview); if (act.length >= 10 && (!last || daysBetween(last, today) >= 10)) add("review", 30, { days: last ? daysBetween(last, today) : null, route: "review" });
     const waiting = act.filter(t => t.status === "waiting" && t.updatedAt && now - t.updatedAt >= 14 * DAY).length;
     if (waiting >= 3) add("waiting", 22, { n: waiting, route: "waiting" });
+    const neg = neglected(tasks, today, now, co.asked);
+    if (neg.length >= 3) add("neglected", 42 + Math.min(15, neg.length), { n: neg.length, of: act.length, oldest: daysBetween(day(new Date(neg[0].updatedAt || neg[0].createdAt).toISOString()), today), session: "ask" });
     const vp = vitalProjects(tasks, now); if (vp.total >= 15 && vp.projects.length >= 4 && vp.top <= Math.ceil(vp.projects.length / 3)) add("vital", 15, { top: vp.top, of: vp.projects.length, share: Math.round(vp.share * 100), session: "vital" });
     return out.sort((a, b) => b.w - a.w);
+  }
+
+  /* ----- neglected tasks ----- */
+  /** Open tasks nobody has touched for days (30) or more: active, not waiting on someone, not in Today's Focus, and not
+   *  asked about (asked: {taskId: "YYYY-MM-DD"}) in the last 30 days. Oldest first, at most max. A long list of these is
+   *  what makes a to-do list a burden; each deserves a decision, not a move to another list. */
+  function neglected(tasks, today, now, asked, days = 30, max = Infinity) {
+    const a = asked || {};
+    return tasks.filter(t => active(t) && t.status !== "waiting" && !t.focused && now - (t.updatedAt || t.createdAt || now) >= days * DAY
+      && !(Object.prototype.hasOwnProperty.call(a, t.id) && daysBetween(a[t.id], today) < 30))
+      .sort((x, y) => (x.updatedAt || x.createdAt || 0) - (y.updatedAt || y.createdAt || 0)).slice(0, max);
+  }
+  /* The questions a neglected task is asked, in order. needed: is it still needed? cost: what happens if it is never
+     done? when: by when? who: am I the right person? next: what is the next action? */
+  const ASK_STEPS = ["needed", "cost", "when", "who", "next"];
+  /** What the answers so far allow for a neglected task: {archive, someday, handover, next (the step to ask next, or
+   *  null)}. a: {needed: "yes" | "no" | "unsure", cost: "matters" | "nothing" | "nice", when: "YYYY-MM-DD" | "none",
+   *  who: "me" | "other"}. Someday is offered only for a task that is wanted, has no date and that nothing depends on:
+   *  parking a task to feel better is not a decision. */
+  function askState(a) {
+    const x = a || {};
+    if (x.needed === "no" || x.cost === "nothing") return { archive: true, someday: false, handover: false, next: null };
+    if (!x.needed) return { archive: false, someday: false, handover: false, next: "needed" };
+    if (!x.cost) return { archive: false, someday: false, handover: false, next: "cost" };
+    if (!x.when) return { archive: false, someday: false, handover: false, next: "when" };
+    const someday = x.cost === "nice" && x.when === "none";
+    if (!x.who) return { archive: false, someday, handover: false, next: "who" };
+    return { archive: false, someday, handover: x.who === "other", next: x.who === "me" ? "next" : null };
+  }
+
+  /* ----- nudges: the body and the time of day ----- */
+  /** The current unbroken run of focus: sessions ([{start (ms), minutes}], today's) that follow each other with gaps
+   *  under ten minutes, the last ending under ten minutes before now. → minutes (0 when the last break was longer). */
+  function focusRun(sessions, now) {
+    const GAP = 10 * 60000; let edge = now, total = 0;
+    (sessions || []).filter(x => x && x.start <= now && x.minutes > 0).sort((a, b) => b.start - a.start).some(x => {
+      const end = x.start + x.minutes * 60000; if (edge - Math.min(end, edge) >= GAP) return true;
+      total += x.minutes; edge = x.start; return false;
+    });
+    return Math.round(total);
+  }
+  /** What the day so far looks like: {done: [tasks finished today], open: [tasks of today's plan (My Day today, or in
+   *  Today's Focus) still open], late: [tasks of yesterday's plan still open]}. dayOf(ms) → the local "YYYY-MM-DD". */
+  function dayState(tasks, today, dayOf) {
+    const yesterday = dayOf(ms(today) - DAY / 2);
+    return { done: tasks.filter(t => !t.deletedAt && t.status === "done" && t.completedAt && dayOf(t.completedAt) === today),
+      open: tasks.filter(t => active(t) && (day(t.myDay) === today || t.focused)), late: tasks.filter(t => active(t) && day(t.myDay) === yesterday && !t.focused) };
+  }
+  /** Timely nudges, heaviest first, in the shape of observations plus nudge: true: [{id, w, nudge, session?, …numbers}].
+   *  s: {tasks, today, now, hour (0 to 23, local), weekday (0 = Sunday), dom (day of the month), settings, sessions
+   *  (today's focus sessions), dayOf}. Ids: late (it is night: stop), break (fifty minutes of focus in one run),
+   *  planDone (today's plan is finished), close (evening: close the day), lapse (yesterday's plan has open tasks),
+   *  lowEnergy (energy reported low), progress (part of today's plan is done), energy (not asked yet today),
+   *  freshStart (a Monday or the first of a month). A nudge put off (settings.coach.snooze[id] > now) is left out; with
+   *  settings.coach.body === false the ones about the body (late, break, lowEnergy, energy) are too. None of them
+   *  counts a streak or a missed day. */
+  function nudges(s) {
+    const { tasks, today, now, hour } = s; const co = (s.settings || {}).coach || {}; const out = [];
+    const body = co.body !== false; const add = (id, w, more) => { if (!(co.snooze && co.snooze[id] > now)) out.push(Object.assign({ id, w, nudge: true }, more)); };
+    const d = dayState(tasks, today, s.dayOf || (m => new Date(m).toISOString().slice(0, 10)));
+    const energy = co.energy && co.energy.day === today ? co.energy.level : "";
+    if (body && (hour >= 22 || hour < 5)) add("late", 90, { session: "close" });
+    const run = focusRun(s.sessions, now); if (body && run >= 50) add("break", 80, { minutes: run, session: "reset" });
+    const planned = d.open.length + d.done.filter(t => day(t.myDay) === today).length, doneOfPlan = planned - d.open.length;
+    if (planned >= 2 && !d.open.length) add("planDone", 62, { n: planned });
+    if (hour >= 17 && hour < 22 && co.closed !== today && (d.done.length || d.open.length)) add("close", 52, { done: d.done.length, open: d.open.length, session: "close" });
+    if (d.late.length && co.planned !== today && hour < 17) add("lapse", 47, { n: d.late.length, session: "plan" });
+    if (body && energy === "low") add("lowEnergy", 44, { session: "reset" });
+    if (planned >= 2 && doneOfPlan >= 1 && d.open.length) add("progress", 28, { n: doneOfPlan, of: planned });
+    if (body && !energy && hour >= 6 && hour < 20) add("energy", 26, {});
+    if ((s.weekday === 1 || s.dom === 1) && hour < 17) add("freshStart", 18, { month: s.dom === 1, session: "habit" });
+    return out.sort((a, b) => b.w - a.w);
+  }
+  /** When a nudge put off now may come back: break and lowEnergy after ninety minutes, the others tomorrow (ms). */
+  const snoozeUntil = (id, now) => now + (id === "break" || id === "lowEnergy" ? 90 * 60000 : 20 * 3600000);
+  /** The lines mental contrasting (WOOP) adds to a task's notes: the best outcome, the obstacle inside, and the plan as
+   *  an if-then line. words: [outcome label, obstacle label, if, then]. → "" when nothing was filled in. */
+  function woop(outcome, obstacle, plan, words = ["Best outcome:", "What could get in the way:", "If", "then I will"]) {
+    const v = x => String(x || "").trim(); const o = v(obstacle).replace(/[.,;]+$/, "");
+    return [v(outcome) ? words[0] + " " + v(outcome) : "", o && !v(plan) ? words[1] + " " + o : "", ifThen(o, plan, [words[2], words[3]])].filter(Boolean).join("\n");
+  }
+  /** Where a slow-breathing minute is after elapsed seconds: in for 4, out for 6, six times. → {phase: "in" | "out" |
+   *  "done", left (seconds of the phase), cycle (1 to 6)}. */
+  function breath(elapsed) {
+    const e = Math.max(0, elapsed); if (e >= 60) return { phase: "done", left: 0, cycle: 6 };
+    const r = e % 10; return r < 4 ? { phase: "in", left: Math.ceil(4 - r), cycle: Math.floor(e / 10) + 1 } : { phase: "out", left: Math.ceil(10 - r), cycle: Math.floor(e / 10) + 1 };
   }
 
   /* ----- the quiz ----- */
@@ -245,13 +345,16 @@ const CoachCore = (() => {
     return METHODS.map((id, i) => ({ id, points: p[id] || 0, i })).filter(x => x.points > 0).sort((a, b) => b.points - a.points || a.i - b.i).slice(0, 3).map(({ id, points }) => ({ id, points }));
   }
   /** settings.coach without entries that no longer matter: sorted ids of tasks that are gone or closed, hidden
-   *  observations whose day has come. → a new object (the input is not changed). */
-  function tidy(co, tasksById, today) {
+   *  observations whose day has come, nudges whose snooze is over (now, ms) and an energy answer of another day. → a new object (the input is not changed). */
+  function tidy(co, tasksById, today, now = 0) {
     const out = Object.assign({}, co, { sorted: {}, hide: {} });
+    if (co && co.asked) { out.asked = {}; Object.keys(co.asked).forEach(id => { if (active(tasksById[id]) && daysBetween(co.asked[id], today) < 30) out.asked[id] = co.asked[id]; }); }
+    if (co && co.snooze) { out.snooze = {}; Object.keys(co.snooze).forEach(id => { if (co.snooze[id] > now) out.snooze[id] = co.snooze[id]; }); }
+    if (co && co.energy && co.energy.day !== today) delete out.energy;
     Object.keys((co && co.sorted) || {}).forEach(id => { if (active(tasksById[id])) out.sorted[id] = co.sorted[id]; });
     Object.keys((co && co.hide) || {}).forEach(id => { if (co.hide[id] > today) out.hide[id] = co.hide[id]; });
     return out;
   }
-  return { QUADRANTS, REASONS, METHODS, QUIZ, SHAPES, active, daysBetween, quadrant, unsorted, urgency, sortTags, vitalQuota, vitalProjects, slots, sizeOf, weight, candidates, frog, propose, capacity, quickWins, stuck, reasons, whatNow, ifThen, aiFit, aiSplit, aiPrompt, calibration, peakHours, observations, recommend, tidy };
+  return { QUADRANTS, REASONS, METHODS, QUIZ, SHAPES, active, daysBetween, quadrant, unsorted, urgency, sortTags, vitalQuota, vitalProjects, slots, sizeOf, weight, candidates, frog, propose, capacity, quickWins, stuck, reasons, whatNow, ifThen, aiFit, aiSplit, aiPrompt, calibration, peakHours, observations, neglected, ASK_STEPS, askState, focusRun, dayState, nudges, snoozeUntil, woop, breath, recommend, tidy };
 })();
 try { module.exports = CoachCore; } catch (e) { /* browser */ }

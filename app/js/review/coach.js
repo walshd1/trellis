@@ -9,6 +9,14 @@
  *     and Quick wins;
  *   - what the history says (estimates against tracked time, the hours most work is finished in, where finished work went);
  *   - the methods, each with when it fits, when it backfires and how well it is studied; and a three-question quiz.
+ *   - nudges from the body and the time of day (CoachCore.nudges), shown with the suggestions and as one line on Focus:
+ *     the energy question (the answer decides which task is offered), a break after fifty minutes of focus, the close of
+ *     the day, a slipped plan said without blame, a fresh start; each can be put off, and all of the bodily ones switched off;
+ *   - more sessions: Picture it, then plan (mental contrasting with an if-then plan), One-minute reset (slow breathing,
+ *     then moving), Close the day (what got done, what moves on, what tomorrow starts with);
+ *   - Decide on neglected tasks: a task untouched for a month is asked five questions in order (still needed, what if it
+ *     is never done, by when, the right person, the next action); it ends archived, handed over (a new hand-over task,
+ *     the task itself to Waiting For), with a next action, or in Someday once the answers allow that;
  *   - Hand to AI: which tasks an assistant could draft, which it can only prepare and which need a person, with a prompt
  *     to copy (nothing is sent);
  * Coaching mode (settings.coachMode) is a switch, off by default, at the top of the page: off, the page shows the switch and
@@ -26,9 +34,11 @@
   const U = () => (S.ui.coach = S.ui.coach || { skip: [] });
   const co = () => S.settings.coach || {};
   /** Merge patch into settings.coach (tidied: entries for closed tasks and past days dropped) and save. */
-  const saveCo = patch => setSetting("coach", C.tidy(Object.assign({}, co(), patch), S.tasks, today()));
+  const saveCo = patch => setSetting("coach", C.tidy(Object.assign({}, co(), patch), S.tasks, today(), Date.now()));
   const tasks = () => Object.values(S.tasks);
   const hourOf = at => new Date(at).getHours();
+  /** The local day ("YYYY-MM-DD") of a time in ms. */
+  const ymd = at => { const d = new Date(at); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
   const mins = m => { const h = Math.floor(m / 60), r = Math.round(m % 60); return (h ? h + "h" : "") + (r || !h ? r + "m" : ""); }; // exact, where fmtEst rounds to its steps
   /** A button for ACT[act]; o: {primary, sm, id (data-id), v (data-v)}. */
   const btn = (act, label, o = {}) => html`<button type="button" class="btn ${o.primary ? "primary" : ""} ${o.sm ? "sm" : ""}" data-act="${act}" data-id="${o.id || ""}" data-v="${o.v || ""}">${label}</button>`;
@@ -37,7 +47,11 @@
   const session = (kind, more) => { U().s = Object.assign({ kind }, more); renderBody(); };
 
   /* ----- do this now ----- */
-  const WHY = { overdue: () => IT("whyOverdue", "it is overdue"), soon: () => IT("whySoon", "it is due soon"), important: () => IT("whyImportant", "you marked it important"), priority: () => IT("whyPriority", "it has a high priority"), postponed: () => IT("whyPostponed", "it has been put off several times"), focused: () => IT("whyFocused", "it is in Today's Focus"), quick: () => IT("whyQuick", "it takes five minutes or less") };
+  const energy = () => (co().energy && co().energy.day === today() ? co().energy.level : "");
+  const ENERGY = { low: () => IT("eLow", "Low"), ok: () => IT("eOk", "OK"), high: () => IT("eHigh", "High") };
+  /** "How is your energy?" with three buttons; the answer (kept for today) decides which task is offered. */
+  const energyRow = () => (co().body === false ? "" : html`<div class="coach-energy" role="group" aria-label="${IT("energyQ", "How is your energy right now?")}"><span class="muted">${IT("energyQ", "How is your energy right now?")}</span>${Object.keys(ENERGY).map(k => html`<button type="button" class="btn sm ${energy() === k ? "primary" : ""}" aria-pressed="${energy() === k}" data-act="coach-energy" data-v="${k}">${ENERGY[k]()}</button>`)}</div>`);
+  const WHY = { lowEnergy: () => IT("whyLow", "it is small enough for a low-energy moment"), highEnergy: () => IT("whyHigh", "you have the energy for the one you keep putting off"), overdue: () => IT("whyOverdue", "it is overdue"), soon: () => IT("whySoon", "it is due soon"), important: () => IT("whyImportant", "you marked it important"), priority: () => IT("whyPriority", "it has a high priority"), postponed: () => IT("whyPostponed", "it has been put off several times"), focused: () => IT("whyFocused", "it is in Today's Focus"), quick: () => IT("whyQuick", "it takes five minutes or less") };
   /** Start the focus timer on task id for five minutes and open the Focus page: a start small enough to say yes to. */
   function startFive(id) {
     if (!S.tasks[id]) return;
@@ -49,17 +63,19 @@
   }
   /** The "Do this now" card: one task, why, and the ways to start it. compact: the Focus page's shorter form. */
   function nowCard(compact) {
-    const pick = C.whatNow(tasks(), today(), U().skip);
+    const pick = C.whatNow(tasks(), today(), U().skip, energy());
     if (!pick) return compact ? "" : html`<section class="card coach-now"><h3>${IT("nowT", "Do this now")}</h3><p class="muted">${U().skip.length ? IT("nowNoMore", "That was every task that is ready. Start over to see them again.") : IT("nowEmpty", "Nothing is waiting to be done. Add a task, or enjoy the gap.")}</p>${U().skip.length ? btn("coach-again", IT("startOver", "Start over")) : ""}</section>`;
     const t = pick.t; const why = pick.reasons.map(r => WHY[r]()).join(", ");
     return html`<section class="card coach-now" aria-label="${IT("nowT", "Do this now")}"><h3>${IT("nowT", "Do this now")}</h3>
       <p class="coach-task"><button type="button" class="coach-name" data-act="open" data-id="${t.id}">${t.title || IT("untitled", "Untitled")}</button></p>
       <p class="muted">${meta(t)}${why ? html`${meta(t) ? " · " : ""}${IT("because", "Suggested because {why}.", { why })}` : ""}</p>
       <div class="hstack">${btn("coach-five", IT("five", "Start for 5 minutes"), { primary: true, id: t.id })}${pick.left ? btn("coach-skip", IT("else", "Something else"), { id: t.id }) : ""}${btn("coach-stuck", IT("stuckBtn", "I'm stuck on this"), { id: t.id })}${compact ? html`<button type="button" class="btn sm" data-act="nav" data-route="coach">${IT("openCoach", "Coach")}</button>${btn("coach-off", IT("turnOff", "Turn off"), { sm: true })}` : ""}</div>
+      ${compact ? nudgeLine() : energyRow()}
       ${compact ? "" : html`<p class="muted coach-fine">${IT("nowWhy", "One task instead of a list: choosing is often the hard part. Five minutes is enough to count as started.")}</p>`}</section>`;
   }
   ACT["coach-five"] = (el, e, c) => startFive(c.id);
   ACT["coach-skip"] = (el, e, c) => { U().skip.push(c.id); renderBody(); };
+  ACT["coach-energy"] = (el, e, c) => { saveCo({ energy: energy() === c.v ? null : { day: today(), level: c.v } }); U().skip = []; renderBody(); };
   ACT["coach-again"] = () => { U().skip = []; renderBody(); };
   ACT["coach-stuck"] = (el, e, c) => { if (S.route !== "coach") go("coach"); session("unstick", { id: c.id }); };
 
@@ -77,23 +93,44 @@
     review: o => (o.days == null ? IT("oReviewNever", "You have not done a weekly review yet. It keeps the list something you can trust.") : IT("oReview", "Your last weekly review was {days} days ago. It keeps the list something you can trust.", o)),
     waiting: o => IT("oWaiting", "{n} things you are waiting for have not moved in two weeks. A short reminder to the other person often does it.", o),
     vital: o => IT("oVital", "{share}% of what you finished this month came from {top} of your {of} projects.", o),
+    neglected: o => IT("oNeglected", "{n} of your {of} open tasks have not been touched for a month or more, the oldest for {oldest} days. A list that long is a weight. Each one deserves a decision: still needed, by when, by whom, and what comes next.", o),
+    late: () => IT("nLate", "It is late. Sleep will do more for tomorrow than one more task. Write down tomorrow's first task and stop."),
+    break: o => IT("nBreak", "You have been focused for {minutes} minutes. A five-minute break away from the screen (stand up, move, look out of a window) keeps the next stretch going.", o),
+    planDone: o => IT("nPlanDone", "All {n} tasks of today's plan are done. Stopping here is allowed.", o),
+    close: o => IT("nClose", "Time to close the day: {done} done, {open} still open. Deciding now what tomorrow starts with lets you stop thinking about it tonight.", o),
+    lapse: o => (o.n === 1 ? IT("nLapse1", "1 task from yesterday's plan is still open. Every plan slips; being hard on yourself makes the next start harder, not easier. Carry it over or let it go.") : IT("nLapseN", "{n} tasks from yesterday's plan are still open. Every plan slips; being hard on yourself makes the next start harder, not easier. Carry one over or let them go.", o)),
+    lowEnergy: () => IT("nLowEnergy", "Low energy is information, not a fault. The coach is offering small tasks; a one-minute reset or a short walk often helps more than pushing."),
+    progress: o => IT("nProgress", "{n} of {of} of today's plan done. The next one is closer than the first was.", o),
+    energy: () => IT("nEnergy", "How is your energy right now? The answer decides whether the coach offers something small or the one you keep putting off."),
+    freshStart: o => (o.month ? IT("nFreshMonth", "A new month. People find it easier to begin something at a fresh start: a good day to set up one small habit.") : IT("nFreshWeek", "A new week. People find it easier to begin something at a fresh start: a good day to set up one small habit.")),
   };
-  const SESSIONS = { ai: () => IT("sAi", "Hand to AI"), sort: () => IT("sSort", "Sort by importance"), unstick: () => IT("sUnstick", "Unstick a task"), plan: () => IT("sPlan", "Plan the day"), quick: () => IT("sQuick", "Quick wins"), vital: () => IT("sVital", "The vital few"), habit: () => IT("sHabit", "Build a habit") };
+  /** The nudges that depend on the body and the time of day (CoachCore.nudges), from the clock and today's focus sessions. */
+  function nudgeList() {
+    const d = new Date(); const m = (S.settings.metrics || {})[today()] || {};
+    return C.nudges({ tasks: tasks(), today: today(), now: Date.now(), hour: d.getHours(), weekday: d.getDay(), dom: d.getDate(), settings: S.settings, sessions: m.focusSessions || [], dayOf: ymd });
+  }
+  /** The Focus page's one line: the heaviest nudge, its action and Later. */
+  function nudgeLine() {
+    const o = nudgeList()[0]; if (!o) return "";
+    return html`<p class="coach-nudge" role="status">${OBS[o.id](o)} ${o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { sm: true, v: o.session }) : ""}${btn("coach-hide", IT("later", "Later"), { sm: true, v: o.id, id: "n" })}</p>`;
+  }
+  const SESSIONS = { ask: () => IT("sAsk", "Decide on neglected tasks"), woop: () => IT("sWoop", "Picture it, then plan"), reset: () => IT("sReset", "One-minute reset"), close: () => IT("sClose", "Close the day"), ai: () => IT("sAi", "Hand to AI"), sort: () => IT("sSort", "Sort by importance"), unstick: () => IT("sUnstick", "Unstick a task"), plan: () => IT("sPlan", "Plan the day"), quick: () => IT("sQuick", "Quick wins"), vital: () => IT("sVital", "The vital few"), habit: () => IT("sHabit", "Build a habit") };
   const ROUTE_LABEL = { inbox: () => IT("goInbox", "Open the Inbox"), review: () => IT("goReview", "Open Review"), waiting: () => IT("goWaiting", "Open Waiting For") };
-  const obsList = () => C.observations({ tasks: tasks(), today: today(), now: Date.now(), settings: S.settings });
+  const obsList = () => nudgeList().concat(C.observations({ tasks: tasks(), today: today(), now: Date.now(), settings: S.settings })).sort((a, b) => b.w - a.w);
   /** The button an observation offers: its session, or the page it points to. */
-  const obsAction = o => (o.session ? btn("coach-session", SESSIONS[o.session](), { primary: true, v: o.session, id: o.id0 }) : o.route ? html`<button type="button" class="btn primary" data-act="nav" data-route="${o.route}">${ROUTE_LABEL[o.route]()}</button>` : "");
+  const obsAction = o => (o.id === "energy" ? energyRow() : o.session ? btn("coach-session", SESSIONS[o.session](), { primary: true, v: o.session, id: o.id0 }) : o.route ? html`<button type="button" class="btn primary" data-act="nav" data-route="${o.route}">${ROUTE_LABEL[o.route]()}</button>` : "");
   /** The "One suggestion" card: the heaviest observation, Not now, and the others on request. */
   function obsCard() {
     const list = obsList(); if (!list.length) return html`<section class="card"><h3>${IT("obsT", "One suggestion")}</h3><p class="muted">${IT("obsNone", "Nothing stands out in your list right now.")}</p></section>`;
     const o = list[0]; const rest = list.slice(1);
     return html`<section class="card coach-obs" aria-label="${IT("obsT", "One suggestion")}"><h3>${IT("obsT", "One suggestion")}</h3><p>${OBS[o.id](o)}</p>
-      <div class="hstack">${obsAction(o)}${btn("coach-hide", IT("notNow", "Not now"), { v: o.id })}${rest.length ? btn("coach-more", U().more ? IT("fewer", "Show fewer") : IT("others", "{n} more", { n: rest.length })) : ""}</div>
-      ${U().more ? html`<ul class="coach-rest">${rest.map(x => html`<li>${OBS[x.id](x)} ${x.session ? btn("coach-session", SESSIONS[x.session](), { sm: true, v: x.session, id: x.id0 }) : ""}${btn("coach-hide", IT("notNow", "Not now"), { sm: true, v: x.id })}</li>`)}</ul>` : ""}</section>`;
+      <div class="hstack">${obsAction(o)}${btn("coach-hide", IT("notNow", "Not now"), { v: o.id, id: o.nudge ? "n" : "" })}${rest.length ? btn("coach-more", U().more ? IT("fewer", "Show fewer") : IT("others", "{n} more", { n: rest.length })) : ""}</div>
+      ${U().more ? html`<ul class="coach-rest">${rest.map(x => html`<li>${OBS[x.id](x)} ${x.id === "energy" ? energyRow() : x.session ? btn("coach-session", SESSIONS[x.session](), { sm: true, v: x.session, id: x.id0 }) : ""}${btn("coach-hide", IT("notNow", "Not now"), { sm: true, v: x.id, id: x.nudge ? "n" : "" })}</li>`)}</ul>` : ""}</section>`;
   }
-  ACT["coach-hide"] = (el, e, c) => { saveCo({ hide: Object.assign({}, co().hide, { [c.v]: addDays(today(), 7) }) }); renderBody(); };
+  /** Not now: an observation is hidden for a week; a nudge (data-id "n") until CoachCore.snoozeUntil. */
+  ACT["coach-hide"] = (el, e, c) => { saveCo(c.id === "n" ? { snooze: Object.assign({}, co().snooze, { [c.v]: C.snoozeUntil(c.v, Date.now()) }) } : { hide: Object.assign({}, co().hide, { [c.v]: addDays(today(), 7) }) }); renderBody(); };
   ACT["coach-more"] = () => { U().more = !U().more; renderBody(); };
-  ACT["coach-session"] = (el, e, c) => session(c.v, c.id ? { id: c.id } : {});
+  ACT["coach-session"] = (el, e, c) => { if (S.route !== "coach") go("coach"); session(c.v, c.id && c.id !== "n" ? { id: c.id } : {}); };
   ACT["coach-home"] = () => { U().s = null; renderBody(); };
 
   /* ----- sessions ----- */
@@ -109,6 +146,9 @@
     dread: () => [IT("rDread", "I dread it"), IT("rDreadHelp", "Putting off something unpleasant is a way of avoiding the feeling, and it is very common. Agree with yourself on five minutes only, and decide when: a plan tied to a moment is much more likely to happen.")],
     dull: () => [IT("rDull", "It is boring"), IT("rDullHelp", "Tie it to a moment that happens anyway, and pair it with something you like (music, a coffee). Five minutes is enough to count.")],
     blocked: () => [IT("rBlocked", "I am waiting for someone or something"), IT("rBlockedHelp", "Then it is not yours to do right now. Move it to Waiting For so it stops looking like a failure on your list.")],
+    tired: () => [IT("rTired", "I have no energy for it"), IT("rTiredHelp", "Tiredness is real and willpower does not fix it. Take a one-minute reset or a short walk first, then give the task five minutes. If you are worn out, the kind thing is to give it a day when you are fresh.")],
+    distracted: () => [IT("rDistracted", "I keep getting distracted"), IT("rDistractedHelp", "Make the wrong thing harder and the right thing easier: phone in another room, other tabs closed, the file already open. Then decide what you will do when the pull comes.")],
+    perfect: () => [IT("rPerfect", "I am afraid it won't be good enough"), IT("rPerfectHelp", "A bad first version can be improved; a missing one cannot. Write down what \"good enough\" means here, and make the first step a deliberately rough draft.")],
     unneeded: () => [IT("rUnneeded", "It may not need doing"), IT("rUnneededHelp", "Letting a task go is a decision, not a defeat. Someday keeps it without the weight; archiving removes it from sight.")],
   };
   SES.unstick = s => {
@@ -121,11 +161,11 @@
     const [label, help] = REASON[s.reason](); const r = s.reason;
     const ends = r === "blocked" ? html`${btn("coach-apply", IT("toWaiting", "Move to Waiting For"), { primary: true, v: "waiting", id: t.id })}` : r === "unneeded" ? html`${btn("coach-apply", IT("toSomeday", "Move to Someday"), { primary: true, v: "someday", id: t.id })}${btn("coach-apply", IT("archive", "Archive it"), { v: "archive", id: t.id })}` : "";
     const form = ends ? "" : html`<form class="stack coach-form" data-form="coach-unstick" data-id="${t.id}">
-      ${r === "unclear" ? html`<label class="lbl">${IT("fDone", "Done means")}<input class="ctl" name="done" maxlength="300" autocomplete="off"></label>` : ""}
+      ${r === "unclear" || r === "perfect" ? html`<label class="lbl">${r === "perfect" ? IT("fEnough", "Good enough means") : IT("fDone", "Done means")}<input class="ctl" name="done" maxlength="300" autocomplete="off"></label>` : ""}
       <label class="lbl">${IT("fStep", "The first small step (five minutes or less)")}<input class="ctl" name="step" maxlength="300" autocomplete="off" placeholder="${IT("fStepPh", "Open the file and write the heading")}"></label>
       <fieldset class="coach-if"><legend>${IT("fPlan", "When will you do it? (optional)")}</legend><label class="lbl">${IT("fIf", "If / when")}<input class="ctl" name="when" maxlength="200" autocomplete="off" placeholder="${IT("fIfPh", "I have finished my morning coffee")}"></label><label class="lbl">${IT("fThen", "then I will")}<input class="ctl" name="what" maxlength="200" autocomplete="off" placeholder="${IT("fThenPh", "work on it for five minutes")}"></label></fieldset>
       <div class="hstack"><button class="btn primary" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button><button class="btn" name="go" value="save">${IT("save", "Save")}</button></div></form>`;
-    return html`${head(SESSIONS.unstick(), label)}${taskLine(t)}<p>${help}</p>${form}<div class="hstack">${ends}${btn("coach-reason", IT("otherReason", "It is something else"), { v: "" })}</div>`;
+    return html`${head(SESSIONS.unstick(), label)}${taskLine(t)}<p>${help}</p>${form}<div class="hstack">${ends}${r === "tired" ? html`${btn("coach-session", SESSIONS.reset(), { v: "reset", id: t.id })}${btn("coach-sort-do", IT("planTomorrow", "Plan for tomorrow"), { id: t.id, v: addDays(today(), 1) })}` : ""}${r === "dread" || r === "dull" ? btn("coach-session", SESSIONS.woop(), { v: "woop", id: t.id }) : ""}${btn("coach-reason", IT("otherReason", "It is something else"), { v: "" })}</div>`;
   };
   ACT["coach-reason"] = (el, e, c) => { U().s.reason = c.v || null; renderBody(); };
   /** Move a task out of the way (Waiting For, Someday or the archive) with an Undo, then leave the session. */
@@ -133,7 +173,7 @@
     const t = S.tasks[c.id]; if (!t) return; const prev = { status: t.status, focused: !!t.focused };
     if (c.v === "archive") archiveTask(t.id); else updateTask(t.id, { status: c.v, focused: false });
     toast(c.v === "waiting" ? IT("movedWaiting", "Moved to Waiting For.") : c.v === "someday" ? IT("movedSomeday", "Moved to Someday.") : IT("archived", "Archived."), () => { const x = S.tasks[t.id]; if (!x) return; Object.assign(x, { status: prev.status, focused: prev.focused, archivedAt: null }); saveTask(x); render(); });
-    if (U().s && U().s.kind === "sort") nextSort(); else { U().s = null; render(); }
+    if (U().s && U().s.kind === "sort") nextSort(); else if (U().s && U().s.kind === "ask") nextAsk(c.v === "archive" ? "gone" : c.v); else { U().s = null; render(); }
   };
   ACT["form:coach-unstick"] = (f, e) => {
     const t = S.tasks[f.dataset.id]; if (!t) return;
@@ -148,6 +188,118 @@
     if (five) startFive(t.id); else { toast(IT("saved", "Saved on the task.")); render(); }
   };
 
+  /* Decide on neglected tasks: five questions, one task at a time. Moving a task to another list without answering them
+     only feels like progress; Someday is offered once the answers say the task is wanted, undated and nobody's problem. */
+  /** Count what happened to the current task (kind: gone, someday, waiting, handed, kept, dated), remember it was asked about, and go on. */
+  function nextAsk(kind) {
+    const s = U().s; const id = s.ids[s.i]; s.n[kind] = (s.n[kind] || 0) + 1;
+    if (S.tasks[id] && C.active(S.tasks[id])) saveCo({ asked: Object.assign({}, co().asked, { [id]: today() }) });
+    s.i++; s.a = {}; render();
+  }
+  const ASK_N = { gone: () => IT("anGone", "let go"), someday: () => IT("anSomeday", "moved to Someday"), handed: () => IT("anHanded", "handed over"), kept: () => IT("anKept", "given a next action"), skipped: () => IT("anSkipped", "skipped") };
+  SES.ask = s => {
+    if (!s.ids) { s.ids = C.neglected(tasks(), today(), Date.now(), co().asked, 30, 8).map(t => t.id); s.i = 0; s.a = {}; s.n = {}; }
+    const t = S.tasks[s.ids[s.i]];
+    if (!t) {
+      const left = C.neglected(tasks(), today(), Date.now(), co().asked).length; const kinds = Object.keys(ASK_N).filter(k => s.n[k]);
+      return html`${head(SESSIONS.ask(), kinds.length ? IT("askDone", "That is {n} decided.", { n: kinds.reduce((a, k) => a + s.n[k], 0) }) : IT("askNone", "No open task has gone untouched for a month. The list is alive."))}${kinds.length ? html`<ul class="coach-rest">${kinds.map(k => html`<li>${s.n[k]} ${ASK_N[k]()}</li>`)}</ul>` : ""}
+        <div class="hstack">${left ? btn("coach-session", IT("askMore", "Decide on {n} more", { n: Math.min(8, left) }), { primary: true, v: "ask" }) : ""}${btn("coach-home", IT("done", "Done"))}</div>`;
+    }
+    const a = s.a; const st = C.askState(a); const age = C.daysBetween(ymd(t.updatedAt || t.createdAt || Date.now()), today());
+    const Qs = {
+      needed: () => html`<p><strong>${IT("aqNeeded", "Is this still needed?")}</strong></p><div class="hstack">${btn("coach-ask", IT("yes", "Yes"), { primary: true, v: "needed:yes" })}${btn("coach-ask", IT("notSure", "Not sure"), { v: "needed:unsure" })}${btn("coach-ask", IT("no", "No"), { v: "needed:no" })}</div>`,
+      cost: () => html`<p><strong>${IT("aqCost", "What happens if you never do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-cost"><label class="lbl">${IT("aqCostL", "In a few words (optional; it is saved on the task)")}<input class="ctl" name="cost" maxlength="200" autocomplete="off"></label>
+        <div class="hstack"><button class="btn primary" name="go" value="matters">${IT("acMatters", "Something real: it matters")}</button><button class="btn" name="go" value="nice">${IT("acNice", "Nothing breaks, but I want it")}</button><button class="btn" name="go" value="nothing">${IT("acNothing", "Nothing")}</button></div></form>`,
+      when: () => html`<p><strong>${IT("aqWhen", "By when does it need to be done?")}</strong></p><form class="stack coach-form" data-form="coach-ask-when"><label class="lbl">${IT("aqWhenL", "Date")}<input class="ctl" type="date" name="when" value="${String(t.due || "").slice(0, 10)}" min="${today()}"></label>
+        <div class="hstack"><button class="btn primary" name="go" value="date">${IT("awSet", "Set this date")}</button><button class="btn" name="go" value="none">${IT("awNone", "There is no deadline")}</button></div></form>`,
+      who: () => html`<p><strong>${IT("aqWho", "Are you the right person to do it?")}</strong></p><div class="hstack">${btn("coach-ask", IT("awhoMe", "Yes, it is mine"), { primary: true, v: "who:me" })}${btn("coach-ask", IT("awhoOther", "Someone else should"), { v: "who:other" })}</div>`,
+      next: () => html`<p><strong>${IT("aqNext", "What is the very next action?")}</strong></p><form class="stack coach-form" data-form="coach-ask-next" data-id="${t.id}"><label class="lbl">${IT("aqNextL", "Something you could do in one sitting, starting with a verb")}<input class="ctl" name="step" maxlength="300" required autocomplete="off" placeholder="${IT("fStepPh", "Open the file and write the heading")}"></label>
+        <div class="hstack"><button class="btn primary" name="go" value="save">${IT("anSave", "Save and go on")}</button><button class="btn" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button></div></form>`,
+    };
+    const end = st.archive ? html`<p><strong>${IT("aeGo", "Then it can go.")}</strong> ${IT("aeGoHelp", "Not needed, or nothing happens without it: taking it off the list is the honest decision. The archive keeps it findable.")}</p><div class="hstack">${btn("coach-apply", IT("archive", "Archive it"), { primary: true, id: t.id, v: "archive" })}${btn("coach-ask", IT("aeBack", "Wait, it is needed"), { v: "needed:yes" })}</div>`
+      : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp", "This adds a task for you to hand it over, and moves the task itself to Waiting For.")}</p><div class="hstack"><button class="btn primary">${IT("ahBtn", "Add the hand-over task")}</button></div></form>` : "";
+    const answered = [a.needed ? IT("aaNeeded", "Needed: {v}", { v: a.needed === "yes" ? IT("yes", "Yes") : a.needed === "no" ? IT("no", "No") : IT("notSure", "Not sure") }) : "", a.cost ? IT("aaCost", "If never done: {v}", { v: a.costText || (a.cost === "matters" ? IT("avMatters", "it matters") : a.cost === "nice" ? IT("avNice", "nothing breaks") : IT("avNothing", "nothing")) }) : "", a.when ? IT("aaWhen", "By: {v}", { v: a.when === "none" ? IT("avNoDate", "no deadline") : fmtDate(a.when) }) : "", a.who ? IT("aaWho", "Whose: {v}", { v: a.who === "me" ? IT("avMe", "mine") : IT("avOther", "someone else's") }) : ""].filter(Boolean);
+    return html`${head(SESSIONS.ask(), IT("progress", "{i} of {n}", { i: s.i + 1, n: s.ids.length }))}${taskLine(t)}<p class="muted">${IT("askAge", "Not touched for {n} days.", { n: age })}</p>
+      ${answered.length ? html`<ul class="coach-rest coach-answers">${answered.map(x => html`<li>${x}</li>`)}</ul>` : ""}
+      ${end || (st.next ? Qs[st.next]() : "")}
+      ${st.someday && !st.handover ? html`<p class="muted">${IT("aeSomeday", "Wanted, no deadline, and nothing depends on it: Someday is an honest place for this one.")} ${btn("coach-apply", IT("toSomeday", "Move to Someday"), { sm: true, id: t.id, v: "someday" })}</p>` : ""}
+      <div class="hstack">${btn("coach-ask-skip", IT("askSkip", "Decide later"), { sm: true })}</div>`;
+  };
+  ACT["coach-ask"] = (el, e, c) => { const [k, v] = c.v.split(":"); const a = U().s.a; if (k === "needed") { U().s.a = { needed: v }; } else a[k] = v; renderBody(); };
+  ACT["coach-ask-skip"] = () => { const s = U().s; s.n.skipped = (s.n.skipped || 0) + 1; s.i++; s.a = {}; renderBody(); };
+  const sub = e => { const b = e && /** @type {any} */ (e).submitter; return b ? b.value : ""; };
+  const addNote = (t, line) => updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + line });
+  ACT["form:coach-ask-cost"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; const text = f.cost.value.trim(); s.a.cost = sub(e) || "matters"; s.a.costText = text; if (t && text && s.a.cost !== "nothing") addNote(t, IT("costNote", "If this is never done: {text}", { text })); renderBody(); };
+  ACT["form:coach-ask-when"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; const d = f.when.value; if (sub(e) === "none" || !d) s.a.when = "none"; else { s.a.when = d; updateTask(t.id, { due: d }); } renderBody(); };
+  ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
+  /** Hand a task over: a new task to ask the person (due on the same date), and the task itself waits for them. */
+  ACT["form:coach-ask-hand"] = f => {
+    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(); if (!t || !who) return;
+    createTask({ title: IT("handTitle", "Hand over to {who}: {title}", { who, title: t.title || "" }).slice(0, 300), status: "next", projectId: t.projectId, due: t.due || null, notes: IT("handNote", "From the coach: you decided {who} is the right person for this.", { who }) });
+    updateTask(t.id, { status: "waiting", focused: false, notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + IT("waitNote", "Waiting for {who} (handed over {day}).", { who, day: fmtDate(today()) }) });
+    toast(IT("handed", "A hand-over task was added and this one waits for {who}.", { who })); nextAsk("handed");
+  };
+
+  /** The ready tasks to pick one from, for a session that needs a task (kind) and has none yet. */
+  const pickTask = (kind, text) => { const list = C.candidates(tasks(), today(), 10); return html`${head(SESSIONS[kind](), text)}${list.length ? html`<div class="coach-list">${list.map(t => html`<div class="coach-row">${taskLine(t)}${btn("coach-session", IT("thisOne", "This one"), { sm: true, v: kind, id: t.id })}</div>`)}</div>` : html`<p class="muted pad">${IT("noReady", "No task is ready to be done.")}</p>`}`; };
+  /* Picture it, then plan (mental contrasting with an if-then plan, known as WOOP): the outcome first, then the obstacle
+     inside, then what to do when it shows up. Dreaming alone lowers effort; the obstacle is what makes it work. */
+  SES.woop = s => {
+    const t = S.tasks[s.id]; if (!t || !C.active(t)) return pickTask("woop", IT("woopPick", "Pick a task you want done but keep not doing."));
+    return html`${head(SESSIONS.woop(), IT("woopIntro", "Three short answers. Picturing the result gives the pull; naming what gets in the way, and what you will do then, is what makes it happen."))}${taskLine(t)}
+      <form class="stack coach-form" data-form="coach-woop" data-id="${t.id}">
+        <label class="lbl">${IT("wOutcome", "The best thing about having done it. Picture it for a moment.")}<input class="ctl" name="outcome" maxlength="300" autocomplete="off"></label>
+        <label class="lbl">${IT("wObstacle", "What in you is most likely to get in the way? (a feeling, a habit, an excuse)")}<input class="ctl" name="obstacle" maxlength="200" autocomplete="off" placeholder="${IT("wObstaclePh", "I feel like checking my messages first")}"></label>
+        <label class="lbl">${IT("wPlan", "If that happens, then I will")}<input class="ctl" name="plan" maxlength="200" autocomplete="off" placeholder="${IT("wPlanPh", "put the phone face down and write one sentence")}"></label>
+        <div class="hstack"><button class="btn primary" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button><button class="btn" name="go" value="save">${IT("save", "Save")}</button></div></form>`;
+  };
+  ACT["form:coach-woop"] = (f, e) => {
+    const t = S.tasks[f.dataset.id]; if (!t) return;
+    const text = C.woop(f.outcome.value, f.obstacle.value, f.plan.value, [IT("wOutWord", "Best outcome:"), IT("wObsWord", "What could get in the way:"), IT("ifWord", "If"), IT("thenWord", "then I will")]);
+    if (text) updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + text });
+    const sub = e && /** @type {any} */ (e).submitter; U().s = null;
+    if (sub && sub.value === "five") startFive(t.id); else { toast(IT("saved", "Saved on the task.")); render(); }
+  };
+
+  /* One-minute reset: six slow breaths (in for 4, out for 6), then a move away from the screen. */
+  let breathTimer = 0;
+  /** Run the breathing minute: every quarter second write the phase into #coach-breath, until it is done or gone. */
+  function breathe() {
+    clearInterval(breathTimer); const t0 = Date.now(); const words = { in: IT("bIn", "Breathe in"), out: IT("bOut", "Breathe out, slowly") };
+    breathTimer = setInterval(() => {
+      const el = document.getElementById("coach-breath"); const b = C.breath((Date.now() - t0) / 1000);
+      if (!el || b.phase === "done") { clearInterval(breathTimer); if (el && U().s) { U().s.done = true; renderBody(); } return; }
+      el.dataset.phase = b.phase; el.textContent = words[b.phase] + " · " + b.left;
+    }, 250);
+  }
+  SES.reset = s => html`${head(SESSIONS.reset(), IT("resetIntro", "A reset for the body, not a productivity trick. Slow breathing with a longer out-breath calms most people within a minute. Skip it if it feels uncomfortable."))}
+    ${s.done ? html`<p><strong>${IT("resetDone", "Done. Now stand up, roll your shoulders, look at something far away and drink some water.")}</strong></p>`
+    : s.on ? html`<p id="coach-breath" class="coach-breath" role="status" aria-live="off">${IT("bIn", "Breathe in")}</p><p class="muted">${IT("resetSix", "Six breaths: in for 4, out for 6.")}</p>`
+    : html`<div class="hstack">${btn("coach-breathe", IT("resetStart", "Start the minute"), { primary: true })}</div><p class="muted">${IT("resetOr", "Or skip the breathing: stand up, move for a few minutes, look out of a window. Short breaks away from the screen are well worth their time.")}</p>`}
+    <div class="hstack">${s.id && S.tasks[s.id] ? btn("coach-five", IT("five", "Start for 5 minutes"), { primary: !!s.done, id: s.id }) : ""}${btn("coach-home", IT("done", "Done"))}</div>`;
+  ACT["coach-breathe"] = () => { U().s.on = true; saveCo({ snooze: Object.assign({}, co().snooze, { break: C.snoozeUntil("break", Date.now()) }) }); renderBody(); breathe(); };
+
+  /* Close the day: what got done, what moves on, and what tomorrow starts with. */
+  SES.close = s => {
+    const T = today(); const d = C.dayState(tasks(), T, ymd); const first = C.whatNow(tasks(), T, []);
+    const pool = C.candidates(tasks(), T, 12); s.first = s.first && S.tasks[s.first] ? s.first : first ? first.t.id : "";
+    return html`${head(SESSIONS.close(), IT("closeIntro", "Two minutes. Writing down what is left lets your head put it down, and tomorrow starts without having to choose."))}
+      <div class="group"><div class="group-h">${IT("closeDone", "Done today")}<span class="n">${d.done.length}</span></div>${d.done.length ? html`<ul class="coach-rest">${d.done.slice(0, 12).map(t => html`<li>${t.title || IT("untitled", "Untitled")}</li>`)}</ul>` : html`<p class="muted pad">${IT("closeNone", "Nothing is ticked off today. Some days are like that; it says nothing about tomorrow.")}</p>`}</div>
+      ${d.open.length ? html`<div class="group"><div class="group-h">${IT("closeOpen", "Still open from today")}<span class="n">${d.open.length}</span></div><div class="coach-list">${d.open.map(t => html`<div class="coach-row">${taskLine(t)}<span class="hstack">${btn("coach-carry", IT("tomorrow", "Tomorrow"), { sm: true, id: t.id, v: "1" })}${btn("coach-carry", IT("offPlan", "Off the plan"), { sm: true, id: t.id, v: "" })}</span></div>`)}</div></div>` : ""}
+      ${pool.length ? html`<label class="lbl">${IT("closeFirst", "Tomorrow starts with")}<select class="ctl" data-act-change="coach-first">${pool.map(t => html`<option value="${t.id}" ${t.id === s.first ? "selected" : ""}>${t.title || IT("untitled", "Untitled")}</option>`)}</select></label>` : ""}
+      <div class="hstack">${btn("coach-close", IT("closeBtn", "Close the day"), { primary: true })}</div>`;
+  };
+  ACT["coach-first"] = el => { U().s.first = el.value; };
+  /** Tomorrow (v "1"): the task moves to tomorrow's My Day and leaves Today's Focus; Off the plan: it leaves both. */
+  ACT["coach-carry"] = (el, e, c) => { updateTask(c.id, { myDay: c.v ? addDays(today(), 1) : null, focused: false }); renderBody(); };
+  ACT["coach-close"] = () => {
+    const id = U().s.first; const T1 = addDays(today(), 1);
+    if (id && S.tasks[id]) updateTask(id, { myDay: T1, planned: S.tasks[id].planned || T1 });
+    saveCo({ closed: today() }); U().s = null;
+    toast(id && S.tasks[id] ? IT("closedWith", "Day closed. Tomorrow starts with \"{title}\". Rest is part of the work.", { title: S.tasks[id].title || "" }) : IT("closed", "Day closed. Rest is part of the work."));
+    renderBody();
+  };
+
   /* Build a habit: small, and tied to something that already happens. */
   SES.habit = s => (s.made
     ? html`${head(SESSIONS.habit(), IT("habitMadeT", "Your habit is set up."))}<p class="coach-task">${s.made}</p><p>${IT("habitMade", "Mark it on the Habits page each time. A missed day changes nothing: studies of habit formation found that skipping one does not undo the progress. It takes weeks, not days, to feel automatic.")}</p><div class="hstack"><button type="button" class="btn primary" data-act="nav" data-route="habits">${IT("goHabits", "Open Habits")}</button>${btn("coach-home", IT("done", "Done"))}</div>`
@@ -156,12 +308,13 @@
       <label class="lbl">${IT("hWant", "The habit you want")}<input class="ctl" name="want" maxlength="120" required autocomplete="off" placeholder="${IT("hWantPh", "Read more")}"></label>
       <label class="lbl">${IT("hTiny", "The two-minute version (what you will really do)")}<input class="ctl" name="tiny" maxlength="120" required autocomplete="off" placeholder="${IT("hTinyPh", "read one page")}"></label>
       <label class="lbl">${IT("hAnchor", "After I … (something you already do every day)")}<input class="ctl" name="anchor" maxlength="120" required autocomplete="off" placeholder="${IT("hAnchorPh", "brush my teeth in the evening")}"></label>
+      <label class="lbl">${IT("hPair", "Pair it with something you enjoy (optional)")}<input class="ctl" name="pair" maxlength="80" autocomplete="off" placeholder="${IT("hPairPh", "my favourite podcast")}"></label>
       <label class="lbl">${IT("hRemind", "Remind me at (optional)")}<input class="ctl" type="time" name="at"></label>
       <label class="coach-toggle"><input type="checkbox" name="streak"> ${IT("hStreak", "Count streaks (off by default: a streak can turn one missed day into a reason to stop)")}</label>
       <div class="hstack"><button class="btn primary">${IT("hCreate", "Create the habit")}</button></div></form>`);
   ACT["form:coach-habit"] = f => {
     const v = n => f[n].value.trim(); if (!v("tiny") || !v("anchor")) return;
-    const title = IT("habitTitle", "After I {anchor}, I will {tiny}", { anchor: v("anchor"), tiny: v("tiny") }).slice(0, 200);
+    const title = (v("pair") ? IT("habitTitlePair", "After I {anchor}, I will {tiny} (with {pair})", { anchor: v("anchor"), tiny: v("tiny"), pair: v("pair") }) : IT("habitTitle", "After I {anchor}, I will {tiny}", { anchor: v("anchor"), tiny: v("tiny") })).slice(0, 200);
     S.settings.counters = (S.settings.counters || []).concat([{ id: newId(), countOnDay: {}, isOn: false, title, type: "click", icon: "", color: "", countdownMin: 30, trackStreaks: f.streak.checked, streakMin: 1, streakMode: "days", weeklyTarget: 3, streakWeekDays: [0, 1, 2, 3, 4, 5, 6], unit: "", remindAt: v("at") || null, note: v("want") }]);
     saveSettings(); U().s.made = title; renderBody();
   };
@@ -231,7 +384,7 @@
   ACT["coach-imp"] = (el, e, c) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; s.imp = c.v === "1"; const u = C.urgency(t, today()); if (u.kind === "overdue" || u.kind === "soon") sorted(t, s.imp, true); else renderBody(); };
   ACT["coach-urg"] = (el, e, c) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (t) sorted(t, !!s.imp, c.v === "1"); };
   ACT["coach-sort-next"] = () => nextSort();
-  ACT["coach-sort-do"] = (el, e, c) => { if (c.v === "focus") toggleFocus(c.id); else updateTask(c.id, { planned: c.v }); nextSort(); };
+  ACT["coach-sort-do"] = (el, e, c) => { if (c.v === "focus") toggleFocus(c.id); else updateTask(c.id, { planned: c.v }); if (U().s.kind === "sort") nextSort(); else { U().s = null; toast(IT("plannedFor", "Planned for {when}.", { when: fmtDate(c.v) })); renderBody(); } };
 
   /* The vital few (Pareto): a fifth of a list, chosen on purpose. */
   SES.vital = s => {
@@ -291,6 +444,13 @@
   /* id → [evidence, name, the rule, fits, backfires, session or route to try it] */
   const METHOD = {
     ifthen: () => ["well", IT("mIfthen", "If-then plans"), IT("mIfthenR", "Decide in advance: \"If it is X, then I will do Y.\" The moment then starts the action, so you do not have to."), IT("mIfthenF", "Starting, and anything you keep meaning to do."), IT("mIfthenB", "Vague cues (\"when I have time\") do nothing."), "s:unstick"],
+    woop: () => ["well", IT("mWoop", "Picture it, then plan (WOOP)"), IT("mWoopR", "Picture the best outcome, then the obstacle inside you, then decide: \"If that happens, I will…\". Dreaming alone lowers effort; adding the obstacle and a plan raises it."), IT("mWoopF", "Things you want but keep not doing."), IT("mWoopB", "Goals you do not really believe you can reach: it will, rightly, make you let go of them."), "s:woop"],
+    breaks: () => ["some", IT("mBreaks", "Short breaks and movement"), IT("mBreaksR", "A few minutes away from the screen every hour or so: stand up, walk, look far away."), IT("mBreaksF", "Long stretches of desk work; flagging attention."), IT("mBreaksB", "As a way to leave a hard task every few minutes."), "s:reset"],
+    breathing: () => ["some", IT("mBreath", "Slow breathing"), IT("mBreathR", "A minute of slow breaths with a longer out-breath lowers arousal for most people."), IT("mBreathF", "Before something you dread; when you notice you are tense."), IT("mBreathB", "If it makes you dizzy or uneasy: stop, and walk instead."), "s:reset"],
+    forgive: () => ["some", IT("mForgive", "Going easy on yourself after a slip"), IT("mForgiveR", "People who forgive themselves for putting something off put the next thing off less. Guilt makes the task more unpleasant, and unpleasant tasks get avoided."), IT("mForgiveF", "The day after a plan fell apart."), IT("mForgiveB", "It is not a licence to stop caring; pair it with one small next step."), ""],
+    bundling: () => ["some", IT("mBundle", "Pairing a chore with a treat"), IT("mBundleR", "Allow yourself something you enjoy only while doing the thing you avoid."), IT("mBundleF", "Dull, repeated tasks and new habits."), IT("mBundleB", "When the treat needs the same attention as the task."), "s:habit"],
+    fresh: () => ["some", IT("mFresh", "Fresh starts"), IT("mFreshR", "A new week, month or birthday makes beginning easier. Use the date; do not wait for it."), IT("mFreshF", "Starting a habit or returning to one."), IT("mFreshB", "\"I'll start on Monday\" as a way to put it off."), "s:habit"],
+    shutdown: () => ["some", IT("mShut", "Closing the day"), IT("mShutR", "At the end of work, note what is left and choose tomorrow's first task. Writing a specific list of what is still to do helped people fall asleep faster in one study."), IT("mShutF", "Work that follows you into the evening."), IT("mShutB", "When it becomes one more long ritual."), "s:close"],
     fivemin: () => ["lore", IT("mFive", "The five-minute start"), IT("mFiveR", "Agree to work on it for five minutes only. Starting is the hard part; continuing is easier."), IT("mFiveF", "Dread, boredom, a task that feels too big."), IT("mFiveB", "Rarely; it just may not be enough for deep work."), ""],
     habit: () => ["some", IT("mHabit", "Tiny habits tied to a cue"), IT("mHabitR", "Make the action small and attach it to something you already do. Repetition in the same context makes it automatic over weeks."), IT("mHabitF", "Anything you want to do regularly."), IT("mHabitB", "Starting too big, or counting streaks so strictly that one miss ends it."), "s:habit"],
     eisenhower: () => ["lore", IT("mEis", "Eisenhower matrix"), IT("mEisR", "Sort by importance and urgency: do, schedule, hand on, drop."), IT("mEisF", "An overloaded list where everything feels pressing."), IT("mEisB", "People overrate urgency (this part is well studied), so ask about importance first."), "s:sort"],
@@ -317,19 +477,28 @@
   }
   ACT["coach-quiz"] = (el, e, c) => { U().quiz = Object.assign({}, U().quiz, { [c.v]: el.value }); if (Object.keys(QUIZ_Q).every(q => U().quiz[q])) saveCo({ method: (C.recommend(U().quiz)[0] || {}).id || null }); renderBody(); };
   ACT["coach-mode"] = el => { setSetting("coachMode", !!el.checked); U().s = null; renderBody(); };
+  ACT["coach-body"] = el => { saveCo({ body: el.checked ? null : false }); renderBody(); };
   ACT["coach-off"] = () => { setSetting("coachMode", false); toast(IT("offToast", "Coaching mode is off. Turn it on again on the Coach page."), () => { setSetting("coachMode", true); render(); }); render(); };
 
   /* ----- the page ----- */
-  const CARDS = ["unstick", "habit", "plan", "ai", "sort", "vital", "quick"];
-  const CARD_TEXT = { unstick: () => IT("cUnstick", "For the task that keeps not happening: find what is in the way and a first step."), habit: () => IT("cHabit", "Turn something you want to do regularly into a small action with a cue."), plan: () => IT("cPlan", "Choose a short list for today and check it fits the day."), sort: () => IT("cSort", "Mark what matters and what is merely urgent, a few tasks at a time."), vital: () => IT("cVital", "Find the fifth of a list that carries most of the result."), quick: () => IT("cQuick", "Clear the five-minute tasks in one go."), ai: () => IT("cAi", "See which tasks an AI assistant could draft for you, and which are better kept by you.") };
+  /* The sessions, grouped by what they are for. */
+  const GROUPS = [
+    ["start", () => IT("gStart", "Get started"), ["unstick", "woop", "reset", "quick"]],
+    ["choose", () => IT("gChoose", "Choose what matters"), ["plan", "ask", "sort", "vital", "ai"]],
+    ["keep", () => IT("gKeep", "Keep going"), ["habit", "close"]],
+  ];
+  const CARD_TEXT = { unstick: () => IT("cUnstick", "For the task that keeps not happening: find what is in the way and a first step."), woop: () => IT("cWoop", "Picture the result, name what gets in the way, and decide what you will do then."), reset: () => IT("cReset", "Six slow breaths and a move away from the screen, before something hard or after a long stretch."), quick: () => IT("cQuick", "Clear the five-minute tasks in one go."),
+    ask: () => IT("cAsk", "For tasks untouched for a month: still needed, by when, by whom, what next? A shorter list you believe in."),
+    plan: () => IT("cPlan", "Choose a short list for today and check it fits the day."), sort: () => IT("cSort", "Mark what matters and what is merely urgent, a few tasks at a time."), vital: () => IT("cVital", "Find the fifth of a list that carries most of the result."), ai: () => IT("cAi", "See which tasks an AI assistant could draft for you, and which are better kept by you."),
+    habit: () => IT("cHabit", "Turn something you want to do regularly into a small action with a cue."), close: () => IT("cClose", "End the day on purpose: see what got done and choose what tomorrow starts with.") };
   /** The Coaching mode switch: on or off at any time; off is the default and suggests nothing anywhere. */
-  const switchCard = () => html`<section class="card coach-switch"><label class="coach-toggle"><input type="checkbox" role="switch" data-act-change="coach-mode" ${S.settings.coachMode ? "checked" : ""}> <strong>${IT("mode", "Coaching mode")}</strong></label><p class="muted coach-fine">${S.settings.coachMode ? IT("modeOn", "On: this page suggests one task and one thing about your list, and \"Do this now\" shows at the top of Focus. Turn it off here or on that card at any time.") : IT("modeOff", "Off: nothing is suggested anywhere. Turn it on for one task to do now, guided sessions for getting unstuck, building habits and planning the day, and what your own history says.")} ${IT("modeNote", "The coach works from your tasks on this device. It sends nothing anywhere and needs no AI.")}</p></section>`;
+  const switchCard = () => html`<section class="card coach-switch"><label class="coach-toggle"><input type="checkbox" role="switch" data-act-change="coach-mode" ${S.settings.coachMode ? "checked" : ""}> <strong>${IT("mode", "Coaching mode")}</strong></label><p class="muted coach-fine">${S.settings.coachMode ? IT("modeOn", "On: this page suggests one task and one thing about your list, and \"Do this now\" shows at the top of Focus. Turn it off here or on that card at any time.") : IT("modeOff", "Off: nothing is suggested anywhere. The coach is an anti-procrastination and prioritisation tool: turn it on for one task to do now, help with starting the ones you put off, a short plan that fits the day, and small habits that stick.")} ${IT("modeNote", "The coach works from your tasks on this device. It sends nothing anywhere and needs no AI.")}</p>${S.settings.coachMode ? html`<label class="coach-toggle"><input type="checkbox" data-act-change="coach-body" ${co().body === false ? "" : "checked"}> ${IT("bodyOpt", "Nudges about energy, breaks and winding down")}</label>` : ""}</section>`;
   BODY.coach = () => {
     const s = U().s;
     if (!S.settings.coachMode) return String(html`<div class="coach">${switchCard()}${methodsCard(true)}</div>`);
     if (s && SES[s.kind]) return String(html`<div class="coach coach-session">${SES[s.kind](s)}</div>`);
     return String(html`<div class="coach">${switchCard()}${nowCard(false)}${obsCard()}
-      <section aria-label="${IT("sessionsT", "Guided sessions")}"><h3 class="group-h">${IT("sessionsT", "Guided sessions")}</h3><div class="rh-cards">${CARDS.map(k => html`<div class="card rh-card"><h3>${SESSIONS[k]()}</h3><p>${CARD_TEXT[k]()}</p><div class="hstack">${btn("coach-session", IT("start", "Start"), { v: k })}</div></div>`)}</div></section>
+      ${GROUPS.map(([id, label, kinds]) => html`<section class="coach-group" data-group="${id}" aria-label="${label()}"><h3 class="group-h">${label()}</h3><div class="rh-cards">${kinds.map(k => html`<div class="card rh-card"><h3>${SESSIONS[k]()}</h3><p>${CARD_TEXT[k]()}</p><div class="hstack">${btn("coach-session", IT("start", "Start"), { v: k })}</div></div>`)}</div></section>`)}
       ${historyCard()}${methodsCard(false)}</div>`);
   };
   Layers.add("body:focus", (a, inner) => (S.settings.coachMode && !(POMO.running && POMO.mode === "work") ? String(html`<div class="coach coach-inline">${nowCard(true)}</div>`) : "") + inner(a));
@@ -342,6 +511,6 @@
   .coach-check{justify-content:flex-start;cursor:pointer}.coach-choices{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.coach-form{max-width:560px}.coach-if{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
   .coach-warn{color:var(--warn);font-weight:600}.coach-hours{display:flex;align-items:center;gap:6px;margin-left:auto}.coach-hours input{width:70px}.coach-quiz{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px}
   .coach-method{border-bottom:1px solid var(--line);padding:6px 0}.coach-method summary{cursor:pointer;font-weight:600}.coach-method p{margin:6px 0}.coach-ev{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;border:1px solid var(--line);margin-left:6px;white-space:nowrap}
-  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
+  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-energy{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.coach-nudge{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.coach-nudge .coach-energy{display:inline-flex;margin:0 6px 0 0}.coach-breath{font-size:22px;font-weight:600;text-align:center;padding:26px 0;border-radius:12px;border:1px solid var(--line);transition:background 1s}.coach-breath[data-phase=in]{background:var(--accent-soft, transparent)}.coach-group{display:flex;flex-direction:column;gap:8px}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
   `);
 })();

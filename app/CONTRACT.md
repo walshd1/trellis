@@ -3116,7 +3116,8 @@ tasks on the device, sends nothing and needs no AI provider.
 - Coaching mode is `settings.coachMode`, off by default and not in `SYNC_KEYS` (a choice per device). Off: the Coach page
   shows the switch and the methods as reading matter; nothing is suggested anywhere. On: the page shows its cards and the
   `body:focus` layer puts the "Do this now" card above the Focus page (not while a work session runs), with Turn off on it.
-- Data: `settings.coach = {sorted: {taskId: day}, hide: {observationId: day}, hours, shape, method, planned}`, not in
+- Data: `settings.coach = {sorted: {taskId: day}, hide: {observationId: day}, hours, shape, method, planned, closed,
+  energy, snooze: {nudgeId: ms}, body, asked: {taskId: day}}`, not in
   `SYNC_KEYS`; `CoachCore.tidy` drops entries of closed tasks and past days at every write. Everything else it writes is
   ordinary task data (the tags `urgent` and `important` that the Eisenhower board preset reads, `myDay`, `focused`,
   `planned`, `steps`, `notes`, `status`) and habit counters (`settings.counters`), so it syncs like any other edit.
@@ -3134,6 +3135,20 @@ tasks on the device, sends nothing and needs no AI provider.
   and work for a person; Copy a prompt puts `aiPrompt` on the clipboard and sends nothing); Sort by importance
   (importance is asked first; an overdue or soon-due date answers urgency); The vital few (`vitalQuota`: a fifth, at most
   ten); Quick wins (estimate of five minutes or less).
+- Decide on neglected tasks (`CoachCore.neglected`: active, not waiting, not focused, untouched for 30 days, not in
+  `coach.asked` within 30 days; observation `neglected` from three): five questions in the order of `ASK_STEPS` (needed,
+  cost, when, who, next). `askState(answers)` says what the answers allow: archive (not needed, or nothing happens
+  without it), a hand-over (a new task "Hand over to <who>: <title>" and the task itself to Waiting For), a next action
+  (the head of `steps`), and Someday only for a task that is wanted, has no deadline and that nothing depends on. No
+  bulk move exists on purpose.
+- Nudges (`CoachCore.nudges`, shown with the observations and as one line on the Focus card): `late`, `break` (a
+  `focusRun` of fifty minutes in `metrics[today].focusSessions`), `planDone`, `close`, `lapse`, `lowEnergy`, `progress`,
+  `energy`, `freshStart`. Later / Not now writes `coach.snooze[id]` (`snoozeUntil`); `coach.body === false` drops the
+  ones about the body. `coach.energy = {day, level}` is today's answer to the energy question and `whatNow` follows it
+  (low: a task of half an hour or less; high: the one put off most).
+- More sessions: Picture it, then plan (`woop`: outcome, obstacle, if-then plan appended to `notes`), One-minute reset
+  (`breath`: in for 4, out for 6, six times, then moving), Close the day (`dayState`: done today, still open from
+  today's plan with Tomorrow / Off the plan, tomorrow's first task; writes `coach.closed`).
 - The methods list labels each method as well studied, some evidence, or tradition; the quiz is `CoachCore.recommend`.
 - English strings of lazy code go through `LX`'s plain fallback, which fills `{name}` only: `coach.*` strings use no ICU
   plurals (a one and a many key instead).
