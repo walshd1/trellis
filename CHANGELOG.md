@@ -18,6 +18,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
   wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- Desktop (Linux): zbus 6.9.0 for the app's own D-Bus use (the device calendar, src/devcal.rs) and for notify-rust,
+  which fixes RUSTSEC-2026-0724 there. zbus 6 has no blocking API, so each call now runs with `zbus::block_on`.
+  zbus 5.19.0 (the Tauri 2 notification, opener and single-instance plug-ins) and 4.4.0 (keyring 3's secret-service)
+  remain in the lock file until those crates release with a patched zbus, so the Cargo audit still reports them.
+  Tests: the desktop unit tests, cargo check and clippy.
 - Coach, keeping the list short and learning what works: a record on the device of which technique was used on which
   task (Start for 5 minutes, if-then plan, Picture it then plan, a named next action, the day plan), and "What your
   history says" now shows whether the list grew or shrank in the last week, how much of the day plans got done, and
