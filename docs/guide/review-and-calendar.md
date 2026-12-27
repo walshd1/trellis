@@ -142,10 +142,10 @@ With Coaching mode on, the page shows:
   - **Decide on neglected tasks.** A task you have not touched for a month is asked five questions, one after the
     other: Is this still needed? What happens if you never do it? By when does it need to be done? Are you the right
     person to do it? What is the very next action? The answers decide what happens. Not needed, or nothing happens
-    without it: archive it. Someone else should do it: name them and choose between two different things. **Hand
-    off** means it becomes theirs: the coach adds a task for you to tell them, and the task itself leaves your lists.
-    **Delegate** means you stay responsible: the coach adds a task for you to ask them, and the task itself moves to
-    Waiting For with their name, so you follow up. Yours: the date is set and the next action goes to the top of its
+    without it: archive it. Someone else should do it: **hand it off** (the same thing as delegating). The whole
+    task becomes theirs: the coach adds a task for you to tell them, and the task itself leaves your lists. Yours,
+    but you cannot act until someone gives you input or information: **Waiting For**, with their name and what you
+    are waiting for; the task stays yours. Yours and ready: the date is set and the next action goes to the top of its
     checklist. **Someday is only offered when the answers allow it** (you want it, it has no deadline and nothing
     depends on it); there is no button that moves old tasks away in bulk, because that only feels like progress.
     A task you decided on is not asked about again for a month.

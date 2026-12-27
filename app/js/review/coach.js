@@ -17,7 +17,8 @@
  *   - Decide on neglected tasks: a task untouched for a month is asked five questions in order (still needed, what if it
  *     is never done, by when, the right person, the next action); it ends archived, handed over (a new hand-over task,
  *     the task itself to Waiting For), with a next action, or in Someday once the answers allow that;
- *     (someone else's is one of two things: a hand-off, which archives the task, or a delegation, which is Waiting For);
+ *     (handing off, which is the same as delegating, transfers the whole task: a task to tell the person is added and
+ *     the task itself is archived; Waiting For is for a task that stays mine while someone owes me input);
  *   - the Inbox suggestion starts Process inbox (ACT process, js/review/clarify.js);
  *   - Hand to AI: which tasks an assistant could draft, which it can only prepare and which need a person, with a prompt
  *     to copy (nothing is sent);
@@ -147,7 +148,7 @@
     unclear: () => [IT("rUnclear", "I don't know what done looks like"), IT("rUnclearHelp", "A task you cannot picture finished is hard to start. Write what done means, then the first step.")],
     dread: () => [IT("rDread", "I dread it"), IT("rDreadHelp", "Putting off something unpleasant is a way of avoiding the feeling, and it is very common. Agree with yourself on five minutes only, and decide when: a plan tied to a moment is much more likely to happen.")],
     dull: () => [IT("rDull", "It is boring"), IT("rDullHelp", "Tie it to a moment that happens anyway, and pair it with something you like (music, a coffee). Five minutes is enough to count.")],
-    blocked: () => [IT("rBlocked", "I am waiting for someone or something"), IT("rBlockedHelp", "Then it is not yours to do right now. Move it to Waiting For so it stops looking like a failure on your list.")],
+    blocked: () => [IT("rBlocked", "I am waiting for someone or something"), IT("rBlockedHelp2", "It is still yours, but you cannot act until they answer. Move it to Waiting For so it stops looking like a failure on your list. If the whole task should be someone else's, hand it off instead.")],
     tired: () => [IT("rTired", "I have no energy for it"), IT("rTiredHelp", "Tiredness is real and willpower does not fix it. Take a one-minute reset or a short walk first, then give the task five minutes. If you are worn out, the kind thing is to give it a day when you are fresh.")],
     distracted: () => [IT("rDistracted", "I keep getting distracted"), IT("rDistractedHelp", "Make the wrong thing harder and the right thing easier: phone in another room, other tabs closed, the file already open. Then decide what you will do when the pull comes.")],
     perfect: () => [IT("rPerfect", "I am afraid it won't be good enough"), IT("rPerfectHelp", "A bad first version can be improved; a missing one cannot. Write down what \"good enough\" means here, and make the first step a deliberately rough draft.")],
@@ -161,7 +162,7 @@
     }
     if (!s.reason) return html`${head(SESSIONS.unstick(), IT("unstickWhy", "What is in the way? There is no wrong answer."))}${taskLine(t)}<div class="coach-choices">${C.REASONS.map(r => btn("coach-reason", REASON[r]()[0], { v: r }))}</div>`;
     const [label, help] = REASON[s.reason](); const r = s.reason;
-    const ends = r === "blocked" ? html`${btn("coach-apply", IT("toWaiting", "Move to Waiting For"), { primary: true, v: "waiting", id: t.id })}` : r === "unneeded" ? html`${btn("coach-apply", IT("toSomeday", "Move to Someday"), { primary: true, v: "someday", id: t.id })}${btn("coach-apply", IT("archive", "Archive it"), { v: "archive", id: t.id })}` : "";
+    const ends = r === "blocked" ? html`${btn("coach-apply", IT("toWaiting", "Move to Waiting For"), { primary: true, v: "waiting", id: t.id })}${btn("coach-handoff", IT("handOffBtn", "Hand it off…"), { id: t.id })}` : r === "unneeded" ? html`${btn("coach-apply", IT("toSomeday", "Move to Someday"), { primary: true, v: "someday", id: t.id })}${btn("coach-apply", IT("archive", "Archive it"), { v: "archive", id: t.id })}` : "";
     const form = ends ? "" : html`<form class="stack coach-form" data-form="coach-unstick" data-id="${t.id}">
       ${r === "unclear" || r === "perfect" ? html`<label class="lbl">${r === "perfect" ? IT("fEnough", "Good enough means") : IT("fDone", "Done means")}<input class="ctl" name="done" maxlength="300" autocomplete="off"></label>` : ""}
       <label class="lbl">${IT("fStep", "The first small step (five minutes or less)")}<input class="ctl" name="step" maxlength="300" autocomplete="off" placeholder="${IT("fStepPh", "Open the file and write the heading")}"></label>
@@ -198,7 +199,7 @@
     if (S.tasks[id] && C.active(S.tasks[id])) saveCo({ asked: Object.assign({}, co().asked, { [id]: today() }) });
     s.i++; s.a = {}; render();
   }
-  const ASK_N = { gone: () => IT("anGone", "let go"), someday: () => IT("anSomeday", "moved to Someday"), handed: () => IT("anHanded", "handed off"), waiting: () => IT("anWaiting", "delegated"), kept: () => IT("anKept", "given a next action"), skipped: () => IT("anSkipped", "skipped") };
+  const ASK_N = { gone: () => IT("anGone", "let go"), someday: () => IT("anSomeday", "moved to Someday"), handed: () => IT("anHanded", "handed off"), waiting: () => IT("anWaiting2", "waiting for input"), kept: () => IT("anKept", "given a next action"), skipped: () => IT("anSkipped", "skipped") };
   SES.ask = s => {
     if (!s.ids) { s.ids = C.neglected(tasks(), today(), Date.now(), co().asked, 30, 8).map(t => t.id); s.i = 0; s.a = {}; s.n = {}; }
     const t = S.tasks[s.ids[s.i]];
@@ -216,12 +217,13 @@
         <div class="hstack"><button class="btn primary" name="go" value="matters">${IT("acMatters", "Something real: it matters")}</button><button class="btn" name="go" value="nice">${IT("acNice", "Nothing breaks, but I want it")}</button><button class="btn" name="go" value="nothing">${IT("acNothing", "Nothing")}</button></div></form>`,
       when: () => html`<p><strong>${IT("aqWhen", "By when does it need to be done?")}</strong></p><form class="stack coach-form" data-form="coach-ask-when"><label class="lbl">${IT("aqWhenL", "Date")}<input class="ctl" type="date" name="when" value="${String(t.due || "").slice(0, 10)}" min="${today()}"></label>
         <div class="hstack"><button class="btn primary" name="go" value="date">${IT("awSet", "Set this date")}</button><button class="btn" name="go" value="none">${IT("awNone", "There is no deadline")}</button></div></form>`,
-      who: () => html`<p><strong>${IT("aqWho", "Are you the right person to do it?")}</strong></p><div class="hstack">${btn("coach-ask", IT("awhoMe", "Yes, it is mine"), { primary: true, v: "who:me" })}${btn("coach-ask", IT("awhoOther", "Someone else should"), { v: "who:other" })}</div>`,
+      who: () => html`<p><strong>${IT("aqWho", "Are you the right person to do it?")}</strong></p><div class="hstack">${btn("coach-ask", IT("awhoMe", "Yes, it is mine"), { primary: true, v: "who:me" })}${btn("coach-ask", IT("awhoOther2", "No: hand it off"), { v: "who:other" })}</div>`,
       next: () => html`<p><strong>${IT("aqNext", "What is the very next action?")}</strong></p><form class="stack coach-form" data-form="coach-ask-next" data-id="${t.id}"><label class="lbl">${IT("aqNextL", "Something you could do in one sitting, starting with a verb")}<input class="ctl" name="step" maxlength="300" required autocomplete="off" placeholder="${IT("fStepPh", "Open the file and write the heading")}"></label>
-        <div class="hstack"><button class="btn primary" name="go" value="save">${IT("anSave", "Save and go on")}</button><button class="btn" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button></div></form>`,
+        <div class="hstack"><button class="btn primary" name="go" value="save">${IT("anSave", "Save and go on")}</button><button class="btn" name="go" value="five">${IT("saveFive", "Save and start for 5 minutes")}</button></div></form>
+        <details class="coach-wait"><summary>${IT("awSum", "I cannot act yet: I am waiting for something from someone")}</summary><form class="stack coach-form" data-form="coach-ask-wait" data-id="${t.id}"><p class="muted">${IT("awHelp", "Waiting For is for a task that stays yours while someone owes you input or information.")}</p><label class="lbl">${IT("awWho", "From whom")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><label class="lbl">${IT("awWhat", "What you are waiting for (optional)")}<input class="ctl" name="what" maxlength="200" autocomplete="off"></label><div class="hstack"><button class="btn primary">${IT("toWaiting", "Move to Waiting For")}</button></div></form></details>`,
     };
     const end = st.archive ? html`<p><strong>${IT("aeGo", "Then it can go.")}</strong> ${IT("aeGoHelp", "Not needed, or nothing happens without it: taking it off the list is the honest decision. The archive keeps it findable.")}</p><div class="hstack">${btn("coach-apply", IT("archive", "Archive it"), { primary: true, id: t.id, v: "archive" })}${btn("coach-ask", IT("aeBack", "Wait, it is needed"), { v: "needed:yes" })}</div>`
-      : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp2", "These are two different things. Hand off: it becomes theirs; you get one task to tell them and this one leaves your lists. Delegate: you stay responsible; you get a task to ask them and this one moves to Waiting For so you follow up.")}</p><div class="hstack"><button class="btn primary" name="go" value="handoff">${IT("ahOff", "Hand off: it is theirs now")}</button><button class="btn" name="go" value="delegate">${IT("ahDel", "Delegate: I stay responsible")}</button></div></form>` : "";
+      : st.handover ? html`<p><strong>${IT("aqHand", "Who should do it?")}</strong></p><form class="stack coach-form" data-form="coach-ask-hand" data-id="${t.id}"><label class="lbl">${IT("aqHandL", "Name")}<input class="ctl" name="who" maxlength="80" required autocomplete="off"></label><p class="muted">${IT("aqHandHelp3", "Handing off (delegating) transfers the whole task: it becomes theirs. You get one task to tell them, and this one leaves your lists. If it stays yours and you only need something from them, answer \"Yes, it is mine\" and use Waiting For.")}</p><div class="hstack"><button class="btn primary">${IT("ahOff2", "Hand it off")}</button>${btn("coach-ask", IT("ahMine", "No, it is mine"), { v: "who:me" })}</div></form>` : "";
     const answered = [a.needed ? IT("aaNeeded", "Needed: {v}", { v: a.needed === "yes" ? IT("yes", "Yes") : a.needed === "no" ? IT("no", "No") : IT("notSure", "Not sure") }) : "", a.cost ? IT("aaCost", "If never done: {v}", { v: a.costText || (a.cost === "matters" ? IT("avMatters", "it matters") : a.cost === "nice" ? IT("avNice", "nothing breaks") : IT("avNothing", "nothing")) }) : "", a.when ? IT("aaWhen", "By: {v}", { v: a.when === "none" ? IT("avNoDate", "no deadline") : fmtDate(a.when) }) : "", a.who ? IT("aaWho", "Whose: {v}", { v: a.who === "me" ? IT("avMe", "mine") : IT("avOther", "someone else's") }) : ""].filter(Boolean);
     return html`${head(SESSIONS.ask(), IT("progress", "{i} of {n}", { i: s.i + 1, n: s.ids.length }))}${taskLine(t)}<p class="muted">${IT("askAge", "Not touched for {n} days.", { n: age })}</p>
       ${answered.length ? html`<ul class="coach-rest coach-answers">${answered.map(x => html`<li>${x}</li>`)}</ul>` : ""}
@@ -236,16 +238,24 @@
   ACT["form:coach-ask-cost"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; const text = f.cost.value.trim(); s.a.cost = sub(e) || "matters"; s.a.costText = text; if (t && text && s.a.cost !== "nothing") addNote(t, IT("costNote", "If this is never done: {text}", { text })); renderBody(); };
   ACT["form:coach-ask-when"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; const d = f.when.value; if (sub(e) === "none" || !d) s.a.when = "none"; else { s.a.when = d; updateTask(t.id, { due: d }); } renderBody(); };
   ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
-  /** Someone else should do it, in one of two ways. Hand off: a task to tell the person, and the task itself is archived
-   *  (it is theirs now). Delegate: a task to ask the person, and the task itself moves to Waiting For with them as its
-   *  person (it stays mine to follow up). */
-  ACT["form:coach-ask-hand"] = (f, e) => {
-    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(); if (!t || !who) return; const off = sub(e) !== "delegate";
-    const notes = line => (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + line; const day = fmtDate(today());
-    createTask({ title: (off ? IT("offTitle", "Hand off to {who}: {title}", { who, title: t.title || "" }) : IT("delTitle", "Ask {who} to do: {title}", { who, title: t.title || "" })).slice(0, 300), status: "next", projectId: t.projectId, due: off ? null : t.due || null });
-    if (off) { updateTask(t.id, { focused: false, notes: notes(IT("offNote", "Handed off to {who} ({day}). It is theirs now.", { who, day })) }); archiveTask(t.id); toast(IT("offDone", "A task to tell {who} was added. This one has left your lists.", { who })); nextAsk("handed"); }
-    else { updateTask(t.id, { status: "waiting", focused: false, assignee: ensurePerson(who), notes: notes(IT("waitNote", "Waiting for {who} (delegated {day}).", { who, day })) }); toast(IT("delDone", "A task to ask {who} was added. This one waits for them.", { who })); nextAsk("waiting"); }
+  /** Hand off (delegate): the whole task becomes someone else's. A task to tell the person is added and the task itself
+   *  is archived with a note. Waiting For is something else: a task that stays mine while I wait for input (below). */
+  ACT["form:coach-ask-hand"] = f => {
+    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(); if (!t || !who) return;
+    createTask({ title: IT("offTitle", "Hand off to {who}: {title}", { who, title: t.title || "" }).slice(0, 300), status: "next", projectId: t.projectId });
+    updateTask(t.id, { focused: false }); addNote(S.tasks[t.id], IT("offNote", "Handed off to {who} ({day}). It is theirs now.", { who, day: fmtDate(today()) })); archiveTask(t.id);
+    toast(IT("offDone", "A task to tell {who} was added. This one has left your lists.", { who })); nextAsk("handed");
   };
+  /** Waiting For: the task stays mine, but I cannot act until someone gives me something. It moves to Waiting For with
+   *  the person and what I am waiting for. */
+  ACT["form:coach-ask-wait"] = f => {
+    const t = S.tasks[f.dataset.id]; const who = f.who.value.trim(), what = f.what.value.trim(); if (!t || !who) return;
+    updateTask(t.id, { status: "waiting", focused: false, assignee: ensurePerson(who) });
+    addNote(S.tasks[t.id], what ? IT("waitNote2", "Waiting for {who}: {what}", { who, what }) : IT("waitNote1", "Waiting for {who}.", { who }));
+    toast(IT("waitDone", "Moved to Waiting For. It is still yours; {who} owes you something.", { who })); nextAsk("waiting");
+  };
+  /** From Sort by importance: open the hand-off question for one task. */
+  ACT["coach-handoff"] = (el, e, c) => session("ask", { ids: [c.id], i: 0, a: { needed: "yes", cost: "matters", when: "none", who: "other" }, n: {} });
 
   /** The ready tasks to pick one from, for a session that needs a task (kind) and has none yet. */
   const pickTask = (kind, text) => { const list = C.candidates(tasks(), today(), 10); return html`${head(SESSIONS[kind](), text)}${list.length ? html`<div class="coach-list">${list.map(t => html`<div class="coach-row">${taskLine(t)}${btn("coach-session", IT("thisOne", "This one"), { sm: true, v: kind, id: t.id })}</div>`)}</div>` : html`<p class="muted pad">${IT("noReady", "No task is ready to be done.")}</p>`}`; };
@@ -374,7 +384,7 @@
     const u = C.urgency(t, T); const progress = IT("progress", "{i} of {n}", { i: s.i + 1, n: s.ids.length });
     if (s.q) {
       const [label, help] = Q[s.q](); const tomorrow = addDays(T, 1), week = addDays(T, 7);
-      const acts = s.q === "do" ? html`${btn("coach-sort-do", IT("toFocus", "Add to Today's Focus"), { primary: true, id: t.id, v: "focus" })}` : s.q === "plan" ? html`${btn("coach-sort-do", IT("planTomorrow", "Plan for tomorrow"), { primary: true, id: t.id, v: tomorrow })}${btn("coach-sort-do", IT("planWeek", "Plan for next week"), { id: t.id, v: week })}` : s.q === "delegate" ? html`${btn("coach-apply", IT("toWaiting", "Move to Waiting For"), { id: t.id, v: "waiting" })}` : html`${btn("coach-apply", IT("toSomeday", "Move to Someday"), { primary: true, id: t.id, v: "someday" })}${btn("coach-apply", IT("archive", "Archive it"), { id: t.id, v: "archive" })}`;
+      const acts = s.q === "do" ? html`${btn("coach-sort-do", IT("toFocus", "Add to Today's Focus"), { primary: true, id: t.id, v: "focus" })}` : s.q === "plan" ? html`${btn("coach-sort-do", IT("planTomorrow", "Plan for tomorrow"), { primary: true, id: t.id, v: tomorrow })}${btn("coach-sort-do", IT("planWeek", "Plan for next week"), { id: t.id, v: week })}` : s.q === "delegate" ? html`${btn("coach-handoff", IT("handOffBtn", "Hand it off…"), { id: t.id })}` : html`${btn("coach-apply", IT("toSomeday", "Move to Someday"), { primary: true, id: t.id, v: "someday" })}${btn("coach-apply", IT("archive", "Archive it"), { id: t.id, v: "archive" })}`;
       return html`${head(SESSIONS.sort(), progress)}${taskLine(t)}<p><strong>${label}</strong></p><p class="muted">${help}</p><div class="hstack">${acts}${btn("coach-sort-next", IT("next", "Next task"))}</div>`;
     }
     return html`${head(SESSIONS.sort(), progress)}${taskLine(t)}
@@ -518,6 +528,6 @@
   .coach-check{justify-content:flex-start;cursor:pointer}.coach-choices{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.coach-form{max-width:560px}.coach-if{border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
   .coach-warn{color:var(--warn);font-weight:600}.coach-hours{display:flex;align-items:center;gap:6px;margin-left:auto}.coach-hours input{width:70px}.coach-quiz{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:8px}
   .coach-method{border-bottom:1px solid var(--line);padding:6px 0}.coach-method summary{cursor:pointer;font-weight:600}.coach-method p{margin:6px 0}.coach-ev{font-size:11px;font-weight:500;padding:1px 7px;border-radius:999px;border:1px solid var(--line);margin-left:6px;white-space:nowrap}
-  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-energy{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.coach-nudge{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.coach-nudge .coach-energy{display:inline-flex;margin:0 6px 0 0}.coach-breath{font-size:22px;font-weight:600;text-align:center;padding:26px 0;border-radius:12px;border:1px solid var(--line);transition:background 1s}.coach-breath[data-phase=in]{background:var(--accent-soft, transparent)}.coach-group{display:flex;flex-direction:column;gap:8px}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
+  .coach-ai{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px}.coach-energy{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px}.coach-nudge{margin:10px 0 0;padding-top:8px;border-top:1px solid var(--line);font-size:13px}.coach-nudge .coach-energy{display:inline-flex;margin:0 6px 0 0}.coach-breath{font-size:22px;font-weight:600;text-align:center;padding:26px 0;border-radius:12px;border:1px solid var(--line);transition:background 1s}.coach-breath[data-phase=in]{background:var(--accent-soft, transparent)}.coach-group{display:flex;flex-direction:column;gap:8px}.coach-wait{margin-top:12px}.coach-wait summary{cursor:pointer}.coach-toggle{display:flex;gap:8px;align-items:baseline;cursor:pointer}.coach-toggle input{flex:none}.coach-ev-well{border-color:var(--ok);color:var(--ok)}.coach-inline{margin-bottom:12px}
   `);
 })();

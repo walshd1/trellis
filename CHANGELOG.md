@@ -20,8 +20,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
 - Coach, as an anti-procrastination and prioritisation tool: Decide on neglected tasks asks a task untouched for a
   month five questions in order (still needed, what happens if it is never done, by when, the right person, the next
-  action) and then archives it, hands it off (a task to tell the person; the task leaves the lists), delegates it (a
-  task to ask the person; the task moves to Waiting For), or gives it a date and a next action; Someday is offered only when the answers allow it, and there is no bulk move. An energy question (low, OK,
+  action) and then archives it, hands it off (delegating: the whole task becomes someone else's; a task to tell them
+  is added and the task leaves the lists), moves it to Waiting For (it stays yours while someone owes you input), or
+  gives it a date and a next action; Someday is offered only when the answers allow it, and there is no bulk move. An energy question (low, OK,
   high) decides whether a small task or the one put off most is offered. Nudges, one at a time and each with Later: a
   break after fifty minutes of focus, stopping at night, closing the day in the evening, a slipped plan said without
   blame, progress on today's plan, a fresh start; the bodily ones can be switched off. New sessions: Picture it, then
