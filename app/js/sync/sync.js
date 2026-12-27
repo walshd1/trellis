@@ -329,7 +329,7 @@ const TrellisSync = (() => {
       const n = meta && Number.isSafeInteger(meta.gen) && meta.gen >= 0 && meta.gen <= 1e6 ? meta.gen : null;
       let ch = false;
       if (joinable(env)) { adopt(env.salt, k); if (n != null) cfg.gen = n; ch = true; }
-      else if (n != null && env.salt !== cfg.salt && !retiredHas(env.salt) && (n > ownGen() || (n === ownGen() && String(env.salt) > String(cfg.salt)))) { switchTo(env.salt, k, n, "follow"); ch = true; }
+      else if (n != null && env.salt !== cfg.salt && !retiredHas(env.salt) && (n > ownGen() || (n === ownGen() && String(env.salt) > String(cfg.salt))) && (!cfg.mayFollow || cfg.mayFollow(env.salt, n, meta))) { switchTo(env.salt, k, n, "follow"); ch = true; }
       if (env.salt === cfg.salt && meta && Array.isArray(meta.retired)) meta.retired.slice(0, 32).forEach(s => { if (typeof s === "string" && s !== cfg.salt && !retiredHas(s)) { retire(s); ch = true; } });
       if (env.salt !== cfg.salt) { cfg.oldAt = Date.now(); ch = true; }
       return ch;
@@ -869,7 +869,10 @@ const SyncEnc = (() => {
     bseq: saved().bseq || 0, bprev: saved().bprev || "", bpend: saved().bpend || null, bseen: saved().bseen || {}, bseenIv: saved().bseenIv || {}, ch: saved().ch || {}, onState: () => persist(),
     onFresh: (kind, info) => (globalThis.SyncFresh ? SyncFresh.hook(kind, info) : undefined), // js/sync/freshness.js, loaded before a sync
     // l-crypto: Argon2id for new salts and the upgrade of a PBKDF2 key; the write key's settings, generation and retired salts
-    auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw) });
+    auto: true, kdf: saved().kdf || null, gen: saved().gen, retired: saved().retired || [], oldAt: saved().oldAt || 0, onSwitch: sw => switched(sw),
+    // a key change needs a trusted device's signature (js/sync/sync-rot.js sets SyncFresh.rot; loaded before a sync, and
+    // when that load failed the change is not followed and the sync says why; none in Node)
+    mayFollow: (...a) => { if (!globalThis.document) return true; const F = globalThis.SyncFresh, r = F && F.rot; if (!r) throw Error(LX("om.loadFail", "That part of Trellis didn't load. Try again.")); return r.may(...a); } });
   /** The write key changed without a rotation here (it followed a newer key generation, or upgraded to Argon2id): the next
    * sync seals the whole snapshot again, and js/sync/devices.js re-registers this device's credential, keeping the others.
    * An upgrade here keeps the passphrase, so registered recovery words still open the key: their noted salt (device meta
@@ -1173,7 +1176,7 @@ async function _deltaSyncRun(p, id, cfg, client) {
   let snap = null;
   const codec = TrellisSync.getCodec();
   const engine = TrellisDeltaSync.create({
-    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof W10D === "object" && W10D && W10D.wireDevice ? W10D.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
+    store: Store, oplog: TrellisCrdt.oplog, meta: TS.meta, node: TrellisCrdt.node, device: typeof ServerFeatures === "object" && ServerFeatures && ServerFeatures.wireDevice ? ServerFeatures.wireDevice() : TS.deviceId(), key: id + "|" + (client.base || ""), codec: codec && codec.on ? codec : null, // device: the push channel (js/sync/live-push.js) does not nudge the device that wrote
     request: body => client.delta(body),
     keep: personal || undefined,
     applyRemote: ops => { Store.withOrigin("remote", () => Store.applyRemote(ops)); try { invalidateHeader(); scheduleRender(); } catch (e) { /* no view (tests) */ } },

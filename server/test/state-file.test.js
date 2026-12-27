@@ -96,7 +96,7 @@ test("SF-05 a damaged _setup.json (retired configured tokens) stops the server",
 });
 
 test("SF-06 a damaged billing.json is not read as \"no billing state\"", async () => {
-  const { startBilling } = require("./p-billing-helpers");
+  const { startBilling } = require("./billing-helpers");
   const h = await startBilling();
   try {
     const c = await h.signup("payer@example.org");

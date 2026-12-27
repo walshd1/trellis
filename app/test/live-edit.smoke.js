@@ -1,5 +1,5 @@
 /* Live co-editing of one block in shared spaces (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7; CONTRACT.md "Open
-   editors"; js/spaces/live-edit.js, lib/seq-text.js; the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
+   editors"; js/spaces/live-edit.js, lib/live-text.js (Yjs); the real Trellis Sync server as a child process with TRELLIS_SYNC_SPACES=1
    serving the app). Each check failed before S7: the same paragraph edited at once kept one person's text (last writer wins
    per block, AFFiNE round-3 bug B6).
    LE-01 three members (owner and two editors), three browsers, all typing into the same paragraph of a shared page at the
@@ -141,7 +141,7 @@ async function team(dev, roles) {
     // the late joiner's saved copy holds part of A's typing; B typed at the start of the paragraph meanwhile. Taking the copy in
     // must not treat A's words as the joiner's own and add them a second time (seen under load: "… far away! and keeps on running f")
     const dup = await A.ev(() => {
-      const SQ = TrellisSeqText, base = "The quick brown fox jumps"; const doc = SQ.create("sa", base);
+      const SQ = TrellisLiveText, base = "The quick brown fox jumps"; const doc = SQ.create("sa", base);
       doc.insertAfter(["0", base.length - 1], " and keeps on running far away"); doc.insertAfter(null, "Now ");
       const copy = base + " and keeps on running f", own = TrellisLiveEdit.test.ownSpan(doc, copy);
       SQ.joinMerge(doc, copy, { minShare: 0.5, own: i => i >= own.from && i < own.to });
@@ -173,7 +173,7 @@ async function team(dev, roles) {
     // a viewer's token cannot send ops (the server refuses; the role gate)
     const vt = await A.ev(([ws]) => TrellisSpaces.api(ws, "POST", TrellisSpaces.spacePath(ws, "/invites"), { role: "viewer", mode: "link", expiresIn: 3600, maxUses: 1 }).then(x => ({ spaceId: TrellisSpaces.get(ws).spaceId, secret: x.secret })), [ws]);
     const jr = await fetch(h.base + "/v1/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ spaceId: vt.spaceId, secret: vt.secret, name: "Vic", node: "vicnode1" }) }).then(x => x.json());
-    const post = await fetch(h.base + "/v1/live", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + jr.token }, body: JSON.stringify({ kind: "op", rec: { coll: "pages", id: pid }, field: "body", seg: 0, block: "o1", base: "abc", q: 1, ops: [{ i: ["vic1", 99], o: null, x: "sneaky" }] }) });
+    const post = await fetch(h.base + "/v1/live", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + jr.token }, body: JSON.stringify({ kind: "op", rec: { coll: "pages", id: pid }, field: "body", seg: 0, block: "o1", base: "abc", q: 1, ops: [{ u: "AAEBAQAB" }] }) });
     ok(post.status === 403, "a viewer's op is refused by the server (" + post.status + ")");
   });
 
@@ -183,7 +183,7 @@ async function team(dev, roles) {
     // giving way, this device's own typing that the other session already holds (a save of it became part of that session's
     // base text) is not added a second time (seen under load: "Now Now (late) …")
     const carried = await A.ev(() => {
-      const SQ = TrellisSeqText, base = "The quick brown fox jumps";
+      const SQ = TrellisLiveText, base = "The quick brown fox jumps";
       const mine = SQ.create("sb", base); mine.insertAfter(null, "Now "); mine.apply(SQ.create("sa", base).insertAfter(["0", base.length - 1], " and keeps on running"));
       const them = SQ.create("sc", "Now The quick brown fox jumps and keeps"); them.insertAfter(["0", 3], "(late) ");
       TrellisLiveEdit.test.carryOver(mine, them, "sb"); const one = them.text();

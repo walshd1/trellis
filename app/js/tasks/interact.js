@@ -1,7 +1,7 @@
 /* Trellis interactions: quick-add token suggestions, capture Focus star and destination, task context menu
    (right-click / long-press), Ctrl/Cmd and Shift multi-select, clipboard shortcuts and #task-<id> deep links.
    Clean-room implementation of behaviour described in the Mindwtr desktop and mobile docs.
-   Loads at start-up (an index.html script), main global W13A.
+   Loads at start-up (an index.html script), main global InlineRename.
    ACT handlers: qa-star, qa-dest, qa-sec, form:cm-newproj, cl-pick, row-menu, w13a.undo, w13a.f2, w13a.cal.
      Registers: AFTER ×2, SETTINGS_SECTIONS, Layer points: interact:openMenu. Settings written: calendarSystem.
      Stored: layout f2Mode, layout undoToasts. Strings: common.*, drawer.*, interact.*, qa.*, toast.*, tpl.*, w13a.*,
@@ -354,11 +354,11 @@
   /** Give a task a status from the menu: done completes it, a done task being moved elsewhere is reopened first. */
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
   const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "copy-id", "rename", "copy-desc", "copy-details"]); // change no task
-  const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
+  const bulkGate = (n, run) => (globalThis.TwTimers && TwTimers.confirmBulk ? TwTimers.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
   /** Run a context menu command on its targets (several tasks ask for confirmation first where Taskwarrior's bulk limit says so), then close the menu or redraw it for a submenu. */
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
-    if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) {
+    if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(ts.length)) {
       const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; CM.gated = true; try { runMenu(cm, v); } finally { CM.gated = false; CM.ids = []; } }); return;
     }
     const ids = ts.map(t => t.id); let keep = false;
@@ -397,7 +397,7 @@
       case "copy-id": copy(ids[0], LX("r10t.copiedId", "Task ID copied")); break; // Mindwtr: the id for [[task:id]] links, the CLI and the API
       case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
       case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (js/tasks/drawer.js)
-      case "rename": closeMenu(); W13A.rename(ids[0]); return;
+      case "rename": closeMenu(); InlineRename.rename(ids[0]); return;
       case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
       case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
       default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
@@ -412,7 +412,7 @@
   // "New project" inside Move to project (right-click menu, row ⋯ menu, Shift+F10): create it and move the menu's tasks there.
   ACT["form:cm-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return; const prev = targets().map(t => [t.id, t.projectId || null, t.sectionId || null]);
-    if (prev.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(prev.length)) { const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; try { ACT["form:cm-newproj"]({ name: { value: name, blur() {} } }); } finally { CM.ids = []; } }); return; }
+    if (prev.length > 1 && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(prev.length)) { const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; try { ACT["form:cm-newproj"]({ name: { value: name, blur() {} } }); } finally { CM.ids = []; } }); return; }
     const p = createProject({ name }); prev.forEach(([id]) => updateTask(id, { projectId: p.id }));
     closeMenu(); toast(IT("interact.movedNewProject", "Created {name} and moved {count} there", { name, count: prev.length }), () => { prev.forEach(([id, pid, sid]) => { if (S.tasks[id]) updateTask(id, { projectId: pid, sectionId: sid }); }); if (typeof purgeProject === "function") purgeProject(p.id); });
     scheduleRender();
@@ -691,10 +691,10 @@
   `);
 })();
 /* Round 10 wave A (w13a.*): Undo notices on/off, F2 mode, Calendar system (core.js fmtDateCal); inline-rename.js on first use */
-const W13A = (() => {
+const InlineRename = (() => {
   let P = null;
-  /** Load js/tasks/inline-rename.js once (W13AX); a failed load can be retried. */
-  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/inline-rename.js"; s.onload = () => res(W13AX); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
+  /** Load js/tasks/inline-rename.js once (InlineRenameParts); a failed load can be retried. */
+  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/inline-rename.js"; s.onload = () => res(InlineRenameParts); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
   const f2Row = () => { const m = lpGet("f2Mode"); return m ? m === "row" : document.body.classList.contains("lf-mindwtr"); };
   /** A labelled select for Settings with data-act-change a, its options [[value, label]] and cur selected. */
   const sel = (a, cur, o) => `<label class="lbl">${esc(L(a))}<select class="ctl" data-act-change="${a}">${o.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;

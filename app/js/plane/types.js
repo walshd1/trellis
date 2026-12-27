@@ -58,8 +58,8 @@ const PLT = (() => {
     return h + (cur && cur.builtin === undefined ? "" : "") + `</div>`;
   });
   ACT["plt-type"] = el => { const t = S.tasks[el.dataset.id]; if (t) { updateTask(t.id, { typeId: el.value || null }); renderDrawer(); } };
-  ROW_META.push(t => { const ty = typeById(t); if (!ty) return ""; const pr = isEpic(t) ? epicProgress(t) : null; return `<span class="plt-chip" title="${esc(ty.name)}">${ty.icon} ${esc(ty.name)}${pr && pr.total ? ` · ${pr.done}/${pr.total}` : ""}</span>`; });
-  PU.TCOLS["pl:type"] = { label: "Type", lx: () => T("type", "Type"), val: t => { const ty = typeById(t); return ty ? ty.name.toLowerCase() : null; }, html: t => { const ty = typeById(t); return ty ? `<span class="plt-chip">${ty.icon} ${esc(ty.name)}</span>` : ""; } };
+  ROW_META.push(t => { const ty = typeById(t); if (!ty) return ""; const pr = isEpic(t) ? epicProgress(t) : null; return `<span class="plt-chip" title="${esc(ty.name)}">${esc(ty.icon)} ${esc(ty.name)}${pr && pr.total ? ` · ${pr.done}/${pr.total}` : ""}</span>`; });
+  PU.TCOLS["pl:type"] = { label: "Type", lx: () => T("type", "Type"), val: t => { const ty = typeById(t); return ty ? ty.name.toLowerCase() : null; }, html: t => { const ty = typeById(t); return ty ? `<span class="plt-chip">${esc(ty.icon)} ${esc(ty.name)}</span>` : ""; } };
   AF.BI["pl:type"] = { kind: "text", get: t => (typeById(t) || {}).name || "", inline: "choice", choices: t => [["", T("noType", "No type")]].concat(typesFor(S.projects[t.projectId]).map(x => [x.id, `${x.icon} ${x.name}`])), value: t => t.typeId || "", set: (t, v) => updateTask(t.id, { typeId: v || null }) };
   AF.EXTRA_COLS.push("pl:type");
   AF.GROUPERS["pl:type"] = {
@@ -97,13 +97,10 @@ const PLT = (() => {
   .plt-type{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--line)}
   .plt-type input.ctl{width:150px}
   .plt-icon{width:auto}
-  .plt-fields{display:flex;flex-wrap:wrap;gap:4px;flex:1}.plt-req{margin-left:8px}.plt-reql{font-size:11px;color:var(--muted)}
+  .plt-req{margin-left:8px}
   .plt-chip{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
   .plt-dr{display:flex;flex-direction:column;gap:8px}
   .plt-prog{display:inline-block;width:120px}
-  .plt-ebar{width:140px;flex:0 0 auto}
-  .plt-erow{display:flex;gap:10px;align-items:center}
-  .plt-pick{display:flex;flex-wrap:wrap;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px}
   `);
   H._h = { T, V, rollup, ICONS_T, INIT_STATUS, typesOf, epicProgress, bar, isEpic, inits, statusInfo, initProgress }; // js/plane/types-pages.js
   return H;

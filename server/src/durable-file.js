@@ -16,8 +16,8 @@
  * state) until an operator restores it (docs/OPERATIONS.md "Damaged state files").
  *
  * API: writeDurable(file, text), writeState(file, text), readState(file, {missing, parse, valid}),
- * readStateAsync(file, opts), StateFileError. Tests: test/state-file.test.js, test/n-ha-witness.test.js,
- * test/o-cluster-breaker.test.js.
+ * readStateAsync(file, opts), StateFileError. Tests: test/state-file.test.js, test/ha-witness.test.js,
+ * test/cluster-breaker.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

@@ -1,4 +1,4 @@
-/* Super Productivity and Vikunja gap closers (js/tasks/sp-vikunja-extras.js and its call sites). Test ids SV-xx are cited in
+/* Super Productivity and Vikunja gap closers (the spv files, from js/tasks/move-by-hand.js to js/settings/add-and-reminder-options.js, js/tasks/spv-pages.js and their call sites). Test ids SV-xx are cited in
    docs/benchmarks/FULL-SUPERPROD.md and FULL-VIKUNJA.md. Run: node app/test/sp-vik.smoke.js */
 "use strict";
 const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)

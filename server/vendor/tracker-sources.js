@@ -3,7 +3,7 @@
  * Loads lazily (lazy, loaded by js/integrations/task-sources.js Lazy.group("trackers")), not at start-up: at boot once the
  * device has a task source or a task linked to one of these trackers, else when the browser is idle, and before any source
  * sync, worklog upload or the Task sources section. Registers: AFTER, Layers: act:form:gx-src-add; ACT: form:bwt-save (title /
- * project templates and label map per issue source; GXUI.tplItems / tplProps, used by js/integrations/task-sources.js). Tests: test/wave10-int.smoke.js,
+ * project templates and label map per issue source; SourcesUI.tplItems / tplProps, used by js/integrations/task-sources.js). Tests: test/wave10-int.smoke.js,
  * test/wave10-int.test.js, test/html-tag.smoke.js (HT-61). */
 "use strict";
 (() => {
@@ -15,7 +15,7 @@
   const b64 = s => { const bytes = new TextEncoder().encode(String(s)); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
   const jsonH = (h, ct) => Object.assign({ "Content-Type": ct || "application/json" }, h);
   const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };
-  let GXR = null; // the GX object the sources were installed on (its http() wrapper)
+  let GXR = null; // the Sources object the sources were installed on (its http() wrapper)
   const H = (f, url, o) => GXR.http(f, url, o);
 
   /* ---------------- Jira Cloud (REST API v3, e-mail + API token) ---------------- */
@@ -148,13 +148,13 @@
   }
 
   /**
-   * Add the providers to GX.SOURCES. Each: fetch(p, o) → items, close / reopen(p, item, o) (status back-sync). p: the
+   * Add the providers to Sources.SOURCES. Each: fetch(p, o) → items, close / reopen(p, item, o) (status back-sync). p: the
    * saved source {baseUrl, token, user}; o: {fetch}. W5B (js/integrations/issue-sources.js) gives the Gitea / Redmine normalizers, which the
    * app's browser part already registers; the sync server gets them from here.
    */
-  function installSources(GX, W5B) {
-    if (!GX || !GX.SOURCES || !GX.http) return [];
-    GXR = GX; const S = GX.SOURCES; const added = [];
+  function installSources(Sources, W5B) {
+    if (!Sources || !Sources.SOURCES || !Sources.http) return [];
+    GXR = Sources; const S = Sources.SOURCES; const added = [];
     const def = (k, d) => { if (S[k]) return; S[k] = d; added.push(k); };
     def("jira", {
       label: "Jira issues", system: "jira", needsToken: true, needsBase: true, needsUser: true,
@@ -326,10 +326,10 @@
   const { $1, IT, META, api, apps, artifact, refresh, server } = W._h;
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   /* ---------------- Issue providers in Settings → Integrations → Issues ---------------- */
-  if (typeof GX !== "undefined") {
-    const added = W10I.installSources(GX, typeof W5B !== "undefined" ? W5B : null);
+  if (typeof Sources !== "undefined") {
+    const added = W10I.installSources(Sources, typeof W5B !== "undefined" ? W5B : null);
     // like js/core/sandbox.js: integrations that reach outside stay off in the sample-data sandbox
-    added.forEach(k => { const d = GX.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; if (typeof fn === "function" && !d["w5b" + m]) { d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; d["w5b" + m] = true; } }); });
+    added.forEach(k => { const d = Sources.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; if (typeof fn === "function" && !d["w5b" + m]) { d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; d["w5b" + m] = true; } }); });
     // A web page sends Jira / OpenProject worklogs through the sync server. js/integrations/issue-providers.js routes them
     // at start-up, but that ran before this file (lazy since the start-up split), so route the entries added here now.
     if (typeof W12U !== "undefined" && typeof W12U.routeWorklogs === "function") W12U.routeWorklogs(); // W12U: a top-level const (js/settings/look-presets.js)
@@ -342,16 +342,16 @@
     hint.textContent = IT("srcHint", "Jira Cloud: your site address (https://your-team.atlassian.net), account e-mail and an API token. OpenProject: its address and an API key. Azure DevOps: https://dev.azure.com/your-organization and a personal access token. Linear: a personal API key. Completing a task can close the item there.");
     f.appendChild(hint);
   });
-  const sayGX = m => { if (window.GXUI && GXUI.msg) GXUI.msg.src = { msg: m, kind: "err" }; refresh(); };
+  const sayGX = m => { if (window.SourcesUI && SourcesUI.msg) SourcesUI.msg.src = { msg: m, kind: "err" }; refresh(); };
   {
     if (typeof ACT["form:gx-src-add"] === "function") Layers.add("act:form:gx-src-add", (args, inner) => {
-      const f = args[0]; const type = f.type && f.type.value; const def = typeof GX !== "undefined" && GX.SOURCES[type];
+      const f = args[0]; const type = f.type && f.type.value; const def = typeof Sources !== "undefined" && Sources.SOURCES[type];
       const user = f.w10iUser ? f.w10iUser.value.trim() : "";
       if (def && W10I.NEW_TYPES.includes(type)) {
         if (def.needsBase && !f.baseUrl.value.trim()) { sayGX(IT("srcNeedBase", "Enter the server address for this source.")); return; }
         if (def.needsUser && !user) { sayGX(IT("srcNeedUser", "Enter the e-mail address of your Jira account.")); return; }
       }
-      const G = window.GXUI; const before = G && G.srcList ? G.srcList().length : 0;
+      const G = window.SourcesUI; const before = G && G.srcList ? G.srcList().length : 0;
       const r = inner(args);
       if (user && G && G.srcList && G.srcList().length > before) { const l = G.srcList(); l[l.length - 1].user = user; G.srcSave(l); }
       return r;
@@ -367,7 +367,7 @@
   const webPage = () => !apps() && !artifact();
   /** For a source that refuses requests from a web page: run it through the user's Trellis Sync server, or throw needs_server when there is none; null when not needed. */
   async function serverRunner(src) {
-    const name = src && (SERVER_ONLY[src.type] || (GX.SOURCES[src.type] || {}).webName);
+    const name = src && (SERVER_ONLY[src.type] || (Sources.SOURCES[src.type] || {}).webName);
     if (!name || !webPage()) return null;
     const s = await server();
     if (!s) throw { code: "needs_server", message: IT("needsServer", "{name} doesn't accept requests from a web page. Connect a Trellis Sync server (Settings → Sync) and Trellis syncs {name} through it, or use the Trellis desktop app.", { name }) };
@@ -385,20 +385,20 @@
     if (typeof syncNow === "function") { const pv = (META().get("sync", {}) || {}).provider; if (pv) { try { await syncNow(pv); } catch (e) { /* the tasks arrive with the next sync */ } } }
     return { created: r.created || 0, updated: r.updated || 0, completed: r.completed || 0, reopened: r.reopened || 0, closedRemote: r.closedRemote || 0, reopenedRemote: r.reopenedRemote || 0, unchanged: r.unchanged || 0, conflicts: r.conflicts || 0, viaServer: true };
   }
-  if (window.GXUI) window.GXUI.serverRunner = serverRunner;
+  if (window.SourcesUI) window.SourcesUI.serverRunner = serverRunner;
   W.serverRunner = serverRunner;
 
   /* ---------------- Title / project templates and label mapping per issue source (strings bwt.*) ----------------
-     js/integrations/task-sources.js passes each sync's items through GXUI.tplItems, takes the project from item.tplProject
-     and sets mapped properties with GXUI.tplProps. The fields are added to each issue source's row in Settings → Task sources. */
+     js/integrations/task-sources.js passes each sync's items through SourcesUI.tplItems, takes the project from item.tplProject
+     and sets mapped properties with SourcesUI.tplProps. The fields are added to each issue source's row in Settings → Task sources. */
   const BT = LXP("bwt.");
   /** An issue source: one-way items (not the two-way Microsoft lists, which keep their own titles). */
-  const issueSource = type => { const d = GX.SOURCES[type]; return !!d && !d.update && !d.graph; }; // GX: js/integrations/sources.js, a start-up file
+  const issueSource = type => { const d = Sources.SOURCES[type]; return !!d && !d.update && !d.graph; }; // Sources: js/integrations/sources.js, a start-up file
   const SAMPLE = { key: "acme/web#42", title: "Fix the login page (acme/web#42)", list: "acme/web", ref: { repo: "acme/web", number: 42 }, labels: ["bug", "ui"], state: "open", url: "https://example.com/acme/web/issues/42" };
-  if (window.GXUI) {
-    GXUI.tplItems = (items, src, def) => (def && (def.update || def.graph) ? items : W10I.applyTemplates(items, src));
+  if (window.SourcesUI) {
+    SourcesUI.tplItems = (items, src, def) => (def && (def.update || def.graph) ? items : W10I.applyTemplates(items, src));
     /** Mapped label properties on a new task: the source project's property of that name (a choice by its option's name). */
-    GXUI.tplProps = (id, props) => {
+    SourcesUI.tplProps = (id, props) => {
       const t = S.tasks[id]; const p = t && S.projects[t.projectId]; if (!p || !Array.isArray(p.fields)) return;
       const cf = Object.assign({}, t.cf); let n = 0;
       Object.entries(props || {}).forEach(([name, v]) => {
@@ -432,16 +432,16 @@
       <p class="muted bwt-prev" aria-live="polite"></p>
       <div class="fl-inline"><button class="btn sm" type="submit">${BT("save", "Save templates")}</button></div></form></details>`);
   AFTER.push(() => {
-    const G = window.GXUI; if (!G || !G.srcList) return;
+    const G = window.SourcesUI; if (!G || !G.srcList) return;
     document.querySelectorAll(".gx-src[data-gx-src]").forEach(row => {
       if (row.querySelector(".bwt")) return;
       const s = G.srcList().find(x => x.id === row.dataset.gxSrc); if (!s || !issueSource(s.type)) return;
-      row.insertAdjacentHTML("beforeend", tplHTML(s, s.projectName || GX.SOURCES[s.type].label));
+      row.insertAdjacentHTML("beforeend", tplHTML(s, s.projectName || Sources.SOURCES[s.type].label));
       const f = row.querySelector("form.bwt-form"); f.addEventListener("input", () => tplPreview(f)); tplPreview(f);
     });
   });
   ACT["form:bwt-save"] = f => {
-    const G = window.GXUI; if (!G || !G.srcList) return;
+    const G = window.SourcesUI; if (!G || !G.srcList) return;
     const lm = W10I.parseLabelMap(f.labelMap.value);
     if (lm.bad.length) { G.msg.src = { msg: BT("badMap", "Lines that don't read: {lines}", { lines: lm.bad.join("; ") }), kind: "err" }; refresh(); return; }
     G.srcSave(G.srcList().map(s => (s.id === f.dataset.v ? Object.assign(s, { titleTpl: f.titleTpl.value.trim().slice(0, 300), projectTpl: f.projectTpl.value.trim().slice(0, 200), labelMap: lm.map }) : s)));

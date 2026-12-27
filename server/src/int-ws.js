@@ -28,7 +28,9 @@
  *   PATCH  /v1/workspace                                  {microsoft: {calendar: {on, tz}}, google: {gmail: {on, label},
  *                                                         calendarWatch: {on, calendarId}}, notify: {teams|gchat: {url,
  *                                                         digest, reminders, time}}}
- *   POST   /v1/workspace/<microsoft|google>/connect       {features: [...]} → {url} (open it in a browser)
+ *   POST   /v1/workspace/<microsoft|google>/connect       {features: [...]} → {url, code} (open the url in a browser; its
+ *                                                         page asks for the six-digit code, which only the caller has:
+ *                                                         a link sent to another person connects nothing. QBW-12)
  *   DELETE /v1/workspace/<microsoft|google>               disconnect (subscriptions / channels stopped, Google token revoked)
  *   POST   /v1/workspace/<microsoft|google>/link          {url | fileId | driveId+itemId, taskId?} → {file, task?}
  *   POST   /v1/workspace/microsoft/calendar/sync          run the Outlook calendar sync now
@@ -38,15 +40,15 @@
  *   POST   /v1/workspace/google/watch                     create / renew the push channels now
  *   POST   /v1/workspace/notify/test                      {channel: "teams" | "gchat"} post the digest now
  * Public: GET /oauth/ws/begin?s=…, GET /oauth/ws/callback, POST /hooks/ws/graph/<secret>, POST /hooks/ws/google/<secret>.
- * Tests: test/qb-workspace.test.js (fakes in test/fakes/qb-*.js), test/qb-oidc.test.js (sign-in).
+ * Tests: test/workspace-connections.test.js (fakes in test/fakes/qb-*.js), test/admin-oidc-providers.test.js (sign-in).
  */
 const crypto = require("node:crypto");
 const { sha256 } = require("./store");
-const { readBody, send, HttpError } = require("./http-util");
+const { readBody, send, HttpError, cookieValue, htmlEsc } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { workspaceChatFetch, workspaceProviderFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
-const { safeJsonParse, safeEqual } = require("./security");
+const { safeJsonParse, safeEqual, secureRequest, hostCookie, setCookie } = require("./security");
 const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { createM365 } = require("./int-m365");
 const { createGws } = require("./int-gws");
@@ -90,7 +92,6 @@ function jwtClaims(t) {
   if (p.length < 2) return {};
   try { const c = safeJsonParse(Buffer.from(p[1], "base64url").toString("utf8"), { maxDepth: 4 }); return c && typeof c === "object" ? c : {}; } catch { return {}; }
 }
-const htmlEsc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 function createWorkspace({ store, service, config, clock = () => new Date(), logger = null, audit = () => {}, integrations = null, notify = null }) {
   const msOn = () => !!(config.msClientId && config.msClientSecret);
@@ -129,7 +130,8 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- OAuth: connect, callback, tokens ---------- */
-  const pending = new Map(); // state → {ns, provider, features, verifier, redirectUri, at, begun, bindHash}
+  const pending = new Map(); // state → {ns, provider, features, verifier, redirectUri, at, begun, bindHash, code, tries}
+  const CODE_TRIES = 5;
   function sweep() {
     const t = clock().getTime();
     for (const [k, v] of pending) if (t - v.at > STATE_TTL_MS) pending.delete(k);
@@ -143,8 +145,11 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
     sweep();
     const state = rand(), verifier = rand();
     const redirectUri = `${base}/oauth/ws/callback`;
-    pending.set(state, { ns, provider, features: [...new Set(want)], verifier, redirectUri, at: clock().getTime(), begun: false, bindHash: null });
-    return { url: `${base}/oauth/ws/begin?s=${state}`, expiresIn: STATE_TTL_MS / 1000 };
+    // the code the app shows and the begin page asks for: the person in the browser must also be looking at the app that
+    // asked, so a link passed to someone else does not connect their account to this library by a click alone
+    const code = String(crypto.randomInt(0, 1e6)).padStart(6, "0");
+    pending.set(state, { ns, provider, features: [...new Set(want)], verifier, redirectUri, at: clock().getTime(), begun: false, bindHash: null, code, tries: 0 });
+    return { url: `${base}/oauth/ws/begin?s=${state}`, code, expiresIn: STATE_TTL_MS / 1000 };
   }
   /** The provider's authorization URL for a pending connection. */
   function authUrl(p) {
@@ -400,10 +405,21 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
     throw new HttpError(404, "not found");
   }
 
-  const cookieName = "trellis-ws";
-  function page(res, status, title, text) {
-    send(res, status, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${htmlEsc(title)}</title><h1>${htmlEsc(title)}</h1><p>${htmlEsc(text)}</p></html>`,
-      { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'", "Referrer-Policy": "no-referrer", "Set-Cookie": `${cookieName}=; Path=/oauth/ws; Max-Age=0; HttpOnly; SameSite=Lax` });
+  /** The binding cookie's name and path: over https "__Host-trellis-ws" at "/" (the prefix means no sibling host and no
+      plain-http page can set it); "trellis-ws" at "/oauth/ws" over plain http (development). */
+  const cookieOf = req => hostCookie("trellis-ws", secureRequest(req, config), "/oauth/ws"); // the rule of every cookie (src/security.js)
+  const bindCookie = (req, value, maxAge) => setCookie("trellis-ws", secureRequest(req, config), value, { maxAge, sameSite: "Lax", devPath: "/oauth/ws" });
+  /** A small page. form: markup after the text (the code form of the begin page; the only caller passes fixed markup). */
+  function page(res, status, title, text, form = "") {
+    send(res, status, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${htmlEsc(title)}</title><h1>${htmlEsc(title)}</h1><p>${htmlEsc(text)}</p>${form}</html>`,
+      { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'" + (form ? "; form-action 'self'" : ""), "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY", "Set-Cookie": bindCookie(res.req, "", 0) });
+  }
+  /** The begin page before the code was typed: what is about to happen, a warning, and the code field. */
+  function askCode(res, st, x, wrong) {
+    const name = x.provider === "microsoft" ? "Microsoft 365" : "Google Workspace";
+    page(res, wrong ? 400 : 200, `Connect ${name} to Trellis`,
+      `${wrong ? "That code is not the one Trellis shows. " : ""}You are about to connect your ${name} account to a Trellis library on this server. Type the 6-digit code that your own Trellis app shows next to its Connect button. If someone sent you this link or a code, close this page: continuing would give their library access to your account.`,
+      `<form method="get" action="/oauth/ws/begin"><input type="hidden" name="s" value="${htmlEsc(st)}"><label>Code <input name="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required autofocus></label> <button>Continue</button></form>`);
   }
   /** Unauthenticated routes: the OAuth begin / callback pages and the two push receivers. → true when handled. */
   async function publicRoute(req, res, p, url, { throttled, authFailed }) {
@@ -411,14 +427,20 @@ function createWorkspace({ store, service, config, clock = () => new Date(), log
     if (p === "/oauth/ws/begin" && req.method === "GET") {
       const st = q.get("s") || ""; const x = pending.get(st);
       if (!x || x.begun || clock().getTime() - x.at > STATE_TTL_MS) { page(res, 400, "Link expired", "This connection link has expired or was already used. Start again from Trellis."); return true; }
+      const typed = q.get("c");
+      if (typed === null) { askCode(res, st, x, false); return true; }
+      if (!safeEqual(sha256(String(typed)), sha256(x.code))) {
+        authFailed();
+        if (++x.tries >= CODE_TRIES) { pending.delete(st); page(res, 400, "Link expired", "Too many wrong codes. Start again from Trellis."); } else askCode(res, st, x, true);
+        return true;
+      }
       const bind = rand(); x.begun = true; x.bindHash = sha256(bind);
-      const secure = String(config.publicUrl || "").startsWith("https:") || req.socket.encrypted ? "; Secure" : "";
-      send(res, 302, "", { Location: authUrl(Object.assign({ state: st }, x)), "Cache-Control": "no-store", "Set-Cookie": `${cookieName}=${bind}; Path=/oauth/ws; Max-Age=600; HttpOnly; SameSite=Lax${secure}` });
+      send(res, 302, "", { Location: authUrl(Object.assign({ state: st }, x)), "Cache-Control": "no-store", "Set-Cookie": bindCookie(req, bind, 600) });
       return true;
     }
     if (p === "/oauth/ws/callback" && req.method === "GET") {
       const st = q.get("state") || ""; const x = pending.get(st); pending.delete(st);
-      const bind = (String(req.headers.cookie || "").split(";").map(s => s.trim()).find(s => s.startsWith(cookieName + "=")) || "").slice(cookieName.length + 1);
+      const bind = cookieValue(req, cookieOf(req).name);
       if (!x || !x.begun || clock().getTime() - x.at > STATE_TTL_MS || !bind || !safeEqual(sha256(bind), x.bindHash)) { authFailed(); page(res, 400, "Connection not completed", "This sign-in is unknown, was already used, or was started in another browser. Start again from Trellis."); return true; }
       if (q.get("error")) { page(res, 400, "Connection cancelled", `The sign-in service said: ${String(q.get("error_description") || q.get("error")).slice(0, 200)}`); return true; }
       const code = q.get("code") || "";

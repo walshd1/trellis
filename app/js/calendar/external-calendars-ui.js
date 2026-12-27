@@ -3,15 +3,15 @@
  * Loads lazily (lazy, loaded by js/calendar/calendar.js Lazy.group("calendar")), not at start-up: when the browser is idle, the
  *   first time the "gx-feeds" Settings section is drawn (its Lazy.settings stub and its place among the sections stay in
  *   js/sync/auto-sync.js) or on one of its ACT names (Lazy.act stubs in js/calendar/external-calendars.js, which keeps the
- *   event filter, the toggle bar, the linked-event card and event → task, and shares its helpers as GXUI._h.xcal).
+ *   event filter, the toggle bar, the linked-event card and event → task, and shares its helpers as SourcesUI._h.xcal).
  * ACT handlers: gx-feed-color, gx-feed-auto, gx-cat-color, gx-cat-show, gx-feed-area, gx-plink-pick, gx-plink-set,
- *   gx-plink-clear. Gives GXUI._h.feedsHTML. Settings written: gxFeeds (not in SYNC_KEYS). Stored: trellis-gx-hidden-cal-v1.
+ *   gx-plink-clear. Gives SourcesUI._h.feedsHTML. Settings written: gxFeeds (not in SYNC_KEYS). Stored: trellis-gx-hidden-cal-v1.
  * Tests: integrations-extra.smoke.js, wave9-data.smoke.js, html-tag.smoke.js (HT-47).
  */
 "use strict";
 (function () {
-  if (!window.GXUI || !GXUI._h || !GXUI._h.xcal) return;
-  const W = GXUI;
+  if (!window.SourcesUI || !SourcesUI._h || !SourcesUI._h.xcal) return;
+  const W = SourcesUI;
   const { IT, areas, refresh } = W._h;
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const { feedsList, feedCfg, hidden, setHidden, upcomingEvents, evIdentity, fmtEvWhen } = W._h.xcal;
@@ -55,3 +55,9 @@
 .gx-pick-ev{justify-content:flex-start;text-align:left;white-space:normal}
 `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/integrations/accounts.js until 2026-12).
+addStyle(`
+  .gx-feed{flex-direction:column;align-items:stretch}
+  .gx-cat{display:inline-flex;gap:6px;align-items:center}
+  .gx-color{width:34px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+`);

@@ -39,7 +39,7 @@
      With tz, the task's stored times are wall-clock times in that zone; reminders, the calendar and the row chip show
      them in this device's zone. */
   const devZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } };
-  const appZone = () => (typeof I18nX !== "undefined" && I18nX.zone && I18nX.zone()) || devZone();
+  const appZone = () => (typeof Languages !== "undefined" && Languages.zone && Languages.zone()) || devZone();
   const taskTz = t => (t && t.tz && W5B.validTz(t.tz) ? t.tz : null);
   const toHere = (t, s) => { const z = taskTz(t); return z && s && s.length > 10 ? W5B.convertWall(s, z, appZone()) : s; };
   W.tz = { toHere, appZone };

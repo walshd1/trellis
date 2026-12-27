@@ -70,11 +70,8 @@ const W9A = (() => {
   const qaExample = s => String(s || "").replace(/Launch/, () => IT("qaExProject", "Launch").replace(/\s+/g, "_")).replace(/^Call Ana/, () => IT("qaExTitle", "Call Ana"));
 
   addStyle(`
-.w9a-small{font-size:12px}
-.w9a-model{gap:6px}.w9a-model .ctl{flex:1;min-width:0}
-.w9a-extra textarea{width:100%;font-family:var(--f-mono);font-size:12px;resize:vertical}
-.w9a-trlang{max-width:170px}
-`);
+.w9a-model .ctl{flex:1;min-width:0}
+  `);
 
   const api = { describeL, unitLabel, recurTail, chipLabel, qaExample, test: T }; // js/ai/copilot.js, ramble.js and notes/mentions.js add theirs
   W.W9A = api;

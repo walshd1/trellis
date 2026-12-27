@@ -260,7 +260,11 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
     const tid = await ev(() => createTask({ title: "Pack list", status: "next", steps: [{ id: "a", text: "Socks", done: false }] }).id);
     await ev(tid => { S.settings.keyPreset = "things"; saveSettings(); openDrawer(tid); ACT["d-to-project"](); }, tid); await settle(p);
     ok(await ev(() => document.querySelector('#modalWrap input[name="expand"]').checked && /Things keys/.test(document.querySelector("#modalWrap .w7u-tpdef").textContent)), "Things keys: on, with the reason shown");
+    // the section's redraw comes later than the old fixed 120 ms delay, as on a slow machine: the link must wait for the control
+    await ev(() => { const f = Flows.refreshSettings; window.__w7uRs = f; Flows.refreshSettings = () => setTimeout(f, 400); });
     await p.click('#modalWrap [data-act="w7u-tp-set"]');
+    await p.waitForFunction(() => document.querySelector('#viewBody select[data-k="toProjExpand"]'), null, { timeout: 5000 }).catch(() => {});
+    await ev(() => { Flows.refreshSettings = window.__w7uRs; delete window.__w7uRs; });
     // the link focuses the setting from a timer; then lazy Settings sections arriving redraw the page (each must keep that focus)
     const jumped = () => S.route === "settings/general" && document.activeElement && document.activeElement.dataset.k === "toProjExpand";
     await p.waitForFunction(jumped, null, { timeout: 5000 }).catch(() => {});

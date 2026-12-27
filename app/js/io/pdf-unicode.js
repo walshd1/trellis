@@ -6,7 +6,7 @@
 (() => {
   if (!W10A.test) return;
   const load = () => lzJS("io/pdf-unicode-writer");
-  if (window.W9P && ACT["w9p-pdf"]) {
+  if (window.PagesStore && ACT["w9p-pdf"]) {
     ACT["w9p-pdf"] = (el, e, c) => load().then(() => W10A.pdfAct(el, e, c), x => {
       console.error(x); closeModal(); // the writer could not load (offline before first use): print instead
       if (ACT["afp-print"]) ACT["afp-print"](el, e, c);

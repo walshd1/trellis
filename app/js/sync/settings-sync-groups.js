@@ -16,10 +16,8 @@
   };
   const syncGroups = () => (TS() && TS().meta.get("syncGroups", null)) || {};
   const groupOn = g => (g.id in syncGroups() ? !!syncGroups()[g.id] : g.on);
-  SETTINGS_SECTIONS.push({ id: "ox-sync", title: () => IT("sgTitle", "Choose which settings sync"), html: () => {
-    const G = typeof TrellisSync !== "undefined" && TrellisSync.SYNC_GROUPS ? TrellisSync.SYNC_GROUPS : [];
-    return `<p class="muted ox-small">${esc(IT("sgHelp", "Projects, areas, tasks and workspaces always sync. Pick which settings this device sends and takes from your other devices; turn a group off to keep it different here."))}</p>
-      <div class="st-check">${G.map(g => `<label class="switch"><input type="checkbox" data-act-change="ox-sync-group" data-k="syncGroup.${esc(g.id)}" data-v="${esc(g.id)}" ${groupOn(g) ? "checked" : ""}><span>${esc((GROUP_LABEL[g.id] || (() => g.id))())}</span></label>`).join("")}</div>`;
-  } });
+  // Settings → Sync → Settings that sync: its HTML is in js/sync/settings-sync-groups-section.js, loaded when the section is first drawn
+  Lazy.group("ox-sync", { files: ["js/sync/settings-sync-groups-section.js"], area: "sync", kb: 1, ctx: { GROUP_LABEL, groupOn } });
+  Lazy.settings("ox-sync", { id: "ox-sync", title: () => IT("sgTitle", "Choose which settings sync") });
   ACT["ox-sync-group"] = el => { if (!TS()) return; TS().meta.set("syncGroups", Object.assign({}, syncGroups(), { [el.dataset.v]: !!el.checked })); toast(IT("sgSaved", "Saved. The next sync uses this choice.")); };
 })();

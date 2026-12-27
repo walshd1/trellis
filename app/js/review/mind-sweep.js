@@ -146,3 +146,13 @@ ${text.slice(0, 6000)}`;
     } catch (e) { aiErr(e); if (el.isConnected) { el.disabled = false; el.innerHTML = `${ic("spark")}Sort it out with AI`; } }
   };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/review/flows.js until 2026-12).
+addStyle(`
+  .fl-pv{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto}
+  .fl-pv label{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--fg);cursor:pointer}
+  .fl-pv input{width:17px;height:17px;accent-color:var(--accent);margin-top:2px;flex:none}
+  .fl-pv .qa-preview{margin-top:3px;display:flex;flex-wrap:wrap;gap:4px}
+  .fl-sw textarea{width:100%;min-height:58px;resize:vertical}
+  .fl-sw .fl-field{margin-bottom:10px}
+  .fl-sw .fl-field b{color:var(--fg);font-size:14px;font-weight:500}
+`);

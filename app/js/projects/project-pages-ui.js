@@ -179,7 +179,7 @@
     const rowOpts = t => ({ later: later.has(t.id), noProject: isP, drag: canDrag && !isDoneStatus(t) });
     const sortLabel = I7s((SORTS.find(x => x[0] === s.by) || SORTS[0])[1]) + (manual ? "" : s.dir === "desc" ? " ↓" : " ↑");
     const sortMenu = String(html`${SORTS.map(([k, l]) => k === "manual" ? html`<button class="pj-mi ${manual ? "on" : ""}" data-act="pj-sort" data-v="manual:asc">${l}</button>`
-      : html`<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => html`<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" ? "Highest" : "Latest")}</button>`)}</div>`)}`);
+      : html`<div class="pj-sortrow"><span>${l}</span>${["asc", "desc"].map(d => html`<button class="chip btnchip ${s.by === k && s.dir === d ? "on" : ""}" data-act="pj-sort" data-v="${k}:${d}">${d === "asc" ? (k === "title" ? "A–Z" : k === "createdAt" || k === "updatedAt" ? "Oldest" : k === "priority" || k === "percent" || k === "votes" ? "Lowest" : "Earliest") : (k === "title" ? "Z–A" : k === "createdAt" || k === "updatedAt" ? "Newest" : k === "priority" || k === "percent" || k === "votes" ? "Highest" : "Latest")}</button>`)}</div>`)}`);
     const h = [html`<div class="filters pj-toolbar">${isP ? html`<label class="lbl">${I7("flowLbl", "Flow")} <select class="ctl sm" data-act-change="pj-flow" ${R.ro ? "disabled" : ""} aria-label="${I7("flowMode", "Flow mode")}">${FLOWS_().map(([k, l]) => html`<option value="${k}" ${(p.flow || "parallel") === k ? "selected" : ""}>${l}</option>`)}</select></label>` : ""}
       <span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="sort" aria-expanded="${u.pop === "sort"}">${icH("list")}${I7("sortPre", "Sort:")} ${sortLabel}</button>${raw(popHTML("sort", sortMenu))}</span>${secs ? html`<button class="btn sm ${cols ? "on" : ""}" data-act="pj-cols" aria-pressed="${!!cols}">${icH("grid")}${LX("w13b.cols", "Columns")}</button>` : ""}</div>`];
     if (cols) h.push(raw(w13h("colsHTML", R, view, { groups, rowOpts, reorder: listReorder, secReorder: sectionsReorder }))); // project-tools.js
@@ -254,10 +254,10 @@
     return String(html`${colSourceHTML(R, v)}<div class="kanban-wrap"><div class="kb kb-secs" data-vid="${v.id}">${cols}${addSec}</div></div>`);
   }
 
-  /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/tasks/sp-vikunja-extras.js). */
+  /** Kanban tasks grouped by bucket id ({bucketId: [tasks]}); filter-based buckets go through kbFilterGroups (js/projects/kanban-filter-buckets.js). */
   function kanbanGroups(R, v, tasks) {
     if (secCols(R, v)) { const g = {}; secBuckets(R).forEach(b => { g[b.id] = []; }); shownTasks(R, v, tasks).forEach(t => { const k = "sec:" + (t.sectionId && g["sec:" + t.sectionId] ? t.sectionId : ""); g[k].push(t); }); Object.values(g).forEach(list => list.sort(posCmp(v.id))); return g; } // Todoist: sections as columns
-    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, shownTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/tasks/sp-vikunja-extras.js)
+    if (v.bucketMode === "filter" && typeof kbFilterGroups === "function") return kbFilterGroups(R, v, shownTasks(R, v, tasks), fCompile); // Vikunja filter-based buckets (js/projects/kanban-filter-buckets.js)
     const g = {}; v.buckets.forEach(b => { g[b.id] = []; });
     shownTasks(R, v, tasks).forEach(t => { const b = bucketOf(v, t); if (g[b]) g[b].push(t); });
     Object.values(g).forEach(list => list.sort(posCmp(v.id)));
@@ -301,7 +301,7 @@
         <div class="kb-h">${renaming ? html`<form data-form="pj-b-name" data-v="${b.id}" class="pj-inline"><input class="ctl sm" name="name" value="${b.name}" aria-label="Column name"></form>` : html`<button class="kb-name" ${R.ro ? "disabled" : html`data-act="pj-b-rename" data-v="${b.id}"`} title="Rename">${b.name}</button>`}
           ${count ? html`<span class="n kb-count ${full ? "full" : ""}" title="${lim ? `Limit ${lim}` : "Tasks"}">${count}</span>` : ""}${v.doneBucket === b.id ? html`<span class="kb-role" title="Tasks moved here are marked done">${icH("check")}Done</span>` : ""}${def === b.id ? html`<span class="kb-role" title="New tasks land here">Default</span>` : ""}
           <span class="sp"></span>${R.ro ? "" : html`<span class="pj-popwrap"><button class="icon-btn sm" data-act="pj-pop" data-v="${pop}" aria-label="Column options">${icH("dots")}</button>${raw(menu)}</span>`}</div>
-        <div class="kb-body" data-bucket="${b.id}">${raw(typeof W11P !== "undefined" ? W11P.win(list, t => cardHTML(t, R), { kind: "card" }) : list.map(t => cardHTML(t, R)).join(""))}</div>
+        <div class="kb-body" data-bucket="${b.id}">${raw(typeof RenderPerf !== "undefined" ? RenderPerf.win(list, t => cardHTML(t, R), { kind: "card" }) : list.map(t => cardHTML(t, R)).join(""))}</div>
         ${canAdd ? html`<form class="kb-add" data-form="pj-add-card" data-v="${b.id}"><input class="ctl sm" name="t" placeholder="${full ? `Full (limit ${lim})` : "+ Add a card"}" ${full ? "disabled" : ""} aria-label="Add a card to ${b.name}"></form>` : ""}</div>`;
     });
     return String(html`${colSourceHTML(R, v)}<div class="kanban-wrap"><div class="kb" data-vid="${v.id}">${cols}${R.ro ? "" : html`<div class="kb-col kb-new"><form data-form="pj-add-col"><input class="ctl sm" name="name" placeholder="+ Add a column" aria-label="Add a column"></form></div>`}</div></div>`);
@@ -362,7 +362,7 @@
     const picker = popHTML("cols", String(html`<div class="pj-colpick">${Object.keys(TCOLS).map(k => html`<label><input type="checkbox" data-act-change="pj-tcol" data-v="${k}" ${cols.includes(k) ? "checked" : ""}> ${TCOLS[k].label}</label>`)}</div>`));
     const th = cols.map(c => { const i = sort.findIndex(s => s[0] === c); const s = sort[i]; return html`<th class="${s ? "sorted" : ""} tc-${c}" data-act="pj-tsort" data-v="${c}" title="Click to sort; Ctrl/Cmd or Shift-click to add a secondary sort" aria-sort="${s ? (s[1] === "asc" ? "ascending" : "descending") : "none"}">${TCOLS[c].label}${s ? html`<span class="tb-arrow">${s[1] === "asc" ? "▲" : "▼"}${sort.length > 1 ? html`<sub>${i + 1}</sub>` : ""}</span>` : ""}</th>`; });
     const trOf = t => String(html`<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""} ${S.openId === t.id ? "sel" : ""}">${cols.map(c => html`<td class="tc-${c}">${raw(TCOLS[c].html(t))}</td>`)}</tr>`);
-    const body = typeof W11P !== "undefined" ? W11P.win(rows, trOf, { kind: "tr", cols: cols.length }) : rows.map(trOf).join(""); // wave 11: long tables in windows (js/core/render-perf.js)
+    const body = typeof RenderPerf !== "undefined" ? RenderPerf.win(rows, trOf, { kind: "tr", cols: cols.length }) : rows.map(trOf).join(""); // wave 11: long tables in windows (js/core/render-perf.js)
     return String(html`<div class="filters pj-toolbar"><span class="pj-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${u.pop === "cols"}">${icH("table")}Columns</button>${raw(picker)}</span>${sort.length ? html`<button class="btn sm" data-act="pj-tsort-clear">Clear sort</button><span class="muted">${sort.map(([c, d], j) => html`${j ? ", then " : ""}${TCOLS[c].label} ${d === "asc" ? "↑" : "↓"}`)}</span>` : ""}</div>
       <div class="tb-wrap"><table class="tb"><thead><tr>${th}</tr></thead><tbody>${body ? raw(body) : html`<tr><td colspan="${cols.length}" class="muted">No tasks to show.</td></tr>`}</tbody></table></div>
       ${R.kind === "project" && !R.ro ? html`<form class="inline-add" data-form="pj-add-row"><input class="ctl" name="t" placeholder="+ Add a task" aria-label="Add a task"></form>` : ""}`);
@@ -617,7 +617,14 @@
   H["new-project"] = el => { const pre = {}; if (el && el.dataset && el.dataset.parent && S.projects[el.dataset.parent]) { pre.parentId = el.dataset.parent; pre.areaId = S.projects[el.dataset.parent].areaId || null; } if (el && el.dataset && el.dataset.area) pre.areaId = el.dataset.area; closePop(); openModal(projectModalHTML(null, pre)); focusModal(); };
   H["edit-project"] = el => { const id = (el && el.dataset && el.dataset.id) || (routeOwner() || {}).o?.id; const p = S.projects[id]; if (!p) return; closePop(); openModal(projectModalHTML(p)); focusModal(); };
   H["pj-area-sel"] = el => { const inp = el.parentNode.querySelector('[name="newArea"]'); if (inp) { inp.hidden = el.value !== "__new"; if (!inp.hidden) inp.focus(); } };
-  function focusModal() { setTimeout(() => { const el = $("#modalWrap input:not([type=radio]):not([type=checkbox]):not([hidden])"); if (el) el.focus(); }, 30); }
+  /** Focus the modal's first text field a moment after it opens, unless the user has already moved to a text field of it. */
+  function focusModal() {
+    setTimeout(() => {
+      const TEXT = "input:not([type=radio]):not([type=checkbox]):not([hidden])", a = document.activeElement;
+      if (a && a.closest && a.closest("#modalWrap") && a.matches(TEXT + ",textarea,select")) return;
+      const el = $("#modalWrap " + TEXT); if (el) el.focus();
+    }, 30);
+  }
   /** Why a project identifier is refused (not 1–10 capital letters or digits, or used by another project, Trash included); "" when it is fine. */
   function identifierError(ident, selfId) {
     if (!ident) return "";
@@ -737,3 +744,64 @@
   Object.assign(H, { projectViewHTML, listViewHTML, kanbanHTML, cardHTML, listReorder, kanbanMove, projectsReorder, sectionsReorder, deleteFilter, identifierError, pjlApplySearch, projectHeadHTML, filterHeadHTML, bindViews });
   ProjectUI._ui = H;
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/projects/project-pages.js until 2026-12).
+addStyle(`
+  .pj-progrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0 2px;font-size:12px;color:var(--muted)}
+  .pjl-bar{align-items:center}
+  .pjl-search{flex:1 1 180px;min-width:0;max-width:320px}
+  .pjl-bar .seg .n{font-size:11px;opacity:.7;margin-left:2px}
+  .pjl-next{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pjl-grip{cursor:grab;color:var(--muted);letter-spacing:-3px;font-size:12px;padding:0 4px 0 0;user-select:none}
+  .pjl-dot{flex:0 0 auto;margin:0}
+  .pjl-progwrap{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+  .pjl-count{font-size:11.5px;color:var(--muted);min-width:34px;text-align:right}
+  .pj-sec-h .pj-secadd{opacity:.75}
+  @media (max-width:600px){.pjl-progwrap .pj-prog{width:44px}.pjl-count{display:none}.pj-alllink{margin-left:0}}
+  .pj-title{min-width:0;flex:1 1 260px}
+  .pj-title h1{display:flex;align-items:center;gap:10px;flex-wrap:wrap;overflow-wrap:anywhere}
+  .pj-ident{font-size:12px;font-weight:600;letter-spacing:.04em;padding:2px 7px;border-radius:6px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line)}
+  .pj-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .pj-st.st-active{background:var(--accent-soft);color:var(--accent)}
+  .pj-st.st-waiting,.pj-st.st-someday{background:var(--surface-2);color:var(--muted)}
+  .pj-st.st-archived,.pj-st.st-cancelled,.pj-st.st-completed{background:var(--surface-2);color:var(--muted);text-decoration:none}
+  .pj-notes{margin-top:10px;color:var(--muted);font-size:13px;max-width:70ch;white-space:normal;overflow-wrap:anywhere}
+  .pj-notes > :first-child{margin-top:0}
+  .pj-notes > :last-child{margin-bottom:0}
+  .pj-notes p{margin:0 0 6px}
+  .pj-tablist{display:flex;gap:inherit;flex:none}
+  .pj-tab-manage{margin-left:auto;color:var(--muted)}
+  .pj-sortrow{display:flex;align-items:center;gap:6px;padding:4px 9px}
+  .pj-sortrow span{flex:1;font-size:13px}
+  .pj-sec-h{display:flex;align-items:center;gap:6px}
+  .pj-secgrip{cursor:grab;color:var(--muted);font-size:12px;letter-spacing:-2px;padding:0 2px;user-select:none}
+  .pj-secmove{font-size:13px;line-height:1;min-width:24px}
+  .pj-secmove[disabled]{opacity:.35;cursor:default}
+  .pj-sec-h.pj-over-before{box-shadow:0 -3px 0 var(--accent)}
+  .pj-sec-h.pj-over-after{box-shadow:0 3px 0 var(--accent)}
+  .pj-secflow{font-size:11px;padding:1px 8px}
+  .pj-refs{margin-top:16px}
+  .kb-collapsed-btn{writing-mode:vertical-rl;background:none;border:0;cursor:pointer;display:flex;gap:8px;align-items:center;padding:8px 6px;color:var(--fg);font-weight:600}
+  .kb-name{background:none;border:0;font-weight:650;font-size:14px;padding:3px 4px;border-radius:6px;cursor:text;color:var(--fg);text-align:left;overflow-wrap:anywhere}
+  .kb-name:hover{background:var(--surface)}
+  .kb-col.is-full{border-color:var(--p1)}
+  .kb-role{font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:5px;padding:0 4px}
+  .kb-card.has-color{border-left:4px solid var(--tc)}
+  .kb-ref{font-size:11px;color:var(--muted);margin-right:6px}
+  .pj-colpick{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;padding:6px 8px;font-size:13px}
+  .pj-colpick label{display:flex;gap:6px;align-items:center;cursor:pointer}
+  .pj-swatches{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+  .pj-sw.pj-sw-area span{width:auto;height:24px;padding:0 8px;border-radius:12px;font-size:11.5px;display:inline-flex;align-items:center;border:1px dashed var(--line);box-shadow:none;background:var(--surface-2);color:var(--muted)}
+  .pj-sw.pj-sw-area input:checked+span{box-shadow:none;color:var(--fg);border-style:solid;border-color:var(--accent)}
+  .pj-sw input{position:absolute;opacity:0;pointer-events:none}
+  .pj-sw span{display:block;width:24px;height:24px;border-radius:50%;cursor:pointer;border:2px solid transparent;box-shadow:0 0 0 1px var(--line)}
+  .pj-sw input:checked+span{border-color:var(--surface);box-shadow:0 0 0 2px var(--fg)}
+  .pj-sw input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+  .pj-ok{color:var(--ok);display:inline-flex;gap:4px;align-items:center;font-size:13px}
+  .pj-fq-out{min-height:18px}
+  .pj-hint{font-size:12px}
+  .pj-vlist{display:flex;flex-direction:column;gap:8px}
+  .pj-vkind{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);padding-top:5px}
+  .pj-vf{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .pj-vbtns{display:flex;gap:2px}
+  .pj-arealist{display:flex;flex-wrap:wrap;gap:6px}
+`);

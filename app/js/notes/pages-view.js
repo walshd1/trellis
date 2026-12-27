@@ -1,4 +1,6 @@
-/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js.
+/* Pages, editing part (prefix afp; the Lazy group "editor" of js/notes/editor-core.js). Tests: test/page-tree.smoke.js (AFP-xx), test/link-checks.test.js,
+ * test/wiki-tools.smoke.js (WKT-04: Move to Trash lists the sub-pages first; WKT-05: Watch; WKT-11: sub-page templates; WKT-13: hidden pages; WKT-14: page status;
+ * WKT-09: the image viewer).
  * Split out of js/notes/pages.js for the start-up weight: the page and task-page bodies (pageHTML, taskPageHTML, blocks,
  * linked views, the month calendar), mounting the block editor (or the fallback editor) in a document's text slots and the
  * live merge of synced edits into them, the board drag in linked views, the page actions (new page, sub-page, favourite,
@@ -175,6 +177,7 @@
     if (!locked) h.push(html`<div class="afp-addrow">${p.icon ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-icon" data-v="${p.id}">${IT("addIcon", "Add icon")}</button>`}${cov ? "" : html`<button type="button" class="btn sm afp-ghost" data-act="afp-cover" data-v="${p.id}">${icH("afpcover")}${IT("addCover", "Add cover")}</button>`}</div>`);
     h.push(html`<textarea class="afp-title" rows="1" data-afp-title="${p.id}" placeholder="${IT("untitled", "Untitled")}" aria-label="${IT("titleAria", "Page title")}" ${locked ? "readonly" : ""} maxlength="300">${p.title || ""}</textarea>`);
     h.push(html`<div class="afp-tools" role="toolbar" aria-label="${IT("pageTools", "Page tools")}">${tb("afp-fav", "star", IT("fav", "Favourite"), p.favorite)}${tb("afp-full", "afpwide", IT("fullWidth", "Full width"), p.full)}${p.deletedAt ? "" : tb("afp-lock", "lock", p.locked ? IT("locked", "Locked") : IT("lock", "Lock page"), p.locked)}${locked ? "" : [tb("afp-sub", "plus", IT("addSub", "Add a sub-page"), false), tb("afp-view", "table", IT("insView", "Linked view"), false), tb("afp-link", "link", IT("linkPage", "Link to page"), false), tb("afp-toc", "afpout", IT("outline", "Outline"), false)]}${tb("afp-more", "dots", IT("more", "More"), false, `aria-haspopup="dialog"`)}</div>`);
+    if (PST[p.pstatus]) h.push(html`<button type="button" class="chip afp-pst afp-pst-${p.pstatus}" data-act="afp-pstatus" data-v="${p.id}" title="${IT("pstMenu", "Page status…")}">${PST[p.pstatus]()}</button>`);
     W.headExtras.forEach(f => { try { h.push(raw(f(p, "pages") || "")); } catch (e) { console.error(e); } });
     h.push(html`</div>`, docBodyHTML(key));
     const kids = children(p.id);
@@ -209,15 +212,28 @@
     const el = $q(`[data-afp-title="${CSS.escape(id)}"]`);
     if (el) { if (document.activeElement !== el) el.focus(); } else if (n < 40 && S.route === "page-" + id) setTimeout(() => focusTitle(id, n + 1), 50);
   }
+  /* Page status (page.pstatus: "draft" | "progress" | "ready", else none; docs/benchmarks/GAPS-INDUSTRY.md row D1): a chip under
+     the title, set in More → Page status… or by a click on the chip, and a filter in All docs (js/notes/docs-org-ui.js).
+     Test: test/wiki-tools.smoke.js WKT-14. */
+  const PST = { draft: () => IT("pstDraft", "Draft"), progress: () => IT("pstProgress", "In progress"), ready: () => IT("pstReady", "Ready") };
+  W.pageStatuses = PST;
+  /** A new sub-page k of a page that has a sub-page template (page.subTpl, chosen in the parent's More menu) starts with that
+   *  template's text, its variables filled in (the XWiki comparison row 15; test/wiki-tools.smoke.js WKT-11). → k */
+  function withTpl(k) {
+    const par = k && k.parentId ? get(k.parentId) : null; const tid = par && par.subTpl;
+    const body = tid && typeof NoteTemplates === "object" && NoteTemplates.bodyOf ? NoteTemplates.bodyOf(tid, { title: k.title || "", id: k.id }) : "";
+    if (body) update(k.id, { body });
+    return k;
+  }
   /** Create a page (under a parent, which opens in the sidebar) and open it with its title focused. */
   function newPage(parentId, title) {
-    const p = create({ parentId: parentId || null, title: title || "" });
+    const p = withTpl(create({ parentId: parentId || null, title: title || "" }));
     if (parentId) { S.ui.expanded["pg-" + parentId] = true; }
     go2("page-" + p.id); focusTitle(p.id);
     return p;
   }
   ACT["afp-new"] = (el, e, c) => { if (e) e.stopPropagation(); newPage(c.v || null); };
-  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; const k = create({ parentId: p.id }); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
+  ACT["afp-sub"] = (el, e, c) => { const p = get(c.v); if (!p || p.locked) return; if (p.noSubs) { toast(LX("wkx.noSubsMsg", "This page cannot have sub-pages.")); return; } const k = withTpl(create({ parentId: p.id })); appendToDoc(p.id, pageToken(k)); S.ui.expanded["pg-" + p.id] = true; go2("page-" + k.id); focusTitle(k.id); };
   ACT["afp-fav"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { favorite: !p.favorite }); } };
   ACT["afp-full"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { full: !p.full }); invalidateHeader(); render(); } };
   ACT["afp-lock"] = (el, e, c) => { const p = get(c.v); if (p) { update(p.id, { locked: !p.locked }); toast(p.locked ? IT("lockedT", "Page locked. Unlock it to edit.") : IT("unlockedT", "Page unlocked.")); } };
@@ -237,21 +253,80 @@
     if (String(S.route) === "page-" + id || descendants(id).some(d => String(S.route) === "page-" + d.id)) go2(p.parentId && get(p.parentId) && !get(p.parentId).deletedAt ? "page-" + p.parentId : "pages");
   }
 
+  /* ---------- image viewer (the XWiki comparison row 12; test/wiki-tools.smoke.js WKT-09) ----------
+     A double click on a picture in a page (an image block or a gallery's) opens it large over the page with its caption;
+     Previous / Next (or the arrow keys) step through the page's pictures in order, Escape or Close shuts it. */
+  let lb = null; const LB_SEL = ".afp-doc [data-afe] img, .afp-doc .afe-fig img, .afp-doc .afe-gal-i img"; // pictures in the text, image blocks, galleries
+  /** Draw the image viewer for lb.list[lb.i]. */
+  function drawLb() {
+    const x = lb.list[lb.i], n = lb.list.length;
+    openModal(String(html`<div class="afp-lb"><img src="${x.src}" alt="${x.alt}"><p class="muted afp-lb-cap">${x.alt ? html`<span>${x.alt}</span> · ` : ""}${IT("lbOf", "{n} of {count}", { n: lb.i + 1, count: n })}</p>
+      <div class="row-btns">${n > 1 ? html`<button type="button" class="btn" data-act="afp-lb" data-v="-1">${IT("lbPrev", "Previous")}</button><button type="button" class="btn" data-act="afp-lb" data-v="1">${IT("lbNext", "Next")}</button>` : ""}<button type="button" class="btn primary" data-act="close-modal">${IT("lbClose", "Close")}</button></div></div>`));
+  }
+  document.addEventListener("dblclick", e => {
+    const im = e.target && e.target.closest && e.target.closest(LB_SEL); if (!im) return;
+    const all = /** @type {HTMLImageElement[]} */ ([...im.closest(".afp-doc").querySelectorAll(LB_SEL)]);
+    e.preventDefault(); lb = { list: all.map(x => ({ src: x.currentSrc || x.getAttribute("src") || "", alt: x.alt || "" })), i: Math.max(0, all.indexOf(/** @type {HTMLImageElement} */ (im))) }; drawLb();
+  });
+  ACT["afp-lb"] = (el, e, c) => { if (!lb) return; lb.i = (lb.i + +c.v + lb.list.length) % lb.list.length; drawLb(); };
+  document.addEventListener("keydown", e => {
+    if (!lb || !document.querySelector("#modalWrap .afp-lb") || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault(); ACT["afp-lb"](null, e, { v: e.key === "ArrowLeft" ? "-1" : "1" });
+  });
+
   /* ---------- "More" dialog ---------- */
   ACT["afp-more"] = (el, e, c) => {
     const p = get(c.v); if (!p) return; const locked = !!p.locked || !!p.deletedAt;
-    const b = (act, icon, label, cls = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}">${icH(icon)}<b>${label}</b></button>`;
+    const b = (act, icon, label, cls = "", mode = "") => html`<button type="button" class="choice afp-mi ${cls}" data-act="${act}" data-v="${p.id}"${mode ? html` data-mode="${mode}"` : ""}>${icH(icon)}<b>${label}</b></button>`;
     const wsSel = multiWs() ? html`<label class="lbl">${IT("moveWs", "Workspace")}</label><select class="ctl" data-act-change="afp-move-ws" data-v="${p.id}">${[{ id: DEF, name: OrgWs.name(DEF) }].concat(OrgWs.list().filter(w => w.id !== DEF)).map(w => html`<option value="${w.id}" ${wsOf(p) === w.id ? "selected" : ""}>${w.name}</option>`)}</select>` : "";
     openModal(String(html`<h2>${titleOf(p)}</h2><div class="stack afp-menu">${[
       locked ? "" : [b("afp-turn", "afpage", IT("turnInto", "Turn a block into a sub-page")), b("afp-move", "folder", IT("moveTo", "Move to…")), b("afp-icon", "spark", IT("changeIcon", "Change icon")), b("afp-cover", "afpcover", IT("changeCover", "Change cover"))],
       b("afp-exp-md", "copy", IT("expMd", "Export as Markdown")), children(p.id).length ? b("afp-exp-zip", "copy", IT("expZip", "Export with sub-pages (.zip)")) : "", b("afp-print", "list", IT("print", "Print or save as PDF")), b("xo-open-page", "archive", LX("xo.export", "Export…")),
+      lpGet("wkWatch", {})[p.id] ? b("afp-watch", "bell", IT("unwatch", "Stop watching")) : [b("afp-watch", "bell", IT("watch", "Watch this page"), "", "page"), b("afp-watch", "bell", IT("watchTree", "Watch this page and its sub-pages"), "", "tree")],
+      typeof NoteTemplates === "object" && NoteTemplates.templates && NoteTemplates.templates().length && !p.tplBox ? b("afp-subtpl", "list", IT("subTpl", "Template for new sub-pages…")) : "",
+      b("afp-pstatus", "tag", IT("pstMenu", "Page status…")),
+      b("afp-hide", "list", p.hidden ? IT("unhide", "Show in lists") : IT("hide", "Hide from lists")),
       b("afp-dup", "copy", IT("duplicate", "Duplicate")), b("afp-import", "copy", IT("importHere", "Import Markdown or Notion here")),
       W.moreItems.map(f => { try { return raw(f(p, (...a) => String(b(...a))) || ""); } catch (e) { console.error(e); return ""; } }),
       p.deletedAt ? "" : b("afp-trash", "trash", IT("toTrash", "Move to Trash"), "danger")
     ]}${wsSel}</div><p class="muted afp-small">${IT("edited", "Edited {ago}", { ago: typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "" })} · ${IT("words", "{count, plural, one {# word} other {# words}}", { count: (plain(p.body).match(/\S+/g) || []).length })}</p><div class="row-btns"><button class="btn" data-act="close-modal">${IT("close", "Close")}</button></div>`));
   };
   actLayers("afp-more");
-  ACT["afp-trash"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  /* Move to Trash: a page with sub-pages first lists what goes with it (they come back together from the Trash). */
+  ACT["afp-trash"] = (el, e, c) => {
+    const p = get(c.v); const kids = descendants(c.v).filter(d => !d.deletedAt); closeModal(); if (!p) return;
+    if (!kids.length) { trashPage(c.v); return; }
+    const shown = kids.slice(0, 12);
+    openModal(String(html`<h2>${IT("trashKidsT", "Move “{title}” and its sub-pages to the Trash?", { title: titleOf(p) })}</h2>
+      <p class="sub">${IT("trashKidsSub", "Its sub-pages go with it ({count}). You can restore them all from the Trash.", { count: kids.length })}</p>
+      <ul class="afp-trash-kids">${shown.map(k => html`<li>${titleOf(k)}</li>`)}${kids.length > shown.length ? html`<li class="muted">${IT("trashMore", "and {count} more", { count: kids.length - shown.length })}</li>` : ""}</ul>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button><button type="button" class="btn danger" data-act="afp-trash-go" data-v="${p.id}">${IT("trashAll", "Move all to the Trash")}</button></div>`));
+  };
+  ACT["afp-trash-go"] = (el, e, c) => { closeModal(); trashPage(c.v); };
+  ACT["afp-pstatus"] = (el, e, c) => {
+    const p = get(c.v); if (!p) return; const cur = PST[p.pstatus] ? p.pstatus : "";
+    const opt = (id, label) => html`<label class="choice"><input type="radio" name="afp-pstatus" data-act-change="afp-pstatus-set" data-v="${p.id}" value="${id}" ${cur === id ? "checked" : ""}><b>${label}</b></label>`;
+    openModal(String(html`<h2>${IT("pstTitle", "Page status")}</h2><p class="sub">${IT("pstSub", "Shown under the title. All docs can filter by it.")}</p>
+      <div class="stack">${opt("", IT("pstNone", "No status"))}${Object.keys(PST).map(k => opt(k, PST[k]()))}</div><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${IT("done", "Done")}</button></div>`));
+  };
+  ACT["afp-pstatus-set"] = el => { const p = get(el.dataset.v); if (!p) return; update(p.id, { pstatus: el.value || null }); render(); };
+  ACT["afp-hide"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); update(p.id, { hidden: !p.hidden }); toast(p.hidden ? IT("hidden", "Hidden from the sidebar, the page list and search. Show hidden pages on the Pages page brings it back.") : IT("unhidden", "Shown in lists again")); render(); };
+  /* Template for new sub-pages: one of the templates (or none) for the pages made under this one (withTpl). */
+  ACT["afp-subtpl"] = (el, e, c) => {
+    const p = get(c.v); if (!p) return; const cur = p.subTpl || "";
+    const opt = (id, label) => html`<label class="choice"><input type="radio" name="afp-subtpl" data-act-change="afp-subtpl-set" data-v="${p.id}" value="${id}" ${cur === id ? "checked" : ""}><b>${label}</b></label>`;
+    openModal(String(html`<h2>${IT("subTpl", "Template for new sub-pages…")}</h2><p class="sub">${IT("subTplSub", "New pages made under “{title}” start with this template's text.", { title: titleOf(p) })}</p>
+      <div class="stack">${opt("", IT("subTplNone", "No template"))}${NoteTemplates.templates().map(t => opt(t.id, titleOf(t)))}</div><div class="row-btns"><button type="button" class="btn primary" data-act="close-modal">${IT("done", "Done")}</button></div>`));
+  };
+  ACT["afp-subtpl-set"] = el => { const p = get(el.dataset.v); if (!p) return; update(p.id, { subTpl: el.value || null }); };
+  /* Watch (lpGet("wkWatch"), per device): edits that arrive by sync to the page, or with "tree" to a page under it, go to
+     Notifications (the Store observer in js/notes/pages.js). The same button with no mode stops watching. */
+  ACT["afp-watch"] = (el, e, c) => {
+    const w = Object.assign({}, lpGet("wkWatch", {})); const mode = el.dataset.mode;
+    if (mode) w[c.v] = mode; else delete w[c.v];
+    lpSet("wkWatch", Object.keys(w).length ? w : null); closeModal();
+    toast(mode ? IT("watchOn", "You'll see edits from your other devices and other people in Notifications.") : IT("watchOff", "Stopped watching"));
+  };
   ACT["afp-dup"] = (el, e, c) => { closeModal(); const d = duplicate(c.v); if (d) go2("page-" + d.id); };
   ACT["afp-move-ws"] = el => { moveWs(el.dataset.v, el.value); closeModal(); toast(IT("movedWs", "Moved the page to {name}.", { name: OrgWs.name(el.value) })); if (el.value !== activeWs()) go2("pages"); };
   ACT["afp-move"] = (el, e, c) => {
@@ -282,7 +357,7 @@
   let mentionRange = null;
   document.addEventListener("input", e => {
     const host = e.target && e.target.closest && e.target.closest(".afp-body .afp-seg"); if (!host || e.data !== "[") return;
-    if (window.W11N && typeof W11N.onBracket === "function" && W11N.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/notes/wikilinks.js)
+    if (window.NoteTemplates && typeof NoteTemplates.onBracket === "function" && NoteTemplates.onBracket(e)) return; // wave 11: inline [[ autocomplete (js/notes/wikilinks.js)
     const ta = e.target.tagName === "TEXTAREA" ? e.target : null;
     if (ta) { if (ta.value.slice(0, ta.selectionStart).endsWith("[[")) openMention({ ta }); return; }
     const sel = getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return; const n = sel.anchorNode;
@@ -430,7 +505,7 @@
   W.importMarkdown = importMarkdown; W.importNotion = importNotion;
   ACT["afp-import"] = (el, e, c) => {
     if (e) e.stopPropagation(); const parent = c && c.v && get(c.v) ? c.v : "";
-    openModal(String(html`<h2>${IT("importTitle", "Import pages")}</h2><p class="sub">${IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects.")}</p><label class="btn primary">${IT("pickFiles", "Choose files")}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden data-act-change="afp-import-files" data-v="${parent}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
+    openModal(String(html`<h2>${IT("importTitle", "Import pages")}</h2><p class="sub">${IT("importSub", "Markdown or text files become pages (a leading # heading becomes the title). A Notion export (.zip, “Markdown & CSV”) keeps its page tree and links; its databases become projects.")}</p><label class="btn primary">${IT("pickFiles", "Choose files")}<input type="file" multiple accept=".md,.markdown,.txt,.zip,.html,.htm,.docx,.odt,.enex,.canvas,text/markdown,text/plain,text/html,application/zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text" hidden data-act-change="afp-import-files" data-v="${parent}"></label><div class="row-btns"><button class="btn" data-act="close-modal">${IT("cancel", "Cancel")}</button></div>`));
   };
   /** Import files as pages: Markdown and Notion exports (with sub-folders as parents), CSV as databases, and the registered importers (AFP.importers); toasts what was made. */
   async function importFiles(fileList, parentId) {
@@ -457,6 +532,8 @@
   };
   /* the rules only these page bodies use (the sidebar tree, search, Trash, print and other files use the rest, in js/notes/pages.js) */
   addStyle(`
+  .modal:has(.afp-lb){max-width:min(1200px,96vw);width:auto}.afp-lb img{display:block;max-width:100%;max-height:78vh;margin:0 auto;object-fit:contain}.afp-lb-cap{text-align:center;margin:8px 0}
+  .afp-trash-kids{max-height:40vh;overflow:auto;margin:4px 0 12px;padding-left:20px}
   .afp-cover-acts{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;opacity:0;transition:opacity .15s}
   @media (hover:none){.afp-cover-acts{opacity:1}}
   .afp-cover-prev{height:140px}
@@ -505,5 +582,25 @@
   .afp-swb{width:44px;height:28px;border-radius:6px;border:1px solid var(--line)}
   .afp-turn-b span{white-space:normal;text-align:left}
   `);
-  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion }; // for js/notes/pages.js
+  W._v = { pageHTML, taskPageHTML, mountSlots, bindEmbeds, pagePicker, importMarkdown, importNotion, withTpl }; // for js/notes/pages.js
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/docs-editor.js, js/notes/pages.js, js/notes/zettel.js, js/objects/objects.js until 2026-12).
+addStyle(`
+  .afp-cover:hover .afp-cover-acts,.afp-cover:focus-within .afp-cover-acts{opacity:1}
+  .afp-head{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px}
+  .afp-addrow{display:flex;gap:6px;flex-wrap:wrap}
+  .afp-seg:not(:last-child) .afp-rich:empty:not(:focus){min-height:8px;padding:0}
+  .afp-seg:last-child .afp-rich{min-height:96px}
+  .afp-seg .afp-rich:focus{background:color-mix(in srgb,var(--surface) 60%,transparent)}
+  .afp-seg:last-child .afp-rich:empty::before,.afp-rich:empty:focus::before{content:attr(data-ph);color:var(--muted)}
+  .afp-seg .afp-rich li.ux-task{list-style:none;margin-left:0}
+  .afp-rich li.ux-task input{margin:0 6px 0 0;accent-color:var(--accent);vertical-align:-2px}
+  .afp-seg .afp-rich{overflow:visible}
+  .afp-card-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px 10px;text-align:left}
+  .afp-card-main:hover{background:var(--surface-2);border-radius:8px}
+  .afp-toc .afp-bdel{position:absolute;right:6px;top:6px}
+  @media (min-width:521px){.afp-afe-doc .zk-panel{padding-inline-start:46px}}
+  @media (min-width:521px){.afp-afe-doc .dxk-links{padding-left:46px}}
+  .afp-doc[data-om-layout="profile"] .afp-head{align-items:center;text-align:center}
+  .afp-doc[data-om-layout="note"] .afp-addrow{display:none}
+`);

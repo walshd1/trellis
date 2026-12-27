@@ -2,7 +2,7 @@
 /* Deferred integrations on the sync server. Test ids DIS-xx.
    - Google token exchange for the web page's two-way calendar sync (src/oauth-google.js) against the app's local fake Google
      OAuth server (app/test/fixtures/fake-google.js), which, like Google for Web clients, demands the client secret.
-   - Slack (src/w10-int.js): one task sent to the incoming webhook, reminders at their time, and capture from a slash command or
+   - Slack (src/push-hooks.js): one task sent to the incoming webhook, reminders at their time, and capture from a slash command or
      a message action with Slack request signing. A local receiver stands in for hooks.slack.com. No real accounts. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");

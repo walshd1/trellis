@@ -3,7 +3,7 @@
  * Optional single sign-on (OpenID Connect) for the server administrator (package l-auth; server/README.md "Server
  * administration"; docs/SECURITY-MODEL.md §4). For people who run an identity provider (Authelia, Keycloak, Authentik,
  * Google …). Node built-ins only: the SSRF-safe fetcher (src/safe-fetch.js, profile oidc in src/fetch-profiles.js: a
- * provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS), node:crypto JWK import and signature checks. The token form, key lookup,
+ * provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS), JWK import and signature checks by the jose package (src/jws.js). The token form, key lookup,
  * signature, audience and time checks and the pending sign-ins are shared with src/int-gov-oidc.js (src/oidc-core.js).
  *
  * Authorization Code flow with PKCE (S256), state and nonce: start() fetches the provider's discovery document
@@ -37,7 +37,7 @@
  * oidcRequireAmr, oidcRequireAcr, oidcTenants, oidcHostedDomain.
  * API: createOidc({config, clock, fetchImpl}) → {enabled, start({redirectUri}) → {url, state, bind}, callback({state, code,
  * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
- * → null or a reason. Tests: test/l-oidc.test.js (a fake provider), test/m-webauthn.test.js (amr / acr).
+ * → null or a reason. Tests: test/admin-oidc.test.js (a fake provider), test/admin-webauthn.test.js (amr / acr).
  */
 const { safeJsonParse } = require("./security");
 const { OidcError, okUrl, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");

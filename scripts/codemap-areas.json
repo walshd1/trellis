@@ -256,6 +256,10 @@
    "area": "notes",
    "note": "Lazy, loaded by js/notes/docs-io.js (DXI.docxToMd / importDocx / obsidian and the page importers that call them)."
   },
+  "js/notes/link-check.js": {
+   "area": "notes",
+   "note": "Lazy, the group \"linkcheck\" declared in js/notes/docs-io.js: a page's More → Check web links…."
+  },
   "js/notes/docs-org.js": {
    "area": "notes"
   },
@@ -266,13 +270,89 @@
   "js/notes/docs-publish.js": {
    "area": "notes"
   },
+  "js/notes/docs-publish-tree.js": {
+   "area": "notes",
+   "note": "The publish reference tree:<page id>: a page and its sub-pages as one public page with a contents list; loaded with the \"publish\" Lazy group."
+  },
+  "js/notes/page-hover.js": {
+   "area": "notes",
+   "note": "The preview card of a linked page on hovering or focusing a page link; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/search-scope.js": {
+   "area": "notes",
+   "note": "Search terms under:, line: and section: for notes and pages (a page's subtree or a folder; words on one line or in one section); loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-buttons.js": {
+   "area": "notes",
+   "note": "Button block on a page: one click makes a sub-page from a template, adds a task to a project or sets the page's status; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-readtime.js": {
+   "area": "notes",
+   "note": "A page's estimated reading time under its title; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-folds.js": {
+   "area": "notes",
+   "note": "Fold any heading or list of a page in place (kept on this device, drawn by a style sheet, the text untouched); loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-links.js": {
+   "area": "notes",
+   "note": "Unlinked mentions under a page with one-click linking, merge a page into another, open a random page (ordinary pages; the slip box has its own); loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-bookmarks.js": {
+   "area": "notes",
+   "note": "Bookmark a heading or block of a page (kept on the page, synced), grouped in one list that opens the page at the block; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/graph-timelapse.js": {
+   "area": "notes",
+   "note": "Graph time-lapse: the nodes of the graph appear in the order they were made, with play, pause and a slider; loaded on first use from the graph's Time-lapse button."
+  },
+  "js/notes/page-langs.js": {
+   "area": "notes",
+   "note": "Language versions of a page: linked pages per language, a row of language buttons under the title, the page's lang attribute; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-mail.js": {
+   "area": "notes",
+   "note": "Send a page by e-mail: a mailto: link with the title, the public link and the start of the text; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/wiki-extras.js": {
+   "area": "notes",
+   "note": "Page tools a wiki offers: likes, pages that take no sub-pages, editing one section as Markdown, HTML export with sub-pages, a CSV file as pages; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-news.js": {
+   "area": "notes",
+   "note": "News block: a page's sub-pages as dated posts, newest first, with New post and a post date on each post; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-suggest.js": {
+   "area": "notes",
+   "note": "Suggested edits: a proposed text kept beside a page, reviewed change by change (accept, reject), carried over when the page changes; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/sandbox-pages.js": {
+   "area": "notes",
+   "note": "Three sample pages for the sandbox, in the interface language; loaded by js/core/sandbox.js when it fills the sandbox."
+  },
+  "js/notes/page-present.js": {
+   "area": "notes",
+   "note": "Present a page as slides over the whole window: cut at rules and top headings, arrow keys, full screen; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-archive.js": {
+   "area": "notes",
+   "note": "Archive a page with the pages below it: out of the lists and the search, kept, and restorable (page.archivedAt); loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-marks.js": {
+   "area": "notes",
+   "note": "A coloured status chip inside text (@status(colour|text)) and a decision block ([[decision:state|date|text]]) with a list of decisions; loaded with the \"editor\" Lazy group."
+  },
+  "js/notes/page-verify.js": {
+   "area": "notes",
+   "note": "A page verified by an owner until a date (page.verified); the header chip asks for a new review after that day. Loaded with the \"editor\" Lazy group."
+  },
   "js/notes/docs-publish-ui.js": {
    "area": "notes",
    "note": "The Share dialogs, HTML export and Settings list, the Lazy group \"publish\" of js/notes/docs-publish.js (with lib/doc-render.js)."
   },
   "js/notes/docs-views.js": {
    "area": "notes",
-   "note": "From js/docs-r2.js (step 3). DocsViews; DocsR2 is its alias. The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks."
+   "note": "From js/docs-r2.js (step 3). DocsViews (its old names are aliases in js/core/legacy-globals.js). The editable synced doc stays here (the plan sent it to docs-embeds.js): it shares the after-render decoration with the code blocks."
   },
   "js/notes/docs-code-blocks.js": {
    "area": "notes",
@@ -280,11 +360,11 @@
   },
   "js/notes/docs-png-export.js": {
    "area": "notes",
-   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Defines DXR (alias of DocsR2). Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use."
+   "note": "From js/docs-r2.js (step 3). At docs-r2.js's slot, not appended to docs-io.js: its More-menu item (AFP.moreItems) stays after docs-org.js's. Its old global names are aliases in js/core/legacy-globals.js. Since the start-up trim the drawing is js/notes/docs-png-render.js, loaded on first use."
   },
   "js/notes/docs-png-render.js": {
    "area": "notes",
-   "note": "Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DXR.exportPng)."
+   "note": "Lazy, loaded by js/notes/docs-png-export.js on the first PNG export (ACT dxr-png, DocsViews.exportPng)."
   },
   "js/whiteboard/edgeless-arrange.js": {
    "area": "whiteboard"
@@ -347,6 +427,10 @@
   "js/core/engine.js": {
    "area": "core"
   },
+  "js/objects/file-marks.js": {
+   "area": "objects",
+   "note": "A PDF file's \"Pages and highlights\" section: go to a page, copy a link to a page, quoted passages kept with their page; loaded by files.js on the first PDF page."
+  },
   "js/objects/files.js": {
    "area": "objects"
   },
@@ -356,7 +440,7 @@
   },
   "js/tasks/play-button.js": {
    "area": "tasks",
-   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/tracking-extras.js loads later): SETTINGS order."
+   "note": "From js/fixes-data.js (step 3), at its slot in section order. Stays at fixes-data.js's slot (tasks/break-pictures.js loads later): SETTINGS order."
   },
   "js/tasks/planned-overdue.js": {
    "area": "tasks",
@@ -435,15 +519,15 @@
   },
   "js/integrations/sources.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: GX keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and GX.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: Sources keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and Sources.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires."
   },
   "js/integrations/sources-cal.js": {
    "area": "integrations",
-   "note": "The two-way calendar sync engine (GX.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
+   "note": "The two-way calendar sync engine (Sources.cal), split from js/integrations/sources.js for the start-up weight: the first file of the \"calsync\" Lazy group."
   },
   "js/integrations/accounts.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.GXUI (the merged test hook; helpers shared as GXUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. Creates window.SourcesUI (the merged test hook; helpers shared as SourcesUI._h). The 14-line sync-provider section (the plan's sync/file-providers.js part) is kept with it for the start-up weight."
   },
   "js/calendar/google-calendar.js": {
    "area": "calendar",
@@ -463,7 +547,7 @@
   },
   "js/integrations/task-sources.js": {
    "area": "integrations",
-   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are GX in js/integrations/sources.js."
+   "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are Sources in js/integrations/sources.js."
   },
   "js/calendar/external-calendars.js": {
    "area": "calendar",
@@ -486,11 +570,19 @@
   },
   "js/io/importers-more.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. The pure part, whole: IOX keeps module.exports (io-extra.test.js, taskwarrior.test.js and the lazy wave13-cal-more.js require this path), so its export formats and backup schedule (the plan's io/export-formats.js and io/backups.js parts) stay in it."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The pure part, whole: ImportFormats keeps module.exports (io-extra.test.js, taskwarrior.test.js and the lazy wave13-cal-more.js require this path), so its export formats and backup schedule (the plan's io/export-formats.js and io/backups.js parts) stay in it."
   },
   "js/io/import-ui.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.IOXUI (the merged test hook; helpers shared as IOXUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. Creates window.ImportUI (the merged test hook; helpers shared as ImportUI._h). Its io-import Settings section comes first, as before; the io-export and io-backup sections follow in the next two files."
+  },
+  "js/core/legacy-globals.js": {
+   "area": "core",
+   "note": "The old global names as read-only aliases of their descriptive names (RESTRUCTURE-PLAN §4, clean code audit A11 step 7); loaded last at start-up. Only tests use the old names (test/legacy-globals.test.js LG-02)."
+  },
+  "js/io/import-settings.js": {
+   "area": "io",
+   "note": "Was part of js/io/import-ui.js: the HTML of the More importers and Export formats sections, in the \"settingspage\" Lazy group; import-ui.js keeps registering both sections at start-up."
   },
   "js/io/import-preview.js": {
    "area": "io",
@@ -502,7 +594,7 @@
   },
   "js/io/backups.js": {
    "area": "io",
-   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the schedule helpers (IOX.backupDue / rotate) stay in js/io/importers-more.js. Its SWEEP_HOOKS entry keeps its order."
+   "note": "From js/io-extra.js (step 3), at its slot in section order. The UI part; the schedule helpers (ImportFormats.backupDue / rotate) stay in js/io/importers-more.js. Its SWEEP_HOOKS entry keeps its order."
   },
   "js/settings/key-presets.js": {
    "area": "settings"
@@ -555,7 +647,7 @@
   },
   "js/views/view-options.js": {
    "area": "views",
-   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/tracking-extras.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged."
+   "note": "From js/mindwtr-gaps.js (step 3), at its slot in section order. Sections 6 to 10 in order, then the closing re-render (the plan's calendar/calendar-url.js, views/timeline.js, tasks/break-pictures.js, views/search-filters.js, views/contexts-browser.js and settings/display-options.js parts, kept as one file at mindwtr-gaps.js's slot for the start-up weight: these sections have no shared hook object, so each new file copies the helpers it uses). ROUTES, AFTER, SETTINGS_SECTIONS and wrapper order unchanged."
   },
   "js/objects/objects-dates.js": {
    "area": "objects"
@@ -817,7 +909,7 @@
   },
   "js/core/ui-lazy.js": {
    "area": "core",
-   "note": "Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the W13B / W13E stubs."
+   "note": "Part 2 of the UI shell (split out of js/core/ui-base.js, clean code audit CORE-03): the lazy loader, Lazy groups, lazyLayer / lazyBody and the ProjectTools / W13E stubs."
   },
   "js/core/ui-helpers.js": {
    "area": "core",
@@ -934,16 +1026,96 @@
    "area": "projects",
    "note": "The projects list page, project header, list / kanban / table views and the project, area and filter modals split out of js/projects/project-pages.js (start-up weight wave), the Lazy group \"pjpages\" (no switch; idle or first use). Routes, the views model, filters, owners, gantt entry points and CSS stay at start-up with an ACT forwarder per handler."
   },
-  "js/tasks/sp-vikunja-extras.js": {
+  "js/tasks/move-by-hand.js": {
    "area": "tasks",
-   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
   },
-  "js/tasks/sp-vikunja-pages.js": {
+  "js/tasks/add-bar.js": {
    "area": "tasks",
-   "note": "Actions and the Recurring tasks page split from js/tasks/sp-vikunja-extras.js for the start-up weight: the \"spvpages\" Lazy group."
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/short-syntax-on-edit.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/repeat-options.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/markdown-checklists.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/estimate-rollup.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/reminder-switches.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/worklog-by-tag.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/bookmarklet.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/filter-autocomplete.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/kanban-filter-buckets.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/gantt-keys.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/palette-scopes.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/skip-link.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/duplicate-with-subprojects.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/trash-notice.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/views/home-greeting.js": {
+   "area": "views",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/notification-history.js": {
+   "area": "tasks",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/projects/hide-from-sidebar.js": {
+   "area": "projects",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/settings/add-and-reminder-options.js": {
+   "area": "settings",
+   "note": "From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h."
+  },
+  "js/tasks/spv-pages.js": {
+   "area": "tasks",
+   "note": "The pages and dialogs of the spv features (the add bar, repeat options, the bookmarklet, Kanban filter buckets, notification history, hiding a project): the \"spvpages\" Lazy group, for the start-up weight."
   },
   "js/tasks/time-tracking.js": {
    "area": "tasks"
+  },
+  "js/tasks/billable.js": {
+   "area": "tasks",
+   "note": "Billable time: a billable flag per task, an hourly rate per project and a default, and the weekly timesheet grid with its CSV export on the Worklog page; loaded with the \"timetracking\" Lazy group."
   },
   "js/tasks/time-tracking-ui.js": {
    "area": "tasks",
@@ -953,16 +1125,76 @@
    "area": "tasks",
    "note": "The Habits and Boards pages, split from js/tasks/time-tracking.js for the start-up weight: the \"sppages\" Lazy group."
   },
-  "js/tasks/todoist-ticktick-extras.js": {
-   "area": "tasks",
-   "note": "a per-benchmark grab-bag outside the step 3 list: moved whole, a split candidate after step 5"
+  "js/views/filter-lists.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
   },
-  "js/tasks/todoist-ticktick-pages.js": {
+  "js/views/smart-lists.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/calendar/year-view.js": {
+   "area": "calendar",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/sidebar-drops.js": {
    "area": "tasks",
-   "note": "Pages and dialogs split from js/tasks/todoist-ticktick-extras.js for the start-up weight: the \"ttpages\" Lazy group."
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/quick-add-hints.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/countdowns.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/habit-calendar.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/focus-stats.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/pomodoro-options.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/reschedule.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/completion-and-my-day.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/date-in-words.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/tasks/special-repeats.js": {
+   "area": "tasks",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/settings/smart-lists-and-completion.js": {
+   "area": "settings",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/views/list-toolbar-tools.js": {
+   "area": "views",
+   "note": "From js/tasks/todoist-ticktick-extras.js (A11 step 8), at its slot, in its order; shares helpers through TTX._h."
+  },
+  "js/views/smart-list-pages.js": {
+   "area": "views",
+   "note": "Pages and dialogs of the tt features (was js/tasks/todoist-ticktick-pages.js), split off for the start-up weight: the \"ttpages\" Lazy group."
   },
   "js/views/views.js": {
    "area": "views"
+  },
+  "js/views/view-subs.js": {
+   "area": "views",
+   "note": "Subscribe to a saved filter: a notice in the Notifications inbox when a task enters the view, a daily summary, or both; loaded with the \"filterbuilder\" Lazy group."
   },
   "js/views/views-pages.js": {
    "area": "views",
@@ -1061,15 +1293,19 @@
   },
   "js/tasks/date-only-reminders.js": {
    "area": "tasks",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.W10D (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes \"reminders:times\" stage (after js/tasks/time-zones.js's, step 5) and Settings order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. Creates window.ServerFeatures (the merged test hook; js/sync/live-push.js, its main part, loads two files later). Stays at wave10-data.js's slot (the plan's tasks/reminder-extras.js loads at #66): its Pipes \"reminders:times\" stage (after js/tasks/time-zones.js's, step 5) and Settings order."
   },
   "js/tasks/attachments-server.js": {
    "area": "tasks",
    "note": "From js/wave10-data.js (step 3), at its slot in section order. Its ATTACHMENT_STORES entry (sync-server files) is pushed after js/tasks/attachments-large.js's (wave7-data.js's slot), so it is tried first and runs around it (step 5)."
   },
+  "js/tasks/attachments-reseal.js": {
+   "area": "tasks",
+   "note": "Seals large files' server copies again after the sync key changed and deletes the old copies (loaded by js/sync/sync-rot.js after a sync, only when needed)."
+  },
   "js/sync/live-push.js": {
    "area": "sync",
-   "note": "From js/wave10-data.js (step 3), at its slot in section order. W10D.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
+   "note": "From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks \"sync:after\" (step 5; it wrapped syncNow); its Hooks \"tracking:after\" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order."
   },
   "js/platform/web-push.js": {
    "area": "platform",
@@ -1081,7 +1317,7 @@
   },
   "js/platform/web-push-sync.js": {
    "area": "platform",
-   "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through W13C.call so js/platform/web-push-settings.js stays small at start-up."
+   "note": "New with the security review fixes (round 20): the push subscription's per-server preference re-send, lazy through LinkTitles.call so js/platform/web-push-settings.js stays small at start-up."
   },
   "js/platform/pwa-sw.js": {
    "area": "platform",
@@ -1149,15 +1385,15 @@
   },
   "js/notes/note-text.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (W11NCore) with module.exports for test/note-text.test.js."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. The pure part (WikiLinks) with module.exports for test/note-text.test.js."
   },
   "js/notes/templates-and-daily.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Creates W11N (the merged test hook; {core} when it stops early). W11N._h holds the IIFE helpers the next two files use."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Creates NoteTemplates (the merged test hook; {core} when it stops early). NoteTemplates._h holds the IIFE helpers the next two files use."
   },
   "js/notes/wikilinks.js": {
    "area": "notes",
-   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. W11N.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js."
+   "note": "From js/wave11-notes.js (step 3), at its slot in section order. Also the alias editor (head of wave11-notes.js section 5: it resets the link index), moved to the end of this file; its keydown / change listeners keep their order. NoteTemplates.pendJump hands a heading / block jump to the AFTER entry in templates-and-daily-ui.js."
   },
   "js/notes/templates-and-daily-ui.js": {
    "area": "notes",
@@ -1165,23 +1401,23 @@
   },
   "js/core/render-perf.js": {
    "area": "core",
-   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates W11P (database.js, project-pages.js, pages.js and zettel.js call W11P.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Creates RenderPerf (database.js, project-pages.js, pages.js and zettel.js call RenderPerf.win / layoutAsync, typeof-guarded). It fills js/core/core.js's RenderPass (step 5, batch 7: enter / leave / drop and the body, side, row, counts and kb layers, which replaced its wrapGlobal list in the same nesting order). Its style rules move up before the upload part's Store.on / SYNC_HOOKS registrations (different registries)."
   },
   "js/sync/live-upload.js": {
    "area": "sync",
-   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds W11P.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it)."
+   "note": "From js/wave11-perf.js (step 3), at its slot in section order. Section 4 (upload at once while live), the plan's sync/live-push.js part: that file loads earlier at wave10-data.js's slot, so this stays here under its own name. Adds RenderPerf.upload / setLiveUpload / flushUpload, read by js/sync/live-upload-switch.js (loads after it)."
   },
   "js/notes/search-query.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Query, module.exports { W11Query } for test/search-citations.test.js."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure SearchQuery, module.exports { SearchQuery } for test/search-citations.test.js."
   },
   "js/notes/citations-core.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure W11Bib, module.exports { W11Bib } for the wave11-search / wave12-notes unit tests."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Pure Citations, module.exports { Citations } for the wave11-search / wave12-notes unit tests."
   },
   "js/notes/search.js": {
    "area": "notes",
-   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates W11S (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
+   "note": "From js/wave11-search.js (step 3), at its slot in section order. Creates Search (null without the app). Routes task queries through its SEARCH_DIALECTS entry and decorates the sidebar through SIDE_AFTER (step 5), adds the saved-search ROUTES / BODY entries."
   },
   "js/notes/search-dialogs.js": {
    "area": "notes"
@@ -1207,15 +1443,15 @@
   },
   "js/notes/csl.js": {
    "area": "notes",
-   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure W12Csl with module.exports for test/csl-citations.test.js."
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Pure Csl with module.exports for test/csl-citations.test.js."
   },
   "js/notes/zettel-tools.js": {
    "area": "notes",
-   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates W12N (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
+   "note": "From js/wave12-notes.js (step 3), at its slot in section order. Creates ZettelTools (null without the slip box). Sections 2 to 7: the footnotes / query section stays here (the plan's notes/footnotes-and-queries.js): its AFTER entry also mounts source mode, warms the index and draws the local graph."
   },
   "js/notes/zettel-note-tools.js": {
    "area": "notes",
-   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): W12N's note tools, out of js/notes/zettel-tools.js, which keeps W12N and the #tag key listener."
+   "note": "Lazy, in the Lazy group \"editor\" (d-notes split): ZettelTools's note tools, out of js/notes/zettel-tools.js, which keeps ZettelTools and the #tag key listener."
   },
   "js/notes/zettel-more-ui.js": {
    "area": "notes",
@@ -1231,7 +1467,7 @@
   },
   "js/integrations/issue-sources-more.js": {
    "area": "integrations",
-   "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/wave12-sources.js)"
+   "note": "pure; vendored by server/scripts/vendor.js (server/src requires vendor/issue-sources-more.js)"
   },
   "js/settings/look-presets.js": {
    "area": "settings",
@@ -1247,27 +1483,31 @@
   },
   "js/tasks/link-titles-fetch.js": {
    "area": "tasks",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N1: page titles."
   },
   "js/io/settings-file.js": {
    "area": "io",
    "note": "Lazy, loaded by js/io/import-ui.js (Settings → Data → Export / Import settings, lzJS on the first click). Fills in SettingsFile, the registry js/core/ui-base.js defines at start-up (SettingsFile.allow). New with the settings file (prefs-json)."
   },
+  "js/io/clickup-csv.js": {
+   "area": "io",
+   "note": "ClickUp CSV export as an import plan (lists as projects, statuses as sections); loaded with the \"importers\" Lazy group; module.exports in Node."
+  },
   "js/io/outlook-tasks.js": {
    "area": "io",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (IOX) in Node, and sets IOX.outlookTasksCSV in the page."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. N6: app/test/outlook-tasks-import.test.js requires it; it requires ./importers-more.js (ImportFormats) in Node, and sets ImportFormats.outlookTasksCSV in the page."
   },
   "js/sync/dropbox-files.js": {
    "area": "sync",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (GX) in Node."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 225: requires ../integrations/sources.js (Sources) in Node."
   },
   "js/ai/stt-offline.js": {
    "area": "ai",
-   "note": "Lazy, loaded by js/tasks/link-titles.js (W13C.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name."
+   "note": "Lazy, loaded by js/tasks/link-titles.js (LinkTitles.call by name: its MODS table). From js/wave13-cal-more.js (step 3); merged into W13CM; module.exports in Node. 29: loads js/ai/stt-local.js (sttLoad); its operations (ramble, sttProv, …) are W13CM members that ACT.w13c calls by name."
   },
   "js/tasks/link-titles.js": {
    "area": "tasks",
-   "note": "From js/wave13-cal.js (step 3), at its slot. W13C stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; W13C.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM."
+   "note": "From js/wave13-cal.js (step 3), at its slot. LinkTitles stays the loader of the four lazy w13c modules: its MODS table names each file and the W13CM members it adds; LinkTitles.call(name) / later(name) load the module that has name, ACT.w13c sends a module operation (dbxTest, the stt ones) the same way, and load() with no name loads all four. Each module merges into window.W13CM."
   },
   "js/review/contexts-step.js": {
    "area": "review",
@@ -1287,7 +1527,7 @@
   },
   "js/tasks/inline-rename.js": {
    "area": "tasks",
-   "note": "lazy (ui-interact.js W13A); one lazy unit: in-place rename and the installed-font list"
+   "note": "lazy (ui-interact.js InlineRename); one lazy unit: in-place rename and the installed-font list"
   },
   "js/projects/workspace-isolation.js": {
    "area": "projects",
@@ -1295,7 +1535,7 @@
   },
   "js/core/sandbox.js": {
    "area": "core",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks \"sync:before\" listener (step 5: they were wraps); the sandbox guard on the GX sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. Sets js/core/core.js's Sandbox.active (W5BUI.sandbox) and swaps the storage backend with Sandbox.useStore; window.recoverySnapshot and checkReminders check the flag themselves and syncNow asks its Hooks \"sync:before\" listener (step 5: they were wraps); the sandbox guard on the Sources sources keeps its order (the Gitea / Redmine sources in js/integrations/issue-sources.js, after it, guard themselves with W5BUI._h.sbGuard)."
   },
   "js/tasks/time-zones.js": {
    "area": "tasks",
@@ -1327,7 +1567,7 @@
   },
   "js/integrations/issue-sources.js": {
    "area": "integrations",
-   "note": "From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/wave10-sources.test.js require); in Node its module.exports is the pure part."
+   "note": "From js/wave5-big.js (step 3), at its slot in section order. The Gitea / Redmine normalizers are vendored to the server: server/scripts/vendor.js copies this file to vendor/wave5-big.js (the name server/src/integrations.js and server/test/issue-providers.test.js require); in Node its module.exports is the pure part."
   },
   "js/io/sign-in-import.js": {
    "area": "io",
@@ -1335,7 +1575,7 @@
   },
   "js/tasks/tracking-switch.js": {
    "area": "tasks",
-   "note": "From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/tracking-extras.js loads at #75): its SETTINGS_SECTIONS entry keeps its order."
+   "note": "From js/wave5-data.js (step 3), at its slot in section order. Creates window.W5D (the merged test hook). Stays at wave5-data.js's slot (tasks/break-pictures.js loads at #75): its SETTINGS_SECTIONS entry keeps its order."
   },
   "js/calendar/bookmark-hash.js": {
    "area": "calendar",
@@ -1352,6 +1592,10 @@
   "js/sync/freshness.js": {
    "area": "sync",
    "note": "Freshness signals: last confirmed writes, server claims, heartbeats and withholding warnings (loaded by sync-settings.js before a sync)."
+  },
+  "js/sync/sync-rot.js": {
+   "area": "sync",
+   "note": "Signed key changes: a device follows a new sync key only when a trusted device signed the change (loaded by sync-settings.js before a sync, after freshness.js)."
   },
   "js/sync/restored-notice.js": {
    "area": "sync",
@@ -1417,17 +1661,41 @@
    "area": "tasks",
    "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/task-menu.js loads earlier, at fixes-ui.js's slot): it writes W5U at load."
   },
-  "js/tasks/super-productivity-extras.js": {
+  "js/tasks/task-key-actions.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Stays at wave5-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): its AFTER entry and renderAlerts / spSettingsHTML / chime wrappers keep their order."
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: the key actions it adds keep their order."
+  },
+  "js/tasks/break-and-done-sounds.js": {
+   "area": "tasks",
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: its ALERT_AFTER entry, sp:settings pipe and SOUNDS.chime keep their order."
+  },
+  "js/projects/project-complete.js": {
+   "area": "projects",
+   "note": "From js/tasks/super-productivity-extras.js (A11 step 8), at its slot: its AFTER entry and the act:pj-complete layer keep their order."
   },
   "js/tasks/habits-and-focus.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Its DRAWER_AFTER entry also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/things-extras.js)."
+   "note": "From js/wave5-ui.js (step 3). Its DRAWER_AFTER entry also removes the check box of uncompletable tasks and calls W5U.whenInject (js/tasks/when-typed.js)."
   },
-  "js/tasks/things-extras.js": {
+  "js/tasks/magic-plus.js": {
    "area": "tasks",
-   "note": "From js/wave5-ui.js (step 3). Also wave5-ui.js's two Settings sections (w5u-lists, w5u-sound), in their order."
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: its AFTER entry keeps its order."
+  },
+  "js/tasks/when-typed.js": {
+   "area": "tasks",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: sets W5U.whenTyped and W5U.whenInject."
+  },
+  "js/settings/things-evening-keys.js": {
+   "area": "settings",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: the Things preset's help rows keep their order."
+  },
+  "js/projects/project-from-task.js": {
+   "area": "projects",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: its act:d-to-project layer keeps its order."
+  },
+  "js/settings/adding-and-planning.js": {
+   "area": "settings",
+   "note": "From js/tasks/things-extras.js (A11 step 8), at its slot: wave5-ui.js's two Settings sections (w5u-lists, w5u-sound), in their order."
   },
   "js/ai/dictation.js": {
    "area": "ai",
@@ -1485,7 +1753,7 @@
    "area": "views",
    "note": "From js/wave6-ui.js (step 3). Also the one-line Summary smart list (the plan's views/reports.js, #51: SMART_NAV order)."
   },
-  "js/tasks/tracking-extras.js": {
+  "js/tasks/break-pictures.js": {
    "area": "tasks",
    "note": "From js/wave6-ui.js (step 3)."
   },
@@ -1538,7 +1806,7 @@
   },
   "js/tasks/break-message.js": {
    "area": "tasks",
-   "note": "From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/tracking-extras.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load."
+   "note": "From js/wave7-ui.js (step 3). Stays at wave7-ui.js's slot (the plan's tasks/break-pictures.js loads at #58): it wraps renderAlerts, spSettingsHTML and spBreakAlertFx after the #58 wrappers and writes W7U at load."
   },
   "js/tasks/template-gallery.js": {
    "area": "tasks",
@@ -1596,6 +1864,14 @@
    "area": "io",
    "note": "Lazy, loaded by js/io/export-zip.js (its start-up part IOPS: Settings sections iop-io, iop-keys, iop-wp, the Bear / OneNote AFP.importers entry, the wallpaper AFTER hook, the ?clip=1 landing): Bear and OneNote import, whole-space Markdown export, CSV as a collection, web clipper. Global IOP."
   },
+  "js/io/json-canvas.js": {
+   "area": "io",
+   "note": "Whiteboards as JSON Canvas files (.canvas), both ways; loaded on demand by the board's Export menu and by Pages → Import."
+  },
+  "js/io/notes-import.js": {
+   "area": "io",
+   "note": "Lazy, loaded by js/io/io-more-core.js on first use: import notes from Evernote (.enex), Google Keep (a Takeout archive or its .json files) and the HTML export of a Confluence space. Sets IOP.notes."
+  },
   "js/io/io-look.js": {
    "area": "io",
    "note": "Lazy, loaded by js/io/export-zip.js: shortcut map file (import / export) and the app wallpaper (settings.wallpaper, synced). Global IOPL."
@@ -1622,7 +1898,7 @@
   },
   "js/notes/pages-store.js": {
    "area": "notes",
-   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Creates window.W9P (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. W9P._h holds the IIFE helpers the next three files use."
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Creates window.PagesStore (the pages collection: save / remove / flush, load-bearing for sync and Store), registers its SWEEP_HOOKS entry and Store hooks. PagesStore._h holds the IIFE helpers the next three files use."
   },
   "js/sync/server-api.js": {
    "area": "sync",
@@ -1630,19 +1906,31 @@
   },
   "js/notes/link-previews.js": {
    "area": "notes",
-   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through W9P._h.known()."
+   "note": "From js/wave9-pages.js (step 3), at its slot in section order. Reads the server state through PagesStore._h.known()."
   },
   "js/io/pdf-export.js": {
    "area": "io",
    "note": "From js/wave9-pages.js (step 3), at its slot in section order. Sets ACT w9p-pdf and wraps ACT afp-more; js/io/pdf-unicode.js (wave10-ai.js's slot) replaces w9p-pdf later."
   },
-  "js/core/render-fixes.js": {
+  "js/core/render-while-focused.js": {
    "area": "core",
    "note": "From js/wave9-ui.js (step 3)."
   },
   "js/views/palette-pages.js": {
    "area": "views",
    "note": "From js/wave9-ui.js (step 3). Stays at wave9-ui.js's slot (the plan's views/quick-open.js loads at #60): its capture-phase palette keydown listener calls stopImmediatePropagation, so its order among keydown listeners must not change."
+  },
+  "js/projects/prop-types-more.js": {
+   "area": "projects",
+   "note": "Three more property types: rating (stars), progress bar and auto-number; loaded with the \"database\" Lazy group."
+  },
+  "js/projects/formula.js": {
+   "area": "projects",
+   "note": "Formula property type: a value worked out from other fields of the same task by a small parser (no code is run), and the Formulas block of the property manager; loaded with the \"database\" Lazy group."
+  },
+  "js/projects/form-logic.js": {
+   "area": "projects",
+   "note": "Form logic: a Form view question shown only when an earlier answer matches (the editor's Logic block and the filled-in form); loaded with the \"database\" Lazy group."
   },
   "js/projects/database-calendar.js": {
    "area": "projects",
@@ -1742,6 +2030,15 @@
   "lib/bytes.js": {
    "area": "spaces"
   },
+  "lib/hpke.js": {
+   "area": "spaces"
+  },
+  "lib/live-text.js": {
+   "area": "spaces"
+  },
+  "lib/yjs.js": {
+   "area": "spaces"
+  },
   "lib/qr.js": {
    "area": "spaces"
   },
@@ -1750,9 +2047,6 @@
   },
   "lib/search-rank.js": {
    "area": "notes"
-  },
-  "lib/seq-text.js": {
-   "area": "spaces"
   },
   "lib/sync-delta.js": {
    "area": "sync"
@@ -1831,6 +2125,130 @@
    "area": "plane",
    "note": "Was js/plane/types.js: the Work item types settings section, the Epics and Initiatives pages, loaded with the \"planepages\" Lazy group."
   },
+  "js/plane/dep-dates.js": {
+   "area": "plane",
+   "note": "Dependency-driven dates: lag days on a precedes / blocking relation, date conflicts, and moving the followers when a task moves; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/image-pins.js": {
+   "area": "plane",
+   "note": "Comments pinned to a point on an image attachment (the dialog and the task panel button); loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/history-query.js": {
+   "area": "plane",
+   "note": "was: and changed: in filter and search queries, answered from a task's change log; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/response-targets.js": {
+   "area": "plane",
+   "note": "Response-time targets per priority on a project, the countdown in the task panel and the row chip; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/type-states.js": {
+   "area": "plane",
+   "note": "Which of a project's states each work item type uses; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/project-links.js": {
+   "area": "plane",
+   "note": "Project lead, health and priority, the Projects page table, and projects that wait for other projects with their lines on the Timeline; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/column-actions.js": {
+   "area": "plane",
+   "note": "A board column's menu entries to sort it once, move or archive all its cards, and the points total in its header; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/commit-links.js": {
+   "area": "plane",
+   "note": "The task panel chips for commits whose message names the task's key; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/on-time.js": {
+   "area": "plane",
+   "note": "The task panel line that says whether a completed task met its due date; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/tag-groups.js": {
+   "area": "plane",
+   "note": "Tag groups where a task takes one tag of the group: the switch in the tag details dialog and the rule applied to this device's changes; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/multi-home.js": {
+   "area": "plane",
+   "note": "One task in several projects: the Also in row of the task panel and the home-project chip on guest rows; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/votes.js": {
+   "area": "plane",
+   "note": "Votes on tasks: a Vote button in the task panel and a Votes entry in a project view's sort menu; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/auto-assign.js": {
+   "area": "plane",
+   "note": "A project's default assignee for new tasks, and assigning a task to you when you start it; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/sprint-plan.js": {
+   "area": "plane",
+   "note": "Sprint planning: the backlog and a cycle side by side on the cycle's page, with running task and point totals, moved by button or by dragging; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/rules.js": {
+   "area": "plane",
+   "note": "Rule builder: a project's when / if / then rules, run in the app on the device that made the change (and on a timer for due-date and daily rules), with a cap on chained rules; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/goal-targets.js": {
+   "area": "plane",
+   "note": "Goal targets: a measurable target on an initiative (number, money, yes / no or linked work), its progress and the Target block of the initiative page; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/gantt-tools.js": {
+   "area": "plane",
+   "note": "Gantt handling: link two tasks by dragging from one bar to another, save the Gantt as an SVG image, print it alone; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/critical-path.js": {
+   "area": "plane",
+   "note": "Critical path: the slack of each open, dated task from its precedes / blocking links, and its marks on a project's Gantt; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/baselines.js": {
+   "area": "plane",
+   "note": "Baselines: a snapshot of a project's planned task dates, drawn on its Gantt as a strip under each bar with the difference in days; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/workflow-rules.js": {
+   "area": "plane",
+   "note": "Workflow rules: which state may follow which and which moves need a comment; the guard asked by Plane.setTaskState and the Workflow rules section of project settings; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/releases.js": {
+   "area": "plane",
+   "note": "Releases: mark a module as released and write release notes from its tasks; the Release block of a module's page; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/comment-replies.js": {
+   "area": "plane",
+   "note": "Replies on a task's comments: one-level threads in the task panel, a Reply button and field; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/step-details.js": {
+   "area": "plane",
+   "note": "An assignee and a due date on a checklist step: a button per step in the task panel and its dialog; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/similar-add.js": {
+   "area": "plane",
+   "note": "Similar open tasks listed under the quick-add field while a new task is typed; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/workload.js": {
+   "area": "plane",
+   "note": "Workload card on the Analytics page: open work per assignee per week in hours, points or tasks, against a weekly capacity; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/approvals.js": {
+   "area": "plane",
+   "note": "Approvals: a task is sent for approval, then approved, sent back or rejected, with each step recorded (a task panel section); loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/cfd.js": {
+   "area": "plane",
+   "note": "Cumulative flow diagram on the Analytics page: tasks per state group over the last 14, 30 or 90 days, rebuilt from the activity history; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/time-in-state.js": {
+   "area": "plane",
+   "note": "Time in state: how long a task sat in each state, with lead and cycle time, from its activity history (a task panel section); loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/merge-tasks.js": {
+   "area": "plane",
+   "note": "Merge one task into another (task menu): the kept task takes the other's content and relations, the merged one goes to Trash; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/key-links.js": {
+   "area": "plane",
+   "note": "Item keys (WEB-12) typed in notes and comments become links, and the named item lists where it is mentioned; loaded with the \"planepages\" Lazy group."
+  },
+  "js/plane/milestones.js": {
+   "area": "plane",
+   "note": "Project milestones: the settings section, the task panel field and the progress the Gantt and Timeline diamonds show; loaded with the \"planepages\" Lazy group."
+  },
   "js/plane/pr-links.js": {
    "area": "plane",
    "note": "Was js/plane/importers.js: the start-up part (Settings → Import card, project-settings Pull requests section, drawer chips, the PR timer) that registers the \"planeimport\" Lazy group."
@@ -1843,6 +2261,14 @@
    "area": "taskwarrior",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
   },
+  "js/review/coach-core.js": {
+   "area": "review",
+   "note": "New: the coach's pure rules (CoachCore), the first file of the \"coach\" Lazy group of js/review/flows.js."
+  },
+  "js/review/coach.js": {
+   "area": "review",
+   "note": "New: the Coach page (one task to do now, guided sessions, methods), the \"coach\" Lazy group of js/review/flows.js."
+  },
   "js/review/agenda-core.js": {
    "area": "review",
    "note": "New: the agenda builder's pure data rules (AgendaCore), the first file of the \"agendas\" Lazy group of js/review/flows.js."
@@ -1850,6 +2276,142 @@
   "js/review/agendas.js": {
    "area": "review",
    "note": "New: the agenda builder with templates and optional AI minutes, the \"agendas\" Lazy group of js/review/flows.js."
+  },
+  "js/projects/workspace-isolation-section.js": {
+   "area": "projects",
+   "note": "The Settings section moved out of start-up from js/projects/workspace-isolation.js (Lazy group \"w5b-wssync\", 2026-12)."
+  },
+  "js/platform/web-push-section.js": {
+   "area": "platform",
+   "note": "The Settings section moved out of start-up from js/platform/web-push-settings.js (Lazy group \"w10i-push\", 2026-12)."
+  },
+  "js/views/logbook-and-badge-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/logbook-and-badge.js (Lazy group \"vx-badge\", 2026-12)."
+  },
+  "js/views/focus-page-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/focus-page.js (Lazy group \"vx-track\", 2026-12)."
+  },
+  "js/tasks/play-button-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/play-button.js (Lazy group \"fd-play\", 2026-12)."
+  },
+  "js/tasks/pomodoro-options-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/pomodoro-options.js (Lazy group \"tt-pomo\", 2026-12)."
+  },
+  "js/tasks/date-only-reminders-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/date-only-reminders.js (Lazy group \"w10d-daterem\", 2026-12)."
+  },
+  "js/tasks/rich-notes-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/rich-notes.js (Lazy group \"w5b-bg\", 2026-12)."
+  },
+  "js/notes/zettel-settings.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/zettel.js (Lazy group \"zk-settings\", 2026-12)."
+  },
+  "js/settings/smart-lists-and-completion-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/smart-lists-and-completion.js (Lazy group \"tt-lists\", 2026-12)."
+  },
+  "js/settings/date-display-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/date-display.js (Lazy group \"w10u-display\", 2026-12)."
+  },
+  "js/plane/required-and-updates-section.js": {
+   "area": "plane",
+   "note": "The Settings section moved out of start-up from js/plane/required-and-updates.js (Lazy group \"plr-notif\", 2026-12)."
+  },
+  "js/integrations/automation-settings.js": {
+   "area": "integrations",
+   "note": "The Settings section moved out of start-up from js/integrations/automation.js (Lazy group \"w10i-hooks\", 2026-12)."
+  },
+  "js/integrations/issue-sources-section.js": {
+   "area": "integrations",
+   "note": "The Settings section moved out of start-up from js/integrations/issue-sources.js (Lazy group \"w5b-wl\", 2026-12)."
+  },
+  "js/sync/sync-safety-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/sync-safety.js (Lazy group \"w11x-rot\", 2026-12)."
+  },
+  "js/sync/live-push-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/live-push.js (Lazy group \"w10d-push\", 2026-12)."
+  },
+  "js/sync/settings-sync-groups-section.js": {
+   "area": "sync",
+   "note": "The Settings section moved out of start-up from js/sync/settings-sync-groups.js (Lazy group \"ox-sync\", 2026-12)."
+  },
+  "js/taskwarrior/virtual-tags-and-timers-section.js": {
+   "area": "taskwarrior",
+   "note": "The Settings section moved out of start-up from js/taskwarrior/virtual-tags-and-timers.js (Lazy group \"tw2\", 2026-12)."
+  },
+  "js/io/sign-in-import-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/sign-in-import.js (Lazy group \"w5b-imp\", 2026-12)."
+  },
+  "js/io/backups-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/backups.js (Lazy group \"io-backup\", 2026-12)."
+  },
+  "js/io/recovery-settings.js": {
+   "area": "io",
+   "note": "The Settings section moved out of start-up from js/io/recovery-snapshots.js (Lazy group \"mg-settings\", 2026-12)."
+  },
+  "js/core/url-scheme-section.js": {
+   "area": "core",
+   "note": "The Settings section moved out of start-up from js/core/url-scheme.js (Lazy group \"fx-url\", 2026-12)."
+  },
+  "js/calendar/holiday-settings.js": {
+   "area": "calendar",
+   "note": "The Settings section moved out of start-up from js/calendar/holiday-repeats.js (Lazy group \"ox-hol\", 2026-12)."
+  },
+  "js/core/sandbox-section.js": {
+   "area": "core",
+   "note": "The Settings section moved out of start-up from js/core/sandbox.js (Lazy group \"w5b-sandbox\", 2026-12)."
+  },
+  "js/notes/docs-png-export-section.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/docs-png-export.js (Lazy group \"dxr-editor\", 2026-12)."
+  },
+  "js/notes/templates-and-daily-ui-section.js": {
+   "area": "notes",
+   "note": "The Settings section moved out of start-up from js/notes/templates-and-daily-ui.js (Lazy group \"w11n\", 2026-12)."
+  },
+  "js/projects/tags-section.js": {
+   "area": "projects",
+   "note": "The Settings section moved out of start-up from js/projects/tags.js (Lazy group \"ox-forecast\", 2026-12)."
+  },
+  "js/settings/add-and-reminder-options-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/add-and-reminder-options.js (Lazy group \"spv-add\", 2026-12)."
+  },
+  "js/settings/adding-and-planning-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/adding-and-planning.js (Lazy group \"w5u-lists\", 2026-12)."
+  },
+  "js/settings/things-keys-section.js": {
+   "area": "settings",
+   "note": "The Settings section moved out of start-up from js/settings/things-keys.js (Lazy group \"w9u-thkeys\", 2026-12)."
+  },
+  "js/tasks/due-soon-section.js": {
+   "area": "tasks",
+   "note": "The Settings section moved out of start-up from js/tasks/due-soon.js (Lazy group \"fd-dates\", 2026-12)."
+  },
+  "js/taskwarrior/taskwarrior-section.js": {
+   "area": "taskwarrior",
+   "note": "The Settings section moved out of start-up from js/taskwarrior/taskwarrior.js (Lazy group \"twa\", 2026-12)."
+  },
+  "js/views/date-format-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/view-options.js (Lazy group \"datefmt\", 2026-12)."
+  },
+  "js/views/logbook-section.js": {
+   "area": "views",
+   "note": "The Settings section moved out of start-up from js/views/logbook-and-badge.js (Lazy group \"vx-logbook\", 2026-12)."
   }
  }
 }

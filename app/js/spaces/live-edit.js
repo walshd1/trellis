@@ -1,13 +1,13 @@
 /* Trellis shared spaces, live co-editing of one block (docs/P2P-MULTIUSER-PLAN.md 2.8 option A, step S7; CONTRACT.md
- * "Open editors"). Prefix none (global TrellisLiveEdit). Loaded on demand by js/spaces/live.js, after lib/seq-text.js, so only
+ * "Open editors"). Prefix none (global TrellisLiveEdit). Loaded on demand by js/spaces/live.js, after lib/yjs.js and lib/live-text.js, so only
  * devices that are members of a space pay for it.
  *
  * Two or three people typing in the same paragraph of a shared-space page (or task notes) at once all keep their text:
- * each block being typed in gets a LIVE SESSION, a lib/seq-text.js document every member's device builds the same way.
+ * each block being typed in gets a LIVE SESSION, a lib/live-text.js document (a Yjs text) every member's device builds the same way.
  *   - Key: (record, field, segment, block "o<ordinal>", base = hash of the block's text before the first edit). Two people
  *     who start typing in the same paragraph at the same moment from the same text land in the same session.
  *   - Local typing (any change of a block's text: AFE change hook, js/notes/editor.js) is diffed against the session's
- *     text (common prefix and suffix) and becomes insert / delete ops, sent over the live channel (POST /v1/live
+ *     text (common prefix and suffix) and becomes ops (Yjs updates), sent over the live channel (POST /v1/live
  *     {kind: "op", …}, one batch per 50 ms at most, retried until the server takes it; q counts the messages).
  *   - Remote ops are applied to the session's document and then to the block's DOM text (only its own text nodes, so
  *     marks and atoms stay), keeping the local caret through RelPos. The editor then saves as after any change, so every
@@ -16,12 +16,12 @@
  *   - Joining late (an op for a session this device does not have, or a gap in q): the device first looks for the block
  *     whose text hashes to the base (it saw no change yet); else it asks the others ({kind: "sync", want: true}); one of
  *     them answers with the session's snapshot in pieces (to this member and tab only), and the device takes its own copy
- *     of the block in with TrellisSeqText.joinMerge, which never drops a character (text it has that the session lacks
+ *     of the block in with TrellisLiveText.joinMerge, which never drops a character (text it has that the session lacks
  *     is typed into the session). No answer: the block stays on the normal save path (the committed text).
  *   - Two sessions for one block (someone typed from an older copy: their bases differ): every device orders the two by
  *     key; the device whose session comes second gives way: it asks for the first one's state, carries its own typing and
  *     the block's base text over with joinMerge, and continues in the first session. Nothing is silently dropped.
- *   - A session ends 6 s after its last op (or past the seq-text limits, or when its block is replaced by another kind of
+ *   - A session ends 6 s after its last op (or past the live-text limits, or when its block is replaced by another kind of
  *     block); the block is then just saved normally, and a stored change held back for it is shown (EditMerge.refresh). When
  *     no editor shows the record for a moment (it is drawn anew, or the member stepped away), the session waits for it and
  *     takes its block back when it is shown again, so the block shows the session's text, not an older stored copy.
@@ -40,7 +40,7 @@
 const TrellisLiveEdit = (() => {
   const W = window;
   const LV = typeof TrellisLive === "object" ? TrellisLive : null;
-  const SQ = typeof TrellisSeqText === "object" ? TrellisSeqText : null;
+  const SQ = typeof TrellisLiveText === "object" ? TrellisLiveText : null;
   const SPX = typeof TrellisSpaces === "object" ? TrellisSpaces : null;
   const A = W.AFE;
   if (!LV || !SQ || !SPX || !A || !(A.registerLive instanceof Function) || !(A.state instanceof Function)) return null;
@@ -185,23 +185,13 @@ const TrellisLiveEdit = (() => {
   /* ---------- local typing → ops ---------- */
   function queue(S, ops) { if (!ops || !ops.length) return; if (!S.out.length) S.outAt = now(); S.out.push(...ops); S.at = now(); flushSoon(); }
   /** Ops small enough for one 4 KB message whatever the script: inserts of at most 256 characters (UTF-8 up to 4 bytes
-      each), deletes of at most 64 ranges. */
-  const WIRE_INSERT = 256, WIRE_RANGES = 64;
+      each); lib/live-text.js keeps a delete to 64 ranges. */
+  const WIRE_INSERT = 256;
   /** Apply a local edit (delete del characters at pos, insert ins) to the session document and return the wire ops,
    * split into wire-sized pieces; null when the text would pass the size limit. */
-  function localEdit(doc, pos, del, ins) {
-    if (ins && doc.length() - Math.max(0, del) + ins.length > SQ.LIMITS.MAX_CHARS) return null;
-    const out = [];
-    if (del > 0) for (const op of doc.remove(pos, del)) for (let k = 0; k < op.d.length; k += WIRE_RANGES) out.push({ d: op.d.slice(k, k + WIRE_RANGES) });
-    for (let k = 0; ins && k < ins.length; k += WIRE_INSERT) { const op = doc.insert(pos + k, ins.slice(k, k + WIRE_INSERT)); if (!op) return null; out.push(op); }
-    return out;
-  }
+  function localEdit(doc, pos, del, ins) { return doc.edit(pos, del, ins, WIRE_INSERT); }
   /** Type text right after character id (null: at the start), in wire-sized inserts. */
-  function typeAfter(doc, id, text) {
-    const out = []; let anchor = id;
-    for (let k = 0; text && k < text.length; k += WIRE_INSERT) { const op = doc.insertAfter(anchor, text.slice(k, k + WIRE_INSERT)); if (!op) break; out.push(op); anchor = [op.i[0], op.i[1] + op.x.length - 1]; }
-    return out;
-  }
+  function typeAfter(doc, id, text) { const out = []; doc.typeAfter(id, text, WIRE_INSERT, out); return out; }
   /** The block's text changed here: the difference becomes ops (or, when its node was replaced, it is taken in again). */
   function reconcile(S) {
     if (!S.doc || !S.el) return;
@@ -210,6 +200,7 @@ const TrellisLiveEdit = (() => {
     const d = SQ.diff(old, cur); const ops = localEdit(S.doc, d.pos, d.del, d.ins);
     if (!ops) { drop(S, "full"); return; }
     if (log(S, ops)) queue(S, ops);
+    if (S.el && S.doc.text() !== cur) render(S, S.doc.text()); // (half of a character pair typed alone is held as U+FFFD: show what the session holds)
     S.ord = LV.blocks(S.ed).indexOf(S.el);
   }
   /** The block's node was replaced (an undo, a re-render): the node now at its place takes the session's text again; text
@@ -256,7 +247,7 @@ const TrellisLiveEdit = (() => {
       bind(S, ed, el);
       // this device's edit was made on the base text: carry it over by the base's character ids, then show the session
       const d = SQ.diff(pre, cur); const ops = [];
-      if (d.del > 0) { const op = { d: [["0", d.pos, d.del]] }; if (S.doc.apply(op) !== "bad") ops.push(op); }
+      if (d.del > 0) { const op = S.doc.removeIds([[SQ.BASE, d.pos, d.del]]); if (op) ops.push(op); }
       ops.push(...typeAfter(S.doc, d.pos > 0 ? ["0", d.pos - 1] : null, d.ins));
       if (log(S, ops)) queue(S, ops);
       render(S, S.doc.text());

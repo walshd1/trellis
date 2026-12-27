@@ -41,13 +41,13 @@ describe("W10I-01 Web Push crypto (RFC 8291 / RFC 8292)", () => {
     assert.equal(WP.b64u(WP.hkdf(salt, ikm, Buffer.from("Content-Encoding: aes128gcm\0"), 16)), "oIhVW04MRdy2XN9CiKLxTg");
     assert.equal(WP.b64u(WP.hkdf(salt, ikm, Buffer.from("Content-Encoding: nonce\0"), 12)), "4h_95klXJ5E_qnoN");
   });
-  test("VAPID ES256 JWT: aud is the push service origin, verifies with the public key, rejects a tampered token", () => {
+  test("VAPID ES256 JWT: aud is the push service origin, verifies with the public key, rejects a tampered token", async () => {
     const k = WP.generateVapidKeys();
-    const jwt = WP.vapidJwt("https://fcm.googleapis.com/fcm/send/abc", Object.assign({ subject: "mailto:ops@example.org", now: 1_800_000_000_000 }, k));
-    const c = WP.verifyVapidJwt(jwt, k.publicKey);
+    const jwt = await WP.vapidJwt("https://fcm.googleapis.com/fcm/send/abc", Object.assign({ subject: "mailto:ops@example.org", now: 1_800_000_000_000 }, k));
+    const c = await WP.verifyVapidJwt(jwt, k.publicKey);
     assert.deepEqual(c, { aud: "https://fcm.googleapis.com", exp: 1_800_000_000 + 12 * 3600, sub: "mailto:ops@example.org" });
-    assert.equal(WP.verifyVapidJwt(jwt.slice(0, -3) + "AAA", k.publicKey), null);
-    assert.equal(WP.verifyVapidJwt(jwt, WP.generateVapidKeys().publicKey), null);
+    assert.equal(await WP.verifyVapidJwt(jwt.slice(0, -3) + "AAA", k.publicKey), null);
+    assert.equal(await WP.verifyVapidJwt(jwt, WP.generateVapidKeys().publicKey), null);
     assert.equal(WP.unb64u(k.publicKey).length, 65);
   });
 

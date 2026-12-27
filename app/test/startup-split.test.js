@@ -47,7 +47,7 @@ test("SPL-02 GX.cal: MARKER at start-up, the engine with sources-cal.js", () => 
   const GX = require("../js/integrations/sources.js");
   for (const k of ["eligible", "taskToEvent", "eventToPatch", "plan", "run", "gcalAdapter", "graphAdapter", "normGoogle"]) assert.strictEqual(typeof GX.cal[k], "function", "Node GX.cal." + k);
   const ctx = vm.createContext({ console, Date, JSON, Math, TextEncoder, TextDecoder, crypto: globalThis.crypto }); ctx.globalThis = ctx;
-  vm.runInContext(read("lib/crdt-fields.js") + "\n" + read("lib/sync-merge.js") + "\n" + read("js/integrations/sources.js") + "\nglobalThis.GX = GX;", ctx, { filename: "sources.js" });
+  vm.runInContext(read("lib/crdt-fields.js") + "\n" + read("lib/sync-merge.js") + "\n" + read("js/integrations/sources.js") + "\nglobalThis.GX = Sources;", ctx, { filename: "sources.js" });
   assert.deepStrictEqual(Object.keys(ctx.GX.cal).sort(), ["MARKER", "markerLine"]);
   assert.ok(ctx.GX.cal.MARKER.test("Trellis task: trellis:task/abc"));
   vm.runInContext(read("js/integrations/sources-cal.js"), ctx, { filename: "sources-cal.js" });
@@ -70,11 +70,17 @@ test("SPL-03 lazyBody: Loading… and a load first, then the group's renderer", 
   assert.strictEqual(body.call({ tag: "t" }, { kind: "kind" }), "drawn kind t", "then the group's renderer, same this and arguments");
 });
 
-/* [eager file, lazy file, group, names the eager file must no longer define] */
+/* [eager file (or the list of files that took over one), lazy file, group, names the eager files must no longer define] */
 const SPLITS = [
   ["js/tasks/time-tracking.js", "js/tasks/time-tracking-pages.js", "sppages", ["function spBoardForm", "function spSpark", "function spReadBoardForm"]],
-  ["js/tasks/todoist-ticktick-extras.js", "js/tasks/todoist-ticktick-pages.js", "ttpages", ["function habitCalHTML", "function reschedTo", 'BODY["tt-countdowns"] =']],
-  ["js/tasks/sp-vikunja-extras.js", "js/tasks/sp-vikunja-pages.js", "spvpages", ['BODY["spv-recurring"] =', 'ACT["spv-rep-sep"] =']],
+  [["js/views/filter-lists.js", "js/views/smart-lists.js", "js/calendar/year-view.js", "js/tasks/sidebar-drops.js", "js/tasks/quick-add-hints.js",
+    "js/tasks/countdowns.js", "js/tasks/habit-calendar.js", "js/tasks/focus-stats.js", "js/tasks/pomodoro-options.js", "js/tasks/reschedule.js",
+    "js/tasks/completion-and-my-day.js", "js/tasks/date-in-words.js", "js/tasks/special-repeats.js", "js/settings/smart-lists-and-completion.js",
+    "js/views/list-toolbar-tools.js"], "js/views/smart-list-pages.js", "ttpages", ["function habitCalHTML", "function reschedTo", 'BODY["tt-countdowns"] =']],
+  [["js/tasks/move-by-hand.js", "js/tasks/add-bar.js", "js/tasks/short-syntax-on-edit.js", "js/tasks/repeat-options.js", "js/tasks/markdown-checklists.js",
+    "js/tasks/estimate-rollup.js", "js/tasks/reminder-switches.js", "js/views/worklog-by-tag.js", "js/tasks/bookmarklet.js", "js/views/filter-autocomplete.js",
+    "js/projects/kanban-filter-buckets.js", "js/projects/gantt-keys.js", "js/views/palette-scopes.js", "js/views/skip-link.js", "js/projects/duplicate-with-subprojects.js",
+    "js/tasks/trash-notice.js", "js/views/home-greeting.js", "js/tasks/notification-history.js", "js/projects/hide-from-sidebar.js", "js/settings/add-and-reminder-options.js"], "js/tasks/spv-pages.js", "spvpages", ['BODY["spv-recurring"] =', 'ACT["spv-rep-sep"] =']],
   ["js/tasks/planning.js", "js/tasks/planning-pages.js", "pnpages", ["function forecastData", "BODY.outline ="]],
   ["js/views/views.js", "js/views/views-pages.js", "vwpages", ["BODY.history =", "BODY.trash = () =>", "BODY.progress = () =>"]],
   ["js/integrations/task-sources.js", "js/integrations/tracker-sources.js", "trackers", []],
@@ -83,7 +89,7 @@ test("SPL-04 the moved code is lazy: groups, stubs, nothing left behind", () => 
   const html = read("index.html");
   for (const f of ["js/core/parse-langs.js", "js/integrations/sources-cal.js"].concat(SPLITS.map(s => s[1]))) assert.ok(!html.includes(f), "index.html must not load " + f);
   for (const [eager, lazy, group, gone] of SPLITS) {
-    const e = read(eager), l = read(lazy);
+    const e = [].concat(eager).map(read).join("\n"), l = read(lazy);
     assert.ok(new RegExp(`Lazy\\.group\\("${group}", \\{ files: \\["${lazy.replace(/[.]/g, "\\.")}"\\]`).test(e), `${eager} registers Lazy group ${group} with ${lazy}`);
     for (const g of gone) { assert.ok(!e.includes(g), `${eager} no longer has ${g}`); assert.ok(l.includes(g.replace(/^BODY(\.|\[)/, "LZ_BODY$1").replace("LZ_BODY.trash", "LZ_BODY[\"trash\"]").replace("LZ_BODY.progress", "LZ_BODY[\"progress\"]")) || l.includes(g), `${lazy} has ${g}`); }
     // every stub names a handler (ACT) or a page (BODY / LZ_BODY) the lazy file defines
@@ -108,7 +114,7 @@ test("SPL-05 tracker labels stay at start-up, after Gitea and Redmine", () => {
 // sync server at start-up, before the lazy tracker-sources.js adds those types, so the lazy file routes them once installed.
 test("SPL-06 the lazily added Jira / OpenProject entries get their worklogs routed through the sync server", () => {
   const tr = read("js/integrations/tracker-sources.js");
-  const inst = tr.indexOf("W10I.installSources(GX"), route = tr.indexOf("W12U.routeWorklogs()");
+  const inst = tr.indexOf("W10I.installSources(Sources"), route = tr.indexOf("W12U.routeWorklogs()");
   assert.ok(inst > 0 && route > inst, "tracker-sources.js calls W12U.routeWorklogs() after installSources");
 });
 

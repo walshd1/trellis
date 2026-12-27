@@ -314,5 +314,9 @@ const tamper = fn => async (u, i) => { const r = await fetch(u, i); const hd = n
       } finally { await h4.close(); require("node:fs").rmSync(d4, { recursive: true, force: true }); }
     });
   } finally { await h.close(); }
+  await ok("the file has no regular expression right after \"of\": valid, but the code scanner's parser then skips the whole file", () => {
+    const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "js", "sync", "server-trust.js"), "utf8");
+    assert.ok(!/\bof\s+\/[^/*]/.test(src));
+  });
   console.log(`server-trust: ${n} passed`);
 })().catch(e => { console.error(e); process.exit(1); });

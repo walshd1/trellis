@@ -101,7 +101,7 @@
     return { format: FORMAT, version: VERSION, exportedAt: new Date(now || Date.now()).toISOString(), app: String(TRELLIS_VERSION), settings: pick(keysOf(false), curSetting), device: pick(keysOf(true), curDevice) };
   }
   const text = now => JSON.stringify(build(now), null, 2) + "\n";
-  function exportFile() { IOXUI.deliver(FILE, text(), "application/json"); }
+  function exportFile() { ImportUI.deliver(FILE, text(), "application/json"); }
 
   /** File text → {ok: false, error} or {ok: true, meta, changes: [{scope, key, from, to}], skipped: [{scope, key, why}], unknown: [{scope, key}], newer}. */
   function plan(src) {

@@ -76,12 +76,9 @@
   }
   W.dominaTick = dominaTick;
   setInterval(() => dominaTick(), 15000);
-  SETTINGS_SECTIONS.push({ id: "vx-track", title: () => VT("trackTitle", "Time tracking switch and Domina mode"), html: () => {
-    const d = domina();
-    return `<label class="switch"><input type="checkbox" data-act-change="vx-set" data-k="timeTracking" ${trackingOn() ? "checked" : ""}><span>${esc(VT("trackOn", "Time tracking"))}<div class="sub muted">${esc(VT("trackOnSub", "When off, play buttons are hidden and time tracking can't start."))}</div></span></label>
-      <label class="switch"><input type="checkbox" data-act-change="vx-domina" data-k="on" ${d.on ? "checked" : ""}><span>${esc(VT("domina", "Domina mode: speak the tracked task out loud"))}<div class="sub muted">${esc(VT("dominaSub", "Uses your browser's speech. Write ${title} where the task title goes."))}</div></span></label>
-      <div class="hstack"><label class="lbl">${esc(VT("dominaEvery", "Every (minutes)"))}<input type="number" class="ctl sm" min="1" max="120" value="${esc(d.every)}" data-act-change="vx-domina" data-k="every" style="width:80px"></label><label class="lbl" style="flex:1">${esc(VT("dominaText", "Text"))}<input class="ctl sm" value="${esc(d.text)}" data-act-change="vx-domina" data-k="text"></label></div>`;
-  } });
+  // Settings → Focus → Tracking: its HTML is in js/views/focus-page-section.js, loaded when the section is first drawn
+  Lazy.group("vx-track", { files: ["js/views/focus-page-section.js"], area: "views", kb: 1, ctx: { VT, trackingOn, domina } });
+  Lazy.settings("vx-track", { id: "vx-track", title: () => VT("trackTitle", "Time tracking switch and Domina mode") });
   ACT["vx-set"] = el => { S.settings[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value; if (el.dataset.k === "timeTracking" && !el.checked && S.settings.tracking && typeof spStop === "function") spStop(); saveSettings(); scheduleRender(); };
   ACT["vx-domina"] = el => { const d = domina(); const k = el.dataset.k; d[k] = el.type === "checkbox" ? el.checked : k === "every" ? Math.max(1, +el.value || 5) : el.value; S.settings.dominaMode = d; dominaLast = 0; saveSettings(); };
   Object.assign(W._h, { trackingOn });

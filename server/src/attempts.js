@@ -11,7 +11,7 @@
  *
  * takeAttempt([[limiter, key], …]) → {over: [limiter, key]} when one is at its limit (nothing held), else
  * {over: null, fail(): Promise<number[]>, ok()}. Callers settle the ticket in a finally (ok() after fail() is a no-op).
- * Tests: test/w4-auth.test.js.
+ * Tests: test/auth-hardening.test.js.
  */
 const pendingOf = new WeakMap(); // limiter → Map(key → attempts in flight)
 

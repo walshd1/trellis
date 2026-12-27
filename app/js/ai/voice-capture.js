@@ -59,7 +59,7 @@
   /** Speech to text through the configured provider: OpenAI-compatible /audio/transcriptions or Gemini generateContent. */
   async function transcribe(blob, name) {
     T.lastRec = { blob, name: name || "audio.webm", type: blob.type || "audio/webm" };
-    if (W13C.localStt()) return W13C.stt(blob); // offline, on this device (js/ai/stt-local.js)
+    if (LinkTitles.localStt()) return LinkTitles.stt(blob); // offline, on this device (js/ai/stt-local.js)
     const A = W.AFA; const c = A.cfg(); const st = A.status();
     if (!st.stt) throw verr("unavailable", IT("noStt", "Speech to text needs an OpenAI-compatible or Gemini provider (Settings → AI)."));
     aiGate(""); // js/core/core.js: no upload in the sandbox or while locked (the on-device engine above sends nothing)
@@ -71,20 +71,20 @@
     return String(j.text || "");
   }
   if (W.AFA && W.AFA.status) {
-    Layers.add("afa:status", (args, inner) => { const s = inner(args); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (W13C.localStt() && (lpGet("sttLocalReady", "") || lpGet("sttEngine", ""))))) s.stt = true; return s; });
+    Layers.add("afa:status", (args, inner) => { const s = inner(args); if (s && ((s.ok && s.kind === "web" && W.AFA.cfg().provider === "gemini") || (LinkTitles.localStt() && (lpGet("sttLocalReady", "") || lpGet("sttEngine", ""))))) s.stt = true; return s; });
     W.AFA.transcribe = transcribe;
     const rb = () => (W.W9A && W9A.test && W9A.test.RB) || {};
-    Layers.add("afa:askJSON", (args, inner) => (W13C.localStt() && rb().state === "extracting" ? W13C.call("rambleSplit", rb().transcript).then(r => r || inner(args)) : inner(args))); // offline Ramble: quick-add rules
+    Layers.add("afa:askJSON", (args, inner) => (LinkTitles.localStt() && rb().state === "extracting" ? LinkTitles.call("rambleSplit", rb().transcript).then(r => r || inner(args)) : inner(args))); // offline Ramble: quick-add rules
   }
   /** The Voice capture Settings section: which engine transcribes, the speech model, audio language and keep-the-recording. */
   function voiceHTML() {
     const A = W.AFA; if (!A || !A.cfg) return "";
-    const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc(); const loc = W13C.localStt();
+    const c = A.cfg(); const st = A.status(); const ui = document.documentElement.lang || "en"; const v = vc(); const loc = LinkTitles.localStt();
     const pick = isHost() ? "" : html`<label>${LX("w13c.sttWith", "Transcribe with")}<select class="ctl" data-act-change="w13c" data-op="sttProv"><option value="">${LX("w13c.sttAi", "My AI provider")}</option><option value="local" ${loc ? "selected" : ""}>${LX("w13c.sttLocal", "On this device (offline)")}</option></select></label>`;
     const lang = html`<label>${IT("vLang", "Audio language")}<select class="ctl" data-act-change="w10a-v" data-k="sttLang"><option value="">${IT("vAuto", "Detect automatically")}</option>${STT_LANGS.map(l => html`<option value="${l}" ${c.sttLang === l ? "selected" : ""}>${langName(l, ui)}</option>`)}</select></label>`;
     const keep = html`<label class="switch"><input type="checkbox" data-act-change="w10a-v" data-k="keep" ${v.keep ? "checked" : ""}><span>${IT("vKeep", "Keep recordings as attachments")}<div class="sub">${IT("vKeepSub", "Ramble attaches the audio to the tasks it creates. You can still change this in each recording.")}</div></span></label>`;
     const h = html`<p class="muted w10a-small">${IT("vSub", "Ramble (the microphone in Quick add) records you, turns speech into text with your AI provider and splits it into tasks.")}</p>${pick}`;
-    if (loc) return String(html`${h}<div class="fl-grid">${lang}</div>${keep}${raw(W13C.sttHTML())}`);
+    if (loc) return String(html`${h}<div class="fl-grid">${lang}</div>${keep}${raw(LinkTitles.sttHTML())}`);
     const app = !!(W.__TAURI__ && W.__TAURI__.core) || !!(W.Capacitor && typeof W.Capacitor.isNativePlatform === "function" && W.Capacitor.isNativePlatform());
     if (isHost() || app || (st.ok && st.kind !== "web")) return String(html`${pick}<p class="muted w10a-small">${IT("vHost", "Here, speak into Quick add with your device's dictation. Ramble with a speech-to-text provider is available in the web and self-hosted Trellis, with your own AI provider.")}</p>`);
     if (!(st.ok && st.kind === "web")) return String(html`${h}<p class="muted w10a-small">${IT("vNeedWeb", "Turn on “Use my own AI provider” above with an OpenAI-compatible endpoint or Gemini.")}</p>`);

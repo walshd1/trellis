@@ -1,7 +1,7 @@
 /* Settings → Data → More importers, the part loaded on first use (Lazy group "importers", registered by js/io/import-ui.js, after
  * js/io/importers.js and js/io/importers-more.js): reading import files (ZIP, folders, Outlook CSV), each source's plan
- * (IOXUI.parseKind), the preview modal (IOXUI.preview, also used by js/io/sign-in-import.js), confirming an import with progress
- * and Cancel and the Planka server form. Applying and undoing plans, the interrupted import offer, IOXUI.deliver / dataNow and the
+ * (ImportUI.parseKind), the preview modal (ImportUI.preview, also used by js/io/sign-in-import.js), confirming an import with progress
+ * and Cancel and the Planka server form. Applying and undoing plans, the interrupted import offer, ImportUI.deliver / dataNow and the
  * section's HTML stay at start-up in js/io/import-ui.js, which also holds this file's ACT stubs
  * (Lazy.act) at their old place: io-file, io-import-<source>, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo,
  * form:io-planka. Prefix io, strings io.*. Tests: test/io-extra.smoke.js, test/r11.smoke.js, test/r12.smoke.js,
@@ -9,13 +9,13 @@
  * tag). CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 (function () {
-  const W = IOXUI;
+  const W = ImportUI;
   const { IT, refresh } = W._h;
   const { SRC, extIndex, matchFor, wsLabel, projectReuse, undoAny } = W._i; // js/io/import-ui.js
   const { applyPlanAsync, undoneMsg } = W;
   const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const icH = rawOf(ic); // an icon, kept as markup in an html template
-  if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: IOX.vikunja, trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, msTodo: IOX.msTodo, ics: IOX.ics, remindersCSV: IOX.remindersCSV, taskpaper: IOX.taskpaper, obsidian: IOX.obsidian, toTaskPaper: IOX.toTaskPaper, toHTML: IOX.toHTML, toTodoistCSV: IOX.toTodoistCSV });
+  if (typeof Importers !== "undefined") Object.assign(Importers, { vikunja: ImportFormats.vikunja, trello: ImportFormats.trello, wekan: ImportFormats.wekan, planka: ImportFormats.planka, msTodo: ImportFormats.msTodo, ics: ImportFormats.ics, remindersCSV: ImportFormats.remindersCSV, taskpaper: ImportFormats.taskpaper, obsidian: ImportFormats.obsidian, toTaskPaper: ImportFormats.toTaskPaper, toHTML: ImportFormats.toHTML, toTodoistCSV: ImportFormats.toTodoistCSV });
   /* ---------- importers: reading files ---------- */
   async function readFiles(el) {
     const out = []; const fs = [...(el.files || [])]; el.value = "";
@@ -42,30 +42,31 @@
   function parseKind(kind, files, opts) {
     try { return parseKindNow(kind, files, opts); } catch (e) { console.error(e); return { error: IT("parseFail", "This file could not be read: {msg}", { msg: String((e && e.message) || e).slice(0, 200) }) }; }
   }
-  /** The import plan for files of a source (kind: vikunja, trello, mstodo, wekan, planka, reminders, outlook, taskpaper, obsidian, taskwarrior); a JSON file of another known source is read as that one. May throw (parseKind catches). */
+  /** The import plan for files of a source (kind: vikunja, trello, mstodo, wekan, planka, reminders, outlook, clickup, taskpaper, obsidian, taskwarrior); a JSON file of another known source is read as that one. May throw (parseKind catches). */
   function parseKindNow(kind, files, opts) {
     const now = new Date(); const o = Object.assign({ now }, opts || {});
     if (!files.length) return { error: IT("noFiles", "No readable files were found.") };
-    if (kind === "obsidian") { const v = vaultOf(files); return IOX.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
-    if (kind === "outlook") return IOX.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
-    if (kind === "taskpaper") return IOX.taskpaper(files.map(f => f.text).join("\n"), Object.assign({ contexts: allContexts() }, o)); // @home naming an existing context imports as that context
+    if (kind === "obsidian") { const v = vaultOf(files); return ImportFormats.obsidian(v.files, Object.assign({ vault: v.vault }, o)); }
+    if (kind === "outlook") return ImportFormats.outlookTasksCSV(files[0].text, Object.assign({ fileName: files[0].name, legacy: files[0].legacy }, o)); // js/io/outlook-tasks.js
+    if (kind === "clickup") return ImportFormats.clickupCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o)); // js/io/clickup-csv.js
+    if (kind === "taskpaper") return ImportFormats.taskpaper(files.map(f => f.text).join("\n"), Object.assign({ contexts: allContexts() }, o)); // @home naming an existing context imports as that context
     if (kind === "reminders") {
       const icsF = files.filter(f => /\.ics$/i.test(f.name) || /BEGIN:VCALENDAR/.test(f.text.slice(0, 200)));
-      if (icsF.length) { let plan = null; for (const f of icsF) { const r = IOX.ics(f.text, Object.assign({}, o, { name: f.name.replace(/\.ics$/i, ""), plan: plan || undefined })); if (r.error) { if (icsF.length === 1) return r; continue; } plan = r; } return plan ? finishPlan(plan) : { error: IT("noTodos", "The calendar files have no reminders.") }; }
-      return IOX.remindersCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o));
+      if (icsF.length) { let plan = null; for (const f of icsF) { const r = ImportFormats.ics(f.text, Object.assign({}, o, { name: f.name.replace(/\.ics$/i, ""), plan: plan || undefined })); if (r.error) { if (icsF.length === 1) return r; continue; } plan = r; } return plan ? finishPlan(plan) : { error: IT("noTodos", "The calendar files have no reminders.") }; }
+      return ImportFormats.remindersCSV(files[0].text, Object.assign({ name: files[0].name.replace(/\.csv$/i, "") }, o));
     }
-    if (kind === "vikunja") { const r = files.some(f => f.zip) ? IOX.vikunja(files, o) : IOX.vikunja(files[0].text, o); return r; }
+    if (kind === "vikunja") { const r = files.some(f => f.zip) ? ImportFormats.vikunja(files, o) : ImportFormats.vikunja(files[0].text, o); return r; }
     const twText = files.map(f => f.text).join("\n"); // Taskwarrior: a JSON array or one task per line (js/taskwarrior/taskwarrior.js)
     if (kind === "taskwarrior" || TWA.isTw(TWA.readExport(twText))) return TWA.toPlan(twText, { t: (k, fb, v) => IT("tw." + k, fb, v) });
     const f = files.find(x => /\.json$/i.test(x.name)) || files[0];
     let d; try { const r = SafeJSON.parse(f.text); if (!r.ok) throw 0; d = r.value; } catch (e) { return { error: IT("badJson", "The file is not valid JSON.") }; }
-    const det = IOX.detectJSON(d); const use = det && det !== kind && ["trello", "wekan", "planka", "mstodo", "vikunja"].includes(det) ? det : kind;
-    const fn = { trello: IOX.trello, wekan: IOX.wekan, planka: IOX.planka, mstodo: IOX.msTodo, vikunja: IOX.vikunja }[use];
+    const det = ImportFormats.detectJSON(d); const use = det && det !== kind && ["trello", "wekan", "planka", "mstodo", "vikunja"].includes(det) ? det : kind;
+    const fn = { trello: ImportFormats.trello, wekan: ImportFormats.wekan, planka: ImportFormats.planka, mstodo: ImportFormats.msTodo, vikunja: ImportFormats.vikunja }[use];
     const r = fn(d, o);
     if (!r.error && use !== kind) { r.warnings.unshift(IT("detected", "This file is a {src} export, so it was read as one.", { src: SRC[use] })); r.src = SRC[use]; }
     return r;
   }
-  /** Counts and tag clean-up for a plan built from several calendar files (IOX.ics with a shared plan). */
+  /** Counts and tag clean-up for a plan built from several calendar files (ImportFormats.ics with a shared plan). */
   function finishPlan(p) { // ics() with a shared plan leaves counting to us
     const c = p.counts; c.tasks = p.tasks.length; c.projects = p.projects.length; c.areas = 0; c.sections = 0; c.steps = 0; c.done = p.tasks.filter(t => t.status === "done").length; c.subtasks = p.tasks.filter(t => t.parentKey).length;
     p.tasks.forEach(t => { t.tags = [...new Set((t.tags || []).map(x => String(x).trim().toLowerCase()).filter(Boolean))]; t.contexts = t.contexts || []; if (t.links && !t.links.length) delete t.links; });
@@ -111,7 +112,7 @@
   /** A file input of the More importers section changed: read the files, build the plan (W.pending) and show the preview. */
   async function onFile(el) {
     const kind = el.dataset.kind; let files;
-    try { files = kind === "outlook" ? await W13C.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
+    try { files = kind === "outlook" ? await LinkTitles.call("readOutlook", el) : await readFiles(el); } catch (e) { W.pending = { kind, name: "", files: [], plan: { error: String((e && e.message) || e) } }; return preview(); }
     if (!files.length) return;
     const name = files[0].zip || (files.length > 1 ? IT("nFiles", "{n} files", { n: files.length }) : files[0].name);
     W.pending = { kind, name, files, opts: {}, update: kind === "taskwarrior" }; // Taskwarrior: re-import updates by uuid
@@ -189,7 +190,7 @@
       const out = [];
       for (const b of boards) { const r = await fx(base + "/api/boards/" + encodeURIComponent(b.id), { headers }); if (!r.ok) continue; const j = await r.json(); j.included = Object.assign({ projects: pj.items || [] }, j.included || {}); out.push(j); }
       if (!out.length) throw new Error(IT("plNone", "No boards found for this account."));
-      W.msg = ""; W.pending = { kind: "planka", name: base, files: [], opts: {}, update: false, plan: IOX.planka(out, { now: new Date() }) }; refresh(); preview();
+      W.msg = ""; W.pending = { kind: "planka", name: base, files: [], opts: {}, update: false, plan: ImportFormats.planka(out, { now: new Date() }) }; refresh(); preview();
     } catch (e) {
       W.msg = IT("plFail", "Couldn't read from Planka: {msg}. On the claude.ai page other sites can't be reached; use the desktop or mobile app, or import a board JSON file.", { msg: (e && e.message) || String(e) });
       refresh();
@@ -197,3 +198,11 @@
   };
 
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/io/import-ui.js until 2026-12).
+addStyle(`
+  .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .io-chip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:999px;background:var(--panel,var(--bg));color:var(--fg,inherit);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}
+  .io-h{font-size:14px;margin:12px 0 4px}
+  .io-warn{margin:8px 0;padding:8px 8px 8px 26px;border-radius:8px;background:var(--surface-2);color:var(--warn);font-size:13px}
+  .io-err{color:var(--p1)}
+`);

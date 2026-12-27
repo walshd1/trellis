@@ -3,7 +3,7 @@
  * Settings of hosted billing (package p-billing; src/billing.js; docs/saas.md "Billing"). Off unless
  * TRELLIS_SYNC_BILLING=stripe, which needs hosted accounts (TRELLIS_SYNC_SAAS=1). Read by src/config.js (one spread line);
  * a misconfiguration throws at start with a readable message and never echoes a key. Node built-ins only.
- * Tests: test/p-billing.test.js (PB-01).
+ * Tests: test/billing.test.js (PB-01).
  *
  *   TRELLIS_SYNC_BILLING=stripe                       turn billing on (anything else but empty / off refuses to start)
  *   TRELLIS_SYNC_BILLING_PLANS                        the plans file (src/billing-plans.js); required

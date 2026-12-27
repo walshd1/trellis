@@ -15,7 +15,7 @@
   const { isNote, typeOf } = ZK; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p), cfg = () => ZK.cfg(), ix = () => ZK.index();
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
-  const flush = () => { try { W9P.flush(); } catch (e) { /* next flush */ } };
+  const flush = () => { try { PagesStore.flush(); } catch (e) { /* next flush */ } };
   /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
   const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();
   const chars = md => plain(md).length;
@@ -377,7 +377,7 @@
   /* ---------- export (row 129): Markdown, Word, HTML, PDF ---------- */
   /** {title, md} of a note for export: links as text, citations in the chosen style and references (js/notes/citation-styles.js). */
   function noteDoc(pid) {
-    const d = W12N.citedDoc(pid); if (!d) return null;
+    const d = ZettelTools.citedDoc(pid); if (!d) return null;
     return { title: d.title, md: d.body + (d.refs.length ? `\n\n## ${d.heading}\n\n` + d.refs.map(r => r.md).join("\n\n") : "") + "\n" };
   }
   /** A note as a standalone HTML page (lib/doc-render.js, loaded by the caller). */
@@ -388,9 +388,9 @@
   function exportNote(pid, fmt) {
     const p = AFP.get(pid); if (!isNote(p)) return null; const name = `${p.zk.id} ${cleanT(titleOf(p))}`;
     if (fmt === "md") { const md = ZK.noteMd(p); deliver(name + ".md", md, "text/markdown"); return md; }
-    if (fmt === "pdf") return W12N.exportPdf(pid);
+    if (fmt === "pdf") return ZettelTools.exportPdf(pid);
     const d = noteDoc(pid); if (!d) return null;
-    if (fmt === "docx") return Lazy.use("office", () => { const b = W12N.docxBytes(d.title, d.md, [], ""); deliver(name + ".docx", b, DOCX); return b; }); // the office writers (js/notes/docs-io.js)
+    if (fmt === "docx") return Lazy.use("office", () => { const b = ZettelTools.docxBytes(d.title, d.md, [], ""); deliver(name + ".docx", b, DOCX); return b; }); // the office writers (js/notes/docs-io.js)
     return lzSrc("lib/doc-render.js").then(() => { const h = htmlOf(d.title, d.md); deliver(name + ".html", h, "text/html"); return h; }); // the renderer loads on first use
   }
   X.exportNote = exportNote;
@@ -441,7 +441,7 @@
     const title = CMP.title || IT("cmpDefault", "Manuscript"); const md = compileMd(CMP.ids, { title, heads: CMP.heads, showIds: CMP.showIds, links: CMP.links }); 
     if (op === "page") { const body = md.replace(/^# [^\n]*\n+/, ""); const pg = AFP.create({ title, body, soon: true }); flush(); closeModal(); go("page-" + pg.id); toast(IT("cmpMade", "Created the manuscript “{title}”.", { title })); return; }
     if (op === "md") deliver(title + ".md", md, "text/markdown");
-    else if (op === "docx") Lazy.use("office", () => deliver(title + ".docx", W12N.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX));
+    else if (op === "docx") Lazy.use("office", () => deliver(title + ".docx", ZettelTools.docxBytes(title, md.replace(/^# [^\n]*\n+/, ""), [], ""), DOCX));
     else if (op === "html") lzSrc("lib/doc-render.js").then(() => deliver(title + ".html", htmlOf(title, md.replace(/^# [^\n]*\n+/, "")), "text/html"));
   };
 
@@ -502,7 +502,7 @@
     return h;
   }
   ACT["zkx-idpat"] = el => { const v = el.value.trim() || "%Y%M%D%h%m%s"; const ex = ZK.core.patId(v, nowD(), new Set()); if (!ID_RE.test(ex)) { X.idErr = IT("idPatBad", "Not a valid ID: “{id}”.", { id: ex }); refresh(); return; } X.idErr = ""; ZK.setCfg({ idPattern: v }); refresh(); };
-  ACT["zkx-idrx"] = el => { const v = el.value.trim(); if (v) { const r = W11Query.safeRegex(v); if (r.error) { X.idErr = r.error.msg; refresh(); return; } } X.idErr = ""; ZK.setCfg({ idRegex: v || undefined }); refresh(); };
+  ACT["zkx-idrx"] = el => { const v = el.value.trim(); if (v) { const r = SearchQuery.safeRegex(v); if (r.error) { X.idErr = r.error.msg; refresh(); return; } } X.idErr = ""; ZK.setCfg({ idRegex: v || undefined }); refresh(); };
   ACT["zkx-fold"] = el => lzJS("notes/zettel-folder").then(() => (el.dataset.op === "off" ? ZKF.stop() : el.dataset.op === "re" ? ZKF.reconnect() : ZKF.pick({ shared: !!(document.getElementById("zkxFoldShared") || {}).checked }))).then(refresh, err => { if (err && err.name !== "AbortError") toast(IT("foldErr", "The folder couldn't be used: {msg}", { msg: String((err && err.message) || err).slice(0, 160) })); refresh(); });
 
   const cssCfg = () => Object.assign({ on: true, items: [] }, S.settings.customCss || {});

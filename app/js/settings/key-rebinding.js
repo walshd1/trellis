@@ -2,7 +2,7 @@
  * UX hook created by js/settings/list-themes.js (does nothing without it); loads at start-up (index.html, after list-themes.js).
  * S.settings.keyMap {actionId: key} overrides a preset's default keys (KDEF); window.uxKeyHook, called first by
  * js/settings/key-presets.js for every keydown, records a new key or runs a rebound action. Exposes on UX: effKey, conflicts,
- * defKey, keyLabel, keyReserved, actions, runAction, addKeyActions (js/tasks/super-productivity-extras.js), dynKeys.
+ * defKey, keyLabel, keyReserved, actions, runAction, addKeyActions (js/tasks/task-key-actions.js), dynKeys.
  * Adds KP.P.mstodo. ACT: ux-rebind, ux-keymap-clear, ux-keymap-reset, ux-keymap-reset-all. Registers: SETTINGS_SECTIONS ux-keys,
  * HELP_SECTIONS, AFTER (list theme, theme controls, in-row editor, highlights), a focusin listener. Tests: test/ui-extra.smoke.js. */
 "use strict";
@@ -38,7 +38,7 @@
   ];
   const ACT_BY = Object.fromEntries(ACTIONS.map(a => [a[0], a]));
   const actLabel = id => { const a = ACT_BY[id]; return a && typeof a[3] === "function" ? a[3]() : UT("k." + id, (a || [id, id])[1]); };
-  /** More rebindable actions from later modules: [id, English label, run, label()] plus default keys per preset (js/tasks/super-productivity-extras.js). */
+  /** More rebindable actions from later modules: [id, English label, run, label()] plus default keys per preset (js/tasks/task-key-actions.js). */
   W.addKeyActions = (list, defs) => { (list || []).forEach(a => { if (!ACT_BY[a[0]]) { ACTIONS.push(a); ACT_BY[a[0]] = a; } }); Object.keys(defs || {}).forEach(p => { KDEF[p] = Object.assign(KDEF[p] || {}, defs[p]); }); };
   /* Default keys per preset (the keys each preset's code handles; presets fall through to Standard for the rest). */
   const KDEF = {

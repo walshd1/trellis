@@ -56,7 +56,7 @@ const LookPresets = (() => {
   ACT["w12u-c-step"] = el => { const t = cur(); if (t) updateTask(t.id, { steps: (t.steps || []).map(s => (s.id === el.dataset.v ? Object.assign({}, s, { done: el.checked }) : s)) }); };
   ACT["w12u-c-steptext"] = el => { const t = cur(); if (!t) return; const v = el.value.trim(); updateTask(t.id, { steps: v ? (t.steps || []).map(s => (s.id === el.dataset.v ? Object.assign({}, s, { text: v }) : s)) : (t.steps || []).filter(s => s.id !== el.dataset.v) }); };
   ACT["w12u-c-stepadd"] = el => { const t = cur(); const v = el.value.trim(); if (!t || !v) return; el.value = ""; S.ui.w12uFocus = ".w12u-stepadd"; updateTask(t.id, { steps: (t.steps || []).concat([{ id: newId(), text: v, done: false }]) }); renderDrawer(); };
-  ACT["w12u-c-tag"] = el => { const t = cur(); const v = el.value.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase(); if (!t || !v || (globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(el.value.trim()))) return; el.value = ""; ensureTag(v); S.ui.w12uFocus = ".w12u-tagadd"; if (!(t.tags || []).includes(v)) updateTask(t.id, { tags: (t.tags || []).concat([v]) }); renderDrawer(); };
+  ACT["w12u-c-tag"] = el => { const t = cur(); const v = el.value.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase(); if (!t || !v || (globalThis.TwTimers && TwTimers.refuseTag && TwTimers.refuseTag(el.value.trim()))) return; el.value = ""; ensureTag(v); S.ui.w12uFocus = ".w12u-tagadd"; if (!(t.tags || []).includes(v)) updateTask(t.id, { tags: (t.tags || []).concat([v]) }); renderDrawer(); };
   // click handlers redraw on the next frame: a synchronous redraw would detach the clicked button, and the in-row editor's
   // outside-click check would then close the editor
   ACT["w12u-c-untag"] = (el, e) => { if (e) e.stopPropagation(); const t = cur(); if (t) updateTask(t.id, { tags: (t.tags || []).filter(x => x !== el.dataset.v) }); };
@@ -85,8 +85,7 @@ html body.lf-vikunja .row-meta .prio,html body.lf-vikunja .kb-card .prio{display
 .w12u-tagadd{width:120px}
 .w12u-cfoot{display:flex;justify-content:flex-end}
 .w9a-men-arch{margin-left:auto}
-.tc-plan-more{margin:6px 0 0}
-`);
+  `);
 
   return { cardHTML, decorateCard };
 })();

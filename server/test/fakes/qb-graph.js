@@ -1,5 +1,5 @@
 "use strict";
-/* A local fake of Microsoft's identity platform and Microsoft Graph, for test/qb-workspace.test.js and test/qb-oidc.test.js.
+/* A local fake of Microsoft's identity platform and Microsoft Graph, for test/workspace-connections.test.js and test/admin-oidc-providers.test.js.
    Written from Microsoft's public docs (v2.0 token endpoint, Graph v1.0 /me, calendarView delta, events, To Do lists,
    subscriptions with the validation handshake, shares / driveItem). Loopback only; no real credentials.
 

@@ -190,10 +190,9 @@
     return Object.assign({}, F, { day: d => { const x = day(d); if (d === F.T && S.settings.forecastTag) { const have = new Set([...x.due, ...x.planned, ...x.defer].map(t => t.id)); x.planned = x.planned.concat(forecastTagged(F.T).filter(t => !have.has(t.id))); } return x; } });
   });
   ACT["ox-forecast-tag"] = el => { setSetting("forecastTag", el.value || ""); };
-  SETTINGS_SECTIONS.push({ id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag"), html: () => {
-    const ft = S.settings.forecastTag || "";
-    return `<div class="fl-grid"><label class="lbl">${esc(IT("forecastTag", "Forecast tag"))}<select class="ctl" data-act-change="ox-forecast-tag"><option value="">${esc(IT("none", "None"))}</option>${allTags().map(x => `<option value="${esc(x)}" ${ft === x ? "selected" : ""}>#${esc(x)}</option>`).join("")}</select></label></div><p class="muted ox-small">${esc(IT("forecastTagHelp", "Open tasks with this tag show in Forecast today (OmniFocus)."))}</p>`;
-  } });
+  // Settings → Forecast tag: its HTML is in js/projects/tags-section.js, loaded when the section is first drawn
+  Lazy.group("ox-forecast", { files: ["js/projects/tags-section.js"], area: "projects", kb: 1 });
+  Lazy.settings("ox-forecast", { id: "ox-forecast", title: () => IT("forecastTag", "Forecast tag") });
   /* Places on tags and the Nearby list (G14, OmniFocus 9): js/projects/places.js, the "places" Lazy group (Features → Nearby,
      featPlaces, off by default); here only its switch, sidebar entry, route and the Place… button of the tag details above. */
   Lazy.group("places", { files: ["js/projects/places.js"], key: "featPlaces", def: () => false, kb: 14, area: "projects",

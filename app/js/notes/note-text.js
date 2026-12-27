@@ -1,6 +1,6 @@
-/* Pure note text helpers: date formats, template variables, fuzzy match, link targets, headings, sections, blocks (W11NCore; Node tests). */
+/* Pure note text helpers: date formats, template variables, fuzzy match, link targets, headings, sections, blocks (WikiLinks; Node tests). */
 "use strict";
-const W11NCore = (() => {
+const WikiLinks = (() => {
   const pad = (n, w = 2) => String(n).padStart(w, "0");
   /** The ISO 8601 week number of a date (weeks start on Monday; week 1 holds the first Thursday). */
   const isoWeek = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
@@ -121,4 +121,4 @@ const W11NCore = (() => {
   const cleanT = s => String(s || "").replace(/[[\]|#^\n]/g, " ").replace(/\s+/g, " ").trim();
   return { formatDate, expand, CUR, fuzzy, fold, splitTarget, normH, headingsOf, sectionOf, blocksOf, blockOf, addBid, cleanT, inlinePlain };
 })();
-if (typeof module !== "undefined") module.exports = W11NCore;
+if (typeof module !== "undefined") module.exports = WikiLinks;

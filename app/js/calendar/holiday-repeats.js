@@ -1,7 +1,8 @@
 /* Public holidays, holiday-aware workday repeats; the drawer's Inbox section, skip holidays, workspace (pure: OrgX; prefix ox).
  * Loads at start-up (an index.html script).
- * ACT handlers: ox-hol-country, form:ox-hol-add, ox-hol-del, ox-skip-hol. Registers: DRAWER_SECTIONS,
- *   SETTINGS_SECTIONS, COMPLETE_HOOKS. Settings written: holidayCountry, holidayDates.
+ * ACT handlers: ox-skip-hol. Registers: DRAWER_SECTIONS, COMPLETE_HOOKS, the Lazy group "ox-hol"
+ *   (js/calendar/holiday-settings.js: Settings → Holidays and workdays and its handlers ox-hol-country, form:ox-hol-add,
+ *   ox-hol-del, through Lazy.act stubs). Settings written: holidayCountry, holidayDates.
  * Tests: org-extra.smoke.js.
  */
 "use strict";
@@ -96,7 +97,7 @@
 
 (() => {
   if (!globalThis.OrgWs) return; // Node
-  const { IT, blurBody, liveInboxSecs, moveSelHTML, multi, wsOf } = OrgWs._h;
+  const { IT, liveInboxSecs, moveSelHTML, multi, wsOf } = OrgWs._h;
   /* 8. Holiday-aware workday repeats (TickTick) */
   function holCfg() {
     const st = S.settings; let c = st.holidayCountry;
@@ -111,19 +112,11 @@
     Object.assign(nxt, OrgX.shiftDates(nxt, r.delta)); saveTask(nxt); remindersChanged(nxt);
     toast(IT("holMoved", "The next one falls on a holiday, so it moved to {when}", { when: fmtDate(r.to) }));
   });
-  ACT["ox-hol-country"] = el => { setSetting("holidayCountry", el.value); renderBody(); };
-  ACT["form:ox-hol-add"] = f => { const v = f.d.value; if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return; const yearly = f.yearly && f.yearly.checked; const x = yearly ? v.slice(5) : v; const list = (S.settings.holidayDates || []).filter(d => d !== x).concat([x]).sort(); setSetting("holidayDates", list); blurBody(); };
-  ACT["ox-hol-del"] = (el, e, c) => { setSetting("holidayDates", (S.settings.holidayDates || []).filter(d => d !== c.v)); renderBody(); };
-  SETTINGS_SECTIONS.push({ id: "ox-hol", title: () => IT("holTitle", "Holidays and workdays"), html: () => {
-    const st = S.settings; const cur = st.holidayCountry || "auto"; const auto = OrgX.holidayCountryFor(navigator.language || "");
-    const y = +today().slice(0, 4); const cfg = holCfg(); const up = cfg.country ? [...OrgX.holidays(cfg.country, y), ...OrgX.holidays(cfg.country, y + 1)].filter(d => d >= today()).sort().slice(0, 6) : [];
-    return `<p class="muted ox-small">${esc(IT("holHelp", "“Every weekday” repeats (and any repeat with Skip public holidays on) skip these days: the next occurrence moves to the following workday."))}</p>
-      <div class="fl-grid"><label class="lbl">${esc(IT("holCountry", "Holiday calendar"))}<select class="ctl" data-act-change="ox-hol-country"><option value="auto" ${cur === "auto" ? "selected" : ""}>${esc(IT("holAuto", "Automatic ({name})", { name: auto ? I7s(OrgX.COUNTRIES[auto].name) : IT("none", "None") }))}</option><option value="none" ${cur === "none" ? "selected" : ""}>${esc(IT("holOff", "None (only my dates)"))}</option>${Object.keys(OrgX.COUNTRIES).map(k => `<option value="${k}" ${cur === k ? "selected" : ""}>${esc(I7s(OrgX.COUNTRIES[k].name))}</option>`).join("")}</select></label></div>
-      ${up.length ? `<p class="muted ox-small">${esc(IT("holNext", "Next: {list}", { list: up.map(d => fmtDate(d)).join(", ") }))}</p>` : ""}
-      <form class="fl-inline" data-form="ox-hol-add"><input class="ctl sm" type="date" name="d" aria-label="${esc(IT("holAddDate", "Holiday date"))}"><label class="switch"><input type="checkbox" name="yearly"><span>${esc(IT("holYearly", "Every year"))}</span></label><button class="btn sm">${ic("plus")}${esc(IT("holAdd", "Add a day off"))}</button></form>
-      ${(st.holidayDates || []).length ? `<div class="ox-chips">${st.holidayDates.map(d => `<span class="chip">${esc(/^\d{2}-\d{2}$/.test(d) ? IT("holEvery", "{date} every year", { date: d }) : d)}<button type="button" class="icon-btn sm" data-act="ox-hol-del" data-v="${esc(d)}" aria-label="${esc(IT("holDel", "Remove {date}", { date: d }))}">${ic("x")}</button></span>`).join("")}</div>` : ""}`;
-  } });
-
+  // Settings → Holidays and workdays (the section and its handlers): js/calendar/holiday-settings.js, loaded when the
+  // section is first drawn or one of its actions runs
+  Lazy.group("ox-hol", { files: ["js/calendar/holiday-settings.js"], area: "calendar", kb: 3, ctx: { holCfg } });
+  Lazy.act("ox-hol", "ox-hol-country", "form:ox-hol-add", "ox-hol-del");
+  Lazy.settings("ox-hol", { id: "ox-hol", title: () => IT("holTitle", "Holidays and workdays") });
 
   /* 7. Drawer: workspace, Inbox section, skip holidays */
   DRAWER_SECTIONS.push(t => {
@@ -138,6 +131,5 @@
 
   addStyle(`
   .ox-drawer{display:flex;flex-direction:column;gap:8px;margin-top:8px}
-  .ox-chips{display:flex;gap:6px;flex-wrap:wrap}.ox-chips .chip{display:inline-flex;align-items:center;gap:4px}
   `);
 })();

@@ -40,6 +40,9 @@ H.run(async () => {
     ok(await ev(() => SETTINGS_SECTIONS.some(s => s.id === "dxr-editor") && typeof ACT["dxr-set"] === "function" && !Lazy.loaded("editor")), "Settings → Editor and its control are there at start-up");
     const pid = await newPage(p, "Code", "Intro\n\n```html\n<b>hi</b>\n```");
     await p.waitForSelector(ED(pid), { timeout: 10000 }); await settle(p);
+    // the buttons come once js/notes/docs-code-blocks.js (Lazy group "editor") has run its first decoration (a timer after
+    // its load, or the next redraw), which can land after the block itself is on screen
+    await p.waitForSelector("#viewBody .afe-code .dxr-cbtn", { timeout: 10000 }).catch(() => {});
     const btns = await ev(() => [...document.querySelectorAll("#viewBody .afe-code .dxr-cbtn")].map(b => b.dataset.v || b.dataset.act));
     ok(btns.includes("ln") && btns.includes("wrap") && btns.includes("dxr-code-pv"), "the code block has line numbers, wrap and preview: " + JSON.stringify(btns));
     await p.click("#viewBody .afe-code .dxr-pvbtn"); await settle(p);

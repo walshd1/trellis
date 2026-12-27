@@ -9,8 +9,8 @@ variables. Trellis works fully without them.
   message (SMS) reminders and an SMS digest.
 
 The code is in `server/src/int-gov-oidc.js` and `server/src/int-gov-notify.js`. It was written from the public One Login
-and Notify documentation and tested only against local fakes (`server/test/qd-gov-oidc.test.js`,
-`server/test/qd-notify.test.js`). Test it against the One Login **integration** environment and a Notify **test** key
+and Notify documentation and tested only against local fakes (`server/test/gov-oidc.test.js`,
+`server/test/gov-notify.test.js`). Test it against the One Login **integration** environment and a Notify **test** key
 before you go live.
 
 ## GOV.UK One Login (administrator sign-in)

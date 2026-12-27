@@ -346,7 +346,7 @@ const SP = (() => {
   }
 
   /* ----- repeat: "If you fall behind" ----- */
-  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "one"); // "one": keep this copy until done; "all" (explicit) adds every missed copy (sp-vikunja-extras.js)
+  const behindMode = r => (r && r.behind) || (r && r.freq === "day" ? "latest" : "one"); // "one": keep this copy until done; "all" (explicit) adds every missed copy (repeat-options.js)
   /** For a strict repeating task under "latest": roll its dates to the most recent occurrence ≤ today. Returns patch or null. */
   function behindRoll(t, today, Rec) {
     const r = t.recurrence; if (!r || isDone(t) || t.deletedAt || (r.strategy && r.strategy !== "strict") || behindMode(r) !== "latest" || !Rec) return null;
@@ -366,7 +366,7 @@ const SP = (() => {
   const viaLayers = (n, f) => function () { const L = globalThis.Layers; return L ? L.run(n, f, arguments, this) : f.apply(this, arguments); }; // dup-ok: the Node-safe Layers shim (CONTRACT.md section 5), as in engine.js and parse.js
   const behindRollL = viaLayers("sp:behindRoll", behindRoll);
   return { strToMs, parseDuration, fmtHM, fmtClock, msToString, msToClock, logicalDay, tsdOf, sumTsd, estimateRemaining, idleSplit, streak,
-    availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText,
+    availableMinutes, freeIntervals, flowLayout, isoWeek, worklogTree, COLS, COL_HEAD, DEFAULT_EXPORT, roundDur, roundTime, exportRows, formatRows, toCSV, toText, csvCell,
     PRESETS, matchPanel: viaLayers("sp:matchPanel", matchPanel), panelPatch, mydaySections, behindMode, behindRoll: behindRollL, WH_DEF, hmToMin, addDays, ymd };
 })();
 if (typeof module !== "undefined") module.exports = SP;
@@ -631,7 +631,7 @@ function spDurHTML(id) {
     <div class="stack"><label class="lbl">Estimate<input class="ctl" id="spEst" value="${esc(t.estimate ? SP.fmtHM(t.estimate * 60).replace(/^0h /, "") : "")}" placeholder="${esc(I7s("e.g. 1h 30m"))}"></label>
     <label class="lbl">Time spent today (${esc(fmtDate(d))})<input class="ctl" id="spToday" value="${esc(tsd[d] ? H(tsd[d]) : "")}" placeholder="${esc(I7s("0m"))}"></label>
     ${days.length ? `<div><div class="lbl">${esc(I7s("Other days"))}</div><div class="stack" style="gap:6px">${days.map(x => `<div class="hstack"><span style="flex:1">${esc(fmtDate(x))} <span class="muted mono">${x}</span></span><input class="ctl sm" style="width:110px" value="${esc(H(tsd[x]))}" data-act-change="sp-dur-day" data-id="${id}" data-v="${x}" aria-label="Time on ${x}"><button class="icon-btn sm" data-act="sp-dur-del" data-id="${id}" data-v="${x}" aria-label="Delete entry for ${x}">${ic("x")}</button></div>`).join("")}</div></div>` : ""}
-    <div><div class="lbl">${esc(I7s("Add time for another day"))}</div><div class="hstack"><input type="date" class="ctl sm" id="spAddDay" value="${addDays(d, -1)}" aria-label="Day"><input class="ctl sm" id="spAddDur" placeholder="${esc(I7s("30m"))}" style="width:100px" aria-label="${esc(I7s("Duration"))}"><button class="btn sm" data-act="sp-dur-add" data-id="${id}">Add</button></div>${(globalThis.TW2 || {}).load ? `<button type="button" class="btn sm" data-act="tw2-iv" data-id="${id}">${ic("clock")}${esc(LX("tw2iv.byClock", "Add an interval by clock time…"))}</button>` : ""}</div></div>
+    <div><div class="lbl">${esc(I7s("Add time for another day"))}</div><div class="hstack"><input type="date" class="ctl sm" id="spAddDay" value="${addDays(d, -1)}" aria-label="Day"><input class="ctl sm" id="spAddDur" placeholder="${esc(I7s("30m"))}" style="width:100px" aria-label="${esc(I7s("Duration"))}"><button class="btn sm" data-act="sp-dur-add" data-id="${id}">Add</button></div>${(globalThis.TwTimers || {}).load ? `<button type="button" class="btn sm" data-act="tw2-iv" data-id="${id}">${ic("clock")}${esc(LX("tw2iv.byClock", "Add an interval by clock time…"))}</button>` : ""}</div></div>
     <div class="row-btns"><button class="btn" data-act="close-modal">Cancel</button><button class="btn primary" data-act="sp-dur-save" data-id="${id}">Save</button></div>`;
 }
 function spDurDialog(id) { if (!S.tasks[id]) return; openModal(spDurHTML(id)); }
@@ -715,7 +715,7 @@ ACT["sp-md-tomorrow"] = () => { const s = SP.mydaySections(areaFiltered(all()), 
 /* ---------- routes ---------- */
 /* The "timetracking" Lazy group: Finish day, Worklog and its export, Settings → Time tracking (Features → Worklog and Finish day,
    featTimeTracking, on by default; its sidebar entries hide while it is off). Timers, tracked time, rows and the drawer stay here. */
-Lazy.group("timetracking", { files: ["js/tasks/time-tracking-ui.js"], key: "featTimeTracking", eager: "idle", kb: 25, area: "tasks", tools: ["superprod"],
+Lazy.group("timetracking", { files: ["js/tasks/time-tracking-ui.js", "js/tasks/billable.js"], key: "featTimeTracking", eager: "idle", kb: 34, area: "tasks", tools: ["superprod"],
   label: () => LX("lzf.tt", "Worklog and Finish day"), help: () => LX("lzf.ttH", "The Worklog and Finish day pages and the worklog export. Turning it off hides them; the timer, the play buttons and tracked time keep working.") });
 NAV_EXTRA.push({ group: "gtd", route: "finish-day", lazy: "timetracking", label: "Finish day", icon: "done" });
 NAV_EXTRA.push({ group: "more", route: "worklog", lazy: "timetracking", label: "Worklog", icon: "clock" });
@@ -771,7 +771,7 @@ function spCounterTick(now) {
 }
 /* The Habits and Boards pages (their counters' buttons and dialogs, the board editor) are js/tasks/time-tracking-pages.js, the
    "sppages" Lazy group (no switch; loaded when the browser is idle, or on first use): the BODY entries stay here (lazyBody) so
-   the layers of js/views/boards.js, todoist-ticktick-extras.js and habits-and-focus.js keep wrapping them; the counter timers,
+   the layers of js/views/boards.js, habit-calendar.js and habits-and-focus.js keep wrapping them; the counter timers,
    reminders and the new / edit counter dialog stay here. */
 Lazy.group("sppages", { files: ["js/tasks/time-tracking-pages.js"], eager: "idle", kb: 14, area: "tasks" });
 /** Make a task match a board panel (window.spApplyPanel; the board's drop handler below): js/tasks/time-tracking-pages.js. → boolean, or a Promise before the group is in */
@@ -872,26 +872,20 @@ addStyle(`
 .sp-days{flex:none;flex-wrap:wrap}
 .sp-ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .sp-ex-grid .lbl,.sp-fl{display:flex;flex-direction:column;gap:3px}
-.sp-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
 .sp-counter{display:flex;flex-direction:column;gap:8px;min-width:0}
-.sp-hinfo{flex-wrap:wrap;gap:4px}.sp-off{opacity:.6}.sp-hnote{margin:0;font-size:13px;color:var(--muted);overflow-wrap:anywhere}.sp-days{flex-wrap:wrap;gap:4px}
-.sp-c-h{display:flex;align-items:center;gap:8px;min-width:0}.sp-c-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-days{flex-wrap:wrap;gap:4px}
 .sp-cbadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;color:#fff;font-size:11px;font-weight:700}
-.sp-c-v{display:flex;align-items:baseline;gap:8px}.sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}
-.sp-spark{display:block;max-width:100%}
-.sp-streak{display:flex;align-items:center;gap:4px;font-size:12.5px;color:var(--muted)}.sp-streak .i{width:14px;height:14px;color:var(--p2)}
-.sp-bcard{display:flex;flex-direction:column;gap:4px;text-align:left;cursor:pointer;color:var(--fg)}.sp-bcard .muted{font-size:12px}
+.sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}
+.sp-streak .i{width:14px;height:14px;color:var(--p2)}
+.sp-bcard .muted{font-size:12px}
 .sp-board{display:grid;grid-template-columns:repeat(var(--n),minmax(220px,1fr));gap:10px;overflow-x:auto;padding-bottom:6px}
 @media (max-width:700px){.sp-board{grid-template-columns:repeat(var(--n),minmax(78vw,1fr))}}
 .sp-panel{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:0;min-height:120px}
 .sp-panel.drop{outline:2px dashed var(--accent);outline-offset:-2px}
-.sp-pbody{display:flex;flex-direction:column;gap:6px}
 .sp-panel .kcard{flex-wrap:wrap}
-.sp-move{max-width:100%;margin-left:auto}
-.sp-pform{padding:10px}.sp-pform legend{font-size:12px;color:var(--muted);padding:0 4px}
 .alert.sp-break{border-left-color:var(--p2)}.alert.sp-break .a-k{color:var(--p2)}
 .alert.sp-cd .a-k span{font-family:var(--f-mono)}
-`);
+  `);
 
 /* ---------- boot ---------- */
 setInterval(() => { try { spTick(); } catch (e) { console.error(e); } }, 1000);

@@ -994,3 +994,9 @@
   const api = { outsideRec, dataBlock, provenance, markAI, toReview, outsideNote, status, ask, askJSON, openWriter, createItems, retrieve, contextBlock, registerProps, slashAsk, keyStore: KS, cfg, setCfg, test: T, promptFor, generateImage, editImage, imgAvail, imageDialog, transcribe, meetingJSON, listModels, timedFetch, replyJSON, chat: { st: CH, send: chatSend, render: renderChat } /* w10a: saved chats and answer actions (js/ai/chat.js) */ };
   Object.assign(AFA, api); entryLayers(AFA, "afa:")("status", "askJSON"); // Layers "afa:status" / "afa:askJSON"; this file calls the plain functions
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/i18n/leftovers.js until 2026-12).
+addStyle(`
+  .w9a-model{gap:6px}
+  .w9a-extra textarea{width:100%;font-family:var(--f-mono);font-size:12px;resize:vertical}
+  .w9a-trlang{max-width:170px}
+`);

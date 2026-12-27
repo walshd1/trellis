@@ -89,6 +89,8 @@ const isBlocked = e => !!e && e.code === "ERR_SSRF_BLOCKED";
 /** An outgoing request that got no HTTP answer: a refused (private) address, a name that does not resolve, a refused or
  *  timed-out connection (the TypeError safeFetch throws, like global fetch). Callers give all of them one message. */
 const isUnreachable = e => isBlocked(e) || e instanceof TypeError;
+/** vet() refused a host name after looking it up: it was not found, or it resolves to a private address (one error for both). */
+const isUnknownName = e => !!e && e.byLookup === true;
 const fetchFailed = (cause, message = "fetch failed") => Object.assign(new TypeError(message), { cause });
 const hostOf = u => u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 const defaultLookup = host => dns.promises.lookup(host, { all: true, verbatim: true }); // looked up at call time (tests shim it)
@@ -134,15 +136,21 @@ function createSafeFetch(opts = {}) {
     const u = raw instanceof URL ? raw : checkSyntax(raw, o);
     const host = hostOf(u); const allowed = allow.has(host);
     const what = o.what || "address";
+    const priv = () => new BlockedError(`the ${what} is on a private network${allowHint}`);
     let addrs;
-    if (net.isIP(host)) addrs = [{ address: host, family: net.isIP(host) }];
+    if (net.isIP(host)) { if (!allowed && ipBlocked(host)) throw priv(); addrs = [{ address: host, family: net.isIP(host) }]; } // an address written as a number
     else {
-      if (!allowed && (host === "localhost" || host.endsWith(".localhost") || !host.includes("."))) throw new BlockedError(`the ${what} is on a private network${allowHint}`);
-      try { addrs = await lookup(host); } catch (e) { throw fetchFailed(e, `the ${what}'s host name could not be found`); }
+      if (!allowed && (host === "localhost" || host.endsWith(".localhost") || !host.includes("."))) throw priv();
+      // A host NAME that is not found and one that resolves to a private address throw the same error (class, message,
+      // no status; byLookup), so no caller can tell a token holder which names exist inside the server's network. The
+      // refusal itself is the error's cause, for the operator's log. An address written as a number, and localhost,
+      // are still refused as private (BlockedError).
+      const unknown = cause => Object.assign(fetchFailed(cause, `the ${what}'s host name could not be found, or it is on a private network${allowHint}`), { byLookup: true });
+      try { addrs = await lookup(host); } catch (e) { throw unknown(e); }
       if (!Array.isArray(addrs)) addrs = addrs && addrs.address ? [addrs] : [];
+      if (!addrs.length) throw unknown(null);
+      if (!allowed && addrs.some(a => ipBlocked(a.address))) throw unknown(priv());
     }
-    if (!addrs.length) throw fetchFailed(null, `the ${what}'s host name could not be found`);
-    if (!allowed && addrs.some(a => ipBlocked(a.address))) throw new BlockedError(`the ${what} is on a private network${allowHint}`);
     const a = addrs[0];
     return { address: a.address, family: a.family || net.isIP(a.address) };
   }
@@ -229,4 +237,4 @@ function createSafeFetch(opts = {}) {
   return { fetch: safeFetch, vet, checkSyntax, checkSaved, isAllowed };
 }
 
-module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable };
+module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable, isUnknownName };

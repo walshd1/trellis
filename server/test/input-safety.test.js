@@ -124,7 +124,7 @@ describe("ISF untrusted input", () => {
   });
 
   test("ISF-09 task sources follow a paging 'next' link only on the same origin (the token goes with it)", async () => {
-    const GX = require("../vendor/integrations-extra.js");
+    const GX = require("../vendor/sources.js");
     const seen = [];
     const fakeFetch = async (url, init) => {
       seen.push({ url: String(url), auth: (init && init.headers && (init.headers["PRIVATE-TOKEN"] || init.headers.Authorization)) || null });

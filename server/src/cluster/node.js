@@ -53,7 +53,7 @@
  * API: createClusterNode({config, store, logger, clock, nsSet, devices, eventStream, live, ha, audit, spaces, bus, hooks}) → {preRoute(req,
  * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index, peer}. stats(): {node_libraries,
  * node_index_publish_failures_total}. hooks.beforeFinalCopy({move}) → Promise: a test seam awaited at the start of a
- * move's final copy (createApp opts.clusterHooks; test/o-cluster-slow-final.js). Tests: test/o-cluster*.test.js.
+ * move's final copy (createApp opts.clusterHooks; test/cluster-slow-final.js). Tests: test/cluster*.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -422,7 +422,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   async function finalRun(job, b) {
     const stillOn = () => { if (job.aborted) throw clusterError(409, "aborted", "the move was aborted"); };
     if (!job.copied) throw clusterError(409, "not_copied", "the first copy is not finished");
-    if (hooks && typeof hooks.beforeFinalCopy === "function") await hooks.beforeFinalCopy({ move: b.move }); // tests: a slow final copy (test/o-cluster-slow-final.js)
+    if (hooks && typeof hooks.beforeFinalCopy === "function") await hooks.beforeFinalCopy({ move: b.move }); // tests: a slow final copy (test/cluster-slow-final.js)
     stillOn();
     const exp = checkExports(b.exports, job.group);
     let files = 0, bytes = 0;

@@ -3,7 +3,7 @@
  * taskLink, taskDetailsText) and ACT_LABEL. Loads at start-up (an index.html script). The drawer's body, editors and ACT
  * handlers are js/tasks/drawer-ui.js, the Lazy group "drawer" (loaded when idle, or on first use); every handler keeps an
  * ACT stub here. ACT handlers: att-open, and stubs for drawer-ui.js's (lp-pick, d-*, rem-*, rel-*, cmt-*, rec-*, act-*,
- *   copy-ident, myday-toggle, ai-steps, ai-steps-apply, del-file, del-step, link-del). Registers: Layer points: act:lp-pick,
+ *   copy-ident, copy-branch, myday-toggle, ai-steps, ai-steps-apply, del-file, del-step, link-del). Registers: Layer points: act:lp-pick,
  *   act:cmt-del. Strings: drawer.*, plx.*, w9a.*.
  * Tests: ui-interact.smoke.js, wave9-ai.smoke.js, startup-lazy.smoke.js.
  */
@@ -29,7 +29,7 @@ function drawerWait() {
 }
 /** An ACT stub for a drawer handler: runs it at once when the group is in, else after the load (→ Promise). */
 const drawerAct = k => function (...a) { const u = DUI(); return u ? u.H[k].apply(this, a) : Lazy.use("drawer", () => DUI().H[k].apply(this, a)); };
-["lp-pick", "d-link-task", "d-notes-mode", "d-clear", "d-prio", "d-energy", "d-ctx", "d-tag", "d-color", "d-cover", "del-step", "link-del", "rec-clear", "rec-day", "rem-add", "rem-custom", "rem-del", "rel-add", "rel-del", "cmt-del", "cmt-edit", "cmt-cancel", "cmt-save", "cmt-order", "d-menu", "d-dup", "d-archive", "d-cancel", "d-trash", "d-restore", "d-skip", "d-cancel-series", "d-checklist-reset", "d-backdate", "d-backdate-x", "d-backdate-ok", "d-to-project", "copy-ident", "myday-toggle", "ai-steps", "ai-steps-apply", "del-file", "act-filter", "act-all", "act-open", "d-sec", "d-qdate", "d-copy-title", "d-copy-details", "d-copy-id", "d-copy-link", "d-done-edit", "d-done-x", "d-done-save"].forEach(k => { ACT[k] = drawerAct(k); });
+["lp-pick", "d-link-task", "d-notes-mode", "d-clear", "d-prio", "d-energy", "d-ctx", "d-tag", "d-color", "d-cover", "del-step", "link-del", "rec-clear", "rec-day", "rem-add", "rem-custom", "rem-del", "rel-add", "rel-del", "cmt-del", "cmt-edit", "cmt-cancel", "cmt-save", "cmt-order", "d-menu", "d-dup", "d-archive", "d-cancel", "d-trash", "d-restore", "d-skip", "d-cancel-series", "d-checklist-reset", "d-backdate", "d-backdate-x", "d-backdate-ok", "d-to-project", "copy-ident", "copy-branch", "myday-toggle", "ai-steps", "ai-steps-apply", "del-file", "act-filter", "act-all", "act-open", "d-sec", "d-qdate", "d-copy-title", "d-copy-details", "d-copy-id", "d-copy-link", "d-done-edit", "d-done-x", "d-done-save"].forEach(k => { ACT[k] = drawerAct(k); });
 actLayers("lp-pick", "cmt-del");
 let drawerDepth = 0; // renderDrawer calls in progress (1 = the outer one): an entry keeps state per level
 /** Open the task drawer on task id (Hooks "drawer:open" first), resetting its menu and relation search; draws it and schedules a render. */
@@ -127,14 +127,7 @@ addStyle(`
 .dsec-h{display:flex;align-items:center;gap:8px;width:100%;padding:8px 10px;background:none;border:0;color:var(--fg);font:600 12px var(--f-body);text-transform:uppercase;letter-spacing:.06em;cursor:pointer;text-align:left;min-width:0}
 .dsec-h .i{width:14px;height:14px;transition:transform .15s;flex:0 0 auto;color:var(--muted)}
 .dsec.open>.dsec-h .i{transform:rotate(90deg)}
-.dsec-sum{margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .dsec-b{padding:2px 10px 12px;display:flex;flex-direction:column;gap:14px}
 .dsec-b>.fields{margin:0}
-.d-datecol{display:flex;flex-direction:column;gap:6px;min-width:0}
-.qdates{display:flex;flex-wrap:wrap;gap:4px}
 .qdates .chip{font-size:11.5px;padding:1px 8px}
-.d-done-at{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer}
-.d-done-at:hover{color:var(--accent)}
-.d-archived{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.d-archived span{flex:1 1 160px}
-`);
+  `);

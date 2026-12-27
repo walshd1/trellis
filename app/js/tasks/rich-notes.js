@@ -162,13 +162,9 @@
   if (ACT["ux-img-del"]) Layers.add("act:ux-img-del", (args, inner) => { const el = args[0]; const confirming = !!(el && el.dataset.confirm); const r = inner(args); if (confirming && bgList().some(p => p.id === el.dataset.v)) { setSetting("bgPhotos", bgList().filter(p => p.id !== el.dataset.v)); bgSig = null; } return r; });
   ACT["w5b-bg-sync"] = el => { if (typeof lpSet === "function") lpSet("w5bBgSync", !!el.checked); refresh(); };
   ACT["w5b-bg-share"] = async el => { if (await bgShare(el.dataset.v)) { bgSig = null; refresh(); } };
-  SETTINGS_SECTIONS.push({ id: "w5b-bg", title: () => IT("bgTitle", "Background photo sync"), html: () => {
-    const UXo = window.UX || {}; const synced = new Set(bgList().map(p => p.id)); const local = (UXo.imgMeta || []).filter(m => !synced.has(m.id));
-    const used = bgList().reduce((n, p) => n + (p.size || 0), 0);
-    return `<label class="switch"><input type="checkbox" data-act-change="w5b-bg-sync" ${bgSyncOn() ? "checked" : ""}><span>${esc(IT("bgSyncLbl", "Sync photos I upload as backgrounds"))}<div class="sub">${esc(IT("bgSyncSub", "Photos are made smaller (up to 400 KB each, 6 photos and 1.6 MB in all) and travel with your settings, so backgrounds show on your other devices."))}</div></span></label>
-      <p class="muted w5b-small">${esc(IT("bgUsed", "Synced: {n} photos, {size}.", { n: synced.size, size: fmtSize(used) }))}</p>
-      ${local.length ? `<div class="stack">${local.map(m => `<div class="hstack"><span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">${esc(m.name)}</span><span class="muted w5b-small">${esc(IT("bgLocal", "this device only"))}</span><button type="button" class="btn sm" data-act="w5b-bg-share" data-v="${esc(m.id)}">${esc(IT("bgShare", "Sync this photo"))}</button></div>`).join("")}</div>` : ""}`;
-  } });
+  // Settings → Background sync of rich notes: its HTML is in js/tasks/rich-notes-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-bg", { files: ["js/tasks/rich-notes-section.js"], area: "tasks", kb: 1, ctx: { IT, bgList, bgSyncOn } });
+  Lazy.settings("w5b-bg", { id: "w5b-bg", title: () => IT("bgTitle", "Background photo sync") });
   Object.assign(W._h, { bgAdopt, renderPicker });
 
   addStyle(`

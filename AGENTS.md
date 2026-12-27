@@ -12,8 +12,11 @@ guide; this page is the short list of rules that a change must keep. Security pr
   groups) are described in [app/CONTRACT.md](app/CONTRACT.md) and [app/UI-CONTRACT.md](app/UI-CONTRACT.md): use one;
   never reassign another file's functions.
 - **`app/lib/` is generated** from the ES modules in `app/src/lib/` (`node scripts/esm-lib.js`). Edit `app/src/lib/`.
-- **The sync server (`server/`) uses Node.js built-ins only.** No npm dependencies, runtime or dev; CI fails if
-  `server/package.json` gains one. Node 24 or later (`.nvmrc`).
+- **The sync server (`server/`) uses Node.js built-ins and a short, named list of npm packages**
+  (`scripts/server-deps.test.js` holds the list and the reason for each; today `jose`, loaded only by
+  `server/src/jws.js`). Exact versions, hashes in `server/package-lock.json`, no install scripts, and the root
+  package pins the same versions. A new package needs the maintainer's agreement and a row in that test; CI fails
+  otherwise. Node 24 or later (`.nvmrc`).
 - **`server/vendor/` is generated** from `app/lib/` and app scripts (`cd server && node scripts/vendor.js ../app`).
 - Desktop is Tauri v2 (`desktop/`, Rust); mobile is Capacitor (`mobile/`).
 

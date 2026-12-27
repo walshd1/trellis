@@ -38,7 +38,9 @@
     { "name": "trellis_reopen_task", "description": "Reopen a task (only with Allow changes)." },
     { "name": "trellis_restore_task", "description": "Restore a task from Trash (only with Allow changes)." },
     { "name": "trellis_update_task", "description": "Change task fields (only with Allow changes)." },
-    { "name": "trellis_delete_task", "description": "Move a task to Trash (only with Allow changes)." }
+    { "name": "trellis_delete_task", "description": "Move a task to Trash (only with Allow changes)." },
+    { "name": "trellis_add_project", "description": "Add a project, with sections (only with Allow changes)." },
+    { "name": "trellis_update_project", "description": "Change a project or add sections (only with Allow changes)." }
   ],
   "user_config": {
     "folder": {
