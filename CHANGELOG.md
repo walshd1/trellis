@@ -18,13 +18,19 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
   wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- iOS: "Share to Trellis" is built. `mobile/scripts/setup-native.js` adds the Share Extension to the generated Xcode
+  project as a target of its own (`pbxprojWithShareExtension`: bundle id `app.trellis.tasks.share`, built from
+  `ios/App/ShareExtension`, a dependency of the App target and embedded in it), and gives the app and the extension
+  the App Group entitlement they share the capture queue through. Before, the sources were copied and the target had
+  to be made by hand. A signed build now needs a provisioning profile for each of the two bundle ids, with the App
+  Groups capability; `TRELLIS_IOS_SHARE_EXTENSION=0` leaves the extension and the entitlement out.
+  Tests: app/test/setup-native.test.js SN-07.
 - iOS: the app's own Swift code is now part of the build. `mobile/scripts/setup-native.js` copied the plug-ins
   (App Group, calendar, name resolution, speech), the capture queue and the Shortcuts intents into the generated
   project but put them in no target, and it pointed a `Main.storyboard` at the bridge view controller that the
   Capacitor template no longer has, so the plug-ins were neither compiled nor registered. The script now adds the
   files to the App target (`pbxprojWithSources`) and makes the template's `CapacitorView.swift` create
-  `TrellisBridgeViewController` (`capacitorViewWithBridge`); it stops when neither hook exists. The Share Extension
-  target is still added by hand. Tests: app/test/setup-native.test.js SN-05, SN-06.
+  `TrellisBridgeViewController` (`capacitorViewWithBridge`); it stops when neither hook exists. Tests: app/test/setup-native.test.js SN-05, SN-06.
 - CI: a CodeQL scan of the iOS shell's Swift code (`.github/workflows/codeql-swift.yml`): it generates the Capacitor
   Xcode project, builds it unsigned on macOS, prints each finding and fails on one in the app's own code. Nothing is
   uploaded, because GitHub refuses CodeQL results from a workflow while default setup is on. Weekly, by hand, and
