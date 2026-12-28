@@ -1,41 +1,21 @@
 {
-  "//": "Type check only (npm run typecheck; docs/REFACTOR-PLAN.md step 0.3). Nothing is emitted: the app stays plain classic scripts. Only the files listed here that start with // @ts-check are checked; add a file to both to opt it in. Shared types: types/globals.d.ts.",
+  "//": "Type check of every app script (npm run typecheck = scripts/typecheck.js; docs/testing.md \"Type check\"). Nothing is emitted: the app stays plain classic scripts. checkJs is on for all of js/; the errors left are held per file by the ratchet app/types/tsc-baseline.json. lib/ is generated from the ES modules in src/lib (scripts/esm-lib.js) and is not checked here: types/globals.d.ts declares its globals from the src/lib sources, which src/tsconfig.json checks strictly. The two Web Worker scripts run in their own global scope: tsconfig.worker.json. Shared types: types/globals.d.ts.",
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": false,
+    "checkJs": true,
     "noEmit": true,
     "target": "es2022",
-    "lib": ["dom", "es2022"],
+    "lib": ["dom", "dom.iterable", "es2022"],
     "types": [],
     "strict": false,
     "skipLibCheck": true
   },
-  "files": [
+  "include": [
     "types/globals.d.ts",
-    "js/core/recur.js",
-    "js/io/zip.js",
-    "js/core/storage.js",
-    "js/core/store.js",
-    "js/core/ids.js",
-    "lib/crdt-fields.js",
-    "lib/sync-merge.js",
-    "lib/sync-delta.js",
-    "lib/hlc.js",
-    "lib/bytes.js",
-    "lib/roster.js",
-    "lib/peer-proto.js",
-    "lib/gc-mark.js",
-    "lib/p2p-rdv.js",
-    "js/spaces/identity.js",
-    "js/spaces/peer-rtc.js",
-    "lib/qr.js",
-    "lib/edgeless-model.js",
-    "lib/edgeless-geom.js",
-    "lib/objmodel.js",
-    "lib/seq-text.js",
-    "lib/applock.js",
-    "lib/fileobj.js",
-    "lib/uda.js",
-    "lib/bw-sources.js"
+    "js/**/*.js"
+  ],
+  "exclude": [
+    "js/ai/stt-whisper-worker.js",
+    "js/sync/kdf-worker.js"
   ]
 }

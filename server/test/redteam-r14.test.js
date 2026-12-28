@@ -51,8 +51,11 @@ describe("red team R14: end-to-end encrypted spaces on the server", () => {
     assert.equal(k.json.wraps[1], WRAP(ed.kid));
   });
 
-  test("R14S-02 (R14-01) the vendored roster is the app's lib: the same rosters on the red team's histories", async () => {
-    if (!fs.existsSync(APP_LIB)) return;
+  test("R14S-02 (R14-01) the vendored roster is the app's lib: the same rosters on the red team's histories", async tc => {
+    if (!fs.existsSync(APP_LIB)) { // a visible skip; under TRELLIS_NO_SKIP=1 (CI, which has the app checkout) a failure
+      assert.ok(process.env.TRELLIS_NO_SKIP !== "1", "app/lib/roster.js missing (TRELLIS_NO_SKIP=1: a skipped check fails)");
+      return tc.skip("no app/ checkout: app/lib/roster.js missing");
+    }
     const A = require(APP_LIB);
     const K = () => { const k = deviceKeys(); return Object.assign(k, { signer: signer(k) }); };
     const [p, q, d, b, c, e] = [K(), K(), K(), K(), K(), K()]; const ch = "p2p:r14srv";

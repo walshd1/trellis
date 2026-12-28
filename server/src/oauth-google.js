@@ -18,7 +18,7 @@
  */
 const { readBody, send, HttpError } = require("./http-util");
 const { safeJsonParse } = require("./security");
-const { createSafeFetch } = require("./safe-fetch");
+const { googleOAuthFetch } = require("./fetch-profiles");
 
 const KEEP = ["access_token", "expires_in", "refresh_token", "token_type", "scope"];
 
@@ -26,9 +26,9 @@ const KEEP = ["access_token", "expires_in", "refresh_token", "token_type", "scop
 function createOAuthGoogle({ config, fetchImpl = null }) {
   const configured = () => !!(config.googleClientId && config.googleClientSecret);
   let host = ""; try { host = new URL(config.googleTokenUrl).hostname; } catch { host = ""; }
-  const safe = createSafeFetch({ allowHosts: host ? [host] : [], redirect: "error", timeoutMs: 15000, maxBytes: 64 * 1024, agent: "TrellisSync-OAuth/1" });
+  const safe = googleOAuthFetch(host);
   const doFetch = fetchImpl || safe.fetch;
-  /** The request's fields: form-encoded (as GX.exchangeCode sends) or a JSON object. */
+  /** The request's fields: form-encoded (as Sources.exchangeCode sends) or a JSON object. */
   async function fields(req) {
     const buf = await readBody(req, 16 * 1024); const text = buf.toString("utf8");
     if (/json/i.test(String(req.headers["content-type"] || ""))) { let j; try { j = safeJsonParse(text || "{}", { maxDepth: 4 }); } catch { throw new HttpError(400, "invalid JSON body"); } return j && typeof j === "object" ? j : {}; }

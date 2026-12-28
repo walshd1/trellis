@@ -4,15 +4,16 @@
    map, so j/k, Enter, ?, / and the s-chords keep working everywhere. Key choices come from the products' published
    shortcut lists (see docs/BENCH-CLOSED.md, docs/BENCH-SUPERPROD.md, docs/BENCH-VIKUNJA.md); browser-reserved keys
    (Ctrl+N/T/W/1–9) are replaced by Alt variants and noted in the help sheet.
- * Loads at start-up (index.html); defines the globals KEY_PRESET_IDS, KEY_PRESET_LABELS, KP {P, handle, keyName} and presetHelp
+ * Loads at start-up (index.html); defines the globals KEY_PRESET_IDS, KEY_PRESET_LABELS, KP {P, handle, keyName, typing} and presetHelp
  * (the Help sheet of these presets, called by js/core/main.js helpModal). The capture listener first runs the edit key and
- * window.uxKeyHook (js/settings/key-rebinding.js). ACT: form:kp-subtask. Node: requiring it gives {KEY_PRESET_IDS}.
+ * window.uxKeyHook (js/settings/key-rebinding.js). ACT: form:kp-subtask.
  * Tests: test/bench-features.smoke.js, test/fixes-data.smoke.js. */
 "use strict";
 const KEY_PRESET_IDS = ["standard", "vim", "emacs", "todoist", "things", "superprod", "vikunja", "plane"];
 const KEY_PRESET_LABELS = { standard: "Standard (Mindwtr)", vim: "Vim", emacs: "Emacs", todoist: "Todoist", things: "Things", superprod: "Super Productivity", vikunja: "Vikunja", plane: "Plane" };
 const KP = (() => {
-  const typing = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable || !!(el.closest && el.closest("[data-keys-own]"))); // [data-keys-own]: a widget with its own keys (js/whiteboard/edgeless.js)
+  /** Whether keys typed at el belong to it: a field (isTypingEl, js/core/core.js) or a widget with its own keys ([data-keys-own], js/whiteboard/edgeless.js). */
+  const typing = el => isTypingEl(el) || !!(el && el.closest && el.closest("[data-keys-own]"));
   const cur = curTask; // js/core/core.js
   const qa = () => { const q = $("#qa"); if (q) q.focus(); else if (typeof openCapture === "function") openCapture(); };
   /** Open the task in the drawer and focus a field (selector list: first match wins). */
@@ -154,12 +155,12 @@ const KP = (() => {
     if (mod) { const c = e.code || ""; if (/^Key[A-Z]$/.test(c)) k = c.slice(3).toLowerCase(); else if (/^Digit\d$/.test(c)) k = c.slice(5); else if (k.length === 1) k = k.toLowerCase(); }
     return (e.ctrlKey || e.metaKey ? "Ctrl+" : "") + (e.altKey ? "Alt+" : "") + (e.shiftKey && (mod || k.length > 1) ? "Shift+" : "") + k;
   };
-  /** Shift+Enter (Vim e, Emacs Ctrl+E): open the selected task for editing. The Rename key (F2): in-row rename (W13A). */
+  /** Shift+Enter (Vim e, Emacs Ctrl+E): open the selected task for editing. The Rename key (F2): in-row rename (InlineRename). */
   function editKey(e) {
     if (e.isComposing || typing(e.target) || !$("#modalWrap").hidden || document.querySelector(".cap-wrap:not([hidden])") || (window.UX && UX.rec) || /^(BUTTON|A|SUMMARY)$/.test(e.target.tagName || "")) return false;
     const n = keyName(e), pre = S.settings.keyPreset, t = cur(); if (!t) return false;
     if (n === "Shift+Enter" || (pre === "vim" && n === "e") || (pre === "emacs" && n === "Ctrl+e")) return openTaskEdit(t.id), true;
-    return n === (window.UX && UX.effKey ? UX.effKey("rename") : "F2") && W13A.f2Row() && W13A.rename(t.id);
+    return n === (window.UX && UX.effKey ? UX.effKey("rename") : "F2") && InlineRename.f2Row() && InlineRename.rename(t.id);
   }
   /** Handle a key for the active preset; returns true when it was used. */
   function handle(e) {
@@ -180,7 +181,7 @@ const KP = (() => {
     return false;
   }
   window.addEventListener("keydown", e => { if (handle(e)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
-  return { P, handle, keyName };
+  return { P, handle, keyName, typing };
 })();
 /** Help sheet for the four extra presets; returns true when it rendered one (main.js helpModal). */
 function presetHelp(preset) {
@@ -192,4 +193,3 @@ function presetHelp(preset) {
   openModal(`<h2>Keyboard shortcuts</h2><p class="sub">${esc(KEY_PRESET_LABELS[preset])} preset. Keys it doesn't define work as in the Standard preset. Change it in Settings → Keyboard.</p><div class="help-grid kp-help" data-preset="${esc(preset)}">${p.help.map(([k, d]) => `<div><span class="kbd">${esc(k)}</span> ${esc(d)}</div>`).join("")}<div><span class="kbd">?</span> This help</div><div><span class="kbd">Esc</span> Close / clear</div></div>${typeof qaHelpTable === "function" ? qaHelpTable() : ""}<div class="row-btns"><button class="btn primary" data-act="close-modal">Close</button></div>`);
   return true;
 }
-if (typeof module !== "undefined") module.exports = { KEY_PRESET_IDS };

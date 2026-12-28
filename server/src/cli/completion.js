@@ -14,17 +14,28 @@
  * `trellis completion fish > ~/.config/fish/completions/trellis.fish`.
  */
 
+// The candidate lists are data: they are read line by line and matched as literal prefixes, never passed through
+// compgen -W or eval (which would expand $(…), backticks and globs in them), and each reply is printf %q-quoted so the
+// line the user runs holds the name as typed. Plain bash 3.2 (macOS) has no mapfile, hence the read loop.
 const BASH = `# bash completion for trellis. Install: eval "$(trellis completion bash)" in ~/.bashrc
+_trellis_reply() {
+  local w q
+  while IFS= read -r w; do
+    [[ -n "$w" && "$w" == "$2"* ]] || continue
+    printf -v q '%q' "$w"; COMPREPLY+=("$1$q")
+  done
+}
 _trellis_complete() {
-  local line="\${COMP_LINE:0:COMP_POINT}" cur pre="" IFS=$'\\n'
+  local line="\${COMP_LINE:0:COMP_POINT}" cur pre=""
   cur="\${line##*[[:space:]]}"
+  COMPREPLY=()
   case "$cur" in
     project:*|pro:*|proj:*)
       [[ "$COMP_WORDBREAKS" == *:* ]] || pre="\${cur%%:*}:"
-      COMPREPLY=($(compgen -P "$pre" -W "$(command trellis _projects 2>/dev/null)" -- "\${cur#*:}")) ;;
-    +*) COMPREPLY=($(compgen -P "+" -W "$(command trellis _tags 2>/dev/null)" -- "\${cur#+}")) ;;
-    -?*) COMPREPLY=($(compgen -P "-" -W "$(command trellis _tags 2>/dev/null)" -- "\${cur#-}")) ;;
-    *) COMPREPLY=($(compgen -W "$(command trellis _commands 2>/dev/null)" -- "$cur")) ;;
+      _trellis_reply "$pre" "\${cur#*:}" < <(command trellis _projects 2>/dev/null) ;;
+    +*) _trellis_reply + "\${cur#+}" < <(command trellis _tags 2>/dev/null) ;;
+    -?*) _trellis_reply - "\${cur#-}" < <(command trellis _tags 2>/dev/null) ;;
+    *) _trellis_reply "" "$cur" < <(command trellis _commands 2>/dev/null) ;;
   esac
 }
 complete -o default -F _trellis_complete trellis
@@ -34,11 +45,12 @@ const ZSH = `#compdef trellis
 # zsh completion for trellis. Install: source <(trellis completion zsh) in ~/.zshrc (after compinit)
 _trellis() {
   local cur=\${words[CURRENT]}
+  local -a c
   case $cur in
-    (project:*|pro:*|proj:*) compadd -P "\${cur%%:*}:" -- \${(f)"$(command trellis _projects 2>/dev/null)"} ;;
-    (+*) compadd -P + -- \${(f)"$(command trellis _tags 2>/dev/null)"} ;;
-    (-?*) compadd -P - -- \${(f)"$(command trellis _tags 2>/dev/null)"} ;;
-    (*) compadd -- \${(f)"$(command trellis _commands 2>/dev/null)"} ;;
+    (project:*|pro:*|proj:*) c=("\${(@f)$(command trellis _projects 2>/dev/null)}"); compadd -P "\${cur%%:*}:" -- "\${(@)c:#}" ;;
+    (+*) c=("\${(@f)$(command trellis _tags 2>/dev/null)}"); compadd -P + -- "\${(@)c:#}" ;;
+    (-?*) c=("\${(@f)$(command trellis _tags 2>/dev/null)}"); compadd -P - -- "\${(@)c:#}" ;;
+    (*) c=("\${(@f)$(command trellis _commands 2>/dev/null)}"); compadd -- "\${(@)c:#}" ;;
   esac
 }
 compdef _trellis trellis
@@ -58,14 +70,16 @@ function commands(all, aliases, rc = {}) {
   const user = Object.keys(rc).filter(k => /^alias\.[^.\s]+$/.test(k)).map(k => k.slice(6));
   return [...new Set([...all, ...Object.keys(aliases), ...user])].filter(w => !w.startsWith("_") && /^[\w.?-]+$/.test(w)).sort();
 }
+/** A name offered as a completion: no whitespace, control or format (bidi) characters, at most 200 characters. */
+const offerable = n => typeof n === "string" && n.length > 0 && n.length <= 200 && !/[\s\p{Cc}\p{Cf}]/u.test(n);
 /** The dotted paths of the live projects, sorted (pathOf(projects, id) → names innermost first, as model.projPath). */
 function projectNames(data, pathOf) {
   return [...new Set(Object.values(data.projects || {}).filter(p => p && !p.deletedAt).map(p => pathOf(data.projects, p.id).reverse().join(".")))]
-    .filter(n => n && !/[\s\n]/.test(n)).sort((a, b) => a.localeCompare(b));
+    .filter(offerable).sort((a, b) => a.localeCompare(b));
 }
 /** The tags on open tasks, sorted. */
 function tagNames(data, isOpen) {
-  const s = new Set(); for (const t of data.tasks || []) if (isOpen(t)) for (const g of t.tags || []) if (typeof g === "string" && g && !/\s/.test(g)) s.add(g);
+  const s = new Set(); for (const t of data.tasks || []) if (isOpen(t)) for (const g of t.tags || []) if (offerable(g)) s.add(g);
   return [...s].sort((a, b) => a.localeCompare(b));
 }
 

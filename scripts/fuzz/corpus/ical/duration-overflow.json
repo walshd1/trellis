@@ -1,0 +1,18 @@
+{
+ "target": "ical",
+ "sig": "PropertyError: due is a real date @ ",
+ "found": {
+  "seed": "1",
+  "iter": 0
+ },
+ "note": "Low (data quality): DTSTART with a DURATION too large for a Date (P99999999999999999999W) gave the due date \"NaN-NaN-NaNTNaN:NaN\". Found at seed 1 in the first runs. Fixed in server/src/caldav.js icsToFields.",
+ "input": {
+  "task": {
+   "id": "t",
+   "title": "S"
+  },
+  "mutate": 1,
+  "k": 0,
+  "text": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VTODO\r\nUID:x@t\r\nSUMMARY:S\r\nDTSTART:20261206T100000\r\nDURATION:P99999999999999999999W\r\nEND:VTODO\r\nEND:VCALENDAR"
+ }
+}

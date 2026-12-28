@@ -1,0 +1,13 @@
+{
+ "target": "inert",
+ "sig": "PropertyError: inertImages: rendered, it has a <img> tag @ ",
+ "found": {
+  "seed": "1",
+  "iter": 4594
+ },
+ "note": "Medium (NET-02 bypass, privacy): marked unescapes \"\\\\[\" inside a link label, so the inert spelling \"!\\\\[\" of an image nested in a link label (\"[a [![i](h)](u)\") rendered as a remote <img> when the task was opened. Found at seed 1 iteration 4594. Fixed in server/src/email-in.js: \"![\" becomes \"\\\\!\\\\[\".",
+ "input": {
+  "mode": "text",
+  "s": "[a [![i](https://t.example/p.gif)](https://t.example/u)\n[!\\\\[ [![i](h)](u) \\\\![x](y) \\\\\\\\![z](w)"
+ }
+}

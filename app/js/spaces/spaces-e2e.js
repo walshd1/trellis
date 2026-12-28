@@ -39,23 +39,31 @@
 const TrellisSpacesE2E = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const G = /** @type {any} */ (globalThis);
-  const lib = (name, path) => (typeof G[name] === "object" && G[name]) || (typeof module === "object" && module ? require(path) : null);
+  /* A library by its page name, required in Node. get is a thunk (() => TrellisRoster): the page's libraries are top-level
+     consts of classic scripts, so they are not properties of globalThis (a lookup there found none of them in a browser,
+     and step P5 below never ran); js/spaces/spaces.js E2E_LIBS loads them before this file. */
+  const lib = (get, path) => { let v = null; try { v = get(); } catch (e) { /* not loaded */ } return (typeof v === "object" && v) || (typeof module === "object" && module ? require(path) : null); };
   const subtle = () => G.crypto.subtle;
   const te = new TextEncoder(), td = new TextDecoder();
-  /** Base64 of bytes (btoa in chunks, Buffer in Node). */
-  const toB64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return G.btoa ? G.btoa(s) : G.Buffer.from(s, "binary").toString("base64"); };
-  /** Bytes of a base64 string (atob, Buffer in Node). */
-  const fromB64 = s => { const b = G.atob ? G.atob(String(s)) : G.Buffer.from(String(s), "base64").toString("binary"); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  // lib/bytes.js: a page global, loaded first by js/spaces/spaces.js E2E_LIBS; required in Node
+  const { toB64, fromB64, cat, hex } = (typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js");
   const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   const rand = n => { const b = new Uint8Array(n); G.crypto.getRandomValues(b); return b; };
-  const cat = (a, b) => { const o = new Uint8Array(a.length + b.length); o.set(a, 0); o.set(b, a.length); return o; };
   const sha = async b => new Uint8Array(await subtle().digest("SHA-256", b));
+  /** A signer's answer as base64 text (a signer gives text or the raw signature bytes). */
+  const sigText = s => (typeof s === "string" ? s : toB64(new Uint8Array(s)));
   const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
   const own = (o, k) => plain(o) && Object.prototype.hasOwnProperty.call(o, k);
   const isFn = f => f instanceof Function;
   const ERR = (code, message, extra) => Object.assign({ code, message }, extra || {});
   const EDIT = { owner: 1, admin: 1, editor: 1 }, COMMENT = { owner: 1, admin: 1, editor: 1, commenter: 1 };
+  /* A batch whose signer the signed member list does not hold (`unknown_signer`): dropped and its place passed, like a
+     cutoff or demoted batch below, so one such batch in the relay never stops the space's sync (the invariant above).
+     Its signer is in no member's position, so taking the place loses no member's own data. Integrity failures on a
+     member's own node (node_not_owned, bad_signature, tampered) and ordering codes (replay/gap/fork/claim_chain) keep
+     their own handling — they are refused, never silently passed, since their node has a rightful owner whose place
+     must not be taken on the strength of a forged batch. Tests: test/e2e-spaces-hostile.smoke.js R13S-05. */
   const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MID_RE = /^m[0-9a-f]{16}$/, CID_RE = /^[A-Za-z0-9_-]{1,40}$/;
   const LIVE_WINDOW = 30000, CMT_MAX_TEXT = 10000, RV = 2; // RV: the roster protocol (2: checkpoints, red team R16-07)
   const keyAad = (spaceId, epoch, kid) => JSON.stringify(["trellis-space-key", spaceId, epoch, kid]);
@@ -95,7 +103,7 @@ const TrellisSpacesE2E = (() => {
     const m = Object.assign({ kid: signer.kid, ctr: Number(meta.ctr) || 0, at: Date.now(), vector: meta.vector || {} }, meta.partial === true ? { partial: true } : {}, typeof meta.deviceId === "string" ? { deviceId: meta.deviceId } : {},
       plain(meta.ivs) ? { ivs: meta.ivs } : {}, Array.isArray(meta.rh) ? { rh: meta.rh, re: meta.re } : {});
     e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv, additionalData: aadS4(e) }, key, te.encode(PTS4 + JSON.stringify(m) + "\n" + text))));
-    const s = await signer.sign(await sigInS4(e)); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+    e.sig = sigText(await signer.sign(await sigInS4(e)));
     return e;
   }
   /** Check a v4 snapshot's shape and signature (signPub: the writer's key from the roster), then decrypt it → {text, meta};
@@ -142,16 +150,21 @@ const TrellisSpacesE2E = (() => {
     } catch (e) { throw ERR("bad_wrap", "The invite's key did not open: the link is wrong, or the server changed it."); }
   }
 
+  /** k_inv → the key join proofs are made with (base64url of HKDF(k_inv, "trellis-join-v3")). The inviting device keeps this
+      and not k_inv: it checks proofs, and cannot open the invite's key wrap (a copy of the device's storage plus the wrap
+      the server holds no longer gives the space key). */
+  async function proofKey(kinv) {
+    const base = await subtle().importKey("raw", typeof kinv === "string" ? fromB64u(kinv) : kinv, "HKDF", false, ["deriveBits"]);
+    return b64u(new Uint8Array(await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: te.encode("trellis-join-v3") }, base, 256)));
+  }
   /** A link joiner's proof that it opened one invite link (the server cannot make one, nor can any member: red team
-      R14-08): "p3.<epoch>.<tag>.<mac>", mac = HMAC-SHA256(HKDF(k_inv, "trellis-join-v3"), JSON [spaceId, epoch, kid, tag,
-      role]). k_inv is the link fragment's key (bytes, or its base64url): only the link's holder and the admin's device that
-      made it (its invite record) know it; K_s, which every member holds, no longer makes a proof (the "p2" format, keyed
+      R14-08): "p3.<epoch>.<tag>.<mac>", mac = HMAC-SHA256(pk, JSON [spaceId, epoch, kid, tag, role]), pk = proofKey(k_inv)
+      = HKDF(k_inv, "trellis-join-v3"). k_inv is the link fragment's key: only the link's holder knows it, and the admin's
+      device that made the link keeps pk (its invite record); K_s, which every member holds, no longer makes a proof (the "p2" format, keyed
       on K_s, is refused). Bound to the invite and its role (R13-02); an admin's device takes it only for the current
       epoch and an invite it has a record of. */
-  async function joinProof(spaceId, epoch, kinv, kid, tag, role) {
-    const base = await subtle().importKey("raw", typeof kinv === "string" ? fromB64u(kinv) : kinv, "HKDF", false, ["deriveBits"]);
-    const bits = await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: te.encode("trellis-join-v3") }, base, 256);
-    const k = await subtle().importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  async function joinProof(spaceId, epoch, pk, kid, tag, role) {
+    const k = await subtle().importKey("raw", fromB64u(pk), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     return "p3." + epoch + "." + tag + "." + b64u(new Uint8Array(await subtle().sign("HMAC", k, te.encode(JSON.stringify([spaceId, epoch, kid, tag, role])))));
   }
   const PROOF_RE = /^p3\.(\d{1,9})\.([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/;
@@ -179,8 +192,8 @@ const TrellisSpacesE2E = (() => {
    * header): the signed roster, epoch keys and their rotation, invites, the snapshot / batch codec, sealed comments,
    * live messages and boxes, and garbage-collection state. Returns that API. */
   function create(env) {
-    const TS = env.Sync || lib("TrellisSync", "../sync/sync.js");
-    const R = env.Roster || lib("TrellisRoster", "../../lib/roster.js");
+    const TS = env.Sync || lib(() => TrellisSync, "../sync/sync.js");
+    const R = env.Roster || lib(() => TrellisRoster, "../../lib/roster.js");
     const ID = env.identity;
     const spaceId = env.spaceId, ch = "space:" + spaceId;
     const now = () => (env.now ? env.now() : Date.now());
@@ -271,6 +284,8 @@ const TrellisSpacesE2E = (() => {
     const maxEpoch = () => Math.max(0, ...raws.keys());
 
     /* ---------- roster and keys ---------- */
+    // (scripts/mutate.js preset spaces-e2e: the refusal tests pin every check between these markers)
+    // mutate:begin spaces-e2e
     /** Red team R16-01: what this device has seen of the roster (meta "rosterSeen": the root, its n, the owner, the ops
         applied as 16-hex prefixes) refuses a served roster that goes back to an earlier root or leaves out an op it applied, and a
         checkpoint whose past this device does not hold unless it is signed by the owner this device knew, or its owner chain
@@ -336,7 +351,7 @@ const TrellisSpacesE2E = (() => {
     // an op is stamped later than every parent (red team R13-01: the roster ignores one that is not)
     const atOn = parents => (env.rosterOps && env.rosterOps.atFor ? env.rosterOps.atFor(parents, hlc()) : hlc());
     async function signOp(body, parents) { const ps = parents || heads(); return R.signOp({ ch, parents: ps, at: atOn(ps), op: body }, await signer()); }
-    async function wrapTo(dhPub, kid, epoch, raw) { return (ID.wrapFor || lib("TrellisIdentity", "./identity.js").wrapFor)(dhPub, raw, keyAad(spaceId, epoch, kid)); }
+    async function wrapTo(dhPub, kid, epoch, raw) { return (ID.wrapFor || lib(() => TrellisIdentity, "./identity.js").wrapFor)(dhPub, raw, keyAad(spaceId, epoch, kid)); }
 
     /** The creator starts the roster: epoch 1's key, wrapped to itself in the signed genesis. */
     async function genesis(name) {
@@ -387,7 +402,7 @@ const TrellisSpacesE2E = (() => {
       const b = await env.rosterOps.checkpointBody();
       return post([await R.signOp({ ch, parents: b.parents, at: atOn(b.parents), op: b.op }, await signer())]);
     }
-    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, kinv}} (kinv: the link key, R14-08).
+    /* Link invites this device made (red team R13-02/03): device meta "invites" {tag: {epoch, role, exp, max, used, id?, pk}} (pk: the proof key made from the link key, R14-08; never the link key itself).
        Only these let a member in without a person: for the current epoch, the invite's own role, within its expiry and uses.
        A rotation drops them (the server's copies are revoked too): a link made before it no longer lets anyone in. */
     const invites = () => { const o = M("invites", {}); return plain(o) ? o : {}; };
@@ -402,6 +417,8 @@ const TrellisSpacesE2E = (() => {
     async function maintain(view) {
       const s = await refresh(); const mine = await ident(); const role = s.role(mine.kid); const done = [];
       if (role !== "owner" && role !== "admin") return done;
+      // records made before the proof key was kept alone: k_inv is replaced by it (so every record below has pk)
+      const old = invites(); if (Object.values(old).some(r => plain(r) && typeof r.kinv === "string")) { const nu = {}; for (const [t, r] of Object.entries(old)) { nu[t] = r; if (plain(r) && typeof r.kinv === "string") { nu[t] = Object.assign({}, r, { pk: await proofKey(r.kinv) }); delete nu[t].kinv; } } MS("invites", nu); }
       const can = r => (role === "owner" ? r !== "owner" : r === "editor" || r === "commenter" || r === "viewer");
       for (const m of (view && Array.isArray(view.members) ? view.members : [])) {
         if (!m || !KID_RE.test(String(m.kid)) || s.members.has(m.kid)) continue;
@@ -409,8 +426,8 @@ const TrellisSpacesE2E = (() => {
         // proof, nor can anyone holding only an older epoch's key)
         const pm = PROOF_RE.exec(String(m.proof || "")); const pe = pm ? Number(pm[1]) : 0;
         const all = invites(); const rec = pm && own(all, pm[2]) && plain(all[pm[2]]) ? all[pm[2]] : null;
-        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof rec.kinv !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
-        if ((await joinProof(spaceId, pe, rec.kinv, m.kid, pm[2], rec.role)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof rec.pk !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        if ((await joinProof(spaceId, pe, rec.pk, m.kid, pm[2], rec.role)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
         try {
           await add(m, rec.role); done.push({ add: m.kid, role: rec.role });
           const cur = invites(); if (own(cur, pm[2])) MS("invites", Object.assign({}, cur, { [pm[2]]: Object.assign({}, cur[pm[2]], { used: (Number(cur[pm[2]].used) || 0) + 1 }) }));
@@ -418,9 +435,17 @@ const TrellisSpacesE2E = (() => {
           const auto = (M("autoAdded", []) || []).slice(-19); auto.push({ kid: m.kid, name: String(m.name || "").slice(0, 80), role: rec.role, at: now() }); MS("autoAdded", auto);
         } catch (e) { done.push({ fail: m.kid, code: e && e.code }); }
       }
+      // members a hosted organisation took out (the server revoked their tokens; view.rekey, server/src/space-e2e.js): the
+      // signed removal and a new key, now (the server holds no key, so only a device can); one this device's role can't
+      // remove (an admin) waits for the owner's device
+      for (const kid of (view && view.rekey && Array.isArray(view.rekey.kids) ? view.rekey.kids : []).slice(0, 50)) {
+        if (!KID_RE.test(String(kid)) || !s.isActive(kid) || !can(s.role(kid))) continue;
+        try { await remove(kid); done.push({ remove: kid }, { rotate: roster.epoch }); } catch (e) { done.push({ fail: kid, code: e && e.code }); }
+      }
       // a removal after the last rotation (the order): rotate
       const s2 = roster; let lastRm = -1, lastRot = -1;
-      s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = env.rosterOps && env.rosterOps.ops().find(o => o.id === id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
+      const opOf = new Map((env.rosterOps ? env.rosterOps.ops() : []).map(o => [o.id, o])); // read once: ops() sorts the whole roster
+      s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = opOf.get(id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
       // an active member without a wrap of the current epoch (let in concurrently with the rotation, R13-01): rotate too
       const unwrapped = [...s2.members.values()].some(m => m.status === "active" && m.dhPub && !s2.wrapFor(m.kid, s2.epoch));
       if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
@@ -437,19 +462,20 @@ const TrellisSpacesE2E = (() => {
       const role = ROLE_RE.test(String(o.role)) ? o.role : "editor";
       const w = await inviteWrap(spaceId, ep, raw, role);
       const ttl = Math.min(Math.max(60, Number(o.expiresIn) || 172800), 30 * 86400);
-      const all = Object.assign({}, invites()); all[w.tag] = { epoch: ep, role, exp: now() + ttl * 1000 + 60000, max: Math.min(100, Math.max(1, Number(o.maxUses) || 1)), used: 0, kinv: w.kinv }; // k_inv kept to check join proofs (R14-08)
+      const all = Object.assign({}, invites()); all[w.tag] = { epoch: ep, role, exp: now() + ttl * 1000 + 60000, max: Math.min(100, Math.max(1, Number(o.maxUses) || 1)), used: 0, pk: await proofKey(w.kinv) }; // the proof key, not k_inv, kept to check join proofs (R14-08)
       const keys = Object.keys(all); if (keys.length > 50) keys.sort((a, b) => all[a].exp - all[b].exp).slice(0, keys.length - 50).forEach(k => { delete all[k]; });
       MS("invites", all); return w;
     }
     function linkMade(tag, inviteId) { const all = invites(); if (own(all, tag) && typeof inviteId === "string") MS("invites", Object.assign({}, all, { [tag]: Object.assign({}, all[tag], { id: inviteId.slice(0, 64) }) })); }
     /** Joined by a link: keep the invite's key as a wrap to this device's own key; → {epoch, role, proof}. The role is the
         one sealed in the wrap; a server that states another one (role from preview) changed the invite. */
-    async function takeInvite(keyWrap, kinv, said) {
-      const o = await openInviteWrap(spaceId, keyWrap, kinv); const mine = await ident();
+    async function takeInvite(keyWrap, kinv, said, want) {
+      const o = await openInviteWrap(spaceId, keyWrap, kinv); const mine = await ident(), tag = await inviteTag(keyWrap);
       if (o.role && said && said !== o.role) throw ERR("bad_wrap", "The server states another role than the invite's: it was not used.");
+      if (want && (want.epoch !== o.epoch || want.tag !== tag)) throw ERR("bad_wrap", "The server gave another key than the one it named before the join: it was not used.");
       const sw = Object.assign({}, M("selfWraps", {}) || {}); sw[o.epoch] = await wrapTo(mine.dhPub, mine.kid, o.epoch, o.raw); MS("selfWraps", sw);
       await setKey(o.epoch, o.raw);
-      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, kinv, mine.kid, await inviteTag(keyWrap), o.role) : null };
+      return { epoch: o.epoch, role: o.role, proof: o.role ? await joinProof(spaceId, o.epoch, await proofKey(kinv), mine.kid, tag, o.role) : null };
     }
 
     /* ---------- the sync codec (js/sync/sync-delta.js encSync, js/sync/sync.js runEncSnapshot) ---------- */
@@ -490,7 +516,7 @@ const TrellisSpacesE2E = (() => {
        sealed snapshots the devices compact the relay with no longer carry those tombstones: the relay collects without
        reading anything or trusting itself. State: this space's device meta "gc" {low, hist, hwAt, ctr, peers: {kid: {have,
        seen, hist}}}. */
-    const GM = lib("TrellisGcMark", "../../lib/gc-mark.js"), PP = lib("TrellisPeerProto", "../../lib/peer-proto.js"), SMx = lib("TrellisSyncMerge", "../../lib/sync-merge.js");
+    const GM = lib(() => TrellisGcMark, "../../lib/gc-mark.js"), PP = lib(() => TrellisPeerProto, "../../lib/peer-proto.js"), SMx = lib(() => TrellisSyncMerge, "../../lib/sync-merge.js");
     const gcHw = new Map(); // "iv|sig" → hw sealed in a batch opened, until it is committed
     let gcCache = null;
     const gcSt = () => { const g = M("gc", null); return Object.assign({ low: {}, hist: [], hwAt: {}, ctr: 0, peers: {} }, plain(g) ? JSON.parse(JSON.stringify(g)) : {}); };
@@ -572,6 +598,7 @@ const TrellisSpacesE2E = (() => {
           catch (e) {
             if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
+            if (e && e.code === "unknown_signer") return skip("unknown_signer"); // a non-member's batch is dropped, its place passed (never a wedge)
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
             if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) {
               claimNewer(s, b.kid, Number(e.epoch));
@@ -677,6 +704,7 @@ const TrellisSpacesE2E = (() => {
       return c;
     }
 
+    // mutate:end spaces-e2e
     /* ---------- signed comment items (red team R13-04, R14-05) ----------
        A comment item in a record of an e2e space carries sig: ECDSA by item.kid over UTF-8 canon(["trellis-cmt-item-v1", ch,
        coll, record id, the item without sig, resolved and resolvedAt]) (resolving is advisory: anyone who may write it may
@@ -858,7 +886,7 @@ const TrellisSpacesE2E = (() => {
       else item = await signItem(o.coll, o.id, cleanItem(Object.assign({}, o.item, { by: env.memberId }), mine.kid));
       const e = { format: "trellis-space-cmt", v: 1, ch, epoch: ep, kid: mine.kid, ctr, iv: toB64(rand(12)), data: "", sig: "" };
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, te.encode(JSON.stringify({ v: 1, coll: o.coll, id: o.id, op: o.op, item, at: now() })))));
-      const s = await sg.sign(cat(cmtAad(e), await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      e.sig = sigText(await sg.sign(cat(cmtAad(e), await sha(te.encode(e.data)))));
       return e;
     }
     async function postComment(o) { const e = await sealComment(o); await env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/comments", { sealed: e }); return e; }
@@ -943,7 +971,7 @@ const TrellisSpacesE2E = (() => {
       if (k === "note" && !o.v1 && !/^m[0-9a-f]{16}$/.test(String(to))) throw ERR("box_to", "a notice names its one recipient");
       const aad = o.v1 ? boxAad(e) : boxAad2(e, k === "note" ? String(to) : "*"); // o.v1: the old AAD (compatibility tests only)
       e.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: aad }, key, te.encode(JSON.stringify({ v: 1, at: now(), by: env.memberId, p: payload })))));
-      const s = await sg.sign(cat(aad, await sha(te.encode(e.data)))); e.sig = typeof s === "string" ? s : toB64(new Uint8Array(s));
+      e.sig = sigText(await sg.sign(cat(aad, await sha(te.encode(e.data)))));
       return e;
     }
     /** A stored box ({n, at, by | from, sealed}) → {kid, ctr, by, at, p, legacy} or null (refused; `seen`: the caller's
@@ -971,7 +999,6 @@ const TrellisSpacesE2E = (() => {
        the body (hex): another member who holds K_s, or the server, cannot swap the file under a message. */
     const FILE_MAGIC = te.encode("TRF1");
     const fileAad = (p, ep) => te.encode(JSON.stringify(["trellis-chat-file", 1, ch, ep, String(p)]));
-    const hex = u => Array.from(u, b => b.toString(16).padStart(2, "0")).join("");
     /** Seal the bytes of a chat attachment for store path p → {body: Uint8Array, ep, h}. */
     async function sealFile(bytes, p) {
       await refresh(); const ep = maxEpoch(); const key = await derive("file", ep); const iv = rand(12);
@@ -999,7 +1026,7 @@ const TrellisSpacesE2E = (() => {
       const d = { kind: "sealed", tab, w, epoch: ep, kid: mine.kid, ctr: T.liveCtr, iv: toB64(rand(12)), data: "" };
       if (msg.to) { d.to = msg.to; d.toTab = msg.toTab || null; }
       d.data = toB64(new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: fromB64(d.iv), additionalData: liveAad(d) }, key, te.encode(JSON.stringify({ at: now(), m: inner })))));
-      if (w) { const s = await (await signer()).sign(cat(liveAad(d), await sha(te.encode(d.data)))); d.sig = typeof s === "string" ? s : toB64(new Uint8Array(s)); }
+      if (w) d.sig = sigText(await (await signer()).sign(cat(liveAad(d), await sha(te.encode(d.data)))));
       return d;
     }
     /** A "sealed" event from the server → the inner message (with member, name, tab from the event) or null (refused). */
@@ -1030,10 +1057,10 @@ const TrellisSpacesE2E = (() => {
   /** js/spaces/spaces.js glue for e2e spaces: handle(wsId), cached(wsId), forget(wsId), pubKeys(), join(wsId, link, node),
       prepare(wsId), snap(wsId, client, x, ro, h), after(wsId), maintain(wsId, view), act(wsId, what, a, b),
       comments(wsId, coll, id, ops, prev), seal(wsId, msg, tab), open(wsId, d). X: {meta, plain, own, get, api, call, httpErr,
-      roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, schedule, sync, reseal, toastOnce, SP, myName, TS,
+      roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, schedule, sync, reseal, toastOnce, SP, myName, TS,
       T, Store, DS, SM, Identity, Sync, Roster}. */
   function app(X) {
-    const { meta, plain: isPlain, own: hasOwn, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, refresh, toastOnce, SP, myName, TS, T, Store } = X;
+    const { meta, plain: isPlain, own: hasOwn, get, api, call, httpErr, roleOf, rank, RANK, canEdit, patchSpace, stateOf, applySpace, applyPlan, refresh, toastOnce, SP, myName, TS, T, Store } = X;
     const plain = isPlain, own = hasOwn, sync = X.sync;
     const e2eH = new Map();
     /** This space's E2E state in device meta "ws:<id>:e2e" (genesis, channel state, counters, link-invite wraps). */
@@ -1058,12 +1085,25 @@ const TrellisSpacesE2E = (() => {
       const out = { signPub: me.signPub, dhPub: me.dhPub };
       if (j.kinv) {
         const pv = await call(j.host, "POST", "/v1/join", { body: { spaceId: j.spaceId, secret: j.secret, preview: true } });
-        if (pv && typeof pv.keyWrap === "string") {
-          const h = create({ spaceId: j.spaceId, memberId: null, node, genesis: j.genesis, identity: X.Identity, api: () => Promise.reject(httpErr(401, null)), meta: e2eMeta(wsId), role: () => null, Sync: X.Sync, Roster: X.Roster });
-          out.proof = (await h.takeInvite(pv.keyWrap, j.kinv, pv.role)).proof || undefined;
+        const w = pv && pv.wrap;
+        // the server names the wrap (epoch, role, tag) and gives it only to the join: the proof needs no more than that
+        if (w && Number.isSafeInteger(w.epoch) && ROLE_RE.test(String(w.role)) && /^[A-Za-z0-9_-]{22}$/.test(String(w.tag))) {
+          if (pv.role !== w.role) throw ERR("bad_wrap", "The server states another role than the invite's: it was not used.");
+          joining.set(wsId, { epoch: w.epoch, role: w.role, tag: w.tag });
+          out.proof = await joinProof(j.spaceId, w.epoch, await proofKey(j.kinv), me.kid, w.tag, w.role);
+        } else if (pv && typeof pv.keyWrap === "string") { // a server from before that change hands the wrap to the preview
+          out.proof = (await joinHandle(wsId, j, node).takeInvite(pv.keyWrap, j.kinv, pv.role)).proof || undefined;
         }
       }
       return out;
+    }
+    const joining = new Map(); // wsId → the wrap the preview named, until the join's answer brings it
+    const joinHandle = (wsId, j, node) => create({ spaceId: j.spaceId, memberId: null, node, genesis: j.genesis, identity: X.Identity, api: () => Promise.reject(httpErr(401, null)), meta: e2eMeta(wsId), role: () => null, Sync: X.Sync, Roster: X.Roster });
+    /** After the join (r: its answer): open the key wrap it brought with the link's k_inv and keep the key. It must be the
+        wrap the preview named (same tag, epoch and role), or nothing is kept. */
+    async function e2eJoined(wsId, j, node, r) {
+      const want = joining.get(wsId); joining.delete(wsId);
+      if (want && r && typeof r.keyWrap === "string") await joinHandle(wsId, j, node).takeInvite(r.keyWrap, j.kinv, want.role, want);
     }
     /** R13-10: the space's stale-epoch warnings for its record (js/spaces/spaces-ui.js shows them). */
     const warnOf = (h, st) => { const f = h.flags(); return { e2eStale: Array.isArray(f.stale) && f.stale.length ? f.stale.length : undefined, e2eNewer: st && f.newer > st.epoch ? f.newer : undefined, e2eUpdate: f.update ? true : undefined }; };
@@ -1083,9 +1123,7 @@ const TrellisSpacesE2E = (() => {
       const probe = async () => { try { const p = await client.delta({ v: 1, enc: true, node: s.node }); const j = p && p.json ? p.json : p; return j && j.epoch; } catch (e) { return null; } };
       const r = await runSnapshot(X.Sync, { client, local: snap, opts: x, codec: h.codec({ readOnly: ro }), readOnly: ro, probe, reseal: rank(roleOf(wsId)) >= RANK.admin });
       const plan = X.SM.planApply(stateOf(wsId), r.merged, { base: snap, skip: X.SM.SYNC_KEYS.slice() });
-      const ops = [];
-      [["tasks", "putTasks", "delTasks"], ["projects", "putProjects", "delProjects"], ["pages", "putPages", "delPages"]].forEach(([c, p, d]) => { plan[p].forEach(rec => ops.push({ coll: c, rec })); plan[d].forEach(([id, ts]) => ops.push({ coll: c, kind: "delete", rec: { id, deletedAt: ts } })); });
-      applySpace(wsId, ops);
+      applyPlan(wsId, plan);
       vm.set("tombstones", Object.assign({}, (r.merged && r.merged.tombstones) || {}));
       return r;
     }
@@ -1118,7 +1156,11 @@ const TrellisSpacesE2E = (() => {
         sealed again under the new key. */
     async function e2eMaintain(wsId, view) {
       if (T.e2eBusy) return; T.e2eBusy = true;
-      try { const h = await e2eOf(wsId); if (!h) return; const done = await h.maintain(view); if (done.some(d => d.rotate)) X.reseal(wsId); if (done.some(d => d.add)) setTimeout(() => { refresh(wsId).catch(() => {}); }, 0); }
+      // failures in a row (a {fail} entry or a throw) are counted on the space (upkeepFails, 0 after a clean run); the
+      // members screen warns from the second one on (js/spaces/spaces-ui.js)
+      const fails = n => X.patchSpace(wsId, { upkeepFails: n ? (Number((get(wsId) || {}).upkeepFails) || 0) + 1 : 0 });
+      try { const h = await e2eOf(wsId); if (!h) return; const done = await h.maintain(view); fails(done.some(d => d.fail)); if (done.some(d => d.rotate)) X.reseal(wsId); if (done.some(d => d.add)) setTimeout(() => { refresh(wsId).catch(() => {}); }, 0); }
+      catch (e) { fails(1); throw e; }
       finally { T.e2eBusy = false; }
     }
     /** Members screens (js/spaces/spaces-ui.js): signed roster operations instead of the plain management routes. */
@@ -1167,15 +1209,50 @@ const TrellisSpacesE2E = (() => {
       });
       return T.commentQ;
     }
+    /* WS4 G9: a plain space becomes end-to-end encrypted (server: src/space-convert.js). The device's per-space sync state
+       starts over: the server's plain copy, delta log and graves are gone. */
+    const cvPath = (wsId, sub) => "/v1/spaces/" + encodeURIComponent(get(wsId).spaceId) + sub;
+    function cvReset(wsId) { e2eH.delete(wsId); T.engines.delete(wsId); meta().set("ws:" + wsId + ":e2e", undefined); meta().set("ws:" + wsId + ":deltaSync", undefined); }
+    /** The owner's device: preview (what stands in the way or goes) or convert, then the signed genesis and a sealed upload. */
+    async function convert(wsId, preview) {
+      const s = get(wsId); if (!s || s.e2e || s.role !== "owner") throw httpErr(409, { code: "not_owner" });
+      if (preview) return api(wsId, "POST", cvPath(wsId, "/convert"), { preview: true });
+      const me = await X.Identity.get();
+      const r = await api(wsId, "POST", cvPath(wsId, "/convert"), { signPub: me.signPub, dhPub: me.dhPub });
+      cvReset(wsId); patchSpace(wsId, { e2e: true, genesis: undefined });
+      const h = await e2eOf(wsId); patchSpace(wsId, { genesis: await h.genesis(s.name) }); // epoch 1's key, wrapped to this device
+      X.reseal(wsId); // the next sync uploads the whole library sealed
+      return r;
+    }
+    /** A member's device sees the space turned encrypted (js/spaces/spaces.js refresh): it pins the genesis the server shows
+        (first use: the owner's fingerprint is shown to compare), registers its keys and waits to be let into the roster. Its own
+        record decides from here on: the server can never turn it back to plain (R13-08). */
+    async function converted(wsId, v) {
+      const s = get(wsId); if (!s || s.e2e || T.cvBusy) return; T.cvBusy = true;
+      try {
+        const ro = await api(wsId, "GET", cvPath(wsId, "/roster")); const gid = ro && typeof ro.genesis === "string" ? ro.genesis : null;
+        const owner = (Array.isArray(v.members) ? v.members : []).find(m => m && m.role === "owner");
+        let g = null; try { g = gid ? X.Roster.parseOp((ro.ops || []).find(o => o && o.id === gid)) : null; } catch (e) { g = null; }
+        if (!g || !owner || g.by !== owner.kid || g.op.type !== "genesis") return; // not started yet (or not the owner's): next refresh
+        cvReset(wsId); meta().set("ws:" + wsId + ":e2e", { genesis: gid });
+        patchSpace(wsId, { e2e: true, genesis: gid });
+        const me = await X.Identity.get();
+        try { await api(wsId, "POST", cvPath(wsId, "/keys"), { signPub: me.signPub, dhPub: me.dhPub }); } catch (e) { if (e.status !== 409) throw e; }
+        const fp = String(owner.kid).match(/.{1,5}/g).join(" "); // (js/spaces/spaces-ui.js fpText)
+        toastOnce(LX("spx.now", "{name} is now end-to-end encrypted. The owner lets this device in; compare their fingerprint: {fp}", { name: s.name, fp }));
+        refresh(wsId).catch(() => {});
+      } finally { T.cvBusy = false; }
+    }
     return {
       handle: e2eOf, cached: wsId => e2eH.get(wsId) || null, forget: wsId => { e2eH.delete(wsId); },
       pubKeys: async () => { const me = await X.Identity.get(); return { signPub: me.signPub, dhPub: me.dhPub }; },
-      join: e2eJoin, prepare: e2ePrepare, snap: e2eSnap, after: e2eAfter, maintain: e2eMaintain, act: e2eAct, comments: sendCommentsE2E,
+      convert, converted, // WS4 G9
+      join: e2eJoin, joined: e2eJoined, prepare: e2ePrepare, snap: e2eSnap, after: e2eAfter, maintain: e2eMaintain, act: e2eAct, comments: sendCommentsE2E,
       seal: (wsId, msg, tab) => e2eOf(wsId).then(h => h.sealLive(msg, tab)), open: (wsId, d) => e2eOf(wsId).then(h => h.openLive(d)),
       sealBox: (wsId, k, p, to) => e2eOf(wsId).then(h => h.sealBox(k, p, to)), openBox: (wsId, entry, k, seen) => e2eOf(wsId).then(h => h.openBox(entry, k, seen)), // round "collab": chat and notices
     };
   }
 
-  return { create, app, runSnapshot, inviteWrap, openInviteWrap, inviteTag, joinProof, keyAad, encryptSnap4, decryptSnap4 };
+  return { create, app, runSnapshot, inviteWrap, openInviteWrap, inviteTag, joinProof, proofKey, keyAad, encryptSnap4, decryptSnap4 };
 })();
 if (typeof module === "object" && module) module.exports = TrellisSpacesE2E;

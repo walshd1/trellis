@@ -1,0 +1,35 @@
+[
+ {
+  "check": "starred first, nested",
+  "want": [
+   "Star",
+   "Done star",
+   "Lone",
+   "Parent",
+   "Kid two@1",
+   "Kid one@1"
+  ]
+ },
+ {
+  "check": "Important keeps the order",
+  "want": [
+   "Done star",
+   "Lone",
+   "Parent",
+   "Kid one@1",
+   "Kid two@1",
+   "Star"
+  ]
+ },
+ {
+  "check": "setting off",
+  "want": [
+   "Done star",
+   "Lone",
+   "Parent",
+   "Kid one@1",
+   "Kid two@1",
+   "Star"
+  ]
+ }
+]

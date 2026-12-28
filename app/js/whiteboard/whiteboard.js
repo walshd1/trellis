@@ -15,7 +15,7 @@
 const Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolbar: [], hooks: { resolve: [], normalize: [], drawUI: [], inspector: [], topbar: [], keys: [], menu: [], select: [], afterDraw: [], mounted: [], dblclick: [], paste: [], commit: [] } } };
 (() => {
   const IT = LXP("edg."), WB = "whiteboard";
-  Lazy.group("whiteboard", { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js",
+  Lazy.group("whiteboard", { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js", "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js",
     "js/whiteboard/edgeless-mindmap.js", "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js",
     "js/whiteboard/edgeless-note-order.js", "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], needs: ["editor"], key: "featWhiteboard", eager: "idle", kb: 188, area: "whiteboard", tools: ["affine"],
     label: () => LX("lzf.wb", "Whiteboards"), help: () => LX("lzf.wbH", "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.") });
@@ -39,7 +39,7 @@ const Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolba
       const p = AFP.get(m.pageId); const row = $(`#viewBody .afp-doc[data-afp-page="${CSS.escape(m.pageId)}"] .afp-tools`);
       if (p && row && !p.deletedAt && !row.querySelector('[data-act="edg-mode"]')) row.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm" data-act="edg-mode" data-v="edgeless" data-pid="${esc(p.id)}" aria-pressed="false" ${p.locked ? "disabled" : ""} title="${esc(IT("toEdgeless", "Open this page as a whiteboard"))}">${ic("edgBoard")}<span>${esc(IT("edgelessMode", "Edgeless"))}</span></button>`);
     }
-    if (!Lazy.loaded(WB)) return;
+    if (!Lazy.loaded(WB)) { if (m && m.kind === "edg-page" && Lazy.on(WB)) Lazy.load(WB).then(scheduleRender, () => {}); return; } // drawn while the group was still loading: mount when it is there
     if (!m || m.kind !== "edg-page") { if (Edgeless.state) Edgeless.destroy(); return; }
     Edgeless.mount(m.pageId, m.focusId); if (Edgeless.state) Edgeless.state.peek = !!m.peek;
   });

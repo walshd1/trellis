@@ -20,7 +20,7 @@
 "use strict";
 const LF = (() => {
   const W = typeof window !== "undefined" ? window : globalThis;
-  const IT = (k, fb, v) => (typeof LX === "function" ? LX("lf." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)));
+  const IT = LXP("lf.");
   const H = s => (typeof esc === "function" ? esc(s) : String(s));
 
   /* Each mode: label, description, detail pane ("panel" | "popup" | "inrow"), dock (side panel beside the list),

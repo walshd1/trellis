@@ -1,0 +1,101 @@
+[
+ {
+  "check": "reminder times: date-only, per-task zone, switched off, sandbox, workspace isolation",
+  "want": [
+   [
+    "Abs reminder => r1/2026-11-18T08:00/Reminder// ; r2/2026-11-18T14:30/30 min before due// ; due/2026-11-18T15:00/Due now//",
+    "Date only due => ",
+    "Date only start NY => ",
+    "Done one => ",
+    "Nagging => due/2026-11-17T08:00/Due now// ; nag/2026-11-17T11:00/Still due// ; nag-next/2026-11-17T11:30/Still due//n",
+    "NY timed => start/2026-11-17T15:00/Starts now// ; due/2026-11-18T21:00/Due now//",
+    "Past date => ",
+    "Skip mode => "
+   ],
+   [
+    "Abs reminder => r1/2026-11-18T08:00/Reminder// ; r2/2026-11-18T14:30/30 min before due// ; due/2026-11-18T15:00/Due now//",
+    "Date only due => due-day/2026-11-18T08:30/Due today/d/",
+    "Date only start NY => start-day/2026-11-17T08:30/Starts today/d/",
+    "Done one => ",
+    "Nagging => due/2026-11-17T08:00/Due now// ; nag/2026-11-17T11:00/Still due// ; nag-next/2026-11-17T11:30/Still due//n",
+    "NY timed => start/2026-11-17T15:00/Starts now// ; due/2026-11-18T21:00/Due now//",
+    "Past date => ",
+    "Skip mode => "
+   ],
+   [
+    "Abs reminder => r1/2026-11-18T08:00/Reminder// ; r2/2026-11-18T14:30/30 min before due// ; due/2026-11-18T15:00/Due now//",
+    "Date only due => due-day/2026-11-18T08:30/Due today/d/",
+    "Date only start NY => ",
+    "Done one => ",
+    "Nagging => due/2026-11-17T08:00/Due now// ; nag/2026-11-17T11:00/Still due// ; nag-next/2026-11-17T11:30/Still due//n",
+    "NY timed => start/2026-11-17T15:00/Starts now// ; due/2026-11-18T21:00/Due now//",
+    "Past date => ",
+    "Skip mode => "
+   ],
+   [
+    "Abs reminder => ",
+    "Date only due => ",
+    "Date only start NY => ",
+    "Done one => ",
+    "Nagging => ",
+    "NY timed => ",
+    "Past date => ",
+    "Skip mode => "
+   ],
+   [
+    "Abs reminder => ",
+    "Date only due => due-day/2026-11-18T08:30/Due today/d/",
+    "Date only start NY => start-day/2026-11-17T08:30/Starts today/d/",
+    "Done one => ",
+    "Nagging => ",
+    "NY timed => ",
+    "Past date => ",
+    "Skip mode => "
+   ],
+   [
+    "Abs reminder => r1/2026-11-18T08:00/Reminder// ; r2/2026-11-18T14:30/30 min before due// ; due/2026-11-18T15:00/Due now//",
+    "Date only due => due-day/2026-11-18T08:30/Due today/d/",
+    "Date only start NY => start-day/2026-11-17T08:30/Starts today/d/",
+    "Done one => ",
+    "Nagging => due/2026-11-17T08:00/Due now// ; nag/2026-11-17T11:00/Still due// ; nag-next/2026-11-17T11:30/Still due//n",
+    "NY timed => start/2026-11-17T15:00/Starts now// ; due/2026-11-18T21:00/Due now//",
+    "Past date => ",
+    "Skip mode => ",
+    "Work date => due-day/2026-11-18T08:30/Due today/d/",
+    "Work timed => due/2026-11-18T11:00/Due now//"
+   ],
+   [
+    "Abs reminder => r1/2026-11-18T08:00/Reminder// ; r2/2026-11-18T14:30/30 min before due// ; due/2026-11-18T15:00/Due now//",
+    "Date only due => due-day/2026-11-18T08:30/Due today/d/",
+    "Date only start NY => start-day/2026-11-17T08:30/Starts today/d/",
+    "Done one => ",
+    "Nagging => due/2026-11-17T08:00/Due now// ; nag/2026-11-17T11:00/Still due// ; nag-next/2026-11-17T11:30/Still due//n",
+    "NY timed => start/2026-11-17T15:00/Starts now// ; due/2026-11-18T21:00/Due now//",
+    "Past date => ",
+    "Skip mode => ",
+    "Work date => due-day/2026-11-18T08:30/Due today/d/",
+    "Work timed => "
+   ]
+  ]
+ },
+ {
+  "check": "checkReminders",
+  "want": [
+   [
+    "Date only start NY|2026-11-17T08:30|Starts today",
+    "Fire NY|2026-11-17T09:30|Starts now",
+    "Fire abs|2026-11-17T09:30|Reminder",
+    "Fire date only|2026-11-17T08:30|Due today",
+    "Nagging|2026-11-17T11:00|Still due"
+   ],
+   [
+    "Date only start NY:start-day@2026-11-17T08:30",
+    "Fire NY:start@2026-11-17T09:30",
+    "Fire abs:f1@2026-11-17T09:00,f2@2026-11-17T09:30",
+    "Fire date only:due-day@2026-11-17T08:30",
+    "Nagging:due@2026-11-17T08:00,nag@2026-11-17T11:00"
+   ],
+   0
+  ]
+ }
+]

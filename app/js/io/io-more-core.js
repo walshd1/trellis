@@ -11,16 +11,16 @@ const IOP = (() => {
   const IMG = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp" };
   const ext = n => ((/\.([a-z0-9]+)$/i.exec(n) || [])[1] || "").toLowerCase();
   const base = n => String(n).split("/").pop();
-  const norm = s => { const o = []; String(s).split("/").forEach(x => { if (x === "..") o.pop(); else if (x && x !== ".") o.push(x); }); return o.join("/"); };
-  const dec = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  const norm = Zip.normPath, dec = Zip.decodePath; // js/io/zip.js
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
   /** After an import: save pages now, toast the counts, open what was made and redraw. */
-  const done = r => { try { W9P.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
+  const done = r => { try { PagesStore.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
   const fail = e => { console.error(e); toast(LX("afp.importErr", "Those files couldn't be imported.")); };
   const files = el => { const f = [...((el && el.files) || [])]; if (el) el.value = ""; return f; };
   // imported text holds its remote images until clicked (js/security/client-hardening.js RTC.ext: importId)
   const mark = (p, src) => { AFP.update(p.id, { importId: src + ":" + hash(p.title + "|" + p.createdAt + "|" + p.id) }, true); return p; };
+  W._h = { utf8, base, norm, dec, dataUrl, mark, readZip: f => readZip(f), bin: s => bin(s) }; // for js/io/notes-import.js
 
   /* ================================================================ Bear */
   /* Bear exports: a backup (.bear2bk: a ZIP of TextBundles), TextPack (.textpack: one zipped TextBundle), TextBundle /
@@ -30,7 +30,12 @@ const IOP = (() => {
   const zips = new WeakMap();
   const readZip = async f => { if (!zips.has(f)) zips.set(f, await Zip.read(f)); return zips.get(f); };
   const bundleRe = /^(.*?\.(?:textbundle|bearnote))\//i;
-  W.isBearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /** Whether a ZIP file is a Bear backup. */
+  const bearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /* Evernote, Google Keep and Confluence exports: js/io/notes-import.js, loaded when one may be at hand */
+  const more = () => lzJS("io/notes-import").then(() => W.notes);
+  // the start-up part (js/io/export-zip.js) asks this for every .zip given to Pages → Import: also true for the ZIPs notes-import.js reads
+  W.isBearZip = async f => (await bearZip(f)) || (await more()).isZip(await readZip(f));
   const TAG_RE = /(^|[\s(])#([^\s#][^#\n]*?[^\s#\\])#(?=[\s.,;:!?)]|$)|(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}\p{N}_\-])(?=[\s.,;:!?)]|$)/gu;
   /** Bear #tags in a note (nested ones as #a/b), skipping code, headings and links. */
   function bearTags(md) {
@@ -67,7 +72,7 @@ const IOP = (() => {
   async function bear(fs, parentId) {
     const notes = [];
     for (const f of fs) {
-      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await f.text(), f.name, async () => "", null)); continue; }
+      if (/\.(md|markdown|txt)$/i.test(f.name)) { notes.push(await bearNote(await TrellisInbound.fileText("import", f), f.name, async () => "", null)); continue; }
       const ents = await readZip(f); const by = new Map(ents.map(e => [norm(e.name).toLowerCase(), e]));
       const roots = new Set(); ents.forEach(e => { const m = bundleRe.exec(e.name); if (m) roots.add(m[1] + "/"); else if (/^(text\.(md|markdown|txt))$/i.test(e.name)) roots.add(""); });
       if (!roots.size) ents.filter(e => /\.(md|markdown)$/i.test(e.name)).forEach(e => roots.add({ md: e }));
@@ -122,14 +127,15 @@ const IOP = (() => {
     const pages = [];
     for (const f of fs) {
       if (/\.docx$/i.test(f.name)) pages.push(await DXI.importDocx(f, parentId));
-      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await f.text(), f.name, parentId));
+      else if (/\.html?$/i.test(f.name)) pages.push(DXI.htmlToPage(await TrellisInbound.fileText("import", f), f.name, parentId));
       else { const r = await mht(new Uint8Array(await f.arrayBuffer())); pages.push(DXI.htmlToPage(r.html, f.name.replace(/\.mht(ml)?$/i, ""), parentId)); }
     }
     pages.forEach(p => mark(p, "onenote"));
     return { pages, projects: [] };
   }
   W.onenote = onenote; W.mht = mht;
-  W.importFile = (f, parentId) => (/\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : bear([f], parentId));
+  W.importFile = async (f, parentId) => (/\.canvas$/i.test(f.name) ? lzJS("io/json-canvas").then(() => AFP.jsonCanvas.importFile(f, parentId)) : /\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : /\.enex$/i.test(f.name) || (/\.zip$/i.test(f.name) && !(await bearZip(f))) ? (await more()).importFiles([f], parentId) : bear([f], parentId));
+  W.act["iop-notes"] = el => { const fs = files(el); if (fs.length) return more().then(m => m.importFiles(fs, null)).then(done, fail); };
   W.act["iop-bear"] = el => { const fs = files(el); if (fs.length) return bear(fs, null).then(done, fail); };
   W.act["iop-onenote"] = el => { const fs = files(el); if (fs.length) return onenote(fs, null).then(done, fail); };
 
@@ -172,7 +178,7 @@ const IOP = (() => {
       if (props.length) y += "properties:\n" + props.map(([k, v]) => `  ${yq(k)}: ${yq(v)}`).join("\n") + "\n";
       y += "---\n\n";
       let body = r.coll === "pages" && !rec.otype ? AFP.pageMd(rec, q => (path[q.id] ? "@@iop/" + q.id : "")) : `# ${(r.coll === "projects" ? rec.name : rec.title) || ""}\n\n${rec.notes || rec.body || ""}\n`;
-      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
+      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
       const fdir = "files/" + fname(r.id);
       body = body.replace(/!\[([^\]\n]*)\]\((data:image\/(png|jpe?g|gif|webp);base64,[^)\s]+)\)/g, (m, alt, u, e2) => { const b = z.dataUrlBytes(u); if (!b) return m; const p = `${fdir}/image-${++nImg}.${e2.replace("jpeg", "jpg")}`; out.push({ name: p, data: b }); return `![${alt}](${rel(me, p)})`; });
       if (rec.otype === "collection" || rec.otype === "set") { const ids = rec.otype === "collection" ? DocsOrg.memberIds(rec) : OM.setRows(rec).map(x => x.id); body += "\n" + ids.map(id => "- " + (link(me, id) || titleOf(id))).filter(x => x !== "- ").join("\n") + "\n"; }
@@ -201,7 +207,7 @@ const IOP = (() => {
   /* Each row becomes an object of the chosen type in a new collection with a grid view; each column (except the title
      column) a new library property whose type is guessed from its values (number, date, checkbox, URL, e-mail, select,
      multi-select, text) and can be changed. Options: header row, delimiter, transpose. Parsing: Importers (RFC 4180). */
-  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/ };
+  const CK = { checkbox: /^(true|false|yes|no|y|n|x|0|1|✓|✔|checked|unchecked|on|off)$/i, number: /^[-+]?(\d{1,3}([ ,.']\d{3})*|\d+)([.,]\d+)?%?$/, date: /^(\d{4}-\d{1,2}-\d{1,2}([ T]\d{1,2}:\d{2}(:\d{2})?)?|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})$/, url: /^(https?:\/\/|www\.)\S+$/i, email: /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/ };
   /** A property type for a CSV column from its values: checkbox, date, number, url, email, multi-select, select or text. */
   function csvGuess(vals) {
     const v = vals.map(x => String(x == null ? "" : x).trim()).filter(Boolean); if (!v.length) return "text";
@@ -294,13 +300,13 @@ const IOP = (() => {
     if (Store.batch) Store.batch(run); else run();
     const coll = OM.createObject("collection", { title: s.coll || s.name });
     AFP.update(coll.id, { members: objects.slice(), views: [{ id: "v" + hash(coll.id), kind: "grid", title: LX("om.v.grid", "Grid"), cols: ["title"].concat(props.map(x => "cf:" + x.f.id)) }] });
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     S.ui.dxoObjView = "views"; // the new collection opens on its grid of imported columns (FULL-ANYTYPE bug 3), not the plain list
     W.test.lastCsv = { coll: coll.id, objects, props: props.map(x => x.f.id) };
     return { coll: coll.id, objects, props };
   }
   W.csvCreate = csvCreate;
-  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; const t = await f.text(); await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
+  W.act["iop-csv"] = async el => { const [f] = files(el); if (!f) return; let t; try { t = await TrellisInbound.fileText("import", f); } catch (e) { toast(e.message); return; } await Lazy.use("importers"); csvOpen(t, f.name); }; // Importers.parseCSV (Lazy group "importers")
 
   /* ================================================================ web clipper */
   /* The bookmarklet (Settings → Data) runs on the page being read: the selection, else the main element (<article>,
@@ -329,7 +335,7 @@ const IOP = (() => {
     const c = IOPS.clip; if (!c) return;
     const md = c.html ? clipMd(c.html, c.url) : ""; W.clipNow = { title: c.title || httpUrl(c.url) || LX("sub.untitled", "Untitled"), url: httpUrl(c.url), md };
     const colls = DocsOrg.collections();
-    const preview = md ? RTC.hold({ importId: "clip" }, () => notesMarkdownHTML(md.slice(0, 20000))) : `<p class="muted">${esc(IT("clipNone", "Only the title and address arrived (the page didn't send its text)."))}</p>`;
+    const preview = md ? RTC.hold({ importId: "clip" }, () => notesMarkdownHTML(md.slice(0, 20000))) : `<p class="muted">${esc(IT("clipNone", "Only the title and address arrived."))}</p>`;
     openModal(`<h2>${esc(IT("clipB", "Clip to Trellis"))}</h2><form class="stack" data-form="iop-clip" autocomplete="off">
       <label class="lbl">${esc(LX("sort.title", "Title"))}<input class="ctl" name="title" value="${esc(W.clipNow.title)}" required></label>
       ${W.clipNow.url ? `<p class="muted iop-s">${esc(LX("om.bp.sp-source", "Source"))}: ${esc(W.clipNow.url)}</p>` : ""}${c.from ? `<p class="muted iop-s" data-iop-from>${esc(IT("clipFrom", "Sent by the page at {origin}", { origin: c.from === "null" ? "file://" : c.from }))}</p>` : ""}
@@ -349,7 +355,7 @@ const IOP = (() => {
     const src = OM.prop("sp-source"); if (c.url && src) OM.setVal("pages", rw.id, src.id, c.url);
     let coll = o.coll || ""; if (coll === "+") coll = OM.createObject("collection", { title: LX("dx.org.newColl", "New collection") }).id;
     if (coll) DocsOrg.add(coll, rw.id);
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     IOPS.clip = null; W.test.lastClip = { id: rw.id, coll };
     return rw;
   }

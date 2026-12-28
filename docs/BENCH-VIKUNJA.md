@@ -1,5 +1,7 @@
 # Trellis vs Vikunja (personal use): feature benchmark
 
+> **Superseded: kept for history only. Don't plan from this file.** This audit is from 2026-11-15. Nearly every Partial / Missing row it lists has been built since. The current status is in [`docs/benchmarks/FULL-VIKUNJA.md`](benchmarks/FULL-VIKUNJA.md) (re-audited over eleven benchmark rounds) and in [`docs/GAP-REAUDIT-2026-12.md`](GAP-REAUDIT-2026-12.md), which checked every open row against the code. As of 2026-12-11 no buildable gap is left; what remains needs native devices, real accounts or human review, or is a won't-fix by design.
+
 Audit date: 2026-11-15 (browser clock pinned to Mon 2026-11-16 10:00). Reference: Vikunja help docs only (AGPL, behaviour read, nothing copied): `scratchpad/ref/src/website/src/content/help/*.mdx` and `docs/integrations/filters.mdx`. **Personal, single-user features only**: sharing, teams, link shares, user assignees, webhooks, CalDAV server, bot users and Pro features are out of scope (one summary row at the end). Trellis: `app` (mainly `js/projects/project-pages.js` views, `js/core/parse.js` vikunja quick add and filter dialect, `js/core/core.js`, `js/tasks/drawer.js`, `js/core/ui-base.js`, `js/review/flows.js`). I changed no app code. One run hit a transient `ReferenceError` caused by another agent's concurrent edit; the re-run against the current code passed.
 
 ## Summary
@@ -182,7 +184,7 @@ Status rules: **Present** only when the code does what the tool does for a singl
 | 79 | Default query done = false · Edit / delete with confirm | New filter starts with done = false. Edit page; delete asks. | `website/src/content/help/saved-filters.mdx` | **Present** | filter modal default; edit-filter, pj-f-del-m confirm |  |
 | 80 | Sidebar with filter icon; Ctrl+K | Listed in sidebar and quick actions. | `website/src/content/help/saved-filters.mdx` | **Present (Verified)** | sidebar filter-*; VK-SFILTER |  |
 | 81 | Views inside saved filters | List/Gantt/Table/Kanban. | `website/src/content/help/saved-filters.mdx` | **Present (Verified)** | VK-SFILTER tabs |  |
-| 82 | Kanban on filter stays in sync | Tasks entering/leaving the filter move. | `website/src/content/help/saved-filters.mdx` | **Present** | kanbanTasks per view filter |  |
+| 82 | Kanban on filter stays in sync | Tasks entering/leaving the filter move. | `website/src/content/help/saved-filters.mdx` | **Present** | shownTasks per view filter |  |
 | 83 | Favorite saved filter · Saved filter as home screen | Star to Favorites section. Dashboard shows the filter. | `website/src/content/help/saved-filters.mdx` | **Present** | pj-f-fav; pj-f-home (homeRoute) |  |
 
 ### Home, upcoming & labels

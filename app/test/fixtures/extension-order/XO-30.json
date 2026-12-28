@@ -1,0 +1,28 @@
+[
+ {
+  "check": "fields from parsed quick add",
+  "want": [
+   "todoist|* Header #Inbox => {\"projectId\":null,\"sectionId\":null,\"status\":\"inbox\",\"title\":\"Header\",\"uncompletable\":true}",
+   "todoist|*  Spaced header => {\"title\":\"Spaced header\",\"uncompletable\":true}",
+   "todoist|*nospace => {\"title\":\"*nospace\"}",
+   "mindwtr|* not todoist => {\"title\":\"* not todoist\"}",
+   "superprod|Fix 1h/2h => {\"estimate\":120,\"status\":\"next\",\"timeSpent\":60,\"title\":\"Fix\",\"tsd\":{\"2026-11-17\":3600}}",
+   "superprod|Fix 0m/2h => {\"estimate\":120,\"title\":\"Fix\"}",
+   "mindwtr|Plan /start:tomorrow /planned:friday => {\"planned\":\"2026-11-20T13:00\",\"start\":\"2026-11-18T07:15\",\"tags\":[\"keep\"],\"title\":\"Plan\"}",
+   "mindwtr|Plan /start:2026-11-20T10:00 => {\"start\":\"2026-11-20T10:00\",\"title\":\"Plan\"}",
+   "trellis|Due tomorrow #Garden +tag @ctx => {\"contexts\":[\"here\",\"ctx\"],\"due\":\"2026-11-18T09:30\",\"projectId\":\"<id1>\",\"status\":\"next\",\"tags\":[\"tag\"],\"title\":\"\"}",
+   "crafted => {\"due\":\"2026-11-21\",\"planned\":\"2026-11-20T13:00\",\"start\":\"2026-11-19T07:15\",\"timeSpent\":30,\"title\":\"* x\",\"tsd\":{\"2026-11-17\":1800}}",
+   "crafted todoist => {\"planned\":\"2026-11-20T13:00\",\"start\":\"2026-11-19T08:00\",\"status\":\"inbox\",\"timeSpent\":30,\"title\":\"x\",\"tsd\":{\"2026-11-17\":1800},\"uncompletable\":true}",
+   "added => Section head /Errands|inbox|true||"
+  ]
+ },
+ {
+  "check": "highlight overlay and parseFull",
+  "want": [
+   "todoist|Buy milk #Inbox /Errands p1 tomorrow => Buy milk <mark class=\"qa-hl ux-k-project\" data-s=\"9\" data-e=\"15\" data-kind=\"project\">#Inbox</mark> /Errands <mark class=\"qa-hl ux-k-priority\" data-s=\"25\" data-e=\"27\" data-kind=\"priority\">p1</mark> <mark class=\"qa-hl ux-k-date\" data-s=\"28\" data-e=\"36\" data-kind=\"date\">tomorrow</mark>​ | {\"t\":\"Buy milk /Errands\",\"auto\":[],\"g\":[\"project:#Inbox\",\"priority:p1\",\"date:tomorrow\"]}",
+   "todoist|Buy milk #Inbox p1 tomorrow => Buy milk <mark class=\"qa-hl ux-k-project\" data-s=\"9\" data-e=\"15\" data-kind=\"project\">#Inbox</mark> p1 <mark class=\"qa-hl ux-k-date\" data-s=\"19\" data-e=\"27\" data-kind=\"date\">tomorrow</mark>​ | {\"t\":\"Buy milk p1\",\"auto\":[[16,18]],\"g\":[\"project:#Inbox\",\"date:tomorrow\"]}",
+   "mindwtr|Call Sam tomorrow @phone => Call Sam tomorrow <mark class=\"qa-hl ux-k-context\" data-s=\"18\" data-e=\"24\" data-kind=\"context\">@phone</mark>​ | {\"t\":\"Call Sam tomorrow\",\"auto\":[[9,17]],\"g\":[\"context:@phone\"]}",
+   "trellis|Read ~30m #Garden => Read ~30m <mark class=\"qa-hl ux-k-project\" data-s=\"10\" data-e=\"17\" data-kind=\"project\">#Garden</mark>​ | {\"t\":\"Read ~30m\",\"auto\":[],\"g\":[\"project:#Garden\"]}"
+  ]
+ }
+]

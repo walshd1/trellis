@@ -2,7 +2,9 @@
 # (administrators, sessions, the node map). Hardened like docker-compose.yml (package o-ops).
 #   1. cp .env.example .env; fill in TRELLIS_SYNC_DOMAIN, TRELLIS_SYNC_TOKENS and TRELLIS_PROXY_NODE_TOKEN
 #      (the shared secret between proxies, nodes and control, 32+ random characters: openssl rand -hex 32)
-#   2. docker compose -f docker-compose.cluster.yml up -d
+#   2. make the server identity key every node shares, once (a node refuses to start without it):
+#      docker compose -f docker-compose.cluster.yml run --rm --no-deps trellis-node-1 key init --file /keys/server-key.json
+#   3. docker compose -f docker-compose.cluster.yml up -d
 # Commands and variables follow the wave O contract (trellis-sync-server serve | proxy | control). Every library lives on
 # exactly one node; the proxies find it and forward. One host is a test bed or a small setup; for real redundancy use the
 # Helm chart's cluster mode (deploy/helm/trellis), which adds a standby per node and spreads the pods over machines.
@@ -39,7 +41,7 @@ x-trellis-image: &trellis-image
     context: ..
     dockerfile: server/Dockerfile
     args:
-      NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694}
+      NODE_IMAGE: ${NODE_IMAGE:-node:24-alpine@sha256:0b019592717d952c939500c73f855a8441f7b6d0b9ad4b4cdcaf086c7de477c4}
   image: ${TRELLIS_IMAGE:-trellis-sync-server:local}
   env_file: .env
 
@@ -47,6 +49,7 @@ x-trellis-node-env: &trellis-node-env
   TRELLIS_SYNC_DATA_DIR: /data
   TRELLIS_SYNC_PUBLIC_URL: https://${TRELLIS_SYNC_DOMAIN}
   TRELLIS_NODE_CONTROL_URL: http://trellis-control:8788
+  TRELLIS_SYNC_SERVER_KEY_FILE: /keys/server-key.json
   TRELLIS_SHUTDOWN_GRACE_MS: "20000"
   TRELLIS_METRICS_ADDR: 0.0.0.0:9464
 
@@ -90,6 +93,7 @@ services:
       TRELLIS_NODE_ID: node-1
     volumes:
       - trellis-node-1-data:/data
+      - trellis-cluster-key:/keys
     expose:
       - "8787"
     depends_on:
@@ -103,6 +107,7 @@ services:
       TRELLIS_NODE_ID: node-2
     volumes:
       - trellis-node-2-data:/data
+      - trellis-cluster-key:/keys
     expose:
       - "8787"
     depends_on:
@@ -142,5 +147,6 @@ volumes:
   trellis-control-data:
   trellis-node-1-data:
   trellis-node-2-data:
+  trellis-cluster-key: # the server identity key both nodes sign with (step 2 above)
   caddy-data:
   caddy-config:

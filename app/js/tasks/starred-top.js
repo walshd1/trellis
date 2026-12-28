@@ -9,7 +9,7 @@
   const cat = settingsCategory;
 
   /* ======================================================================
-     7. MOVE STARRED (IMPORTANT) TASKS TO THE TOP (Microsoft To Do #77)
+     MOVE STARRED (IMPORTANT) TASKS TO THE TOP (Microsoft To Do #77)
      ====================================================================== */
   const starTop = () => !!S.settings.starredTop;
   Pipes.add("rows:nested", ts => {

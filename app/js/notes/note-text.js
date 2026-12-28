@@ -1,6 +1,6 @@
-/* Pure note text helpers: date formats, template variables, fuzzy match, link targets, headings, sections, blocks (W11NCore; Node tests). */
+/* Pure note text helpers: date formats, template variables, fuzzy match, link targets, headings, sections, blocks (WikiLinks; Node tests). */
 "use strict";
-const W11NCore = (() => {
+const WikiLinks = (() => {
   const pad = (n, w = 2) => String(n).padStart(w, "0");
   /** The ISO 8601 week number of a date (weeks start on Monday; week 1 holds the first Thursday). */
   const isoWeek = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 864e5 + 1) / 7); };
@@ -29,8 +29,8 @@ const W11NCore = (() => {
    * where {{cursor}} was), cursor (index in text or -1)}. Unknown {{names}} stay as they are. */
   function expand(tpl, ctx = {}) {
     const d = ctx.date instanceof Date ? ctx.date : new Date(); let curDone = false;
-    const marked = String(tpl || "").replace(/⁣/g, "").replace(/\{\{\s*(date|time|title|id|cursor)(?:\s*:\s*([^}]*?))?\s*\}\}/gi, (m, k, f) => {
-      k = k.toLowerCase();
+    const marked = String(tpl || "").replace(/⁣/g, "").replace(/\{\{\s*(date|time|title|id|cursor)(?:\s*:([^}]*)|\s*)\}\}/gi, (m, k, f) => {
+      k = k.toLowerCase(); f = (f || "").trim();
       if (k === "date") return formatDate(d, f || "YYYY-MM-DD", ctx.lang);
       if (k === "time") return formatDate(d, f || "HH:mm", ctx.lang);
       if (k === "title") return String(ctx.title || "");
@@ -67,10 +67,12 @@ const W11NCore = (() => {
   const inlinePlain = s => String(s || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^>]*>/gi, "").replace(/‏|‎/g, "").trim();
   /** Comparable form of a heading (case, spacing, marks, block id and alignment comment ignored). */
   const normH = s => fold(inlinePlain(s)).replace(/\s+/g, " ").trim();
+  // "## text ##" → [, "##", "text"]: (.+?)\s*#*\s*$ without the backtracking
+  const HEAD = /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.*?(?:[^\s#]|#(?=\s+#))|.)\s*(?:#+\s*)?$/;
   /** Headings outside code: [{level, text, line}]. */
   function headingsOf(body) {
     const out = []; let code = false;
-    String(body || "").split("\n").forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(ln); if (m) out.push({ level: m[1].length, text: inlinePlain(m[2]), line: i }); });
+    String(body || "").split("\n").forEach((ln, i) => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return; } if (code) return; const m = HEAD.exec(ln); if (m) out.push({ level: m[1].length, text: inlinePlain(m[2]), line: i }); });
     return out;
   }
   /** The section under a heading (the heading line included), up to the next heading of the same or a higher level; null when missing. */
@@ -78,7 +80,7 @@ const W11NCore = (() => {
     const L = String(body || "").split("\n"); const want = normH(heading); let code = false, start = -1, lvl = 0;
     for (let i = 0; i < L.length; i++) {
       if (/^\s*(```|~~~)/.test(L[i])) { code = !code; continue; } if (code) continue;
-      const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(L[i]); if (!m) continue;
+      const m = HEAD.exec(L[i]); if (!m) continue;
       if (start < 0) { if (normH(m[2]) === want) { start = i; lvl = m[1].length; } }
       else if (m[1].length <= lvl) return L.slice(start, i).join("\n").replace(/\n+$/, "");
     }
@@ -119,4 +121,4 @@ const W11NCore = (() => {
   const cleanT = s => String(s || "").replace(/[[\]|#^\n]/g, " ").replace(/\s+/g, " ").trim();
   return { formatDate, expand, CUR, fuzzy, fold, splitTarget, normH, headingsOf, sectionOf, blocksOf, blockOf, addBid, cleanT, inlinePlain };
 })();
-if (typeof module !== "undefined") module.exports = W11NCore;
+if (typeof module !== "undefined") module.exports = WikiLinks;

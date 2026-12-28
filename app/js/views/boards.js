@@ -9,7 +9,7 @@
   const W = VX;
   const { VT, spentMin } = W._h;
   /* ======================================================================
-     5. Boards: more panel rules, list layout, keyboard (SP-B04, SP-B05, SP-B06)
+     Boards: more panel rules, list layout, keyboard (SP-B04, SP-B05, SP-B06)
      ====================================================================== */
   const isSub = t => (t.relations || []).some(r => r.kind === "parenttask" && S.tasks[r.taskId] && !S.tasks[r.taskId].deletedAt);
   /** Whether task t passes a board panel's extra rules p (estimate and time spent ranges, and the other rule kinds of RULE_LABELS). */
@@ -29,7 +29,7 @@
     }
     return true;
   }
-  if (typeof SP !== "undefined" && SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
+  if (SP.matchPanel) Layers.add("sp:matchPanel", (args, inner) => inner([args[0], args[1]]) && extraMatch(args[0], args[1]));
   W.extraMatch = extraMatch;
   /** The extra board panel rules: [key, label, input kind] (estimate and time spent above / below, …). */
   const RULE_LABELS = () => [["estMin", VT("estAbove", "Estimate above (min)"), "num"], ["estMax", VT("estBelow", "Estimate below (min)"), "num"], ["spentMin", VT("spentAbove", "Time spent above (min)"), "num"], ["spentMax", VT("spentBelow", "Time spent below (min)"), "num"],

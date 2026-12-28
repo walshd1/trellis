@@ -10,7 +10,7 @@
   const { $1, sw } = W._h;
 
   /* ======================================================================
-     7c. Project: complete when completing its last action (OmniFocus)
+     Project: complete when completing its last action (OmniFocus)
      ====================================================================== */
   COMPLETE_HOOKS.push(t => {
     const p = t && S.projects[t.projectId]; if (!p || p.deletedAt || (p.status || "active") !== "active" || !p.autoComplete) return;

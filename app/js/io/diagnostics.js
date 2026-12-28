@@ -11,7 +11,7 @@
  * addresses, tokens, keys or passphrases. Three layers: only safe value shapes are copied, every line goes through the
  * secret redaction (js/security/redaction.js Redaction.redact), and a last pass removes any library name, title or note
  * line, email address and URL that still appears (scrub). Loaded on first use (lzJS("io/diagnostics"), js/sync/sync-settings.js
- * ACT px-diag). ACT: dgr-copy, dgr-save. Tests: test/k-diag.smoke.js. */
+ * ACT px-diag). ACT: dgr-copy, dgr-save. Tests: test/diagnostics.smoke.js. */
 "use strict";
 const Diagnostics = (function () {
   const IT = LXP("dgr.");
@@ -89,7 +89,7 @@ const Diagnostics = (function () {
     const enc = (SyncEnc.state && SyncEnc.state()) || {};
     const hist = (pxMeta().get("syncHistory", []) || []).slice(-5).map(x => `${new Date(x.at).toISOString()} ${x.ok ? `ok, +${x.added | 0} ~${x.updated | 0} -${x.removed | 0}` : "failed, code " + (x.code || "unknown")}`);
     const sync = [["Provider", cfg.provider || "off"], ["Automatic", cfg.auto ? "on" : "off"], ["Last sync", cfg.lastSyncAt ? new Date(cfg.lastSyncAt).toISOString() : "never"],
-      ["Last error", cfg.lastError ? `code ${cfg.lastError.code || "unknown"}${cfg.lastError.status ? ", HTTP " + cfg.lastError.status : ""}` : "none"], ["Encryption", enc.on ? (enc.unlocked ? "on, unlocked" : "on, locked") : "off"], ["Live push", window.W10D && W10D.push && W10D.push.state ? String(W10D.push.state) : "off"]];
+      ["Last error", cfg.lastError ? `code ${cfg.lastError.code || "unknown"}${cfg.lastError.status ? ", HTTP " + cfg.lastError.status : ""}` : "none"], ["Encryption", enc.on ? (enc.unlocked ? "on, unlocked" : "on, locked") : "off"], ["Live push", window.ServerFeatures && ServerFeatures.push && ServerFeatures.push.state ? String(ServerFeatures.push.state) : "off"]];
     const dl = window.DevicesUI && DevicesUI._D && Array.isArray(DevicesUI._D.list) ? DevicesUI._D.list.length : null;
     const devActive = !!(TrellisDevices.active && TrellisDevices.active());
     const devices = [["Devices on the sync server", dl == null ? "not loaded (open Settings → Sync → Devices to count them)" : String(dl)], ["This device has its own credential", devActive ? "yes" : "no"]];

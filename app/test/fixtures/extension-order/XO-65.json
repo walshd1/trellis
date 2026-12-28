@@ -1,0 +1,32 @@
+[
+ {
+  "check": "project and area dialogs, task to project, project page, saved filters",
+  "want": [
+   "new project => undef ; ops  ; toasts  ; hash #inbox ; modal 3a01fa04 tpl-pick,w7u-gallery,pj-project,close-modal /30",
+   "new project (parent) => undef ; ops  ; toasts  ; hash #inbox ; modal 3e6bbc2a tpl-pick,w7u-gallery,pj-project,close-modal /30",
+   "edit project => undef ; ops  ; toasts  ; hash #inbox ; modal 4b3bb4e0 pj-project,close-modal /30",
+   "edit project from its page => undef ; ops  ; toasts  ; hash #project-<id1> ; modal fe047e7e pj-project,close-modal /30",
+   "template pick => undef ; ops  ; toasts  ; hash #project-<id1> ; modal e72736fb w7u-gallery,nav,close-modal /0",
+   "template pick, task => undef ; ops  ; toasts  ; hash #project-<id1> ; modal 5832e19c nav,close-modal /0",
+   "new area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal e3fbb2f4 pj-area,close-modal,edit-area,edit-area,edit-area /12",
+   "edit area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal eddcc60b pj-area,pj-area-del,close-modal,edit-area,edit-area,edit-area /12",
+   "fields true,true,true",
+   "save area => undef ; ops settings:put ; toasts  ; hash #project-<id1> ; modal - | [[\"Home 2\",\"A3\",\"a+b\"],[\"Kids\",\"A1\",\"\"],[\"Work\",\"\",\"\"]]",
+   "save new area => undef ; ops settings:put ; toasts  ; hash #project-<id1> ; modal - | [[\"Home 2\",\"A3\",\"a+b\"],[\"Kids\",\"A1\",\"\"],[\"Work\",\"\",\"\"],[\"Fresh\",\"A1\",\"x\"]]",
+   "delete area, first click => undef ; ops  ; toasts  ; hash #project-<id1> ; modal 251287a0 pj-area,pj-area-del,close-modal,edit-area,edit-area,edit-area,edit-area /12 | 4",
+   "delete area, confirm => undef ; ops settings:put ; toasts Deleted area “Home 2”. Its projects are kept under No area. ; hash #project-<id1> ; modal - | [[\"Kids\",\"A3\"],[\"Work\",\"\"],[\"Fresh\",\"A3\"]]",
+   "delete a missing area => undef ; ops  ; toasts  ; hash #project-<id1> ; modal -",
+   "task to project => undef ; ops  ; toasts  ; hash #project-<id1> ; modal 4003109 mg-toproj,w7u-tp-set,close-modal /2 | expand true",
+   "task to project, off => undef ; ops  ; toasts  ; hash #project-<id1> ; modal b4d42081 mg-toproj,w7u-tp-set,close-modal /2 | expand false",
+   "project div.filters.listbar.vx-bar div.pv.pv-list #416e9151",
+   "cover div.w9u-pcover div.filters.listbar.vx-bar div.pv.pv-list #a84aa464",
+   "note list div.w9u-pcover div.filters.listbar.vx-bar div.vx-notes #cc01e20e",
+   "calendar view div.w9u-pcover div.filters.listbar.vx-bar div.filters.afd-bar.afd-calset div.vx-pcal #fc503940",
+   "calendar view, settings div.w9u-pcover div.filters.listbar.vx-bar div.pv.pv-calendar #633c11ba",
+   "missing  #811c9dc5",
+   "filter f1 div.pv.pv-list.tt-parts #5d2bbd46",
+   "filter f2 div.pv.pv-list #9fe41aae",
+   "filter f3 div.pv.pv-list #4392feb4"
+  ]
+ }
+]

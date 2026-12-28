@@ -10,7 +10,7 @@
   const { $1, $all } = W._h;
 
   /* ======================================================================
-     4. Audio recording (MediaRecorder) kept as an attachment
+     Audio recording (MediaRecorder) kept as an attachment
      ====================================================================== */
   const REC = { rec: null, stream: null, chunks: [], target: null, started: 0, timer: null, max: null };
   const REC_MAX_MS = 10 * 60 * 1000;
@@ -57,7 +57,7 @@
     const type = (rec && rec.mimeType) || (chunks[0] && chunks[0].type) || "audio/webm";
     const blob = new Blob(chunks, { type }); if (!blob.size || !target) { toast(FD("recEmpty", "Nothing was recorded.")); return; }
     const ext = /mp4/.test(type) ? "m4a" : /ogg/.test(type) ? "ogg" : "webm";
-    const stamp = new Date(); const pad = n => String(n).padStart(2, "0");
+    const stamp = new Date();
     const name = `${FD("recName", "Voice note")} ${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())} ${pad(stamp.getHours())}-${pad(stamp.getMinutes())}.${ext}`;
     const file = new File([blob], name, { type: type.split(";")[0] });
     let t = target.kind === "task" ? S.tasks[target.id] : null;
@@ -94,7 +94,7 @@
   });
 
   /* ======================================================================
-     5. Drop files onto a task row or the task panel to attach them
+     Drop files onto a task row or the task panel to attach them
      ====================================================================== */
   const hasFiles = e => !!(e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files"));
   /** The task a file drop lands on: the drawer's task, or the row / card under the pointer; null elsewhere. */
@@ -112,7 +112,7 @@
   window.addEventListener("drop", e => {
     if (!hasFiles(e)) return; const d = dropTarget(e); if (!d || !canAttach()) return;
     e.preventDefault(); e.stopImmediatePropagation(); unmark();
-    const files = [...(e.dataTransfer.files || [])]; if (!files.length) return;
+    const files = [...(e.dataTransfer.files || [])].filter(f => TrellisInbound.fileMeta("drop.file", f, { max: 2147483648 })); if (!files.length) return; // inbound boundary (lib/inbound.js): name and size; uploadFiles keeps its own limits
     const t = S.tasks[d.id];
     Promise.resolve(uploadFiles(t, files)).then(() => { const c = S.tasks[d.id]; toast(FD("dropped", "Attached {count, plural, one {# file} other {# files}} to “{title}”", { count: files.length, title: ((c || t).title || "").slice(0, 40) })); scheduleRender(); });
   }, true);

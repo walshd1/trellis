@@ -1,0 +1,19 @@
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ required "name" .Values.name }}
+spec:
+{{- if eq .Values.type "acme" }}
+  acme:
+    email: {{ .Values.acmeEmail | quote }}
+    server: {{ required "acmeServer" .Values.acmeServer | quote }}
+    privateKeySecretRef:
+      name: {{ .Values.name }}-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: {{ required "ingressClassName" .Values.ingressClassName | quote }}
+{{- else }}
+  ca:
+    secretName: {{ required "caSecretName" .Values.caSecretName | quote }}
+{{- end }}

@@ -1,0 +1,5 @@
+{
+  "_comment": "Smoke suites known to fail now and then (scripts/retry-lib.js loadKnown, checkKnown; docs/testing.md \"Known-flaky suites\"). Each entry: {\"suite\": \"x.smoke.js\", \"until\": \"YYYY-MM-DD\" (at most 90 days ahead), \"why\": \"what fails and the fix planned\"}. An entry past its date fails scripts/retry-lib.test.js RTY-09. A run with more flaky suites than cap fails.",
+  "cap": 3,
+  "entries": []
+}

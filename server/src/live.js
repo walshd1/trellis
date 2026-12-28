@@ -11,17 +11,18 @@
  *                                           wrote it, null for several or unknown) or an editor sent "changed": pull now
  *     event: presence  {member, name, tab, view, rec, on, at}   another member opened / left a view or a record
  *     event: cursor    {member, name, tab, rec, field, seg, a, h, at} | {member, name, tab, rec, canvas, sel, out?, at}
- *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): seq-text
- *                                           ops (app/lib/seq-text.js, checked here with vendor/seq-text.js) of one block's
+ *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): Yjs
+ *                                           updates (app/lib/live-text.js, checked here with vendor/live-text.js) of one block's
  *                                           live session (block "o<ordinal>", base = hash of the block's text when the session
  *                                           started; q = the sender's message counter, so a gap shows)
  *     event: sync      {member, name, tab, rec, field, seg, block, base, want: true, at}   a member asks for a live
  *                                           session's state | {…, to, toTab, nonce, part, parts, state, at}: one piece of
- *                                           the answer (a seq-text snapshot), delivered only to the member (tab) that asked
+ *                                           the answer (a live-text snapshot), delivered only to the member (tab) that asked
  *     event: member    {member, event, at}  the roster changed (role change, approval, removal, transfer): read it again
  *     event: leave     {member, tab?, at}   a member's stream (or the member) went away: drop its presence and cursors
  *     event: bye       {reason}             this stream ends now ("removed", "left", "deleted", "role"): the server closes it
  *   POST /v1/live  {kind, tab, …} ≤ 4 KB    one ephemeral message to the space's other members → 202 {ok, delivered}
+ *     (202 {ok} in an end-to-end encrypted space: how many streams it reached would show who is online)
  *     presence and cursor: any member (viewers too); op, sync and changed: editors and up (403 {code: "live_forbidden"},
  *     checked before the rest of the message). Ops are never stored or applied here: members merge them (app/js/spaces/live-edit.js).
  *
@@ -39,7 +40,9 @@
  * token (default 20, a burst of twice that; 429 {code: "live_rate"} beyond), and for "op" and "sync" messages a budget of
  * their own, TRELLIS_SYNC_LIVE_OP_RATE (default 30 per second, a burst of 60: typing sends at most one op batch per 50 ms
  * next to the cursor updates; at most 200 ops per message, a sync answer at most 64 pieces of 3,600 characters); streams: 4 per member, 64 per space,
- * TRELLIS_SYNC_LIVE_MAX_SUBS per process (default 200; 503 beyond); a subscriber that does not read (more than 64 KB
+ * TRELLIS_SYNC_LIVE_MAX_SUBS per process (default 200; 503 beyond), of which the spaces made by one library (server token or
+ * account) hold at most TRELLIS_SYNC_LIVE_MAX_SUBS_TENANT (default: a quarter of the process's, at least 64), so one tenant
+ * cannot take every stream of a shared server (503 live_tenant_streams); a subscriber that does not read (more than 64 KB
  * buffered) misses ephemeral messages, past 256 KB its stream is closed. A ": ping" every 25 s keeps proxies from closing
  * streams, and checks that the member is still in the space (a removal also closes its streams at once:
  * src/spaces.js memberDelete / destroy call closeMember / closeSpace).
@@ -71,8 +74,8 @@ const BASE_RE = /^[0-9a-z]{1,64}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, MID_RE = /^m[
 const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, B64_RE = /^[A-Za-z0-9+/]+={0,2}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MAX_SEALED = 3600;
 /** Messages only editors and up may send (403 live_forbidden for the others, checked before the message is parsed further). */
 const WRITE_KINDS = new Set(["op", "sync", "changed"]);
-let SeqText = null;
-try { SeqText = require("../vendor/seq-text.js"); } catch { SeqText = null; } // node scripts/vendor.js ../app
+let LiveText = null;
+try { LiveText = require("../vendor/live-text.js"); } catch { LiveText = null; } // node scripts/vendor.js ../app (with vendor/yjs.js, the Yjs library)
 
 /** Nesting depth of a JSON text (brackets outside strings), counted before JSON.parse (R4-01). */
 function depthOf(text) {
@@ -85,7 +88,7 @@ function depthOf(text) {
   return max;
 }
 const bad = msg => new HttpError(400, msg, { code: "live_bad_message" });
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : null);
 /** A member-supplied short text: control characters, bidi overrides and line separators removed, capped. */
 const text = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029]/g, "").slice(0, max) : "");
@@ -136,16 +139,17 @@ function normalize(b) {
     }
     case "op": {
       const { rec, field, seg, block, base } = sessionOf(b, "an op is {rec, field, seg, block, base, q, ops: [...]}");
-      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " seq-text ops");
-      // step S7: the ops' shape is checked with the app's own lib/seq-text.js (vendor/seq-text.js) and rebuilt from it
-      const ops = SeqText ? SeqText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
-      if (!ops) throw bad("malformed seq-text ops (lib/seq-text.js: {i, o, x} inserts and {d} deletes)");
+      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " live-text ops");
+      // step S7: each op is checked with the app's own lib/live-text.js (vendor/live-text.js: a Yjs update that holds only
+      // plain text of the block, within the limits) and rebuilt from it
+      const ops = LiveText ? LiveText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
+      if (!ops) throw bad("malformed live-text ops (lib/live-text.js: {u: a Yjs update of the block's text, base64})");
       const q = int(b.q || 0, 0, 1e9); if (q === null) throw bad("q is the sender's message counter");
       return { kind: "op", tab, rec, field, seg, block, base, q, ops };
     }
     case "sync": {
       // step S7: a member asks the others for a live session's state ({want: true}), or answers one member's request
-      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/seq-text.js in pieces, delivered to that member only)
+      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/live-text.js in pieces, delivered to that member only)
       const { rec, field, seg, block, base } = sessionOf(b, "a sync is {rec, field, seg, block, base, want | to, nonce, part, parts, state}");
       if (b.want === true) return { kind: "sync", tab, rec, field, seg, block, base, want: true };
       if (typeof b.to !== "string" || !MID_RE.test(b.to) || typeof b.nonce !== "string" || !NONCE_RE.test(b.nonce) || typeof b.state !== "string" || b.state.length > MAX_STATE) throw bad("a sync answer is {to, toTab, nonce, part, parts, state}");
@@ -170,9 +174,11 @@ function normalize(b) {
   }
 }
 
-function createLive({ spaces, config, clock = () => new Date(), logger = null }) {
+function createLive({ spaces, config, clock = () => new Date(), logger = null, checkMessage = null }) {
   const now = () => clock().getTime();
   const maxSubs = config.liveMaxSubs == null ? 200 : config.liveMaxSubs;
+  const maxTenant = config.liveMaxSubsTenant > 0 ? config.liveMaxSubsTenant : Math.max(PER_SPACE, Math.floor(maxSubs / 4));
+  const tenants = new Map(); // creator library (or the space's ns when unknown) -> open streams of its spaces
   const rate = config.liveRate == null || config.liveRate <= 0 ? 20 : config.liveRate;
   const streams = new Map(); // ns -> Set<sub {res, member, token, tab, ping}>
   const state = new Map(); // ns -> Map("<member>|<tab>" -> {presence?, cursor?, at})
@@ -205,6 +211,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     clearInterval(sub.ping);
     const set = streams.get(sub.ns); if (set) { set.delete(sub); if (!set.size) streams.delete(sub.ns); }
     total--;
+    if (sub.tenant) { const c = (tenants.get(sub.tenant) || 1) - 1; if (c > 0) tenants.set(sub.tenant, c); else tenants.delete(sub.tenant); }
     try { sub.res.end(); } catch (e) { /* closed */ }
     // the member's tab is gone: its presence and cursor go too (unless another stream of the same tab is still open)
     const left = set && [...set].some(s => s.member === sub.member && s.tab === sub.tab);
@@ -217,9 +224,25 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     if (!m.size) state.delete(ns);
     return out;
   }
-  function open(req, res, auth, q, hidden = null) {
+  /** Is sub's member still in the space with the role its stream was opened with? Otherwise the stream ends (bye removed
+      or role): what a stream carries was decided by the gate for that role, so a changed role reconnects through the gate. */
+  function still(sp, sub) {
+    const r = sp && spaces.lookup(sp, sub.member);
+    if (!r || r.status !== "active" || r.m.tokenId !== sub.token || r.m.revokedAt) { end(sub, { reason: "removed" }); return false; }
+    if (sub.role && r.m.role !== sub.role) { end(sub, { reason: "role" }); return false; }
+    return true;
+  }
+  /** Check every stream of space ns again now (a role, approval, transfer or access change). */
+  async function recheck(ns) {
+    const set = streams.get(ns); if (!set || !set.size) return;
+    const sp = await spaces.load(ns);
+    for (const s of [...set]) still(sp, s);
+  }
+  function open(req, res, auth, q, hidden = null, tenant = null) {
     const ns = auth.ns, set = streams.get(ns) || new Set();
     if (total >= maxSubs || set.size >= PER_SPACE) throw new HttpError(503, "too many open live streams", { retryAfterMs: 30000 });
+    tenant = tenant || ns;
+    if ((tenants.get(tenant) || 0) >= maxTenant) throw new HttpError(503, "the spaces of this library have too many open live streams", { code: "live_tenant_streams", retryAfterMs: 30000 });
     // R9-01: opening a stream has its own per-member rate (on top of the per-IP and per-token request limits), so stream churn
     // can't be used to spend server work or fan `leave` out to every co-member
     { const t = now(); const o = (opens.get(auth.memberId) || []).filter(x => t - x < OPEN_WINDOW_MS);
@@ -232,8 +255,9 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
     if (req.socket && req.socket.setTimeout) req.socket.setTimeout(0);
     const e2e = !!(auth.space && auth.space.e2e);
-    const sub = { res, ns, member: auth.memberId, token: auth.id, tab, done: false, e2e };
+    const sub = { res, ns, member: auth.memberId, token: auth.id, role: auth.role || null, tab, done: false, e2e };
     set.add(sub); streams.set(ns, set); total++;
+    sub.tenant = tenant; tenants.set(tenant, (tenants.get(tenant) || 0) + 1);
     res.write(`retry: 5000\n\n`);
     // R9-03: an e2e space relays only `changed` and `member`, so who is online (peers, cursors, leave) is not shared either
     // restricted projects: presence and cursors on records hidden from this member are left out (hidden: their keys)
@@ -242,7 +266,10 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     write(sub, "hello", { me: auth.memberId, tab, e2e: !!(auth.space && auth.space.e2e), peers: others.filter(v => v.presence).map(v => v.presence), cursors: others.filter(v => v.cursor).map(v => v.cursor), at: now() }, false);
     sub.ping = setInterval(() => {
       // a member no longer in the space (or a token replaced) loses its stream even if no hook ran
-      Promise.resolve(spaces.load(ns)).then(sp => { const r = sp && spaces.lookup(sp, sub.member); if (!r || r.status !== "active" || r.m.tokenId !== sub.token) end(sub, { reason: "removed" }); else write(sub, "ping", { at: now() }, true); }, () => {});
+      // the whole chain ends in .catch: a throw in the check itself (lookup, end, write) is logged, never an unhandled rejection
+      // (a load failure skips this ping; the next one tries again)
+      Promise.resolve().then(() => spaces.load(ns)).then(sp => { if (still(sp, sub)) write(sub, "ping", { at: now() }, true); })
+        .catch(e => { if (logger && logger.warn) logger.warn("live stream ping check failed", { err: String(e && e.message || e) }); });
     }, PING_MS);
     if (sub.ping.unref) sub.ping.unref();
     const gone = () => end(sub, null);
@@ -288,7 +315,7 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     // round 10: a member with an editor grant (project role, page share; src/space-share.js) may send them too, each
     // checked on the record it names below
     if (writing && !(auth.rank >= EDITOR || (auth.grants && auth.grants.edit && body.kind !== "sealed"))) throw new HttpError(403, "editing messages need the editor role in the space", { code: "live_forbidden" });
-    const msg = normalize(body);
+    const msg = normalize(checkMessage ? checkMessage("live", body) : body); // one schema per message type (src/inbound-routes.js MESSAGES), then the rebuild
     if (writing && auth.editRec && (msg.kind === "op" || msg.kind === "sync") && !(msg.rec && await auth.editRec(msg.rec))) throw new HttpError(403, "editing this item needs the editor role on it", { code: "live_forbidden" });
     const sp = await spaces.load(auth.ns);
     if (sp && sp.e2e && msg.kind !== "changed" && msg.kind !== "sealed") throw new HttpError(403, "an end-to-end encrypted space relays sealed live messages only (step S8)", { code: "live_e2e" });
@@ -319,13 +346,14 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
         if (out.to !== auth.memberId && set && !(blind && blind.has(out.to))) for (const s of [...set]) if (s.member === out.to && (!out.toTab || s.tab === out.toTab) && write(s, msg.kind, out, true)) n++;
       } else n = fan(auth.ns, msg.kind, out, auth.memberId, true, blind);
     }
-    return send(res, 202, { ok: true, delivered: n }, { "Cache-Control": "no-store" });
+    // R9-03: in an end-to-end space the count of streams reached would tell who is online: it is left out there
+    return send(res, 202, sp && sp.e2e ? { ok: true } : { ok: true, delivered: n }, { "Cache-Control": "no-store" });
   }
 
   /** GET / POST /v1/live (src/app.js, after the role gate: viewers and up). */
   async function route(req, res, { M, auth, q, send }) {
     if (auth.kind !== "member") throw new HttpError(404, "the live channel is for shared-space members (personal libraries use /v1/events)");
-    if (M === "GET") { auth.space = await spaces.load(auth.ns); return open(req, res, auth, q || {}, spaces.hiddenOf ? await spaces.hiddenOf(auth.ns, auth.memberId) : null); }
+    if (M === "GET") { auth.space = await spaces.load(auth.ns); return open(req, res, auth, q || {}, spaces.hiddenOf ? await spaces.hiddenOf(auth.ns, auth.memberId) : null, spaces.creatorOf ? await spaces.creatorOf(auth.ns) : null); }
     if (M === "POST") return post(req, res, auth, send);
     throw new HttpError(405, "method not allowed");
   }
@@ -356,12 +384,12 @@ function createLive({ spaces, config, clock = () => new Date(), logger = null })
     return n;
   }
   /** The roster changed (role, approval, transfer): members read it again. */
-  const memberEvent = (ns, memberId, event) => fan(ns, "member", { member: memberId, event, at: now() }, null, false);
-  /** src/w10-data.js: the space's stored data changed (after its content-hash check). */
+  const memberEvent = (ns, memberId, event) => { const n = fan(ns, "member", { member: memberId, event, at: now() }, null, false); return recheck(ns).then(() => n, e => { if (logger && logger.warn) logger.warn("live stream re-check failed", { err: String(e && e.message || e) }); return n; }); };
+  /** src/event-stream.js: the space's stored data changed (after its content-hash check). */
   const watcher = { has: ns => streams.has(ns), changed: (ns, d) => fan(ns, "changed", { by: d.member || null, at: d.at }, null, false) };
   /** Every stream ends (server.close would otherwise wait for them). */
   function closeAll() { for (const set of [...streams.values()]) for (const s of [...set]) end(s, null); }
-  const stats = () => ({ streams: total, spaces: streams.size, remembered: [...state.values()].reduce((a, m) => a + m.size, 0), sent, dropped });
+  const stats = () => ({ streams: total, max: maxSubs, spaces: streams.size, remembered: [...state.values()].reduce((a, m) => a + m.size, 0), sent, dropped });
   /** The member id of the request being handled (src/spaces.js authorize puts it in the request context). */
   const requestMember = () => { const c = requestContext.getStore(); return c && typeof c.member === "string" ? c.member : null; };
 

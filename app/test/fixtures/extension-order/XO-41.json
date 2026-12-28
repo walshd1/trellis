@@ -1,0 +1,43 @@
+[
+ {
+  "check": "completeTask: vetoes, in-place repeats, subtasks first, Jira, successor copies, nested completions, return values",
+  "want": [
+   "plain => task:Plain ; done:Plain ; Completed “Plain”",
+   "again => undef ;  ; ",
+   "missing => undef ;  ; ",
+   "uncompletable => undef ;  ; “Header” can't be completed. Turn that off in its details.",
+   "  next",
+   "uncompletable via updateTask => undef ;  ; “Header” can't be completed. Turn that off in its details.",
+   "  next",
+   "in place => task:In place ;  ; Done. Moved to Tomorrow.",
+   "  next@2026-11-18+rec",
+   "in place uncompletable => task:In place header ;  ; Done. Moved to Tomorrow.",
+   "  next@2026-11-18+rec",
+   "in place paused => task:In place paused ; done:In place paused ; Completed. The repeat is paused, so no next occurrence was added.",
+   "  done@2026-11-17+rec",
+   "copy => task:Copy ; done:Copy>Copy@2026-11-18 ; Done. Next one is due tomorrow.",
+   "  done@2026-11-17+rec completedAt true",
+   "successor exists => task:Keep copies ; done:Keep copies ; Completed “Keep copies”",
+   "  done@2026-11-17+rec new tasks 0",
+   "  undo: done@2026-11-17",
+   "subtasks first => task:Parent ; done:Grandkid[bulk],done:Kid in place[bulk],done:Kid header[bulk],done:Parent ; Completed “Grandkid” | Completed “Kid in place” | Completed “Kid header” | Completed “Parent”",
+   "  done, done, next@2026-11-18+rec, done, reference, done bulk undefined",
+   "uncompletable parent => undef ;  ; “Header parent” can't be completed. Turn that off in its details.",
+   "  next, next",
+   "in place parent => task:In place parent ;  ; Done. Moved to Tomorrow.",
+   "  next@2026-11-18+rec, next",
+   "re-entrant => task:Trigger ; done:Trigger,done:Other plain,nested:undefined/Other plain ; Completed “Trigger” | “Other header” can't be completed. Turn that off in its details. | Completed “Other plain”",
+   "  done, next, done",
+   "jira => task:Jira task ; done:Jira task ; Completed “Jira task”",
+   "jira closed => task:Jira done ; done:Jira done ; Completed “Jira done”",
+   "child one => task:Child one ; done:Child one ; Completed “Child one”",
+   "child two => task:Child two ; done:Child two ; Completed “Child two”",
+   "last action => task:Last action ; done:Last action ; Completed “Last action” | Completed project “Auto project”",
+   "  project archived",
+   "  jira toasts: PRJ-1 is still open in Jira.Also close in Jira",
+   "  later: done done:Last action,done:Auto parent",
+   "throwing veto: next",
+   "throwing in place: next@2026-11-18+rec"
+  ]
+ }
+]

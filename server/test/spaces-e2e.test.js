@@ -9,7 +9,10 @@
    SE2-05 what a member's sync request may carry: v4 envelopes of its own kid in an e2e space; v4 batches refused in plain spaces
    SE2-06 sealed comment operations: commenter and up, own kid only, stored opaquely, read with ?since=
    SE2-07 sealed live messages: relayed in e2e spaces only, w (editing) needs editor, `to` reaches one member, nothing kept
-   SE2-08 link invites of an e2e space: the preview hands over the key wrap; the joiner's proof is kept and shown to members
+   SE2-08 link invites of an e2e space: the preview names the key wrap (epoch, role, tag) and never hands it out; the join
+          brings it; a used-up or revoked invite keeps no wrap; the joiner's proof is kept and shown to members
+   SE2-09 a hosted organisation's removal (removeLibraryMembers): token revoked, pending member gone, the space shows a
+          re-key due (rekey) to every member until an admin's device signs the removal and a rotation
    Run: cd server && node --test test/spaces-e2e.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");
@@ -171,24 +174,63 @@ describe("end-to-end encrypted spaces (S8): server", () => {
     const raw = fs.readFileSync(path.join(h.dataDir, nsOf(sp.spaceId), "comments.json"), "utf8"); assert.ok(!raw.includes("plain"));
   });
 
-  test("SE2-08 link invites: the preview hands over the key wrap; the join proof is kept and shown to members", async () => {
+  test("SE2-08 link invites: the preview names the key wrap and keeps it; the join brings it; the join proof is kept and shown to members", async () => {
     const sp = await space("Links");
     const ed = await h.member(sp.spaceId, "editor");
-    const kw = "i1.1." + "a".repeat(16) + "." + "b".repeat(40);
+    const kw = "i2.1.editor." + "a".repeat(16) + "." + "b".repeat(40);
     const inv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "link", keyWrap: kw } });
     const pv = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, preview: true } });
-    assert.equal(pv.json.keyWrap, kw); assert.equal(pv.json.e2e, true);
+    // regression: the preview handed the wrap to anyone with the link, without using the invite
+    assert.equal(pv.json.keyWrap, undefined); assert.ok(!pv.text.includes("b".repeat(40))); assert.equal(pv.json.e2e, true);
+    assert.deepEqual(pv.json.wrap, { epoch: 1, role: "editor", tag: crypto.createHash("sha256").update(kw).digest().subarray(0, 16).toString("base64url") });
     const jk = deviceKeys(); const proof = "p1.1." + "c".repeat(43);
     const bad = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof: "nope" } });
     assert.equal(bad.status, 400, "a malformed proof");
     const j = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: inv.json.secret, name: "L", node: "lk1", signPub: jk.signPub, dhPub: jk.dhPub, proof } });
-    assert.equal(j.status, 201); assert.equal(j.json.status, "active");
+    assert.equal(j.status, 201); assert.equal(j.json.status, "active"); assert.equal(j.json.keyWrap, kw, "the join brings the wrap");
+    const stored = () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(h.dataDir, nsOf(sp.spaceId), "space.json"), "utf8")).invites);
+    assert.ok(!stored().includes("b".repeat(40)), "used as often as it may be: the wrap is not kept");
+    const kw2 = "i2.1.viewer." + "a".repeat(16) + "." + "d".repeat(40);
+    const inv2 = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "viewer", mode: "link", keyWrap: kw2 } });
+    assert.ok(stored().includes("d".repeat(40)));
+    assert.equal((await h.api("DELETE", `/v1/spaces/${sp.spaceId}/invites/${inv2.json.inviteId}`, { token: sp.token })).status, 200);
+    assert.ok(!stored().includes("d".repeat(40)), "revoked: the wrap is not kept");
     const asOwner = (await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.members.find(m => m.id === j.json.memberId);
     assert.equal(asOwner.proof, proof); assert.equal(asOwner.kid, jk.kid);
     const plainInv = await h.api("POST", `/v1/spaces/${sp.spaceId}/invites`, { token: sp.token, body: { role: "editor", mode: "approve" } });
     const pv2 = await h.api("POST", "/v1/join", { token: null, body: { spaceId: sp.spaceId, secret: plainInv.json.secret, preview: true } });
     assert.equal(pv2.json.keyWrap, undefined, "an approve-mode invite hands over no key");
     void ed;
+  });
+
+  test("SE2-09 a hosted organisation's removal: the token goes at once and the space shows a re-key is due until an admin's device signs the removal and the rotation", async () => {
+    const sp = await space("Org rekey");
+    const a = await h.member(sp.spaceId, "editor"), b = await h.member(sp.spaceId, "editor"), p = await h.member(sp.spaceId, "pending");
+    for (const m of [a, b]) assert.equal((await post(sp, sp.token, [await addOp(sp, sp.keys, m, "editor")])).status, 201);
+    const lib = "c".repeat(64), ns = nsOf(sp.spaceId);
+    const s0 = await h.app.spaces.load(ns); // tie b's and p's member tokens to a library, as POST /v1/join does with its credential
+    for (const m of [b, p]) await h.app.store.updateSecret(ns, "member", (s0.members[m.memberId] || s0.pending[m.memberId]).tokenId, { lib });
+    assert.equal((await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.rekey, undefined, "nothing due before");
+    const gone = await h.app.spaces.removeLibraryMembers(sp.spaceId, lib, "org:test");
+    assert.deepEqual(gone.map(g => g.memberId).sort(), [b.memberId, p.memberId].sort());
+    assert.equal((await mine(sp, b.token)).status, 401, "the revoked member's token is gone at once");
+    const stored = await h.app.spaces.load(ns);
+    assert.ok(!stored.pending[p.memberId], "a pending member (never held the key, not in the roster) simply goes");
+    assert.ok(stored.members[b.memberId].revokedAt && !stored.members[b.memberId].removedAt, "an active one is marked revoked: the roster still holds it");
+    for (const tok of [sp.token, a.token]) {
+      const v = (await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: tok })).json;
+      assert.deepEqual(v.rekey, { kids: [b.kid], since: 1, epoch: 1 }, "every member sees the re-key due (admins' devices act on it)");
+    }
+    // the owner's device signs the removal and a new key: nothing is due any more
+    const rm = await op(sp, sp.keys, { type: "remove", kid: b.kid, cutoff: {} }, await sp.heads());
+    const r = await post(sp, sp.token, [rm]); assert.equal(r.status, 201, r.text);
+    assert.deepEqual((await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.rekey, { kids: [], since: 1, epoch: 1 }, "removed but not rotated yet: still due");
+    const rot = await op(sp, sp.keys, { type: "rotate", epoch: 2, wraps: { [sp.kid]: WRAP("2" + sp.kid), [a.kid]: WRAP("2" + a.kid) } }, await sp.heads());
+    assert.equal((await post(sp, sp.token, [rot])).status, 201);
+    assert.equal((await h.api("GET", `/v1/spaces/${sp.spaceId}`, { token: sp.token })).json.rekey, undefined, "rotated: done");
+    assert.equal((await h.app.spaces.load(ns)).rekeyFrom, undefined);
+    assert.ok((await h.app.spaces.load(ns)).audit.some(e => e.event === "member.revoke" && e.member === b.memberId && e.by === "org:test"));
+    assert.deepEqual(await h.app.spaces.removeLibraryMembers(sp.spaceId, lib, "org:test"), [], "nothing left to remove");
   });
 
   test("SE2-07 sealed live messages: e2e only, w needs editor, `to` reaches one member, nothing kept", async () => {
@@ -198,11 +240,11 @@ describe("end-to-end encrypted spaces (S8): server", () => {
     const say = (token, body) => h.api("POST", "/v1/live", { token, body });
     const watch = await openLive(h.base, ed.token, "w1");
     try {
-      let r = await say(vw.token, sealed(vw.kid)); assert.equal(r.status, 202, r.text); assert.equal(r.json.delivered, 1, "the editor's stream");
+      let r = await say(vw.token, sealed(vw.kid)); assert.equal(r.status, 202, r.text); assert.equal(r.json.delivered, undefined, "SRV-SPACES-06: no online count in an e2e space");
       const got = await watch.wait(e => e.event === "sealed");
       assert.equal(got.data.member, vw.memberId); assert.equal(got.data.data, "c2VhbGVk"); assert.equal(got.data.w, false);
       r = await say(vw.token, sealed(vw.kid, { w: true })); assert.equal(r.status, 403); assert.equal(r.json.code, "live_forbidden");
-      r = await say(ed.token, sealed(ed.kid, { w: true, sig: SIG, to: vw.memberId, toTab: "zz" })); assert.equal(r.status, 202); assert.equal(r.json.delivered, 0, "addressed to another member's tab");
+      r = await say(ed.token, sealed(ed.kid, { w: true, sig: SIG, to: vw.memberId, toTab: "zz" })); assert.equal(r.status, 202); assert.equal(r.json.delivered, undefined, "addressed to another member's tab: no count either");
       r = await say(vw.token, { kind: "presence", tab: "t1", view: "app" }); assert.equal(r.status, 403, "plain presence in an e2e space"); assert.equal(r.json.code, "live_e2e");
       const plain = await h.mkSpace("PlainLive");
       r = await say(plain.token, sealed(sp.kid)); assert.equal(r.status, 400, "sealed messages only in e2e spaces");

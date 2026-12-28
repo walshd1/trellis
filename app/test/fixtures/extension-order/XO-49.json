@@ -1,0 +1,19 @@
+[
+ {
+  "check": null,
+  "want": [
+   "syncNow => ok merged,stats,devices,skipped,delta ; lastStats object",
+   "checkReminders => undefined ; alerts digest",
+   "recoverySnapshot => XO real +1",
+   "sandbox store sandbox real true true flag true true",
+   "sandbox syncNow => rejected sandbox Sync is off in the sandbox. ; lastStats x",
+   "sandbox recoverySnapshot => null +0",
+   "sandbox take => null +0",
+   "sandbox rec-take => +0 toast Snapshots are off in the sandbox.",
+   "sandbox TaskNotes export => +0",
+   "sandbox checkReminders => undefined ; alerts ",
+   "sandbox visible => alerts ",
+   "sandbox after the timer => alerts "
+  ]
+ }
+]

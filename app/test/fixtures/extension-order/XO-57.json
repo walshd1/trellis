@@ -1,0 +1,15 @@
+[
+ {
+  "check": "behindRoll per repeat mode; single-action lists are never stalled",
+  "want": [
+   "none 2026-11-17/17",
+   "copy 2026-11-17/17",
+   "byDate null",
+   "inPlace null",
+   "no rec null",
+   "null threw TypeError",
+   "occ 2026-11-18,2026-11-20,2026-11-21 / max2 2026-11-18 / plain 2026-11-18,2026-11-19,2026-11-20",
+   "has next true,true,false,true,threw TypeError"
+  ]
+ }
+]

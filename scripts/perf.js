@@ -6,7 +6,10 @@
  *   node scripts/perf.js            full run
  *   node scripts/perf.js --quick    20 s soak instead of 5 minutes (PERF_QUICK=1)
  *   node scripts/perf.js --only views,typing   some groups: startup, data, views, typing, sync, memory
- *   node scripts/perf.js --json f   also write the raw results to f */
+ *   node scripts/perf.js --json f   also write the raw results to f, plus `tolerance` and `rows` (metric, value, budget,
+ *                                   limit = budget × (1 + tolerance), status ok / warn / OVER)
+ * With $GITHUB_STEP_SUMMARY set (GitHub Actions) it appends the same table as Markdown (.github/workflows/perf.yml).
+ * docs/testing.md "Performance in CI". */
 "use strict";
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -33,7 +36,14 @@ const rows = Object.keys(res.results).map(k => {
 const w = [0, 1, 2, 3, 4].map(i => Math.max(...rows.map(x => x[i].length), ["metric", "baseline", "now", "budget", ""][i].length));
 const line = x => x.map((c, i) => (i ? c.padStart(w[i]) : c.padEnd(w[i]))).join("  ");
 console.log("\n" + line(["metric", "baseline", "now", "budget", ""])); rows.forEach(x => console.log(line(x)));
-const ji = args.indexOf("--json"); if (ji >= 0 && args[ji + 1]) fs.writeFileSync(args[ji + 1], JSON.stringify(res, null, 2));
+const table = rows.map(([metric, , now, budget, status]) => ({ metric, value: +now, budget: budget === "" ? null : +budget, limit: budget === "" ? null : Math.round(+budget * (1 + tol) * 100) / 100, status: status || "no budget" }));
+const ji = args.indexOf("--json"); if (ji >= 0 && args[ji + 1]) fs.writeFileSync(args[ji + 1], JSON.stringify(Object.assign({}, res, { tolerance: tol, rows: table }), null, 2));
+if (env.GITHUB_STEP_SUMMARY) {
+  const md = [`### Performance (${env.PERF_QUICK ? "quick, 20 s soak" : "full"}; fails above budget × ${1 + tol})`, "", "| Metric | Value | Budget | Limit | Status |", "|---|---:|---:|---:|---|"]
+    .concat(table.map(r => `| ${r.metric} | ${r.value} | ${r.budget === null ? "" : r.budget} | ${r.limit === null ? "" : r.limit} | ${r.status === "OVER" ? "**OVER**" : r.status} |`));
+  if (res.errors && res.errors.length) md.push("", "Errors:", ...res.errors.map(e => "- " + String(e).replace(/\n/g, " ")));
+  fs.appendFileSync(env.GITHUB_STEP_SUMMARY, md.join("\n") + "\n");
+}
 const over = rows.filter(x => x[4] === "OVER");
 if (res.errors && res.errors.length) console.log("\nerrors:\n  " + res.errors.join("\n  "));
 console.log(over.length ? `\n${over.length} metric(s) over budget (+${Math.round(tol * 100)}%)` : "\nall metrics within budget");

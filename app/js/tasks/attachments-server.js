@@ -1,18 +1,18 @@
-/* Large attachments through the sync server's blob store (W10D.blob*; prefix w10d).
+/* Large attachments through the sync server's blob store (ServerFeatures.blob*; prefix w10d).
  * Loads at start-up (an index.html script).
  * ACT handlers: w10d-blob-get. Registers: DRAWER_SECTIONS, ATTACHMENT_STORES.
  * Tests: redteam-crypto2.test.js, wave10-data.smoke.js.
  */
 "use strict";
 (() => {
-  if (!window.W10D) return;
-  const W = W10D;
+  if (!window.ServerFeatures) return;
+  const W = ServerFeatures;
   const IT = LXP("w10d.");
   const { META, deviceId } = W._h;
 
   /* ======================================================================
-     2. LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
-        device that added them (js/tasks/attachments-large.js §6). With a Trellis Sync server set up, that device also uploads them to
+     LARGE ATTACHMENTS THROUGH THE SYNC SERVER (TickTick 37, OmniFocus 36). Files over 5 MB live in IndexedDB on the
+        device that added them (js/tasks/attachments-large.js). With a Trellis Sync server set up, that device also uploads them to
         the server's blob store (PUT /v1/attachments/blobs/<sha256>: the server checks the hash, stores each content once
         and enforces its size limits) and records the hash on the attachment (a.blob), which syncs with the task. Other
         devices download the file the first time it is opened or shown (up to their own large-file limit) and keep it in
@@ -29,7 +29,7 @@
   let srvCache = null, srvAt = 0;
   /** The sync server for blobs ({base, token}): W6D.syncServer, else the w5dServer config; null in the sandbox. Cached for 5 s. */
   async function server() {
-    if (window.W5B_SANDBOX) return null;
+    if (Sandbox.active) return null;
     if (Date.now() - srvAt < 5000) return srvCache;
     srvAt = Date.now();
     try { srvCache = window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { srvCache = null; }

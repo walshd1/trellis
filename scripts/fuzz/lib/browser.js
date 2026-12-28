@@ -7,11 +7,38 @@
 "use strict";
 const path = require("node:path");
 
-/** Chromium with the app loaded from disk. */
+/**
+ * The CDN libraries the page loads (DOMPurify, marked, SortableJS) are served from node_modules when the pinned version is
+ * installed, so the sanitizer is fuzzed as users get it (with DOMPurify) and the run is the same online and offline;
+ * every other outside request is refused.
+ */
+async function routeLibs(ctx) {
+  const fs = require("node:fs");
+  const nm = path.join(__dirname, "..", "..", "..", "node_modules");
+  const libs = [
+    [/\/dompurify\/([\d.]+)\/purify\.min\.js$/, "dompurify", "dist/purify.min.js"],
+    [/\/marked\/([\d.]+)\/marked\.min\.js$/, "marked", "marked.min.js"],
+    [/\/sortablejs@([\d.]+)\/Sortable\.min\.js$/, "sortablejs", "Sortable.min.js"],
+  ];
+  await ctx.route(/^https?:\/\//, r => {
+    const url = r.request().url();
+    for (const [re, pkg, file] of libs) {
+      const m = re.exec(url); if (!m) continue;
+      try {
+        if (JSON.parse(fs.readFileSync(path.join(nm, pkg, "package.json"), "utf8")).version !== m[1]) break;
+        return r.fulfill({ status: 200, contentType: "text/javascript", headers: { "Access-Control-Allow-Origin": "*" }, body: fs.readFileSync(path.join(nm, pkg, file)) });
+      } catch (e) { break; }
+    }
+    return r.abort();
+  });
+}
+
+/** The browser TRELLIS_BROWSER names (app/test/browser-lib.js; Chromium by default) with the app loaded from disk. */
 async function open() {
-  const { chromium } = require("playwright");
-  const b = await chromium.launch();
+  const { browserType } = require(path.join(__dirname, "..", "..", "..", "app", "test", "browser-lib.js"));
+  const b = await browserType.launch();
   const ctx = await b.newContext({ locale: "en-US", viewport: { width: 400, height: 800 } });
+  await routeLibs(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", e => errors.push(String(e && e.message)));

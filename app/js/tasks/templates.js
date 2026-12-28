@@ -92,12 +92,11 @@ if (typeof module !== "undefined") module.exports = Template;
 if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   const TP = Template.pure;
   const tpls = () => (S.settings.templates = S.settings.templates || []);
-  const TL = (k, fb, v) => (typeof LX === "function" ? LX("tpl." + k, fb, v) : fb);
+  const TL = LXP("tpl.");
   const liveTask = id => { const t = S.tasks[id]; return t && !t.deletedAt ? t : null; };
   const childrenOf = t => (t.relations || []).filter(r => r.kind === "subtask").map(r => liveTask(r.taskId)).filter(Boolean);
   const routePid = () => { const r = String(S.route || ""); return r.startsWith("project-") ? r.slice(8) : null; };
-  const plural = (n, w) => (typeof I7p === "function" ? I7p(n, w) : `${n} ${w}${n === 1 ? "" : "s"}`);
-  const sumText = tpl => { const s = TP.summary(tpl); return [plural(s.tasks, "task"), s.subs ? plural(s.subs, "subtask") : "", s.steps ? plural(s.steps, "checklist item") : "", s.sections ? plural(s.sections, "section") : "", s.span ? TL("span", "dates span {n} days", { n: s.span }) : ""].filter(Boolean).join(" · "); };
+  const sumText = tpl => { const s = TP.summary(tpl); return [I7p(s.tasks, "task"), s.subs ? I7p(s.subs, "subtask") : "", s.steps ? I7p(s.steps, "checklist item") : "", s.sections ? I7p(s.sections, "section") : "", s.span ? TL("span", "dates span {n} days", { n: s.span }) : ""].filter(Boolean).join(" · "); };
 
   /* ---------- save ---------- */
   function saveModal(tpl, sub) {
@@ -115,7 +114,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     const d = S.ui.tplDraft; if (!d) return closeModal();
     const t = Object.assign({ id: newId(), createdAt: Date.now(), updatedAt: Date.now() }, d, { name: f.name.value.trim() || d.name });
     tpls().push(t); S.ui.tplDraft = null; saveSettings(); closeModal();
-    toast(TL("saved", "Saved template “{name}”", { name: t.name }), () => { S.settings.templates = tpls().filter(x => x.id !== t.id); saveSettings(); });
+    toast(TL("saved", "Saved template “{name}”", { name: t.name }), () => { setSetting("templates", tpls().filter(x => x.id !== t.id)); });
   };
   DRAWER_SECTIONS.push(t => t && !t.deletedAt ? `<div class="tpl-drawer"><button type="button" class="btn sm" data-act="tpl-save-task" data-id="${esc(t.id)}">${ic("copy")}${esc(TL("saveBtn", "Save as template"))}</button></div>` : "");
 
@@ -166,7 +165,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     if (tpl.kind === "project") o.name = f.name.value.trim(); else { o.title = f.title.value.trim(); o.projectId = f.projectId.value || null; }
     const r = applyTemplate(tpl, o); closeModal();
     const undo = () => { r.made.forEach(t => purgeTask(t.id)); if (r.project && typeof purgeProject === "function") purgeProject(r.project.id); };
-    toast(TL("applied", "Created {what} from “{name}”", { what: r.project ? `“${r.project.name}”` : plural(r.made.length, "task"), name: tpl.name }), undo);
+    toast(TL("applied", "Created {what} from “{name}”", { what: r.project ? `“${r.project.name}”` : I7p(r.made.length, "task"), name: tpl.name }), undo);
     if (r.project) go("project-" + r.project.id); else if (r.root && typeof openDrawer === "function") openDrawer(r.root.id);
   };
   ACT["tpl-apply"] = (el, e, c) => { const t = tplById(c.v); if (t) applyModal(t); };
@@ -183,7 +182,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     if (!tpl.ref.first && !tpl.ref.lastDue) { if (p.due) extra.due = p.due; if (p.planned) extra.planned = p.planned; if (p.start) extra.start = p.start; }
     const pid = fx.projectId || defaults.projectId;
     const r = applyTemplate(tpl, { anchor, kind, title: p.title || "", name: p.title || "", projectId: pid !== undefined ? pid : undefined, sectionId: fx.sectionId || defaults.sectionId || null, extra });
-    if (!opts.silent) toast(TL("applied", "Created {what} from “{name}”", { what: r.project ? `“${r.project.name}”` : plural(r.made.length, "task"), name: tpl.name }), () => { r.made.forEach(t => purgeTask(t.id)); if (r.project && typeof purgeProject === "function") purgeProject(r.project.id); });
+    if (!opts.silent) toast(TL("applied", "Created {what} from “{name}”", { what: r.project ? `“${r.project.name}”` : I7p(r.made.length, "task"), name: tpl.name }), () => { r.made.forEach(t => purgeTask(t.id)); if (r.project && typeof purgeProject === "function") purgeProject(r.project.id); });
     return r.root;
   };
 
@@ -207,7 +206,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   ACT["tpl-del"] = (el, e, c) => {
     if (!el.dataset.confirm) { el.dataset.confirm = 1; el.textContent = TL("confirmDel", "Confirm delete"); setTimeout(() => { if (el.isConnected) { delete el.dataset.confirm; el.innerHTML = `${ic("trash")}${esc(TL("delete", "Delete"))}`; } }, 3500); return; }
     const t = tplById(c.v); if (!t) return; const at = tpls().indexOf(t);
-    S.settings.templates = tpls().filter(x => x.id !== c.v); saveSettings();
+    setSetting("templates", tpls().filter(x => x.id !== c.v));
     toast(TL("deleted", "Deleted template “{name}”", { name: t.name }), () => { tpls().splice(at, 0, t); saveSettings(); });
   };
 

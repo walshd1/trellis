@@ -11,13 +11,13 @@
  *     inside a synchronous write, so its answer is applied right after (within the same 50 ms budget, before the
  *     change syncs): a change becomes a follow-up edit, a rejection undoes the write (a new task goes to the Trash, a
  *     change is written back). A late answer is skipped and logged.
- *   - Server-side writes (REST, MCP, CalDAV) have their own optional before-write hook URL (server/src/w10-int.js).
+ *   - Server-side writes (REST, MCP, CalDAV) have their own optional before-write hook URL (server/src/push-hooks.js).
  * Settings → Integrations → Hooks shows the log and the server hook. API: TWH = {on(ev, fn, name?), off(ev, fn), log(),
  * fire(ev)}. Tests: test/taskwarrior-b.smoke.js TWB-4x, server/test/before-hook.test.js. */
 "use strict";
 const TWH = (() => {
   if (!globalThis.document) return {};
-  const T = (k, fb, v) => LX("twb.h." + k, fb, v);
+  const T = LXP("twb.h.");
   const BUDGET = 50, STRIKES = 3, EVENTS = ["beforeAdd", "beforeModify", "launch", "exit"];
   const hooks = { beforeAdd: [], beforeModify: [], launch: [], exit: [] };
   const logs = [];

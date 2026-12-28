@@ -18,12 +18,12 @@ if (typeof module !== "undefined") module.exports = OrgX;
 if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== "undefined") (() => {
   const IT = LXP("ox.");
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const own = hasOwn; // core.js
   const ui = () => (S.ui.ox = S.ui.ox || {});
   const curRoute = () => String(S.route || "");
-  const rerender = () => { headKey = null; render(); };
+  const rerender = () => { invalidateHeader(); render(); };
   /** After a form in the list area: leave the field (renders wait while you type there) and redraw. */
-  const blurBody = () => { const ae = document.activeElement; const vb = $("#viewBody"); if (ae && ae.blur && vb && vb.contains(ae)) ae.blur(); headKey = null; render(); };
+  const blurBody = () => { const ae = document.activeElement; const vb = $("#viewBody"); if (ae && ae.blur && vb && vb.contains(ae)) ae.blur(); invalidateHeader(); render(); };
   const SECTION_CAT = { "ox-ws": "data", "ox-sync": "sync", "ox-hol": "calendar", "ox-forecast": "calendar", "ox-plugins": "integrations" };
   if (window.SETTINGS_CATEGORY_OF) Object.assign(window.SETTINGS_CATEGORY_OF, SECTION_CAT);
   /* 1. Workspaces (Mindwtr 241): separate sets of projects, areas and tasks
@@ -186,7 +186,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   function addWs(name) {
     name = String(name || "").trim().slice(0, 60); if (!name) return null;
     const list = ensureDefaultEntry(); const w = { id: "ws" + newId(), name, color: PALETTE[list.length % PALETTE.length], updatedAt: Date.now() };
-    list.push(w); S.settings.workspaces = list; saveSettings(); return w;
+    list.push(w); setSetting("workspaces", list); return w;
   }
   const wsCounts = id => { const f = r => wsOf(r) === id && !r.deletedAt; return { tasks: allRecords("tasks").filter(f).length, projects: allRecords("projects").filter(f).length, areas: Array.from(S.settings.areas || []).filter(f).length }; };
   /** Move records into another workspace (task + subtasks; project + sub-projects + their tasks; area + its projects). */
@@ -226,7 +226,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   ACT["ox-ws-go"] = (el, e, c) => switchWs(c.v);
   ACT["ox-ws-meta"] = (el, e, c) => lzJS("notes/pages-extras").then(() => PagesX.wsMeta(c.v));
   ACT["ox-ws-rename"] = (el, e, c) => { ui().wsEdit = c.v; renderBody(); const i = $(`form[data-form="ox-ws-name"] input`); if (i) i.focus(); };
-  ACT["form:ox-ws-name"] = f => { const list = ensureDefaultEntry(); const w = list.find(x => x.id === f.dataset.v); const n = f.name.value.trim(); ui().wsEdit = null; if (w && n) { w.name = n.slice(0, 60); w.updatedAt = Date.now(); S.settings.workspaces = list; saveSettings(); } blurBody(); };
+  ACT["form:ox-ws-name"] = f => { const list = ensureDefaultEntry(); const w = list.find(x => x.id === f.dataset.v); const n = f.name.value.trim(); ui().wsEdit = null; if (w && n) { w.name = n.slice(0, 60); w.updatedAt = Date.now(); setSetting("workspaces", list); } blurBody(); };
   ACT["ox-ws-del"] = (el, e, c) => {
     const id = c.v; if (id === DEF) return; const u = ui();
     const held = heldMsg(); if (held) { toast(held); return; } // an import is filing records in the open workspace (R12-01)
@@ -260,7 +260,7 @@ if (typeof window !== "undefined" && typeof S !== "undefined" && typeof ACT !== 
   ACT["ox-ws-searchall"] = el => {
     lpSet("oxSearchAllWs", el.checked ? true : null);
     const q = document.getElementById("pl-pal-q"); if (q && el.closest(".pl-pal")) { q.dispatchEvent(new Event("input", { bubbles: true })); q.focus(); return; }
-    headKey = null; renderBody();
+    invalidateHeader(); renderBody();
   };
   Layers.add("body:search", (a, inner) => {
     if (!multi()) return inner(a);

@@ -1,7 +1,7 @@
 {{- if .Values.ingress.enabled }}
-# Example Ingress (ingress-nginx annotations in values.yaml): TLS only, long read timeouts and no buffering for the
-# live-update streams (/v1/events), a body size for attachments. The controller is the one trusted proxy hop
-# (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
+# Example Ingress for any controller: TLS only. The controller must also allow long read timeouts and no buffering for
+# the live-update streams (/v1/events) and a body size for attachments (its own annotations: see ingress in
+# values.yaml). The controller is the one trusted proxy hop (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

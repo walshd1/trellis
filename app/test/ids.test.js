@@ -45,6 +45,11 @@ ok("ID-05 every existing id format stays valid", () => {
   for (const bad of ["", null, undefined, 5, {}, "a\nb", "x".repeat(201)]) assert.ok(!Ids.isId(bad), String(bad));
 });
 
+ok("SEC-CU01 isId refuses ids holding quotes, angle brackets, ampersands, backticks, whitespace or control characters", () => {
+  for (const bad of ['x"y', "x'y", "a<b", "a>b", "a&b", "a`b", "a b", "a\tb", "a\u0000b", "a\u0085b", "a\u00a0b", '"><img src=x onerror=alert(1)>']) assert.ok(!Ids.isId(bad), JSON.stringify(bad));
+  for (const good of ["a:b", "x.y-z", "todoist_123", "pg/1", "a=b", "Ünïcødé"]) assert.ok(Ids.isId(good), good);
+});
+
 ok("ID-06 core.js newId comes from js/core/ids.js, which index.html loads before store.js and core.js", () => {
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const order = [...html.matchAll(/<script\b[^>]*\bsrc="js\/([^"]+)"/g)].map(m => m[1]);

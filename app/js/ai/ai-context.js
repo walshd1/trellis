@@ -10,10 +10,12 @@
  *    page titles with their first line, tags), at most 16,000 characters, shown with its size in a dialog first; an
  *    end-to-end encrypted space also needs a ticked "send it anyway". Other workspaces are never read.
  * Each becomes a context chip ({kind: "ext", label, text, max}); the text goes with every question in that page's chat.
- * Tests: test/ai-build.smoke.js (AIB-xx), test/r10-notes.smoke.js (R10N-07). */
+ * Its dialogs are built with the html tag (js/core/html-tag.js): values are escaped by default.
+ * Tests: test/ai-build.smoke.js (AIB-xx), test/html-tag.test.js (HT-13: the same markup as before the html tag). */
 "use strict";
 (() => {
-  const W = window, B = W.AIB, L = (k, f, v) => LX("aib." + k, f, v);
+  const W = window, B = W.AIB, L = LXP("aib.");
+  const { html } = HtmlTag; // js/core/html-tag.js, loaded before js/ai/ai-build.js by js/ai/chat.js
   const FILE_MAX = 8000, WS_MAX = 16000, READ_MAX = 2 * 1024 * 1024;
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");
@@ -75,7 +77,7 @@
       if (x === "[") { arr = ""; continue; }
       if (x === "]") { nums.push(arr); continue; }
       if (x[0] === "(" || x[0] === "<") { const t = decodeStr(str(x), map, w); if (arr !== null) arr += t; else nums.push(t); continue; }
-      if (/^-?\d*\.?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
+      if (/^-?(?:\d*\.)?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
       if (x === "Tj" || x === "TJ") { const v = nums.pop(); if (typeof v === "string") out += v; arr = null; }
       else if (x === "'" || x === '"') { const v = nums.pop(); out += "\n" + (typeof v === "string" ? v : ""); }
       else if (x === "T*" || x === "ET") out += "\n";
@@ -117,7 +119,7 @@
   /** Open the attachment picker; the chosen attachment's text becomes a context chip. */
   function pickAtt(add) {
     ATT = attachments(); ADD = add;
-    openModal(`<h2>${esc(LX("plx.f.attachments", "Attachments"))}</h2>${ATT.length ? `<div class="stack aib-atts">${ATT.map((x, i) => `<button type="button" class="choice" data-act="aib-att" data-v="${i}"><b>📎 ${esc(x.a.name || "file")}</b><span class="muted"> ${esc(x.owner)}</span></button>`).join("")}</div>` : `<p class="muted">${esc(L("attNone", "No text attachments in this workspace."))}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${LX("plx.f.attachments", "Attachments")}</h2>${ATT.length ? html`<div class="stack aib-atts">${ATT.map((x, i) => html`<button type="button" class="choice" data-act="aib-att" data-v="${i}"><b>📎 ${x.a.name || "file"}</b><span class="muted"> ${x.owner}</span></button>`)}</div>` : html`<p class="muted">${L("attNone", "No text attachments in this workspace.")}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button></div>`));
   }
   ACT["aib-att"] = async el => {
     const x = ATT && ATT[+el.dataset.v]; if (!x || !ADD) return; closeModal();
@@ -142,10 +144,10 @@
   function pickWs(add) {
     const d = digest(); let e2e = false; try { const sp = TrellisSpaces.get(OrgWs.active()); e2e = !!(sp && sp.e2e); } catch (x) { e2e = false; }
     WSX = { d, add, e2e }; B.test.ws = WSX;
-    openModal(`<h2>${esc(L("cws", "Whole workspace…"))}</h2><p>${esc(L("wsSub", "A summary of “{name}” (about {kb} KB: projects, open tasks, pages, tags) goes with each question. No other workspace is read.", { name: d.name || "Trellis", kb: Math.max(1, Math.round(d.text.length / 1024)) }))}</p>
-      ${e2e ? `<p class="afa-err" role="alert">${esc(L("e2e", "End-to-end encrypted space: the summary leaves the encryption when sent to your AI provider."))}</p><label class="switch"><input type="checkbox" id="aibE2e"><span>${esc(L("e2eOk", "Send it anyway"))}</span></label>` : ""}
-      <details><summary>${esc(LX("ux.notesPreview", "Preview"))}</summary><pre class="aib-wsprev">${esc(d.text)}</pre></details>
-      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button><button type="button" class="btn primary" data-act="aib-ws-ok">${esc(LX("capture.add", "Add"))}</button></div>`);
+    openModal(String(html`<h2>${L("cws", "Whole workspace…")}</h2><p>${L("wsSub", "A summary of “{name}” (about {kb} KB: projects, open tasks, pages, tags) goes with each question. No other workspace is read.", { name: d.name || "Trellis", kb: Math.max(1, Math.round(d.text.length / 1024)) })}</p>
+      ${e2e ? html`<p class="afa-err" role="alert">${L("e2e", "End-to-end encrypted space: the summary leaves the encryption when sent to your AI provider.")}</p><label class="switch"><input type="checkbox" id="aibE2e"><span>${L("e2eOk", "Send it anyway")}</span></label>` : ""}
+      <details><summary>${LX("ux.notesPreview", "Preview")}</summary><pre class="aib-wsprev">${d.text}</pre></details>
+      <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button type="button" class="btn primary" data-act="aib-ws-ok">${LX("capture.add", "Add")}</button></div>`));
   }
   ACT["aib-ws-ok"] = () => {
     if (!WSX) return; if (WSX.e2e && !(document.getElementById("aibE2e") || {}).checked) { const c = document.getElementById("aibE2e"); if (c) c.focus(); return; }
@@ -163,7 +165,7 @@
   /** Open the collection picker (the open workspace's collections); the chosen one's docs become a context chip. */
   function pickColl(add) {
     const cs = DocsOrg.collections(); CL = { cs, add };
-    openModal(`<h2>${esc(L("ccoll", "A collection…"))}</h2>${cs.length ? `<div class="stack aib-atts">${cs.map((c, i) => `<button type="button" class="choice" data-act="aib-coll" data-v="${i}"><b>${esc(c.title || "")}</b><span class="muted"> ${esc(L("collN", "{n} items", { n: DocsOrg.memberIds(c).length }))}</span></button>`).join("")}</div>` : `<p class="muted">${esc(LX("dx.org.noColls", "No collections yet."))}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(LX("common.cancel", "Cancel"))}</button></div>`);
+    openModal(String(html`<h2>${L("ccoll", "A collection…")}</h2>${cs.length ? html`<div class="stack aib-atts">${cs.map((c, i) => html`<button type="button" class="choice" data-act="aib-coll" data-v="${i}"><b>${c.title || ""}</b><span class="muted"> ${L("collN", "{n} items", { n: DocsOrg.memberIds(c).length })}</span></button>`)}</div>` : html`<p class="muted">${LX("dx.org.noColls", "No collections yet.")}</p>`}<div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button></div>`));
   }
   /** The picked collection becomes a context chip (its docs and tasks as text). */
   ACT["aib-coll"] = el => { const c = CL && CL.cs[+el.dataset.v]; if (!c) return; const add = CL.add; CL = null; closeModal(); add({ kind: "ext", id: "coll:" + c.id, label: "🗃 " + (c.title || ""), text: collText(c), max: COLL_MAX + 200 }); };

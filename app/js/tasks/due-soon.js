@@ -10,7 +10,7 @@
   const { $all, sw } = W._h;
 
   /* ======================================================================
-     7b. Due soon threshold (OmniFocus): row colour, Forecast, Due soon view
+     Due soon threshold (OmniFocus): row colour, Forecast, Due soon view
      ====================================================================== */
   const SOON_OPTS = [[0, () => FD("soonToday", "Today")], [1, () => FD("soon1", "24 hours")], [2, () => FD("soonN", "{n} days", { n: 2 })], [3, () => FD("soonN", "{n} days", { n: 3 })], [4, () => FD("soonN", "{n} days", { n: 4 })], [5, () => FD("soonN", "{n} days", { n: 5 })], [7, () => FD("soonWeek", "1 week")]];
   const soonDays = () => { const n = S.settings.dueSoonDays; return Number.isFinite(+n) && n !== null && n !== "" ? Math.max(0, Math.min(14, +n)) : 2; };
@@ -43,9 +43,9 @@
     const T = today(), end = soonEnd();
     $all("#viewBody .fc-day[data-v]").forEach(b => { const d = b.dataset.v; b.classList.toggle("fc-soon", /^\d{4}-/.test(d) && d > T && d <= end); });
   });
-  SETTINGS_SECTIONS.push({ id: "fd-dates", title: () => FD("datesTitle", "Overdue and due soon"), html: () =>
-    sw("plannedOverdue", pastPlannedOverdue(), FD("pOverSet", "Treat past planned dates as overdue"), FD("pOverSetSub", "Like Todoist, a task whose date has passed shows under Overdue and matches the “overdue” filter. On by default in the Todoist quick-add style, which stores a task's date as its planned date."))
-    + `<label class="lbl">${esc(FD("soonSet", "Due soon means due within"))}<select class="ctl" data-act-change="fd-set-sel" data-k="dueSoonDays" data-num="1" style="max-width:200px">${SOON_OPTS.map(([n, l]) => `<option value="${n}" ${soonDays() === n ? "selected" : ""}>${esc(l())}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(FD("soonSetSub", "Used by the Due soon view, the Forecast and the orange due date on task rows."))}</p>` });
+  // Settings → Overdue and due soon: its HTML is in js/tasks/due-soon-section.js, loaded when the section is first drawn
+  Lazy.group("fd-dates", { files: ["js/tasks/due-soon-section.js"], area: "tasks", kb: 1, ctx: { sw, SOON_OPTS, soonDays } });
+  Lazy.settings("fd-dates", { id: "fd-dates", title: () => FD("datesTitle", "Overdue and due soon") });
 
   addStyle(`
   .row.fd-soon .row-meta [title^="Due "]{color:var(--warn)}

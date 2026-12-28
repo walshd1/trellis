@@ -975,6 +975,9 @@ spec:
             - name: TRELLIS_PROXY_NODE_TOKEN
               valueFrom:
                 secretKeyRef: { name: trellis-secrets, key: node-token }
+            # the server identity key every node shares (a cluster node refuses to start without it); rotate it in the Secret
+            - name: TRELLIS_SYNC_SERVER_KEY_FILE
+              value: /run/secrets/trellis/server-key
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2
@@ -1022,6 +1025,7 @@ spec:
             defaultMode: 288  # 0440 (written in decimal: YAML 1.1 and 1.2 parsers read a leading 0 differently)
             items:
               - { key: tokens, path: tokens }
+              - { key: server-key, path: server-key }
               - { key: metrics-token, path: metrics-token }
         - name: tmp
           emptyDir:
@@ -1171,6 +1175,9 @@ spec:
             - name: TRELLIS_PROXY_NODE_TOKEN
               valueFrom:
                 secretKeyRef: { name: trellis-secrets, key: node-token }
+            # the server identity key every node shares (a cluster node refuses to start without it); rotate it in the Secret
+            - name: TRELLIS_SYNC_SERVER_KEY_FILE
+              value: /run/secrets/trellis/server-key
           startupProbe:
             httpGet: { path: /health, port: http }
             periodSeconds: 2
@@ -1218,6 +1225,7 @@ spec:
             defaultMode: 288  # 0440 (written in decimal: YAML 1.1 and 1.2 parsers read a leading 0 differently)
             items:
               - { key: tokens, path: tokens }
+              - { key: server-key, path: server-key }
               - { key: metrics-token, path: metrics-token }
         - name: tmp
           emptyDir:
@@ -1238,9 +1246,9 @@ spec:
             storage: 10Gi
 ---
 # Source: trellis/templates/ingress.yaml
-# Example Ingress (ingress-nginx annotations in values.yaml): TLS only, long read timeouts and no buffering for the
-# live-update streams (/v1/events), a body size for attachments. The controller is the one trusted proxy hop
-# (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
+# Example Ingress for any controller: TLS only. The controller must also allow long read timeouts and no buffering for
+# the live-update streams (/v1/events) and a body size for attachments (its own annotations: see ingress in
+# values.yaml). The controller is the one trusted proxy hop (config.TRELLIS_SYNC_TRUST_PROXY=1, proxy.trustedHops=1).
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -1252,14 +1260,7 @@ metadata:
     app.kubernetes.io/version: "2.0.0-beta.1"
     app.kubernetes.io/managed-by: Helm
     app.kubernetes.io/part-of: trellis
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 60m
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
 spec:
-  ingressClassName: nginx
   tls:
     - hosts: ["sync.example.com"]
       secretName: trellis-tls
@@ -1475,6 +1476,66 @@ spec:
         for: 10m
         labels:
           severity: warning
+      - alert: TrellisNodeTargetMissing
+        annotations:
+          description: 'No target of job trellis-node exists: the ServiceMonitor, scrape
+            config or service discovery lost every node, so no other node alert can fire.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnodetargetmissing
+          summary: Prometheus has no Trellis node target at all
+        expr: absent(up{job="trellis-node"})
+        for: 10m
+        labels:
+          severity: critical
+      - alert: TrellisNodeRestarting
+        annotations:
+          description: '{{ $labels.instance }} started {{ $value }} times in 30 minutes
+            (crash loop, out-of-memory kill or failing probe).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisnoderestarting
+          summary: A Trellis node keeps restarting
+        expr: changes(process_start_time_seconds{job="trellis-node"}[30m]) > 2
+        labels:
+          severity: warning
+      - alert: TrellisSyncWriteErrors
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value | humanizePercentage }} of snapshot
+            PUT and delta uploads end in a server error; devices keep their edits and
+            retry.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissyncwriteerrors
+          summary: More than 1 % of sync uploads to a Trellis server fail
+        expr: |
+          sum by (instance) (rate(trellis_sync_requests_total{op=~"data_put|delta", outcome="error"}[5m]))
+            / clamp_min(sum by (instance) (rate(trellis_sync_requests_total{op=~"data_put|delta"}[5m])), 1e-9) > 0.01
+          and sum by (instance) (rate(trellis_sync_requests_total{op=~"data_put|delta"}[5m])) > 0.01
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisHttpLatencyP95High
+        annotations:
+          description: '{{ $labels.instance }}: p95 {{ $value | humanizeDuration }} over
+            5 minutes (health checks, web assets and live streams excluded).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellishttplatencyp95high
+          summary: The 95th percentile HTTP answer time of a Trellis server is above 1
+            second
+        expr: |
+          histogram_quantile(0.95, sum by (instance, le) (rate(trellis_http_request_duration_seconds_bucket{group!~"health|web"}[5m]))) > 1
+          and sum by (instance) (rate(trellis_http_request_duration_seconds_count{group!~"health|web"}[5m])) > 0.1
+        for: 15m
+        labels:
+          severity: warning
+      - alert: TrellisSyncLatencyP99High
+        annotations:
+          description: '{{ $labels.instance }}: sync p99 {{ $value | humanizeDuration
+            }}; the latency SLO alerts measure the 300 ms objective across all nodes,
+            this one finds the slow node.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellissynclatencyp99high
+          summary: The 99th percentile sync answer time of a Trellis server is above 2.5
+            seconds
+        expr: |
+          histogram_quantile(0.99, sum by (instance, le) (rate(trellis_sync_duration_seconds_bucket[5m]))) > 2.5
+          and sum by (instance) (rate(trellis_sync_duration_seconds_count[5m])) > 0.05
+        for: 15m
+        labels:
+          severity: warning
     - name: trellis-ha
       rules:
       - alert: TrellisStandbyLagHigh
@@ -1517,6 +1578,26 @@ spec:
         expr: max by (instance, code) (trellis_ha_alert{code=~"primary_epoch_lower|primary_unavailable|not_configured"})
           == 1
         for: 5m
+        labels:
+          severity: warning
+      - alert: TrellisFailoverOccurred
+        annotations:
+          description: '{{ $labels.instance }} changed its epoch within the last 30 minutes
+            (a promotion): find out why the old primary failed and rebuild it as a standby.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisfailoveroccurred
+          summary: A Trellis standby was promoted (the epoch changed)
+        expr: changes(trellis_ha_epoch{job="trellis-node"}[30m]) > 0
+        labels:
+          severity: warning
+      - alert: TrellisPeerUnreachable
+        annotations:
+          description: '{{ $labels.instance }}: the last peer check (TRELLIS_SYNC_PEER)
+            failed; a standby cut off from its primary cannot replicate.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellispeerunreachable
+          summary: A Trellis primary cannot reach its peer
+        expr: (trellis_ha_peer_reachable == 0) and on (instance) (trellis_ha_role{role="primary"}
+          == 1)
+        for: 10m
         labels:
           severity: warning
     - name: trellis-cluster
@@ -1601,6 +1682,59 @@ spec:
         for: 30m
         labels:
           severity: info
+      - alert: TrellisMemoryNearLimit
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value | humanizePercentage }} of the
+            memory limit; the kernel kills the process when it reaches it.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellismemorynearlimit
+          summary: A Trellis node uses more than 90 % of its container memory limit
+        expr: process_resident_memory_bytes{job="trellis-node"} / (process_memory_limit_bytes{job="trellis-node"}
+          > 0) > 0.9
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisHeapNearLimit
+        annotations:
+          description: '{{ $labels.instance }}: heap at {{ $value | humanizePercentage
+            }} of its limit; past it the process fails with out-of-memory.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisheapnearlimit
+          summary: The V8 heap of a Trellis process is more than 85 % of its limit
+        expr: nodejs_heap_used_bytes{job=~"trellis-.*"} / nodejs_heap_size_limit_bytes{job=~"trellis-.*"}
+          > 0.85
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisSseStreamsNearLimit
+        annotations:
+          description: '{{ $labels.instance }}: the {{ $labels.channel }} channel uses
+            {{ $value | humanizePercentage }} of its stream cap; new streams get 503 beyond
+            it.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisssestreamsnearlimit
+          summary: Open live-update streams of a Trellis server are near the cap
+        expr: trellis_sse_connections / trellis_sse_connections_limit > 0.8
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisWebhookBacklog
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} deliveries wait (first attempts
+            and retries) across libraries.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliswebhookbacklog
+          summary: Outgoing webhook deliveries are piling up on a Trellis server
+        expr: trellis_webhook_queue_depth > 500
+        for: 30m
+        labels:
+          severity: warning
+      - alert: TrellisWebhookDeadLetters
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} deliveries in the last hour
+            were dropped after their last retry or because a queue was full.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trelliswebhookdeadletters
+          summary: Outgoing webhook deliveries were dropped
+        expr: sum by (instance) (increase(trellis_webhook_deliveries_total{outcome=~"gave_up|overflow"}[1h]))
+          > 0
+        labels:
+          severity: info
     - name: trellis-security
       rules:
       - alert: TrellisAuthFailureSpike
@@ -1660,6 +1794,38 @@ spec:
         for: 5m
         labels:
           severity: critical
+      - alert: TrellisRateLimitingHigh
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} requests per second over
+            the {{ $labels.reason }} limit (a client in a retry loop, a scraper, or limits
+            too low for real use).'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisratelimitinghigh
+          summary: A Trellis server refuses many requests with 429
+        expr: sum by (instance, reason) (rate(trellis_ratelimited_total[5m])) > 1
+        for: 15m
+        labels:
+          severity: warning
+      - alert: TrellisClockSkew
+        annotations:
+          description: '{{ $labels.instance }}: its wall clock differs from Prometheus''
+            by {{ $value | humanizeDuration }}; merging, sign-in codes, OIDC and TLS depend
+            on it.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisclockskew
+          summary: The clock of a Trellis server is more than 30 seconds off
+        expr: abs(trellis_time_seconds - timestamp(trellis_time_seconds)) > 30
+        for: 10m
+        labels:
+          severity: warning
+      - alert: TrellisClientClockSkew
+        annotations:
+          description: '{{ $labels.instance }}: {{ $value }} sync uploads in the last
+            hour were answered with a clock-skew warning.'
+          runbook_url: https://github.com/walshd1/trellis/blob/main/docs/RUNBOOKS.md#trellisclientclockskew
+          summary: Many devices upload with a wrong clock
+        expr: sum by (instance) (increase(trellis_sync_clock_skew_warnings_total[1h]))
+          > 10
+        labels:
+          severity: info
     - name: trellis-operations
       rules:
       - alert: TrellisBackupTooOld

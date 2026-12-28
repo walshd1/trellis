@@ -1,6 +1,6 @@
-/* A small CSL 1.0 processor, pure: reads a CSL style and renders citations and bibliography entries (W12Csl; Node tests). */
+/* A small CSL 1.0 processor, pure: reads a CSL style and renders citations and bibliography entries (Csl; Node tests). */
 "use strict";
-const W12Csl = (() => {
+const Csl = (() => {
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
   /** Decode XML character references and the named entities a CSL file uses. */
   const ent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] != null ? ENT[e] : m));
@@ -41,7 +41,7 @@ const W12Csl = (() => {
   const ord = n => { const v = +n; if (!Number.isFinite(v)) return String(n); const s = v % 100; return v + (s >= 11 && s <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[v % 10] || "th")); };
   const isNum = v => /^\s*\d+[a-z]?(?:\s*[-–,&]\s*\d+[a-z]?)*\s*$/i.test(String(v == null ? "" : v));
   const plural = v => /[-–,&]/.test(String(v || ""));
-  const escH = ((typeof W11Query === "object" && W11Query) || require("./search-query.js").W11Query).escH; // js/notes/search-query.js (required in Node)
+  const escH = ((typeof SearchQuery === "object" && SearchQuery) || require("./search-query.js").SearchQuery).escH; // js/notes/search-query.js (required in Node)
   const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
 
   /** The terms of a <locale> element merged into terms ({name: {form: [singular, plural]}}). */
@@ -199,7 +199,7 @@ const W12Csl = (() => {
       each("type", v => it.type === v);
       each("variable", v => (NAME_VARS.includes(v) ? Array.isArray(it[v]) && it[v].length > 0 : v === "locator" ? !!(cx.cite && cx.cite.locator) : v === "citation-number" ? !!cx.num : it[v] != null && it[v] !== "" && !(typeof it[v] === "object" && !dateOf(it[v]))));
       each("is-numeric", v => isNum(v === "locator" ? cx.cite && cx.cite.locator : it[v]));
-      each("locator", v => !!(cx.cite && cx.cite.locator) && (v === "page" ? !/^(chap|ch|sec|vol|fig|n|para)/i.test(cx.cite.locator) : new RegExp("^" + v.slice(0, 3), "i").test(cx.cite.locator)));
+      each("locator", v => !!(cx.cite && cx.cite.locator) && (v === "page" ? !/^(chap|ch|sec|vol|fig|n|para)/i.test(cx.cite.locator) : String(cx.cite.locator).toLowerCase().startsWith(v.slice(0, 3).toLowerCase())));
       each("position", v => (v === "first" ? !cx.subsequent : v === "subsequent" ? !!cx.subsequent : false));
       each("is-uncertain-date", () => false); each("disambiguate", () => false);
       if (!res.length) return false;
@@ -376,4 +376,4 @@ const W12Csl = (() => {
   const BUILTIN = { ieee: IEEE, harvard: HARVARD };
   return { parseXml, compile, readLocale, BUILTIN };
 })();
-try { module.exports = W12Csl; } catch (e) { /* the page: a global */ }
+try { module.exports = Csl; } catch (e) { /* the page: a global */ }

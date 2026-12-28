@@ -1,4 +1,4 @@
-/* Settings → Data → More importers: preview, import, undo (IOXUI: test hook; prefix io). Loads at start-up (index.html). ACT:
+/* Settings → Data → More importers: preview, import, undo (ImportUI: test hook; prefix io). Loads at start-up (index.html). ACT:
  * io-file, io-obs-opt, io-dupes, io-apply, io-cancel, io-undo, io-int-undo, io-int-keep, form:io-planka, sf-export …. Registers:
  * SETTINGS_SECTIONS ×2, SYNC_HOOKS.start, Store.on ×2, Store.intercept. Tests: test/io-extra.smoke.js, test/io-extra.test.js,
  * test/r11.smoke.js, test/r12.smoke.js, test/settings-file.smoke.js. */
@@ -6,7 +6,7 @@
 (function () {
   if (typeof window === "undefined" || typeof ACT === "undefined" || typeof SETTINGS_SECTIONS === "undefined") return;
   const IT = LXP("io.");
-  const W = window.IOXUI = { pending: null, last: null, saved: [], list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
+  /** @type {any} open namespace: other code adds members (window.ImportUI is any in app/types/globals.d.ts) */ const W = window.ImportUI = { pending: null, last: null, saved: recentLog(), list: [], backups: 0, idb: null, msg: "", folder: null }; // state + test hooks
   const refresh = refreshSettingsPage; // js/core/core.js
   const pl = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   /** A local timestamp for file names: YYYY-MM-DD-HHMM. */
@@ -24,13 +24,13 @@
   /** Tasks, projects, areas and settings of every workspace (js/projects/workspaces.js allWorkspacesData; else the open data). */
   const everyWs = () => (typeof allWorkspacesData === "function" ? allWorkspacesData() : { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: S.settings.areas || [], settings: S.settings });
   const spx = d => (typeof TrellisSpaces === "object" ? TrellisSpaces.forExport(d) : d); // shared spaces only when chosen (js/spaces/spaces.js)
-  /** What exports cover: the open workspace when "Only the open workspace" is ticked, else every workspace (shared spaces only when chosen); live tasks and projects. IOXUI.dataNow */
+  /** What exports cover: the open workspace when "Only the open workspace" is ticked, else every workspace (shared spaces only when chosen); live tasks and projects. ImportUI.dataNow */
   const dataNow = () => { const d = wsOnly() ? { tasks: Object.values(S.tasks), projects: Object.values(S.projects), areas: visibleAreas() } : spx(everyWs()); return { tasks: d.tasks.filter(t => !t.deletedAt), projects: d.projects.filter(p => !p.deletedAt), areas: d.areas || [] }; };
   W.dataNow = dataNow; // js/notes/office-export.js (tasks as a spreadsheet) follows the same scope
   const safeName = s => String(s || "Untitled").replace(/[\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Untitled";
 
   /* ---------- importers: the sources (js/io/import-preview.js reads their files) ---------- */
-  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", outlook: "Outlook Tasks CSV", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
+  const SRC = { vikunja: "Vikunja", trello: "Trello", mstodo: "Microsoft To Do", wekan: "WeKan", planka: "Planka", reminders: "Apple Reminders", outlook: "Outlook Tasks CSV", clickup: "ClickUp", taskpaper: "TaskPaper", obsidian: "Obsidian", taskwarrior: "Taskwarrior" };
   /* ---------- importers: matching, apply, undo ---------- */
   /* Re-import matching by external id (red team R11-03 and the Taskwarrior round-2 re-audit):
      - only tasks of the open workspace (Store.visible) that this device may edit are matched ("here"), trashed ones
@@ -106,7 +106,7 @@
     const prevH = homing, prevS = slicing; homing = rec.ws; slicing = rec;
     try { return quiet(() => Store.batch(fn, { coalesce: true })); } finally { homing = prevH; slicing = prevS; }
   }
-  /** Apply a whole plan at once (one coalesced batch, one undo-journal action). opts {update, src, batch, ws, zip}. IOXUI.applyPlan → the import record {tasks, projects, updated, skipped, …} */
+  /** Apply a whole plan at once (one coalesced batch, one undo-journal action). opts {update, src, batch, ws, zip}. ImportUI.applyPlan → the import record {tasks, projects, updated, skipped, …} */
   function applyPlan(plan, opts = {}) {
     const rec = newRec(opts); const it = applyGen(plan, opts, rec, () => 1);
     slice(rec, () => { while (!it.next().done); });
@@ -369,7 +369,7 @@
     }
     const live = Store.records("tasks").filter(t => !t.deletedAt); const usedS = new Set(live.map(t => t.sectionId)), usedP = new Set(live.map(t => t.projectId));
     rec.sections.forEach(({ pid, sid }) => { const p = Store.get("projects", pid); if (p && mine(p) && !usedS.has(sid)) { const c = JSON.parse(JSON.stringify(p)); c.sections = (c.sections || []).filter(s => s.id !== sid); saveProject(c); } });
-    if ((rec.filters || []).length) { S.settings.filters = (S.settings.filters || []).filter(f => !rec.filters.includes(f.id)); saveSettings(); }
+    if ((rec.filters || []).length) { setSetting("filters", (S.settings.filters || []).filter(f => !rec.filters.includes(f.id))); }
     rec.projects.slice().reverse().forEach(id => {
       const p = Store.get("projects", id); if (!p) return;
       if (!mine(p) || usedP.has(id)) { kept.elsewhere += mine(p) ? 0 : 1; return; }
@@ -392,10 +392,10 @@
   W._i = { SRC, extIndex, matchFor, wsLabel, projectReuse, undoAny }; // js/io/import-preview.js
 
   /* ---------- importers: the Lazy group "importers" (featImporters) ----------
-     The parsers (js/io/importers.js Importers, js/io/importers-more.js IOX), reading files and the preview
+     The parsers (js/taskwarrior/tw-format.js, the Taskwarrior format on TWA; js/io/importers.js Importers, js/io/importers-more.js ImportFormats), reading files and the preview
      (js/io/import-preview.js) and the export formats (js/io/export-formats.js) load on first use: these stubs keep the
      actions and the two Settings sections at their old place. Callers elsewhere run `await Lazy.use("importers")` first. */
-  Lazy.group("importers", { files: ["js/io/importers.js", "js/io/importers-more.js", "js/io/import-preview.js", "js/io/export-formats.js"], key: "featImporters", kb: 140, area: "io",
+  Lazy.group("importers", { files: ["js/taskwarrior/tw-format.js", "js/io/importers.js", "js/io/importers-more.js", "js/io/clickup-csv.js", "js/io/import-preview.js", "js/io/export-formats.js"], key: "featImporters", kb: 140, area: "io",
     label: () => LX("lzf.imp", "Importers and export formats"), help: () => LX("lzf.impH", "Import from other apps (Vikunja, Trello, Microsoft To Do, Taskwarrior, TaskPaper and more) and export TaskPaper, HTML or Todoist files. Backups keep working while this is off.") });
   const KINDS = Object.keys(SRC);
   Lazy.act("importers", "io-file", ...KINDS.map(k => "io-import-" + k), "io-obs-opt", "io-dupes", "io-apply", "io-cancel", "io-undo");
@@ -450,7 +450,7 @@
     return vals.length ? { type: types.length === 1 ? types[0] : types, enum: vals } : null;
   };
   /** Load the settings file module (js/io/settings-file.js) and, once, add the Choose how Trellis works keys it doesn't list yet with their row's shape. → Promise of SettingsFile */
-  const sfLoad = () => Promise.all([lzJS("io/settings-file"), lzJS("settings/choices").then(() => lzJS("settings/presets")).catch(() => 0)]).then(() => {
+  const sfLoad = () => Promise.all([lzJS("io/settings-file"), Lazy.load("settingspage") /* its preview reads the labels of the Settings page */, lzJS("settings/choices").then(() => lzJS("settings/presets")).catch(() => 0)]).then(() => {
     if (!sfLoad.done) {
       sfLoad.done = true;
       const have = k => k in SettingsFile.KEYS || k in SettingsFile.DEVICE || SettingsFile.extra.some(x => x.key === k);
@@ -465,65 +465,26 @@
   ACT["sf-export"] = () => sfLoad().then(m => m.exportFile());
   ACT["sf-pick"] = el => { const i = el.parentNode.querySelector("#sfFile"); if (i) i.click(); };
   ACT["sf-import"] = el => { const f = el.files && el.files[0]; el.value = ""; if (f) sfLoad().then(m => m.importFile(f)); };
-  /** A file-picker button for a source (io-import-<kind>). */
-  const fileBtn = (kind, label, accept, extra = "") => `<label class="btn sm io-file">${ic("note")}${esc(label)}<input type="file" hidden accept="${accept}" data-act-change="io-import-${kind}" ${extra}></label>`;
-  /** Settings → Data → More importers (hidden while the importers feature is off; its buttons load the group): a file button per source, the
-   *  Planka server form, the status line and the last import's Undo. */
-  const importHTML = () => `<p class="muted io-small">${esc(IT("impSub", "Every import shows a preview with counts, the field mapping and warnings first. Importing the same file again skips (or updates) tasks it brought in before, and you can undo each import."))}</p>
-    <div class="io-imps">
-      <div class="io-imp"><b>Vikunja</b><span class="muted">${esc(IT("vkHelp", "The ZIP from Settings → Data export (or its data.json). Projects, buckets, labels, repeats, reminders and subtasks come across."))}</span><span class="hstack">${fileBtn("vikunja", IT("vkBtn", "Vikunja export (ZIP or JSON)"), ".zip,.json,application/zip,application/json")}</span></div>
-      <div class="io-imp"><b>Trello</b><span class="muted">${esc(IT("trHelp", "Board menu → Print, export and share → Export as JSON. Lists become sections, checklists stay checklists."))}</span><span class="hstack">${fileBtn("trello", IT("trBtn", "Trello board (JSON)"), ".json,application/json")}</span></div>
-      <div class="io-imp"><b>Microsoft To Do</b><span class="muted">${esc(IT("msHelp", "A JSON export of your lists with their tasks (Microsoft Graph). Important becomes starred, steps become checklist items."))}</span><span class="hstack">${fileBtn("mstodo", IT("msBtn", "Microsoft To Do (JSON)"), ".json,application/json")}</span></div>
-      <div class="io-imp"><b>Microsoft To Do (Outlook)</b><span class="muted">${esc(LX("w13c.olHelp", "The CSV that classic Outlook for Windows saves when you export the Tasks folder (English or Chinese column names). Everything goes into one project named after the file."))}</span><span class="hstack">${fileBtn("outlook", LX("w13c.olBtn", "Outlook Tasks (CSV)"), ".csv,text/csv")}</span></div>
-      <div class="io-imp"><b>WeKan</b><span class="muted">${esc(IT("wkHelp", "Board menu → Export board → JSON."))}</span><span class="hstack">${fileBtn("wekan", IT("wkBtn", "WeKan board (JSON)"), ".json,application/json")}</span></div>
-      <div class="io-imp"><b>Planka</b><span class="muted">${esc(IT("pkHelp", "A board JSON file, or read the boards straight from your Planka server (the address and key are used once and not stored). Cards in closed lists are imported as completed; the trash list is skipped."))}</span><span class="hstack">${fileBtn("planka", IT("pkBtn", "Planka board (JSON)"), ".json,application/json")}</span>
-        <details class="io-details"><summary>${esc(IT("pkServer", "Import from a Planka server"))}</summary><form class="io-grid" data-form="io-planka" autocomplete="off"><label class="io-field">${esc(IT("pkUrl", "Planka address"))}<input class="ctl" name="url" type="url" placeholder="https://planka.example.com"></label><label class="io-field">${esc(IT("pkKey", "API key"))}<input class="ctl" name="key" type="password"></label><label class="io-field">${esc(IT("pkUser", "or username"))}<input class="ctl" name="user"></label><label class="io-field">${esc(IT("pkPass", "and password"))}<input class="ctl" name="pass" type="password"></label><div><button class="btn sm" type="submit">${esc(IT("pkGo", "Read boards"))}</button></div></form></details></div>
-      <div class="io-imp"><b>Apple Reminders</b><span class="muted">${esc(IT("arHelp", "An .ics file of a Reminders list (VTODO, for example from iCloud or a Reminders export app) or a Reminders CSV. Each list becomes a project; flags, priorities, alarms, repeats and subtasks come across."))}</span><span class="hstack">${fileBtn("reminders", IT("arBtn", "Reminders (.ics or CSV)"), ".ics,.csv,text/calendar,text/csv", "multiple")}</span></div>
-      <div class="io-imp"><b>Taskwarrior</b><span class="muted">${esc(IT("twHelp", "The output of task export (a JSON array, or one task per line). Projects, tags, dates, dependencies, annotations, repeats and UDAs come across; importing the file again updates tasks by UUID."))}</span><span class="hstack">${fileBtn("taskwarrior", IT("twBtn", "Taskwarrior export (JSON)"), ".json,.jsonl,.txt,application/json,text/plain")}</span></div>
-      <div class="io-imp"><b>TaskPaper</b><span class="muted">${esc(IT("tpHelp", "Plain-text outlines from OmniFocus (File → Export → TaskPaper), TaskPaper or Taskmator: projects end with “:”, tasks start with “- ”, @due(), @defer(), @flagged and @tags() are read."))}</span><span class="hstack">${fileBtn("taskpaper", IT("tpBtn", "TaskPaper file"), ".taskpaper,.txt,.md,text/plain")}</span></div>
-      <div class="io-imp"><b>Obsidian</b><span class="muted">${esc(IT("obHelp", "Pick your vault folder (or a ZIP of it). Markdown checkboxes with their #tags, Tasks-plugin dates and nesting, or TaskNotes files, become tasks with an Open in Obsidian link. Run it again later to pick up new tasks and completions."))}</span><span class="hstack">${fileBtn("obsidian", IT("obBtnDir", "Vault folder"), "", "webkitdirectory multiple")}${fileBtn("obsidian", IT("obBtnZip", "Vault ZIP or notes"), ".zip,.md,application/zip,text/markdown", "multiple")}</span></div>
-    </div>
-    ${W.msg ? `<p class="io-msg" role="status">${esc(W.msg)}</p>` : ""}
-    ${W.last ? `<div class="callout io-last"><span>${esc(IT("lastImp", "Last import: {n} tasks from {src}", { n: W.last.tasks.length, src: W.last.src }))}</span><button type="button" class="btn sm" data-act="io-undo">${esc(IT("undo", "Undo import"))}</button></div>` : ""}`;
-  SETTINGS_SECTIONS.push({ id: "io-import", lazy: "importers", title: () => IT("impTitle", "More importers"), html: importHTML });
+  // The two sections' HTML is js/io/import-settings.js, in the "settingspage" Lazy group: only the Settings page draws it.
+  SETTINGS_SECTIONS.push({ id: "io-import", lazy: "importers", title: () => IT("impTitle", "More importers"), html: () => W.importHTML() });
   const lpOk = typeof lpGet === "function";
-  /** Settings → Data → Export formats: (hidden while the importers feature is off; the buttons load js/io/export-formats.js): include completed, only the open workspace, the export buttons and a project template. */
-  const exportHTML = () => {
-    const projects = liveProjects().filter(p => p.status !== "archived").sort((a, b) => a.name.localeCompare(b.name));
-    return `<p class="muted io-small">${esc(IT("expSub", "Take your tasks to other apps or onto paper. These exports include open tasks; tick the box to add completed ones to TaskPaper and HTML."))}</p>
-    <label class="switch"><input type="checkbox" data-act-change="io-exp-done" ${lpOk && lpGet("ioExpDone", false) ? "checked" : ""}><span>${esc(IT("expDone", "Include completed tasks"))}</span></label>
-    ${typeof OrgWs !== "undefined" && OrgWs.multi() ? `<label class="switch"><input type="checkbox" data-act-change="io-exp-ws" ${wsOnly() ? "checked" : ""}><span>${esc(IT("expWsOnly", "Only the open workspace (otherwise every workspace)"))}</span></label>` : ""}
-    <div class="fl-inline io-btns"><button type="button" class="btn sm" data-act="io-export-taskpaper">${ic("note")}${esc(IT("expTp", "Export TaskPaper"))}</button><button type="button" class="btn sm" data-act="io-export-html">${ic("note")}${esc(IT("expHtml", "Export HTML (printable)"))}</button><button type="button" class="btn sm" data-act="io-export-todoist">${ic("archive")}${esc(IT("expTd", "Export Todoist CSV (ZIP, one file per project)"))}</button><button type="button" class="btn sm" data-act="xo-open-tasks">${ic("table")}${esc(LX("xo.tasks", "Tasks as a spreadsheet…"))}</button></div>
-    <div class="fl-inline io-btns"><label class="io-field">${esc(IT("tplLabel", "Project template"))}<select class="ctl" data-io-tpl>${projects.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("") || `<option value="">${esc(IT("tplNone", "No projects yet"))}</option>`}</select></label><button type="button" class="btn sm" data-act="io-export-template" ${projects.length ? "" : "disabled"}>${ic("table")}${esc(IT("expTpl", "Export as Todoist template (CSV)"))}</button></div>
-    <p class="muted io-small">${esc(IT("expTdSub", "Todoist imports these files with “Import from template”; Trellis re-imports them with the Todoist importer. Templates leave out dates and assignees."))}</p>`;
-  };
-  SETTINGS_SECTIONS.push({ id: "io-export", lazy: "importers", title: () => IT("expTitle", "Export formats"), html: exportHTML });
+  SETTINGS_SECTIONS.push({ id: "io-export", lazy: "importers", title: () => IT("expTitle", "Export formats"), html: () => W.exportHTML() });
   Lazy.act("importers", "io-export-taskpaper", "io-export-html", "io-exp-done", "io-exp-ws", "io-export-todoist", "io-export-template"); // js/io/export-formats.js
   W._h = { IT, dataNow, deliver, liveProjects, safeName, wsOnly, everyWs, pl, refresh, spx, stamp, lpOk };
 
   addStyle(`
   .io-small{margin:0;font-size:12px}
-  .io-imps{display:flex;flex-direction:column;gap:8px}
-  .io-imp{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
   .io-imp>.muted{font-size:12px}
   .io-imp .hstack{flex-wrap:wrap;gap:6px}
   .io-file{cursor:pointer}
-  .io-details summary{cursor:pointer;font-size:13px;color:var(--muted)}
   .io-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:6px 0}
   .io-field{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
   .io-field .sub{font-size:11px;color:var(--muted)}
   .io-field .seg{flex-wrap:wrap}
-  .io-kpis{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.io-prog{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
-  .io-chip{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;max-width:calc(100vw - 32px);padding:8px 12px;border-radius:999px;background:var(--panel,var(--bg));color:var(--fg,inherit);border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.18);font-size:13px}
-  .io-h{font-size:14px;margin:12px 0 4px}
+  .io-prog{display:block;width:100%;height:10px;margin:10px 0 4px;accent-color:var(--accent)}
   .io-scroll{overflow-x:auto;max-width:100%}
   .io-table{border-collapse:collapse;width:100%;font-size:13px}
   .io-table th,.io-table td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:top}
   .io-table th{color:var(--muted);font-weight:600}
-  .io-warn{margin:8px 0;padding:8px 8px 8px 26px;border-radius:8px;background:var(--surface-2);color:var(--warn);font-size:13px}
-  .io-err{color:var(--p1)}
-  .io-msg{margin:0;font-size:13px}
-  .io-last{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-  .io-btns{flex-wrap:wrap;align-items:flex-end}
   `);
 })();

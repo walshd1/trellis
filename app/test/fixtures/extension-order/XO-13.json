@@ -1,0 +1,17 @@
+[
+ {
+  "check": "Reverse order button",
+  "want": "toggled"
+ },
+ {
+  "check": "header redrawn after Reverse order",
+  "want": [
+   true,
+   "btn sm tt-rev on"
+  ]
+ },
+ {
+  "check": "Mark all as read redraws the header",
+  "want": true
+ }
+]

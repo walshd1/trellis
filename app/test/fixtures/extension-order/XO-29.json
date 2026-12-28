@@ -1,0 +1,31 @@
+[
+ {
+  "check": "parsed quick-add texts",
+  "want": [
+   "todoist|Buy milk #Inbox /Errands p1 tomorrow => {\"title\":\"Buy milk\",\"sectionId\":\"s1\",\"status\":\"inbox\",\"planned\":\"2026-11-18\",\"priority\":4,\"chips\":[\"planned:Planned Tomorrow\",\"priority:Urgent\",\"project:Inbox / Errands\"],\"prev\":\"<span class=\\\"chip\\\">Planned Tomorrow</span><span class=\\\"chip\\\">Urgent</span><span class=\\\"chip\\\">Inbox / Errands</span>\"}",
+   "todoist|Buy #inbox /Errands later => {\"title\":\"Buy\",\"sectionId\":\"s2\",\"status\":\"inbox\",\"chips\":[\"project:Inbox / Errands later\"],\"prev\":\"<span class=\\\"chip\\\">Inbox / Errands later</span>\"}",
+   "todoist|Call #Garden today => {\"title\":\"Call\",\"projectId\":\"<id1>\",\"planned\":\"2026-11-17\",\"chips\":[\"project:Garden\",\"planned:Planned Today\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span><span class=\\\"chip\\\">Planned Today</span>\"}",
+   "todoist|#Inbox => {\"title\":\"\",\"status\":\"inbox\",\"chips\":[\"project:Inbox\"],\"prev\":\"<span class=\\\"chip\\\">Inbox</span>\"}",
+   "todoist|* Header line #Inbox => {\"title\":\"* Header line\",\"status\":\"inbox\",\"chips\":[\"project:Inbox\"],\"prev\":\"<span class=\\\"chip\\\">Inbox</span>\"}",
+   "mindwtr|Write report /estimate:30m @desk #paper => {\"title\":\"Write report\",\"estimate\":30,\"tags\":[\"paper\"],\"contexts\":[\"desk\"],\"chips\":[\"context:@desk\",\"tag:#paper\",\"estimate:30 min\"],\"prev\":\"<span class=\\\"chip\\\">@desk</span><span class=\\\"chip\\\">#paper</span><span class=\\\"chip\\\">30 min</span>\"}",
+   "mindwtr|Plant +Garden tomorrow => {\"title\":\"Plant\",\"projectId\":\"<id1>\",\"due\":\"2026-11-18\",\"chips\":[\"project:Garden\",\"due:Tomorrow\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span><span class=\\\"chip\\\">Tomorrow</span>\"}",
+   "mindwtr|Start +New_Thing => {\"title\":\"Start\",\"newProjectName\":\"New_Thing\",\"chips\":[\"project:New_Thing (new project)\"],\"prev\":\"<span class=\\\"chip\\\">New_Thing (new project)</span>\"}",
+   "mindwtr|Nothing special => {\"title\":\"Nothing special\",\"chips\":[],\"prev\":\"\"}",
+   "trellis|Read ~30m #Garden p2 => {\"title\":\"Read\",\"projectId\":\"<id1>\",\"estimate\":30,\"priority\":3,\"chips\":[\"project:Garden\",\"priority:High\",\"estimate:30 min\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span><span class=\\\"chip\\\">High</span><span class=\\\"chip\\\">30 min</span>\"}",
+   "trellis|Quick ~1h => {\"title\":\"Quick\",\"estimate\":60,\"chips\":[\"estimate:1h\"],\"prev\":\"<span class=\\\"chip\\\">1h</span>\"}",
+   "superprod|Fix 1h/2h +Garden => {\"title\":\"Fix\",\"projectId\":\"<id1>\",\"estimate\":120,\"timeSpentToday\":60,\"chips\":[\"project:Garden\",\"estimate:2h\",\"spent:Spent today 1h\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span><span class=\\\"chip\\\">2h</span><span class=\\\"chip\\\">Spent today 1h</span>\"}",
+   "superprod|Tidy 30m => {\"title\":\"Tidy\",\"estimate\":30,\"chips\":[\"estimate:30 min\"],\"prev\":\"<span class=\\\"chip\\\">30 min</span>\"}",
+   "mindwtr|Write report /estimate:30m @desk => {\"title\":\"Write report /estimate:30m\",\"contexts\":[\"desk\"],\"chips\":[\"context:@desk\"],\"prev\":\"<span class=\\\"chip\\\">@desk</span>\"}",
+   "trellis|Read ~30m #Garden => {\"title\":\"Read ~30m\",\"projectId\":\"<id1>\",\"chips\":[\"project:Garden\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span>\"}",
+   "trellis|~45m only => {\"title\":\"~45m only\",\"chips\":[],\"prev\":\"\"}",
+   "todoist|Draft for 30 min #Inbox => {\"title\":\"Draft\",\"status\":\"inbox\",\"chips\":[\"project:Inbox\"],\"prev\":\"<span class=\\\"chip\\\">Inbox</span>\"}",
+   "mindwtr|Call Sam tomorrow @phone #x => {\"title\":\"Call Sam tomorrow\",\"tags\":[\"x\"],\"contexts\":[\"phone\"],\"chips\":[\"context:@phone\",\"tag:#x\"],\"prev\":\"<span class=\\\"chip\\\">@phone</span><span class=\\\"chip\\\">#x</span>\"}",
+   "mindwtr|Due {fri} /due:tomorrow => {\"title\":\"Due /due:tomorrow\",\"due\":\"2026-11-20\",\"chips\":[\"due:Deadline Friday\"],\"prev\":\"<span class=\\\"chip\\\">Deadline Friday</span>\"}",
+   "mindwtr|Plant #seeds +Garden @yard => {\"title\":\"Plant #seeds +Garden\",\"contexts\":[\"yard\"],\"chips\":[\"context:@yard\"],\"prev\":\"<span class=\\\"chip\\\">@yard</span>\"}",
+   "todoist|Weed @label #Inbox /Errands => {\"title\":\"Weed @label\",\"sectionId\":\"s1\",\"status\":\"inbox\",\"chips\":[\"project:Inbox / Errands\"],\"prev\":\"<span class=\\\"chip\\\">Inbox / Errands</span>\"}",
+   "trellis|Read ~30m @home #Garden tomorrow => {\"title\":\"Read ~30m @home\",\"projectId\":\"<id1>\",\"due\":\"2026-11-18\",\"chips\":[\"project:Garden\",\"due:Tomorrow\"],\"prev\":\"<span class=\\\"chip\\\">Garden</span><span class=\\\"chip\\\">Tomorrow</span>\"}",
+   "lit|{\"title\":\"Call tomorrow\",\"contexts\":[\"phone\"],\"chips\":[\"context:@phone\"],\"prev\":\"<span class=\\\"chip\\\">@phone</span>\"}",
+   "lit trimmed|{\"title\":\"Call\",\"due\":\"2026-11-18\",\"contexts\":[\"phone\"],\"chips\":[\"due:Tomorrow\",\"context:@phone\"],\"prev\":\"<span class=\\\"chip\\\">Tomorrow</span><span class=\\\"chip\\\">@phone</span>\"}"
+  ]
+ }
+]

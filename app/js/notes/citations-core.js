@@ -1,7 +1,7 @@
-/* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (W11Bib; Node tests). */
+/* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (Citations; Node tests). */
 "use strict";
-const W11Bib = (() => {
-  const Q = (typeof W11Query === "object" && W11Query) || require("./search-query.js").W11Query; // escH (js/notes/search-query.js; required in Node)
+const Citations = (() => {
+  const Q = (typeof SearchQuery === "object" && SearchQuery) || require("./search-query.js").SearchQuery; // escH (js/notes/search-query.js; required in Node)
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
   /* ---------- LaTeX to text ---------- */
@@ -140,7 +140,7 @@ const W11Bib = (() => {
   }
   /** A citation's page locator in the style ("p. 12" / "pp. 3–5" in APA, bare numbers in Chicago). */
   function locatorText(loc, style) {
-    if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(.+)$/i.exec(loc.trim());
+    if (!loc) return ""; const m = /^(pages|page|pp|p)\.?\s*(?!\s)(.+)$/i.exec(loc.trim());
     if (style === "apa") { if (m) return (/[-–,]/.test(m[2]) ? "pp. " : "p. ") + m[2].replace(/-/g, "–"); if (/^\d[\d\s–,-]*$/.test(loc)) return (/[-–,]/.test(loc) ? "pp. " : "p. ") + loc.replace(/-/g, "–"); return loc; }
     if (m) return m[2].replace(/-/g, "–"); return loc.replace(/^(\d+)-(\d+)$/, "$1–$2");
   }
@@ -236,7 +236,7 @@ const W11Bib = (() => {
     const prefix = part.slice(0, suppress ? at - 1 : at).trim();
     let rest = (rawKey.slice(key.length) + part.slice(j)).trim().replace(/^,\s*/, "");
     let locator = "", suffix = "";
-    const lm = /^((?:p|pp|page|pages|chap|chapter|ch|sec|section|vol|fig|n|para)\.?\s*[\w–-]+(?:\s*[-–,]\s*\w+)*|\d[\w–-]*(?:\s*[-–,]\s*\d+)*)(.*)$/i.exec(rest);
+    const lm = /^((?:p|pp|page|pages|chap|chapter|ch|sec|section|vol|fig|n|para)\.?\s*(?!\s)[\w–-]+(?![\w–-])(?:\s*[-–,]\s*\w+(?!\w))*|\d[\w–-]*(?![\w–-])(?:\s*[-–,]\s*\d+(?!\d))*)(.*)$/i.exec(rest); // (?!x): runs don't give back
     if (lm) { locator = lm[1].trim(); suffix = lm[2].trim(); } else suffix = rest;
     return { key, prefix, suppress, locator, suffix };
   }
@@ -271,4 +271,4 @@ const W11Bib = (() => {
   const styleList = () => [["chicago", "Chicago author-date"], ["apa", "APA"]].concat(Object.keys(EXT).map(k => [k, EXT[k].label || k]));
   return { ext: EXT, styleList, delatex, parseBibtex, bibToCsl, parseCslJson, parseAny, names, yearOf, authorShort, cluster, entry, bibliography, findCitations, keysIn, renderText, authorsLine, locatorText, sortKey };
 })();
-if (typeof module !== "undefined") module.exports = { W11Bib };
+if (typeof module !== "undefined") module.exports = { Citations };

@@ -2,14 +2,15 @@ The JSON schemas in this folder are copies, with every "description" removed, of
 SOURCES.json records each upstream URL and the sha256 of the upstream and the vendored file
 (refresh and check: node scripts/k8s-schemas.js [--check]).
 
-1. Kubernetes v1.31.4 "standalone-strict" schemas (apps-v1-*, autoscaling-*, networking-*, policy-*, rbac-*, v1-*)
+1. Kubernetes v1.33.4 "standalone-strict" schemas (apps-v1-*, autoscaling-*, networking-*, policy-*, rbac-*, v1-*)
    from https://github.com/yannh/kubernetes-json-schema, generated from the Kubernetes OpenAPI specification.
    Licence: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
    Kubernetes is Copyright The Kubernetes Authors, Apache License 2.0.
 
-2. Prometheus Operator CRD schemas (monitoring-coreos-com-v1-*)
-   from https://github.com/datreeio/CRDs-catalog, generated from the CRDs of
-   https://github.com/prometheus-operator/prometheus-operator (Apache License 2.0).
+2. Prometheus Operator CRD schemas (monitoring-coreos-com-v1-*) and the Gateway API HTTPRoute schema
+   (gateway-networking-k8s-io-v1-*) from https://github.com/datreeio/CRDs-catalog, generated from the CRDs of
+   https://github.com/prometheus-operator/prometheus-operator and https://github.com/kubernetes-sigs/gateway-api
+   (both Apache License 2.0).
    CRDs-catalog licence: MIT, Copyright (c) 2022 Datree.
 
    Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated

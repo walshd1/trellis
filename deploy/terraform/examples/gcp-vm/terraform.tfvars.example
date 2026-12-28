@@ -1,0 +1,15 @@
+# Copy to terraform.tfvars (git-ignored). Secrets come from the environment at plan/apply time:
+#   export TF_VAR_library_tokens='["<token>"]'
+#   export TF_VAR_replica_token="$(openssl rand -hex 32)"   # layout = "ha"
+project_id = "my-project"
+region     = "europe-west3"
+zones      = ["europe-west3-a", "europe-west3-b"]
+name       = "trellis"
+layout     = "single"
+domain     = "sync.example.com"
+image      = "ghcr.io/walshd1/trellis-sync-server@sha256:<digest of the release>"
+
+machine_type          = "e2-small"
+data_disk_gb          = 20
+backup_retention_days = 30
+# dns_zone            = "example-com"

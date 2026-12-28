@@ -1,0 +1,14 @@
+{
+ "target": "inert",
+ "sig": "PropertyError: inertImages: a block-editor embed line survived @ ",
+ "found": {
+  "seed": "1",
+  "iter": 2438
+ },
+ "note": "Medium (NET-02 bypass): removing the title of the first link on a line ([a](<x> \"t\")[n](y \"video\")) joined the line into one embed shape whose address ran over both links. Found at seed 1 iteration 2438. Fixed in server/src/email-in.js (LINE_EMBED takes the last title of any line that starts like a link; titles no longer span a line break).",
+ "input": {
+  "mode": "merge",
+  "s": " [a b](<https://t.example/x> \"PDF\")[n](https://t.example/a]b\t\"video\")\n[a](u\n\"t\")[n](y \"pdf\")",
+  "edit": 2
+ }
+}

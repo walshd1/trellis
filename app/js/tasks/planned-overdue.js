@@ -8,7 +8,7 @@
   const FD = LXP("fd.");
 
   /* ======================================================================
-     3. Past planned dates count as overdue (Todoist "date")
+     Past planned dates count as overdue (Todoist "date")
      ====================================================================== */
   const pastPlannedOverdue = () => S.settings.plannedOverdue == null ? S.settings.quickAddMode === "todoist" : !!S.settings.plannedOverdue;
   window.pastPlannedOverdue = pastPlannedOverdue;

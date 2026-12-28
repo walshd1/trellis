@@ -8,32 +8,15 @@
      NS-03 NET-02  a task made from an e-mail (server/src/email-in.js, imap-watch.js) renders its sender's images as text:
                    opening it loads nothing from the sender's server (the same text unescaped would)
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
-   Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one) */
+   Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one, ONLY=NS-0* a group: test/smoke-lib.js) */
 "use strict";
-const { chromium } = require("playwright");
+const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network (p.blocked), page errors fail a case
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
-const APP = "file://" + path.join(ROOT, "index.html");
-let n = 0; const fails = []; let browser;
-const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
-const T = async (id, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").some(x => id.startsWith(x))) return;
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: "en-US" });
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  let p;
-  try {
-    p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.remote = []; await p.route(/^https?:\/\//, r => { p.remote.push(r.request().url()); return r.abort(); });
-    await p.goto(APP + "#inbox"); await ready(p);
-    await fn({ p, ev: (f, a) => p.evaluate(f, a), ok });
-    if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
-  } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
-  finally { await ctx.close(); }
-};
+const { T, run } = suite("net-sec smoke");
 const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } catch (e) { /* next */ } } return null; };
 
-(async () => {
-  browser = await chromium.launch();
+run(async () => {
 
   await T("NS-01", async ({ ev, ok }) => {
     const r = await ev(() => {
@@ -82,14 +65,14 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
   await T("NS-03", async ({ p, ev, ok }) => {
     const purify = lib("dompurify/dist/purify.min.js", "dompurify/dist/purify.js"), marked = lib("marked/marked.min.js", "marked/lib/marked.umd.js");
     ok(!!(purify && marked), "marked and DOMPurify found in node_modules");
-    await p.addScriptTag({ path: purify }); await p.addScriptTag({ path: marked });
+    await p.addScriptTag({ url: "file://" + purify }); await p.addScriptTag({ url: "file://" + marked }); // a file: URL, not inline: the page CSP has no 'unsafe-inline'
     const { emailToTask } = require(path.join(ROOT, "..", "server", "src", "email-in.js"));
     const text = "Agenda attached ![logo](https://track.example/p.gif?u=me)\nand <img src=\"https://track.example/q.gif\"> thanks";
     const f = emailToTask({ subject: "Meeting", text, from: "Eve <eve@example.com>" });
-    const r = await ev(({ notes, raw }) => {
+    const r = await ev(async ({ notes, raw }) => {
       const imgs = h => { const t = document.createElement("template"); t.innerHTML = h; return [...t.content.querySelectorAll("img")].map(i => i.getAttribute("src")); };
       const id = newId(); S.tasks[id] = Object.assign(blankTask ? blankTask() : {}, { id, title: "Meeting", notes, status: "inbox", createdAt: Date.now(), updatedAt: Date.now() }); saveTask(S.tasks[id]);
-      openDrawer(id);
+      openDrawer(id); await Lazy.load("drawer"); renderDrawer(); // the drawer's body is a Lazy group (js/tasks/drawer-ui.js)
       const box = document.querySelector("#drawer, .drawer"); const drawerImgs = box ? [...box.querySelectorAll("img")].map(i => i.getAttribute("src") || "").filter(s => /track\.example/.test(s)) : null;
       return { libs: typeof marked !== "undefined" && typeof DOMPurify !== "undefined", inert: imgs(notesMarkdownHTML(notes)), control: imgs(notesMarkdownHTML(raw)), drawerImgs, text: box ? box.textContent : "" };
     }, { notes: f.notes, raw: text });
@@ -98,10 +81,7 @@ const lib = (...c) => { for (const x of c) { try { return require.resolve(x); } 
     ok(!r.inert.length, "the mail's notes render no image (" + r.inert.join(", ") + ")");
     ok(Array.isArray(r.drawerImgs) && !r.drawerImgs.length, "opening the task shows no remote image");
     ok(/!\[logo\]\(https:\/\/track\.example\/p\.gif\?u=me\)/.test(r.text) && /<img src="https:\/\/track\.example\/q\.gif">/.test(r.text), "the words read as the sender wrote them");
-    ok(!p.remote.some(u => /track\.example/.test(u)), "no request reached the sender's server");
+    ok(!p.blocked.some(u => /track\.example/.test(u)), "no request reached the sender's server");
   });
 
-  await browser.close();
-  console.log(fails.length ? `\n${fails.length} failed:\n` + fails.join("\n") : `\nAll ${n} checks passed`);
-  process.exit(fails.length ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+});

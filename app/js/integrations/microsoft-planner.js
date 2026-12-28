@@ -9,7 +9,7 @@
   const { META, refresh, live } = W._h;
 
   /* ======================================================================
-     9. MICROSOFT PLANNER (MS To Do 48 / 11)
+     MICROSOFT PLANNER (MS To Do 48 / 11)
         Imported Planner tasks show "plan · bucket" (ext.ref.plan / ext.ref.bucket, js/integrations/sources.js).
         "Assigned to me" (route assigned): open Planner tasks assigned to the signed-in user, plus tasks whose person is
         your own name (settings.myName). With a default plan, unassigned plan tasks import only when the source opts in.
@@ -36,11 +36,11 @@
     const by = {}; list.forEach(t => { const r = plRef(t); const k = r ? [r.plan || "Planner", r.bucket].filter(Boolean).join(" · ") : IT("asgOther", "Other tasks"); (by[k] = by[k] || []).push(t); });
     return form + Object.keys(by).map(k => groupHTML(k, by[k], { key: "w9d-asg-" + k })).join("");
   };
-  ACT["form:w9d-me"] = form => { S.settings.myName = form.me.value.trim().slice(0, 80) || null; saveSettings(); renderBody(); };
+  ACT["form:w9d-me"] = form => { setSetting("myName", form.me.value.trim().slice(0, 80) || null); renderBody(); };
   const plSec = SETTINGS_SECTIONS.find(x => x && x.id === "w6d-planner");
   if (plSec) Layers.add("settings:w6d-planner.html", (args, inner) => {
       let html = inner(args);
-      const srcs = (() => { try { return (window.GXUI && GXUI.srcList ? GXUI.srcList() : META().get("gxSources", [])) || []; } catch (e) { return []; } })();
+      const srcs = (() => { try { return (window.SourcesUI && SourcesUI.srcList ? SourcesUI.srcList() : META().get("gxSources", [])) || []; } catch (e) { return []; } })();
       srcs.filter(s => s.type === "planner").forEach(s => {
         const box = `<div class="w9d-pl-un">${`<label class="switch"><input type="checkbox" data-act-change="w9d-pl-un" data-v="${esc(s.id)}" ${s.includeUnassigned ? "checked" : ""} ${s.planId ? "" : "disabled"}><span>${esc(IT("plUnassigned", "Also import the plan's unassigned tasks"))}<div class="sub">${esc(IT("plUnassignedSub", "Off: only tasks assigned to you come in, like To Do's Assigned to me."))}</div></span></label>`}</div>`;
         const marker = `data-src="${esc(s.id)}">`; const i = html.indexOf(marker); if (i < 0) return;
@@ -50,8 +50,8 @@
       return html;
   });
   ACT["w9d-pl-un"] = el => {
-    if (!(window.GXUI && GXUI.srcList && GXUI.srcSave)) return;
-    GXUI.srcSave(GXUI.srcList().map(s => (s.id === el.dataset.v ? Object.assign({}, s, { includeUnassigned: !!el.checked, sentToServer: false }) : s)));
+    if (!(window.SourcesUI && SourcesUI.srcList && SourcesUI.srcSave)) return;
+    SourcesUI.srcSave(SourcesUI.srcList().map(s => (s.id === el.dataset.v ? Object.assign({}, s, { includeUnassigned: !!el.checked, sentToServer: false }) : s)));
     refresh();
   };
 

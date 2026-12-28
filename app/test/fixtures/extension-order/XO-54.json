@@ -1,0 +1,22 @@
+[
+ {
+  "check": "toasts, debug log and console redaction",
+  "want": [
+   "toast secret => undefined ; first pw [redacted] here,last pw [redacted] here ; shown pw [redacted] here",
+   "toast token => undefined ; first Authorization: Bearer [redacted] and [redacted],last Authorization: Bearer [redacted] and [redacted] ; shown Authorization: Bearer [redacted] and [redacted]",
+   "toast number => undefined ; first 42,last 42 ; shown 42",
+   "toast object => undefined ; first obj hunter2-SECRET-xyz-998877,last obj hunter2-SECRET-xyz-998877 ; shown obj hunter2-SECRET-xyz-998877",
+   "toast undo => undefined ; first [redacted],last [redacted] ; shown [redacted]Undo",
+   "window.dlog => undefined ; info:key [redacted]",
+   "dlog name => undefined undefined undefined ; warn: | x:123 | y:",
+   "dlog throwing msg => threw boom ; ",
+   "console.error => error:upstream [redacted]",
+   "own toggle => info:Debug log turned on",
+   "view-options dlog => info:[redacted] from a task row ; global info:[redacted] again",
+   "error event => error:boom [redacted]",
+   "rejection event => error:Unhandled promise rejection: lost Bearer [redacted] [redacted]",
+   "uncaught error => error:Uncaught Error: uncaught [redacted] [redacted]",
+   "flags true function"
+  ]
+ }
+]

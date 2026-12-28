@@ -22,7 +22,8 @@ const dns = require("node:dns");
 const net = require("node:net");
 const { HttpError } = require("./http-util");
 // Address checks, DNS vetting and connection pinning are shared with every other outgoing request (src/safe-fetch.js).
-const { createSafeFetch, ipBlocked, pinnedLookup, isBlocked } = require("./safe-fetch");
+const { ipBlocked, pinnedLookup, isBlocked } = require("./safe-fetch");
+const { icsFetch } = require("./fetch-profiles");
 
 /** Validate a feed URL → URL object, or throw HttpError(400). */
 function checkUrl(raw, what = "calendar") {
@@ -42,14 +43,14 @@ function createIcsFetcher(config = {}, deps = {}) {
   const lookup = deps.lookup || ((host) => dns.promises.lookup(host, { all: true, verbatim: true }));
   const timeoutMs = config.icsFetchTimeoutMs || 10000;
   const maxBytes = config.icsFetchMaxBytes || 5 * 1024 * 1024;
-  const allow = new Set((config.icsFetchAllowHosts || []).map(h => String(h).toLowerCase()));
-
-  const safe = createSafeFetch({ lookup, allowHosts: config.icsFetchAllowHosts || [] });
+  const safe = icsFetch(config, lookup);
   async function resolve(u, what = "calendar") {
     try { return await safe.vet(u, { what }); }
     catch (e) {
+      // an address given as a number (or localhost) is refused as private. A host name that was looked up gets one answer whether it was not found or
+      // resolves to a private address: else a token holder could tell which names exist inside the server's network
       if (isBlocked(e)) throw new HttpError(403, "that address is on a private network");
-      throw new HttpError(502, `the ${what}'s host name could not be found`);
+      throw new HttpError(502, `the ${what}'s host name could not be found, or it is on a private network`);
     }
   }
 

@@ -3,7 +3,7 @@
  * page's CSP (which does not allow WebAssembly compilation) does not apply here. It loads hash-wasm's argon2 build from
  * vendor/ (scripts/build-web.js VENDOR, pinned with SHA-384) and makes no other request.
  * Protocol: → {pass: Uint8Array, salt: Uint8Array, m, t, p}   ← {key: Uint8Array(32)} | {error}
- * lib/kdf.js checked the parameters (argonOf) before it started this worker. Tests: test/l-crypto.smoke.js. */
+ * lib/kdf.js checked the parameters (argonOf) before it started this worker. Tests: test/key-derivation.smoke.js. */
 "use strict";
 self.onmessage = async e => {
   const d = e.data || {};

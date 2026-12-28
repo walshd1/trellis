@@ -1,0 +1,13 @@
+[
+ {
+  "check": "alert cards and their decorations",
+  "want": [
+   "alerts stacked",
+   "al-head > ",
+   "alert  > a-k,a-t,a-btns,al-done,al-snooze,al-snooze,al-snooze,al-open,sp-al-start,sp-al-myday,sp-al-tomorrow,al-dismiss",
+   "alert sp-break > w6u-brkimg,a-k,w5u-brkmsg,a-btns,sp-brk,sp-brk,sp-brk",
+   "msg:Stretch for 1h 02m",
+   "title:(1) Trellis Tasks"
+  ]
+ }
+]

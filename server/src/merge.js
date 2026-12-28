@@ -38,7 +38,7 @@ const VERSION = 1;
 const TOMBSTONE_TTL_MS = 90 * 864e5;
 const SKEW_MS = 5 * 60 * 1000;
 
-const isObj = v => v !== null && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const num = v => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v && !Number.isNaN(Date.parse(v)) ? Date.parse(v) : 0);
 
 /* wave 11: prototype keys never become merged keys, and only own properties are read (docs/SECURITY-MODEL.md) */
@@ -110,6 +110,8 @@ function opTime(r, clock) { return Math.max(clock.ts(r.updatedAt, r.id), r.delet
 const DELETE_WINDOW_MS = 30 * 1000;
 const TRASH_FIELDS = ["updatedAt", "deletedAt", "focused", "activity", "trashedWith", "firedKeys", "calEvents", "rev"];
 const bodyOf = r => { const o = Object.assign({}, r); TRASH_FIELDS.forEach(k => { delete o[k]; }); return stable(o); };
+/* bodyOf without the clocks' "@": a merge-relabelled copy of the trashed version is no concurrent edit (the app's contentOf) */
+const contentOf = r => { const c = r && r._clk; if (!isObj(c) || !("@" in c)) return bodyOf(r); const o = Object.assign({}, r, { _clk: Object.assign({}, c) }); delete o._clk["@"]; return bodyOf(o); };
 function trashedFrom(del, clock) {
   const c = del && del._clk; if (!isObj(c)) return 0;
   const a = c["@"]; return typeof a === "number" && Number.isFinite(a) && a > 0 && a !== clock.ts(del.updatedAt, del.id) ? a : 0;
@@ -120,7 +122,7 @@ function liveSurvives(live, delAt, del, clock) {
   const rl = Number(live.rev) || 0, rd = del ? Number(del.rev) || 0 : 0;
   if (del && (rl || rd) && rl !== rd) return rl > rd;
   const from = del ? trashedFrom(del, clock) : 0;
-  if (from) return lt > from && (lt > delAt || bodyOf(del) !== bodyOf(live));
+  if (from) return lt > from && (lt > delAt || contentOf(del) !== contentOf(live));
   if (del && bodyOf(del) === bodyOf(live)) return false;
   return true;
 }
@@ -394,6 +396,9 @@ function mergeSnapshots(a, b, opts = {}) {
     tasksAdded: 0, tasksUpdated: 0, tasksDeleted: 0, projectsAdded: 0, projectsUpdated: 0, projectsDeleted: 0, pagesAdded: 0, pagesUpdated: 0, pagesDeleted: 0,
     conflicts: 0, conflictIds: [], futureTimestampClamps: info.ids.size, maxClockSkewMs: info.maxSkew,
   };
+  // parent cycles the app merge broke and records it moved to the trash for a device away past the tombstone TTL
+  // (app/CONTRACT.md "Parent cycles" and "Devices away longer than the tombstone TTL")
+  for (const k of ["cycleIds", "staleIds"]) stats[k] = (r.stats && Array.isArray(r.stats[k]) ? r.stats[k] : []).slice(0, 50);
   for (const col of ["tasks", "projects", "pages"]) {
     const A = isObj(a[col]) ? a[col] : {}, B = isObj(b[col]) ? b[col] : {};
     for (const id of Object.keys(A)) if (B[id] && !sameStable(A[id], B[id])) { stats.conflicts++; if (stats.conflictIds.length < 50) stats.conflictIds.push(id); }
@@ -507,6 +512,61 @@ function mergeWork(stored, incoming) {
   return n;
 }
 
+/* An upload that names few of the stored records (SRV-DATA-01). A merge of whole snapshots clones and compares every stored
+   record, so its cost follows the stored library, not the upload: a few records sent against a large library would cost
+   as much as a whole library. mergeInto merges such an upload against the stored records it names (by id, also through
+   its tombstones) and the stored tombstones and settings, then puts the merged records back into a shallow copy of the
+   stored snapshot. The records it does not name are left as they are, exactly as the whole merge leaves them (a record
+   only one side holds is kept as it is, and the stored copy was merged and clamped when it was written).
+   mergeCost(stored, incoming): the work estimate of a merge of incoming into stored: mergeWork (per-item merges of the
+   records both hold) plus one unit for each stored record the merge goes over (all of them unless mergeInto merges the
+   named ones only). */
+const COLLS3 = ["tasks", "projects", "pages"];
+const recCount = s => COLLS3.reduce((n, c) => n + (isObj(s) && isObj(s[c]) ? Object.keys(s[c]).length : 0), 0);
+/** Merge only the named records when the upload names at most an eighth of a stored library of more than 2,000 records. */
+const partialWorth = (stored, incoming) => { const n = recCount(stored); return n > 2000 && recCount(incoming) + (isObj(incoming) && isObj(incoming.tombstones) ? Object.keys(incoming.tombstones).length : 0) <= n / 8; };
+function mergeCost(stored, incoming) {
+  return mergeWork(stored, incoming) + (partialWorth(stored, incoming) ? recCount(incoming) : recCount(stored));
+}
+/** Whether an upload comes from a device whose last sync (syncedAt) is more than the tombstone TTL behind the stored copy. */
+const staleUpload = (stored, incoming) => !!AppSync && typeof incoming.syncedAt === "number" && incoming.syncedAt < num(stored.savedAt) - AppSync.TTL;
+/** Whether walking up the live parents from a named record (merged copy first, then the stored one) meets a record twice. */
+function cycleNear(stored, merged, ids) {
+  for (const c of COLLS3) {
+    const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(merged[c]) ? merged[c] : {};
+    const get = id => { const x = Object.prototype.hasOwnProperty.call(M, id) ? M[id] : ids.has(id) || !Object.prototype.hasOwnProperty.call(S, id) ? undefined : S[id]; return isObj(x) && !x.deletedAt ? x : null; };
+    const up = x => { if (c !== "tasks") return typeof x.parentId === "string" && get(x.parentId) ? x.parentId : null; const it = Array.isArray(x.relations) ? x.relations.find(v => isObj(v) && v.kind === "parenttask" && typeof v.taskId === "string" && get(v.taskId)) : null; return it ? it.taskId : null; };
+    for (const id of ids) {
+      const seen = new Set(); let x = get(id), k = id;
+      while (x) { if (seen.has(k)) return true; seen.add(k); k = up(x); x = k == null ? null : get(k); }
+    }
+  }
+  return false;
+}
+function mergeInto(stored, incoming, opts = {}) {
+  if (!isObj(stored) || !isObj(incoming) || !partialWorth(stored, incoming)) return mergeSnapshots(stored, incoming, opts);
+  const own = (o, k) => isObj(o) && Object.prototype.hasOwnProperty.call(o, k);
+  const ids = new Set(isObj(incoming.tombstones) ? Object.keys(incoming.tombstones) : []);
+  for (const c of COLLS3) if (isObj(incoming[c])) for (const id of Object.keys(incoming[c])) ids.add(id);
+  const base = Object.assign({}, stored);
+  for (const c of COLLS3) { const S = isObj(stored[c]) ? stored[c] : {}; const o = {}; for (const id of ids) if (own(S, id)) o[id] = S[id]; base[c] = o; }
+  const r = mergeSnapshots(base, incoming, opts);
+  // the whole merge also repairs parent cycles and trashes what a long-stale device brings back (app/CONTRACT.md "Parent
+  // cycles", "Devices away longer than the tombstone TTL"); both can involve records the upload does not name, so such
+  // uploads take the whole merge and the result stays the same as the whole merge's
+  if (staleUpload(stored, incoming) || cycleNear(stored, r.snapshot, ids)) return mergeSnapshots(stored, incoming, opts);
+  const out = Object.assign({}, r.snapshot); // the top-level fields as the whole merge makes them
+  for (const c of COLLS3) {
+    const S = isObj(stored[c]) ? stored[c] : {}, M = isObj(r.snapshot[c]) ? r.snapshot[c] : {};
+    // opts.reuse: the caller's stored copy is its own working copy (src/store.js) and is not read again: changed in place
+    // (copying a store working copy would read every record of it: src/lib-cache.js)
+    const o = opts.reuse && isObj(stored[c]) ? S : Object.assign({}, S);
+    for (const id of ids) { if (own(M, id)) o[id] = M[id]; else delete o[id]; }
+    out[c] = o;
+  }
+  return Object.assign({}, r, { snapshot: out, upToDate: false, partial: true });
+}
+
 /** Shape validation for an uploaded snapshot. Returns an error string or null. */
 function validateSnapshot(s, { maxItems = 50000 } = {}) {
   if (!isObj(s)) return "snapshot must be a JSON object";
@@ -543,4 +603,4 @@ function validateSnapshot(s, { maxItems = 50000 } = {}) {
   return null;
 }
 
-module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, MAX_DEPTH, tooDeep, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, stable, engine: AppSync ? "trellis-app" : "fallback" };
+module.exports = { FORMAT, VERSION, TOMBSTONE_TTL_MS, SKEW_MS, MAX_DEPTH, tooDeep, emptySnapshot, mergeSnapshots, mergeSnapshotsFallback, validateSnapshot, mergeWork, mergeCost, mergeInto, stable, engine: AppSync ? "trellis-app" : "fallback" };

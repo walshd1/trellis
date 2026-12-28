@@ -1,4 +1,4 @@
-/* Trellis wave 12: more issue providers on the GX.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue
+/* Trellis wave 12: more issue providers on the Sources.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue
  * provider, Nextcloud Deck). Pure module (no DOM): the app installs it in the browser (js/integrations/issue-providers.js) and the sync server
  * vendors it (server/scripts/vendor.js) for its source runner (server/src/integrations.js, SSRF-safe fetch).
  * Clean-room, from the services' public API documentation:
@@ -9,9 +9,9 @@
  *   Nextcloud Deck REST API v1.0 (login + app password, Basic auth, OCS-APIRequest header): GET /boards, GET /boards/{id}/stacks,
  *     PUT /boards/{b}/stacks/{s}/cards/{c} (done).
  * Unverified against the real services (tests use local fakes that follow the documented shapes).
- * API: W12S {installSources(GX) → added type names, TYPES, normalizeClickup, normalizeTrello, normalizeDeck}. */
+ * API: IssueSourcesMore {installSources(Sources) → added type names, TYPES, normalizeClickup, normalizeTrello, normalizeDeck}. */
 "use strict";
-const W12S = (() => {
+const IssueSourcesMore = (() => {
   /** A date (ms, seconds text or ISO) as epoch ms; 0 when empty or unreadable. */
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; if (/^\d{10,}$/.test(String(v))) return +v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
@@ -84,10 +84,10 @@ const W12S = (() => {
       body: JSON.stringify({ title: r.title || item.title, type: "plain", owner: r.owner || p.user, description: r.description || "", duedate: r.duedate || null, done: done ? new Date().toISOString() : null }) });
   }
 
-  /** Add ClickUp, Trello and Nextcloud Deck to GX.SOURCES (skipping types already there). → names added. */
-  function installSources(GX) {
-    if (!GX || !GX.SOURCES || !GX.http) return [];
-    GXR = GX; const S = GX.SOURCES; const added = [];
+  /** Add ClickUp, Trello and Nextcloud Deck to Sources.SOURCES (skipping types already there). → names added. */
+  function installSources(Sources) {
+    if (!Sources || !Sources.SOURCES || !Sources.http) return [];
+    GXR = Sources; const S = Sources.SOURCES; const added = [];
     const def = (k, d) => { if (S[k]) return; S[k] = d; added.push(k); };
     def("clickup", {
       label: "ClickUp tasks", system: "clickup", needsToken: true,
@@ -140,4 +140,4 @@ const W12S = (() => {
   const TYPES = ["clickup", "trello", "deck"];
   return { installSources, TYPES, normalizeClickup, normalizeTrello, normalizeDeck };
 })();
-if (typeof module === "object") module.exports = W12S;
+if (typeof module === "object") module.exports = IssueSourcesMore;

@@ -5,8 +5,8 @@
  *  - Response headers on every answer (applyBaseHeaders): nosniff, no-referrer, no framing, a locked-down CSP for API
  *    answers (JSON, attachments, calendars), HSTS once the request arrived over TLS (directly, behind a trusted proxy that
  *    says so, or a public https:// address).
- *  - The web app's own CSP (webAppCsp): a per-response nonce for the inline <script>s of index.html (injectNonce), the CDN
- *    hosts the artifact build loads marked / DOMPurify / KaTeX / Mermaid from, and an open connect-src because the app
+ *  - The web app's own CSP (webAppCsp): a per-response nonce for the inline <script>s of index.html (injectNonce), the exact
+ *    pinned CDN files the app may fall back to (marked / DOMPurify / KaTeX / Mermaid …; never a whole CDN host), and an open connect-src because the app
  *    talks to whatever sync server, CalDAV / WebDAV folder or AI endpoint its user configures.
  *  - JSON without prototype keys (safeJsonParse / stripProtoKeys): "__proto__", "constructor" and "prototype" never reach
  *    a merge or an Object.assign.
@@ -43,33 +43,80 @@ function stripProtoKeys(v, depth = 0) {
 }
 
 /* ---------- headers ---------- */
-const CDN_SCRIPT = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://unpkg.com"];
+/** The exact pinned library files the app may load from a CDN (each also carries its SRI pin; the same list as app/index.html's
+ *  meta policy, app/test/csp-hashes.test.js): whole CDN hosts would also allow any other package or repository they serve. */
+const CDN_SCRIPT = [
+  "https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.5.1/purify.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js",
+  "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js",
+  "https://cdn.jsdelivr.net/npm/hash-wasm@4.12.0/dist/argon2.umd.min.js",
+];
+const CDN_STYLE = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css"];
+const CDN_FONT = ["https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/fonts/"];
 /** Hosts of the embed players the app loads after a click, sandboxed (app/js/notes/docs-embeds.js; same list as app/index.html). */
 const EMBED_FRAMES = ["https://www.youtube-nocookie.com", "https://player.vimeo.com", "https://www.loom.com", "https://www.figma.com", "https://open.spotify.com", "https://codepen.io", "https://maps.google.com", "https://www.openstreetmap.org", "https://docs.google.com", "https://calendar.google.com", "https://www.desmos.com", "https://excalidraw.com", "https://app.diagrams.net", "https://w.soundcloud.com", "https://miro.com"];
-const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
-const HSTS = "max-age=31536000";
-
-/** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
-function overTls(req, config) {
-  if (req.socket && req.socket.encrypted) return true;
-  if (config.trustProxy && /^https$/i.test(String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim())) return true;
-  return false;
+/** Whether cookies of this request are https cookies ("__Host-", Secure): it came over TLS, or the public URL is https (a
+ *  TLS proxy in front that the server is not told about). */
+const secureRequest = (req, config) => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
+/** The naming rule of every cookie this server sets, in one place: over https "__Host-<base>" at Path=/ with Secure (the
+ *  prefix means no sibling host and no plain-http page can set it); over plain http (development, a loopback host) the
+ *  bare name at devPath. → {name, path, secure: "; Secure" | ""}; the caller writes the other attributes. */
+const hostCookie = (base, secure, devPath = "/") => ({ name: secure ? "__Host-" + base : base, path: secure ? "/" : devPath, secure: secure ? "; Secure" : "" });
+/** A whole Set-Cookie value under that rule: HttpOnly always; sameSite "Strict" (sessions) or "Lax" (a cookie that must
+ *  come back on a redirect from another site); maxAge in seconds, 0 clears it. */
+const setCookie = (base, secure, value, { maxAge, sameSite = "Strict", devPath = "/" }) => {
+  const c = hostCookie(base, secure, devPath);
+  return `${c.name}=${value}; Path=${c.path}; HttpOnly; SameSite=${sameSite}${c.secure}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
+};
+/** Whether the request names this machine itself (localhost or a loopback address, any port). */
+const loopbackRequest = (req, config) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(requestHost(req, config));
+/** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
+ *  never a Host or X-Forwarded-Host a request names. null: not set up. */
+function pinnedOrigin(req, config) {
+  if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
+  return loopbackRequest(req, config) ? (secureRequest(req, config) ? "https://" : "http://") + requestHost(req, config) : null;
 }
+/** The host the request names (the forwarded one behind a trusted proxy), lower case. */
+const requestHost = (req, config) => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
+/** True when the request carries an Origin that is not this server (base: its public address): another host, or a
+ *  plain-http page of this host on a request that came over TLS (a page a network attacker can write). An https Origin
+ *  on a request the server saw as http is a TLS proxy in front: allowed. No Origin header → false. One rule for the
+ *  cookie routes of src/admin.js and src/accounts.js. */
+function foreignOrigin(req, config, base) {
+  const o = req.headers.origin; if (!o) return false;
+  let a, b, plain = false; try { const u = new URL(o); a = u.host.toLowerCase(); plain = u.protocol === "http:"; b = new URL(base).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
+  return (a !== b && a !== requestHost(req, config)) || (plain && secureRequest(req, config));
+}
+const API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; sandbox";
+// two years (the preload list's minimum is one); includeSubDomains + preload only with TRELLIS_SYNC_HSTS_PRELOAD=1 (docs/SECURITY-MODEL.md 5h)
+const HSTS = "max-age=63072000";
+const HSTS_PRELOAD = HSTS + "; includeSubDomains; preload";
+
+/** What a proxy this server trusts says the client used: the first X-Forwarded-Proto value in lower case, "" when the
+ *  header is missing or no proxy is trusted (TRELLIS_SYNC_TRUST_PROXY, or a request from the cluster's routing proxy,
+ *  whose node token src/cluster/node.js checked). The one reader of that header for a request to this server. */
+const forwardedProto = (req, config) => ((config.trustProxy || req.trellisProxied) ? String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase() : "");
+/** True when this request reached us over TLS (directly, or through a trusted proxy that says so). */
+const overTls = (req, config) => !!(req.socket && req.socket.encrypted) || forwardedProto(req, config) === "https";
 /** Headers every answer carries; route-specific code may override them (writeHead wins over setHeader). */
 function applyBaseHeaders(req, res, config) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Content-Security-Policy", API_CSP);
-  if (overTls(req, config) || (config.hsts === true)) res.setHeader("Strict-Transport-Security", HSTS);
+  // over TLS, behind a trusted https proxy, when forced, or when the configured public address is https (browsers ignore it on
+  // plain http, so it costs nothing there and protects the next visit through the https name)
+  if (secureRequest(req, config) || config.hsts === true) res.setHeader("Strict-Transport-Security", config.hstsPreload ? HSTS_PRELOAD : HSTS);
 }
 /** CSP for the served web app (index.html and other pages). */
 function webAppCsp(nonce) {
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' ${CDN_SCRIPT.join(" ")}`,
-    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_SCRIPT.join(" ")}`,
-    `font-src 'self' data: https://fonts.gstatic.com ${CDN_SCRIPT.join(" ")}`,
+    `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${CDN_STYLE.join(" ")}`,
+    `font-src 'self' data: https://fonts.gstatic.com ${CDN_FONT.join(" ")}`,
     "img-src * data: blob:",
     "media-src * data: blob:",
     "connect-src * data: blob:",
@@ -77,8 +124,8 @@ function webAppCsp(nonce) {
     "child-src 'self' blob:",
     `frame-src 'self' blob: data: ${EMBED_FRAMES.join(" ")}`, // docs wave: click-to-load embed players (app/js/notes/docs-embeds.js)
     "manifest-src 'self'",
-    "object-src 'self' blob: data: https:",
-    "base-uri 'self'",
+    "object-src 'self' blob: https:", // as the page's own meta policy: blob: PDF previews, https: PDFs by address; no data:
+    "base-uri 'none'", // nothing uses <base>
     "form-action 'self'",
     "frame-ancestors 'self'",
   ].join("; ");
@@ -153,7 +200,7 @@ const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the reque
     passed the role gate before a removal and waits for the lock (an in-flight delta) is refused, not applied. */
 async function requestGuard(ns) { const c = requestContext.getStore(); if (c && typeof c.guard === "function") await c.guard(ns); }
 /** The hash-chained audit writer (src/audit-log.js; required lazily: it needs this module's requestContext). */
-function createAudit(config, logger) { return require("./audit-log").createAudit(config, logger); }
+function createAudit(config, logger, opts) { return require("./audit-log").createAudit(config, logger, opts); }
 /** The address kept in device lists and the audit log: IPv4 to its /24, IPv6 to its /48 (no geolocation, no full address). */
 function coarseIp(ip) {
   const s = String(ip || "").replace(/^::ffff:/, "");
@@ -161,19 +208,15 @@ function coarseIp(ip) {
   if (s.includes(":")) return s.split(":").slice(0, 3).join(":") + "::/48";
   return null;
 }
-/** Wrap store.createSecret / revokeSecret so every token and secret address change is audited, whoever makes it. */
+/** Audit every token and secret address change, whoever makes it (store extension points onSecretCreated and
+ * onSecretRevoked). */
 function auditSecrets(store, audit) {
-  const create = store.createSecret.bind(store), revoke = store.revokeSecret.bind(store);
-  store.createSecret = async function (ns, kind, opts = {}) {
-    const r = await create(ns, kind, opts);
+  store.onSecretCreated((ns, kind, opts, r) => {
     audit("secret.create", { ns, kind, target: kind + ":" + r.entry.id, id: r.entry.id, label: r.entry.label || null, scopes: r.entry.scopes, projects: r.entry.projects && r.entry.projects.length ? r.entry.projects.length : undefined, expiresAt: r.entry.expiresAt || undefined, replaced: opts.replace ? true : undefined });
-    return r;
-  };
-  store.revokeSecret = async function (ns, kind, id = null) {
-    const n = await revoke(ns, kind, id);
+  });
+  store.onSecretRevoked((ns, kind, id, n) => {
     if (n) audit("secret.revoke", { ns, kind, id: id || "all", count: n, target: kind + ":" + (id || "all") });
-    return n;
-  };
+  });
   return store;
 }
 
@@ -183,4 +226,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

@@ -158,7 +158,7 @@ Every Present row's tests ran in the final run and passed. Rows 7, 51, 86 and 87
 | 104 | Platform | Apps on every platform incl. watch | knowledge-based | Partial | PW-01 pass (t-pwa.js:T['PW-01']) | Web, installable PWA on desktop and phones (PW-01), desktop and mobile shells (native, not testable); no watch app. |
 | 105 | Platform | Home-screen widgets | knowledge-based | Partial | PW-05 pass (t-pwa.js:T['PW-05']) | PWA: Windows 11 widgets (Today list, Quick add that queues a capture which becomes an Inbox task) (PW-05). No iOS / Android home-screen widgets. |
 | 106 | Platform | Import from a TickTick backup; export a backup | knowledge-based | Present | TC-14 pass (t-tt-c.js:T['TC-14']) | Round-10 bug 2 fixed: child rows import as subtasks (TC-14). |
-| 107 | Platform | Siri / Shortcuts automation | knowledge-based | Partial | TC-15 pass (t-tt-c.js:T['TC-15']) | web+trellis:// links (add / show) that Shortcuts or automations can open work (TC-15). No Siri intents or Shortcuts actions. |
+| 107 | Platform | Siri / Shortcuts automation | knowledge-based | Partial | TC-15 pass (t-tt-c.js:T['TC-15']) | web+trellis:// links (add / show) that Shortcuts or automations can open work (TC-15); add needs the automation paired as a link provider (`token=`). No Siri intents or Shortcuts actions. |
 | 108 | Views | Print a list | knowledge-based | Present | TC-01 pass (t-tt-c.js:T['TC-01']) |  |
 | 109 | Tags | Rename a tag; renaming onto an existing tag merges them | knowledge-based | Present | TA-10 pass (t-tt-a.js:T['TA-10']) |  |
 | 110 | Customisation | Completion sound | knowledge-based | Present | TC-11 pass (t-tt-c.js:T['TC-11']) |  |

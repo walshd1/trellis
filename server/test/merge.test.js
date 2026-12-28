@@ -1,4 +1,6 @@
 "use strict";
+/* The snapshot merge (src/merge.js over the vendored sync-merge, and the fallback engine): records, tracked time,
+ * deletes against edits, ties, tombstones, log and metrics, future timestamps and settings. */
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 const M = require("../src/merge");

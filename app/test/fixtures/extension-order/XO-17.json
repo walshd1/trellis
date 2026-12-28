@@ -1,0 +1,26 @@
+[
+ {
+  "check": "two selected in Next",
+  "want": "bar:bulkbar b:2 selected bulk-status o: o:inbox o:next o:waiting o:someday o:reference o:archived bulk-project o: o:__none o:<id1> o:area:ar1 o:sd:new o:__newproj o:__newarea bulk-tag bulk-ctx bulk-dates w13b-est plv-b-state plv-b-prio plv-b-asg plv-b-parent plv-b-archive bulk-done bulk-export bulk-trash bulk-clear"
+ },
+ {
+  "check": "History",
+  "want": "bar:bulkbar b:1 selected bulk-status o: o:inbox o:next o:waiting o:someday o:reference o:archived o:done bulk-project o: o:__none o:<id1> o:area:ar1 o:sd:new o:__newproj o:__newarea bulk-tag bulk-ctx bulk-dates w13b-est plv-b-state plv-b-prio plv-b-asg plv-b-parent plv-b-archive bulk-done bulk-export bulk-trash bulk-clear"
+ },
+ {
+  "check": "select mode, nothing selected",
+  "want": "bar:bulkbar w9u-selbar b:Click tasks to select them w9u-sel-all w9u-select"
+ },
+ {
+  "check": "select mode, one selected",
+  "want": "bar:bulkbar b:1 selected bulk-status o: o:inbox o:next o:waiting o:someday o:reference o:archived bulk-project o: o:__none o:<id1> o:area:ar1 o:sd:new o:__newproj o:__newarea bulk-tag bulk-ctx bulk-dates w13b-est plv-b-state plv-b-prio plv-b-asg plv-b-parent plv-b-archive bulk-done bulk-export bulk-trash bulk-clear w9u-sel-all w9u-select"
+ },
+ {
+  "check": "Trash, select mode",
+  "want": "bar:bulkbar b:1 selected trash-bulk-restore trash-bulk-purge bulk-clear w9u-sel-all w9u-select"
+ },
+ {
+  "check": "nothing selected",
+  "want": ""
+ }
+]

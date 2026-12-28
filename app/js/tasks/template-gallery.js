@@ -6,14 +6,13 @@
 "use strict";
 (() => {
   const IT = LXP("w7u.");
-  const $1 = (s, r = document) => r.querySelector(s);
   const W = W7U;
 
   /* ======================================================================
-     6. TEMPLATE GALLERY (Todoist #147)
+     TEMPLATE GALLERY (Todoist #147)
      ====================================================================== */
   const D0 = "2000-01-03"; // reference Monday for the relative dates of dated gallery templates
-  const dAt = n => (typeof Template !== "undefined" ? Template.pure.addD(D0, n) : D0);
+  const dAt = n => Template.pure.addD(D0, n);
   const G = (k, fb) => IT("g." + k, fb);
   /** The five bundled gallery templates (weekly review, trip, moving house, product launch, reading list) in the template format, translated; dated ones count from a reference Monday. */
   function galleryTemplates() {
@@ -53,7 +52,7 @@
   W.galleryTemplates = galleryTemplates;
   const galById = id => galleryTemplates().find(t => t.id === id);
   /** A template's size: "{tasks} tasks · {sections} sections". */
-  const gSum = t => { const s = typeof Template !== "undefined" ? Template.pure.summary(t) : { tasks: t.tasks.length, sections: 0 }; return IT("gSum", "{tasks} tasks · {sections} sections", { tasks: s.tasks, sections: s.sections }); };
+  const gSum = t => { const s = Template.pure.summary(t); return IT("gSum", "{tasks} tasks · {sections} sections", { tasks: s.tasks, sections: s.sections }); };
   /** The Templates page's gallery section of the bundled templates, each with Use template and Save a copy (js/tasks/template-gallery-categories.js draws the full one). */
   function galleryHTML() {
     return `<section class="w7u-gal" aria-labelledby="w7u-gal-h"><h2 id="w7u-gal-h" class="w7u-gal-h">${esc(IT("galTitle", "Template gallery"))}</h2><p class="muted w7u-small">${esc(IT("galSub", "Ready-made projects. Use one as it is, or save a copy to your templates and change it."))}</p>
@@ -77,12 +76,12 @@
   ACT["form:w7u-gal"] = f => {
     const t = galById(f.dataset.id); if (!t || typeof window.applyTemplate !== "function") return closeModal();
     const r = window.applyTemplate(t, { name: f.name.value.trim() || t.name, anchor: f.anchor ? f.anchor.value || null : null, kind: "start" }); closeModal();
-    toast(IT("galMade", "Created “{name}” from the gallery", { name: r.project ? r.project.name : t.name }), () => { r.made.forEach(x => purgeTask(x.id)); if (r.project && typeof purgeProject === "function") purgeProject(r.project.id); });
+    toast(IT("galMade", "Created “{name}” from the gallery", { name: r.project ? r.project.name : t.name }), () => { r.made.forEach(x => purgeTask(x.id)); if (r.project) purgeProject(r.project.id); });
     if (r.project) go("project-" + r.project.id);
   };
   ACT["w7u-gal-copy"] = (el, e, c) => {
     const t = galById(c.v); if (!t) return; const copy = JSON.parse(JSON.stringify(t)); delete copy.gallery; copy.id = newId(); copy.createdAt = copy.updatedAt = Date.now();
-    S.settings.templates = (S.settings.templates || []).concat([copy]); saveSettings(); scheduleRender();
+    setSetting("templates", (S.settings.templates || []).concat([copy])); scheduleRender();
     toast(IT("galCopied", "Saved “{name}” to your templates", { name: t.name }));
   };
   // The Templates page section and the Template gallery buttons are js/tasks/templates.js's (the "gallery" Lazy group's stubs).

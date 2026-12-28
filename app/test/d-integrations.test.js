@@ -146,6 +146,67 @@ test("DI-U07 Android Quick Settings tile and launcher shortcuts declared by setu
   assert.match(tile, /package __APP_ID__;/); assert.match(tile, /trellis:\/\/capture\?sheet=1/); assert.match(tile, /extends TileService/);
 });
 
+test("DI-U09 native Google sign-in (platform.js gSignIn): the redirect must carry the pending flow's state, is used once, expires, and a new sign-in ends the old one", async () => {
+  const path = require("node:path");
+  const opened = [], tokenReqs = [], prefs = {};
+  const Plugins = {
+    Browser: { open: async ({ url }) => { opened.push(new URL(url)); }, close: () => {} },
+    CapacitorHttp: { request: async o => { tokenReqs.push(o); return { status: 200, headers: {}, data: JSON.stringify({ access_token: "at-" + tokenReqs.length, expires_in: 3600, refresh_token: "rt" }) }; } },
+    Preferences: { get: async ({ key }) => ({ value: prefs[key] || null }), set: async ({ key, value }) => { prefs[key] = value; }, remove: async ({ key }) => { delete prefs[key]; } },
+  };
+  const mem = {};
+  const win = { Capacitor: { isNativePlatform: () => true, getPlatform: () => "android", Plugins, isPluginAvailable: n => !!Plugins[n] },
+    localStorage: { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } },
+    location: { protocol: "https:", href: "https://localhost/" }, navigator: {}, addEventListener() {}, document: undefined };
+  const id = require.resolve(path.join(__dirname, "..", "js", "platform", "platform.js")); delete require.cache[id];
+  global.window = win; global.document = { readyState: "loading", addEventListener() {} }; // boot waits for DOMContentLoaded, which never comes
+  let P; try { P = require(id); } finally { delete global.window; delete global.document; delete require.cache[id]; }
+  const tick = async () => { for (let i = 0; i < 50; i++) await new Promise(r => setImmediate(r)); };
+  const R = "app.trellis.tasks:/oauth2redirect";
+  const start = async () => { const n = opened.length; let err = null; const pr = P.google.signIn({ clientId: "cid", key: "gcal-refresh", scope: "s" }).then(() => "ok", e => { err = e; return "err"; }); for (let i = 0; i < 200 && opened.length === n && !err; i++) await new Promise(r => setTimeout(r, 5)); assert.strictEqual(opened.length, n + 1, "the browser opened " + (err && err.stack)); return { pr, url: opened[n], err: () => err }; };
+  const a = await start();
+  const st = a.url.searchParams.get("state"); assert.ok(st && st.length >= 24, "a random state");
+  assert.strictEqual(a.url.searchParams.get("code_challenge_method"), "S256");
+  // forged / stray redirects: a wrong state, no state, a look-alike address: none is exchanged and the sign-in stays pending
+  for (const s of [`${R}?code=evil&state=wrong`, `${R}?code=evil`, `${R}x?code=evil&state=${st}`]) P.handleDeepLink(s);
+  await tick(); assert.strictEqual(tokenReqs.length, 0, "no code from a stray link is exchanged");
+  P.handleDeepLink(`${R}?code=good&state=${encodeURIComponent(st)}`);
+  assert.strictEqual(await a.pr, "ok"); assert.strictEqual(tokenReqs.length, 1);
+  const body = new URLSearchParams(tokenReqs[0].data); assert.strictEqual(body.get("code"), "good");
+  const ch = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body.get("code_verifier")))).toString("base64url");
+  assert.strictEqual(ch, a.url.searchParams.get("code_challenge"), "the verifier of this flow");
+  // single use: the same redirect again does nothing
+  P.handleDeepLink(`${R}?code=good&state=${encodeURIComponent(st)}&again=1`); await tick(); assert.strictEqual(tokenReqs.length, 1);
+  // a second sign-in ends the first; the first one's state no longer counts
+  const b = await start(); const c = await start();
+  assert.strictEqual(await b.pr, "err"); assert.match(String(b.err().message), /started again/);
+  P.handleDeepLink(`${R}?code=old&state=${encodeURIComponent(b.url.searchParams.get("state"))}`); await tick(); assert.strictEqual(tokenReqs.length, 1, "the ended flow's state is refused");
+  // expired: after 5 minutes the right state is refused too
+  const now0 = Date.now, t0 = now0(); Date.now = () => t0 + 301000;
+  try { P.handleDeepLink(`${R}?code=late&state=${encodeURIComponent(c.url.searchParams.get("state"))}`); await tick(); } finally { Date.now = now0; }
+  assert.strictEqual(tokenReqs.length, 1, "an expired flow's redirect is not exchanged");
+  P.handleDeepLink(`${R}?code=c&state=${encodeURIComponent(c.url.searchParams.get("state"))}#`); assert.strictEqual(await c.pr, "ok"); // finish it (clears its timer)
+  assert.strictEqual(new URLSearchParams(tokenReqs[1].data).get("code"), "c");
+});
+
+test("DI-U08 Android: setup-native.js turns backups off (allowBackup false, data extraction rules excluding all app data)", () => {
+  const { androidNoBackup, ANDROID_DATA_RULES } = require("../../mobile/scripts/setup-native.js");
+  // what `npx cap add android` generates
+  const gen = `<?xml version="1.0" encoding="utf-8"?>\n<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n\n    <application\n        android:allowBackup="true"\n        android:icon="@mipmap/ic_launcher"\n        android:theme="@style/AppTheme">\n        <activity android:name=".MainActivity" android:exported="true"></activity>\n    </application>\n</manifest>\n`;
+  const m = androidNoBackup(gen);
+  const app = m.match(/<application\b[^>]*>/)[0];
+  assert.match(app, /android:allowBackup="false"/); assert.doesNotMatch(app, /allowBackup="true"/);
+  assert.match(app, /android:fullBackupContent="false"/); assert.match(app, /android:dataExtractionRules="@xml\/trellis_data_extraction"/);
+  assert.match(app, /android:icon="@mipmap\/ic_launcher"/, "the other attributes stay");
+  assert.equal(androidNoBackup(m), m, "idempotent");
+  assert.equal((androidNoBackup(m).match(/allowBackup/g) || []).length, 1);
+  for (const k of ["cloud-backup", "device-transfer"]) {
+    const sec = ANDROID_DATA_RULES.match(new RegExp(`<${k}>([\\s\\S]*?)</${k}>`))[1];
+    for (const d of ["root", "file", "database", "sharedpref", "external", "device_root", "device_file", "device_database", "device_sharedpref"]) assert.ok(sec.includes(`<exclude domain="${d}" path="." />`), k + " " + d);
+    assert.doesNotMatch(sec, /<include/, k);
+  }
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); passed++; console.log("ok - " + name); }

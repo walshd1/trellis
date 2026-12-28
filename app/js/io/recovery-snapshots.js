@@ -1,16 +1,13 @@
 /* Debug log, recovery snapshots, archive retention, attachment cleanup (prefix mg). Loads at start-up (index.html). ACT:
- * dlog-toggle, dlog-view, dlog-copy, dlog-clear, rec-take, rec-del, rec-restore, att-orphans, ret-confirm. Registers:
- * SETTINGS_SECTIONS ×2, Layers: act:bulk-trash, act:trash-bulk-purge, act:trash-empty. Tests: test/mindwtr-gaps.smoke.js,
+ * ret-confirm. Registers: the Lazy group "mg-settings" (js/io/recovery-settings.js: the Debug log and Recovery snapshots
+ * sections and their buttons dlog-toggle, dlog-view, dlog-copy, dlog-clear, rec-take, rec-del, rec-restore, att-orphans,
+ * through Lazy.act stubs), Layers: act:bulk-trash, act:trash-bulk-purge, act:trash-empty. Tests: test/mindwtr-gaps.smoke.js,
  * test/r12.smoke.js. */
 "use strict";
 (function () {
-  const $1 = $; // js/core/core.js
-  const $all = (s, r = document) => [...r.querySelectorAll(s)];
-  const plural = I7p; // js/i18n/i18n.js
   const MGX = LXP("mg.");
-  const curProject = () => { const m = /^project-(.+)$/.exec(S.route || ""); return m ? S.projects[m[1]] : null; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { recovery: "data", debuglog: "about", datefmt: "general", schedtime: "calendar" });
-  /* ---------- 1. Debug log ---------- */
+  /* ---------- Debug log ---------- */
   const DLOG_KEY = "trellis-debug-log-v1", DLOG_MAX = 300;
   const dlogOn = () => !!lpGet("debugLog", false);
   function dlogRead() { try { return SafeJSON.or(localStorage.getItem(DLOG_KEY), []) || []; } catch (e) { return []; } }
@@ -38,21 +35,9 @@
     const orig = console[k];
     console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
   });
-  window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(location.hash.slice(1)).replace(/^task-.*/, "task")));
-  const fmtStamp = ms => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
-  /** The debug log as text, with the build and browser, for copying. */
-  const dlogText = () => ["Trellis debug log", "Exported " + new Date().toISOString(), `Build: ${(window.TRELLIS_BUILD && window.TRELLIS_BUILD.version) || (typeof TRELLIS_VERSION !== "undefined" ? TRELLIS_VERSION : "page")} · ${window.TRELLIS_PLATFORM || "web page"}`, ""].concat(dlogRead().map(e => `${fmtStamp(e.at)} [${e.level}] ${e.msg}`)).join("\n");
-  SETTINGS_SECTIONS.push({ id: "debuglog", title: () => MGX("debugTitle", "Debug log"), html: () => {
-    const n = dlogRead().length;
-    return `<label class="switch"><input type="checkbox" data-act-change="dlog-toggle" ${dlogOn() ? "checked" : ""}><span>${esc(MGX("debugSwitch", "Record a debug log on this device"))}<div class="sub">${esc(MGX("debugSub", "Keeps the last 300 errors, warnings and sync or import events so you can attach them to a bug report. Task titles and notes are not recorded."))}</div></span></label>
-      <div class="fl-inline"><button type="button" class="btn" data-act="dlog-view">${ic("list")}${esc(MGX("debugView", "View debug log"))} (${n})</button><button type="button" class="btn" data-act="dlog-copy" ${n ? "" : "disabled"}>${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button type="button" class="btn" data-act="dlog-clear" ${n ? "" : "disabled"}>${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button></div>`;
-  } });
-  ACT["dlog-toggle"] = el => { lpSet("debugLog", el.checked ? true : null); if (el.checked) dlog("info", "Debug log turned on"); refreshSettingsPage(); };
-  ACT["dlog-view"] = () => openModal(`<h2>${esc(MGX("debugTitle", "Debug log"))}</h2><p class="sub">${esc(dlogOn() ? MGX("debugOnNow", "Recording on this device.") : MGX("debugOffNow", "Recording is off. Turn it on in Settings → About to collect entries."))}</p><pre class="mg-log" tabindex="0">${esc(dlogText())}</pre><div class="row-btns"><button class="btn" data-act="dlog-copy">${ic("copy")}${esc(MGX("debugCopy", "Copy log"))}</button><button class="btn" data-act="dlog-clear">${ic("trash")}${esc(MGX("debugClear", "Clear log"))}</button><button class="btn primary" data-act="close-modal">${esc(MGX("close", "Close"))}</button></div>`);
-  ACT["dlog-copy"] = () => { const t = dlogText(); if (typeof copyText === "function") copyText(t, MGX("debugCopied", "Debug log copied")); else Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(MGX("debugCopied", "Debug log copied"))); };
-  ACT["dlog-clear"] = () => { try { localStorage.removeItem(DLOG_KEY); } catch (e) {} toast(MGX("debugCleared", "Debug log cleared")); if (!$1("#modalWrap").hidden && $1("#modalWrap .mg-log")) ACT["dlog-view"](); refreshSettingsPage(); };
+  window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(TrellisInbound.route(location.hash.slice(1)) || "(refused)").slice(0, 120).replace(/^task-.*/, "task"))); // inbound boundary (lib/inbound.js): only a route is logged
 
-  /* ---------- 2. Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
+  /* ---------- Recovery snapshots (Mindwtr: roll back an import or restore later) ---------- */
   const REC_KEY = "trellis-recovery-v1", REC_MAX = 5;
   let recMem = null;
   function recList() { if (recMem) return recMem.slice(); try { return SafeJSON.or(localStorage.getItem(REC_KEY), []) || []; } catch (e) { return []; } }
@@ -106,9 +91,9 @@
     ownRecords(S.tasks).forEach(t => { if (!tasks[t.id]) persistTask(t, true); }); // every workspace
     ownRecords(S.projects).forEach(p => { if (!projects[p.id]) persistProject(p, true); });
     Store.replaceAll({ tasks, projects, settings: keepOtherWorkspaces("settings", Object.assign(defaultSettings(), d.settings || {})) });
-    if (d.pages && typeof d.pages === "object") { if (window.W9P && W9P.replacePages) W9P.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/notes/pages-store.js)
+    if (d.pages && typeof d.pages === "object") { if (window.PagesStore && PagesStore.replacePages) PagesStore.replacePages(d.pages); else S.settings.pages = Object.assign({}, S.settings.pages || {}, d.pages); } // document pages (js/notes/pages-store.js)
     Object.values(tasks).forEach(t => persistTask(t)); Object.values(projects).forEach(p => persistProject(p));
-    persistSettings(); headKey = null; S.sel.clear(); scheduleRender();
+    persistSettings(); invalidateHeader(); S.sel.clear(); scheduleRender();
   }
   /** Roll back to snapshot id, taking a snapshot of the current state first. → false when it is gone */
   function recRestore(id) {
@@ -119,44 +104,16 @@
     return true;
   }
   window.recRestore = recRestore;
-  SETTINGS_SECTIONS.push({ id: "recovery", title: () => MGX("recTitle", "Recovery snapshots"), html: () => {
-    const list = recList().slice().reverse();
-    const rows = list.map(s => `<div class="mg-rec"><div class="mg-rec-t"><b>${esc(s.label)}</b><span class="muted">${esc(new Date(s.at).toLocaleString())} · ${esc(plural(s.counts.tasks, "task"))}, ${esc(plural(s.counts.projects, "project"))}</span></div><span class="hstack"><button type="button" class="btn sm" data-act="rec-restore" data-v="${esc(s.id)}">${ic("history")}${esc(MGX("recRestore", "Restore"))}</button><button type="button" class="icon-btn sm" data-act="rec-del" data-v="${esc(s.id)}" aria-label="${esc(MGX("recDelete", "Delete snapshot"))}" title="${esc(MGX("recDelete", "Delete snapshot"))}">${ic("x")}</button></span></div>`).join("");
-    return `<p class="muted" style="margin:0;font-size:12px">${esc(MGX("recSub", "Trellis saves a snapshot of your lists on this device before every import, restore, bulk delete and archive cleanup, and keeps the last 5. Restoring one first saves the current state, so you can go back again."))}</p>
-      <div class="mg-recs">${rows || `<p class="muted" style="margin:0">${esc(MGX("recNone", "No snapshots yet."))}</p>`}</div>
-      <div class="fl-inline"><button type="button" class="btn" data-act="rec-take">${ic("archive")}${esc(MGX("recTake", "Take a snapshot now"))}</button><button type="button" class="btn" data-act="att-orphans">${ic("clip")}${esc(MGX("orphTitle", "Clean up attachments"))}</button></div>
-      ${MG.orphMsg ? `<p class="px-msg" role="status">${esc(MG.orphMsg)}</p>` : ""}`;
-  } });
-  const MG = { orphMsg: "", evs: [] };
-  ACT["rec-take"] = () => { if (Sandbox.active) { toast(MGX("recSandbox", "Snapshots are off in the sandbox.")); return; } recoverySnapshot("Manual snapshot"); toast(MGX("recSaved", "Snapshot saved")); refreshSettingsPage(); };
-  ACT["rec-del"] = el => { recSave(recList().filter(s => s.id !== el.dataset.v)); refreshSettingsPage(); };
-  ACT["rec-restore"] = el => twoClick(el, MGX("recConfirm", "Confirm: replace current data"), () => { recRestore(el.dataset.v); refreshSettingsPage(); });
-  /* Attachment orphan cleanup: files on the self-hosted server or in the claude.ai asset store that no task references. */
-  ACT["att-orphans"] = async () => {
-    MG.orphMsg = MGX("orphBusy", "Looking for unused attachments…"); refreshSettingsPage();
-    const refs = new Set(); Object.values(S.tasks).concat(Object.values(S.projects)).forEach(o => (o.attachments || []).forEach(a => { refs.add(a.id); if (a.url) refs.add(a.url); }));
-    try {
-      const srv = typeof emailInServer === "function" ? emailInServer() : null;
-      if (srv) {
-        const token = srv.P.secrets && srv.P.secrets.get ? await srv.P.secrets.get("selfhosted-token") : null;
-        const f = srv.P.nativeFetch || fetch; const h = { Authorization: "Bearer " + token };
-        const dry = await (await f(srv.url + "/v1/attachments/orphans", { method: "POST", headers: h })).json();
-        const n = (dry.orphans || []).length;
-        if (n) await f(srv.url + "/v1/attachments/orphans", { method: "DELETE", headers: h });
-        MG.orphMsg = n ? MGX("orphDone", "Removed {count} unused attachment files from your server.", { count: n }) : MGX("orphNone", "No unused attachments found.");
-      } else if (CAP.assets && typeof CAP.assets.list === "function") {
-        const list = await CAP.assets.list(); const items = Array.isArray(list) ? list : (list && (list.assets || list.items)) || [];
-        const orphans = items.filter(a => a && a.id && !refs.has(a.id));
-        for (const a of orphans) await CAP.assets.delete(a.id);
-        MG.orphMsg = orphans.length ? MGX("orphDone2", "Removed {count} unused attachments.", { count: orphans.length }) : MGX("orphNone", "No unused attachments found.");
-      } else MG.orphMsg = MGX("orphLocal", "Attachments on this device are stored inside their tasks, so nothing is left behind when a task is deleted.");
-    } catch (e) { MG.orphMsg = MGX("orphFail", "Couldn't check attachments: {msg}", { msg: (e && e.message) || String(e) }); }
-    dlog("info", "Attachment cleanup: " + MG.orphMsg); refreshSettingsPage();
-  };
+  // Settings → Debug log and Recovery snapshots (the sections and their buttons): js/io/recovery-settings.js, loaded
+  // when a section is first drawn or one of its actions runs
+  Lazy.group("mg-settings", { files: ["js/io/recovery-settings.js"], area: "io", kb: 6, ctx: { DLOG_KEY, dlogOn, dlogRead, dlog, recList, recSave, recoverySnapshot, recRestore } });
+  Lazy.act("mg-settings", "dlog-toggle", "dlog-view", "dlog-copy", "dlog-clear", "rec-take", "rec-del", "rec-restore", "att-orphans");
+  Lazy.settings("mg-settings", { id: "debuglog", title: () => MGX("debugTitle", "Debug log") });
+  Lazy.settings("mg-settings", { id: "recovery", title: () => MGX("recTitle", "Recovery snapshots") });
   // Snapshots before bulk deletes.
   ["bulk-trash", "trash-bulk-purge", "trash-empty"].forEach(name => { if (ACT[name]) Layers.add("act:" + name, (args, inner) => { const el = args[0]; if (name === "bulk-trash" ? S.sel.size > 1 : (el && el.dataset && el.dataset.confirm)) recoverySnapshot(name === "bulk-trash" ? "Before deleting " + S.sel.size + " tasks" : "Before permanent delete"); return inner(args); }); });
 
-  /* ---------- 3. Archive retention confirmation ---------- */
+  /* ---------- Archive retention confirmation ---------- */
   function retentionEligible(days) {
     const s = Object.assign({}, S.settings, { archiveRetentionDays: days, trashDays: 1e9, autoArchiveDays: null });
     return Engine.lifecycle(allWorkspacesData().tasks, {}, new Date(), s).purge.map(id => S.tasks[id]).filter(Boolean); // every workspace, like the sweep
@@ -167,22 +124,18 @@
     const el = retentionEligible(v);
     openModal(`<h2>${esc(MGX("retTitle", "Delete archived tasks after {days} days?", { days: v }))}</h2>
       <p class="sub">${esc(MGX("retSub", "Archived tasks older than {days} days will be deleted permanently, now and from then on. They don't go to Trash. Backups and recovery snapshots you already have are kept.", { days: v }))}</p>
-      <p><b>${esc(el.length ? MGX("retEligible", "{count} eligible now:", { count: plural(el.length, "archived task") }) : MGX("retNoneNow", "No archived tasks are old enough yet; future ones will be deleted when they reach {days} days.", { days: v }))}</b></p>
+      <p><b>${esc(el.length ? MGX("retEligible", "{count} eligible now:", { count: I7p(el.length, "archived task") }) : MGX("retNoneNow", "No archived tasks are old enough yet; future ones will be deleted when they reach {days} days.", { days: v }))}</b></p>
       ${el.length ? `<ul class="mg-ret">${el.slice(0, 20).map(t => `<li>${esc(t.title || "Untitled")} <span class="muted">· ${esc(MGX("retArchived", "archived {when}", { when: fmtAgo(t.archivedAt) }))}</span></li>`).join("")}${el.length > 20 ? `<li class="muted">${esc(MGX("retMore", "and {count} more", { count: el.length - 20 }))}</li>` : ""}</ul>` : ""}
       <div class="row-btns"><button class="btn" data-act="close-modal">${esc(MGX("cancel", "Cancel"))}</button><button class="btn danger" data-act="ret-confirm" data-v="${v}">${esc(el.length ? MGX("retGo", "Turn on and delete {count} permanently", { count: el.length }) : MGX("retGo0", "Turn on"))}</button></div>`);
     return true;
   };
   ACT["ret-confirm"] = el => {
     const v = Number(el.dataset.v); if (retentionEligible(v).length) recoverySnapshot("Before archive cleanup");
-    S.settings.archiveRetentionDays = v; saveSettings(); closeModal(); sweep(); dlog("info", "Archive retention set to " + v + " days");
+    setSetting("archiveRetentionDays", v); closeModal(); sweep(); dlog("info", "Archive retention set to " + v + " days");
     toast(MGX("retOn", "Archived tasks are deleted after {days} days", { days: v })); refreshSettingsPage();
   };
 
   addStyle(`
-  .mg-log{max-height:50vh;overflow:auto;background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px;font-family:var(--f-mono);font-size:12px;white-space:pre-wrap;word-break:break-word}
-  .mg-recs{display:flex;flex-direction:column;gap:6px}
-  .mg-rec{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);flex-wrap:wrap}
-  .mg-rec-t{display:flex;flex-direction:column;min-width:0} .mg-rec-t .muted{font-size:12px}
   .mg-ret{max-height:240px;overflow:auto;margin:0 0 6px;padding-left:20px}
   `);
 })();

@@ -45,12 +45,15 @@ const { effRank } = require("./space-share");
 let CF = null; try { CF = require("../vendor/sync-merge.js").CF || require("../vendor/crdt-fields.js"); } catch (e) { CF = null; }
 
 const COLLS = ["tasks", "projects", "pages"];
-const isObj = o => !!o && typeof o === "object" && !Array.isArray(o);
+const { isObj } = require("./obj");
 const J = v => JSON.stringify(v === undefined ? null : v);
 const HLC = /^[0-9a-z]{14,29}$/;
 const forbidden = (msg, code, extra) => new HttpError(403, msg, Object.assign({ code }, extra || {}));
 
-const VALUE_SKIP = { id: 1, _clk: 1, updatedAt: 1, deletedAt: 1, tsd: 1, timeSpent: 1, tsdAt: 1, workspaceId: 1 }; // never merged by their own clock (lib/sync-merge.js CLOCK_SKIP); workspaceId: the server's (src/service.js claim)
+/** A lookup table of field names: a null-prototype object, so a field named like an Object.prototype member (toString,
+    valueOf, constructor …) is never "in" it. */
+const table = keys => Object.assign(Object.create(null), Object.fromEntries(keys.map(k => [k, 1])));
+const VALUE_SKIP = table(["id", "_clk", "updatedAt", "deletedAt", "tsd", "timeSpent", "tsdAt", "workspaceId"]); // never merged by their own clock (lib/sync-merge.js CLOCK_SKIP); workspaceId: the server's (src/service.js claim)
 /** The clock of the write a `_clk` entry records ("" for "@", a digest, a block nobody stamped yet, or anything else). */
 function writeClock(k, v) {
   if (k === "@" || typeof v !== "string") return "";
@@ -128,7 +131,7 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
   let seen = null; // fingerprints of entries the server held and let go of (src/space-grave.js), for this check
   let refs = []; // purged records whose reference copy is the server's copy from before the purge: {coll, id, r}
   let scopeQ = []; // round 10: records a scoped member pushed, checked on the merged copy (verify): {coll, id, S}
-  const SCOPE_SKIP = { _clk: 1, updatedAt: 1, workspaceId: 1, modifiedBy: 1, tsdAt: 1 };
+  const SCOPE_SKIP = table(["_clk", "updatedAt", "workspaceId", "modifiedBy", "tsdAt"]);
   const scopeView = r => { const o = {}; if (isObj(r)) for (const k of Object.keys(r).sort()) if (!SCOPE_SKIP[k]) o[k] = r[k]; return J(o); };
   function settings(keys) {
     if (scope && !self.trusted && scope.rank < EDITOR && (keys || []).length) throw forbidden("changing the space's settings needs the editor role in the space", "scope_forbidden");
@@ -284,7 +287,11 @@ function createContentCheck({ memberId, nodes, settingsAllow, scope = null }) {
     }
     return n;
   }
-  const self = { check, verify, reference, settings, changedSettings, pushedSettings, memberId, scoped: !!scope, scopeWrites, trusted: false, refuseEncrypted: () => { throw forbidden("a plain shared space takes no encrypted data: its content is checked by the server", "encrypted_not_allowed"); } };
+  /** May this member change record coll/id (rec: its stored copy)? Attachments of a record follow it (src/app.js). */
+  const canEdit = (coll, id, rec) => !scope || effRank(scope.rank, scope.get(), coll, id, isObj(rec) ? rec : null) >= EDITOR;
+  /** May it change anything at all (the space's editor role, or an editor grant somewhere)? */
+  const canEditSome = () => !scope || scope.rank >= EDITOR || !!(scope.get() || {}).edit;
+  const self = { check, verify, reference, settings, changedSettings, pushedSettings, memberId, scoped: !!scope, scopeWrites, canEdit, canEditSome, trusted: false, refuseEncrypted: () => { throw forbidden("a plain shared space takes no encrypted data: its content is checked by the server", "encrypted_not_allowed"); } };
   return self;
 }
 

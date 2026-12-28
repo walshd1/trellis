@@ -9,7 +9,7 @@
   const IT = LXP("w12u.");
 
   /* ======================================================================
-     2. APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
+     APPFLOWY: AREA PAGE ("SPACE") WITH DUPLICATE, GRID WRAP TEXT
      ====================================================================== */
   const areaOf = id => visibleAreas().find(a => a.id === id) || null;
   const pagesApi = () => window.AFP || null;
@@ -37,8 +37,8 @@
   function dupArea(id) {
     const a = areaOf(id); if (!a) return null;
     const na = { id: newId(), name: IT("copyOf", "{name} (copy)", { name: a.name }), color: a.color || null };
-    S.settings.areas = (S.settings.areas || []).concat([na]); saveSettings();
-    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/tasks/sp-vikunja-extras.js), then every
+    setSetting("areas", (S.settings.areas || []).concat([na]));
+    // projects: each top-level project of the area (Duplicate project copies its sub-projects too, js/projects/duplicate-with-subprojects.js), then every
     // copy and its sub-projects move to the new area, keeping their names
     const ps = Object.values(S.projects).filter(p => !p.deletedAt && p.areaId === id && p.status !== "archived");
     const inArea = new Set(ps.map(p => p.id));
@@ -65,11 +65,8 @@
   };
 
   addStyle(`
-.afd-grid td.afd-nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.afd-grid td.afd-nowrap .afd-tcell{white-space:nowrap}
-.afd-wrapsw{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);margin-left:6px}
 .w12u-alink{border:0;background:none;color:inherit;font:inherit;padding:0;margin:0;min-height:24px;cursor:pointer;text-align:start;letter-spacing:inherit;text-transform:inherit}
 .w12u-alink:hover{text-decoration:underline}
-`);
+  `);
   Object.assign(W12U, { dupArea, areaPages });
 })();

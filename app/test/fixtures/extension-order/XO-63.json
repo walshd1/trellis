@@ -1,0 +1,43 @@
+[
+ {
+  "check": "Today and Upcoming without events, with events, events hidden",
+  "want": [
+   [
+    "list today div.filters.listbar.vx-bar div.group div.group div.group #7d9459e1",
+    "list upcoming div.filters.listbar.vx-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #62b144cf rev+1",
+    "list today, Bob's div.filters.listbar.vx-bar div.group #d74600ce",
+    "list rendered 985b4a65",
+    "board today div.filters.listbar.vx-bar div.vx-cols-wrap #5ad8c0de",
+    "board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #d9b4ab57 rev+0",
+    "board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #85c66327",
+    "board rendered 2b619dac",
+    "up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}",
+    "up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"
+   ],
+   [
+    "list today div.filters.listbar.vx-bar div.group.ev-group div.group div.group div.group #99649dc3",
+    "list upcoming div.filters.listbar.vx-bar div.filters.ev-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #56cf75cc rev+1",
+    "list today, Bob's div.filters.listbar.vx-bar div.group.ev-group div.group #83e11d72",
+    "list rendered 7ff5d453",
+    "board today div.filters.listbar.vx-bar div.vx-cols-wrap #e1e878f4",
+    "board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #9a431db4 rev+0",
+    "board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #9bf6ed5",
+    "board rendered 52d3b0c8",
+    "up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}",
+    "up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"
+   ],
+   [
+    "list today div.filters.listbar.vx-bar div.filters.ev-bar div.group div.group div.group #dbb43681",
+    "list upcoming div.filters.listbar.vx-bar div.filters.ev-bar div.filters div.group div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day div.group.up-day #c9885c50 rev+1",
+    "list today, Bob's div.filters.listbar.vx-bar div.filters.ev-bar div.group #307256b4",
+    "list rendered c94f245a",
+    "board today div.filters.listbar.vx-bar div.vx-cols-wrap #e1e878f4",
+    "board upcoming div.filters.listbar.vx-bar div.vx-cols-wrap #9a431db4 rev+0",
+    "board today, Bob's div.filters.listbar.vx-bar div.vx-cols-wrap #9bf6ed5",
+    "board rendered 52d3b0c8",
+    "up-days 14 => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":14,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}",
+    "up-days 30 via click => undef ; ops  ; toasts  ; hash #today ; modal - | {\"days\":30,\"overdue\":true,\"undated\":false,\"from\":null,\"to\":null}"
+   ]
+  ]
+ }
+]

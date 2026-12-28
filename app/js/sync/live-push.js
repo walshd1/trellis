@@ -1,16 +1,16 @@
-/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (W10D; prefix w10d).
+/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (ServerFeatures; prefix w10d).
  * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS, Hooks sync:after and tracking:after. Tests: test/sw-cache.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 (() => {
-  if (!window.W10D) return;
-  const W = W10D;
+  if (!window.ServerFeatures) return;
+  const W = ServerFeatures;
   const IT = LXP("w10d.");
   const { META, deviceName, e2eOn, wireDevice, cat, refresh } = W._h;
 
   const { server, hasServerCfg, srvReset } = W._h; // from js/tasks/attachments-server.js
 
   /* ======================================================================
-     3. LIVE PUSH FROM THE SYNC SERVER (Super Productivity SP-X05). With a Trellis Sync server set up, the page keeps one
+     LIVE PUSH FROM THE SYNC SERVER (Super Productivity SP-X05). With a Trellis Sync server set up, the page keeps one
         Server-Sent Events stream open (GET /v1/events, read with fetch so the token goes in a header). "changed" from
         another device runs a sync at once; "presence" (another device started or stopped tracking) also syncs at once,
         so "Tracking on <device>" shows without waiting for a poll. Starting or stopping the timer publishes presence
@@ -18,7 +18,7 @@
         sync, and the server sends nothing when an upload changed no data. Encrypted data can't be compared on the
         server: those nudges are skipped right after this device's own sync and at most every 30 s after a nudge brought
         nothing new. If the stream can't be opened (older server, no server, the claude.ai artifact, offline) the polling
-        of js/tasks/tracking-presence-sooner.js §10 carries on; the stream retries with back-off and when the page becomes visible.
+        of js/tasks/tracking-presence-sooner.js carries on; the stream retries with back-off and when the page becomes visible.
      ====================================================================== */
   const P = W.push;
   const syncProvider = () => { try { return (META().get("sync", {}) || {}).provider || ""; } catch (e) { return ""; } };
@@ -43,7 +43,7 @@
   /** Run a sync now because the server pushed something (why), or queue exactly one run after the sync in flight;
    * remembers whether it brought changes so quiet encrypted nudges can be skipped. Returns false without a provider. */
   function runPushSync(why) {
-    const prov = syncProvider(); if (!prov || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
+    const prov = syncProvider(); if (!prov || Sandbox.active || typeof syncNow !== "function") return false;
     clearTimeout(pushTimer); pushTimer = null;
     if (typeof _syncInFlight !== "undefined" && _syncInFlight) { if (!pushPending) { pushPending = true; Promise.resolve(_syncInFlight).catch(() => {}).then(() => { pushPending = false; runPushSync(why); }); } return true; }
     lastPushSync = Date.now(); P.syncs++; P.lastWhy = why;
@@ -60,7 +60,10 @@
    * are skipped). */
   function onEvent(ev, data) {
     P.last = { ev, at: Date.now() };
-    if (ev === "hello") { P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
+    // a stream opened again (a dropped connection, a new credential after the first sync, failover): a write by someone else
+    // after the last server time the previous stream showed was announced to nobody, so catch up with one sync
+    const seen = P.seenAt || 0; if (data && typeof data.at === "number") P.seenAt = Math.max(seen, data.at);
+    if (ev === "hello") { const l = data.last; if (seen && l && typeof l.at === "number" && l.at > seen && l.by !== wireDevice() && !pushTimer) pushTimer = setTimeout(() => runPushSync("reconnect"), 150 + Math.floor(Math.random() * 250)); P.state = "live"; P.hello = data; try { P.events = new URL(P.base, location.href).origin; } catch (e) { /* keep */ } (data.presence || []).forEach(p => { if (p.device !== wireDevice()) P.presence[p.device] = p; }); refresh(); return; }
     if (ev === "devices") { Hooks.emit("devices:event", data); return; } // a device added, removed, renamed … (js/sync/devices.js)
     if (ev === "presence") { if (data.device === wireDevice()) return; P.presence[data.device] = data; P.nudges++; runPushSync("presence"); return; }
     if (ev === "changed") {
@@ -73,15 +76,19 @@
   }
   W.onEvent = onEvent;
   let ctl = null, retryMs = 5000, retryTimer = null, connecting = false;
+  // the inbound boundary (lib/inbound.js): an event name and a JSON object whose known fields have their types
+  const EV_NAME = { type: "text", max: 32, pattern: /^[a-z][a-z0-9_-]*$/ };
+  const DEV = { type: "text", max: 256, optional: true };
+  const LIVE = { type: "object", extra: "allow", keys: { device: DEV, by: DEV, presence: { type: "array", max: 1000, optional: true, items: { type: "object", extra: "allow", keys: { device: DEV } } } } };
   /** Feed Server-Sent Events text into state.buf and dispatch every complete event (event:, data:, retry: lines; data
    * parsed with SafeJSON limits). */
   function parseStream(text, state) {
-    state.buf += text; let i;
+    state.buf += text; if (state.buf.length > 4 << 20) { state.buf = ""; return; } let i;
     while ((i = state.buf.indexOf("\n\n")) >= 0) {
       const block = state.buf.slice(0, i); state.buf = state.buf.slice(i + 2);
       let ev = "message", data = "";
       block.split("\n").forEach(l => { if (l.startsWith("event:")) ev = l.slice(6).trim(); else if (l.startsWith("data:")) data += l.slice(5).trim(); else if (l.startsWith("retry:")) { const v = +l.slice(6); if (v >= 1000) retryMs = Math.min(60000, v); } });
-      if (data) { const r = SafeJSON.parse(data, { maxBytes: 1048576, maxDepth: 32 }); if (r.ok) try { onEvent(ev, r.value); } catch (e) { /* bad event */ } }
+      if (data && TrellisInbound.accept("live.push", ev, EV_NAME) !== undefined) { const v = TrellisInbound.json("live.push", data, LIVE, { maxBytes: 1048576, maxDepth: 16 }); if (v !== undefined) try { onEvent(ev, v); } catch (e) { /* bad event */ } }
     }
   }
   W.parseStream = parseStream;
@@ -89,7 +96,7 @@
    * ends; unless it was aborted, schedule a reconnect (doubling up to a minute; 5 minutes for an older server or a
    * refused token). Does nothing without a server, before start-up or in the sandbox. */
   async function connect() {
-    if (ctl || connecting || !S.ready || window.W5B_SANDBOX || typeof fetch !== "function") return;
+    if (ctl || connecting || !S.ready || Sandbox.active || typeof fetch !== "function") return;
     if (!hasServerCfg()) { P.state = "off"; return; }
     connecting = true;
     const srv = await server().catch(() => null);
@@ -141,10 +148,8 @@
   W.publishPresence = publishPresence;
   Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after) setTimeout(() => { publishPresence(); }, 0); });
   /* Settings → Sync: the state of the live channel */
-  SETTINGS_SECTIONS.push({ id: "w10d-push", title: () => IT("pushTitle", "Live updates"), html: () => {
-    if (!hasServerCfg()) return `<p class="muted w10d-small">${esc(IT("pushNone", "With a Trellis Sync server set up, changes from your other devices arrive within seconds. Other sync services are checked on a schedule."))}</p>`;
-    const s = P.state === "live" ? IT("pushLive", "Connected: changes from your other devices arrive within seconds.") : P.state === "connecting" ? IT("pushConnecting", "Connecting…") : IT("pushPolling", "Live updates aren't available right now, so Trellis checks for changes on a schedule.");
-    return `<p class="muted w10d-small" data-w10d-push="${esc(P.state)}">${esc(s)}</p>`;
-  } });
+  // Settings → Sync → Live push: its HTML is in js/sync/live-push-section.js, loaded when the section is first drawn
+  Lazy.group("w10d-push", { files: ["js/sync/live-push-section.js"], area: "sync", kb: 1, ctx: { hasServerCfg, P } });
+  Lazy.settings("w10d-push", { id: "w10d-push", title: () => IT("pushTitle", "Live updates") });
   cat("w10d-push", "data");
 })();

@@ -31,8 +31,8 @@ const ContextsStep = (() => {
     if (!gs.length) return `<p class="muted">${esc(I7("rv.weekly.contexts.skip", "No next actions with a context — skipped"))}</p>`;
     return `<div class="w13e-ctx">${gs.map(([c, l]) => {
       const shut = ok.has(c) || !l.length;
-      return `<div class="group" data-w13e-ctx="${esc(c)}"><div class="group-h">${ok.has(c) ? ic("check", "i mini") : ""}@${esc(c)}<span class="n">${l.length}</span>${l.length ? `<span class="sp"></span>${ok.has(c) ? `<button type="button" class="twisty" data-act="w13e" data-op="open" data-id="${esc(c)}" aria-label="${esc(L("ix.toggleGroup"))}">${ic("arrowr")}</button>` : btn("ok", L("w13e.ok"), c, "primary")}` : ""}</div>`
-        + (shut ? "" : `<div class="list">${l.map(t => rowHTML(t, { showStatus: false, actions: `<div class="fl-acts">${moveSel(t)}${btn("someday", L("review.someday"), t.id)}${btn("trash", L("nav.trash"), t.id)}</div>` })).join("")}</div>`) + `</div>`;
+      return `<div class="group" data-w13e-ctx="${esc(c)}"><div class="group-h">${ok.has(c) ? ic("check", "i mini") : ""}@${esc(c)}<span class="n">${l.length}</span>${l.length ? `<span class="sp"></span>${ok.has(c) ? `<button type="button" class="twisty" data-act="w13e" data-op="open" data-id="${esc(c)}" aria-label="${esc(L("ix.toggleGroup"))}">${ic("arrowr")}</button>` : btn("ok", LX("w13e.ok", "Looks good"), c, "primary")}` : ""}</div>`
+        + (shut ? "" : `${rowsList("@" + esc(c), l, t => ({ showStatus: false, actions: `<div class="fl-acts">${moveSel(t)}${btn("someday", L("review.someday"), t.id)}${btn("trash", L("nav.trash"), t.id)}</div>` }))}`) + `</div>`;
     }).join("")}</div>`;
   }
   /** Move a task by a "Move to" value: "c:<context>" replaces its contexts, "p:<projectId>" moves it to that project (out of its section). */

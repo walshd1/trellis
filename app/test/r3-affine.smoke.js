@@ -6,6 +6,7 @@
    Each failed before its fix. Run: node test/r3-affine.smoke.js   (ONLY=R3F-04 runs one) */
 "use strict";
 const { harness, newPage, body, PNG } = require("./docs-lib");
+const { settle } = require("./wait-lib.js");
 const H = harness("r3-affine.smoke.js");
 const { T } = H;
 async function wordBox(p, word, scope) {
@@ -14,18 +15,18 @@ async function wordBox(p, word, scope) {
 
 H.run(async () => {
   /* R3F-04 */
-  await T("R3F-04", async ({ p, ev, ok, wait }) => {
+  await T("R3F-04", async ({ p, ev, ok }) => {
     const src = await ev(() => { const t = AFP.create({ title: "Recipe", body: "Flour and water\n\nAdd salt" }); W9P.flush(); return t.id; });
     const host = await newPage(p, "Cookbook", "Intro\n\n![[Recipe]]\n\nOutro");
     await p.waitForSelector("#viewBody .w11n-embed .dxr-sync", { timeout: 5000 });
-    await p.click("#viewBody .w11n-embed .dxr-sync"); await wait(400);
+    await p.click("#viewBody .w11n-embed .dxr-sync"); await settle(p);
     ok(await ev(() => !!document.querySelector("#viewBody .w11n-embed .dxr-synced [contenteditable=true]")), "Edit mounts an editor inside the embed");
     const b = await wordBox(p, "water", "#viewBody .dxr-synced"); await p.mouse.click(b.x, b.y);
-    await p.keyboard.press("Control+End"); await p.keyboard.type(" CTRLEND", { delay: 12 }); await wait(900);
+    await p.keyboard.press("Control+End"); await p.keyboard.type(" CTRLEND", { delay: 12 }); await settle(p);
     const sb = await body(p, src), hb = await body(p, host);
     ok(/Add salt CTRLEND/.test(sb), "Ctrl+End then typing writes the end of the source page: " + JSON.stringify(sb));
     ok(!/CTRLEND/.test(hb) && /!\[\[Recipe\]\]/.test(hb), "the host page is untouched: " + JSON.stringify(hb));
-    await p.keyboard.press("Control+Home"); await p.keyboard.type("TOP ", { delay: 12 }); await wait(900);
+    await p.keyboard.press("Control+Home"); await p.keyboard.type("TOP ", { delay: 12 }); await settle(p);
     ok(/^TOP Flour/.test(await body(p, src)) && !/TOP/.test(await body(p, host)), "Ctrl+Home stays in the embed too");
   });
 
@@ -41,10 +42,10 @@ H.run(async () => {
   });
 
   /* R3F-08 */
-  await T("R3F-08", async ({ p, ev, ok, wait }) => {
-    await ev(() => W11N.openToday()); await wait(500);
+  await T("R3F-08", async ({ p, ev, ok }) => {
+    await ev(() => W11N.openToday()); await settle(p);
     await ev(() => { AFP.create({ title: "Made today", body: "x" }); W9P.flush(); });
-    await ev(() => W11N.openToday()); await wait(600);
+    await ev(() => W11N.openToday()); await settle(p);
     await p.waitForSelector("#viewBody .dxr-journal .dxr-jl", { timeout: 5000 });
     const made = await ev(() => [...document.querySelectorAll("#viewBody .dxr-journal .dxr-jl")].filter(l => /Created this day/.test(l.textContent)).map(l => [...l.querySelectorAll(".chip")].map(c => c.textContent)).flat());
     ok(made.includes("Made today"), "a page made today is listed: " + JSON.stringify(made));

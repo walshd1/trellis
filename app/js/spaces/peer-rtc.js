@@ -1,4 +1,3 @@
-// @ts-check
 /* Trellis direct sync over WebRTC with manual signalling (docs/P2P-MULTIUSER-PLAN.md 1.2 and step P4; CONTRACT.md "Peer
  * sync"). A classic script (loaded on demand by js/spaces/p2p.js, never at start-up) and a CommonJS module (app/test/peer-rtc.test.js
  * runs the codecs in Node; the transport needs a browser).
@@ -36,6 +35,9 @@
 const TrellisPeerRtc = (() => {
   // @ts-ignore: a page global (lib/bytes.js loads first), required in Node
   const { cat, hex: bytesToHex } = /** @type {any} */ ((typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js")); // lib/bytes.js
+  // @ts-ignore: a page global (lib/inbound.js loads first), required in Node
+  const IN = /** @type {any} */ ((typeof TrellisInbound === "object" && TrellisInbound) || require("../../lib/inbound.js")); // the inbound boundary (lib/inbound.js)
+  const FRAME_IN = { type: "bytes", min: 1, max: 65536 + 4 }; // one peer frame at most (lib/peer-proto.js MAX_FRAME + its length); peer-proto then checks the frame and its message SHAPES
   const B45 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
   const PREFIX = "TRELLIS-P2P:", MAX_TEXT = 4096, V = 1, SDP_V = 1, MAX_CANDS = 8;
   const KINDS = { pairOffer: 1, pairAnswer: 2, syncOffer: 3, syncAnswer: 4, lanPair: 5 };
@@ -159,7 +161,7 @@ const TrellisPeerRtc = (() => {
   /** Bytes → a minimal SDP for a data-channel connection. @param {Uint8Array} bytes */
   function expand(bytes) {
     const m = parseMin(bytes); if (m.rest) throw bad();
-    const rnd = String(Math.floor(Math.random() * 9e15) + 1e15);
+    const r2 = crypto.getRandomValues(new Uint32Array(2)), rnd = String(1e15 + (r2[0] % 1048576) * 4294967296 + r2[1]); // the SDP session id, 16 digits
     const L = ["v=0", "o=- " + rnd + " 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "a=group:BUNDLE 0", "a=msid-semantic: WMS", "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0",
       "a=ice-ufrag:" + m.ufrag, "a=ice-pwd:" + m.pwd, "a=ice-options:trickle", "a=fingerprint:sha-256 " + m.fp, "a=setup:" + m.setup, "a=mid:0", "a=sctp-port:5000", "a=max-message-size:262144"];
     m.cands.forEach((c, i) => {
@@ -218,7 +220,7 @@ const TrellisPeerRtc = (() => {
     };
     end.ready = new Promise(res => { if (dc.readyState === "open") res(end); dc.onopen = () => { flush(); res(end); }; });
     dc.onbufferedamountlow = flush;
-    dc.onmessage = (/** @type {any} */ ev) => { if (closed || !(ev.data instanceof ArrayBuffer)) return; const u = new Uint8Array(ev.data); if (handler) handler(u); else if (inbox.length < 256) inbox.push(u); else end.close(); };
+    dc.onmessage = (/** @type {any} */ ev) => { if (closed) return; const u = ev.data instanceof ArrayBuffer ? IN.accept("p2p.rtc", ev.data, FRAME_IN) : undefined; if (!u) { end.close(); return; } if (handler) handler(u); else if (inbox.length < 256) inbox.push(u); else end.close(); };
     dc.onclose = () => { if (!closed) end.close(); };
     return end;
   }

@@ -1,4 +1,6 @@
 "use strict";
+/* Configuration and sign-in: the server refuses to start with no tokens (outside insecure dev mode), reads a tokens file,
+ * keeps each token's namespace apart, throttles repeated failures with 429, and capture-only tokens. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { loadConfig } = require("../src/config");

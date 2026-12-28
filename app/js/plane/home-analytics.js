@@ -11,7 +11,7 @@
  * Features → Home, analytics and dashboards, featPlaneHome, on by default, and the Plane preset turns it on): its stubs keep the
  * Home, Your work and Dashboards sidebar entries (Lazy.nav), the routes, BODY plh-home / pld (Lazy.body), the ACTs and the
  * analytics card at their old place, and load it on first use. Node: the pure part. Tests: test/plane-b.smoke.js (PLB-8x),
- * test/plane-home.test.js (segment table, XLSX), test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
+ * test/home-analytics.test.js (segment table, XLSX), test/features.smoke.js. CONTRACT.md section 5 "Lazy groups". */
 "use strict";
 const PLH = (() => {
   const H = {};
@@ -39,12 +39,13 @@ const PLH = (() => {
       { name: "xl/worksheets/sheet1.xml", data: X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>` },
     ];
   }
-  /** Rows as CSV text (quoted where needed). */
-  const csvOf = rows => rows.map(r => r.map(v => { const s = String(v == null ? "" : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n") + "\r\n";
+  /** Rows as CSV text: the writer of the other CSV exports (js/io/importers.js toCSVText, the "importers" Lazy group, which
+   *  the caller loads first), so a text cell a spreadsheet would run as a formula gets its leading ' by the one rule. */
+  const csvOf = rows => Importers.toCSVText(rows);
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const P = Plane, V = PLV;
   const ui = () => (S.ui.plh = S.ui.plh || { x: "stateGroup", seg: "priority", y: "count", scope: "", edit: false });
   const lc = lcTrim; // js/core/core.js
@@ -60,7 +61,7 @@ const PLH = (() => {
   P.analyticsSections.push(() => (!Lazy.on(PH) ? "" : Lazy.loaded(PH) ? H.analyticsHTML() : (Lazy.use(PH, renderBody), "")));
   Lazy.act(PH, "plh-ax", "plh-csv", "plh-xlsx");
 
-  /* ---------------------------------------------------------------- 2. Home widgets */
+  /* ---------------------------------------------------------------- Home widgets */
   Store.intercept((op, origins) => { if (op.coll === "tasks" && op.kind === "put" && op.rec && op.touch && !op.rec.createdBy && !Store.committed("tasks", op.rec.id) && !origins.some(o => o === "remote" || o === "load" || o === "import" || o === "restore")) op.rec.createdBy = S.settings.myName || "me"; });
   const DEF_ORDER = ["assigned", "created", "cycles", "recent", "stickies", "work"];
   /* One widget system (object-model wave): settings.homeWidgets also holds object widgets {id, on, ref, style, side} made by
@@ -75,7 +76,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "gtd", route: "home", get label() { return T("home", "Home"); }, icon: "home" });
   ROUTES.push(r => (r === "home" ? { kind: "plh-home", title: T("home", "Home"), sub: T("homeSub", "Your work at a glance. Hide or move widgets with Customize."), noQuickAdd: false, placeholder: T("addTask", "Add a work item"), actions: `<button class="btn ${ui().edit ? "on" : ""}" data-act="plh-edit" aria-pressed="${!!ui().edit}">${ic("edit")}${esc(T("customize", "Customize"))}</button>`, headKey: String(!!ui().edit) } : null));
   Lazy.body(PH, "plh-home");
-  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); S.settings.homeWidgets = L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep); saveSettings(); }; // entries no resolver knows yet (another device's newer kind) are kept
+  const saveLayout = L0 => { const keep = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && !wdef(w)); setSetting("homeWidgets", L0.map(w => Object.assign({}, w, { on: !!w.on })).concat(keep)); }; // entries no resolver knows yet (another device's newer kind) are kept
   H.saveLayout = saveLayout;
   Lazy.act(PH, "plh-edit", "plh-show", "plh-move");
   /* js/plane/home-widgets.js (in the group): its routes, sidebar entries and actions */
@@ -85,7 +86,7 @@ const PLH = (() => {
   Lazy.nav(PH, { group: "more", route: "dashboards", get label() { return LX("pld.title", "Dashboards"); }, icon: "chart" });
   Lazy.act(PH, "form:plr-l-add", "plr-l-del", "plr-l-move", "plr-l-edit", "form:plr-l-save", "plr-d-set", "plr-w-add");
 
-  /* ---------------------------------------------------------------- 3. per-project features */
+  /* ---------------------------------------------------------------- per-project features */
   const FEATURES = () => [["cycles", T("cycles", "Cycles")], ["modules", T("modules", "Modules")], ["intake", T("intake", "Intake")], ["pages", T("pages", "Pages")]];
   P.featureOn = (pid, k) => { const p = pid && S.projects[pid]; return !p || !p.features || p.features[k] !== false; };
   P.psSections = P.psSections || [];
@@ -106,19 +107,10 @@ const PLH = (() => {
 
   addStyle(`
   .plh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}
-  .plh-w{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .plh-w.off{opacity:.55}
   .plh-wh{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .plh-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-  .plh-sticky{background:color-mix(in srgb,var(--sc) 35%,var(--surface));border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;cursor:pointer;font-size:12.5px;min-height:60px}
-  .plh-cyc{display:flex;align-items:center;gap:10px}
-  .plh-prog{width:110px;flex:0 0 auto}
   .plh-work{display:flex;flex-wrap:wrap;gap:12px}
   .plh-wk{display:inline-flex;align-items:center;gap:5px}
-  .plh-an .filters{flex-wrap:wrap}
-  .plh-table td,.plh-table th{white-space:nowrap}
   .plh-pages{margin-top:6px}
-  @media (max-width:420px){.plh-grid{grid-template-columns:minmax(0,1fr)}}
   `);
   return H;
 })();

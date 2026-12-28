@@ -1,8 +1,10 @@
-/* Search query language, pure: words, phrases, NOT / OR, fields, date ranges, /regex/ with a time budget, snippets (W11Query; Node tests). */
+/* Search query language, pure: words, phrases, NOT / OR, fields, date ranges, /regex/ with a time budget, snippets (SearchQuery; Node tests). */
 "use strict";
-const W11Query = (() => {
+const SearchQuery = (() => {
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const FIELDS = ["tag", "type", "title", "in", "created", "modified", "updated", "id"];
+  /** More field terms, added by lazy code with their key pushed to FIELDS: key → value → test of a search document (js/notes/search-scope.js: under:, line:, section:). */
+  const MORE = {};
   // Task-only terms: evaluated by js/core/parse.js (tasks) and false for notes and pages.
   const TASK_KEYS = ["status", "context", "assigned", "person", "project", "area", "location", "where", "due", "planned", "start", "review", "energy", "search", "priority"];
   const MSG = {
@@ -16,8 +18,8 @@ const W11Query = (() => {
   /* ---------- regular expressions: a static guard plus a time budget ---------- */
   const QUANT = "(?:[*+]|\\{\\d+,\\d*\\})";
   const GROUP_BODY = "(?:[^()\\\\]|\\\\.)*";
-  const NESTED = new RegExp(`\\(${GROUP_BODY}${QUANT}${GROUP_BODY}\\)${QUANT}`);
-  const ALT_Q = new RegExp(`\\((${GROUP_BODY}\\|${GROUP_BODY})\\)${QUANT}`);
+  const NESTED = new RegExp(`\\((?:[^()\\\\*+{]|\\\\.|\\{(?!\\d+,\\d*\\}))*${QUANT}${GROUP_BODY}\\)${QUANT}`); // split at the first quantifier / "|"
+  const ALT_Q = new RegExp(`\\(((?:[^()\\\\|]|\\\\.)*\\|${GROUP_BODY})\\)${QUANT}`);
   /** Alternatives that are plain literals starting with different characters cannot backtrack into each other. */
   const safeAlt = body => { const alts = body.replace(/^\?:/, "").split("|"); if (alts.some(a => !a || /[\\[\].*+?{}()^$]/.test(a))) return false; const f = alts.map(a => a[0].toLowerCase()); return new Set(f).size === f.length; };
   /** A user /regex/ compiled only when it looks safe to run: at most 200 characters, no back-references, no nested or alternated quantifiers that can backtrack, at most four open repeats; always case-insensitive. @returns {{re: RegExp}|{error: object}} */
@@ -62,7 +64,8 @@ const W11Query = (() => {
   /** created:/modified: value → [lo, hi) or null. "7d" alone = since the start of the day 7 days ago. */
   function dateRange(v, now) {
     v = String(v || "").trim(); let m;
-    if ((m = /^(.*)\.\.(.*)$/.exec(v))) {
+    const k = /^.*$/.test(v) ? v.lastIndexOf("..") : -1; // = /^(.*)\.\.(.*)$/, no backtracking
+    if (k >= 0 && (m = [v, v.slice(0, k), v.slice(k + 2)])) {
       const a = m[1].trim() ? period(m[1], now) : [-Infinity, -Infinity], b = m[2].trim() ? period(m[2], now) : [Infinity, Infinity];
       if (!a || !b || (!m[1].trim() && !m[2].trim())) return null; return [a[0], b[1]];
     }
@@ -96,6 +99,7 @@ const W11Query = (() => {
     if (key === "in") { const v = lc(val); const sc = { notes: "notes", note: "notes", docs: "notes", pages: "pages", page: "pages", zk: "zk", slipbox: "zk", box: "zk", zettel: "zk", tasks: "tasks", task: "tasks" }[v]; return sc ? { k: "in", v: sc } : { k: "bad", e: err("scope", val) }; }
     if (key === "created" || key === "modified" || key === "updated") return { k: "date", f: key === "created" ? "created" : "modified", v: val, key };
     if (key === "id") return { k: "id", v: lc(val) };
+    if (MORE[key]) return { k: "more", key, v: val };
     return { k: "word", v: lc(key + ":" + val) };
   }
   /** Split a query into tokens: words, "phrases", /regexes/, field:value pairs, parentheses, - and OR. */
@@ -201,6 +205,7 @@ const W11Query = (() => {
           return d => { const t = d[n.f]; return typeof t === "number" && t > 0 && t >= r[0] && t < r[1]; };
         }
         case "id": return d => lc(d.id).startsWith(n.v);
+        case "more": adv = true; return MORE[n.key](n.v);
         case "ext": return d => (o.ext ? !!o.ext(n.raw, d) : false);
         case "bad": errors.push(n.e); return () => false;
         default: return () => false;
@@ -246,6 +251,6 @@ const W11Query = (() => {
     h += escH(s.slice(last, b)) + (b < s.length ? "…" : "");
     return { html: h, hit: true };
   }
-  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS };
+  return { tokenize, parse, compile, scopeOf, dateRange, safeRegex, snippet, mark, ranges, escH, MSG, FIELDS, TASK_KEYS, more: MORE };
 })();
-if (typeof module !== "undefined") module.exports = { W11Query };
+if (typeof module !== "undefined") module.exports = { SearchQuery };

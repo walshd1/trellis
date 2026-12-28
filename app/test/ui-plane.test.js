@@ -1,3 +1,6 @@
+/* The pure parts of js/plane/plane.js in Node: default states, group and status mapping with reverse sync, estimates,
+ * cycles (status, labels, overlap, burndown, progress and rollover), stale automations, analytics data, stickies and
+ * snooze. Run: node app/test/ui-plane.test.js */
 const assert = require("node:assert");
 const P = require("../js/plane/plane.js");
 let n = 0; const t = (name, fn) => { fn(); n++; };

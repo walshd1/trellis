@@ -11,7 +11,7 @@
   const { $1 } = W._h;
 
   /* ======================================================================
-     5. OMNIFOCUS: SINGLE-ACTION LISTS AND THE `paste` URL COMMAND
+     OMNIFOCUS: SINGLE-ACTION LISTS AND THE `paste` URL COMMAND
      ====================================================================== */
   Layers.add("engine:projectHasNextAction", (args, inner) => !!(args[0] && args[0].singleActions) || inner(args)); // never stalled (js/core/engine.js)
   NEXT_ACTION_SKIP.push(p => !!(p && p.singleActions));
@@ -39,23 +39,23 @@
   function urlPaste(a) {
     const text = String(a.content || a.text || a.taskpaper || "");
     if (!text.trim()) { toast(W5("pasteEmpty", "The paste link has no TaskPaper text.")); return true; }
-    if (typeof IOXUI === "undefined" || !IOXUI.applyPlan) return false;
+    if (typeof ImportUI === "undefined" || !ImportUI.applyPlan) return false;
     if (Lazy.loaded("importers")) return pasteNow(text, a);
-    Lazy.use("importers", () => pasteNow(text, a)); return true; // IOX.taskpaper (js/io/importers-more.js)
+    Lazy.use("importers", () => pasteNow(text, a)); return true; // ImportFormats.taskpaper (js/io/importers-more.js)
   }
   /** Apply the TaskPaper text of a paste link (the importers loaded). */
   function pasteNow(text, a) {
-    const plan = IOX.taskpaper(text, { now: typeof wallNow === "function" ? wallNow() : new Date(), contexts: allContexts() });
+    const plan = ImportFormats.taskpaper(text, { now: wallNow(), contexts: allContexts() });
     if (!plan || plan.error) { toast((plan && plan.error) || W5("pasteBad", "The TaskPaper text couldn't be read.")); return true; }
-    const rec = IOXUI.applyPlan(plan, { src: "TaskPaper", batch: newId() });
+    const rec = ImportUI.applyPlan(plan, { src: "TaskPaper", batch: newId() });
     const target = String(a.target || a.project || "").trim();
     if (target && !/^inbox$/i.test(target)) {
       let p = Object.values(S.projects).find(x => !x.deletedAt && String(x.name).toLowerCase() === target.toLowerCase());
       if (!p && !/^projects?$/i.test(target)) p = createProject({ name: target.slice(0, 200) });
       if (p) rec.tasks.forEach(id => { const t = S.tasks[id]; if (t && !t.projectId) updateTask(id, { projectId: p.id, status: t.status === "inbox" ? "next" : t.status }); });
     }
-    toast(W5("pasted", "Pasted {n} tasks from TaskPaper", { n: rec.tasks.length }), () => IOXUI.undoImport(rec));
-    if (typeof scheduleRender === "function") scheduleRender();
+    toast(W5("pasted", "Pasted {n} tasks from TaskPaper", { n: rec.tasks.length }), () => ImportUI.undoImport(rec));
+    scheduleRender();
     return true;
   }
   W.urlPaste = urlPaste;

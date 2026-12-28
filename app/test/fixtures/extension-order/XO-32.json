@@ -1,0 +1,18 @@
+[
+ {
+  "check": "capture window and dictation targets",
+  "want": [
+   "shown | cap-top,cap-text,tpl-capbtn,btn sm,cap-dest,qa-preview,cap-help |  |  | Goes to: Inbox",
+   "shown | cap-top,cap-text,tpl-capbtn,btn sm,cap-dest,qa-preview,cap-help | Plant +Garden tomorrow | <span class=\"chip\">Garden</span><span class=\"chip\">Tomorrow</span> | Goes to: Garden",
+   "lit:{\"title\":\"Call tomorrow\",\"chips\":[],\"prev\":\"\"}",
+   "shown | cap-top,cap-text,tpl-capbtn,btn sm,cap-dest,qa-preview,cap-help | Call tomorrow | <span class=\"chip\">Tomorrow</span> | Goes to: Inbox",
+   "reopened:{\"title\":\"Call\",\"due\":\"2026-11-18\",\"chips\":[\"due:Tomorrow\"],\"prev\":\"<span class=\\\"chip\\\">Tomorrow</span>\"}",
+   "hidden |  |  |  | ",
+   "qa:hello world|",
+   "notes:first second",
+   "afa:\"one two three \"|hello world|first second",
+   "afa closed:{\"<id1>\":\"one two three \"}",
+   "none:hello world|first second"
+  ]
+ }
+]

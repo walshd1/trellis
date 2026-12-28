@@ -34,7 +34,7 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
 (async () => {
   await ok("HLP-01 every helper is declared once in the app", () => {
     const all = []; const walk = d => fs.readdirSync(d, { withFileTypes: true }).forEach(e => { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) all.push(fs.readFileSync(p, "utf8")); });
-    walk(path.join(__dirname, "..", "js")); walk(path.join(__dirname, "..", "lib"));
+    walk(path.join(__dirname, "..", "js")); // lib/ modules keep their own (module-scoped, self-contained) copies
     for (const k of NAMES) { const re = new RegExp(`^(?:const|let|function) ${k}\\b`, "m"); assert.strictEqual(all.filter(s => re.test(s)).length, 1, k + " has one top-level declaration"); }
     assert.ok(/\/\*\*[^\n]*\*\/\n(?:let [^\n]*\n)?const (sleep|hasOwn)/.test(src.slice(a, b)), "doc comments");
   });

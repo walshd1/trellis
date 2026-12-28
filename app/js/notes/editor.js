@@ -7,7 +7,7 @@
  * drawer's rich notes, a page peek; otherwise when the browser is idle). Behaviour modelled on AppFlowy's public documentation
  * and release notes only (AppFlowy is AGPL-3.0, no code copied).
  * Globals: adds AFE.mount, insertHTML, commit, replaceBlock, patch, liveApplied (and AFE._k.attachDrawer). Registers: document
- * selectionchange listeners. Lazy (not at start-up). Tests: test/appflowy-editor.smoke.js, test/appflowy-pages.smoke.js,
+ * selectionchange listeners. Lazy (not at start-up). Tests: test/block-editor.smoke.js, test/page-tree.smoke.js,
  * test/docs-editor.smoke.js, test/docs-embeds.smoke.js, test/wave10-ui.smoke.js, test/wave11-notes.smoke.js,
  * test/ui-extra.smoke.js. */
 (function () {
@@ -16,11 +16,15 @@
   /* the renderer and registries of js/notes/editor-core.js (AFE._k) */
   const K = AFE._k;
   const { $1, $all, AT_HOOKS, BLOCK_TAGS, CALLOUTS, COLORS, E, EXTRA_SLASH, IT, KEY_HOOKS, LINK_HOOKS, LIVE_HOOKS, MENU_HOOKS,
-    PREVIEWS, STATES, ZW, addDays, atom, attData, blocksHTML, copyOut, dateLabel, embedHTML, emojiMatches, emptyP, figHTML,
+    PREVIEWS, STATES, ZW, addDays, atom, attData, blocksHTML, copyOut, dateLabel, embedHTML, emptyP, figHTML,
     galleryHTML, held, highlight, hostOf, htmlToMd, inl, liveKeep, mathHTML, mdToHtml, parse, parseWhen, renderHTML,
     renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex } = K;
+  /* the emoji list of the ":" menu and the callout icon picker (moved here from js/notes/editor-core.js: only the editor uses it) */
+  const EMOJI = ("😀 grinning smile happy|😃 smiley smile happy|😄 smile happy joy|😁 grin|😆 laughing|😅 sweat smile|😂 joy tears laugh|🙂 slightly smiling|😉 wink|😊 blush smile|😇 innocent halo|😍 heart eyes love|🤩 star struck|😘 kiss|😋 yum|😎 sunglasses cool|🤔 thinking|🤨 raised eyebrow|😐 neutral|😴 sleeping|😌 relieved|😔 pensive|😢 cry sad|😭 sob|😤 triumph|😠 angry|😡 rage|🤯 exploding head mind blown|😱 scream|😳 flushed|🥳 partying party|🤗 hugging hug|🤫 shushing|🙄 eye roll|😬 grimacing|🤒 sick|🥱 yawning tired|👍 thumbs up yes ok like|👎 thumbs down no|👏 clap applause|🙌 raised hands hooray|🙏 pray thanks please|💪 muscle strong|👋 wave hello bye|✌️ victory peace|🤝 handshake deal|👀 eyes look|🧠 brain|❤️ heart love red|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|💔 broken heart|✨ sparkles|⭐ star|🌟 glowing star|🔥 fire hot|💯 hundred perfect|✅ check mark done yes|☑️ ballot check|✔️ heavy check|❌ cross no wrong|❗ exclamation important|❓ question|⚠️ warning|🚫 prohibited no|💡 bulb idea|📌 pushpin pin|📍 round pin location|📎 paperclip attachment|🔗 link|📝 memo note write|📄 page document|📅 calendar date|📆 tear-off calendar|⏰ alarm clock reminder|⏳ hourglass waiting|⌛ hourglass done|🕒 clock time|📊 bar chart|📈 chart up|📉 chart down|📋 clipboard|📁 folder|🗂️ dividers|🗒️ notepad|📚 books|📖 book open read|✏️ pencil|🖊️ pen|🔍 search magnifier|🔒 lock|🔓 unlock|🔑 key|🛠️ tools|⚙️ gear settings|🧩 puzzle|🎯 target goal|🏆 trophy win|🎉 tada party celebrate|🎁 gift present|🚀 rocket launch ship|✈️ airplane travel|🚗 car|🏠 house home|🏢 office building work|🌍 earth globe world|☀️ sun|🌙 moon night|⛅ cloud sun weather|🌧️ rain|❄️ snowflake cold|🌈 rainbow|🌱 seedling grow|🌸 blossom flower|🍀 clover luck|🍎 apple|🍕 pizza|☕ coffee|🍺 beer|🎂 birthday cake|🐶 dog|🐱 cat|🦄 unicorn|🐛 bug|📞 phone call|💬 speech chat comment|📧 email mail|📣 megaphone announce|🔔 bell notification|💰 money bag|💳 card payment|🛒 cart shopping|🎵 music note|🎬 clapper movie video|📷 camera photo|💻 laptop computer|📱 phone mobile|🧪 test tube experiment|🩺 stethoscope health|💊 pill medicine|🏃 running exercise|🧘 yoga meditate|😺 smiley cat|🙈 see no evil|➡️ right arrow|⬅️ left arrow|⬆️ up arrow|⬇️ down arrow|🔄 repeat cycle|➕ plus add|➖ minus|🟢 green circle|🟡 yellow circle|🔴 red circle|🔵 blue circle").split("|").map(x => { const i = x.indexOf(" "); return { e: x.slice(0, i), k: x.slice(i + 1) }; });
+  /** Emoji whose keywords start with or contain the query (12 at most for a query, the whole list without). */
+  function emojiMatches(q) { q = String(q || "").toLowerCase(); return EMOJI.filter(x => !q || x.k.split(" ").some(w => w.startsWith(q)) || x.k.includes(q)).slice(0, q ? 12 : 400); }
   /* ======================================================================
-     10. THE EDITOR
+     THE EDITOR
      ====================================================================== */
   const HIST = new Map();   // history key → {undo, redo}; survives the drawer re-rendering the editor
   const isEd = n => n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute("data-afe");
@@ -29,6 +33,8 @@
   const CONTAINER = n => isEd(n) || (n.classList && (n.classList.contains("afe-co-body") || n.classList.contains("afe-tg-body") || n.classList.contains("afe-col"))) || n.tagName === "BLOCKQUOTE";
   /** The selection range when it is inside the editor, else null. */
   function selRange(ed) { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) ? r : null; }
+  /** Focus the editor again and put back the selection saved (st.savedRange) before a panel or menu took the focus. */
+  function restoreSel(st) { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } }
   /** The top-level block (child of a block container) that holds a node, or null. */
   function blockOf(ed, node) { let n = node; while (n && n !== ed && !(n.parentNode && CONTAINER(n.parentNode))) n = n.parentNode; return n && n !== ed ? n : null; }
   function curBlock(st) { const r = selRange(st.ed); return r ? blockOf(st.ed, r.startContainer) : null; }
@@ -100,7 +106,6 @@
     on("change", e => { if (e.target && e.target.type === "checkbox") { e.target.toggleAttribute("checked", e.target.checked); commit(st, true); } });
     on("focusout", () => setTimeout(() => { if (!st.ed.contains(document.activeElement) && !st.wrap.contains(document.activeElement)) { hideFloat(st); flush(st); } }, 0));
     on("focusin", () => { if (st.codeTimer) clearTimeout(st.codeTimer); });
-    on("dragstart", e => { if (!e.target.closest || !e.target.closest(".afe-handle")) { /* native text drag stays */ } });
     const mm = e => onHover(st, e); st.wrap.addEventListener("mousemove", mm); st.offs.push(() => st.wrap.removeEventListener("mousemove", mm));
     const ml = () => { if (st.hb && !st.dragging) st.hb.hidden = true; }; st.wrap.addEventListener("mouseleave", ml); st.offs.push(() => st.wrap.removeEventListener("mouseleave", ml));
     const uiClick = e => onUiClick(st, e); st.wrap.addEventListener("click", uiClick); st.offs.push(() => st.wrap.removeEventListener("click", uiClick));
@@ -190,7 +195,6 @@
     if (mod(e) && !e.shiftKey && (k === "f" || k === "h")) { stop(); openFind(st, k === "h"); return; }
     if (mod(e) && !e.shiftKey && (k === "b" || k === "i")) { stop(); exec(st, k === "b" ? "bold" : "italic"); return; }
     if (e.altKey && e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { stop(); moveBlock(st, curBlock(st), e.key === "ArrowUp" ? -1 : 1); return; }
-    if (mod(e) && e.altKey) { /* fallthrough */ }
     if ((e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && /^[0-9]$/.test(e.key)) { stop(); const k = DIGIT_TURN[+e.key]; if (k === "callout") { const b = curBlock(st); if (b && b.classList && b.classList.contains("afe-callout")) return; turnInto(st, "callout"); } else turnInto(st, k); return; }
     if (e.key === "Tab" && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.defaultPrevented) { e.stopPropagation(); return; } // table cells: js/notes/editor-tables.js (pages) and js/tasks/rich-notes.js (task notes) move between cells
@@ -237,7 +241,7 @@
     const txt = line.textContent.replace(ZW, "").replace(/\u00a0/g, " ");
     if (line.tagName === "P" && /^\s*-{3,}\s*$/.test(txt)) { const hr = document.createElement("hr"); const p = document.createElement("p"); p.dir = "auto"; p.innerHTML = "<br>"; line.replaceWith(hr); hr.after(p); placeCaret(p); commit(st, true); return true; }
     let m;
-    if (line.tagName === "P" && (m = /^\s*```\s*([\w+#.-]*)\s*$/.exec(txt))) { insertCode(st, m[1], line); return true; }
+    if (line.tagName === "P" && (m = /^\s*```\s*(?!\s)([\w+#.-]*)\s*$/.exec(txt))) { insertCode(st, m[1], line); return true; }
     if (line.tagName === "P" && (m = /^\s*\$\$\s*$/.exec(txt))) { line.innerHTML = "<br>"; placeCaret(line); insertMath(st); return true; }
     if (line.tagName === "LI") {
       const li = line;
@@ -675,14 +679,14 @@
       if (st.opts.onReminder) { st.opts.onReminder(at, line); return; }
       const t = st.opts.task ? S.tasks[st.opts.task] : null;
       if (t) {
-        const rem = (t.reminders || []).slice(); if (!rem.some(x => x.type === "abs" && x.at === at)) rem.push({ id: typeof newId === "function" ? newId() : "r" + Date.now(), type: "abs", at });
+        const rem = (t.reminders || []).slice(); if (!rem.some(x => x.type === "abs" && x.at === at)) rem.push({ id: newId(), type: "abs", at });
         if (typeof updateTask === "function") updateTask(t.id, { reminders: rem }); else { t.reminders = rem; saveTask(t); }
         if (typeof remindersChanged === "function") remindersChanged(S.tasks[t.id]);
-        if (typeof toast === "function") toast(IT("remSet", "Reminder set for {when}", { when: dateLabel(d, tm) }));
+        toast(IT("remSet", "Reminder set for {when}", { when: dateLabel(d, tm) }));
       } else if (typeof createTask === "function") {
-        const nt = createTask({ title: line || IT("remind", "Reminder"), status: "inbox", reminders: [{ id: typeof newId === "function" ? newId() : "r" + Date.now(), type: "abs", at }] });
+        const nt = createTask({ title: line || IT("remind", "Reminder"), status: "inbox", reminders: [{ id: newId(), type: "abs", at }] });
         if (typeof remindersChanged === "function") remindersChanged(nt);
-        if (typeof toast === "function") toast(IT("remTask", "Reminder added to the Inbox for {when}", { when: dateLabel(d, tm) }));
+        toast(IT("remTask", "Reminder added to the Inbox for {when}", { when: dateLabel(d, tm) }));
       }
     } catch (e) { console.error(e); }
   }
@@ -692,14 +696,14 @@
     const m = openMenu(st, "emoji", items, { label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); m.el.classList.add("afe-emoji-grid"); renderMenu(st);
   }
 
-  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^\s*\|?[^\n]*\|[^\n]*\n\s*\|?\s*:?-{3,}/m.test(t);
+  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(t);
   /** Paste: files and images become attachments, a bare link offers link / mention / card / embed, HTML and Markdown become blocks; plain text otherwise. */
   function onPaste(st, e) {
     if (st.opts.readOnly || !e.clipboardData) return;
     const files = [...(e.clipboardData.files || [])];
     if (files.length) { if (st.opts.attach || st.opts.task) { e.preventDefault(); e.stopPropagation(); files.forEach(f => attachAndInsert(st, f, /^image\//.test(f.type) ? "image" : /^video\//.test(f.type) ? "video" : /^audio\//.test(f.type) ? "audio" : f.type === "application/pdf" ? "pdf" : "file")); } return; }
     e.preventDefault(); e.stopPropagation();
-    const html = e.clipboardData.getData("text/html"), text = e.clipboardData.getData("text/plain");
+    const html = TrellisInbound.pasteText(e, { type: "text/html", max: 8388608 }) || "", text = TrellisInbound.pasteText(e) || ""; // inbound boundary (lib/inbound.js); HTML then only through the sanitiser
     const r = selRange(st.ed); const inPre = r && r.startContainer.parentElement && r.startContainer.parentElement.closest("pre");
     if (inPre) { document.execCommand("insertText", false, text); commit(st, true); return; }
     const url = text.trim();
@@ -806,7 +810,7 @@
     const put = a => { if (!a) return; insertMediaFrom(st, kind, a.src, a.name); };
     if (st.opts.attach) { Promise.resolve(st.opts.attach(file)).then(put, () => {}); return; }
     const t = st.opts.task && S.tasks[st.opts.task];
-    if (t && typeof uploadFiles === "function") {
+    if (t && window.uploadFiles) {
       const before = new Set((t.attachments || []).map(a => a.id)); const html0 = st.ed.innerHTML; const sn = selSnap(st.ed);
       Promise.resolve(uploadFiles(t, [file])).then(() => {
         const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); if (!a) return;
@@ -815,7 +819,7 @@
       });
       return;
     }
-    if (file.size > 2 * 1024 * 1024) { if (typeof toast === "function") toast(IT("tooBig", "Files over 2 MB can only be added to a task's attachments.")); return; }
+    if (file.size > 2 * 1024 * 1024) { toast(IT("tooBig", "Files over 2 MB can only be added to a task's attachments.")); return; }
     const fr = new FileReader(); fr.onload = () => put({ src: fr.result, name: file.name }); fr.readAsDataURL(file);
   }
   /** Insert an image, file, video or audio block from a source (or an image into the table cell being edited). */
@@ -844,11 +848,11 @@
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-media-pop"; el.dataset.kind = kind;
     el.innerHTML = `<div class="afe-pop-h">${E(title)}</div>
       <form class="afe-media-url hstack"><input class="ctl" name="url" type="url" placeholder="https://…" aria-label="${E(IT("mediaUrl", "Web address"))}"><button class="btn sm primary">${E(kind === "card" ? IT("insert", "Insert") : IT("embed", "Embed"))}</button></form>
-      ${kind === "card" ? `<p class="muted afe-small">${E((window.W9P && W9P.cardNote && W9P.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
+      ${kind === "card" ? `<p class="muted afe-small">${E((window.PagesStore && PagesStore.cardNote && PagesStore.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
       ${atts.length ? `<div class="afe-small muted">${E(IT("fromAtt", "From this item's attachments"))}</div><div class="afe-media-atts">${atts.map(a => `<button type="button" class="afe-att" data-id="${E(a.id)}" title="${E(a.name)}">${/^image\//.test(a.type || "") ? `<img src="${E(attData(a.id) || (typeof attSrc === "function" ? attSrc(a) : ""))}" alt="">` : "📎"}<span>${E(a.name)}</span></button>`).join("")}</div>` : ""}`}`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el, kind };
-    const restore = () => { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } };
-    $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); let url = ev.target.url.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^https?:/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; } closePanel(st); restore(); insertMediaFrom(st, kind, url, kind === "card" ? hostOf(url) : decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || hostOf(url))); });
+    const restore = () => restoreSel(st);
+    $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); let url = ev.target.url.value.trim(); if (!url) return; if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^https?:/i.test(url)) { toast(IT("badUrl", "Use a web address that starts with http or https.")); return; } closePanel(st); restore(); insertMediaFrom(st, kind, url, kind === "card" ? hostOf(url) : decodeURIComponent(url.split(/[?#]/)[0].split("/").pop() || hostOf(url))); });
     const f = $1(".afe-media-file", el); if (f) f.addEventListener("change", () => { const file = f.files && f.files[0]; if (!file) return; closePanel(st); restore(); attachAndInsert(st, file, kind); });
     $all(".afe-att", el).forEach(b => b.addEventListener("click", () => { const a = atts.find(x => x.id === b.dataset.id); closePanel(st); restore(); if (a) insertMediaFrom(st, kind, "attachment:" + a.id, a.name); }));
     setTimeout(() => { const i = $1("input[name=url]", el); if (i) i.focus(); }, 0);
@@ -857,13 +861,43 @@
   function openImageBar(st, fig) {
     closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-ibar"; st.panel = { el, fig };
     const cur = { w: fig.dataset.w || "", align: fig.dataset.align || "" };
-    el.innerHTML = `<div class="hstack afe-ibar-row" role="toolbar" aria-label="${E(IT("slash.image", "Image"))}">${["left", "center", "right"].map(a => `<button type="button" class="afe-ib${cur.align === a ? " on" : ""}" data-align="${a}" title="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}" aria-label="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}">${{ left: "⇤", center: "↔", right: "⇥" }[a]}</button>`).join("")}<span class="afe-sep"></span>${["25%", "50%", "75%", "100%"].map(w => `<button type="button" class="afe-ib${cur.w === w ? " on" : ""}" data-w="${w}">${w}</button>`).join("")}<span class="afe-sep"></span><button type="button" class="afe-ib" data-del="1" aria-label="${E(IT("delete", "Delete"))}" title="${E(IT("delete", "Delete"))}">🗑</button></div>
+    el.innerHTML = `<div class="hstack afe-ibar-row" role="toolbar" aria-label="${E(IT("slash.image", "Image"))}">${["left", "center", "right"].map(a => `<button type="button" class="afe-ib${cur.align === a ? " on" : ""}" data-align="${a}" title="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}" aria-label="${E(IT("align." + a, { left: "Align left", center: "Centre", right: "Align right" }[a]))}">${{ left: "⇤", center: "↔", right: "⇥" }[a]}</button>`).join("")}<span class="afe-sep"></span>${["25%", "50%", "75%", "100%"].map(w => `<button type="button" class="afe-ib${cur.w === w ? " on" : ""}" data-w="${w}">${w}</button>`).join("")}<span class="afe-sep"></span><button type="button" class="afe-ib" data-del="1" aria-label="${E(IT("delete", "Delete"))}" title="${E(IT("delete", "Delete"))}">🗑</button>${aiImg() && fig.querySelector("img") ? `<span class="afe-sep"></span><button type="button" class="afe-ib" data-aimg="1">✦ ${E(LX("aimg.restyle"))}</button>` : ""}</div>
       <form class="hstack afe-cap-f"><input class="ctl" name="cap" value="${E(fig.dataset.cap || "")}" placeholder="${E(IT("caption", "Add a caption"))}" aria-label="${E(IT("caption", "Add a caption"))}"><button class="btn sm">${E(IT("save", "Save"))}</button></form>`;
     st.wrap.appendChild(el); posIn(st, el, fig.getBoundingClientRect(), false);
     const upd = patch => { const b = { src: fig.dataset.src, cap: fig.dataset.cap || "", w: fig.dataset.w || "", align: fig.dataset.align || "" }; Object.assign(b, patch); const n = replaceAtom(st, fig, figHTML(b, "edit")); closePanel(st); openImageBar(st, n); };
-    el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.align) upd({ align: cur.align === b.dataset.align ? "" : b.dataset.align }); else if (b.dataset.w) upd({ w: cur.w === b.dataset.w ? "" : b.dataset.w }); else if (b.dataset.del) { closePanel(st); fig.remove(); normalize(st); commit(st, true); } });
+    el.addEventListener("click", ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.align) upd({ align: cur.align === b.dataset.align ? "" : b.dataset.align }); else if (b.dataset.w) upd({ w: cur.w === b.dataset.w ? "" : b.dataset.w }); else if (b.dataset.del) { closePanel(st); fig.remove(); normalize(st); commit(st, true); } else if (b.dataset.aimg) { closePanel(st); restyle(st, fig); } });
     $1("form", el).addEventListener("submit", ev => { ev.preventDefault(); upd({ cap: ev.target.cap.value.trim() }); closePanel(st); st.ed.focus(); });
   }
+  /* "Restyle with AI…" (gap G7): AFA.imageDialog of js/ai/ai-writer.js (the "ai" Lazy group; hidden until it has loaded, while
+     AI is off or the endpoint makes no pictures). Insert adds the new picture below this one, Replace swaps it in; either is
+     stored as an uploaded picture is (blobSrc). */
+  const aiImg = () => (window.AFA && AFA.imgAvail ? AFA.imgAvail() : null);
+  /** A picture blob as an image source here, stored the way an upload is: the editor's attach hook, the task's attachments,
+   *  else a data URL of at most 1,280 px (a page keeps pictures in its text). → Promise<string> ("" when it could not be stored) */
+  async function blobSrc(st, blob) {
+    const file = new File([blob], "ai-image-" + Date.now() + ".png", { type: blob.type || "image/png" });
+    if (st.opts.attach) { const a = await st.opts.attach(file); return (a && a.src) || ""; }
+    const t = st.opts.task && S.tasks[st.opts.task];
+    if (t && window.uploadFiles) { const before = new Set((t.attachments || []).map(a => a.id)); await uploadFiles(t, [file]); const a = (S.tasks[t.id].attachments || []).find(x => !before.has(x.id)); return a ? "attachment:" + a.id : ""; }
+    try { return await DX.shrinkImage(blob, 1280, "image/jpeg", 0.85); } catch (e) { /* js/notes/docs-core.js (a script const) not loaded: a data URL below */ }
+    return new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result || "")); fr.onerror = () => res(""); fr.readAsDataURL(file); });
+  }
+  /** Restyle the picture of block blk: a figure, or a paragraph holding a picture (Replace swaps that picture in place). */
+  function restyle(st, blk) {
+    const fig = blk.tagName === "FIGURE" ? blk : null; const img = fig ? fig.querySelector("img") : blk.querySelector(":scope > img");
+    if (!img || !window.AFA || !AFA.imageDialog) return;
+    const tpl = html => { const t = document.createElement("template"); t.innerHTML = held(st, html); return t.content.firstChild; };
+    const put = async (blob, swap) => {
+      const src = await blobSrc(st, blob); if (!src || !blk.isConnected) return;
+      if (swap && fig) { replaceAtom(st, fig, figHTML({ src, cap: fig.dataset.cap || "", w: fig.dataset.w || "", align: fig.dataset.align || "" }, "edit")); return; }
+      if (swap) { const n = tpl(inl(`![${String(img.getAttribute("alt") || "").replace(/[[\]\n]/g, "")}](${src})`, "edit")); if (n && img.isConnected) img.replaceWith(n); }
+      else blk.after(tpl(figHTML({ src, cap: "", w: "", align: "" }, "edit")));
+      afterRender(st); commit(st, true);
+    };
+    AFA.imageDialog({ mode: "restyle", src: img.src, insert: blob => put(blob, false), replace: blob => put(blob, true) });
+  }
+  // also in the block menu of a picture block (figures and paragraphs holding a picture)
+  AFE.registerBlockMenu((st, b) => (aiImg() && (b.tagName === "FIGURE" || b.querySelector(":scope > img")) ? [{ icon: "✦", label: LX("aimg.restyle"), run: (s, x) => restyle(s, x) }] : []));
   /** Edit a date or reminder chip: date, time, reminder offset; Save or Remove. */
   function openDateEdit(st, chip) {
     closePanel(st); const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-date-pop"; st.panel = { el };
@@ -931,10 +965,10 @@
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-link-pop";
     el.innerHTML = `<form class="hstack"><input class="ctl" name="url" placeholder="https://…" value="${E(cur ? cur.getAttribute("href") : "")}" aria-label="${E(IT("linkUrl", "Link address"))}"><button class="btn sm primary">${E(IT("save", "Save"))}</button>${cur ? `<button type="button" class="btn sm afe-unlink">${E(IT("unlink", "Remove link"))}</button>` : ""}</form>`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el };
-    const restore = () => { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } };
+    const restore = () => restoreSel(st);
     $1("form", el).addEventListener("submit", ev => {
       ev.preventDefault(); let url = ev.target.url.value.trim(); closePanel(st); restore(); if (!url) return;
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^(https?:|mailto:)/i.test(url)) { if (typeof toast === "function") toast(IT("badUrl", "Use a web address that starts with http or https.")); return; }
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(url)) url = "https://" + url; if (!/^(https?:|mailto:)/i.test(url)) { toast(IT("badUrl", "Use a web address that starts with http or https.")); return; }
       if (cur) cur.setAttribute("href", url);
       else { const rr = selRange(st.ed); if (rr && !rr.collapsed) { const a = document.createElement("a"); a.href = url; a.appendChild(rr.extractContents()); rr.insertNode(a); } else insertAtomless(st, `<a href="${E(url)}">${E(url)}</a>`); }
       commit(st, true);
@@ -1058,8 +1092,8 @@
     const table = cell.closest("table"); st.tcell = cell;
     if (!st.tbar) {
       const el = document.createElement("div"); el.className = "afe-tbar afe-ui"; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", IT("slash.table", "Table"));
-      const b = (v, l, n) => `<button type="button" class="afe-tb" data-tv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
-      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("cellCode", "{ }", LX("w12u.cellCode", "Code block in this cell")) + b("cellImg", "🖼", LX("w12u.cellImg", "Image in this cell")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + b("delTable", "🗑", IT("t.delTable", "Delete table"));
+      const b = (v, l, n, cls) => `<button type="button" class="afe-tb${cls ? " " + cls : ""}" data-tv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
+      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("cellCode", "{ }", LX("w12u.cellCode", "Code block in this cell")) + b("cellImg", "🖼", LX("w12u.cellImg", "Image in this cell")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + AFE.tableTools.map(x => b(x.v, x.label, x.title(), x.cls)).join("") + b("delTable", "🗑", IT("t.delTable", "Delete table"));
       st.wrap.appendChild(el); st.tbar = el;
     }
     placeTableBar(st, table);
@@ -1081,6 +1115,7 @@
   function tableCmd(st, v) {
     const cell = st.tcell; if (!cell || !cell.isConnected) return; const table = cell.closest("table"); const row = cell.parentElement; const ci = [...row.children].indexOf(cell);
     const rows = $all("tr", table); const mkCell = tag => { const c = document.createElement(tag); c.innerHTML = "<br>"; return c; };
+    AFE.tableOps.forEach(o => o.before && o.before(table, v, cell));
     const al = (table.dataset.align || "").split(","); const setAl = (k, a) => { while (al.length <= k) al.push(""); al[k] = a; table.dataset.align = al.join(","); rows.forEach(r => { const c = r.children[k]; if (c) c.style.textAlign = a; }); };
     if (v === "rowAbove" || v === "rowBelow") { const nr = document.createElement("tr"); [...row.children].forEach(() => nr.appendChild(mkCell("td"))); if (row.parentElement.tagName === "THEAD") { const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); } else if (v === "rowAbove") row.before(nr); else row.after(nr); placeCaret(nr.children[Math.min(ci, nr.children.length - 1)]); }
     else if (v === "colLeft" || v === "colRight") { rows.forEach(r => { const ref = r.children[ci]; const c = mkCell(ref ? ref.tagName.toLowerCase() : "td"); if (r.parentElement.tagName === "THEAD") c.textContent = IT("col", "Column {n}", { n: r.children.length + 1 }); if (!ref) r.appendChild(c); else if (v === "colLeft") ref.before(c); else ref.after(c); }); al.splice(v === "colLeft" ? ci : ci + 1, 0, ""); table.dataset.align = al.join(","); }
@@ -1088,8 +1123,8 @@
     else if (v === "delCol") { if (row.children.length <= 1) return; rows.forEach(r => { if (r.children[ci]) r.children[ci].remove(); }); al.splice(ci, 1); table.dataset.align = al.join(","); placeCaret(row.children[Math.max(0, ci - 1)]); }
     else if (v === "head") {
       const thead = table.tHead;
-      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
-      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
+      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; if (c.colSpan > 1) d.colSpan = c.colSpan; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
+      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; if (c.colSpan > 1) h.colSpan = c.colSpan; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
     else if (v === "cellCode") { // wave 12 (AppFlowy row 16): a code block inside the cell
@@ -1098,6 +1133,8 @@
     }
     else if (v === "cellImg") { st.cellImg = cell; openMedia(st, "image"); return; } // an image inside the cell (insertMediaFrom)
     else if (v === "delTable") { const n = table.nextElementSibling; table.remove(); if (st.tbar) { st.tbar.remove(); st.tbar = null; } normalize(st); if (n) placeCaret(n); }
+    const tool = AFE.tableTools.find(x => x.v === v); if (tool && tool.run(st, cell, table, ci) === false) return; // false: nothing to save
+    AFE.tableOps.forEach(o => o.after && o.after(table, v));
     commit(st, true); tableBar(st);
   }
   document.addEventListener("selectionchange", () => { const a = document.activeElement; const st = a && STATES.get(a); if (st) tableBar(st); });
@@ -1139,15 +1176,20 @@
     if (v === "next" || v === "prev") { f.i = (f.i + (v === "next" ? 1 : -1) + f.hits.length) % f.hits.length; findRun(st, true); return; }
     const rep = $1(".afe-find-r", f.el).value;
     if (v === "rep") { const h = f.hits[f.i]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); commit(st, true); findRun(st, true); return; }
-    if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); if (typeof toast === "function") toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
+    if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
   }
 
-  /** Update the editor's word count line (unless the editor is mounted with count: false). */
+  /** Minutes to read a Markdown text at 200 words a minute, the words counted as the word count does (so a script written
+   *  without spaces is split by the browser's word rules); 0 for a text without words, else at least 1
+   *  (docs/benchmarks/GAPS-INDUSTRY.md row D15). */
+  const readMinutes = md => { const w = stats(md).words; return w ? Math.max(1, Math.ceil(w / 200)) : 0; };
+  /** Update the editor's word count line, with the reading time after it (unless the editor is mounted with count: false). */
   function updateCount(st) {
     if (st.opts.count === false) return;
     let el = st.countEl; if (!el || !el.isConnected) { el = document.createElement("div"); el.className = "afe-count afe-ui muted"; el.setAttribute("aria-live", "polite"); st.wrap.appendChild(el); st.countEl = el; }
-    const s = stats(st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed)); el.textContent = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
-    if (!/\d/.test(el.textContent)) el.textContent = s.words + " words · " + s.chars + " characters";
+    const md = st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed), s = stats(md), min = readMinutes(md); let txt = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
+    if (!/\d/.test(txt)) txt = s.words + " words · " + s.chars + " characters";
+    el.textContent = min ? txt + " · " + IT("readTime", "{min} min read", { min }) : txt; // one write, so the line changes once
   }
 
   /* ---------- live code highlighting (keeps the caret) ---------- */
@@ -1173,7 +1215,7 @@
     const tb = t.closest(".afe-tb"); if (tb) { tableCmd(st, tb.dataset.tv); return; }
     const fd = t.closest("[data-fd]"); if (fd) { findCmd(st, fd.dataset.fd); return; }
     const rt = t.closest("[data-afe-rt]"); if (rt) { toolbarCmd(st, rt.dataset.afeRt, rt); return; }
-    const ok = t.closest(".afe-date-ok"); if (ok && st.menu) { const pop = st.menu.el; const d = $1(".afe-date-in", pop).value, tm = $1(".afe-time-in", pop).value, rem = $1(".afe-date-rem", pop).checked; closeMenu(st); st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } if (d) insertDate(st, d, tm || (rem ? "09:00" : ""), rem); return; }
+    const ok = t.closest(".afe-date-ok"); if (ok && st.menu) { const pop = st.menu.el; const d = $1(".afe-date-in", pop).value, tm = $1(".afe-time-in", pop).value, rem = $1(".afe-date-rem", pop).checked; closeMenu(st); restoreSel(st); if (d) insertDate(st, d, tm || (rem ? "09:00" : ""), rem); return; }
   }
   /** Keep a code block's registered preview box (AFE.registerPreview: Graphviz and others) in step with its language. */
   function syncPv(box, lang) {
@@ -1201,7 +1243,7 @@
   function toolbarCmd(st, v, btn) {
     st.ed.focus(); if (!selRange(st.ed)) placeCaret(st.ed, true);
     if (v === "underline") exec(st, "underline");
-    else if (v === "color") { const r = selRange(st.ed); if (!r || r.collapsed) { if (typeof toast === "function") toast(IT("selectFirst", "Select some text first.")); return; } floatCmd(st, "color", btn); }
+    else if (v === "color") { const r = selRange(st.ed); if (!r || r.collapsed) { toast(IT("selectFirst", "Select some text first.")); return; } floatCmd(st, "color", btn); }
     else if (v === "divider") insertBlock(st, "<hr>");
     else if (v === "codeblock") insertCode(st, "");
     else if (v === "callout") insertBlock(st, BLOCK_SNIPPET.callout(), FOCUS_OF.callout);
@@ -1277,7 +1319,7 @@
   }
 
   /* ======================================================================
-     11. HOSTS: AFE.mount AND THE TASK DRAWER
+     HOSTS: AFE.mount AND THE TASK DRAWER
      ====================================================================== */
   function mount(host, opts) {
     opts = Object.assign({ value: "" }, opts || {});
@@ -1293,7 +1335,6 @@
     };
     setRO(!!opts.readOnly);
     st = create(ed, Object.assign({}, opts, { wrap, key: opts.key || ed, onChange: md => { opts.value = md; if (opts.onChange) opts.onChange(md); } }));
-    if (opts.readOnly) { ed.addEventListener("click", e => { const tw = e.target.closest("summary"); void tw; }); }
     const tracked = opts.readOnly ? null : trackEditor(st, opts.track, String(opts.value || ""), md => { opts.value = md; if (opts.onChange) opts.onChange(md); });
     const api = {
       el: ed,
@@ -1318,7 +1359,7 @@
     if (bar && !bar.querySelector("[data-afe-rt]")) bar.insertAdjacentHTML("beforeend", RT_EXTRA.map(([v, l, n, key]) => `<button type="button" class="ux-rt-b afe-rtb" data-afe-rt="${v}" data-v="afe-${v}" title="${E(IT(key || "rt." + v, n))}" aria-label="${E(IT(key || "rt." + v, n))}">${E(l)}</button>`).join(""));
     const ro = !!(t.deletedAt);
     if (ro) ed.contentEditable = "false";
-    const save = md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); if (typeof scheduleRender === "function") scheduleRender(); };
+    const save = md => { const cur = S.tasks[t.id]; if (!cur || md === (cur.notes || "")) return; cur.notes = md; if (typeof saveTaskSoon === "function") saveTaskSoon(cur); else saveTask(cur); scheduleRender(); };
     const st = create(ed, { wrap, key: "task:" + t.id, task: t.id, readOnly: ro, onChange: save });
     // synced changes to the notes while the drawer is open (js/sync/edit-merge.js): taken in block by block; saves rebased
     if (drawerTrack) drawerTrack.close();
@@ -1334,11 +1375,47 @@
 
   /* the editing API (js/notes/editor-core.js documents each) and the drawer hook editor-core.js's DRAWER_AFTER entry calls */
   Object.assign(AFE, {
-    mount, insertHTML: (st, html) => insertBlock(st, html),
+    tableOps: [], // around every table toolbar command: {before?(table, v, cell), after?(table, v)} (merged cells, js/notes/editor-tables.js)
+    tableTools: [], // more table toolbar buttons: {v, label, title(), cls?, run(st, cell, table, column) → false when nothing changed} (js/notes/editor-tables.js)
+    mount, readMinutes, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md)); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     patch: (st, md) => patchState(st, md),
     liveApplied: st => { if (!st || !st.ed) return; st.last = snapshot(st); change(st); }
   });
   K.attachDrawer = attachDrawer;
+  /* the editing UI's rules (menus, pop-ups, toolbars, block handles, find bar), moved here from js/notes/editor-core.js */
+  addStyle(`
+  .afe-mi{display:flex;gap:8px;align-items:center;width:100%;padding:6px 8px;border-radius:6px;text-align:start;color:var(--fg)} .afe-mi.on,.afe-mi:hover{background:var(--accent-soft)}
+  .afe-mi-ic{width:26px;text-align:center;font-weight:600;color:var(--muted)} .afe-mi-l{flex:1;min-width:0} .afe-mi-h{font-size:12px} .afe-mi-none{padding:8px}
+  .afe-emoji-grid,.afe-m-emoji{display:grid;grid-template-columns:repeat(8,1fr);min-width:0;width:min(300px,100%)} .afe-m-emoji .afe-mi{justify-content:center;padding:4px} .afe-m-emoji .afe-mi-ic{width:auto;font-size:18px;color:inherit} .afe-m-emoji .afe-mi-l{display:none}
+  .afe-m-emoji:empty{display:none}
+  .afe-date-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-top:1px solid var(--line)}
+  .afe-float{display:flex;flex-wrap:wrap;gap:1px;padding:3px;max-width:100%}
+  .afe-fb,.afe-tb,.afe-ib,.afe-fbtn{min-width:28px;height:28px;padding:0 6px;border-radius:6px;color:var(--fg);font:600 13px var(--f-body)} .afe-fb:hover,.afe-tb:hover,.afe-ib:hover,.afe-fbtn:hover,.afe-ib.on{background:var(--surface-2)}
+  .afe-turn{height:28px;border:0;background:transparent;color:var(--fg);font:13px var(--f-body);max-width:120px}
+  .afe-panel{padding:8px;display:flex;flex-direction:column;gap:6px;min-width:240px;max-width:min(360px,100%)} .afe-pop-h{font-weight:600;font-size:12px;color:var(--muted)}
+  .afe-sws{display:grid;grid-template-columns:repeat(10,1fr);gap:3px} .afe-sw{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);font-weight:700}
+  .afe-emoji-row{display:grid;grid-template-columns:repeat(8,1fr);gap:2px} .afe-co-e{font-size:18px;padding:3px;border-radius:6px} .afe-co-e:hover{background:var(--surface-2)}
+  .afe-co-kinds{display:flex;flex-wrap:wrap;gap:4px} .afe-co-k{padding:3px 8px;border-radius:12px;border:1px solid var(--line);font-size:12px} .afe-co-k.on{outline:2px solid var(--accent)}
+  .afe-co-note{background:color-mix(in srgb,#1c7ed6 15%,var(--surface))} .afe-co-tip{background:color-mix(in srgb,#2f9e44 15%,var(--surface))} .afe-co-important{background:color-mix(in srgb,#7048e8 15%,var(--surface))} .afe-co-warning{background:color-mix(in srgb,#d9a400 18%,var(--surface))} .afe-co-caution{background:color-mix(in srgb,#e03131 15%,var(--surface))}
+  .afe-math-prev{min-height:28px;text-align:center;overflow-x:auto} .afe-math-in{font:12.5px var(--f-mono);width:100%}
+  .afe-media-atts{display:flex;flex-wrap:wrap;gap:4px} .afe-att{display:flex;flex-direction:column;align-items:center;gap:2px;width:72px;font-size:11px;padding:3px;border:1px solid var(--line);border-radius:6px;overflow:hidden} .afe-att img{width:64px;height:44px;object-fit:cover} .afe-att span{max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .afe-plus,.afe-grip{width:17px;height:22px;border-radius:5px;color:var(--muted);font:600 14px var(--f-body);cursor:pointer;line-height:1} .afe-grip{cursor:grab;letter-spacing:-3px;font-size:12px} .afe-plus:hover,.afe-grip:hover{background:var(--surface-2);color:var(--fg)}
+  .afe-dragging{opacity:.4} .afe-drop{position:absolute;height:2px;background:var(--accent);border-radius:2px;pointer-events:none}
+  .afe-tbar{display:flex;flex-wrap:nowrap;gap:1px;padding:2px;max-width:100%;overflow-x:auto}
+  .afe-find{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)} .afe-find .ctl{flex:1 1 110px;min-width:0;height:28px} .afe-find-n{font-size:12px;min-width:56px}
+  .afe-ibar{min-width:0} .afe-ibar-row{flex-wrap:wrap;gap:1px} .afe-cap-f .ctl{flex:1;min-width:0}
+  .afe-rtb{opacity:.92}
+  `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/editor-core.js, js/notes/pages.js until 2026-12).
+addStyle(`
+  .afe-hb{position:absolute;display:flex;gap:0;opacity:.0;transition:opacity .12s;pointer-events:none}
+  .afe-wrap:hover .afe-hb:not([hidden]){opacity:1;pointer-events:auto}
+  .afe-count{font-size:11.5px;text-align:end;margin-top:2px}
+  .afe-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .afe-ro .afe-hb,.afe-ro .afe-float{display:none}
+  .afp-seg:last-child .afe-mounted .afe-ed{min-height:96px}
+  .afp-seg .afe-count{display:none}
+`);

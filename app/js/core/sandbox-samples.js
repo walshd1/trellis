@@ -7,7 +7,7 @@
   const IT = LXP("w6u.");
 
   /* ======================================================================
-     4. SANDBOX SAMPLES: LOCALISED, WITH CHECKLISTS (Mindwtr A18)
+     SANDBOX SAMPLES: LOCALISED, WITH CHECKLISTS (Mindwtr A18)
      ====================================================================== */
   const SB_TXT = {
     "Refresh the kitchen": ["sb.kitchen", "Refresh the kitchen"], "Launch the club newsletter": ["sb.news", "Launch the club newsletter"],
@@ -37,7 +37,7 @@
   /** In the sandbox only: give the sample tasks their checklists and translate the titles and notes of tasks, projects,
    * sections and areas into the UI language. */
   function sandboxFill() {
-    if (!window.W5B_SANDBOX) return;
+    if (!Sandbox.active) return;
     Object.values(S.tasks).forEach(t => {
       const steps = SB_STEPS[t.title];
       if (steps && !(t.steps || []).length) t.steps = steps.map(([k, fb], i) => ({ id: newId(), text: IT(k, fb), done: i === 0 && t.title === "Renew the passport" }));

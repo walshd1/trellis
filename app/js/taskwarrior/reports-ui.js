@@ -9,12 +9,14 @@
  *     end of each period). The charts reuse the Plane analytics chart styles and axis ticks (js/plane/plane.js).
  * Loads lazily (lazy, loaded by js/taskwarrior/reports.js Lazy.group("taskwarrior")), not at start-up.
  * Strings: afd.*, plx.*, route.*, sort.*, twb.*.
- * Tests: features.smoke.js, sw-cache.smoke.js.
+ * Tests: features.smoke.js, sw-cache.smoke.js, html-tag.smoke.js (HT-32: the markup is the same as before the html tag).
  */
 "use strict";
 globalThis.TWRUI = (() => {
   const L2 = TwbLib;
-  const T = (k, fb, v) => LX("twb.r." + k, fb, v);
+  const T = LXP("twb.r.");
+  const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic), emptyH = rawOf(emptyHTML); // an icon and the empty state (escaped by its callers), kept as markup in an html template
   const ui = () => (S.ui.twr = S.ui.twr || { scope: "all", period: "week", q: "", more: {}, opts: null });
   const lc = s => String(s == null ? "" : s).toLowerCase();
   const pathOf = t => { const out = []; let p = S.projects[t.projectId], n = 0; while (p && n++ < 20) { out.unshift(p.name || ""); p = p.parentId ? S.projects[p.parentId] : null; } return out; };
@@ -44,22 +46,22 @@ globalThis.TWRUI = (() => {
     const rep = repOf(v); const C = cols(); const u = ui();
     const rows = tasks.filter(t => !t.deletedAt && (rep.done || isOpen(t))).sort((a, b) => L2.sortBy(rep.sort, (t, k) => C[k].val(t))(a, b) || byDefault(a, b));
     const shown = Math.min(rows.length, u.more[v.id] || rep.limit);
-    const head = rep.cols.map(c => `<th class="twr-th" data-k="${esc(c.key)}">${esc(c.label || C[c.key].label())}</th>`).join("");
-    const body = rows.slice(0, shown).map(t => `<tr data-act="open" data-id="${esc(t.id)}" class="${isDoneStatus(t) ? "is-done" : ""}">${rep.cols.map((c, i) => `<td class="twr-td${i === 0 ? " tb-title" : ""}" data-k="${esc(c.key)}">${esc(C[c.key].cell(t, c.fmt))}</td>`).join("")}</tr>`).join("");
+    const head = rep.cols.map(c => html`<th class="twr-th" data-k="${c.key}">${c.label || C[c.key].label()}</th>`);
+    const body = rows.slice(0, shown).map(t => html`<tr data-act="open" data-id="${t.id}" class="${isDoneStatus(t) ? "is-done" : ""}">${rep.cols.map((c, i) => html`<td class="twr-td${i === 0 ? " tb-title" : ""}" data-k="${c.key}">${C[c.key].cell(t, c.fmt)}</td>`)}</tr>`);
     const open = u.opts === v.id;
-    return `<div class="filters twr-bar"><button type="button" class="btn sm ${open ? "on" : ""}" data-act="twr" data-op="opts" data-vid="${esc(v.id)}" aria-expanded="${open}">${ic("sliders")}${esc(T("opts", "Report options"))}</button><button type="button" class="btn sm" data-act="twr" data-op="hist" data-scope="${esc(R.kind === "filter" ? "filter:" + R.o.id : "project:" + R.o.id)}">${ic("chart")}${esc(T("histTitle", "Burndown and history"))}</button><span class="muted twr-n">${esc(T("rows", "{shown} of {n}", { shown, n: rows.length }))}</span></div>
+    return String(html`<div class="filters twr-bar"><button type="button" class="btn sm ${open ? "on" : ""}" data-act="twr" data-op="opts" data-vid="${v.id}" aria-expanded="${open}">${icH("sliders")}${T("opts", "Report options")}</button><button type="button" class="btn sm" data-act="twr" data-op="hist" data-scope="${R.kind === "filter" ? "filter:" + R.o.id : "project:" + R.o.id}">${icH("chart")}${T("histTitle", "Burndown and history")}</button><span class="muted twr-n">${T("rows", "{shown} of {n}", { shown, n: rows.length })}</span></div>
       ${open ? optsHTML(rep, C) : ""}
-      ${rows.length ? `<div class="twr-scroll"><table class="tb twr-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : emptyHTML("list", esc(T("empty", "No tasks match")), "")}
-      ${rows.length > shown ? `<button type="button" class="more-toggle" data-act="twr" data-op="more" data-vid="${esc(v.id)}" data-n="${shown + rep.limit}">${esc(T("more", "Show {n} more", { n: Math.min(rep.limit, rows.length - shown) }))}</button>` : ""}`;
+      ${rows.length ? html`<div class="twr-scroll"><table class="tb twr-table"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>` : emptyH("list", esc(T("empty", "No tasks match")), "")}
+      ${rows.length > shown ? html`<button type="button" class="more-toggle" data-act="twr" data-op="more" data-vid="${v.id}" data-n="${shown + rep.limit}">${T("more", "Show {n} more", { n: Math.min(rep.limit, rows.length - shown) })}</button>` : ""}`);
   }
   function optsHTML(rep, C) {
-    const keys = Object.keys(C); const sel = (op, i, cur, list, lab) => `<select class="ctl sm" data-act-change="twr" data-op="${op}" data-i="${i}" aria-label="${esc(lab)}">${list.map(([k, l]) => `<option value="${esc(k)}" ${cur === k ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
-    const colRow = (c, i) => `<li class="twr-oc"><b>${esc(C[c.key].label())}</b><input class="ctl sm" value="${esc(c.label || "")}" placeholder="${esc(C[c.key].label())}" data-act-change="twr" data-op="label" data-i="${i}" aria-label="${esc(T("label", "Column label"))}">${C[c.key].fmts ? sel("fmt", i, c.fmt || C[c.key].fmts[0], C[c.key].fmts.map(f => [f, FMT_LABEL[f]()]), T("fmt", "Format")) : ""}
-      <button type="button" class="icon-btn sm" data-act="twr" data-op="colmove" data-i="${i}" data-d="-1" ${i ? "" : "disabled"} aria-label="${esc(LX("twb.k.up", "Move up"))}">↑</button><button type="button" class="icon-btn sm" data-act="twr" data-op="colmove" data-i="${i}" data-d="1" ${i < rep.cols.length - 1 ? "" : "disabled"} aria-label="${esc(LX("twb.k.down", "Move down"))}">↓</button><button type="button" class="icon-btn sm" data-act="twr" data-op="coldel" data-i="${i}" aria-label="${esc(LX("plx.remove", "Remove"))}">${ic("x")}</button></li>`;
-    const sortRow = (s, i) => `<li class="twr-oc">${sel("sortkey", i, s.key, keys.map(k => [k, C[k].label()]), T("sortBy", "Sort by"))}${sel("sortdir", i, s.dir || "asc", [["asc", T("asc", "Ascending")], ["desc", T("desc", "Descending")]], T("dir", "Direction"))}<button type="button" class="icon-btn sm" data-act="twr" data-op="sortdel" data-i="${i}" aria-label="${esc(LX("plx.remove", "Remove"))}">${ic("x")}</button></li>`;
-    return `<div class="card twr-opts"><div class="twr-og"><div class="fp-h">${esc(T("cols", "Columns"))}</div><ol class="twr-ol">${rep.cols.map(colRow).join("")}</ol>${sel("addcol", -1, "", [["", T("addCol", "Add column")]].concat(keys.filter(k => !rep.cols.some(c => c.key === k)).map(k => [k, C[k].label()])), T("addCol", "Add column"))}</div>
-      <div class="twr-og"><div class="fp-h">${esc(T("sortBy", "Sort by"))}</div><ol class="twr-ol">${rep.sort.map(sortRow).join("")}</ol>${sel("addsort", -1, "", [["", T("addSort", "Add sort key")]].concat(keys.map(k => [k, C[k].label()])), T("addSort", "Add sort key"))}</div>
-      <div class="twr-og"><label class="lbl">${esc(T("limit", "Rows at a time"))}<input class="ctl sm" type="number" min="1" max="1000" value="${rep.limit}" data-act-change="twr" data-op="limit" style="max-width:100px"></label><label class="switch"><input type="checkbox" data-act-change="twr" data-op="done" ${rep.done ? "checked" : ""}><span>${esc(T("done", "Include completed tasks"))}</span></label></div></div>`;
+    const keys = Object.keys(C); const sel = (op, i, cur, list, lab) => html`<select class="ctl sm" data-act-change="twr" data-op="${op}" data-i="${i}" aria-label="${lab}">${list.map(([k, l]) => html`<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`)}</select>`;
+    const colRow = (c, i) => html`<li class="twr-oc"><b>${C[c.key].label()}</b><input class="ctl sm" value="${c.label || ""}" placeholder="${C[c.key].label()}" data-act-change="twr" data-op="label" data-i="${i}" aria-label="${T("label", "Column label")}">${C[c.key].fmts ? sel("fmt", i, c.fmt || C[c.key].fmts[0], C[c.key].fmts.map(f => [f, FMT_LABEL[f]()]), T("fmt", "Format")) : ""}
+      <button type="button" class="icon-btn sm" data-act="twr" data-op="colmove" data-i="${i}" data-d="-1" ${i ? "" : "disabled"} aria-label="${LX("twb.k.up", "Move up")}">↑</button><button type="button" class="icon-btn sm" data-act="twr" data-op="colmove" data-i="${i}" data-d="1" ${i < rep.cols.length - 1 ? "" : "disabled"} aria-label="${LX("twb.k.down", "Move down")}">↓</button><button type="button" class="icon-btn sm" data-act="twr" data-op="coldel" data-i="${i}" aria-label="${LX("plx.remove", "Remove")}">${icH("x")}</button></li>`;
+    const sortRow = (s, i) => html`<li class="twr-oc">${sel("sortkey", i, s.key, keys.map(k => [k, C[k].label()]), T("sortBy", "Sort by"))}${sel("sortdir", i, s.dir || "asc", [["asc", T("asc", "Ascending")], ["desc", T("desc", "Descending")]], T("dir", "Direction"))}<button type="button" class="icon-btn sm" data-act="twr" data-op="sortdel" data-i="${i}" aria-label="${LX("plx.remove", "Remove")}">${icH("x")}</button></li>`;
+    return html`<div class="card twr-opts"><div class="twr-og"><div class="fp-h">${T("cols", "Columns")}</div><ol class="twr-ol">${rep.cols.map(colRow)}</ol>${sel("addcol", -1, "", [["", T("addCol", "Add column")]].concat(keys.filter(k => !rep.cols.some(c => c.key === k)).map(k => [k, C[k].label()])), T("addCol", "Add column"))}</div>
+      <div class="twr-og"><div class="fp-h">${T("sortBy", "Sort by")}</div><ol class="twr-ol">${rep.sort.map(sortRow)}</ol>${sel("addsort", -1, "", [["", T("addSort", "Add sort key")]].concat(keys.map(k => [k, C[k].label()])), T("addSort", "Add sort key"))}</div>
+      <div class="twr-og"><label class="lbl">${T("limit", "Rows at a time")}<input class="ctl sm" type="number" min="1" max="1000" value="${rep.limit}" data-act-change="twr" data-op="limit" style="max-width:100px"></label><label class="switch"><input type="checkbox" data-act-change="twr" data-op="done" ${rep.done ? "checked" : ""}><span>${T("done", "Include completed tasks")}</span></label></div></div>`;
   }
   function editView(el, fn) {
     const c = ProjectUI.ctxOf(el); if (!c || !c.view) return;
@@ -90,29 +92,29 @@ globalThis.TWRUI = (() => {
     const every = Math.ceil(n / 8);
     const g = rows.map((r, i) => {
       const x0 = Lp + i * BW + 2; const side = series.filter(x => x.stack === false), stack = series.filter(x => x.stack !== false); const w = side.length ? (BW - 6) / 2 : BW - 4;
-      let acc = 0; const st = stack.map(x => { const v = r[x.k]; if (!v) return ""; const yt = y(acc + v), yb = y(acc); acc += v; return `<rect x="${(x0 + (side.length ? w + 2 : 0)).toFixed(1)}" y="${yt.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, yb - yt).toFixed(1)}" fill="${x.c}"><title>${esc(label(r.key, p))}: ${esc(x.l())} ${v}</title></rect>`; }).join("");
-      const sd = side.map(x => { const v = r[x.k]; return v ? `<rect x="${x0.toFixed(1)}" y="${y(v).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" fill="${x.c}"><title>${esc(label(r.key, p))}: ${esc(x.l())} ${v}</title></rect>` : ""; }).join("");
-      const lab = i % every === 0 ? `<text x="${(x0 + BW / 2 - 2).toFixed(1)}" y="${H - B + 14}" text-anchor="middle" class="pl-ax">${esc(label(r.key, p))}</text>` : "";
-      return `<g>${sd}${st}${lab}</g>`;
-    }).join("");
-    return `<div class="pl-chart-scroll"><svg class="pl-chart twr-chart" viewBox="0 0 ${W} ${H}" style="width:${W}px;min-width:${W}px" role="img" aria-label="${esc(title)}">
-      ${ticks.map(v => `<line x1="${Lp}" x2="${W - Rp}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="pl-grid"/><text x="${Lp - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="pl-ax">${v}</text>`).join("")}${g}
-      <line x1="${Lp}" x2="${W - Rp}" y1="${H - B}" y2="${H - B}" class="pl-axis"/></svg></div><div class="twr-legend">${series.map(x => `<span><i style="background:${x.c}"></i>${esc(x.l())}</span>`).join("")}</div>`;
+      let acc = 0; const st = stack.map(x => { const v = r[x.k]; if (!v) return ""; const yt = y(acc + v), yb = y(acc); acc += v; return html`<rect x="${(x0 + (side.length ? w + 2 : 0)).toFixed(1)}" y="${yt.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, yb - yt).toFixed(1)}" fill="${x.c}"><title>${label(r.key, p)}: ${x.l()} ${v}</title></rect>`; });
+      const sd = side.map(x => { const v = r[x.k]; return v ? html`<rect x="${x0.toFixed(1)}" y="${y(v).toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(0, y(0) - y(v)).toFixed(1)}" fill="${x.c}"><title>${label(r.key, p)}: ${x.l()} ${v}</title></rect>` : ""; });
+      const lab = i % every === 0 ? html`<text x="${(x0 + BW / 2 - 2).toFixed(1)}" y="${H - B + 14}" text-anchor="middle" class="pl-ax">${label(r.key, p)}</text>` : "";
+      return html`<g>${sd}${st}${lab}</g>`;
+    });
+    return html`<div class="pl-chart-scroll"><svg class="pl-chart twr-chart" viewBox="0 0 ${W} ${H}" style="width:${W}px;min-width:${W}px" role="img" aria-label="${title}">
+      ${ticks.map(v => html`<line x1="${Lp}" x2="${W - Rp}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="pl-grid"/><text x="${Lp - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end" class="pl-ax">${v}</text>`)}${g}
+      <line x1="${Lp}" x2="${W - Rp}" y1="${H - B}" y2="${H - B}" class="pl-axis"/></svg></div><div class="twr-legend">${series.map(x => html`<span><i style="background:${x.c}"></i>${x.l()}</span>`)}</div>`;
   }
   const C_ADD = "var(--twr-add,#2a78d6)", C_DONE = "var(--twr-done,#1baf7a)", C_DEL = "var(--twr-del,#8a8a85)", C_PEND = "var(--twr-pend,#eda100)", C_START = "var(--twr-start,#6250d6)";
   function historyHTML() {
     const u = ui(); const p = u.period || "week"; const ts = scoped(); const its = items(ts);
-    const hist = L2.history(its, p, { weekStart: S.settings.weekStart == null ? 1 : S.settings.weekStart, max: MAX[p] });
-    const burn = L2.burndown(its.filter(x => x.created), p, { weekStart: S.settings.weekStart == null ? 1 : S.settings.weekStart, max: MAX[p] });
-    const opt = (v, l) => `<option value="${esc(v)}" ${u.scope === v ? "selected" : ""}>${esc(l)}</option>`;
-    const scopeSel = `<select class="ctl sm" data-act-change="twr" data-op="scope" aria-label="${esc(T("scope", "Which tasks"))}">${opt("all", T("all", "All tasks"))}${activeProjects().map(x => opt("project:" + x.id, x.name)).join("")}${(S.settings.filters || []).map(f => opt("filter:" + f.id, filterLabel(f))).join("")}${opt("q", T("custom", "Filter…"))}</select>`;
+    const hist = L2.history(its, p, { weekStart: calWeekStart(), max: MAX[p] });
+    const burn = L2.burndown(its.filter(x => x.created), p, { weekStart: calWeekStart(), max: MAX[p] });
+    const opt = (v, l) => html`<option value="${v}" ${u.scope === v ? "selected" : ""}>${l}</option>`;
+    const scopeSel = html`<select class="ctl sm" data-act-change="twr" data-op="scope" aria-label="${T("scope", "Which tasks")}">${opt("all", T("all", "All tasks"))}${activeProjects().map(x => opt("project:" + x.id, x.name))}${(S.settings.filters || []).map(f => opt("filter:" + f.id, filterLabel(f)))}${opt("q", T("custom", "Filter…"))}</select>`;
     const tot = hist.reduce((a, r) => ({ added: a.added + r.added, completed: a.completed + r.completed, deleted: a.deleted + r.deleted }), { added: 0, completed: 0, deleted: 0 });
     const S_ADD = () => T("added", "Added"), S_DONE = () => LX("plx.c.completed", "Completed"), S_DEL = () => T("deleted", "Deleted");
-    return `<div class="filters twr-hbar">${scopeSel}${u.scope === "q" ? `<input class="ctl sm mono" value="${esc(u.q || "")}" placeholder="+work project:Job" data-act-change="twr" data-op="q" aria-label="${esc(LX("twb.c.filter", "Filter"))}">` : ""}<span class="seg sm" role="group" aria-label="${esc(T("period", "Period"))}">${PERIODS.map(([k, l]) => `<button type="button" class="${p === k ? "on" : ""}" data-act="twr" data-op="period" data-v="${k}" aria-pressed="${p === k}">${esc(l())}</button>`).join("")}</span><span class="muted">${esc(T("count", "Tasks: {n}", { n: ts.length }))}</span></div>
-      ${hist.length ? `<div class="card pl-sec"><div class="section-t">${esc(LX("route.history.title", "History"))}</div>${bars(hist, p, [{ k: "added", l: S_ADD, c: C_ADD, stack: false }, { k: "completed", l: S_DONE, c: C_DONE }, { k: "deleted", l: S_DEL, c: C_DEL }], LX("route.history.title", "History"))}
-        <div class="twr-scroll"><table class="tb twr-hist"><thead><tr><th>${esc(T("period", "Period"))}</th><th>${esc(S_ADD())}</th><th>${esc(S_DONE())}</th><th>${esc(S_DEL())}</th><th>${esc(T("net", "Net"))}</th></tr></thead><tbody>${hist.slice().reverse().map(r => `<tr data-key="${esc(r.key)}"><td>${esc(label(r.key, p))}</td><td class="mono">${r.added}</td><td class="mono">${r.completed}</td><td class="mono">${r.deleted}</td><td class="mono">${r.net > 0 ? "+" : ""}${r.net}</td></tr>`).join("")}</tbody><tfoot><tr><th>${esc(T("total", "Total"))}</th><th class="mono">${tot.added}</th><th class="mono">${tot.completed}</th><th class="mono">${tot.deleted}</th><th class="mono">${tot.added - tot.completed - tot.deleted}</th></tr></tfoot></table></div></div>
-      <div class="card pl-sec"><div class="section-t">${esc(T("burndown", "Burndown"))}</div>${bars(burn, p, [{ k: "done", l: S_DONE, c: C_DONE }, { k: "started", l: () => LX("plx.sg.started", "Started"), c: C_START }, { k: "pending", l: () => T("pending", "Pending"), c: C_PEND }], T("burndown", "Burndown"))}</div>`
-        : emptyHTML("chart", esc(T("empty", "No tasks match")), "")}`;
+    return String(html`<div class="filters twr-hbar">${scopeSel}${u.scope === "q" ? html`<input class="ctl sm mono" value="${u.q || ""}" placeholder="+work project:Job" data-act-change="twr" data-op="q" aria-label="${LX("twb.c.filter", "Filter")}">` : ""}<span class="seg sm" role="group" aria-label="${T("period", "Period")}">${PERIODS.map(([k, l]) => html`<button type="button" class="${p === k ? "on" : ""}" data-act="twr" data-op="period" data-v="${k}" aria-pressed="${p === k}">${l()}</button>`)}</span><span class="muted">${T("count", "Tasks: {n}", { n: ts.length })}</span></div>
+      ${hist.length ? html`<div class="card pl-sec"><div class="section-t">${LX("route.history.title", "History")}</div>${bars(hist, p, [{ k: "added", l: S_ADD, c: C_ADD, stack: false }, { k: "completed", l: S_DONE, c: C_DONE }, { k: "deleted", l: S_DEL, c: C_DEL }], LX("route.history.title", "History"))}
+        <div class="twr-scroll"><table class="tb twr-hist"><thead><tr><th>${T("period", "Period")}</th><th>${S_ADD()}</th><th>${S_DONE()}</th><th>${S_DEL()}</th><th>${T("net", "Net")}</th></tr></thead><tbody>${hist.slice().reverse().map(r => html`<tr data-key="${r.key}"><td>${label(r.key, p)}</td><td class="mono">${r.added}</td><td class="mono">${r.completed}</td><td class="mono">${r.deleted}</td><td class="mono">${r.net > 0 ? "+" : ""}${r.net}</td></tr>`)}</tbody><tfoot><tr><th>${T("total", "Total")}</th><th class="mono">${tot.added}</th><th class="mono">${tot.completed}</th><th class="mono">${tot.deleted}</th><th class="mono">${tot.added - tot.completed - tot.deleted}</th></tr></tfoot></table></div></div>
+      <div class="card pl-sec"><div class="section-t">${T("burndown", "Burndown")}</div>${bars(burn, p, [{ k: "done", l: S_DONE, c: C_DONE }, { k: "started", l: () => LX("plx.sg.started", "Started"), c: C_START }, { k: "pending", l: () => T("pending", "Pending"), c: C_PEND }], T("burndown", "Burndown"))}</div>`
+        : emptyH("chart", esc(T("empty", "No tasks match")), "")}`);
   }
 
   /* ---------------------------------------------------------------- actions */

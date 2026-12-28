@@ -1,0 +1,10 @@
+[
+ {
+  "check": null,
+  "want": [
+   "frame true len 5888 fnv gbubt2 lines 20",
+   "order true,true,true,true true",
+   "sources github=GitHub issues assigned to me | gitlab=GitLab issues assigned to me | mstodo=Microsoft To Do | outlookMail=Flagged email (Outlook) | planner=Microsoft Planner | gitea=Gitea issues assigned to me | redmine=Redmine issues assigned to me | jira=Jira issues assigned to me | openproject=OpenProject work packages assigned to me | azdo=Azure DevOps work items assigned to me | linear=Linear issues assigned to me | clickup=ClickUp tasks assigned to me | trello=Trello cards I'm a member of | deck=Nextcloud Deck cards assigned to me | youtrack=YouTrack: assigned to me | bugzilla=Bugzilla: assigned to me | pagure=Pagure: assigned to me | taiga=Taiga: assigned to me | phabricator=Phabricator: assigned to me | todoist=Todoist: assigned to me | kanboard=Kanboard: assigned to me | shortcut=Shortcut: assigned to me | trac=Trac: assigned to me"
+  ]
+ }
+]

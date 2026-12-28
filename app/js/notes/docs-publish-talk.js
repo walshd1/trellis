@@ -11,7 +11,7 @@
  * API: DXP.talk = {fill(), keys(ids, salt), salt(), test}. Tests: test/docs-publish.smoke.js (PGS-48*). */
 "use strict";
 (() => {
-  const P = DocsPublish; const { IT, esc, $1 } = DX;
+  const P = DocsPublish; const { IT, esc } = DX;
   const T = (k, fb, v) => IT("pubt." + k, fb, v);
   const W = { test: {} };
   /** The project or saved filter a published view reference ("view:project:<id>" / "view:filter:<id>") points at, or null. */

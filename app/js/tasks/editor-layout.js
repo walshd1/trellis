@@ -10,7 +10,7 @@
   const W = UX;
   const { $1, $all, EL, UT, decorateNotes, refresh } = W._h;
   /* ======================================================================
-     3. TASK EDITOR LAYOUT (Mindwtr: In-row / Pop-up, visible fields, order)
+     TASK EDITOR LAYOUT (Mindwtr: In-row / Pop-up, visible fields, order)
      ====================================================================== */
   /* [key, English label, section, selector inside the drawer, has a value?] */
   const FIELDS = [
@@ -150,7 +150,7 @@
     try { placeEditor(); } catch (e) { console.error(e); }
   });
   /** Merge patch into the editor layout setting, save, re-place and redraw the editor and refresh Settings. */
-  const setEL = patch => { S.settings.editorLayout = Object.assign({}, EL(), patch); saveSettings(); placeEditor(); if (S.openId && typeof renderDrawer === "function" && !$1("#drawer").hidden) renderDrawer(); refresh(); };
+  const setEL = patch => { setSetting("editorLayout", Object.assign({}, EL(), patch)); placeEditor(); if (S.openId && !$1("#drawer").hidden) renderDrawer(); refresh(); };
   ACT["ux-el-mode"] = (el, e, c) => setEL({ mode: c.v });
   ACT["ux-el-notes"] = (el, e, c) => setEL({ notes: c.v });
   ACT["ux-el-dock"] = el => { setEL({ dock: !!el.checked || undefined }); LF.applyClasses(); }; // round 11 (Taskwarrior row 192): details beside the list

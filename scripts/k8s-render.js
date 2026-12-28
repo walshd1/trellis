@@ -32,7 +32,7 @@ function helmRunner() {
 }
 /** Render one mode → manifest text (throws on a helm error). */
 function render(run, mode, extraArgs = []) {
-  const r = run(["template", "trellis", "@ROOT@/deploy/helm/trellis", "--namespace", "trellis", "--kube-version", "1.31.4", "-f", `@ROOT@/deploy/k8s/values-${mode}.yaml`].concat(extraArgs));
+  const r = run(["template", "trellis", "@ROOT@/deploy/helm/trellis", "--namespace", "trellis", "--kube-version", "1.33.4", "-f", `@ROOT@/deploy/k8s/values-${mode}.yaml`].concat(extraArgs));
   if (r.status !== 0) throw new Error(`helm template (${mode}) failed: ${(r.stderr || r.stdout || "").slice(0, 2000)}`);
   return HEADER(mode) + r.stdout.replace(/[ \t]+$/gm, "");
 }

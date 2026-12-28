@@ -4,11 +4,10 @@
  */
 "use strict";
 (() => {
-  const IT = LXP("w5u.");
   const W = W5U;
 
   /* ======================================================================
-     5. MICROSOFT TO DO KEYS: CONFIRM BEFORE DELETING (To Do's default)
+     MICROSOFT TO DO KEYS: CONFIRM BEFORE DELETING (To Do's default)
      ====================================================================== */
   // C65: the To Do and Things keys offer their behaviours in a confirm step (js/settings/choices.js) instead of switching them on
   function msPresetChosen() {

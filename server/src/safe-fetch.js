@@ -17,8 +17,15 @@
  * self-hosted tracker on the LAN, or the local fakes in the tests). The check runs on every request, so a name whose DNS
  * changes after it was saved is still refused.
  *
+ * Saving an address (a webhook, the before-write hook, a task source, a Nextcloud server …) checks it with checkSaved():
+ * the syntax, and an address literal or a local name ("localhost", a single label) that is private, all without DNS. A
+ * host name is not looked up when it is saved (the answer would tell what an internal name resolves to); every call
+ * resolves it, checks every address and pins the connection to the checked one. A call whose address is refused and one
+ * whose name does not resolve or does not answer fail alike (isUnreachable(e) → one message), so neither saving nor
+ * calling tells a private name from a missing one.
+ *
  * createSafeFetch(opts) → { fetch(url, init) → Response-like {status, ok, statusText, url, redirected, headers, text(),
- *   json(), arrayBuffer()}, vet(url) → {address, family}, checkSyntax(url) → URL }.
+ *   json(), arrayBuffer()}, vet(url) → {address, family}, checkSyntax(url) → URL, checkSaved(url) → URL }.
  * A refused address throws BlockedError (code ERR_SSRF_BLOCKED, status 403); a host name that cannot be resolved, a
  * refused connection or a timeout throws a TypeError("fetch failed") like global fetch.
  */
@@ -79,6 +86,11 @@ class UrlError extends Error {
   constructor(message) { super(message); this.name = "UrlError"; this.code = "ERR_SSRF_URL"; this.status = 400; }
 }
 const isBlocked = e => !!e && e.code === "ERR_SSRF_BLOCKED";
+/** An outgoing request that got no HTTP answer: a refused (private) address, a name that does not resolve, a refused or
+ *  timed-out connection (the TypeError safeFetch throws, like global fetch). Callers give all of them one message. */
+const isUnreachable = e => isBlocked(e) || e instanceof TypeError;
+/** vet() refused a host name after looking it up: it was not found, or it resolves to a private address (one error for both). */
+const isUnknownName = e => !!e && e.byLookup === true;
 const fetchFailed = (cause, message = "fetch failed") => Object.assign(new TypeError(message), { cause });
 const hostOf = u => u.hostname.replace(/^\[|\]$/g, "").toLowerCase();
 const defaultLookup = host => dns.promises.lookup(host, { all: true, verbatim: true }); // looked up at call time (tests shim it)
@@ -111,20 +123,56 @@ function createSafeFetch(opts = {}) {
     if (!allowed && !(port === 80 || port === 443 || (port >= 1024 && port <= 65535))) throw new UrlError(`the ${what} uses a port that is not allowed`);
     return u;
   }
+  /** The check when an address is saved (see the header): syntax, and a private address literal or local name refused,
+   *  without looking anything up → URL. Throws UrlError or BlockedError. */
+  function checkSaved(raw, o = {}) {
+    const u = checkSyntax(raw, o); const host = hostOf(u);
+    if (isAllowed(u)) return u;
+    if (net.isIP(host) ? ipBlocked(host) : host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) throw new BlockedError(`the ${o.what || "address"} is on a private network${allowHint}`);
+    return u;
+  }
+  const aborted = () => Object.assign(new Error("the request was aborted"), { name: "AbortError" });
+  const timedOut = () => Object.assign(fetchFailed(null, "the server took too long"), { code: "ERR_SSRF_TIMEOUT" });
+  /** Include DNS in the request deadline. A late resolver result is ignored; a socket is never opened from it. */
+  function resolveHost(host, deadline, signal) {
+    if (signal && signal.aborted) return Promise.reject(aborted());
+    const left = deadline - Date.now();
+    if (left <= 0) return Promise.reject(timedOut());
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const done = (fn, value) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer);
+        if (signal) signal.removeEventListener("abort", onAbort);
+        fn(value);
+      };
+      const onAbort = () => done(reject, aborted());
+      const timer = setTimeout(() => done(reject, timedOut()), left);
+      if (signal) signal.addEventListener("abort", onAbort, { once: true });
+      Promise.resolve().then(() => lookup(host)).then(v => done(resolve, v), e => done(reject, e));
+    });
+  }
+
   /** Resolve the host and check every address → the address to connect to. Throws BlockedError or TypeError. */
-  async function vet(raw, o = {}) {
+  async function vet(raw, o = {}, deadline = Date.now() + (o.timeoutMs || opts.timeoutMs || 10000)) {
     const u = raw instanceof URL ? raw : checkSyntax(raw, o);
     const host = hostOf(u); const allowed = allow.has(host);
     const what = o.what || "address";
+    const priv = () => new BlockedError(`the ${what} is on a private network${allowHint}`);
     let addrs;
-    if (net.isIP(host)) addrs = [{ address: host, family: net.isIP(host) }];
+    if (net.isIP(host)) { if (!allowed && ipBlocked(host)) throw priv(); addrs = [{ address: host, family: net.isIP(host) }]; } // an address written as a number
     else {
-      if (!allowed && (host === "localhost" || host.endsWith(".localhost") || !host.includes("."))) throw new BlockedError(`the ${what} is on a private network${allowHint}`);
-      try { addrs = await lookup(host); } catch (e) { throw fetchFailed(e, `the ${what}'s host name could not be found`); }
+      if (!allowed && (host === "localhost" || host.endsWith(".localhost") || !host.includes("."))) throw priv();
+      // A host NAME that is not found and one that resolves to a private address throw the same error (class, message,
+      // no status; byLookup), so no caller can tell a token holder which names exist inside the server's network. The
+      // refusal itself is the error's cause, for the operator's log. An address written as a number, and localhost,
+      // are still refused as private (BlockedError).
+      const unknown = cause => Object.assign(fetchFailed(cause, `the ${what}'s host name could not be found, or it is on a private network${allowHint}`), { byLookup: true });
+      try { addrs = await resolveHost(host, deadline, o.signal); } catch (e) { if (e && (e.name === "AbortError" || e.code === "ERR_SSRF_TIMEOUT")) throw e; throw unknown(e); }
       if (!Array.isArray(addrs)) addrs = addrs && addrs.address ? [addrs] : [];
+      if (!addrs.length) throw unknown(null);
+      if (!allowed && addrs.some(a => ipBlocked(a.address))) throw unknown(priv());
     }
-    if (!addrs.length) throw fetchFailed(null, `the ${what}'s host name could not be found`);
-    if (!allowed && addrs.some(a => ipBlocked(a.address))) throw new BlockedError(`the ${what} is on a private network${allowHint}`);
     const a = addrs[0];
     return { address: a.address, family: a.family || net.isIP(a.address) };
   }
@@ -185,7 +233,9 @@ function createSafeFetch(opts = {}) {
     let u; try { u = checkSyntax(raw, init); } catch (e) { throw fetchFailed(e, e.message); }
     let cur = Object.assign({}, init, { method: (init.method || "GET").toUpperCase() });
     for (let hop = 0; ; hop++) {
-      const addr = await vet(u, init);
+      const addr = await vet(u, init, deadline);
+      if (init.signal && init.signal.aborted) throw aborted();
+      if (Date.now() >= deadline) throw timedOut();
       const r = await once(u, addr, cur, deadline, init.signal);
       const loc = r.headers && r.headers.location;
       if (!(r.status >= 300 && r.status < 400 && loc && r.status !== 304) || mode === "manual") return response(r, u.href, hop > 0);
@@ -208,7 +258,7 @@ function createSafeFetch(opts = {}) {
       u = next;
     }
   }
-  return { fetch: safeFetch, vet, checkSyntax, isAllowed };
+  return { fetch: safeFetch, vet, checkSyntax, checkSaved, isAllowed };
 }
 
-module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked };
+module.exports = { createSafeFetch, ipBlocked, pinnedLookup, BlockedError, UrlError, isBlocked, isUnreachable, isUnknownName };

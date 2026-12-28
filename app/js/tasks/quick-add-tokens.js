@@ -10,7 +10,7 @@
   const W = UX;
   const { $1, UT } = W._h;
   /* ======================================================================
-     4. QUICK ADD: INLINE TOKEN HIGHLIGHTING, CLICK TO KEEP LITERAL, PER-TOKEN SWITCHES
+     QUICK ADD: INLINE TOKEN HIGHLIGHTING, CLICK TO KEEP LITERAL, PER-TOKEN SWITCHES
      ====================================================================== */
   const QA_IDS = ["qa", "capText"];
   const LIT = new Map(); // input id → {val, lits: [{s, e, text}]}
@@ -139,7 +139,7 @@
   /** Redraw the chips preview of the quick-add box (single-line text only) or of the capture dialog. */
   function refreshPreview(el) {
     if (el.id === "qa") { const pv = $1("#qaPreview"); const v = el.value; if (pv && v.trim() && !/\n\s*\S/.test(v.trim())) pv.innerHTML = previewChips(parseQuick(v)); }
-    else if (el.id === "capText" && typeof capturePreview === "function") capturePreview();
+    else if (el.id === "capText") capturePreview();
   }
   document.addEventListener("input", e => { const el = e.target; if (el && QA_IDS.includes(el.id)) { trackEdit(el); requestAnimationFrame(() => renderHL(el)); } }, true);
   document.addEventListener("scroll", e => { const el = e.target; if (el && QA_IDS.includes(el.id)) { const ov = el.parentElement && el.parentElement.querySelector(":scope > .ux-hl"); if (ov) ov.scrollTop = el.scrollTop; } }, true);
@@ -169,7 +169,7 @@
       <div class="ux-toks">${TOKEN_KINDS.map(([k, l]) => { const ex = QA_EX[k] && QA_EX[k][mode]; return `<label class="switch"><input type="checkbox" data-act-change="ux-qa-tok" data-v="${k}" ${q[k] === false ? "" : "checked"}><span>${esc(UT("tok." + k, l))}${ex ? ` <code>${esc(ex)}</code>` : ""}</span></label>`; }).join("")}</div>`;
   }
   ACT["ux-qa-hl"] = el => { S.settings.qaHighlight = el.checked ? undefined : false; if (el.checked) delete S.settings.qaHighlight; saveSettings(); hlAll(); };
-  ACT["ux-qa-tok"] = el => { const q = Object.assign({}, S.settings.qaTokens || {}); if (el.checked) delete q[el.dataset.v]; else q[el.dataset.v] = false; S.settings.qaTokens = q; saveSettings(); kindCache.clear(); hlAll(); };
+  ACT["ux-qa-tok"] = el => { const q = Object.assign({}, S.settings.qaTokens || {}); if (el.checked) delete q[el.dataset.v]; else q[el.dataset.v] = false; setSetting("qaTokens", q); kindCache.clear(); hlAll(); };
   SETTINGS_SECTIONS.push({ id: "ux-qa", title: () => UT("qaTitle", "Highlighting and short syntax"), html: qaSettingsHTML });
   Object.assign(W._h, { TOKEN_KINDS, hlAll, renderHL });
 

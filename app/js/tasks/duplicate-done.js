@@ -11,7 +11,7 @@
   const { $qa } = W._h;
 
   /* ======================================================================
-     7. DUPLICATE BUTTON ON DONE ROWS (Mindwtr A21): completed rows (Done / History lists) show a copy button on hover.
+     DUPLICATE BUTTON ON DONE ROWS (Mindwtr A21): completed rows (Done / History lists) show a copy button on hover.
      ====================================================================== */
   AFTER.push(() => {
     $qa("#viewBody .row.is-done[data-id]").forEach(r => {

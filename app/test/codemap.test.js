@@ -27,7 +27,7 @@ ok("CODEMAP-2 the map covers the start-up scripts and finds known facts", () => 
   assert.ok(r.info["js/core/ui-base.js"].globals.some(g => g.name === "DRAWER_SECTIONS"), "ui-base.js defines DRAWER_SECTIONS");
   for (const f of ["js/review/contexts-step.js", "js/sync/move-guard.js"]) {
     assert.strictEqual(r.info[f].load.kind, "lazy", f + " loads lazily");
-    assert.ok(r.info[f].load.by.includes("js/core/ui-base.js"), f + ": through ui-base.js lzJS");
+    assert.ok(r.info[f].load.by.includes("js/core/ui-lazy.js"), f + ": through ui-lazy.js lzJS");
   }
   assert.strictEqual(r.sites.length, require("../../scripts/arch-metrics.js").analyse().totals.overrides, "every override site of arch-metrics is listed");
 });
@@ -43,6 +43,29 @@ ok("CODEMAP-4 every path index.html, the lazy loaders, build-web.js and vendor.j
   for (const by of ["app/index.html", "app/index.html (inline)", "scripts/build-web.js APP_FILES", "server/scripts/vendor.js"]) assert.ok(named.some(x => x.by === by), "covers " + by);
   const gone = CM.missingPaths().map(x => `app/${x.path} (named by ${x.by})`);
   assert.deepStrictEqual(gone, [], "missing: " + gone.join(", "));
+});
+
+ok("CODEMAP-9 a declaration inside a block is not listed as a global when the block scopes it", () => {
+  // js/tasks/time-tracking.js wraps half the file in `if (typeof window !== "undefined" …) {` with an unindented body:
+  // 60 names (spScheduledOn …) were listed as globals that no other script can reach.
+  const src = CM.mask('"use strict";\nconst A = 1;\nfunction top() {}\nif (typeof window !== "undefined") {\nconst inner = 2;\nlet other = 3;\nclass K {}\nfunction f() {}\nvar v = 4;\nwindow.shown = f;\n}\nconst B = 5;\n');
+  const names = (file) => CM.globalsOf(src, file).map(g => g.name);
+  assert.deepStrictEqual(names({ strict: true }), ["top", "A", "v", "B", "shown"], "strict file: const / let / class / function in the block are left out; var and window.x stay");
+  assert.deepStrictEqual(names({ strict: false }), ["top", "f", "A", "v", "B", "shown"], "a sloppy file's function in a block is hoisted, so it stays");
+  assert.ok(names(null).includes("inner"), "a slice of a file (no brace depth known) keeps the old behaviour");
+  const tt = r.info["js/tasks/time-tracking.js"];
+  assert.ok(tt && !tt.globals.some(g => g.name === "spScheduledOn") && tt.globals.some(g => g.name === "spHabitReminders"), "time-tracking.js: spScheduledOn is not a global, window.spHabitReminders is");
+});
+
+ok("CODEMAP-10 the map leaves out numbers that change with ordinary edits (TOOL-07); --stats prints them", () => {
+  // Line counts, line numbers, start-up positions and the start-up weight made docs/CODEMAP.md change in almost half of
+  // all commits. Shift every one of them: the rendered map must not change.
+  const shifted = { ...r, startupWeight: r.startupWeight + 1, startupRaw: r.startupRaw + 1, info: {} };
+  for (const [f, i] of Object.entries(r.info)) shifted.info[f] = { ...i, lines: i.lines + 7, load: i.load.kind === "startup" ? { ...i.load, pos: i.load.pos + 1 } : i.load, globals: i.globals.map(g => ({ ...g, line: g.line + 3 })), sites: i.sites.map(x => ({ ...x, line: x.line + 3 })) };
+  shifted.sites = r.sites.map(x => ({ ...x, line: x.line + 3 }));
+  assert.strictEqual(CM.render(shifted), CM.render(r), "the map depends on a line count, a line number, a start-up position or the weight");
+  const st = CM.stats(r).join("\n");
+  assert.ok(st.includes(String(r.startupWeight)) && st.includes("#1 " + r.order[0]), "--stats prints the weight and the start-up order");
 });
 
 console.log(`codemap.test.js: ${n} checks passed (${r.files.length} files, ${r.sites.length} override sites)`);

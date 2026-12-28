@@ -7,10 +7,9 @@
 const LookPresets = (() => {
   if (!globalThis.document) return {};
   const IT = LXP("w12u.");
-  const $1 = (s, r = document) => r.querySelector(s);
 
   /* ======================================================================
-     1. THINGS LOOK: COMPACT IN-PLACE CARD
+     THINGS LOOK: COMPACT IN-PLACE CARD
      ====================================================================== */
   const thingsCard = () => S.settings.lookFeel === "things" && ((S.settings.editorLayout || {}).mode === "inrow");
   /** The Things look's compact editor card for a task: notes, checklist with add field, When and Deadline dates, tags
@@ -33,7 +32,7 @@ const LookPresets = (() => {
   /** When the Things card applies (Things look, the task not deleted and not switched to all fields), put the compact
    * card into the open drawer and move the drawer's title row into it, then restore the focus a card edit asked for. */
   function decorateCard() {
-    const dr = $1("#drawer"); const t = S.tasks[S.openId];
+    const dr = $("#drawer"); const t = S.tasks[S.openId];
     if (!dr || !t || dr.hidden) return;
     const on = thingsCard() && S.ui.w12uFull !== t.id && !t.deletedAt;
     dr.classList.toggle("w12u-compact", on);
@@ -57,7 +56,7 @@ const LookPresets = (() => {
   ACT["w12u-c-step"] = el => { const t = cur(); if (t) updateTask(t.id, { steps: (t.steps || []).map(s => (s.id === el.dataset.v ? Object.assign({}, s, { done: el.checked }) : s)) }); };
   ACT["w12u-c-steptext"] = el => { const t = cur(); if (!t) return; const v = el.value.trim(); updateTask(t.id, { steps: v ? (t.steps || []).map(s => (s.id === el.dataset.v ? Object.assign({}, s, { text: v }) : s)) : (t.steps || []).filter(s => s.id !== el.dataset.v) }); };
   ACT["w12u-c-stepadd"] = el => { const t = cur(); const v = el.value.trim(); if (!t || !v) return; el.value = ""; S.ui.w12uFocus = ".w12u-stepadd"; updateTask(t.id, { steps: (t.steps || []).concat([{ id: newId(), text: v, done: false }]) }); renderDrawer(); };
-  ACT["w12u-c-tag"] = el => { const t = cur(); const v = el.value.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase(); if (!t || !v || (globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(el.value.trim()))) return; el.value = ""; ensureTag(v); S.ui.w12uFocus = ".w12u-tagadd"; if (!(t.tags || []).includes(v)) updateTask(t.id, { tags: (t.tags || []).concat([v]) }); renderDrawer(); };
+  ACT["w12u-c-tag"] = el => { const t = cur(); const v = el.value.trim().replace(/^#/, "").replace(/\s+/g, "-").toLowerCase(); if (!t || !v || (globalThis.TwTimers && TwTimers.refuseTag && TwTimers.refuseTag(el.value.trim()))) return; el.value = ""; ensureTag(v); S.ui.w12uFocus = ".w12u-tagadd"; if (!(t.tags || []).includes(v)) updateTask(t.id, { tags: (t.tags || []).concat([v]) }); renderDrawer(); };
   // click handlers redraw on the next frame: a synchronous redraw would detach the clicked button, and the in-row editor's
   // outside-click check would then close the editor
   ACT["w12u-c-untag"] = (el, e) => { if (e) e.stopPropagation(); const t = cur(); if (t) updateTask(t.id, { tags: (t.tags || []).filter(x => x !== el.dataset.v) }); };
@@ -86,8 +85,7 @@ html body.lf-vikunja .row-meta .prio,html body.lf-vikunja .kb-card .prio{display
 .w12u-tagadd{width:120px}
 .w12u-cfoot{display:flex;justify-content:flex-end}
 .w9a-men-arch{margin-left:auto}
-.tc-plan-more{margin:6px 0 0}
-`);
+  `);
 
   return { cardHTML, decorateCard };
 })();

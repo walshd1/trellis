@@ -1,4 +1,6 @@
 "use strict";
+/* Email in (src/email-in.js): the payload mapping of each inbound mail provider and raw RFC 822, log redaction, and the
+ * endpoint's create, use, replay and revoke. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp, TOKEN_B } = require("./helpers");

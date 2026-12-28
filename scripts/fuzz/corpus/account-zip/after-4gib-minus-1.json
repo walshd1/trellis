@@ -1,0 +1,28 @@
+{
+ "target": "account-zip",
+ "sig": "PropertyError: zipinfo reads the archive (status N): warning:  extra field (type: NxN) corrupt.  Continuing... @ ",
+ "found": {
+  "seed": "1",
+  "iter": 262
+ },
+ "note": "Low (interoperability): an entry after one of exactly 4 GiB - 1 bytes had only its offset in the ZIP64 field; Info-ZIP UnZip / zipinfo 6.0 read it as the size (\"extra field corrupt\", \"bad zipfile offset\") and could not extract it. Found at seed 1 iteration 262. Fixed in server/src/account-zip.js (ZIP64 sizes for every entry past 4 GiB). Needs zipinfo or python3 to fail on the old code.",
+ "input": {
+  "force": false,
+  "entries": [
+   {
+    "name": "a.big",
+    "kind": "big",
+    "size": 4294967295,
+    "seed": 5,
+    "when": 1767225600000
+   },
+   {
+    "name": "b",
+    "kind": "file",
+    "size": 2,
+    "seed": 6,
+    "when": 1767225600000
+   }
+  ]
+ }
+}

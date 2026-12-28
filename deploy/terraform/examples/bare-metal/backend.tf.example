@@ -1,0 +1,28 @@
+# Remote state without a cloud. Copy to backend.tf (git-ignored) and keep ONE of the two blocks. Even with the
+# default secrets_command the state is private (addresses, the k3s token in kubernetes = "k3s"): README, "State".
+#
+# 1. PostgreSQL (locking built in); the connection string from PG_CONN_STR, e.g.
+#    postgres://terraform@db.example.internal/terraform_backend?sslmode=verify-full
+terraform {
+  backend "pg" {
+    schema_name = "trellis_bare_metal"
+  }
+}
+
+# 2. S3-compatible object storage you run (MinIO, Ceph RGW, Garage) with native lock files; credentials from
+#    AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY.
+# terraform {
+#   backend "s3" {
+#     bucket                      = "example-terraform-state"
+#     key                         = "trellis/bare-metal.tfstate"
+#     region                      = "us-east-1"
+#     endpoints                   = { s3 = "https://minio.example.internal:9000" }
+#     use_path_style              = true
+#     skip_credentials_validation = true
+#     skip_region_validation      = true
+#     skip_requesting_account_id  = true
+#     skip_metadata_api_check     = true
+#     skip_s3_checksum            = true
+#     use_lockfile                = true
+#   }
+# }

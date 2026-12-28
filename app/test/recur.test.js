@@ -1,3 +1,6 @@
+/* Recurrence (js/core/recur.js Recur) in Node: the strict, fluid, exact and defer strategies; weekly, monthly, yearly
+ * and hourly rules with month-end anchors; ends, skip and occurrence windows; RRULE parsing and round trips.
+ * Run: node app/test/recur.test.js */
 const assert = require("node:assert");
 const Recur = require("../js/core/recur.js");
 

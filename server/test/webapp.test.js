@@ -33,3 +33,17 @@ test("WA-01 / serves index.html, assets with ETags and 304s; API routes keep wor
   try { assert.equal((await fetch(off.base + "/")).status, 404); } finally { await off.close(); }
   assert.equal(findWebDir({ TRELLIS_SYNC_WEB_DIR: "/nonexistent-dir" }), null);
 });
+
+test("WA-02 a web folder under a hidden directory (e.g. ~/.local/share/trellis) is served; dot-files inside it stay hidden", async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-web-"));
+  const dir = path.join(base, ".hidden", "web"); fs.mkdirSync(path.join(dir, ".git"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html><title>Trellis</title>");
+  fs.writeFileSync(path.join(dir, ".git", "config"), "secret"); fs.writeFileSync(path.join(dir, ".env"), "SECRET=1");
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: dir });
+  try {
+    assert.equal((await fetch(h.base + "/")).status, 200, "the app is served although its folder path has a dot segment");
+    assert.equal((await fetch(h.base + "/index.html")).status, 200);
+    assert.equal((await fetch(h.base + "/.env")).status, 404);
+    assert.equal((await fetch(h.base + "/.git/config")).status, 404);
+  } finally { await h.close(); fs.rmSync(base, { recursive: true, force: true }); }
+});

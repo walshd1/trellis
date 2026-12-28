@@ -3,13 +3,14 @@
    TW3H-xx. The before-write hook: one deadline for the whole write (batches go out together), a batch without an answer
    refuses the write (fail closed), the account lock is held no longer than the deadline, a single client request keeps
    the 500-task bound with an error that says so, and task-source pulls split into hook-sized writes so a pull of more
-   than 500 items completes while a hook is set. */
+   than 500 items completes while a hook is set, and a write compares stored tasks without parsing them (TW3H-06). */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const crypto = require("node:crypto");
 const { startApp, TOKEN_A } = require("./helpers");
 const T = require("../src/trellis");
+const LC = require("../src/lib-cache");
 
 function hookServer() {
   const got = []; const st = { mode: "ok", delay: 0, slowLocked: 0 };
@@ -56,15 +57,34 @@ describe("TW3H before-write hook limits (round 3)", () => {
     // below the nominal 3 s, so a quiet machine keeps the old ceiling and a busy one (parallel suites) is not failed for its
     // slower writes, while any serialisation of the batches still fails.
     const tb = Date.now(); assert.equal(await pull(500, 0, "calib-"), null); const base = Date.now() - tb;
+    // and a one-task write's own cost (the other writer's work before its hook call, slower under V8 coverage)
+    const t1 = Date.now(); assert.equal((await h.api("POST", "/v1/tasks", { body: { title: "calib one" } })).status, 201); const one = Date.now() - t1;
     const DELAY = 1400, budget = Math.max(3000, base + 1.5 * DELAY);
+    // The write's own time ends when it resolves (not after the other writer, whose own single-task hook call takes the
+    // delay again). The other writer starts once all 10 batches are out (the write holds the lock: no fixed sleep that a
+    // loaded machine could outrun), and its wait for the lock ends when its own hook call arrives.
     hk.st.delay = DELAY; hk.got.length = 0; const t0 = Date.now();
-    const p1 = pull(500, 0, "slowok-"); await new Promise(r => setTimeout(r, 100));
-    const tR = Date.now(); const r2 = await h.api("POST", "/v1/tasks", { body: { title: "Waiting writer" } }); const waited = Date.now() - tR;
-    const e = await p1; const total = Date.now() - t0; hk.st.delay = 0;
+    let total = null; const p1 = pull(500, 0, "slowok-").then(e => { total = Date.now() - t0; return e; });
+    for (const end = Date.now() + 10000; hk.got.filter(g => g.n === 50).length < 10 && total === null && Date.now() < end;) await new Promise(r => setTimeout(r, 5));
+    assert.equal(total, null, "the write was still waiting for its batches when the other writer started");
+    const tR = Date.now(); const r2 = await h.api("POST", "/v1/tasks", { body: { title: "Waiting writer" } });
+    const e = await p1; hk.st.delay = 0;
     assert.equal(e, null, e && e.message); assert.equal((await stored("slowok-")).length, 500);
     assert.ok(total < budget, `the write took ${total} ms (budget ${Math.round(budget)} ms: the write alone took ${base} ms)`);
-    assert.ok(waited < budget + 200, `the other writer waited ${waited} ms (budget ${Math.round(budget + 200)} ms)`); assert.equal(r2.status, 201);
+    assert.equal(r2.status, 201, r2.text);
+    const own = hk.got.find(g => g.n === 1); assert.ok(own, "the other writer's task went past the hook");
+    const waited = own.at - tR;
+    assert.ok(waited < budget + one + 200, `the other writer waited ${waited} ms for the lock (budget ${Math.round(budget + one + 200)} ms)`);
     const calls = hk.got.filter(g => g.n === 50); assert.equal(calls.length, 10, "every batch was asked");
+  });
+  test("TW3H-06 with a hook set, a one-task write reads only that task: the other stored tasks are compared as stored, not parsed (a whole-library parse under the write lock took seconds on Node 24)", async () => {
+    assert.equal(await pull(30, 0, "warm-"), null); // this process wrote the library last: the next write gets a working copy
+    let tasks = null;
+    await h.app.service.mutate(ns, (s, now) => { tasks = s.tasks; T.createTask(s, { title: "one more" }, now); return {}; });
+    const ids = Object.getOwnPropertyNames(tasks);
+    assert.ok(ids.length > 30, ids.length + " tasks");
+    const read = ids.filter(id => !LC.untouched(tasks, id, true));
+    assert.equal(read.length, 1, "only the new task was read: " + read.length);
   });
   test("TW3H-03 a rejection in any batch still refuses the whole write (409)", async () => {
     const e = await pull(120, 110, "rej-");

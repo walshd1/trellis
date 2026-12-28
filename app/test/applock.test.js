@@ -1,5 +1,5 @@
 /* lib/applock.js: PIN / passphrase rules, the PBKDF2-SHA256 hash (WebCrypto), verification, the stored record and the
-   wrong-attempt back-off (CONTRACT.md "App lock"). Run: node app/test/applock.test.js */
+   wrong-attempt back-off (CONTRACT.md "App lock"); LKU-06 to LKU-12 the passkey assertion check (checkAssertion), LKU-13 the count-first rule (begin). Run: node app/test/applock.test.js */
 "use strict";
 const assert = require("node:assert");
 const C = require("../lib/applock.js");
@@ -49,6 +49,61 @@ const ok = async (name, fn) => { await fn(); n++; console.log("  ok - " + name);
     assert.deepStrictEqual(C.norm(Object.assign({}, rec, { pk })).pk, pk);
     for (const bad of [{ id: "x", spki: pk.spki, alg: -7 }, { id: pk.id, spki: "<script>", alg: -7 }, { id: pk.id, spki: pk.spki, alg: -8 }, "pk"]) assert.strictEqual(C.norm(Object.assign({}, rec, { pk: bad })).pk, undefined, JSON.stringify(bad));
     assert.strictEqual(await C.verify(Object.assign({}, rec, { pk }), "2468"), true, "the PIN still verifies");
+  });
+
+  /* LKU-06…12: checkAssertion, the passkey check of the lock screen (js/security/applock.js pkVerify), against an
+     assertion signed here with a node:crypto P-256 key, as a platform authenticator would make it. */
+  const nc = require("node:crypto");
+  const kp = nc.generateKeyPairSync("ec", { namedCurve: "P-256" });
+  const rawId = nc.randomBytes(16);
+  const pkRec = { id: rawId.toString("base64url"), spki: kp.publicKey.export({ type: "spki", format: "der" }).toString("base64"), alg: -7 };
+  const want = { challenge: nc.randomBytes(32).toString("base64url"), origin: "https://app.example.org", rpId: "app.example.org" };
+  /** An assertion for want, with o overriding a part: {cd (client data fields), rpId, flags, id, key, sig}. */
+  const assertion = (o = {}) => {
+    const cdj = Buffer.from(o.cdRaw != null ? o.cdRaw : JSON.stringify(Object.assign({ type: "webauthn.get", challenge: want.challenge, origin: want.origin }, o.cd || {})));
+    const ad = Buffer.concat([nc.createHash("sha256").update(o.rpId || want.rpId).digest(), Buffer.from([o.flags == null ? 0x05 : o.flags]), Buffer.from([0, 0, 0, 1])]);
+    const sig = o.sig || nc.sign("sha256", Buffer.concat([ad, nc.createHash("sha256").update(cdj).digest()]), o.key || kp.privateKey); // DER, as authenticators give it
+    return { rawId: o.id || rawId, response: { clientDataJSON: cdj, authenticatorData: ad, signature: sig } };
+  };
+  await ok("LKU-06 a good assertion opens the lock", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion(), want), "");
+    const raw = C.derToRaw(nc.sign("sha256", Buffer.from("x"), kp.privateKey)); assert.strictEqual(raw.length, 64, "DER → r ‖ s");
+  });
+  await ok("LKU-07 another credential id, or no assertion → id", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ id: nc.randomBytes(16) }), want), "id");
+    assert.strictEqual(await C.checkAssertion(pkRec, null, want), "id");
+  });
+  await ok("LKU-08 not a webauthn.get, or unreadable client data → type", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ cd: { type: "webauthn.create" } }), want), "type");
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ cdRaw: "{not json" }), want), "type");
+  });
+  await ok("LKU-09 another challenge → challenge", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ cd: { challenge: nc.randomBytes(32).toString("base64url") } }), want), "challenge");
+  });
+  await ok("LKU-10 another origin → origin", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ cd: { origin: "https://evil.example.org" } }), want), "origin");
+  });
+  await ok("LKU-11 another RP id hash, or a short authenticatorData → rp_id; user present or verified missing → flags", async () => {
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ rpId: "evil.example.org" }), want), "rp_id");
+    const short = assertion(); short.response.authenticatorData = short.response.authenticatorData.subarray(0, 36);
+    assert.strictEqual(await C.checkAssertion(pkRec, short, want), "rp_id");
+    for (const f of [0x01, 0x04, 0x00]) assert.strictEqual(await C.checkAssertion(pkRec, assertion({ flags: f }), want), "flags", "flags " + f);
+  });
+  await ok("LKU-12 a signature by another key, or over other data → signature", async () => {
+    const other = nc.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey;
+    assert.strictEqual(await C.checkAssertion(pkRec, assertion({ key: other }), want), "signature");
+    const swapped = assertion(); swapped.response.signature = assertion({ cd: { extra: "1" } }).response.signature;
+    assert.strictEqual(await C.checkAssertion(pkRec, swapped, want), "signature");
+  });
+  await ok("LKU-13 begin: the attempt is counted before the check, and nothing is counted during the back-off", () => {
+    const r0 = { v: 1, kind: "pin", fails: 0, until: 0 };
+    let r = r0;
+    for (let i = 1; i <= C.FREE + 1; i++) { const b = C.begin(r, 1000); assert.strictEqual(b.wait, 0); assert.strictEqual(b.rec.fails, i); r = b.rec; }
+    assert.ok(r.until > 1000, "past the free attempts a back-off starts");
+    const during = C.begin(r, 1000); assert.strictEqual(during.rec, null); assert.strictEqual(during.wait, C.waitLeft(r, 1000));
+    const after = C.begin(r, r.until); assert.strictEqual(after.rec.fails, C.FREE + 2, "after the wait the next attempt counts");
+    assert.deepStrictEqual(C.afterOk(after.rec), Object.assign({}, after.rec, { fails: 0, until: 0 }), "a right secret resets it");
+    assert.strictEqual(r0.fails, 0, "begin does not change the record it is given");
   });
   console.log(`applock.test.js: ${n} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

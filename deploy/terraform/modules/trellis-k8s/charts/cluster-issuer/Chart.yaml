@@ -1,0 +1,8 @@
+# A one-object chart for the cert-manager ClusterIssuer of modules/trellis-k8s. Installed with helm_release so the
+# object is created at apply time, after cert-manager's CRDs exist (a kubernetes_manifest would need them at plan).
+apiVersion: v2
+name: trellis-cluster-issuer
+description: cert-manager ClusterIssuer for the Trellis sync server (ACME HTTP-01 or an internal CA)
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

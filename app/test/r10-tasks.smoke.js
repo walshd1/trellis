@@ -1,8 +1,8 @@
 /* Round-10 tasks package (r10-tasks): bugs and gaps in tasks, recurrence, search and quick add found by the round-10 audit
    (FULL-SUPERPROD / VIKUNJA / TASKWARRIOR / OMNIFOCUS / THINGS / MSTODO / TICKTICK / TODOIST / MINDWTR). Test ids R10T-xx.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/r10-tasks.smoke.js */
+   Run: node app/test/r10-tasks.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
@@ -28,16 +28,16 @@ const T = async (id, fn, o = {}) => {
   browser = await chromium.launch();
 
   /* R10T-01 (HIGH, SP-R04 / VK-D09): the task details' Repeat mode menu switches an existing repeat (it threw "MODES is not defined") */
-  await T("R10T-01", async ({ p, ev, wait, ok, idOf }) => {
+  await T("R10T-01", async ({ p, ev, ok, idOf }) => {
     const id = await idOf("Water the plants");
-    await ev(id => openDrawer(id), id); await wait(300);
-    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "inPlace"); await wait(250);
+    await ev(id => openDrawer(id), id); await settle(p);
+    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "inPlace"); await settle(p);
     ok(await ev(id => S.tasks[id].recurrence.mode === "inPlace", id), "choosing “Move this task's dates forward” sets mode inPlace");
-    await ev(id => completeTask(id), id); await wait(200);
+    await ev(id => completeTask(id), id); await settle(p);
     ok(await ev(id => S.tasks[id].status !== "done" && S.tasks[id].due === "2026-11-19", id), "completing it moves the same task to its next date");
-    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "byDate"); await wait(250);
+    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "byDate"); await settle(p);
     ok(await ev(id => S.tasks[id].recurrence.mode === "byDate", id), "choosing “Add each repeat on its date” sets mode byDate");
-    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "copy"); await wait(250);
+    await p.selectOption('#drawer select[data-act-change="w9d-rmode"]', "copy"); await settle(p);
     ok(await ev(id => !S.tasks[id].recurrence.mode, id), "“Keep a done copy” clears the mode");
   });
 
@@ -56,27 +56,27 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10T-03 (OmniFocus / Things / MS To Do bug 1): one Ctrl+Z undoes completing a repeating task */
-  await T("R10T-03", async ({ p, ev, wait, ok, go, idOf }) => {
+  await T("R10T-03", async ({ p, ev, ok, go, idOf }) => {
     await go("today"); const id = await idOf("Water the plants");
-    await p.click(`#viewBody .row[data-id="${id}"] .check`); await wait(400);
+    await p.click(`#viewBody .row[data-id="${id}"] .check`); await settle(p);
     ok(await ev(id => S.tasks[id].status === "done" && Object.values(S.tasks).some(x => x.copiedFrom === id && !x.deletedAt), id), "ticking it completes it and adds the next one");
     await ev(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur(); });
-    await p.keyboard.press("Control+z"); await wait(300);
+    await p.keyboard.press("Control+z"); await settle(p);
     ok(await ev(id => S.tasks[id].status !== "done" && !Object.values(S.tasks).some(x => x.copiedFrom === id && !x.deletedAt), id), "one Ctrl+Z reopens it and removes the next copy");
   });
 
   /* R10T-04 (TickTick / Todoist bug 4): dragging a repeating task to another day in Upcoming moves its date */
-  await T("R10T-04", async ({ p, ev, wait, ok, go, idOf }) => {
+  await T("R10T-04", async ({ p, ev, ok, go, idOf }) => {
     await go("upcoming"); const id = await idOf("Water the plants");
     // keep the drop target off the window's bottom edge: a scroll between the press and the first move cancels an emulated drag
-    await ev(() => document.querySelector('#viewBody [data-tt-day="2026-11-18"]').scrollIntoView({ block: "center" })); await wait(100);
-    await p.dragAndDrop(`#viewBody .row[data-id="${id}"]`, '#viewBody [data-tt-day="2026-11-18"]'); await wait(400);
+    await ev(() => document.querySelector('#viewBody [data-tt-day="2026-11-18"]').scrollIntoView({ block: "center" })); await settle(p);
+    await p.dragAndDrop(`#viewBody .row[data-id="${id}"]`, '#viewBody [data-tt-day="2026-11-18"]'); await settle(p);
     ok(await ev(id => String(S.tasks[id].due).slice(0, 10) === "2026-11-18", id), "Water the plants moved to Wed 18");
     ok(await ev(() => (Object.values(S.tasks).find(x => x.title === "Draft the first issue") || {}).due === "2026-11-19T17:00"), "the row under the pointer after the page scrolled stays where it was");
   }, { mode: "todoist" });
 
   /* R10T-05 (Taskwarrior bugs 2, 3, 8): one compiler for the search box, saved filters and contexts */
-  await T("R10T-05", async ({ p, ev, wait, ok, go }) => {
+  await T("R10T-05", async ({ p, ev, ok, go }) => {
     await ev(() => {
       createTask({ title: "Alpha job", status: "next", tags: ["work"], priority: 2 }); createTask({ title: "Beta shop", status: "next", tags: ["errand"] });
       createTask({ title: "Gamma hike", status: "next", tags: ["outdoor", "weekend"] }); createTask({ title: "Delta garden", status: "next", tags: ["outdoor"] });
@@ -89,7 +89,7 @@ const T = async (id, fn, o = {}) => {
     ok(pend.box === "Alpha,Beta,Delta,Gamma,paint,report" && !pend.errs.length, "status:pending (Taskwarrior) lists the open tasks: " + pend.box);
     ok((await run(["zebra -stripes"]))[0].errs.length === 0, "a plain word search keeps -word as a word");
     // the search box itself
-    await go("next"); await p.fill("#search", "( +work or +errand )"); await p.press("#search", "Enter"); await wait(400);
+    await go("next"); await p.fill("#search", "( +work or +errand )"); await p.press("#search", "Enter"); await settle(p);
     const rows = await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].map(r => S.tasks[r.dataset.id].title));
     ok(rows.includes("Alpha job") && rows.includes("Beta shop") && !rows.includes("Gamma hike"), "the search box shows both groups: " + rows.join(", "));
     // a context with the same filter
@@ -98,14 +98,14 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10T-06 (OmniFocus / MS To Do bug): time<=15 skips tasks without an estimate when "include tasks without a value" is off */
-  await T("R10T-06", async ({ ev, wait, ok, go }) => {
+  await T("R10T-06", async ({ p, ev, ok, go }) => {
     const fid = await ev(() => {
       createTask({ title: "Short phone", status: "next", contexts: ["phone"], estimate: 10 }); createTask({ title: "No estimate phone", status: "next", contexts: ["phone"] }); createTask({ title: "Long phone", status: "next", contexts: ["phone"], estimate: 60 });
       ACT["new-filter"](document.body, new Event("click"), {}); return null;
     });
-    await wait(400);
+    await settle(p);
     await ev(() => { const m = document.querySelector("#modalWrap"); m.querySelector('input[name="name"]').value = "Quick calls"; const q = m.querySelector('input[name="q"], textarea[name="query"]'); q.value = "@phone & time<=15"; q.dispatchEvent(new Event("input", { bubbles: true })); m.querySelector('input[name="includeNulls"]').checked = false; m.querySelector("button.primary").click(); });
-    await wait(400);
+    await settle(p);
     const f = await ev(() => (S.settings.filters || []).find(x => x.name === "Quick calls"));
     ok(f && f.includeNulls === false, "saved with “include tasks without a value” off");
     await go("filter-" + f.id);
@@ -114,10 +114,10 @@ const T = async (id, fn, o = {}) => {
   });
 
   /* R10T-07 (Todoist bug 1): a timed task with a duration ("tomorrow 10am for 90 min", planned + estimate) is a block on the time grid */
-  await T("R10T-07", async ({ p, ev, wait, ok, go }) => {
+  await T("R10T-07", async ({ p, ev, ok, go }) => {
     const id = await ev(() => { const t = quickAdd("Deep work tomorrow 10am for 90 min"); return (t && t.id) || (Object.values(S.tasks).find(x => x.title === "Deep work") || {}).id; });
     ok(await ev(id => S.tasks[id].planned === "2026-11-17T10:00" && S.tasks[id].estimate === 90, id), "stored as planned 2026-11-17T10:00 with a 90 min estimate");
-    await go("calendar"); await p.click('#viewBody [data-act="tc-mode"][data-v="week"]'); await wait(300);
+    await go("calendar"); await p.click('#viewBody [data-act="tc-mode"][data-v="week"]'); await settle(p);
     const b = await ev(id => { const el = document.querySelector(`#viewBody [data-cal-block="${id}"]`); return el && { day: el.dataset.day, min: +el.dataset.min, dur: +el.dataset.dur, plan: !!document.querySelector(`#calPlan [data-id="${id}"]`) }; }, id);
     ok(b && b.day === "2026-11-17" && b.min === 600 && b.dur === 90, "a 10:00–11:30 block on Tuesday: " + JSON.stringify(b));
     ok(b && !b.plan, "no longer listed as unscheduled in Plan next actions");
@@ -126,7 +126,7 @@ const T = async (id, fn, o = {}) => {
   }, { mode: "todoist", examples: false });
 
   /* R10T-08 (Todoist bugs 2, 3; TickTick bug 1; Taskwarrior gap 8): quick add */
-  await T("R10T-08", async ({ p, ev, wait, ok, go }) => {
+  await T("R10T-08", async ({ p, ev, ok, go }) => {
     const r = await ev(() => {
       S.settings.people = [{ name: "Ann Lee" }, { name: "Bob Brown" }, { name: "Bob Stone" }]; const home = createProject({ name: "Home" }); createProject({ name: "Garden", parentId: home.id });
       const P = (m, q) => { S.settings.quickAddMode = m; const x = parseQuick(q); return { title: x.title, project: x.projectId && S.projects[x.projectId].name, np: x.newProjectName || null, due: x.due || null, priority: x.priority, tags: x.tags, assignee: x.assignee || null }; };
@@ -144,8 +144,8 @@ const T = async (id, fn, o = {}) => {
     r.tw.forEach((x, i) => ok(x.title === "Prune roses" && x.project === "Garden" && x.due === "2026-11-17" && x.priority === 3 && x.tags.join() === "garden", `Taskwarrior attributes in ${["mindwtr", "todoist", "ticktick", "superprod", "vikunja", "trellis"][i]} mode: ` + JSON.stringify(x)));
     // TickTick look → "Apply all" switches quick add to TickTick syntax
     await ev(() => { S.settings.quickAddMode = "mindwtr"; saveSettings(); }); await go("settings/appearance");
-    await p.click('[data-sec="lf-look"] input[value="ticktick"]', { force: true }); await wait(300);
-    await p.click('.lf-offer [data-v="both"]'); await wait(300);
+    await p.click('[data-sec="lf-look"] input[value="ticktick"]', { force: true }); await settle(p);
+    await p.click('.lf-offer [data-v="both"]'); await settle(p);
     ok(await ev(() => S.settings.quickAddMode === "ticktick" && S.settings.lookFeel === "ticktick"), "TickTick look → Apply all → TickTick quick-add syntax");
   });
 
@@ -194,14 +194,16 @@ const T = async (id, fn, o = {}) => {
     // Copy task ID: row menu and editor menu
     await ev(() => { window.__copied = []; navigator.clipboard.writeText = s => { window.__copied.push(s); return Promise.resolve(); }; });
     await go("next"); const id = await idOf("Choose a paint colour");
-    await ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"]`); const bb = r.getBoundingClientRect(); window.Interact.openMenu(id, bb.right - 10, bb.top + 10); }, id); await wait(200);
-    await p.click('[data-cm="copy-id"]'); await wait(200);
-    await ev(id => openDrawer(id), id); await wait(200); await p.click('#drawer [data-act="d-menu"]'); await wait(150); await p.click('#drawer [data-act="d-copy-id"]'); await wait(200);
+    await ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"]`); const bb = r.getBoundingClientRect(); window.Interact.openMenu(id, bb.right - 10, bb.top + 10); }, id); await settle(p);
+    await p.click('[data-cm="copy-id"]'); await settle(p);
+    await ev(id => openDrawer(id), id); await settle(p); await p.click('#drawer [data-act="d-menu"]'); await settle(p); await p.click('#drawer [data-act="d-copy-id"]'); await settle(p);
     ok(await ev(id => window.__copied.length === 2 && window.__copied.every(x => x === id), id), "Copy task ID in the row menu and in the editor menu");
     // [[task:id|label]] in a row with Details on
     const tgt = await idOf("Pick up new cabinet handles");
     await ev(([id, tgt]) => { updateTask(id, { notes: `See [[task:${tgt}|Target task]] soon` }); closeDrawer(); S.settings.showDetails = true; lpSet("details:next", true); saveSettings(); }, [id, tgt]);
-    await go("next"); await wait(200);
+    await go("next");
+    // the list redraws after the edit, the closed editor and the settings change: wait for the row to settle on the link
+    await p.waitForFunction(id => !!document.querySelector(`#viewBody .row[data-id="${id}"] .row-desc .md-link`), id, { timeout: 10000 }).catch(() => {});
     const desc = await ev(id => { const d = document.querySelector(`#viewBody .row[data-id="${id}"] .row-desc`); return d && { text: d.textContent, link: (d.querySelector(".md-link") || {}).dataset }; }, id);
     ok(desc && desc.text === "See Target task soon" && desc.link && desc.link.id === tgt, "the row shows the label as a link: " + JSON.stringify(desc));
     // project notes as Markdown in the header

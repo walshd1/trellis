@@ -12,12 +12,12 @@
  *   the per-list cursor in settings gxTasks.lists[id].since / fullAt (this device).
  * Conflicts: both sides changed since the last sync → the newer change wins (Google's updated vs the task's updatedAt); the
  *   losing version goes into the task's activity history (apply.log). Import-only mode never writes to Google.
- * Tests: test/h-gtasks.test.js (Node, against test/fixtures/fake-google.js), test/h-gtasks.smoke.js (page). Setup:
+ * Tests: test/google-tasks.test.js (Node, against test/fixtures/fake-google.js), test/google-tasks.smoke.js (page). Setup:
  *   docs/google-tasks.md.
  */
 "use strict";
 const GTasks = (() => {
-  const G = (() => { try { return GX; } catch (e) { return require("./sources.js"); } })(); // the page's GX, else Node
+  const G = (() => { try { return Sources; } catch (e) { return require("./sources.js"); } })(); // the page's Sources, else Node
   const API = "https://tasks.googleapis.com/tasks/v1";
   const SCOPE = "https://www.googleapis.com/auth/tasks";
   const NOTES_MAX = 8192, TITLE_MAX = 1024, DAY = 864e5;

@@ -16,38 +16,24 @@
           before the gate (in route(), ahead of the bearer check) that would honour a member token.
    SA-04  outside /v1 (CalDAV, MCP, calendar, broker, push actions, incoming webhooks, the web app and any later public page):
           a member token as a bearer changes no answer (the same status as without a token).
-   SA-05  the gate runs before the API-token scope check and does not change server, API or capture tokens. */
+   SA-05  the gate runs before the API-token scope check and does not change server, API or capture tokens.
+   SA-06  the same coverage from the inbound gate's own table (no reading of the source): every family of an
+          authenticated /v1 entry has a POLICY entry, and every POLICY family is a family of a /v1 entry. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const http = require("node:http");
 const A = require("../src/space-authz");
+const I = require("../src/inbound");
+const { buildRoutes, MESSAGES } = require("../src/inbound-routes");
 const { startSpaces, TOKEN_A } = require("./helpers");
 
-const SRC = path.join(__dirname, "..", "src");
-const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
-function sources() { return fs.readdirSync(SRC).filter(f => f.endsWith(".js") && f !== "space-authz.js").map(f => ({ f, src: strip(fs.readFileSync(path.join(SRC, f), "utf8")) })); }
-/** The /v1 route families in the source, as {family: [file, …]}. */
-function discoverFamilies() {
-  const out = {};
-  const add = (fam, f) => { (out[fam] = out[fam] || new Set()).add(f); };
-  for (const { f, src } of sources()) {
-    for (const m of src.matchAll(/\bseg\[0\]\s*[!=]==?\s*["'`]([a-z0-9][a-z0-9_-]*)["'`]/g)) add(m[1], f);
-    for (const m of src.matchAll(/["'`]([a-z0-9][a-z0-9_-]*)["'`]\s*[!=]==?\s*seg\[0\]/g)) add(m[1], f);
-    for (const m of src.matchAll(/(?<![\w\\])\/v1\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/\\\/v1\\\/([a-z0-9][a-z0-9_-]*)/g)) add(m[1], f);
-    for (const m of src.matchAll(/Object\.hasOwn\((\w+),\s*seg\[0\]\)/g)) {
-      const i = src.search(new RegExp(`\\b(?:const|let|var)\\s+${m[1]}\\s*=\\s*\\{`)); if (i < 0) continue;
-      let depth = 0, j = src.indexOf("{", i), start = j;
-      for (; j < src.length; j++) { if (src[j] === "{") depth++; else if (src[j] === "}" && --depth === 0) break; }
-      const body = src.slice(start + 1, j); let d = 0, top = "";
-      for (const ch of body) { if (ch === "{" || ch === "[") d++; else if (ch === "}" || ch === "]") d--; else if (d === 0) top += ch; }
-      for (const k of top.matchAll(/["']?([a-z0-9][a-z0-9_-]*)["']?\s*:/g)) add(k[1], f);
-    }
-  }
-  return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, [...v]]));
-}
+const RD = require("./route-discovery");
+/** The /v1 route families in src/ and src/handlers/ (SRV-02 step 4), as {family: [file, …]}: the shared scan of route-discovery.js. */
+const discoverFamilies = () => RD.discoverFamilies(RD.srcFiles(["space-authz.js"]));
+/** src/*.js and src/handlers/*.js (but src/space-authz.js), comments stripped, as [{f, src}]. */
+const sources = () => RD.srcFiles(["space-authz.js"]).map(f => ({ f, src: RD.read(f) }));
 
 /* The expectation table (plan 2.3): what a role may do. Anything not listed here is denied. rank: pending 0 … owner 5. */
 const R = A.RANK;
@@ -62,6 +48,7 @@ function EXPECT(role, M, s) {
     if (sub[0] === "shared") return READ(M) || (M === "PUT" && sub.length === 2);
     if (sub[0] === "comments" && sub.length === 1) return M === "POST";
     if (sub[0] === "members" && sub.length === 2) return M === "DELETE";
+    if (sub[0] === "guest-projects") return READ(M) || (M === "POST" && sub.length === 3 && sub[2] === "intake"); // G11
     return false;
   }
   const crud = ["tasks", "projects", "areas", "sections"];
@@ -88,6 +75,8 @@ function EXPECT(role, M, s) {
     if (sub[0] === "comments" && sub.length === 1) return M === "POST" ? r >= R.commenter : READ(M) && r >= R.viewer; // S4; S8: the sealed comment log
     if (sub[0] === "roster" && sub.length === 1) return (READ(M) || M === "POST") && r >= R.viewer; // S8: the roster's signed rules decide a POST
     if (sub[0] === "keys" && sub.length === 2 && sub[1] === "mine") return READ(M) && r >= R.viewer; // S8
+    if (sub[0] === "convert" && sub.length === 1) return M === "POST" && r >= R.owner; // WS4 G9
+    if ((sub[0] === "keys" || sub[0] === "rejoin") && sub.length === 1) return M === "POST" && r >= R.viewer; // WS4 G9/G10
     // round "collab" (src/space-collab.js): viewers read the chat, commenters and up post to it and send notices; every
     // member reads its own inbox and registers its own push subscription
     if (sub[0] === "chat" && sub.length === 1) return M === "POST" ? r >= R.commenter : READ(M) && r >= R.viewer;
@@ -97,7 +86,7 @@ function EXPECT(role, M, s) {
     // round 10: pages shared with me (any member reads; editing needs editor on the page: the route), share and project-role
     // management (admins)
     if (sub[0] === "shared") return (READ(M) || (M === "PUT" && sub.length === 2)) && r >= R.viewer;
-    if ((sub[0] === "shares" || sub[0] === "project-roles") && sub.length === 1) return (READ(M) || M === "POST") && r >= R.admin;
+    if ((sub[0] === "shares" || sub[0] === "project-roles" || sub[0] === "project-shares") && sub.length === 1) return (READ(M) || M === "POST") && r >= R.admin; // G11: project-shares
     return false;
   }
   return false;
@@ -136,6 +125,20 @@ describe("shared-space role gate: route coverage", () => {
     const stale = [...declared].filter(f => !Object.hasOwn(found, f));
     assert.deepEqual(stale, [], "POLICY entries whose route family no longer exists in src/");
     for (const f of ["tasks", "data", "delta", "events", "attachments", "calendar-feed", "email-in", "spaces"]) assert.ok(Object.hasOwn(found, f), "discovery finds " + f);
+  });
+
+  test("SA-06 every authenticated /v1 family of the inbound gate is in POLICY, and every POLICY family is a /v1 family of the gate", () => {
+    const all = I.createGate({ routes: buildRoutes({ maxJsonBody: 1024 }), messages: MESSAGES, config: { maxJsonBody: 1024 } }).table.filter(e => e.parts[0] === "v1" && e.parts[1]);
+    const table = all.filter(e => e.authed);
+    const declared = new Set(A.families());
+    // a family is the entry's first segment after /v1, or each POLICY family a parameter there accepts (/v1/:secretUrl);
+    // POLICY also names the public /v1 families (join, health, connect, …) that a member token must not change
+    const inGate = fam => all.some(e => e.parts[1] === fam || (e.parts[1][0] === ":" && e.params && e.params[e.parts[1].slice(1)] && e.params[e.parts[1].slice(1)].test(fam)));
+    const literal = new Set(table.filter(e => e.parts[1][0] !== ":").map(e => e.parts[1]));
+    assert.deepEqual([...literal].filter(f => !declared.has(f)), [], "gate families with no POLICY entry (src/space-authz.js)");
+    assert.deepEqual([...declared].filter(f => !inGate(f)), [], "POLICY families no /v1 gate entry serves");
+    for (const e of table.filter(e => e.parts[1][0] === ":")) assert.ok([...declared].some(f => e.params[e.parts[1].slice(1)].test(f)), "a POLICY family for " + e.id);
+    assert.ok(literal.size > 30, String(literal.size));
   });
 
   test("SA-02 every family × path × method × role: the gate matches the expectation table, over HTTP too", async () => {
@@ -217,5 +220,3 @@ describe("shared-space role gate: route coverage", () => {
     assert.equal((await h.api("GET", "/v1/spaces", { token: TOKEN_A })).status, 200);
   });
 });
-
-module.exports = { discoverFamilies };

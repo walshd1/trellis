@@ -1,0 +1,17 @@
+[
+ {
+  "check": "typing detection",
+  "want": [
+   "xi:true/false/false",
+   "xc:false/false/false",
+   "xe:true/true/false",
+   "xb:true/true/false",
+   "xr:false/false/false",
+   "xp:true/false/false",
+   "xu:true/false/false",
+   "xn:false/false/false",
+   "none:false",
+   "null el throws"
+  ]
+ }
+]

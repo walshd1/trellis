@@ -8,7 +8,7 @@
    drawn).
    ACT handlers: tc-mode, tc-day, tc-nav. Registers: ROUTES, AFTER, Layer points: act:tc-mode, act:tc-day, act:tc-nav.
      Routes: calendar.
-   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, d-calendar.smoke.js. */
+   Tests: ui-calendar.smoke.js, ui-sp.smoke.js, w13-wave-e.smoke.js, calendar-lazy.smoke.js. */
 "use strict";
 
 const CAL_HOUR = 48;                 // px per hour in the time grid

@@ -1,6 +1,6 @@
-/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; window.W5B_SANDBOX; prefix w5b).
+/* Sandbox: sample data in memory, never saved or synced, with Reset and Exit (W5BUI.enterSandbox; Sandbox.active; prefix w5b).
  * Loaded by a classic script tag in index.html. While open, the Store writes to a no-op backend (Sandbox.useStore), so
- * nothing reaches the library or sync; backups, live upload / push and page storage check W5B_SANDBOX.
+ * nothing reaches the library or sync; backups, live upload / push and page storage check Sandbox.active.
  * ACT: w5b-sb-open, w5b-sb-go, w5b-sb-reset, w5b-sb-exit. Settings: the "Sandbox (sample data)"
  * section. Tests: test/wave5-big.smoke.js. */
 "use strict";
@@ -25,6 +25,7 @@
     const extra = [["Sketch the garden plan", "next", ["home"]], ["Reply to the venue about dates", "waiting", []], ["Renew the passport", "next", ["errands"]]];
     extra.forEach(([title, status, contexts]) => createTask({ title, status, contexts, tags: ["example"], assignee: status === "waiting" ? "Priya" : "" }));
     try { if (typeof window.W6U_SB_FILL === "function") window.W6U_SB_FILL(); } catch (e) { console.error(e); } // wave 6: localised samples with checklists (js/core/sandbox-samples.js)
+    lzJS("notes/sandbox-pages").then(() => SandboxPages.fill(), console.error); // sample pages (lazy)
   }
   /** Open the sandbox (refused while a sync runs): save pending edits, flush the real store, switch to a no-op store,
    * clear the selection and filters, fill the samples, show the banner and go to the Inbox. */
@@ -34,7 +35,7 @@
     leaveOwn();
     try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
     try { const c = TS() && TS().current; if (c && c.flush) c.flush(); } catch (e) {}
-    W.sandbox = true; window.W5B_SANDBOX = true;
+    W.sandbox = true; // Sandbox.active (js/core/core-persist.js): what the stores, sync and backups check
     W.realStore = Sandbox.useStore(NOOP_STORE);
     try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) {}
     if (typeof closeDrawer === "function" && S.openId) closeDrawer();
@@ -62,13 +63,14 @@
     try { c.result = Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); } catch (e) { console.error(e); c.result = Promise.reject(e); }
     return false;
   });
-  SETTINGS_SECTIONS.push({ id: "w5b-sandbox", title: () => IT("sbSection", "Sandbox (sample data)"), html: () => `<p class="muted w5b-small">${esc(IT("sbHelp", "Try Trellis, record a video or take screenshots with fictional sample data. Your library stays separate: nothing you do in the sandbox is saved or synced."))}</p>
-    <div class="fl-inline">${W.sandbox ? `<button type="button" class="btn" data-act="w5b-sb-reset">${esc(IT("sbReset", "Reset"))}</button><button type="button" class="btn primary" data-act="w5b-sb-exit">${esc(IT("sbExit", "Exit"))}</button>` : `<button type="button" class="btn" data-act="w5b-sb-open">${esc(IT("sbOpen", "Open sandbox…"))}</button>`}</div>` });
+  // Settings → Sandbox (sample data): its HTML is in js/core/sandbox-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-sandbox", { files: ["js/core/sandbox-section.js"], area: "core", kb: 1 });
+  Lazy.settings("w5b-sandbox", { id: "w5b-sandbox", title: () => IT("sbSection", "Sandbox (sample data)") });
   // Integrations that would reach outside stay off in the sandbox.
   const sbGuard = fn => function () { if (W.sandbox) return Promise.reject({ code: "sandbox", message: IT("sbNoSync", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); };
-  if (typeof GX !== "undefined") {
-    if (GX.cal && typeof GX.cal.run === "function") GX.cal.run = sbGuard(GX.cal.run);
-    Object.values(GX.SOURCES || {}).forEach(d => ["fetch", "close", "reopen"].forEach(k => { if (typeof d[k] === "function" && !d["w5b" + k]) { d[k] = sbGuard(d[k]); d["w5b" + k] = true; } }));
+  if (typeof Sources !== "undefined") {
+    if (Sources.cal && typeof Sources.cal.run === "function") Sources.cal.run = sbGuard(Sources.cal.run);
+    Object.values(Sources.SOURCES || {}).forEach(d => ["fetch", "close", "reopen"].forEach(k => { if (typeof d[k] === "function" && !d["w5b" + k]) { d[k] = sbGuard(d[k]); d["w5b" + k] = true; } }));
   }
   Object.assign(W._h, { sbGuard, banner });
 

@@ -1,7 +1,7 @@
 /* Trellis interactions: quick-add token suggestions, capture Focus star and destination, task context menu
    (right-click / long-press), Ctrl/Cmd and Shift multi-select, clipboard shortcuts and #task-<id> deep links.
    Clean-room implementation of behaviour described in the Mindwtr desktop and mobile docs.
-   Loads at start-up (an index.html script), main global W13A.
+   Loads at start-up (an index.html script), main global InlineRename.
    ACT handlers: qa-star, qa-dest, qa-sec, form:cm-newproj, cl-pick, row-menu, w13a.undo, w13a.f2, w13a.cal.
      Registers: AFTER ×2, SETTINGS_SECTIONS, Layer points: interact:openMenu. Settings written: calendarSystem.
      Stored: layout f2Mode, layout undoToasts. Strings: common.*, drawer.*, interact.*, qa.*, toast.*, tpl.*, w13a.*,
@@ -25,7 +25,7 @@
   /** Take a #task-<id> deep link off the address bar: remember the id for openPending and put back the route that was showing. → whether there was one. */
   function takeTaskHash() {
     const m = String(location.hash || "").match(TASK_RE); if (!m) return false;
-    pendingTask = m[1];
+    pendingTask = TrellisInbound.id(m[1]); // inbound boundary (lib/inbound.js): never __proto__ / constructor / prototype
     const back = S.route && !TASK_RE.test(S.route) ? S.route : "";
     try { history.replaceState(null, "", String(location.href).split("#")[0] + (back ? "#" + back : "")); }
     catch (e) { try { location.hash = back; } catch (e2) {} }
@@ -35,7 +35,7 @@
   function openPending() {
     if (!pendingTask || !S.ready) return;
     const id = pendingTask; pendingTask = null;
-    if (S.tasks[id]) openDrawer(id); else toast(IT("interact.linkMissing"));
+    if (Object.prototype.hasOwnProperty.call(S.tasks, id)) openDrawer(id); else toast(IT("interact.linkMissing"));
   }
   takeTaskHash(); // at load, before main.js reads the hash for its first route
   window.addEventListener("hashchange", () => { if (takeTaskHash()) openPending(); }); // registered before main.js's listener
@@ -270,7 +270,7 @@
      4. Task context menu (right-click, long-press, Shift+F10 / Menu key)
      === */
   const ROW_SEL = '.row[data-id], .kcard[data-id], .kb-card[data-id], tr[data-act="open"][data-id]';
-  const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0 };
+  const CM = { ids: [], panel: null, x: 0, y: 0, openedAt: 0, id: null, via: null };
   let menu = null;
   /** The task context menu (#ctxMenu), made on first use: a click on an item runs it, a date input in it sets that date, and it has no browser menu of its own. */
   function menuEl() {
@@ -282,13 +282,19 @@
     return menu;
   }
   const targets = () => CM.ids.map(id => S.tasks[id]).filter(Boolean);
-  function closeMenu() { if (menu && !menu.hidden) { menu.hidden = true; CM.ids = []; CM.panel = null; } }
-  /** Open the context menu at (x, y) for a task, or for the whole selection when the task is part of a larger one; panel opens a submenu straight away. Focuses the first item. */
-  function openMenu(id, x, y, panel) {
+  const closeMenu = () => Menu.close(menu); // js/core/ui-helpers.js: the hiding and the reset are in openMenu's close
+  /** Open the context menu at (x, y) for a task, or for the whole selection when the task is part of a larger one; panel opens a submenu straight away;
+   * via names what opened it, for the menu's slot (Pipes "menu:task"). Focuses the first item. */
+  function openMenu(id, x, y, panel, via) {
     if (!S.tasks[id]) return;
     CM.ids = S.sel.has(id) && S.sel.size > 1 ? [...S.sel].filter(x => S.tasks[x]) : [id];
-    CM.panel = panel || null; CM.x = x; CM.y = y; CM.openedAt = Date.now();
-    drawMenu(); const first = menu.querySelector("button:not([disabled])"); if (first) first.focus({ preventScroll: true });
+    CM.panel = panel || null; CM.x = x; CM.y = y; CM.openedAt = Date.now(); CM.id = id; CM.via = via || null;
+    drawMenu(); if (!menu || menu.hidden) return;
+    Menu.open(menu, { close() { menu.hidden = true; CM.ids = []; CM.panel = null; }, keys: e => { // the arrows, Escape, Tab and the outside press: js/core/ui-helpers.js Menu
+      const a = document.activeElement;
+      if (e.key === "ArrowRight" && a && a.dataset.cm === "panel") a.click(); else if ((e.key === "ArrowLeft" || e.key === "Backspace") && CM.panel && !isTyping(e.target)) runMenu("back"); else return false;
+      return true;
+    } });
   }
   /** One context menu item: a menuitem button with data-cm, an icon (or a spacer) and its label. */
   const mb = (cm, label, icon, extra = "") => `<button type="button" role="menuitem" data-cm="${cm}" ${extra}>${icon ? ic(icon) : `<span class="cm-sp"></span>`}<span class="cm-l">${label}</span></button>`;
@@ -329,6 +335,7 @@
         if (!cs.length && !tg.length) h += `<p class="cm-empty">${esc(IT("interact.noLabels"))}</p>`;
       }
     } else {
+      h = Pipes.run("menu:task", "", { id: CM.id, via: CM.via, tasks: ts }); // the slot at the top (js/views/view-options.js: Complete as of …)
       if (!one) h += `<div class="cm-h">${esc(IT("interact.nSelected", 0, { count: ts.length }))}</div>`;
       if (one) h += mb("open", esc(IT("interact.open")), "edit") + mb("rename", esc(L("tpl.rename")), "");
       h += mb("done", esc(allDone ? IT("interact.reopen") : IT("interact.complete")), allDone ? "review" : "check");
@@ -342,24 +349,16 @@
       h += "<hr>" + (one ? mb("dup", esc(IT("interact.duplicate")), "copy") : "") + mb("copy-title", esc(one ? IT("interact.copyTitle") : IT("interact.copyTitles")), "copy") + (one ? ((one.notes || "").trim() ? mb("copy-desc", esc(L("w13a.copyNotes")), "") : "") + mb("copy-details", esc(L("drawer.copyDetails")), "") + mb("copy-link", esc(IT("interact.copyLink")), "link") + mb("copy-id", esc(LX("r10t.copyId", "Copy task ID")), "") : "");
       h += "<hr>" + mb("archive", esc(IT("interact.archive")), "archive") + mb("cancel", esc(IT("interact.cancel")), "x") + mb("trash", esc(IT("interact.trash")), "trash", `class="danger"`);
     }
-    m.innerHTML = h; m.hidden = false;
-    const w = m.offsetWidth, hh = m.offsetHeight;
-    m.style.left = Math.max(8, Math.min(CM.x, window.innerWidth - w - 8)) + "px";
-    const tb = document.getElementById("tabbar"); const tbr = tb && getComputedStyle(tb).display !== "none" ? tb.getBoundingClientRect() : null;
-    const bottom = tbr && tbr.height ? Math.min(window.innerHeight, tbr.top) : window.innerHeight; // keep clear of the phone tab bar
-    m.style.maxHeight = Math.max(160, bottom - 16) + "px";
-    m.style.top = Math.max(8, Math.min(CM.y, bottom - Math.min(hh, bottom - 16) - 8)) + "px";
-    // Other modules (e.g. inline "New project") add rows after this runs: re-clamp once they have.
-    requestAnimationFrame(() => { if (m.hidden) return; const h2 = m.offsetHeight; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top) || 8, bottom - h2 - 8)) + "px"; });
+    m.innerHTML = h; m.hidden = false; Menu.place(m, CM.x, CM.y);
   }
   /** Give a task a status from the menu: done completes it, a done task being moved elsewhere is reopened first. */
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
   const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "copy-id", "rename", "copy-desc", "copy-details"]); // change no task
-  const bulkGate = (n, run) => (globalThis.TW2 && TW2.confirmBulk ? TW2.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
+  const bulkGate = (n, run) => (globalThis.TwTimers && TwTimers.confirmBulk ? TwTimers.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
   /** Run a context menu command on its targets (several tasks ask for confirmation first where Taskwarrior's bulk limit says so), then close the menu or redraw it for a submenu. */
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
-    if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(ts.length)) {
+    if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(ts.length)) {
       const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; CM.gated = true; try { runMenu(cm, v); } finally { CM.gated = false; CM.ids = []; } }); return;
     }
     const ids = ts.map(t => t.id); let keep = false;
@@ -398,7 +397,7 @@
       case "copy-id": copy(ids[0], LX("r10t.copiedId", "Task ID copied")); break; // Mindwtr: the id for [[task:id]] links, the CLI and the API
       case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
       case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (js/tasks/drawer.js)
-      case "rename": closeMenu(); W13A.rename(ids[0]); return;
+      case "rename": closeMenu(); InlineRename.rename(ids[0]); return;
       case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
       case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
       default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
@@ -413,7 +412,7 @@
   // "New project" inside Move to project (right-click menu, row ⋯ menu, Shift+F10): create it and move the menu's tasks there.
   ACT["form:cm-newproj"] = f => {
     const name = f.name.value.trim(); if (!name) return; const prev = targets().map(t => [t.id, t.projectId || null, t.sectionId || null]);
-    if (prev.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(prev.length)) { const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; try { ACT["form:cm-newproj"]({ name: { value: name, blur() {} } }); } finally { CM.ids = []; } }); return; }
+    if (prev.length > 1 && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(prev.length)) { const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; try { ACT["form:cm-newproj"]({ name: { value: name, blur() {} } }); } finally { CM.ids = []; } }); return; }
     const p = createProject({ name }); prev.forEach(([id]) => updateTask(id, { projectId: p.id }));
     closeMenu(); toast(IT("interact.movedNewProject", "Created {name} and moved {count} there", { name, count: prev.length }), () => { prev.forEach(([id, pid, sid]) => { if (S.tasks[id]) updateTask(id, { projectId: pid, sectionId: sid }); }); if (typeof purgeProject === "function") purgeProject(p.id); });
     scheduleRender();
@@ -426,21 +425,7 @@
     if (Date.now() - CM.openedAt < 700 && CM.ids[0] === row.dataset.id && menu && !menu.hidden) return; // long-press already opened it
     openMenu(row.dataset.id, e.clientX, e.clientY);
   });
-  document.addEventListener("pointerdown", e => { if (menu && !menu.hidden && !menu.contains(e.target)) closeMenu(); }, true);
-  document.addEventListener("wheel", e => { if (menu && !menu.hidden && !menu.contains(e.target)) closeMenu(); }, { passive: true, capture: true });
-  window.addEventListener("resize", () => closeMenu());
   document.addEventListener("keydown", e => {
-    if (menu && !menu.hidden) {
-      const items = [...menu.querySelectorAll("button:not([disabled])")]; const i = items.indexOf(document.activeElement);
-      if (e.key === "Escape") { closeMenu(); }
-      else if (e.key === "ArrowDown") { (items[(i + 1) % items.length] || items[0]).focus(); }
-      else if (e.key === "ArrowUp") { (items[(i - 1 + items.length) % items.length] || items[0]).focus(); }
-      else if (e.key === "ArrowRight" && document.activeElement && document.activeElement.dataset.cm === "panel") document.activeElement.click();
-      else if ((e.key === "ArrowLeft" || e.key === "Backspace") && CM.panel && !isTyping(e.target)) runMenu("back");
-      else if (e.key === "Tab") { closeMenu(); return; }
-      else return;
-      e.preventDefault(); e.stopImmediatePropagation(); return;
-    }
     if ((e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) && !isTyping(e.target) && !modalOpen()) {
       const row = $("#viewBody .row.kb[data-id]") || (S.openId ? $(`#viewBody [data-id="${CSS.escape ? CSS.escape(S.openId) : S.openId}"]`) : null) || (S.sel.size ? $(`#viewBody [data-id="${CSS.escape(String([...S.sel][0]))}"]`) : null);
       if (!row) return; e.preventDefault(); const r = row.getBoundingClientRect(); openMenu(row.dataset.id, r.left + 24, r.top + Math.min(r.height, 28));
@@ -706,10 +691,10 @@
   `);
 })();
 /* Round 10 wave A (w13a.*): Undo notices on/off, F2 mode, Calendar system (core.js fmtDateCal); inline-rename.js on first use */
-const W13A = (() => {
+const InlineRename = (() => {
   let P = null;
-  /** Load js/tasks/inline-rename.js once (W13AX); a failed load can be retried. */
-  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/inline-rename.js"; s.onload = () => res(W13AX); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
+  /** Load js/tasks/inline-rename.js once (InlineRenameParts); a failed load can be retried. */
+  const load = () => P || (P = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/tasks/inline-rename.js"; s.onload = () => res(InlineRenameParts); s.onerror = () => { P = null; rej(); }; document.head.appendChild(s); }));
   const f2Row = () => { const m = lpGet("f2Mode"); return m ? m === "row" : document.body.classList.contains("lf-mindwtr"); };
   /** A labelled select for Settings with data-act-change a, its options [[value, label]] and cur selected. */
   const sel = (a, cur, o) => `<label class="lbl">${esc(L(a))}<select class="ctl" data-act-change="${a}">${o.map(([v, l]) => `<option value="${v}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
@@ -721,6 +706,6 @@ const W13A = (() => {
   Object.assign(SETTINGS_CATEGORY_OF, { "w13a-undo": "keyboard", "w13a-f2": "keyboard", "w13a-cal": "general" });
   ACT["w13a.undo"] = el => lpSet("undoToasts", el.checked ? null : false);
   ACT["w13a.f2"] = el => lpSet("f2Mode", el.value);
-  ACT["w13a.cal"] = el => { S.settings.calendarSystem = el.value === "gregory" ? null : el.value; saveSettings(); headKey = null; scheduleRender(); };
+  ACT["w13a.cal"] = el => { setSetting("calendarSystem", el.value === "gregory" ? null : el.value); invalidateHeader(); scheduleRender(); };
   return { load, f2Row, rename: id => (load().then(x => x.rename(id)), true), font: () => load().then(x => x.font()) };
 })();

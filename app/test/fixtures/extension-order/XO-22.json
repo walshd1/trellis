@@ -1,0 +1,17 @@
+[
+ {
+  "check": "calendar titles",
+  "want": [
+   "month:November 2026",
+   "week:Nov 16 – Nov 22, 2026",
+   "day:Tuesday, November 17, 2026",
+   "schedule:Nov 17 – Jan 15, 2027",
+   "year:2026",
+   "3day:November 2026"
+  ]
+ },
+ {
+  "check": "year title on screen",
+  "want": "2027"
+ }
+]

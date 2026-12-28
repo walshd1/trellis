@@ -7,6 +7,8 @@
  *  - Word documents (.docx): a small pure-JS reader of the OOXML package (word/document.xml, numbering, relationships, media):
  *    headings (Heading 1–6, Title), paragraphs with bold / italic / underline / strike / links / line breaks, bulleted and
  *    numbered lists with levels, tables, and pictures (data: images).
+ *  - OpenDocument text (.odt): content.xml's headings, paragraphs, lists, tables, inline styles, links and pictures
+ *    (the reader is in docs-io-readers.js).
  *  - Obsidian vaults (.zip with a .obsidian/ folder, or wiki-linked Markdown without Notion ids) into ordinary pages: folders
  *    become parent pages, notes pages; [[Note]], [[Note|alias]], [[Note#Heading]] become page links; ![[image.png]] and
  *    ![](image.png) become images; front matter's title and tags are kept (tags as a "Tags:" line). The slip-box importer
@@ -35,7 +37,7 @@ const DocsIO = (() => {
   /* ---------- Markdown ZIP: images next to the Markdown ---------- */
   async function inlineZipImages(entries) {
     const byPath = new Map(entries.map(e => [norm(e.name).toLowerCase(), e]));
-    const cache = new Map(); let n = 0;
+    const cache = new Map();
     const out = [];
     for (const e of entries) {
       if (!/\.md$/i.test(e.name)) { out.push(e); continue; }
@@ -46,11 +48,11 @@ const DocsIO = (() => {
         const p = norm((here ? here + "/" : "") + dec(u)).toLowerCase(); const img = byPath.get(p); const mime = IMG_EXT[extOf(p)];
         if (!img || !mime) continue;
         if (!cache.has(p)) cache.set(p, await dataUrlOf(img.data, mime));
-        text = text.split(m[0]).join(`![${m[1]}](${cache.get(p)})`); n++;
+        text = text.split(m[0]).join(`![${m[1]}](${cache.get(p)})`);
       }
       out.push({ name: e.name, text, data: e.data });
     }
-    W.lastInlined = n; return out;
+    return out;
   }
   AFP.importers.push({ prepZip: inlineZipImages });
 
@@ -80,6 +82,7 @@ const DocsIO = (() => {
   async function docxToMd(bytes) { return (await readers()).docxToMd(bytes); }
   async function importDocx(f, parentId) { return (await readers()).importDocx(f, parentId); }
   AFP.importers.push({ match: f => /\.docx$/i.test(f.name), run: async (f, parentId) => ({ pages: [await importDocx(f, parentId)] }) });
+  AFP.importers.push({ match: f => /\.odt$/i.test(f.name), run: async (f, parentId) => ({ pages: [await (await readers()).importOdt(f, parentId)] }) }); // OpenDocument text (docs-io-readers.js)
 
   /* ---------- Obsidian vault → ordinary pages ---------- */
   const isVault = ents => ents.some(e => /(^|\/)\.obsidian\//.test(e.name)) || (!ents.some(e => /\.csv$/i.test(e.name)) && !ents.some(e => /\s[0-9a-f]{32}\.md$/i.test(e.name)) && ents.some(e => /\.md$/i.test(e.name) && /\[\[[^\]]+\]\]/.test(utf8(e.data).slice(0, 200000))));
@@ -89,6 +92,9 @@ const DocsIO = (() => {
 
   /* ---------- export: Copy as Markdown ---------- */
   AFP.moreItems.push((p, b) => b("dxi-copymd", "copy", IT("io.copyMd", "Copy as Markdown")));
+  /* Check web links (js/notes/link-check.js, loaded on first use; test/wiki-tools.smoke.js WKT-12) */
+  Lazy.group("linkcheck", { files: ["js/notes/link-check.js"], area: "notes", kb: 5 }); Lazy.act("linkcheck", "dxl-open", "dxl-run");
+  AFP.moreItems.push((p, b) => b("dxl-open", "link", IT("lk.menu", "Check web links…")));
   ACT["dxi-copymd"] = (el, e, c) => { closeModal(); const p = DX.page(c.v); if (p) DX.copy(AFP.pageMd(p), IT("io.copiedMd", "Copied the page as Markdown")); };
 
   W._h = { utf8, IMG_EXT, extOf, norm, dirOf, dec, dataUrlOf }; // for js/notes/docs-io-readers.js

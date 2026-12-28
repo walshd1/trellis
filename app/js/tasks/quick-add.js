@@ -7,13 +7,12 @@
 "use strict";
 (() => {
   const IT = LXP("w5u.");
-  const $all = $$;
   const mode = () => S.settings.quickAddMode || "mindwtr";
   const norm = s => String(s || "").trim().toLowerCase();
   const escRe = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
   /* ======================================================================
-     2. TODOIST QUICK ADD: #Inbox /Section, "* " uncompletable; add above / below in any list
+     TODOIST QUICK ADD: #Inbox /Section, "* " uncompletable; add above / below in any list
      ====================================================================== */
   const inboxSecs = () => (S.settings.inboxSections || []).filter(s => s && !s.archived);
   const INBOX_RE = /(^|\s)#inbox(?=\s|$)/i;
@@ -39,13 +38,13 @@
     return false;
   }, -20);
   AFTER.push(() => {
-    $all("#viewBody .row[data-id]").forEach(r => {
+    $$("#viewBody .row[data-id]").forEach(r => {
       const t = S.tasks[r.dataset.id]; if (!t || !t.uncompletable) return; r.classList.add("w5u-unc");
       const c = r.querySelector(':scope > .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`;
     });
   });
   DRAWER_SECTIONS.push(t => (t && !t.deletedAt && (t.uncompletable || mode() === "todoist")) ? `<label class="switch w5u-unc-sw"><input type="checkbox" data-act-change="w5u-unc" data-id="${esc(t.id)}" ${t.uncompletable ? "checked" : ""}><span>${esc(IT("uncLabel", "Can't be completed"))}<div class="sub">${esc(IT("uncSub", "No checkbox: use it as a header or a note in the list. In Todoist style, start a title with “* ” to do this."))}</div></span></label>` : "");
-  ACT["w5u-unc"] = (el, e, c) => { const t = S.tasks[el.dataset.id]; if (!t) return; updateTask(t.id, { uncompletable: !!el.checked }); if (typeof renderDrawer === "function") renderDrawer(); };
+  ACT["w5u-unc"] = (el, e, c) => { const t = S.tasks[el.dataset.id]; if (!t) return; updateTask(t.id, { uncompletable: !!el.checked }); renderDrawer(); };
   // Add task above / below: lists without a project order (Inbox, Next, Today …) keep the new task next to the reference.
   { // Layers "act:form:fx-ins" (js/tasks/task-menu.js)
     Layers.add("act:form:fx-ins", (args, inner) => {

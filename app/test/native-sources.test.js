@@ -2,6 +2,7 @@
    into the generated android/ and ios/ projects. Those generated folders are git-ignored; this guards that the ignore
    rules never swallow mobile/native/ itself (they did once, and the release jobs then failed on a fresh clone). */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -27,12 +28,12 @@ test("NS-01: every native source setup-native.js reads is present", () => {
   for (const f of EXPECTED) assert.ok(src.includes(path.basename(f)), "setup-native.js no longer mentions " + f + " (update this list)");
 });
 test("NS-02: git does not ignore mobile/native/", () => {
-  if (noGit) { console.log("  NS-02 skipped: " + noGit); return; }
+  if (noGit) return skip("NS-02", noGit);
   const git = spawnSync("git", ["check-ignore", "--no-index", ...EXPECTED.map(f => "mobile/native/" + f)], { cwd: ROOT, encoding: "utf8" });
   assert.strictEqual(git.stdout.trim(), "", "ignored: " + git.stdout.trim());
 });
 test("NS-03: the generated native projects stay ignored", () => {
-  if (noGit) { console.log("  NS-03 skipped: " + noGit); return; }
+  if (noGit) return skip("NS-03", noGit);
   const git = spawnSync("git", ["check-ignore", "--no-index", "mobile/android/x", "mobile/ios/x"], { cwd: ROOT, encoding: "utf8" });
   assert.strictEqual(git.stdout.trim().split("\n").length, 2, "mobile/android and mobile/ios must stay ignored");
 });

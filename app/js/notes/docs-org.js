@@ -8,13 +8,13 @@
  * "docsorg" registered here (always on, loaded on first use through its BODY and ACT stubs).
  * Registers: ROUTES, BODY stubs dxo-docs / dxo-tag / dxo-obj, AFP.headExtras (Tags row), ACT dxo-tag-add / dxo-tag-del and
  * stubs for the rest, NAV_EXTRA (All docs), AFP.moreItems, AFTER and Store.on (the sidebar group). Loads at start-up.
- * Tests: test/docs-org.smoke.js (DXO-xx), test/objects.smoke.js, test/r2-affine.smoke.js. */
+ * Tests: test/docs-org.smoke.js (DXO-xx), test/objects.smoke.js, test/r2-affine.smoke.js, test/sidebar-redraw.test.js. */
 "use strict";
 const DocsOrg = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT, esc } = DX;
   const W = { test: {} };
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const wsNow = () => { try { return OrgWs.active(); } catch (e) { return "default"; } };
   const inWs = r => { try { if (!OrgWs.multi()) return true; } catch (e) { return true; } return (r.workspaceId || "default") === wsNow(); };
   /** The organiser records of a type ("folder" | "collection") in this workspace, by title. */
@@ -22,7 +22,7 @@ const DocsOrg = (() => {
   const collections = () => objs("collection");
   const folders = () => objs("folder");
   const getO = id => { const r = id ? Store.all("pages")[id] : null; return r && r.otype && !r.deletedAt ? r : null; };
-  function write(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); try { renderSide(); } catch (e) { /* no sidebar */ } return r; }
+  function write(r) { r.updatedAt = Date.now(); PagesStore.save(r); scheduleRender(); try { renderSide(); } catch (e) { /* no sidebar */ } return r; }
   /** Create a folder or collection (in this workspace, optionally inside a folder) and save it. @returns {object} the record */
   function create(otype, title, parentId) {
     const ws = wsNow(); const r = { id: rid(), otype, title: String(title || "").trim().slice(0, 200) || (otype === "folder" ? IT("org.newFolder", "New folder") : IT("org.newColl", "New collection")), icon: "", members: [], parentId: otype === "folder" && getO(parentId) ? parentId : null, body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
@@ -31,7 +31,7 @@ const DocsOrg = (() => {
   }
   const rename = (id, title) => { const r = getO(id); if (!r) return null; r.title = String(title || "").trim().slice(0, 200) || r.title; return write(r); };
   /** Delete a folder or collection: its sub-folders move up to its parent and it leaves every folder that held it. @returns {boolean} */
-  function remove(id) { const r = getO(id); if (!r) return false; folders().forEach(f => { if (f.parentId === id) { f.parentId = r.parentId || null; write(f); } if ((f.members || []).includes(id)) { f.members = f.members.filter(x => x !== id); write(f); } }); W9P.remove(id); scheduleRender(); try { renderSide(); } catch (e) { /* none */ } return true; }
+  function remove(id) { const r = getO(id); if (!r) return false; folders().forEach(f => { if (f.parentId === id) { f.parentId = r.parentId || null; write(f); } if ((f.members || []).includes(id)) { f.members = f.members.filter(x => x !== id); write(f); } }); PagesStore.remove(id); scheduleRender(); try { renderSide(); } catch (e) { /* none */ } return true; }
   /** Add a member (a doc, collection or folder) to a folder or collection (taking it off the collection's exclusions). @returns {boolean} */
   function add(id, mid) { const r = getO(id); if (!r || !mid || mid === id) return false; if ((r.excluded || []).includes(mid)) r.excluded = r.excluded.filter(x => x !== mid); if ((r.members || []).includes(mid)) { write(r); return false; } r.members = (r.members || []).concat([mid]); write(r); return true; }
   /** Take a member out of a folder or collection (a rule-matched doc of a collection is excluded instead). @returns {boolean} */
@@ -70,7 +70,8 @@ const DocsOrg = (() => {
 
   /* ---------- all docs ---------- */
   const UKEY = "dxo-docs-v1";
-  const U = () => Object.assign({ q: "", when: "", fav: false, coll: "", folder: "", tag: "", group: "", sort: "updated", view: "list" }, DX.dl(UKEY, {}) || {});
+  /** All docs' filters, grouping, sort and view on this device (orphan: "Not linked", js/notes/docs-org-ui.js). */
+  const U = () => Object.assign({ q: "", when: "", fav: false, orphan: false, pstatus: "", coll: "", folder: "", tag: "", group: "", sort: "updated", view: "list" }, DX.dl(UKEY, {}) || {});
   const setU = patch => { DX.sl(UKEY, Object.assign(U(), patch)); };
   const dayStart = () => { const d = new Date(Date.now()); d.setHours(0, 0, 0, 0); return d.getTime(); };
   /** Every doc for All docs, filtered (search text, tag, favourite, edited within, collection, folder) and sorted by the view settings. @param {object} [o] the view settings */
@@ -78,9 +79,10 @@ const DocsOrg = (() => {
     const q = String(o.q || "").toLowerCase().trim(); const now = Date.now();
     const since = { today: dayStart(), "7": now - 7 * 864e5, "30": now - 30 * 864e5 }[String(o.when || "").replace(/^c/, "")] || 0;
     const byCreated = String(o.when || "").startsWith("c");
-    let rows = AFP.pages().filter(p => !q || DX.titleOf(p).toLowerCase().includes(q) || String(p.body || "").toLowerCase().includes(q))
-      .filter(p => !since || (byCreated ? p.createdAt : p.updatedAt) >= since).filter(p => !o.fav || p.favorite).filter(p => !o.tag || hasTag(p, o.tag))
-      .filter(p => !o.coll || memberIds(getO(o.coll)).includes(p.id)).filter(p => !o.folder || ((getO(o.folder) || {}).members || []).includes(p.id));
+    let rows = AFP.pages().filter(p => !AFP.isHidden(p)).filter(p => !q || DX.titleOf(p).toLowerCase().includes(q) || String(p.body || "").toLowerCase().includes(q))
+      .filter(p => !since || (byCreated ? p.createdAt : p.updatedAt) >= since).filter(p => !o.fav || p.favorite).filter(p => !o.pstatus || p.pstatus === o.pstatus).filter(p => !o.tag || hasTag(p, o.tag))
+      .filter(p => !o.coll || memberIds(getO(o.coll)).includes(p.id)).filter(p => !o.folder || ((getO(o.folder) || {}).members || []).includes(p.id))
+      .filter(o.orphan && W.orphanTest ? W.orphanTest() : Boolean); // "Not linked" (js/notes/docs-org-ui.js sets orphanTest)
     const cmp = { updated: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), created: (a, b) => (b.createdAt || 0) - (a.createdAt || 0), title: (a, b) => DX.titleOf(a).localeCompare(DX.titleOf(b)) }[o.sort] || ((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     return rows.sort(cmp);
   }
@@ -130,8 +132,8 @@ const DocsOrg = (() => {
   /** Put or refresh the Docs group in the sidebar (redrawn only when its HTML changed). */
   function ensureSide() {
     const side = document.getElementById("side"); if (!side) return;
-    const cur = side.querySelector('[data-nav-group="dxo-org"]'); const h = sideHTML(); if (cur && cur.dataset.sig === h.length + ":" + S.route) return;
-    const tpl = document.createElement("template"); tpl.innerHTML = h; const el = tpl.content.firstElementChild; if (!el) return; el.dataset.sig = h.length + ":" + S.route;
+    const cur = side.querySelector('[data-nav-group="dxo-org"]'); const h = sideHTML(); let x = 0; for (let i = 0; i < h.length; i++) x = (x * 31 + h.charCodeAt(i)) | 0; const sig = x + ":" + S.route; if (cur && cur.dataset.sig === sig) return; // content hash: an edit of the same length redraws too
+    const tpl = document.createElement("template"); tpl.innerHTML = h; const el = tpl.content.firstElementChild; if (!el) return; el.dataset.sig = sig;
     if (cur) cur.replaceWith(el); else { const a = side.querySelector('[data-nav-group="afp-pages"]') || side.querySelector('[data-nav-group="projects"]'); if (a) a.after(el); else side.appendChild(el); }
   }
   W.ensureSide = ensureSide;

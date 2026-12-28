@@ -24,8 +24,15 @@ async function startApp(env = {}, opts = {}) {
     let json = null; try { json = text ? JSON.parse(text) : null; } catch { json = null; }
     return { status: res.status, json, text, headers: res.headers };
   };
-  const close = async () => { await new Promise(r => app.server.close(r)); fs.rmSync(dataDir, { recursive: true, force: true }); };
-  return { app, base, api, close, dataDir, config };
+  const close = async () => { // retries: a write still landing as the server closes made rmdir fail (ENOTEMPTY), on a loaded machine for longer than 2 s
+    await new Promise(r => app.server.close(r));
+    for (let end = Date.now() + 15000; ;) { try { fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); return; } catch (e) { if (e.code !== "ENOTEMPTY" || Date.now() > end) throw e; await new Promise(r => setTimeout(r, 100)); } }
+  };
+  // Hostile text that the inbound gate now refuses at the API (control characters) can still sit in a store written before
+  // the gate or by a non-HTTP path; tests of output-side escaping plant it here, behind the gate.
+  const plantTask = (title, props = {}, token = TOKEN_A) => app.service.mutate(require("node:crypto").createHash("sha256").update(token).digest("hex"),
+    (s, n) => require("../src/trellis").createTask(s, Object.assign({ title }, require("../src/trellis").cleanTaskFields(props, { allowTitle: false })), n, { explicitStatus: "status" in props }));
+  return { app, base, api, close, dataDir, config, plantTask };
 }
 
 /** A Trellis device snapshot helper. */
@@ -68,4 +75,15 @@ async function startSpaces(env = {}, opts = {}) {
   return h;
 }
 
-module.exports = { startApp, startSpaces, snap, task, deviceKeys, TOKEN_A, TOKEN_B };
+/** Mark the library's e-mail address (email.to) as confirmed, as the confirmation link would (src/integrations.js). */
+const ownMail = (h, token = TOKEN_A) => h.app.integrations.update(require("node:crypto").createHash("sha256").update(token).digest("hex"), c => { c.email.verifiedTo = String(c.email.to).trim().toLowerCase(); });
+/** A wall-clock limit for a check of how much work something does (clean code audit TST-14): ms, stretched on a slow
+ *  machine: × TRELLIS_TEST_TIME_SCALE when it is a number of at least 1, else × 3 when CI is set, else × 1. Only for
+ *  work-cost checks (ReDoS, linear parsing, merge cost), whose fault is far slower than any of these factors; never for
+ *  a bound that tells a deadline from a longer one (those keep their plain number). */
+function timeLimit(ms) {
+  const s = Number(process.env.TRELLIS_TEST_TIME_SCALE);
+  return ms * (s >= 1 ? s : process.env.CI ? 3 : 1);
+}
+
+module.exports = { startApp, startSpaces, snap, task, deviceKeys, ownMail, timeLimit, TOKEN_A, TOKEN_B };

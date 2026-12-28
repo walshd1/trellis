@@ -1,6 +1,6 @@
 "use strict";
 /* Restricted projects: the read side of project roles (round "d-collab"; src/space-share.js viewOf / hiddenKeys, src/service.js,
-   src/delta.js, src/app.js attachmentSeen, src/space-collab.js, src/live.js; docs/SECURITY-MODEL.md 5b‴).
+   src/delta.js, src/handlers/attachments.js attachmentSeen, src/space-collab.js, src/live.js; docs/SECURITY-MODEL.md 5b‴).
    RP-01 only admins restrict a project or give "none"; admins and the owner see everything; GET /project-roles names the
          restricted projects; an end-to-end space refuses both (409 encrypted)
    RP-02 GET /v1/data leaves out what the member may not see: a restricted project without a role on it, a project of role

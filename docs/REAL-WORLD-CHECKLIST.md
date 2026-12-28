@@ -52,7 +52,7 @@ For every failure give:
 
 | For | What | Where to create it |
 |---|---|---|
-| Server | A VPS or home server with a public domain, ports 80/443 open, Node 22 and/or Docker | Any host. DNS A/AAAA record pointing at it |
+| Server | A VPS or home server with a public domain, ports 80/443 open, Node 24 and/or Docker | Any host. DNS A/AAAA record pointing at it |
 | Server token | A random string of 20 or more characters | `openssl rand -base64 32 \| tr -d '=+/'` |
 | WebDAV | Nextcloud app password | Nextcloud → Settings → Security → Devices & sessions → **Create new app password**. The address is under Files → Settings (bottom left) → WebDAV |
 | Google Drive | OAuth client IDs (Desktop / Android / iOS) | Follow `docs/google-oauth.md` (console.cloud.google.com) |
@@ -90,12 +90,13 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
   *Expect:* the app opens in its own window and still opens with Wi-Fi off.
   *Report:* browser and OS, a screenshot, and DevTools → Application → Service workers status.
 - [ ] **SM-3 Two devices sync.** In the PWA: Settings → Sync → *Sync with* **Trellis Sync server** → address `$SYNC`,
-  token `$TOKEN` → Sync now. Do the same on a phone (PWA or native app). Add the task "smoke A" on the computer.
+  token `$TOKEN` → Sync now. The first sync asks for a sync passphrase (end-to-end encryption by default): set one on the
+  computer; on the phone choose "This library already has a sync passphrase" and enter it. Add the task "smoke A" on the computer.
   *Expect:* it appears on the phone within about 5 s (live updates) or after Sync now. Complete it on the phone and it
   shows done on the computer.
   *Report:* the Settings → Sync status line on both devices, and the Settings → Data → *Live updates* line.
-- [ ] **SM-4 Encryption round trip.** Settings → Sync → Encryption → passphrase → **Turn on encryption** on the computer,
-  then enter the same passphrase on the phone. Add "smoke B".
+- [ ] **SM-4 Encryption round trip.** With the passphrase set in SM-3 (or Settings → Sync → Encryption → passphrase →
+  **Turn on encryption** on the computer, then the same passphrase on the phone). Add "smoke B".
   *Expect:* it syncs both ways. `curl -s -H "Authorization: Bearer $TOKEN" $SYNC/v1/data | head -c 200` shows
   `"format":"trellis-sync-enc"` and no task titles.
   *Report:* the error text and which device showed it.
@@ -125,7 +126,7 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 
 ### S-01 Install with bare Node
 - [ ] **S-01**
-- **Prereqs:** Node 22 or later (`node --version`), a checkout of the repo.
+- **Prereqs:** Node 24 or later (`node --version`), a checkout of the repo.
 - **Steps:**
   ```bash
   cd server
@@ -279,12 +280,23 @@ If you only have a few minutes, run these. They cover the riskiest unverified pa
 - **Expected:** the page syncs with the same library as your other devices.
 - **If it fails:** the connector error in claude.ai, and the Settings → Sync message.
 
+### S-12b Named MCP secret (Bearer)
+- [ ] **S-12b**
+- **Steps:** `curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"name":"test","scopes":["read"],"expiresInDays":1}' $SYNC/v1/mcp-keys`
+  → copy `token`. Add the server to an MCP client that sends headers (for example `claude mcp add --transport http
+  trellis $SYNC/mcp --header "Authorization: Bearer <token>"`), list tasks, then ask it to capture a task.
+- **Expected:** the list works; the capture is refused (read scope); the admin audit log shows `mcp.call` lines with the
+  name `test` and no task text. After `DELETE /v1/mcp-keys/<id>` the client gets `401`.
+- **If it fails:** the client's error, and the `mcp.call` audit lines.
+
 ---
 
 ## 3. Sync providers (each with end-to-end encryption on)
 
-For each provider: set it up on **two** devices, sync, then turn on Settings → Sync → **Encryption** with the same
-passphrase on both, add a task, and sync again. Also try a **wrong passphrase** on a third device or profile.
+For each provider: set it up on **two** devices. The first sync asks for a sync passphrase (end-to-end encryption by default
+for remote providers): set it on the first device and enter the same one on the second ("This library already has a sync
+passphrase"), add a task, and sync again. Also try a **wrong passphrase** on a third device or profile, and once "Continue
+without end-to-end encryption" (it asks for confirmation; the sync status then shows "Not end-to-end encrypted").
 
 *Expected for every provider:* tasks flow both ways. After encryption is on, the remote file
 (`Trellis Sync/trellis-sync-<device>.json`) contains `trellis-sync-enc` and no readable titles. A wrong passphrase shows
@@ -448,7 +460,7 @@ says this token can't do that. Check its scopes."), the mode (a or b), and the b
 | [ ] **I-07** | **Azure DevOps** | `https://dev.azure.com/<org>` + PAT | the work item type's *Completed* state | not supported | Test a Bug and a User Story or Task (different state models) |
 | [ ] **I-08** | **Linear** | personal API key | team's *completed* state | not supported | |
 | [ ] **I-09** | **Microsoft To Do** | Microsoft account (Settings → Integrations → Microsoft account) | completed, plus **two-way**: rename, notes, due, importance, new tasks, deletes | n/a | Server mode needs a Graph access token **and** `refreshToken` + `clientId`, or it stops after about 1 h |
-| [ ] **I-10** | **Microsoft Planner** | Microsoft account | 100 %, plus title, due and priority edits | n/a | Also Settings → Integrations → *Microsoft Planner: new tasks* → choose a plan and bucket → new tasks in that project go to Planner. *Assigned to me* list. Work/school account required |
+| [ ] **I-10** | **Microsoft Planner** | Microsoft account | 100 %, plus title, due, priority and notes edits (notes both ways) | n/a | Also Settings → Integrations → *Microsoft Planner: new tasks* → choose a plan and bucket → new tasks in that project go to Planner. *Assigned to me* list. Work/school account required |
 | [ ] **I-11** | **Flagged Outlook mail** | Microsoft account | clears the flag (marks complete) | n/a | Flag 2 mails, sync, complete one in Trellis |
 | [ ] **I-12** | **Trello** | *Not a sync source.* Import only: Settings → Data → *Import by signing in: Trello and Microsoft To Do* → Trello API key → **Sign in with Trello** → Load boards → pick a board | none (state plainly: no write-back) | none | Also the file route: Board menu → Print, export and share → Export as JSON → Settings → Data → More importers → **Trello board (JSON)** |
 
@@ -632,16 +644,16 @@ Make, IFTTT, Slack)*.
   notifications (**no action buttons**), launch at login, `trellis://` links, an optional local capture endpoint, and the
   keychain for secrets. **No auto-updater** (it only checks GitHub for a newer release). **Not code-signed** unless you
   add the signing secrets.
-- Android (Capacitor 6): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
+- Android (Capacitor 9): local notifications with Done / Snooze 10 min / Open, a share target (*text only*), `trellis://`
   links, and Keystore secrets.
-- iOS (Capacitor 6): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
+- iOS (Capacitor 9): local notifications, `trellis://` links, and Keychain. **No share extension**: use the Apple
   Shortcut in `docs/native.md`.
 - **No home-screen widgets on any platform. No Apple Watch or Wear OS app. No iOS share-sheet extension. No Mac App
   Store, Microsoft Store or Play Store packages.**
 
 ### D-01 Desktop build commands
 - [ ] **D-01**
-- **Prereqs:** Node 22, Rust (rustup, 1.77 or later). Linux:
+- **Prereqs:** Node 24, Rust (rustup, 1.77 or later). Linux:
   `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev`.
   Windows: VS Build Tools (C++) and WebView2. macOS: Xcode Command Line Tools.
 - **Steps:**
@@ -668,9 +680,10 @@ Make, IFTTT, Slack)*.
 ### D-03 Global quick entry and tray
 - [ ] **D-03** With the main window **closed** (tray only), press **Ctrl+Shift+Space** (macOS **Cmd+Shift+Space**) →
   type "Call Ana fri 3pm @phone" → Enter. Tray menu → *Quick capture* too. Change the shortcut in Settings and retest.
-  Open `trellis://add?text=Hello%20from%20link` from a browser.
-  *Expect:* a small always-on-top box. The task lands in the Inbox with the date and context parsed. The link opens
-  Trellis and adds the task. The tray icon works on Windows, macOS and Linux (GNOME needs the AppIndicator extension).
+  Open `trellis://add?text=Hello%20from%20link` from a browser, then pair the browser (Settings → Integrations → URL
+  scheme → Link providers → *Bookmarklet* → Pair an app, Ask each time) and open the link again with `&token=<token>`.
+  *Expect:* a small always-on-top box. The task lands in the Inbox with the date and context parsed. The first link is
+  refused with a notice pointing to Settings; the second opens Trellis, shows the task to confirm and adds it. The tray icon works on Windows, macOS and Linux (GNOME needs the AppIndicator extension).
   *Report:* the OS and desktop environment, whether the shortcut conflicts with something (e.g. the macOS input-source
   switch), and a screenshot of the tray.
 
@@ -688,7 +701,7 @@ Make, IFTTT, Slack)*.
 
 ### M-01 Android build
 - [ ] **M-01**
-- **Prereqs:** JDK 17 and the Android SDK (Android Studio).
+- **Prereqs:** JDK 21 and the Android SDK (Android Studio).
 - **Steps:**
   ```bash
   npm ci && cd mobile && npm ci

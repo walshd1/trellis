@@ -8,24 +8,24 @@
  */
 "use strict";
 (() => {
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const IT = LXP("w7u.");
   const $1 = (s, r = document) => r.querySelector(s);
   const $all = $$;
   const W = W7U; // made at start-up by js/tasks/task-names-in-views.js
 
   /* ======================================================================
-     1. WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
+     WEEK NUMBERS (TickTick) AND HOLIDAYS ON EMPTY SCHEDULE DAYS
      ====================================================================== */
   const wkMode = () => { const v = S.settings.calWeekNumbers; return v === "off" || v === "locale" ? v : "iso"; };
-  const ymdOf = (y, m, d) => { const x = new Date(y, m, d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
-  const pd = s => { const [y, m, d] = String(s).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d); };
+  const pd = s => parseYmd(String(s)); // core.js
   const dayDiff = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
   /** Locale week rule: {first: 0..6 (0 = Sunday), minDays: 1..7}. */
   function localeWeekRule() {
-    const first = typeof calWeekStart === "function" ? calWeekStart() : (S.settings.weekStart === 0 ? 0 : 1);
+    const first = calWeekStart();
     let minDays = null;
     try {
-      const lang = (typeof I18n !== "undefined" && I18n.lang) || navigator.language || "en-US";
+      const lang = I18n.lang || navigator.language || "en-US";
       const loc = new Intl.Locale(lang.includes("-") ? lang : (navigator.language && navigator.language.startsWith(lang) ? navigator.language : lang));
       const wi = typeof loc.getWeekInfo === "function" ? loc.getWeekInfo() : loc.weekInfo;
       if (wi && wi.minimalDays) minDays = wi.minimalDays;
@@ -49,14 +49,14 @@
   function weekOfRow(rowStart) {
     const m = wkMode(); if (m === "off") return null;
     const rule = m === "iso" ? ISO : localeWeekRule();
-    const ws = typeof calWeekStart === "function" ? calWeekStart() : 1;
+    const ws = calWeekStart();
     const dt = pd(rowStart); const off = (rule.first - ws + 7) % 7;
-    return weekNumber(ymdOf(dt.getFullYear(), dt.getMonth(), dt.getDate() + off), rule);
+    return weekNumber(ymd(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + off)), rule);
   }
   W.weekOfRow = weekOfRow;
   const wkLabel = n => IT("wkShort", "W{n}", { n });
   const wkTitle = n => IT("wkLong", "Week {n}", { n });
-  const wkSpan = (n, cls = "") => `<span class="w7u-wknum ${cls}" title="${esc(wkTitle(n))}" aria-label="${esc(wkTitle(n))}">${esc(wkLabel(n))}</span>`;
+  const wkSpan = (n, cls = "") => String(html`<span class="w7u-wknum ${cls}" title="${wkTitle(n)}" aria-label="${wkTitle(n)}">${wkLabel(n)}</span>`);
   /** Add the week number (ISO or the locale's) to each row of the month view drawn, unless week numbers are off. */
   function calendarWeekNumbers() {
     if (wkMode() === "off") return;
@@ -66,10 +66,10 @@
       c.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-m"));
     });
     const gut = $1("#viewBody .tc-wk-head > .tc-gut:first-child"); const dh = $1("#viewBody .tc-wk-head .tc-dh[data-v]");
-    if (gut && dh && !gut.querySelector(".w7u-wknum")) { const ws = typeof calStartOfWeek === "function" ? calStartOfWeek(dh.dataset.v) : dh.dataset.v; const n = weekOfRow(ws); if (n != null) gut.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-g")); }
+    if (gut && dh && !gut.querySelector(".w7u-wknum")) { const ws = calStartOfWeek(dh.dataset.v); const n = weekOfRow(ws); if (n != null) gut.insertAdjacentHTML("afterbegin", wkSpan(n, "w7u-wk-g")); }
     let last = null;
     $all("#viewBody .tc-agenda .tc-ag-day[data-day] > h3").forEach(h => {
-      const d = h.parentElement.dataset.day; const ws = typeof calStartOfWeek === "function" ? calStartOfWeek(d) : d;
+      const d = h.parentElement.dataset.day; const ws = calStartOfWeek(d);
       if (ws === last) return; last = ws; if (h.querySelector(".w7u-wknum")) return; const n = weekOfRow(ws); if (n != null) h.insertAdjacentHTML("beforeend", " " + wkSpan(n, "w7u-wk-a"));
     });
   }
@@ -80,7 +80,7 @@
   /** The "Week numbers" Settings section (its Lazy.settings stub is in js/calendar/calendar.js): ISO, by language, or off. */
   W.wkSettingsHTML = () => {
     const cur = wkMode(); const opts = [["iso", IT("wkIso", "ISO 8601 (weeks start on Monday)")], ["locale", IT("wkLocale", "By language and region")], ["off", IT("wkOff", "Don't show week numbers")]];
-    return `<label class="lbl">${esc(IT("wkLabel", "Show week numbers in the calendar"))}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted w7u-small">${esc(IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule."))}</p>`;
+    return String(html`<label class="lbl">${IT("wkLabel", "Show week numbers in the calendar")}<select class="ctl sm" data-act-change="w7u-wk" style="max-width:320px">${opts.map(([v, l]) => html`<option value="${v}" ${cur === v ? "selected" : ""}>${l}</option>`)}</select></label><p class="muted w7u-small">${IT("wkSub", "Shown beside each row of the month view, in the week and day views and in the schedule.")}</p>`);
   };
   ACT["w7u-wk"] = el => { if (el.value === "iso") delete S.settings.calWeekNumbers; else S.settings.calWeekNumbers = el.value; saveSettings(); scheduleRender(); };
 

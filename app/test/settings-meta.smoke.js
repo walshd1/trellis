@@ -1,7 +1,7 @@
 /* settingsMeta edit times in the app (refactor step 1.6; js/sync/sync.js recordSettingsEdits, lib/sync-merge.js buildSnapshotFrom):
  * a settings save records the edit time of each synced key it changed (from the Store's op.keys) and the next sync snapshot
  * stamps the key with that time; a sync apply and a write without a save do not record one. Run: node app/test/settings-meta.smoke.js */
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const assert = require("node:assert");
 
@@ -11,7 +11,7 @@ const assert = require("node:assert");
   await p.goto("file://" + path.resolve(__dirname, "../index.html"));
   await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
   await p.waitForTimeout(400);
-  let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log("  ok - " + m); };
+  const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
   const ev = (f, a) => p.evaluate(f, a);
 
   // a first build gives every key a track entry; then edit, wait, and build again: the stamp is the edit time

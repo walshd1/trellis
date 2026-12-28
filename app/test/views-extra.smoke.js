@@ -1,7 +1,7 @@
 /* Planning views, boards and reports (views-extra.js (now js/calendar/subscriptions.js, js/projects/project-views.js, js/tasks/row-order.js, js/views/boards.js, js/views/filter-builder.js, js/views/focus-page.js, js/views/logbook-and-badge.js, js/views/planner.js, js/views/reports.js)). Test ids VX-xx are cited in docs/benchmarks/FULL-*.md.
-   Run: NODE_PATH=/opt/node22/lib/node_modules node test/views-extra.smoke.js */
+   Run: node app/test/views-extra.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = []; let browser;
@@ -40,14 +40,14 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await mk({ title: "Hi later", due: "2026-11-18", priority: 4 }); await mk({ title: "Lo later", due: "2026-11-18", priority: 1 });
     await mk({ title: "P hi", projectId: pid, priority: 4 }); await mk({ title: "P lo", projectId: pid, priority: 1 });
     for (const r of ["today", "upcoming", "project-" + pid]) { await go(r); ok(await ev(() => !!document.querySelector('#viewBody [data-act="fpop"]')), r + ": Filters button"); }
-    await go("today"); await p.click('#viewBody [data-act="fpop"]'); await wait();
-    await p.locator('#viewBody .fpop [data-act="f-prio"][data-v="4"]').click(); await wait();
+    await go("today"); await p.click('#viewBody [data-act="fpop"]'); await settle(p);
+    await p.locator('#viewBody .fpop [data-act="f-prio"][data-v="4"]').click(); await settle(p);
     let r = await rows(); ok(r.includes("Hi today") && !r.includes("Lo today"), "Today: priority filter keeps the urgent task only");
-    await ev(() => { filterState("vx-today").prio = []; }); await p.selectOption('#viewBody .fpop select[data-act-change="vx-f-assignee"]', "Ana"); await wait();
+    await ev(() => { filterState("vx-today").prio = []; }); await p.selectOption('#viewBody .fpop select[data-act-change="vx-f-assignee"]', "Ana"); await settle(p);
     r = await rows(); ok(r.includes("Hi today") && !r.includes("Lo today"), "Today: assignee filter");
-    await go("upcoming"); await ev(() => { filterState("vx-upcoming").prio = [4]; renderBody(); }); await wait();
+    await go("upcoming"); await ev(() => { filterState("vx-upcoming").prio = [4]; renderBody(); }); await settle(p);
     r = await rows(); ok(r.includes("Hi later") && !r.includes("Lo later"), "Upcoming honours its own filter");
-    await go("project-" + pid); await ev(() => { filterState("vx-project").prio = [4]; renderBody(); }); await wait();
+    await go("project-" + pid); await ev(() => { filterState("vx-project").prio = [4]; renderBody(); }); await settle(p);
     const vis = await ev(() => [...document.querySelectorAll("#viewBody .row[data-id]")].filter(x => !x.hidden).map(x => S.tasks[x.dataset.id].title));
     ok(vis.includes("P hi") && !vis.includes("P lo"), "project page: rows that don't match are hidden");
   });
@@ -57,9 +57,9 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await go("today");
     const tg = await ev(() => [...document.querySelectorAll("#viewBody .listbar [data-act]")].map(x => x.dataset.act + ":" + x.textContent.trim()).filter(s => /board/i.test(s)));
     ok(tg.length > 0, "Today offers a Board layout toggle: " + tg.join());
-    await p.click('#viewBody [data-act="vx-layout"][data-v="board"]'); await wait();
+    await p.click('#viewBody [data-act="vx-layout"][data-v="board"]'); await settle(p);
     ok(await ev(() => document.querySelectorAll("#viewBody [data-vx-col]").length >= 1 && [...document.querySelectorAll("#viewBody .vx-card")].some(c => S.tasks[c.dataset.id].title === "Board today")), "Today renders as columns of cards");
-    await go("upcoming"); await p.click('#viewBody [data-act="vx-layout"][data-v="board"]'); await wait();
+    await go("upcoming"); await p.click('#viewBody [data-act="vx-layout"][data-v="board"]'); await settle(p);
     const cols = await ev(() => [...document.querySelectorAll("#viewBody [data-vx-col]")].map(c => c.dataset.vxDay));
     ok(cols.includes("2026-11-17") && cols.includes("2026-11-20"), "Upcoming board: one column per day");
     await drag(`#viewBody [data-vx-card="${a}"]`, '#viewBody [data-vx-col][data-vx-day="2026-11-18"]');
@@ -144,16 +144,16 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await go("board-" + bid);
     const pIdx = await ev(() => { const b = S.settings.boards[S.settings.boards.length - 1]; return b.panels.findIndex(p => (p.includeTags || []).includes("in-progress")); });
     ok(pIdx >= 0, "kanban preset has an In progress panel");
-    await ev(i => { const el = document.querySelectorAll(".vx-rules-p")[i].querySelector('[data-k="estMin"]'); el.value = "60"; el.dispatchEvent(new Event("change", { bubbles: true })); }, pIdx); await wait();
-    await ev(i => { const el = document.querySelectorAll(".vx-rules-p")[i].querySelector('[data-k="parentOnly"]'); el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); }, pIdx); await wait();
+    await ev(i => { const el = document.querySelectorAll(".vx-rules-p")[i].querySelector('[data-k="estMin"]'); el.value = "60"; el.dispatchEvent(new Event("change", { bubbles: true })); }, pIdx); await settle(p);
+    await ev(i => { const el = document.querySelectorAll(".vx-rules-p")[i].querySelector('[data-k="parentOnly"]'); el.checked = true; el.dispatchEvent(new Event("change", { bubbles: true })); }, pIdx); await settle(p);
     const inPanel = await ev(i => { const b = S.settings.boards[S.settings.boards.length - 1]; const pid = b.panels[i].id; return [...document.querySelectorAll(`[data-sp-panel="${pid}"] [data-sp-card]`)].map(c => S.tasks[c.dataset.spCard].title); }, pIdx);
     ok(inPanel.includes("Big est") && !inPanel.includes("Small est") && !inPanel.includes("Kid est"), "estimate-above and parent-only rules filter the panel: " + inPanel.join());
-    await p.click('#viewBody [data-act="vx-b-layout"][data-v="list"]'); await wait();
+    await p.click('#viewBody [data-act="vx-b-layout"][data-v="list"]'); await settle(p);
     ok(await ev(() => document.querySelectorAll("#viewBody .vx-lrow .group").length >= 2 && !document.querySelector("#viewBody .sp-board")), "List layout shows panels as sections of rows");
     await go("boards"); ok(/list layout/i.test(await body()) && /Save as view/.test(await body()), "Boards page explains list layout and Save as view");
     // Save as view from Today's filters
     await mk({ title: "Urgent today", due: "2026-11-16", priority: 4 }); await go("today");
-    await ev(() => { filterState("vx-today").prio = [4]; S.ui.fpop = "vx-today"; renderBody(); }); await wait();
+    await ev(() => { filterState("vx-today").prio = [4]; S.ui.fpop = "vx-today"; renderBody(); }); await settle(p);
     await p.click('#viewBody [data-act="vx-save-view"]'); await wait(300);
     const b = await ev(() => S.settings.boards[S.settings.boards.length - 1]);
     ok(b.layout === "list" && b.panels[0].priority === 4 && b.panels[0].dueRange === "today", "Save as view makes a list-layout board from the filters");
@@ -170,15 +170,15 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     // summary report
     const pid = await ev(() => createProject({ name: "Home" }).id);
     const a = await mk({ title: "Fixed sink", projectId: pid }); const b = await mk({ title: "Sent invoice" });
-    await ev(([a, b]) => { completeTask(a); completeTask(b); }, [a, b]); await wait();
+    await ev(([a, b]) => { completeTask(a); completeTask(b); }, [a, b]); await settle(p);
     await go("summary");
     let txt = await ev(() => document.querySelector("#vxSumOut").value);
     ok(/2 tasks completed/.test(txt) && /Home \(1\)\n- Fixed sink/.test(txt) && /No list \(1\)\n- Sent invoice/.test(txt), "summary groups completed work by list");
-    await p.selectOption('#viewBody select[data-k="group"]', "date"); await wait();
+    await p.selectOption('#viewBody select[data-k="group"]', "date"); await settle(p);
     txt = await ev(() => document.querySelector("#vxSumOut").value);
     ok(/Monday \(2\)/.test(txt), "…or by date");
     await ev(() => { window.__copied = null; navigator.clipboard.writeText = s => { window.__copied = s; return Promise.resolve(); }; });
-    await ev(() => document.querySelector('#viewBody [data-act="vx-sum-copy"]').click()); await wait();
+    await ev(() => document.querySelector('#viewBody [data-act="vx-sum-copy"]').click()); await settle(p);
     ok(await ev(() => /Summary:/.test(window.__copied || "")), "Copy puts the report on the clipboard");
     // worklog share + per-row export
     await ev(() => closeModal()); await mk({ title: "W", tsd: { "2026-11-16": 3600 } }); await go("worklog");
@@ -202,16 +202,16 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await p.fill("#vxFocusNotes", "Edited in focus"); await wait(900);
     ok((await tk(a)).notes === "Edited in focus", "typing there saves the task's notes");
     ok(await ev(() => /tick/i.test(document.querySelector("#viewBody").innerHTML) && /ambient/i.test(document.querySelector("#viewBody").innerHTML)), "ticking and ambient sounds are offered");
-    await p.selectOption('#viewBody select[data-k="kind"]', "tick"); await p.click('#viewBody [data-act="vx-snd-play"]'); await wait();
+    await p.selectOption('#viewBody select[data-k="kind"]', "tick"); await p.click('#viewBody [data-act="vx-snd-play"]'); await settle(p);
     ok(await ev(() => VX.sound) === "tick", "Play now starts the ticking sound (WebAudio)");
-    await p.click('#viewBody [data-act="vx-snd-play"]'); await wait(); ok(await ev(() => VX.sound) === null, "…and stops it");
+    await p.click('#viewBody [data-act="vx-snd-play"]'); await settle(p); ok(await ev(() => VX.sound) === null, "…and stops it");
     // tracking off
     await go("next"); const hadPlay = await ev(() => document.querySelectorAll('#viewBody [data-act="sp-play"]').length);
-    await ev(() => { S.settings.timeTracking = false; saveSettings(); render(); }); await wait();
+    await ev(() => { S.settings.timeTracking = false; saveSettings(); render(); }); await settle(p);
     ok(hadPlay > 0 && await ev(() => document.querySelectorAll('#viewBody [data-act="sp-play"]').length) === 0, "time tracking off removes the play buttons");
     await ev(id => spStart(id), a); ok(await ev(() => !S.settings.tracking), "…and tracking can't start");
     await ev(() => { S.settings.timeTracking = true; S.settings.dominaMode = { on: true, every: 5, text: "Now: ${title}" }; saveSettings(); });
-    await ev(id => spStart(id), a); await wait();
+    await ev(id => spStart(id), a); await settle(p);
     ok(await ev(() => VX.dominaTick(Date.now())) && await ev(() => VX.spoken[VX.spoken.length - 1]) === "Now: FT", "Domina mode speaks the tracked task");
     ok(await ev(() => !VX.dominaTick(Date.now() + 60000)) && await ev(() => VX.dominaTick(Date.now() + 6 * 60000)), "…again after the chosen interval");
   });
@@ -228,7 +228,7 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     ok(await ev(id => !!document.querySelector(`[data-vx-day=""] [data-vx-card="${id}"]`), u), "undated task shows under No date");
     await drag(`[data-vx-card="${u}"]`, '[data-vx-day="2026-11-24"]');
     ok((await tk(u)).planned === "2026-11-24", "drag onto a day plans it");
-    await ev(() => ACT["pj-views"]()); await wait();
+    await ev(() => ACT["pj-views"]()); await settle(p);
     ok(await ev(() => !!document.querySelector('#modalWrap select[name="kind"] option[value="calendar"]')), "Views → Add a view offers Calendar");
   });
 
@@ -257,10 +257,10 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await go("next"); await go("inbox"); ok((await rows()).filter(x => /^Ord/.test(x)).join() === "Ord C,Ord A,Ord B", "the order is kept");
     // pin
     ok(await ev(() => Object.keys(ACT).some(k => /pin-task/.test(k))), "pin-task action exists");
-    const b = await id("Ord B"); await ev(id => ACT["pin-task"](null, null, { id }), b); await wait();
+    const b = await id("Ord B"); await ev(id => ACT["pin-task"](null, null, { id }), b); await settle(p);
     ok((await rows())[0] === "Ord B", "a pinned task moves to the top of its list");
     await ev(id => updateTask(id, { status: "next" }), b); await go("next"); ok(await ev(id => { const r = document.querySelector(`#viewBody .row[data-id="${id}"]`); return r && r.parentElement.querySelector(".row[data-id]") === r; }, b), "…in other lists too");
-    await ev(id => openDrawer(id), b); await wait(); ok(await ev(() => /Unpin/.test(document.querySelector("#drawer").innerText)), "details panel has Unpin");
+    await ev(id => openDrawer(id), b); await settle(p); ok(await ev(() => /Unpin/.test(document.querySelector("#drawer").innerText)), "details panel has Unpin");
   });
 
   await T("VX-12", async ({ drag, ev, ok, go, wait, p }) => { // VK-V22 drag Kanban bucket headers
@@ -277,19 +277,19 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await ev(id => openDrawer(id), a); await wait(300);
     const r = await ev(() => ({ video: document.querySelectorAll("#drawer video").length, pdf: document.querySelectorAll("#drawer iframe, #drawer embed, #drawer object").length }));
     ok(r.video === 1 && r.pdf === 1, "video player and inline PDF preview: " + JSON.stringify(r));
-    await p.click("#drawer .file img"); await wait();
+    await p.click("#drawer .file img"); await settle(p);
     ok(await ev(() => !document.querySelector("#modalWrap").hidden && !!document.querySelector("#vxLbImg")), "clicking an image opens a zoom view");
     await p.click('#modalWrap [data-act="vx-zoom-step"][data-v="1"]'); ok(await ev(() => document.querySelector("#vxLbImg").style.width === "150%"), "Zoom in enlarges it");
   });
 
   await T("VX-14", async ({ drag, ev, ok, go, wait, p, mk }) => { // TickTick 28 point-and-click filter builder
     await mk({ title: "Urgent one", priority: 4 }); await mk({ title: "Calm one", priority: 1 });
-    await ev(() => ACT["new-filter"]()); await wait();
+    await ev(() => ACT["new-filter"]()); await settle(p);
     ok(await ev(() => document.querySelectorAll("#modalWrap select").length >= 2), "New saved filter dialog has dropdowns to build the filter");
-    await p.click("#modalWrap [data-vx-fbadd]"); await wait();
-    await p.selectOption('#modalWrap select[data-vx-fb="op"][data-i="1"]', ">="); await p.selectOption('#modalWrap select[data-vx-fb="v"][data-i="1"]', "4"); await wait();
+    await p.click("#modalWrap [data-vx-fbadd]"); await settle(p);
+    await p.selectOption('#modalWrap select[data-vx-fb="op"][data-i="1"]', ">="); await p.selectOption('#modalWrap select[data-vx-fb="v"][data-i="1"]', "4"); await settle(p);
     ok(await ev(() => document.querySelector('#modalWrap textarea[name="query"]').value) === "done = false && priority >= 4", "choices write the query");
-    await p.selectOption('#modalWrap select[data-vx-fb="f"][data-i="1"]', "dueDate"); await wait();
+    await p.selectOption('#modalWrap select[data-vx-fb="f"][data-i="1"]', "dueDate"); await settle(p);
     ok(/^done = false && dueDate < now\/d$/.test(await ev(() => document.querySelector('#modalWrap textarea[name="query"]').value)), "changing the field resets the condition");
     ok(await ev(() => /matching task/.test(document.querySelector("#modalWrap [data-pj-fq-out]").textContent)), "the query is valid");
     await p.selectOption('#modalWrap select[data-vx-fb="f"][data-i="1"]', "priority"); await p.selectOption('#modalWrap select[data-vx-fb="v"][data-i="1"]', "4");
@@ -297,7 +297,7 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     const f = await ev(() => S.settings.filters.find(x => x.name === "Built")); ok(f && /priority >= 4/.test(f.query), "saving keeps the built query");
     await go("filter-" + f.id); const t = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Urgent one/.test(t) && !/Calm one/.test(t), "the saved filter lists matching tasks");
-    await ev(() => ACT["edit-filter"]({ dataset: {} })); await wait();
+    await ev(() => ACT["edit-filter"]({ dataset: {} })); await settle(p);
     ok(await ev(() => document.querySelectorAll("#modalWrap .vx-fb-row").length) === 2, "editing reads the query back into the builder");
   });
 
@@ -312,7 +312,7 @@ const ICS = ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:a1", "SUMMAR
     await ev(() => { S.settings.logbookMove = "manual"; saveSettings(); }); const b = await mk({ title: "Manual one" }); await go("next");
     await p.click(`#viewBody .row[data-id="${b}"] [data-act="toggle"]`); await wait(300);
     ok((await rows()).includes("Manual one"), "manual: stays");
-    await p.click('#viewBody [data-act="vx-logbook-now"]'); await wait(); ok(!(await rows()).includes("Manual one"), "Move to Logbook clears it");
+    await p.click('#viewBody [data-act="vx-logbook-now"]'); await settle(p); ok(!(await rows()).includes("Manual one"), "Move to Logbook clears it");
     await ev(() => { window.__badge = []; navigator.setAppBadge = n => { window.__badge.push(n); return Promise.resolve(); }; createTask({ title: "Due now", status: "next", due: today() }); render(); });
     await p.clock.runFor(65000); await wait(300);
     const bd = await ev(() => window.__badge); ok(bd.length > 0 && bd[bd.length - 1] >= 1, "the app badge shows the Today count: " + bd.join());

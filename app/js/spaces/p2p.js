@@ -7,7 +7,7 @@
 const TrellisP2P = (() => {
   const W = typeof window === "object" && typeof TrellisStorage === "object" ? window : null;
   if (!W) return { conf: () => ({ on: false }), on: () => false };
-  const plain = o => !!o && typeof o === "object" && !Array.isArray(o);
+  const plain = isPlainObj; // js/core/core.js
   const T = k => LX("p2p." + k, k);
   const conf = () => { const c = TrellisStorage.meta.get("p2p", null); return plain(c) ? c : { on: false }; };
   const on = () => conf().on === true;
@@ -17,16 +17,14 @@ const TrellisP2P = (() => {
     ["lib/p2p-rdv.js", () => TrellisRdv], ["js/spaces/p2p-signal.js", () => TrellisP2PSignal], ["js/spaces/p2p-lan.js", () => TrellisP2PLan], ["js/spaces/p2p-app.js", () => TrellisP2PApp], ["js/spaces/p2p-ui.js", () => TrellisP2PUI]];
   const got = f => { try { return !!f(); } catch (e) { return false; } }; // (an unloaded global throws)
   let loading = null, appP = null;
-  /** Load a script by URL (async); rejects with the URL when it fails. */
-  const script = src => new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); });
   /** Load the direct-sync scripts (LIBS) in order, skipping those already present; one shared load, reset after a
-   * failure. Resolves true when every global is there. */
+   * failure. Resolves true when every global is there. (load() then waits on TrellisSync.useChannels(): sync-channels.js.) */
   function libs() {
     if (LIBS.every(x => got(x[1]))) return Promise.resolve(true);
-    if (!loading) loading = LIBS.reduce((p, [src, has]) => p.then(() => (got(has) ? null : script(src))), Promise.resolve()).then(() => { if (!LIBS.every(x => got(x[1]))) throw new Error("p2p"); return true; }).catch(e => { loading = null; throw e; });
+    if (!loading) loading = LIBS.reduce((p, [src, has]) => p.then(() => (got(has) ? null : lzSrc(src))), Promise.resolve()).then(() => { if (!LIBS.every(x => got(x[1]))) throw new Error("p2p"); return true; }).catch(e => { loading = null; throw e; });
     return loading;
   }
-  const load = () => appP || (appP = libs().then(() => TrellisP2PApp.start()).catch(e => { appP = null; throw e; }));
+  const load = () => appP || (appP = libs().then(() => TrellisSync.useChannels()).then(() => TrellisP2PApp.start()).catch(e => { appP = null; throw e; }));
   const ui = () => load().then(app => TrellisP2PUI.attach(app));
   const failed = () => { try { toast(T("loadFail")); } catch (e) { /* no view */ } };
   const open = () => ui().then(U => U.open(), failed);

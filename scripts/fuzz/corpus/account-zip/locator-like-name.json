@@ -1,0 +1,21 @@
+{
+ "target": "account-zip",
+ "sig": "RangeError: The value of _ is out of range. It must be >= N and <= N. Received N_N_N_N_N_N_N @ server/src/account-zip.js",
+ "found": {
+  "seed": "1",
+  "iter": 95
+ },
+ "note": "Low (operator self-check / tests reader): readZip took the last bytes of an entry name (\"PK\\\\x06\\\\x07\" + 16 bytes) for a ZIP64 locator and read at a garbage offset (RangeError). Found at seed 1 iteration 95. Fixed in server/src/account-zip.js readZip (locator only when the end record defers to it).",
+ "input": {
+  "force": false,
+  "entries": [
+   {
+    "name": "PK\u0006\u00070123456789abcdef",
+    "kind": "bytes",
+    "size": 2,
+    "seed": 9,
+    "when": 1767225600000
+   }
+  ]
+ }
+}

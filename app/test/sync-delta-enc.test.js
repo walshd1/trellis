@@ -15,8 +15,11 @@
      DE-11 red team R6-03: a server that inflates the coverage vector of an older client's (vectorless) sealed snapshot cannot
            make a peer's genuine batches replays: the vector is a claim, the node re-anchors on its first authenticated batch,
            replays are still refused; a snapshot written on that base is sealed partial
+     CSP-01 encryption on and no delta exchange (a 404 from the delta route, remembered; clocks off): the fallback is the
+           sealed snapshot exchange, never the plain one (env.snapshot); an engine without a sealed exchange stops
    Run: node app/test/sync-delta-enc.test.js */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const fs = require("node:fs");
 const os = require("node:os");
@@ -197,6 +200,33 @@ ok("DE-07 compaction: a sealed snapshot with the vector it covers drops the cove
   } finally { await srv.close(); }
 });
 
+ok("CSP-01 the encrypted engine's fallback (a 404 from the delta route, clocks off) is the sealed snapshot, never the plain exchange", async () => {
+  const srv = await server();
+  const puts = []; const call0 = srv.call;
+  srv.call = async (method, p, body, headers) => { if (method === "PUT") puts.push(JSON.stringify(body)); return call0(method, p, body, headers); };
+  try {
+    const A = device(srv, "A");
+    A.put("tasks", { id: "s1", title: "Sealed launch plan" });
+    assert.strictEqual((await A.sync()).fallback, "epoch");
+    let plain = 0, on = true;
+    const eng = (o = {}) => DS.create({ store: A.Store, oplog: A.crdt.oplog, meta: A.meta, node: A.crdt.node, key: "srv|" + srv.base, codec: A.ring, applyRemote: x => A.Store.applyRemote(x),
+      request: async () => { throw { status: 404, body: { code: "route_unknown" } }; }, // a server without the delta route (or one that hides it)
+      snapshot: async () => { plain++; return { delta: null }; }, encSnapshot: o.noEnc ? undefined : x => A.encSnapshot(x), settings: () => A.S.settings, skip: () => [], enabled: () => on });
+    A.edit("tasks", "s1", t => { t.notes = "still secret"; });
+    let r = await eng().sync();
+    assert.strictEqual(r.fallback, "unsupported"); assert.strictEqual(r.enc, true); assert.strictEqual(plain, 0, "the plain exchange is never used");
+    r = await eng().sync(); assert.strictEqual(r.fallback, "unsupported", "remembered for a while"); assert.strictEqual(plain, 0);
+    const st = A.meta.get("deltaSync", {}); Object.values(st).forEach(v => { if (v && v.unsupported) delete v.unsupported; }); A.meta.set("deltaSync", st);
+    on = false; r = await eng().sync(); assert.strictEqual(r.fallback, "disabled"); assert.strictEqual(plain, 0, "clocks off: sealed too");
+    await assert.rejects(eng({ noEnc: true }).sync(), "no sealed exchange: the sync stops"); assert.strictEqual(plain, 0);
+    assert.ok(puts.length >= 3, "the sealed snapshots went up");
+    assert.ok(puts.every(b => !/Sealed launch plan|still secret/.test(b)), "nothing readable left the device");
+    const ns = fs.readdirSync(srv.dataDir).find(d => /^[0-9a-f]{64}$/.test(d));
+    assert.ok(!/Sealed launch plan|still secret/.test(fs.readFileSync(path.join(srv.dataDir, ns, "data.json"), "utf8")));
+    const B = device(srv, "B"); await B.sync(); assert.strictEqual(B.Store.get("tasks", "s1").notes, "still secret", "another device reads the sealed fallback's write");
+  } finally { await srv.close(); }
+});
+
 ok("DE-08 an older encrypted client (snapshot exchange only) with new ones: everyone converges", async () => {
   const srv = await server();
   try {
@@ -273,7 +303,7 @@ ok("DE-10 keyring rules: a batch under a salt this device has no key for asks fo
 });
 
 (async () => {
-  if (!has) { console.log("sync-delta-enc.test.js: no server/ checkout: skipped"); return; }
+  if (!has) { return skip("sync-delta-enc.test.js", "no server/ checkout"); }
   KEY = await TS.deriveKey("correct horse battery staple", SALT, TS.ENC_ITER);
   for (const [name, fn] of tests) { const t0 = Date.now(); await fn(); n++; console.log(`  ok - ${name} (${Date.now() - t0} ms)`); }
   console.log(`sync-delta-enc.test.js: ${n} checks passed`);

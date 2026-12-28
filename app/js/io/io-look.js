@@ -32,7 +32,7 @@ const IOPL = (() => {
   }
   W.kmCheck = kmCheck;
   /** Apply a checked shortcut map file: its keys and preset replace the current ones. */
-  function kmApply(plan) { S.settings.keyMap = Object.assign({}, plan.keys); S.settings.keyPreset = plan.preset; saveSettings(); refresh(); toast(IT("kmDone", "Loaded the shortcut map.")); }
+  function kmApply(plan) { S.settings.keyMap = Object.assign({}, plan.keys); setSetting("keyPreset", plan.preset); refresh(); toast(IT("kmDone", "Loaded the shortcut map.")); }
   W.kmApply = kmApply;
   const label = id => (UX.actions().find(a => a[0] === id) || [id, id])[1];
   W.act["iop-km-imp"] = async el => {
@@ -73,7 +73,7 @@ const IOPL = (() => {
   }
   W.applyWp = applyWp;
   /** Change the wallpaper setting (none removes it), save and apply it. */
-  function setWp(patch) { const w = Object.assign({ bg: "none", dim: 30 }, S.settings.wallpaper || {}, patch); S.settings.wallpaper = w.bg === "none" ? null : w; saveSettings(); applyWp(); reWp(); refresh(); }
+  function setWp(patch) { const w = Object.assign({ bg: "none", dim: 30 }, S.settings.wallpaper || {}, patch); setSetting("wallpaper", w.bg === "none" ? null : w); applyWp(); reWp(); refresh(); }
   W.setWp = setWp;
   /** One wallpaper choice as a radio tile. */
   const tile = (v, lab, css, tl, on) => `<button type="button" role="radio" aria-checked="${on}" class="ux-sw ${on ? "on" : ""}" data-act="iop-wp-set" data-v="${esc(v)}" aria-label="${esc(lab)}" title="${esc(lab)}"><span class="ux-sw-img" style="${esc(css ? `background-image:${css};background-size:${tl ? "auto" : "cover"}` : "")}">${css ? "" : ic("x")}</span><span class="ux-sw-l">${esc(lab)}</span></button>`;

@@ -65,7 +65,7 @@ const PagesX = (() => {
   function switchForm(chip, kind, api) {
     const doc = chip.closest(".afp-doc[data-afp-page]"); const host = doc && doc.dataset.afpPage; const pid = api.pidOf(chip); if (!host || !pid) return false;
     doc.querySelectorAll(".afp-seg [contenteditable=true]").forEach(ed => { const st = AFE.state && AFE.state(ed); if (st) AFE.commit(st); }); // every editor of the page first: a pending save must not overwrite the switch
-    try { W9P.flush(); } catch (x) { /* saved later */ }
+    try { PagesStore.flush(); } catch (x) { /* saved later */ }
     const card = chip.classList.contains("afp-card");
     const same = [...doc.querySelectorAll(card ? ".afp-card:not(.gone)" : ".w11n-embed[data-md]")].filter(x => api.pidOf(x) === pid && (card || (x.dataset.md === chip.dataset.md && !(x.parentElement && x.parentElement.closest(".w11n-embed")))));
     const nb = switchBlock((AFP.get(host) || {}).body, chip, pid, Math.max(0, same.indexOf(chip)), kind, api.switchView); if (nb == null) return false;
@@ -86,7 +86,7 @@ const PagesX = (() => {
     if (!w) { if (id !== "default") return; w = { id, name: OrgWs.name(id), updatedAt: Date.now() }; list.unshift(w); } // the default workspace's entry, made on its first change
     const v = { icon: [...String(f.icon.value || "").trim()].slice(0, 2).join(""), desc: String(f.desc.value || "").trim().slice(0, 300), home: String(f.home.value || "") };
     Object.keys(v).forEach(k => { if (v[k]) w[k] = v[k]; else delete w[k]; }); w.updatedAt = Date.now();
-    S.settings.workspaces = list; saveSettings(); headKey = null; render();
+    setSetting("workspaces", list); invalidateHeader(); render();
   };
 
   /* ---------- Page mode reading flow ---------- */

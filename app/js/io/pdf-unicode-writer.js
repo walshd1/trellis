@@ -9,7 +9,7 @@
   const T = W10A.test;
 
   /* ======================================================================
-     4. PDF EXPORT: EMBEDDED UNICODE FONT, IMAGES, TABLE GRID LINES
+     PDF EXPORT: EMBEDDED UNICODE FONT, IMAGES, TABLE GRID LINES
      ====================================================================== */
   const FONT_URL = { R: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf", B: "https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf" };
   /* rtc (SUP-06): SRI of the pinned font files; a font that doesn't match is refused and the export uses the print dialog */
@@ -82,7 +82,7 @@
   const utf16hex = ch => { const c = ch.codePointAt(0); return (c > 0xffff ? [0xd800 + ((c - 0x10000) >> 10), 0xdc00 + ((c - 0x10000) & 1023)] : [c]).map(hex4).join(""); };
   /* Font back ends: the standard Type 1 fonts (WinAnsi, the wave-9 writer's) or embedded DejaVu (Identity-H CID fonts). */
   function stdFonts() {
-    const P = W.W9P.PDF; const FK = { R: "F1", B: "F2", I: "F3", M: "F4" }; const NAMES = { R: "Helvetica", B: "Helvetica-Bold", I: "Helvetica-Oblique", M: "Courier" };
+    const P = W.PagesStore.PDF; const FK = { R: "F1", B: "F2", I: "F3", M: "F4" }; const NAMES = { R: "Helvetica", B: "Helvetica-Bold", I: "Helvetica-Oblique", M: "Courier" };
     const lit = b => "(" + b.replace(/[\\()]/g, m => "\\" + m).replace(/\r/g, "\\r").replace(/\n/g, "\\n") + ")";
     return {
       kind: "standard",
@@ -135,7 +135,7 @@
       if (fence) { buf.push(ln); if (new RegExp("^\\s*" + (fence[0] === "`" ? "`" : "~") + "{" + fence.length + ",}\\s*$").test(ln)) fence = null; continue; }
       if ((m = /^\s*(`{3,}|~{3,})/.exec(ln))) { fence = m[1]; buf.push(ln); continue; }
       if ((m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)\s*$/.exec(ln))) { flush(); out.push({ k: "img", alt: m[1].split("|")[0].trim(), src: m[2] }); continue; }
-      if (ln.includes("|") && i + 1 < L.length && /^\s*\|?\s*:?-{3,}/.test(L[i + 1])) {
+      if (ln.includes("|") && i + 1 < L.length && /^\s*(?:\|\s*)?:?-{3,}/.test(L[i + 1])) {
         flush(); const rows = [ln]; let j = i + 2; while (j < L.length && L[j].includes("|") && L[j].trim()) rows.push(L[j++]); i = j - 1;
         out.push({ k: "table", rows: rows.map(r => r.replace(/^\s*\||\|\s*$/g, "").split(/(?<!\\)\|/).map(c => c.trim().replace(/<br\s*\/?>/gi, " ").replace(/\\\|/g, "|"))) }); continue;
       }
@@ -166,7 +166,7 @@
   }
   /** Lay out the page and serialise a PDF 1.4 file. FT: a font back end; segs: from segment(); imgs: loaded images by index. */
   function layout(FT, title, segs, o = {}) {
-    const P = W.W9P.PDF; const PW = 595.28, PH = 841.89, M = 56, CW = PW - 2 * M;
+    const P = W.PagesStore.PDF; const PW = 595.28, PH = 841.89, M = 56, CW = PW - 2 * M;
     const pages = []; let ops = null, y = 0; const imgs = [];
     const newPage = () => { ops = []; pages.push(ops); y = PH - M; }; newPage();
     const need = h => { if (y - h < M + 18) newPage(); };
@@ -252,7 +252,7 @@
   }
   /** {bytes, pages, images, tables, font} or {fallback: [chars], reason: "font"|"chars"}. */
   async function exportPdf(title, md, o = {}) {
-    const P = W.W9P && W.W9P.PDF; if (!P) return { fallback: [], reason: "writer" };
+    const P = W.PagesStore && W.PagesStore.PDF; if (!P) return { fallback: [], reason: "writer" };
     const all = (String(title || "") + "\n" + stripTok(md, o.titleOf)).replace(/[\r\n\t]+/g, " "); const badStd = new Set(); P.enc(all, badStd);
     let FT;
     if (!badStd.size) FT = stdFonts();
@@ -266,9 +266,9 @@
     for (const s of segs) if (s.k === "img") s.img = await loadImage(s.src);
     return layout(FT, title, segs, o);
   }
-  /** Save the PDF (saveDownload) and toast the result; W9P.lastFile keeps it for tests, W9P.test.noDownload skips the save. */
+  /** Save the PDF (saveDownload) and toast the result; PagesStore.lastFile keeps it for tests, PagesStore.test.noDownload skips the save. */
   function deliver(filename, bytes, type) {
-    const W9 = W.W9P; if (W9) W9.lastFile = { filename, size: bytes.length, type, bytes };
+    const W9 = W.PagesStore; if (W9) W9.lastFile = { filename, size: bytes.length, type, bytes };
     if (W9 && W9.test && W9.test.noDownload) return;
     saveDownload(filename, bytes, type).then(ok => toast(ok ? LX("w9p.saved", "Saved {name}", { name: filename }) : LX("w9p.notSaved", "The file wasn't saved.")));
   }
@@ -278,13 +278,13 @@
     const pdfAct = async (el, e, c) => {
       const id = (c && c.v) || (el && el.dataset && el.dataset.v); if (typeof closeModal === "function") closeModal();
       const A = W.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return;
-      const d = new Date(); const pad = n => String(n).padStart(2, "0");
+      const d = new Date();
       const title = String(p.title || "").trim() || LX("w9p.untitled", "Untitled");
       let r; try { r = await exportPdf(title, p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` }); }
       catch (x) { console.error(x); r = { fallback: [], reason: "error" }; }
       T.lastPdf = r;
       if (r.fallback) {
-        W.W9P.pdfFallback = (W.W9P.pdfFallback || 0) + 1; const chars = r.fallback.slice(0, 6).join(" ");
+        W.PagesStore.pdfFallback = (W.PagesStore.pdfFallback || 0) + 1; const chars = r.fallback.slice(0, 6).join(" ");
         toast(r.reason === "font" ? IT("pdfNoFont", "The font for some characters on this page ({chars}) couldn't be loaded, so the print dialog opens instead: choose “Save as PDF” there.", { chars }) : LX("w9p.pdfFallback", "This page has characters the built-in PDF writer can't draw ({chars}), so the print dialog opens instead: choose “Save as PDF” there.", { chars }));
         if (ACT["afp-print"]) ACT["afp-print"](el, e, c); return;
       }

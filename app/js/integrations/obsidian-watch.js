@@ -1,17 +1,17 @@
 /* Obsidian vault: watch a vault folder and write completions back (File System Access API; prefix w5b, strings w5b.obs*).
  * Part 1 is pure (W5B in the page, module.exports in Node): toggleCheckbox, setTaskNoteStatus and normTitle change one checkbox or
  * a TaskNotes file's status and nothing else. Part 2 (Chromium and the installed app, on W5BUI): connect a vault folder (its handle
- * in IndexedDB "w5b-obs", options in localStorage w5b-obs-v1), import its checkboxes and TaskNotes files through IOX.obsidian,
+ * in IndexedDB "w5b-obs", options in localStorage w5b-obs-v1), import its checkboxes and TaskNotes files through ImportFormats.obsidian,
  * re-read changed notes (FileSystemObserver, else polling) and write completions and reopenings back (W5BUI.writeBack).
  * The "obsidian" Lazy group: js/integrations/obsidian-vault.js keeps the start-up stubs (the Settings section, whose body is
  * W5BUI.obsSettingsHTML, and the completion hooks) and loads this file at start-up when a vault is connected, else on first use.
  * Registers (once loaded): ACT w5b-obs-pick, -again, -scan, -off, -opt. Tests: test/wave5-big.test.js (pure part),
- * test/wave5-big.smoke.js W5B-S06, test/wave6-data.smoke.js. */
+ * test/wave5-big.smoke.js W5B-S06, test/wave6-data.smoke.js, test/html-tag.smoke.js (HT-62). */
 "use strict";
 (() => {
   /** A checkbox title without tags, Tasks-plugin dates and fields, recurrence and priority marks: how a task is matched to its line. */
   const normTitle = s => String(s || "").replace(/(^|\s)#[^\s#]+/g, " ").replace(/(📅|🗓️?|⏳|🛫|✅|➕|❌)️?\s*\d{4}-\d{2}-\d{2}/gu, " ").replace(/[[(]\s*[a-zA-Z]+::[^\])]*[\])]/g, " ").replace(/🔁️?[^📅🗓⏳🛫✅➕❌🔺⏫🔼🔽⏬#\n]*/gu, " ").replace(/(🔺|⏫|🔼|🔽|⏬)/gu, " ").replace(/(🆔|⛔)️?\s*\S+/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();
-  const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(.*)$/;
+  const BOX = /^(\s*(?:[-*+]|\d+[.)])\s+\[)(.)(\]\s+)(?!\s)(.*)$/;
   /** Toggle one inline checkbox. hint {line (1-based), title}. Only the marker changes. → {text, line} | {error}. */
   function toggleCheckbox(text, hint, done) {
     const lines = String(text).split("\n"); const want = normTitle(hint.title);
@@ -39,6 +39,7 @@
 (function () {
   const W = globalThis.W5BUI; if (!W) return; // Node
   const { IT, everyTask, refresh, route } = W._h;
+  const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   /* 6. Obsidian vault: watch and write completions back (Mindwtr 247). Chromium / installed app: File System Access API.
      Settings in localStorage w5b-obs-v1 {group, requiredTag, writeBack, vault}; the folder handle in IndexedDB. */
   const OBS_KEY = "w5b-obs-v1";
@@ -61,7 +62,7 @@
     }
     return out;
   }
-  /** Re-read the vault: changed and new notes are imported (IOX.obsidian through IOXUI.applyPlan), deleted notes remove their tasks. → counts or null */
+  /** Re-read the vault: changed and new notes are imported (ImportFormats.obsidian through ImportUI.applyPlan), deleted notes remove their tasks. → counts or null */
   async function obsScan(force) {
     if (!O.handle || O.busy || W.sandbox) return null; if (O.perm !== "granted") return null;
     O.busy = true;
@@ -72,11 +73,11 @@
       const gone = O.sigs ? Object.keys(prev).filter(p => !(p in now)) : [];
       O.sigs = now; O.last = Date.now(); O.scans++;
       let res = { created: 0, updated: 0, removed: 0 };
-      if (changed.length) await Lazy.load("importers").catch(() => {}); // IOX.obsidian (Lazy group "importers", js/io/import-ui.js)
-      if (changed.length && typeof IOX !== "undefined" && window.IOXUI && window.IOXUI.applyPlan) {
+      if (changed.length) await Lazy.load("importers").catch(() => {}); // ImportFormats.obsidian (Lazy group "importers", js/io/import-ui.js)
+      if (changed.length && typeof ImportFormats !== "undefined" && window.ImportUI && window.ImportUI.applyPlan) {
         const texts = []; for (const f of changed) texts.push({ path: f.path, name: f.path.split("/").pop(), text: await f.file.text() });
-        const plan = IOX.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
-        if (!plan.error) { const rec = window.IOXUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
+        const plan = ImportFormats.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
+        if (!plan.error) { const rec = window.ImportUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
       }
       if (gone.length) everyTask().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian" && t.obsVault === vault && (typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)) && gone.includes(String(t.ext.id).split("#")[0])).forEach(t => { trashTask(t.id, { silent: true }); res.removed++; });
       O.lastRes = res; if (route().startsWith("settings")) refresh();
@@ -133,13 +134,13 @@
   /** Settings → Obsidian vault (the section itself is js/integrations/obsidian-vault.js's Lazy.settings stub). */
   W.obsSettingsHTML = () => {
     const c = obsCfg();
-    if (!fsOK()) return `<p class="muted w5b-small">${esc(IT("obsNoFs", "Watching a vault needs a browser that can open folders (Chrome or Edge, or the installed Trellis app built on them). Here, use Settings → Data → Import → Obsidian to import the vault again when it changes."))}</p><button type="button" class="btn" disabled>${esc(IT("obsPick", "Choose vault folder…"))}</button>`;
+    if (!fsOK()) return String(html`<p class="muted w5b-small">${IT("obsNoFs", "Watching a vault needs a browser that can open folders (Chrome or Edge, or the installed Trellis app built on them). Here, use Settings → Data → Import → Obsidian to import the vault again when it changes.")}</p><button type="button" class="btn" disabled>${IT("obsPick", "Choose vault folder…")}</button>`);
     const st = !O.handle ? IT("obsNone", "No vault connected.") : O.perm !== "granted" ? IT("obsPerm", "Trellis needs your permission again to read {name}.", { name: O.handle.name }) : IT("obsState", "Watching {name}: {files} notes, last checked {when}.", { name: O.handle.name, files: O.files, when: O.last ? new Date(O.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—" });
-    return `<p class="muted w5b-small">${esc(IT("obsHelp", "Connect your Obsidian vault folder: Trellis imports its checkboxes and TaskNotes files, re-reads notes that change (deleted notes remove their tasks), and when you complete or reopen one of those tasks here it changes only that checkbox (or the TaskNotes status) in the note. If the line can't be found exactly once, nothing is written."))}</p>
-      <p class="w5b-small" role="status">${esc(st)}${O.lastRes ? " " + esc(IT("obsLast", "Last change: {created} new, {updated} updated, {removed} removed.", O.lastRes)) : ""}</p>
-      <div class="fl-grid"><label>${esc(IT("obsGroup", "Put tasks in"))}<select class="ctl" data-act-change="w5b-obs-opt" data-k="group">${[["note", IT("obsGNote", "A project per note")], ["folder", IT("obsGFolder", "A project per folder")], ["inbox", IT("obsGInbox", "The Inbox")]].map(([v, l]) => `<option value="${v}" ${c.group === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-      <label>${esc(IT("obsReq", "Only checkboxes tagged"))}<input class="ctl" data-act-change="w5b-obs-opt" data-k="requiredTag" value="${esc(c.requiredTag || "")}" placeholder="#task"></label></div>
-      <label class="switch"><input type="checkbox" data-act-change="w5b-obs-opt" data-k="writeBack" ${c.writeBack ? "checked" : ""}><span>${esc(IT("obsWb", "Write completions back to the vault"))}</span></label>
-      <div class="fl-inline"><button type="button" class="btn" data-act="w5b-obs-pick">${esc(O.handle ? IT("obsRepick", "Choose another folder…") : IT("obsPick", "Choose vault folder…"))}</button>${O.handle && O.perm !== "granted" ? `<button type="button" class="btn primary" data-act="w5b-obs-again">${esc(IT("obsAllow", "Allow access"))}</button>` : ""}${O.handle && O.perm === "granted" ? `<button type="button" class="btn sm" data-act="w5b-obs-scan">${esc(IT("obsRescan", "Rescan vault"))}</button>` : ""}${O.handle ? `<button type="button" class="btn sm" data-act="w5b-obs-off">${esc(IT("obsOff", "Disconnect"))}</button>` : ""}</div>`;
+    return String(html`<p class="muted w5b-small">${IT("obsHelp", "Connect your Obsidian vault folder: Trellis imports its checkboxes and TaskNotes files, re-reads notes that change (deleted notes remove their tasks), and when you complete or reopen one of those tasks here it changes only that checkbox (or the TaskNotes status) in the note. If the line can't be found exactly once, nothing is written.")}</p>
+      <p class="w5b-small" role="status">${st}${O.lastRes ? " " + IT("obsLast", "Last change: {created} new, {updated} updated, {removed} removed.", O.lastRes) : ""}</p>
+      <div class="fl-grid"><label>${IT("obsGroup", "Put tasks in")}<select class="ctl" data-act-change="w5b-obs-opt" data-k="group">${[["note", IT("obsGNote", "A project per note")], ["folder", IT("obsGFolder", "A project per folder")], ["inbox", IT("obsGInbox", "The Inbox")]].map(([v, l]) => html`<option value="${v}" ${c.group === v ? "selected" : ""}>${l}</option>`)}</select></label>
+      <label>${IT("obsReq", "Only checkboxes tagged")}<input class="ctl" data-act-change="w5b-obs-opt" data-k="requiredTag" value="${c.requiredTag || ""}" placeholder="#task"></label></div>
+      <label class="switch"><input type="checkbox" data-act-change="w5b-obs-opt" data-k="writeBack" ${c.writeBack ? "checked" : ""}><span>${IT("obsWb", "Write completions back to the vault")}</span></label>
+      <div class="fl-inline"><button type="button" class="btn" data-act="w5b-obs-pick">${O.handle ? IT("obsRepick", "Choose another folder…") : IT("obsPick", "Choose vault folder…")}</button>${O.handle && O.perm !== "granted" ? html`<button type="button" class="btn primary" data-act="w5b-obs-again">${IT("obsAllow", "Allow access")}</button>` : ""}${O.handle && O.perm === "granted" ? html`<button type="button" class="btn sm" data-act="w5b-obs-scan">${IT("obsRescan", "Rescan vault")}</button>` : ""}${O.handle ? html`<button type="button" class="btn sm" data-act="w5b-obs-off">${IT("obsOff", "Disconnect")}</button>` : ""}</div>`);
   };
 })();

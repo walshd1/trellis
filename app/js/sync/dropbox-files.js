@@ -1,11 +1,11 @@
-/* Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: W13C.call;
+/* Dropbox: the provider's sync, large attachments in "Trellis Sync/attachments", Test connection, first run, revoke (lazy: LinkTitles.call;
  * merged into W13CM; Node: the helpers; prefix w13c). */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const OT = (k, fb, v) => { try { return LX("w13c." + k, fb, v); } catch (e) { return String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)); } };
   const refresh = () => { if (W.refreshSettings) W.refreshSettings(); };
-  const GXr = () => { try { return GX; } catch (e) { return require("../integrations/sources.js"); } };
+  const GXr = () => { try { return Sources; } catch (e) { return require("../integrations/sources.js"); } };
   const errMsg = e => String((e && e.message) || e || "error").slice(0, 200);
   const D = { err: {}, busy: {}, test: null, single: 150 * 1048576, chunk: 8 * 1048576, gcAgeMs: 864e5, runs: 0 };
   const DBX_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -16,7 +16,7 @@
       const s = +((r.headers && r.headers.get && r.headers.get("retry-after")) || 0); await sleep(Math.min(60, s > 0 ? s : 2 ** i) * 1000);
     }
   };
-  /** d: {fetch, auth, acct} (GXUI.dbxDeps in the browser) → the call context. */
+  /** d: {fetch, auth, acct} (SourcesUI.dbxDeps in the browser) → the call context. */
   function dbxCtx(d) {
     const a = d.acct || {};
     return { api: String(a.apiBase || "https://api.dropboxapi.com").replace(/\/+$/, ""), content: String(a.contentBase || "https://content.dropboxapi.com").replace(/\/+$/, ""), f: patient(d.fetch), auth: d.auth, folder: "/Trellis Sync" };
@@ -71,14 +71,14 @@
     if (kind === "project") saveProject(o); else saveTask(o);
   }
   /** This device's large files (IndexedDB, js/tasks/attachments-large.js) that Dropbox doesn't hold yet go up, sealed when sync encryption
-      is on (W10D.blobBody: the TRB1 format of the server's blob store). A failure is reported per file, never thrown. */
+      is on (ServerFeatures.blobBody: the TRB1 format of the server's blob store). A failure is reported per file, never thrown. */
   async function uploadPending(c) {
-    const fs = files(); if (!fs || !W.W10D) return 0; const me = deviceId(); let n = 0;
+    const fs = files(); if (!fs || !W.ServerFeatures) return 0; const me = deviceId(); let n = 0;
     for (const { kind, o, a } of recs()) {
       if (kind === "page" || a.local !== "idb" || a.dbx || a.device !== me || o.deletedAt) continue;
       try {
         const b = await fs.getFile(a.id); if (!b) continue;
-        const up = await W10D.blobBody(b); if (!up) break; // encryption on but locked: nothing goes up in the clear
+        const up = await ServerFeatures.blobBody(b); if (!up) break; // encryption on but locked: nothing goes up in the clear
         await putAtt(c, a.id, up.body); mark(kind, o.id, a.id, up); delete D.err[a.id]; n++;
       } catch (e) { if (e && e.code === "needs_reauth") throw e; D.err[a.id] = errMsg(e); }
     }
@@ -91,18 +91,17 @@
     for (const f of await listAtt(c)) if (!used.has(f.name) && f.at && Date.now() - f.at > D.gcAgeMs && DBX_ID.test(f.name)) { await rpc(c, "/2/files/delete_v2", { path: c.folder + "/attachments/" + f.name }); n++; }
     return n;
   }
-  const deps = () => (W.GXUI && GXUI.dbxDeps ? GXUI.dbxDeps() : null);
+  const deps = () => (W.SourcesUI && SourcesUI.dbxDeps ? SourcesUI.dbxDeps() : null);
   /** Turn an expired or revoked Dropbox sign-in error (needs_reauth, 401, or a 400 about the grant / token) into a
    * tool_error 401 that asks to reconnect; other errors pass through. */
   const reauth = e => (e && (e.code === "needs_reauth" || e.status === 401 || (e.status === 400 && /grant|token/i.test(String(e.message)))) ? { code: "tool_error", status: 401, message: OT("dbxReauth", "Dropbox sign-in expired or was revoked; reconnect Dropbox (Settings → Sync).") } : e);
-  /** The Dropbox provider's sync: the device files (TrellisSync.runFileSync through GX.DropboxTransport), then attachments. */
+  /** The Dropbox provider's sync: the device files (TrellisSync.runFileSync through Sources.DropboxTransport), then attachments. */
   async function dbxSync(local, ctx, d = deps()) {
     const c = dbxCtx(d); D.runs++;
     const tr = GXr().DropboxTransport(Object.assign({ fetch: c.f, auth: c.auth }, d.acct && d.acct.apiBase ? { apiBase: c.api, contentBase: c.content } : {}));
     const w0 = tr.write; tr.write = async (n, t) => { try { return await w0(n, t); } catch (e) { if (!(e && e.status === 409)) throw e; await mkdir(c, c.folder); return w0(n, t); } }; // a path error: make the folder, once
     let r; try { r = await TrellisSync.runFileSync({ transport: tr, local, deviceId: local.deviceId, since: ctx.since, now: ctx.now }); } catch (e) { throw reauth(e); }
     try { D.up = await uploadPending(c); D.purged = await purgeUnused(c); } catch (e) { D.attErr = errMsg(reauth(e)); }
-    setTimeout(dbxEncTip, 0);
     return r;
   }
   const dbxActive = () => ((TrellisStorage.meta.get("sync", {}) || {}).provider === "dropbox");
@@ -110,11 +109,11 @@
    * (size-capped), keeping a local copy; sets its object URL or a readable error, then redraws the drawer. Resolves to
    * whether it worked. */
   async function download(a) {
-    const fs = files(); const d = deps(); if (!fs || !d || !W.W10D) return false;
+    const fs = files(); const d = deps(); if (!fs || !d || !W.ServerFeatures) return false;
     D.busy[a.id] = true;
     try {
       let b = await fs.getFile(a.id).catch(() => null);
-      if (!b) { const r = await getAtt(dbxCtx(d), a.id); b = await W10D.blobFile(a, await W10D.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name)); try { await fs.putFile(a.id, b); } catch (e) { /* storage full: shown this session */ } }
+      if (!b) { const r = await getAtt(dbxCtx(d), a.id); b = await ServerFeatures.blobFile(a, await ServerFeatures.readBlobCapped(r, (Number(a.size) || 0) + 64, a.name)); try { await fs.putFile(a.id, b); } catch (e) { /* storage full: shown this session */ } }
       fs.urls.set(a.id, URL.createObjectURL(b)); delete D.err[a.id]; return true;
     } catch (e) { D.err[a.id] = e && e.code === "not_found" ? OT("dbxMissing", "{name} isn't in Dropbox yet. The device that added it uploads it at its next sync.", { name: a.name }) : errMsg(reauth(e)); return false; }
     finally { delete D.busy[a.id]; if (S.openId && W.renderDrawer) W.renderDrawer(); }
@@ -136,8 +135,9 @@
     D.test = { api, content }; refresh(); return D.test;
   }
   /* Owner decision 7: what Trellis keeps in Dropbox is readable there unless sync encryption is on. While Dropbox sync is on
-     and encryption off: a hint in this section, and once (device meta dbxEncTip) a suggestion; both open the encryption
-     setting (Settings → Sync, #pxEnc). Nothing is forced. */
+     and encryption off: a hint in this section that opens the encryption setting (Settings → Sync, #pxEnc). The first sync
+     asks for a passphrase or an explicit "without" (the setup gate, js/sync/sync-settings.js; it replaced the one-time
+     suggestion this file showed after a sync). */
   const encOff = () => { try { return dbxActive() && !SyncEnc.state().on; } catch (e) { return false; } };
   const hint = () => OT("dbxEncHint", "Sync encryption is off, so Dropbox can read the tasks Trellis keeps there.");
   const encGo = () => `<button type="button" class="btn sm primary" data-act="w13c" data-op="dbxEncOpen">${esc(OT("dbxEncGo", "Turn on sync encryption"))}</button>`;
@@ -146,16 +146,6 @@
     if (!document.getElementById("modalWrap").hidden) closeModal();
     go("settings/sync");
     setTimeout(() => { const el = document.getElementById("pxEnc"); if (!el) return; el.scrollIntoView({ block: "center" }); const i = el.querySelector("input"); if (i) i.focus(); }, 300);
-  }
-  /** Once per device, while sync encryption is off for Dropbox, offer to turn it on in a modal (not over another modal
-   * or the app lock). Returns whether it showed. */
-  function dbxEncTip() {
-    if (!encOff()) return false;
-    const m = TrellisStorage.meta; const mw = document.getElementById("modalWrap");
-    if (m.get("dbxEncTip", null) || !mw || !mw.hidden || document.documentElement.hasAttribute("data-lk")) return false;
-    m.set("dbxEncTip", Date.now());
-    openModal(`<h2>${esc(OT("dbxEncGo", "Turn on sync encryption"))}</h2><p class="sub">${esc(hint())}</p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(OT("dbxEncLater", "Not now"))}</button>${encGo()}</div>`);
-    return true;
   }
   /** The Dropbox part of Settings → Sync: the folder note, the encryption hint, Test connection with its results and
    * any attachment upload error. */
@@ -182,15 +172,19 @@
       return true;
     } catch (e) { toast(LX("w13e.dbxRevokeFail", "Signed out here. Dropbox could not be reached to revoke access; you can revoke Trellis in your Dropbox account settings.")); return false; }
   }
-  /** After the first sign-in: sync at once; on success Dropbox becomes the provider with automatic sync on. */
+  /** After the first sign-in: sync at once; on success Dropbox becomes the provider with automatic sync on. Held by the
+   * end-to-end setup gate (js/sync/sync-settings.js, e2e_choice): Dropbox becomes the provider and the encryption dialog,
+   * whose choice runs the first sync, is shown. */
   async function dbxFirstRun() {
     const m = TrellisStorage.meta; const prev = (m.get("sync", {}) || {}).provider || null;
-    try { await syncNow("dropbox"); m.patch("sync", { provider: "dropbox", auto: true }); toast(OT("dbxFirstOk", "Dropbox is connected and synced. Automatic sync is on.")); dbxEncTip(); }
-    catch (e) { m.patch("sync", { provider: prev }); toast(OT("dbxFirstFail", "Signed in to Dropbox, but the first sync failed: {msg} Your previous sync choice is kept.", { msg: errMsg(reauth(e)) })); }
+    try { await syncNow("dropbox"); m.patch("sync", { provider: "dropbox", auto: true }); toast(OT("dbxFirstOk", "Dropbox is connected and synced. Automatic sync is on.")); }
+    catch (e) {
+      if (e && e.code === "e2e_choice") { m.patch("sync", { provider: "dropbox", auto: true }); if (W.pxE2EOpen) W.pxE2EOpen("setup"); refresh(); return; }
+      m.patch("sync", { provider: prev }); toast(OT("dbxFirstFail", "Signed in to Dropbox, but the first sync failed: {msg} Your previous sync choice is kept.", { msg: errMsg(reauth(e)) })); }
     refresh();
   }
 
-  const api = { dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxRevoke, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, dbxEncOpen, dbxEncTip };
+  const api = { dbx: D, dbxCtx, patient, putAtt, getAtt, listAtt, uploadPending, purgeUnused, dbxSync, download, dbxDrawer, dbxTest, dbxRevoke, dbxHTML, dbxMsg: dbxHTML, dbxFirstRun, dbxEncOpen };
   if (W.document) globalThis.W13CM = Object.assign(globalThis.W13CM || {}, api); // the lazy w13c modules merge into W13CM
   try { module.exports = api; } catch (e) { /* browser */ }
 })();

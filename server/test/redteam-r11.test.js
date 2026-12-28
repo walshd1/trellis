@@ -1,5 +1,5 @@
 "use strict";
-/* Red team round 11, R11-04: the before-write hook (src/w10-int.js beforeWrite, src/service.js checkWrite) runs for
+/* Red team round 11, R11-04: the before-write hook (src/push-hooks.js beforeWrite, src/service.js checkWrite) runs for
    snapshot uploads (PUT /v1/data) and delta pushes (POST /v1/delta) made with API tokens and for MCP's put_data, and
    sees every change: batches of 50, more than 500 changes in one write refused (413), never passed through unchecked.
    The app's own sync with the full token is exempt (documented in the README). Every test failed before the fix.

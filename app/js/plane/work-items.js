@@ -35,13 +35,13 @@ const PLW = (() => {
   Object.assign(H, { assigneesOf, assigneeFields, dedupe });
   if (!globalThis.document) return H;
 
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const V = PLV;
   V.assigneesOf = assigneesOf;
   V.setAssignees = (t, names) => updateTask(t.id, assigneeFields(names));
   const me = () => lc(S.settings.myName || "");
 
-  /* ---------------------------------------------------------------- 1. assignees: migration and reconciliation on save */
+  /* ---------------------------------------------------------------- assignees: migration and reconciliation on save */
   Store.intercept((op, origins) => {
     if (op.coll !== "tasks" || op.kind !== "put" || !op.rec || !op.touch || origins.some(o => o === "remote" || o === "load" || o === "migrate" || o === "restore")) return;
     const t = op.rec;
@@ -62,7 +62,7 @@ const PLW = (() => {
     return `<div class="plw-dr"><div class="section-t">${esc(T("assignees", "Assignees"))}</div>
       <div class="plw-asg">${a.map(n => `<span class="chip plw-person">${V.avatar(n)}${esc(n)}<button type="button" class="icon-btn sm" data-act="plw-asg-del" data-id="${esc(t.id)}" data-v="${esc(n)}" aria-label="${esc(T("removeName", "Remove {name}", { name: n }))}">${ic("x")}</button></span>`).join("")}
       <form class="plw-asgf" data-form="plw-asg" data-id="${esc(t.id)}"><input id="plx-asg-add" class="ctl sm" name="n" list="plw-people" placeholder="${esc(T("addAssignee", "Add an assignee"))}" aria-label="${esc(T("addAssignee", "Add an assignee"))}"><datalist id="plw-people">${ppl.map(n => `<option value="${esc(n)}">`).join("")}</datalist></form></div>
-      <div class="plw-row"><div class="plw-reacts" role="group" aria-label="${esc(T("reactions", "Reactions"))}">${Object.keys(r).filter(k => (r[k] || []).length).map(k => `<button type="button" class="chip btnchip plw-react ${(r[k] || []).includes("you") ? "on" : ""}" data-act="plw-react" data-id="${esc(t.id)}" data-v="${esc(k)}" aria-pressed="${(r[k] || []).includes("you")}">${k} ${(r[k] || []).length}</button>`).join("")}
+      <div class="plw-row"><div class="plw-reacts" role="group" aria-label="${esc(T("reactions", "Reactions"))}">${Object.keys(r).filter(k => (r[k] || []).length).map(k => `<button type="button" class="chip btnchip plw-react ${(r[k] || []).includes("you") ? "on" : ""}" data-act="plw-react" data-id="${esc(t.id)}" data-v="${esc(k)}" aria-pressed="${(r[k] || []).includes("you")}">${esc(k)} ${(r[k] || []).length}</button>`).join("")}
         <span class="plw-pickwrap"><button type="button" class="icon-btn sm" data-act="plw-react-pick" data-id="${esc(t.id)}" aria-label="${esc(T("reactItem", "React to this item"))}" title="${esc(T("reactItem", "React to this item"))}">☺+</button>${S.ui.plwPick === t.id ? `<span class="plw-pick">${EMOJI.map(e => `<button type="button" class="icon-btn sm" data-act="plw-react" data-id="${esc(t.id)}" data-v="${e}" aria-label="${e}">${e}</button>`).join("")}</span>` : ""}</span></div>
       <button type="button" class="btn sm plw-sub ${t.subscribed ? "on" : ""}" data-act="plw-sub" data-id="${esc(t.id)}" aria-pressed="${!!t.subscribed}">${ic("bell") || "🔔"}${esc(t.subscribed ? T("subscribed", "Subscribed") : T("subscribe", "Subscribe"))}</button></div></div>`;
   });
@@ -74,7 +74,7 @@ const PLW = (() => {
     "plw-sub": (el, e, c) => { const t = c.task; if (!t) return; updateTask(t.id, { subscribed: !t.subscribed }); toast(t.subscribed ? T("subOn", "You'll see changes to this item in Notifications.") : T("subOff", "Unsubscribed")); renderDrawer(); },
   });
 
-  /* ---------------------------------------------------------------- 3. notifications inbox */
+  /* ---------------------------------------------------------------- notifications inbox */
   const KEY = "trellis-plx-inbox-v1", CAP = 300;
   let box = null;
   const load = () => { if (box) return box; try { box = SafeJSON.or(localStorage.getItem(KEY), []); if (!Array.isArray(box)) box = []; } catch (e) { box = []; } return box; };
@@ -116,19 +116,21 @@ const PLW = (() => {
     let h = `<div class="filters"><span class="seg sm" role="group">${tabs.map(([k, l]) => `<button type="button" class="${tab === k ? "on" : ""}" data-act="plw-n-tab" data-v="${k}" aria-pressed="${tab === k}">${esc(l)}</button>`).join("")}</span><label class="switch"><input type="checkbox" data-act-change="plw-n-mine" ${mine ? "checked" : ""}><span>${esc(T("myEdits", "Include my own edits"))}</span></label></div>`;
     if (!list.length) return h + emptyHTML("bell", T("noNotif", "Nothing new"), T("noNotifSub", "Subscribe to an item (its details panel) to hear about changes made by automations, by sync from your other devices, or by other people."));
     const ORIGIN = { sync: T("o.sync", "From sync"), auto: T("o.auto", "Automation"), local: T("o.local", "You, on this device") };
-    return h + `<div class="list plw-nlist">${list.map(e => { const t = S.tasks[e.tid]; return `<div class="row plw-n ${e.read ? "" : "unread"}" data-id="${esc(e.tid)}"><button type="button" class="plw-n-main" data-act="plw-n-open" data-v="${esc(e.id)}"><span class="plw-dot" aria-hidden="true"></span><span class="plw-n-t">${e.pid || e.k ? docLine(e) : `<b>${esc(t ? t.title || T("untitled", "Untitled") : T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(T("changed", "{fields} changed", { fields: e.f.map(f => FL[f] || f).join(", ") }))}</span>`}</span><span class="chip plw-o-${esc(e.o)}">${esc(ORIGIN[e.o] || e.o)}</span><span class="muted plw-when">${esc(new Date(e.at).toLocaleString())}</span></button>
-      <span class="plw-n-acts"><button type="button" class="btn sm" data-act="plw-n-read" data-v="${esc(e.id)}">${esc(e.read ? T("markUnread", "Mark unread") : T("markRead", "Mark read"))}</button><button type="button" class="btn sm" data-act="plw-n-snooze" data-v="${esc(e.id)}">${esc(e.snooze && e.snooze > Date.now() ? T("unsnooze", "Unsnooze") : T("snooze", "Snooze"))}</button><button type="button" class="btn sm" data-act="plw-n-arch" data-v="${esc(e.id)}">${esc(e.arch ? T("unarchive", "Unarchive") : T("archive", "Archive"))}</button></span></div>`; }).join("")}</div>`;
+    return h + `${flatList(0, list, e => { const t = S.tasks[e.tid]; return `<div class="row plw-n ${e.read ? "" : "unread"}" data-id="${esc(e.tid)}"><button type="button" class="plw-n-main" data-act="plw-n-open" data-v="${esc(e.id)}"><span class="plw-dot" aria-hidden="true"></span><span class="plw-n-t">${e.pid || e.k ? docLine(e) : `<b>${esc(t ? t.title || T("untitled", "Untitled") : T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(T("changed", "{fields} changed", { fields: e.f.map(f => FL[f] || f).join(", ") }))}</span>`}</span><span class="chip plw-o-${esc(e.o)}">${esc(ORIGIN[e.o] || e.o)}</span><span class="muted plw-when">${esc(new Date(e.at).toLocaleString())}</span></button>
+      <span class="plw-n-acts"><button type="button" class="btn sm" data-act="plw-n-read" data-v="${esc(e.id)}">${esc(e.read ? T("markUnread", "Mark unread") : T("markRead", "Mark read"))}</button><button type="button" class="btn sm" data-act="plw-n-snooze" data-v="${esc(e.id)}">${esc(e.snooze && e.snooze > Date.now() ? T("unsnooze", "Unsnooze") : T("snooze", "Snooze"))}</button><button type="button" class="btn sm" data-act="plw-n-arch" data-v="${esc(e.id)}">${esc(e.arch ? T("unarchive", "Unarchive") : T("archive", "Archive"))}</button></span></div>`; }, "plw-nlist")}`;
   };
   /* Docs notifications (FULL-AFFINE 151): mentions, replies and comments on pages (js/notes/docs-comments.js "trellis:notify")
      go into the same inbox, one inbox for items and docs; opening one opens the page at the comment. */
-  const docLine = e => { const p = e.pid && AFP.get(e.pid), t = !p && e.tid && Store.get("tasks", e.tid); return `<b>${esc(p ? AFP.titleOf(p) : t ? t.title || T("untitled", "Untitled") : e.ttl || T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(e.k === "mention" ? T("dMention", "{by} mentioned you: {text}", { by: e.by || "?", text: e.text }) : e.reply ? T("dReply", "{by} replied: {text}", { by: e.by || "?", text: e.text }) : T("dComment", "{by} commented: {text}", { by: e.by || "?", text: e.text }))}</span>`; };
+  const docLine = e => { const p = e.pid && AFP.get(e.pid), t = !p && e.tid && Store.get("tasks", e.tid); return `<b>${esc(p ? AFP.titleOf(p) : t ? t.title || T("untitled", "Untitled") : e.ttl || T("deletedItem", "A deleted item"))}</b><span class="muted">${esc(e.k === "view" ? e.text : e.k === "unblocked" ? T("dUnblocked", "No longer blocked: “{by}” is done", { by: e.by }) : e.k === "watch" ? (e.by ? T("dWatchBy", "{by} edited the page", { by: e.by }) : T("dWatch", "The page changed")) : e.k === "mention" ? T("dMention", "{by} mentioned you: {text}", { by: e.by || "?", text: e.text }) : e.reply ? T("dReply", "{by} replied: {text}", { by: e.by || "?", text: e.text }) : T("dComment", "{by} commented: {text}", { by: e.by || "?", text: e.text }))}</span>`; };
   document.addEventListener("trellis:notify", ev => {
-    const d = ev.detail || {}; if (!(d.pageId || d.taskId || d.route) || (d.kind !== "comment" && d.kind !== "mention")) return; // + spaces' mentions (js/spaces/collab.js)
+    const d = ev.detail || {}; if (!(d.pageId || d.taskId || d.route) || !["comment", "mention", "watch", "unblocked", "view"].includes(d.kind)) return; // + spaces' mentions (js/spaces/collab.js), watched pages (js/notes/pages.js)
     const me = lc(S.settings.myName || ""); const mine = d.local && (!d.by || lc(d.by) === me || !me);
-    const k = d.kind === "mention" && (d.forMe || (d.people || []).some(n => lc(n) === me)) ? "mention" : "comment"; // a mention of someone else is a comment to you
+    const k = ["watch", "unblocked", "view"].includes(d.kind) ? d.kind : d.kind === "mention" && (d.forMe || (d.people || []).some(n => lc(n) === me)) ? "mention" : "comment"; // a mention of someone else is a comment to you
     if (mine || !prefOn(k)) return; // your own comment is not news; an event switched off is not shown
     const list = load(); if (list.some(x => x.cid && x.cid === d.commentId)) return;
-    list.push({ id: newId(), pid: d.pageId || "", tid: d.taskId, rt: d.route, ttl: d.title, cid: d.commentId || "", th: d.threadId || "", reply: !!(d.threadId && d.threadId !== d.commentId), k, text: String(d.text || "").slice(0, 200), by: String(d.by || "").slice(0, 80), at: d.at || Date.now(), f: [], o: d.local ? "local" : "sync", read: false });
+    const same = k === "watch" && list.find(x => x.k === "watch" && x.pid === d.pageId && !x.read); // one unread entry per watched page
+    if (same) { same.at = Date.now(); same.by = String(d.by || "").slice(0, 80); save(); return; }
+    list.push({ id: newId(), pid: d.pageId || "", tid: d.taskId, rt: d.route, ttl: d.title, cid: d.commentId || "", th: d.threadId || "", reply: !!(d.threadId && d.threadId !== d.commentId), k, text: String(d.text || "").slice(0, 200), by: String(d.by || "").slice(0, 80), at: d.at || Date.now(), f: [], o: k === "unblocked" || k === "view" ? "auto" : d.local ? "local" : "sync", read: false }); // unblocked (js/plane/dep-dates.js): worked out here, so shown as an automation's
     save(); try { renderSide(); } catch (x) { /* no sidebar yet */ }
   });
   const entry = id => load().find(e => e.id === id);
@@ -144,10 +146,10 @@ const PLW = (() => {
   });
   H.inbox = () => load(); H.unread = unread;
 
-  /* ---------------------------------------------------------------- 4. drafts */
+  /* ---------------------------------------------------------------- drafts */
   const drafts = () => S.settings.drafts || [];
   /** Keep a work-item draft (text and project) on this device. → the draft or null for empty text */
-  function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; S.settings.drafts = drafts().concat([d]); saveSettings(); return d; }
+  function saveDraft(text, projectId) { text = String(text || "").trim(); if (!text) return null; const d = { id: newId(), text: text.slice(0, 2000), projectId: projectId || null, at: Date.now() }; setSetting("drafts", drafts().concat([d])); return d; }
   H.saveDraft = saveDraft;
   NAV_EXTRA.push({ group: "more", route: "drafts", get label() { return T("drafts", "Drafts"); }, icon: "edit", count: () => drafts().length || "" });
   ROUTES.push(r => (r === "drafts" ? { kind: "plw-drafts", title: T("drafts", "Drafts"), sub: T("draftsSub", "Work items you started and saved for later. Publish one to create it."), noQuickAdd: true } : null));
@@ -161,9 +163,9 @@ const PLW = (() => {
   const draftOf = id => drafts().find(d => d.id === id);
   const formOf = el => el.closest("form");
   Object.assign(ACT, {
-    "form:plw-draft": f => { const d = draftOf(f.dataset.v); if (!d) return; const text = f.text.value.trim(); if (!text) return; const pid = f.projectId.value || null; const t = quickAdd(text, Object.assign({ status: pid ? "next" : "inbox" }, pid ? { projectId: pid } : {}), { silent: true }); S.settings.drafts = drafts().filter(x => x.id !== d.id); saveSettings(); toast(T("published", "Published “{name}”", { name: (t && t.title) || text })); render(); },
+    "form:plw-draft": f => { const d = draftOf(f.dataset.v); if (!d) return; const text = f.text.value.trim(); if (!text) return; const pid = f.projectId.value || null; const t = quickAdd(text, Object.assign({ status: pid ? "next" : "inbox" }, pid ? { projectId: pid } : {}), { silent: true }); setSetting("drafts", drafts().filter(x => x.id !== d.id)); toast(T("published", "Published “{name}”", { name: (t && t.title) || text })); render(); },
     "plw-draft-save": el => { const f = formOf(el); const d = f && draftOf(el.dataset.v); if (!d) return; d.text = f.text.value.trim() || d.text; d.projectId = f.projectId.value || null; d.at = Date.now(); saveSettings(); toast(T("draftSaved", "Draft saved")); renderBody(); },
-    "plw-draft-del": el => { const id = el.dataset.v; if (S.ui.plwDel !== id) { S.ui.plwDel = id; renderBody(); return; } S.ui.plwDel = null; S.settings.drafts = drafts().filter(x => x.id !== id); saveSettings(); render(); },
+    "plw-draft-del": el => { const id = el.dataset.v; if (S.ui.plwDel !== id) { S.ui.plwDel = id; renderBody(); return; } S.ui.plwDel = null; setSetting("drafts", drafts().filter(x => x.id !== id)); render(); },
     "plw-qa-draft": () => { const q = document.getElementById("qa"); if (!q || !q.value.trim()) { toast(T("draftEmpty", "Type something first.")); return; } const m = routeMeta(S.route) || {}; const d = saveDraft(q.value, (m.defaults || {}).projectId); q.value = ""; q.dispatchEvent(new Event("input", { bubbles: true })); if (d) toast(T("draftSavedQa", "Saved to Drafts"), null); render(); },
   });
   /** Save as draft beside quick add. */
@@ -172,7 +174,7 @@ const PLW = (() => {
     f.insertAdjacentHTML("beforeend", `<button type="button" class="icon-btn plw-qadraft" data-act="plw-qa-draft" title="${esc(T("saveDraft", "Save as draft"))}" aria-label="${esc(T("saveDraft", "Save as draft"))}">${ic("edit")}</button>`);
   });
 
-  /* ---------------------------------------------------------------- 5. Ctrl/Cmd+/ opens the shortcut sheet */
+  /* ---------------------------------------------------------------- Ctrl/Cmd+/ opens the shortcut sheet */
   document.addEventListener("keydown", e => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key !== "/" && e.code !== "Slash") || S.settings.keyPreset === "emacs") return;
     e.preventDefault(); e.stopPropagation(); helpModal();

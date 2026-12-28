@@ -221,4 +221,15 @@ describe("CalDAV mapping (pure)", () => {
     assert.equal(utc.due, `2026-11-${String(d.getDate()).padStart(2, "0")}T${String(d.getHours()).padStart(2, "0")}:00`, "UTC converted to server local time");
     assert.equal(utc.priority, 1);
   });
+
+  test("CD-FZ fuzz finds (scripts/fuzz/corpus/ical): dates that do not exist, an overflowing DURATION, a bad X-TRELLIS-START", () => {
+    const cal = lines => ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTODO", "UID:x@t", "SUMMARY:S", ...lines, "END:VTODO", "END:VCALENDAR"].join("\r\n");
+    const a = icsToFields(cal(["DTSTART;VALUE=DATE:20260231", "DUE:20261206T250000", "BEGIN:VALARM", "TRIGGER;VALUE=DATE-TIME:20261301T100000Z", "END:VALARM"]), Date.now());
+    assert.equal(a.start, null); assert.equal(a.due, null); assert.deepEqual(a.reminders, []);
+    assert.equal(icsToFields(cal(["DTSTART;VALUE=DATE:20240229"]), Date.now()).start, "2024-02-29", "a real leap day is kept");
+    assert.equal(icsToFields(cal(["DTSTART:20261206T100000", "DURATION:P99999999999999999999W"]), Date.now()).due, null);
+    assert.equal(icsToFields(cal(["DTSTART:20261206T100000", "DURATION:PT90M"]), Date.now()).due, "2026-12-06T11:30");
+    assert.equal(icsToFields(cal(["X-TRELLIS-START:2026-13-01T10:00"]), Date.now()).start, null);
+    assert.equal(icsToFields(cal(["X-TRELLIS-START:2026-12-01T10:00"]), Date.now()).start, "2026-12-01T10:00");
+  });
 });

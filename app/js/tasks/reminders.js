@@ -93,6 +93,7 @@ function snooze(t, v) {
   saveTask(t); remindersChanged(t); S.alerts = S.alerts.filter(a => a.id !== t.id); renderAlerts(); toast(I7("t.Snoozeduntil", "Snoozed until {v}", { v: fmtWhen(at) }));
 }
 function renderAlerts() { return Layers.run("renderAlerts", renderAlertsBase, arguments, this); }
+RENDER_PARTS.push(renderAlerts); // drawn in every render (js/core/ui-render.js renderNow)
 /** Draw #alerts from S.alerts (digest and task cards with Done / Snooze / Open buttons), dropping alerts of tasks that are closed or gone. renderAlerts adds the ALERT_AFTER entries on top. */
 function renderAlertsBase() {
   const el = $("#alerts"); if (!el) return;
@@ -114,7 +115,7 @@ ACT["al-go"] = el => { S.alerts.splice(+el.dataset.i, 1); renderAlerts(); go(el.
 
 let AC = null;
 document.addEventListener("pointerdown", () => { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === "suspended") AC.resume(); } catch (e) {} }, { capture: true });
-/* Sounds by kind: Sound.play(kind, opts); js/tasks/super-productivity-extras.js sets SOUNDS.chime (a rising pitch). */
+/* Sounds by kind: Sound.play(kind, opts); js/tasks/break-and-done-sounds.js sets SOUNDS.chime (a rising pitch). */
 const SOUNDS = {
   chime() {
     if (!S.settings.sound || !AC) return;
@@ -122,7 +123,7 @@ const SOUNDS = {
   },
 };
 const Sound = { play: (kind, o) => (SOUNDS[kind] ? SOUNDS[kind](o) : undefined) };
-function chime(o) { return Sound.play("chime", o); /* o.pitch raises every note (SOUNDS.chime of js/tasks/super-productivity-extras.js) */ }
+function chime(o) { return Sound.play("chime", o); /* o.pitch raises every note (SOUNDS.chime of js/tasks/break-and-done-sounds.js) */ }
 /** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer).
  *  Hooks "notify:show" ({title, body, taskId}) may show it another way and return false (the installed app shows it through
  *  its service worker with Done / Snooze, js/platform/pwa-plus.js). */

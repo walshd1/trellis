@@ -1,0 +1,31 @@
+# Rendered by deploy/terraform/modules/trellis-vm-cloudinit. HTTPS only; HTTP redirects to HTTPS.
+{
+%{ if acme_email != "" ~}
+	email ${acme_email}
+%{ endif ~}
+	admin localhost:2019
+}
+
+${domain} {
+%{ if tls_mode == "internal" ~}
+	tls internal
+%{ endif ~}
+	encode gzip
+	request_body {
+		# keep >= TRELLIS_SYNC_MAX_BODY / TRELLIS_SYNC_MAX_ATTACHMENT_BYTES
+		max_size 60MB
+	}
+	# the request id and trace context come from this proxy and the server, never from the client
+	# (the server keeps its own request id either way; see TRELLIS_SYNC_UPSTREAM_IDS)
+	request_header -X-Request-Id
+	request_header -Traceparent
+	request_header -Tracestate
+	reverse_proxy trellis:8787 {
+		# live-update streams (/v1/events) stay open
+		flush_interval -1
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

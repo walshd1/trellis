@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Comment-coverage ratchet (docs/RESTRUCTURE-PLAN.md rule; test: app/test/comments.test.js). Per folder of app/js
- * (and lib/ as one folder): the share of module-level named functions of at least BIG bytes that carry a doc comment
+ * (and app/src/lib, the source of the generated app/lib, as the folder "lib"): the share of module-level named functions of at least BIG bytes that carry a doc comment
  * (scripts/fn-scan.js: a comment right before the declaring statement or at the end of its first line), and the files
  * without a full header (a header block of at least HEADER_MIN characters that names its tests). The percentages may
  * not fall and the header count may not rise.
@@ -17,7 +17,7 @@ const { scan } = require("./fn-scan.js");
 
 const BASELINE = path.join(__dirname, "..", "app", "test", "comment-baseline.json");
 const BIG = 160, HEADER_MIN = 120;
-const folderOf = f => (f.startsWith("lib/") ? "lib" : f.split("/")[1]);
+const folderOf = f => (f.startsWith("src/lib/") ? "lib" : f.split("/")[1]); // lib: app/src/lib, the source of the generated app/lib
 /** A full header: long enough to say what the file is, what it exposes and loads, and which tests cover it. */
 const fullHeader = h => h.length >= HEADER_MIN && /\btests?\b|\.(test|smoke)\.js/i.test(h);
 const pctOf = (a, b) => (b ? Math.round((1000 * a) / b) / 10 : 100);

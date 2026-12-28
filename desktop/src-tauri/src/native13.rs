@@ -27,7 +27,11 @@ pub struct WindowPrefs {
 
 impl Default for WindowPrefs {
     fn default() -> Self {
-        WindowPrefs { close: "tray".into(), tray: true, frame: "system".into() }
+        WindowPrefs {
+            close: "tray".into(),
+            tray: true,
+            frame: "system".into(),
+        }
     }
 }
 
@@ -65,7 +69,9 @@ impl WindowPrefs {
 
 /// Read the window preferences from desktop.json's `window` value (missing or broken → defaults).
 pub fn parse_window_prefs(v: Option<&serde_json::Value>) -> WindowPrefs {
-    v.and_then(|x| serde_json::from_value::<WindowPrefs>(x.clone()).ok()).unwrap_or_default().normalized()
+    v.and_then(|x| serde_json::from_value::<WindowPrefs>(x.clone()).ok())
+        .unwrap_or_default()
+        .normalized()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -172,32 +178,112 @@ pub enum OpenKind {
 }
 
 const OPEN_EXT: &[&str] = &[
-    "pdf", "txt", "md", "markdown", "rtf", "csv", "tsv", "json", "log", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "pages", "numbers", "key",
-    "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "avif", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "mp4", "m4v", "mov", "webm", "mkv", "avi",
-    "epub", "ics", "vcf", "zip", "eml",
+    "pdf", "txt", "md", "markdown", "rtf", "csv", "tsv", "json", "log", "doc", "docx", "odt", "xls", "xlsx", "ods", "ppt", "pptx", "odp", "pages", "numbers",
+    "key", "png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "bmp", "tif", "tiff", "avif", "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "mp4", "m4v",
+    "mov", "webm", "mkv", "avi", "epub", "ics", "vcf", "zip", "eml",
 ];
 const REVEAL_EXT: &[&str] = &[
     // programs and installers
-    "exe", "com", "scr", "pif", "msi", "msix", "msp", "appx", "appimage", "deb", "rpm", "pkg", "mpkg", "dmg", "app", "apk", "ipa", "jar", "run", "bin", "elf", "so", "dll", "dylib",
+    "exe",
+    "com",
+    "scr",
+    "pif",
+    "msi",
+    "msix",
+    "msp",
+    "appx",
+    "appimage",
+    "deb",
+    "rpm",
+    "pkg",
+    "mpkg",
+    "dmg",
+    "app",
+    "apk",
+    "ipa",
+    "jar",
+    "run",
+    "bin",
+    "elf",
+    "so",
+    "dll",
+    "dylib",
     // scripts
-    "sh", "bash", "zsh", "fish", "csh", "ksh", "command", "tool", "bat", "cmd", "ps1", "psm1", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "py", "pyw", "rb", "pl", "php", "lua", "applescript", "scpt", "workflow",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "csh",
+    "ksh",
+    "command",
+    "tool",
+    "bat",
+    "cmd",
+    "ps1",
+    "psm1",
+    "vbs",
+    "vbe",
+    "js",
+    "jse",
+    "wsf",
+    "wsh",
+    "hta",
+    "py",
+    "pyw",
+    "rb",
+    "pl",
+    "php",
+    "lua",
+    "applescript",
+    "scpt",
+    "workflow",
     // shortcuts, links and settings files that act
-    "lnk", "url", "webloc", "desktop", "inetloc", "fileloc", "reg", "inf", "cpl", "msc", "gadget", "xll", "library-ms", "searchms", "settingcontent-ms", "shortcut",
+    "lnk",
+    "url",
+    "webloc",
+    "desktop",
+    "inetloc",
+    "fileloc",
+    "reg",
+    "inf",
+    "cpl",
+    "msc",
+    "gadget",
+    "xll",
+    "library-ms",
+    "searchms",
+    "settingcontent-ms",
+    "shortcut",
     // pages that run script when opened
-    "html", "htm", "xhtml", "svg", "xml", "mht", "mhtml", "chm",
+    "html",
+    "htm",
+    "xhtml",
+    "svg",
+    "xml",
+    "mht",
+    "mhtml",
+    "chm",
 ];
 
 /// The type check on the path text alone (used when the file can't be resolved, and after resolving).
 pub fn classify_str(path: &str) -> OpenKind {
     let p = path.trim();
     let lower = p.to_ascii_lowercase();
-    if p.starts_with("\\\\") || p.starts_with("//") || lower.starts_with("smb:") || lower.starts_with("nfs:") || lower.starts_with("afp:") || lower.starts_with("ftp:") || lower.starts_with("webdav:") || lower.starts_with("dav:") {
+    if p.starts_with("\\\\")
+        || p.starts_with("//")
+        || lower.starts_with("smb:")
+        || lower.starts_with("nfs:")
+        || lower.starts_with("afp:")
+        || lower.starts_with("ftp:")
+        || lower.starts_with("webdav:")
+        || lower.starts_with("dav:")
+    {
         return OpenKind::Refuse; // UNC and network shares (\\?\UNC\… starts with \\ too)
     }
     if lower.starts_with("/dev/") || lower.starts_with("/proc/") || lower.starts_with("/sys/") || lower.starts_with("\\\\.\\") || lower.starts_with("\\\\?\\") {
         return OpenKind::Refuse;
     }
-    let name = p.rsplit(|c| c == '/' || c == '\\').next().unwrap_or("");
+    let name = p.rsplit(['/', '\\']).next().unwrap_or("");
     let ext = match name.rsplit_once('.') {
         Some((stem, e)) if !stem.is_empty() || name.starts_with('.') => e.to_ascii_lowercase(),
         _ => String::new(),
@@ -232,7 +318,11 @@ pub fn classify(path: &Path) -> OpenKind {
     };
     if meta.is_dir() {
         let lower = real_s.to_ascii_lowercase();
-        return if lower.ends_with(".app") || lower.ends_with(".pkg") || lower.ends_with(".bundle") || lower.ends_with(".framework") { OpenKind::Reveal } else { OpenKind::Open };
+        return if lower.ends_with(".app") || lower.ends_with(".pkg") || lower.ends_with(".bundle") || lower.ends_with(".framework") {
+            OpenKind::Reveal
+        } else {
+            OpenKind::Open
+        };
     }
     #[cfg(unix)]
     {
@@ -264,7 +354,15 @@ pub const LOCAL_API_MAX_BODY: usize = 1024 * 1024;
 
 impl Default for LocalApiConfig {
     fn default() -> Self {
-        LocalApiConfig { enabled: false, port: LOCAL_API_DEFAULT_PORT, token: String::new(), allow_changes: false, allow_archive: false, allow_delete: false, origin: String::new() }
+        LocalApiConfig {
+            enabled: false,
+            port: LOCAL_API_DEFAULT_PORT,
+            token: String::new(),
+            allow_changes: false,
+            allow_archive: false,
+            allow_delete: false,
+            origin: String::new(),
+        }
     }
 }
 
@@ -274,7 +372,16 @@ pub fn valid_origin(o: &str) -> bool {
         return true;
     }
     match url::Url::parse(o) {
-        Ok(u) => (u.scheme() == "http" || u.scheme() == "https") && u.host_str().is_some() && u.path() == "/" && u.query().is_none() && u.fragment().is_none() && u.username().is_empty() && !o.ends_with('/') && u.origin().ascii_serialization() == o,
+        Ok(u) => {
+            (u.scheme() == "http" || u.scheme() == "https")
+                && u.host_str().is_some()
+                && u.path() == "/"
+                && u.query().is_none()
+                && u.fragment().is_none()
+                && u.username().is_empty()
+                && !o.ends_with('/')
+                && u.origin().ascii_serialization() == o
+        }
         Err(_) => false,
     }
 }
@@ -309,8 +416,8 @@ pub fn token_ok(authorization: Option<&str>, expected: &str) -> bool {
     }
     let (a, b) = (supplied.as_bytes(), expected.as_bytes());
     let mut diff = (a.len() ^ b.len()) as u32;
-    for i in 0..b.len() {
-        diff |= (a.get(i).copied().unwrap_or(0) ^ b[i]) as u32;
+    for (i, &y) in b.iter().enumerate() {
+        diff |= (a.get(i).copied().unwrap_or(0) ^ y) as u32;
     }
     diff == 0
 }
@@ -319,8 +426,8 @@ pub fn token_ok(authorization: Option<&str>, expected: &str) -> bool {
 pub fn ct_eq(supplied: &str, expected: &str) -> bool {
     let (a, b) = (supplied.as_bytes(), expected.as_bytes());
     let mut diff = (a.len() ^ b.len()) as u32;
-    for i in 0..b.len() {
-        diff |= (a.get(i).copied().unwrap_or(0) ^ b[i]) as u32;
+    for (i, &y) in b.iter().enumerate() {
+        diff |= (a.get(i).copied().unwrap_or(0) ^ y) as u32;
     }
     diff == 0 && !b.is_empty()
 }
@@ -365,7 +472,14 @@ impl RateLimiter {
 }
 
 /// What the shell refuses before a request reaches the app: (status, error code).
-pub fn api_precheck(method: &str, path: &str, host: Option<&str>, origin: Option<&str>, authorization: Option<&str>, cfg: &LocalApiConfig) -> Result<(), (u16, &'static str)> {
+pub fn api_precheck(
+    method: &str,
+    path: &str,
+    host: Option<&str>,
+    origin: Option<&str>,
+    authorization: Option<&str>,
+    cfg: &LocalApiConfig,
+) -> Result<(), (u16, &'static str)> {
     if !host_ok(host, cfg.port) {
         return Err((421, "misdirected"));
     }
@@ -394,9 +508,8 @@ pub fn api_precheck(method: &str, path: &str, host: Option<&str>, origin: Option
 
 /// A fresh API token: 32 random bytes as 64 hex characters.
 pub fn new_api_token() -> String {
-    use rand::RngCore;
     let mut b = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut b);
+    rand::fill(&mut b[..]); // the thread-local CSPRNG (rand 0.10)
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
@@ -452,7 +565,12 @@ pub fn event_uid(task_id: &str) -> String {
 }
 
 fn ics_text(s: &str) -> String {
-    s.replace('\\', "\\\\").replace(';', "\\;").replace(',', "\\,").replace("\r\n", "\\n").replace('\n', "\\n").replace('\r', "")
+    s.replace('\\', "\\\\")
+        .replace(';', "\\;")
+        .replace(',', "\\,")
+        .replace("\r\n", "\\n")
+        .replace('\n', "\\n")
+        .replace('\r', "")
 }
 
 fn fold(line: &str) -> String {
@@ -499,7 +617,13 @@ fn next_day(s: &str) -> Option<String> {
     if !(1..=12).contains(&m) || d == 0 || d > days[(m - 1) as usize] {
         return None;
     }
-    let (y, m, d) = if d < days[(m - 1) as usize] { (y, m, d + 1) } else if m < 12 { (y, m + 1, 1) } else { (y + 1, 1, 1) };
+    let (y, m, d) = if d < days[(m - 1) as usize] {
+        (y, m, d + 1)
+    } else if m < 12 {
+        (y, m + 1, 1)
+    } else {
+        (y + 1, 1, 1)
+    };
     Some(format!("{y:04}{m:02}{d:02}"))
 }
 
@@ -511,9 +635,16 @@ pub fn vevent(ev: &PushEvent, dtstamp_utc: &str) -> Result<String, String> {
         let e = next_day(&ev.end[..ev.end.len().min(10)]).ok_or("bad end date")?;
         (format!("DTSTART;VALUE=DATE:{s}"), format!("DTEND;VALUE=DATE:{e}"))
     } else {
-        (format!("DTSTART:{}", ics_stamp(&ev.start).ok_or("bad start time")?), format!("DTEND:{}", ics_stamp(&ev.end).ok_or("bad end time")?))
+        (
+            format!("DTSTART:{}", ics_stamp(&ev.start).ok_or("bad start time")?),
+            format!("DTEND:{}", ics_stamp(&ev.end).ok_or("bad end time")?),
+        )
     };
-    let notes = if ev.notes.trim().is_empty() { marker.clone() } else { format!("{}\n\n{}", ev.notes.trim_end(), marker) };
+    let notes = if ev.notes.trim().is_empty() {
+        marker.clone()
+    } else {
+        format!("{}\n\n{}", ev.notes.trim_end(), marker)
+    };
     let mut lines = vec![
         "BEGIN:VEVENT".to_string(),
         format!("UID:{}", event_uid(&ev.task_id)),
@@ -562,11 +693,29 @@ mod tests {
         assert_eq!(parse_window_prefs(None), WindowPrefs::default());
         let v = serde_json::json!({"close": "quit", "tray": false, "frame": "builtin"});
         let p = parse_window_prefs(Some(&v));
-        assert_eq!(p, WindowPrefs { close: "quit".into(), tray: false, frame: "builtin".into() });
+        assert_eq!(
+            p,
+            WindowPrefs {
+                close: "quit".into(),
+                tray: false,
+                frame: "builtin".into()
+            }
+        );
         let bad = serde_json::json!({"close": "explode", "frame": 7});
-        assert_eq!(parse_window_prefs(Some(&bad)), WindowPrefs::default(), "a broken value falls back to the defaults");
+        assert_eq!(
+            parse_window_prefs(Some(&bad)),
+            WindowPrefs::default(),
+            "a broken value falls back to the defaults"
+        );
         let partial = serde_json::json!({"close": "ask"});
-        assert_eq!(parse_window_prefs(Some(&partial)), WindowPrefs { close: "ask".into(), tray: true, frame: "system".into() });
+        assert_eq!(
+            parse_window_prefs(Some(&partial)),
+            WindowPrefs {
+                close: "ask".into(),
+                tray: true,
+                frame: "system".into()
+            }
+        );
         let mut q = WindowPrefs::default();
         assert!(q.apply(Some("quit".into()), None, None).is_ok());
         assert_eq!(q.close, "quit");
@@ -596,7 +745,10 @@ mod tests {
 
     #[test]
     fn tray_tooltip() {
-        assert_eq!(tray_text("Trellis · 3 in Today's Focus\n• A\n• B\n• C"), "Trellis · 3 in Today's Focus\n• A\n• B\n• C");
+        assert_eq!(
+            tray_text("Trellis · 3 in Today's Focus\n• A\n• B\n• C"),
+            "Trellis · 3 in Today's Focus\n• A\n• B\n• C"
+        );
         let long = (0..9).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
         assert_eq!(tray_text(&long).lines().count(), 5);
         let wide = "x".repeat(300);
@@ -652,7 +804,12 @@ mod tests {
     fn local_api_checks() {
         let tok = new_api_token();
         assert_eq!(tok.len(), 64);
-        let cfg = LocalApiConfig { enabled: true, port: 47821, token: tok.clone(), ..Default::default() };
+        let cfg = LocalApiConfig {
+            enabled: true,
+            port: 47821,
+            token: tok.clone(),
+            ..Default::default()
+        };
         let auth = format!("Bearer {tok}");
         assert!(host_ok(Some("127.0.0.1:47821"), 47821));
         assert!(host_ok(Some("localhost:47821"), 47821));
@@ -665,17 +822,44 @@ mod tests {
         assert!(!token_ok(None, &tok));
         assert!(!token_ok(Some("Bearer short"), "short"), "a short configured token is never accepted");
         assert_eq!(api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), None, Some(&auth), &cfg), Ok(()));
-        assert_eq!(api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), None, None, &cfg), Err((401, "unauthorized")));
-        assert_eq!(api_precheck("GET", "/tasks", Some("attacker:47821"), None, Some(&auth), &cfg), Err((421, "misdirected")));
-        assert_eq!(api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), Some("https://evil.example"), Some(&auth), &cfg), Err((403, "origin_not_allowed")));
-        assert_eq!(api_precheck("POST", "/tasks", Some("127.0.0.1:47821"), None, Some(&auth), &cfg), Err((403, "read_only")));
-        let rw = LocalApiConfig { allow_changes: true, origin: "http://localhost:3000".into(), ..cfg.clone() };
+        assert_eq!(
+            api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), None, None, &cfg),
+            Err((401, "unauthorized"))
+        );
+        assert_eq!(
+            api_precheck("GET", "/tasks", Some("attacker:47821"), None, Some(&auth), &cfg),
+            Err((421, "misdirected"))
+        );
+        assert_eq!(
+            api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), Some("https://evil.example"), Some(&auth), &cfg),
+            Err((403, "origin_not_allowed"))
+        );
+        assert_eq!(
+            api_precheck("POST", "/tasks", Some("127.0.0.1:47821"), None, Some(&auth), &cfg),
+            Err((403, "read_only"))
+        );
+        let rw = LocalApiConfig {
+            allow_changes: true,
+            origin: "http://localhost:3000".into(),
+            ..cfg
+        };
         assert_eq!(api_precheck("POST", "/tasks", Some("127.0.0.1:47821"), None, Some(&auth), &rw), Ok(()));
-        assert_eq!(api_precheck("DELETE", "/tasks/a", Some("127.0.0.1:47821"), None, Some(&auth), &rw), Err((403, "delete_not_allowed")));
-        assert_eq!(api_precheck("POST", "/tasks/a/archive", Some("127.0.0.1:47821"), None, Some(&auth), &rw), Err((403, "archive_not_allowed")));
-        assert_eq!(api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), Some("http://localhost:3000"), Some(&auth), &rw), Ok(()));
+        assert_eq!(
+            api_precheck("DELETE", "/tasks/a", Some("127.0.0.1:47821"), None, Some(&auth), &rw),
+            Err((403, "delete_not_allowed"))
+        );
+        assert_eq!(
+            api_precheck("POST", "/tasks/a/archive", Some("127.0.0.1:47821"), None, Some(&auth), &rw),
+            Err((403, "archive_not_allowed"))
+        );
+        assert_eq!(
+            api_precheck("GET", "/tasks", Some("127.0.0.1:47821"), Some("http://localhost:3000"), Some(&auth), &rw),
+            Ok(())
+        );
         assert!(valid_origin("http://localhost:3000") && valid_origin("https://example.org") && valid_origin(""));
-        assert!(!valid_origin("http://localhost:3000/") && !valid_origin("javascript:alert(1)") && !valid_origin("https://a.example/path") && !valid_origin("*"));
+        assert!(
+            !valid_origin("http://localhost:3000/") && !valid_origin("javascript:alert(1)") && !valid_origin("https://a.example/path") && !valid_origin("*")
+        );
         let mut rl = RateLimiter::new(20);
         let t0 = Instant::now();
         assert!((0..20).all(|_| rl.allow(t0)));
@@ -689,32 +873,90 @@ mod tests {
         let tok = "0123456789abcdef0123456789abcdef";
         assert_eq!(capture_check(Some("127.0.0.1:5000"), false, 5000, tok, tok), Ok(()));
         assert_eq!(capture_check(Some("localhost:5000"), false, 5000, tok, tok), Ok(()));
-        for h in ["127.0.0.1.attacker.example:5000", "localhost.attacker.example:5000", "127.0.0.1:5001", "127.0.0.1"] {
-            assert_eq!(capture_check(Some(h), false, 5000, tok, tok), Err(("403 Forbidden", "{\"error\":\"forbidden\"}")), "{h}");
+        for h in [
+            "127.0.0.1.attacker.example:5000",
+            "localhost.attacker.example:5000",
+            "127.0.0.1:5001",
+            "127.0.0.1",
+        ] {
+            assert_eq!(
+                capture_check(Some(h), false, 5000, tok, tok),
+                Err(("403 Forbidden", "{\"error\":\"forbidden\"}")),
+                "{h}"
+            );
         }
         assert!(capture_check(None, false, 5000, tok, tok).is_err());
-        assert!(capture_check(Some("127.0.0.1:5000"), true, 5000, tok, tok).is_err(), "a web page (Origin) is refused");
-        assert_eq!(capture_check(Some("127.0.0.1:5000"), false, 5000, "nope", tok), Err(("401 Unauthorized", "{\"error\":\"bad token\"}")));
+        assert!(
+            capture_check(Some("127.0.0.1:5000"), true, 5000, tok, tok).is_err(),
+            "a web page (Origin) is refused"
+        );
+        assert_eq!(
+            capture_check(Some("127.0.0.1:5000"), false, 5000, "nope", tok),
+            Err(("401 Unauthorized", "{\"error\":\"bad token\"}"))
+        );
         assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, &format!("{tok}x"), tok).is_err());
-        assert!(capture_check(Some("127.0.0.1:5000"), false, 5000, "", "").is_err(), "an empty token never matches");
+        assert!(
+            capture_check(Some("127.0.0.1:5000"), false, 5000, "", "").is_err(),
+            "an empty token never matches"
+        );
         assert!(ct_eq(tok, tok) && !ct_eq("", tok) && !ct_eq(&tok[..31], tok));
+    }
+
+    /// The shared calendar-marker vectors (also run against the macOS script's JavaScript by
+    /// app/test/native-contract.test.js).
+    #[test]
+    fn marker_vectors() {
+        let v: serde_json::Value = serde_json::from_str(include_str!("../../../app/test/fixtures/native-contract/calendar-marker.json")).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() >= 10);
+        for c in cases {
+            let (name, id, text, ours) = (
+                c["name"].as_str().unwrap(),
+                c["taskId"].as_str().unwrap(),
+                c["text"].as_str().unwrap(),
+                c["ours"].as_bool().unwrap(),
+            );
+            assert_eq!(has_marker(text, id), ours, "{name}");
+        }
     }
 
     #[test]
     fn pushed_event_text() {
-        let ev = PushEvent { calendar_id: "c".into(), event_id: None, task_id: "t1".into(), title: "Call Ann, re: quote".into(), notes: "Line 1\nLine 2".into(), location: "Office".into(), all_day: false, start: "2026-11-18T10:00".into(), end: "2026-11-18T10:45".into(), marker: "trellis:task/t1".into() };
+        let ev = PushEvent {
+            calendar_id: "c".into(),
+            event_id: None,
+            task_id: "t1".into(),
+            title: "Call Ann, re: quote".into(),
+            notes: "Line 1\nLine 2".into(),
+            location: "Office".into(),
+            all_day: false,
+            start: "2026-11-18T10:00".into(),
+            end: "2026-11-18T10:45".into(),
+            marker: "trellis:task/t1".into(),
+        };
         let v = vevent(&ev, "20261117T100000Z").unwrap();
         assert!(v.contains("DTSTART:20261118T100000") && v.contains("DTEND:20261118T104500"));
         assert!(v.contains("SUMMARY:Call Ann\\, re: quote"));
         assert!(v.contains("URL:trellis:task/t1") && v.contains("UID:trellis-t1@trellis.app"));
         assert!(has_marker(&v, "t1"));
-        assert!(!has_marker("BEGIN:VEVENT\r\nSUMMARY:Call Ann, re: quote\r\nEND:VEVENT", "t1"), "same title, no marker: not ours");
+        assert!(
+            !has_marker("BEGIN:VEVENT\r\nSUMMARY:Call Ann, re: quote\r\nEND:VEVENT", "t1"),
+            "same title, no marker: not ours"
+        );
         assert!(!has_marker(&v, "t2"));
-        let day = PushEvent { all_day: true, start: "2026-12-31".into(), end: "2026-12-31".into(), ..ev.clone() };
+        let day = PushEvent {
+            all_day: true,
+            start: "2026-12-31".into(),
+            end: "2026-12-31".into(),
+            ..ev.clone()
+        };
         let d = vevent(&day, "20261117T100000Z").unwrap();
         assert!(d.contains("DTSTART;VALUE=DATE:20261231") && d.contains("DTEND;VALUE=DATE:20270101"));
         assert!(marker_for("../x").is_none());
-        let bad = PushEvent { start: "tomorrow".into(), ..ev };
+        let bad = PushEvent {
+            start: "tomorrow".into(),
+            ..ev
+        };
         assert!(vevent(&bad, "20261117T100000Z").is_err());
     }
 }

@@ -24,10 +24,10 @@ if (typeof module !== "undefined") module.exports = W5B;
   /** Whether this runs in the desktop app with its native bridge (or the test switch W5BUI.test.tauri says so). */
   const tauri = () => { if (window.W5BUI && W5BUI.test.tauri && window.__TAURI__) return true; try { return !!(PF() && PF().env && PF().env().tauri && window.__TAURI__); } catch (e) { return false; } };
   /** fetch for other hosts: native HTTP in the apps, the browser's fetch elsewhere (the claude.ai page blocks other hosts). */
-  const net = () => { const G = window.GXUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
+  const net = () => { const G = window.SourcesUI; if (G && G.fetch) return G.fetch; const P = PF(); if (P && P.env && P.env().app && P.nativeFetch) return P.nativeFetch; return typeof fetch === "function" ? fetch.bind(window) : null; };
   const directNet = () => apps() || !(window.claude && window.claude.use);
   const everyTask = () => (typeof allWorkspacesData === "function" ? allWorkspacesData().tasks : Object.values(S.tasks));
-  const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
+  /** @type {any} open namespace: other code adds members (window.W5BUI is any in app/types/globals.d.ts) */ const W = window.W5BUI = { get sandbox() { return Sandbox.active; }, set sandbox(v) { Sandbox.active = v; }, obs: {}, tz: {}, msg: {}, imports: {}, test: {} }; // sandbox: js/core/core.js Sandbox.active
   const say = (k, msg, kind = "") => { W.msg[k] = { msg, kind }; refresh(); };
   const msgHTML = k => { const m = W.msg[k]; return m && m.msg ? `<p class="px-msg ${m.kind || ""} w5b-msg" role="status" data-w5b-msg="${esc(k)}">${esc(m.msg)}</p>` : ""; };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "w5b-ws": "data", "w5b-sandbox": "data", "w5b-wssync": "sync", "w5b-plg": "integrations", "w5b-obs": "integrations", "w5b-wl": "integrations", "w5b-imp": "data", "w5b-bg": "appearance" });
@@ -88,8 +88,10 @@ if (typeof module !== "undefined") module.exports = W5B;
   async function saveAndReload() {
     if (reloading) return; reloading = true;
     try { toast(IT("wsReload", "Opening the workspace…")); } catch (e) {}
-    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
-    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) {}
+    let bad = 0; // a failed save: reported (banner) and no reload, so the edits stay in this window
+    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    try { const c = TS() && TS().current; if (c && c.flush) await c.flush(); } catch (e) { bad = 1; reportSaveError(e, "workspace"); }
+    if (bad) { reloading = false; return; }
     W.reloads = (W.reloads || 0) + 1;
     if (W.test.noReload) { reloading = false; return; }
     setTimeout(() => location.reload(), 60);
@@ -220,12 +222,9 @@ if (typeof module !== "undefined") module.exports = W5B;
       <p class="muted w5b-small">${esc(IT("wsIsoNote", "Copies already on the shared target stay there until you delete them. The desktop sync folder is one per device, so an isolated workspace uses WebDAV, a sync server, Dropbox or OneDrive."))}</p>`;
   }
   SETTINGS_SECTIONS.push({ id: "w5b-ws", title: () => IT("wsIsoTitle", "Workspace sync and settings"), html: wsIsoHTML });
-  SETTINGS_SECTIONS.push({ id: "w5b-wssync", title: () => IT("wsSyncTitle", "Workspace"), html: () => {
-    if (!hasWs() || !OrgWs.multi()) return `<p class="muted w5b-small">${esc(IT("wsSyncOne", "Every workspace uses the sync target above."))}</p>`;
-    const a = activeWs();
-    return isIso(a) ? `<p class="callout w5b-iso">${esc(IT("wsSyncIso", "{name} has its own sync target: the choices above apply to it only, and only its tasks sync while it is open.", { name: OrgWs.name(a) }))}</p>`
-      : `<p class="muted w5b-small">${esc(IT("wsSyncShared2", "The open workspace ({name}) syncs with the shared target above, together with every workspace that is not isolated.", { name: OrgWs.name(a) }))}${isoIds().size ? " " + esc(IT("wsSyncSkip", "Isolated workspaces ({names}) are left out.", { names: [...isoIds()].map(id => OrgWs.name(id)).join(", ") })) : ""}</p>`;
-  } });
+  // Settings → Data → Workspace sync: its HTML is in js/projects/workspace-isolation-section.js, loaded when the section is first drawn
+  Lazy.group("w5b-wssync", { files: ["js/projects/workspace-isolation-section.js"], area: "projects", kb: 1, ctx: { hasWs, activeWs, isIso, isoIds } });
+  Lazy.settings("w5b-wssync", { id: "w5b-wssync", title: () => IT("wsSyncTitle", "Workspace") });
   const ui = () => (S.ui.w5b = S.ui.w5b || {}); // the w5b files' view state (rich-notes.js, sign-in-import.js, plugins-api.js)
   W._h = { $1, IT, TS, clone, fixTitle, leaveOwn, pickPrefs, $all, everyTask, J, META, refresh, route, tauri, directNet, msgHTML, net, say, apps, wsWatch, ui };
 

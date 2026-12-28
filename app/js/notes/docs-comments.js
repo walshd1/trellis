@@ -14,7 +14,7 @@
 "use strict";
 const DocsComments = (() => {
   if (!globalThis.document) return {};
-  const { IT, esc, $1, $all } = DX;
+  const { IT } = DX;
   const W = { test: {}, notified: [] };
   const rid = () => { try { return TrellisIds.newId(); } catch (e) { return "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
   const listOf = p => (p && Array.isArray(p.comments) ? p.comments.filter(c => c && c.id) : []);

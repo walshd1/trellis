@@ -1,5 +1,5 @@
 /* Frozen copy of app/lib/sync-merge.js at commit 03e7e36, before per-field clocks (CRDT step 1): the merge an older client
-   runs. Used only by app/test/crdt-converge.test.js to simulate old-format devices. Do not edit or re-vendor. */
+   runs. Used only by app/test/fixtures/crdt-world.js (the world of crdt-converge.test.js) to simulate old-format devices. Do not edit or re-vendor. */
 /* Trellis sync merge: the pure snapshot merge shared by the app and the sync server (docs/REFACTOR-PLAN.md section 5,
  * "the pure merge kept in lib/"; CONTRACT.md "Store contract"). No I/O, no globals besides its own name: a classic script
  * in the page (index.html loads it before js/sync/sync.js, which re-exports everything as TrellisSync) and a CommonJS module in

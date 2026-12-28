@@ -10,7 +10,7 @@
      W13H-05 A35: the editor's "Created" date, the weekly review's "Since" date and the completion month groups
      W13H-04 225 + wave 7: another device's file synced through Dropbox shows only the Dropbox line, not "on that device only" */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -23,6 +23,7 @@ const T = async (id, fn, o = {}) => {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); p.reqs = []; p.on("request", r => p.reqs.push(r.url()));
     p.dialogs = 0; p.on("dialog", d => { p.dialogs++; d.dismiss().catch(() => {}); });
     await p.route(/^https?:\/\//, r => { const u = r.request().url(); if (o.pages && o.pages(u, r)) return; return r.abort(); });
+    await p.route("**/vendor/{marked,purify}.min.js", r => r.abort()); // a build (TRELLIS_APP_DIR) ships them in vendor/: blocked like the CDN
     await p.clock.install({ time: new Date("2026-11-17T10:00:00") });
     await p.goto(APP + "#inbox"); await ready(p);
     p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms); p.go = r => p.ev(r => go(r), r).then(() => p.wait(250));

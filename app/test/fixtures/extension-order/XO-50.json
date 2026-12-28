@@ -1,0 +1,29 @@
+[
+ {
+  "check": "passes, memos, writers, return values and throws",
+  "want": [
+   "render => undefined ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-",
+   "renderBody => undefined ; body:guard<1/1-,body:guard>1/1-,after 1/1+ ; now 0/0-",
+   "renderSide => undefined ; side 1/1+ ; now 0/0-",
+   "renderDrawer => undefined ; drawer 1/1+ ; now 0/0-",
+   "withoutRender body => undefined ;  ; now 0/0-",
+   "counts in a pass => 1/1/0/0/0/1 1/1- ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,task:beforeTrash<1/1-,task:beforeTrash>1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-",
+   "counts outside => 1/0 ;  ; now 0/0-",
+   "all() in a pass => true true 1 1/1+ ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,task:saved<1/1-,task:saved>1/1-,render:before>1/1+,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-",
+   "nested pass => inner 1/1+ ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,body:guard<2/2-,body:guard>2/2-,after 2/2+,render:before>1/1+,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-",
+   "writer inside a scope => scope 0/0- ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-",
+   "wsAllScope value => 42 ;  ; now 0/0-",
+   "inAllWorkspaces throws => threw RangeError ;  ; now 0/0-",
+   "saveTask throws in a pass => caught 1/1- ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,task:save<1/1-,task:save>1/1-,render:before>1/1-,side 2/2+,body:guard<2/2+,body:guard>2/2+,after 2/2+,render:after<1/1+,render:after>1/1+,render:end<1/1+,render:end>1/1+ ; now 0/0-",
+   "render throws => threw TypeError ; render:guard<1/1-,render:guard>1/1-,render:before<1/1-,render:before>1/1- ; now 0/0-",
+   "persistTask => undefined ;  ; now 0/0-",
+   "saveTaskSoon => undefined ;  ; now 0/0-",
+   "createTask => Made ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-",
+   "trashTask => undefined ; task:beforeTrash<0/0-,task:beforeTrash>0/0-,task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-",
+   "restoreTask => undefined ; task:save<0/0-,task:save>0/0-,task:saved<0/0-,task:saved>0/0- ; now 0/0-",
+   "purgeTask => undefined ;  ; now 0/0-",
+   "migrateIfNeeded => undefined ;  ; now 0/0-",
+   "applySnapshot => putTasks,delTasks,putProjects,delProjects,putPages,delPages,settings ; snapshot:apply<0/0-,snapshot:apply>0/0-,snapshot:applied<0/0-,snapshot:applied>0/0- ; now 0/0-"
+  ]
+ }
+]

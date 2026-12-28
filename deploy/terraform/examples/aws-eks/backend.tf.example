@@ -1,0 +1,14 @@
+# Remote state in S3 with native locking (Terraform >= 1.10). Copy to backend.tf (git-ignored), then
+# `terraform init -migrate-state`. State holds the cluster endpoint and CA, role ARNs and chart values; the library,
+# metrics, replica and node tokens are write-only and never stored. Keep the bucket private, versioned and encrypted.
+terraform {
+  backend "s3" {
+    bucket       = "example-terraform-state"
+    key          = "trellis/aws-eks.tfstate"
+    region       = "eu-central-1"
+    encrypt      = true
+    kms_key_id   = "alias/terraform-state"
+    use_lockfile = true
+    # dynamodb_table = "terraform-locks"   # older setups
+  }
+}

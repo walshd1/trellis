@@ -1,0 +1,20 @@
+[
+ {
+  "check": "quickAdd: default project, the add bar, estimates, template, top placement, return values",
+  "want": [
+   "plain => Plain one|inbox|-||||||{}| ; made Plain one|inbox|-||||||{}| ; ops tasks:Plain one ; toasts Added to Inbox",
+   "default project => Defaulted|next|Default||||||{}| ; made Defaulted|next|Default||||||{}| ; ops projects:Default,tasks:Defaulted ; toasts Added to Default",
+   "defaults.projectId wins => Given one|next|Given||||||{}| ; made Given one|next|Given||||||{}| ; ops projects:Given,tasks:Given one ; toasts Added to Given",
+   "no defaults => Bare|inbox|Default||||||{}| ; made Bare|inbox|Default||||||{}| ; ops projects:Default,tasks:Bare ; toasts Added to Inbox",
+   "silent => Quiet|inbox|Default||||||{}| ; made Quiet|inbox|Default||||||{}| ; ops projects:Default,tasks:Quiet ; toasts ",
+   "estimate and template => Estimated|inbox|Default|15||TPL|||{}| ; made Estimated|inbox|Default|15||TPL|||{}| ; ops projects:Default,tasks:Estimated ; toasts Added to Inbox",
+   "two lines => Parent|inbox|Default|15||TPL|||{}| ; made Child|inbox|Default|5|||||{}| / Parent|inbox|Default|15||TPL|||{}| ; ops projects:Default,tasks:Parent,projects:Default,tasks:Child,tasks:Parent,tasks:Child,tasks:Parent,tasks:Child ; toasts Added 2 tasks",
+   "bar => Bar task|inbox|Given|15|given+bar|TPL//Bar note|2026-11-17|daily|{\"r:inbox\":-1}| ; made Bar task|inbox|Given|15|given+bar|TPL//Bar note|2026-11-17|daily|{\"r:inbox\":-1}| ; ops projects:Given,tasks:Bar task ; toasts Added to Inbox",
+   "spvQa after {\"fields\":{},\"note\":true,\"search\":false,\"sel\":0,\"noteText\":\"\"}",
+   "bar, default project => Bar plain|inbox|Default|40||TPL|||{\"r:inbox\":-2}| ; made Bar plain|inbox|Default|40||TPL|||{\"r:inbox\":-2}| ; ops projects:Default,tasks:Bar plain ; toasts Added to Inbox",
+   "empty => null ; made  ; ops  ; toasts ",
+   "archived default => After archive|inbox|-|15||TPL|||{}| ; made After archive|inbox|-|15||TPL|||{}| ; ops projects:Default,tasks:After archive ; toasts Added to Inbox",
+   "non-string => threw Cannot read properties of null (reading 'trim') ; made  ; ops  ; toasts "
+  ]
+ }
+]

@@ -3,7 +3,7 @@
 # Install (docs/OPERATIONS.md "Kubernetes"):
 #   kubectl create namespace trellis
 #   kubectl -n trellis create secret generic trellis-secrets --from-file=tokens=./tokens.txt \
-#       --from-literal=metrics-token="$(openssl rand -hex 32)"          # + replica-token (ha) / node-token (cluster)
+#       --from-literal=metrics-token="$(openssl rand -hex 32)"          # + replica-token (ha) / node-token + server-key (cluster)
 #   helm install trellis deploy/helm/trellis -n trellis --set mode=single --set existingSecret=trellis-secrets
 # No secret ever has a default here: the chart refuses to render without existingSecret (or the secrets.* values).
 
@@ -31,6 +31,9 @@ fullnameOverride: ""
 #                  of plain tokens if you prefer (config.TRELLIS_SYNC_TOKEN_HASHES).
 #   replica-token  mode ha (and cluster with standbys): the replication token, 32+ characters
 #   node-token     mode cluster: shared secret between proxies, nodes and control, 32+ characters
+#   server-key     mode cluster: the server identity key every node signs with, made once with
+#                  `trellis-sync-server key init --file server-key.json` (--from-file=server-key=./server-key.json); a
+#                  cluster node refuses to start without it (docs/SECURITY-MODEL.md "5h")
 #   metrics-token  when metrics.enabled: bearer token Prometheus sends to the metrics listener, 16+ characters
 existingSecret: ""
 
@@ -41,13 +44,16 @@ secrets:
   tokens: ""
   replicaToken: ""
   nodeToken: ""
+  serverKey: ""
   metricsToken: ""
 
 # -- plain (non-secret) environment for every node, as a ConfigMap. Any TRELLIS_SYNC_* variable from
 # docs/OPERATIONS.md "Environment variable reference" can go here.
 config:
   TRELLIS_SYNC_PUBLIC_URL: "https://sync.example.com"
-  # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop and X-Request-Id
+  # the ingress controller (or the proxies) is the only peer: trust one X-Forwarded-For hop. Request ids are always the
+  # server's own; add TRELLIS_SYNC_UPSTREAM_IDS: "1" only if the controller overwrites X-Request-ID and traceparent
+  # and you want its id logged as upstream_rid
   TRELLIS_SYNC_TRUST_PROXY: "1"
   TRELLIS_SYNC_LOG_LEVEL: info
 
@@ -149,18 +155,44 @@ service:
   port: 8787
 
 ingress:
-  # -- an example Ingress for ingress-nginx: TLS, long timeouts for live-update streams, a body size for attachments
+  # -- an example Ingress for any controller (networking.k8s.io/v1). Whatever the controller, it must: terminate TLS;
+  # allow a read/send timeout of about an hour and turn off response buffering for the live-update stream (/v1/events,
+  # server-sent events); accept request bodies of at least 60 MB (attachments). Set those with the controller's own
+  # annotations below; the Gateway API (gateway.enabled) is the controller-neutral alternative.
+  #   Traefik: streams responses and has no body limit by default; long uploads need the entry point's
+  #     respondingTimeouts.readTimeout raised (it is set where Traefik is installed, not here).
+  #   HAProxy, Contour, Envoy Gateway, cloud load balancers: see their documentation for the server/idle timeout and
+  #     the request body limit; the Terraform examples (deploy/terraform/examples) show ALB, GCE and Azure.
+  #   ingress-nginx (no longer maintained upstream; move to another controller or the Gateway API):
+  #     nginx.ingress.kubernetes.io/proxy-body-size: 60m
+  #     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+  #     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  #     nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  # Request ids are always the server's own; a controller that sets its own X-Request-ID can have it logged next to the
+  # server's with config.TRELLIS_SYNC_UPSTREAM_IDS: "1".
   enabled: false
-  className: nginx
+  # -- "" uses the cluster's default IngressClass
+  className: ""
   host: sync.example.com
   # -- Secret with the TLS certificate (e.g. made by cert-manager: add its annotation below)
   tlsSecretName: trellis-tls
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: 60m
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
-    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  annotations: {}
+
+gateway:
+  # -- a Gateway API HTTPRoute (gateway.networking.k8s.io/v1) instead of, or next to, the Ingress. It attaches to a
+  # Gateway someone else runs (Envoy Gateway, Istio, Cilium, Traefik, NGINX Gateway Fabric, a cloud gateway...), which
+  # terminates TLS for the hostnames. The same needs as for the Ingress apply: no response buffering and a long
+  # timeout for /v1/events, a body limit of at least 60 MB; set the request timeout below where the implementation
+  # supports HTTPRoute timeouts.
+  enabled: false
+  # -- the Gateway(s) to attach to (required when enabled), e.g. [{ name: public, namespace: gateway, sectionName: https }]
+  parentRefs: []
+  # -- "" (empty list) = ingress.host
+  hostnames: []
+  annotations: {}
+  # -- rules[].timeouts of the route; "0s" turns a timeout off (needed for the live-update stream), e.g. { request: "0s" }
+  timeouts: {}
 
 metrics:
   # -- the separate metrics listener on 9464 (bearer token: the Secret's metrics-token)
@@ -175,6 +207,18 @@ metrics:
     # -- the alert and SLO rules of deploy/observability/rules (needs the Prometheus Operator CRDs)
     enabled: false
     labels: {}
+  grafanaDashboards:
+    # -- a ConfigMap with the Grafana dashboards of deploy/observability/grafana/dashboards, for Grafana's dashboard
+    # sidecar (grafana chart sidecar.dashboards, kube-prometheus-stack)
+    enabled: false
+    # -- the label the sidecar watches (its sidecar.dashboards.label / labelValue)
+    labels:
+      grafana_dashboard: "1"
+    # -- e.g. grafana_folder: Trellis (the sidecar's folderAnnotation)
+    annotations: {}
+    # -- "" = the release namespace; set Grafana's namespace if the sidecar only watches its own
+    # (sidecar.dashboards.searchNamespace)
+    namespace: ""
 
 networkPolicy:
   # -- restrict ingress: clients reach only the entry point (nodes in single / ha, proxies in cluster), nodes and

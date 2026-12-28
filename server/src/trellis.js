@@ -13,11 +13,17 @@ const Engine = require("../vendor/engine.js");
 const { QuickAdd } = require("../vendor/parse.js");
 
 const STATUSES = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
-const DATE_RE = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/;
+// a date field is "YYYY-MM-DD[THH:MM]" naming a real day and time (src/ical.js realWhen): "2026-02-31" and "T25:00" are refused on
+// every way in (REST, broker, Taskwarrior import, .ics, CalDAV), not only at CalDAV import
+const { realWhen } = require("./ical");
 const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
 
 class HttpError extends Error {
   constructor(status, message, extra) { super(message); this.status = status; this.extra = extra; }
+  /** An error answer with a machine-readable code: the body sendError writes is {error: message, code, ...extra}. The same
+   *  as new HttpError(status, message, {code, ...extra}); modules that had a private copy of this use it. Tests:
+   *  test/http-error-coded.test.js. */
+  static coded(status, code, message, extra) { return new HttpError(status, message, Object.assign({ code }, extra || {})); }
 }
 
 function blankTask(now) {
@@ -33,7 +39,7 @@ const strArr = v => Array.isArray(v) && v.every(x => typeof x === "string");
 // round 11 (Taskwarrior row 200): time intervals {s, e[, k]} (ms) and tracked seconds per day, as the app keeps them
 const okInterval = x => !!x && typeof x === "object" && !Array.isArray(x) && Number.isSafeInteger(x.s) && Number.isSafeInteger(x.e) && x.e > x.s && x.e - x.s <= 7 * 864e5 && (x.k === undefined || x.k === "" || x.k === "alongside") && Object.keys(x).every(k => k === "s" || k === "e" || k === "k");
 const okTsd = v => !!v && typeof v === "object" && !Array.isArray(v) && Object.keys(v).length <= 5000 && Object.entries(v).every(([d, n]) => /^\d{4}-\d{2}-\d{2}$/.test(d) && typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 86400);
-const dateOrNull = v => v === null || (typeof v === "string" && DATE_RE.test(v));
+const dateOrNull = v => v === null || (typeof v === "string" && realWhen(v));
 const TASK_FIELDS = {
   title: v => typeof v === "string" && v.trim().length > 0 && v.length <= 500,
   notes: v => typeof v === "string" && v.length <= 100000,
@@ -53,7 +59,7 @@ const TASK_FIELDS = {
   reminders: Array.isArray, steps: Array.isArray, links: Array.isArray, attachments: Array.isArray,
   taskMode: v => v === "task" || v === "list",
   focused: v => typeof v === "boolean", starred: v => typeof v === "boolean",
-  myDay: v => v === null || (typeof v === "string" && DATE_RE.test(v)),
+  myDay: dateOrNull,
   location: v => typeof v === "string", color: v => v === null || typeof v === "string",
   percent: v => typeof v === "number" && v >= 0 && v <= 100,
   pushCount: v => Number.isInteger(v) && v >= 0, timeSpent: v => typeof v === "number" && v >= 0,
@@ -125,10 +131,13 @@ function quickAddOptions(s, now) {
 }
 
 /** Parse quick-add text with the app's parser into task fields (may create a project, as the app does). */
-function fieldsFromQuickAdd(s, input, now) {
+function fieldsFromQuickAdd(s, input, now, { allowProjectCreation = true } = {}) {
   const p = QuickAdd.parse(String(input).trim(), quickAddOptions(s, now));
   const f = { title: p.title || String(input).trim() };
-  if (p.newProjectName) f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
+  if (p.newProjectName) {
+    if (!allowProjectCreation) throw new HttpError(403, "this credential cannot create projects");
+    f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
+  }
   ["projectId", "sectionId", "areaId", "priority", "energy", "estimate", "start", "due", "planned", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred", "assignee"].forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
   if (p.contexts && p.contexts.length) f.contexts = p.contexts;
   if (p.tags && p.tags.length) f.tags = p.tags;
@@ -396,8 +405,8 @@ function deleteProject(s, id, now) {
 
 module.exports = {
   Engine, Recur, QuickAdd, STATUSES, HttpError, newId, blankTask, isDone, liveTasks,
-  cleanTaskFields, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
+  cleanTaskFields, PROJECT_FIELDS, listTasks, listProjects, textMatch, getTask, getProject, fieldsFromQuickAdd, captureFields, quickAddOptions, createTask,
   completeTask, patchTask, archiveTask, deleteTask, createProject, patchProject, deleteProject,
   taskVersion, checkVersion, reopenTask, restoreTask, listPeople, hasLiveSuccessor, REOPEN_STATUSES, addComment, removeComment,
-  purgeTask, listContexts, defineContext, removeContext,
+  purgeTask, listContexts, defineContext, removeContext, TASK_FIELDS,
 };

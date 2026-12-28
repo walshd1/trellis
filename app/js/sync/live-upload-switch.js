@@ -1,26 +1,26 @@
-/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/wave12-core.smoke.js (W12C-xx) and
- * test/wave12-core.test.js. Most of this wave's fixes live in the files they fix:
+/* Trellis wave 12, builder A: hardening + platform (prefix w12c). Tests: test/live-upload-switch.smoke.js (W12C-xx) and
+ * test/live-upload-switch.test.js. Most of this wave's fixes live in the files they fix:
  *   - DOMPurify 3.5.0 (npm audit), SRI pins in index.html / scripts/build-web.js;
  *   - the plain page moves its data from localStorage to IndexedDB when the blob outgrows the quota (js/core/storage.js);
  *   - the one-time API token is shown in a read-only field the redactor leaves alone (js/notes/pages-store.js, VK-S15);
  *   - cold start: <link rel="preload"> for every script, because the meta CSP turns off Chromium's preload scanner
  *     (index.html, kept in step by scripts/preload-sync.js).
  * This module only adds what has no home elsewhere:
- *   1. Settings → Sync → "Live upload" switch for js/sync/live-upload.js (W11P.setLiveUpload was console-only; TickTick audit).
- * API window.W12C: {liveUpload(), setLiveUpload(on), storageWhere()}. */
+ *   1. Settings → Sync → "Live upload" switch for js/sync/live-upload.js (RenderPerf.setLiveUpload was console-only; TickTick audit).
+ * API window.LiveUploadSwitch: {liveUpload(), setLiveUpload(on), storageWhere()}. */
 "use strict";
-/* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (W11P): no load-order guards. */
-const W12C = (() => {
-  const IT = (k, fb, v) => LX("w12c." + k, fb, v);
+/* Loaded after js/core/ui-base.js (LX, esc, ACT, SETTINGS_SECTIONS), js/core/storage.js and js/sync/live-upload.js (RenderPerf): no load-order guards. */
+const LiveUploadSwitch = (() => {
+  const IT = LXP("w12c.");
   const W = {};
 
   /* ======================================================================
-     1. LIVE UPLOAD SWITCH (Settings → Sync)
+     LIVE UPLOAD SWITCH (Settings → Sync)
      ====================================================================== */
   /** On unless the user turned it off on this device (js/sync/live-upload.js reads the same meta key). */
   W.liveUpload = () => TrellisStorage.meta.get("w11pLiveUpload", null) !== false;
-  W.setLiveUpload = on => W11P.setLiveUpload(!!on);
-  const channel = () => (window.W10D && W10D.push && W10D.push.state) || "";
+  W.setLiveUpload = on => RenderPerf.setLiveUpload(!!on);
+  const channel = () => (window.ServerFeatures && ServerFeatures.push && ServerFeatures.push.state) || "";
   /** Settings → Sync: the "Upload changes right away" switch and whether the live channel to the sync server is
    * connected now. */
   function liveHTML() {

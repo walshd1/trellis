@@ -11,6 +11,8 @@
  * (test/integrations.test.js tests its pure part). Tests: test/integrations.smoke.js, test/features.smoke.js FT-xx.
  * CONTRACT.md section 5 "Lazy groups". */
 "use strict";
+/** Globals this file defines for the other scripts (app/types/globals.d.ts reads them from here):
+ * @typedef {{ integrationDrawerHTML: typeof integrationDrawerHTML }} Globals */
 if (!globalThis.window) module.exports = require("./jira-omni.js");
 else {
   Lazy.group("connectors", { files: ["js/integrations/jira-omni.js"], needs: ["importers"], key: "featConnectors", kb: 86, area: "integrations",

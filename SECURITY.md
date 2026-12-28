@@ -35,6 +35,20 @@ What to expect:
 We will keep you informed while we work on it and agree a disclosure date with you. We don't take legal action against good-
 faith research that respects this policy.
 
+### Disclosure policy
+
+- **Embargo.** Please keep a report private until a fixed release is out or 90 days have passed since the
+  acknowledgement, whichever comes first. We may ask for a short extension when a fix needs a coordinated release
+  (for example a client and a server change); we will say why.
+- **Credit.** The advisory names you if you want it, in the form you choose; tell us if you prefer to stay anonymous.
+- **Supported versions.** Fixes go to the versions marked "Yes" in the table above; there are no back-ports to
+  unsupported versions.
+- **Advisories.** Fixed vulnerabilities are published as GitHub Security Advisories on this repository, with a CVE where
+  one applies, and listed in [CHANGELOG.md](CHANGELOG.md).
+- **Machine-readable contact.** Every Trellis Sync server serves `/.well-known/security.txt` (RFC 9116) with the
+  advisory form as Contact and this file as Policy; an operator can point Contact at their own address with
+  `TRELLIS_SYNC_SECURITY_CONTACT` (docs/OPERATIONS.md).
+
 ## Scope
 
 In scope: the app in `app/`, the build scripts in `scripts/`, the sync server in `server/` (including its MCP connector,
@@ -58,5 +72,7 @@ each person their own token, set `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` on shared se
 
 ## Verifying a release
 
-Each GitHub Release carries `SHA256SUMS`, a CycloneDX software bill of materials and build-provenance attestations; see
-[docs/RELEASING.md](docs/RELEASING.md#verifying-a-download).
+Each GitHub Release carries `SHA256SUMS`, CycloneDX software bills of materials (everything, the web app, the sync
+server), the container image's SPDX SBOM, and SLSA build-provenance attestations for every file
+(`gh attestation verify <file> --repo walshd1/trellis`); the web build is reproducible (CI builds it twice and compares).
+See [docs/RELEASING.md](docs/RELEASING.md#verifying-a-download).

@@ -9,14 +9,13 @@
  * drawer's rich notes, a page peek) or when the browser is idle; it adds AFE.mount, insertHTML, commit, replaceBlock, patch and
  * liveApplied. Module notes: CONTRACT.md, notes chapter, "Module notes kept out of start-up files".
  * Globals: AFE (window.AFE), W9UTable. Registers: AFTER, DRAWER_BEFORE, DRAWER_AFTER, MD_LAYERS, TYPING_TARGETS, Lazy.group "editor".
- * Loads at start-up. Tests: test/appflowy-editor.smoke.js, test/appflowy-pages.smoke.js, test/docs-editor.smoke.js,
+ * Loads at start-up. Tests: test/block-editor.smoke.js, test/page-tree.smoke.js, test/docs-editor.smoke.js,
  * test/docs-embeds.smoke.js, test/wave10-ui.smoke.js, test/wave11-notes.smoke.js, test/ui-extra.smoke.js. */
 (function () {
   "use strict";
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const IT = LXP("afe.");
-  /** HTML-escape text (core.js esc where loaded, else a local escape for the editor running alone). */
-  const E = s => (typeof esc === "function" ? esc(s) : String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])));
+  const E = esc; // core.js (a start-up script, like LXP and $ above)
   const $1 = $; // core.js
   const $all = $$;
   const ZW = /\u200b/g;
@@ -27,18 +26,18 @@
   const CDN = {
     katex: "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js",
     katexCss: "https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css",
-    mermaid: "https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"
+    mermaid: "https://cdn.jsdelivr.net/npm/mermaid@10.9.8/dist/mermaid.min.js" // the npm file itself (scripts/build-web.js VENDOR)
   };
   /* rtc (SUP-03 / SUP-06): SHA-384 of the exact pinned files (SRI); a file that doesn't match is refused by the browser and
      the feature falls back (built-in MathML, "diagram preview unavailable"). */
   const SRI = {
     katex: "sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8",
     katexCss: "sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV",
-    mermaid: "sha384-WmdflGW9aGfoBdHc4rRyWzYuAjEmDwMdGdiPNacbwfGKxBW/SO6guzuQ76qjnSlr"
+    mermaid: "sha384-N3QqR/7q+xm3BGX+CBbNI8AUmRRqcsDzToy+0z1NLDI0QmTKW8zvwLvqulJgk3dP"
   };
 
   /* registries (see the header) */
-  const EXT_BLOCKS = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
+  const EXT_BLOCKS = []; const INL_EXT = []; const PREVIEWS = {}; const KEY_HOOKS = []; const LINK_HOOKS = []; const MENU_HOOKS = [];
   /* live co-editing (step S7, js/spaces/live-edit.js): {change(st) after every change of an editor's content, keep(node) → true for
      a top-level block that holds a live session (patchState leaves its node in place)} */
   const LIVE_HOOKS = [];
@@ -53,7 +52,7 @@
   }
 
   /* ======================================================================
-     1. URL SAFETY AND ATTACHMENTS
+     URL SAFETY AND ATTACHMENTS
      ====================================================================== */
   const attData = id => (window.W5BRich && W5BRich.attData ? W5BRich.attData(id) || "" : "");
   const safeImg = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif|svg\+xml);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https?:\/\/[^\s"'<>]+$/i.test(s);
@@ -68,7 +67,7 @@
   const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; } };
 
   /* ======================================================================
-     2. INLINE MARKDOWN → HTML  (mode "edit" = editor DOM, "view" = read-only/preview)
+     INLINE MARKDOWN → HTML  (mode "edit" = editor DOM, "view" = read-only/preview)
      ====================================================================== */
   const MATH_INL = /(^|[^\\$\w])\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g;
   const DATE_RE = /@(date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g;
@@ -85,22 +84,29 @@
   function inl(src, mode) {
     let s = String(src == null ? "" : src).replace(ZW, "");
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
+    // A value bound for an attribute (href, src, title, alt) carries no placeholder: one restored inside a quoted attribute
+    // closed it and gave the tag attributes of the writer's choosing (data-act, style). Its kept fragment goes back as text.
+    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").replace(/<[^>]*>/g, "").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
     s = s.replace(/\\([\\`*_{}[\]()#+\-.!$|=~<>])/g, (m, c) => K(E(c)));
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
-    s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, id, label) => { const l = "📎 " + E(label || id); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${E(id)}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${E(id)}">${l}</a>`); }); // a file object (js/objects/files.js)
+    INL_EXT.forEach(x => { s = s.replace(x.re, (...a) => K(mode === "edit" ? atom(a[0], x.cls, x.html(a, E), x.extra) : `<span class="${x.cls}">${x.html(a, E)}</span>`)); }); // registerInline
+    s = s.replace(/\[\[file:([A-Za-z0-9_-]+)(?:#page=(\d{1,5}))?(?:\|([^\]\n]+))?\]\]/gi, (m, id, pg, label) => { const l = "📎 " + E(label || id), r = E(id) + (pg ? "@" + pg : ""); return K(mode === "edit" ? atom(m, "afe-tlink", l, ` data-act="nav" data-route="file-${r}"`) : `<a href="#" class="md-link" data-act="nav" data-route="file-${r}">${l}</a>`); }); // a file object, or with #page=n a page of a PDF (js/objects/files.js)
     s = s.replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]\n]+))?\]\]/gi, (m, kind, id, label) => {
       const o = typeof S !== "undefined" ? (kind.toLowerCase() === "task" ? S.tasks[id] : S.projects[id]) : null; const lbl = label || (o && (o.title || o.name)) || id;
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));
       return K(kind.toLowerCase() === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${E(id)}">${E(lbl)}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${E(id)}">${E(lbl)}</a>`);
     });
-    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
+    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
     s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
+      // the link's text stays in the line (formatted with the rest, its placeholders restored at the end): a second inl() on it
+      // read this call's placeholder numbers against its own empty list and drew code in a link as "undefined"
+      href = unK(href); title = unK(title);
       if (!safeHref(href)) return K(E(txt));
       const real = href.startsWith("attachment:") ? srcOf(href) || "#" : href;
-      if (title === "mention") return K(`<a href="${E(real)}" class="afe-mention" title="mention" data-href="${E(href)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}><span class="afe-fav" aria-hidden="true">${E((hostOf(href) || "?").slice(0, 1).toUpperCase())}</span>${inl(txt, mode)}</a>`);
-      return K(`<a href="${E(real)}"${href !== real ? ` data-href="${E(href)}"` : ""}${title ? ` title="${E(title)}"` : ""}${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>${inl(txt, mode)}</a>`);
+      if (title === "mention") return K(`<a href="${E(real)}" class="afe-mention" title="mention" data-href="${E(href)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}><span class="afe-fav" aria-hidden="true">${E((hostOf(href) || "?").slice(0, 1).toUpperCase())}</span>`) + txt + K("</a>");
+      return K(`<a href="${E(real)}"${href !== real ? ` data-href="${E(href)}"` : ""}${title ? ` title="${E(title)}"` : ""}${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>`) + txt + K("</a>");
     });
     s = s.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\u0002]+[^\s<).,;:!?\u0002])/g, (m, p, u) => p + K(`<a href="${E(u)}"${mode === "view" ? ' target="_blank" rel="noopener noreferrer"' : ""}>${E(u)}</a>`));
     let h = E(s);
@@ -129,10 +135,11 @@
   const imgAlt = (cap, w, align) => [String(cap || "").replace(/[[\]|\n]/g, " ").trim()].concat(w ? [w] : [], align ? [align] : []).join("|");
 
   /* ======================================================================
-     3. MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
+     MATH (KaTeX from cdnjs when it loads; otherwise a built-in TeX → MathML subset that Chrome/Firefox/Safari render)
      ====================================================================== */
   const loaders = {};
-  /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects. */
+  /** Load a script from the CDN once per key (vendored first where the build has it); resolves true or false, never rejects.
+   *  A CDN load needs its SRI pin. */
   function loadScript(key, url) {
     if (loaders[key]) return loaders[key];
     loaders[key] = new Promise(res => {
@@ -157,7 +164,6 @@
   /** A small TeX → MathML converter used until (or instead of) KaTeX: fractions, roots, scripts, Greek letters, operators and matrices. @param {string} tex @param {boolean} block display math */
   function texToMathML(tex, block) {
     let i = 0; const s = String(tex);
-    const peek = () => s[i];
     function group() { // returns mathml for one atom
       while (s[i] === " ") i++;
       const c = s[i];
@@ -195,7 +201,6 @@
       return base;
     }
     const out = []; let guard = 0; while (i < s.length && guard++ < 5000) { if (s[i] === "}") { i++; continue; } out.push(script()); }
-    void peek;
     return `<math${block ? ' display="block"' : ""}><mrow>${out.join("")}</mrow></math>`;
   }
   /* Formulas come from synced and imported notes, so their cost is bounded (red-team WEB-R3-02: KaTeX 0.16.9 renders a long
@@ -220,7 +225,7 @@
   }
 
   /* ======================================================================
-     4. CODE HIGHLIGHTING (small built-in tokenizer) AND MERMAID
+     CODE HIGHLIGHTING (small built-in tokenizer) AND MERMAID
      ====================================================================== */
   const KW = {
     javascript: "await break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield async",
@@ -263,60 +268,18 @@
      with a hard ceiling (MMD_HARD) that even "Render anyway" cannot pass. Diagrams render lazily, when they scroll into
      view, and one at a time with a pause between them, so a page full of them cannot lock the tab in one go. */
   const MMD_MAX = { chars: 4000, lines: 300, edges: 120, nodes: 150 }, MMD_HARD = { chars: 20000, edges: 250 };
-  const MMD_ARROW = /<?(?:-{2,}|={2,}|-\.+-|~{3,}|\.-+|->>|->)[>xo]?(?:\|[^|\n]*\|)?/;
-  /** Rough size of a Mermaid diagram (nodes, edges, lines), used to defer very large diagrams behind a button. */
-  function mermaidSize(code) {
-    const src = String(code || ""); let edges = 0, lines = 0; const nodes = new Set();
-    src.split(/\n|;/).forEach(raw => {
-      const ln = raw.replace(/%%.*$/, ""); if (!ln.trim()) return; lines++;
-      const bare = ln.replace(/"[^"\n]*"|\[[^\]\n]*\]|\([^)\n]*\)|\{[^}\n]*\}|\|[^|\n]*\|/g, " ").replace(/:.*$/, ""); // labels and message text are not nodes
-      const parts = bare.split(MMD_ARROW);
-      for (let i = 0; i + 1 < parts.length; i++) edges += ((parts[i].match(/&/g) || []).length + 1) * ((parts[i + 1].match(/&/g) || []).length + 1);
-      (bare.match(/[A-Za-z_][\w-]*/g) || []).forEach(w => nodes.add(w));
-    });
-    return { chars: src.length, lines, edges, nodes: nodes.size };
-  }
-  const mermaidTooBig = code => { const z = mermaidSize(code); return z.chars > MMD_MAX.chars || z.lines > MMD_MAX.lines || z.edges > MMD_MAX.edges || z.nodes > MMD_MAX.nodes; };
-  let mermaidN = 0, mermaidInit = false, mmdBusy = false, mmdIO = null;
-  const mmdQ = [];
-  /** Render the next queued Mermaid diagram (skipping stale jobs), one at a time. */
-  function mmdPump() {
-    if (mmdBusy) return;
-    let job; while ((job = mmdQ.shift()) && (job.el._afeJob !== job || !job.el.isConnected)) { /* stale: replaced or removed */ }
-    if (!job) return;
-    mmdBusy = true;
-    const done = () => { mmdBusy = false; setTimeout(mmdPump, 50); }; // a pause between diagrams lets input and painting through
-    try { Promise.resolve(job.run()).then(done, done); } catch (e) { done(); }
-  }
-  /** Queue a Mermaid render for when its element scrolls into view (IntersectionObserver; at once without it). */
-  function mmdWhenVisible(el, job) {
-    if (typeof IntersectionObserver !== "function") { job.queued = true; mmdQ.push(job); mmdPump(); return; }
-    if (!mmdIO) mmdIO = new IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; mmdIO.unobserve(en.target); const j = en.target._afeJob; if (j && !j.queued) { j.queued = true; mmdQ.push(j); mmdPump(); } }), { rootMargin: "300px" });
-    mmdIO.unobserve(el); mmdIO.observe(el);
-  }
-  /** Render a ```mermaid block into el: the Mermaid library from vendor/ (scripts/build-web.js vendors it, pinned) or else the CDN (SRI), drawn as sandboxed SVG, a size guard with a Show button, and the source as a fallback on error. */
+  /** Render a ```mermaid block into el: a blocked library is answered here; js/notes/mermaid-render.js (loaded on the first
+   *  diagram; it also holds the size estimate, AFE.mermaidSize / mermaidTooBig) answers an over-limit diagram and draws the
+   *  rest, when it scrolls into view, sanitising the SVG before inserting it. */
   function renderMermaid(el, code, force) {
     if (!el) return;
     code = String(code || "");
     const fail = () => { el.innerHTML = `<span class="muted">${E(IT("mermaidOff", "Diagram preview needs the Mermaid library, which could not be loaded here. The diagram source is kept."))}</span>`; el.dataset.state = "off"; };
-    const have = () => !!(window.mermaid && typeof window.mermaid.render === "function");
-    if (!have() && AFE.noCdn) { el._afeJob = null; fail(); return; }
-    if (!force && mermaidTooBig(code)) {
-      el._afeJob = null; el._afeSrc = code;
-      el.innerHTML = `<span class="muted">${E(IT("mermaidBig", "This diagram is too large to show automatically."))}</span> <button type="button" class="afe-big-go">${E(IT("renderAnyway", "Render anyway"))}</button>`;
-      el.dataset.state = "big"; return;
-    }
-    const job = { el, queued: false };
-    job.run = () => (have() ? Promise.resolve(true) : loadScript("mermaidLocal", "vendor/mermaid.min.js").then(ok => (ok && have()) || loadScript("mermaid", CDN.mermaid).then(ok2 => ok2 && have()))).then(ok => {
-      if (!ok) { fail(); return; }
-      if (!mermaidInit) { mermaidInit = true; try { if (typeof window.mermaid.initialize === "function") window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", maxTextSize: MMD_HARD.chars, maxEdges: MMD_HARD.edges, theme: document.body.classList.contains("dark") || matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "default" }); } catch (e) {} }
-      if (el._afeJob !== job) return; // re-rendered meanwhile
-      const id = "afe-mmd-" + (++mermaidN);
-      return Promise.resolve(window.mermaid.render(id, code)).then(r => { if (el._afeJob !== job) return; el.innerHTML = r && r.svg ? r.svg : String(r || ""); el.dataset.state = "ok"; }, () => { if (el._afeJob !== job) return; const z = mermaidSize(code); el.innerHTML = `<span class="muted">${z.edges > MMD_HARD.edges || z.chars > MMD_HARD.chars ? E(IT("mermaidHuge", "This diagram is too large to draw.")) : E(IT("mermaidErr", "This diagram has a syntax error."))}</span>`; el.dataset.state = "err"; });
-    }).catch(fail);
-    el._afeJob = job;
-    if (!have() || el.dataset.state === "big") el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
-    if (force) { job.queued = true; mmdQ.push(job); mmdPump(); } else mmdWhenVisible(el, job);
+    const have = window.mermaid && typeof window.mermaid.render === "function";
+    if (!have && AFE.noCdn) { el._afeJob = null; fail(); return; }
+    if (!have || el.dataset.state === "big") el.innerHTML = `<span class="muted">${E(IT("mermaidLoading", "Loading diagram preview…"))}</span>`;
+    const tok = el._afeJob = {};
+    lzJS("notes/mermaid-render").then(() => { if (el._afeJob === tok) AFE.mermaidRun(el, code, force); }, fail);
   }
   /* "Render anyway" on an over-limit diagram or formula (read view, previews and the editor alike) */
   document.addEventListener("click", e => {
@@ -328,10 +291,10 @@
   }, true);
 
   /* ======================================================================
-     5. BLOCK PARSER (Markdown → block list)
+     BLOCK PARSER (Markdown → block list)
      ====================================================================== */
-  const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(.*)$/;
-  const SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+  const LIST_RE = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/;
+  const SEP_RE = /^\s*(?:\|\s*)?:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*(?:\|\s*)?$/;
   const TMETA_RE = /^\s*<!--\s*trellis:table\b([^>]*?)-->\s*$/; // table extras line before a pipe table (column widths; js/notes/editor-tables.js)
   const TBL = () => window.W9UTable || null;
   const EMBED_RE = /^\s*\[([^\]\n]*)\]\((\S+)\s+"(file|video|audio|pdf|card)"\)\s*$/;
@@ -360,7 +323,7 @@
       const ln = L[i]; let m; const s0 = i;
       if (!ln.trim()) { i++; continue; }
       const push = (blk, next) => { blk.a = s0; blk.b = next; out.push(blk); i = next; };
-      if ((m = /^\s*(`{3,}|~{3,})\s*([\w+#.-]*)\s*$/.exec(ln))) {
+      if ((m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(ln))) {
         const f = m[1]; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); let j = i + 1; const body = [];
         while (j < b && !close.test(L[j])) body.push(L[j++]);
         const fx = extFence((m[2] || "").toLowerCase()); if (fx) { push({ t: "ext", id: fx.id, md: L.slice(i, Math.min(j + 1, b)).join("\n") }, Math.min(j + 1, b)); continue; }
@@ -374,7 +337,7 @@
       }
       if ((m = /^(:{3,})\s*([a-z]+)\s*$/i.exec(ln))) {
         const n = m[1].length, kind = m[2].toLowerCase(); let j = i + 1, depth = 0;
-        for (; j < b; j++) { const mm = /^(:{3,})\s*([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) depth++; else if (depth) depth--; else break; }
+        for (; j < b; j++) { const mm = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) depth++; else if (depth) depth--; else break; }
         if (j < b || kind === "gallery" || kind === "columns" || kind === "column") {
           if (kind === "columns") { const inner = parseLines(L, i + 1, Math.min(j, b)); const cols = inner.filter(x => x.t === "column").map(x => x.blocks); push({ t: "cols", cols: cols.length ? cols : [inner] }, Math.min(j + 1, b)); continue; }
           if (kind === "column") { push({ t: "column", blocks: parseLines(L, i + 1, Math.min(j, b)) }, Math.min(j + 1, b)); continue; }
@@ -393,7 +356,7 @@
       }
       if (/^\s{0,3}\*\s\*\s\*\s*$/.test(ln)) { push({ t: "hr", dots: true }, i + 1); continue; }
       if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { push({ t: "hr" }, i + 1); continue; }
-      if ((m = /^(#{1,6})\s+(.*)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir, align: x.align }, i + 1); continue; }
+      if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir, align: x.align }, i + 1); continue; }
       const tmeta = TMETA_RE.exec(ln); const h0 = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
       if (L[h0].includes("|") && h0 + 1 < b && SEP_RE.test(L[h0 + 1])) {
         const head = splitRow(L[h0]); const meta = h0 > i && TBL() ? TBL().meta(tmeta[1]) : null; const align = splitRow(L[h0 + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
@@ -403,10 +366,10 @@
       }
       if (/^\s{0,3}>/.test(ln)) {
         let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
-        const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(.*)$/i.exec(body[0] || "");
+        const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
         if (cm) {
           const kind0 = cm[1].toLowerCase(); const kind = { info: "note", success: "tip", danger: "caution", question: "important" }[kind0] || kind0;
-          let rest = cm[2].trim(), emoji = CALLOUTS[kind]; const em = /^(\p{Extended_Pictographic}(?:️|\u200d\p{Extended_Pictographic})*)\s*(.*)$/u.exec(rest);
+          let rest = cm[2].trim(), emoji = CALLOUTS[kind]; const em = /^(\p{Extended_Pictographic}(?:️|\u200d\p{Extended_Pictographic})*)(?!️|\u200d\p{Extended_Pictographic})\s*(?!\s)(.*)$/u.exec(rest);
           if (em) { emoji = em[1]; rest = em[2]; }
           const inner = (rest ? [rest] : []).concat(body.slice(1));
           push({ t: "callout", kind, emoji, blocks: parse(inner.join("\n")) }, j); continue;
@@ -443,7 +406,7 @@
   }
 
   /* ======================================================================
-     6. BLOCKS → HTML (edit DOM or read-only view)
+     BLOCKS → HTML (edit DOM or read-only view)
      ====================================================================== */
   const dirAttr = (d, auto) => (d ? ` dir="${d}"` : auto ? ' dir="auto"' : "");
   const bidAttr = b => (b ? ` data-bid="${E(b)}"` : "");
@@ -516,9 +479,11 @@
         case "math": return `<div class="afe-math" data-tex="${E(b.tex)}"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="math-edit" tabindex="-1" title="${E(IT("mathEdit", "Click to edit the formula"))}"` : ""}>${mathHTML(b.tex, true)}</div>`;
         case "table": {
           const wd = (b.meta && b.meta.widths) || []; const al = (k, first) => { const st = (b.align && b.align[k] ? `text-align:${b.align[k]};` : "") + (first && wd[k] > 0 ? `width:${wd[k]}px;min-width:${wd[k]}px;` : ""); return st ? ` style="${st}"` : ""; };
-          const cell = (tag, c, k, first) => `<${tag}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`;
+          const cell = (tag, c, k, first) => { const g = /^<!-- bg:([a-z]+) -->\s*/.exec(c); if (g) c = c.slice(g[0].length); // a cell's colour
+            const s = /^<!-- span:(\d)x(\d) -->\s*/.exec(c); if (s) c = c.slice(s[0].length); // a merged cell (columns x rows); 0x0: a cell it covers (js/notes/editor-tables.js)
+            return `<${tag}${g && COLORS.includes(g[1]) ? ` class="afe-bg-${g[1]}"` : ""}${s ? +s[1] ? ` colspan="${s[1]}" rowspan="${s[2]}"` : " hidden" : ""}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`; };
           const body = b.rows.map((r, ri) => `<tr>${b.head.map((_, k) => cell("td", r[k] || "", k, b.noHead && !ri)).join("")}</tr>`).join("");
-          return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k, true)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
+          return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.meta && b.meta.opts ? ` data-opts="${b.meta.opts}"` : ""}${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k, true)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
         }
         case "img": return figHTML(b, mode);
         case "gallery": return galleryHTML(b, mode);
@@ -530,12 +495,15 @@
       }
     }).join("");
   }
-  const mdToHtml = md => { const h = blocksHTML(parse(md), "edit"); return h || emptyP(); };
+  // every render holds remote images where the user's content rules say so (a space workspace: js/security/client-hardening.js
+  // RTC.holdHTML) and loads the rest without a referrer, so no caller (transclusion, whiteboard, history, export) can skip it
+  const hold = h => window.RTC ? RTC.holdHTML(0, h) : h;
+  const mdToHtml = md => hold(blocksHTML(parse(md), "edit")) || emptyP();
   const held = (st, h) => (window.RTC && st && st.opts.task ? RTC.holdHTML(S.tasks[st.opts.task], h) : window.RTC && st && st.opts.hold ? RTC.holdHTML(st.opts.hold(), h) : h); // opts.hold(): a page (js/notes/pages.js)
-  const renderHTML = md => blocksHTML(parse(md), "view");
+  const renderHTML = md => hold(blocksHTML(parse(md), "view"));
 
   /* ======================================================================
-     7. EDITOR DOM → MARKDOWN
+     EDITOR DOM → MARKDOWN
      ====================================================================== */
   const colorOf = (el, pre) => { const m = new RegExp("\\b" + pre + "(" + COLORS.join("|") + ")\\b").exec(el.className || ""); return m ? m[1] : ""; };
   /** Inline DOM → Markdown (the inverse of inl): marks, links, mentions, date chips, math, colours and atoms; text is escaped where Markdown would read it. */
@@ -596,7 +564,8 @@
     return lines.join("\n");
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
-  const cellMd = c => (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|");
+  /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") and its span comment ("<!-- span:2x1 --> ") when it has them, then its text with pipes escaped. */
+  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|")).trim();
   /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
@@ -656,7 +625,7 @@
   const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "").trim();
 
   /* ======================================================================
-     8. MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
+     MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
      ====================================================================== */
   const EXT_BLOCK = b => (b.t === "table" && (b.meta || [b.head].concat(b.rows).some(r => r.some(c => /<br\s*\/?>/i.test(c))))) || b.t === "callout" || b.t === "toggle" || b.t === "math" || b.t === "cols" || b.t === "gallery" || b.t === "embed" || b.t === "img" || b.t === "ext" || (b.t === "code" && (b.lang === "mermaid" || !!PREVIEWS[b.lang]));
   /** Whether text uses an extension block or a fenced preview language (so the reading renderer must take the editor's path). */
@@ -696,7 +665,7 @@
   /** The Markdown of each column of a :::columns block. */
   function colSrcs(L, b) {
     const seg = L.slice(b.a + 1, b.b - 1); const out = []; let cur = null, depth = 0;
-    seg.forEach(l => { const m = /^(:{3})\s*([a-z]*)\s*$/i.exec(l); if (m && !depth && m[2].toLowerCase() === "column") { cur = []; out.push(cur); return; } if (m && !depth && !m[2]) { cur = null; return; } if (/^:{3,}\s*[a-z]+/i.test(l)) depth++; else if (/^:{3,}\s*$/.test(l) && depth) depth--; if (cur) cur.push(l); });
+    seg.forEach(l => { const m = /^(:{3})\s*(?!\s)([a-z]*)\s*$/i.exec(l); if (m && !depth && m[2].toLowerCase() === "column") { cur = []; out.push(cur); return; } if (m && !depth && !m[2]) { cur = null; return; } if (/^:{3,}\s*[a-z]+/i.test(l)) depth++; else if (/^:{3,}\s*$/.test(l) && depth) depth--; if (cur) cur.push(l); });
     return out.length ? out.map(c => c.join("\n")) : [seg.join("\n")];
   }
   /** Inline extensions and code decoration on rendered preview HTML (text nodes outside code/pre/links only). */
@@ -704,7 +673,7 @@
     if (!/==|\$|@date\(|@remind\(|<pre|title="mention"|&lt;u&gt;|afe-c-|afe-bg-|afe-ext/.test(html)) return html;
     const tpl = document.createElement("template"); tpl.innerHTML = html; const root = tpl.content;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); const nodes = []; let n;
-    while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.closest("code,pre,a,script,style,.afe-math,.afe-atom,math,.katex")) continue; if (/==|\$|@date\(|@remind\(|<u>/.test(n.nodeValue)) nodes.push(n); }
+    while ((n = walker.nextNode())) { if (n.parentElement && n.parentElement.closest("code,pre,a,script,style,.afe-math,.afe-atom,math,.katex")) continue; if (/==|\$|@date\(|@remind\(|<u>/.test(n.nodeValue) || INL_EXT.some(x => n.nodeValue.includes(x.has))) nodes.push(n); }
     nodes.forEach(t => {
       const v = t.nodeValue; const h = inlLite(v); if (h === E(v)) return;
       const span = document.createElement("template"); span.innerHTML = h; t.replaceWith(span.content);
@@ -723,6 +692,7 @@
     let h = E(v); const keep = []; const K = x => { keep.push(x); return "\u0002" + (keep.length - 1) + "\u0003"; };
     h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), false)}</span>`));
     h = h.replace(DATE_RE, (m, kind, d, tm) => K(`<span class="afe-date${kind === "remind" ? " afe-remind" : ""}">${kind === "remind" ? "⏰ " : "📅 "}${E(dateLabel(d, tm))}</span>`));
+    INL_EXT.forEach(x => { h = h.replace(x.re, (...a) => K(`<span class="${x.cls}">${x.html(a, String)}</span>`)); }); // the text is escaped already
     h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
     return h.replace(/\u0002(\d+)\u0003/g, (m, i) => keep[+i]);
   }
@@ -730,11 +700,8 @@
   function fallbackRender(src) { return renderHTML(src); }
 
   /* ======================================================================
-     9. EMOJI, SLASH ITEMS, DATES
+     EMOJI, SLASH ITEMS, DATES
      ====================================================================== */
-  const EMOJI = ("😀 grinning smile happy|😃 smiley smile happy|😄 smile happy joy|😁 grin|😆 laughing|😅 sweat smile|😂 joy tears laugh|🙂 slightly smiling|😉 wink|😊 blush smile|😇 innocent halo|😍 heart eyes love|🤩 star struck|😘 kiss|😋 yum|😎 sunglasses cool|🤔 thinking|🤨 raised eyebrow|😐 neutral|😴 sleeping|😌 relieved|😔 pensive|😢 cry sad|😭 sob|😤 triumph|😠 angry|😡 rage|🤯 exploding head mind blown|😱 scream|😳 flushed|🥳 partying party|🤗 hugging hug|🤫 shushing|🙄 eye roll|😬 grimacing|🤒 sick|🥱 yawning tired|👍 thumbs up yes ok like|👎 thumbs down no|👏 clap applause|🙌 raised hands hooray|🙏 pray thanks please|💪 muscle strong|👋 wave hello bye|✌️ victory peace|🤝 handshake deal|👀 eyes look|🧠 brain|❤️ heart love red|🧡 orange heart|💛 yellow heart|💚 green heart|💙 blue heart|💜 purple heart|🖤 black heart|💔 broken heart|✨ sparkles|⭐ star|🌟 glowing star|🔥 fire hot|💯 hundred perfect|✅ check mark done yes|☑️ ballot check|✔️ heavy check|❌ cross no wrong|❗ exclamation important|❓ question|⚠️ warning|🚫 prohibited no|💡 bulb idea|📌 pushpin pin|📍 round pin location|📎 paperclip attachment|🔗 link|📝 memo note write|📄 page document|📅 calendar date|📆 tear-off calendar|⏰ alarm clock reminder|⏳ hourglass waiting|⌛ hourglass done|🕒 clock time|📊 bar chart|📈 chart up|📉 chart down|📋 clipboard|📁 folder|🗂️ dividers|🗒️ notepad|📚 books|📖 book open read|✏️ pencil|🖊️ pen|🔍 search magnifier|🔒 lock|🔓 unlock|🔑 key|🛠️ tools|⚙️ gear settings|🧩 puzzle|🎯 target goal|🏆 trophy win|🎉 tada party celebrate|🎁 gift present|🚀 rocket launch ship|✈️ airplane travel|🚗 car|🏠 house home|🏢 office building work|🌍 earth globe world|☀️ sun|🌙 moon night|⛅ cloud sun weather|🌧️ rain|❄️ snowflake cold|🌈 rainbow|🌱 seedling grow|🌸 blossom flower|🍀 clover luck|🍎 apple|🍕 pizza|☕ coffee|🍺 beer|🎂 birthday cake|🐶 dog|🐱 cat|🦄 unicorn|🐛 bug|📞 phone call|💬 speech chat comment|📧 email mail|📣 megaphone announce|🔔 bell notification|💰 money bag|💳 card payment|🛒 cart shopping|🎵 music note|🎬 clapper movie video|📷 camera photo|💻 laptop computer|📱 phone mobile|🧪 test tube experiment|🩺 stethoscope health|💊 pill medicine|🏃 running exercise|🧘 yoga meditate|😺 smiley cat|🙈 see no evil|➡️ right arrow|⬅️ left arrow|⬆️ up arrow|⬇️ down arrow|🔄 repeat cycle|➕ plus add|➖ minus|🟢 green circle|🟡 yellow circle|🔴 red circle|🔵 blue circle").split("|").map(x => { const i = x.indexOf(" "); return { e: x.slice(0, i), k: x.slice(i + 1) }; });
-  /** Emoji whose keywords start with or contain the query (12 at most for a query, the whole list without). */
-  function emojiMatches(q) { q = String(q || "").toLowerCase(); return EMOJI.filter(x => !q || x.k.split(" ").some(w => w.startsWith(q)) || x.k.includes(q)).slice(0, q ? 12 : 400); }
   function todayStr() { return typeof today === "function" ? today() : new Date().toISOString().slice(0, 10); }
   /** A YYYY-MM-DD date plus n days. */
   const addDays = (d, n) => { const x = new Date(d + "T12:00:00"); x.setDate(x.getDate() + n); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
@@ -809,7 +776,7 @@
     } catch (e) {}
   })();
   /* ======================================================================
-     12. WIRING
+     WIRING
      ====================================================================== */
   /* Table cells (from js/notes/editor-tables.js; AppFlowy row 16): column widths and simple blocks in cells. */
   // Storage (plain Markdown; also listed in js/notes/editor.js STORAGE FORMAT):
@@ -820,10 +787,10 @@
   // The renderer above calls window.W9UTable (meta / cellHTML / cellMd / metaLine) while parsing and saving.
   const CL_RE = [["todo", /^[-*+] \[( |x|X)\] (.*)$/], ["ul", /^[-*+] (.*)$/], ["ol", /^(\d{1,4})[.)] (.*)$/]];
   const T9 = window.W9UTable = {
-    meta(str) { const m = /\bwidths=([\d,\s]+)/.exec(String(str || "")); const widths = m ? m[1].split(",").map(x => Math.max(0, Math.min(2000, parseInt(x, 10) || 0))) : []; return widths.some(w => w > 0) ? { widths } : null; },
+    meta(str) { const m = /\bwidths=([\d,\s]+)/.exec(String(str || "")); const widths = m ? m[1].split(",").map(x => Math.max(0, Math.min(2000, parseInt(x, 10) || 0))) : []; const o = /\bopts=([a-z,]+)/.exec(str); return widths.some(w => w > 0) || o ? { widths, opts: o && o[1].replace(/,/g, " ") } : null; }, // opts: hcol, num (js/notes/editor-tables.js)
     metaLine(table) {
       const r = table && table.rows && table.rows[0]; if (!r) return "";
-      const w = [...r.cells].map(c => Math.round(parseFloat(c.style.width) || 0)); return w.some(x => x > 0) ? `<!-- trellis:table widths=${w.join(",")} -->` : "";
+      const w = [...r.cells].map(c => Math.round(parseFloat(c.style.width) || 0)), o = (table.dataset.opts || "").match(/[a-z]+/g), s = (w.some(x => x > 0) ? " widths=" + w.join(",") : "") + (o ? " opts=" + o : ""); return s ? `<!-- trellis:table${s} -->` : "";
     },
     cellHTML(c, mode, inl) {
       const lines = String(c || "").split(/<br\s*\/?>/i); const kindOf = ln => { for (const [k, re] of CL_RE) { const m = re.exec(ln); if (m) return [k, m]; } return null; };
@@ -882,22 +849,24 @@
      liveApplied to AFE once it has loaded (callers check AFE.mount, or await Lazy.use("editor", …)). */
   const K = {
     $1, $all, AT_HOOKS, BLOCK_TAGS, CALLOUTS, COLORS, E, EXTRA_SLASH, IT, KEY_HOOKS, LINK_HOOKS, LIVE_HOOKS, MENU_HOOKS,
-    PREVIEWS, STATES, ZW, addDays, atom, attData, blocksHTML, copyOut, dateLabel, embedHTML, emojiMatches, emptyP, figHTML,
+    PREVIEWS, STATES, ZW, addDays, atom, attData, blocksHTML, copyOut, dateLabel, embedHTML, emptyP, figHTML,
     galleryHTML, held, highlight, hostOf, htmlToMd, inl, liveKeep, mathHTML, mdToHtml, parse, parseWhen, renderHTML,
-    renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex,
+    renderMermaid, runPreviews, sanitizeHTML, stats, textOf, todayStr, wantKatex, loadScript,
     get pendingBlock() { return pendingBlock; }, set pendingBlock(v) { pendingBlock = v; }
   };
-  const AFE = window.AFE = {
+  /** @type {any} open namespace: other code adds members (window.AFE is any in app/types/globals.d.ts) */ const AFE = window.AFE = {
     parse, renderHTML, mdToHtml, htmlToMd: root => htmlToMd(root), toMarkdown: html => { const d = document.createElement("div"); d.innerHTML = html; return htmlToMd(d); },
     roundTrip: md => { const d = document.createElement("div"); d.innerHTML = mdToHtml(md); return htmlToMd(d); },
     stats, parseWhen, highlight, texToMathML, sanitizeHTML, fallbackRender,
     /** Render-cost limits for untrusted diagrams and formulas (red-team WEB-R3-01/02). */
-    mermaidSize, mermaidTooBig, limits: { mermaid: MMD_MAX, mermaidHard: MMD_HARD, math: MATH_MAX, mathBudgetMs: MATH_BUDGET, katex: KATEX_OPTS },
+    limits: { mermaid: MMD_MAX, mermaidHard: MMD_HARD, math: MATH_MAX, mathBudgetMs: MATH_BUDGET, katex: KATEX_OPTS },
     /** Other modules may add slash-menu items: {id, label (string|fn), keywords, icon, run(st), when?()} — e.g. "Sub-page" from
         pages.js; an item whose when() returns false (or throws) is left out of the menu. */
     registerSlash: item => { if (item && item.id && typeof item.run === "function" && !EXTRA_SLASH.some(x => x.id === item.id)) EXTRA_SLASH.push(item); },
     state: el => STATES.get(el), CDN, noCdn: false, COLORS,
     /* registries (header "REGISTRIES"); a registered fence or line block re-renders editors mounted after it */
+    /** An inline chip written as text: {re (global, on one line), has (a string every match holds), cls, html(match, esc) → inner HTML, extra? (attributes of the editor's atom)}; kept as its own text in the Markdown (js/notes/page-marks.js: @status(colour|text)). */
+    registerInline: x => { if (x && x.re && x.has && x.html instanceof Function) INL_EXT.push(x); },
     registerBlock: x => { if (x && x.id && x.render instanceof Function && (x.line || x.fence) && !EXT_BLOCKS.some(y => y.id === x.id)) EXT_BLOCKS.push(x); },
     registerPreview: (lang, fn) => { if (lang && fn instanceof Function) { PREVIEWS[lang] = fn; if (!LANGS.includes(lang)) LANGS.push(lang); } },
     registerKey: fn => { if (fn instanceof Function) KEY_HOOKS.push(fn); },
@@ -917,7 +886,7 @@
        (js/sync/edit-merge.js); liveApplied(st) */
   };
   Object.defineProperty(AFE, "_k", { value: K });
-  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js"], eager: "idle", kb: 221, area: "notes" });
+  Lazy.group("editor", { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js", "js/notes/page-readtime.js", "js/notes/page-folds.js", "js/notes/page-links.js", "js/notes/page-bookmarks.js", "js/notes/page-news.js", "js/notes/page-suggest.js", "js/notes/page-langs.js", "js/notes/page-mail.js", "js/notes/wiki-extras.js"], eager: "idle", kb: 335, area: "notes" });
   /* Editor pop-ups survive a pending save (AppFlowy bug 5; from js/notes/editor-tables.js) */
   // Clicking a non-text control inside the block editor (the callout icon, a table grip, a pop-up button) moves focus off the
   // contenteditable, so a save landing right after the last keystroke re-rendered the drawer / page and closed the pop-up.
@@ -928,7 +897,7 @@
   });
   // before js/tasks/checklist.js's DRAWER_BEFORE entry (pushed later, run first: this wrapper was the outer one)
   DRAWER_BEFORE.push(() => {
-    if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + pendingBlock.bid + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
+    if (pendingBlock && S.openId && (pendingBlock.task === S.openId || (!pendingBlock.task && S.tasks[S.openId] && new RegExp("\\^" + String(pendingBlock.bid).replace(/[^A-Za-z0-9-]/g, "") + "\\b").test(S.tasks[S.openId].notes || "")))) { pendingBlock.task = S.openId; (S.ui.notesMode = S.ui.notesMode || {})[S.openId] = "rich"; }
   });
   /** DRAWER_AFTER: the task drawer's rich notes (#ux-rich) become a block editor (attachDrawer of js/notes/editor.js). Before the
    *  editing part has loaded, the notes are drawn at once with this renderer (in the same task as the drawer, so remote images
@@ -999,36 +968,13 @@
   .afe-ui{z-index:30}
   .afe-pop,.afe-float,.afe-tbar{position:absolute;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);font:13px var(--f-body)}
   .afe-menu{max-height:300px;overflow-y:auto;min-width:220px;max-width:min(320px,100%);padding:4px}
-  .afe-mi{display:flex;gap:8px;align-items:center;width:100%;padding:6px 8px;border-radius:6px;text-align:start;color:var(--fg)} .afe-mi.on,.afe-mi:hover{background:var(--accent-soft)}
-  .afe-mi-ic{width:26px;text-align:center;font-weight:600;color:var(--muted)} .afe-mi-l{flex:1;min-width:0} .afe-mi-h{font-size:12px} .afe-mi-none{padding:8px}
-  .afe-emoji-grid,.afe-m-emoji{display:grid;grid-template-columns:repeat(8,1fr);min-width:0;width:min(300px,100%)} .afe-m-emoji .afe-mi{justify-content:center;padding:4px} .afe-m-emoji .afe-mi-ic{width:auto;font-size:18px;color:inherit} .afe-m-emoji .afe-mi-l{display:none}
-  .afe-m-emoji:empty{display:none}
-  .afe-date-pick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;border-top:1px solid var(--line)}
-  .afe-float{display:flex;flex-wrap:wrap;gap:1px;padding:3px;max-width:100%}
-  .afe-fb,.afe-tb,.afe-ib,.afe-fbtn{min-width:28px;height:28px;padding:0 6px;border-radius:6px;color:var(--fg);font:600 13px var(--f-body)} .afe-fb:hover,.afe-tb:hover,.afe-ib:hover,.afe-fbtn:hover,.afe-ib.on{background:var(--surface-2)}
-  .afe-turn{height:28px;border:0;background:transparent;color:var(--fg);font:13px var(--f-body);max-width:120px}
-  .afe-panel{padding:8px;display:flex;flex-direction:column;gap:6px;min-width:240px;max-width:min(360px,100%)} .afe-pop-h{font-weight:600;font-size:12px;color:var(--muted)}
-  .afe-sws{display:grid;grid-template-columns:repeat(10,1fr);gap:3px} .afe-sw{width:26px;height:26px;border-radius:6px;border:1px solid var(--line);font-weight:700}
-  .afe-emoji-row{display:grid;grid-template-columns:repeat(8,1fr);gap:2px} .afe-co-e{font-size:18px;padding:3px;border-radius:6px} .afe-co-e:hover{background:var(--surface-2)}
-  .afe-co-kinds{display:flex;flex-wrap:wrap;gap:4px} .afe-co-k{padding:3px 8px;border-radius:12px;border:1px solid var(--line);font-size:12px} .afe-co-k.on{outline:2px solid var(--accent)}
-  .afe-co-note{background:color-mix(in srgb,#1c7ed6 15%,var(--surface))} .afe-co-tip{background:color-mix(in srgb,#2f9e44 15%,var(--surface))} .afe-co-important{background:color-mix(in srgb,#7048e8 15%,var(--surface))} .afe-co-warning{background:color-mix(in srgb,#d9a400 18%,var(--surface))} .afe-co-caution{background:color-mix(in srgb,#e03131 15%,var(--surface))}
-  .afe-math-prev{min-height:28px;text-align:center;overflow-x:auto} .afe-math-in{font:12.5px var(--f-mono);width:100%}
-  .afe-media-atts{display:flex;flex-wrap:wrap;gap:4px} .afe-att{display:flex;flex-direction:column;align-items:center;gap:2px;width:72px;font-size:11px;padding:3px;border:1px solid var(--line);border-radius:6px;overflow:hidden} .afe-att img{width:64px;height:44px;object-fit:cover} .afe-att span{max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .afe-hb{position:absolute;display:flex;gap:0;opacity:.0;transition:opacity .12s;pointer-events:none} .afe-wrap:hover .afe-hb:not([hidden]){opacity:1;pointer-events:auto} .afe-hb[hidden]{display:none}
-  .afe-plus,.afe-grip{width:17px;height:22px;border-radius:5px;color:var(--muted);font:600 14px var(--f-body);cursor:pointer;line-height:1} .afe-grip{cursor:grab;letter-spacing:-3px;font-size:12px} .afe-plus:hover,.afe-grip:hover{background:var(--surface-2);color:var(--fg)}
-  .afe-dragging{opacity:.4} .afe-drop{position:absolute;height:2px;background:var(--accent);border-radius:2px;pointer-events:none}
+    .afe-hb[hidden]{display:none}
   .md-notes p[data-align=center],.md-notes h1[data-align=center],.md-notes h2[data-align=center],.md-notes h3[data-align=center],.md-notes h4[data-align=center],.md-notes h5[data-align=center],.md-notes h6[data-align=center]{text-align:center}
   .md-notes p[data-align=right],.md-notes h1[data-align=right],.md-notes h2[data-align=right],.md-notes h3[data-align=right],.md-notes h4[data-align=right],.md-notes h5[data-align=right],.md-notes h6[data-align=right]{text-align:right}
   .md-notes p[data-align=left],.md-notes h1[data-align=left],.md-notes h2[data-align=left],.md-notes h3[data-align=left],.md-notes h4[data-align=left],.md-notes h5[data-align=left],.md-notes h6[data-align=left]{text-align:left}
   .afe-flash{animation:afeFlash 1.6s ease} @keyframes afeFlash{0%,60%{background:var(--accent-soft)}100%{background:transparent}}
-  .afe-tbar{display:flex;flex-wrap:nowrap;gap:1px;padding:2px;max-width:100%;overflow-x:auto}
-  .afe-find{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px;margin-bottom:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2)} .afe-find .ctl{flex:1 1 110px;min-width:0;height:28px} .afe-find-n{font-size:12px;min-width:56px}
   ::highlight(afe-find){background:color-mix(in srgb,#f5d90a 50%,transparent)} ::highlight(afe-find-cur){background:#f59f00;color:#000}
-  .afe-count{font-size:11.5px;text-align:end;margin-top:2px}
-  .afe-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px} .afe-small{font-size:12px} .afe-img-missing{display:inline-block;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;color:var(--muted);font-size:12px}
-  .afe-ibar{min-width:0} .afe-ibar-row{flex-wrap:wrap;gap:1px} .afe-cap-f .ctl{flex:1;min-width:0}
-  .afe-ro .afe-hb,.afe-ro .afe-float{display:none}
-  .afe-rtb{opacity:.92}
+   .afe-small{font-size:12px} .afe-img-missing{display:inline-block;padding:6px 10px;border:1px dashed var(--line);border-radius:6px;color:var(--muted);font-size:12px}
   /* table cell lists (window.W9UTable) */
   .afe-cl[data-k="ul"]::before{content:"•";margin-inline-end:6px;color:var(--muted)}
   .afe-cl[data-k="ol"]::before{content:attr(data-n) ".";margin-inline-end:6px;color:var(--muted);font-variant-numeric:tabular-nums}

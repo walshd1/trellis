@@ -1,0 +1,23 @@
+[
+ {
+  "check": null,
+  "want": [
+   "same route => undefined ;  ; route next sel 1 w9u true ae xoIn",
+   "other route => undefined ; blur@next sel1 w9utrue,clear@next/w9utrue,blur@next sel0 w9ufalse ; route waiting sel 0 w9u false ae -",
+   "no selection => undefined ; blur@waiting sel0 w9ufalse ; route inbox sel 0 w9u false ae -",
+   "focus outside => undefined ; clear@inbox/w9ufalse ; route next sel 0 w9u false ae xoIn",
+   "project default view => undefined ; blur@next sel0 w9ufalse view v1,blur@next sel0 w9ufalse view v2 ; route project-* sel 0 w9u false ae -",
+   "to trash => undefined ; clear@project-*/w9ufalse,clear@project-*/w9ufalse ; route trash sel 0 w9u false ae -",
+   "from trash => undefined ; clear@trash/w9ufalse,clear@trash/w9ufalse ; route next sel 0 w9u false ae -",
+   "hash => 0 ; clear@someday/w9ufalse ; route someday sel 0 w9u false ae -",
+   "nested => undefined ; clear@someday/w9ufalse ; route inbox sel 0 w9u false ae -",
+   "toast plain => undefined ; Hello ; bar none ; failing false quota false",
+   "report saveFailed => undefined ;  ; bar Your latest changes could not be saved. They are kept in this window for now. Check your storage or connection, then try again.Try again ; failing true quota false",
+   "report quota => undefined ;  ; bar Your latest changes could not be saved. Storage is full. Empty the trash or delete old tasks, then try again.Try again ; failing true quota true",
+   "toast undo => undefined ; Did itUndo ; bar none ; failing false quota false",
+   "toast non-string => undefined ; 42 ; bar none ; failing false quota false",
+   "report throwing banner => ",
+   "saveSettings => undefined ; timer true true ; change seen before the timer"
+  ]
+ }
+]

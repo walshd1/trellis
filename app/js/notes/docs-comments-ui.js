@@ -7,12 +7,14 @@
  * render and page change. Sets DXC.refresh, startComment, anchors, openPanel, selectionAnchor and resolveAnchor.
  * Registers: ACT dxc-*, form:dxc-new / dxc-reply; document selectionchange / keydown / click / submit listeners for the
  * Comment button and the panel; a style sheet. Lazy (not at start-up).
- * Tests: test/docs-comments.smoke.js (DXC-xx), test/features.smoke.js. */
+ * Tests: test/docs-comments.smoke.js (DXC-xx), test/features.smoke.js, test/html-tag.smoke.js (HT-46). */
 "use strict";
 (() => {
   if (!globalThis.document) return;
   const W = DocsComments;
   const { IT, esc, $1, $all } = DX;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic);
   const { list, roots, repliesOf, people, add, reply, edit, resolve, remove } = W;
   /* ---------- anchors ---------- */
   const editorsOf = () => $all("#viewBody .afp-doc .afp-seg .afe-ed");
@@ -86,28 +88,19 @@
   /** One comment (or reply) in the panel: author, time, text with mentions, and Edit / Delete (with a confirm step) / Resolve for the root. @param {string} pid @param {object} c @param {boolean} root */
   function itemHTML(pid, c, root) {
     const conf = S.ui.dxcConfirm === c.id; const editing = S.ui.dxcEdit === c.id;
-    return `<div class="dxc-c" data-c="${esc(c.id)}"><div class="dxc-h"><b>${esc((typeof TrellisSpaces === "object" && TrellisSpaces.memberName(c.by)) || c.by || IT("cm.someone", "Someone"))}</b><span class="muted">${esc(DX.ago(c.at))}${c.editedAt ? " · " + esc(IT("cm.edited", "edited")) : ""}</span></div>`
-      + (editing ? `<textarea class="ctl dxc-ed" data-dxc-edit="${esc(c.id)}" rows="3" aria-label="${esc(IT("cm.editL", "Edit comment"))}">${esc(c.text)}</textarea><div class="hstack"><button type="button" class="btn sm primary" data-act="dxc-save" data-v="${esc(c.id)}">${esc(IT("cm.save", "Save"))}</button><button type="button" class="btn sm" data-act="dxc-cancel">${esc(IT("cm.cancel", "Cancel"))}</button></div>` : `<div class="dxc-t">${fmtText(c.text)}</div>`)
-      + `<div class="dxc-acts">${root ? `<button type="button" class="btn sm" data-act="dxc-resolve" data-v="${esc(c.id)}">${esc(c.resolved ? IT("cm.reopen", "Reopen") : IT("cm.resolve", "Resolve"))}</button>` : ""}<button type="button" class="btn sm" data-act="dxc-edit" data-v="${esc(c.id)}">${esc(IT("cm.edit", "Edit"))}</button><button type="button" class="btn sm ${conf ? "danger" : ""}" data-act="dxc-del" data-v="${esc(c.id)}">${esc(conf ? IT("cm.confirmDel", "Confirm delete") : IT("cm.delete", "Delete"))}</button></div></div>`;
+    return html`<div class="dxc-c" data-c="${c.id}"><div class="dxc-h"><b>${(typeof TrellisSpaces === "object" && TrellisSpaces.memberName(c.by)) || c.by || IT("cm.someone", "Someone")}</b><span class="muted">${DX.ago(c.at)}${c.editedAt ? " · " + IT("cm.edited", "edited") : ""}</span></div>${editing ? html`<textarea class="ctl dxc-ed" data-dxc-edit="${c.id}" rows="3" aria-label="${IT("cm.editL", "Edit comment")}">${c.text}</textarea><div class="hstack"><button type="button" class="btn sm primary" data-act="dxc-save" data-v="${c.id}">${IT("cm.save", "Save")}</button><button type="button" class="btn sm" data-act="dxc-cancel">${IT("cm.cancel", "Cancel")}</button></div>` : html`<div class="dxc-t">${raw(fmtText(c.text))}</div>`}<div class="dxc-acts">${root ? html`<button type="button" class="btn sm" data-act="dxc-resolve" data-v="${c.id}">${c.resolved ? IT("cm.reopen", "Reopen") : IT("cm.resolve", "Resolve")}</button>` : ""}<button type="button" class="btn sm" data-act="dxc-edit" data-v="${c.id}">${IT("cm.edit", "Edit")}</button><button type="button" class="btn sm ${conf ? "danger" : ""}" data-act="dxc-del" data-v="${c.id}">${conf ? IT("cm.confirmDel", "Confirm delete") : IT("cm.delete", "Delete")}</button></div></div>`;
   }
   /** One thread in the panel: its quote (a button that scrolls to the text, or "detached"), the comments and a reply form. */
   function threadHTML(pid, c) {
     const a = anchors.get(c.id); const det = !c.resolved && c.quote && !a;
-    return `<article class="dxc-th ${S.ui.dxcSel === c.id ? "on" : ""} ${c.resolved ? "res" : ""}" data-th="${esc(c.id)}">`
-      + (c.quote ? `<button type="button" class="dxc-q" data-act="dxc-go" data-v="${esc(c.id)}">“${esc(c.quote.slice(0, 160))}”</button>` : "")
-      + (det ? `<p class="muted dxc-det">${esc(IT("cm.detached", "The commented text was changed or removed."))}</p>` : "")
-      + itemHTML(pid, c, true) + repliesOf(pid, c.id).map(r => itemHTML(pid, r, false)).join("")
-      + `<form class="dxc-reply" data-form="dxc-reply"><input type="hidden" name="parent" value="${esc(c.id)}"><textarea class="ctl" name="text" rows="1" placeholder="${esc(IT("cm.replyPh", "Reply… (@ to mention)"))}" aria-label="${esc(IT("cm.reply", "Reply"))}"></textarea><button class="btn sm">${esc(IT("cm.reply", "Reply"))}</button></form></article>`;
+    return html`<article class="dxc-th ${S.ui.dxcSel === c.id ? "on" : ""} ${c.resolved ? "res" : ""}" data-th="${c.id}">${c.quote ? html`<button type="button" class="dxc-q" data-act="dxc-go" data-v="${c.id}">“${c.quote.slice(0, 160)}”</button>` : ""}${det ? html`<p class="muted dxc-det">${IT("cm.detached", "The commented text was changed or removed.")}</p>` : ""}${itemHTML(pid, c, true)}${repliesOf(pid, c.id).map(r => itemHTML(pid, r, false))}<form class="dxc-reply" data-form="dxc-reply"><input type="hidden" name="parent" value="${c.id}"><textarea class="ctl" name="text" rows="1" placeholder="${IT("cm.replyPh", "Reply… (@ to mention)")}" aria-label="${IT("cm.reply", "Reply")}"></textarea><button class="btn sm">${IT("cm.reply", "Reply")}</button></form></article>`;
   }
   /** The comment panel of a page: Open / Resolved tabs, the draft of a new comment, then the threads in the tab. */
   function panelHTML(pid) {
-    const p = DX.page(pid); const all = roots(pid); const tab = S.ui.dxcTab || "open";
+    const all = roots(pid); const tab = S.ui.dxcTab || "open";
     const shown = all.filter(c => (tab === "open" ? !c.resolved : c.resolved));
     const draft = S.ui.dxcDraft && S.ui.dxcDraft.pid === pid ? S.ui.dxcDraft : null;
-    return `<div class="dxc-top"><b>${esc(IT("cm.title", "Comments"))}</b><div class="seg" role="group"><button type="button" class="${tab === "open" ? "on" : ""}" data-act="dxc-tab" data-v="open">${esc(IT("cm.open", "Open"))} ${all.filter(c => !c.resolved).length}</button><button type="button" class="${tab === "res" ? "on" : ""}" data-act="dxc-tab" data-v="res">${esc(IT("cm.resolved", "Resolved"))} ${all.filter(c => c.resolved).length}</button></div><button type="button" class="icon-btn" data-act="dxc-close" aria-label="${esc(IT("close", "Close"))}">${ic("x")}</button></div>`
-      + (draft ? `<form class="dxc-new" data-form="dxc-new"><div class="dxc-q">“${esc(draft.anchor.quote.slice(0, 160))}”</div><textarea class="ctl" name="text" id="dxc-new-t" rows="3" placeholder="${esc(IT("cm.newPh", "Add a comment… (@ to mention, Ctrl+Enter to send)"))}" aria-label="${esc(IT("cm.new", "New comment"))}"></textarea><div class="hstack"><button class="btn sm primary">${esc(IT("cm.post", "Comment"))}</button><button type="button" class="btn sm" data-act="dxc-cancel-new">${esc(IT("cm.cancel", "Cancel"))}</button></div></form>` : "")
-      + (shown.length ? shown.map(c => threadHTML(pid, c)).join("") : `<p class="muted dxc-empty">${esc(tab === "open" ? IT("cm.none", "No open comments. Select text on the page and choose Comment.") : IT("cm.noneRes", "No resolved comments."))}</p>`)
-      + (p && p.locked ? "" : "");
+    return String(html`<div class="dxc-top"><b>${IT("cm.title", "Comments")}</b><div class="seg" role="group"><button type="button" class="${tab === "open" ? "on" : ""}" data-act="dxc-tab" data-v="open">${IT("cm.open", "Open")} ${all.filter(c => !c.resolved).length}</button><button type="button" class="${tab === "res" ? "on" : ""}" data-act="dxc-tab" data-v="res">${IT("cm.resolved", "Resolved")} ${all.filter(c => c.resolved).length}</button></div><button type="button" class="icon-btn" data-act="dxc-close" aria-label="${IT("close", "Close")}">${icH("x")}</button></div>${draft ? html`<form class="dxc-new" data-form="dxc-new"><div class="dxc-q">“${draft.anchor.quote.slice(0, 160)}”</div><textarea class="ctl" name="text" id="dxc-new-t" rows="3" placeholder="${IT("cm.newPh", "Add a comment… (@ to mention, Ctrl+Enter to send)")}" aria-label="${IT("cm.new", "New comment")}"></textarea><div class="hstack"><button class="btn sm primary">${IT("cm.post", "Comment")}</button><button type="button" class="btn sm" data-act="dxc-cancel-new">${IT("cm.cancel", "Cancel")}</button></div></form>` : ""}${shown.length ? shown.map(c => threadHTML(pid, c)) : html`<p class="muted dxc-empty">${tab === "open" ? IT("cm.none", "No open comments. Select text on the page and choose Comment.") : IT("cm.noneRes", "No resolved comments.")}</p>`}`);
   }
   /** The panel element (#dxc-panel), created once. */
   function panelEl() { let el = $1("#dxc-panel"); if (!el) { el = document.createElement("aside"); el.id = "dxc-panel"; el.setAttribute("aria-label", IT("cm.title", "Comments")); document.body.appendChild(el); } return el; }
@@ -147,7 +140,7 @@
     if (!pid || !s || s.isCollapsed || !s.rangeCount) { hideFab(); return; }
     const r = s.getRangeAt(0); const host = r.startContainer.parentElement && r.startContainer.parentElement.closest("#viewBody .afp-seg .afe-ed[contenteditable=true]");
     if (!host || !r.toString().trim()) { hideFab(); return; }
-    if (!fab) { fab = document.createElement("button"); fab.type = "button"; fab.className = "btn sm dxc-fab"; fab.dataset.act = "dxc-start"; fab.innerHTML = `${ic("note")}<span>${esc(IT("cm.post", "Comment"))}</span>`; fab.title = IT("cm.fabTip", "Comment on the selected text (Ctrl+Alt+M)"); fab.addEventListener("mousedown", e => e.preventDefault()); document.body.appendChild(fab); }
+    if (!fab) { fab = document.createElement("button"); fab.type = "button"; fab.className = "btn sm dxc-fab"; fab.dataset.act = "dxc-start"; fab.innerHTML = String(html`${icH("note")}<span>${IT("cm.post", "Comment")}</span>`); fab.title = IT("cm.fabTip", "Comment on the selected text (Ctrl+Alt+M)"); fab.addEventListener("mousedown", e => e.preventDefault()); document.body.appendChild(fab); }
     const rect = r.getBoundingClientRect(); fab.hidden = false;
     fab.style.top = Math.min(innerHeight - 40, rect.bottom + 8) + "px"; fab.style.left = Math.max(8, Math.min(innerWidth - 120, rect.right - 60)) + "px";
   });

@@ -18,7 +18,7 @@
   const isHost = () => !!(W.claude && typeof W.claude.use === "function");
 
   /* ======================================================================
-     5. PDF EMBEDS BY WEB ADDRESS, LINK PREVIEWS IN THE APPS
+     PDF EMBEDS BY WEB ADDRESS, LINK PREVIEWS IN THE APPS
      ====================================================================== */
   let cspBlocked = false;
   /** Can a PDF from another site be shown in an <object> here? Not in claude.ai or the desktop app (their CSP), not after a
@@ -26,6 +26,7 @@
   function pdfUrlOk(u) {
     u = String(u || ""); if (!/^https:\/\//i.test(u) && !(/^http:\/\//i.test(u) && location.protocol !== "https:")) return false;
     if (cspBlocked || isHost() || (W.__TAURI__ && W.__TAURI__.core)) return false;
+    if (typeof TrellisSpaces === "object" && TrellisSpaces.holdImages()) return false; // a space member's PDF is a link, not a zero-click load
     for (const meta of document.querySelectorAll('meta[http-equiv="Content-Security-Policy" i]')) { // every policy must allow it (rtc: the page ships its own)
       const dir = {}; String(meta.content || "").split(";").forEach(p => { const a = p.trim().split(/\s+/); if (a[0]) dir[a[0].toLowerCase()] = a.slice(1); });
       const list = dir["object-src"] || dir["default-src"]; if (list && !list.some(s => s === "*" || s === "https:" || u.startsWith(s.replace(/\/?\*?$/, "")))) return false;
@@ -102,8 +103,8 @@
   }
   /** Turn the link cards inside root into previews where lookups are allowed. @returns {number} cards filled */
   function enhanceCards(root) {
-    if (!appEnv() || (W.W9P && W.W9P.previewOn && W.W9P.previewOn())) return 0; let n = 0;
-    if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w10a-cards"); return 0; }
+    if (!appEnv() || (W.PagesStore && W.PagesStore.previewOn && W.PagesStore.previewOn())) return 0; let n = 0;
+    if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) LinkTitles.whenLook(() => enhanceCards(), "w10a-cards"); return 0; }
     $all(".afe-e-card a.afe-card-a:not([data-w9p-lp]):not([data-w10a-lp])", root || document).forEach(a => {
       const url = a.getAttribute("href") || ""; if (!/^https?:\/\//i.test(url)) return;
       a.dataset.w10aLp = "1"; n++; appPreview(url).then(v => fillCard(a, v));

@@ -1,0 +1,17 @@
+[
+ {
+  "check": null,
+  "want": [
+   "plain => undefined ; stored XO plain next state - cmt  px new ; px timer new",
+   "later: stored XO plain next state - cmt  px new | cal run",
+   "later: px run | px run",
+   "plane => undefined ; stored XO plane someday state Backlog cmt  px new | stored XO plane waiting state Todo cmt  px new ; px timer new",
+   "plane complete => true ; stored XO done done state Done cmt  px new ; px timer new",
+   "mention => 1 ; stored XO plain next state - cmt Ask @Priya today@[\"Priya\"] px old ; px timer new",
+   "no task => threw TypeError ;  ; px timer same",
+   "debounced => undefined ;  ; px timer new",
+   "later: stored XO later next state - cmt  px new",
+   "later: cal run | px run | px run"
+  ]
+ }
+]

@@ -22,10 +22,12 @@ const PlaneUpdates = (() => {
   /* ---------- notification preferences ---------- */
   const EVENTS = () => [["state", T("ev.state", "State changes")], ["prop", T("ev.prop", "Property changes")], ["comment", T("ev.comment", "New comments")], ["mention", LX("afa.menTitle", "Mentions")], ["assign", T("ev.assign", "Assignments")]];
   const pref = (ev, ch) => { const p = (S.settings.notifPrefs || {})[ev]; return ch === "mail" ? !!(p && p.mail) : !p || p.app !== false; };
-  SETTINGS_SECTIONS.push({ id: "plr-notif", title: () => T("notifications", "Notifications"), html: () => `<p class="muted">${esc(T("notifPrefSub", "For the items you follow: what shows in the Notifications inbox, and what the sync server e-mails you (at most every 15 minutes; it needs e-mail set up under Integrations)."))}</p><table class="plr-np"><thead><tr><th></th><th>${esc(T("inApp", "In the app"))}</th><th>${esc(T("byMail", "E-mail"))}</th></tr></thead><tbody>${EVENTS().map(([k, l]) => `<tr><th scope="row">${esc(l)}</th><td><input type="checkbox" data-act-change="plr-np" data-k="${k}" data-c="app" ${pref(k, "app") ? "checked" : ""} aria-label="${esc(l + " · " + T("inApp", "In the app"))}"></td><td><input type="checkbox" data-act-change="plr-np" data-k="${k}" data-c="mail" ${pref(k, "mail") ? "checked" : ""} aria-label="${esc(l + " · " + T("byMail", "E-mail"))}"></td></tr>`).join("")}</tbody></table><p class="muted pl-small plr-npst" role="status">${esc(H.mailMsg || "")}</p>` });
+  // Settings → Notifications of project updates: its HTML is in js/plane/required-and-updates-section.js, loaded when the section is first drawn
+  Lazy.group("plr-notif", { files: ["js/plane/required-and-updates-section.js"], area: "plane", kb: 1, ctx: { H, EVENTS, pref } });
+  Lazy.settings("plr-notif", { id: "plr-notif", title: () => T("notifications", "Notifications") });
   try { SETTINGS_CATEGORY_OF["plr-notif"] = "reminders"; } catch (e) { /* older settings layout */ }
   ACT["plr-np"] = async el => {
-    const np = Object.assign({}, S.settings.notifPrefs); np[el.dataset.k] = Object.assign({ app: true, mail: false }, np[el.dataset.k], { [el.dataset.c]: el.checked }); S.settings.notifPrefs = np; saveSettings();
+    const np = Object.assign({}, S.settings.notifPrefs); np[el.dataset.k] = Object.assign({ app: true, mail: false }, np[el.dataset.k], { [el.dataset.c]: el.checked }); setSetting("notifPrefs", np);
     if (el.dataset.c !== "mail") return;
     const evs = EVENTS().map(x => x[0]).filter(k => pref(k, "mail"));
     try {
@@ -86,7 +88,7 @@ const PlaneUpdates = (() => {
   ACT["plr-pg-move-do"] = el => { AFP.update(el.dataset.p, { projectId: el.dataset.v || null }); closeModal(); toast(el.dataset.v ? T("movedTo", "Moved to {name}.", { name: (S.projects[el.dataset.v] || {}).name || "" }) : T("movedWs", "Moved to the workspace.")); renderBody(); };
 
   addStyle(`
-  .plr-req{margin:8px 16px 0}.afd-req-err{outline:2px solid var(--p1);outline-offset:1px}
+  .plr-req{margin:8px 16px 0}
   .plr-np{border-collapse:collapse}.plr-np th,.plr-np td{padding:4px 10px;text-align:left}.plr-np td{text-align:center}
   .plr-badge{border-color:var(--sc);color:var(--sc);font-weight:600}.plr-ups summary{cursor:pointer;display:flex;gap:8px;align-items:center}
   .plr-upf{margin:8px 0}.plr-up{border-top:1px solid var(--line);padding:8px 0;display:flex;flex-direction:column;gap:4px}.plr-uph{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.plr-upt p{margin:0}
@@ -94,4 +96,3 @@ const PlaneUpdates = (() => {
   `);
   return H;
 })();
-const PlaneR2 = PlaneUpdates;

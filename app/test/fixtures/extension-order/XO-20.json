@@ -1,0 +1,48 @@
+[
+ {
+  "check": "sorts",
+  "want": [
+   "default:BAC",
+   "title:ABC",
+   "due:CBA",
+   "priority:ABC",
+   "urgency:BCA",
+   "nope:BAC"
+  ]
+ },
+ {
+  "check": "sorts reversed in Next",
+  "want": [
+   "default:BAC",
+   "title:CBA",
+   "due:ABC",
+   "priority:CBA",
+   "urgency:ACB",
+   "nope:CAB"
+  ]
+ },
+ {
+  "check": "toolbar with a sort",
+  "want": [
+   "ltb-more",
+   "ltb-sort",
+   "ltb-group",
+   "ltb-details",
+   "sub-hide-done",
+   "ltb-density",
+   "tt-rev",
+   "rev:on"
+  ]
+ },
+ {
+  "check": "toolbar without a sort",
+  "want": [
+   "ltb-more",
+   "ltb-sort",
+   "ltb-group",
+   "ltb-details",
+   "sub-hide-done",
+   "ltb-density"
+  ]
+ }
+]

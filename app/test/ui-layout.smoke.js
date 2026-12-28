@@ -1,18 +1,18 @@
 /* Smoke test for the layout shell (js/core/ui-layout.js + ui-base sidebar/toolbar + Focus/Board filters).
    Run: node test/ui-layout.smoke.js */
 const path = require("path");
-const { chromium } = require("playwright");
+const { browserType, settle, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const url = "file://" + path.resolve(__dirname, "../index.html");
-let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; console.log("  ok -", m); };
+const SC = require("./smoke-lib.js").serialChecks(); let n = 0; const ok = (c, m) => { n++; SC.check(c, m); };
 
 (async () => {
-  const b = await chromium.launch();
+  const b = await browserType.launch();
   const errs = [];
   const p = await b.newPage({ viewport: { width: 1280, height: 860 } });
   p.on("pageerror", e => errs.push(e.message));
   await p.goto(url + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 120) => p.waitForTimeout(ms);
-  await ev(() => ACT.examples()); await wait(300);
+  await ev(() => ACT.examples()); await settle(p);
   await p.addStyleTag({ content: "#alerts,.toasts{display:none!important}" });
 
   /* sidebar groups */
@@ -23,52 +23,52 @@ let n = 0; const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); n++; 
   ok(await ev(() => ["trash", "jira", "worklog", "analytics"].every(r => document.querySelector(`#side [data-nav-group="extras"] [data-route="${r}"]`))), "Trellis extras and NAV_EXTRA routes land in Extras");
   ok(await ev(() => ["today", "upcoming", "myday", "important", "tomorrow", "planned", "all"].every(r => document.querySelector(`#side [data-nav-group="smart"] [data-route="${r}"]`)) && !document.querySelector('#side [data-nav-group="smart"] .nav-items').hidden), "smart lists sit in the open Smart lists group (not hidden in Extras)");
   ok(await ev(() => document.querySelector('#side [data-nav-group="extras"] .nav-items').hidden), "Extras folded by default");
-  await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await wait();
-  ok(await ev(() => document.querySelector('#side [data-nav-group="lists"] .nav-items').hidden && JSON.parse(localStorage.getItem("trellis-layout-v1")).navFolded.lists === true), "fold persists per device");
-  await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await wait();
-  await ev(() => go("settings/appearance")); await wait();
-  await p.locator('[data-act-change="nav-hide"][data-v="board"]').uncheck(); await wait();
+  await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await settle(p);
+  ok(await until(p, () => document.querySelector('#side [data-nav-group="lists"] .nav-items').hidden && (JSON.parse(localStorage.getItem("trellis-layout-v1") || "{}").navFolded || {}).lists === true), "fold persists per device");
+  await p.click('#side [data-act="nav-fold"][data-v="lists"]'); await settle(p);
+  await ev(() => go("settings/appearance")); await settle(p);
+  await p.locator('[data-act-change="nav-hide"][data-v="board"]').uncheck(); await settle(p);
   ok(await ev(() => !document.querySelector('#side [data-route="board"]')), "Show in sidebar hides an entry");
-  await p.locator('[data-act-change="nav-hide"][data-v="board"]').check(); await wait();
+  await p.locator('[data-act-change="nav-hide"][data-v="board"]').check(); await settle(p);
 
   /* list toolbar */
-  await ev(() => go("inbox")); await wait();
+  await ev(() => go("inbox")); await settle(p);
   ok(await p.locator('#viewHead [data-act-change="ltb-sort"]').count() === 1, "inbox has the list toolbar");
-  await p.selectOption('#viewHead [data-act-change="ltb-sort"]', "title"); await wait();
+  await p.selectOption('#viewHead [data-act-change="ltb-sort"]', "title"); await settle(p);
   const titles = await ev(() => [...document.querySelectorAll("#viewBody .row .row-title")].map(x => x.textContent));
   ok(titles.length >= 3 && JSON.stringify(titles) === JSON.stringify(titles.slice().sort((a, c) => a.localeCompare(c))), "sort by title");
   ok(await ev(() => JSON.parse(localStorage.getItem("trellis-layout-v1"))["sort:inbox"] === "title"), "sort remembered per view");
-  await p.click('#viewHead [data-act="ltb-details"]'); await wait();
+  await p.click('#viewHead [data-act="ltb-details"]'); await settle(p);
   ok(await ev(() => document.querySelectorAll("#viewBody .row-main.compact").length > 0), "Details off → compact rows");
-  await ev(() => go("next")); await wait();
-  await p.selectOption('#viewHead [data-act-change="ltb-group"]', "tag"); await wait();
+  await ev(() => go("next")); await settle(p);
+  await p.selectOption('#viewHead [data-act-change="ltb-group"]', "tag"); await settle(p);
   ok(await p.locator("#viewBody .group-h", { hasText: "#example" }).count() === 1, "group by tag");
 
   /* Focus: filters popover + saved filters + timer default off */
-  await ev(() => go("focus")); await wait();
+  await ev(() => go("focus")); await settle(p);
   ok(await p.locator('[data-act="pomo-kind"]').count() === 0, "focus timer hidden by default");
-  await p.click('#viewHead [data-act="fpop"]'); await wait();
-  await p.click('.fpop [data-act="ctx-cycle"][data-v="home"]'); await wait();
+  await p.click('#viewHead [data-act="fpop"]'); await settle(p);
+  await p.click('.fpop [data-act="ctx-cycle"][data-v="home"]'); await settle(p);
   ok(/1/.test(await p.textContent('#viewHead [data-act="fpop"] .badge')), "active filter count badge");
-  await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await wait();
+  await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await settle(p);
   ok(await ev(() => !document.querySelector("#viewBody .row")), "tag exclude filters out tagged rows");
-  await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await wait();
-  await p.fill('.fpop .ff-save input', "Home stuff"); await p.press('.fpop .ff-save input', "Enter"); await wait();
+  await p.click('.fpop [data-act="tag-cycle"][data-v="example"]'); await settle(p);
+  await p.fill('.fpop .ff-save input', "Home stuff"); await p.press('.fpop .ff-save input', "Enter"); await settle(p);
   ok(await ev(() => (S.settings.focusFilters || []).some(f => f.name === "Home stuff" && f.filter.ctx[0].v === "home")), "saved Focus filter stored in settings");
-  await p.click('.fpop [data-act="ff-all"]'); await wait();
+  await p.click('.fpop [data-act="ff-all"]'); await settle(p);
   ok(await ev(() => !S.ui.nextFilter.ctx.length), "All clears the filters");
-  await p.click('.fpop [data-act="ff-apply"]'); await wait();
+  await p.click('.fpop [data-act="ff-apply"]'); await settle(p);
   ok(await ev(() => S.ui.nextFilter.ctx.length === 1 && S.ui.focusSaved), "saved filter re-applies");
-  await p.click('#viewHead h1'); await wait();
+  await p.click('#viewHead h1'); await settle(p);
   ok(await p.locator(".fpop").count() === 0, "click outside closes the popover");
-  await ev(() => ACT["ff-all"]()); await wait();
+  await ev(() => ACT["ff-all"]()); await settle(p);
 
   /* Board search + filters */
-  await ev(() => go("board")); await wait();
-  await p.fill("#boardSearch", "paint"); await wait(200);
+  await ev(() => go("board")); await settle(p);
+  await p.fill("#boardSearch", "paint"); await settle(p);
   ok(await ev(() => document.activeElement.id === "boardSearch" && [...document.querySelectorAll("[data-board-card]")].every(c => /paint/i.test(c.textContent))), "board search filters live and keeps focus");
-  await p.fill("#boardSearch", ""); await wait();
-  await p.click('#viewHead [data-act="fpop"][data-v="board"]'); await wait();
+  await p.fill("#boardSearch", ""); await settle(p);
+  await p.click('#viewHead [data-act="fpop"][data-v="board"]'); await settle(p);
   ok(await p.locator('.fpop [data-act-change="f-project"]').count() === 1 && await p.locator('.fpop [data-act-change="f-area"]').count() === 1, "board filters offer project and area");
 
   /* phone: tab bar, capture sheet, nav sheet, alert dock */

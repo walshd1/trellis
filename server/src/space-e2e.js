@@ -28,7 +28,8 @@
  * e2e_roster): it goes through signed roster operations, so the roster and space.json never disagree.
  * Red team R15-03: a member posts at most ROSTER_DAY operations a day (by the server's clock, kept in roster.json "rate";
  * 429 roster_budget), on top of the roster library's per-signer limits; the owner's remove, rotate and checkpoint are never
- * counted. A checkpoint the roster takes (an owner-signed snapshot of the roster) replaces the history before it: the
+ * counted. Sealed comment operations are bounded the same way: CMT_DAY a day per signing key (comments.json "rate"; 429
+ * comments_rate), so one member cannot cycle the others' comments out of the shared log (CMT_MAX). A checkpoint the roster takes (an owner-signed snapshot of the roster) replaces the history before it: the
  * stored operations are pruned to the genesis, the checkpoint and what descends from it.
  */
 const fsp = require("node:fs/promises");
@@ -50,13 +51,13 @@ function kidOf(signPub, dhPub) {
   return base32(crypto.createHash("sha256").update(Buffer.concat([Buffer.from(signPub, "base64"), Buffer.from(dhPub, "base64")])).digest()).slice(0, 26);
 }
 const KID_RE = /^[a-z2-7]{26}$/;
-const ENV_B64 = /^[A-Za-z0-9+/]+={0,2}$/;
 const IV_RE = /^[A-Za-z0-9+/]{16}$/;
 const SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/;
 const NODE_RE = /^[0-9a-z]{1,16}$/;
 const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnProperty.call(o, k);
-const isObj = v => !!v && typeof v === "object" && !Array.isArray(v);
+const { isObj } = require("./obj");
 const MAX_OPS_POST = 16, CMT_MAX = 2000, CMT_ENV_MAX = 16384;
+const CMT_DAY = 300; // sealed comment operations one member's key may post a day (kept in comments.json "rate", as the roster's)
 const ROSTER_DAY = { owner: Infinity, admin: 200, member: 24 }, DAY_MS = 86400000; // R15-03: roster ops a member may post a day
 const ROSTER_POSTS = 20, ROSTER_POSTS_MS = 60000; // red team R16-08: refused roster POSTs a member may make a minute
 const CP_RV = 2; // red team R16-07: the roster protocol that knows checkpoints (a device states it as have.rv in its delta requests)
@@ -64,35 +65,47 @@ const CP_NOTICE = 14 * 86400000; // red team R17-01: how long the checkpoint gat
 /** R15-01/03: how the server answers an operation the roster library refused when added. */
 const REFUSED = { bad_signature: [403, "roster_refused"], wrong_genesis: [409, "roster_genesis"], roster_full: [409, "roster_full"], signer_budget: [429, "roster_budget"], fenced: [409, "roster_conflict"], checkpoint_signer: [403, "roster_refused"] };
 
+/* What every sealed envelope of a space carries; each check answers whether that part is well-formed. */
+/** The first field of env that is not one of known, or undefined. */
+const extraField = (env, known) => Object.keys(env).find(k => !known.includes(k));
+/** ch, epoch: the space's channel and the key epoch the envelope was sealed under. */
+const channelOk = env => typeof env.ch === "string" && /^space:[A-Za-z0-9_-]{22}$/.test(env.ch) && Number.isSafeInteger(env.epoch) && env.epoch >= 1;
+/** ctr: the sender's counter (comments, chat, notices). */
+const counterOk = env => Number.isSafeInteger(env.ctr) && env.ctr >= 1;
+/** iv, data: the nonce and the ciphertext. */
+const sealOk = env => typeof env.iv === "string" && IV_RE.test(env.iv) && typeof env.data === "string" && STD_B64.test(env.data);
+/** kid, sig: the signer's key id and the signature. */
+const signedOk = env => typeof env.kid === "string" && KID_RE.test(env.kid) && typeof env.sig === "string" && SIG_RE.test(env.sig);
+
 /** A v4 batch envelope's shape (the devices check its signature, roster, replay and seal). */
 function batchShape(env) {
   if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 4) return "batch must be a signed v4 envelope";
-  const extra = Object.keys(env).filter(k => !["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed batch`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "batch.ch / batch.epoch malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "batch.iv / batch.data malformed";
+  const extra = extraField(env, ["format", "v", "ch", "epoch", "iv", "data", "node", "seq", "kid", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in a sealed batch`;
+  if (!channelOk(env)) return "batch.ch / batch.epoch malformed";
+  if (!sealOk(env)) return "batch.iv / batch.data malformed";
   if (typeof env.node !== "string" || !NODE_RE.test(env.node) || !Number.isInteger(env.seq) || env.seq < 1) return "batch.node / batch.seq malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "batch.kid / batch.sig malformed";
+  if (!signedOk(env)) return "batch.kid / batch.sig malformed";
   return null;
 }
 /** A v4 snapshot envelope's shape. */
 function snapShape(env) {
   if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 4 || env.kind !== "snap") return "an end-to-end encrypted space takes signed v4 snapshots only";
-  const extra = Object.keys(env).filter(k => !["format", "v", "kind", "ch", "epoch", "iv", "data", "kid", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in an encrypted envelope`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1) return "ch / epoch malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "iv / data malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "kid / sig malformed";
+  const extra = extraField(env, ["format", "v", "kind", "ch", "epoch", "iv", "data", "kid", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in an encrypted envelope`;
+  if (!channelOk(env)) return "ch / epoch malformed";
+  if (!sealOk(env)) return "iv / data malformed";
+  if (!signedOk(env)) return "kid / sig malformed";
   return null;
 }
 /** A sealed comment operation's shape: {format: "trellis-space-cmt", v: 1, ch, epoch, kid, ctr, iv, data, sig}. */
 function commentShape(env) {
   if (!isObj(env) || env.format !== "trellis-space-cmt" || env.v !== 1) return "send {sealed: a signed sealed comment operation}";
-  const extra = Object.keys(env).filter(k => !["format", "v", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"].includes(k));
-  if (extra.length) return `unexpected field ${String(extra[0]).slice(0, 40)} in a sealed comment`;
-  if (typeof env.ch !== "string" || !/^space:[A-Za-z0-9_-]{22}$/.test(env.ch) || !Number.isSafeInteger(env.epoch) || env.epoch < 1 || !Number.isSafeInteger(env.ctr) || env.ctr < 1) return "ch / epoch / ctr malformed";
-  if (typeof env.iv !== "string" || !IV_RE.test(env.iv) || typeof env.data !== "string" || !env.data || !ENV_B64.test(env.data)) return "iv / data malformed";
-  if (typeof env.kid !== "string" || !KID_RE.test(env.kid) || typeof env.sig !== "string" || !SIG_RE.test(env.sig)) return "kid / sig malformed";
+  const extra = extraField(env, ["format", "v", "ch", "epoch", "kid", "ctr", "iv", "data", "sig"]);
+  if (extra !== undefined) return `unexpected field ${extra.slice(0, 40)} in a sealed comment`;
+  if (!channelOk(env) || !counterOk(env)) return "ch / epoch / ctr malformed";
+  if (!sealOk(env)) return "iv / data malformed";
+  if (!signedOk(env)) return "kid / sig malformed";
   if (JSON.stringify(env).length > CMT_ENV_MAX) return "a sealed comment is at most 16 KB";
   return null;
 }
@@ -100,6 +113,11 @@ function commentShape(env) {
 function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens, service, getLive, forbidden }) {
   const rosterFile = ns => path.join(store.nsDir(ns), "roster.json");
   const commentsFile = ns => path.join(store.nsDir(ns), "comments.json");
+  /** The kids of members a hosted organisation revoked (revokedAt) that the roster still holds as active. */
+  const revokedKids = sp => Object.values(sp.members || {}).filter(m => m && m.revokedAt && !m.removedAt && m.kid).map(m => m.kid);
+  /** Whether an e2e space is due a new key: a revoked member is still in the roster, or no rotation since (rekeyFrom).
+   * kids: revokedKids(sp) when the caller already has them. */
+  const rekeyDue = (sp, kids = null) => !!sp.rekeyFrom && ((kids || revokedKids(sp)).length > 0 || (Number(sp.keyEpoch) || 1) <= sp.rekeyFrom);
   const built = new Map(); // ns -> {n, genesis, state}: the computed roster of the stored ops (rebuilt after a change)
   /* Red team R16-08: the roster instance of each space's stored ops, verified once (a POST verifies only its new ops; one
      that is refused drops the instance, rebuilt on the next POST), and each member's roster POSTs in the last minute. */
@@ -247,6 +265,7 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
         }
       }
       f.genesis = genesis; sp.keyEpoch = Math.max(Number(sp.keyEpoch) || 1, after.epoch || 1); // (R17-03: checkSync's bound)
+      if (sp.rekeyFrom && !rekeyDue(sp)) delete sp.rekeyFrom; // the removal(s) a hosted organisation revoked are signed and rotated
       // R15-03: a checkpoint in use replaces the history before it (and what it fenced off)
       if (after.rootN > 0) { await R.prune(); f.ops = R.ops(); } else f.ops = f.ops.concat(ops);
       if (counted) { const keep = {}; for (const k of Object.keys(rate)) if (Array.isArray(rate[k]) && rate[k][0] === day) keep[k] = rate[k]; keep[kid] = [day, cur + counted]; f.rate = keep; }
@@ -292,6 +311,11 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
       const me = lookup(sp, auth.memberId); if (!me || me.status !== "active" || env.kid !== me.m.kid) throw forbidden("seal comments with your own device key", "roster_signer");
       overEpoch(sp, env.epoch); // red team R18-I2: no comment under an epoch the roster has not reached
       const c = await readComments(auth.ns);
+      // one member cannot fill the shared log (and push the others' comments out of it): a daily count per signing key
+      const day = Math.floor(now() / DAY_MS); const rate = c.rate && typeof c.rate === "object" && !Array.isArray(c.rate) ? c.rate : {};
+      const used = Object.prototype.hasOwnProperty.call(rate, env.kid) && Array.isArray(rate[env.kid]) && rate[env.kid][0] === day ? Number(rate[env.kid][1]) || 0 : 0;
+      if (used >= CMT_DAY) throw new HttpError(429, `a member posts at most ${CMT_DAY} comment changes a day`, { code: "comments_rate", retryAfterMs: DAY_MS - (now() % DAY_MS) });
+      const keep = {}; for (const k of Object.keys(rate)) if (Array.isArray(rate[k]) && rate[k][0] === day) keep[k] = rate[k]; keep[env.kid] = [day, used + 1]; c.rate = keep;
       const n = c.seq + 1; c.seq = n;
       c.ops.push({ n, at: now(), member: auth.memberId, env });
       if (c.ops.length > CMT_MAX) { const cut = c.ops.length - CMT_MAX; c.floor = c.ops[cut - 1].n; c.ops.splice(0, cut); }
@@ -357,6 +381,10 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
     if (!sp.e2e) return out;
     const keys = m => (m && m.kid ? Object.assign({ kid: m.kid, signPub: m.signPub, dhPub: m.dhPub }, m.joinProof ? { proof: m.joinProof } : {}) : {});
     out.members = out.members.map(x => Object.assign(x, keys(sp.members[x.id])));
+    // a hosted organisation took members out (src/spaces.js removeLibraryMembers): their tokens are revoked, but the signed
+    // removal and the new key are an owner's or admin's device's work. kids: the revoked members still in the roster.
+    const kids = sp.rekeyFrom ? revokedKids(sp) : null;
+    if (kids && rekeyDue(sp, kids)) out.rekey = { kids, since: sp.rekeyFrom || null, epoch: Number(sp.keyEpoch) || 1 };
     if (admin && Array.isArray(out.pending)) out.pending = out.pending.map(x => Object.assign(x, keys(sp.pending[x.id]), { nodes: (sp.pending[x.id].nodes || []).slice(0, 8) }));
     return out;
   }
@@ -373,4 +401,4 @@ function createSpaceE2E({ store, now, update, lookup, record, revokeMemberTokens
   return { route, checkSync, memberKeys, refusePlain, viewKeys, kidOf, readRoster, stateOf };
 }
 
-module.exports = { createSpaceE2E, kidOf, batchShape, snapShape, commentShape };
+module.exports = { createSpaceE2E, kidOf, batchShape, snapShape, commentShape, extraField, channelOk, counterOk, sealOk, signedOk };

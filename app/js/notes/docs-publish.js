@@ -24,6 +24,10 @@
  * Publishing, featPublish, on by default; strings lzf.pub*). This file keeps what must run while that is off: building the
  * copies, publishing, the auto-update (Store.on), the form answers (SWEEP_HOOKS), and the menu entries, header button and
  * Settings section at their places (hidden while off). lib/doc-render.js is loaded (lzSrc) before a copy is built.
+ * A page with its sub-pages: the reference "tree:<page id>" (js/notes/docs-publish-tree.js, DXP.kinds.tree); recOf, touches
+ * and the auto-update here treat it as its first page.
+ * More kinds: DXP.kinds[name] = id → {kind: "page", title, doc} publishes "name:<id>" as a page (js/review/agendas.js adds
+ * "agenda"; the copy is built there, the publishing, auto-update and server rendering are the ones above).
  * API: DXP = {pageDoc(pid), viewDoc(kind, id), formDoc(pid), docFor(ref), publish(o), unpublish(id), rotate(id), list(),
  *   listAll(), pullAnswers(), mayPublish(ref), spaceOf(ref), mine(), call(), open(ref), exportHTML(ref), test}; htmlOf(ref),
  *   draw() once the group is loaded. Loads at start-up.
@@ -32,7 +36,7 @@
 const DocsPublish = (() => {
   if (!globalThis.document) return {};
   const { IT, esc, $1 } = DX;
-  const W = { test: {}, last: null };
+  const W = { test: {}, last: null, kinds: {} }; // kinds: more references a lazy feature publishes as a page ({kind: id → {kind: "page", title, doc}}; js/review/agendas.js: "agenda:<id>")
   const MAX_IMG_TOTAL = 4 * 1024 * 1024;
   const PKEY = "dxp-pubs-v1";
   const mine = () => DX.dl(PKEY, {}) || {};
@@ -42,16 +46,16 @@ const DocsPublish = (() => {
   /* ---------- the copies ---------- */
   function attData(id) { try { return (window.W5BRich && W5BRich.attData && W5BRich.attData(id)) || ""; } catch (e) { return ""; } }
   /** A page → {md, images}: only this page's own text and images. */
-  function pageDoc(pid) {
+  function pageDoc(pid, body) {
     const p = DX.page(pid); if (!p) return null;
     const images = {}; let n = 0, total = 0;
-    let md = String(p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
+    let md = String(body || p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
       const d = attData(id); if (!d || !TrellisDocRender.safeImg(d, MAX_IMG_TOTAL) || total + d.length > MAX_IMG_TOTAL * 1.37) return alt ? `*${alt.split("|")[0]}*` : "";
       const k = "img:" + (++n); images[k] = d; total += d.length; return `![${alt}](${k})`;
     });
     md = md.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
       .replace(/\[([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
-      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+)\]\]\s*$/gm, "");
+      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+|button:[^\]]+|news(?::[^\]]+)?)\]\]\s*$/gm, "");
     return { md, images };
   }
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
@@ -113,7 +117,7 @@ const DocsPublish = (() => {
   /** The record a ref copies ({coll, rec}) or null (saved filters live in the personal settings). */
   function recOf(ref) {
     const [kind, a, b] = String(ref || "").split(":");
-    if (kind === "page" || kind === "board") { const p = DX.page(a); return p ? { coll: "pages", rec: p } : null; }
+    if (kind === "page" || kind === "board" || kind === "tree") { const p = DX.page(a); return p ? { coll: "pages", rec: p } : null; } // tree: a page with its sub-pages; its first page decides the namespace (js/notes/docs-publish-tree.js)
     if (kind === "view" && a === "project") { const p = S.projects[b]; return p ? { coll: "projects", rec: p } : null; }
     if (kind === "form") { const p = S.projects[a]; return p ? { coll: "projects", rec: p } : null; }
     return null;
@@ -175,6 +179,7 @@ const DocsPublish = (() => {
   /** What a publish reference ("page:<id>", "board:<id>", "view:<kind>:<id>", "form:<id>") publishes: {kind, title, doc}, or null. */
   function docFor(ref) {
     const [kind, a, b] = String(ref).split(":");
+    if (W.kinds[kind]) return W.kinds[kind](a);
     if (kind === "page") { const p = DX.page(a); return p ? { kind: "page", title: DX.titleOf(p), doc: pageDoc(a) } : null; }
     if (kind === "board") { const p = DX.page(a); const b = p && boardSrc(a); return b ? { kind: "page", title: DX.titleOf(p), doc: { md: "", images: {}, board: b } } : null; }
     if (kind === "view") { const v = viewDoc(a, b); return v ? { kind: "view", title: v.title, doc: v.doc, recs: v.recs } : null; }
@@ -210,7 +215,7 @@ const DocsPublish = (() => {
         const f = s.fields || []; const tf = f.find(x => x.role === "title") || f[0];
         const notes = [IT("pub.fromForm", "From the form “{name}”.", { name: it.title })].concat(f.filter(x => x !== tf).map(x => `**${x.label}:** ${x.value}`)).join("\n\n");
         const fp = /^form:(.+)$/.exec(String(it.ref || "")); const proj = fp && S.projects[fp[1]] && !S.projects[fp[1]].deletedAt ? fp[1] : null; // the form's project: its intake queue
-        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
+        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
         Store.withOrigin("import", () => createTask({ title: String((tf && tf.value) || it.title).split("\n")[0].slice(0, 500), notes, status: "inbox", projectId: proj, formSource: Object.assign({ pub: it.id, title: it.title, ref: it.ref }, mail ? { email: String(mail).trim().slice(0, 254) } : {}) }));
         done.push(s.id); n++;
       }
@@ -237,15 +242,16 @@ const DocsPublish = (() => {
     // R10-01: a change to a record of another namespace (a space's task for a personal copy) never re-publishes it
     if (op.coll !== "settings" && recWs(op.rec && op.rec.workspaceId ? op.rec : { workspaceId: wsOfJson(op.prev) }) !== ws) return false;
     if (kind === "page" || kind === "board") return op.coll === "pages" && op.id === a;
+    if (kind === "tree") return op.coll === "pages"; // any page of the namespace may be in the tree, or have just left it
     if (kind === "form") return op.coll === "projects" && op.id === a;
     if (kind === "view" && a === "project") return (op.coll === "projects" && op.id === b) || (op.coll === "tasks" && ((op.rec && op.rec.projectId === b) || projOfJson(op.prev) === b));
     if (kind === "view" && a === "filter") return op.coll === "tasks" || op.coll === "settings";
-    return false;
+    return !!W.kinds[kind] && (op.coll === "tasks" || op.coll === "settings"); // a kinds copy (an agenda) shows tasks and settings
   }
   /** Re-publish a reference after its content changed (not for a personal view of a space's items or an end-to-end encrypted space), unless the copy is unchanged. */
   function autoPublish(ref) {
     if (personalViewInSpace(ref) || e2eSpace(ref)) return; // (an e2e space's item: never re-published by itself) // R10-01: kept as last uploaded until a personal workspace is open again
-    lzSrc("lib/doc-render.js").then(() => {
+    lzSrc("lib/doc-render.js").then(() => (/^tree:/.test(ref) ? lzSrc("js/notes/docs-publish-tree.js") : 0)).then(() => {
       const d = docFor(ref); if (!d) return;
       const j = JSON.stringify([d.title, d.doc]); if (lastDoc.get(ref) === j) return;
       publish(ref, { auto: true }).then(() => { lastDoc.set(ref, j); W.autoUpdates = (W.autoUpdates || 0) + 1; }, () => {});
@@ -264,7 +270,7 @@ const DocsPublish = (() => {
      The Share dialog, the standalone HTML export and Settings → Published to the web load on first use. The More menu entries,
      the project header's Share button and the Settings section keep their places here and hide while the group is off;
      publishing itself, the auto-update above and the form answers stay, so items already published keep updating. */
-  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
+  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
     label: () => LX("lzf.pub", "Publishing"), help: () => LX("lzf.pubH", "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.") });
   /** Open the Share dialog for a reference (loads the dialog first; js/notes/docs-publish-ui.js replaces this). @param {string} ref */
   const open = ref => Lazy.use("publish", () => W.open(ref));

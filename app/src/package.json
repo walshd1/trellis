@@ -1,0 +1,4 @@
+{
+  "//": "app/src/lib holds ES modules (the sources of the generated app/lib; scripts/esm-lib.js).",
+  "type": "module"
+}

@@ -1,21 +1,24 @@
-/* Citations in notes (W11S, shared with js/notes/search.js; prefix w11s; CONTRACT.md notes chapter, "Citations"): literature
+/* Citations in notes (Search, shared with js/notes/search.js; prefix w11s; CONTRACT.md notes chapter, "Citations"): literature
  * notes (a slip-box note of type literature when Zettelkasten is on, else a page), [@key] citation chips with a hover card, a
  * References section rendered under the page and insertable / copyable / exportable as Markdown, @ autocomplete in the page
  * editor and the bibliography page (route w11s-bib). The bibliography model (settings.w11sBib, synced; settings.w11sStyle =
  * chicago | apa | an imported CSL style), its import, the slip-box import layers, the route, Settings → Citations and the
- * stubs at this file's old places stay at start-up in js/notes/search.js. Formatting is js/notes/citations-core.js (W11Bib)
- * and js/notes/csl.js (W12Csl).
- * Globals: none of its own; adds to W11S: litNote, findLit, atomize, renderMd, refsMd, insertRefs, refsLayer, citeAfter,
+ * stubs at this file's old places stay at start-up in js/notes/search.js. Formatting is js/notes/citations-core.js (Citations)
+ * and js/notes/csl.js (Csl).
+ * Globals: none of its own; adds to Search: litNote, findLit, atomize, renderMd, refsMd, insertRefs, refsLayer, citeAfter,
  * acKey, files (test hook: exported files), test.noDownload.
  * Registers: ACT w11s-refs-insert / -copy / -export, w11s-cite-pop, w11s-lit, w11s-bibfile / -bibpaste / -bibdel; BODY
  * w11s-bib; ZK.noteMdExt. Lazy: the Lazy group "cite" of js/notes/search.js (idle, at boot with references, on first use).
- * Tests: test/wave11-search.smoke.js (W11S-xx), test/wave12-notes.smoke.js, test/office-export.smoke.js (XO-08), test/d-notes.smoke.js. */
+ * Tests: test/search-citations.smoke.js (W11S-xx), test/csl-citations.smoke.js, test/office-export.smoke.js (XO-08), test/notes-lazy.smoke.js,
+ * test/html-tag.smoke.js (HT-29: the markup is the same as before the html tag). */
 "use strict";
 (() => {
-  if (!W11S) return;
-  const W = W11S;
+  if (!Search) return;
+  const W = Search;
   const IT = LXP("w11s.");
   const { $q, $qa, AF, ZKon } = W._h;
+  const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
+  const icH = rawOf(ic); // an icon, kept as markup in an html template
 
   /* ======================================================================
      Citations (the model is in js/notes/search.js)
@@ -28,7 +31,7 @@
   /** The literature note of a reference: the existing one, else a new slip-box literature note (Zettelkasten on) or page with the source fields; open goes to it. @param {string} key @param {boolean} [open] @returns {object|null} the page */
   function litNote(key, open) {
     const it = lib()[key]; if (!it) return null; const ex = findLit(key); if (ex) { if (open) go("page-" + ex.id); return ex; }
-    const src = { author: W11Bib.authorsLine(it), title: it.title || "", year: W11Bib.yearOf(it), url: it.URL || (it.DOI ? "https://doi.org/" + it.DOI : ""), page: it.page || "", key };
+    const src = { author: Citations.authorsLine(it), title: it.title || "", year: Citations.yearOf(it), url: it.URL || (it.DOI ? "https://doi.org/" + it.DOI : ""), page: it.page || "", key };
     const body = `[@${key}]\n\n` + (it.abstract ? "> " + String(it.abstract).replace(/\s+/g, " ") + "\n\n" : "");
     let p;
     if (window.ZK && ZK.createNote && ZKon()) p = ZK.createNote({ title: it.title || key, type: "literature", src, body });
@@ -39,12 +42,12 @@
 
   /* ---------- citations in pages: chips, hover, references ---------- */
   /** Cited keys of the page around a node, in order (numbers of numeric styles). */
-  const docCtx = root => { const d = root && root.closest && root.closest(".afp-doc[data-afp-page]"); const p = d && AF() ? AFP.get(d.dataset.afpPage) : null; return p ? { order: W11Bib.keysIn(stripRefs(p.body), hasKey), lib: lib() } : null; };
+  const docCtx = root => { const d = root && root.closest && root.closest(".afp-doc[data-afp-page]"); const p = d && AF() ? AFP.get(d.dataset.afpPage) : null; return p ? { order: Citations.keysIn(stripRefs(p.body), hasKey), lib: lib() } : null; };
   /** A citation cluster as a non-editable chip (data-md keeps the source text; the tooltip lists the entries, unknown keys marked). @param {{items, raw, narrative}} c @param {object} [ctx] the page's citation order (numeric styles) */
   function chipHTML(c, ctx) {
-    const r = W11Bib.cluster(c.items, lib(), style(), c.narrative, ctx || undefined); const keys = c.items.map(i => i.key);
-    const tip = keys.map(k => { const it = lib()[k]; return it ? W11Bib.entry(it, style()).text : k + " — " + IT("notFound", "Not in your bibliography"); }).join("\n");
-    return `<span class="afe-atom w11s-cite${r.miss ? " w11s-cite-miss" : ""}" contenteditable="false" data-md="${esc(c.raw)}" data-w11s-keys="${esc(keys.join(" "))}" data-act="w11s-cite-pop" title="${esc(tip)}">${esc(r.text)}</span>`;
+    const r = Citations.cluster(c.items, lib(), style(), c.narrative, ctx || undefined); const keys = c.items.map(i => i.key);
+    const tip = keys.map(k => { const it = lib()[k]; return it ? Citations.entry(it, style()).text : k + " — " + IT("notFound", "Not in your bibliography"); }).join("\n");
+    return String(html`<span class="afe-atom w11s-cite${r.miss ? " w11s-cite-miss" : ""}" contenteditable="false" data-md="${c.raw}" data-w11s-keys="${keys.join(" ")}" data-act="w11s-cite-pop" title="${tip}">${r.text}</span>`);
   }
   /** Turn [@key] and @key citations in the text nodes under root into chips (skipping code, links and existing atoms); bracketed clusters with no known key stay text. @param {Element} root @returns {number} chips made */
   function citeAtomize(root) {
@@ -52,7 +55,7 @@
     while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,textarea,a,.w11s-ac")) continue; if (/@[A-Za-z0-9_]/.test(nd.nodeValue)) nodes.push(nd); }
     let n = 0;
     nodes.forEach(t => {
-      const v = t.nodeValue; const cs = W11Bib.findCitations(v, hasKey).filter(c => !c.narrative || hasKey(c.items[0].key)); if (!cs.length) return;
+      const v = t.nodeValue; const cs = Citations.findCitations(v, hasKey).filter(c => !c.narrative || hasKey(c.items[0].key)); if (!cs.length) return;
       // bracketed citations with no known key stay plain text unless the library is empty (then nothing renders)
       const use = cs.filter(c => c.items.some(i => hasKey(i.key))); if (!use.length) return;
       let h = "", last = 0; use.forEach(c => { h += esc(v.slice(last, c.start)) + chipHTML(c, cx); last = c.end; n++; });
@@ -61,31 +64,31 @@
     return n;
   }
   W.atomize = citeAtomize;
-  const pageCites = p => W11Bib.keysIn(stripRefs(p.body), hasKey);
+  const pageCites = p => Citations.keysIn(stripRefs(p.body), hasKey);
   const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;
   const stripRefs = md => String(md || "").replace(REFS_RE, "$1");
   /** The References section under a page: the style picker, Insert / Copy / Export buttons and the formatted entries; "" when the page cites nothing. @param {object} p page */
   function refsHTML(p) {
     const keys = pageCites(p); if (!keys.length) return "";
-    const L = lib(); const items = W11Bib.bibliography(keys, L, style()); const miss = keys.filter(k => !L[k]);
-    return `<section class="w11s-refs" aria-label="${esc(IT("refs", "References"))}"><div class="w11s-refs-h"><h3>${esc(IT("refs", "References"))}</h3><select class="ctl sm" data-act-change="w11s-style" aria-label="${esc(IT("style", "Citation style"))}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option>${Object.keys(W11Bib.ext).map(k => `<option value="${esc(k)}" ${style() === k ? "selected" : ""} data-ix-skip>${esc(W11Bib.ext[k].label || k)}</option>`).join("")}</select></div>`
-      + (items.length ? `<ul class="w11s-reflist">${items.map(e => `<li data-key="${esc(e.key)}">${e.html}</li>`).join("")}</ul>` : "")
-      + (miss.length ? `<p class="w11s-err">${esc(IT("missing", "Not in your bibliography: {keys}", { keys: miss.join(", ") }))}</p>` : "")
-      + `<div class="w11s-refbtns"><button type="button" class="btn sm" data-act="w11s-refs-insert" data-v="${esc(p.id)}">${esc(IT("insert", "Insert into note"))}</button><button type="button" class="btn sm" data-act="w11s-refs-copy" data-v="${esc(p.id)}">${ic("copy")}${esc(IT("copy", "Copy"))}</button><button type="button" class="btn sm" data-act="w11s-refs-export" data-v="${esc(p.id)}">${esc(IT("export", "Export with citations"))}</button><button type="button" class="btn sm" data-act="w12n-exp-pdf" data-v="${esc(p.id)}">${esc(LX("w12n.expPdf", "PDF with citations"))}</button><button type="button" class="btn sm" data-act="w12n-exp-docx" data-v="${esc(p.id)}">${esc(LX("w12n.expDocx", "Word with citations"))}</button><button type="button" class="btn sm" data-act="xo-cited-odt" data-v="${esc(p.id)}">${esc(LX("xo.citedOdt", "OpenDocument with citations"))}</button></div></section>`;
+    const L = lib(); const items = Citations.bibliography(keys, L, style()); const miss = keys.filter(k => !L[k]);
+    return "" + html`<section class="w11s-refs" aria-label="${IT("refs", "References")}"><div class="w11s-refs-h"><h3>${IT("refs", "References")}</h3><select class="ctl sm" data-act-change="w11s-style" aria-label="${IT("style", "Citation style")}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${IT("chicago", "Chicago author-date")}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${IT("apa", "APA")}</option>${Object.keys(Citations.ext).map(k => html`<option value="${k}" ${style() === k ? "selected" : ""} data-ix-skip>${Citations.ext[k].label || k}</option>`)}</select></div>`
+      + (items.length ? html`<ul class="w11s-reflist">${items.map(e => html`<li data-key="${e.key}">${raw(e.html)}</li>`)}</ul>` : "")
+      + (miss.length ? html`<p class="w11s-err">${IT("missing", "Not in your bibliography: {keys}", { keys: miss.join(", ") })}</p>` : "")
+      + html`<div class="w11s-refbtns"><button type="button" class="btn sm" data-act="w11s-refs-insert" data-v="${p.id}">${IT("insert", "Insert into note")}</button><button type="button" class="btn sm" data-act="w11s-refs-copy" data-v="${p.id}">${icH("copy")}${IT("copy", "Copy")}</button><button type="button" class="btn sm" data-act="w11s-refs-export" data-v="${p.id}">${IT("export", "Export with citations")}</button><button type="button" class="btn sm" data-act="w12n-exp-pdf" data-v="${p.id}">${LX("w12n.expPdf", "PDF with citations")}</button><button type="button" class="btn sm" data-act="w12n-exp-docx" data-v="${p.id}">${LX("w12n.expDocx", "Word with citations")}</button><button type="button" class="btn sm" data-act="xo-cited-odt" data-v="${p.id}">${LX("xo.citedOdt", "OpenDocument with citations")}</button></div></section>`;
   }
   /** The References section of a page body as Markdown ("" when it cites nothing known). @param {string} md */
-  function refsMd(md) { const items = W11Bib.bibliography(W11Bib.keysIn(stripRefs(md), hasKey), lib(), style()); return items.length ? `## ${IT("refs", "References")}\n\n` + items.map(e => "- " + e.md).join("\n") + "\n" : ""; }
+  function refsMd(md) { const items = Citations.bibliography(Citations.keysIn(stripRefs(md), hasKey), lib(), style()); return items.length ? `## ${IT("refs", "References")}\n\n` + items.map(e => "- " + e.md).join("\n") + "\n" : ""; }
   /** Markdown with citations rendered as text and a References section at the end (export). */
-  function renderMd(md) { const body = stripRefs(md).replace(/\s+$/, ""); const refs = refsMd(body); return W11Bib.renderText(body, lib(), style()) + (refs ? "\n\n" + refs : "\n"); }
+  function renderMd(md) { const body = stripRefs(md).replace(/\s+$/, ""); const refs = refsMd(body); return Citations.renderText(body, lib(), style()) + (refs ? "\n\n" + refs : "\n"); }
   W.renderMd = renderMd; W.refsMd = refsMd;
   /** Write (or replace) the References section at the end of a page's body. @param {string} pid @returns {boolean} whether it wrote */
   function insertRefs(pid) {
     const A = AF(); const p = A && A.get(pid); if (!p) return false; const refs = refsMd(p.body); if (!refs) return false;
     const body = REFS_RE.test(p.body) ? String(p.body).replace(REFS_RE, (m, a) => a + refs.replace(/\n$/, "")) : String(p.body || "").replace(/\s+$/, "") + "\n\n" + refs;
-    A.update(pid, { body }); if (window.W9P && W9P.flush) try { W9P.flush(); } catch (e) { /* saved by the next flush */ } return true;
+    A.update(pid, { body }); if (window.PagesStore && PagesStore.flush) try { PagesStore.flush(); } catch (e) { /* saved by the next flush */ } return true;
   }
   W.insertRefs = insertRefs;
-  ACT["w11s-refs-insert"] = (el, e, c) => { if (insertRefs(c.v)) { toast(IT("inserted", "Added a References section to the note.")); if (typeof renderBody === "function") renderBody(); } };
+  ACT["w11s-refs-insert"] = (el, e, c) => { if (insertRefs(c.v)) { toast(IT("inserted", "Added a References section to the note.")); renderBody(); } };
   ACT["w11s-refs-copy"] = (el, e, c) => { const p = AF() && AFP.get(c.v); if (!p) return; const t = refsMd(p.body); W.lastCopy = t; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(t)).then(() => toast(IT("copied", "Copied the references.")), () => toast(IT("copied", "Copied the references."))); };
   /** Save an exported Markdown file (W.files keeps it for the tests; W.test.noDownload skips the download); toasts once saved. @param {string} name @param {string} text */
   function deliver(name, text) {
@@ -100,7 +103,7 @@
     return h;
   };
   /** Re-render existing chips (style or library changed while the editor stayed mounted). */
-  function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = W11Bib.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
+  function refreshChips(root) { $qa(".w11s-cite", root).forEach(el => { const c = Citations.findCitations(el.dataset.md || "", () => true)[0]; if (!c) return; const t = document.createElement("template"); t.innerHTML = chipHTML(c, docCtx(el)); const nw = t.content.firstChild; if (nw.textContent !== el.textContent || nw.className !== el.className || nw.title !== el.title) { el.textContent = nw.textContent; el.className = nw.className; el.title = nw.title; } }); }
   W.citeAfter = m => { if (!m || m.kind !== "afp-page" || !Object.keys(lib()).length) return; const vb = $q("#viewBody"); refreshChips(vb); $qa("#viewBody .afp-seg").forEach(citeAtomize); }; // AFTER (stub in js/notes/search.js)
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
   // zip export (js/notes/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
@@ -113,7 +116,7 @@
   /** The citation hover card: each entry with its key and an Open / Create literature note button, or "not in your bibliography". @param {string[]} keys */
   function popHTML(keys) {
     const L = lib();
-    return keys.map(k => { const it = L[k]; if (!it) return `<div class="w11s-pop-e"><b class="mono">@${esc(k)}</b> <span class="w11s-err">${esc(IT("notFound", "Not in your bibliography"))}</span></div>`; const ex = findLit(k); return `<div class="w11s-pop-e"><div>${W11Bib.entry(it, style()).html}</div><div class="w11s-pop-b"><span class="mono muted">@${esc(k)}</span><button type="button" class="btn sm" data-act="w11s-lit" data-v="${esc(k)}">${esc(ex ? IT("litNote", "Literature note") : IT("newLit", "New literature note"))}</button></div></div>`; }).join("");
+    return keys.map(k => { const it = L[k]; if (!it) return html`<div class="w11s-pop-e"><b class="mono">@${k}</b> <span class="w11s-err">${IT("notFound", "Not in your bibliography")}</span></div>`; const ex = findLit(k); return html`<div class="w11s-pop-e"><div>${raw(Citations.entry(it, style()).html)}</div><div class="w11s-pop-b"><span class="mono muted">@${k}</span><button type="button" class="btn sm" data-act="w11s-lit" data-v="${k}">${ex ? IT("litNote", "Literature note") : IT("newLit", "New literature note")}</button></div></div>`; }).join("");
   }
   /** Show the hover card under a citation chip, kept inside the window. @param {HTMLElement} chip */
   function showPop(chip) {
@@ -141,7 +144,7 @@
   function acMatches(part) {
     const L = lib(); const p = part.toLowerCase(); const out = [];
     Object.values(L).forEach(it => {
-      const k = String(it.id); const kl = k.toLowerCase(); const au = W11Bib.authorsLine(it).toLowerCase(); const ti = String(it.title || "").toLowerCase(); const y = W11Bib.yearOf(it);
+      const k = String(it.id); const kl = k.toLowerCase(); const au = Citations.authorsLine(it).toLowerCase(); const ti = String(it.title || "").toLowerCase(); const y = Citations.yearOf(it);
       const s = !p ? 1 : kl.startsWith(p) ? 4 : kl.includes(p) ? 3 : au.split(/[\s,]+/).some(w => w.startsWith(p)) ? 2 : ti.includes(p) || y.startsWith(p) ? 1 : 0;
       if (s) out.push({ it, s });
     });
@@ -153,7 +156,7 @@
   function acRender() {
     if (!AC.el) { AC.el = document.createElement("div"); AC.el.className = "w11s-ac afe-pop"; AC.el.setAttribute("role", "listbox"); AC.el.setAttribute("aria-label", IT("acLabel", "Citation keys")); document.body.appendChild(AC.el); AC.el.addEventListener("mousedown", e => { const b = e.target.closest("[data-k]"); if (!b) return; e.preventDefault(); acPick(+b.dataset.k); }); }
     const st = style();
-    AC.el.innerHTML = AC.items.map((it, k) => `<button type="button" class="w11s-aci${k === AC.i ? " on" : ""}" role="option" aria-selected="${k === AC.i}" data-k="${k}"><span class="mono">@${esc(it.id)}</span><span class="muted">${esc(W11Bib.cluster([{ key: it.id }], lib(), st, true).text)} · ${esc(String(it.title || "").slice(0, 60))}</span></button>`).join("");
+    AC.el.innerHTML = String(html`${AC.items.map((it, k) => html`<button type="button" class="w11s-aci${k === AC.i ? " on" : ""}" role="option" aria-selected="${k === AC.i}" data-k="${k}"><span class="mono">@${it.id}</span><span class="muted">${Citations.cluster([{ key: it.id }], lib(), st, true).text} · ${String(it.title || "").slice(0, 60)}</span></button>`)}`);
     const r = AC.ctx && AC.ctx.rect; if (r) { const w = Math.min(380, window.innerWidth - 16); AC.el.style.width = w + "px"; AC.el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px"; AC.el.style.top = (r.bottom + 4 + AC.el.offsetHeight > window.innerHeight ? Math.max(8, r.top - AC.el.offsetHeight - 4) : r.bottom + 4) + "px"; }
   }
   /** Open, update or close the @ autocomplete for the caret in the page editor ed (only in plain text after @, not in code). @param {HTMLElement} ed */
@@ -177,7 +180,7 @@
     const r = document.createRange(); r.setStart(cx.node, cx.start); r.setEnd(cx.node, cx.end); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     cx.ed.focus(); let ok = false; try { ok = document.execCommand("insertText", false, text); } catch (e) { ok = false; }
     if (!ok) { r.deleteContents(); const tn = document.createTextNode(text); r.insertNode(tn); const nr = document.createRange(); nr.setStartAfter(tn); nr.collapse(true); sel.removeAllRanges(); sel.addRange(nr); cx.ed.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text })); }
-    W.lastPick = it.id; acClose();
+    acClose();
   }
   document.addEventListener("input", e => { const ed = e.target && e.target.closest && e.target.closest('[contenteditable="true"]'); if (!ed || !ed.closest(".afp-seg, .afe-wrap")) { if (AC.el) acClose(); return; } setTimeout(() => acUpdate(ed), 0); }, true);
   /** The @ autocomplete's keys (window keydown, capture, registered at start-up by js/notes/search.js). @param {KeyboardEvent} e */
@@ -196,22 +199,22 @@
   /** The bibliography page's list, filtered by S.ui.w11sBibQ and sorted by author and year, with Literature note and Remove buttons. */
   function bibListHTML() {
     const L = lib(); const f = String(S.ui.w11sBibQ || "").toLowerCase().trim(); const st = style();
-    const items = Object.values(L).filter(it => !f || (it.id + " " + W11Bib.authorsLine(it) + " " + (it.title || "") + " " + W11Bib.yearOf(it)).toLowerCase().includes(f)).sort((a, b) => W11Bib.sortKey(a).localeCompare(W11Bib.sortKey(b)));
-    if (!items.length) return `<p class="muted">${esc(Object.keys(L).length ? IT("noResults", "No results") : IT("empty", "No references yet. Import a .bib or CSL JSON file."))}</p>`;
-    return `<ul class="w11s-biblist">${items.slice(0, 500).map(it => { const ex = findLit(it.id); return `<li class="w11s-bibitem"><div class="w11s-bibref">${W11Bib.entry(it, st).html}</div><div class="w11s-pop-b"><span class="mono muted">@${esc(it.id)}</span><button type="button" class="btn sm" data-act="w11s-lit" data-v="${esc(it.id)}">${esc(ex ? IT("litNote", "Literature note") : IT("newLit", "New literature note"))}</button><button type="button" class="btn sm" data-act="w11s-bibdel" data-v="${esc(it.id)}"><span>${esc(IT("del", "Delete"))}</span></button></div></li>`; }).join("")}</ul>`;
+    const items = Object.values(L).filter(it => !f || (it.id + " " + Citations.authorsLine(it) + " " + (it.title || "") + " " + Citations.yearOf(it)).toLowerCase().includes(f)).sort((a, b) => Citations.sortKey(a).localeCompare(Citations.sortKey(b)));
+    if (!items.length) return html`<p class="muted">${Object.keys(L).length ? IT("noResults", "No results") : IT("empty", "No references yet. Import a .bib or CSL JSON file.")}</p>`;
+    return html`<ul class="w11s-biblist">${items.slice(0, 500).map(it => { const ex = findLit(it.id); return html`<li class="w11s-bibitem"><div class="w11s-bibref">${raw(Citations.entry(it, st).html)}</div><div class="w11s-pop-b"><span class="mono muted">@${it.id}</span><button type="button" class="btn sm" data-act="w11s-lit" data-v="${it.id}">${ex ? IT("litNote", "Literature note") : IT("newLit", "New literature note")}</button><button type="button" class="btn sm" data-act="w11s-bibdel" data-v="${it.id}"><span>${IT("del", "Delete")}</span></button></div></li>`; })}</ul>`;
   }
   /** The bibliography page's import card (choose a file, or paste BibTeX / CSL JSON). */
-  const importHTML = () => `<div class="card w11s-imp"><b>${esc(IT("import", "Import BibTeX or CSL JSON"))}</b><p class="muted w11s-small">${esc(IT("importSub", "A .bib file, a Zotero Better BibTeX export or CSL JSON. References sync with your settings."))}</p><label class="btn sm primary">${esc(IT("pickFile", "Choose a file"))}<input type="file" accept=".bib,.bibtex,.json,application/json" hidden multiple data-act-change="w11s-bibfile"></label><details class="w11s-paste"><summary>${esc(IT("paste", "Or paste BibTeX or CSL JSON"))}</summary><textarea id="w11s-bibtext" class="ctl mono" rows="5" aria-label="${esc(IT("paste", "Or paste BibTeX or CSL JSON"))}"></textarea><button type="button" class="btn sm" data-act="w11s-bibpaste">${esc(IT("importBtn", "Import"))}</button></details></div>`;
+  const importHTML = () => html`<div class="card w11s-imp"><b>${IT("import", "Import BibTeX or CSL JSON")}</b><p class="muted w11s-small">${IT("importSub", "A .bib file, a Zotero Better BibTeX export or CSL JSON. References sync with your settings.")}</p><label class="btn sm primary">${IT("pickFile", "Choose a file")}<input type="file" accept=".bib,.bibtex,.json,application/json" hidden multiple data-act-change="w11s-bibfile"></label><details class="w11s-paste"><summary>${IT("paste", "Or paste BibTeX or CSL JSON")}</summary><textarea id="w11s-bibtext" class="ctl mono" rows="5" aria-label="${IT("paste", "Or paste BibTeX or CSL JSON")}"></textarea><button type="button" class="btn sm" data-act="w11s-bibpaste">${IT("importBtn", "Import")}</button></details></div>`;
   BODY["w11s-bib"] = () => {
     const n = Object.keys(lib()).length;
-    return `<p class="muted">${esc(IT("howto", "Type [@ in a note to cite a reference; citations show as (Author Year) and the note lists its references."))}</p>${importHTML()}<div class="filters w11s-bibbar"><input id="w11s-bibq" class="ctl" type="search" value="${esc(S.ui.w11sBibQ || "")}" placeholder="${esc(IT("filterPh", "Filter references"))}" aria-label="${esc(IT("filterPh", "Filter references"))}"><span class="muted">${esc(IT("count", "{count, plural, one {# reference} other {# references}}", { count: n }))}</span><select class="ctl sm" data-act-change="w11s-style" aria-label="${esc(IT("style", "Citation style"))}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${esc(IT("chicago", "Chicago author-date"))}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${esc(IT("apa", "APA"))}</option></select></div><div id="w11s-biblist">${bibListHTML()}</div>`;
+    return String(html`<p class="muted">${IT("howto", "Type [@ in a note to cite a reference; citations show as (Author Year) and the note lists its references.")}</p>${importHTML()}<div class="filters w11s-bibbar"><input id="w11s-bibq" class="ctl" type="search" value="${S.ui.w11sBibQ || ""}" placeholder="${IT("filterPh", "Filter references")}" aria-label="${IT("filterPh", "Filter references")}"><span class="muted">${IT("count", "{count, plural, one {# reference} other {# references}}", { count: n })}</span><select class="ctl sm" data-act-change="w11s-style" aria-label="${IT("style", "Citation style")}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${IT("chicago", "Chicago author-date")}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${IT("apa", "APA")}</option></select></div><div id="w11s-biblist">${bibListHTML()}</div>`);
   };
-  document.addEventListener("input", e => { if (!e.target || e.target.id !== "w11s-bibq") return; S.ui.w11sBibQ = e.target.value; const b = $q("#w11s-biblist"); if (b) b.innerHTML = bibListHTML(); });
-  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += importText(await f.text()).found; } catch (x) { console.error(x); } } importToast(r); if (typeof renderBody === "function") renderBody(); };
-  ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found && typeof renderBody === "function") renderBody(); };
+  document.addEventListener("input", e => { if (!e.target || e.target.id !== "w11s-bibq") return; S.ui.w11sBibQ = e.target.value; const b = $q("#w11s-biblist"); if (b) b.innerHTML = String(bibListHTML()); });
+  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += importText(await f.text()).found; } catch (x) { console.error(x); } } importToast(r); renderBody(); };
+  ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found) renderBody(); };
   ACT["w11s-bibdel"] = (el, e, c) => {
     if (el && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const s = el.querySelector("span"); if (s) s.textContent = IT("delConfirm", "Confirm delete"); return; }
-    const cur = Object.assign({}, lib()); delete cur[c.v]; S.settings.w11sBib = cur; saveSettings(); if (typeof renderBody === "function") renderBody();
+    const cur = Object.assign({}, lib()); delete cur[c.v]; setSetting("w11sBib", cur); renderBody();
   };
 
   addStyle(`

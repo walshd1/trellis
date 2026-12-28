@@ -4,9 +4,9 @@
    Allowed: brand and product names, user data (task/project titles made by the test), codes (shortcuts, time zones,
    colours, query syntax, quick-add examples), native language names, words that really are the same in that language
    (a value of that language's own catalogue), and keys still listed in locales/pending.json (other agents' new blocks).
-   Test ids IX-D1.. are cited in docs/benchmarks/FULL-*.md. Run: NODE_PATH=/opt/node22/lib/node_modules node test/i18n-extra.dom.smoke.js */
+   Test ids IX-D1.. are cited in docs/benchmarks/FULL-*.md. Run: node app/test/i18n-extra.dom.smoke.js */
 "use strict";
-const { chromium } = require("playwright");
+const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -23,13 +23,14 @@ const ROUTES = ["inbox", "focus", "myday", "today", "upcoming", "calendar", "imp
   .concat(["general", "appearance", "quickadd", "focus", "reminders", "time", "calendar", "sync", "integrations", "ai", "data", "keyboard", "about"].map(c => "settings/" + c));
 
 /* Strings that are not UI text: brands/products, codes and data. */
-const BRANDS = /^(Trellis( Tasks| Sync Server.*)?|Jira|Plane|Linear|Asana|XLSX|CSV|Gmail|Google( Calendar| Drive| Tasks)?.*|Dropbox|OneDrive|iCloud|WebDAV|CalDAV|Nextcloud|OpenProject|OmniFocus|OmniPlan|Trello|WeKan|Planka|Obsidian|Bear|OneNote|TaskPaper|Taskwarrior|Apple Reminders|Microsoft (To Do|Planner|365).*|Outlook.*|Todoist.*|TickTick.*|Ticktick|Mindwtr.*|Vikunja.*|Things|Super Productivity|Mailgun Routes|Postmark|Cloudflare Email Workers|SendGrid Inbound Parse|Markdown|Pomodoro|Kanban|Gantt|Nord|Dracula|Gruvbox|Sepia|E-Ink|Vim|Emacs|Standard|UTC|Atlassian|Claude|claude\.ai|GitHub|GitLab|Slack|Zapier|IFTTT|Bookmarklet|JSON|CSV|ZIP|ICS|OPML|DGT GTD.*|App|Orange)$/;
+const BRANDS = /^(Trellis( Tasks| Sync Server.*)?|Jira|Plane|Linear|Asana|XLSX|CSV|Gmail|Google( Calendar| Drive| Tasks)?.*|Dropbox|OneDrive|iCloud|WebDAV|CalDAV|Nextcloud|OpenProject|OmniFocus|OmniPlan|Trello|WeKan|Planka|ClickUp|Obsidian|Bear|OneNote|Evernote, Google Keep, Confluence|TaskPaper|Taskwarrior|Apple Reminders|Microsoft (To Do|Planner|365).*|Outlook.*|Todoist.*|TickTick.*|Ticktick|Mindwtr.*|Vikunja.*|Things|Super Productivity|Mailgun Routes|Postmark|Cloudflare Email Workers|SendGrid Inbound Parse|Markdown|Pomodoro|Kanban|Gantt|Nord|Dracula|Gruvbox|Sepia|E-Ink|Vim|Emacs|Standard|UTC|Atlassian|Claude|claude\.ai|GitHub|GitLab|Slack|Zapier|IFTTT|Bookmarklet|JSON|CSV|ZIP|ICS|OPML|DGT GTD.*|App|Orange)$/;
 const isCode = s => /^[A-Z][a-z]+(\/[A-Za-z_ -]+)+$/.test(s) // time zones
   || /^[@#%+!][\w-]+$/.test(s) || /\bQq\w*/.test(s) // contexts/tags and the test's own data
   || /^(Ctrl|Shift|Alt|Cmd|Enter|Esc|Tab|⌘)[+\w↑↓←→\\/]*$/.test(s) || /^[a-z],/.test(s) // shortcuts
   || /^https?:|^[\w.-]+@|^●|^#[0-9A-F]{6}$|^[\d\s:.,%·/×+−-]+$/i.test(s)
   || /[=&|<>]/.test(s) || s === "primary" // filter queries, calendar id (the quick-add example titles are localised since wave 9)
-  || /^\d+ \w{3} \d{4}$|^\w+ \d{4}$/.test(s); // dates rendered by Intl in a language without month-name changes
+  || /^\d+ \w{3} \d{4}$|^\w+ \d{4}$/.test(s) // dates rendered by Intl in a language without month-name changes
+  || /^[\d.,]+ min$/.test(s); // a number of minutes: "min" is the abbreviation in Finnish too (time in each state, js/plane/time-in-state.js)
 
 const T = async (id, fn, o = {}) => {
   const b = await chromium.launch();
@@ -43,7 +44,7 @@ async function render(b, lang, routes, extras) {
   await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto(APP + "#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready);
   await p.evaluate(() => { const pr = createProject({ name: "Qqproj" }); createTask({ title: "Qq1", status: "next", projectId: pr.id, due: "2026-11-17" }); createTask({ title: "Qq2", status: "inbox" }); createTask({ title: "Qq3", status: "waiting", assignee: "Qqperson" }); createTask({ title: "Qq4", status: "someday" }); const r = createTask({ title: "Qq5", status: "next", due: "2026-11-18", recurrence: { freq: "week", interval: 2, byDay: [3], strategy: "strict", ends: { type: "after", count: 5 } } }); logActivity(S.tasks[r.id], "state", "Qqa", "Qqb"); logActivity(S.tasks[r.id], "snoozedUntil", null, "2026-11-20"); saveTask(S.tasks[r.id]); });
-  await p.evaluate(c => ACT["px-lang"]({ value: c }), lang); await p.waitForTimeout(250);
+  await p.evaluate(c => ACT["px-lang"]({ value: c }), lang); await p.evaluate(c => typeof I18nX !== "undefined" && I18nX.fetching[c], lang); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)))); await p.waitForTimeout(250); // wait for the catalogue and the re-render it starts (a slow sidebar redraws a frame later: renderSideSoon)
   const collect = () => p.evaluate(() => {
     const out = []; const SKIP = ".row-title,.row-notes,.notes-line,.pnav,code,pre,textarea,.md,[data-ix-skip],.kbd,.mono,option[lang],.toast"; // .fl-ex / .qa-preview (quick-add examples and chips) are scanned since wave 9
     const add = (s, w) => { s = String(s).replace(/\s+/g, " ").trim(); if (s.length >= 3 && /[A-Za-z]{2}/.test(s)) out.push(s + "\t" + w); };

@@ -1,17 +1,17 @@
-/* Link preview cards fetched through the sync server (W9P; prefix w9p): a bare link in a page gets a card with its title,
+/* Link preview cards fetched through the sync server (PagesStore; prefix w9p): a bare link in a page gets a card with its title,
  * description and picture when a sync server is set up (the server fetches the page; consent and hostOk rules as in
  * docs/SECURITY-MODEL.md), cached per device (localStorage). Settings → Look up link titles (layout lookupTitles) switches it.
- * Adds to W9P (js/notes/pages-store.js). Loads at start-up.
+ * Adds to PagesStore (js/notes/pages-store.js). Loads at start-up.
  * Tests: test/wave9-pages.smoke.js, test/wave10-ai.smoke.js, test/net-sec.smoke.js, test/link-preview-net.test.js. */
 "use strict";
 (() => {
-  if (!window.W9P) return;
-  const W = W9P;
+  if (!window.PagesStore) return;
+  const W = PagesStore;
   const IT = LXP("w9p.");
   const { $all, lsGet, lsSet, server, api, known } = W._h;
 
   /* ======================================================================
-     4. LINK PREVIEW CARDS through the sync server
+     LINK PREVIEW CARDS through the sync server
      ====================================================================== */
   const LP_KEY = "w9p-lp-v1", LP_TTL = 7 * 864e5;
   const lpMem = new Map(); const lpPending = new Map();
@@ -52,7 +52,7 @@
   /** Fetch previews for the link cards under root while Look up link titles is on (else wait for the user to turn it on). @returns {number} cards asked for */
   function enhanceCards(root) {
     if (!known()) return 0; let n = 0;
-    if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) W13C.whenLook(() => enhanceCards(), "w9p-cards"); return 0; }
+    if (lpGet("lookupTitles", null) !== true) { if (document.querySelector(".afe-card-a")) LinkTitles.whenLook(() => enhanceCards(), "w9p-cards"); return 0; }
     $all(".afe-e-card a.afe-card-a:not([data-w9p-lp])", root || document).forEach(a => {
       const url = a.getAttribute("href") || ""; if (!/^https?:\/\//i.test(url)) return;
       a.dataset.w9pLp = "1"; n++;

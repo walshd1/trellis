@@ -1,5 +1,5 @@
 "use strict";
-/* Recovery-phrase sign-in (wave G, FULL-ANYTYPE 103; src/app.js /v1/recovery, store.createSecret {secret};
+/* Recovery-phrase sign-in (wave G, FULL-ANYTYPE 103; src/handlers/secrets.js /v1/recovery, store.createSecret {secret};
    docs/SECURITY-MODEL.md "Recovery phrase as the account").
 
    RS-01  PUT /v1/recovery registers a phrase-derived token (format checked); it then reads and writes the library like the

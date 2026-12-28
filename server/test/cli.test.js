@@ -223,7 +223,7 @@ describe("CLI-11..13 terminal safety and output modes", () => {
   before(async () => {
     h = await startApp(); cfg = tmpConfig();
     const evil = "Pay \x1b]0;owned\x07bill \x1b[2J\x1b[31mred\x9b31m \u202eexe.txt \x1b]52;c;ZXZpbA==\x07 \x1bP+q\x1b\\done";
-    await h.api("POST", "/v1/tasks", { body: { title: evil, props: { notes: "line1\n\x1b[1Aup\nline3", tags: ["x\x1b[5mblink"] } } });
+    await h.plantTask(evil, { notes: "line1\n\x1b[1Aup\nline3", tags: ["x\x1b[5mblink"] });
   });
   after(() => h.close());
 
@@ -290,5 +290,16 @@ describe("CLI-14 the comments route (POST/DELETE /v1/tasks/:id/comments)", () =>
     const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json;
     assert.equal((await h.api("POST", `/v1/tasks/${t.id}/comments`, { token: ro.token || ro.secret, body: { text: "no" } })).status, 403);
     assert.equal((await h.api("GET", "/v1/health")).json.capabilities.comments, true);
+  });
+});
+
+describe("CLI-15 the command tables (src/cli.js RUN and UNDO)", () => {
+  test("CLI-15 every per-task command has a step in the command table, and every op it journals has an undo step", () => {
+    const { RUN, UNDO, BULK_CMDS } = require("../src/cli");
+    for (const c of [...BULK_CMDS, "start", "stop", "track", "untrack", "edit"]) assert.equal(typeof RUN[c], "function", c);
+    const src = require("node:fs").readFileSync(require.resolve("../src/cli.js"), "utf8");
+    const ops = new Set([...src.matchAll(/\bop: "([a-z]+)"/g)].map(m => m[1]));
+    assert.ok(ops.size >= 9, [...ops].join(","));
+    for (const op of ops) assert.equal(typeof UNDO[op], "function", "no undo for " + op);
   });
 });

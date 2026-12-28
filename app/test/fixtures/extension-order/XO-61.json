@@ -1,0 +1,17 @@
+[
+ {
+  "check": "duplicate with sub-projects, alert notes, note-list route meta, planner view filters",
+  "want": [
+   "with sub-projects => Top (Copy) ; toasts Duplicated “Top (Copy)” with 2 sub-projects ; ops projects:Top (Copy),projects:Mid (Copy),tasks:Work,projects:Mid,projects:Leaf (Copy),projects:Leaf,projects:Top (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Mid<Top,Mid<Top (Copy),Top,Top (Copy)",
+   "alone => Lone (Copy) ; toasts Duplicated as “Lone (Copy)” ; ops projects:Lone (Copy) ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)",
+   "missing => undefined ; toasts  ; ops  ; Leaf<Mid,Leaf<Mid,Lone,Lone (Copy),Mid<Top,Mid<Top (Copy),Top,Top (Copy)",
+   "toast after After",
+   "notes [\"task:<id1>:2026-11-17T09:00:Ring two:Due\",\"task:<id2>:2026-11-17T10:00:Ring:Reminder\"] ; alerts 2",
+   "routeMeta project|{\"projectId\":\"<id3>\",\"status\":\"reference\",\"note\":true}|Add a note to Notes|derived // project|{\"projectId\":\"<id4>\",\"status\":\"next\"}|Add a task to Plainp|own // inbox|{\"status\":\"inbox\"}|Capture a thought, task or idea…|own // null",
+   "filterState {\"ctx\":[],\"ctxMode\":\"any\",\"noContext\":false,\"tags\":[],\"energy\":null,\"time\":null,\"project\":\"\",\"area\":\"\",\"due\":\"\",\"prio\":[],\"assignee\":\"\",\"q\":\"\"} ; plain {\"ctx\":[],\"ctxMode\":\"any\",\"energy\":null,\"time\":null,\"tags\":[]}",
+   "count 1/0 ; outside Bob's,Ann's",
+   "today rows Bob's ; after 2",
+   "areaFiltered is a function"
+  ]
+ }
+]

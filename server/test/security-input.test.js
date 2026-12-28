@@ -63,13 +63,16 @@ test("SEC-I02 prototype pollution: JSON bodies, snapshot merge (app engine and f
   stripProtoKeys(x); assert.ok(!Object.hasOwn(x.a, "__proto__") && !Object.hasOwn(x.b[0], "constructor"));
   const h = await startApp();
   try {
-    assert.equal((await h.api("PUT", "/v1/data", { body: evil })).status, 200);
-    const got = (await h.api("GET", "/v1/data")).json;
-    assert.equal(got.tasks.t1.title, "a"); assert.ok(!("admin" in got.settings));
-    const p = await h.api("PATCH", "/v1/tasks/t1", { body: '{"title":"b","__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}}' });
-    assert.equal(p.status, 200); assert.equal(p.json.title, "b"); assert.equal({}.admin, undefined);
-    assert.equal((await h.api("POST", "/v1/capture", { body: '{"text":"hi","__proto__":{"admin":true}}' })).status, 201);
-    assert.equal({}.admin, undefined);
+    // over HTTP the inbound gate refuses prototype keys outright (400 prototype_key) before any handler or merge runs;
+    // the merge checks above stay as the second line for snapshots that reach the engine another way
+    const refused = async (m, p, body) => { const r = await h.api(m, p, { body }); assert.equal(r.status, 400, p); assert.equal(r.json.reason, "prototype_key", p); assert.ok(!r.text.includes("admin"), "the value is not echoed"); };
+    await refused("PUT", "/v1/data", evil);
+    assert.equal((await h.api("GET", "/v1/data")).json.tasks.t1, undefined, "nothing was stored");
+    assert.equal((await h.api("PUT", "/v1/data", { body: snap("X", { t1: task("t1", "a") }) })).status, 200);
+    await refused("PATCH", "/v1/tasks/t1", '{"title":"b","__proto__":{"admin":true},"constructor":{"prototype":{"admin":true}}}');
+    assert.equal((await h.api("GET", "/v1/tasks/t1")).json.title, "a", "the task is unchanged");
+    await refused("POST", "/v1/capture", '{"text":"hi","__proto__":{"admin":true}}');
+    assert.equal({}.admin, undefined); assert.equal(Object.prototype.admin, undefined);
   } finally { await h.close(); }
 });
 
@@ -103,10 +106,12 @@ test("SEC-I04 timing-safe comparison everywhere a presented secret meets a store
   assert.equal(safeEqual("abc", "abc"), true); assert.equal(safeEqual("abc", "abd"), false); assert.equal(safeEqual("abc", "abcd"), false);
   // static review: every place that compares a presented credential uses crypto.timingSafeEqual or a hash-map lookup
   const src = f => fs.readFileSync(path.join(__dirname, "..", "src", f), "utf8");
-  assert.match(src("app.js"), /timingSafeEqual\(h, presented\)/, "bearer tokens");
-  assert.match(src("app.js"), /timingSafeEqual\(x, h\)/, "CalDAV basic auth");
+  // configured tokens: their sha256 looked up in the namespace set (package o-scale), like the store's secrets below;
+  // timing can only tell about the hash, never the token itself
+  assert.match(src("auth.js"), /const presented = sha256\(m\[1\]\);\s*\n\s*if \(nsSet\.has\(presented\)/, "bearer tokens: looked up by their sha256");
+  assert.match(src("auth.js"), /const h = sha256\(tok\); if \(nsSet\.has\(h\)/, "CalDAV basic auth: looked up by their sha256");
   assert.match(src("broker.js"), /timingSafeEqual\(expected, got\)/, "broker signatures");
-  assert.match(src("w10-int.js"), /timingSafeEqual\(want, got\)/, "push action URLs");
+  assert.match(src("push-hooks.js"), /timingSafeEqual\(want, got\)/, "push action URLs");
   assert.match(src("store.js"), /all\[sha256\(plain\)\]/, "path secrets and API tokens: looked up by their sha256 (no comparison of the secret itself)");
   for (const f of fs.readdirSync(path.join(__dirname, "..", "src"), { recursive: true }).filter(x => x.endsWith(".js"))) { // src/cli/ too
     const s = src(f);
@@ -160,4 +165,44 @@ test("SEC-I06 audit log: rotated past TRELLIS_SYNC_AUDIT_MAX_BYTES, keeping TREL
     for (let i = 0; i < 20; i++) none("secret.revoke", { id: "z" + i, label: "y".repeat(40) });
     assert.deepEqual(fs.readdirSync(dir).filter(n => n !== "_audit.head").sort(), ["_audit.log"], "keep 0: no older files at all (a lowered keep removes the extra ones)");
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("SEC-I20 an attachment is served only under the name the disk has for it; a wrong-typed field is a 400", async () => {
+  // A file system that folds case opens att/secret.txt for "ATT/SECRET.TXT", a name no record holds, so the restricted-
+  // project checks (which compare names) passed it. A folder link stands in for the folded name here: the request path
+  // and the path the disk resolves differ, and the answer is 404 for read, replace and delete.
+  const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off" });
+  try {
+    assert.equal((await h.api("PUT", "/v1/attachments/att/secret.txt", { raw: "hidden", headers: { "Content-Type": "text/plain" } })).status, 201);
+    const dirs = fs.readdirSync(h.dataDir).map(n => path.join(h.dataDir, n, "attachments")).filter(d => fs.existsSync(path.join(d, "att", "secret.txt")));
+    assert.equal(dirs.length, 1);
+    fs.symlinkSync(path.join(dirs[0], "att"), path.join(dirs[0], "ATT"));
+    fs.symlinkSync(path.join(dirs[0], "att", "secret.txt"), path.join(dirs[0], "att", "SECRET.TXT"));
+    assert.equal((await h.api("GET", "/v1/attachments/att/secret.txt")).status, 200);
+    for (const p of ["/v1/attachments/ATT/secret.txt", "/v1/attachments/att/SECRET.TXT"]) {
+      assert.equal((await h.api("GET", p)).status, 404, "read " + p);
+      assert.equal((await h.api("PUT", p, { raw: "changed", headers: { "Content-Type": "text/plain" } })).status, 404, "replace " + p);
+      assert.equal((await h.api("DELETE", p)).status, 404, "delete " + p);
+    }
+    assert.equal((await h.api("PUT", "/v1/attachments/ATT/new.txt", { raw: "x", headers: { "Content-Type": "text/plain" } })).status, 404, "a new file under the other name of a folder");
+    assert.equal((await h.api("GET", "/v1/attachments/att/secret.txt")).text, "hidden", "the file is untouched");
+    assert.equal((await h.api("PUT", "/v1/attachments/fresh/dir/a.txt", { raw: "x", headers: { "Content-Type": "text/plain" } })).status, 201, "new folders still work");
+    // an object where a string belongs: the request is wrong (it used to be a 500 with an error line)
+    const bad = await h.api("PUT", "/v1/data", { body: { version: { toString: 1 }, deviceId: "x" } });
+    assert.equal(bad.status, 400, bad.text);
+  } finally { await h.close(); }
+});
+
+test("SEC-I21 a push subscription's request-derived base is trimmed in linear time (no backtracking regex)", { timeout: 4000 }, () => {
+  const { dropTrailingSlash } = require("../src/push-hooks");
+  // correctness: trailing slashes go, the rest is kept, a string with none is returned unchanged
+  assert.equal(dropTrailingSlash("https://x.example/app///"), "https://x.example/app");
+  assert.equal(dropTrailingSlash("https://x.example"), "https://x.example");
+  assert.equal(dropTrailingSlash("/"), "");
+  assert.equal(dropTrailingSlash(""), "");
+  // a long run of slashes (request-derived, so attacker-shaped) is trimmed within this test's timeout, where the old
+  // /\/+$/ regex backtracked quadratically: a non-trailing run (ends in "a") was the quadratic case and would time out.
+  const many = "/".repeat(200000);
+  assert.equal(dropTrailingSlash("https://x.example" + many), "https://x.example");
+  assert.equal(dropTrailingSlash("https://x.example/" + many + "a"), "https://x.example/" + many + "a");
 });

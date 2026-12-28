@@ -1,0 +1,51 @@
+#!/bin/sh
+# trellis-vip up|down|boot|status: the HA pair's LAN address (modules/trellis-vm-cloudinit, virtual_ip). It moves only
+# together with a promotion: down on the old primary (or power that VM off), then up on the standby being promoted.
+#
+#   up [--force]  take the address: duplicate address detection first (refuses while another host answers for it),
+#                 then add it, remember that this host owns it, and announce it with gratuitous ARP
+#   down          release it and forget the ownership
+#   boot          trellis-vip.service at boot: take it again only if this host owned it AND nobody else answers for it,
+#                 so an old primary that was powered off and comes back does not steal the address from the new one
+#   status        active / inactive
+set -eu
+addr='${address}'
+ip_only='${ip}'
+dev='${interface}'
+marker=/etc/trellis/vip-owner
+
+held() { ip -o addr show dev "$dev" | grep -q " $addr "; }
+in_use() {
+  # arping -D exits non-zero when another host replies for the address
+  command -v arping >/dev/null 2>&1 || return 1
+  ! arping -D -q -c 3 -w 4 -I "$dev" "$ip_only"
+}
+take() {
+  if ! held; then
+    if [ "$${1:-}" != "--force" ] && in_use; then
+      echo "trellis-vip: $ip_only answers on the network; power off or 'trellis-vip down' the other host first (or --force)" >&2
+      exit 1
+    fi
+    ip addr add "$addr" dev "$dev"
+  fi
+  touch "$marker"
+  if command -v arping >/dev/null 2>&1; then arping -U -q -c 3 -I "$dev" "$ip_only" || true; fi
+  echo "trellis-vip: $addr up on $dev"
+}
+
+case "$${1:-status}" in
+  up) take "$${2:-}" ;;
+  down)
+    rm -f "$marker"
+    if held; then ip addr del "$addr" dev "$dev"; fi
+    echo "trellis-vip: $addr down"
+    ;;
+  boot)
+    if [ -f "$marker" ]; then take; else echo "trellis-vip: not the owner, leaving $addr alone"; fi
+    ;;
+  status) if held; then echo active; else echo inactive; fi ;;
+  *)
+    echo "usage: trellis-vip up [--force]|down|boot|status" >&2
+    exit 2
+    ;;
+esac

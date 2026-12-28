@@ -10,7 +10,7 @@
   const W = VX;
   const { $all, VT, icn } = W._h;
   /* ======================================================================
-     7. Focus page: editable notes, ambient sounds (SP-F10, SP-F07); tracking off (SP-TT14); Domina mode (SP-TT15)
+     Focus page: editable notes, ambient sounds (SP-F10, SP-F07); tracking off (SP-TT14); Domina mode (SP-TT15)
      ====================================================================== */
   const sndCfg = () => Object.assign({ kind: "off", vol: 40, auto: true }, S.settings.vxSound || {});
   const SND = { ctx: null, gain: null, src: null, timer: null, kind: null, manual: false };
@@ -33,10 +33,10 @@
     node.connect(gain); src.start(); SND.src = src; return true;
   }
   W.sndStart = sndStart; W.sndStop = sndStop;
-  const focusRunning = () => typeof POMO !== "undefined" && POMO.running && POMO.mode === "work";
+  const focusRunning = () => POMO.running && POMO.mode === "work";
   setInterval(() => { const c = sndCfg(); const want = c.kind !== "off" && (SND.manual || (c.auto && focusRunning())); if (want && SND.kind !== c.kind) sndStart(c.kind, c.vol); else if (!want && SND.kind) sndStop(); }, 1000);
-  ACT["vx-snd"] = el => { const c = sndCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : el.dataset.k === "vol" ? +el.value : el.value; S.settings.vxSound = c; saveSettings(); if (SND.kind) { if (c.kind === "off") { SND.manual = false; sndStop(); } else sndStart(c.kind, c.vol); } };
-  ACT["vx-snd-play"] = () => { const c = sndCfg(); if (SND.kind) { SND.manual = false; sndStop(); } else { if (c.kind === "off") { c.kind = "brown"; S.settings.vxSound = c; saveSettings(); } SND.manual = true; sndStart(c.kind, c.vol); } renderBody(); };
+  ACT["vx-snd"] = el => { const c = sndCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : el.dataset.k === "vol" ? +el.value : el.value; setSetting("vxSound", c); if (SND.kind) { if (c.kind === "off") { SND.manual = false; sndStop(); } else sndStart(c.kind, c.vol); } };
+  ACT["vx-snd-play"] = () => { const c = sndCfg(); if (SND.kind) { SND.manual = false; sndStop(); } else { if (c.kind === "off") { c.kind = "brown"; setSetting("vxSound", c); } SND.manual = true; sndStart(c.kind, c.vol); } renderBody(); };
   let notesTimer = null;
   document.addEventListener("input", e => { const el = e.target; if (!el || el.id !== "vxFocusNotes") return; clearTimeout(notesTimer); const id = el.dataset.id; notesTimer = setTimeout(() => { if (S.tasks[id]) updateTask(id, { notes: el.value }); }, 600); });
   ACT["vx-fnotes"] = el => { clearTimeout(notesTimer); if (S.tasks[el.dataset.id] && S.tasks[el.dataset.id].notes !== el.value) updateTask(el.dataset.id, { notes: el.value }); };
@@ -54,7 +54,7 @@
   // The sound controls are always reachable (SP-F07): the full card with a task in focus, a timer, a sound playing, the Super
   // Productivity look or after "Focus sound" is pressed; otherwise that one small button above the list.
   const sndBtn = () => `<div class="vx-snd-open"><button type="button" class="btn sm" data-act="vx-snd-open" aria-expanded="false">${icn("sound", "bell")}${esc(VT("focusSound", "Focus sound"))}</button></div>`;
-  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || (typeof timerShown === "function" && timerShown()) || SND.kind || S.ui.vxSndOpen || S.settings.lookFeel === "superprod"; return (show ? focusCompanionHTML() : sndBtn()) + h; }); // js/views/views.js
+  Layers.add("body:focus", (args, inner) => { const h = inner(args); const show = S.tasks[S.ui.focusTask] || timerShown() || SND.kind || S.ui.vxSndOpen || S.settings.lookFeel === "superprod"; return (show ? focusCompanionHTML() : sndBtn()) + h; }); // js/views/views.js
   ACT["vx-snd-open"] = () => { S.ui.vxSndOpen = true; renderBody(); setTimeout(() => { const el = document.querySelector('#viewBody select[data-k="kind"]'); if (el) el.focus(); }, 0); };
   // Time tracking switch: when off, row/drawer play buttons go away and tracking can't start.
   const trackingOn = () => S.settings.timeTracking !== false;
@@ -76,12 +76,9 @@
   }
   W.dominaTick = dominaTick;
   setInterval(() => dominaTick(), 15000);
-  SETTINGS_SECTIONS.push({ id: "vx-track", title: () => VT("trackTitle", "Time tracking switch and Domina mode"), html: () => {
-    const d = domina();
-    return `<label class="switch"><input type="checkbox" data-act-change="vx-set" data-k="timeTracking" ${trackingOn() ? "checked" : ""}><span>${esc(VT("trackOn", "Time tracking"))}<div class="sub muted">${esc(VT("trackOnSub", "When off, play buttons are hidden and time tracking can't start."))}</div></span></label>
-      <label class="switch"><input type="checkbox" data-act-change="vx-domina" data-k="on" ${d.on ? "checked" : ""}><span>${esc(VT("domina", "Domina mode: speak the tracked task out loud"))}<div class="sub muted">${esc(VT("dominaSub", "Uses your browser's speech. Write ${title} where the task title goes."))}</div></span></label>
-      <div class="hstack"><label class="lbl">${esc(VT("dominaEvery", "Every (minutes)"))}<input type="number" class="ctl sm" min="1" max="120" value="${esc(d.every)}" data-act-change="vx-domina" data-k="every" style="width:80px"></label><label class="lbl" style="flex:1">${esc(VT("dominaText", "Text"))}<input class="ctl sm" value="${esc(d.text)}" data-act-change="vx-domina" data-k="text"></label></div>`;
-  } });
+  // Settings → Focus → Tracking: its HTML is in js/views/focus-page-section.js, loaded when the section is first drawn
+  Lazy.group("vx-track", { files: ["js/views/focus-page-section.js"], area: "views", kb: 1, ctx: { VT, trackingOn, domina } });
+  Lazy.settings("vx-track", { id: "vx-track", title: () => VT("trackTitle", "Time tracking switch and Domina mode") });
   ACT["vx-set"] = el => { S.settings[el.dataset.k] = el.type === "checkbox" ? el.checked : el.value; if (el.dataset.k === "timeTracking" && !el.checked && S.settings.tracking && typeof spStop === "function") spStop(); saveSettings(); scheduleRender(); };
   ACT["vx-domina"] = el => { const d = domina(); const k = el.dataset.k; d[k] = el.type === "checkbox" ? el.checked : k === "every" ? Math.max(1, +el.value || 5) : el.value; S.settings.dominaMode = d; dominaLast = 0; saveSettings(); };
   Object.assign(W._h, { trackingOn });

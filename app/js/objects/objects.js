@@ -38,9 +38,9 @@ const OM = (() => {
   const inWs = r => !multiWs() || (r.workspaceId || "default") === wsNow();
   const wsSuffix = () => { const w = wsNow(); return w === "default" ? "" : "-" + String(w).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 20); };
   const recsOf = otype => Object.values(PG()).filter(r => r && r.otype === otype && !r.deletedAt && inWs(r));
-  const rid = () => { try { return "pg" + TrellisIds.newId(); } catch (e) { return "pg" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); } };
+  const rid = () => "pg" + newId();
   const live = id => { const r = id ? PG()[id] : null; return r && !r.deletedAt ? r : null; };
-  function writeRec(r) { r.updatedAt = Date.now(); W9P.save(r); scheduleRender(); sideSoon(); return r; }
+  function writeRec(r) { r.updatedAt = Date.now(); PagesStore.save(r); scheduleRender(); sideSoon(); return r; }
   /** A new object record of a kind (type, prop, set, …) in the pages collection, in the open workspace, saved. @returns {object} the record */
   function newRec(otype, fields, id) {
     const r = Object.assign({ id: id || rid(), otype, title: "", body: "", createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null }, fields);
@@ -121,7 +121,7 @@ const OM = (() => {
     const t = type(id); if (!t || t.builtin || t.plane) return false;
     const objs = objects().filter(rw => typeIdOf(rw.rec, rw.coll) === id);
     objs.forEach(rw => { if (o.trashObjects) { if (rw.coll === "tasks") trashTask(rw.id); else if (rw.coll === "pages") AFP.trash(rw.id); } else patchRec(rw.coll, rw.id, { typeId: null }); });
-    W9P.remove(id); scheduleRender(); sideSoon(); return true;
+    PagesStore.remove(id); scheduleRender(); sideSoon(); return true;
   }
 
   /* ================================================================ the property library */
@@ -165,7 +165,7 @@ const OM = (() => {
     types({ noPlane: true }).forEach(t => { if (t.props.includes(id)) updateType(t.id, { props: t.props.filter(x => x !== id) }); });
     objects().forEach(rw => { if ((rw.rec.lprops || []).includes(id)) patchRec(rw.coll, rw.id, { lprops: rw.rec.lprops.filter(x => x !== id) }); });
     Object.values(S.projects).forEach(p => { if (p && (p.fields || []).some(f => f.id === id)) { p.fields = p.fields.filter(f => f.id !== id); saveProject(p); } });
-    W9P.remove(id); scheduleRender(); return true;
+    PagesStore.remove(id); scheduleRender(); return true;
   }
   /* Migration of project fields into the library, and the mirror between the two (see the header). */
   let mirroring = false;
@@ -211,7 +211,7 @@ const OM = (() => {
   });
   /* createdBy / modifiedBy on local writes of tasks and pages (js/plane/home-analytics.js stamps a new task's createdBy the same way) */
   Store.intercept((op, origins) => {
-    if (op.kind !== "put" || !op.rec || (op.coll !== "tasks" && op.coll !== "pages") || (op.coll === "tasks" && !op.touch)) return; // pages are written with touch: false (W9P.save)
+    if (op.kind !== "put" || !op.rec || (op.coll !== "tasks" && op.coll !== "pages") || (op.coll === "tasks" && !op.touch)) return; // pages are written with touch: false (PagesStore.save)
     if (origins.some(o => o === "remote" || o === "load" || o === "import" || o === "restore" || o === "migrate" || o === "sandbox" || o === "timer")) return;
     const n = me(); if (op.coll === "pages" && !op.rec.createdBy && !Store.committed("pages", op.rec.id)) op.rec.createdBy = n;
     if (op.rec.modifiedBy !== n) op.rec.modifiedBy = n;
@@ -219,7 +219,7 @@ const OM = (() => {
 
   /* ================================================================ property formats (one registry: PROP_TYPES) */
   const AF = AFDB;
-  const okMail = v => /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(String(v || "").trim());
+  const okMail = v => /^[^\s@<>"]+@[^\s@<>"][^\s@<>".]*\.[^\s@<>"]+$/.test(String(v || "").trim());
   const telOf = v => String(v || "").replace(/[^\d+*#]/g, "");
   const rawV = (t, f) => ((t && t.cf) || {})[f.id];
   AF.registerType("email", { label: () => LX("w7u.g.w2a", "Email"), icon: "✉", inline: "text", group: true, parse: s => String(s == null ? "" : s).trim() || null,
@@ -320,7 +320,7 @@ const OM = (() => {
   }
 
   /* ================================================================ creating objects and changing type */
-  function tplBody(tid, ttl, id) { const t = AFP.get(tid); if (!t) return null; try { return W11N.core.expand(t.body || "", { date: new Date(Date.now()), title: ttl, id }).marked; } catch (e) { return String(t.body || ""); } }
+  function tplBody(tid, ttl, id) { const t = AFP.get(tid); if (!t) return null; try { return NoteTemplates.core.expand(t.body || "", { date: new Date(Date.now()), title: ttl, id }).marked; } catch (e) { return String(t.body || ""); } }
   /** Create an object of a type (o: {title, tplId, open, parentId, task}) → row. The type's default template (or o.tplId)
    * gives its body and property values. */
   function createObject(typeId, o = {}) {
@@ -365,11 +365,11 @@ const OM = (() => {
     if (want === "tasks") {
       const tk = { id, title: AFP.titleOf(r) === LX("afd.untitled", "Untitled") && !r.title ? "" : r.title || "", notes: r.body || "", status: "inbox", tags: [], contexts: [], steps: [], attachments: [] };
       Object.assign(tk, keep); if (t.plane && t.plane !== "*") tk.projectId = t.plane;
-      W9P.remove(id); const made = createTask(tk); out = { id: made.id, coll: "tasks", rec: S.tasks[made.id] };
+      PagesStore.remove(id); const made = createTask(tk); out = { id: made.id, coll: "tasks", rec: S.tasks[made.id] };
     } else {
       const pg = Object.assign({ title: r.title || "", body: r.notes || "", parentId: null, order: Date.now(), cover: null, full: false, locked: false, favorite: false, updatedAt: Date.now(), deletedAt: null }, keep);
       if (r.workspaceId) pg.workspaceId = r.workspaceId;
-      purgeTask(id); W9P.save(pg); const made = pg;
+      purgeTask(id); PagesStore.save(pg); const made = pg;
       out = { id: made.id, coll: "pages", rec: AFP.get(made.id) };
     }
     scheduleRender(); sideSoon(); return out;
@@ -377,12 +377,12 @@ const OM = (() => {
   /** "Use as template": a copy of the object among the templates, tied to its type (tplType). */
   function useAsTemplate(coll, id) {
     const rw = row(id); if (!rw || rw.coll === "projects") return null;
-    const box = W11N.tplBox(); const r = rw.rec;
+    const box = NoteTemplates.tplBox(); const r = rw.rec;
     const p = AFP.create({ title: title(rw), parentId: box.id });
     AFP.update(p.id, { body: rw.coll === "tasks" ? r.notes || "" : r.body || "", icon: r.icon || "", cf: r.cf ? JSON.parse(JSON.stringify(r.cf)) : undefined, tplType: typeIdOf(r, rw.coll) });
     return AFP.get(p.id);
   }
-  const templatesOf = typeId => (W11N.templates() || []).filter(p => (p.tplType || "page") === typeId);
+  const templatesOf = typeId => (NoteTemplates.templates() || []).filter(p => (p.tplType || "page") === typeId);
 
   /* ================================================================ lazy UI */
   let uiP = null;
@@ -391,10 +391,10 @@ const OM = (() => {
   const PARTS = ["js/objects/objects-views.js", "js/objects/objects-dates.js", "js/objects/objects-graph.js"];
   /** Load a script by address. @returns {Promise<void>} */
   const loadJs = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.async = true; s.onload = () => res(); s.onerror = () => rej(new Error(src)); document.head.appendChild(s); });
-  /** Load the objects UI (js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
+  /** Load the objects UI (the html tag js/core/html-tag.js, js/objects/objects-ui.js and its parts) once. @returns {Promise<object>} OMUI */
   function ui() {
     if (globalThis.OMUI && globalThis.OMUI.ready) return Promise.resolve(globalThis.OMUI);
-    if (!uiP) uiP = loadJs("js/objects/objects-ui.js").then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
+    if (!uiP) uiP = lzSrc("js/core/html-tag.js").then(() => loadJs("js/objects/objects-ui.js")).then(() => Promise.allSettled(PARTS.map(loadJs))).then(() => { if (!globalThis.OMUI) throw new Error("objects-ui"); globalThis.OMUI.ready = true; return globalThis.OMUI; }, e => { uiP = null; throw e; });
     return uiP;
   }
   /** A "Loading…" body that loads the objects UI and re-renders. */
@@ -408,7 +408,7 @@ const OM = (() => {
     if ((m = /^type-(.+)$/.exec(r))) { const t = type(m[1]); if (!t) return null; return { kind: "om-type", typeId: t.id, title: `${t.icon} ${t.name}`, noQuickAdd: true, wide: true, headKey: "om-type" + t.id + t.name + t.icon }; }
     if ((m = /^set-(.+)$/.exec(r))) { const s = live(m[1]); if (!s || s.otype !== "set") return null; return { kind: "om-set", setId: s.id, title: s.title || IT("newSet", "New query"), noQuickAdd: true, wide: true, headKey: "om-set" + s.id + s.title }; }
     if (r === "files") return { kind: "om-files", title: LX("om.g.files", "Files"), noQuickAdd: true, wide: true, headKey: "om-files" };
-    if ((m = /^file-(.+)$/.exec(r))) return { kind: "om-file", attId: m[1], title: LX("afe.slash.file", "File"), noQuickAdd: true, wide: true, headKey: "om-file" + m[1] };
+    if ((m = /^file-(.+?)(?:@(\d{1,5}))?$/.exec(r))) return { kind: "om-file", attId: m[1], page: m[2], title: LX("afe.slash.file", "File"), noQuickAdd: true, wide: true, headKey: "om-file" + m[1] };
     if ((m = /^date-(\d{4}-\d{2}-\d{2})$/.exec(r))) return { kind: "om-date", day: m[1], title: fmtDate ? fmtDate(m[1]) : m[1], noQuickAdd: true, headKey: "om-date" + m[1] };
     return null;
   });
@@ -417,8 +417,8 @@ const OM = (() => {
   /* Files as objects: the library (route files) and file pages (file-<attachment id>) are files.js, loaded on first use */
   let foP = null;
   const FU = () => { try { return FilesUI; } catch (e) { return null; } };
-  /** Load the file objects (lib/fileobj.js, js/objects/files.js) once. @returns {Promise<object>} */
-  const files = () => foP || (foP = loadFi().then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
+  /** Load the file objects (lib/fileobj.js, the html tag js/core/html-tag.js, js/objects/files.js) once. @returns {Promise<object>} */
+  const files = () => foP || (foP = loadFi().then(() => lzSrc("js/core/html-tag.js")).then(() => loadJs("js/objects/files.js")).then(() => FU() || Promise.reject(new Error("files")), e => { foP = null; throw e; }));
   ["om-files", "om-file"].forEach(k => { BODY[k] = m => { if (FU()) return FU().body(m); files().then(() => renderBody(), () => toast(IT("loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted om-loading" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; }; });
   AFTER.push(m => { if (m && (m.kind === "om-files" || m.kind === "om-file")) files().then(U => U.after(m)); });
   AFTER.push(m => { if (UI()) UI().after(m); else if (document.querySelector("[data-om-coll],[data-om-feat]")) ui().then(U => U.after(m)); fillPanels(); });
@@ -465,14 +465,14 @@ const OM = (() => {
     "om-feat-pick": el => viaUI("featModal", el.dataset.coll, el.dataset.id),
     "om-new-type": () => viaUI("newTypeModal"),
     "om-new-object": el => viaUI("newObjectModal", el && el.dataset ? el.dataset.v : null),
-    "om-graph-local": (el, e, c) => { const u = (S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v })); void u; go("graph"); },
+    "om-graph-local": (el, e, c) => { S.ui.omG = Object.assign({}, S.ui.omG || {}, { center: c.v || el.dataset.v }); go("graph"); },
     "om-tpl-use": (el, e, c) => { closeModal(); const coll = el.dataset.coll || "pages"; const p = useAsTemplate(coll, c.v); if (p) toast(IT("tplMade", "Saved as a template of {type}.", { type: (type(p.tplType) || {}).name || "" })); },
     "om-home": (el, e, c) => { closeModal(); setHome(el.dataset.route || ""); },
     "om-widget-add": el => viaUI("widgetModal", el && el.dataset ? el.dataset.v : null),
     "om-layout": (el, e, c) => { closeModal(); viaUI("layoutModal", c.v); },
     "om-related": (el, e, c) => { closeModal(); viaUI("relatedModal", c.v || (curObj() || {}).id); },
   });
-  function setHome(r) { if (!r) return; S.settings.homeRoute = r; saveSettings(); toast(IT("homeSet", "This is now your homepage.")); }
+  function setHome(r) { if (!r) return; setSetting("homeRoute", r); toast(IT("homeSet", "This is now your homepage.")); }
   ACT["om-desc"] = el => { const d = prop("sp-desc"); if (d) setVal(el.dataset.coll, el.dataset.id, d.id, el.value.trim().slice(0, 500)); };
   ACT["om-desc-tg"] = (el, e, c) => { closeModal(); const rw = row(c.v); if (!rw || rw.coll === "projects") return; patchRec(rw.coll, rw.id, { showDesc: !descOn(rw.rec, rw.coll) }); scheduleRender(); };
   AFP.moreItems.push((p, b) => b("om-desc-tg", "edit", descOn(p, "pages") ? IT("descHide", "Hide description") : IT("descShow", "Show description")));
@@ -488,7 +488,7 @@ const OM = (() => {
   });
   SETTINGS_SECTIONS.push({ id: "om-deftype", title: () => IT("defType", "Default object type"), html: () => `<p class="muted">${esc(IT("defTypeSub", "Ctrl+N and New object make an object of this type, from its default template."))}</p><select class="ctl" data-act-change="om-deftype" aria-label="${esc(IT("defType", "Default object type"))}">${types({ noPlane: true }).filter(t => t.id !== "project").map(t => `<option value="${esc(t.id)}" ${defType().id === t.id ? "selected" : ""}>${esc(t.icon + " " + t.name)}</option>`).join("")}</select>` });
   try { SETTINGS_CATEGORY_OF["om-deftype"] = "general"; } catch (e) { /* older settings layout */ }
-  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; S.settings.omDefaultType = t.id; saveSettings(); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
+  ACT["om-deftype"] = (el, e, c) => { const t = type(el.value || (c && c.v)); if (!t) return; setSetting("omDefaultType", t.id); if (!el.value) { toast(IT("defTypeSet", "New objects are now {type}.", { type: t.name })); renderBody(); } };
   AFP.moreItems.push((p, b) => `<button type="button" class="choice" data-act="om-type-pick" data-coll="pages" data-id="${esc(p.id)}">${ic("tag")}<span>${esc(IT("changeType", "Change type"))}…</span></button>` + b("om-tpl-use", "copy", IT("useTpl", "Use as template")) + `<button type="button" class="choice" data-act="om-home" data-route="page-${esc(p.id)}">${ic("home")}<span>${esc(IT("setHome", "Set as homepage"))}</span></button>` + `<button type="button" class="choice" data-act="om-widget-add" data-v="${esc(p.id)}">${ic("plus")}<span>${esc(IT("addWidget", "Add to sidebar as a widget"))}</span></button>` + b("om-layout", "afpwide", IT("layoutWidth", "Layout, width and alignment…")) + b("om-related", "link", IT("related", "Related objects")));
 
   /* ---------- palette, slash menu ---------- */
@@ -588,7 +588,7 @@ const OM = (() => {
   let mo = null;
   AFTER.push(() => { ensureSide(); const side = document.getElementById("side"); if (side && !mo) { mo = new MutationObserver(() => { if (!side.querySelector('[data-nav-group="om-side"]')) ensureSide(); }); mo.observe(side, { childList: true }); } });
   /** Save the sidebar widgets into the home widgets setting (merged into the Plane home order when that is in use). */
-  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); S.settings.homeWidgets = PLH.layout ? orderMerge(list) : rest.concat(list); saveSettings(); ensureSide(); }
+  function saveW(list) { const rest = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => !w || !w.ref); setSetting("homeWidgets", PLH.layout ? orderMerge(list) : rest.concat(list)); ensureSide(); }
   /** Keep built-in Home widgets where they are; object widgets in the order given. */
   function orderMerge(list) { const all0 = (Array.isArray(S.settings.homeWidgets) ? S.settings.homeWidgets : []).filter(w => w && (!w.ref || list.some(x => x.id === w.id))); let k = 0; const res = all0.map(w => (w.ref ? list[k++] : w)); list.slice(k).forEach(w => res.push(w)); return res; }
   /** Add a sidebar widget for a reference. @returns {object|null} the widget */
@@ -618,8 +618,8 @@ const OM = (() => {
   .om-wtools{display:flex;gap:2px;align-items:center;padding:0 6px 4px}.om-wtools .ctl.sm{width:auto;max-width:100%}
   .om-chip{display:inline-flex;align-items:center;gap:3px}.om-bad{text-decoration:underline wavy var(--danger, #c33)}
   @media (max-width:560px){.om-hide-sm{display:none}}
-  .afp-doc[data-om-layout="profile"] .afp-head{align-items:center;text-align:center}.afp-doc[data-om-layout="profile"] .afp-icon-big{border-radius:50%;width:96px;height:96px;display:flex;align-items:center;justify-content:center;background:var(--surface);align-self:center;overflow:hidden}.afp-doc[data-om-layout="profile"] .afp-title{text-align:center}
-  .afp-doc[data-om-layout="note"] .afp-title{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}.afp-doc[data-om-layout="note"] .afp-addrow{display:none}
+  .afp-doc[data-om-layout="profile"] .afp-icon-big{border-radius:50%;width:96px;height:96px;display:flex;align-items:center;justify-content:center;background:var(--surface);align-self:center;overflow:hidden}.afp-doc[data-om-layout="profile"] .afp-title{text-align:center}
+  .afp-doc[data-om-layout="note"] .afp-title{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
   .afp-doc[data-om-layout="bookmark"] .om-props{border-left:3px solid var(--accent);padding-left:8px}
   .afp-doc[data-om-align="center"] .afp-title{text-align:center}.afp-doc[data-om-align="right"] .afp-title{text-align:right}
   `);

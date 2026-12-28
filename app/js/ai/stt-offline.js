@@ -1,5 +1,5 @@
 /* Offline transcription for Ramble with js/ai/stt-local.js: its Settings rows (model, source address, download, remove) and
- * actions. Loaded on first use through W13C.call and merged into W13CM; in Node it exports splitSpoken (the pure text split).
+ * actions. Loaded on first use through LinkTitles.call and merged into W13CM; in Node it exports splitSpoken (the pure text split).
  * Pluggable engines: window.TrellisSttEngines is a list of {id, label, available() → bool, transcribe(blob, {lang, signal?,
  * onProgress?}) → text} that anything may push to (a native app's on-device recogniser, a test fake). When one is available,
  * Settings offers it next to the downloaded model (device setting sttEngine) and sttTranscribe uses it; the default stays the
@@ -7,7 +7,7 @@
  * registers the phone's own on-device recogniser (the TrellisSpeech plugin, mobile/native) that way.
  * Wave H: the model address may be left empty with a sync server connected (its /v1/models, with the sync token); a running
  * offline transcription shows its progress with a Cancel button in Ramble (sttTxHTML, op sttTxCancel).
- * Prefix w13c, strings w13c.*. Tests: test/w13-cal.smoke.js, test/w13-wave-e.smoke.js, test/w13-import.test.js, test/h-speech.smoke.js. */
+ * Prefix w13c, strings w13c.*. Tests: test/w13-cal.smoke.js, test/w13-wave-e.smoke.js, test/outlook-tasks-import.test.js, test/speech-offline.smoke.js. */
 "use strict";
 (() => {
   const W = (() => { try { return window; } catch (e) { return {}; } })();
@@ -17,7 +17,7 @@
   let SL = null, slP = null; const ST = { job: null, msg: "", tx: null, lang: {} };
   /** Load js/ai/stt-local.js once (a failed load can be retried). → Promise<TrellisSttLocal> */
   const sttLoad = () => SL ? Promise.resolve(SL) : slP || (slP = new Promise((res, rej) => { const s = document.createElement("script"); s.src = "js/ai/stt-local.js"; s.onload = () => ((SL = W.TrellisSttLocal || null) ? res(SL) : rej(new Error("stt"))); s.onerror = () => { slP = null; rej(new Error("stt")); }; document.head.appendChild(s); }));
-  const syncServer = async () => (W.W10D && W10D.server ? await W10D.server().catch(() => null) : null);
+  const syncServer = async () => (W.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server().catch(() => null) : null);
   /** Where model files come from: {source, token}: the address in Settings, else the sync server's /v1/models with its token
    *  (sent to that server only), else {source: ""}. */
   const sttSource = async () => { const own = String(lpGet("sttModelSource", "") || "").trim(); if (own) return { source: own, token: "" }; const srv = await syncServer(); return srv ? { source: srv.base + "/v1/models", token: srv.token || "" } : { source: "", token: "" }; };

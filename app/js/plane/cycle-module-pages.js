@@ -10,7 +10,7 @@
 const PLP = (() => {
   const H = {};
   if (!globalThis.document) return H;
-  const T = (k, fb, v) => LX("plx." + k, fb, v);
+  const T = LXP("plx.");
   const PU = ProjectUI, P = Plane, V = PLV;
   const ui = () => (S.ui.plp = S.ui.plp || { an: "assignees", unit: "count" });
   const lists = { cycle: () => S.settings.cycles || [], module: () => S.settings.modules || [] };

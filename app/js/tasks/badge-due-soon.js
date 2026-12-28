@@ -9,7 +9,7 @@
   const IT = LXP("w6u.");
 
   /* ======================================================================
-     9a. DUE-SOON WINDOW FOR THE APP BADGE (OmniFocus)
+     DUE-SOON WINDOW FOR THE APP BADGE (OmniFocus)
      ====================================================================== */
   const badgeSoon = () => { const v = S.settings.badgeSoonDays; return v === undefined || v === null || v === "" ? null : Math.max(0, Math.min(14, +v || 0)); };
   window.badgeIsDueSoon = t => {
@@ -22,6 +22,6 @@
   function badgeSoonHTML() {
     const cur = badgeSoon(); return `<label class="lbl w6u-bsoon">${esc(IT("bsLabel", "Due soon for the badge means due within"))}<select class="ctl" data-act-change="w6u-bsoon" style="max-width:280px">${BADGE_OPTS().map(([v, l]) => `<option value="${v}" ${String(cur === null ? "" : cur) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
   }
-  ACT["w6u-bsoon"] = el => { S.settings.badgeSoonDays = el.value === "" ? null : +el.value; saveSettings(); if (window.VX && VX.updateBadge) VX.updateBadge(true); scheduleRender(); };
-  (() => { const s = (typeof SETTINGS_SECTIONS !== "undefined" ? SETTINGS_SECTIONS : []).find(x => x.id === "vx-badge"); if (!s) return; Layers.add("settings:vx-badge.html", (args, inner) => inner(args) + badgeSoonHTML()); })();
+  ACT["w6u-bsoon"] = el => { setSetting("badgeSoonDays", el.value === "" ? null : +el.value); if (window.VX && VX.updateBadge) VX.updateBadge(true); scheduleRender(); };
+  (() => { const s = SETTINGS_SECTIONS.find(x => x.id === "vx-badge"); if (!s) return; Layers.add("settings:vx-badge.html", (args, inner) => inner(args) + badgeSoonHTML()); })();
 })();

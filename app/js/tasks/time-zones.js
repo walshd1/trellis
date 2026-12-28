@@ -39,7 +39,7 @@
      With tz, the task's stored times are wall-clock times in that zone; reminders, the calendar and the row chip show
      them in this device's zone. */
   const devZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch (e) { return "UTC"; } };
-  const appZone = () => (typeof I18nX !== "undefined" && I18nX.zone && I18nX.zone()) || devZone();
+  const appZone = () => (typeof Languages !== "undefined" && Languages.zone && Languages.zone()) || devZone();
   const taskTz = t => (t && t.tz && W5B.validTz(t.tz) ? t.tz : null);
   const toHere = (t, s) => { const z = taskTz(t); return z && s && s.length > 10 ? W5B.convertWall(s, z, appZone()) : s; };
   W.tz = { toHere, appZone };
@@ -64,7 +64,7 @@
     if (!t || (!taskTz(t) && ![t.due, t.start, t.end, t.planned].some(x => x && x.length > 10))) return ""; /* w6d: planned (Todoist date) too */
     const z = taskTz(t); const here = appZone();
     const opts = [`<option value="">${esc(IT("tzFloat", "Floating: follows your time zone ({zone})", { zone: tzShort(here) }))}</option>`].concat(zoneList().map(x => `<option value="${esc(x)}" ${x === z ? "selected" : ""}>${esc(x.replace(/_/g, " "))}</option>`));
-    const lines = z ? ["due", "planned", "start", "end"].filter(k => t[k] && t[k].length > 10).map(k => { const loc = toHere(t, t[k]); return `<div class="w5b-tzline">${esc(IT("tzLine", "{what}: {time} in {zone} = {here} your time", { what: k === "planned" ? (typeof LX === "function" ? LX("w6d.tzPlanned", "Date") : "Date") : IT("tzF." + k, { due: "Due", start: "Start", end: "End" }[k]), time: hm(t[k]), zone: tzShort(z), here: (loc.slice(0, 10) !== t[k].slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</div>`; }).join("") : "";
+    const lines = z ? ["due", "planned", "start", "end"].filter(k => t[k] && t[k].length > 10).map(k => { const loc = toHere(t, t[k]); return `<div class="w5b-tzline">${esc(IT("tzLine", "{what}: {time} in {zone} = {here} your time", { what: k === "planned" ? LX("w6d.tzPlanned", "Date") : IT("tzF." + k, { due: "Due", start: "Start", end: "End" }[k]), time: hm(t[k]), zone: tzShort(z), here: (loc.slice(0, 10) !== t[k].slice(0, 10) ? fmtDate(loc.slice(0, 10)) + " " : "") + hm(loc) }))}</div>`; }).join("") : "";
     return `<div class="w5b-tz"><div class="section-t">${esc(IT("tzTitle", "Time zone"))}</div><select class="ctl sm" data-act-change="w5b-tz" aria-label="${esc(IT("tzTitle", "Time zone"))}">${opts.join("")}</select>${lines}<p class="muted w5b-small">${esc(IT("tzHelp", "A fixed zone keeps the task at that clock time in that place (a call at 9:00 in New York); floating tasks stay at the same clock time wherever you are."))}</p></div>`;
   });
   ACT["w5b-tz"] = el => { const t = S.tasks[S.openId]; if (!t) return; const v = el.value && W5B.validTz(el.value) ? el.value : null; if (v) t.tz = v; else delete t.tz; saveTask(t); if (typeof remindersChanged === "function") remindersChanged(t); renderDrawer(); };

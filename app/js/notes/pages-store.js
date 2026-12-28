@@ -1,26 +1,25 @@
-/* The pages collection (W9P; prefix w9p; CONTRACT.md section 4 and the notes chapter): a write-through cache over the Store
- * (S.pages ↔ Store "pages"; W9P.flush() writes pending edits), per-block merge stamps so concurrent edits of different blocks
+/* The pages collection (PagesStore; prefix w9p; CONTRACT.md section 4 and the notes chapter): a write-through cache over the Store
+ * (S.pages ↔ Store "pages"; PagesStore.flush() writes pending edits), per-block merge stamps so concurrent edits of different blocks
  * of a page both survive, tombstones (device meta), the migration of the old settings.pages map, and the workspace delete
  * layer (pages move with their workspace).
- * Globals: W9P {flush, …, _h: shared helpers for the other w9p files}. Registers: SWEEP_HOOKS, Store.on, Store.snapshotHook,
+ * Globals: PagesStore {flush, …, _h: shared helpers for the other w9p files}. Registers: SWEEP_HOOKS, Store.on, Store.snapshotHook,
  * Layers act:ox-ws-del. Loads at start-up, before js/notes/pages.js.
- * Tests: test/wave9-pages.smoke.js, test/crdt.test.js and every pages suite (they flush through W9P). */
+ * Tests: test/wave9-pages.smoke.js, test/crdt.test.js and every pages suite (they flush through PagesStore). */
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  const IT = LXP("w9p.");
-  const W = window.W9P = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
+  /** @type {any} open namespace: other code adds members (window.PagesStore is any in app/types/globals.d.ts) */ const W = window.PagesStore = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
   const $1 = $; // core.js
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);
   const TS = () => (typeof TrellisStorage !== "undefined" ? TrellisStorage : null);
-  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const own = hasOwn; // core.js
   const lsGet = lsGetJSON; // core.js
   const lsSet = lsSetJSON; // core.js (null removes the key)
   const refreshSet = () => { if (typeof window.refreshSettings === "function" && /^settings/.test(String(S.route || ""))) window.refreshSettings(); };
 
   /* ======================================================================
-     1. PAGES COLLECTION: write-through cache, block stamps, migration
+     PAGES COLLECTION: write-through cache, block stamps, migration
      ====================================================================== */
   const coll = () => Store.all("pages"); // every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
   const recs = () => Object.values(coll()).filter(g => g && g.id);
@@ -33,22 +32,25 @@
    *  last written (TrellisSync.stampPageBlocks). In the sandbox the page is only placed. */
   function save(g, now) {
     if (!g || !g.id) return null;
-    if (window.W5B_SANDBOX) { Store.place("pages", g); return g; }
+    if (Sandbox.active) { Store.place("pages", g); return g; }
     const ob = storedBody(g.id);
     if (TSY() && TSY().stampPageBlocks && ob !== String(g.body || "")) g.blk = TSY().stampPageBlocks(ob, g.body, g.blk, now || Date.now());
     Store.put("pages", g, { touch: false, place: true });
     return g;
   }
   /** Delete a page (+ a tombstone in the backend). */
-  function remove(id, now) { if (!window.W5B_SANDBOX) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
+  function remove(id, now) { if (!Sandbox.active) Store.delete("pages", { id, deletedAt: now || Date.now() }); }
   /** Write every page that changed since it was written (Store.dirty: edits made in place by other modules); a page that
-   *  left the collection without a delete becomes one (+ tombstone). Returns the number of writes. */
+   *  left the collection without a delete becomes one (+ tombstone). A write that throws is reported once (core.js
+   *  reportSaveError) and the other pages are still written. Returns the number of writes. */
   function flush() {
-    if (window.W5B_SANDBOX) return 0;
+    if (Sandbox.active) return 0;
     migrateIfNeeded();
-    const now = Date.now(); const c = coll(); let n = 0;
-    recs().forEach(g => { if (Store.dirty("pages", g)) { save(g, now); n++; } });
-    Store.committedIds("pages").forEach(id => { if (!own(c, id)) { remove(id, now); n++; } });
+    const now = Date.now(); const c = coll(); let n = 0, bad = null;
+    const each = f => { try { f(); n++; } catch (e) { bad = e; } };
+    recs().forEach(g => { if (Store.dirty("pages", g)) each(() => save(g, now)); });
+    Store.committedIds("pages").forEach(id => { if (!own(c, id)) each(() => remove(id, now)); });
+    if (bad) reportSaveError(bad, "pages");
     if (n) W.flushes++;
     return n;
   }
@@ -79,7 +81,7 @@
     const now = Date.now(); map = map && typeof map === "object" ? map : {};
     recs().forEach(g => { if (!own(map, g.id)) persistPage({ id: g.id, deletedAt: now }, true); }); // js/core/store.js drops it
     Object.keys(map).forEach(id => { const g = clone(map[id]); g.id = id; Store.put("pages", g, { touch: false, place: true }); });
-    if (typeof scheduleRender === "function") scheduleRender();
+    scheduleRender();
   }
   /** A "Merge" restore: the backup's pages join the collection page by page. A page missing here is added, unless this device
    *  purged it after the backup's copy was saved (its tombstone is newer); a page on both sides keeps the copy with the newer

@@ -1,0 +1,21 @@
+[
+ {
+  "check": "pomodoro finish: auto break off, auto work, overtime, flowtime, countdown, focus records",
+  "want": [
+   "no auto break => pomodoro ; brk ; stop ; - ; c1 ; pomodoro:1 ; - ; 1min ; Session done. Take a 1 minute break. ; -",
+   "skip break => pomodoro ; work ; stop ; - ; c1 ; pomodoro:1 ; - ; 1min ;  ; -",
+   "skip work => pomodoro ; work ; run ; - ; c1 ; pomodoro:1 ; tr:Focus me ; 2min ;  ; shown",
+   "skipped => pomodoro ; brk ; run ; - ; c2 ; pomodoro:1 ; - ; 2min ;  ; shown",
+   "auto work => pomodoro ; work ; run ; - ; c2 ; pomodoro:1 ; tr:Focus me ; 2min ; Break's over. Ready when you are. | Next focus session started. ; shown",
+   "overtime => pomodoro ; work ; run ; over ; c2 ; pomodoro:1 ; tr:Focus me ; 3min ; Session time is up. Keep going, or start your break. ; shown",
+   "overtime done => pomodoro ; brk ; run ; - ; c3 ; pomodoro:1,pomodoro:1 ; - ; 3min ; Session done. Take a 1 minute break. ; shown",
+   "overtime skip => pomodoro ; work ; run ; over ; c3 ; pomodoro:1,pomodoro:1 ; tr:Focus me ; 5min ; Session time is up. Keep going, or start your break. ; shown",
+   "overtime skipped => pomodoro ; long ; run ; - ; c4 ; pomodoro:1,pomodoro:1,pomodoro:2 ; - ; 5min ;  ; shown",
+   "flowtime => flowtime ; work ; run ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2 ; tr:Focus me ; 15min ;  ; shown",
+   "flowtime done => flowtime ; brk ; run ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10 ; - ; 15min ; You focused for 10 min. Take a 2 minute break. ; shown",
+   "break over => flowtime ; work ; stop ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10 ; - ; 15min ; Break's over. Ready when you are. ; -",
+   "countdown => countdown ; work ; stop ; - ; c0 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10,countdown:1 ; tr:Focus me ; 16min ; Countdown finished. ; -",
+   "done button => pomodoro ; brk ; run ; - ; c1 ; pomodoro:1,pomodoro:1,pomodoro:2,flowtime:10,countdown:1 ; - ; 16min ; Completed “Focus me” ; shown"
+  ]
+ }
+]

@@ -1,5 +1,5 @@
 /* Two-way calendar sync with Google Calendar outside claude.ai (prefix gx, global GCalDirect; pure part runs in Node).
- * Loads lazily with js/calendar/two-way-sync.js (Lazy group "calsync", js/sync/auto-sync.js). The sync engine is GX.cal.run
+ * Loads lazily with js/calendar/two-way-sync.js (Lazy group "calsync", js/sync/auto-sync.js). The sync engine is Sources.cal.run
  * (js/integrations/sources.js); this file only adds the transport: Google Calendar API v3 over HTTPS with an OAuth 2.0 token.
  *   Plain web page / PWA / self-hosted web app: authorization code with PKCE in a redirect (js/integrations/accounts.js signIn /
  *     finishSignIn, account "gxGoogle" in device meta; tokens in the vault, js/security/secrets-and-allowlists.js). Google's
@@ -8,7 +8,7 @@
  *   Desktop / mobile apps: TrellisPlatform.google (js/platform/platform.js: loopback or app-scheme redirect, OS keychain,
  *     refresh token "gcal-refresh"), native HTTP.
  * The same account serves Google Tasks sync (js/integrations/google-tasks-ui.js, Lazy group "gtasks", which needs this group):
- *   GXUI.gAuth / gFetch / gSignedIn / gHasTasks, and gcalDirectHTML("tasks"). The Tasks scope is asked for only from there or
+ *   SourcesUI.gAuth / gFetch / gSignedIn / gHasTasks, and gcalDirectHTML("tasks"). The Tasks scope is asked for only from there or
  *   while Tasks sync is on; a calendar-only sign-in keeps working and is asked to consent again only then.
  * ACT handlers: gx-gcal-signin (data-v "cal" | "tasks"), gx-gcal-signout, gx-gcal-via. Strings: gx.gc*, gt.consent / allow /
  *   page / apps. Setup: docs/google-calendar.md, docs/google-tasks.md.
@@ -16,7 +16,7 @@
  */
 "use strict";
 const GCalDirect = (() => {
-  const G = (() => { try { return GX; } catch (e) { return require("../integrations/sources.js"); } })(); // the page's GX, else Node
+  const G = (() => { try { return Sources; } catch (e) { return require("../integrations/sources.js"); } })(); // the page's Sources, else Node
   const API = "https://www.googleapis.com/calendar/v3";
   const SCOPE = G.OAUTH.google.scope;
   const bearer = G.bearer;
@@ -24,8 +24,8 @@ const GCalDirect = (() => {
   /** Wall-clock day "YYYY-MM-DD" (start of day in this device's zone) → RFC 3339 with offset, as timeMin / timeMax want. */
   const dayIso = (d, end) => new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), end ? 23 : 0, end ? 59 : 0, end ? 59 : 0).toISOString();
   /**
-   * The Google Calendar API v3 adapter for GX.cal.run: {list(lo, hi), create(body), update(id, body), remove(id)} with events
-   * normalised by GX.cal.normGoogle. opts: {fetch, auth ({with(fn(token))}), base, calendarId ("" = primary), timeZone}.
+   * The Google Calendar API v3 adapter for Sources.cal.run: {list(lo, hi), create(body), update(id, body), remove(id)} with events
+   * normalised by Sources.cal.normGoogle. opts: {fetch, auth ({with(fn(token))}), base, calendarId ("" = primary), timeZone}.
    * Writes send sendUpdates=none (no e-mails to guests) and all-day events are free time, as the connector path does.
    */
   function restAdapter({ fetch: f, auth, base = API, calendarId = "", timeZone } = {}) {
@@ -63,8 +63,8 @@ const GCalDirect = (() => {
 try { module.exports = GCalDirect; } catch (e) { /* browser */ }
 
 (function () {
-  if (!globalThis.document || !globalThis.GXUI || !globalThis.GXUI._h) return;
-  const W = GXUI;
+  if (!globalThis.document || !globalThis.SourcesUI || !globalThis.SourcesUI._h) return;
+  const W = SourcesUI;
   const { IT, acct, setAcct, authFor, direct, msgHTML, net, refresh, say, signIn, sw } = W._h;
   const K = "gxGoogle", KEY = "gcal-refresh";
   const TASKS = "https://www.googleapis.com/auth/tasks"; // Google Tasks sync (js/integrations/google-tasks.js), asked for only once it is switched on

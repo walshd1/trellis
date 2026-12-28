@@ -10,7 +10,7 @@
   const IT = LXP("w9d.");
 
   /* ======================================================================
-     3. SHOW OR HIDE ONE SUBSCRIBED CALENDAR IN TODAY AND UPCOMING (Things 68)
+     SHOW OR HIDE ONE SUBSCRIBED CALENDAR IN TODAY AND UPCOMING (Things 68)
         settings.w9dCalHide {feedId: true} (synced). The calendar stays subscribed and keeps showing in Calendar,
         the Planner and free-time counts; only the Today and Upcoming lists leave its events out.
      ====================================================================== */
@@ -30,7 +30,7 @@
   });
   ACT["w9d-cal-show"] = el => {
     const h = Object.assign({}, calHide()); if (el.checked) delete h[el.dataset.v]; else h[el.dataset.v] = true;
-    S.settings.w9dCalHide = h; if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; saveSettings();
+    S.settings.w9dCalHide = h; calEventsDayHTML.cache = null; saveSettings();
   };
 
   addStyle(`.w9d-calshow{font-size:12px;margin-left:auto}`);

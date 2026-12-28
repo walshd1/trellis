@@ -11,13 +11,14 @@
    (server: server/test/redteam-r17.test.js)
    Run: node app/test/r17.test.js [prefix] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const assert = require("node:assert");
 const nc = require("node:crypto");
 const W = require("./fixtures/e2e-world.js");
 
 const tests = []; let n = 0;
 const T = (name, fn) => tests.push([name, fn]);
-const E = (name, fn) => T(name, async () => { if (!W.has) { console.log("    (no server/ checkout: skipped)"); return; } const srv = await W.server(); try { await fn(srv); } finally { await srv.close(); } });
+const E = (name, fn) => T(name, async () => { if (!W.has) { return skip("r17.test.js " + name, "no server/ checkout"); } const srv = await W.server(); try { await fn(srv); } finally { await srv.close(); } });
 const errOf = async p => { try { await p; return null; } catch (e) { return e; } };
 const codeOf = e => (e && (e.code || (e.body && e.body.code))) || null;
 

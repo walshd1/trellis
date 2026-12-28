@@ -7,11 +7,11 @@
  * them on the next sync. List endpoints take limit, offset and deleted=1.
  */
 const crypto = require("node:crypto");
-const { HttpError } = require("./http-util");
+const { HttpError, pageWindow } = require("./http-util");
 
 const newId = () => crypto.randomBytes(9).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) || "id" + Date.now().toString(36);
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : undefined);
-const page = (list, q) => { const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0); return { items: list.slice(offset, offset + limit), total: list.length, limit, offset }; };
+const page = (list, q) => { const { limit, offset } = pageWindow(q); return { items: list.slice(offset, offset + limit), total: list.length, limit, offset }; };
 
 function areaFields(b, partial) {
   const o = {};

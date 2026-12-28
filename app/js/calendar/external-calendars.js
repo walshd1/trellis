@@ -5,13 +5,13 @@
  *   names are Lazy.act stubs here. Event → task stays here: window.eventToTask is public API and its result is read at once.
  * ACT handlers: gx-cal-toggle (+ Lazy.act stubs gx-feed-color, gx-feed-auto, gx-cat-color, gx-cat-show, gx-feed-area,
  *   gx-plink-pick, gx-plink-set, gx-plink-clear). Registers: AFTER ×3, Hooks: event:toTask, Pipes: cal:events, px:events,
- *   Layers: act:ev-task. Shares GXUI._h.xcal (feed and event helpers) with the lazy file. Stored: trellis-gx-hidden-cal-v1.
+ *   Layers: act:ev-task. Shares SourcesUI._h.xcal (feed and event helpers) with the lazy file. Stored: trellis-gx-hidden-cal-v1.
  * Tests: integrations-extra.smoke.js, wave9-data.smoke.js, r10-views.smoke.js.
  */
 "use strict";
 (function () {
-  if (!window.GXUI) return;
-  const W = GXUI;
+  if (!window.SourcesUI) return;
+  const W = SourcesUI;
   const { IT, areas } = W._h;
   /* ---------------- External calendars: categories, colours, Show in Areas (Mindwtr 199 / 200) ---------------- */
   const HID_KEY = "trellis-gx-hidden-cal-v1";
@@ -19,7 +19,7 @@
   const setHidden = h => { try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (e) {} };
   const feedCfg = () => S.settings.gxFeeds || {};
   /** The feed an event comes from: its feedId, "gcal" for Google Calendar events, else "src:<source>". */
-  const feedIdOf = e => e.feedId || (/Google Calendar/.test(e.source || "") || (typeof PX !== "undefined" && PX.gcal && (PX.gcal.events || []).includes(e)) ? "gcal" : null) || (e.source ? "src:" + e.source : null);
+  const feedIdOf = e => e.feedId || (/Google Calendar/.test(e.source || "") || (PX.gcal && (PX.gcal.events || []).includes(e)) ? "gcal" : null) || (e.source ? "src:" + e.source : null);
   /** Feeds known to the page: ICS subscriptions (js/calendar/subscriptions.js) + the Google Calendar overlay. */
   function feedsList() {
     const out = (S.settings.vxIcs || []).map(f => ({ id: f.id, name: f.name || IT("calendar", "Calendar") }));
@@ -27,13 +27,13 @@
     return out;
   }
   const splitCache = new WeakMap(); // event list → {feedId: split?}
-  /** Whether a feed's events in this list split into category calendars (GX.feeds.calendarsOf), cached per list. Round 10
+  /** Whether a feed's events in this list split into category calendars (Sources.feeds.calendarsOf), cached per list. Round 10
    *  (Mindwtr 200): a cache shared across lists let a range holding only an uncategorised repeat decide for every range, so
    *  hiding a category did nothing until it expired. */
   function splitOf(feedId, list) {
     if (!Array.isArray(list)) return false;
     let m = splitCache.get(list); if (!m) { m = {}; splitCache.set(list, m); }
-    if (!(feedId in m)) m[feedId] = GX.feeds.calendarsOf(list.filter(e => feedIdOf(e) === feedId)).length > 0;
+    if (!(feedId in m)) m[feedId] = Sources.feeds.calendarsOf(list.filter(e => feedIdOf(e) === feedId)).length > 0;
     return m[feedId];
   }
   /** Decorate and filter events: colour, calendar key; hide per-device hidden calendars; apply Show in Areas (not for capacity). */
@@ -45,10 +45,10 @@
     const out = [];
     for (const e of list) {
       const fid = feedIdOf(e); if (!fid) { out.push(e); continue; }
-      const split = splitOf(fid, list); const key = GX.feeds.keyOf(fid, e, split);
+      const split = splitOf(fid, list); const key = Sources.feeds.keyOf(fid, e, split);
       if (hid[fid] || hid[key]) continue;
-      if (!W.hiddenAreaCap && !calCapDepth && (sel.length || exc.length) && !GX.feeds.inAreas((cfg[fid] || {}).areas, live, sel, exc)) continue;
-      out.push(Object.assign({}, e, { calKey: key, color: GX.feeds.colorOf(cfg, fid, e, split), calName: split && e.categories && e.categories[0] ? e.categories[0] : e.source }));
+      if (!W.hiddenAreaCap && !calCapDepth && (sel.length || exc.length) && !Sources.feeds.inAreas((cfg[fid] || {}).areas, live, sel, exc)) continue;
+      out.push(Object.assign({}, e, { calKey: key, color: Sources.feeds.colorOf(cfg, fid, e, split), calName: split && e.categories && e.categories[0] ? e.categories[0] : e.source }));
     }
     return out;
   }
@@ -60,7 +60,7 @@
   AFTER.push(() => {
     const root = document.getElementById("viewBody"); if (!root) return;
     const els = root.querySelectorAll(".gc-chip,.gc-row,.gc-block,.ev-row,.vx-ev"); if (!els.length) return;
-    let evs = []; try { const T0 = typeof today === "function" ? today() : GX.addDays(new Date().toISOString().slice(0, 10), 0); const d0 = typeof calDay === "function" && /^calendar/.test(S.route || "") ? calDay() : T0; evs = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d0, -40), GX.addDays(d0, 70)) : []; } catch (e) { evs = []; }
+    let evs = []; try { const T0 = today(); const d0 = /^calendar/.test(S.route || "") ? calDay() : T0; evs = listCalEvents(Sources.addDays(d0, -40), Sources.addDays(d0, 70)); } catch (e) { evs = []; }
     if (!evs.some(e => e.color)) return;
     els.forEach(el => {
       const lab = el.getAttribute("title") || el.getAttribute("aria-label") || "";
@@ -79,23 +79,23 @@
   /** Every calendar of every feed with its colour, area and whether it is shown (read with hidden calendars counted). */
   function calendarsShown() {
     const cfg = feedCfg(); const out = [];
-    let raw = []; try { const d = typeof today === "function" ? today() : "2026-01-01"; W.hiddenAreaCap++; const h = hidden(); setHidden({}); try { raw = typeof listCalEvents === "function" ? listCalEvents(GX.addDays(d, -45), GX.addDays(d, 120)) : []; } finally { setHidden(h); W.hiddenAreaCap--; } } catch (e) { raw = []; }
+    let raw = []; try { const d = today(); W.hiddenAreaCap++; const h = hidden(); setHidden({}); try { raw = listCalEvents(Sources.addDays(d, -45), Sources.addDays(d, 120)); } finally { setHidden(h); W.hiddenAreaCap--; } } catch (e) { raw = []; }
     for (const f of feedsList()) {
-      const evs = raw.filter(e => feedIdOf(e) === f.id); const cats = GX.feeds.calendarsOf(evs);
-      if (cats.length) cats.forEach(c => out.push({ key: `${f.id}::${c.name}`, name: c.name, color: GX.feeds.colorOf(cfg, f.id, { categories: [c.name], catColor: c.color }, true), feed: f.id }));
-      else out.push({ key: f.id, name: f.name, color: GX.feeds.colorOf(cfg, f.id, evs[0] || {}, false), feed: f.id });
+      const evs = raw.filter(e => feedIdOf(e) === f.id); const cats = Sources.feeds.calendarsOf(evs);
+      if (cats.length) cats.forEach(c => out.push({ key: `${f.id}::${c.name}`, name: c.name, color: Sources.feeds.colorOf(cfg, f.id, { categories: [c.name], catColor: c.color }, true), feed: f.id }));
+      else out.push({ key: f.id, name: f.name, color: Sources.feeds.colorOf(cfg, f.id, evs[0] || {}, false), feed: f.id });
     }
     return out;
   }
   W.calendarsShown = calendarsShown;
-  ACT["gx-cal-toggle"] = el => { const h = hidden(); if (h[el.dataset.v]) delete h[el.dataset.v]; else h[el.dataset.v] = true; setHidden(h); if (typeof calEventsDayHTML === "function") calEventsDayHTML.cache = null; scheduleRender(); };
+  ACT["gx-cal-toggle"] = el => { const h = hidden(); if (h[el.dataset.v]) delete h[el.dataset.v]; else h[el.dataset.v] = true; setHidden(h); calEventsDayHTML.cache = null; scheduleRender(); };
 
   /* ---------------- Project ↔ calendar event link (Mindwtr 128) ---------------- */
   /** Calendar events from now to 90 days ahead (read-only overlays, through listCalEvents), soonest first. */
   function upcomingEvents() {
-    const d = typeof today === "function" ? today() : new Date().toISOString().slice(0, 10);
-    let l = []; try { l = typeof listCalEvents === "function" ? listCalEvents(d, GX.addDays(d, 90)) : []; } catch (e) { l = []; }
-    const nowS = typeof nowStr === "function" ? nowStr() : d;
+    const d = today();
+    let l = []; try { l = listCalEvents(d, Sources.addDays(d, 90)); } catch (e) { l = []; }
+    const nowS = nowStr();
     return l.filter(e => (e.end || e.start) >= nowS.slice(0, (e.end || e.start).length)).sort((a, b) => String(a.start).localeCompare(String(b.start)));
   }
   const evIdentity = e => String(e.id || e.title).replace(/@\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/, "");
@@ -108,7 +108,7 @@
   }
   W.linkedNow = linkedNow;
   /** An event's date (and time) as shown in the event → task dialog. */
-  const fmtEvWhen = e => (String(e.start).length > 10 ? `${typeof fmtDate === "function" ? fmtDate(e.start.slice(0, 10)) : e.start.slice(0, 10)} ${typeof fmtTime === "function" ? fmtTime(e.start.slice(11, 16)) : e.start.slice(11, 16)}` : (typeof fmtDate === "function" ? fmtDate(e.start) : e.start));
+  const fmtEvWhen = e => (String(e.start).length > 10 ? `${fmtDate(e.start.slice(0, 10))} ${fmtTime(e.start.slice(11, 16))}` : fmtDate(e.start));
   AFTER.push(meta => {
     if (!meta || meta.kind !== "project" || !/^project-/.test(S.route || "")) return;
     const p = S.projects[String(S.route).slice(8)]; const body = document.getElementById("viewBody"); if (!p || !body || body.querySelector(".gx-plink")) return;
@@ -128,11 +128,11 @@
     if (ACT["ev-task"]) Layers.add("act:ev-task", (args, inner) => {
       const [el, e, c] = args; const before = new Set(Object.keys(S.tasks)); inner([el, e, c]);
       const ev = (typeof MG !== "undefined" && MG.evs) ? MG.evs[+el.dataset.v] : null;
-      const evs = ev ? [ev] : []; try { if (!ev && typeof calDay === "function" && typeof listCalEvents === "function") evs.push(...calEventsOn(calDay(), listCalEvents(calDay(), calDay()))); } catch (x) {}
+      const evs = ev ? [ev] : []; try { if (!ev) evs.push(...calEventsOn(calDay(), listCalEvents(calDay(), calDay()))); } catch (x) {}
       const id = Object.keys(S.tasks).find(k => !before.has(k)); const t = id && S.tasks[id];
       const src = evs.find(x => x && t && String(x.title || "").slice(0, 300) === t.title);
       const cal = src && (src.calName || src.source);
-      if (t && cal && !String(t.notes || "").includes(cal)) { updateTask(t.id, { notes: [IT("fromCal", "Calendar: {name}", { name: cal }), t.notes || ""].filter(Boolean).join("\n\n"), location: t.location || src.location || "" }); if (S.openId === t.id && typeof renderDrawer === "function") renderDrawer(); }
+      if (t && cal && !String(t.notes || "").includes(cal)) { updateTask(t.id, { notes: [IT("fromCal", "Calendar: {name}", { name: cal }), t.notes || ""].filter(Boolean).join("\n\n"), location: t.location || src.location || "" }); if (S.openId === t.id) renderDrawer(); }
     });
   }
   // Shared with js/calendar/external-calendars-ui.js (the Settings feeds section and the project-link picker; Lazy group "calendar").

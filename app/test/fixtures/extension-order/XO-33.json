@@ -1,0 +1,38 @@
+[
+ {
+  "check": "search queries routed to the query language or the task filter",
+  "want": [
+   " => trellis | 0 | Buy seeds,Call Ana,Regex 42,Weed beds",
+   "    => trellis | 0 | Buy seeds,Call Ana,Regex 42,Weed beds",
+   "weed => trellis | 0 | Call Ana,Weed beds",
+   "  weed   => trellis | 0 | Call Ana,Weed beds",
+   "#garden => trellis | 0 | Weed beds",
+   "+garden => trellis | 0 | Weed beds",
+   "@phone => trellis | 0 | Call Ana",
+   "in:task weed => trellis | 0 | Call Ana,Weed beds",
+   "in:note weed => w11s | 0 | ",
+   "in:page x => w11s | 0 | ",
+   "weed in:task => trellis | 0 | Call Ana,Weed beds",
+   "garden && done = false => vikunja | 1 | ",
+   "priority >= 3 || #shop => vikunja | 0 | Buy seeds,Weed beds",
+   "!3 => vikunja-search | 0 | Weed beds",
+   "#garden & weed => trellis | 0 | Weed beds",
+   "#garden | #shop => trellis | 0 | Buy seeds,Weed beds",
+   "/weed/i => w11s | 0 | Call Ana,Weed beds",
+   "/\\d+/ => w11s | 0 | Regex 42",
+   "title:weed => w11s | 0 | Weed beds",
+   "status:done => mindwtr | 0 | Done thing",
+   "done => trellis | 0 | Done thing",
+   "due:today => mindwtr | 0 | Buy seeds",
+   "\"Call Ana\" => trellis | 0 | Call Ana",
+   "-#garden => mindwtr | 0 | Buy seeds,Call Ana,Regex 42",
+   "not weed => trellis | 0 | ",
+   "weed OR seeds => mindwtr | 0 | Buy seeds,Call Ana,Weed beds",
+   "tag:garden AND NOT done => mindwtr | 0 | Weed beds",
+   "( => w11s | 1 | Buy seeds,Call Ana,Regex 42,Weed beds",
+   "/[/ => trellis | 0 | ",
+   "priority:H => trellis | 0 | Weed beds",
+   "urgency > 0 => trellis | 0 | Buy seeds,Weed beds"
+  ]
+ }
+]

@@ -1,0 +1,24 @@
+# Editor settings (https://editorconfig.org). The files are LF everywhere (.gitattributes); JavaScript, JSON, YAML and
+# Markdown use two-space indents. Lines are long by habit in this repository, so no max_line_length is set.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+[*.md]
+# two trailing spaces are a line break in Markdown
+trim_trailing_whitespace = false
+
+[*.{rs,py}]
+indent_size = 4
+
+[Makefile]
+indent_style = tab
+
+[*.bat]
+end_of_line = crlf

@@ -7,7 +7,7 @@
  * Tests: test/parity.smoke.js, test/bench-features.smoke.js. */
 "use strict";
 /* ======================================================================
-   6. EMAIL CAPTURE (Gmail connector)
+   EMAIL CAPTURE (Gmail connector)
    ====================================================================== */
 const GMAIL = "Gmail";
 const pxEmailCfg = () => Object.assign({ labelId: "", labelName: "", removeLabel: false }, S.settings.emailCapture || {});
@@ -32,8 +32,8 @@ ACT["px-email-labels"] = async () => {
   } catch (e) { PX.emailMsg = pxErr(e, GMAIL, "Email capture"); PX.emailKind = "err"; }
   finally { PX.emailBusy = false; pxRefresh(); }
 };
-ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); S.settings.emailCapture = Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" }); saveSettings(); pxRefresh(); };
-ACT["px-email-remove"] = el => { S.settings.emailCapture = Object.assign(pxEmailCfg(), { removeLabel: !!el.checked }); saveSettings(); };
+ACT["px-email-label"] = el => { const l = (PX.labels || []).find(x => x.labelId === el.value); setSetting("emailCapture", Object.assign(pxEmailCfg(), { labelId: l ? l.labelId : "", labelName: l ? l.name : "" })); pxRefresh(); };
+ACT["px-email-remove"] = el => { setSetting("emailCapture", Object.assign(pxEmailCfg(), { removeLabel: !!el.checked })); };
 const pxGmailQueryLabel = n => String(n).trim().toLowerCase().replace(/[\s/&()]+/g, "-");
 /** Import the threads with the chosen Gmail label as Inbox tasks (threads already imported are skipped; the label is removed when asked). → {made} */
 async function pxImportEmails() {
@@ -71,7 +71,7 @@ ACT["px-email-import"] = async () => {
 };
 
 /* ======================================================================
-   7. GOOGLE CALENDAR OVERLAY (read-only)
+   GOOGLE CALENDAR OVERLAY (read-only)
    ====================================================================== */
 const GCAL_SERVER = "Google Calendar";
 const PX_CALIC = '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>';
@@ -111,11 +111,11 @@ function pxEventsOn(d) {
 }
 /** The date range the calendar views show (a week either side of the shown day or month). → {lo, hi} */
 function pxCalRange() {
-  const d = typeof calDay === "function" ? calDay() : today();
-  const lo = typeof calMonthStart === "function" ? (calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7)) : addDays(d, -7);
+  const d = calDay();
+  const lo = calMonthStart() < addDays(d, -7) ? calMonthStart() : addDays(d, -7);
   return { lo, hi: addDays(lo, 70) };
 }
-ACT["px-gcal-toggle"] = () => { S.settings.gcalOverlay = !S.settings.gcalOverlay; saveSettings(); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
+ACT["px-gcal-toggle"] = () => { setSetting("gcalOverlay", !S.settings.gcalOverlay); if (S.settings.gcalOverlay && !PX.gcal.fetchedAt) PX.gcal.msg = I7s("Click Refresh to load your Google Calendar events."); scheduleRender(); pxRefresh(); };
 ACT["px-gcal-refresh"] = async () => {
   if (PX.gcal.busy) return;
   PX.gcal.busy = true; PX.gcal.msg = ""; scheduleRender(); pxRefresh();
@@ -128,14 +128,14 @@ ACT["px-gcal-refresh"] = async () => {
       all.push(...pxArr(p, "events", "items")); token = p && p.nextPageToken; pages++;
     } while (token && pages < 4);
     PX.gcal.events = pxNormEvents(all); PX.gcal.fetchedAt = Date.now(); PX.gcal.range = { lo, hi };
-    if (!S.settings.gcalOverlay) { S.settings.gcalOverlay = true; saveSettings(); }
+    if (!S.settings.gcalOverlay) { setSetting("gcalOverlay", true); }
     PX.gcal.msg = "";
   } catch (e) { PX.gcal.msg = pxErr(e, GCAL_SERVER, "The calendar overlay"); }
   finally { PX.gcal.busy = false; scheduleRender(); pxRefresh(); }
 };
 const pxEvLabel = e => `${e.allDay ? I7s("All day") : fmtTime(e.start.slice(11, 16))} · ${e.title} (${e.source || "Google Calendar"}, ${I7("readOnlyLc", "read-only")})`;
 /** An overlay event as a chip (a link to Google Calendar when it has a safe URL). */
-const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(typeof calShort === "function" ? calShort(calMinOf(e.start)) : e.start.slice(11, 16))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
+const pxEvChip = (e, cls = "gc-chip") => `<a class="${cls}" ${e.url && safeUrl(e.url) ? `href="${esc(safeUrl(e.url))}" target="_blank" rel="noopener noreferrer"` : ""} title="${esc(pxEvLabel(e))}" aria-label="${esc(pxEvLabel(e))}">${pxIc(PX_CALIC, "i mini")}${e.allDay ? "" : `<span class="tc-ct">${esc(calShort(calMinOf(e.start)))}</span>`}<span class="gc-n">${esc(e.title)}</span></a>`;
 /** The calendar toolbar's Google Calendar toggle and refresh buttons, with the last error. */
 function pxGcalToolbar() {
   const on = !!S.settings.gcalOverlay; const g = PX.gcal;
@@ -182,14 +182,14 @@ function pxGcalSettingsHTML() {
 }
 
 /* ======================================================================
-   8. SETTINGS SECTIONS
+   SETTINGS SECTIONS
    ====================================================================== */
 SETTINGS_SECTIONS.push(
   { id: "sync", title: () => pxT("settings.sync"), html: pxSyncHTML },
   { id: "appearance", title: () => pxT("settings.appearance"), html: () => {
     const d = S.settings.density || "comfortable";
     return `<div class="fl-grid"><label>${esc(pxT("ix.density"))}<select class="ctl" data-act-change="px-density">${DENSITIES.map(x => `<option value="${x}" ${d === x ? "selected" : ""}>${esc(pxT("density." + x))}</option>`).join("")}</select></label>
-      ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${(typeof I18n !== "undefined" ? I18n.languages() : [{ code: "en", name: "English" }]).map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
+      ${typeof ixLangPickerHTML === "function" ? ixLangPickerHTML() : `<label>Language<select class="ctl" data-act-change="px-lang">${I18n.languages().map(l => `<option value="${esc(l.code)}" ${(S.settings.language || "en") === l.code ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></label>`}</div>
       <p class="muted" style="margin:0;font-size:12px">${esc(I7("densityKeys", "Press {keys} ({mac} on a Mac) to cycle list density.", { keys: "\u0001", mac: "\u0002" })).replace("\u0001", '<span class="kbd">Ctrl+Shift+C</span>').replace("\u0002", '<span class="kbd">⌘⇧C</span>')}</p>`;
   } },
   { id: "ai", lazy: "ai", title: () => pxT("settings.ai"), html: () => `${CAP.sample ? "" : `<p class="muted" style="margin:0;font-size:12px">${esc(I7s("AI features appear when this page can ask Claude (open it in claude.ai)."))}</p>`}
@@ -198,12 +198,12 @@ SETTINGS_SECTIONS.push(
   { id: "email", title: () => pxT("settings.email"), html: pxEmailHTML },
   { id: "gcal", title: () => pxT("settings.gcal"), html: pxGcalSettingsHTML },
 );
-ACT["px-ai-suggest"] = el => { S.settings.aiSuggest = !!el.checked; saveSettings(); };
-ACT["px-lang"] = el => { S.settings.language = el.value; saveSettings(); if (typeof I18n !== "undefined") I18n.setLanguage(el.value); headKey = null; render(); pxRefresh(); };
+ACT["px-ai-suggest"] = el => { setSetting("aiSuggest", !!el.checked); };
+ACT["px-lang"] = el => { setSetting("language", el.value); I18n.setLanguage(el.value); invalidateHeader(); render(); pxRefresh(); };
 
 /* language + quick-add mic after each render */
 AFTER.push(() => {
-  if (typeof I18n !== "undefined" && S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
+  if (S.settings.language && I18n.lang !== S.settings.language) { I18n.setLanguage(S.settings.language); }
   if (Lazy.loaded("ai")) { pxDictInject(); pxSuggestRender(); } // js/ai/speech-and-suggestions.js, in the "ai" Lazy group
 });
 

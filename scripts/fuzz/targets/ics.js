@@ -1,5 +1,5 @@
 /* Fuzz target "ics": lib/ics-expand.js — iCalendar parsing (VEVENT, RRULE, EXDATE, RDATE, RECURRENCE-ID overrides) and the
- * expansion of a year's instances, as calendar subscriptions use it. Corpus: the events of test/w13-ics.test.js and the
+ * expansion of a year's instances, as calendar subscriptions use it. Corpus: the events of test/ics-recurrence.test.js and the
  * Reminders .ics fixture. Properties: no exception or hang; at most MAX_INSTANCES instances, each with a string id and title
  * and real start / end dates; parseTime and parseRule never throw.
  * Node only (scripts/fuzz, docs/testing-fuzz.md). Tests: app/test/fuzz.test.js. */
@@ -13,7 +13,7 @@ const { assert, validWhen } = require("../lib/check.js");
 const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["BEGIN:VEVENT"].concat(e, ["END:VEVENT"])), ["END:VCALENDAR"]).join("\r\n");
 /** Every ["UID:…", …] event of the unit test as its own calendar, then all of them together. */
 function corpus() {
-  const src = fs.readFileSync(path.join(H.TEST, "w13-ics.test.js"), "utf8"), evs = [];
+  const src = fs.readFileSync(path.join(H.TEST, "ics-recurrence.test.js"), "utf8"), evs = [];
   for (const m of src.matchAll(/\[("UID:[^\]]*)\]/g)) { try { const e = new Function(`"use strict"; return [${m[1]}];`)(); if (e.every(x => typeof x === "string")) evs.push(e); } catch (e) { /* not a literal */ } }
   return evs.map(e => cal([e])).concat([cal(evs), H.fixture("io/reminders.ics"), cal([["UID:a", "SUMMARY:All day", "DTSTART;VALUE=DATE:20261116", "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=29", "RDATE:20261201T100000Z", "CATEGORIES:x,y"]])]);
 }

@@ -57,3 +57,31 @@ spec:
   groups:
     {{- concat $slo.groups $alerts.groups | toYaml | nindent 4 }}
 {{- end }}
+{{- if .Values.metrics.grafanaDashboards.enabled }}
+---
+# The Grafana dashboards of deploy/observability/grafana/dashboards (scripts/grafana-dashboards.js writes the same files
+# into the chart's files/dashboards), one ConfigMap key per dashboard. Grafana's dashboard sidecar (the grafana chart's
+# sidecar.dashboards, or kube-prometheus-stack) loads every ConfigMap that carries the label it watches
+# (grafana_dashboard: "1" by default). The dashboards pick their data source from a variable, so any Prometheus works.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "trellis.fullname" . }}-dashboards
+  {{- with .Values.metrics.grafanaDashboards.namespace }}
+  namespace: {{ . }}
+  {{- end }}
+  labels:
+    {{- include "trellis.labels" . | nindent 4 }}
+    {{- with .Values.metrics.grafanaDashboards.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- with .Values.metrics.grafanaDashboards.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+data:
+  {{- range $path, $_ := .Files.Glob "files/dashboards/*.json" }}
+  {{ base $path }}: |-
+    {{- $.Files.Get $path | trimSuffix "\n" | nindent 4 }}
+  {{- end }}
+{{- end }}

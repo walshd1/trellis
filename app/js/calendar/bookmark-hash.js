@@ -9,7 +9,7 @@
   const W = W5D;
 
   /* ======================================================================
-     2. CALENDAR URL: A FRESHLY OPENED BOOKMARK KEEPS ITS OWN HASH (Mindwtr 195)
+     CALENDAR URL: A FRESHLY OPENED BOOKMARK KEEPS ITS OWN HASH (Mindwtr 195)
      ====================================================================== */
   const BOOT_HASH = String(location.hash || "").slice(1);
   const bootCal = /^calendar-(month|week|day|schedule|year)-(\d{4}-\d{2}-\d{2})$/.exec(BOOT_HASH);

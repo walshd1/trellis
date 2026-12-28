@@ -1,6 +1,6 @@
 /* Export everything as one ZIP and restore it, the part loaded on first use (W9D; prefix w9d; js/io/export-zip.js loads it):
  * building trellis-export-<date>.zip (backup.json, attachments/, manifest.json) and reading one back. Sets W9D._z.
- * Loaded lazily by js/io/export-zip.js (ACT w9d-zip, w9d-zip-restore). Tests: test/wave9-data.smoke.js, test/r19-files.smoke.js. */
+ * Loaded lazily by js/io/export-zip.js (ACT w9d-zip, w9d-zip-restore). Tests: test/wave9-data.smoke.js, test/files-safety.smoke.js. */
 "use strict";
 (() => {
   if (!window.W9D) return;
