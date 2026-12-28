@@ -15,6 +15,8 @@ test("LNT-01 scripts/*.js and server/scripts/*.js pass ESLint's recommended rule
   assert.equal(dev["@eslint/js"], locked[""].devDependencies["@eslint/js"]);
   assert.equal(dev["@eslint/js"], locked["node_modules/@eslint/js"].version);
   const eslint = new ESLint({ cwd: ROOT, overrideConfigFile: path.join(ROOT, "eslint.config.js") });
+  const config = await eslint.calculateConfigForFile("scripts/bundle.js");
+  for (const rule of ["no-useless-assignment", "preserve-caught-error"]) assert.equal(config.rules[rule][0], 2, rule + " is enabled before upgrading ESLint");
   const results = await eslint.lintFiles(["scripts", "server/scripts"]);
   const files = results.map(r => path.relative(ROOT, r.filePath));
   assert.ok(files.includes("scripts/run-tests.js") && files.includes("server/scripts/vendor.js"), "the tooling is linted");

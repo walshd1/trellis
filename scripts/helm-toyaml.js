@@ -22,17 +22,14 @@ const MODES = ["single", "ha", "cluster"];
 /** go-yaml v2's map key order for plain words (keyList.Less): letters compared as runes, digits as numbers. */
 function keyLess(a, b) {
   const ar = [...a], br = [...b];
-  let digits = false;
   for (let i = 0; i < ar.length && i < br.length; i++) {
-    if (ar[i] === br[i]) { digits = /[0-9]/.test(ar[i]); continue; }
+    if (ar[i] === br[i]) continue;
     const al = /\p{L}/u.test(ar[i]), bl = /\p{L}/u.test(br[i]);
     if (al && bl) return ar[i] < br[i];
     if (al || bl) return bl;
-    let an, bn;
-    if (digits) { an = 0; bn = 0; } else { an = -1; bn = -1; }
     // numbers compare by value (rare in our keys; kept simple)
     const am = /^[0-9]+/.exec(ar.slice(i).join("")), bm = /^[0-9]+/.exec(br.slice(i).join(""));
-    if (am && bm) { an = Number(am[0]); bn = Number(bm[0]); if (an !== bn) return an < bn; }
+    if (am && bm) { const an = Number(am[0]), bn = Number(bm[0]); if (an !== bn) return an < bn; }
     return ar[i] < br[i];
   }
   return ar.length < br.length;

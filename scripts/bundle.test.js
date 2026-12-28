@@ -99,6 +99,8 @@ t("BND-04 lazy groups, singles and the page rewrite (scratch folder)", () => {
   assert.equal((r.html.match(/rel="preload"/g) || []).length, 1, "one preload link for the one start-up bundle");
   assert.ok(fs.existsSync(path.join(d, "js/g/x.js")), "the individual files stay");
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(d, "b/manifest.json"), "utf8")), m);
+  w("js/b.js", "const = 1;");
+  assert.throws(() => BU.bundle(d, html), e => /does not compile/.test(e.message) && e.cause instanceof SyntaxError);
 });
 
 const B = require("./build-web.js");

@@ -216,7 +216,7 @@ function bundle(dir, html, opts = {}) {
   const manifest = { bundles: {}, startup: [], map: {}, covered: [] };
   const write = (name, files, kind, extra) => {
     const code = files.map(minOf).join(SEP) + SEP;
-    try { new vm.Script(code, { filename: name }); } catch (e) { throw new Error(`bundle ${name} (${files.join(", ")}) does not compile: ${e.message}`); }
+    try { new vm.Script(code, { filename: name }); } catch (e) { throw new Error(`bundle ${name} (${files.join(", ")}) does not compile: ${e.message}`, { cause: e }); }
     const rel = `b/${name}.${hash8(code)}.js`;
     fs.writeFileSync(path.join(dir, rel), code);
     manifest.bundles[rel] = Object.assign({ kind, strict: infoOf(files[0]).strict, files: files.slice(), bytes: Buffer.byteLength(code) }, extra);

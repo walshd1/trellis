@@ -14,6 +14,9 @@ module.exports = [
     languageOptions: { ecmaVersion: "latest", sourceType: "commonjs", globals: node },
     rules: {
       ...js.configs.recommended.rules,
+      // Keep the ESLint 10 checks active while the tooling still runs on ESLint 9.
+      "no-useless-assignment": "error",
+      "preserve-caught-error": "error",
       // house style: catch (e) {} for a best-effort step, and const { x, ...rest } = o to leave x out
       "no-unused-vars": ["error", { caughtErrors: "none", ignoreRestSiblings: true }],
       "no-empty": ["error", { allowEmptyCatch: true }],
