@@ -33,7 +33,7 @@ const TWC = (() => {
   }
   /** Set the Store view filter to the active context (none while a saved filter holds the context off). */
   function apply() {
-    const c = globalThis.TW2 && TW2.holdContext && TW2.holdContext() ? null : active(); compiled = null; // round 2: a saved filter may ignore the context (virtual-tags-and-timers.js)
+    const c = globalThis.TwTimers && TwTimers.holdContext && TwTimers.holdContext() ? null : active(); compiled = null; // round 2: a saved filter may ignore the context (virtual-tags-and-timers.js)
     Store.addViewFilter("twc", c ? (coll, r) => coll !== "tasks" || !r || r.deletedAt || testerFor(c)(r) : null);
     ALL_MEMO.list = null;
   }

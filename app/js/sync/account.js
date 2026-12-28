@@ -132,7 +132,7 @@ const TrellisAccount = (() => {
     if (kind === "invite") { st.invite = token; if (st.me) acceptDialog(); else { st.view = "signin"; say(T("inviteSignIn", "Sign in or create an account to join the organisation."), "ok"); openSettings(); } return kind; }
     const title = kind === "verify" ? T("verifyTitle", "Finish creating your account") : T("resetTitle", "Choose a new passphrase");
     const help = kind === "verify" ? T("verifyHelp", "Type the passphrase you chose when you signed up.") : T("resetHelp", "At least 10 characters. Every browser signed in to your account is signed out.");
-    openModal(String(html`<form class="stack" data-form="acct-${kind}" autocomplete="on"><h2>${title}</h2><p class="muted">${help}</p><input type="hidden" name="token" value="${token}">${pwField("passphrase", kind === "verify" ? "current-password" : "new-password")}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("go", "Continue")}</button></div></form>`));
+    openModal(String(html`<form class="stack" data-form="acct-${kind}" autocomplete="on"><h2>${title}</h2><p class="muted">${help}</p><input type="hidden" name="token" value="${token}">${pwField("passphrase", kind === "verify" ? "current-password" : "new-password")}${kind === "reset" ? html`<label class="switch"><input type="checkbox" name="all"><span>${T("resetAll", "Also remove passkeys and sign out every device")}<div class="sub">${T("resetAllSub", "Choose this if someone else may have used your account. Your devices keep their data and must be added again.")}</div></span></label>` : ""}<p class="afa-err" role="alert" data-acct-err></p><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${T("go", "Continue")}</button></div></form>`));
     return kind;
   }
   const openSettings = () => { try { if (window.openSettingsAt) window.openSettingsAt("acct"); else go("settings/sync"); } catch (e) { /* stay */ } };
@@ -149,7 +149,7 @@ const TrellisAccount = (() => {
     closeModal(); toast(T("verified", "Your account is ready.")); await loadMe(); openSettings();
   };
   ACT["form:acct-reset"] = async f => {
-    const r = await api("POST", "/reset", { token: val(f, "token"), passphrase: val(f, "passphrase") });
+    const r = await api("POST", "/reset", Object.assign({ token: val(f, "token"), passphrase: val(f, "passphrase") }, f.elements.all && f.elements.all.checked ? { signOutAll: true } : {})); // signOutAll: passkeys and device credentials go too
     if (r.status !== 200) return modalErr(f, errOf(r));
     closeModal(); st.view = "signin"; say(T("resetDone", "Your passphrase was changed. Sign in with it."));
   };

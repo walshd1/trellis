@@ -246,7 +246,7 @@ const RE = {
   fnDef: /^\[\^([^\]\s]{1,64})\]:[ \t]*(?![ \t])(.*)$/,
   mathOpen: /^\s*\$\$(.*)$/,
   details: /^\s*<details(\s+open)?\s*>\s*$/i,
-  widths: /^\s*<!--\s*trellis:table\s+widths=([\d,\s]+)-->\s*$/,
+  widths: /^\s*<!--\s*trellis:table\s+widths=([\d,\s]+)(?:opts=[a-z,]+\s*)?-->\s*$/,
   comment: /^\s*<!--[\s\S]*-->\s*$/,
 };
 const indentOf = s => { let n = 0; for (const ch of s) { if (ch === " ") n++; else if (ch === "\t") n += 4 - (n % 4); else break; } return n; };
@@ -351,7 +351,7 @@ function parseBlocks(lines, ctx, depth = 0) {
       continue;
     }
     if ((m = RE.widths.exec(raw))) { flushPara(); widths = m[1].split(",").map(x => Math.max(0, parseInt(x, 10) || 0)); i++; continue; }
-    if (RE.comment.test(raw) || /^\s*\[\[(toc|view:[^\]]*)\]\]\s*$/.test(raw)) { flushPara(); i++; continue; }
+    if (RE.comment.test(raw) || /^\s*\[\[(toc|view:[^\]]*|button:[^\]]*|news(?::[^\]]*)?)\]\]\s*$/.test(raw)) { flushPara(); i++; continue; }
     if ((m = RE.fnDef.exec(raw)) && depth === 0) {
       flushPara(); const parts = [m[2]]; i++;
       while (i < n && !isBlank(lines[i]) && indentOf(lines[i]) >= 2) { parts.push(lines[i].trim()); i++; }

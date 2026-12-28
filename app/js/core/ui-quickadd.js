@@ -38,7 +38,7 @@ function routeMetaBase(route) {
 }
 
 /* ---------- head + quick add ---------- */
-// "!" while the route has no meta yet: a page whose route a later script adds (js/tasks/todoist-ticktick-extras.js
+// "!" while the route has no meta yet: a page whose route a later script adds (js/views/smart-lists.js
 // "tomorrow"), drawn while the library was still opening, got an empty head and kept it, its key being the same once
 // the meta arrived (fixes-ui FX-01)
 const headKeyOf = m => (S.search ? "search:" : "") + S.route + ":" + (m ? m.headKey || "" : "!") + ":" + (m && m.toolbar ? toolbarKey(m.toolbar) : "");
@@ -111,7 +111,7 @@ function quickAddBase(text, defaults = {}, opts = {}) {
   const t = createTask(fieldsFromParsed(p, defaults), { implicitStatus: !p.status });
   if (!opts.silent) toast(I7("t.Addedto", "Added to {v}", { v: whereLabel(t) }), () => purgeTask(t.id));
   // Taskwarrior round 3 (bug 8): a virtual-tag name (#OVERDUE, +OVERDUE) was left out; say why, as the tag editors do
-  if (!opts.silent && globalThis.TW2 && TW2.refuseTag) (p.warnings || []).forEach(w => { const m = /^\+([A-Z]+) is a virtual tag/.exec(w); if (m) TW2.refuseTag(m[1]); });
+  if (!opts.silent && globalThis.TwTimers && TwTimers.refuseTag) (p.warnings || []).forEach(w => { const m = /^\+([A-Z]+) is a virtual tag/.exec(w); if (m) TwTimers.refuseTag(m[1]); });
   return t;
 }
 /** Add several tasks from pasted text, one per line, indented lines as subtasks of the line above; toasts with Undo

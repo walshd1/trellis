@@ -216,7 +216,7 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
     const hk = await globalThis.crypto.subtle.importKey("raw", bits, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
     return "p2." + ep + "." + tag + "." + b64u(new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", hk, new TextEncoder().encode(JSON.stringify([V.spaceId, ep, kid, tag, "admin"])))));
   };
-  for (const make of [p2Of, (kid, tag) => E2E.joinProof(V.spaceId, ep, raw, kid, tag, "admin")]) {
+  for (const make of [p2Of, async (kid, tag) => E2E.joinProof(V.spaceId, ep, await E2E.proofKey(raw), kid, tag, "admin")]) {
     const wi = await O.e2e.linkWrap({ role: "admin" }); const ii = await invite(O, "admin", "link", { keyWrap: wi.keyWrap }); O.e2e.linkMade(wi.tag, ii.inviteId);
     const Z = await attacker(); const proof = await make(Z.me.kid, await E2E.inviteTag(wi.keyWrap));
     const j0 = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: ii.secret, name: "New colleague", node: "zz9" + proof.slice(1, 2), signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof });
@@ -228,7 +228,7 @@ E("R14-08 a viewer (any member: it holds the space key) and a hostile server can
   // the link's holder (k_inv from the fragment) proves it and is let in with the invite's role
   const L = device(srv, "Lee", { role: "admin" }); const me = await L.ident.get(); L.attach(O.spaceId, null, null, O.em.genesis);
   const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
-  const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
+  const t = await L.e2e.takeInvite(w.keyWrap, w.kinv, pv.json.role); assert.ok(/^p3\./.test(t.proof));
   const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof }); assert.strictEqual(j.status, 201, j.text);
   assert.deepStrictEqual((await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`))).filter(d => d.add), [{ add: me.kid, role: "admin" }]);
 });

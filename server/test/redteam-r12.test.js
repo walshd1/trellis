@@ -1,5 +1,5 @@
 "use strict";
-/* Red team round 12 (server): the before-write hook (src/w10-int.js beforeWrite, src/service.js checkWrite / mutate).
+/* Red team round 12 (server): the before-write hook (src/push-hooks.js beforeWrite, src/service.js checkWrite / mutate).
    R12-03: a task an API token's upload (PUT /v1/data) or delta push (POST /v1/delta) purges with a tombstone reaches
            the hook as a beforeDelete change, counted toward the 500-change bound; the app's own full-token sync stays
            exempt (README).

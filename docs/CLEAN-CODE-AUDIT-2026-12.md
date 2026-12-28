@@ -22,6 +22,7 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 | [Server add-ons](#server-add-ons) | EXT-13, EXT-15, EXT-17 step 2, EXT-18 |
 | [Tooling and documents](#tooling-and-documents) | TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10 |
 | [Tests and CI](#tests-and-ci) | TST-01, TST-11 |
+| [Start-up minimum](#start-up-minimum) | What start-up still loads that only Settings or a click needs |
 | [Waiting on the owner](#waiting-on-the-owner) | EXT-10, Q9, the release tag, the macOS job |
 
 ## Defects found during this audit
@@ -34,7 +35,7 @@ extended FP-01 (`955d3c2`). The table keeps the findings as they were found.
 
 | # | Where | Problem | Fix and test |
 |---|---|---|---|
-| D1 | `server/test/p-accounts.test.js:213` (PA-18) | The wrong-origin passkey sign-in reuses the challenge `so`, which the successful sign-in at line 210 already spent. The request is refused for the spent challenge, so the origin check is never reached over HTTP. | Use a fresh challenge and assert the refusal reason; add cases for a replayed and a wrong-purpose challenge, an unknown user, another account's credential and an expired challenge. |
+| D1 | `server/test/accounts.test.js:213` (PA-18) | The wrong-origin passkey sign-in reuses the challenge `so`, which the successful sign-in at line 210 already spent. The request is refused for the spent challenge, so the origin check is never reached over HTTP. | Use a fresh challenge and assert the refusal reason; add cases for a replayed and a wrong-purpose challenge, an unknown user, another account's credential and an expired challenge. |
 | D2 | `server/src/devices.js:416` | The approver's `deny` step has no state guard: it is accepted in every state, including `approved` and `completing`. Every other step checks `r.state` first. | Decide which states may be denied (likely all before `completing`), add the guard, and add PRF-04: deny in each state. |
 | D3 | `server/src/imap-watch.js:57` `mailToTask` (and `headerOnlyTask`) | Mail read over IMAP keeps control characters. The webhook path (`email-in.js:200` `emailToTask`) drops them, following the input gate's `CTRL_TEXT` rule (`inbound.js:44`); `trellis.js:166` `createTask` does not clean them either. | Share `emailToTask`'s cleaning; test W13I-16: a message with U+0001 and U+007F gives a clean task. |
 | D4 | `server/src/smtp.js:140` and its TLS paths | SMTP sets no `minVersion`; IMAP (`imap-watch.js:209`), Kafka and AMQP require TLS 1.2. | Add `minVersion: "TLSv1.2"` on both SMTP TLS paths, keeping the explicit opt-out; tests EM-06 (TLS 1.1 refused) and EM-07 (port 465 against a local TLS fake). |
@@ -77,10 +78,11 @@ the OIDC time-out.
    written down in `applock.js` and listed under "Waiting on the owner".
 4. At rest: `bootPlan(rec)` and `afterUnlock(rec)` in `lib/atrest.js` (ARU-09); a `test.failVerify` hook with smoke
    checks that enable and disable roll back; cases for `need_pass`, `unavailable` and a moved record. **Done:** ARU-09, AR5-13; AR5-13 found
-   that a failed turn-on left the sealed database behind (fixed). The moved-record case is open.
+   that a failed turn-on left the sealed database behind (fixed). The moved-record case is AR5-14: another tab turning it
+   on freezes an open tab (its edits reach no storage), and turning it off reloads an unlocked tab, which opens plain.
 5. Move account challenges to `server/src/account-challenge.js` (`issue`, `parse`, `spend`) with unit tests for tag,
    expiry, purpose, binding, node and double spend. **Done:** ACH-01…05.
-6. `server/test/p-accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
+6. `server/test/accounts-refusals.test.js`: one case per account refusal code, plus a check that every code thrown in
    `accounts.js` has a test (as WAR-15 does). **Done:** PAR-01…07; it found `passkeys_max` untested.
 7. Pairing transitions as a table (`server/src/pair-steps.js`) with a test over every state and step (D2 first). **Done:** PST-01…03.
 8. `parseTokenRequest` shared by the API-token and MCP branches, one test per message. **Done** as `parseTokenLimits` (the label and scope messages differ per route, so they stay in each branch): TRQ-01, TRQ-02.
@@ -121,12 +123,39 @@ suites between CI shards.
    without a header got one.
 3. Rename app tests in batches of about 15 per feature area with `git mv`; headers and docs follow; ids unchanged. **Done:** the
    68 app renames in five batches; the app suites on the split list remain.
-4. The same for server tests, in batches of about 20.
-5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list.
-6. Rename `server/src/w10-int.js`.
+4. The same for server tests, in batches of about 20. **Done:** the 68 server renames in three batches, with the eight
+   helpers they load (`ha-helpers`, `cluster-helpers`, `accounts-helpers` and the rest); the server suites on the split
+   list remain.
+5. Vendored outputs take their source names; old names go on `vendor.js`'s removal list. **Done:** `tw-export.js`,
+   `integrations-extra.js`, `wave5-big.js` and `wave12-sources.js` are now `taskwarrior.js`, `sources.js`,
+   `issue-sources.js` and `issue-sources-more.js`; GEN-05 holds every output to its source's name, and `gen:check` now
+   flags a file in `server/vendor` that `vendor.js` no longer writes.
+6. Rename `server/src/w10-int.js`. **Done:** `server/src/push-hooks.js` (`createPushHooks`); its state files keep their
+   persisted `w10i` names.
 7. RESTRUCTURE-PLAN §4: descriptive globals with the old names as aliases, one area per commit, then a check that
-   non-test code uses no alias.
-8. Product-named app scripts, one by one.
+   non-test code uses no alias. **Done:** 27 old names of globals with one owner now point at descriptive names (`RenderPerf`, `Sources`,
+   `ImportUI`, `Search`, `LinkTitles`, `InlineRename`, `ServerFeatures` and the rest; CONTRACT.md lists them all), with
+   the old names as read-only getters in `js/core/legacy-globals.js`. LG-02 in `legacy-globals.test.js` is the check:
+   no non-test code names an old global, comments included (test ids keep their prefix). A savings commit
+   (`js/io/import-settings.js` moved to a Lazy group) paid for the new names, so the start-up budget was not raised.
+   The merged namespaces that several files fill (`W5B`, `W5BUI`, `W9A`, `W10A`, `W10IUI`, `W11X`, `W12U`, `W13CM`,
+   `W13E`) keep their names, as RESTRUCTURE-PLAN's step 4 note says; per-file names for them need each file to own its
+   namespace first. `W10I` stays (installed service workers call `W10I.swInstall`). The wave test hooks (`W5U`, `W6D`,
+   `VX`, `FixesUI`, …) have no planned names.
+8. Product-named app scripts, one by one. **In progress:** `core/render-fixes.js` is `core/render-while-focused.js`,
+   `tasks/tracking-extras.js` is `tasks/break-pictures.js`, and `tasks/super-productivity-extras.js` is split into
+   `tasks/task-key-actions.js`, `tasks/break-and-done-sounds.js` and `projects/project-complete.js` (same slot; the
+   codemap fingerprint shows no change in order), and `tasks/things-extras.js` into `tasks/magic-plus.js`,
+   `tasks/when-typed.js`, `settings/things-evening-keys.js`, `projects/project-from-task.js` and
+   `settings/adding-and-planning.js`; `tasks/todoist-ticktick-extras.js` is fifteen files, one per feature (the
+   smart lists in `views/smart-lists.js`, which still creates `TTX`), and its pages file is
+   `views/smart-list-pages.js`; `tasks/sp-vikunja-extras.js` is twenty files, one per feature (`tasks/move-by-hand.js`
+   still creates `spvChecklist`), and its pages file is `tasks/spv-pages.js`. These keep their names:
+   `settings/things-keys.js` (it extends the persisted `things` key preset), `taskwarrior/` and the integration files
+   (`google-*`, `dropbox-files`, `nextcloud`, `outlook-tasks`, `trello-handoff`, `jira-omni`, `obsidian-*`,
+   `omniproject`), which name the tool they exchange data
+   with. Left: files that hold several features and need splitting before they can take one name: `plane/` (13 files),
+   `tasks/cross-tool-extras.js`, `notes/pages-extras.js`, `io/importers-more.js` and `integrations/issue-sources-more.js`.
 
 ## A15. Pure logic in browser-only files
 
@@ -325,6 +354,35 @@ the other jobs.
 `app/test/suite-times.json` and duration-balanced sharding behind `--shard-by-time`, with a unit test, falling back to
 round-robin; then, with the maintainer's approval: cache the Playwright browsers keyed on its version, switch the smoke
 jobs to `--shard-by-time`, align the `all-tiers` action pins, and decide when cross-browser becomes required.
+
+## Start-up minimum
+
+Goal: start-up loads only what the first screen and the background jobs need. Measured with `scripts/startup-metrics.js`
+(token bytes of the start-up scripts and index.html), 2026-12-22.
+
+1. Dead file-local names (seven `LXP` prefixes, aliases and helpers nothing reads). **Done.**
+2. Styles that only lazily built markup uses go with that markup: 305 rules (22.6 KB) moved from 27 start-up files into
+   the 25 lazy files that draw them. A rule moved only when every selector in it names a class that appears in one lazy
+   file's code and in no start-up code or `index.html`, and no rule of equal specificity elsewhere could change the
+   cascade. **Done.** Left: 88 rules used by more than one lazy group and 37 that could clash; they need a shared lazy
+   stylesheet per area or a check of each clash by hand.
+3. Settings sections: the HTML of 24 sections (and, where nothing at start-up needs them, their handlers through
+   `Lazy.act` stubs) moved into 23 small Lazy groups (`*-settings.js`, `*-section.js`), registered with
+   `Lazy.settings`. The new `Lazy.ctx(id)` hands the start-up file's closure names to the group's file. **Done:**
+   Automation, Automatic backups, Import by signing in, Debug log and Recovery snapshots, Holidays and workdays,
+   Notifications with Trellis closed, Zettelkasten and the 16 largest single sections; then 11 more (Templates and daily notes, Taskwarrior,
+   Editor, Adding and planning, Overdue and due soon, Adding tasks, Logbook, Sandbox, Date format, Forecast tag, Things
+   keys). Left: about 60 smaller sections. A trial of the next ten (380 to 560 B each) saved 1.4 KB in all, less than
+   the ten new files cost to review, so it was dropped; Citations (`js/notes/search.js`, also loaded in Node) and Undo
+   (one push of three sections in `js/tasks/interact.js`) need a hand edit. The sections in
+   files that are not one IIFE (`js/integrations/google-connectors.js`, `js/tasks/outline.js`, `js/tasks/planning.js`).
+4. `ACT` handlers that only a click on lazily drawn markup reaches can follow with `Lazy.act`, file by file. Of the
+   416 handlers start-up files define (110 KB of source), 63 (12.9 KB of source) are named by no start-up markup and
+   no `index.html` markup; the largest groups are in `js/plane/required-and-updates.js`, `js/notes/pages.js` and
+   `js/views/view-options.js`. A test or plug-in that calls one directly then gets a Promise (the stub's), so tests that
+   call a handler and read the result at once await it (XO-49, XO-54 do now). **Open.**
+
+Start-up code weight: 2,914,109 B before step 1, 2,891,381 B after step 2, 2,845,799 B after step 3 (-68.3 KB), 2,837,816 B after the second batch of step 3.
 
 ## Waiting on the owner
 

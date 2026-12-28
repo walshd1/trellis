@@ -110,7 +110,9 @@ const filterTitles = (ev, q) => ev(q => all().filter(compileFilter(q).test).map(
     await wait(300);
     const undone = await ev(() => ({ mode: TrellisInbox.mode(), one: S.tasks[Object.values(S.tasks).find(t => t.title === "One").id].projectId || null }));
     ok(undone.mode === "status" && undone.one === null, "Undo puts the tasks back and the Inbox is a status again " + JSON.stringify(undone));
-    ok(await ev(() => !document.querySelector('#side .nav[data-route="project-inbox"]') && Object.values(S.projects).length === 1), "status mode again: the sidebar Inbox is the status list");
+    // the sidebar is redrawn on a later frame than the store change (WebKit in CI was still showing the project row after 300 ms)
+    const side = await p.waitForFunction(() => !document.querySelector('#side .nav[data-route="project-inbox"]'), null, { timeout: 10000 }).then(() => true, () => false);
+    ok(side && await ev(() => Object.values(S.projects).length === 1), "status mode again: the sidebar Inbox is the status list " + JSON.stringify(await ev(() => ({ nav: [...document.querySelectorAll("#side .nav[data-route]")].map(x => x.dataset.route).filter(r => /inbox/.test(r)), projects: Object.values(S.projects).map(x => [x.id, x.status, !!x.deletedAt]) }))));
     await go("projects"); await ev(() => { S.ui.pjl = { status: "archived", q: "", tag: "" }; renderBody(); });
     ok(!/Inbox/.test(await p.locator("#viewBody").innerText()), "the retired Inbox project is not listed among archived projects");
     // again, then back to a status from Settings

@@ -153,9 +153,10 @@ const T = async (id, fn, opt = {}) => {
   await p.evaluate(() => Lazy.load("ai")); // the "ai" Lazy group (js/ai/, idle-loaded; the fake clock holds idle callbacks): AI on as before
   p.ev = (f, a) => p.evaluate(f, a); p.wait = (ms = 150) => p.waitForTimeout(ms);
   await p.ev(() => Lazy.load("a11y")); // dialog names (aria-labelledby) are in the pins; the group loads when idle, which raced the first dialog (XO-69)
+  await p.ev(() => Lazy.load("drawer")); // the drawer renderer (js/tasks/drawer-ui.js) also loads when idle: the first open showed "Loading…" in some runs (XO-09)
   await p.ev(() => Lazy.load("plugins")); // the plug-in files were start-up scripts when these pins were recorded (Lazy group "plugins" since d-plugins)
   // wave R moved these from start-up into idle-loaded groups (the fake clock holds idle callbacks); the pins were recorded with them loaded
-  await p.ev(() => Promise.all(["settingspage", "zkview", "editor", "planepages", "gantt", "sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas"].filter(g => Lazy.list().some(x => x.id === g)).map(g => Lazy.load(g))));
+  await p.ev(() => Promise.all(["timetracking", "settingspage", "zkview", "editor", "planepages", "gantt", "sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas"].filter(g => Lazy.list().some(x => x.id === g)).map(g => Lazy.load(g))));
   try {
     await fn(p, ok, same); if (p.errs.length) throw new Error("page errors: " + p.errs.join(" | "));
     if (PRINT && gold.length) { fs.writeFileSync(file, JSON.stringify(gold, null, 1) + "\n"); console.log("  wrote fixtures/extension-order/" + id + ".json"); }
@@ -241,6 +242,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-06", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("editor")); // its files add palette entries (random page, bookmarks); else the list depends on whether the idle load has run
     await p.ev(() => {
       S.settings.w11sSaved = [{ id: "ss1", name: "Weeds", q: "weed", where: "all", pinned: true, updatedAt: 1 }]; saveSettings();
       if (window.OrgPlugins) OrgPlugins.running = { fake: { name: "Fake", commands: [{ id: "hello", label: "Say hello" }] } };
@@ -631,7 +633,7 @@ const sideSig = p => p.ev(() => {
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Call tomorrow @phone"; return xoQ("Call tomorrow @phone"); }));
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Two\nlines"; S.ui.w5uQa = { due: "2026-11-21" }; submitQuickAdd(); return "two"; }));
     await p.wait(); r.push(await st());
-    // the add bar (js/tasks/sp-vikunja-extras.js): picked fields, then search mode adds an existing task
+    // the add bar (js/tasks/add-bar.js): picked fields, then search mode adds an existing task
     r.push(await p.ev(() => { const qa = document.getElementById("qa"); qa.value = "Grout"; S.ui.spvQa = { fields: { tags: ["bar"], estimate: 20 }, note: false, search: false, sel: 0 }; S.ui.w5uQa = { rep: "day" }; submitQuickAdd(); return "bar"; }));
     await p.wait(); r.push(await st());
     r.push(await p.ev(() => { go("myday"); render(); const qa = document.getElementById("qa"); qa.value = "grout"; S.ui.spvQa = Object.assign({}, S.ui.spvQa, { search: true, sel: 0 }); S.ui.w5uQa = { due: "2026-11-25" }; UX.toggleLiteral("qa", 0, 5); submitQuickAdd(); return "search:" + xoQ("grout"); }));
@@ -1209,7 +1211,7 @@ const sideSig = p => p.ev(() => {
       const n1 = recoverySnapshots().length;
       o.push("sandbox recoverySnapshot => " + recoverySnapshot("XO sandbox") + " +" + (recoverySnapshots().length - n1));
       o.push("sandbox take => " + recoverySnapshots.take("XO take") + " +" + (recoverySnapshots().length - n1));
-      const t0 = document.querySelectorAll(".toast").length; ACT["rec-take"]();
+      const t0 = document.querySelectorAll(".toast").length; await ACT["rec-take"](); // a Lazy.act stub until js/io/recovery-settings.js loads
       o.push("sandbox rec-take => +" + (recoverySnapshots().length - n1) + " toast " + [...document.querySelectorAll(".toast")].slice(t0).map(x => x.textContent.trim()).join("|"));
       const dl = CAP.downloads; CAP.downloads = { save: async () => {} }; try { await ACT["export-tasknotes"](); } finally { CAP.downloads = dl; }
       o.push("sandbox TaskNotes export => +" + (recoverySnapshots().length - n1));
@@ -1348,7 +1350,7 @@ const sideSig = p => p.ev(() => {
 
   await T("XO-54", async (p, ok, same) => {
     await PAUSE(p);
-    const out = await p.ev(() => {
+    const out = await p.ev(async () => {
       const o = []; const SEC = "hunter2-SECRET-xyz-998877";
       W11X.addSecret(SEC); lpSet("debugLog", true);
       const log = []; Hooks.on("toast:show", c => { log.push("first " + c.msg); }, -1e6); Hooks.on("toast:show", c => { log.push("last " + c.msg); }, 1e6);
@@ -1365,7 +1367,7 @@ const sideSig = p => p.ev(() => {
       o.push("dlog name => " + String(dlog("warn", null)) + " " + String(dlog("x", 123)) + " " + String(dlog("y")) + " ; " + dl());
       let th; try { window.dlog("info", { toString() { throw new Error("boom"); } }); th = "no"; } catch (e) { th = "threw " + e.message; } o.push("dlog throwing msg => " + th + " ; " + dl());
       console.error("upstream " + SEC); o.push("console.error => " + dl());
-      ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl());
+      await ACT["dlog-toggle"]({ checked: true }); o.push("own toggle => " + dl()); // a Lazy.act stub until js/io/recovery-settings.js loads
       // js/views/view-options.js's debug log (recoverySnapshots.log) is redacted too
       W11X.addSecret("Pomodoro session started");
       S.settings.rowPlay = "pomodoro"; POMO.kind = "pomodoro"; const t = createTask({ title: "Focus me", status: "next" }); dl();
@@ -1580,7 +1582,7 @@ const sideSig = p => p.ev(() => {
       el: (data, o) => Object.assign({ dataset: Object.assign({}, data), closest: () => null, value: "", checked: false }, o || {}) };
   });
 
-  // XO-62 calendar actions: the hash follows (view-options), the year mode (todoist-ticktick-extras), the body
+  // XO-62 calendar actions: the hash follows (view-options), the year mode (js/calendar/year-view.js), the body
   await T("XO-62", async (p, ok, same) => {
     await PAUSE(p); await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // BODY.calendar: the calendar page (the "calendar" Lazy group)
     same(await p.ev(() => {
@@ -1912,6 +1914,7 @@ const sideSig = p => p.ev(() => {
   // rows, plug-in objects and calls, view groupers and property hooks, the desktop folder in an isolated workspace
   await T("XO-69", async (p, ok, same) => {
     await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // the vx-ics settings rows: js/calendar/subscriptions-ui.js (the "calendar" Lazy group)
+    await p.ev(() => Promise.all(["tt-pomo", "vx-badge"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js)
     same(await p.ev(async () => {
       const out = []; const E = xoK.el; const thm = () => JSON.stringify((S.settings.listThemes || {}).inbox || null);
       const sub = () => (document.querySelector("#modalWrap .ux-theme-modal .sub") || {}).textContent || "-";

@@ -256,7 +256,7 @@ const Zettel = (() => {
     const box = f.parentId ? null : boxPage();
     const zk = { id: f.id || newId({ from: f.up, rel: f.rel }), type: TYPES.includes(f.type) ? f.type : "fleeting" };
     // a new empty note starts from its type's default template (js/notes/templates-and-daily.js); f.body === "" asks for no template
-    const tb = f.body == null && window.W11N && typeof W11N.typeBody === "function" ? W11N.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
+    const tb = f.body == null && window.NoteTemplates && typeof NoteTemplates.typeBody === "function" ? NoteTemplates.typeBody(zk.type, { title: f.title || "", id: zk.id }) : "";
     const p = AFP.create({ title: f.title || "", body: f.body || tb || "", parentId: f.parentId || box.id, soon: true });
     if (f.up) { zk.up = String(f.up); zk.rel = f.rel === "branch" ? "branch" : "seq"; }
     if (f.src) zk.src = f.src; if (f.tags && f.tags.length) zk.tags = f.tags;
@@ -406,7 +406,7 @@ const Zettel = (() => {
     changes.forEach(c => AFP.update(c.id, { body: c.after }, true)); IXK = "";
     const undo = () => {
       changes.forEach(c => { const g = AFP.get(c.id); if (g && g.body === c.after) AFP.update(c.id, { body: c.before }, true); });
-      const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.W9P && W9P.flush) W9P.flush();
+      const q = AFP.get(pid); if (q && String(q.title || "").trim() === raw) AFP.update(pid, { title: String(oldTitle) }); else if (window.PagesStore && PagesStore.flush) PagesStore.flush();
       IXK = ""; scheduleRender();
     };
     if (o.toast) toast(IT("renamedLinks", "{count, plural, one {Updated # link} other {Updated # links}} to “{title}”.", { count, title: raw }), undo);
@@ -460,7 +460,7 @@ const Zettel = (() => {
       let body = fm.body.replace(/^\n+/, ""); let title = String(meta.title || "").trim();
       const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
       if (!title) title = fn.title || base;
-      const rx = cfg().idRegex ? W11Query.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
+      const rx = cfg().idRegex ? SearchQuery.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
       let old = String(meta.id || meta.zettel || fn.id || rf(base) || rf(body.replace(/```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]/g, " ")) || C.bodyId(body) || "").trim(); let id = old;
       if (!id || taken.has(id) || batch.has(id)) id = newId({}, new Set([...taken, ...batch]));
       batch.add(id);
@@ -518,7 +518,7 @@ const Zettel = (() => {
     made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });
     const box = boxPage();
     const pages = made.map(m => { const p = AFP.create({ title: m.title, body: m.body, parentId: box.id, soon: true }); p.zk = Object.assign({ id: m.id, type: m.type }, m.tags.length ? { tags: m.tags } : {}, m.aliases.length ? { aliases: m.aliases } : {}, m.src ? { src: m.src } : {}, m.upId ? { up: m.upId, rel: m.rel } : {}, Object.keys(m.props).length ? { props: m.props } : {}); return p; });
-    pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.W9P && W9P.flush) W9P.flush(); IXK = "";
+    pages.forEach(p => AFP.update(p.id, { zk: p.zk }, true)); if (window.PagesStore && PagesStore.flush) PagesStore.flush(); IXK = "";
     // large attachments: the record on the note (syncs; the file itself stays on this device), then the bytes into the store
     const did = window.TrellisStorage && TrellisStorage.deviceId ? TrellisStorage.deviceId() : "browser"; let dname = ""; try { dname = (TrellisStorage.meta && TrellisStorage.meta.get("deviceName", "")) || ""; } catch (e) { /* none */ }
     const toStore = [];
@@ -623,14 +623,9 @@ const Zettel = (() => {
   if (typeof ROW_META !== "undefined") ROW_META.push(t => { if (!t || !t.zkNote) return ""; const p = AFP.get(t.zkNote); if (!p || p.deletedAt) return ""; return `<button type="button" class="zk-srcchip" data-act="nav" data-route="page-${esc(p.id)}" title="${esc(IT("srcNote", "Source note"))}"${prevAttr(p)}>🗃 ${esc(String(titleOf(p)).slice(0, 40))}</button>`; });
   if (typeof DRAWER_SECTIONS !== "undefined") DRAWER_SECTIONS.push(t => { if (!t || !t.zkNote) return ""; const p = AFP.get(t.zkNote); if (!p) return ""; return `<div class="zk-dsec"><span class="lbl">${esc(IT("srcNote", "Source note"))}</span><button type="button" class="btn sm" data-act="zk-open" data-v="${esc(p.id)}"${prevAttr(p)}>🗃 ${p.zk && p.zk.id ? `<span class="zk-id mono">${esc(p.zk.id)}</span>` : ""} ${esc(titleOf(p))}</button></div>`; });
   if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "zk", title: () => IT("setTitle", "Zettelkasten"), html: () => {
-      const c = cfg(); const o = OW(); const wsl = o && o.multi() ? [{ id: DEF, name: o.name(DEF) }].concat(o.list().filter(w => w.id !== DEF)) : [];
-      return `<label class="switch"><input type="checkbox" data-act-change="zk-set-on" ${c.on ? "checked" : ""}><span>${esc(IT("setOn", "Zettelkasten mode"))}<div class="sub">${esc(IT("setOnSub", "Adds a Slip box with note IDs, note types, backlinks, a graph and an inbox to process. Notes are pages, so they sync like pages."))}</div></span></label>`
-        + (wsl.length ? `<div class="lbl">${esc(IT("setWs", "Per workspace"))}</div>${wsl.map(w => { const v = c.ws && typeof c.ws[w.id] === "boolean" ? (c.ws[w.id] ? "on" : "off") : ""; return `<label class="zk-wsrow">${esc(w.name)}<select class="ctl sm" data-act-change="zk-set-ws" data-v="${esc(w.id)}"><option value="" ${!v ? "selected" : ""}>${esc(IT("wsDefault", "Like the switch above"))}</option><option value="on" ${v === "on" ? "selected" : ""}>${esc(IT("wsOn", "On"))}</option><option value="off" ${v === "off" ? "selected" : ""}>${esc(IT("wsOff", "Off"))}</option></select></label>`; }).join("")}` : "")
-        + `<label>${esc(IT("setIds", "Note IDs"))}<select class="ctl" data-act-change="zk-set-ids"><option value="time" ${c.idStyle !== "luhmann" ? "selected" : ""}>${esc(IT("idTime", "Timestamp (YYYYMMDDHHmm)"))}</option><option value="luhmann" ${c.idStyle === "luhmann" ? "selected" : ""}>${esc(IT("idLuhmann", "Folgezettel (1, 1a, 1a1, 1b)"))}</option><option value="custom" ${c.idStyle === "custom" ? "selected" : ""}>${esc(LX("zkx.idCustom", "Custom pattern"))}</option></select></label>` + extra(W.setExtra, c)
-        + `<label>${esc(IT("setWords", "Soft word limit per note"))}<input class="ctl" type="number" min="0" max="10000" step="50" value="${esc(c.wordLimit)}" data-act-change="zk-set-words" style="max-width:140px"></label>`
-        + `<div class="hstack zk-wrap"><button type="button" class="btn" data-act="zk-import">${esc(IT("import", "Import Markdown folder"))}</button><button type="button" class="btn" data-act="zk-export">${esc(IT("export", "Export slip box (.zip)"))}</button></div>`;
-    } });
+    // the section (its HTML in js/notes/zettel-settings.js, loaded when the section is first drawn)
+    Lazy.group("zk-settings", { files: ["js/notes/zettel-settings.js"], area: "notes", kb: 2, ctx: { cfg, OW, extra } });
+    Lazy.settings("zk-settings", { id: "zk", title: () => IT("setTitle", "Zettelkasten") });
     if (typeof window.SETTINGS_CATEGORY_OF === "object" && window.SETTINGS_CATEGORY_OF) window.SETTINGS_CATEGORY_OF.zk = "general";
   }
   const refreshSettings = () => { if (/^settings/.test(String(S.route || ""))) renderBody(); };
@@ -661,7 +656,6 @@ const Zettel = (() => {
   .zk-type{width:auto;max-width:100%}
   .zk-tools{display:flex;flex-wrap:wrap;gap:6px}
   .zk-srcbox,.zk-src-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 10px}
-  @media (min-width:521px){.afp-afe-doc .zk-panel{padding-inline-start:46px}}
   .zk-panel{margin-top:22px;border-top:1px solid var(--line);padding-top:8px;display:flex;flex-direction:column;gap:14px;min-width:0}
   .zk-sub h3,.zk-sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}
   .zk-bl,.zk-nb{display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;text-align:start;padding:6px;border-radius:6px;min-width:0}

@@ -5,6 +5,9 @@
  * description, input schema and annotations (readOnlyHint, destructiveHint, idempotentHint, openWorldHint: what a client
  * may run without asking) are the same on both. Every input schema keeps additionalProperties: false.
  *
+ * The task and project changes (add, update, delete to Trash; add and update a project) are shared too: the server holds
+ * them to the secret's write scope and project limit (src/mcp.js), the helper to --write.
+ *
  * Three names differ on purpose: trellis_list_tasks, trellis_get_task and trellis_list_projects. The helper's are a
  * simpler interface (status / includeDone filters, no paging, no version in the answer) over a sync folder or the REST
  * API; the server's page with cursors and return versions. Each transport keeps its own definition of these; the names
@@ -34,6 +37,81 @@ const shared = {
     description: "The people in Trellis (Settings → People), read-only.",
     inputSchema: { type: "object", properties: { deleted: { type: "boolean" } }, additionalProperties: false },
     annotations: { readOnlyHint: true, openWorldHint: false },
+  },
+  add_task: {
+    name: "trellis_add_task",
+    title: "Add a Trellis task",
+    description: "Create a task. Send `input` to use quick-add syntax in the user's chosen style (Trellis Settings → Quick add; default Mindwtr: natural dates, @context, #tag, +Project, !priority) or `title` with optional fields. `checklist` is a list of step texts; `sectionId` is a section of the project (trellis_list_projects with sections).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        input: { type: "string", maxLength: 2000 },
+        title: { type: "string", maxLength: 500 },
+        notes: { type: "string", maxLength: 100000 },
+        projectId: { type: "string" },
+        sectionId: { type: "string" },
+        status: { type: "string" },
+        due: { type: "string" },
+        start: { type: "string" },
+        tags: { type: "array", items: { type: "string" } },
+        contexts: { type: "array", items: { type: "string" } },
+        checklist: { type: "array", maxItems: 200, items: { type: "string", maxLength: 500 } },
+        priority: { type: "integer", minimum: 0, maximum: 5 },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  update_task: {
+    name: "trellis_update_task",
+    title: "Update a Trellis task",
+    description: "Change task fields (title, notes, status, due, start, projectId, sectionId, tags, contexts, priority …). Pass expectedVersion (the task's ETag) to refuse the change if the task changed since.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, fields: { type: "object" }, expectedVersion: { type: "string" } },
+      required: ["id", "fields"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  delete_task: {
+    name: "trellis_delete_task",
+    title: "Delete a Trellis task",
+    description: "Move a task to Trash (soft delete; trellis_restore_task brings it back). Nothing is removed for good.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  },
+  add_project: {
+    name: "trellis_add_project",
+    title: "Add a Trellis project",
+    description: "Create a project. `sections` is a list of section names (the headings its tasks are grouped under); the answer carries each section's id for trellis_add_task.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", maxLength: 300 },
+        notes: { type: "string", maxLength: 100000 },
+        areaId: { type: "string" },
+        parentId: { type: "string" },
+        start: { type: "string" },
+        due: { type: "string" },
+        sections: { type: "array", maxItems: 50, items: { type: "string", maxLength: 200 } },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
+  },
+  update_project: {
+    name: "trellis_update_project",
+    title: "Update a Trellis project",
+    description: "Change project fields (name, notes, status, areaId, parentId, start, due, reviewAt, flow, focused, favorite). `addSections` adds sections by name.",
+    inputSchema: {
+      type: "object",
+      properties: { id: { type: "string" }, fields: { type: "object" }, addSections: { type: "array", maxItems: 50, items: { type: "string", maxLength: 200 } } },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false },
   },
   complete_task: {
     name: "trellis_complete_task",
@@ -247,6 +325,11 @@ const SERVER_TOOLS = [
     },
     annotations: { readOnlyHint: true, openWorldHint: false },
   },
+  shared.add_task,
+  shared.update_task,
+  shared.delete_task,
+  shared.add_project,
+  shared.update_project,
 ];
 
 /* The local helper's tools (src/mcp-stdio.js): read-only ones, then the ones --write adds. */
@@ -286,50 +369,15 @@ const HELPER_READ_TOOLS = [
   shared.list_people,
 ];
 const HELPER_WRITE_TOOLS = [
-  {
-    name: "trellis_add_task",
-    title: "Add a Trellis task",
-    description: "Create a task. Send `input` to use quick-add syntax in the user's chosen style (Trellis Settings → Quick add; default Mindwtr: natural dates, @context, #tag, +Project, !priority) or `title` with optional fields.",
-    inputSchema: {
-      type: "object",
-      properties: {
-        input: { type: "string" },
-        title: { type: "string" },
-        notes: { type: "string" },
-        projectId: { type: "string" },
-        status: { type: "string" },
-        due: { type: "string" },
-        start: { type: "string" },
-        tags: { type: "array", items: { type: "string" } },
-        priority: { type: "integer", minimum: 0, maximum: 5 },
-      },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
+  shared.add_task,
   shared.complete_task,
   shared.archive_task,
   shared.reopen_task,
   shared.restore_task,
-  {
-    name: "trellis_update_task",
-    title: "Update a Trellis task",
-    description: "Change task fields (title, notes, status, due, start, projectId, tags, contexts, priority …).",
-    inputSchema: {
-      type: "object",
-      properties: { id: { type: "string" }, fields: { type: "object" } },
-      required: ["id", "fields"],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, destructiveHint: false },
-  },
-  {
-    name: "trellis_delete_task",
-    title: "Delete a Trellis task",
-    description: "Move a task to Trash (soft delete; restorable in Trellis).",
-    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
-    annotations: { readOnlyHint: false, destructiveHint: true },
-  },
+  shared.update_task,
+  shared.delete_task,
+  shared.add_project,
+  shared.update_project,
 ];
 
 /** Freeze v and everything in it (the tables are shared by both transports and must not be changed by either). */

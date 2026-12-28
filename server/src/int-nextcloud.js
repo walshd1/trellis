@@ -16,7 +16,7 @@
  *   events    one calendar ↔ dated tasks of chosen projects, two-way, with the app's calendar sync engine (syncEvents)
  *   files     list the Nextcloud files, link one to a task (a /f/<fileid> link, or a public share link) or fetch it to attach
  *   backup    a JSON copy of the library to a Nextcloud folder, daily and on request, keeping the newest N
- *   deck      add the account as a Nextcloud Deck task source (src/integrations.js, vendor/wave12-sources.js) with the same
+ *   deck      add the account as a Nextcloud Deck task source (src/integrations.js, vendor/issue-sources-more.js) with the same
  *             app password, so Deck cards need no second sign-in
  * Discovery: RFC 6764 /.well-known/caldav → current-user-principal → calendar-home-set (src/int-dav.js).
  *
@@ -40,7 +40,6 @@
 const crypto = require("node:crypto");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets");
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { isBlocked } = require("./safe-fetch");
 const { nextcloudFetch } = require("./fetch-profiles");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsJob } = require("./ns-jobs");
@@ -49,8 +48,8 @@ const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
 const { suitesRoute } = require("./int-suites");
-let GX = null;
-try { GX = require("../vendor/integrations-extra.js"); } catch { GX = null; }
+let Sources = null;
+try { Sources = require("../vendor/sources.js"); } catch { Sources = null; }
 
 const MAX_ACCOUNTS = 5, FLOW_TTL_MS = 20 * 60000, MAX_FLOWS = 200;
 const MODES = ["off", "tasks", "events"];
@@ -73,7 +72,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
     events: Object.assign({ projects: [], inbox: false, importNew: false, importProjectId: null }, a.events), auto: a.auto || 0, files: a.kind === "nextcloud",
     backup: Object.assign({ on: false, folder: "Trellis backups", keep: 7, last: null }, a.backup), deckSource: a.deckSource || null,
     lastSync: a.lastSync || null, lastResult: a.lastResult || null, lastError: a.lastError || null });
-  const view = c => ({ enabled, vendor: !!GX, accounts: c.accounts.map(acctView) });
+  const view = c => ({ enabled, vendor: !!Sources, accounts: c.accounts.map(acctView) });
   const dav = a => createDavClient({ fetch: doFetch, auth: { user: a.user, pass: a.secret } });
   const findAcct = (c, id) => { const a = c.accounts.find(x => x.id === id); if (!a) throw new HttpError(404, "unknown account"); return a; };
 
@@ -81,7 +80,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   function serverBase(raw) {
     // the syntax, and a private address literal or local name refused; a name is looked up (and pinned) on each call only
     let u; try { u = sf.checkSaved(String(raw || "").trim().replace(/^(?!https?:\/\/)/i, "https://"), { what: "server address" }); }
-    catch (e) { throw new HttpError(400, isBlocked(e) ? "the server address is on a private network (allow it with TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)" : e.message); }
+    catch (e) { throw new HttpError(400, e.message); } // the guard's own words (a private address names TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)
     if (u.search || u.hash) throw new HttpError(400, "the server address can't have a query or fragment");
     let p = u.pathname.replace(/\/+$/, ""); if (p.endsWith("/index.php")) p = p.slice(0, -10);
     return u.origin + p;
@@ -208,7 +207,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
         catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.tasks.push({ calendar: cal.name, error: failMsg(e) }); }
       }
       const ev = (a.calendars || []).find(c => c.mode === "events");
-      if (ev) { try { res.events = await syncEvents({ GX, dav: client, service, ns, cal: ev, events: a.events || {}, clock }); } catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.events = { error: failMsg(e) }; } }
+      if (ev) { try { res.events = await syncEvents({ Sources, dav: client, service, ns, cal: ev, events: a.events || {}, clock }); } catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.events = { error: failMsg(e) }; } }
     } catch (e) { res.error = failMsg(e); }
     const now = clock().getTime();
     await update(ns, c => { const x = c.accounts.find(y => y.id === a.id); if (!x) return; for (const cal of a.calendars || []) { const k = (x.calendars || []).find(y => y.url === cal.url); if (k) { k.syncToken = cal.syncToken || null; k.projectId = cal.projectId || k.projectId || null; } } x.lastSync = now; x.lastResult = res; x.lastError = res.error; });

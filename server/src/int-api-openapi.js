@@ -2,7 +2,7 @@
 /**
  * The OpenAPI 3.1 description of the public API (src/int-api.js), served at /api/v1/openapi.json. docs/api/openapi.json is
  * a copy: `node server/src/int-api-openapi.js --write` rewrites it, `--check` fails when it is out of date.
- * test/qd-api-openapi.test.js checks that every route is documented and every documented operation is a route.
+ * test/public-api-openapi.test.js checks that every route is documented and every documented operation is a route.
  */
 
 const ref = n => ({ $ref: "#/components/schemas/" + n });

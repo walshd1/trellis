@@ -50,7 +50,10 @@ ok("ARCH-5 raw JSON.parse( calls stay inside app/test/json-parse-allow.json (unt
   const ROOT = path.join(__dirname, "..", "..");
   const allow = JSON.parse(fs.readFileSync(path.join(__dirname, "json-parse-allow.json"), "utf8")).files;
   const RE = /(?<![\w.$])JSON\.parse\(/g; const found = {};
-  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(ROOT, p).split(path.sep).join("/"); const c = (fs.readFileSync(p, "utf8").match(RE) || []).length; if (c) found[k] = c; } } };
+  // A third-party library joined from npm packages (scripts/lib-bundle.js: lib/hpke.js, lib/yjs.js) is not code written here; what
+  // reaches it is checked first (lib/live-text.js validOp refuses every Yjs update that holds JSON content: live-text.test.js LVT-07)
+  const theirs = new Set(require("../../scripts/lib-bundle.js").BUNDLES.map(b => "app/lib/" + b.file));
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith(".js")) { const k = path.relative(ROOT, p).split(path.sep).join("/"); const c = theirs.has(k) ? 0 : (fs.readFileSync(p, "utf8").match(RE) || []).length; if (c) found[k] = c; } } };
   ["app/js", "app/lib", "server/src"].forEach(d => walk(path.join(ROOT, d)));
   const over = Object.keys(found).filter(k => found[k] > (allow[k] || 0)).map(k => `${k}: ${found[k]} raw JSON.parse( (allowed ${allow[k] || 0}); use SafeJSON.parse / SafeJSON.or (server: safeJsonParse)`);
   const fell = Object.keys(allow).filter(k => (found[k] || 0) < allow[k]);

@@ -31,7 +31,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 |---|---|---|---|
 | `unit` | app unit tests, including the architecture, duplication and comment ratchets | `npm ci` | `node scripts/run-tests.js --unit` |
 | `smoke` (slow) | Playwright smoke suites of the app, in parallel shards | `npm ci`, `npx playwright install chromium`, a checkout outside hidden folders | `node scripts/run-tests.js --smoke --shard=K/N` |
-| `server` | the sync server suite without the HA chaos tests | Node 24 and 26 | `cd server && node --test test/*.test.js` (minus `n-ha*`) |
+| `server` | the sync server suite without the HA chaos tests | Node 24 and 26 | `cd server && node --test test/*.test.js` (minus `ha.test.js` and `ha-*.test.js`) |
 | `build` | build script tests (bundles, version, SBOM, notices) | `npm ci` | `node scripts/build-web.test.js` |
 | `tools` | the tests of the tooling scripts: every `scripts/*.test.js` not in another tier (bundle, coverage, mutation, property harness, retry, version, visual, and the CI policy test that checks the workflows themselves); all run even when one fails | `npm ci` | `node scripts/test-all.js --only=tools` |
 | `fuzz` | the fuzzers' regression corpus and a fixed-seed run per target | Node 24 | `node scripts/fuzz/run.js --ci` |
@@ -42,7 +42,7 @@ The exit status is 1 when any tier that ran failed. A skipped tier never fails t
 | `k3s` (slow) | k3s in a privileged container: the single and HA manifests under the restricted Pod Security Standard | Docker, the image | `OOPS_K3S=1 node --test deploy/test/k3s.test.js` |
 | `terraform` | `terraform fmt`, `init -backend=false`, `validate` and `terraform test` with mock providers for every module and example (`TF_CHECK_DIRS="proxmox bare-metal"` for some) | `terraform` or `tofu` (`TERRAFORM=...`), registry access or a mirror (`TF_CLI_CONFIG_FILE`) | `scripts/tf-check.sh` |
 | `loadtest` (slow) | the load-test tool: histograms, the open-loop scheduler and a short distributed run against a real node (where the branch has it) | Node 24 | `node --test scripts/loadtest/loadtest.test.js` |
-| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions; `n-ha-model.test.js` model-checks the failover rules exhaustively within small bounds (about 1.4 million states, 10 s; SECURITY-MODEL.md §7) | Node 24 | `cd server && node --test test/n-ha*.test.js` |
+| `chaos-ha` (slow) | warm standby: replication, promotion, epoch fencing, partitions; `ha-model.test.js` model-checks the failover rules exhaustively within small bounds (about 1.4 million states, 10 s; SECURITY-MODEL.md §7) | Node 24 | `cd server && node --test test/ha.test.js test/ha-*.test.js` |
 
 Details per tier: [deploy/test/README.md](../deploy/test/README.md) (deploy, containers, k3s),
 [deploy/terraform/README.md](../deploy/terraform/README.md) ("Running the checks", including offline validation with a
@@ -57,7 +57,7 @@ smoke run).
 | smoke | `smoke` job, 6 shards (Chromium) | yes, or rely on CI |
 | smoke against the bundled build | `smoke-bundled` job: builds `dist/web`, then the smoke suites against it, 6 shards (see [The bundled build](#the-bundled-build)) | after changes to the bundler, script order or lazy groups |
 | smoke in Firefox and WebKit | `cross-browser` job: the 131 suites in `CROSS_BROWSER`, allowed to fail for now (see below) | optional: `TRELLIS_BROWSER=firefox` |
-| server | `server` job (all of `server/test`, `n-ha*` included) | yes (fast) |
+| server | `server` job (all of `server/test`, the `ha*` chaos tests included) | yes (fast) |
 | build | `build` job (plus the PWA build and platform smoke) | yes |
 | tools | `build` job, step "Tooling tests" | yes (fast) |
 | fuzz | through `app/test/fuzz.test.js` in the unit run (fixed seed, a few seconds per target); nightly, `.github/workflows/fuzz.yml` runs every target for a time budget with a fresh seed and uploads failing inputs | `node scripts/fuzz/run.js --long` now and then |
@@ -87,7 +87,21 @@ the views' counts) and end with "N checks passed"; a wrong value fails them.
 `scripts/ci-policy.test.js` (tools tier) checks the workflows themselves: every action pinned by commit SHA,
 `persist-credentials: false` on checkouts, the release and publish jobs behind the `release` environment with
 attestations that fail closed, cosign 3.1.6 or later, Dependabot's cooldown, `TRELLIS_NO_SKIP` in CI, service images
-pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file.
+pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file. It also checks CodeQL language
+coverage, native build order and result uploads.
+
+### CodeQL
+
+`.github/workflows/codeql.yml` analyzes JavaScript/TypeScript, Rust and GitHub Actions without a build, and Java/Kotlin
+(Android) and Swift (iOS) with manual builds. The mobile jobs generate their Capacitor projects before initializing
+CodeQL, then compile the Android debug app or unsigned iOS app so CodeQL can resolve native dependencies. It runs on
+pull requests to main, pushes to main, weekly and by hand. Findings are uploaded to GitHub code scanning.
+
+When migrating from default setup, a maintainer must switch to advanced setup in **Settings → Code security → CodeQL
+analysis** (disable default setup). GitHub rejects advanced-workflow uploads while default setup is enabled. After merging,
+make sure the new workflow is enabled and run it on main from Actions → CodeQL. Check all five analyses in Security → Code
+scanning, including the Android extraction-quality metrics; review any stale default-setup configurations only after the
+replacement scans are working. No signing credentials are needed.
 
 ### The bundled build
 
@@ -455,7 +469,7 @@ Current numbers (December 2026, the baseline):
 
 ## Property-based and model-based tests
 
-The sync core (the hybrid logical clock, the snapshot and per-field merge, delta sync, seq-text, tombstone collection)
+The sync core (the hybrid logical clock, the snapshot and per-field merge, delta sync, tombstone collection)
 has two suites that check its guarantees on generated inputs instead of hand-picked examples. Both run in the unit tier
 (`node scripts/run-tests.js --unit`) and need no dependencies.
 
@@ -571,7 +585,7 @@ The score is (killed + timed out) / run.
 node scripts/mutate.js --preset=hlc                       # one module and its tests (PRESETS in the script)
 node scripts/mutate.js --preset=all --jobs=3 --json=dist/mutation/report.json
 node scripts/mutate.js --preset=sync-merge --seed=1 --max=200   # a fixed random sample of 200 mutants
-node scripts/mutate.js --preset=seq-text --lines=200-240  # only mutants on these lines
+node scripts/mutate.js --preset=live-text --lines=200-240  # only mutants on these lines
 node scripts/mutate.js --file=server/src/ha.js --region=ha-lease --test="..."  # only the marked region (see below)
 node scripts/mutate.js --preset=hlc --list                # print the mutants without running anything
 node scripts/mutate.js --file=app/lib/bytes.js --test="node app/test/bytes.test.js"
@@ -625,9 +639,9 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 | Module (preset) | Tests | Before | After |
 |---|---|---|---|
 | hlc (`app/lib/hlc.js`) | `hlc.test.js` | 67.6% (69 of 102) | 95.1% (97 of 102) |
-| seq-text (`app/lib/seq-text.js`) | `seq-text.test.js` | 75.7% (380 of 502) | 92.2% (463 of 502) |
+| live-text (`app/lib/live-text.js`: the layer around Yjs that replaced the hand-written seq-text module, which scored 92.2% before it was removed) | `live-text.test.js` | not measured yet | not measured yet |
 | sync-delta (`app/lib/sync-delta.js`) | `sync-delta.test.js` | 68.5% (315 of 460) | 95.7% (440 of 460) |
-| witness (`server/src/witness.js`) | `n-ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
+| witness (`server/src/witness.js`) | `ha-witness.test.js` | 61.6% (114 of 185) | 98.9% (183 of 185) |
 | ha-lease (`server/src/ha.js`, the regions marked `mutate:begin ha-lease`; 194 mutants since the markers replaced the line ranges, whose 190 the numbers here were measured on) | `n-ha-witness`, `n-ha-fence`, `n-ha` | 68.9% (131 of 190) | 88.9% (169 of 190) |
 | sync-merge (`app/lib/sync-merge.js`), sample of 200 | `sync-merge.test.js`, `crdt-converge 2 250 2`, and the fast suites in the preset | 45.5% (91 of 200); 29.0% with only `sync-merge.test.js` and `crdt-converge` | 73.0% (146 of 200) |
 
@@ -636,17 +650,6 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
 - **hlc.js** (5): `>=` → `>` in the zero-pad (line 33) and in `max` (49); `>` → `>=` in `compare` (47; differs only for
   two different non-string falsy values), in the floor's counter (77) and in `recv`'s counter (93). Each pair of values
   where the two forms differ cannot occur.
-- **seq-text.js** (39):
-  - Loop bounds in the diff's prefix and suffix scan and in the LCS (82, 83, 85, 300, 301, 318). Reading one past the
-    end gives `NaN`, which stops the loop as well.
-  - `return null` → `return undefined` where every caller only tests truthiness (96, 105, 183, 298; `false` at 251).
-  - Orders and clocks compared with `>=` where equal values cannot occur: one id, one counter, or `assoc` that is always
-    ±1 (107, 118, 150, 229, 234, 273, 275).
-  - Guards whose work happens anyway: `wake` with nothing ready (123); the duplicate check in `park`, which `apply`
-    cannot reach because it validates into a new object (132); `apply`'s bad-op guard, which its try/catch covers
-    (172, 173); `remove` of length 0 (196); `relPos` at the end (222); `posOf`'s id check (230); `delLen > 0` (214).
-  - LCS internals, not pinned: 306, 307, 309, 310, 315.
-  - The module-export test (328).
 - **sync-delta.js** (20):
   - `applyArray` guards that `checkPatch` already applied, which `patch()` always runs first (105).
   - `return null` → `undefined` (86, 162, 167).
@@ -666,7 +669,7 @@ sync-merge has 1,212 mutants and a slow test command, so its numbers come from t
   - `hooks.onFenced`, which only `server.js` sets (350); the `noteLease` guard without a witness, which no caller reaches
     (387).
   - The "lease lost" log and alert after a held lease (393, 394). This needs a witness that answers and then stops;
-    `n-ha-witness.test.js` covers the 503 it causes, not the alert.
+    `ha-witness.test.js` covers the 503 it causes, not the alert.
   - `promote()` while a promotion is running, its audit fields and its hooks (404, 413, 415, 416, 422). These are tested
     through a running server, not line by line.
 - **sync-merge.js** (54 of the sample of 200): the page-body merge internals (`mergePageBodies` and `pageUnits`, 517-576),

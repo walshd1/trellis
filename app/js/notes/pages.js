@@ -22,8 +22,8 @@ const AppflowyPages = (() => {
   /* ======================================================================
      DATA
      ====================================================================== */
-  const w9p = () => (window.W9P && typeof W9P.flush === "function" ? W9P : null);
-  const map = () => { if (w9p()) W9P.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
+  const w9p = () => (window.PagesStore && typeof PagesStore.flush === "function" ? PagesStore : null);
+  const map = () => { if (w9p()) PagesStore.migrateIfNeeded(); return Store.all("pages"); }; // wave 9: every workspace's pages (js/core/store.js canonical map; S.pages is the open workspace's view)
   const ensureMap = map;
   const vals = () => Object.values(map()); // every workspace
   const get = id => (id && Object.prototype.hasOwnProperty.call(map(), id) ? map()[id] : null);
@@ -33,12 +33,19 @@ const AppflowyPages = (() => {
   const wsOf = p => { const w = (p && p.workspaceId) || DEF; const o = OW(); return w !== DEF && o && !o.list().some(x => x.id === w) ? DEF : w; };
   const visible = p => !multiWs() || wsOf(p) === activeWs();
   const searchAllWs = () => multiWs() && typeof lpGet === "function" && lpGet("oxSearchAllWs", false) === true;
-  /** Live pages of the open workspace (or every workspace with {all: true}). */
-  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && !p.otype && (o.all || visible(p))); // otype: a non-document object kept in the pages collection (collections, folders: docs-org.js)
+  /** Live pages of the open workspace (or every workspace with {all: true}); archived pages (page.archivedAt, js/notes/page-archive.js) only with {archived: true}. */
+  const pages = (o = {}) => vals().filter(p => p && p.id && !p.deletedAt && !p.otype && (!p.archivedAt || o.archived) && (o.all || visible(p))); // otype: a non-document object kept in the pages collection (collections, folders: docs-org.js)
   const titleOf = p => (p && String(p.title || "").trim()) || IT("untitled", "Untitled");
   const byOrder = (a, b) => (a.order ?? 1e15) - (b.order ?? 1e15) || (a.createdAt || 0) - (b.createdAt || 0);
   const parentOk = p => p.parentId && get(p.parentId) && !get(p.parentId).deletedAt;
   const children = (id, o) => pages(o).filter(p => (id ? p.parentId === id : !parentOk(p))).sort(byOrder);
+  /* Hidden pages (page.hidden, set in More → Hide from lists; the XWiki comparison row 6): left out, with their sub-pages, of
+     the sidebar tree, the Pages index, search and All docs until "Show hidden pages" on the Pages index is on (kept on this
+     device, lpGet "wkShowHidden"). Links, favourites and Recent still open them. Test: wiki-tools.smoke.js WKT-13. */
+  const showHidden = () => lpGet("wkShowHidden", false) === true;
+  const isHidden = p => !showHidden() && (!!p.hidden || ancestors(p).some(a => a.hidden));
+  W.isHidden = isHidden;
+  ACT["afp-show-hidden"] = el => { lpSet("wkShowHidden", !!el.checked); render(); };
   /** Every page under a page (children, their children, …). */
   const descendants = id => { const out = []; const walk = pid => vals().forEach(p => { if (p && p.parentId === pid && !out.includes(p)) { out.push(p); walk(p.id); } }); walk(id); return out; };
   /** A page's ancestors, outermost first (cycles stopped). */
@@ -46,20 +53,20 @@ const AppflowyPages = (() => {
 
   let saveTimer = null;
   /** Save the pages now (the pages store flush, or the settings for the old pages map) and schedule a render. */
-  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { W9P.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
+  function persistNow() { clearTimeout(saveTimer); saveTimer = null; if (w9p()) { PagesStore.flush(); scheduleRender(); } else if (typeof saveSettings === "function") saveSettings(); }
   const persistSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 400); };
   const touch = p => { p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1); };
   /** Copy-on-write so the settings map always holds fresh objects (sync hashes compare JSON, so in place would also work). */
-  /** Write a page now through the Store (js/notes/pages-store.js W9P.save: block stamps, Store.put), or place it and write it
-   *  400 ms later (soon: typing); without W9P (test harnesses) the page is placed and the settings are saved. */
-  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) W9P.save(p); persistNow(); } return p; }
+  /** Write a page now through the Store (js/notes/pages-store.js PagesStore.save: block stamps, Store.put), or place it and write it
+   *  400 ms later (soon: typing); without PagesStore (test harnesses) the page is placed and the settings are saved. */
+  function put(p, soon) { ensureMap(); touch(p); Store.place("pages", p); if (soon) { persistSoon(); if (typeof renderSide === "function") sideSoon(); } else { if (w9p()) PagesStore.save(p); persistNow(); } return p; }
   /** A page changed together with another one (a trashed child, a re-ordered sibling): written now through the Store. */
-  const putAlso = k => { if (w9p()) W9P.save(k); };
+  const putAlso = k => { if (w9p()) PagesStore.save(k); };
   const sideSoon = (() => { let t = null; return () => { clearTimeout(t); t = setTimeout(() => { try { renderSide(); } catch (e) {} }, 250); }; })();
 
   /** Create a page (title, body, parent, icon, …) at the end of its siblings, stamped and saved. @returns {object} the page */
   function create(f = {}) {
-    const parent = f.parentId ? get(f.parentId) : null;
+    let parent = f.parentId ? get(f.parentId) : null; if (parent && parent.noSubs) parent = get(parent.parentId); // a page that takes no sub-pages: beside it (js/notes/wiki-extras.js)
     const sibs = children(parent ? parent.id : null);
     const p = { id: newPid(), title: String(f.title || "").slice(0, 300), body: String(f.body || ""), parentId: parent ? parent.id : null, order: f.order != null ? f.order : (sibs.length ? (sibs[sibs.length - 1].order || 0) + 1 : 1),
       icon: f.icon || "", cover: f.cover || null, full: S.settings.pageFull === true /* Settings → Editor: default width of new pages */, locked: false, favorite: false, createdAt: Date.now(), updatedAt: Date.now(), deletedAt: null };
@@ -90,7 +97,7 @@ const AppflowyPages = (() => {
     // purgeTask, so it beats every copy this device has seen (a server copy synced less than 30 s before the trash too)
     const ps = typeof purgeStamp === "function" ? purgeStamp : null;
     if (!p.deletedAt && ps) { try { const TS = typeof TrellisStorage !== "undefined" ? TrellisStorage : null; const tb = TS && TS.meta.get("tombstones", {}); if (TS) TS.meta.set("tombstones", Object.assign({}, tb, { [id]: Math.max((tb && tb[id]) || 0, ps(p)) })); } catch (e) { /* storage unavailable */ } }
-    const gone = k => { if (w9p()) W9P.remove(k.id, ps ? ps(k) : now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
+    const gone = k => { if (w9p()) PagesStore.remove(k.id, ps ? ps(k) : now); else delete m[k.id]; }; const now = Date.now(); // js/core/store.js drops it (+ tombstone)
     vals().forEach(k => { if (k && (k.trashedWith === id || (k.parentId === id && k.deletedAt))) { gone(k); n++; } });
     vals().forEach(k => { if (k && k.parentId === id) { k.parentId = null; touch(k); putAlso(k); } });
     gone(p); persistNow(); return n + 1;
@@ -99,7 +106,7 @@ const AppflowyPages = (() => {
   function move(id, parentId, index) {
     const p = get(id); if (!p) return false; parentId = parentId || null;
     if (parentId === id || (parentId && descendants(id).some(d => d.id === parentId))) return false;
-    const par = parentId ? get(parentId) : null; if (parentId && !par) return false;
+    const par = parentId ? get(parentId) : null; if (parentId && (!par || par.noSubs)) return false;
     const sibs = children(parentId).filter(s => s.id !== id); const at = Math.max(0, Math.min(sibs.length, index == null ? sibs.length : index));
     const moved = [];
     sibs.splice(at, 0, p); sibs.forEach((s, i) => { if (s.order !== i + 1 || s === p) { s.order = i + 1; if (s !== p) { touch(s); moved.push(s); } } });
@@ -115,13 +122,30 @@ const AppflowyPages = (() => {
   /** Copy a page (title "… (copy)", body, icon, cover, properties) next to it, with copies of its sub-pages. @returns {object|null} the copy */
   function duplicate(id) {
     const p = get(id); if (!p) return null;
-    const c = create({ title: IT("copyOf", "{title} (copy)", { title: titleOf(p) }), body: p.body, parentId: p.parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order: (p.order || 0) + 0.5 });
-    c.full = !!p.full;
-    // the object's type, property values and local properties come along (a copy is the same kind of object)
     const clone = v => JSON.parse(JSON.stringify(v));
-    ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
-    put(c); return c;
+    const copy = (p, title, parentId, order) => {
+      const c = create({ title, body: p.body, parentId, icon: p.icon, cover: p.cover ? Object.assign({}, p.cover) : null, order });
+      c.full = !!p.full;
+      // the object's type, property values and local properties come along (a copy is the same kind of object)
+      ["typeId", "cf", "lprops", "desc", "showDesc", "tags", "layout", "featured", "subTpl", "pstatus"].forEach(k => { if (p[k] != null) c[k] = clone(p[k]); });
+      put(c);
+      // its sub-pages (not those in the Trash) are copied under the copy, keeping their titles and order
+      children(p.id, { all: true }).forEach(k => copy(k, k.title || "", c.id, k.order));
+      return c;
+    };
+    return copy(p, IT("copyOf", "{title} (copy)", { title: titleOf(p) }), p.parentId, (p.order || 0) + 0.5);
   }
+  /* Watched pages (lpGet("wkWatch"): {page id: "page" | "tree"}, per device; js/notes/pages-view.js sets it): an edit to the
+     title or text that arrives by sync, of the page or (for "tree") of a page under it, goes to Notifications. */
+  Store.on("change", cs => {
+    const w = lpGet("wkWatch", null); if (!w || !Store.from(cs, "remote", "sync")) return;
+    cs.ops.forEach(op => {
+      const p = op.rec; if (op.coll !== "pages" || op.kind !== "put" || !p || p.deletedAt || p.otype) return;
+      let f = null; try { f = op.fields; } catch (e) { /* a new record */ } if (f && !f.includes("body") && !f.includes("title")) return;
+      if (!w[p.id] && !ancestors(p).some(a => w[a.id] === "tree")) return;
+      document.dispatchEvent(new CustomEvent("trellis:notify", { detail: { kind: "watch", pageId: p.id, title: titleOf(p), by: p.modifiedBy || "" } }));
+    });
+  }, Store.PRIO.OBSERVE);
   /* Trash retention: pages deleted more than settings.trashDays ago are purged (like tasks). */
   if (typeof SWEEP_HOOKS !== "undefined") SWEEP_HOOKS.push(() => {
     const days = S.settings.trashDays || 90; const now = Date.now(); let n = 0;
@@ -246,14 +270,15 @@ const AppflowyPages = (() => {
   const edReady = () => { if (hasAFE() && W._v) return true; Lazy.use("editor", () => renderBody()); return false; };
   const pageHTML = p => W._v.pageHTML(p), taskPageHTML = t => W._v.taskPageHTML(t);
   const pagePicker = o => Lazy.use("editor", () => W._v.pagePicker(o)); // the [[ link slash item
-  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
+  Lazy.act("editor", "afp-import", "afp-import-files", "afp-cal", "afp-new", "afp-sub", "afp-fav", "afp-full", "afp-lock", "afp-toc", "afp-toc-go", "afp-block-del", "afp-embed-view", "afp-restore", "afp-purge", "afp-more", "afp-trash", "afp-trash-go", "afp-watch", "afp-lb", "afp-subtpl", "afp-subtpl-set", "afp-hide", "afp-pstatus", "afp-pstatus-set", "afp-dup", "afp-move-ws", "afp-move", "afp-move-to", "afp-turn", "afp-turn-do", "afp-pick", "afp-pick-new", "afp-link", "afp-view", "afp-view-own", "afp-view-add", "afp-view-new", "afp-icon", "afp-icon-set", "form:afp-icon-own", "afp-icon-file", "afp-cover", "afp-cover-set", "afp-cover-file", "afp-cover-pos", "afp-cover-pos-ok");
   const edWait = () => `<p class="muted afp-wait" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`;
   BODY["afp-page"] = m => { const p = get(m.pageId); return !p ? "" : edReady() ? pageHTML(p) : edWait(); }; bodyLayers("afp-page");
   BODY["afp-task"] = m => { const t = S.tasks[m.taskId]; return !t ? "" : edReady() ? taskPageHTML(t) : edWait(); };
   BODY["afp-index"] = () => {
-    const rows = (id, depth) => children(id).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
-    const h = rows(null, 0);
-    return h ? `<div class="afp-index">${h}</div>` : (typeof emptyHTML === "function" ? emptyHTML("note", IT("noPages", "No pages yet"), IT("noPagesSub", "Pages hold notes, plans and documents. Nest them, link them and embed project views in them.")) : "");
+    const sh = showHidden(); const nHid = pages().filter(p => p.hidden).length;
+    const rows = (id, depth) => children(id).filter(p => sh || !p.hidden).map(p => `<div class="afp-ix" style="--depth:${depth}"><button type="button" class="afp-kid" data-act="nav" data-route="page-${esc(p.id)}">${navIcon(p)}<span>${esc(titleOf(p))}</span></button><span class="muted afp-small">${esc(typeof fmtAgo === "function" ? fmtAgo(p.updatedAt || p.createdAt) : "")}</span></div>` + rows(p.id, depth + 1)).join("");
+    const h = rows(null, 0), tg = nHid ? `<label class="switch afp-hid"><input type="checkbox" data-act-change="afp-show-hidden" ${sh ? "checked" : ""}><span>${esc(IT("showHidden", "Show hidden pages ({n})", { n: nHid }))}</span></label>` : "";
+    return h || tg ? `<div class="afp-index">${tg}${h}</div>` : (typeof emptyHTML === "function" ? emptyHTML("note", IT("noPages", "No pages yet"), IT("noPagesSub", "Pages hold notes, plans and documents. Nest them, link them and embed project views in them.")) : "");
   };
   /* Board cards in an embedded kanban drag between columns like on the project page (SortableJS when it loaded; otherwise
      js/projects/project-pages.js's document-level HTML5 drag and drop already finds the view through its [data-pv] root). */
@@ -295,7 +320,7 @@ const AppflowyPages = (() => {
   }
   /** Turn a text block of a page into a sub-page (its first line the title, the rest the body), leaving a link to it. */
   function turnIntoSubpage(pageId, idx) {
-    const p = get(pageId); if (!p) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
+    const p = get(pageId); if (!p || p.noSubs) return null; const bl = textBlocks(p.body)[idx]; if (!bl) return null;
     const lines = bl.md.split("\n"); const first = lines[0].replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, "").trim();
     const k = create({ parentId: p.id, title: plain(first).trim().slice(0, 300), body: lines.slice(1).map(l => l.replace(/^ {2}/, "")).join("\n").trim() });
     const segs = segments(p.body); const s = segs[bl.si]; s.md = s.md.replace(bl.md, pageToken(k));
@@ -315,7 +340,7 @@ const AppflowyPages = (() => {
   /** Register the page slash items with the block editor once (sub-page, link to page, linked view, table of contents, …). */
   function regSlash() {
     if (!window.AFE || typeof AFE.registerSlash !== "function" || W.slashDone) return; W.slashDone = true;
-    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked) return notHere(); const k = create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
+    AFE.registerSlash({ id: "afp-subpage", label: () => IT("slashSub", "Sub-page"), keywords: "page document subpage child", icon: "📄", run: st => { const c = slashCtx(st); const d = c && docOf(c.key); if (!d || d.kind !== "page" || d.locked || d.noSubs) return notHere(); const k = W._v ? W._v.withTpl(create({ parentId: d.id })) : create({ parentId: d.id }); insertBlockAfter(c.key, c.i, { t: "page", id: k.id, label: "" }); S.ui.expanded["pg-" + d.id] = true; go2("page-" + k.id); setTimeout(() => { const t = $q(`[data-afp-title="${CSS.escape(k.id)}"]`); if (t) t.focus(); }, 60); } });
     AFE.registerSlash({ id: "afp-linkpage", label: () => IT("linkPage", "Link to page"), keywords: "page link mention card", icon: "🔗", run: st => { const c = slashCtx(st); if (!c) return notHere(); const d = docOf(c.key); pagePicker({ exclude: d && d.id, parentForNew: d && d.kind === "page" ? d.id : null, done: p => { if (p) insertBlockAfter(c.key, c.i, { t: "page", id: p.id, label: titleOf(p) }); } }); } });
     AFE.registerSlash({ id: "afp-view", label: () => IT("insView", "Linked view"), keywords: "database grid board calendar table kanban view project filter", icon: "▦", run: st => { const c = slashCtx(st); if (!c) return notHere(); S.ui.afpInsAt = c; ACT["afp-view"](document.createElement("button"), null, { v: c.key }); } });
     AFE.registerSlash({ id: "afp-toc", label: () => IT("outline", "Outline"), keywords: "toc table of contents outline headings", icon: "☰", run: st => { const c = slashCtx(st); if (!c) return notHere(); insertBlockAfter(c.key, c.i, { t: "toc" }); } });
@@ -334,7 +359,7 @@ const AppflowyPages = (() => {
       if (!route.startsWith("afpcover-")) return inner(args);
       const id = route.slice(9); const ph = ((window.W7D && W7D.uns && W7D.uns.results) || []).find(x => x.id === el.dataset.v); if (!ph || !IMG_SAFE(ph.url)) return;
       update(id, { cover: { kind: "url", v: ph.url, y: 50, credit: { author: ph.author, authorUrl: /^https:\/\/unsplash\.com\//.test(ph.authorUrl || "") ? ph.authorUrl : "https://unsplash.com", id: ph.id } } });
-      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
+      try { const key = ((TrellisStorage.meta.get("w7dUnsplash", {}) || {}).key); if (ph.dl && key && /^https:\/\/api\.unsplash\.com\//.test(ph.dl)) Promise.resolve(((window.W7D && W7D.test && W7D.test.fetch) || fetch)(ph.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {}); else if (ph.dl && !key && window.PagesStore && PagesStore.unsplashPing) PagesStore.unsplashPing(ph.dl); } catch (x) {} // wave 9: through the sync server's Unsplash proxy
       closeModal();
     });
   };
@@ -345,7 +370,7 @@ const AppflowyPages = (() => {
      ====================================================================== */
   function treeHTML(id, depth, ix) {
     if (!ix) { // wave 11: one pass over the pages, not children() / descendants() per node (O(n²): 25 s with 5,000 notes)
-      const by = new Map(); pages().forEach(p => { const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
+      const sh = showHidden(); const by = new Map(); pages().forEach(p => { if (p.hidden && !sh) return; const k = parentOk(p) ? p.parentId : null; if (!by.has(k)) by.set(k, []); by.get(k).push(p); });
       by.forEach(l => l.sort(byOrder));
       const up = new Set(); const m = /^page-(.+)$/.exec(String(S.route || "")); const cur = m ? get(m[1]) : null; if (cur) ancestors(cur).forEach(a => up.add(a.id));
       ix = { kids: k => by.get(k) || [], up };
@@ -356,7 +381,7 @@ const AppflowyPages = (() => {
         + (open ? treeHTML(p.id, depth + 1, ix) : "");
     };
     const list = ix.kids(id); // thousands of slip-box notes under one page: the rest come in as they scroll near (js/core/render-perf.js)
-    return typeof W11P !== "undefined" && W11P.win ? W11P.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
+    return typeof RenderPerf !== "undefined" && RenderPerf.win ? RenderPerf.win(list, item, { kind: "nav", depth, keep: p => ix.up.has(p.id) || S.route === "page-" + p.id }) : list.map(item).join("");
   }
   const RKEY = "afp-recent-v1";
   const recentList = () => { const v = lsGet(RKEY, []); return Array.isArray(v) ? v : []; };
@@ -459,7 +484,7 @@ const AppflowyPages = (() => {
      ====================================================================== */
   function pageHits(q, o = {}) {
     const ws = String(q || "").toLowerCase().split(/\s+/).filter(w => w && !/[:<>=]/.test(w)); if (!ws.length) return [];
-    return pages({ all: o.all }).map(p => { const t = titleOf(p).toLowerCase(), b = plain(p.body).toLowerCase(); return { p, ok: ws.every(w => t.includes(w) || b.includes(w)), s: ws.filter(w => t.includes(w)).length }; }).filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
+    return pages({ all: o.all }).filter(p => !isHidden(p)).map(p => { const t = titleOf(p).toLowerCase(), b = plain(p.body).toLowerCase(); return { p, ok: ws.every(w => t.includes(w) || b.includes(w)), s: ws.filter(w => t.includes(w)).length }; }).filter(x => x.ok).sort((a, b) => b.s - a.s || (b.p.updatedAt || 0) - (a.p.updatedAt || 0)).map(x => x.p);
   }
   W.search = pageHits;
   /** A search excerpt of a page around the first matched word. */
@@ -515,12 +540,20 @@ const AppflowyPages = (() => {
     saveDownload(filename, data, type).then(ok => toast(ok ? IT("savedF", "Saved {name}", { name: filename }) : IT("notSaved", "The file wasn't saved.")));
   }
   W.pageMd = pageMd;
+  /** The folder paths of root and its sub-pages in an export (all: archived ones too); equal names get a number. →
+      {paths: {id: path without extension}, rel(fromId, toId, ext, enc?): the link from one file to another}. Both exports
+      with sub-pages use it (Markdown here, HTML in js/notes/wiki-extras.js). */
+  const exportPaths = W.exportPaths = (root, all) => {
+    const paths = {}, used = new Set();
+    const walk = (p, dir) => { const b = (dir ? dir + "/" : "") + safeName(titleOf(p)); let n = b, i = 1; while (used.has(n.toLowerCase())) n = b + " " + ++i; used.add(n.toLowerCase()); paths[p.id] = n; children(p.id, { all }).forEach(k => walk(k, n)); };
+    walk(root, "");
+    return { paths, rel: (from, to, ext, enc = x => x) => { const a = dirOf(paths[from]).split("/").filter(Boolean), b = paths[to].split("/"); let i = 0; while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).map(enc).join("/") + ext; } };
+  };
   ACT["afp-exp-md"] = (el, e, c) => { const p = get(c.v); if (!p) return; closeModal(); deliver(safeName(titleOf(p)) + ".md", pageMd(p), "text/markdown"); };
   ACT["afp-exp-zip"] = (el, e, c) => {
     const root = get(c.v); if (!root || typeof Zip === "undefined") return; closeModal();
-    const paths = {}; const walk = (p, dir) => { const n = safeName(titleOf(p)); paths[p.id] = (dir ? dir + "/" : "") + n; children(p.id, { all: true }).forEach(k => walk(k, paths[p.id])); }; walk(root, "");
-    const rel = (from, to) => { const a = dirOf(paths[from.id]).split("/").filter(Boolean), b = paths[to.id].split("/"); let i = 0; while (i < a.length && a[i] === b[i]) i++; return "../".repeat(a.length - i) + b.slice(i).join("/") + ".md"; };
-    const files = Object.keys(paths).map(id => { const p = get(id); return { name: paths[id] + ".md", data: pageMd(p, q => (paths[q.id] ? rel(p, q) : "")) }; });
+    const { paths, rel } = exportPaths(root, true);
+    const files = Object.keys(paths).map(id => { const p = get(id); return { name: paths[id] + ".md", data: pageMd(p, q => (paths[q.id] ? rel(id, q.id, ".md") : "")) }; });
     deliver(safeName(titleOf(root)) + ".zip", Zip.write(files), "application/zip");
   };
   ACT["afp-print"] = (el, e, c) => { closeModal(); W.printed = (W.printed || 0) + 1; document.body.classList.add("afp-printing"); try { if (!W.test.noPrint) window.print(); } finally { setTimeout(() => document.body.classList.remove("afp-printing"), 600); } };
@@ -536,47 +569,34 @@ const AppflowyPages = (() => {
   .afp-doc{max-width:780px;margin:0 auto;padding-bottom:40px;min-width:0}
   .afp-doc.afp-full{max-width:none}
   .afp-cover{height:180px;border-radius:10px;margin:0 0 6px;position:relative;background:var(--surface-2)}
-  .afp-cover:hover .afp-cover-acts,.afp-cover:focus-within .afp-cover-acts{opacity:1}
-  .afp-head{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px}
   .afp-icon-big{font-size:48px;line-height:1;align-self:flex-start;padding:4px;border-radius:8px}
   .afp-icon-big:hover:not([disabled]){background:var(--surface-2)}
   .afp-icon-big .afp-ico-img{width:64px;height:64px}
   .afp-ico-img{width:18px;height:18px;object-fit:cover;border-radius:4px;flex:none;vertical-align:middle}
   .afp-ico-emo{display:inline-block;width:18px;text-align:center;flex:none;line-height:1}
   .afp-icon-big .afp-ico-emo{width:auto}
-  .afp-addrow{display:flex;gap:6px;flex-wrap:wrap}
   .afp-ghost{opacity:.75}
   .afp-title{font-family:var(--f-display);font-size:30px;font-weight:700;line-height:1.2;border:0;background:transparent;padding:2px 0;width:100%;min-width:0;outline:0;resize:none;overflow:hidden;field-sizing:content;display:block}
-  .afp-seg:not(:last-child) .afp-rich:empty:not(:focus){min-height:8px;padding:0}
   .afp-title::placeholder{color:var(--muted);opacity:.6}
   .afp-tools{display:flex;flex-wrap:wrap;gap:6px}
+  .afp-pst{align-self:flex-start;cursor:pointer}.afp-pst-draft{background:var(--surface2,var(--surface));color:var(--muted)}.afp-pst-progress{background:color-mix(in srgb,var(--accent) 18%,transparent)}.afp-pst-ready{background:color-mix(in srgb,var(--ok,#2a8) 22%,transparent)}
   .afp-tools .btn.on{background:var(--accent-soft);color:var(--accent)}
   .afp-body{display:flex;flex-direction:column;gap:8px;min-width:0}
   .afp-seg{min-width:0}
   .afp-seg .afe-mounted .afe-ed,.afp-seg .afe-mounted .afe-ed.md-notes{min-height:1.6em;border:0;background:none;border-radius:0;padding-top:2px;padding-bottom:2px;overflow:visible}
-  .afp-seg:last-child .afe-mounted .afe-ed{min-height:96px}
-  .afp-seg .afe-count{display:none}
   .afp-body.afp-afe>.afp-card,.afp-body.afp-afe>.afp-embed,.afp-body.afp-afe>.afp-toc{margin-left:46px}
   @media (min-width:521px){.afp-afe-doc .afp-head,.afp-afe-doc .afp-kids,.afp-afe-doc .afp-back{padding-left:46px}}
   @media (max-width:520px){.afp-body.afp-afe>.afp-card,.afp-body.afp-afe>.afp-embed,.afp-body.afp-afe>.afp-toc{margin-left:0}}
   .afp-seg .afp-rich,.afp-seg .afp-rich.md-notes{min-height:1.6em;padding:4px 2px;outline:0;overflow-wrap:anywhere;border:0;background:none;box-shadow:none;border-radius:6px}
-  .afp-seg:last-child .afp-rich{min-height:96px}
-  .afp-seg .afp-rich:focus{background:color-mix(in srgb,var(--surface) 60%,transparent)}
-  .afp-seg:last-child .afp-rich:empty::before,.afp-rich:empty:focus::before{content:attr(data-ph);color:var(--muted)}
-  .afp-seg .afp-rich li.ux-task{list-style:none;margin-left:0} .afp-rich li.ux-task input{margin:0 6px 0 0;accent-color:var(--accent);vertical-align:-2px}
-  .afp-seg .afp-rich{overflow:visible}
   .afp-locked .afp-fb-bar{display:none}
   .afp-mention{color:var(--accent);text-decoration:none;border-bottom:1px solid var(--accent-soft);cursor:pointer}
   .afp-mention::before{content:"📄 ";font-size:.9em}
   .afp-mention.gone{color:var(--muted);text-decoration:line-through}
   .afp-card{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:2px 4px 2px 0;min-width:0}
   .afp-card.gone{opacity:.7;padding:8px 10px}
-  .afp-card-main{display:flex;align-items:center;gap:10px;flex:1;min-width:0;padding:8px 10px;text-align:left}
-  .afp-card-main:hover{background:var(--surface-2);border-radius:8px}
   .afp-toc{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--surface);position:relative}
   .afp-toc summary{cursor:pointer;font-weight:600;display:flex;align-items:center;gap:6px}
   .afp-toc ol{list-style:none;margin:6px 0 0;padding:0}
-  .afp-toc .afp-bdel{position:absolute;right:6px;top:6px}
   .afp-toc-go{color:var(--accent);text-align:left;padding:2px 0}
   .afp-kids,.afp-back{margin-top:22px;border-top:1px solid var(--line);padding-top:8px}
   .afp-kids h3,.afp-back h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 4px}

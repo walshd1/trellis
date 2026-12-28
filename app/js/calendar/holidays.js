@@ -65,7 +65,7 @@
     return n || (own ? IT("holiday", "Holiday") : "");
   }
   W.holidayOn = holidayOn;
-  const cnDay = n => W7Lunar.cnDay(n); // js/calendar/lunar.js (loads later; called only when drawing)
+  const cnDay = n => Lunar.cnDay(n); // js/calendar/lunar.js (loads later; called only when drawing)
   let lunarFmt = null;
   /** Chinese lunisolar date (Intl): day 1 shows the month name. → {text, label} | null */
   function lunarOf(d) {
@@ -107,7 +107,7 @@
   .w6u-hol{color:oklch(from var(--p1) clamp(var(--ink-min),l,var(--ink-max)) c h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
   .w6u-lunar{color:var(--muted)}
   .tc-ag-day h3 .w6u-calx{display:inline-flex;flex-direction:row;gap:6px;vertical-align:middle}
-  .tc-cell.w6u-holday .tc-dn{color:var(--p1)}
+  .tc-cell.w6u-holday:not(.today) .tc-dn{color:var(--p1)}
   .w6u-small{font-size:12.5px;margin:4px 0}
   `);
 })();

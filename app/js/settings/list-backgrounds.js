@@ -1,5 +1,5 @@
 /* Unsplash list backgrounds with the user's own access key (W7D, created by js/io/trello-handoff.js; prefix w7d, strings w7d.*):
- * search Unsplash (or the sync server's Unsplash proxy, W9P.unsplashServer), use a photo by its Unsplash URL, trigger the
+ * search Unsplash (or the sync server's Unsplash proxy, PagesStore.unsplashServer), use a photo by its Unsplash URL, trigger the
  * download endpoint and credit the photographer under the list. Draws inside the theme modal of js/settings/list-themes.js
  * (UX.themeOf). The key is kept on this device (META "w7dUnsplash"). Loads at start-up (index.html). ACT: form:w7d-uns-key,
  * w7d-uns-forget, form:w7d-uns-q, w7d-uns-use. Registers: AFTER (the credit line). Tests: test/wave7-data.smoke.js,
@@ -25,10 +25,10 @@
   const IMG_OK = u => /^https:\/\/images\.unsplash\.com\/[A-Za-z0-9\-._~/?=&%:+,]+$/.test(String(u || ""));
   W.uns = { results: [], q: "" };
   /** Search Unsplash photos for q, with the user's own access key or else the sync server's Unsplash proxy
-   * (W9P.unsplashServer); keeps only results whose photos are images.unsplash.com URLs in W.uns.results and sets the
+   * (PagesStore.unsplashServer); keeps only results whose photos are images.unsplash.com URLs in W.uns.results and sets the
    * message shown on errors, a refused key or no results. Redraws the photo panel before and after. */
   async function unsSearch(q) {
-    const key = UNS().key; const srv = !key && window.W9P && W9P.unsplashServer ? await W9P.unsplashServer() : null; // wave 9: the sync server's Unsplash proxy (operator key)
+    const key = UNS().key; const srv = !key && window.PagesStore && PagesStore.unsplashServer ? await PagesStore.unsplashServer() : null; // wave 9: the sync server's Unsplash proxy (operator key)
     if (!key && !srv) { say("uns", IT("unsNeedKey", "Add your Unsplash access key first."), "err"); return; }
     W.busy.uns = true; W.uns.q = q; reUns();
     try {
@@ -47,7 +47,7 @@
    * Unsplash gets a note instead. */
   function unsHTML(route) {
     if (!directNet()) return `<div class="w7d-uns"><div class="lbl">${esc(IT("unsTitle", "Photos from Unsplash"))}</div><p class="muted w7d-small">${esc(IT("unsPage", "Unsplash search needs the Trellis apps or the installed web app; this page can't reach Unsplash."))}</p></div>`;
-    const ownKey = UNS().key; const key = ownKey || (window.W9P && W9P.unsplashReady && W9P.unsplashReady()); const th = window.UX && UX.themeOf ? UX.themeOf(route) || {} : {}; const cr = th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;
+    const ownKey = UNS().key; const key = ownKey || (window.PagesStore && PagesStore.unsplashReady && PagesStore.unsplashReady()); const th = window.UX && UX.themeOf ? UX.themeOf(route) || {} : {}; const cr = th.credit && String(th.bg || "") === "url:" + th.credit.url ? th.credit : null;
     return `<div class="w7d-uns"><div class="lbl">${esc(IT("unsTitle", "Photos from Unsplash"))}</div>
       ${cr ? `<p class="w7d-small w7d-uns-cur">${creditHTML(cr)}</p>` : ""}
       ${key ? `<form class="hstack w7d-uns-f" data-form="w7d-uns-q" data-route="${esc(route)}" autocomplete="off"><input class="ctl" name="q" value="${esc(W.uns.q || "")}" placeholder="${esc(IT("unsPh", "Search photos, e.g. mountains"))}" aria-label="${esc(IT("unsPh", "Search photos, e.g. mountains"))}"><button class="btn sm" ${W.busy.uns ? "disabled" : ""}>${esc(W.busy.uns ? IT("unsBusy", "Searching…") : IT("unsGo", "Search"))}</button></form>
@@ -75,7 +75,7 @@
     else { const lt = Object.assign({}, S.settings.listThemes || {}); if (lt[route]) { lt[route] = Object.assign({}, lt[route], { credit }); setSetting("listThemes", lt); } }
     // Unsplash API guideline: tell Unsplash the photo was used (download endpoint)
     const key = UNS().key; if (p.dl && key && /^https:\/\/api\.unsplash\.com\//.test(p.dl)) Promise.resolve((W.test.fetch || fetch)(p.dl, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } })).catch(() => {});
-    else if (p.dl && !key && window.W9P && W9P.unsplashPing) W9P.unsplashPing(p.dl); // wave 9: through the sync server
+    else if (p.dl && !key && window.PagesStore && PagesStore.unsplashPing) PagesStore.unsplashPing(p.dl); // wave 9: through the sync server
     reUns(); drawCredit();
   };
   actLayers("w7d-uns-use");

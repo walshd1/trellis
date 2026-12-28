@@ -37,7 +37,7 @@ ok("ASP-01 the lazily loaded files are not start-up scripts; their start-up part
 });
 
 ok("ASP-02 each group names its files", () => {
-  assert.match(read("js/plane/plane.js"), /Lazy\.group\("planepages", \{ files: \["js\/plane\/plane-pages\.js", "js\/plane\/types-pages\.js"\]/);
+  assert.match(read("js/plane/plane.js"), /Lazy\.group\("planepages", \{ files: \["js\/plane\/plane-pages\.js", "js\/plane\/types-pages\.js"[\],]/); // the two split-out files lead; later lazy-only files (milestones.js) may follow
   assert.match(read("js/plane/pr-links.js"), /Lazy\.group\("planeimport", \{ files: \["js\/plane\/importers\.js"\]/);
   assert.match(read("js/projects/project-pages.js"), /Lazy\.group\("gantt", \{ files: \["js\/projects\/project-gantt\.js"\]/);
   assert.match(read("js/io/import-ui.js"), /Lazy\.group\("importers", \{ files: \["js\/taskwarrior\/tw-format\.js", /);
@@ -77,7 +77,7 @@ ok("ASP-05 start-up keeps what other start-up code calls synchronously", () => {
   assert.match(plane, /window\.planeProjectSettings = pid => \{/, "project settings open their dialog at once");
   assert.match(plane, /SWEEP_HOOKS\.push\(\(\) => sweepCycles\(\)\)/, "the cycle roll-over sweep stays at start-up");
   const pg = read("js/projects/project-pages.js");
-  assert.match(pg, /function ganttApply\(/, "ProjectUI.ganttApply stays at start-up (js/tasks/sp-vikunja-extras.js)");
+  assert.match(pg, /function ganttApply\(/, "ProjectUI.ganttApply stays at start-up (js/projects/gantt-keys.js)");
   const tw = read("js/taskwarrior/taskwarrior.js");
   assert.match(tw, /ACT\["twa-export"\] = \(\) => lzSrc\("js\/taskwarrior\/tw-format\.js"\)/, "the Taskwarrior export loads its format first");
 });

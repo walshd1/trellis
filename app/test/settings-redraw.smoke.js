@@ -29,6 +29,7 @@ const assert = require("node:assert");
     window.__rdB = 0;
     SETTINGS_SECTIONS.push({ id: "rdA", title: () => "Redraw A", html: () => `<form data-form="rd-a" autocomplete="off"><input class="ctl" name="q" aria-label="q"><input type="file" data-act-change="rd-file" hidden></form>` });
     SETTINGS_SECTIONS.push({ id: "rdB", title: () => "Redraw B", html: () => `<p class="rd-b">count ${window.__rdB}</p>` });
+    SETTINGS_SECTIONS.push({ id: "rdD", title: () => "Redraw D", html: () => `<form data-form="rd-d" autocomplete="off"><input class="ctl" name="email" aria-label="e"><input class="ctl" type="password" name="passphrase" aria-label="p"><span class="rd-d">${window.__rdD || 0}</span></form>` });
     SETTINGS_SECTIONS.push({ id: "rdC", title: () => "Redraw C", html: () => `<select class="ctl rd-sel" aria-label="c"><option value="a" selected>a</option><option value="b">b</option></select><input class="ctl rd-c2" aria-label="c2" value="x">` });
   });
   await open("settings/general");
@@ -99,6 +100,17 @@ const assert = require("node:assert");
   await ev(() => { document.querySelector("#viewBody .rd-sel").value = "b"; refreshSettings(); }); await frames();
   r = await same();
   ok(await ev(() => document.querySelector("#viewBody .rd-sel").value) === "a" && r.find(x => x[0] === "rdC")[1] === false && r.filter(x => x[0] !== "rdC").every(x => x[1]), "RD-11 a changed control not being typed into is put back by redrawing its section only");
+
+  // RD-13: an address typed into a form, then focus moved to the form's next field: a script's redraw of that section keeps
+  // the address (the field's change event used to drop the "typing" mark, and the redraw wiped it: accounts PAS-07 on WebKit)
+  await open("settings/general");
+  await p.fill('form[data-form="rd-d"] input[name="email"]', "robin@example.org");
+  await p.focus('form[data-form="rd-d"] input[name="passphrase"]');
+  await ev(() => new Promise(r => setTimeout(() => { window.__rdD = (window.__rdD || 0) + 1; refreshSettings(); r(); }, 0))); await frames();
+  ok(await p.inputValue('form[data-form="rd-d"] input[name="email"]') === "robin@example.org", "RD-13 a redraw after focus left a typed field keeps its text");
+  await p.fill('form[data-form="rd-d"] input[name="passphrase"]', "typed"); await ev(() => document.activeElement.blur());
+  await ev(() => new Promise(r => setTimeout(() => { window.__rdD = (window.__rdD || 0) + 1; refreshSettings(); r(); }, 0))); await frames();
+  ok(await ev(() => { const f = document.querySelector('form[data-form="rd-d"]'); return f.email.value === "robin@example.org" && f.passphrase.value === "typed" && f.querySelector(".rd-d").textContent === String(window.__rdD); }), "RD-13 with focus outside the form both typed fields survive and the section still updates");
 
   // RD-07..10: the Settings page is the "settingspage" Lazy group (js/settings/settings-page.js), out of start-up. With the
   // idle prefetch held back, everything that needs it loads it first: a deep link, openSettingsAt, settings in Ctrl+K.

@@ -4,7 +4,7 @@
  * src/cluster/proxy.js): e-mail parsing in linear time, the e-mail lookup key, signed single-use tokens, passphrase hashing
  * (scrypt, the same format and cost as the administrators' passwords in src/admin.js, but asynchronous so a sign-in never
  * blocks the event loop), and the ZIP writer of the self-service export (src/account-zip.js, re-exported here: stored entries,
- * ZIP64 past 4 GiB or 65535 entries). Node built-ins only. Tests: test/p-accounts.test.js, test/p-accounts-zip64.test.js.
+ * ZIP64 past 4 GiB or 65535 entries). Node built-ins only. Tests: test/accounts.test.js, test/accounts-zip64.test.js.
  */
 const crypto = require("node:crypto");
 
@@ -123,6 +123,7 @@ function appOrigins(raw) {
 
 /** "Authorization: Bearer tas_…": the account session the app on a listed origin presents (src/accounts.js presented,
  * src/cluster/proxy.js routing by session) → match[1] = the token. */
+const SESSION_COOKIE_RE = /^tas_[A-Za-z0-9_.-]{40,80}$/; // a session cookie's value (src/accounts.js; the cluster proxy routes by it)
 const SESSION_BEARER_RE = /^Bearer\s+(tas_[A-Za-z0-9_.-]{40,80})\s*$/;
 /** A session's public id: what the app sends as X-Trellis-Session so signed answers name the session they were made for
  * (src/transport-sec.js; the session token itself never leaves the cookie). 22 base64url characters. */
@@ -131,4 +132,4 @@ const sessionId = token => require("node:crypto").createHash("sha256").update("t
 /* ---------- the export's ZIP writer and reader (src/account-zip.js: stored entries, ZIP64 when needed) ---------- */
 const { zipWriter, readZip } = require("./account-zip");
 
-module.exports = { appOrigins, parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, SESSION_BEARER_RE, sessionId, PW_MIN, PW_MAX, EMAIL_MAX };
+module.exports = { appOrigins, parseEmail, emailKey, signToken, checkToken, mac, hashPassphrase, checkPassphrase, passphraseProblem, zipWriter, readZip, sha256, SESSION_BEARER_RE, SESSION_COOKIE_RE, sessionId, PW_MIN, PW_MAX, EMAIL_MAX };

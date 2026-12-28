@@ -42,6 +42,8 @@ const count = (ev, sys) => ev(s => Object.values(S.tasks).filter(t => !t.deleted
      automatic backups (Todoist 114, SP-D03); #settings/import opens the Data page; works at 400 px in dark mode */
   await T("IO-S01", async ({ p, ev, ok, go }) => {
     await go("settings/import");
+    // the backups section (Lazy.settings, js/io/backups-settings.js) is drawn once its group has loaded
+    await p.waitForFunction(() => /Back up automatically/.test(document.querySelector("#viewBody").textContent), null, { timeout: 10000 }).catch(() => {});
     const t = await p.locator("#viewBody").innerText();
     ok(/Vikunja export/.test(t) && /Trello/.test(t) && /Microsoft To Do/.test(t) && /WeKan/.test(t) && /Planka/.test(t), "Vikunja, Trello, Microsoft To Do, WeKan and Planka importers on #settings/import");
     ok(/Apple Reminders/.test(t) && /TaskPaper/.test(t) && /Obsidian/.test(t), "Apple Reminders, TaskPaper and Obsidian importers");

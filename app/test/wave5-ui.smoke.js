@@ -1,4 +1,4 @@
-/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, super-productivity-extras.js, habits-and-focus.js, things-extras.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
+/* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, task-key-actions.js, break-and-done-sounds.js, js/projects/project-complete.js, habits-and-focus.js, magic-plus.js, when-typed.js, js/settings/things-evening-keys.js, js/projects/project-from-task.js, js/settings/adding-and-planning.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
    Test ids W5U-xx are cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave5-ui.smoke.js */
 "use strict";
 const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -300,7 +300,10 @@ const T = async (id, fn, o = {}) => {
   /* W5U-14 Voice dictation through the Web Speech API (fake recogniser), and nothing when it's absent */
   const FAKE_SR = () => { window.__srs = []; window.webkitSpeechRecognition = class { constructor() { window.__srs.push(this); } start() { setTimeout(() => this.onstart && this.onstart(), 10); setTimeout(() => { const res = [Object.assign([{ transcript: "buy milk tomorrow" }], { isFinal: true })]; this.onresult && this.onresult({ resultIndex: 0, results: res }); }, 40); } stop() { setTimeout(() => this.onend && this.onend(), 10); } }; delete window.SpeechRecognition; };
   await T("W5U-14", async ({ ev, ok, p, wait, go }) => {
-    await go("inbox"); ok(await p.locator('#qaForm [data-act="px-dict"]').count() === 1, "microphone button in quick add");
+    await go("inbox");
+    // the button is drawn by the lazily loaded "ai" group (js/ai/speech-and-suggestions.js): wait for it rather than look once
+    await p.waitForSelector('#qaForm [data-act="px-dict"]', { state: "attached", timeout: 10000 }).catch(() => {});
+    ok(await p.locator('#qaForm [data-act="px-dict"]').count() === 1, "microphone button in quick add");
     await p.click('#qaForm [data-act="px-dict"]'); await wait(150);
     ok(await p.inputValue("#qa") === "buy milk tomorrow", "dictated text lands in quick add");
     await p.click('#qaForm [data-act="px-dict"]'); await wait(100);

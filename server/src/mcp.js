@@ -17,6 +17,10 @@
  * JSON-RPC batches: protocol 2025-06-18 removed them, so a batch is refused (400) when the request names that revision
  * or a later one (MCP-Protocol-Version, or an initialize inside the batch); older revisions keep them (at most 50).
  *
+ * Changes to one record (trellis_add_task, trellis_update_task, trellis_delete_task to Trash, trellis_add_project,
+ * trellis_update_project) follow the REST API's rules for the same change (src/handlers/records.js): the same field
+ * checks (src/trellis.js), the same project limit, expectedVersion as If-Match. No tool removes anything for good.
+ *
  * Methods: initialize, notifications/*, ping, tools/list, tools/call. Every tool declares an outputSchema and returns
  * structuredContent; task records carry an origin (where the text came from: capture, email, webhook, form, imap,
  * gmail, a task source …) so a client can treat text from outside the library with care.
@@ -44,6 +48,8 @@ const ORIGIN = { type: ["string", "null"], description: "Where the task's text c
 const TASK_BRIEF = obj({ id: { type: "string" }, title: { type: "string" }, status: { type: "string" }, projectId: { type: ["string", "null"] }, due: { type: ["string", "null"] }, start: { type: ["string", "null"] }, tags: { type: "array", items: { type: "string" } }, contexts: { type: "array", items: { type: "string" } }, priority: { type: "number" }, completedAt: { type: ["number", "null"] }, origin: ORIGIN });
 const TASK_OBJ = obj({ id: { type: "string" }, title: { type: "string" }, status: { type: "string" }, origin: ORIGIN });
 const MUTATED = obj(Object.assign({ ok: { type: "boolean" }, version: { type: "string" }, task: TASK_OBJ, next: { type: ["object", "null"] }, already: { type: "boolean" } }, ERR));
+const SECTIONS = { type: "array", items: obj({ id: { type: "string" }, name: { type: "string" } }) };
+const PROJECT_OUT = obj(Object.assign({ ok: { type: "boolean" }, project: obj({ id: { type: "string" }, name: { type: "string" }, status: { type: ["string", "null"] }, sections: SECTIONS }) }, ERR));
 const OUTPUT = {
   trellis_get_data: obj(Object.assign({ format: { type: "string" }, version: { type: "integer" }, tasks: { type: "object" }, projects: { type: "object" }, settings: { type: "object" }, tombstones: { type: "object" }, etag: { type: "string" } }, ERR)),
   trellis_put_data: obj(Object.assign({ ok: { type: "boolean" }, stats: { type: ["object", "null"] }, etag: { type: "string" } }, ERR)),
@@ -52,10 +58,11 @@ const OUTPUT = {
   trellis_sync_sources: obj(Object.assign({ ok: { type: "boolean" }, sources: { type: "array", items: { type: "object" } } }, ERR)),
   trellis_notifications: obj(Object.assign({ ok: { type: "boolean" }, smtpConfigured: { type: "boolean" }, email: { type: ["object", "null"] } }, ERR)),
   trellis_complete_task: MUTATED, trellis_archive_task: MUTATED, trellis_reopen_task: MUTATED, trellis_restore_task: MUTATED,
+  trellis_add_task: MUTATED, trellis_update_task: MUTATED, trellis_delete_task: MUTATED, trellis_add_project: PROJECT_OUT, trellis_update_project: PROJECT_OUT,
   trellis_list_people: obj(Object.assign({ people: { type: "array", items: { type: "object" } } }, ERR)),
   trellis_list_tasks: obj(Object.assign({ tasks: { type: "array", items: TASK_BRIEF }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
   trellis_get_task: obj(Object.assign({ task: TASK_OBJ, version: { type: "string" }, origin: ORIGIN }, ERR)),
-  trellis_list_projects: obj(Object.assign({ projects: { type: "array", items: obj({ id: { type: "string" }, name: { type: "string" }, status: { type: ["string", "null"] }, openTasks: { type: "integer" } }) }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
+  trellis_list_projects: obj(Object.assign({ projects: { type: "array", items: obj({ id: { type: "string" }, name: { type: "string" }, status: { type: ["string", "null"] }, openTasks: { type: "integer" }, sections: SECTIONS }) }, total: { type: "integer" }, nextCursor: { type: ["string", "null"] } }, ERR)),
 };
 /* The tools (src/mcp-tools.js, shared with the stdio helper), each with its output schema. */
 const TOOLS = SERVER_TOOLS.map(t => Object.freeze(Object.assign({}, t, { outputSchema: OUTPUT[t.name] })));
@@ -66,8 +73,10 @@ const NEEDS = {
   trellis_get_data: ["read"], trellis_search: ["read"], trellis_list_people: ["read"], trellis_list_tasks: ["read"], trellis_get_task: ["read"], trellis_list_projects: ["read"],
   trellis_capture: ["capture"], trellis_put_data: ["read", "write"], trellis_sync_sources: ["write"], trellis_notifications: ["write"],
   trellis_complete_task: ["write"], trellis_archive_task: ["write"], trellis_reopen_task: ["write"], trellis_restore_task: ["write"],
+  trellis_add_task: ["write"], trellis_update_task: ["write"], trellis_delete_task: ["write"], trellis_add_project: ["write"], trellis_update_project: ["write"],
 };
-const PROJECT_OK = new Set(["trellis_search", "trellis_list_tasks", "trellis_get_task", "trellis_list_projects", "trellis_capture", "trellis_complete_task", "trellis_archive_task", "trellis_reopen_task", "trellis_restore_task"]);
+const PROJECT_OK = new Set(["trellis_search", "trellis_list_tasks", "trellis_get_task", "trellis_list_projects", "trellis_capture", "trellis_complete_task", "trellis_archive_task", "trellis_reopen_task", "trellis_restore_task",
+  "trellis_add_task", "trellis_update_task", "trellis_delete_task"]); // held to the secret's projects the way the REST API holds a project-limited token (handlers/records.js)
 /** Whether grant may call tool name (an unknown tool: false). */
 function allowed(grant, name) {
   const need = Object.hasOwn(NEEDS, name) ? NEEDS[name] : null; if (!need) return false;
@@ -98,6 +107,34 @@ function readCursor(c, f) {
 }
 const pageLimit = v => (Number.isInteger(v) ? Math.min(200, Math.max(1, v)) : 50);
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/* Structured changes (trellis_add_task, trellis_update_task, trellis_add_project, trellis_update_project). */
+const ADD_TASK_FIELDS = ["notes", "projectId", "sectionId", "status", "due", "start", "tags", "contexts", "priority"];
+const ADD_PROJECT_FIELDS = ["name", "notes", "areaId", "parentId", "start", "due"];
+const MAX_STEPS = 200, MAX_SECTIONS = 50, MAX_PROJECT_SECTIONS = 200;
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
+const bad = msg => new T.HttpError(400, msg);
+/** A list of at most max non-empty texts of at most len characters (trimmed), or null when v is absent; anything else is a 400. */
+function texts(v, what, max, len) {
+  if (v === undefined) return null;
+  if (!Array.isArray(v) || v.length > max || !v.every(x => typeof x === "string" && x.trim() && x.length <= len)) throw bad(`${what} is a list of at most ${max} texts of at most ${len} characters`);
+  return v.map(x => x.trim());
+}
+const sectionsOf = p => (Array.isArray(p.sections) ? p.sections : []).filter(x => x && typeof x.id === "string").map(x => ({ id: x.id, name: typeof x.name === "string" ? x.name : "" }));
+const projectOut = p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, parentId: p.parentId || null, start: p.start || null, due: p.due || null, sections: sectionsOf(p) });
+/** Add sections named names to project p (records {id, title, name}, as the app makes them); at most MAX_PROJECT_SECTIONS in all. */
+function addSections(p, names) {
+  if (!names || !names.length) return;
+  const cur = Array.isArray(p.sections) ? p.sections : [];
+  if (cur.length + names.length > MAX_PROJECT_SECTIONS) throw bad(`a project holds at most ${MAX_PROJECT_SECTIONS} sections`);
+  p.sections = cur.concat(names.map(name => ({ id: T.newId(), title: name, name })));
+}
+/** Refuse a sectionId that is not a section of the task's project (a task in no project has no section). */
+function checkSection(s, projectId, sectionId) {
+  if (sectionId === undefined || sectionId === null) return;
+  const p = projectId && s.projects && Object.hasOwn(s.projects, projectId) ? s.projects[projectId] : null;
+  if (!p || !sectionsOf(p).some(x => x.id === sectionId)) throw bad("sectionId is not a section of the task's project");
+}
 
 const rpcError = (id, code, message, data) => ({ jsonrpc: "2.0", id: id ?? null, error: Object.assign({ code, message }, data ? { data } : {}) });
 const rpcResult = (id, result) => ({ jsonrpc: "2.0", id, result });
@@ -175,6 +212,54 @@ function createMcpHandler(service, { integrations = null, audit = null } = {}) {
           });
           return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r));
         }
+        case "trellis_add_task": {
+          const quick = typeof args.input === "string" && !!args.input.trim();
+          if (!quick && (typeof args.title !== "string" || !args.title.trim())) return toolResult({ error: "send `title` or quick-add `input`", status: 400 }, true);
+          if (quick && args.input.length > 2000) return toolResult({ error: "input is too long", status: 400 }, true);
+          const steps = texts(args.checklist, "checklist", MAX_STEPS, 500);
+          const r = await service.mutate(ns, (s, n) => { // as POST /v1/tasks (handlers/records.js), the project limit included
+            let fields, explicitStatus = false;
+            if (quick) ({ fields, explicitStatus } = T.fieldsFromQuickAdd(s, args.input, n, { allowProjectCreation: !lim })); else fields = { title: args.title.trim() };
+            const extra = T.cleanTaskFields(pick(args, ADD_TASK_FIELDS), { allowTitle: false });
+            if (lim) { const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId; if (!pid) extra.projectId = grant.projects[0]; else if (!lim.has(pid)) throw new T.HttpError(403, "this secret can't add tasks to that project"); }
+            const made = Object.assign(fields, extra);
+            checkSection(s, made.projectId, made.sectionId);
+            if (steps) made.steps = steps.map(text => ({ id: T.newId(), text, done: false }));
+            return { task: T.createTask(s, made, n, { explicitStatus: !!explicitStatus || "status" in extra, by: "mcp" }) };
+          });
+          return toolResult({ ok: true, version: T.taskVersion(r.task), task: withOrigin(r.task) });
+        }
+        case "trellis_update_task": case "trellis_delete_task": {
+          const id = typeof args.id === "string" ? args.id : "";
+          if (!id) return toolResult({ error: "send `id`", status: 400 }, true);
+          const fields = args.fields;
+          if (name === "trellis_update_task" && (!fields || typeof fields !== "object" || Array.isArray(fields))) return toolResult({ error: "send `fields` (an object)", status: 400 }, true);
+          const ver = typeof args.expectedVersion === "string" ? args.expectedVersion : null;
+          const r = await service.mutate(ns, (s, n) => { // as PATCH and DELETE /v1/tasks/:id
+            const cur = T.getTask(s, id);
+            if (lim && !lim.has(cur.projectId)) throw new T.HttpError(404, "task not found");
+            if (name === "trellis_delete_task") return { task: T.deleteTask(s, id, n) };
+            if (lim && fields.projectId !== undefined && !lim.has(fields.projectId)) throw new T.HttpError(403, "this secret can't move tasks to that project");
+            T.checkVersion(cur, ver);
+            if (fields.sectionId !== undefined) checkSection(s, fields.projectId !== undefined ? fields.projectId : cur.projectId, fields.sectionId);
+            return T.patchTask(s, id, fields, n);
+          });
+          return toolResult(Object.assign({ ok: true, version: T.taskVersion(r.task) }, r, { task: withOrigin(r.task) }));
+        }
+        case "trellis_add_project": case "trellis_update_project": {
+          const adding = name === "trellis_add_project";
+          const names = texts(adding ? args.sections : args.addSections, adding ? "sections" : "addSections", MAX_SECTIONS, 200);
+          const id = typeof args.id === "string" ? args.id : "";
+          if (!adding && !id) return toolResult({ error: "send `id`", status: 400 }, true);
+          const fields = adding ? pick(args, ADD_PROJECT_FIELDS) : args.fields === undefined ? {} : args.fields;
+          if (!fields || typeof fields !== "object" || Array.isArray(fields)) return toolResult({ error: "`fields` is an object", status: 400 }, true);
+          const p = await service.mutate(ns, (s, n) => { // as POST and PATCH /v1/projects
+            const pr = adding ? T.createProject(s, fields, n) : T.patchProject(s, id, fields, n);
+            addSections(pr, names);
+            return pr;
+          });
+          return toolResult({ ok: true, project: projectOut(p) });
+        }
         case "trellis_list_people": {
           const { snapshot } = await service.getPlain(ns);
           return toolResult({ people: T.listPeople(snapshot, { deleted: args.deleted === true }) });
@@ -213,7 +298,7 @@ function createMcpHandler(service, { integrations = null, audit = null } = {}) {
           let list = T.listProjects(snapshot, { query });
           if (lim) list = list.filter(p => lim.has(p.id));
           const open = new Map(); for (const t of T.listTasks(snapshot, {})) if (t.projectId) open.set(t.projectId, (open.get(t.projectId) || 0) + 1);
-          const page = list.slice(offset, offset + limit).map(p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, openTasks: open.get(p.id) || 0 }));
+          const page = list.slice(offset, offset + limit).map(p => ({ id: p.id, name: p.name || "", status: p.status || null, areaId: p.areaId || null, openTasks: open.get(p.id) || 0, sections: sectionsOf(p) }));
           return toolResult({ projects: page, total: list.length, nextCursor: offset + limit < list.length ? makeCursor(offset + limit, f) : null });
         }
         default:
@@ -253,7 +338,7 @@ function createMcpHandler(service, { integrations = null, audit = null } = {}) {
           protocolVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: SERVER_INFO,
-          instructions: "Trellis Sync: use trellis_get_data to read the user's Trellis snapshot and trellis_put_data to merge changes back (it merges, never overwrites). trellis_capture adds an Inbox task; trellis_search finds tasks and projects; trellis_notifications reads or changes e-mail reminders and the daily digest.",
+          instructions: "Trellis Sync: use trellis_get_data to read the user's Trellis snapshot and trellis_put_data to merge changes back (it merges, never overwrites). trellis_capture adds an Inbox task; trellis_add_task, trellis_update_task and trellis_delete_task (to Trash) change one task, trellis_add_project and trellis_update_project one project; trellis_search finds tasks and projects; trellis_notifications reads or changes e-mail reminders and the daily digest.",
         });
       }
       case "ping": return rpcResult(id, {});

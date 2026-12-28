@@ -72,7 +72,7 @@
   });
 
   /* 7c. Monthly lunar repeat: every month on the same day of the Chinese lunisolar calendar (Intl, ICU). */
-  const lunarDay = d => { if (typeof W7Lunar !== "undefined") { const l = W7Lunar.toLunar(d); if (l) return l.day; } /* w7d: embedded table */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { day: "numeric" }).formatToParts(parseYmd(d)); return +((p.find(x => x.type === "day") || {}).value || 0) || null; } catch (e) { return null; } };
+  const lunarDay = d => { if (typeof Lunar !== "undefined") { const l = Lunar.toLunar(d); if (l) return l.day; } /* w7d: embedded table */ try { const p = new Intl.DateTimeFormat("en-u-ca-chinese", { day: "numeric" }).formatToParts(parseYmd(d)); return +((p.find(x => x.type === "day") || {}).value || 0) || null; } catch (e) { return null; } };
   /** The next day with the same lunar day of month (15 to 62 days on; a 30th falls back to the 29th of a short month); null when none. */
   function lunarMonthNext(d) {
     const want = lunarDay(d); if (!want) return null; let lastShort = null;
@@ -89,7 +89,7 @@
     const t = S.tasks[S.openId]; const sel = $('#drawer select[data-act-change="tt-srep"]');
     if (t && sel && !sel.querySelector('option[value="lunarM"]')) { const o = document.createElement("option"); o.value = "lunarM"; o.textContent = IT("lunarM", "Every month on this lunar day"); if ((t.ttRepeat || {}).kind === "lunarM") o.selected = true; sel.appendChild(o); }
     if (t && t.uncompletable) { const c = $('#drawer .d-title .check[data-act="toggle"]'); if (c) c.outerHTML = `<span class="w5u-nocheck" aria-hidden="true"></span>`; }
-    W.whenInject(t); // js/tasks/things-extras.js
+    W.whenInject(t); // js/tasks/when-typed.js
   });
   if (ACT["tt-srep"]) Layers.add("act:tt-srep", (args, inner) => { const el = args[0], e = args[1], c = args[2]; const r = inner(args); const t = S.tasks[c.id]; if (el.value === "lunarM" && t && !t.due) updateTask(t.id, { due: today() }); return r; });
   COMPLETE_HOOKS.push((t, next) => {
@@ -100,7 +100,7 @@
     toast(IT("lunarNext", "Next on {when}", { when: fmtWhen(due) }), () => purgeTask(nt.id));
   });
 
-  /* 7d. More ambient sounds (Web Audio, generated; js/tasks/todoist-ticktick-extras.js plays them): ocean waves, wind, fireplace, stream. */
+  /* 7d. More ambient sounds (Web Audio, generated; js/tasks/pomodoro-options.js plays them): ocean waves, wind, fireplace, stream. */
   const MORE_NOISE = () => [["ocean", IT("noiseOcean", "Ocean waves")], ["wind", IT("noiseWind", "Wind")], ["fire", IT("noiseFire", "Fireplace")], ["stream", IT("noiseStream", "Stream")]];
   window.w5uNoiseBuffer = (ac, kind) => {
     if (!MORE_NOISE().some(x => x[0] === kind)) return null;

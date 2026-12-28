@@ -1,6 +1,6 @@
 # Trellis Sync Server
 
-A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with no npm dependencies. It stores each account as a JSON file on disk and offers:
+A small sync backend for the [Trellis](../README.md) task manager that you host yourself. It is one Node 24 process with one small npm package (`jose`, for signed tokens; run `npm ci` once). It stores each account as a JSON file on disk and offers:
 
 - **Delta sync** (`POST /v1/delta`). Devices exchange only the changes since they last synced, by a per-device version vector; the server merges them with the same code as a snapshot upload and keeps a bounded log of changes per sync space (see [Delta sync](#delta-sync)).
 - **Snapshot sync** (`GET`/`PUT /v1/data`). The server merges each upload into its own copy with the same merge code the Trellis apps use (`vendor/sync-merge.js`, from app/lib/sync-merge.js). It never overwrites blindly.
@@ -24,7 +24,7 @@ License: MIT. The design follows the *documented behaviour* of Mindwtr Cloud. No
 server/
   src/            server code (server.js entry, app.js routes, merge.js, store.js, mcp.js, broker.js, ics.js, caldav.js, ical.js,
                   integrations.js, smtp.js, webapp.js, mcp-stdio.js, cli.js + cli/ …)
-  vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync, integrations-extra)
+  vendor/         pure Trellis modules copied from ../app/js by `npm run vendor -- ../app` (engine, recur, parse, sync-merge, sources and the other pure modules)
   client/         trellis-sync-http.js: drop-in providers for Trellis apps
   test/           node --test suites
 ```
@@ -33,6 +33,7 @@ server/
 
 ```bash
 cd server
+npm ci --ignore-scripts         # once: the server's one package (jose), from its lockfile
 export TRELLIS_SYNC_TOKENS="$(openssl rand -base64 32 | tr -d '=+/')"
 export TRELLIS_SYNC_DATA_DIR=./data TZ=Europe/London
 npm start                       # listens on :8787
@@ -983,7 +984,7 @@ others within about a second.
 | Route | Who | Notes |
 | --- | --- | --- |
 | `GET /v1/live?tab=<id>` | member (viewer+) | SSE: `hello {me, tab, e2e, peers, cursors, at}` (what the others sent in the last 30 s), then `changed {by, at}` (the space's data changed; `by` = the writing member), `presence`, `cursor`, `op`, `member {member, event}` (roster changed: read the space again), `leave {member, tab?}`, `bye {reason}` (the stream ends: `removed`, `left`, `deleted`), `: ping` every 25 s. At most 4 streams per member, 64 per space, `TRELLIS_SYNC_LIVE_MAX_SUBS` in all. A server token gets `404` (personal libraries use `/v1/events`). |
-| `POST /v1/live` | member (viewer+) | One message ≤ 4 KB, nesting ≤ 8: `{kind: "presence", tab, view, rec?: {coll, id}, on?}`, `{kind: "cursor", tab, rec, field, seg, a, h}` (block-editor positions `{b, n, i, o, pre?}`) or `{kind: "cursor", tab, rec, canvas: {x, y}, sel}` (whiteboard), `{kind: "op", tab, rec, field, seg, block, base, q, ops}` (step S7: at most 200 ops of one block's live session, checked with the vendored `lib/seq-text.js`), `{kind: "sync", tab, rec, field, seg, block, base, want: true}` (ask for a live session's state) and `{kind: "sync", …, to, toTab, nonce, part, parts, state}` (one piece, at most 3,600 characters and 64 pieces, of the answer; delivered only to member `to`, tab `toTab`), and `{kind: "changed"}` (`op`, `sync` and `changed`: editor+, else `403 live_forbidden`) → `202 {ok, delivered}`. Ops are relayed, never stored or applied. The message is rebuilt from the known fields only and stamped with the sender's member id and name from `space.json`; it reaches the space's other members only. `400 live_bad_message`, `413 live_too_large`, `429 live_rate`; end-to-end spaces take only `changed` and `{kind: "sealed", tab, w, epoch, kid, ctr, iv, data, sig?, to?, toTab?}` (step S8: every other message sealed by the members; `w` marks op / sync and needs editor; `to` delivers to one member; nothing kept; `403 live_e2e` for other kinds there, `400` for `sealed` in a plain space). |
+| `POST /v1/live` | member (viewer+) | One message ≤ 4 KB, nesting ≤ 8: `{kind: "presence", tab, view, rec?: {coll, id}, on?}`, `{kind: "cursor", tab, rec, field, seg, a, h}` (block-editor positions `{b, n, i, o, pre?}`) or `{kind: "cursor", tab, rec, canvas: {x, y}, sel}` (whiteboard), `{kind: "op", tab, rec, field, seg, block, base, q, ops}` (step S7: at most 200 ops of one block's live session, each a Yjs update of the block's text, checked with the vendored `lib/live-text.js`), `{kind: "sync", tab, rec, field, seg, block, base, want: true}` (ask for a live session's state) and `{kind: "sync", …, to, toTab, nonce, part, parts, state}` (one piece, at most 3,600 characters and 64 pieces, of the answer; delivered only to member `to`, tab `toTab`), and `{kind: "changed"}` (`op`, `sync` and `changed`: editor+, else `403 live_forbidden`) → `202 {ok, delivered}`. Ops are relayed, never stored or applied. The message is rebuilt from the known fields only and stamped with the sender's member id and name from `space.json`; it reaches the space's other members only. `400 live_bad_message`, `413 live_too_large`, `429 live_rate`; end-to-end spaces take only `changed` and `{kind: "sealed", tab, w, epoch, kid, ctr, iv, data, sig?, to?, toTab?}` (step S8: every other message sealed by the members; `w` marks op / sync and needs editor; `to` delivers to one member; nothing kept; `403 live_e2e` for other kinds there, `400` for `sealed` in a plain space). |
 
 Nothing is stored: messages live in memory (the last presence and cursor of each member's tab for 30 s) and never touch
 `DATA_DIR`. Removing a member or deleting the space closes its streams at once (`bye`), and every ping re-checks that the
@@ -1029,7 +1030,7 @@ In each app, open Settings → Sync → Self-hosted and enter the server URL and
 ## Adding an integration
 
 An integration (a module that talks to an outside service for a library: `src/integrations.js`, `int-*.js`,
-`w10-int.js`, `imap-watch.js`) is a factory, `createX({store, service, config, clock, logger, audit, ...})`, wired in
+`push-hooks.js`, `imap-watch.js`) is a factory, `createX({store, service, config, clock, logger, audit, ...})`, wired in
 `src/compose.js`. It returns an object with these parts; only `route` is required.
 
 | Part | What it is | Shared helper |
@@ -1040,7 +1041,7 @@ An integration (a module that talks to an outside service for a library: `src/in
 | outgoing requests | Every request to an outside address goes through `safeFetch` with a named profile (allow-list, redirect rule, time and size limits). Add a profile; never call `createSafeFetch` in the module (`test/fetch-profiles.test.js` FP-01). | `src/fetch-profiles.js` |
 | `publicRoute(req, res, p, ctx)` | Optional unauthenticated paths: incoming webhooks, OAuth return pages. Add its prefix to the public stage of `src/request-stages.js`, declare the paths in the gate, check the signature in constant time and use the `throttled` and `authFailed` callbacks it passes. | `src/request-stages.js` |
 
-Test it against local fakes of the outside service (as `test/qa-nextcloud.test.js` and `test/qc-omniproject.test.js`
+Test it against local fakes of the outside service (as `test/nextcloud.test.js` and `test/omniproject.test.js`
 do); a test never calls a real provider.
 
 ## Connecting a new provider
@@ -1164,7 +1165,7 @@ curl -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/jso
 
 The answer carries the secret once (`token`) and the `url` to use (`https://sync.example.com/mcp`). `GET /v1/mcp-keys` lists the secrets without their values; `DELETE /v1/mcp-keys/<id>` revokes one.
 
-- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
+- **Scopes.** `read` (the default) allows the read tools; `capture` allows `trellis_capture` only; `write` allows capture, the lifecycle tools, the change tools (`trellis_add_task`, `trellis_update_task`, `trellis_delete_task`, `trellis_add_project`, `trellis_update_project`), `trellis_put_data`, `trellis_notifications` and `trellis_sync_sources`. `trellis_put_data` needs `read` and `write`. The server checks the scope on every call: `tools/list` shows only the allowed tools, and any other call gets a `403` tool error.
 - **Project limit.** `projects: ["<id>", …]` limits the secret to tasks in those projects. Such a secret cannot use the whole-snapshot tools (`trellis_get_data`, `trellis_put_data`), the account tools (`trellis_notifications`, `trellis_sync_sources`) or `trellis_list_people`. For a project-limited or capture-only secret, `trellis_capture` takes the text as the title, as sent, and the task lands in the Inbox (no quick add, so the text cannot pick or create a project).
 - **Expiry.** `expiresAt` (ISO time) or `expiresInDays`. An expired or unknown secret gets `401` with `WWW-Authenticate: Bearer`, and counts as a failed login for the IP throttle.
 - **Path form.** `pathForm: true` also accepts the named secret as `/mcp/<secret>` for clients that cannot send a header. It keeps the secret's scopes and is not recommended.
@@ -1178,6 +1179,15 @@ Read tools for both forms:
 - `trellis_get_task`: `{id}`. One task in full.
 - `trellis_list_projects`: `{query?, cursor?, limit?}`. Live projects with their open task counts, paged the same way.
 - `trellis_search`: `{query, limit?}`.
+
+Change tools for both forms (scope `write`; the same field checks as the REST API, and nothing is removed for good):
+
+- `trellis_add_task`: `{title | input, notes?, projectId?, sectionId?, status?, due?, start?, tags?, contexts?, priority?, checklist?}`. `input` is quick-add text; `checklist` is a list of step texts (at most 200); `sectionId` must be a section of the task's project. The task's origin is `mcp`.
+- `trellis_update_task`: `{id, fields, expectedVersion?}`. `fields` as `PATCH /v1/tasks/:id`; `expectedVersion` is the task's version (a changed task is refused with 412).
+- `trellis_delete_task`: `{id}`. Moves the task to Trash; `trellis_restore_task` brings it back. Marked destructive, so a client asks first.
+- `trellis_add_project`: `{name, notes?, areaId?, parentId?, start?, due?, sections?}`. `sections` is a list of section names (at most 50); the answer and `trellis_list_projects` carry each section's id.
+- `trellis_update_project`: `{id, fields?, addSections?}`. `fields` as `PATCH /v1/projects/:id`.
+- A project-limited secret may use the three task tools, held to its projects as a project-limited API token is: a new task with no project lands in the secret's first project, quick add cannot file elsewhere or create a project, and a task cannot be moved out. It cannot use the two project tools.
 
 Every tool declares an `outputSchema` and returns `structuredContent` next to the text. Tasks carry an `origin` field (`source:<system>`, `form`, or who created it) when it is known.
 
@@ -1298,11 +1308,11 @@ Wave 12 added `clickup` (personal token), `trello` (API key in `user` + token) a
 | `shortcut` | API token (`Shortcut-Token`) | `GET /api/v3/search/stories?query=owner:<me>` | `PUT /api/v3/stories/{id}` with the workflow's done / unstarted state |
 | `trac` | `baseUrl`, login in `user` + password (XML-RPC plug-in's JSON-RPC at `/login/rpc`, Basic) | `ticket.query` owner = login, then `ticket.get` | `ticket.update` action resolve (fixed) / reopen |
 
-OmniProject, the hub over Jira, ServiceNow, SAP and its other connectors (`omniproject`; `vendor/omniproject-source.js` from the app's `lib/omniproject-source.js`, extras in `src/int-omniproject.js`): `baseUrl` + a read-only API token (Bearer), the assignee identities in `user`, an optional project-id filter in `planId`. Fetches `GET /api/projects`, each project's `GET /api/projects/{id}/issues` and `GET /api/tasks`, keeping only id, title, status, due date and link. Write-back sends `PATCH` with `origin: "trellis"`, which today's OmniProject refuses for API tokens (403). Connect, connectors and projects, notifications through the hub and the webhook refresh (`POST /omni/in/<secret>`): docs/integrations/omniproject.md. Tested against a local stand-in only (`test/qc-omniproject.test.js`).
+OmniProject, the hub over Jira, ServiceNow, SAP and its other connectors (`omniproject`; `vendor/omniproject-source.js` from the app's `lib/omniproject-source.js`, extras in `src/int-omniproject.js`): `baseUrl` + a read-only API token (Bearer), the assignee identities in `user`, an optional project-id filter in `planId`. Fetches `GET /api/projects`, each project's `GET /api/projects/{id}/issues` and `GET /api/tasks`, keeping only id, title, status, due date and link. Write-back sends `PATCH` with `origin: "trellis"`, which today's OmniProject refuses for API tokens (403). Connect, connectors and projects, notifications through the hub and the webhook refresh (`POST /omni/in/<secret>`): docs/integrations/omniproject.md. Tested against a local stand-in only (`test/omniproject.test.js`).
 
 On a redirect to another host the source fetcher drops `Authorization`, `X-BUGZILLA-API-KEY` and `Shortcut-Token`, and refuses to resend a request body there.
 
-**Title / project templates and label map** (Bugwarrior's per-service templates; Taskwarrior audit row 230): any source except the two-way Microsoft lists takes `titleTpl` (for example `{title} ({repo}#{number})`), `projectTpl` (for example `{repo}`: the project, made on first use) and `labelMap` (`[{label, to}]`, at most 50; `to` is `tag:<name>` (an empty name drops the tag), `priority:H|M|L|0–5` or `prop:<Property>=<value>`, a property of the task's project; rows whose target doesn't read are dropped) in `PATCH /v1/integrations`, and `GET` shows them. Placeholders: `{title}` (the item's own title), `{repo}` (repository or tracker project), `{number}`, `{id}` (the identifier the default title shows), `{state}`, `{labels}`, `{url}`; an unknown placeholder stays as typed. They apply when an item becomes or updates a task, so a changed title template retitles the tasks on the next sync. Labels not in the map become tags as before. The app's Settings → Integrations → Task sources has the same fields for each source (`app/js/integrations/tracker-sources.js`); tested in `test/ws2-templates.test.js`.
+**Title / project templates and label map** (Bugwarrior's per-service templates; Taskwarrior audit row 230): any source except the two-way Microsoft lists takes `titleTpl` (for example `{title} ({repo}#{number})`), `projectTpl` (for example `{repo}`: the project, made on first use) and `labelMap` (`[{label, to}]`, at most 50; `to` is `tag:<name>` (an empty name drops the tag), `priority:H|M|L|0–5` or `prop:<Property>=<value>`, a property of the task's project; rows whose target doesn't read are dropped) in `PATCH /v1/integrations`, and `GET` shows them. Placeholders: `{title}` (the item's own title), `{repo}` (repository or tracker project), `{number}`, `{id}` (the identifier the default title shows), `{state}`, `{labels}`, `{url}`; an unknown placeholder stays as typed. They apply when an item becomes or updates a task, so a changed title template retitles the tasks on the next sync. Labels not in the map become tags as before. The app's Settings → Integrations → Task sources has the same fields for each source (`app/js/integrations/tracker-sources.js`); tested in `test/source-templates.test.js`.
 
 ## Web Push, webhooks and plug-in downloads
 
@@ -1326,7 +1336,7 @@ local helper adds the same (write tools with `--write`; `trellis_list_people` is
 above in cloud mode.
 
 
-`src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields), `trellis_complete_task`, `trellis_update_task` and `trellis_delete_task`. Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
+`src/mcp-stdio.js` (`trellis-mcp`) is an MCP server over stdio. It is **read-only by default**; `--write` adds `trellis_add_task` (quick-add `input` or fields, with a `checklist`), `trellis_complete_task`, `trellis_update_task`, `trellis_delete_task`, `trellis_add_project` and `trellis_update_project` (sections can be added with `--folder` or `--file`; with `--url` use the server's connector for those). Read tools: `trellis_list_tasks`, `trellis_get_task`, `trellis_list_projects`, `trellis_search`.
 
 ```jsonc
 // Claude Desktop: claude_desktop_config.json

@@ -51,15 +51,16 @@
  * sign-on trusted for MFA, the ID token's amr / acr must pass src/oidc.js amrCheck.
  *
  * Routes: GET /admin (the page), /admin/app.js, /admin/app.css; /admin/api/… (see route below); GET /admin/oidc/start and
- * /admin/oidc/callback. Every security event goes to the audit log (src/audit-log.js). Tests: test/l-admin.test.js,
- * test/l-oidc.test.js, test/l-audit.test.js, test/m-webauthn.test.js, test/p-admin-console.test.js.
+ * /admin/oidc/callback. Every security event goes to the audit log (src/audit-log.js). Tests: test/admin-second-factor.test.js,
+ * test/admin-oidc.test.js, test/audit-log.test.js, test/admin-webauthn.test.js, test/admin-consoles.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
+const { cookieValue, htmlEsc: esc } = require("./http-util");
 const { sha256 } = require("./store");
-const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext } = require("./security");
+const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
 const TOTP = require("./totp");
 const AuditLog = require("./audit-log");
@@ -185,28 +186,26 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   const enrolled = () => enrolledIn(load());
 
   /* ---------- sessions ---------- */
-  const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
-  const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
-  const cookieName = secure => (secure ? "__Host-trellis-admin" : "trellis-admin");
+  const secureReq = req => secureRequest(req, config);
+  const hostOf = req => requestHost(req, config);
+  const loopback = req => loopbackRequest(req, config);
+  const cookieName = secure => hostCookie("trellis-admin", secure).name;
   /** Refuse sign-in over plain http to a non-loopback host (unless TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1). */
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.adminAllowHttp) throw new HttpError(403, "server administration needs https (set TRELLIS_SYNC_PUBLIC_URL / a TLS proxy, or TRELLIS_SYNC_ADMIN_ALLOW_HTTP=1 on a trusted network)", { code: "https_required" });
   }
   /** The Set-Cookie value for a session token (maxAge seconds; 0 clears it). */
   function cookie(req, token, maxAge) {
-    const secure = secureReq(req);
-    return `${cookieName(secure)}=${token}; Path=/; HttpOnly; SameSite=Strict${secure ? "; Secure" : ""}; Max-Age=${maxAge}`;
+    return setCookie("trellis-admin", secureReq(req), token, { maxAge });
   }
   /** The session token a request presents: Authorization: Bearer tads_…, else the admin cookie. → {token, viaCookie} | null. */
   function presented(req) {
     const m = /^Bearer\s+(tads_[A-Za-z0-9_-]{43})\s*$/.exec(req.headers.authorization || "");
     if (m) return { token: m[1], viaCookie: false };
-    for (const part of String(req.headers.cookie || "").split(";")) {
-      const kv = /^\s*(__Host-trellis-admin|trellis-admin)=(tads_[A-Za-z0-9_-]{43})\s*$/.exec(part);
-      if (kv) return { token: kv[2], viaCookie: true };
-    }
-    return null;
+    // only the name this server sets for the request's transport (as src/accounts.js presented): over https the __Host-
+    // cookie, which a sibling host or a plain-http page cannot set; an unprefixed one there is ignored, wherever it stands
+    const v = cookieValue(req, cookieName(secureReq(req)));
+    return /^tads_[A-Za-z0-9_-]{43}$/.test(v) ? { token: v, viaCookie: true } : null;
   }
   /** Drop expired sessions from j. */
   function prune(j) {
@@ -239,9 +238,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The request's Origin, when sent, must be this server (login CSRF, cross-site posts). */
   function sameOrigin(req) {
-    const o = req.headers.origin; if (!o) return;
-    let a, b; try { a = new URL(o).host.toLowerCase(); b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    if (a !== b && a !== hostOf(req)) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    if (foreignOrigin(req, config, publicBase(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" }); // src/security.js: host and scheme
   }
   /** A state-changing request: JSON only, same origin, and for a cookie session the CSRF header. */
   function checkWrite(req, sess) {
@@ -305,10 +302,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
   /** The origin passkeys are pinned to: TRELLIS_SYNC_PUBLIC_URL's; without one only a loopback request's own (development),
    *  never a Host or X-Forwarded-Host a request names. null: not set up (the ceremonies answer 409 passkeys_unconfigured). */
-  function pinnedOrigin(req) {
-    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
-    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
-  }
+  const pinnedOrigin = req => originPin(req, config);
   const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_ADMIN_RP_ID and TRELLIS_SYNC_ADMIN_ORIGIN)", { code: "passkeys_unconfigured" });
   /** The WebAuthn RP id: TRELLIS_SYNC_ADMIN_RP_ID, else the pinned origin's host name. */
   const rpIdOf = req => { if (config.adminRpId) return config.adminRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
@@ -788,10 +782,11 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   }
 
   /* ---------- single sign-on ---------- */
-  const OIDC_COOKIE = "trellis-oidc";
+  /** The sign-in flow's binding cookie: "__Host-trellis-oidc" over https (Path=/, Secure), "trellis-oidc" over plain http. */
+  const oidcCookie = secure => hostCookie("trellis-oidc", secure, "/admin/oidc");
+  const oidcSet = (secure, value, maxAge) => setCookie("trellis-oidc", secure, value, { maxAge, sameSite: "Lax", devPath: "/admin/oidc" });
   /** A small HTML answer for the browser (sign-in finished or failed); a same-site link back to /admin. */
   function htmlPage(res, status, title, text, headers = {}) {
-    const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
     const refresh = status === 200 ? '<meta http-equiv="refresh" content="0;url=/admin">' : "";
     res.writeHead(status, Object.assign({ "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", "Cache-Control": "no-store" }, headers));
     res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">${refresh}<title>${esc(title)}</title></head><body><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/admin">Back to server administration</a></p></body></html>`);
@@ -811,12 +806,13 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
         if (logger) logger.warn("single sign-on could not start", { code: e.code || null, err: String(e && e.message || e).slice(0, 300) });
         return htmlPage(res, 502, "Single sign-on is unavailable", (e.code ? e.message + ` (${e.code})` : "The identity provider could not be reached.") + " Sign in with your name and password instead.");
       }
-      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": `${OIDC_COOKIE}=${r.bind}; Path=/admin/oidc; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=600` });
+      res.writeHead(302, { Location: r.url, "Cache-Control": "no-store", "Set-Cookie": oidcSet(secure, r.bind, 600) });
       return res.end();
     }
-    const clear = { "Set-Cookie": `${OIDC_COOKIE}=; Path=/admin/oidc; HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}; Max-Age=0` };
+    const clear = { "Set-Cookie": oidcSet(secure, "", 0) };
     if (ipThrottled(req)) return htmlPage(res, 429, "Too many attempts", "Try again later.", clear);
-    const bind = (/(?:^|;\s*)trellis-oidc=([A-Za-z0-9_-]{43})(?:;|$)/.exec(String(req.headers.cookie || "")) || [])[1] || "";
+    // only the name set for this transport: over https the __Host- one, which a sibling host or a plain-http page cannot set
+    const bind = (/^[A-Za-z0-9_-]{43}$/.exec(cookieValue(req, oidcCookie(secure).name)) || [""])[0];
     if (url.searchParams.get("error")) { audit("admin.signin", { result: "fail", via: "oidc", reason: "provider:" + String(url.searchParams.get("error")).slice(0, 40) }); return htmlPage(res, 403, "Sign-in cancelled", "The identity provider did not sign you in.", clear); }
     let who;
     try { who = await oidc.callback({ state: url.searchParams.get("state"), code: url.searchParams.get("code"), bind }); }

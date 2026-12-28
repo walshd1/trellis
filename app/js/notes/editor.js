@@ -848,7 +848,7 @@
     const el = document.createElement("div"); el.className = "afe-pop afe-ui afe-panel afe-media-pop"; el.dataset.kind = kind;
     el.innerHTML = `<div class="afe-pop-h">${E(title)}</div>
       <form class="afe-media-url hstack"><input class="ctl" name="url" type="url" placeholder="https://…" aria-label="${E(IT("mediaUrl", "Web address"))}"><button class="btn sm primary">${E(kind === "card" ? IT("insert", "Insert") : IT("embed", "Embed"))}</button></form>
-      ${kind === "card" ? `<p class="muted afe-small">${E((window.W9P && W9P.cardNote && W9P.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
+      ${kind === "card" ? `<p class="muted afe-small">${E((window.PagesStore && PagesStore.cardNote && PagesStore.cardNote()) || IT("cardNote", "The card shows the page's address; previews are not fetched, so nothing leaves your device."))}</p>` : `<label class="btn sm afe-media-up">${E(IT("upload", "Upload from this device…"))}<input type="file" hidden ${accept ? `accept="${accept}"` : ""} class="afe-media-file"></label>
       ${atts.length ? `<div class="afe-small muted">${E(IT("fromAtt", "From this item's attachments"))}</div><div class="afe-media-atts">${atts.map(a => `<button type="button" class="afe-att" data-id="${E(a.id)}" title="${E(a.name)}">${/^image\//.test(a.type || "") ? `<img src="${E(attData(a.id) || (typeof attSrc === "function" ? attSrc(a) : ""))}" alt="">` : "📎"}<span>${E(a.name)}</span></button>`).join("")}</div>` : ""}`}`;
     st.wrap.appendChild(el); posIn(st, el, caretRect(st)); st.panel = { el, kind };
     const restore = () => restoreSel(st);
@@ -1092,8 +1092,8 @@
     const table = cell.closest("table"); st.tcell = cell;
     if (!st.tbar) {
       const el = document.createElement("div"); el.className = "afe-tbar afe-ui"; el.setAttribute("role", "toolbar"); el.setAttribute("aria-label", IT("slash.table", "Table"));
-      const b = (v, l, n) => `<button type="button" class="afe-tb" data-tv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
-      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("cellCode", "{ }", LX("w12u.cellCode", "Code block in this cell")) + b("cellImg", "🖼", LX("w12u.cellImg", "Image in this cell")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + b("delTable", "🗑", IT("t.delTable", "Delete table"));
+      const b = (v, l, n, cls) => `<button type="button" class="afe-tb${cls ? " " + cls : ""}" data-tv="${v}" title="${E(n)}" aria-label="${E(n)}">${l}</button>`;
+      el.innerHTML = b("rowAbove", "↑+", IT("t.rowAbove", "Add row above")) + b("rowBelow", "↓+", IT("t.rowBelow", "Add row below")) + b("colLeft", "←+", IT("t.colLeft", "Add column left")) + b("colRight", "→+", IT("t.colRight", "Add column right")) + b("delRow", "−row", IT("t.delRow", "Delete row")) + b("delCol", "−col", IT("t.delCol", "Delete column")) + b("head", "H", IT("t.head", "Header row on/off")) + b("cellCode", "{ }", LX("w12u.cellCode", "Code block in this cell")) + b("cellImg", "🖼", LX("w12u.cellImg", "Image in this cell")) + b("alignL", "⇤", IT("t.alignL", "Align column left")) + b("alignC", "↔", IT("t.alignC", "Centre column")) + b("alignR", "⇥", IT("t.alignR", "Align column right")) + AFE.tableTools.map(x => b(x.v, x.label, x.title(), x.cls)).join("") + b("delTable", "🗑", IT("t.delTable", "Delete table"));
       st.wrap.appendChild(el); st.tbar = el;
     }
     placeTableBar(st, table);
@@ -1115,6 +1115,7 @@
   function tableCmd(st, v) {
     const cell = st.tcell; if (!cell || !cell.isConnected) return; const table = cell.closest("table"); const row = cell.parentElement; const ci = [...row.children].indexOf(cell);
     const rows = $all("tr", table); const mkCell = tag => { const c = document.createElement(tag); c.innerHTML = "<br>"; return c; };
+    AFE.tableOps.forEach(o => o.before && o.before(table, v, cell));
     const al = (table.dataset.align || "").split(","); const setAl = (k, a) => { while (al.length <= k) al.push(""); al[k] = a; table.dataset.align = al.join(","); rows.forEach(r => { const c = r.children[k]; if (c) c.style.textAlign = a; }); };
     if (v === "rowAbove" || v === "rowBelow") { const nr = document.createElement("tr"); [...row.children].forEach(() => nr.appendChild(mkCell("td"))); if (row.parentElement.tagName === "THEAD") { const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); } else if (v === "rowAbove") row.before(nr); else row.after(nr); placeCaret(nr.children[Math.min(ci, nr.children.length - 1)]); }
     else if (v === "colLeft" || v === "colRight") { rows.forEach(r => { const ref = r.children[ci]; const c = mkCell(ref ? ref.tagName.toLowerCase() : "td"); if (r.parentElement.tagName === "THEAD") c.textContent = IT("col", "Column {n}", { n: r.children.length + 1 }); if (!ref) r.appendChild(c); else if (v === "colLeft") ref.before(c); else ref.after(c); }); al.splice(v === "colLeft" ? ci : ci + 1, 0, ""); table.dataset.align = al.join(","); }
@@ -1122,8 +1123,8 @@
     else if (v === "delCol") { if (row.children.length <= 1) return; rows.forEach(r => { if (r.children[ci]) r.children[ci].remove(); }); al.splice(ci, 1); table.dataset.align = al.join(","); placeCaret(row.children[Math.max(0, ci - 1)]); }
     else if (v === "head") {
       const thead = table.tHead;
-      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
-      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
+      if (thead && !table.classList.contains("afe-nohead")) { const hr = thead.rows[0]; const nr = document.createElement("tr"); [...hr.children].forEach(c => { const d = document.createElement("td"); d.innerHTML = c.innerHTML; if (c.colSpan > 1) d.colSpan = c.colSpan; d.style.textAlign = c.style.textAlign; d.style.width = c.style.width; d.style.minWidth = c.style.minWidth; nr.appendChild(d); }); const tb = table.tBodies[0] || table.appendChild(document.createElement("tbody")); tb.insertBefore(nr, tb.firstChild); thead.remove(); table.classList.add("afe-nohead"); }
+      else { const tb = table.tBodies[0]; const fr = tb && tb.rows[0]; if (!fr) return; const th = document.createElement("thead"); const nr = document.createElement("tr"); [...fr.children].forEach(c => { const h = document.createElement("th"); h.innerHTML = c.innerHTML; if (c.colSpan > 1) h.colSpan = c.colSpan; h.style.textAlign = c.style.textAlign; h.style.width = c.style.width; h.style.minWidth = c.style.minWidth; nr.appendChild(h); }); th.appendChild(nr); table.insertBefore(th, tb); fr.remove(); table.classList.remove("afe-nohead"); }
     }
     else if (v === "alignL" || v === "alignC" || v === "alignR") setAl(ci, { alignL: "left", alignC: "center", alignR: "right" }[v]);
     else if (v === "cellCode") { // wave 12 (AppFlowy row 16): a code block inside the cell
@@ -1132,6 +1133,8 @@
     }
     else if (v === "cellImg") { st.cellImg = cell; openMedia(st, "image"); return; } // an image inside the cell (insertMediaFrom)
     else if (v === "delTable") { const n = table.nextElementSibling; table.remove(); if (st.tbar) { st.tbar.remove(); st.tbar = null; } normalize(st); if (n) placeCaret(n); }
+    const tool = AFE.tableTools.find(x => x.v === v); if (tool && tool.run(st, cell, table, ci) === false) return; // false: nothing to save
+    AFE.tableOps.forEach(o => o.after && o.after(table, v));
     commit(st, true); tableBar(st);
   }
   document.addEventListener("selectionchange", () => { const a = document.activeElement; const st = a && STATES.get(a); if (st) tableBar(st); });
@@ -1176,12 +1179,17 @@
     if (v === "all") { const n = f.hits.length; for (let k = f.hits.length - 1; k >= 0; k--) { const h = f.hits[k]; h.n.nodeValue = h.n.nodeValue.slice(0, h.i) + rep + h.n.nodeValue.slice(h.i + h.len); } commit(st, true); findRun(st); toast(IT("replacedN", "Replaced {count} matches", { count: n })); }
   }
 
-  /** Update the editor's word count line (unless the editor is mounted with count: false). */
+  /** Minutes to read a Markdown text at 200 words a minute, the words counted as the word count does (so a script written
+   *  without spaces is split by the browser's word rules); 0 for a text without words, else at least 1
+   *  (docs/benchmarks/GAPS-INDUSTRY.md row D15). */
+  const readMinutes = md => { const w = stats(md).words; return w ? Math.max(1, Math.ceil(w / 200)) : 0; };
+  /** Update the editor's word count line, with the reading time after it (unless the editor is mounted with count: false). */
   function updateCount(st) {
     if (st.opts.count === false) return;
     let el = st.countEl; if (!el || !el.isConnected) { el = document.createElement("div"); el.className = "afe-count afe-ui muted"; el.setAttribute("aria-live", "polite"); st.wrap.appendChild(el); st.countEl = el; }
-    const s = stats(st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed)); el.textContent = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
-    if (!/\d/.test(el.textContent)) el.textContent = s.words + " words · " + s.chars + " characters";
+    const md = st.opts.readOnly && st.opts.value != null ? st.opts.value : htmlToMd(st.ed), s = stats(md), min = readMinutes(md); let txt = IT("count", "{words, plural, one {# word} other {# words}} · {chars, plural, one {# character} other {# characters}}", { words: s.words, chars: s.chars });
+    if (!/\d/.test(txt)) txt = s.words + " words · " + s.chars + " characters";
+    el.textContent = min ? txt + " · " + IT("readTime", "{min} min read", { min }) : txt; // one write, so the line changes once
   }
 
   /* ---------- live code highlighting (keeps the caret) ---------- */
@@ -1367,7 +1375,9 @@
 
   /* the editing API (js/notes/editor-core.js documents each) and the drawer hook editor-core.js's DRAWER_AFTER entry calls */
   Object.assign(AFE, {
-    mount, insertHTML: (st, html) => insertBlock(st, html),
+    tableOps: [], // around every table toolbar command: {before?(table, v, cell), after?(table, v)} (merged cells, js/notes/editor-tables.js)
+    tableTools: [], // more table toolbar buttons: {v, label, title(), cls?, run(st, cell, table, column) → false when nothing changed} (js/notes/editor-tables.js)
+    mount, readMinutes, insertHTML: (st, html) => insertBlock(st, html), insertInline: (st, html) => insertAtomHTML(st, html), // insertInline: an atom at the caret (js/notes/page-marks.js)
     commit: st => { if (st && st.ed) { normalize(st); commit(st, true); } },
     replaceBlock: (st, el, md) => { const t = document.createElement("template"); t.innerHTML = held(st, mdToHtml(md)); const nodes = [...t.content.childNodes]; el.replaceWith(...nodes); afterRender(st); normalize(st); commit(st, true); return nodes; },
     patch: (st, md) => patchState(st, md),
@@ -1399,3 +1409,13 @@
   .afe-rtb{opacity:.92}
   `);
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/editor-core.js, js/notes/pages.js until 2026-12).
+addStyle(`
+  .afe-hb{position:absolute;display:flex;gap:0;opacity:.0;transition:opacity .12s;pointer-events:none}
+  .afe-wrap:hover .afe-hb:not([hidden]){opacity:1;pointer-events:auto}
+  .afe-count{font-size:11.5px;text-align:end;margin-top:2px}
+  .afe-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .afe-ro .afe-hb,.afe-ro .afe-float{display:none}
+  .afp-seg:last-child .afe-mounted .afe-ed{min-height:96px}
+  .afp-seg .afe-count{display:none}
+`);

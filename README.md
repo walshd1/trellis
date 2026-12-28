@@ -56,6 +56,7 @@ npm test
 
 | Document | For |
 |---|---|
+| [docs/guide/README.md](docs/guide/README.md) and [docs/FEATURES.md](docs/FEATURES.md) | Using Trellis: the user guide, and a list of every feature |
 | [docs/ACTION-LIST.md](docs/ACTION-LIST.md) | What is done for beta testing, and what the owner still has to do |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and known issues |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Running the sync server: deployment, HTTPS, backups, updates, monitoring, hardening, a warm standby |

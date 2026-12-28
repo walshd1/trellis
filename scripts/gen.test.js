@@ -40,3 +40,15 @@ test("GEN-04 .gitattributes marks the generated files, and only those, as lingui
   for (const [f, set] of attr(gen)) assert.ok(set, f + " is generated: mark it linguist-generated");
   for (const [f, set] of attr(src)) assert.ok(!set, f + " is a source: it must not be marked generated");
 });
+
+test("GEN-05 every vendored output takes its source's file name, and gen:check flags one vendor.js no longer writes (A11 step 5)", () => {
+  const { FILES, OPTIONAL } = require("../server/scripts/vendor.js");
+  for (const { from, to } of FILES.concat(OPTIONAL)) assert.equal(to, path.basename(from), from + " is vendored as " + to);
+  const tmp = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "gen-vendor-"));
+  try {
+    fs.cpSync(path.join(ROOT, "server", "vendor"), tmp, { recursive: true });
+    assert.deepEqual(G.vendorDiff(tmp), []);
+    fs.writeFileSync(path.join(tmp, "wave5-big.js"), "/* an old name */\n");
+    assert.deepEqual(G.vendorDiff(tmp), ["server/vendor/wave5-big.js (not written by vendor.js)"]);
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});

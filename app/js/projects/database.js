@@ -384,7 +384,7 @@ const PROP_TYPES = {};
   // manager are js/projects/database-ui.js (with js/projects/database-calendar.js), the Lazy group "database": loaded on first use
   // and prefetched when the browser is idle. Every ACT, AFTER, DRAWER_SECTIONS entry and document listener it needs is stubbed
   // here at its old place (Lazy.act; the others delegate to W._ui / W._ev once it is loaded), so registry order is unchanged.
-  Lazy.group("database", { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js"], eager: "idle", kb: 100, area: "projects" });
+  Lazy.group("database", { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js", "js/projects/form-logic.js", "js/projects/formula.js", "js/projects/prop-types-more.js"], eager: "idle", kb: 100, area: "projects" });
   const EV = (W._ev = {}); // DOM event handlers database-ui.js and database-calendar.js fill in: name → fn(event)
   const ev = k => e => { const f = EV[k]; if (f) f(e); };
   const LZ = "<span data-afd-lz hidden></span>"; // marks a drawer section drawn before the group loaded
@@ -561,7 +561,7 @@ const PROP_TYPES = {};
     return `<div class="pj-list afd-glist">${level(key0, shown, "afdg-" + v.id + "-", 0) || emptyHTML("list", IT("noRowsT", "Nothing here"), IT("noRows", "No tasks to show."))}</div>`;
   }
   /* ================================================================ Gallery, Feed, Form, Chart, Calendar (database-ui.js) */
-  // a Feed post stays here: js/core/render-fixes.js wraps this handler at start-up (the body re-renders while the post box keeps focus)
+  // a Feed post stays here: js/core/render-while-focused.js wraps this handler at start-up (the body re-renders while the post box keeps focus)
   ACT["form:afd-feed-add"] = form => { const c = viewOf(form); const text = form.t.value.trim(); if (!c || c.ro || c.kind !== "project" || !text) return; const t = createTask({ title: text, notes: form.n.value.trim(), projectId: c.o.id, status: "next" }); form.t.value = ""; form.n.value = ""; toast(IT("posted", "Posted “{name}”", { name: t.title })); };
   Lazy.act("database", "afd-form-edit", "afd-form-again", "afd-form-meta", "afd-form-field", "form:afd-form-submit", "afd-chart", "afd-chart-sel");
 
@@ -692,8 +692,6 @@ const PROP_TYPES = {};
   .afd-gdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 6px 0 2px;vertical-align:middle}
   .afd-clp{display:inline-flex;align-items:center;font-size:12px}
   .afd-drawer{margin-top:12px}
-  .afd-dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .afd-dhead .btn{text-transform:none;letter-spacing:0}
   .afd-dprops{display:grid;grid-template-columns:minmax(90px,140px) minmax(0,1fr);gap:8px 10px;align-items:center}
   .afd-dlab{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
   .afd-dval{min-width:0}.afd-dval .ctl{max-width:100%}

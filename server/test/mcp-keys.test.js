@@ -16,6 +16,11 @@
    MK-07  the narrow tools: trellis_list_tasks (view, project, date range, cursor, limit, concise / detailed),
           trellis_get_task, trellis_list_projects; records carry an origin; a cursor bound to other filters is refused
    MK-08  Origin check and the encrypted-library refusal hold on the bearer form too
+   MK-09  changes to one record: trellis_add_task (fields, a checklist, a section, quick add), trellis_update_task (with
+          expectedVersion), trellis_delete_task (to Trash, restorable), trellis_add_project and trellis_update_project
+          (sections); the field checks of the REST API apply; a created task's origin is mcp
+   MK-10  those tools need the write scope, and a project-limited secret is held to its projects: a new task lands in
+          one, quick add can't file elsewhere or make a project, no move out, no project tools
    Run: cd server && node --test test/mcp-keys.test.js */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -135,7 +140,7 @@ describe("named MCP secrets", () => {
   test("MK-04 the path form keeps every scope", async () => {
     const p = (await h.api("POST", "/v1/mcp-url")).json.mcp.path;
     const tools = (await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { path: p })).json.result.tools;
-    assert.equal(tools.length, 14);
+    assert.equal(tools.length, 19);
     const cap = await mcp(call("trellis_capture", { text: "Path form capture" }), { path: p });
     assert.equal(cap.json.result.isError, false);
     assert.equal(cap.json.result.structuredContent.task.origin, "capture");
@@ -212,5 +217,95 @@ describe("named MCP secrets", () => {
       const j = await r.json();
       assert.equal(j.result.isError, true); assert.equal(j.result.structuredContent.status, 409);
     } finally { await h2.close(); }
+  });
+
+  test("MK-09 structured changes to one task or project", async () => {
+    const k = await key({ name: "writer", scopes: ["read", "write"] });
+    const run = async (name, args) => (await mcp(call(name, args), { bearer: k.token })).json.result;
+    // a project with sections, then a task in one of them with a checklist
+    const pr = (await run("trellis_add_project", { name: "Launch", notes: "Spring", due: "2026-05-01", sections: ["Plan", " Build "] })).structuredContent;
+    assert.equal(pr.ok, true); assert.deepEqual(pr.project.sections.map(x => x.name), ["Plan", "Build"]); assert.equal(pr.project.due, "2026-05-01");
+    const sec = pr.project.sections[1].id;
+    const made = await run("trellis_add_task", { title: "Write the page", notes: "Draft first", projectId: pr.project.id, sectionId: sec, due: "2026-04-20", tags: ["#Web"], contexts: ["@desk"], priority: 3, checklist: ["Outline", "Review"] });
+    assert.equal(made.isError, false, JSON.stringify(made.structuredContent));
+    const t = made.structuredContent.task;
+    assert.equal(t.title, "Write the page"); assert.equal(t.projectId, pr.project.id); assert.equal(t.sectionId, sec); assert.equal(t.due, "2026-04-20");
+    assert.deepEqual(t.tags, ["web"]); assert.deepEqual(t.contexts, ["desk"]); assert.equal(t.priority, 3); assert.equal(t.origin, "mcp");
+    assert.deepEqual(t.steps.map(x => [x.text, x.done]), [["Outline", false], ["Review", false]]); assert.ok(t.steps.every(x => typeof x.id === "string" && x.id));
+    assert.match(made.structuredContent.version, /^"[a-f0-9]{32}"$/);
+    // quick add; a section that is not the project's; bad values
+    assert.equal((await run("trellis_add_task", { input: "Ring the printer +Launch" })).structuredContent.task.projectId, pr.project.id);
+    for (const bad of [{}, { title: "  " }, { title: "x", sectionId: sec }, { title: "x", projectId: "pA", sectionId: sec }, { title: "x", projectId: "nope" }, { title: "x", due: "someday soon" }, { title: "x", checklist: ["ok", ""] }, { title: "x", checklist: "one" }, { title: "x", checklist: Array(201).fill("s") }, { input: "y".repeat(2001) }]) {
+      const r = await run("trellis_add_task", bad);
+      assert.equal(r.isError, true, JSON.stringify(bad).slice(0, 80)); assert.equal(r.structuredContent.status, 400);
+    }
+    assert.equal((await mcp(call("trellis_add_task", { title: "x", unknown: 1 }), { bearer: k.token })).json.result.structuredContent.task.unknown, undefined, "a key the tool does not name is not stored");
+    // update: fields, a stale version is refused and changes nothing, a move clears the section
+    const up = (await run("trellis_update_task", { id: t.id, fields: { title: "Write the landing page", status: "waiting" }, expectedVersion: made.structuredContent.version })).structuredContent;
+    assert.equal(up.task.title, "Write the landing page"); assert.equal(up.task.status, "waiting");
+    const stale = await run("trellis_update_task", { id: t.id, fields: { title: "Lost" }, expectedVersion: made.structuredContent.version });
+    assert.equal(stale.isError, true); assert.equal(stale.structuredContent.status, 412);
+    assert.equal((await h.api("GET", "/v1/tasks/" + t.id)).json.title, "Write the landing page");
+    assert.equal((await run("trellis_update_task", { id: t.id, fields: { sectionId: "nope" } })).structuredContent.status, 400);
+    assert.equal((await run("trellis_update_task", { id: t.id, fields: { priority: 9 } })).structuredContent.status, 400);
+    assert.equal((await run("trellis_update_task", { id: t.id })).structuredContent.status, 400);
+    assert.equal((await run("trellis_update_task", { id: "nope", fields: {} })).structuredContent.status, 404);
+    const moved = (await run("trellis_update_task", { id: t.id, fields: { projectId: "pA" } })).structuredContent.task;
+    assert.equal(moved.projectId, "pA"); assert.equal(moved.sectionId, null);
+    // delete goes to Trash and comes back
+    const del = (await run("trellis_delete_task", { id: t.id })).structuredContent;
+    assert.equal(del.ok, true); assert.ok(del.task.deletedAt);
+    assert.equal((await h.api("GET", "/v1/tasks/" + t.id)).status, 404);
+    assert.equal((await run("trellis_restore_task", { id: t.id })).isError, false);
+    assert.equal((await h.api("GET", "/v1/tasks/" + t.id)).json.title, "Write the landing page", "nothing was removed for good");
+    // projects: update fields, add sections, bad input
+    const pu = (await run("trellis_update_project", { id: pr.project.id, fields: { name: "Launch 2" }, addSections: ["Ship"] })).structuredContent.project;
+    assert.equal(pu.name, "Launch 2"); assert.deepEqual(pu.sections.map(x => x.name), ["Plan", "Build", "Ship"]);
+    assert.equal(pu.sections[1].id, sec, "existing sections keep their ids");
+    const stored = (await h.api("GET", "/v1/projects/" + pr.project.id)).json.sections[2];
+    assert.equal(stored.title, "Ship"); assert.equal(stored.name, "Ship");
+    const listed = (await run("trellis_list_projects", { query: "Launch 2" })).structuredContent.projects[0];
+    assert.deepEqual(listed.sections.map(x => x.name), ["Plan", "Build", "Ship"]);
+    for (const [name, bad] of [["trellis_add_project", {}], ["trellis_add_project", { name: "x", sections: [""] }], ["trellis_add_project", { name: "x", sections: Array(51).fill("s") }], ["trellis_add_project", { name: "x", due: "later" }], ["trellis_update_project", { fields: {} }], ["trellis_update_project", { id: pr.project.id, fields: [] }]]) {
+      assert.equal((await run(name, bad)).structuredContent.status, 400, name + " " + JSON.stringify(bad).slice(0, 60));
+    }
+    assert.equal((await run("trellis_update_project", { id: "nope", fields: {} })).structuredContent.status, 404);
+  });
+
+  test("MK-10 the change tools need the write scope and keep to a project limit", async () => {
+    const CHANGE = ["trellis_add_task", "trellis_update_task", "trellis_delete_task", "trellis_add_project", "trellis_update_project"];
+    const names = async tok => (await mcp({ jsonrpc: "2.0", id: 1, method: "tools/list" }, { bearer: tok })).json.result.tools.map(t => t.name);
+    const ro = await key({ name: "reader2" }), co = await key({ name: "capture2", scopes: ["capture"] });
+    for (const k of [ro, co]) {
+      assert.ok(!(await names(k.token)).some(n => CHANGE.includes(n)), k.name);
+      for (const [n, a] of [["trellis_add_task", { title: "No" }], ["trellis_update_task", { id: "a1", fields: { title: "No" } }], ["trellis_delete_task", { id: "a1" }], ["trellis_add_project", { name: "No" }], ["trellis_update_project", { id: "pA", fields: { name: "No" } }]]) {
+        const r = await mcp(call(n, a), { bearer: k.token });
+        assert.equal(r.json.result.structuredContent.status, 403, k.name + " " + n);
+      }
+    }
+    assert.equal((await h.api("GET", "/v1/tasks/a1")).json.title, "Alpha one"); assert.equal((await h.api("GET", "/v1/projects/pA")).json.name, "Alpha");
+    // limited to project pA
+    const pa = await key({ name: "alpha writer", scopes: ["read", "write"], projects: ["pA"] });
+    const run = async (name, args) => (await mcp(call(name, args), { bearer: pa.token })).json;
+    const list = await names(pa.token);
+    assert.ok(["trellis_add_task", "trellis_update_task", "trellis_delete_task"].every(n => list.includes(n)) && !list.includes("trellis_add_project") && !list.includes("trellis_update_project"));
+    assert.equal((await run("trellis_add_project", { name: "Mine" })).result.structuredContent.status, 403);
+    assert.equal((await run("trellis_update_project", { id: "pA", fields: { name: "Mine" } })).result.structuredContent.status, 403);
+    const before = Object.keys((await h.api("GET", "/v1/data")).json.projects).sort();
+    assert.equal((await run("trellis_add_task", { title: "Lands in Alpha" })).result.structuredContent.task.projectId, "pA", "no project named: the secret's first project");
+    assert.equal((await run("trellis_add_task", { title: "Into Beta", projectId: "pB" })).result.structuredContent.status, 403);
+    assert.equal((await run("trellis_add_task", { input: "Quick into +Beta" })).result.structuredContent.status, 403);
+    assert.equal((await run("trellis_add_task", { input: "Quick makes +Gamma2" })).result.structuredContent.status, 403);
+    assert.deepEqual(Object.keys((await h.api("GET", "/v1/data")).json.projects).sort(), before, "no project created");
+    assert.equal((await run("trellis_update_task", { id: "b1", fields: { title: "Reached" } })).result.structuredContent.status, 404);
+    assert.equal((await run("trellis_delete_task", { id: "b1" })).result.structuredContent.status, 404);
+    assert.equal((await run("trellis_update_task", { id: "a1", fields: { projectId: "pB" } })).result.structuredContent.status, 403);
+    assert.equal((await run("trellis_update_task", { id: "a1", fields: { projectId: null } })).result.structuredContent.status, 403);
+    assert.equal((await run("trellis_update_task", { id: "a1", fields: { priority: 2 } })).result.structuredContent.task.priority, 2);
+    const b1 = (await h.api("GET", "/v1/tasks/b1")).json; assert.equal(b1.title, "Beta one"); assert.equal(b1.deletedAt ?? null, null);
+    assert.equal((await h.api("GET", "/v1/tasks/a1")).json.projectId, "pA");
+    // every call is in the audit log, the refused ones as denied
+    const lines = audit().filter(l => l.event === "mcp.call" && l.key === "alpha writer");
+    assert.ok(lines.some(l => l.tool === "trellis_add_project" && l.outcome === "denied") && lines.some(l => l.tool === "trellis_add_task" && l.outcome === "ok"));
   });
 });

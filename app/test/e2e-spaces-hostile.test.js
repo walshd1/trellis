@@ -59,13 +59,13 @@ T("R13-01 a removed admin's roster op on old parents (back-dated or not) never l
       const so = await O.e2e.refresh(true), se = await E.e2e.refresh(true);
       assert.strictEqual(so.member(Z.me.kid), null, "the owner's roster does not hold the removed admin's add"); assert.strictEqual(se.member(Z.me.kid), null);
       assert.ok(["at", "revoked"].includes(so.ignored.get(back.id)), so.ignored.get(back.id));
-      // Z's batch under epoch 1 (the removed admin's old key) is refused
+      // Z's batch under epoch 1 (the removed admin's old key): Z's add was ignored, so Z is in no roster position; its
+      // batch is dropped (unknown signer), its content never applied, and the sync is not stopped by it
       const ring = TS.Keyring({}); const zc = ring.channel("space:" + O.spaceId); await zc.setKey(1, raw1);
       const evil = await zc.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: Object.assign(clone(O.Store.get("tasks", "base")), { title: "written by the removed admin", updatedAt: Date.now() + 60000 }) }] }), { node: zNode, vector: {}, epoch: 1 }, Z.signer);
       O.hook = json => { json.batches = [evil].concat(json.batches || []); return json; };
-      let err = null; try { await O.engine().sync(); } catch (e) { err = e; } O.hook = null;
-      assert.ok(err && /unknown_signer|node_not_owned/.test(err.code), "the injected batch is refused: " + (err && err.code));
-      assert.strictEqual(O.Store.get("tasks", "base").title, "base");
+      await O.engine().sync(); O.hook = null;
+      assert.strictEqual(O.Store.get("tasks", "base").title, "base", "the injected batch is not applied");
       // a rotation now (its parents include the injected op) wraps to nobody added concurrently
       const seen = spyRoster(srv);
       try { await O.e2e.rotate(); } catch (e) { /* the honest server refuses an op naming parents it does not hold */ }
@@ -94,14 +94,14 @@ T("R13-02 join proofs: one made with an old epoch's key, for an invite this devi
     const seen = spyRoster(srv);
     const Z = await attacker();
     const proofs = [
-      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w.tag, "editor"), // the dropped invite, epoch 1
-      await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, "AAAAAAAAAAAAAAAAAAAAAA", "editor"), // no record
+      await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, w.tag, "editor"), // the dropped invite, epoch 1
+      await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, "AAAAAAAAAAAAAAAAAAAAAA", "editor"), // no record
       "p1.1." + "A".repeat(43), // the first format
     ];
     // a fresh invite of epoch 2 this device made: a proof with the epoch-1 key for it fails too
     const w2 = await O.e2e.linkWrap({ role: "viewer" });
-    proofs.push(await E2E.joinProof(O.spaceId, 1, raw1, Z.me.kid, w2.tag, "viewer"));
-    proofs.push(await E2E.joinProof(O.spaceId, 2, raw1, Z.me.kid, w2.tag, "viewer")); // epoch 2 named, made with the epoch-1 key
+    proofs.push(await E2E.joinProof(O.spaceId, 1, await E2E.proofKey(raw1), Z.me.kid, w2.tag, "viewer"));
+    proofs.push(await E2E.joinProof(O.spaceId, 2, await E2E.proofKey(raw1), Z.me.kid, w2.tag, "viewer")); // epoch 2 named, made with the epoch-1 key
     for (const proof of proofs) {
       O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdef", name: "New hire", role: "editor", kid: Z.me.kid, signPub: Z.me.signPub, dhPub: Z.me.dhPub, proof }); return json; };
       const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
@@ -121,8 +121,8 @@ T("R13-03 a link member is let in with the role of the admin's own invite record
     const pv = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, preview: true });
     L.attach(O.spaceId, null, null, O.em.genesis);
     // a server stating another role to the joiner is caught: the role is sealed in the wrap
-    await W0.rejects(L.e2e.takeInvite(pv.json.keyWrap, w.kinv, "admin"), "bad_wrap", "the server's role differs from the invite's");
-    const t = await L.e2e.takeInvite(pv.json.keyWrap, w.kinv, pv.json.role); assert.strictEqual(t.role, "viewer");
+    await W0.rejects(L.e2e.takeInvite(w.keyWrap, w.kinv, "admin"), "bad_wrap", "the server's role differs from the invite's");
+    const t = await L.e2e.takeInvite(w.keyWrap, w.kinv, pv.json.role); assert.strictEqual(t.role, "viewer");
     const j = await srv.call("POST", "/v1/join", { spaceId: O.spaceId, secret: inv.secret, name: "Lee", node: L.crdt.node, signPub: me.signPub, dhPub: me.dhPub, proof: t.proof });
     assert.strictEqual(j.status, 201, j.text);
     O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.forEach(x => { if (x.kid === me.kid) x.role = "admin"; }); return json; };
@@ -132,7 +132,7 @@ T("R13-03 a link member is let in with the role of the admin's own invite record
     assert.strictEqual(O.e2e.autoAdded().length, 1, "the members screen lists who this device let in by link");
     // the invite was for one use: a second joiner with a valid proof is not let in by this device
     const L2 = device(srv, "Lu", { role: "viewer" }); const me2 = await L2.ident.get(); L2.attach(O.spaceId, null, null, O.em.genesis);
-    const t2 = await L2.e2e.takeInvite(pv.json.keyWrap, w.kinv, "viewer");
+    const t2 = await L2.e2e.takeInvite(w.keyWrap, w.kinv, "viewer");
     O.apiHook = (m, p, json) => { if (/\/spaces\/[^/]+$/.test(p) && json && Array.isArray(json.members)) json.members.push({ id: "m0123456789abcdee", name: "Lu", role: "viewer", kid: me2.kid, signPub: me2.signPub, dhPub: me2.dhPub, proof: t2.proof }); return json; };
     assert.deepStrictEqual((await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`))).filter(d => d.add), []);
   } finally { await srv.close(); }

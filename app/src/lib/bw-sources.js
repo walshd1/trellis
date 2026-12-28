@@ -1,9 +1,9 @@
-/* Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the GX.SOURCES contract of
+/* Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the Sources.SOURCES contract of
  * js/integrations/sources.js: fetch(p, o) → items, close / reopen(p, item, o) (status write-back when the source has
  * "Completing the task closes it there" on). Pure UMD module, no DOM: the app loads it on first use (js/integrations/issue-providers.js),
  * the sync server vendors it (server/scripts/vendor.js → vendor/bw-sources.js) for its SSRF-safe runner
- * (server/src/integrations.js). Every request goes through GX.http with the fetch the caller passes in o.fetch (the app's
- * GXUI fetch, the server's safe fetch): nothing here opens a connection of its own.
+ * (server/src/integrations.js). Every request goes through Sources.http with the fetch the caller passes in o.fetch (the app's
+ * SourcesUI fetch, the server's safe fetch): nothing here opens a connection of its own.
  * Clean-room, from each service's public REST documentation (no Bugwarrior or other code read). Unverified against the
  * real services: tests use local fakes that follow the documented shapes and auth (server/test/bw-sources.test.js).
  *   youtrack     YouTrack REST: GET /api/issues?query=for: me (permanent token, Bearer); close / reopen with POST /api/commands
@@ -25,7 +25,7 @@
  *                PUT /api/v3/stories/{id} {workflow_state_id} with the workflow's done / unstarted state
  *   trac         Trac with the XML-RPC plug-in's JSON-RPC (POST /login/rpc, login + password, Basic): ticket.query
  *                (owner = login), system.multicall of ticket.get; ticket.update with action resolve (fixed) / reopen
- * API: TrellisBwSources {installSources(GX) → added type names, TYPES, WEB_NAMES, normalize: {youtrack, bugzilla, pagure,
+ * API: TrellisBwSources {installSources(Sources) → added type names, TYPES, WEB_NAMES, normalize: {youtrack, bugzilla, pagure,
  * taiga, phabricator, todoist, kanboard, shortcut, trac}}. */
 /** @typedef {{key: string, title: string, notes: string, url: string, state: string, updatedAt: number, due: string | null, labels: string[], priority: number, list: string, ref: any}} Item */
 const msOf = (/** @type {any} */ v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v < 1e11 ? v * 1000 : v; if (/^\d{9,10}$/.test(String(v))) return +v * 1000; if (/^\d{12,}$/.test(String(v))) return +v; const n = Date.parse(String(v)); return Number.isFinite(n) ? n : 0; };
@@ -196,10 +196,10 @@ function normalizeTrac(list, b) {
     due: a.due_date ? dayOf(a.due_date) : null, labels: String(a.keywords || "").split(/[\s,]+/).filter(Boolean), priority: TRAC_PRI[String(a.priority || "").toLowerCase()] || 0, list: a.milestone || a.component || "Trac", ref: { id } }));
 }
 
-/** Add the services to GX.SOURCES (types already there are left alone). → names added. */
-function installSources(/** @type {any} */ GX) {
-  if (!GX || !GX.SOURCES || !GX.http) return [];
-  GXR = GX; const S = GX.SOURCES; const added = /** @type {string[]} */ ([]);
+/** Add the services to Sources.SOURCES (types already there are left alone). → names added. */
+function installSources(/** @type {any} */ Sources) {
+  if (!Sources || !Sources.SOURCES || !Sources.http) return [];
+  GXR = Sources; const S = Sources.SOURCES; const added = /** @type {string[]} */ ([]);
   const def = (/** @type {string} */ k, /** @type {any} */ d) => { if (S[k]) return; S[k] = Object.assign(d, { system: k, bw: true, webName: WEB_NAMES[k] }); added.push(k); };
   def("youtrack", {
     label: "YouTrack issues", needsToken: true, needsBase: true,

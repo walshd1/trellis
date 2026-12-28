@@ -9,7 +9,7 @@
  *   GET|HEAD /v1/models/<file>         one regular file of the folder (no sub-folders, no dot files, no symbolic links).
  * The folder is TRELLIS_SYNC_MODELS_DIR (default <TRELLIS_SYNC_DATA_DIR>/models; "off" turns the routes off: 404). Only the
  * server's operator puts files there; any full token (and API tokens with the read permission) may read them; capture-only
- * tokens and shared-space members may not (the route gates in src/app.js). Tests: test/h-speech-models.test.js. */
+ * tokens and shared-space members may not (the route gates in src/app.js). Tests: test/speech-models.test.js. */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");

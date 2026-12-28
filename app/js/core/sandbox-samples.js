@@ -37,7 +37,7 @@
   /** In the sandbox only: give the sample tasks their checklists and translate the titles and notes of tasks, projects,
    * sections and areas into the UI language. */
   function sandboxFill() {
-    if (!window.W5B_SANDBOX) return;
+    if (!Sandbox.active) return;
     Object.values(S.tasks).forEach(t => {
       const steps = SB_STEPS[t.title];
       if (steps && !(t.steps || []).length) t.steps = steps.map(([k, fb], i) => ({ id: newId(), text: IT(k, fb), done: i === 0 && t.title === "Renew the passport" }));

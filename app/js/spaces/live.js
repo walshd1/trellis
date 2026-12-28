@@ -33,7 +33,7 @@
  * removed; ids are checked against strict patterns and go through CSS.escape; colours come from a fixed palette by member
  * id, never from a message.
  *
- * Live co-editing (step S7): this module loads lib/seq-text.js and js/spaces/live-edit.js, which turn typing in a block into "op"
+ * Live co-editing (step S7): this module loads lib/yjs.js, lib/live-text.js and js/spaces/live-edit.js, which turn typing in a block into "op"
  * messages and merge the others' (see js/spaces/live-edit.js); "op" and "sync" events go to the hooks registered with onOp /
  * onSync, and onHello hooks run whenever a stream (re)connects. Op and sync messages hold on their own after a 429 (the
  * server gives them their own budget).
@@ -486,7 +486,7 @@ const TrellisLive = (() => {
     T, test: T.test,
   };
   SPX.registerLive(API);
-  // live co-editing (step S7): lib/seq-text.js and js/spaces/live-edit.js, loaded with this module (only on devices in a space)
-  API.editReady = (typeof TrellisSeqText === "object" ? Promise.resolve() : load("lib/seq-text.js")).then(() => (typeof TrellisLiveEdit === "object" ? null : load("js/spaces/live-edit.js"))).catch(e => console.error(e));
+  // live co-editing (step S7): lib/yjs.js (the Yjs library), lib/live-text.js and js/spaces/live-edit.js, loaded with this module (only on devices in a space)
+  API.editReady = (typeof TrellisLiveText === "object" ? Promise.resolve() : load("lib/yjs.js").then(() => load("lib/live-text.js"))).then(() => (typeof TrellisLiveEdit === "object" ? null : load("js/spaces/live-edit.js"))).catch(e => console.error(e));
   return API;
 })();

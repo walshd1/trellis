@@ -7,7 +7,6 @@
 (() => {
   const IT = LXP("w5u.");
   const W = W5U;
-  const mode = () => S.settings.quickAddMode || "mindwtr";
   const shortDay = d => parseYmd(d).toLocaleDateString(undefined, { weekday: "short", day: "numeric" });
 
   /* ======================================================================

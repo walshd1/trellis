@@ -30,7 +30,9 @@
     vb.insertAdjacentHTML("beforeend", `<div class="group vx-linger"><div class="group-h">${ic("done")}${hd}<span class="n">${list.length}</span><span style="flex:1"></span><button class="btn sm" data-act="vx-logbook-now">${esc(VT("moveLogbook", "Move to Logbook"))}</button></div>${listHTML(list.sort((a, b) => (a.completedAt || 0) - (b.completedAt || 0)), 0, hd)}</div>`);
   });
   ACT["vx-logbook-now"] = () => { const r = curRoute(); Object.keys(linger).forEach(id => { if (linger[id].route === r) delete linger[id]; }); saveLinger(); renderBody(); toast(VT("movedLogbook", "Moved to the Logbook")); };
-  SETTINGS_SECTIONS.push({ id: "vx-logbook", title: () => VT("lbTitle", "Logbook"), html: () => `<label class="lbl">${esc(VT("lbMove", "Move completed items to the Logbook"))}<select class="ctl" data-act-change="vx-set-sel" data-k="logbookMove" style="max-width:280px">${[["immediately", VT("lbNow", "Immediately")], ["daily", VT("lbDaily", "Daily (at the end of the day)")], ["manual", VT("lbManual", "Manually")]].map(([v, l]) => `<option value="${v}" ${lbMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("lbSub", "Daily and Manually keep checked items at the bottom of the list where you completed them, so you can see what you finished. History holds everything completed."))}</p>` });
+  // Settings → Logbook: its HTML is in js/views/logbook-section.js, loaded when the section is first drawn
+  Lazy.group("vx-logbook", { files: ["js/views/logbook-section.js"], area: "views", kb: 1, ctx: { VT, lbMode } });
+  Lazy.settings("vx-logbook", { id: "vx-logbook", title: () => VT("lbTitle", "Logbook") });
   ACT["vx-set-sel"] = el => { S.settings[el.dataset.k] = el.value; saveSettings(); scheduleRender(); };
   // App icon badge (Badging API: installed PWA / desktop; ignored where unsupported)
   const badgeMode = () => S.settings.badgeCount || "today";
@@ -54,7 +56,9 @@
   W.updateBadge = updateBadge;
   let badgeT = null; AFTER.push(() => { clearTimeout(badgeT); badgeT = setTimeout(() => updateBadge(false), 400); });
   setInterval(() => updateBadge(true), 60000);
-  SETTINGS_SECTIONS.push({ id: "vx-badge", title: () => VT("badgeTitle", "App icon badge"), html: () => `<label class="lbl">${esc(VT("badgeShow", "Badge count on the app icon"))}<select class="ctl" data-act-change="vx-set-sel" data-k="badgeCount" style="max-width:280px">${[["today", VT("bToday", "Today")], ["today-inbox", VT("bTodayInbox", "Today and Inbox")], ["inbox", VT("bInbox", "Inbox")], ["overdue", VT("bOverdue", "Overdue")], ["duesoon", LX("w5d.badgeSoon", "Overdue and due soon")], ["flagged", LX("w5d.badgeFlagged", "Flagged")], ["off", VT("bOff", "Off")]].map(([v, l]) => `<option value="${v}" ${badgeMode() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><p class="muted vx-note">${esc(VT("badgeSub", "Shows on the installed app (desktop or home-screen web app) where the system supports badges."))}</p>` });
+  // Settings → Appearance → Badge: its HTML is in js/views/logbook-and-badge-section.js, loaded when the section is first drawn
+  Lazy.group("vx-badge", { files: ["js/views/logbook-and-badge-section.js"], area: "views", kb: 1, ctx: { VT, badgeMode } });
+  Lazy.settings("vx-badge", { id: "vx-badge", title: () => VT("badgeTitle", "App icon badge") });
   entryLayers(SETTINGS_SECTIONS.find(x => x.id === "vx-badge"), "settings:vx-badge.")("html");
 
   addStyle(`

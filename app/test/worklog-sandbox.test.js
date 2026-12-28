@@ -20,13 +20,13 @@ const any = () => new Proxy(function () {}, { get: (t, k) => (k === Symbol.toPri
     Sandbox: { active: true },
     S: { tasks: { t1: task } }, saveTask() {},
     W5B: { worklogDelta: (tsd, sent) => (sent ? [] : [{ day: "2026-12-01", seconds: 600 }]), worklogComment: () => "c" },
-    GX: { SOURCES: {} },
+    Sources: { SOURCES: {} },
     W5BUI: { _h: { IT: (k, fb) => fb, META: () => ({ get: () => [{ id: "s1", type: "gitea" }] }), everyTask: () => [task], net: () => null, say: (k, m) => said.push(m), msgHTML: () => "", directNet: () => true } },
   };
   const ctx = vm.createContext(new Proxy(c, { has: () => true, get: (t, k) => (k in t ? t[k] : k === Symbol.unscopables ? undefined : typeof k === "string" && k in globalThis ? globalThis[k] : any()) }));
   c.globalThis = c; c.window = c;
   vm.runInContext(src, ctx);
-  c.GX.SOURCES.gitea = Object.assign(c.GX.SOURCES.gitea || {}, { system: "gitea", timeEntry: async () => { calls.push("timeEntry"); }, comment: async () => { calls.push("comment"); } });
+  c.Sources.SOURCES.gitea = Object.assign(c.Sources.SOURCES.gitea || {}, { system: "gitea", timeEntry: async () => { calls.push("timeEntry"); }, comment: async () => { calls.push("comment"); } });
   const r = await c.W5BUI.uploadWorklog(null);
   assert.equal(r, null, "refused");
   assert.deepEqual(calls, [], "nothing posted to the tracker");

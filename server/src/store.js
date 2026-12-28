@@ -83,7 +83,7 @@ class Store {
        being the entries the changes replaced (src/accounts.js: the libraries of accounts). A hook that throws fails the
        call. Register with the methods of the same names. */
     this.secretHooks = { options: [], created: [], revoked: [], filters: [], changed: [] };
-    /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/w10-int.js: the
+    /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/push-hooks.js: the
        outgoing webhooks of every write path); a hook that throws fails the call */
     this.updateHooks = [];
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -262,6 +262,8 @@ class Store {
   }
   /** Apply changes ([hash, entry | null]) to the map and its index, then make them durable (journal or whole file). The
       caller holds the "secrets" lock. onSecrets (a node in a cluster, src/cluster/node.js) hears every change. */
+  /** The number of secrets, from the namespace index (no array of every hash is built). */
+  byNsCount() { let n = 0; for (const s of this.byNs.values()) n += s.size; return n; }
   async persistSecrets(changes) {
     if (!changes.length) return;
     const all = this.secrets, H = this.secretHooks.changed;
@@ -271,7 +273,7 @@ class Store {
       if (old && this.byNs.has(old.ns)) { const s = this.byNs.get(old.ns); s.delete(h); if (!s.size) this.byNs.delete(old.ns); }
       if (e) { all[h] = e; let s = this.byNs.get(e.ns); if (!s) this.byNs.set(e.ns, s = new Set()); s.add(h); } else delete all[h];
     }
-    const n = Object.keys(all).length;
+    const n = this.byNsCount(); // every secret is in exactly one namespace set
     const min = Number.isFinite(this.journalMin) ? this.journalMin : 5000;
     if (n >= min || this.journalLines > 0) {
       const text = changes.map(([h, e]) => JSON.stringify({ h, e: e || null })).join("\n") + "\n";
@@ -346,9 +348,6 @@ class Store {
   /** Revoke every secret created through ns's recovery-phrase sign-in (entries tagged viaRecovery = ns by app.js
    * tagRecoverySecrets, whatever their kind or namespace). Returns the number removed. */
   revokeViaRecovery(ns) { return this.revokeWhere(e => e.viaRecovery === ns, ns); }
-  /** Revoke every secret whose field `field` equals value (viaDevice = "<ns>:<device id>": what a removed device created,
-   * src/devices.js). Returns the number removed. */
-  revokeVia(field, value) { return this.revokeWhere(e => e[field] === value, typeof value === "string" && /^[a-f0-9]{64}:/.test(value) ? value.slice(0, 64) : null); }
   /** Remove every entry pred accepts (a scan of the whole map: removals by tag are rare) → the number removed. */
   revokeWhere(pred, ns = null) {
     const run = () => this.withLock("secrets", async () => {
@@ -373,16 +372,20 @@ class Store {
       return Object.assign({}, e);
     }));
   }
-  /** Turn ns's secret of kind and id into kind newKind under the same hash, with patch merged in (a removed device's
-   * tombstone: its credential keeps answering "removed", never authenticates) → the old entry, or null. */
-  retireSecret(ns, kind, id, newKind, patch = {}) {
+  /** Turn each of ns's secrets of kind and one of ids into kind newKind under the same hash, with patch merged in (a
+   * removed device's tombstone: its credential keeps answering "removed", never authenticates), in one write → Map of
+   * id → the old entry (ids with no such secret are left out). */
+  retireSecrets(ns, kind, ids, newKind, patch = {}) {
     return this._guarded(ns, "write", () => this.withLock("secrets", async () => {
-      const all = await this.loadSecrets();
-      const h = this.findSecret(ns, kind, id);
-      if (!h) return null;
-      const old = Object.assign({}, all[h]);
-      await this.persistSecrets([[h, Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch)]]);
-      return old;
+      const all = await this.loadSecrets(), olds = new Map(), changes = [];
+      for (const id of new Set(ids)) {
+        const h = this.findSecret(ns, kind, id);
+        if (!h) continue;
+        const old = Object.assign({}, all[h]);
+        olds.set(id, old); changes.push([h, Object.assign({ id, ns, kind: newKind, label: old.label || null, createdAt: old.createdAt }, patch)]);
+      }
+      if (changes.length) await this.persistSecrets(changes);
+      return olds;
     }));
   }
   /** Move ns's secret of kind and id to the hash of a new secret (a device's new credential after a key rotation); the old

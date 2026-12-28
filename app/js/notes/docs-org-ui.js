@@ -12,10 +12,19 @@
 (() => {
   if (!globalThis.document) return;
   const W = DocsOrg;
+  /** "Not linked" (an orphan page, the XWiki comparison row 25): a test for a page with no parent page that no page or task
+   *  links to and that is in no folder or collection, so nothing leads to it but search and All docs. Test: WKT-07. */
+  W.orphanTest = () => {
+    const seen = new Set(); const re = /\[\[page:([^|\]#]+)/g;
+    AFP.pages().forEach(p => { for (const m of String(p.body || "").matchAll(re)) if (m[1] !== p.id) seen.add(m[1]); });
+    Store.records("tasks").forEach(t => { if (!t.deletedAt) for (const m of String(t.notes || "").matchAll(re)) seen.add(m[1]); });
+    collections().concat(folders()).forEach(r => memberIds(r).forEach(id => seen.add(id)));
+    return p => !(p.parentId && AFP.get(p.parentId) && !AFP.get(p.parentId).deletedAt) && !seen.has(p.id);
+  };
   const { IT, $1 } = DX;
   const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const icH = rawOf(ic); // an icon, kept as markup in an html template
-  const { collections, folders, create, rename, remove, add, drop, members, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid } = W;
+  const { collections, folders, create, rename, remove, add, drop, members, allDocs, collsOf, folderOf, moveToFolder, get: getO, tagsOf, setTags, allTags, U, setU, UKEY, savedViews, tagChip, ruled, write, hasTag, dayStart, rid, memberIds } = W;
   /** The group heading of a doc for the chosen grouping (parent page, tag, favourite, collection or edited day). */
   function groupOf(p, g) {
     if (g === "parent") { const q = p.parentId && DX.page(p.parentId); return q ? DX.titleOf(q) : IT("org.topLevel", "Top level"); }
@@ -35,6 +44,19 @@
     return html`<div class="dxo-row ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${p.id}">${p.favorite ? icH("star", "i mini") : ""}<span class="dxo-t">${DX.titleOf(p)}</span></button><span class="dxo-chips">${tagsOf(p).slice(0, 3).map(rawOf(tagChip))}${cs.slice(0, 2).map(c => html`<span class="chip">${c.title}</span>`)}</span><span class="muted afp-small dxo-when" title="${IT("org.created", "Created {when}", { when: DX.fmtWhenTs(p.createdAt) })}">${DX.ago(p.updatedAt)}</span></div>`;
   }
   const opt = (v, cur, label) => html`<option value="${v}" ${String(cur) === String(v) ? "selected" : ""}>${label}</option>`;
+  /** The tag cloud of All docs (docs/benchmarks/GAPS-XWIKI.md row 18): every tag of this workspace's docs by name, with
+   *  the number of docs that carry it and a size step from 1 to 5 (by the logarithm of that number, so one very common
+   *  tag does not flatten the rest; 3 when every tag is as common as the others). Shown when "Tag cloud" is switched on
+   *  in the filter bar (kept with the other choices of All docs); a tag opens its page. Tests: WKT-15. */
+  function tagCloud() {
+    const n = new Map(); AFP.pages().forEach(p => new Set(tagsOf(p).map(t => t.toLowerCase())).forEach(k => n.set(k, (n.get(k) || 0) + 1)));
+    const c = [...n.values()], lo = Math.log(Math.min(...c)), hi = Math.log(Math.max(...c));
+    return allTags().map(t => { const k = n.get(t.toLowerCase()) || 1; return { tag: t, n: k, size: hi > lo ? 1 + Math.round(4 * (Math.log(k) - lo) / (hi - lo)) : 3 }; });
+  }
+  W.tagCloud = tagCloud;
+  addStyle(`.dxo-cloud{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+  .dxo-cl{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--tc,var(--muted));line-height:1.25}.dxo-cl:hover,.dxo-cl:focus-visible{text-decoration:underline}
+  .dxo-cl1{font-size:.8em}.dxo-cl2{font-size:1em}.dxo-cl3{font-size:1.25em}.dxo-cl4{font-size:1.6em}.dxo-cl5{font-size:2em;font-weight:600}.dxo-cln{font-size:11px;color:var(--muted);margin-inline-start:3px;font-weight:400}`);
   /** The All docs page: search and filter bar, view and sort, the bulk bar of the selection, saved views, and the docs grouped as asked. */
   function docsHTML() {
     const u = U(); const rows = allDocs(u); const ids = new Set(rows.map(p => p.id)); [...sel()].forEach(id => { if (!ids.has(id)) sel().delete(id); });
@@ -44,12 +66,16 @@
     h += "" + html`<div class="dxo-bar" role="search"><input class="ctl dxo-q" type="search" value="${u.q}" placeholder="${IT("org.search", "Filter docs")}" aria-label="${IT("org.search", "Filter docs")}" data-act-change="dxo-set" data-k="q">`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="when" aria-label="${IT("org.when", "Date")}">${opt("", u.when, IT("org.anyTime", "Any time"))}${opt("today", u.when, IT("org.edToday", "Edited today"))}${opt("7", u.when, IT("org.ed7", "Edited in the last 7 days"))}${opt("30", u.when, IT("org.ed30", "Edited in the last 30 days"))}${opt("c7", u.when, IT("org.cr7", "Created in the last 7 days"))}${opt("c30", u.when, IT("org.cr30", "Created in the last 30 days"))}</select>`
       + html`<label class="switch dxo-fav"><input type="checkbox" data-act-change="dxo-set" data-k="fav" ${u.fav ? "checked" : ""}><span>${IT("org.favOnly", "Favourites")}</span></label>`
+      + html`<label class="switch dxo-orphan" title="${IT("org.orphanH", "Pages with no parent that no page, task, folder or collection points to")}"><input type="checkbox" data-act-change="dxo-set" data-k="orphan" ${u.orphan ? "checked" : ""}><span>${IT("org.orphan", "Not linked")}</span></label>`
+      + (allTags().length ? html`<label class="switch dxo-cloudsw"><input type="checkbox" data-act-change="dxo-set" data-k="cloud" ${u.cloud ? "checked" : ""}><span>${IT("org.cloud", "Tag cloud")}</span></label>` : "")
+      + (u.pstatus || AFP.pages().some(p => p.pstatus) ? html`<select class="ctl sm dxo-pst" data-act-change="dxo-set" data-k="pstatus" aria-label="${LX("afp.pstTitle", "Page status")}">${opt("", u.pstatus, IT("org.anyStatus", "Any status"))}${opt("draft", u.pstatus, LX("afp.pstDraft", "Draft"))}${opt("progress", u.pstatus, LX("afp.pstProgress", "In progress"))}${opt("ready", u.pstatus, LX("afp.pstReady", "Ready"))}</select>` : "")
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="tag" aria-label="${LX("zk.tag", "Tag")}">${opt("", u.tag, IT("org.anyTag", "Any tag"))}${allTags().map(t => opt(t, u.tag, "#" + t))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="coll" aria-label="${IT("org.coll", "Collection")}">${opt("", u.coll, IT("org.anyColl", "Any collection"))}${collections().map(c => opt(c.id, u.coll, c.title))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="folder" aria-label="${IT("org.folder", "Folder")}">${opt("", u.folder, IT("org.anyFolder", "Any folder"))}${folders().map(c => opt(c.id, u.folder, c.title))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="group" aria-label="${IT("org.group", "Group by")}">${opt("", u.group, IT("org.noGroup", "No grouping"))}${opt("parent", u.group, IT("org.gParent", "Group by parent page"))}${opt("edited", u.group, IT("org.gEdited", "Group by last edited"))}${opt("fav", u.group, IT("org.gFav", "Group by favourite"))}${opt("coll", u.group, IT("org.gColl", "Group by collection"))}${opt("tag", u.group, IT("org.gTag", "Group by tag"))}</select>`
       + html`<select class="ctl sm" data-act-change="dxo-set" data-k="sort" aria-label="${IT("org.sort", "Sort")}">${opt("updated", u.sort, IT("org.sUpd", "Last edited"))}${opt("created", u.sort, IT("org.sCre", "Created"))}${opt("title", u.sort, IT("org.sTitle", "Title"))}</select>`
       + html`<div class="seg" role="group" aria-label="${IT("org.display", "Display")}"><button type="button" class="${grid ? "" : "on"}" data-act="dxo-view" data-v="list" aria-pressed="${!grid}">${IT("org.list", "List")}</button><button type="button" class="${grid ? "on" : ""}" data-act="dxo-view" data-v="grid" aria-pressed="${grid}">${IT("org.grid", "Grid")}</button></div></div>`;
+    if (u.cloud) h += html`<nav class="dxo-cloud" aria-label="${IT("org.cloud", "Tag cloud")}">${tagCloud().map(c => html`<button type="button" class="dxo-cl dxo-cl${c.size}" data-act="nav" data-route="doctag-${encodeURIComponent(c.tag)}" style="--tc:${safeColor(tagColor(c.tag), "var(--muted)")}" title="#${c.tag} (${c.n})">#${c.tag}<span class="dxo-cln">${c.n}</span></button>`)}</nav>`;
     const n = sel().size;
     h += "" + html`<div class="dxo-bulk ${n ? "" : "idle"}" role="toolbar" aria-label="${IT("org.bulk", "Selected docs")}"><label class="switch"><input type="checkbox" data-act="dxo-all" ${n && n === rows.length ? "checked" : ""}><span>${n ? IT("org.nSel", "{count, plural, one {# selected} other {# selected}}", { count: n }) : IT("org.selAll", "Select all")}</span></label>`
       + (n ? html`<button type="button" class="btn sm" data-act="dxo-bulk" data-v="fav">${icH("star")}${IT("org.bFav", "Favourite")}</button><button type="button" class="btn sm" data-act="dxo-bulk" data-v="unfav">${IT("org.bUnfav", "Unfavourite")}</button><select class="ctl sm" data-act-change="dxo-bulk-coll" aria-label="${IT("org.toColl", "Add to collection")}"><option value="">${IT("org.toColl", "Add to collection")}…</option>${collections().map(c => html`<option value="${c.id}">${c.title}</option>`)}<option value="__new">${IT("org.newColl", "New collection")}</option></select><select class="ctl sm" data-act-change="dxo-bulk-folder" aria-label="${IT("org.toFolder", "Move to folder")}"><option value="">${IT("org.toFolder", "Move to folder")}…</option>${folders().map(c => html`<option value="${c.id}">${c.title}</option>`)}<option value="__none">${IT("org.noFolder", "No folder")}</option></select><button type="button" class="btn sm" data-act="dxo-bulk" data-v="export">${icH("copy")}${IT("org.bExport", "Export")}</button><button type="button" class="btn sm ${S.ui.dxoConfirm ? "danger" : ""}" data-act="dxo-bulk" data-v="trash">${icH("trash")}${S.ui.dxoConfirm ? IT("org.confirmTrash", "Confirm: move {count} to the Trash", { count: n }) : IT("org.bTrash", "Move to Trash")}</button>` : "") + html`</div>`;
@@ -68,7 +94,7 @@
   ACT["form:dxo-tag-ren"] = f => { const from = f.dataset.v, to = f.n.value.replace(/^#/, "").trim(); if (!to || to === from) return; AFP.pages().filter(p => hasTag(p, from)).forEach(p => setTags(p.id, tagsOf(p).map(t => (t.toLowerCase() === from.toLowerCase() ? to : t)))); folders().forEach(fd => { if ((fd.members || []).includes("tag:" + from)) { fd.members = fd.members.map(x => (x === "tag:" + from ? "tag:" + to : x)); write(fd); } }); go("doctag-" + encodeURIComponent(to)); };
   ACT["dxo-addtag"] = el => { const v = el.value; el.value = ""; if (v) { add(el.dataset.v, "tag:" + v); renderBody(); } };
   ACT["dxo-save-view"] = () => openModal(String(html`<form class="stack" data-form="dxo-save-view"><h2>${IT("org.saveView", "Save as view")}</h2><input class="ctl" name="n" id="dxo-vname" required maxlength="80" placeholder="${IT("org.viewName", "View name")}" aria-label="${IT("org.viewName", "View name")}"><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn primary">${LX("drawer.save", "Save")}</button></div></form>`));
-  ACT["form:dxo-save-view"] = f => { const n = f.n.value.trim(); if (!n) return; const u = U(); const v = { id: rid(), name: n.slice(0, 80), u: { q: u.q, when: u.when, fav: u.fav, coll: u.coll, folder: u.folder, tag: u.tag, group: u.group, sort: u.sort, view: u.view } }; setSetting("docViews", savedViews().concat([v])); S.ui.dxoView = v.id; closeModal(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
+  ACT["form:dxo-save-view"] = f => { const n = f.n.value.trim(); if (!n) return; const u = U(); const v = { id: rid(), name: n.slice(0, 80), u: { q: u.q, when: u.when, fav: u.fav, orphan: u.orphan, pstatus: u.pstatus, coll: u.coll, folder: u.folder, tag: u.tag, group: u.group, sort: u.sort, view: u.view } }; setSetting("docViews", savedViews().concat([v])); S.ui.dxoView = v.id; closeModal(); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
   ACT["dxo-view-apply"] = (el, e, c) => { const v = savedViews().find(x => x.id === c.v); if (!v) return; DX.sl(UKEY, Object.assign(U(), v.u)); S.ui.dxoView = v.id; if (S.route !== "docs") go("docs"); else renderBody(); };
   ACT["dxo-view-del"] = (el, e, c) => { setSetting("docViews", savedViews().filter(x => x.id !== c.v)); renderBody(); try { renderSide(); } catch (e) { /* none */ } };
   /* collection rules */

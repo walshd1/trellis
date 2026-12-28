@@ -9,7 +9,7 @@ the scheme's own OIDC gateway) in front and connect Trellis to the broker. Trell
 signatures itself.
 
 The code is in `server/src/int-gov-oidc.js`. It was written from the providers' public OIDC documentation and tested only
-against local fakes (`server/test/qd-gov-oidc.test.js`). Check the issuer address and the `acr` values in each provider's
+against local fakes (`server/test/gov-oidc.test.js`). Check the issuer address and the `acr` values in each provider's
 current documentation and test in its acceptance environment before going live.
 
 ## Presets

@@ -56,7 +56,7 @@
  *
  * API: controlConfig(env) → cfg; createControl({cfg, logger, app}) → {server, start(), stop(), stats(), isLeader(), map(),
  * handle(req, res)}. stats(): {control_is_leader, control_lease_renew_failures_total, control_nodes: {state: n},
- * control_admin_sessions}. Tests: test/o-cluster-control.test.js, test/o-cluster.test.js, test/o-cluster-breaker.test.js (the
+ * control_admin_sessions}. Tests: test/cluster-control.test.js, test/cluster.test.js, test/cluster-breaker.test.js (the
  * shared limits across a leader change).
  */
 const fs = require("node:fs");

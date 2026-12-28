@@ -1,9 +1,9 @@
-/* Export a page as PDF with the built-in writer, from the page's More dialog (W9P; prefix w9p). Loads at start-up (index.html).
+/* Export a page as PDF with the built-in writer, from the page's More dialog (PagesStore; prefix w9p). Loads at start-up (index.html).
  * ACT: w9p-pdf. Registers: Layers: act:afp-more. Tests: test/wave9-pages.smoke.js. */
 "use strict";
 (() => {
-  if (!window.W9P) return;
-  const W = W9P;
+  if (!window.PagesStore) return;
+  const W = PagesStore;
   const IT = LXP("w9p.");
   const { PDF } = Wave9Pages;
   const { $1 } = W._h;

@@ -90,7 +90,7 @@
   SETTINGS_SECTIONS.push({ id: "afa-custom", title: () => IT("ccTitle"), html: customHTML }); cat("afa-custom", "appearance");
   ACT["afa-cc"] = el => { const th = Object.assign({ name: IT("ccName") }, lp("afaTheme", null) || {}); const colors = Object.assign({}, th.colors || {}); colors[el.dataset.m] = Object.assign({}, colors[el.dataset.m] || {}, { [el.dataset.k]: el.value }); lpSet("afaTheme", Object.assign(th, { colors })); applyLook(); };
   ACT["afa-cc-reset"] = () => { lpSet("afaTheme", null); applyLook(); renderBody(); };
-  ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); if (el.value === "theme") lpSet("afaFontName", null); applyLook(); if (el.value === "custom") { refreshSet(); W13A.font(); } }; // custom: the installed-font list (js/tasks/inline-rename.js)
+  ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); if (el.value === "theme") lpSet("afaFontName", null); applyLook(); if (el.value === "custom") { refreshSet(); InlineRename.font(); } }; // custom: the installed-font list (js/tasks/inline-rename.js)
   ACT["afa-font-name"] = el => { lpSet("afaFontName", fontClean(el.value) || null); applyLook(); };
   ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); };
   ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };

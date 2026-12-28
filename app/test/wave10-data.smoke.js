@@ -82,6 +82,8 @@ const T = async (id, fn, o = {}) => {
     const rem = id => L.ev(id => activeReminderTimes(S.tasks[id]).map(x => x.key + "@" + x.at), id);
     ok(!(await rem(ids.due)).some(k => /due-day/.test(k)), "off by default: a date-only due date has no reminder");
     await L.ev(() => go("settings/reminders")); await L.p.waitForTimeout(300);
+    // the section's HTML is a Lazy group (js/tasks/date-only-reminders-section.js), drawn once it has loaded
+    await L.p.waitForSelector("#w10dRemTime", { timeout: 10000 }).catch(() => {});
     ok(await L.ev(() => !!document.querySelector("#w10dRemTime")), "Settings shows the “Remind at” time field");
     await L.ev(() => { const el = document.querySelector("#w10dRemTime"); el.value = "09:30"; el.dispatchEvent(new Event("change", { bubbles: true })); });
     const cfg = await L.ev(() => S.settings.w10dDateRem);
@@ -235,6 +237,7 @@ const T = async (id, fn, o = {}) => {
     await C.sync();
     ok(await C.ev(() => Object.values(S.tasks).some(t => t.title === "Pushed from the laptop")), "and syncing still works");
     await A.ev(() => go("settings/data")); await A.p.waitForTimeout(300);
+    await A.p.waitForSelector("[data-w10d-push]", { timeout: 10000 }).catch(() => {}); // a Lazy group (js/sync/live-push-section.js)
     ok(await A.ev(() => /arrive within seconds/.test((document.querySelector('[data-w10d-push]') || {}).textContent || "")), "Settings says live updates are connected");
   }, { server: true });
 

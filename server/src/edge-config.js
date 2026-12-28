@@ -3,7 +3,7 @@
  * Settings of the hosted-service edge (package p-edge; src/edge.js): the public status page, abuse controls and abuse
  * reports on published pages. Everything is off unless its variable turns it on. Read by src/config.js (one spread line).
  * Node built-ins only. Docs: server/README.md "Environment variables", docs/OPERATIONS.md "Hosted service: status page and
- * abuse controls". Tests: server/test/p-status.test.js, p-abuse.test.js, p-abuse-reports.test.js.
+ * abuse controls". Tests: server/test/status-page.test.js, abuse.test.js, abuse-reports.test.js.
  *
  *   TRELLIS_SYNC_STATUS_PAGE=1          GET <path> (HTML), <path>.json, <path>/feed.atom
  *   TRELLIS_SYNC_STATUS_PATH            the path (default /status): 1 to 3 segments of a-z 0-9 _ -, not a reserved prefix

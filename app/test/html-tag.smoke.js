@@ -37,7 +37,7 @@
  *         bibliography page (all, filtered, nothing found, empty)
  *   HT-30 js/io/import-preview.js the import preview (new tasks, duplicates skipped or updated, Obsidian options, nothing
  *         to import, an error) and the progress and result dialogs
- *   HT-31 js/tasks/todoist-ticktick-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
+ *   HT-31 js/views/smart-list-pages.js the Countdowns page (with and without countdowns) and its delete confirmation,
  *         the habit calendar (two habits, two months), the focus note dialog and the Reschedule overdue dialog
  *   HT-32 js/taskwarrior/reports-ui.js the Report view (closed, options open, a saved filter's, empty) and History and
  *         burndown (every period, a project, a typed filter, nothing found)
@@ -76,7 +76,7 @@
  *         comparison with now, a title change, a restored version, the restore confirm step, an empty page)
  *   HT-50 js/views/filter-builder.js the filter builder (every field, any or all, every property condition, a date property's own
  *         date, a query too complex for it, Add condition, remove) and Manage views' Build filter button and builder
- *   HT-51 js/tasks/sp-vikunja-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
+ *   HT-51 js/tasks/spv-pages.js the Recurring tasks page (with tasks, none) and the notification history dialog
  *         (unread and read, a reminder whose task is gone, none)
  *   HT-52 js/calendar/subscriptions-ui.js the calendar subscriptions section (no feeds; address feeds, a failing one, an
  *         imported file with unreadable repeat rules; unnamed feeds)
@@ -270,6 +270,7 @@ const SEED_PAGES = () => {
   const ids = [];
   for (let i = 0; i < 9; i++) ids.push(createTask({ title: `Item ${i} ${X}`, status: i % 4 ? "next" : "done", projectId: i % 3 ? p.id : q.id, priority: (i % 4) + 1, points: [1, 2, 3, 5, 8][i % 5], tags: i % 2 ? ["ui", "x" + X] : ["ui"], cycleId: i < 3 ? "cy1" : i < 6 ? "cy2" : "", modules: i % 2 ? ["mo1"] : [], typeId: i === 7 ? "epic" : i === 8 ? "ty1" : null, assignees: i % 2 ? ["Ann " + X] : [] }).id);
   updateTask(ids[8], { parentId: ids[7] });
+  ids.forEach(id => { S.tasks[id].createdAt = Date.now() - 400 * 864e5; }); // made long before any cycle here began: none counts as added late (scope changes came after the conversion; industry-gaps.smoke.js IG-05)
   S.settings.initiatives = [{ id: "in1", name: "Grow " + X, description: "Why " + X, status: "active", lead: "Ann " + X, start: day(-10), target: day(50), projectIds: [p.id, q.id], epicIds: [ids[7]] }, { id: "in2", name: "Later", status: "planned", projectIds: [], epicIds: [] }];
   saveSettings();
   return { pid: p.id, ids };
@@ -286,8 +287,10 @@ const SNAP_PAGES = ([pid, which]) => {
     u.estDraft[pid] = { type: "points", values: "1, 2" }; out["settings points draft"] = BODY["pl-psettings"]({ pid }); delete u.estDraft[pid]; u.confirm = null;
     const est = S.projects[pid].estimate, sts = S.projects[pid].states; S.projects[pid].estimate = null; S.projects[pid].states = null;
     out["settings bare"] = BODY["pl-psettings"]({ pid }); S.projects[pid].estimate = est; S.projects[pid].states = sts;
-    [false, true].forEach(x => { S.ui.expanded["pl-carch"] = x; out["cycles archived=" + x] = BODY["pl-cycles"](); });
+    [false, true].forEach(x => { S.ui.expanded["pl-carch"] = x; out["cycles archived=" + x] = String(BODY["pl-cycles"]()).replace(/<label class="switch pl-auto">.*?<\/label>/s, ""); }); // the schedule switch came after the conversion (industry-gaps.smoke.js IG-03 covers it)
     ["cy1", "cy2", "cy3", "cy4", "cy5"].forEach(cid => [pv, null].forEach(v => { P.pageViews = v; out[`cycle ${cid} views=${!!v}`] = BODY["pl-cycle"]({ cid }); }));
+    const noCap = h => String(h).replace(/<p class="pl-small pl-cap [^>]*>.*?<\/p>/s, ""); // the capacity hint came after the conversion (industry-gaps.smoke.js IG-08 covers it)
+    Object.keys(out).forEach(k => { if (/^cycle cy/.test(k)) out[k] = noCap(out[k]); });
     u.transfer = "cy2"; u.burn = "points"; u.confirm = "cdel:cy2"; P.pageViews = null; out["cycle cy2 transfer"] = BODY["pl-cycle"]({ cid: "cy2" }); out["cycle cy1 points"] = BODY["pl-cycle"]({ cid: "cy1" });
     u.transfer = null; u.burn = "count"; u.confirm = null;
     modal("cycle new", () => ACT["pl-cycle-new"]()); modal("cycle edit", () => ACT["pl-cycle-edit"](null, null, { v: "cy1" }));
@@ -523,11 +526,13 @@ const SEED_DOCSORG = async () => {
 const SNAP_DOCSORG = ([[a, b, k, f, sub]]) => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, W = DocsOrg, out = {}, keepU = W.U();
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  // the Not linked switch came after the conversion (WKT-07): left out of both sides
+  const docs = () => String(BODY["dxo-docs"]()).replace(/<label class="switch dxo-orphan".*?<\/label>/, "").replace(/<label class="switch dxo-cloudsw".*?<\/label>/, ""); // switches added after the checked copy was taken
   S.ui.dxoView = "v1";
-  for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = BODY["dxo-docs"](); }
-  W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = BODY["dxo-docs"]();
-  W.setU({ tag: "", when: "", coll: "", folder: "", fav: false, q: "zzz" }); out["docs none"] = BODY["dxo-docs"](); W.setU({ q: "" });
-  S.ui.dxoSel = new Set([a]); out["docs selected"] = BODY["dxo-docs"](); S.ui.dxoConfirm = true; out["docs confirm"] = BODY["dxo-docs"](); S.ui.dxoConfirm = false; S.ui.dxoSel = new Set();
+  for (const view of ["list", "grid"]) for (const group of ["", "parent", "tag", "fav", "coll", "edited"]) { W.setU({ view, group }); out[`docs ${view} ${group}`] = docs(); }
+  W.setU({ view: "list", group: "", tag: "plain", when: "7", coll: k, folder: f, fav: true, q: "Doc" }); out["docs filtered"] = docs();
+  W.setU({ tag: "", when: "", coll: "", folder: "", fav: false, q: "zzz" }); out["docs none"] = docs(); W.setU({ q: "" });
+  S.ui.dxoSel = new Set([a]); out["docs selected"] = docs(); S.ui.dxoConfirm = true; out["docs confirm"] = docs(); S.ui.dxoConfirm = false; S.ui.dxoSel = new Set();
   out["tag hostile"] = BODY["dxo-tag"]({ tag: "t" + X }); out["tag plain"] = BODY["dxo-tag"]({ tag: "plain" }); out["tag none"] = BODY["dxo-tag"]({ tag: "nope" + X });
   for (const v of ["list", "grid", "views"]) { S.ui.dxoObjView = v; out["coll " + v] = BODY["dxo-obj"]({ oid: k }); out["folder " + v] = BODY["dxo-obj"]({ oid: f }); }
   S.ui.dxoObjView = "list"; out["sub folder"] = BODY["dxo-obj"]({ oid: sub });
@@ -1342,7 +1347,8 @@ const SEED_DXH = async () => {
 };
 const SNAP_DXH = async ([[pid, qid]]) => {
   const out = {};
-  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#");
+  // the third mode button, the tools row (WKT-03), Keep / Delete (WKT-06) and the name form (IG-49) came after the conversion: left out of both sides
+  const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#").replace(/<button type="button"[^>]*data-v="pick">[^<]*<\/button>/, "").replace(/<button type="button"[^>]*data-v="blame">[^<]*<\/button>/, "").replace(/<div class="dxh-tools">.*?<\/button><\/div>/, "").replace(/<button type="button" class="btn[^"]*"[^>]*data-act="dxh-(keep|del)"[^>]*>[^<]*<\/button>/g, "").replace(/\s*<form data-form="dxh-name".*?<\/form>/, "");
   const until = async f => { for (let i = 0; i < 600 && !f(); i++) await new Promise(requestAnimationFrame); return f(); };
   const settled = async () => { await until(() => { const d = document.querySelector("#modalWrap .dxh-diff"); return d && d.innerHTML && !/Loading…/.test(d.innerHTML); }); return wrap(); };
   const rows = (await DXH.list(pid)).map(v => v.id);
@@ -1536,14 +1542,16 @@ const SNAP_DXV = async ([[jid, aid, bid]]) => {
       + `<div class="afp-seg"><span class="afp-mention" data-route="page-${aid}" data-md="1">m</span><span class="afp-mention w11n-embed" data-route="page-${bid}" data-afp-tok="1">e</span></div><div class="afp-doc"><div class="afp-card" id="htc">c</div></div>`;
     vb.appendChild(host);
     const toggle = () => document.dispatchEvent(new Event("toggle"));
+    // Last edited by, the lists of linking and embedded pages and the Embeds row came after the conversion (WKT-08): left out of both sides
+    const infoNow = () => [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML.replace(/<div><dt>(Last edited by|Embeds)<\/dt><dd>.*?<\/dd><\/div>/g, "").replace(/<div class="dxr-info-l">.*?<\/div>/g, "")).join("|");
     const probe = document.createElement("details"); probe.className = "dxr-info"; host.appendChild(probe);
     probe.dispatchEvent(new Event("toggle", { bubbles: false })); host.querySelectorAll(".dxr-info[data-dxr-info]").forEach(d => { d.open = true; });
     probe.dispatchEvent(new Event("toggle", { bubbles: false })); toggle();
-    out.info = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+    out.info = infoNow();
     out.journal = host.querySelectorAll(".dxr-journal")[0].innerHTML; out["journal other"] = host.querySelectorAll(".dxr-journal")[1].innerHTML;
     host.querySelectorAll(".afp-mention, .afp-card").forEach((c, i) => { c.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); const b = document.getElementById("dxr-lvs"); out["switch " + i] = b ? b.innerHTML : ""; });
     AFP.update(aid, { createdBy: "Bob " + `<b>&amp;"` }); probe.dispatchEvent(new Event("toggle", { bubbles: false }));
-    out["info author"] = [...host.querySelectorAll(".dxr-info[data-dxr-info] dl")].map(d => d.innerHTML).join("|");
+    out["info author"] = infoNow();
   } finally { host.remove(); closeModal(); }
   return out;
 };
@@ -1900,6 +1908,8 @@ const SNAP_PGT = ([[pid, par]]) => {
     out["gantt range"] = G.ganttHTML(R, Object.assign({}, v, { range: { from: addDays(T, 40), to: addDays(T, 50) } }), ts());
     out["gantt empty"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, []);
     out["gantt one"] = G.ganttHTML({ kind: "filter", o: { name: "F" } }, v, ts().filter(t => /^Bar /.test(t.title)));
+    // dependency dates came after the conversion (industry-gaps.smoke.js IG-07 covers them): the switch and the conflict mark are left out of both sides
+    Object.keys(out).forEach(k => { out[k] = String(out[k]).replace(/<label class="lbl pj-check g-dep">.*?<\/label>/s, "").replace(/(class="g-arrow \w+) conflict"/g, '$1"').replace(/ · Date conflict(<\/title>)/g, "$1"); });
     ["day", "week", "month"].forEach(zoom => { S.ui.tl = { zoom, center: false }; out["timeline " + zoom] = G.timelineHTML(); });
     const tasks = S.tasks, projects = S.projects; S.tasks = {}; S.projects = {};
     try { out["timeline empty"] = G.timelineHTML(); } finally { S.tasks = tasks; S.projects = projects; }
@@ -2025,7 +2035,8 @@ const SEED_PV = () => {
 const SNAP_PV = async ([[main, kid, cov, bad, good, empty, t1, t2, pj]]) => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, A = AFP, V = A._v, out = {}, keep = { cal: S.ui.afpCal, m: A.moreItems.length, h: A.headExtras.length, x: A.pageExtras.length };
   const norm = h => { const t = document.createElement("template"); t.innerHTML = h; return t.innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); };
-  const modal = () => norm(document.querySelector("#modalWrap .modal").innerHTML);
+  // the Watch items (WKT-05), Hide from lists (WKT-13), Page status (WKT-14) and .odt (WKT-10), .enex (IG-54) and .canvas (IG-57) in the import picker came after the conversion: left out of both sides
+  const modal = () => norm(document.querySelector("#modalWrap .modal").innerHTML).replace(/<button type="button" class="choice afp-mi "[^>]*data-act="afp-(?:watch|hide|pstatus)"[^>]*>.*?<\/button>/g, "").replace(".docx,.odt,.enex,.canvas,", ".docx,").replace(",application/vnd.oasis.opendocument.text", "");
   const act = (name, v, ds = {}) => { ACT[name]({ dataset: ds }, null, { v }); const h = modal(); closeModal(); return h; };
   S.ui.afpCal = "2026-03";
   try {
@@ -2534,7 +2545,8 @@ const SNAP_DRW = async ([pid]) => {
   const I = JSON.parse(pid), D = globalThis.__oldDrawerUI || { drawTask, linkTaskPicker }, out = {}, u = S.ui, dr = $("#drawer");
   const K = ["drawerMenu", "doneEdit", "backdate", "dsec", "notesMode", "cmtEdit", "cmtNewest", "actFilter", "actAll", "actOpen", "relQuery", "relKind"], keep = {}; K.forEach(k => { keep[k] = u[k]; });
   const keepOpen = S.openId;
-  const draw = (name, id) => { S.openId = id; D.drawTask(S.tasks[id], dr); out[name] = dr.innerHTML; };
+  // the Copy branch name button came after the conversion (industry-gaps.smoke.js IG-02 covers it): left out of both sides
+  const draw = (name, id) => { S.openId = id; D.drawTask(S.tasks[id], dr); out[name] = dr.innerHTML.replace(/<button class="chip btnchip" data-act="copy-branch"[^>]*>.*?<\/button>/g, ""); };
   try {
     K.forEach(k => { delete u[k]; }); u.dsec = { basic: true, scheduling: true, organization: true, details: true };
     draw("full", I.full); u.notesMode = { [I.full]: "edit" }; draw("full notes edit", I.full);
@@ -2557,7 +2569,7 @@ const SNAP_DRW = async ([pid]) => {
    dates, timed starts as blocks (one past midnight), planned days and planned blocks, future repeats, done tasks, a full
    day ("+2 more") and next actions for the Plan panel (with its Show more button, and closed); working hours with lunch,
    capacity and Flow my day, and with working hours off; completed shown and starts hidden; and the year mode, which
-   js/tasks/todoist-ticktick-extras.js draws with this file's toolbar (its Previous / Next labels). The clock is held at 10:30
+   js/calendar/year-view.js draws with this file's toolbar (its Previous / Next labels). The clock is held at 10:30
    today while it draws, so the current-time line and the flow stay put. */
 const SEED_CALP = () => {
   const X = `<img src=x onerror="alert(1)">'&amp;"`, T = today();
@@ -2591,7 +2603,7 @@ const SNAP_CALP = ([pid]) => {
     u.calMode = "day"; draw("day"); u.calDay = addDays(T, 1); draw("day after");
     st.workHours = { enabled: false }; u.calDay = T; draw("day no work hours");
     u.calMode = "schedule"; draw("schedule"); u.calShowDone = true; draw("schedule done");
-    u.calMode = "year"; u.calDay = T; draw("year"); // js/tasks/todoist-ticktick-extras.js draws it around calToolbar
+    u.calMode = "year"; u.calDay = T; draw("year"); // js/calendar/year-view.js draws it around calToolbar
   } finally {
     globalThis.Date = RD; K.forEach(k => { if (keep[k] === undefined) delete u[k]; else u[k] = keep[k]; });
     if (keepWH === undefined) delete st.workHours; else st.workHours = keepWH; if (keepRec === undefined) delete st.showFutureRecurrence; else st.showFutureRecurrence = keepRec; lpSet("calStarts", keepStarts === undefined ? null : keepStarts);
@@ -3022,7 +3034,7 @@ run(async () => {
     const now = await compare(p, ev, ok, "import", ["import-preview"]);
     ok(/io-kpi/.test(now.preview) && /data-act="io-dupes"/.test(now.preview) && /io-map/.test(now.preview) && /and 2 more/.test(now.preview) && /io-obs-opt/.test(now.obsidian) && /Nothing to import/.test(now.empty) && /io-err/.test(now.error) && /io-obs-opt/.test(now["error obsidian"]) && /io-prog/.test(now.progress) && /io-undo/.test(now.done), "the checked markup holds the preview with duplicates, mapping, warnings and sample, the Obsidian options, the empty and error dialogs and the progress and result dialogs");
   }, O);
-  await T("HT-31", async ({ p, ev, ok }) => { // js/tasks/todoist-ticktick-pages.js
+  await T("HT-31", async ({ p, ev, ok }) => { // js/views/smart-list-pages.js (fixture: its earlier name)
     const now = await compare(p, ev, ok, "ttpages", ["todoist-ticktick-pages"]);
     ok(/tt-cd-form/.test(now.countdowns) && /tt-cds/.test(now.countdowns) && !/tt-cds/.test(now["countdowns none"]) && /Delete\?/.test(now["delete confirm"]) && /tt-hwd/.test(now["calendar hx1"]) && /tt-hd /.test(now["calendar hx1"]) && /tt-tile/.test(now["calendar hx2"]) && /name="note"/.test(now["focus note"]) && /tt-resched-go/.test(now.reschedule), "the checked markup holds the countdowns, the delete confirmation, both habit calendars, the focus note and the Reschedule dialog");
   }, O);
@@ -3117,7 +3129,7 @@ run(async () => {
     ok(/vx-fb-row/.test(now.empty) && (now.fields.match(/vx-fb-row/g) || []).length === 7 && /vx-fb-j/.test(now["fields any"]) && /optgroup/.test(now.properties) && /type="number" step="any"/.test(now.properties) && /2026-01-01/.test(now["own date"])
       && /vx-note/.test(now.unparsed) && (now.added.match(/vx-fb-row/g) || []).length === (now.unparsed.match(/vx-fb-row/g) || []).length + 1 && /data-vx-fbv/.test(now["view button"]) && /vx-fb-row/.test(now["view builder"]), "the checked markup holds every field, every property condition, the note, added and removed rows and the view builder");
   }, O);
-  await T("HT-51", async ({ p, ev, ok }) => { // js/tasks/sp-vikunja-pages.js
+  await T("HT-51", async ({ p, ev, ok }) => { // js/tasks/spv-pages.js
     const now = await compare(p, ev, ok, "spv", ["sp-vikunja-pages"]);
     ok((now.recurring.match(/<tr>/g) || []).length >= 5 && /spv-small/.test(now.recurring) && /class="chip"/.test(now.recurring) && /class="unread"/.test(now.notes) && /spv-note-open/.test(now.notes) && /<b>Gone/.test(now.notes)
       && !/unread/.test(now["notes read"]) && /spv-notes-clear/.test(now.notes) && !/spv-notes-clear/.test(now["notes none"]) && /empty|repeat/i.test(now["recurring none"]), "the checked markup holds the recurring tasks table, the notification history and their empty states");
@@ -3206,6 +3218,7 @@ run(async () => {
   await T("HT-67", async ({ p, ev, ok }) => { // js/taskwarrior/shortcuts.js
     // A slot number from synced settings used to go into its attributes as it was; it is escaped now.
     await ev(() => { S.settings.featTaskwarrior = true; return Lazy.load("taskwarrior"); }); // before the fixture replaces TW4U
+    await ev(() => Lazy.load("editor")); // its files add palette commands, which the section lists: loaded now, not by the idle load between the two renderings
     const bad = await ev(() => { const keep = S.settings.userShortcuts; S.settings.userShortcuts = { slots: [{ n: '1"><img src=x onerror=alert(1)>', name: "", target: "" }], scripts: [] };
       try { return TW4U.html(); } finally { S.settings.userShortcuts = keep; } });
     ok(!/<img/.test(bad) && /data-n="1&quot;&gt;&lt;img/.test(bad), "a slot number with markup is escaped in the shortcuts section");

@@ -50,7 +50,7 @@
  * granted before). A graceful stop releases the lease, so a planned switch needs no wait; after a crash it lapses; the app
  * restarted in place after a promotion keeps it (same holder id). Every write re-checks the lease when it commits
  * (store.writeGuard: Store.update and the attachment upload), so a request that passed the gate and then waited (a slow
- * body) cannot commit after the lease ran out. The rules are model-checked: test/n-ha-model.test.js.
+ * body) cannot commit after the lease ran out. The rules are model-checked: test/ha-model.test.js.
  *
  * Promotion: promoteDir(dataDir) (the `promote` command, the admin page's button, or SIGUSR2 to a running standby) stops
  * pulling, sets epoch = max(own epoch, the followed primary's epoch, the epoch a fence recorded) + 1 and role "primary" in
@@ -61,8 +61,8 @@
  * API: createHa({config, logger, audit, store, clock, clientIp}) → {role(), epoch(), fenced(), writable(), lease, gate(req, res, p, send),
  * readyAnswer(), readyRoute(res, send), healthFields(), replicaRoute(req, res, url, send) → handled?, wrapAudit(audit),
  * minEpoch(req), view(), promote(actor), start(hooks) → Promise, stop(), puller}; readEpochFile, writeEpochFile,
- * promoteDir(dataDir, opts), markStandby(dataDir), main(argv) (the promote command). Tests: test/n-ha*.test.js
- * (the witness: test/n-ha-witness.test.js).
+ * promoteDir(dataDir, opts), markStandby(dataDir), main(argv) (the promote command). Tests: test/ha.test.js, test/ha-*.test.js
+ * (the witness: test/ha-witness.test.js).
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -202,7 +202,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   const writable = () => role === "primary" && (!lease || lease.valid());
   // mutate:end ha-lease
   // with a witness, every commit re-checks the lease (src/store.js writeGuard): a request that passed the gate may have
-  // waited for its body past the lease's end, and the witness may have handed the lease on since (test/n-ha-model.test.js)
+  // waited for its body past the lease's end, and the witness may have handed the lease on since (test/ha-model.test.js)
   if (lease && store) store.writeGuard = () => {
     if (role !== "standby" && !writable()) throw Object.assign(new HttpError(503, "this server has no write lease from the witness right now; use the other server", { code: role === "fenced" ? "fenced" : "standby", reason: "no_lease", epoch: epochState.epoch }), { expose: true, headers: { "Retry-After": "5" } });
   };

@@ -27,7 +27,7 @@
  * Authorization header (for a collector that wants one).
  *
  * API: {requestId, upstreamId, wrapLogger, createTracer, createHttpObserver, codeClass, RID_RE, UPSTREAM_RE}.
- * Tests: server/test/o-obs.test.js.
+ * Tests: server/test/observability.test.js.
  */
 const crypto = require("node:crypto");
 const fs = require("node:fs");

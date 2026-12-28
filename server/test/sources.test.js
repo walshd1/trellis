@@ -148,7 +148,7 @@ describe("server-side task sources", () => {
     const r = await h.app.integrations.tick(new Date(Date.now() + 3600e3));
     assert.equal(r.sources, 1);
     assert.ok(api.calls.length > n0);
-    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "no-such-tracker" }] } })).status, 400); // w10i: jira, w12u: trello are real source types now (test/wave10-sources.test.js, test/w12-sources.test.js)
+    assert.equal((await h.api("PATCH", "/v1/integrations", { body: { sources: [{ type: "no-such-tracker" }] } })).status, 400); // w10i: jira, w12u: trello are real source types now (test/issue-providers.test.js, test/issue-sources-more.test.js)
   });
 
   test("SRC-05 imported text keeps remote images and embeds inert (email-in inertImages), from one-way and two-way sources alike", async () => {

@@ -1,5 +1,5 @@
 /* The server administration page's Cluster tab (server/src/admin-page.js clusterTab; package o-scale). Ids OACS-xx. A real
-   cluster runs locally (server/test/o-cluster-helpers.js: a control node, two nodes, a routing proxy; temporary folders,
+   cluster runs locally (server/test/cluster-helpers.js: a control node, two nodes, a routing proxy; temporary folders,
    free ports, never the network) with an administrator made by `admin create` on the control data directory.
    OACS-01 sign in through the proxy's /admin (password, then enrol an authenticator); the console shows the Cluster tab
    OACS-02 the tab lists both nodes with state, health and library counts; a node id that is markup would show as text
@@ -10,7 +10,7 @@
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const TOTP = require("../../server/src/totp");
-const H = require("../../server/test/o-cluster-helpers");
+const H = require("../../server/test/cluster-helpers");
 const CLI = require("../../server/src/admin-cli");
 let n = 0; let id = "OACS-00";
 const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };

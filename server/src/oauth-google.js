@@ -28,7 +28,7 @@ function createOAuthGoogle({ config, fetchImpl = null }) {
   let host = ""; try { host = new URL(config.googleTokenUrl).hostname; } catch { host = ""; }
   const safe = googleOAuthFetch(host);
   const doFetch = fetchImpl || safe.fetch;
-  /** The request's fields: form-encoded (as GX.exchangeCode sends) or a JSON object. */
+  /** The request's fields: form-encoded (as Sources.exchangeCode sends) or a JSON object. */
   async function fields(req) {
     const buf = await readBody(req, 16 * 1024); const text = buf.toString("utf8");
     if (/json/i.test(String(req.headers["content-type"] || ""))) { let j; try { j = safeJsonParse(text || "{}", { maxDepth: 4 }); } catch { throw new HttpError(400, "invalid JSON body"); } return j && typeof j === "object" ? j : {}; }

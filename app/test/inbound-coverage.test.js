@@ -56,7 +56,7 @@ const ALLOW = {
   "js/tasks/interact.js#hashchange#1": "takeTaskHash (above it) matches TASK_RE and checks the id with TrellisInbound.id; openPending looks it up as an own key",
   // ---- listeners that hand the event to a function that checks it (named here; IBC-04 checks the function) ----
   "js/platform/pwa-sw.js#widgetclick#1": "widgetClick checks the widget's inputs against its shape with IN.accept (ENTRY below)",
-  "js/tasks/todoist-ticktick-extras.js#drop#1": "dragId(e) there is TrellisInbound.dragId; the task is looked up as an own key",
+  "js/tasks/reschedule.js#drop#1": "dragId(e) there is TrellisInbound.dragId; the task is looked up as an own key",
   "js/notes/editor.js#paste#1": "onPaste reads the clipboard with TrellisInbound.pasteText (text and HTML; HTML then through the sanitiser)",
   // ---- drops whose data is the app's own drag state (module variables set by its dragstart), never dataTransfer ----
   "js/core/ui-helpers.js#drop#1": "dragDrop acts on the key its own dragstart recorded, never on the dropped data",
@@ -65,6 +65,7 @@ const ALLOW = {
   "js/tasks/row-order.js#drop#2": "in-app drag state only",
   "js/notes/pages.js#drop#1": "in-app drag state only (dragId)",
   "js/calendar/calendar-page.js#drop#1": "in-app drag state only (calDragInfo)",
+  "js/plane/sprint-plan.js#drop#1": "in-app drag state only (the task id its own dragstart recorded; the dropped data is never read)",
   // ---- native shell events with no payload ----
   "js/platform/platform.js#tauri#4": "trellis://reminder-fired carries nothing used: it reschedules reminders",
   "js/platform/platform.js#capacitor#2": "Capacitor resume: no payload",
