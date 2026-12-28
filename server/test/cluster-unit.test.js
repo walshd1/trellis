@@ -210,3 +210,22 @@ test("O-UN-11 a move's forward step keeps one error per step: a release that wor
   assert.ok(r.err); assert.match(r.err.message, /500/);
   assert.deepEqual((await run({ "/_cluster/move/activate": ok, "/_cluster/move/release": ok })).err, null);
 });
+
+test("O-UN-12 knownSource accepts only a node the map lists (a move's source address stays inside the roster)", () => {
+  const nodes = [
+    { id: "n1", url: "http://10.0.0.1:8787", standby: "http://10.0.0.9:8787" },
+    { id: "n2", url: "https://node2.internal:8443" },
+  ];
+  // a listed node's url, with or without a trailing slash, and a listed standby
+  assert.equal(net.knownSource("http://10.0.0.1:8787", nodes), true);
+  assert.equal(net.knownSource("http://10.0.0.1:8787/", nodes), true);
+  assert.equal(net.knownSource("https://node2.internal:8443", nodes), true);
+  assert.equal(net.knownSource("http://10.0.0.9:8787", nodes), true);
+  // an address outside the roster (a different host, port or scheme), and malformed or empty input
+  assert.equal(net.knownSource("http://10.0.0.1:9999", nodes), false, "a different port is not the same node");
+  assert.equal(net.knownSource("https://10.0.0.1:8787", nodes), false, "a different scheme is not the same node");
+  assert.equal(net.knownSource("http://169.254.169.254/latest/meta-data/", nodes), false, "an unlisted host is refused");
+  assert.equal(net.knownSource("not a url", nodes), false);
+  assert.equal(net.knownSource("http://10.0.0.1:8787", []), false, "an empty roster allows nothing");
+  assert.equal(net.knownSource("", null), false);
+});

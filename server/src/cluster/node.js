@@ -394,6 +394,9 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   const pullers = new Map(); // move id → {group, from, pulls: [puller], started, imported, error}
   async function moveIn(b) {
     if (!/^https?:\/\//.test(String(b.from || ""))) throw clusterError(400, "bad_from", "from must be the source node's address");
+    // Pull only from a node the map lists: the move command names the source address, so without this a command could
+    // point this node's file fetch at an address outside the cluster (the roster is the trust boundary; net.js:request).
+    if (!net.knownSource(b.from, mapc && mapc.map ? mapc.map.nodes() : [])) throw clusterError(400, "bad_from", "from is not a node the cluster map lists");
     for (const ns of b.ns) {
       if (state.incoming[ns] && state.incoming[ns].move !== b.move) throw clusterError(409, "busy", "a namespace of this group is moving here already");
       if (fs.existsSync(path.join(dir, ns)) && !state.away[ns] && !state.incoming[ns]) throw clusterError(409, "exists", "this node holds a live copy of a namespace of this group");

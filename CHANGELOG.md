@@ -121,6 +121,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   out-of-scope project directly; an unscoped credential still creates the project as before.
 - Server (outgoing requests): the request time limit now covers host-name resolution, so a slow resolver can no longer
   hold a safe-fetch request open past its deadline, and aborting the request interrupts the name lookup as well.
+- Server (cluster): a library move's destination now pulls only from an address the cluster map lists. The move command
+  names the source node's address; requiring it to match a known member keeps the file fetch inside the roster
+  (O-UN-12).
+- Server (push): a push subscription's request-derived base address is trimmed of trailing slashes in linear time, so a
+  long run of slashes can no longer make the trim slow (SEC-I21).
 - After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
   library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
   deleted. The trigger is now read from the list of old copies itself (RTS-04).

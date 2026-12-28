@@ -54,6 +54,8 @@ const { CTRL_TEXT } = require("./inbound");
 
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+/** Drop trailing "/" from a string in linear time (no regex, so a request-derived base of many slashes cannot backtrack). */
+function dropTrailingSlash(s) { let i = s.length; while (i > 0 && s.charCodeAt(i - 1) === 47) i--; return i === s.length ? s : s.slice(0, i); }
 const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
 const { isDone } = T;
@@ -141,7 +143,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
     if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
     const L = body.labels && typeof body.labels === "object" ? body.labels : {};
     const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder", "dueToday", "startsToday", "private"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, k === "private" ? 80 : 40); });
-    return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, prefs: cleanPrefs(body.prefs), base: String(base || config.publicUrl || "").replace(/\/+$/, "") };
+    return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, prefs: cleanPrefs(body.prefs), base: dropTrailingSlash(String(base || config.publicUrl || "")) };
   }
   async function pushTo(ns, subs, payload, now) {
     const res = { sent: 0, failed: 0, removed: 0 };
@@ -795,4 +797,4 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   return { stats, setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
-module.exports = { createPushHooks, EVENTS };
+module.exports = { createPushHooks, EVENTS, dropTrailingSlash };
