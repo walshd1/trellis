@@ -265,7 +265,7 @@ const ImportFormats = (() => {
       const inbox = l.wellknownListName === "defaultList" || /^tasks$/i.test(l.displayName || "");
       const pr = inbox ? null : project(p, l.displayName || l.name);
       (Array.isArray(l.tasks) ? l.tasks : l.tasks.value).forEach(mt => {
-        const t = task(p, mt.title, { ext: { system: "mstodo", id: String(mt.id || fnv((l.displayName || "") + "|" + mt.title)) }, status: pr ? "next" : "inbox" });
+        const t = task(p, mt.title, { ext: { system: "mstodo", id: txt(mt.id) || fnv(txt(l.displayName || l.name) + "|" + txt(mt.title)) }, status: pr ? "next" : "inbox" });
         if (pr) t.projectKey = pr.key;
         const body = mt.body || {}; t.notes = /html/i.test(body.contentType || "") ? htmlText(body.content) : String(body.content || "").trim();
         t.starred = /^high$/i.test(mt.importance || "");

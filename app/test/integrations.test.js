@@ -35,6 +35,9 @@ test("parseDuration", () => {
   assert.strictEqual(d(""), null);
   assert.strictEqual(d("soon"), null);
   assert.strictEqual(d("2 bananas"), null);
+  const huge = "9".repeat(400);
+  for (const input of [huge, `PT${huge}H`, `${huge}:30`, `${huge}m`]) assert.strictEqual(d(input), null, "overflow is not a duration");
+  assert.strictEqual(d("9007199254740992m"), null, "minute count must be representable exactly");
 });
 test("parsePercent", () => {
   assert.strictEqual(P.parsePercent("50%"), 50);
@@ -288,6 +291,9 @@ test("omnifocusJSON", () => {
   assert.strictEqual(simple.projects[0].name, "P");
   assert.ok(P.omnifocusAuto(JSON.stringify(OF_JSON)).tasks.length > 0);
   assert.ok(P.omnifocusAuto(OF_CSV).tasks.length > 0);
+  const malformed = P.omnifocusJSON({ tasks: [{ id: "bad", name: "Keep", repetitionRule: { ruleString: "FREQ=WEEKLY;INTERVAL=1", method: [{ toString: {} }] } }] });
+  assert.strictEqual(malformed.tasks[0].title, "Keep");
+  assert.strictEqual(malformed.tasks[0].recurrence.freq, "week");
 });
 
 /* ---------- OmniPlan ---------- */
