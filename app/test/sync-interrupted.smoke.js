@@ -192,7 +192,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const rd = await sync(D);
     ok(/^err/.test(rd), "D was signed out by the rotation (by design: it lacks the new key): " + rd);
     await sleep(500);
-    ok((await join(D, TOKEN2, PASS2, false)) === "ok", "D joins again with the library token and the new passphrase");
+    // D was set up by typing the passphrase, so it trusts no device yet: it asks before it follows C's key (js/sync/sync-rot.js)
+    const jd = await join(D, TOKEN2, PASS2, false);
+    await D.p.waitForFunction(() => !!SyncRot.state().pending, null, { timeout: 15000 });
+    ok(jd === "err:key_change" && (await D.ev(() => SyncRot.state().pending.by.n)) === "Laptop C", "D joins again with the library token and the new passphrase, and asks about the key change C signed (" + jd + ")");
+    await D.ev(() => ACT["rot-use"]()); await D.p.waitForFunction(() => !PX.syncBusy, null, { timeout: 15000 });
     const r12 = [await sync(D), await sync(C), await sync(D)];
     ok(r12.every(x => x === "ok"), "both sync: " + r12.join(", "));
     const want7 = ["KS C1", "KS C2", "KS C3 before the rotation", "KS C4 after the rotation", "KS D1"];

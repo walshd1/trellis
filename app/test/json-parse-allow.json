@@ -21,7 +21,6 @@
     "app/js/integrations/plugin-api-folders.js": 1,
     "app/js/integrations/plugin-commands.js": 1,
     "app/js/integrations/plugin-runner.js": 1,
-    "app/js/io/backups.js": 1,
     "app/js/io/import-ui.js": 10,
     "app/js/io/recovery-snapshots.js": 1,
     "app/js/notes/csl.js": 1,
@@ -73,6 +72,6 @@
     "server/src/space-grave.js": 4,
     "server/src/store.js": 1,
     "server/src/trellis.js": 2,
-    "server/src/w10-int.js": 1
+    "server/src/push-hooks.js": 1
   }
 }

@@ -47,6 +47,8 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     ok(x.text === "2026-11-17 09:05 Tuesday 17 November 2026 week 47, 26/11/17 09:05 AM My note 202611170905 {{ unknown }} [] " && x.cursor === x.text.indexOf("[]") + 1, "variables {{date}}, {{time}}, {{date:FORMAT}}, {{title}}, {{id}}; {{cursor}} is removed and its place returned: " + JSON.stringify(x.text) + " @" + x.cursor);
     // starter templates from Settings; they become the defaults
     await go("settings/general"); await wait(200);
+    // the section loads with its Lazy group (w11n, js/notes/templates-and-daily-ui-section.js) after the page is drawn
+    await p.waitForFunction(() => !!document.querySelector('#viewBody select[data-act-change="w11n-set-def"][data-what="daily"]'), null, { timeout: 8000 }).catch(() => {});
     ok(await ev(() => !!document.querySelector('#viewBody select[data-act-change="w11n-set-def"][data-what="daily"]')), "Settings has a Templates and daily notes section");
     await p.click('#viewBody [data-act="w11n-starters"]'); await wait(300);
     const st = await ev(() => ({ n: W11N.templates().length, box: !!W11N.templates()[0] && AFP.get(W11N.templates()[0].parentId).tplBox === true, daily: (W11N.dailyTpl() || {}).title, meeting: W11N.templates().some(t => t.title === "Meeting") }));

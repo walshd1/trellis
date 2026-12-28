@@ -40,9 +40,9 @@
   const SERVER_ONLY = { jira: "Jira", openproject: "OpenProject" };
   /** Route the time-entry upload of server-only sources (Jira, OpenProject) through the sync server (once per source). */
   function routeWorklogs() {
-    if (!GX.SOURCES) return;
+    if (!Sources.SOURCES) return;
     Object.keys(SERVER_ONLY).forEach(k => {
-      const def = GX.SOURCES[k]; if (!def || !def.timeEntry || def.w12uRouted) return;
+      const def = Sources.SOURCES[k]; if (!def || !def.timeEntry || def.w12uRouted) return;
       const direct = def.timeEntry;
       def.timeEntry = function (p, ref, day, seconds, comment, o) {
         if (nativeApp() || artifactPage()) return direct.apply(this, arguments);
@@ -57,21 +57,21 @@
      ISSUE PROVIDERS: CLICKUP, TRELLO, NEXTCLOUD DECK (js/integrations/issue-sources-more.js)
      ====================================================================== */
   /* These providers and Bugwarrior's trackers (lib/bw-sources.js, Taskwarrior row 203) load on first use: until then each
-     type is a stand-in in GX.SOURCES (GX: js/integrations/sources.js, a top-level const) with its label and fields, whose
+     type is a stand-in in Sources.SOURCES (Sources: js/integrations/sources.js, a top-level const) with its label and fields, whose
      fetch / close / reopen load both modules and hand over. "label|t(oken) b(ase) u(ser)|name for messages" */
   const LAZY = { clickup: "ClickUp tasks|t|ClickUp", trello: "Trello cards|t|Trello", deck: "Nextcloud Deck cards|tbu|Nextcloud Deck", youtrack: "YouTrack issues|tb|YouTrack", bugzilla: "Bugzilla bugs|tb|Bugzilla", pagure: "Pagure issues|t|Pagure", taiga: "Taiga items|t|Taiga", phabricator: "Phabricator tasks|tb|Phabricator", todoist: "Todoist tasks|t|Todoist", kanboard: "Kanboard tasks|tbu|Kanboard", shortcut: "Shortcut stories|t|Shortcut", trac: "Trac tickets|tbu|Trac" };
-  const providers = GX.SOURCES ? Object.keys(LAZY).filter(k => !GX.SOURCES[k]) : [];
+  const providers = Sources.SOURCES ? Object.keys(LAZY).filter(k => !Sources.SOURCES[k]) : [];
   let srcP = null;
   /** Load js/integrations/issue-sources-more.js and lib/bw-sources.js once, in order (ClickUp, Trello, Deck, Bugwarrior). → Promise */
   const loadSources = () => srcP || (srcP = ["js/integrations/issue-sources-more.js", "lib/bw-sources.js"].reduce((pr, src) => pr.then(() => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => { srcP = null; rej({ code: "no_network", message: src }); }; document.head.appendChild(s); })), Promise.resolve()).then(() => {
-    providers.forEach(k => { if (GX.SOURCES[k] && GX.SOURCES[k].stub) delete GX.SOURCES[k]; });
-    W12S.installSources(GX).concat(TrellisBwSources.installSources(GX)).forEach(k => { const d = GX.SOURCES[k]; d.bw = true; d.webName = LAZY[k].split("|")[2];
+    providers.forEach(k => { if (Sources.SOURCES[k] && Sources.SOURCES[k].stub) delete Sources.SOURCES[k]; });
+    IssueSourcesMore.installSources(Sources).concat(TrellisBwSources.installSources(Sources)).forEach(k => { const d = Sources.SOURCES[k]; d.bw = true; d.webName = LAZY[k].split("|")[2];
       // like js/core/sandbox.js / js/integrations/tracker-sources.js: integrations that reach outside stay off in the sample-data sandbox
       ["fetch", "close", "reopen"].forEach(m => { const fn = d[m]; d[m] = function () { if (window.W5BUI && W5BUI.sandbox) return Promise.reject({ code: "sandbox", message: IT("sandbox", "Sync is off in the sandbox.") }); return fn.apply(this, arguments); }; }); });
-    return GX.SOURCES;
+    return Sources.SOURCES;
   }));
   providers.forEach(k => { const [label, f, webName] = LAZY[k].split("|"); const via = m => function () { const a = arguments; return loadSources().then(S2 => S2[k][m].apply(S2[k], a)); };
-    GX.SOURCES[k] = { stub: true, bw: true, label, system: k, webName, needsToken: f.includes("t"), needsBase: f.includes("b"), needsUser: f.includes("u"), fetch: via("fetch"), close: via("close"), reopen: via("reopen") }; });
+    Sources.SOURCES[k] = { stub: true, bw: true, label, system: k, webName, needsToken: f.includes("t"), needsBase: f.includes("b"), needsUser: f.includes("u"), fetch: via("fetch"), close: via("close"), reopen: via("reopen") }; });
   AFTER.push(() => {
     const f = $('form[data-form="gx-src-add"]'); if (!f || f.querySelector(".w12u-src-hint") || !providers.length) return;
     const hint = document.createElement("p"); hint.className = "muted w12u-src-hint";

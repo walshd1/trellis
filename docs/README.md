@@ -9,6 +9,9 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 
 | Document | Status | About |
 |---|---|---|
+| `FEATURES.md` | Living | Every feature of the app, one row each, grouped by area, with a link to its guide chapter |
+| `guide/README.md` | Living | The user guide: its chapters and how to keep them current |
+| `guide/*.md` | Living | The user guide, one chapter per area (tasks, views, projects, pages, sync, sharing, security, import, integrations, AI, settings) |
 | `OPERATIONS.md` | Living | Running the sync server: settings, backups, upgrades, clusters (its environment table is generated) |
 | `RUNBOOKS.md` | Living | What to do for each monitoring alert |
 | `CAPACITY.md` | Living | How many nodes and proxies a large deployment needs |
@@ -72,6 +75,8 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `benchmarks/RUBRIC.md` | Record | The shared rubric of the full benchmarks |
 | `benchmarks/SCORECARD.md` | Record | Benchmark scorecard by round |
 | `benchmarks/FULL-*.md` | Record | One full benchmark per compared product |
+| `benchmarks/GAPS-XWIKI.md` | Plan | Wiki page features compared with XWiki's user docs, and the order they are built in |
+| `benchmarks/GAPS-INDUSTRY.md` | Plan | Gaps against Jira, Linear, GitHub, Asana, Trello, ClickUp, monday.com, Planner, Confluence, Notion and Obsidian, and the order they are built in |
 | `archive/CONTRACT-ROUNDS.md` | Record | The module contract as it was, by build round |
 | `archive/ROUNDS.md` | Record | Round history of the split grab-bag files |
 | `archive/TEST-RENAMES.md` | Record | Old and new names of the test files renamed by clean code audit A11 |

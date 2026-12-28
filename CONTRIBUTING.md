@@ -9,8 +9,9 @@ public issue.
 - Node.js 24 or newer (`.nvmrc` names it). `npm ci` at the repository root installs the test and build tooling (Playwright, TypeScript) and the
   browser libraries the builds vendor.
 - The web app in `app/` has no build step: open `app/index.html`, or serve the folder.
-- The sync server in `server/` uses Node.js built-ins only: `cd server && npm start` (no install). It must stay
-  dependency-free; CI fails if `server/package.json` gains a dependency.
+- The sync server in `server/` uses Node.js built-ins and a short, named list of npm packages (see "Dependencies of
+  the server" below): `cd server && npm ci && npm start`. The root `npm ci` installs the same versions, so the tests
+  and the smokes run the server from the checkout without a second install.
 - Desktop (`desktop/`, Tauri v2) needs Rust; mobile (`mobile/`, Capacitor) needs Android Studio or Xcode. See
   [docs/native.md](docs/native.md).
 
@@ -71,6 +72,23 @@ and run `npm run gen`. `.gitattributes` marks them `linguist-generated`, so revi
   to `app/locales/lazy.json`. Do not add `I7s("English")` calls or bare English in markup.
 - Every function of 160 bytes or more gets a doc comment; every new file gets a header saying what it is, what loads it and
   which tests cover it.
+
+## Dependencies of the server
+
+The server started with none and keeps as few as it can. A package earns its place only where it replaces code that
+parses or checks input an attacker controls and that a well-tested, widely used implementation does better than ours:
+today that is `jose` for compact JWS (identity-provider tokens, client assertions, VAPID), loaded by `server/src/jws.js`
+and by no other file. The ciphers, hashes, signatures and key exchange themselves stay Node's own (`node:crypto`).
+
+Rules a change must keep (`scripts/server-deps.test.js` checks them):
+
+- the package is named in that test with its reason, has no packages of its own, and is MIT or similarly licensed (a row
+  in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md));
+- one exact version in `server/package.json`, its hash in `server/package-lock.json`, the same version in the root
+  `package.json` and lockfile; installs run with `--ignore-scripts`;
+- one file of `server/src/` loads it, and the command-line client (`src/cli.js`) and the MCP helper
+  (`src/mcp-stdio.js`) run without it;
+- `npm audit` for the server fails CI at moderate severity or higher.
 
 ## The clean-room rule
 

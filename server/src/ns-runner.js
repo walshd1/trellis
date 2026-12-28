@@ -1,7 +1,7 @@
 "use strict";
 /**
  * One scheduler pass over many libraries (through src/ns-jobs.js: src/integrations.js e-mail and task sources,
- * src/w10-int.js push / webhooks / Slack, src/int-ws.js workspace, src/int-nextcloud.js, src/int-omniproject.js). Each namespace's work runs on its own: at most `concurrency`
+ * src/push-hooks.js push / webhooks / Slack, src/int-ws.js workspace, src/int-nextcloud.js, src/int-omniproject.js). Each namespace's work runs on its own: at most `concurrency`
  * at once, and one namespace holds its slot for at most `budgetMs` (its work then goes on in the background, and later
  * passes skip that namespace until it ends). So a library whose receiver is slow (a tarpit webhook, a tracker that never
  * answers) delays its own deliveries only, never the other libraries' reminders, digests and syncs. Node built-ins only.

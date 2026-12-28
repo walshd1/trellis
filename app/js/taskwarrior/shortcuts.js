@@ -13,7 +13,7 @@
  *     "script:<id>".
  *   - A script is built from what Trellis already has: `modify` is quick-add text (the user's quick-add syntax: tags,
  *     contexts, project, priority, dates, status words …; "-#tag" / "-@context" remove one), applied to the selected
- *     task, or to every selected task (through the bulk gate TW2.confirmBulk); then `run`, an optional target (a script may
+ *     task, or to every selected task (through the bulk gate TwTimers.confirmBulk); then `run`, an optional target (a script may
  *     run another, at most 5 deep). No code: nothing runs outside the plug-in sandbox.
  * API: TW4U = {runSlot(n), run(target, opts), targets(), html(), act(el, e), form(f, e)}. Tests: test/taskwarrior-r4.smoke.js. */
 "use strict";
@@ -69,7 +69,7 @@ globalThis.TW4U = (() => {
   /** Apply the quick-add text to the tasks, then after(); several tasks go through the bulk gate (it may ask first). */
   function modify(ids, text, after) {
     const go = () => { ids.forEach(id => { const t = S.tasks[id]; if (!t) return; const f = changesFor(t, text); const done = f.status === "done"; if (done) delete f.status; if (Object.keys(f).length) updateTask(id, f); if (done && t.status !== "done") completeTask(id); }); after(); };
-    if (ids.length > 1 && globalThis.TW2 && TW2.confirmBulk) TW2.confirmBulk(ids.length, go); else go();
+    if (ids.length > 1 && globalThis.TwTimers && TwTimers.confirmBulk) TwTimers.confirmBulk(ids.length, go); else go();
   }
   /** Run a target. o: {depth} (scripts running scripts). Returns false when nothing ran. */
   function run(target, o = {}) {

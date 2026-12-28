@@ -2,7 +2,7 @@
    Run: NODE_PATH=<repo>/node_modules node app/test/w13-cal.smoke.js   (ONLY=W13C-03 runs one)
    Every outside service is a local fake: web pages through Playwright routes, the calendar feed, Dropbox (API and content
    hosts) and the speech model files are small HTTP servers on 127.0.0.1; every other http(s) request is aborted.
-     W13C-01 N1 page titles for captured web addresses (SPEC acceptance 1–5; 6 is server/test/wave9-pages.test.js W9P-S03)
+     W13C-01 N1 page titles for captured web addresses (SPEC acceptance 1–5; 6 is server/test/pages-collection.test.js W9P-S03)
      W13C-02 N2 a moved instance shows on its new day only, in the week view (acceptance 9)
      W13C-03 197 guard: a URL feed survives a reload and is fetched again only after 30 minutes
      W13C-04 200 guard: CATEGORIES calendars after a reload; a hidden one stays hidden after a reload

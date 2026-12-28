@@ -21,12 +21,15 @@
  *             microphone usage texts.
  *    Round 10 (wave D): the sources in mobile/native/ are copied in. Android: the calendar provider plugin (201) with its
  *             permissions, registered in MainActivity. iOS: the App Group and EventKit plugins (27, 246, 201) in the App
- *             target, registered by TrellisBridgeViewController (Main.storyboard points at it), the App Group entitlement and
+ *             target, registered by TrellisBridgeViewController (CapacitorView.swift makes it), the App Group entitlement and
  *             calendar usage text; the Share Extension (27) and App Intents (246) sources are copied to ios/App/ShareExtension
- *             and ios/App/TrellisIntents. Xcode targets cannot be created from a script: add the Swift files to their targets,
- *             create a Share Extension target from ios/App/ShareExtension (Info.plist there) and an App Intents extension (or add
- *             TrellisIntents.swift to the App target), and give App, extension and intents the App Group
- *             group.app.trellis.tasks. Shared/TrellisQueue.swift belongs to all three.
+ *             and ios/App/TrellisIntents. The plug-ins, TrellisQueue.swift and TrellisIntents.swift are added to the
+ *             App target in project.pbxproj (pbxprojWithSources), and the template's CapacitorView.swift is pointed at
+ *             TrellisBridgeViewController (capacitorViewWithBridge; the template has had no Main.storyboard since
+ *             Capacitor 8). The Share Extension is a target of its own (pbxprojWithShareExtension: bundle
+ *             id <appId>.share, built from ios/App/ShareExtension, embedded in the app; both get the App Group
+ *             group.app.trellis.tasks as an entitlement). TRELLIS_IOS_SHARE_EXTENSION=0 leaves the target and the
+ *             entitlement out, for a signed build that has a provisioning profile for the app only.
  *    Version: Android versionName / versionCode and iOS MARKETING_VERSION / CURRENT_PROJECT_VERSION from the root
  *             package.json (scripts/version.js androidVersion / appleVersion).
  * 4. `npx cap sync <platform>`.
@@ -130,6 +133,77 @@ function pbxprojWithVersion(pbx, v = V.rootVersion()) {
   const { marketingVersion, buildNumber } = V.appleVersion(v);
   return sub(sub(pbx, /(MARKETING_VERSION = )[^;]+;/g, `$1${marketingVersion};`, "MARKETING_VERSION"), /(CURRENT_PROJECT_VERSION = )[^;]+;/g, `$1${buildNumber};`, "CURRENT_PROJECT_VERSION");
 }
+/** The Swift sources of the iOS App target that the app itself brings (path: relative to ios/App/App, where patchIOS
+ *  copies them). TrellisIntents.swift is in the App target, so the Shortcuts actions need no extension of their own. */
+const IOS_APP_SOURCES = ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisSpeechPlugin.swift", "TrellisBridgeViewController.swift", "TrellisQueue.swift"]
+  .map(name => ({ name, path: name })).concat([{ name: "TrellisIntents.swift", path: "../TrellisIntents/TrellisIntents.swift" }]);
+/** A 24-digit object id for the project file, the same on every run for the same name and kind. */
+const pbxId = (kind, name) => ("7E11" + require("node:crypto").createHash("sha256").update(kind + ":" + name).digest("hex").slice(0, 20)).toUpperCase();
+/** Add Swift sources to the App target in the generated App.xcodeproj/project.pbxproj text: a file reference, a place
+ *  in the App group beside AppDelegate.swift, a build file and a line in the target's Sources phase for each. Without
+ *  this the copied files are on disk but compiled into nothing. Idempotent; throws when an anchor is missing. */
+function pbxprojWithSources(pbx, files = IOS_APP_SOURCES) {
+  for (const f of files) {
+    const ref = pbxId("ref", f.name), build = pbxId("build", f.name);
+    if (pbx.includes(ref)) continue;
+    const loc = f.path === f.name ? `path = ${f.name};` : `name = ${f.name}; path = ${f.path};`;
+    pbx = sub(pbx, /(\/\* End PBXBuildFile section \*\/)/, `\t\t${build} /* ${f.name} in Sources */ = {isa = PBXBuildFile; fileRef = ${ref} /* ${f.name} */; };\n$1`, "PBXBuildFile section");
+    pbx = sub(pbx, /(\/\* End PBXFileReference section \*\/)/, `\t\t${ref} /* ${f.name} */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; ${loc} sourceTree = "<group>"; };\n$1`, "PBXFileReference section");
+    pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* AppDelegate\.swift \*\/,)/, `$1\n$2${ref} /* ${f.name} */,`, "the App group (AppDelegate.swift)");
+    pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* AppDelegate\.swift in Sources \*\/,)/, `$1\n$2${build} /* ${f.name} in Sources */,`, "the Sources phase (AppDelegate.swift)");
+  }
+  return pbx;
+}
+/** The App Group entitlement file of a target (the app and the share extension share the capture queue through it). */
+const IOS_ENTITLEMENTS = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`;
+/** Add the "Share to Trellis" extension to the generated project.pbxproj text: a ShareExtension target (an app
+ *  extension built from ios/App/ShareExtension: ShareViewController.swift, TrellisQueue.swift, Info.plist and its App
+ *  Group entitlement) with bundle id <appId>.share, which the App target depends on and embeds; and the App target's
+ *  own App Group entitlement (App/App.entitlements), without which the two cannot share the capture queue. The new
+ *  target takes the deployment target of the project. Idempotent; throws when an anchor is missing.
+ *  A signed build then needs a provisioning profile for <appId>.share too, both with the App Groups capability. */
+function pbxprojWithShareExtension(pbx, appId) {
+  const X = k => pbxId("share", k), T = X("target");
+  if (pbx.includes(T)) return pbx;
+  const project = (/([0-9A-F]{24}) \/\* Project object \*\/ = \{/.exec(pbx) || [])[1], ios = (/IPHONEOS_DEPLOYMENT_TARGET = ([\d.]+);/.exec(pbx) || [])[1];
+  if (!project || !ios) throw new Error("setup-native: patch \"share extension\" did not apply: no Project object or IPHONEOS_DEPLOYMENT_TARGET in the generated project file (did the Capacitor template change? update mobile/scripts/setup-native.js)");
+  // the existing objects: the project's targets, the main and Products groups, the App target's phases, dependencies and entitlement
+  pbx = sub(pbx, /(targets = \(\n(\t+)[0-9A-F]{24} \/\* App \*\/,)/, `$1\n$2${T} /* ShareExtension */,`, "the project's targets");
+  pbx = sub(pbx, /(\n(\t+))([0-9A-F]{24} \/\* Products \*\/,)/, `$1${X("group")} /* ShareExtension */,$1$3`, "the main group (Products)");
+  pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* App\.app \*\/,)/, `$1\n$2${X("appex")} /* ShareExtension.appex */,`, "the Products group (App.app)");
+  pbx = sub(pbx, /(\n(\t+)[0-9A-F]{24} \/\* Resources \*\/,)/, `$1\n$2${X("embed")} /* Embed Foundation Extensions */,`, "the App target's build phases (Resources)");
+  pbx = sub(pbx, /(\n(\t+)dependencies = \(\n)/, `$1$2\t${X("dep")} /* PBXTargetDependency */,\n`, "the App target's dependencies");
+  pbx = sub(pbx, /(\n(\t+))(INFOPLIST_FILE = App\/Info\.plist;)/g, "$1CODE_SIGN_ENTITLEMENTS = App/App.entitlements;$1$3", "the App target's build settings (INFOPLIST_FILE)");
+  const ref = (k, name, rest) => `\t\t${X(k)} /* ${name} */ = {isa = PBXFileReference; ${rest} };\n`;
+  const phase = (k, isa, name, files) => `\t\t${X(k)} /* ${name} */ = {isa = ${isa}; buildActionMask = 2147483647; files = (${files}); runOnlyForDeploymentPostprocessing = 0; };\n`;
+  const config = name => `\t\t${X("cfg" + name)} /* ${name} */ = {isa = XCBuildConfiguration; buildSettings = {APPLICATION_EXTENSION_API_ONLY = YES; CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_FILE = ShareExtension/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = ${ios}; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", ); MARKETING_VERSION = 1.0; PRODUCT_BUNDLE_IDENTIFIER = ${appId}.share; PRODUCT_NAME = "$(TARGET_NAME)"; SKIP_INSTALL = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = ${name}; };\n`;
+  const block = "/* Begin Trellis share extension (mobile/scripts/setup-native.js) */\n"
+    + `\t\t${X("bfView")} /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = ${X("view")} /* ShareViewController.swift */; };\n`
+    + `\t\t${X("bfQueue")} /* TrellisQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = ${X("queue")} /* TrellisQueue.swift */; };\n`
+    + `\t\t${X("bfAppex")} /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ${X("appex")} /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };\n`
+    + ref("appex", "ShareExtension.appex", 'explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR;')
+    + ref("view", "ShareViewController.swift", 'lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>";')
+    + ref("queue", "TrellisQueue.swift", 'lastKnownFileType = sourcecode.swift; path = TrellisQueue.swift; sourceTree = "<group>";')
+    + ref("plist", "Info.plist", 'lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>";')
+    + ref("ent", "ShareExtension.entitlements", 'lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>";')
+    + `\t\t${X("group")} /* ShareExtension */ = {isa = PBXGroup; children = (${X("view")} /* ShareViewController.swift */, ${X("queue")} /* TrellisQueue.swift */, ${X("plist")} /* Info.plist */, ${X("ent")} /* ShareExtension.entitlements */, ); path = ShareExtension; sourceTree = "<group>"; };\n`
+    + phase("sources", "PBXSourcesBuildPhase", "Sources", `${X("bfView")} /* ShareViewController.swift in Sources */, ${X("bfQueue")} /* TrellisQueue.swift in Sources */, `)
+    + phase("frameworks", "PBXFrameworksBuildPhase", "Frameworks", "")
+    + phase("resources", "PBXResourcesBuildPhase", "Resources", "")
+    + `\t\t${X("embed")} /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (${X("bfAppex")} /* ShareExtension.appex in Embed Foundation Extensions */, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };\n`
+    + `\t\t${X("proxy")} /* PBXContainerItemProxy */ = {isa = PBXContainerItemProxy; containerPortal = ${project} /* Project object */; proxyType = 1; remoteGlobalIDString = ${T}; remoteInfo = ShareExtension; };\n`
+    + `\t\t${X("dep")} /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = ${T} /* ShareExtension */; targetProxy = ${X("proxy")} /* PBXContainerItemProxy */; };\n`
+    + `\t\t${T} /* ShareExtension */ = {isa = PBXNativeTarget; buildConfigurationList = ${X("cfgList")} /* Build configuration list for PBXNativeTarget "ShareExtension" */; buildPhases = (${X("sources")} /* Sources */, ${X("frameworks")} /* Frameworks */, ${X("resources")} /* Resources */, ); buildRules = (); dependencies = (); name = ShareExtension; productName = ShareExtension; productReference = ${X("appex")} /* ShareExtension.appex */; productType = "com.apple.product-type.app-extension"; };\n`
+    + config("Debug") + config("Release")
+    + `\t\t${X("cfgList")} /* Build configuration list for PBXNativeTarget "ShareExtension" */ = {isa = XCConfigurationList; buildConfigurations = (${X("cfgDebug")} /* Debug */, ${X("cfgRelease")} /* Release */, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };\n`
+    + "/* End Trellis share extension */\n\n";
+  return sub(pbx, /(\/\* Begin PBXFileReference section \*\/)/, block.replace(/\$/g, "$$$$") + "$1", "PBXFileReference section");
+}
+/** The template's CapacitorView.swift (the SwiftUI app of Capacitor 8 and later, which has no Main.storyboard) with the
+ *  bridge view controller made by TrellisBridgeViewController, which registers the app's own plugins. Idempotent. */
+function capacitorViewWithBridge(text) {
+  return once(text, "TrellisBridgeViewController()", t => sub(t, /\bCAPBridgeViewController\(\)/, "TrellisBridgeViewController()", "CAPBridgeViewController() in CapacitorView.swift"));
+}
 /** The generated AndroidManifest.xml text with every Trellis patch: permissions, deep links, OAuth schemes, Share to
  *  Trellis, the Quick Settings tile, launcher shortcuts and no backups. Idempotent; throws when an anchor is missing. */
 function patchAndroidManifest(m, appId, oauthSchemes = OAUTH_SCHEMES) {
@@ -177,7 +251,7 @@ function patchGradle(g, v = V.rootVersion()) {
     }`, "release signing config"), /(buildTypes\s*\{\s*release\s*\{)/, `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) { signingConfig signingConfigs.release }`, "release signing in buildTypes"));
   return gradleWithVersion(g, v);
 }
-if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion, patchAndroidManifest, patchGradle, sub, once }; return; }
+if (require.main !== module) { module.exports = { androidCaptureXml, androidNoBackup, ANDROID_DATA_RULES, gradleWithVersion, pbxprojWithVersion, pbxprojWithSources, pbxprojWithShareExtension, capacitorViewWithBridge, IOS_APP_SOURCES, IOS_ENTITLEMENTS, patchAndroidManifest, patchGradle, sub, once }; return; }
 
 function patchAndroid() {
   const A = path.join(MOBILE, "android", "app", "src", "main");
@@ -284,20 +358,26 @@ function patchIOS() {
     if (!p.includes(k)) p = sub(p, /<dict>\n/, `<dict>\n\t<key>${k}</key>\n\t<string>${v}</string>\n`, k);
   write(plistFile, p);
   const ent = path.join(appDir, "App.entitlements");
-  if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n<dict>\n\t<key>com.apple.security.application-groups</key>\n\t<array>\n\t\t<string>group.app.trellis.tasks</string>\n\t</array>\n</dict>\n</plist>\n`);
+  if (!fs.existsSync(ent) || !read(ent).includes("group.app.trellis.tasks")) write(ent, IOS_ENTITLEMENTS);
   for (const f of ["TrellisAppGroupPlugin.swift", "TrellisCalendarPlugin.swift", "TrellisNetPlugin.swift", "TrellisSpeechPlugin.swift", "TrellisBridgeViewController.swift"]) write(path.join(appDir, f), read(path.join(NATIVE, "ios", "App", f)));
   write(path.join(appDir, "TrellisQueue.swift"), read(path.join(NATIVE, "ios", "Shared", "TrellisQueue.swift")));
   for (const [from, to] of [["ShareExtension/ShareViewController.swift", "ShareExtension/ShareViewController.swift"], ["ShareExtension/Info.plist", "ShareExtension/Info.plist"], ["Shared/TrellisQueue.swift", "ShareExtension/TrellisQueue.swift"], ["Intents/TrellisIntents.swift", "TrellisIntents/TrellisIntents.swift"]])
     write(path.join(MOBILE, "ios", "App", to), read(path.join(NATIVE, "ios", from)));
   const sb = path.join(appDir, "Base.lproj", "Main.storyboard");
   if (fs.existsSync(sb)) write(sb, once(read(sb), 'customClass="TrellisBridgeViewController"', s => sub(s, /customClass="CAPBridgeViewController" customModule="Capacitor"/, 'customClass="TrellisBridgeViewController" customModule="App" customModuleProvider="target"', "Main.storyboard bridge view controller")));
-  console.log("iOS: add the copied Swift files and the Share Extension / App Intents targets in Xcode (see the header of scripts/setup-native.js)");
+  // Capacitor 8 and later: a SwiftUI app with no Main.storyboard; its CapacitorView makes the bridge view controller
+  const view = path.join(appDir, "CapacitorView.swift");
+  if (fs.existsSync(view)) write(view, capacitorViewWithBridge(read(view)));
+  else if (!fs.existsSync(sb)) throw new Error("setup-native: neither Main.storyboard nor CapacitorView.swift: the app's own plugins would not be registered");
   const icon = path.join(appDir, "Assets.xcassets", "AppIcon.appiconset");
   if (fs.existsSync(icon)) for (const f of fs.readdirSync(icon)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "icon-only.png"), path.join(icon, f));
   const splash = path.join(appDir, "Assets.xcassets", "Splash.imageset");
   if (fs.existsSync(splash)) for (const f of fs.readdirSync(splash)) if (f.endsWith(".png")) fs.copyFileSync(path.join(RES, "splash.png"), path.join(splash, f));
   const pbx = path.join(MOBILE, "ios", "App", "App.xcodeproj", "project.pbxproj");
-  if (fs.existsSync(pbx)) write(pbx, pbxprojWithVersion(read(pbx)));
+  // the share extension target, unless TRELLIS_IOS_SHARE_EXTENSION=0 (a signed build needs a second provisioning profile for it)
+  const share = process.env.TRELLIS_IOS_SHARE_EXTENSION !== "0";
+  if (share) write(path.join(MOBILE, "ios", "App", "ShareExtension", "ShareExtension.entitlements"), IOS_ENTITLEMENTS);
+  if (fs.existsSync(pbx)) { const src = pbxprojWithSources(read(pbx)); write(pbx, pbxprojWithVersion(share ? pbxprojWithShareExtension(src, OAUTH_SCHEMES[0]) : src)); }
   console.log("patched ios/");
 }
 

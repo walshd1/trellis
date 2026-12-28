@@ -1,9 +1,9 @@
-/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (W10D; prefix w10d).
+/* Live push from the sync server: data-changed nudges and tracking presence over Server-Sent Events (ServerFeatures; prefix w10d).
  * Loads at start-up (index.html). Registers: SETTINGS_SECTIONS, Hooks sync:after and tracking:after. Tests: test/sw-cache.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
 (() => {
-  if (!window.W10D) return;
-  const W = W10D;
+  if (!window.ServerFeatures) return;
+  const W = ServerFeatures;
   const IT = LXP("w10d.");
   const { META, deviceName, e2eOn, wireDevice, cat, refresh } = W._h;
 
@@ -43,7 +43,7 @@
   /** Run a sync now because the server pushed something (why), or queue exactly one run after the sync in flight;
    * remembers whether it brought changes so quiet encrypted nudges can be skipped. Returns false without a provider. */
   function runPushSync(why) {
-    const prov = syncProvider(); if (!prov || window.W5B_SANDBOX || typeof syncNow !== "function") return false;
+    const prov = syncProvider(); if (!prov || Sandbox.active || typeof syncNow !== "function") return false;
     clearTimeout(pushTimer); pushTimer = null;
     if (typeof _syncInFlight !== "undefined" && _syncInFlight) { if (!pushPending) { pushPending = true; Promise.resolve(_syncInFlight).catch(() => {}).then(() => { pushPending = false; runPushSync(why); }); } return true; }
     lastPushSync = Date.now(); P.syncs++; P.lastWhy = why;
@@ -96,7 +96,7 @@
    * ends; unless it was aborted, schedule a reconnect (doubling up to a minute; 5 minutes for an older server or a
    * refused token). Does nothing without a server, before start-up or in the sandbox. */
   async function connect() {
-    if (ctl || connecting || !S.ready || window.W5B_SANDBOX || typeof fetch !== "function") return;
+    if (ctl || connecting || !S.ready || Sandbox.active || typeof fetch !== "function") return;
     if (!hasServerCfg()) { P.state = "off"; return; }
     connecting = true;
     const srv = await server().catch(() => null);
@@ -148,10 +148,8 @@
   W.publishPresence = publishPresence;
   Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after) setTimeout(() => { publishPresence(); }, 0); });
   /* Settings → Sync: the state of the live channel */
-  SETTINGS_SECTIONS.push({ id: "w10d-push", title: () => IT("pushTitle", "Live updates"), html: () => {
-    if (!hasServerCfg()) return `<p class="muted w10d-small">${esc(IT("pushNone", "With a Trellis Sync server set up, changes from your other devices arrive within seconds. Other sync services are checked on a schedule."))}</p>`;
-    const s = P.state === "live" ? IT("pushLive", "Connected: changes from your other devices arrive within seconds.") : P.state === "connecting" ? IT("pushConnecting", "Connecting…") : IT("pushPolling", "Live updates aren't available right now, so Trellis checks for changes on a schedule.");
-    return `<p class="muted w10d-small" data-w10d-push="${esc(P.state)}">${esc(s)}</p>`;
-  } });
+  // Settings → Sync → Live push: its HTML is in js/sync/live-push-section.js, loaded when the section is first drawn
+  Lazy.group("w10d-push", { files: ["js/sync/live-push-section.js"], area: "sync", kb: 1, ctx: { hasServerCfg, P } });
+  Lazy.settings("w10d-push", { id: "w10d-push", title: () => IT("pushTitle", "Live updates") });
   cat("w10d-push", "data");
 })();

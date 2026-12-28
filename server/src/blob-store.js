@@ -10,7 +10,7 @@
  * budget (src/quota.js) or, without a quota object, a per-namespace total for blobs (TRELLIS_SYNC_BLOB_QUOTA_BYTES,
  * default 2 GB, 507). GET / HEAD / DELETE and the orphan cleanup are the ordinary attachment routes.
  * API: createBlobStore({store, config, env, quota}) → {put(req, res, ns, hash, send)}.
- * Tests: server/test/wave10-data.test.js (blobs), server/test/inbound-routes.test.js.
+ * Tests: server/test/event-stream-blobs.test.js (blobs), server/test/inbound-routes.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");

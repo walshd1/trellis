@@ -12,6 +12,7 @@
 function applyTheme(v = lpGet("theme", "system")) {
   const r = document.documentElement;
   if (v === "light" || v === "dark") r.dataset.theme = v; else delete r.dataset.theme;
+  r.style.setProperty("--isw", lpGet("isw", "")); // icon weight (Settings → Theme; "" removes it)
 }
 applyTheme();
 ACT["set-theme"] = el => { const v = el.value || el.dataset.v || "system"; lpSet("theme", v === "system" ? null : v); applyTheme(v); if (typeof refreshSettings === "function") refreshSettings(); };

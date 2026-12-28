@@ -41,7 +41,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const TS = require("../vendor/transport-sig.js");
 const { HttpError } = require("./http-util");
-const { overTls, safeJsonParse } = require("./security");
+const { overTls, forwardedProto, safeJsonParse } = require("./security");
 const { readState, writeState } = require("./durable-file");
 
 const SIGNED = /^\/(?:v1(?:\/|$)|health\/?$|\.well-known\/trellis-server-key\/?$)/;
@@ -256,7 +256,7 @@ function createTransportSec({ config, logger = null, clock = () => new Date(), s
   function plainPublic(req, ip) {
     if (config.allowHttp || overTls(req, config)) return false;
     if (config.trustProxy || req.trellisProxied) {
-      const xfp = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim().toLowerCase();
+      const xfp = forwardedProto(req, config);
       if (!xfp || xfp !== "http") return false; // a trusted proxy that says nothing: it may terminate TLS without saying so
     }
     return !isPrivateAddr(ip);

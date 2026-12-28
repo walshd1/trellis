@@ -541,6 +541,19 @@ function helpers(p, ctx, ok) {
     ok(await ev(id => AFP.get(id).mode === "edgeless", id), "the mode is kept");
   });
 
+  /* EDG-91: a board opened while the "whiteboard" group is still loading (its first files have run, so the page draws
+     the board's empty slot, but the group is not done) is mounted once the load ends. Before the fix the slot stayed
+     empty until something else redrew the page. The unfinished load is made here by clearing the group's done flag. */
+  await T("EDG-91", async ({ p, ok, ev }) => {
+    const id = await ev(async () => { await Lazy.load("whiteboard"); const b = AFP.create({ title: "Loads late" }); AFP.update(b.id, { mode: "edgeless", edgeless: [] });
+      Lazy.list().find(g => g.id === "whiteboard").done = false; go("page-" + b.id); return b.id; });
+    await p.waitForSelector("#viewBody [data-edg-slot]", { state: "attached", timeout: 10000 }); // an empty element: attached, not visible
+    await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); // two frames: any redraw has run
+    ok(await ev(() => !!document.querySelector("#viewBody [data-edg-slot]") && !document.querySelector("#viewBody .edg-host") && !Lazy.loaded("whiteboard")), "while the group is loading the page shows the board's empty slot");
+    await ev(() => { Lazy.list().find(g => g.id === "whiteboard").done = true; });
+    await p.waitForFunction(id => Edgeless.state && Edgeless.state.pid === id && !document.querySelector("#viewBody [data-edg-slot]"), id, { timeout: 10000 });
+    ok(true, "when the load ends the board is mounted without another click");
+  });
   await T("EDG-PERF", async ({ p, ok, ev, wait, board }) => {
     // a 1,000-element board: full draw time, and frame intervals while panning and zooming with the wheel
     await board("Big");

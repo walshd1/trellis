@@ -1,7 +1,7 @@
 "use strict";
 /**
  * A minimal Stripe client and the webhook signature check (package p-billing; src/billing.js), written from Stripe's
- * public API reference with Node built-ins only (no SDK). Tests: test/p-billing.test.js against a local fake Stripe server.
+ * public API reference with Node built-ins only (no SDK). Tests: test/billing.test.js against a local fake Stripe server.
  *
  * Requests: form-encoded bodies (nested keys as a[b][0][c]), "Authorization: Bearer <key>", an Idempotency-Key on every
  * POST (one per logical operation, reused by the single retry after a network error, a 409 lock, a 429 or a 5xx), a

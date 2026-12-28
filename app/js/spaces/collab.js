@@ -28,7 +28,7 @@
  *   - Library tie (hosted organisations): a space on this device's own sync server that was joined with only the invite
  *     link is tied once to this device's library (linkLibrary: POST /v1/spaces/:id/link, on join, on open and after a
  *     sync, never from the poll; the server and credential from W6D.syncServer()), so an organisation that
- *     removes the person removes this membership too (server test p-accounts-org-spaces.test.js POS-05).
+ *     removes the person removes this membership too (server test accounts-org-spaces.test.js POS-05).
  * Everything other members send is shown with textContent-safe esc() only (no markup of theirs is rendered).
  * Loaded lazily (loaded by js/spaces/spaces.js). ACT: form:spc-share, spc-asg, spc-asg-me, spc-ntf, spc-space, form:spc-send,
  * spc-reply, spc-reply-x, spc-ref-x, spc-react-pick …. Registers: ROUTES, AFTER, NAV_EXTRA, DRAWER_SECTIONS, ROW_META,

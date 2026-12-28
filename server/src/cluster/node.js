@@ -53,7 +53,7 @@
  * API: createClusterNode({config, store, logger, clock, nsSet, devices, eventStream, live, ha, audit, spaces, bus, hooks}) → {preRoute(req,
  * res) → handled?, gate(ns) → Promise, stats(), stop(), state(), index, peer}. stats(): {node_libraries,
  * node_index_publish_failures_total}. hooks.beforeFinalCopy({move}) → Promise: a test seam awaited at the start of a
- * move's final copy (createApp opts.clusterHooks; test/o-cluster-slow-final.js). Tests: test/o-cluster*.test.js.
+ * move's final copy (createApp opts.clusterHooks; test/cluster-slow-final.js). Tests: test/cluster*.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -393,15 +393,17 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   /* ---------- moves: destination side ---------- */
   const pullers = new Map(); // move id → {group, from, pulls: [puller], started, imported, error}
   async function moveIn(b) {
-    if (!/^https?:\/\//.test(String(b.from || ""))) throw clusterError(400, "bad_from", "from must be the source node's address");
+    // Resolve against the authenticated map, then persist and pull only its canonical address.
+    const from = net.resolveKnownSource(b.from, mapc && mapc.map ? mapc.map.nodes() : []);
+    if (!from) throw clusterError(400, "bad_from", "from is not a valid node address the cluster map lists");
     for (const ns of b.ns) {
       if (state.incoming[ns] && state.incoming[ns].move !== b.move) throw clusterError(409, "busy", "a namespace of this group is moving here already");
       if (fs.existsSync(path.join(dir, ns)) && !state.away[ns] && !state.incoming[ns]) throw clusterError(409, "exists", "this node holds a live copy of a namespace of this group");
     }
     if (pullers.has(b.move)) return { ok: true, already: true };
-    for (const ns of b.ns) { state.incoming[ns] = { move: b.move, from: b.from, at: new Date(now()).toISOString() }; delete state.away[ns]; }
+    for (const ns of b.ns) { state.incoming[ns] = { move: b.move, from, at: new Date(now()).toISOString() }; delete state.away[ns]; }
     await saveState();
-    const job = { group: b.ns, from: b.from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from: b.from, token, ns })), copied: false, imported: false, error: null };
+    const job = { group: b.ns, from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from, token, ns })), copied: false, imported: false, error: null };
     pullers.set(b.move, job);
     Promise.all(job.pulls.map(p => p.start())).then(() => { job.copied = true; }, e => { job.error = String(e.message).slice(0, 200); log("error", "move copy failed", { move: b.move, err: job.error }); });
     audit("cluster.move.in", { move: b.move, namespaces: b.ns.length });
@@ -422,7 +424,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   async function finalRun(job, b) {
     const stillOn = () => { if (job.aborted) throw clusterError(409, "aborted", "the move was aborted"); };
     if (!job.copied) throw clusterError(409, "not_copied", "the first copy is not finished");
-    if (hooks && typeof hooks.beforeFinalCopy === "function") await hooks.beforeFinalCopy({ move: b.move }); // tests: a slow final copy (test/o-cluster-slow-final.js)
+    if (hooks && typeof hooks.beforeFinalCopy === "function") await hooks.beforeFinalCopy({ move: b.move }); // tests: a slow final copy (test/cluster-slow-final.js)
     stillOn();
     const exp = checkExports(b.exports, job.group);
     let files = 0, bytes = 0;

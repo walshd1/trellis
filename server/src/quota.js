@@ -13,7 +13,7 @@
  * Hosted mode (src/accounts.js setNsLimits, package p-billing): setBudgetFor(async fn(ns) → bytes | null) gives a library its
  * own budget (its account's plan); null keeps the server-wide one. A budget lowered below what a library already holds
  * refuses new uploads only (nothing is deleted). API: createQuota({store, config, env}) → {reserve, freed, reset, usage,
- * budget, budgetOf, setBudgetFor, stats}. Tests: test/security-limits.test.js, test/p-billing-limits.test.js.
+ * budget, budgetOf, setBudgetFor, stats}. Tests: test/security-limits.test.js, test/billing-limits.test.js.
  */
 const fsp = require("node:fs/promises");
 const path = require("node:path");

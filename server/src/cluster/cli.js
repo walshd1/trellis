@@ -22,7 +22,7 @@
  * Prints JSON (status: a short table first); exit 0 on success, 1 on an error, 2 on a usage error.
  *
  * Runners: runProxy(env, logger), runControl(env, logger) start the component and stop it gracefully on SIGTERM / SIGINT
- * (exit 0). Tests: test/o-cluster.test.js, test/o-cluster-control.test.js.
+ * (exit 0). Tests: test/cluster.test.js, test/cluster-control.test.js.
  */
 const net = require("./net");
 

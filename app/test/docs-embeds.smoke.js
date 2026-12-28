@@ -23,7 +23,10 @@ H.run(async () => {
     ok(f && f.src === "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" && /allow-scripts/.test(f.sb) && !/allow-same-origin/.test(f.sb) && f.ref === "no-referrer", "Load makes a sandboxed frame without allow-same-origin: " + JSON.stringify(f));
     ok(await ev(() => { W11X.scrub(document.querySelector(".dxe-embed")); return !!document.querySelector(".dxe-embed iframe"); }), "the safety net keeps the vouched frame");
     ok(await ev(async () => { const d = document.createElement("div"); d.innerHTML = '<iframe class="dxe-frame" src="https://evil.example/x" data-dxe-src="https://evil.example/x" sandbox="allow-scripts"></iframe><iframe src="https://www.youtube-nocookie.com/embed/x"></iframe>'; document.body.appendChild(d); await new Promise(r => setTimeout(r, 50)); const n = d.querySelectorAll("iframe").length; d.remove(); return n === 0; }), "any other iframe is still removed");
-    await typeIn(p, pid, ["Enter"]);
+    // the caret goes to the end of the text by script: a click in the middle of the editor (typeIn) can land on the loaded
+    // frame, which takes the focus, and Enter then makes no line (it did once the header gained one more chip)
+    await ev(() => { const ed = [...document.querySelectorAll("#viewBody .afp-seg .afe-ed[contenteditable=true]")].pop(); ed.focus(); const r = document.createRange(); r.selectNodeContents(ed); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); });
+    await p.keyboard.press("Enter");
     // paste where the caret is, once it is on the new empty line (the editor redraws after the frame loads: the last editable
     // element is not always the one holding the caret), and wait for the page to store the embed
     const caretLine = () => { const s = getSelection(); let n = s && s.rangeCount ? s.getRangeAt(0).startContainer : null; const ed = n && (n.nodeType === 1 ? n : n.parentElement).closest("#viewBody .afp-seg .afe-ed[contenteditable=true]"); while (n && ed && n.parentElement !== ed) n = n.parentElement; return ed && n && n.tagName === "P" && !n.textContent.trim() ? { ed, n } : null; };

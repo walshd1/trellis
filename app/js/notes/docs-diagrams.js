@@ -97,3 +97,10 @@
   }
   DocsEmbeds._dg = { dotParse, dotSvg, chartParse, chartSvg };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/notes/docs-embeds.js until 2026-12).
+addStyle(`
+  .dxe-node rect,.dxe-node ellipse,.dxe-node circle,.dxe-node path{fill:var(--surface);stroke:currentColor;stroke-width:1.3}
+  .dxe-el,.dxe-cl{font-size:11px!important;fill:var(--muted)!important}
+  .dxe-ct{font-weight:600;font-size:14px!important}
+  .dxe-grid{stroke:var(--line);stroke-width:1}
+`);

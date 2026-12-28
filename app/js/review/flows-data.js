@@ -79,6 +79,9 @@
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
     await Lazy.use("importers");
+    // Warm the settings-file module (SettingsFile.restoreSafe: the policy for which backed-up settings this device keeps
+    // its own value for) without blocking the modal below; restore-replace awaits it before applying that policy.
+    lzJS("io/settings-file").catch(() => 0);
     const r = Importers.backup(text);
     if (!r.ok) { mShow("restore", String(html`<h2>${I7s("Can't restore this file")}</h2><p class="fl-err">${r.error}</p><p class="sub">${I7s("Your data hasn't changed.")}</p><div class="row-btns">${bH("back-settings", "Back to settings")}</div>`)); return; }
     FL.restore = r.data; const s = r.summary;
@@ -96,20 +99,26 @@
   }
   /** Restore by replacing: a recovery snapshot first, then the backup's tasks, projects, settings and pages exactly, restored
    * records freshened so purges made elsewhere don't delete them again; undo from the toast. */
-  DO["restore-replace"] = () => {
+  DO["restore-replace"] = async () => {
     const d = FL.restore; if (!d) return;
+    await lzJS("io/settings-file").catch(() => 0); // SettingsFile.restoreSafe (warmed in restore-file); await so it is loaded before use
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
     FL.snapshot = clone(Store.snapshot()); // every workspace (js/core/store.js)
-    const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
+    // Restore keeps the backup's library content and preferences, but for the active settings keys (sync, AI,
+    // integrations, custom CSS, plug-in list) it keeps THIS device's value rather than the file's — the same policy the
+    // Import-settings path uses (SettingsFile.restoreSafe). If the module did not load, keep this device's settings.
+    const safe = SettingsFile && SettingsFile.restoreSafe; // a start-up global; its module awaited above
+    const incoming = d.settings ? (safe ? SettingsFile.restoreSafe(d.settings, S.settings) : clone(S.settings)) : clone(S.settings);
+    const settings = Object.assign(defaultSettings(), incoming);
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
     // Document pages (js/notes/pages-store.js) live in S.pages; backups carry them as settings.pages. Replace must put the
     // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.
-    const bPages = settings.pages && typeof settings.pages === "object" && window.W9P && W9P.replacePages ? clone(settings.pages) : null;
+    const bPages = settings.pages && typeof settings.pages === "object" && window.PagesStore && PagesStore.replacePages ? clone(settings.pages) : null;
     if (bPages) settings.pages = {};
     const rTasks = byId(clone(d.tasks)), rProjects = byId(clone(d.projects || []));
     freshen(rTasks, rProjects, bPages);
     replaceState(rTasks, rProjects, settings);
-    if (bPages) W9P.replacePages(bPages);
+    if (bPages) PagesStore.replacePages(bPages);
     afterRestore(`Restored ${plural(d.tasks.filter(t => !t.deletedAt).length, "task")} from the backup`);
   };
   /** Restore by merging: a recovery snapshot first, then the backup merged into today's data record by record (newer wins),
@@ -123,7 +132,7 @@
     replaceState(byId(r.data.tasks), byId(r.data.projects || []), settings);
     // Document pages (slip-box notes included) travel as settings.pages (S.pages since wave 9): merged page by page, newer copy wins
     const bp = d.settings && d.settings.pages && typeof d.settings.pages === "object" && !Array.isArray(d.settings.pages) ? d.settings.pages : Array.isArray(d.pages) ? byId(d.pages) : null;
-    const ps = bp && window.W9P && W9P.mergePages ? W9P.mergePages(clone(bp)) : { added: 0, updated: 0 };
+    const ps = bp && window.PagesStore && PagesStore.mergePages ? PagesStore.mergePages(clone(bp)) : { added: 0, updated: 0 };
     afterRestore(`Merged: ${r.stats.added + ps.added} added, ${r.stats.updated + ps.updated} updated`);
   };
   /** Undo the last restore: put the snapshot taken before it back (pages too), freshened so it wins over the restore's
@@ -133,7 +142,7 @@
     FL.snapshot = null;
     freshen(s.tasks, s.projects, s.pages); // records the restore removed left tombstones; the undone state must win over them at the next sync
     replaceState(s.tasks, s.projects, s.settings);
-    if (s.pages && window.W9P && W9P.replacePages) W9P.replacePages(s.pages); // undo puts document pages back too
+    if (s.pages && window.PagesStore && PagesStore.replacePages) PagesStore.replacePages(s.pages); // undo puts document pages back too
     toast("Your previous data is back."); if (modalKind() === "restore") closeModal();
   };
 
@@ -304,3 +313,11 @@
   DO["csv-fmt"] = (el) => { FL.csv.fmt = el.value; renderCsv(); };
   DO["csv-next"] = () => { const plan = csvPlan(); if (plan.error) return; showPlan(plan, "CSV"); };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/review/flows.js until 2026-12).
+addStyle(`
+  .fl-scroll{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:10px}
+  .fl-table{border-collapse:collapse;font-size:12px;width:100%}
+  .fl-table th,.fl-table td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+  .fl-table th{background:var(--surface-2);font-weight:600}
+  .fl-table select{min-width:120px}
+`);

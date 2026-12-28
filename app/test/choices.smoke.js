@@ -181,9 +181,12 @@ const T = async (id, fn, o = {}) => {
     ok(r.b === "inPlace" && r.c === "byDate" && r.d === "copy", "set: new repeats get the mode (byDate only on a fixed schedule)");
   });
 
-  await T("CHO-K05", async ({ ev, ok, wait }) => {
+  await T("CHO-K05", async ({ p, ev, ok, wait }) => {
     const mk = () => ev(() => { const p = createProject({ name: "Proj " + Math.random() }); const t = createTask({ title: "only step", projectId: p.id, status: "next" }); go("project-" + p.id); return t.id; });
-    const finish = async id => { await ev(i => { closeModal(); completeTask(i); }, id); await wait(700); return ev(() => ({ modal: !document.getElementById("modalWrap").hidden && !!document.getElementById("flNap"), toast: [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).join(" | ") })); };
+    // The prompt is scheduled on a setTimeout (core-tasks afterProjectStepDone, 350 ms). Drive the installed fake clock
+    // past it rather than waiting real wall-clock time: the realistic clock's auto-advance lags under WebKit on CI load,
+    // so a fixed wait flaked there while runFor fires the timer deterministically on every engine.
+    const finish = async id => { await ev(i => { closeModal(); completeTask(i); }, id); await p.clock.runFor(400); await settle(p); return ev(() => ({ modal: !document.getElementById("modalWrap").hidden && !!document.getElementById("flNap"), toast: [...document.querySelectorAll("#toasts .toast")].map(x => x.textContent).join(" | ") })); };
     const a = await finish(await mk());
     ok(a.modal, "unset: the next-action question opens as a dialog (today)");
     await ev(() => { S.settings.nextActionPrompt = "toast"; }); const b = await finish(await mk());

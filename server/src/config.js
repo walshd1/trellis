@@ -240,7 +240,7 @@ function loadConfig(env = process.env) {
     // include hwk, swk, phr or phrh); a configured ACR list is also sent as acr_values
     oidcRequireAmr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_AMR),
     oidcRequireAcr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_ACR),
-    // wave 10 (src/w10-int.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
+    // wave 10 (src/push-hooks.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
     sourceAllowHosts: list(env.TRELLIS_SYNC_SOURCE_ALLOW_HOSTS),

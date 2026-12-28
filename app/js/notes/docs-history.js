@@ -2,7 +2,8 @@
  * recorded as a page is edited (coalesced, kept in IndexedDB trellis-dochist), retention, the synced history (page.hist, the
  * bodies on the sync server's blob store) and restore. Design notes (snapshots, retention, synced history, restore, API):
  * CONTRACT.md "Module notes kept out of start-up files".
- * Globals: DocsHistory (DXH) {list, get, full, record, close, restore, open, upload, fetchRemote, newest, cfg, test, stats};
+ * Globals: DocsHistory (DXH) {list, get, full, record, close, restore, open, upload, fetchRemote, newest, put, del, cfg, test,
+ * stats};
  * open, diff and blocks come with js/notes/docs-history-ui.js, the history browser, the Lazy group "history" registered here
  * (Features → Page history, featDocsHistory, on by default; strings lzf.hist*). Registers: Store.on (record), AFTER (close
  * the page left), AFP.moreItems (Version history, hidden while the group is off), ACT dxh-open (Lazy.act stub).
@@ -97,7 +98,7 @@ const DocsHistory = (() => {
   async function prune(pid) {
     const rows = await byPage(pid); const t = now(); const drop = []; const days = new Set();
     rows.forEach((v, i) => {
-      if (i < W.cfg.keepMin) return;
+      if (i < W.cfg.keepMin || v.keep) return; // a version marked Keep stays (the store's size budget, pruneAll, still applies)
       if (i >= W.cfg.maxPerPage || t - v.at > W.cfg.maxAgeDays * 864e5) { drop.push(v.id); return; }
       if (t - v.at > 7 * 864e5) { const d = new Date(v.at).toDateString(); if (days.has(d)) drop.push(v.id); else days.add(d); }
     });
@@ -137,13 +138,13 @@ const DocsHistory = (() => {
   const lastUp = new Map();
   /** Add a page's newest closed local version to its synced history (page.hist, its body stored on the sync server) when a server is set up and that version is not there yet. @returns {Promise<object|null>} */
   async function upload(pid, force) {
-    const srv = await DX.server(); const p = DX.page(pid); if (!srv || !p || p.deletedAt || !window.W10D || !W10D.blobBody) return null;
+    const srv = await DX.server(); const p = DX.page(pid); if (!srv || !p || p.deletedAt || !window.ServerFeatures || !ServerFeatures.blobBody) return null;
     const l = await newest(pid); if (!l || !l.closed || l.remote) return null;
     const hist = Array.isArray(p.hist) ? p.hist : [];
     if (hist.some(h => h && h.id === l.id)) return null;
     if (!force && now() - (lastUp.get(pid) || 0) < W.cfg.uploadEveryMs && !W.test.alwaysUpload) return null;
     const json = JSON.stringify({ v: 1, page: pid, title: l.title, body: l.body, at: l.at, dev: l.dev, devName: l.devName, label: l.label || null });
-    const up = await W10D.blobBody(new Blob([json], { type: "application/json" })); if (!up) return null; // encryption on but locked
+    const up = await ServerFeatures.blobBody(new Blob([json], { type: "application/json" })); if (!up) return null; // encryption on but locked
     const r = await fetch(srv.base + "/v1/attachments/blobs/" + up.hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: up.body });
     if (!r.ok) { W.lastErr = "HTTP " + r.status; return null; }
     lastUp.set(pid, now());
@@ -161,7 +162,7 @@ const DocsHistory = (() => {
     const r = await fetch(srv.base + "/v1/attachments/blobs/" + h.blob, { headers: { Authorization: "Bearer " + srv.token } });
     if (!r.ok) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const raw = await r.blob();
-    const f = await W10D.blobFile({ blob: h.blob, blobEnc: h.enc || undefined, name: "version", size: Math.max(Number(h.size) || 0, raw.size) }, raw);
+    const f = await ServerFeatures.blobFile({ blob: h.blob, blobEnc: h.enc || undefined, name: "version", size: Math.max(Number(h.size) || 0, raw.size) }, raw);
     const o = SafeJSON.or(await f.text(), null, { maxDepth: 64 });
     if (!o || o.page !== pid) throw new Error(IT("hist.fetchErr", "The sync server doesn't have this version any more."));
     const v = { id: h.id, page: pid, at: Number(o.at) || h.at, dev: String(o.dev || h.dev || ""), devName: String(o.devName || h.devName || ""), title: String(o.title || ""), body: String(o.body || ""), size: String(o.body || "").length, closed: true, remote: true, label: o.label || undefined };
@@ -192,12 +193,12 @@ const DocsHistory = (() => {
   /* ---------- UI (js/notes/docs-history-ui.js, the Lazy group "history": Features → Page history, featDocsHistory) ----------
      Recording, pruning, the synced history and restore stay here, so versions are kept while the switch is off; the history
      browser (dialog, diff) loads on first use. The More menu entry keeps its place and hides while the group is off. */
-  Lazy.group("history", { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory", kb: 9, area: "notes", tools: ["affine", "anytype", "plane"],
+  Lazy.group("history", { files: ["js/notes/docs-history-ui.js"], key: "featDocsHistory", kb: 15, area: "notes", tools: ["affine", "anytype", "plane"],
     label: () => LX("lzf.hist", "Page history"), help: () => LX("lzf.histH", "Browse, compare and restore earlier versions of a page. Versions are still saved while this is off.") });
   /** Open a page's version history (loads the history browser first; js/notes/docs-history-ui.js replaces this). @param {string} pid */
   const open = pid => Lazy.use("history", () => W.open(pid));
   Lazy.act("history", "dxh-open");
   AFP.moreItems.push((p, b) => (Lazy.on("history") ? b("dxh-open", "history", IT("hist.menu", "Version history")) : ""));
-  return Object.assign(W, { list, get: getV, full, record, close, restore, open, upload, fetchRemote, newest });
+  return Object.assign(W, { list, get: getV, full, record, close, restore, open, upload, fetchRemote, newest, put, del });
 })();
 const DXH = DocsHistory;

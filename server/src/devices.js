@@ -147,15 +147,19 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
    * Push for additions and removals (names left out where a device asked for private previews). A removed device is told
    * nothing (its streams are closed and its push subscriptions dropped). ev: {kind, device, name, by, byName, wipe, prev,
    * how}. */
-  async function activity(ns, ev) {
-    const e = Object.assign({ id: crypto.randomBytes(6).toString("base64url"), at: new Date(now()).toISOString() }, ev);
-    e.text = sentence(e);
-    await editFile(ns, j => { j.activity.push(e); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
-    const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
-    if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
-    if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
-      pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
-    return e;
+  const activity = async (ns, ev) => (await activities(ns, [ev]))[0];
+  /** Record several events of ns with one write of its file, then tell the other devices of each → the entries. */
+  async function activities(ns, evs) {
+    const es = evs.map(ev => { const e = Object.assign({ id: crypto.randomBytes(6).toString("base64url"), at: new Date(now()).toISOString() }, ev); e.text = sentence(e); return e; });
+    if (!es.length) return es;
+    await editFile(ns, j => { j.activity.push(...es); if (j.activity.length > ACT_MAX) j.activity = j.activity.slice(-ACT_MAX); });
+    for (const e of es) {
+      const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
+      if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
+      if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
+        pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
+    }
+    return es;
   }
   /** The display name of whoever made an authenticated request: its device name, or the kind of key it used. */
   async function actorName(ns, a) {
@@ -236,16 +240,20 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   }
   /** Remove device id of ns: its entry becomes a tombstone (wipe: whether it should erase itself), its streams end and the
    * secrets it created are revoked. → number of secrets revoked, or -1 when there is no such device. */
-  async function remove(ns, id, { wipe, reason, byName = null, by = null }) {
-    const e = await store.retireSecret(ns, "device", id, "device-removed", { wipe: !!wipe, reason, removedAt: new Date(now()).toISOString() });
-    if (!e) return -1;
-    if (eventStream) eventStream.endVia(ns, "device:" + id);
-    seen.delete(ns + ":" + id);
-    const n = await store.revokeVia("viaDevice", ns + ":" + id);
+  async function remove(ns, id, o) { const n = (await removeMany(ns, [id], o)).get(id); return n === undefined ? -1 : n; }
+  /** remove() for several devices of ns with one write per step (an account reset that signs every device out) →
+   * Map of id → number of secrets revoked; an id that is no device of ns is left out. */
+  async function removeMany(ns, ids, { wipe, reason, byName = null, by = null }) {
+    const olds = await store.retireSecrets(ns, "device", ids, "device-removed", { wipe: !!wipe, reason, removedAt: new Date(now()).toISOString() });
+    const out = new Map([...olds.keys()].map(id => [id, 0]));
+    if (!olds.size) return out;
+    for (const id of olds.keys()) { if (eventStream) eventStream.endVia(ns, "device:" + id); seen.delete(ns + ":" + id); }
+    const via = new Map([...olds.keys()].map(id => [ns + ":" + id, id]));
+    await store.revokeWhere(e => { const id = via.get(e.viaDevice); if (id === undefined) return false; out.set(id, out.get(id) + 1); return true; }, ns);
     await store.pruneKind(ns, "device-removed", now() - TOMB_KEEP_MS, TOMB_MAX);
-    audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: n, target: "device:" + id });
-    if (reason !== "rotated") await activity(ns, { kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe });
-    return n;
+    for (const id of olds.keys()) audit("device.remove", { ns, id, reason, wipe: !!wipe, revoked: out.get(id), target: "device:" + id });
+    if (reason !== "rotated") await activities(ns, [...olds].map(([id, e]) => ({ kind: reason === "signed-out" ? "signed-out" : "removed", device: id, name: e.label || "", by, byName, wipe: !!wipe })));
+    return out;
   }
 
   /* ---------- pairing (memory only) ---------- */
@@ -453,9 +461,15 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     return Object.values(all).filter(e => e.kind === "device" && nsSet.has(e.ns)).map(e => Object.assign({ ns: e.ns }, view(e, null)));
   }
   /** A removal by the server administrator (src/admin.js): like DELETE /v1/devices/:id from elsewhere. → secrets revoked, or -1. */
-  const removeByAdmin = (ns, id, wipe) => remove(ns, id, { wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName: "the server administrator" });
-  /** A removal by the library's hosted account (src/accounts.js), following the library's erase setting. → revoked, or -1. */
-  const removeFor = (ns, id, { byName = "your account" } = {}) => remove(ns, id, { wipe: settings(ns).wipe, reason: "removed", byName });
+  /** A removal by the library's hosted account (src/accounts.js) → revoked, or -1. wipe left out (or null): the library's
+      erase setting decides; false signs the device out without asking it to erase its data (a passphrase reset that signs
+      everything out). */
+  /** The options of a removal asked for by the library's owner: wipe as given, else the library's setting. */
+  const ownerOpts = (ns, { byName = "your account", wipe } = {}) => ({ wipe: wipe == null ? settings(ns).wipe : !!wipe, reason: "removed", byName });
+  const removeFor = (ns, id, o) => remove(ns, id, ownerOpts(ns, o));
+  /** removeFor for every id in one go → the number of devices removed. */
+  const removeAllFor = async (ns, ids, o) => (await removeMany(ns, ids, ownerOpts(ns, o))).size;
+  const removeByAdmin = (ns, id, wipe) => removeFor(ns, id, { byName: "the server administrator", wipe });
 
   /** /v1/devices… and /v1/setup-key for an authenticated request (ctx from app.js v1). */
   async function route(req, res, ctx) {
@@ -548,7 +562,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
       let removed = 0;
       if (b.others === "remove") {
         const { live } = await entries(ns);
-        for (const e of live) if (e.id !== id && (await remove(ns, e.id, { wipe: false, reason: "rotated" })) >= 0) removed++;
+        removed = (await removeMany(ns, live.filter(e => e.id !== id).map(e => e.id), { wipe: false, reason: "rotated" })).size;
       }
       audit("device.rekey", { ns, id, removedOthers: removed });
       await activity(ns, { kind: "rekeyed", device: id, name: await actorName(ns, auth), removed });
@@ -591,10 +605,9 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
    * asking (it is the one acting). Each removal follows the library's "Erase removed devices" setting, reason
    * "phrase-off". → the removed devices [{id, name}]. */
   async function removeAddedByWords(ns, a) {
-    const list = await addedByWords(ns, a); const wipe = settings(ns).wipe; const out = [];
-    const byName = await actorName(ns, a);
-    for (const d of list) if ((await remove(ns, d.id, { wipe, reason: "phrase-off", by: who(a), byName })) >= 0) out.push(d);
-    return out;
+    const list = await addedByWords(ns, a);
+    const gone = await removeMany(ns, list.map(d => d.id), { wipe: settings(ns).wipe, reason: "phrase-off", by: who(a), byName: await actorName(ns, a) });
+    return list.filter(d => gone.has(d.id));
   }
 
   /** The pairing 429 for a client the server-wide failed-authentication limit stopped (app.js, before authentication). */
@@ -609,7 +622,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };

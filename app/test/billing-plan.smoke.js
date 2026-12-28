@@ -1,6 +1,6 @@
 /* The Plan part of Settings → Sync → Account (package p-billing; js/sync/account.js, strings acct.bill*). Ids PBS-xx.
    The sync server runs in this process in hosted mode with billing against a local fake Stripe server
-   (server/test/p-billing-helpers.js), serving this app/ through a symbolic link; the provider's pages are never opened
+   (server/test/billing-helpers.js), serving this app/ through a symbolic link; the provider's pages are never opened
    (TrellisAccount.test.go records the link instead); never the network.
    PBS-01 signed in: the Plan part shows the free plan, test mode and one upgrade button per paid plan and interval
    PBS-02 an upgrade button asks the server for a checkout link and leaves for it
@@ -13,8 +13,8 @@ const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const APP_DIR = path.resolve(__dirname, "..");
-const { startBilling, subObj } = require("../../server/test/p-billing-helpers");
-const { PASS } = require("../../server/test/p-accounts-helpers");
+const { startBilling, subObj } = require("../../server/test/billing-helpers");
+const { PASS } = require("../../server/test/accounts-helpers");
 let n = 0; let id = "PBS-00";
 const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, m) => { n++; SC.check(c, id + ": " + m); };
 

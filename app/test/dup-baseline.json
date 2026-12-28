@@ -5,7 +5,7 @@
   "allowed": [
     "js/calendar/holiday-repeats.js:pad2: Node-required by test/org-extra.test.js (no core.js there)",
     "js/calendar/holiday-repeats.js:ymd: Node-required by test/org-extra.test.js (no core.js there)",
-    "js/integrations/sources.js:fnv: server-vendored (integrations-extra.js) without lib/sync-merge.js",
+    "js/integrations/sources.js:fnv: server-vendored (vendor/sources.js) without lib/sync-merge.js",
     "js/io/importers.js:plural: Node-required, runs without i18n.js",
     "js/notes/app-link-previews.js:$all: test/link-preview-net.test.js runs this file in a bare vm sandbox (no core.js), so it keeps its own helpers",
     "js/notes/app-link-previews.js:lsGet: vm-loaded by test/link-preview-net.test.js (no core.js lsGetJSON there)",

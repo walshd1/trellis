@@ -228,7 +228,7 @@
     let body = "";
     const groups = v.groupBy ? groupsFor(v.groupBy, rows, R) : null;
     if (groups) groups.forEach(g => { const key = "afdg-" + v.id + "-" + g.id; const col = S.ui.expanded[key] === false; body += String(html`<tr class="afd-grow"><td colspan="${ncol}"><button class="twisty ${col ? "" : "open"}" data-act="afd-gtwist" data-v="${key}" aria-label="${IT("toggleGroup", "Show or hide {name}", { name: g.label })}">${icH("arrowr")}</button>${g.color ? html`<span class="afd-gdot" style="background:${safeColor(g.color)}"></span>` : ""}<b>${g.label}</b> <span class="n">${g.items.length}</span></td></tr>`) + (col ? "" : g.items.map(rowHTML).join("")); });
-    else body = typeof W11P !== "undefined" && W11P.win ? W11P.win(rows, rowHTML, { kind: "tr", cols: ncol, keep: t => !!((ed && ed.r === t.id) || (cur && cur.r === t.id)) }) : rows.map(rowHTML).join(""); // long grids in windows (js/core/render-perf.js)
+    else body = typeof RenderPerf !== "undefined" && RenderPerf.win ? RenderPerf.win(rows, rowHTML, { kind: "tr", cols: ncol, keep: t => !!((ed && ed.r === t.id) || (cur && cur.r === t.id)) }) : rows.map(rowHTML).join(""); // long grids in windows (js/core/render-perf.js)
     const calcs = v.calcs || {}; const CL = CALC_LABEL();
     const foot = html`<tr class="afd-calc"><td class="afd-selc"></td>${cols.map(c => { const fn = calcs[c.key] || "none"; return html`<td class="tc-${c.key.startsWith("cf:") ? "cf" : c.key}" ${wcss(c.key)}><select class="afd-calcsel ${fn === "none" ? "" : "on"}" data-act-change="afd-calc" data-v="${c.key}" aria-label="${IT("calcFor", "Calculation for {name}", { name: c.label })}">${calcsFor(c).map(k => html`<option value="${k}" ${fn === k ? "selected" : ""}>${k === "none" ? CL.none : CL[k] + (fn === k ? ": " + calcValue(k, c, rows) : "")}</option>`)}</select>${fn !== "none" ? html`<span class="afd-calcv" data-afd-calc="${c.key}">${calcValue(fn, c, rows)}</span>` : ""}</td>`; })}${ncol > cols.length + 1 ? html`<td></td>` : ""}</tr>`;
     const bar = html`<div class="filters pj-toolbar afd-bar"><span class="pj-popwrap afd-popwrap"><button class="btn sm" data-act="pj-pop" data-v="cols" aria-expanded="${pu.pop === "cols"}">${icH("table")}${IT("columns", "Columns")}</button>${pick}</span>${raw(propsBtn(R))}${raw(groupSelect(R, v, IT("noGroup", "No grouping")))}<button class="btn sm" data-act="afd-csv">${icH("archive")}${IT("csv", "Export CSV")}</button><button class="btn sm" data-act="afd-xlsx">${icH("archive")}${IT("xlsx", "Export XLSX")}</button><button class="btn sm" data-act="xo-open-view" data-ok="${R.kind}" data-oid="${R.o.id}" data-vid="${v.id}">${icH("archive")}${LX("xo.export", "Export…")}</button>${sort.length ? html`<button class="btn sm" data-act="pj-tsort-clear">${IT("clearSort", "Clear sort")}</button><span class="muted">${sort.map(([k, d]) => `${colDef(k, R).label} ${d === "asc" ? "↑" : "↓"}`).join(", ")}</span>` : ""}</div>`;
@@ -256,12 +256,10 @@
     const fileSafe = s => s.replace(/[\\/:*?"<>|]+/g, " ").trim();
     return { c, v, cols, rows, name: `${fileSafe(c.o.name || "view")} - ${fileSafe(v.title || "grid")}` };
   }
-  ACT["afd-csv"] = el => {
+  ACT["afd-csv"] = el => Lazy.use("importers", () => { // the writer of every CSV export (js/io/importers.js): quoting, and no cell a spreadsheet would run as a formula
     const g = gridExport(el); if (!g) return; const { cols, rows, name } = g;
-    const cell = s => { s = String(s == null ? "" : s); { const f = s.replace(/^[\t\r]+/, ""); if (/^=/.test(f) || (/^[+\-@]/.test(f) && /[(|!]/.test(f))) s = "'" + s; } /* no formulas in Excel / LibreOffice (as importers.js formulaLike) */ return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const lines = [cols.map(x => cell(x.label)).join(",")].concat(rows.map(t => cols.map(x => cell(colTextR(t, x))).join(",")));
-    deliver(name + ".csv", lines.join("\r\n") + "\r\n", "text/csv");
-  };
+    deliver(name + ".csv", Importers.toCSVText([cols.map(x => x.label)].concat(rows.map(t => cols.map(x => colTextR(t, x))))), "text/csv");
+  });
 
   /* XLSX of the same visible columns and rows (lib/ooxml.js through lib/docmodel.js). */
   ACT["afd-xlsx"] = el => {
@@ -683,3 +681,20 @@
   W.editorHTML = (t, f) => String(editorHTML(t, f));
   W._ui = { view, drawer: t => String(drawerHTML(t)), mountExt, afterGrid };
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/required-and-updates.js, js/plane/views.js, js/projects/area-page.js, js/projects/database.js until 2026-12).
+addStyle(`
+  .afd-dhead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .afd-dhead .btn{text-transform:none;letter-spacing:0}
+  .afd-grid td.afd-nowrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .afd-grid td.afd-nowrap .afd-tcell{white-space:nowrap}
+  .afd-wrapsw{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:var(--muted);margin-left:6px}
+  .afd-grid .afd-selc{width:30px;min-width:30px;max-width:30px;text-align:center;padding-left:4px;padding-right:4px}
+  .afd-swim-wrap{padding-bottom:10px}
+  .afd-swim{display:flex;flex-direction:column;gap:8px;min-width:min-content}
+  .afd-swim-head{position:sticky;top:0;z-index:2}
+  .afd-swim-head .kb-col{max-height:none;padding:6px 8px}
+  .afd-lane{border:1px solid var(--line);border-radius:12px;padding:6px;background:color-mix(in srgb,var(--surface-2) 45%,transparent)}
+  .afd-lane-h{display:flex;align-items:center;gap:6px;padding:2px 4px 6px;position:sticky;left:0;width:max-content}
+  .afd-lane-row .kb-col{min-height:56px}
+  .afd-req-err{outline:2px solid var(--p1);outline-offset:1px}
+`);

@@ -85,6 +85,7 @@ const PIN = "2468";
     await A.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', code); await A.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
     await A.p.waitForSelector("#modalWrap [data-dv-sas]", { timeout: 20000 }); await B.p.waitForSelector("#modalWrap [data-dv-sas]", { timeout: 20000 });
     ok(await A.p.getAttribute("#modalWrap [data-dv-srvfp]", "data-dv-srvfp") === doc0.fingerprint && await B.p.getAttribute("#modalWrap [data-dv-srvfp]", "data-dv-srvfp") === doc0.fingerprint, "both comparison screens show the same server fingerprint");
+    await B.p.click('#modalWrap [data-act="dv-pair-same"]'); // the new device confirms the code too
     await A.p.click('#modalWrap [data-act="dv-approve"]');
     await A.p.waitForSelector('#modalWrap form[data-form="dv-approve"] input[name="pin"]', { timeout: 10000 });
     await A.p.fill('#modalWrap form[data-form="dv-approve"] input[name="pin"]', PIN); await A.p.click('#modalWrap form[data-form="dv-approve"] button.primary');

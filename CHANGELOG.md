@@ -6,6 +6,289 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Added
+- Coach (sidebar → Extras → Coach): help with doing the work and forming habits. Coaching mode is a switch, off by
+  default, that can be turned on and off at any point (the Coach page, or Turn off on its card on the Focus page). On, it
+  shows one task to do now with the reason and Start for 5 minutes; one suggestion about the list at a time, with Not
+  now; and guided sessions: Unstick a task (a first step and an if-then plan), Build a habit (a small action tied to a
+  daily cue, saved as a habit, no streak counting unless asked), Plan the day (1-3-5, six in order, or a frog and two,
+  checked against the hours of the day and how long your tasks really take), Hand to AI (which tasks an assistant could
+  draft, prepare, or should leave to you, with a prompt to copy; nothing is sent), Sort by importance (Eisenhower),
+  The vital few (Pareto) and Quick wins. Twelve methods are explained with how well each is studied, and a short quiz
+  suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
+  wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
+  app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- iOS: "Share to Trellis" is built. `mobile/scripts/setup-native.js` adds the Share Extension to the generated Xcode
+  project as a target of its own (`pbxprojWithShareExtension`: bundle id `app.trellis.tasks.share`, built from
+  `ios/App/ShareExtension`, a dependency of the App target and embedded in it), and gives the app and the extension
+  the App Group entitlement they share the capture queue through. Before, the sources were copied and the target had
+  to be made by hand. A signed build now needs a provisioning profile for each of the two bundle ids, with the App
+  Groups capability; `TRELLIS_IOS_SHARE_EXTENSION=0` leaves the extension and the entitlement out.
+  Tests: app/test/setup-native.test.js SN-07.
+- iOS: the app's own Swift code is now part of the build. `mobile/scripts/setup-native.js` copied the plug-ins
+  (App Group, calendar, name resolution, speech), the capture queue and the Shortcuts intents into the generated
+  project but put them in no target, and it pointed a `Main.storyboard` at the bridge view controller that the
+  Capacitor template no longer has, so the plug-ins were neither compiled nor registered. The script now adds the
+  files to the App target (`pbxprojWithSources`) and makes the template's `CapacitorView.swift` create
+  `TrellisBridgeViewController` (`capacitorViewWithBridge`); it stops when neither hook exists. Tests: app/test/setup-native.test.js SN-05, SN-06.
+- CI: a CodeQL scan of the iOS shell's Swift code (`.github/workflows/codeql-swift.yml`): it generates the Capacitor
+  Xcode project, builds it unsigned on macOS, prints each finding and fails on one in the app's own code. Nothing is
+  uploaded, because GitHub refuses CodeQL results from a workflow while default setup is on. Weekly, by hand, and
+  when the Swift sources or mobile dependencies change on main. Checked by scripts/ci-policy.test.js (CIP-02).
+- Desktop (Linux): zbus 6.9.0 for the app's own D-Bus use (the device calendar, src/devcal.rs) and for notify-rust,
+  which fixes RUSTSEC-2026-0724 there. zbus 6 has no blocking API, so each call now runs with `zbus::block_on`.
+  zbus 5.19.0 (the Tauri 2 notification, opener and single-instance plug-ins) and 4.4.0 (keyring 3's secret-service)
+  remain in the lock file until those crates release with a patched zbus, so the Cargo audit still reports them.
+  Tests: the desktop unit tests, cargo check and clippy.
+- Coach, keeping the list short and learning what works: a record on the device of which technique was used on which
+  task (Start for 5 minutes, if-then plan, Picture it then plan, a named next action, the day plan), and "What your
+  history says" now shows whether the list grew or shrank in the last week, how much of the day plans got done, and
+  for a technique used five times or more how often the task was then finished. New sessions: Sharpen vague tasks,
+  Finish what is started (a limit on tasks in progress, three by default; at the limit Do this now offers a started
+  task first), Set follow-up dates (Waiting For tasks with none; the Waiting For form in Decide on neglected tasks
+  now asks for one) and Review Someday (untouched for three months: keep, make active, let go). "Your limits" sets an
+  optional limit on open tasks with a one in, one out reminder, the limit on tasks in progress, and slack in the day:
+  Plan the day and the "too much today" suggestion now count 70% of the day's hours unless that is turned off.
+  Tests: COA-22 to 26, COS-17 to 20.
+- Coach, as an anti-procrastination and prioritisation tool: Decide on neglected tasks asks a task untouched for a
+  month five questions in order (still needed, what happens if it is never done, by when, the right person, the next
+  action) and then archives it, hands it off (delegating: the whole task becomes someone else's; a task to tell them
+  is added and the task leaves the lists), moves it to Waiting For (it stays yours while someone owes you input), or
+  gives it a date and a next action; Someday is offered only when the answers allow it, and there is no bulk move. An energy question (low, OK,
+  high) decides whether a small task or the one put off most is offered. Nudges, one at a time and each with Later: a
+  break after fifty minutes of focus, stopping at night, closing the day in the evening, a slipped plan said without
+  blame, progress on today's plan, a fresh start; the bodily ones can be switched off. New sessions: Picture it, then
+  plan (mental contrasting with an if-then plan), One-minute reset (slow breathing, then moving), Close the day. Unstick
+  a task knows three more reasons (no energy, distraction, fear it won't be good enough); Build a habit can pair the
+  habit with a treat. Seven more methods are listed with their evidence labels. Sessions are grouped as Get started,
+  Choose what matters, Keep going. The coach's Inbox suggestion starts Process inbox. Tests: COA-17 to 21, COS-12 to 16.
+- Pages (the last rows of docs/benchmarks/GAPS-XWIKI.md): a heart in the page header to like a page; "Do not allow
+  sub-pages" in a page's More menu; "Edit section as Markdown" in a heading's block menu; "Export with sub-pages as
+  HTML (.zip)"; a .csv file imported on its own becomes a page with a sub-page per row.
+- Settings → Appearance → Theme: icon weight (thin, regular, thick), per device.
+- Shared spaces: an invite link that waits for approval can be sent with your own mail program ("Send by e-mail").
+
+### Security
+
+- The remaining items of the security review of 25 December 2026 (docs/SECURITY-MODEL.md):
+  - Connecting Microsoft 365 or Google: the sign-in page asks for a six-digit code that only the app that asked shows,
+    so a link sent to someone else cannot connect their account to the sender's library.
+  - Resetting an account's passphrase can also remove every passkey and sign out every device (a tick box; devices
+    keep their data). Without it, the confirmation mail says how many passkeys and devices still have access.
+  - An invite link to an end-to-end encrypted space gives the key only to a join, which uses the invite; the preview
+    no longer hands it out. Used, revoked and expired invites keep no key on the server, and the inviting device no
+    longer stores the link's key. Apps from before this change need an admin to let them in after joining by link.
+  - The server gives one answer for a host name that does not exist and one that points into a private network, on
+    every route that fetches an address (the rule now lives in the outgoing guard).
+  - Desktop app: a host written with a trailing dot is checked and connected to under the same name; more credential
+    headers are dropped when a redirect leads to another site.
+  - The sign-in flow cookies are bound to the host (`__Host-`) over https, and a plain-http page of the server's own
+    host is refused as another origin.
+  - The note on encrypted spaces says what a removed member can still read more exactly.
+
+- **A changed sync key is followed only when a trusted device signed the change.** A device used to follow any data
+  that named a higher key generation and that a typed passphrase opened, so someone who knew an old passphrase and
+  could write to the sync location could move a device to a key of their own. The device that changes the passphrase
+  now signs the change with its own key; other devices follow when they trust that device (paired devices do), and
+  otherwise ask once in Settings → Sync with a fingerprint to compare ("Use the new key" or "Ignore it"). Devices set
+  up by typing the passphrase will see that question at the next passphrase change. `app/js/sync/sync-rot.js`, the gate
+  in `app/js/sync/sync.js`; tests ROT-01 to ROT-06, RTS-01 to RTS-03, JDS-02.
+- **Large files are encrypted again after a passphrase change.** Their server copies stayed under the old key for
+  good. The device that attached a file now seals it again under the new key; the old copy is deleted from the server
+  three days later (`app/js/tasks/attachments-reseal.js`; RTS-04).
+- A review of forward secrecy, rendering of untrusted text, outgoing requests, sessions and common errors; the findings,
+  the fixes and what is still open are in docs/SECURITY-MODEL.md "Security review of 25 December 2026".
+- Adding a device: the new device now asks "The codes match" / "The codes differ" as well, and takes the sync key only
+  after that. Before, an approval alone finished the pairing, so a malicious sync server could pose as the approving
+  device and give the new device a key the server knew.
+- Stored text is drawn as text in five more places (an image inside a link's address on a page, a work item type's icon,
+  a reaction's key, a task's pomodoro estimate, three settings): a space editor or an imported file could plant a
+  clickable element there. Code inside a link's text on a page is drawn again (it showed "undefined").
+- The analytics CSV export puts an apostrophe before formula-like names.
+- Server: the OmniProject ingest secret is sent only to the address it was saved for (**upgrade note:** paste the ingest
+  secret once more in Settings → Integrations → OmniProject); attachments are served only under the name the disk has
+  for them (a case-folding file system let another spelling pass the restricted-project checks); the administration
+  console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
+
+### Fixed
+- Tests: the next-action-prompt case (choices CHO-K05) drove the installed fake clock past the prompt's 350 ms timer
+  with `runFor` instead of waiting real wall-clock time, so it no longer flaked on WebKit in CI (where the realistic
+  clock's auto-advance lags under load).
+- End-to-end encrypted spaces: a sync batch from a device the signed member list does not hold is now dropped and its
+  place passed — the same as a removed or demoted member's batch — so one such batch in the relay no longer stops the
+  space's sync (R13S-05).
+- Restore from backup (Replace): the backup's library content and preferences are restored, but this device keeps its
+  own sync, AI, integration, custom-CSS and plug-in-list settings rather than taking them from the file (RSS-01..03).
+- Server: a project-scoped API token or MCP grant can no longer open a new project through Quick Add's `+name` syntax.
+  Adding a task whose text names a project the credential is not scoped to is refused with 403, the same as naming an
+  out-of-scope project directly; an unscoped credential still creates the project as before.
+- Server (outgoing requests): the request time limit now covers host-name resolution, so a slow resolver can no longer
+  hold a safe-fetch request open past its deadline, and aborting the request interrupts the name lookup as well.
+- Server (cluster): a library move's destination now pulls only from an address the cluster map lists. The move command
+  names the source node's address; requiring it to match a known member keeps the file fetch inside the roster
+  (O-UN-12).
+- Server (push): a push subscription's request-derived base address is trimmed of trailing slashes in linear time, so a
+  long run of slashes can no longer make the trim slow (SEC-I21).
+- After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
+  library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
+  deleted. The trigger is now read from the list of old copies itself (RTS-04).
+- With sync encryption on, a sync no longer runs when the files that check freshness and key changes could not be
+  loaded (it ran without sealing or checking the marks; RTS-06).
+- Export with sub-pages as Markdown: two sub-pages with the same title were written to one file; they are numbered
+  now, as in the HTML export (both exports share one path helper; WKT-23).
+- A page set to "Do not allow sub-pages": turning a text block into a sub-page, the Sub-page slash command, a news post
+  and a translation no longer make a page beside it while writing a sub-page link into it (WKT-21).
+- Export with sub-pages (.zip): a link from a sub-page to a page above it pointed at ".md" instead of that page's file.
+- Settings: an address typed into a form was wiped when focus moved to the form's next field and a background redraw
+  arrived before the next keystroke (Settings → Sync → Account sign-in: the e-mail address vanished while the page was
+  still loading its sections, then sign-in failed). A text field of a form that is not submitted yet now keeps the
+  "being typed" mark after its change event, so redraws carry the typed values over. Tests: settings-redraw RD-13;
+  accounts PAS-07 now reports what the page shows when sign-in times out, and inbox-mode IBX-03 waits for the sidebar
+  instead of a fixed pause (both failed on WebKit in CI).
+
+### Documentation
+- A user guide: `docs/guide/` has sixteen chapters (getting started, tasks, views and search, review and calendar,
+  projects, team planning, pages, slip box, whiteboards, sync and devices, sharing, privacy and security, import and
+  export, integrations, AI, settings and accessibility), and `docs/FEATURES.md` lists every feature in one table per
+  area with a link to its chapter. Both are written from the code: labels are quoted as the app shows them, and each
+  feature says what it needs (a sync server, a shared space, an AI provider, one of the apps). The docs index test
+  (`scripts/docs-index.test.js`) covers the new files.
+
+### Clean code: audit of the key change, page extras and security fixes
+
+- Server: one rule for "is this an https request", the request's host and the Origin check of the cookie routes
+  (`security.js` `secureRequest`, `requestHost`, `foreignOrigin`; the workspace cookie now follows a trusted proxy like the
+  others), one cookie reader (`http-util.js` `cookieValue`) in place of four, one device removal function, one place that
+  drops the key wrap of a dead invite; the OmniProject settings route reads the sources file only when it needs it; an
+  attachment's path is checked in one round.
+- App: the key change file keeps no derived `signed` flag, uses the shared base64 helper and exports only what is used;
+  the invite code drops a path that could no longer be reached; the re-seal pass asks the server only when it has work,
+  checks for the old key before downloading, does not retry a failed copy in the same session and writes its state only
+  when it changed.
+- The rest of that audit's list: one naming rule for the server's cookies (`security.js` `hostCookie`); an account reset
+  that signs every device out writes once per step, not once per device (`devices.js` `removeMany`, `store.js`
+  `retireSecrets`; PA-23); the analytics CSV export uses the writer of the other CSV exports, so the formula rule exists
+  once in the app's general CSV code; the keyring asks the key-change check through `SyncFresh.rot`, and a device whose
+  key-change file did not load says so in words and does not follow the change (RTS-05); the server's "a field has the
+  wrong type" answer asks the engine for its error text once and no longer matches one wording (HEC-04).
+
+### Clean code: second audit of the same code
+
+- Server: one Set-Cookie writer (`security.js` `setCookie`), one loopback test and one passkey origin rule for the admin
+  and account code; the workspace cookie and the HSTS header use `secureRequest`; the cluster proxy reads the account
+  cookie with `cookieValue` and the shared session shape; `store.js` loses `retireSecret` and `revokeVia` (no callers)
+  and counts secrets from its index instead of listing every hash on each write; key rotation with "remove the others"
+  and turning sign-in words off remove their devices in one batch; the guard builds its "private network" error in one
+  place, and the Nextcloud and webhook set-up pass its words on instead of retyping them.
+- App: the grid view's CSV export uses the shared CSV writer (the last copy of the formula rule outside the time
+  report's own format); the shared-space upkeep reads the roster's operations once, not once per operation; a failed
+  delete of an old file copy is not retried until the next start; the key-change file's header and exports match what
+  is used.
+
+### Added: AI assistants can add and edit single tasks and projects through the server's connector
+
+- A comparison with what the Things app documents for AI assistants (public articles and release notes only, no
+  code): its local connection reads and writes everything, its cloud connection only adds items, both are off until
+  the user turns them on. Trellis already had the same three levels as scopes of a named secret (capture, read,
+  write), with a project limit, an expiry, revocation and an audit record per call. What it lacked was changing one
+  record through the server's connector: an assistant could capture a line of text or send back a whole snapshot.
+- New tools on `POST /mcp` (scope `write`), defined once in `server/src/mcp-tools.js` for the server and the local
+  helper: `trellis_add_task` (title or quick-add text, notes, project, section, dates, tags, contexts, priority, a
+  `checklist`), `trellis_update_task` (with `expectedVersion`), `trellis_delete_task` (to Trash; restorable, marked
+  destructive so a client asks first), `trellis_add_project` (with `sections`) and `trellis_update_project`
+  (`addSections`). `trellis_list_projects` now lists each project's sections. A task made this way has the origin
+  `mcp`. No tool removes anything for good.
+- They follow the REST API's rules for the same change: the field checks of `server/src/trellis.js`, the project
+  limit of a project-limited token (a new task lands in the secret's first project; quick add cannot file elsewhere
+  or create a project; no move out; the project tools are refused), `expectedVersion` as `If-Match`. A section id
+  must belong to the task's project. Read-only and capture-only secrets do not see these tools and are refused them.
+- The local helper (`server/src/mcp-stdio.js`, `--write`) gains `trellis_add_project`, `trellis_update_project`,
+  the `checklist` on `trellis_add_task` and `expectedVersion` on `trellis_update_task`. Through `--url` it cannot add
+  sections (the REST API has no route for that) and says so.
+- Not copied: tools that remove for good, reorder lists, change settings or drive windows.
+- Tests: `server/test/mcp-keys.test.js` MK-09 and MK-10, `server/test/mcp-stdio.test.js` LM-04, and the tool lists in
+  `mcp-client.test.js`, `mcp-tools.test.js` and `mcpb.test.js`.
+
+### Changed: the live text merge is Yjs
+
+- Two or three people typing in one paragraph of a shared space at once are now merged by the Yjs library, not by
+  code written here. The hand-written sequence CRDT (`lib/seq-text.js`, about 320 lines, and its tests) is removed.
+  `app/src/lib/live-text.js` (`TrellisLiveText`) is the layer around Yjs: the document every member builds the same
+  way (the block's base text as Yjs client 1), the checks on what others send, the limits and the join merge. The
+  live editor (`app/js/spaces/live-edit.js`) keeps its session handling: keys, messages, joining late, giving way,
+  the fall back to the per-block merge.
+- Yjs ships as the library itself: the npm packages `yjs` 13.6.33 and `lib0` 0.2.121 joined unchanged into
+  `app/lib/yjs.js` by `scripts/lib-bundle.js` (the generator that made `app/lib/hpke.js`, renamed from
+  `hpke-bundle.js` and now driven by a table of libraries). Updating is `npm install --save-dev --save-exact
+  yjs@<version>` and `npm run gen`; `npm run gen:check` fails until the file is regenerated. It loads only with
+  the live editor, so start-up is no heavier. The server vendors the same file (`server/vendor/yjs.js`).
+- **The format of a live op changed.** An op is `{u: "<one Yjs update, base64>"}` and a session's state is
+  `{v: 2, u}`. The server (`POST /v1/live`) and every member check each one with `TrellisLiveText.validOp`: Yjs
+  must decode it and it may hold only plain text of the block's one text (no formats, embeds, maps, other types,
+  nothing typed as the base), at most 4,096 bytes, 1,024 characters and 64 delete ranges. Ops that name characters
+  not seen yet wait inside Yjs, at most 65,536 bytes. A device on the older app and one on this app do not share a
+  live session; their typing still meets through the per-block merge when each saves. Update the devices of a
+  space together to co-edit live. Nothing stored changes: live sessions are never persisted.
+- Characters of two code units (emoji) stay whole: half of one typed alone becomes U+FFFD on every device, an insert
+  is never cut inside one, and an edit placed inside one moves to its edge.
+- Tooling that reads `app/lib` treats the joined libraries as third-party code: the coverage ratchet
+  (`scripts/coverage.js`, COV-11), the raw `JSON.parse` rule (`app/test/arch.test.js` ARCH-5) and the code map
+  (`scripts/codemap.js`, which lists each with its one global) leave their insides out.
+- Not changed: the record merge that sync uses (per-field clocks, per-item arrays, per-block text). Its format is
+  stored on every device and server.
+- Tests: `app/test/live-text.test.js` LVT-01 to LVT-18 (convergence in any order with duplicates, commutation, ops
+  out of order, positions, hostile and random updates, every bound, snapshots, speed, the join merge, same-place
+  typing, two-unit characters, a session's own log, ids, the same base everywhere), `app/test/sync-props.test.js`
+  SPR-13, `scripts/lib-bundle.test.js` HPB-01 to HPB-05, `server/test/live.test.js` LV-11, and the browser smokes
+  `live-edit.smoke.js` and `r10-collab.smoke.js`.
+
+### Changed: key wrapping is standard HPKE, done by the hpke-js library
+
+- A shared space's key (and a direct-sync group's) is wrapped to each member device with HPKE base mode as RFC 9180
+  defines it: DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, info `trellis-wrap-v2`, the same associated data as
+  before. The code is the hpke-js library (`@hpke/core` 1.10.1 and `@hpke/common` 1.13.0, MIT), not ours: its files are
+  joined unchanged into `app/lib/hpke.js` by `scripts/lib-bundle.js` (the app has no bundler) and loaded on the first
+  wrap or unwrap, so start-up is not heavier. The primitives stay Web Crypto's and the device's private key stays
+  non-extractable. New wraps are `w2.<enc>.<ct>`; wraps made before (`w1`) still open with the code that made them, and
+  none is written. A device that has not been updated cannot open a `w2` wrap: update every device of a space.
+- Keeping it current: a new version is `npm install --save-dev --save-exact @hpke/core@<version>` then `npm run gen`;
+  `npm run gen:check` and CI fail while `app/lib/hpke.js` is not the installed packages. The generator refuses a version
+  the lockfile does not pin, a licence other than MIT, a dynamic import and any outside module (the library's Node
+  fallback is answered with an error: Web Crypto only).
+- Tests: `scripts/lib-bundle.test.js` (HPB-01 to HPB-04: the bundle is the packages byte for byte, both open each
+  other's messages, the RFC 9180 A.3.1 vector), `app/test/identity.test.js` ID-04, ID-05, ID-11 (the packages open what
+  the app seals and the reverse), ID-12 (an old wrap still opens). The SBOM and THIRD_PARTY_NOTICES.md list both packages.
+
+### Changed: the server may use a short, named list of npm packages
+
+- The sync server no longer has to be free of npm packages. It keeps Node's own cryptography and adds `jose` (MIT, no
+  packages of its own) for compact JWS, in one file (`server/src/jws.js`): the check of identity-provider tokens
+  (`oidc-core.js`: form, header, algorithm list, key import and signature are the library's; issuer, audience and time
+  rules stay ours and keep their order and refusal codes), client assertions (`int-gov-oidc.js`), the Notify bearer
+  token and the VAPID token of Web Push. RSA keys under 2048 bits are now refused. Tests: `server/test/jws.test.js`
+  (JWS-01 to JWS-04, including tokens made by the code this replaces, `alg: none`, the HMAC-with-public-key confusion and
+  a `__proto__` payload).
+- The rule that replaces "no dependencies": `scripts/server-deps.test.js` (SDEP-01 to SDEP-04) names each package and
+  its reason, requires one exact version with its lockfile hash in `server/` and in the root package, lets one file load
+  it, and keeps the command-line client and the MCP helper free of it. CI installs the server's packages from the
+  lockfile without install scripts, audits them at moderate severity, the container image gets them in a build stage,
+  the SBOM lists them, and Dependabot watches `server/`. `AGENTS.md` and `CONTRIBUTING.md` "Dependencies of the server".
+- **Operators running from a checkout:** run `npm ci --ignore-scripts` in `server/` once before `npm start`. The
+  container image needs nothing new.
+
+### Clean code: what the second audit left
+
+- Request gate: a passthrough body can name the top-level fields its handler reads as text, a number or a boolean
+  (`inbound.js` `scalars`); the admin and account routes declare theirs, so an object sent where text belongs is refused
+  at the gate with the field's name instead of reaching the handler (PA-24). The generic "a field has the wrong type"
+  answer stays as the backstop.
+- Server: one HTML escaper for the pages the server writes itself (`http-util.js` `htmlEsc`; the workspace page now
+  escapes `'` too), one reader of `X-Forwarded-Proto` (`security.js` `forwardedProto`), and removing several devices
+  writes the activity file once.
+- App: the shared-space and direct-sync code load their scripts through the app's one loader (`lzSrc`), so a script is
+  never requested twice and the bundled build's files are used; the invite proof takes one key (`joinProof(…, pk, …)`,
+  `proofKey` exported); the key-change file uses the shared device-name helper.
+
 ### Clean code: tooling
 - Tests: `app/test/smoke-lib.js` is the shared per-case runner for the smoke suites. It gives each case a fresh context
   and page, aborts every outside request (and keeps the addresses in `p.blocked`), fails a case on a page error, and has
@@ -417,6 +700,471 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   `render-safety`, `wave12-core` → `live-upload-switch`, `ws1-gaps` → `task-list-polish`, `ws4-spaces` →
   `spaces-people`. CONTRACT-1 now counts a test file named in the archived old contract that has been renamed as an old
   name, like a pre-restructure script name. Ids are unchanged. Clean code audit A11 step 3.
+- Tests: PBG-03 waits for the `billing.resume` audit entry instead of reading the log as soon as the billing state
+  shows the subscription renewing. The server writes the entry after that state, so a fast read could miss it; it failed
+  once this way on Node 26 in CI. The server is unchanged.
+- Tests: the first 20 server test files take their new names (high availability, the cluster and operations):
+  `n-ha`, `n-ha-fence`, `n-ha-model`, `n-ha-witness` → `ha`, `ha-fence`, `ha-model`, `ha-witness`; `o-cluster*` →
+  `cluster*`; `o-drain` → `drain`, `o-healthcheck` → `healthcheck`, `o-metrics` → `metrics`, `o-monitoring` →
+  `metrics-alerts`, `o-node-metrics` → `node-metrics`, `o-obs` → `observability`, `o-wire` →
+  `cluster-metrics-wiring`. Their helpers follow: `n-ha-helpers` → `ha-helpers`, `o-cluster-helpers` →
+  `cluster-helpers`, `o-cluster-slow-final` → `cluster-slow-final`, `o-helpers` → `exposition-helpers`. The chaos tier
+  of `scripts/test-all.js` picks `ha.test.js` and `ha-*.test.js` (a plain `ha*` would take `handlers.test.js` too).
+  Ids are unchanged. Clean code audit A11 step 4.
+- Tests: 21 more server test files take their new names (hosted accounts, abuse controls, billing and the status page):
+  `p-abuse*` → `abuse*`, `p-accounts*` → `accounts*`, `p-admin-console` → `admin-consoles`, `p-billing` → `billing`,
+  `p-billing-cluster` → `billing-cluster`, `p-billing-gaps` → `billing-seats-tax`, `p-billing-limits` →
+  `billing-limits`, `p-saas-cluster` → `hosted-cluster`, `p-status` → `status-page`, `p-status-uptime` →
+  `status-page-uptime`. Their helpers follow: `p-accounts-helpers`, `p-billing-helpers` and `p-edge-helpers` →
+  `accounts-helpers`, `billing-helpers` and `edge-helpers`. Ids are unchanged. Clean code audit A11 step 4.
+- Tests: the last 27 server test files of the rename map take their new names: `e-sec` →
+  `lazy-features-security`, `g-cli` → `cli-completion`, `h-speech-models` → `speech-models`, `k-pairrate` →
+  `pairing-rate-limits`, `l-admin` → `admin-second-factor`, `l-audit` → `audit-log`, `l-oidc` → `admin-oidc`,
+  `m-webauthn` → `admin-webauthn`, `qa-nextcloud` → `nextcloud`, `qb-oidc` → `admin-oidc-providers`, `qb-workspace` →
+  `workspace-connections`, `qc-omniproject` → `omniproject`, `qd-api` → `public-api`, `qd-api-openapi` →
+  `public-api-openapi`, `qd-gov-oidc` → `gov-oidc`, `qd-notify` → `gov-notify`, `w10-hello` → `event-stream-hello`,
+  `w12-sources` → `issue-sources-more`, `w13-api` → `rest-concurrency`, `w13-imap` → `imap-capture`,
+  `w13-mail-charset` → `mail-charset`, `w4-auth` → `auth-hardening`, `wave6-data` → `fetch-ics`, `wave9-pages` →
+  `pages-collection`, `wave10-data` → `event-stream-blobs`, `wave10-sources` → `issue-providers`, `ws2-templates` →
+  `source-templates`. The app suites still called `qc-omniproject` and `wave9-pages` keep their names. Ids are
+  unchanged. Clean code audit A11 step 4.
+- Server: the four vendored app files that kept an old name take their source's: `vendor/tw-export.js` →
+  `vendor/taskwarrior.js`, `integrations-extra.js` → `sources.js`, `wave5-big.js` → `issue-sources.js`,
+  `wave12-sources.js` → `issue-sources-more.js`. `server/scripts/vendor.js` deletes the old files, and
+  `js/integrations/sources-cal.js` no longer tries the old name when it loads `sources.js` in Node. `npm run gen:check`
+  now also reports a file in `server/vendor` that `vendor.js` no longer writes (it only compared the files it writes).
+  Test GEN-05. Clean code audit A11 step 5.
+- Server: `server/src/w10-int.js` is now `server/src/push-hooks.js`, and its factory `createW10Int` is
+  `createPushHooks`: Web Push reminders and action links, outgoing, incoming and before-write hooks, Slack and the
+  plug-in download. Behaviour, routes and the state files (`w10i.json`, `_w10i.key`) are unchanged; the file's header
+  now names what loads it and its tests. Clean code audit A11 step 6.
+- Tests: encryption at rest when another tab changes it. Turning it on in one tab freezes a second open tab, and the
+  second tab's later edits reach no storage. Turning it off reloads an unlocked third tab, which opens the plain library
+  whole. Test AR5-14 (`app/test/atrest.smoke.js`). Clean code audit A7 step 4.
+- Projects: the New project dialog no longer takes the cursor back to the name field when you have already moved to
+  another field. The dialog focused its first field again a moment after it opened, so text typed quickly into the
+  identifier could land in the name. `app/test/ui-project.smoke.js` checks it, and now waits for the app to be ready
+  instead of a fixed half second.
+- App: the HTML of Settings → Data → More importers and Export formats moved from `js/io/import-ui.js` to
+  `js/io/import-settings.js`, which loads with the Settings page (the "settingspage" Lazy group) instead of at start-up.
+  The sections, their buttons and the import code are unchanged. Start-up code falls by 7,465 B; the limit stays, so
+  the room goes to the descriptive global names of clean code audit A11 step 7.
+- App: the importer globals have descriptive names, `ImportFormats` (was `IOX`, `js/io/importers-more.js`) and
+  `ImportUI` (was `IOXUI`, `js/io/import-ui.js`). The old names stay as read-only aliases in the new
+  `js/core/legacy-globals.js`, the last start-up script, so tests and saved snippets that use them keep working; app
+  code, the server's vendored copies and the tooling use only the new names. Tests LG-01 to LG-03
+  (`app/test/legacy-globals.test.js`). Clean code audit A11 step 7.
+- App: the notes globals have descriptive names: `PagesStore` (was `W9P`), `NoteTemplates` (`W11N`), `WikiLinks`
+  (`W11NCore`), `Search` (`W11S`), `SearchQuery` (`W11Query`), `Citations` (`W11Bib`), `ZettelTools` (`W12N`) and `Csl`
+  (`W12Csl`); `DocsR2` and `DXR`, already aliases of `DocsViews`, move to `js/core/legacy-globals.js` with the others.
+  The modules' Node exports take the new names too. Clean code audit A11 step 7.
+- App: `RenderPerf` (was `W11P`, `js/core/render-perf.js`), and the sandbox checks read `Sandbox.active` instead of
+  `window.W5B_SANDBOX`, which was set at the same moment and never cleared apart from it. Both old names are aliases in
+  `js/core/legacy-globals.js`. Clean code audit A11 step 7.
+- App: `Lunar` (was `W7Lunar`, `js/calendar/lunar.js`) and `Languages` (was `I18nX`, `js/i18n/languages.js`), with
+  the old names as aliases. Clean code audit A11 step 7.
+- App: `TwTimers` (was `TW2`), `TwTimersUI` (was `TW2UI`) and `LiveUploadSwitch` (was `W12C`), with the old names as
+  aliases. Clean code audit A11 step 7.
+- App and server: `Sources` (was `GX`, `js/integrations/sources.js`, which the server vendors), `SourcesUI` (was
+  `GXUI`) and `IssueSourcesMore` (was `W12S`), with the old names as aliases in the app. The server's own variables for
+  the vendored module take the new name too; behaviour and routes are unchanged. Clean code audit A11 step 7.
+- App: `LinkTitles` (was `W13C`, `js/tasks/link-titles.js`) and `ProjectTools` (was `W13B`, set by
+  `js/projects/project-tools.js` when it loads), with the old names as aliases. Clean code audit A11 step 7.
+- App: `InlineRename` (was `W13A`, `js/tasks/interact.js`) and `InlineRenameParts` (was `W13AX`,
+  `js/tasks/inline-rename.js`), with the old names as aliases. Clean code audit A11 step 7.
+- App: `ServerFeatures` (was `W10D`), the namespace that the blob store, live push and date-only reminders fill, with
+  the old name as an alias. Clean code audit A11 step 7.
+- App: `js/core/render-fixes.js` is now `js/core/render-while-focused.js`, named for what it does. Clean code audit A11
+  step 8.
+- App: `js/tasks/tracking-extras.js` is now `js/tasks/break-pictures.js` (the pictures a break reminder shows). Clean
+  code audit A11 step 8.
+- App: `js/tasks/super-productivity-extras.js` is split by what it does: `js/tasks/task-key-actions.js` (the rebindable
+  task keys), `js/tasks/break-and-done-sounds.js` (the break sound and message, the rising completion chime) and
+  `js/projects/project-complete.js` (what happens to open tasks when a project is completed, and its summary). Same
+  slot and order. Clean code audit A11 step 8.
+- App: `js/tasks/things-extras.js` is split by what it does: `js/tasks/magic-plus.js`, `js/tasks/when-typed.js`,
+  `js/settings/things-evening-keys.js`, `js/projects/project-from-task.js` and `js/settings/adding-and-planning.js`. Same
+  slot and order. Clean code audit A11 step 8.
+- App: `js/tasks/todoist-ticktick-extras.js` is split into fifteen files, one per feature: the smart lists
+  (`js/views/smart-lists.js`, which still creates `TTX` and the "ttpages" group), filter lists, list toolbar tools, the
+  calendar Year view, sidebar drops, quick add hints, countdowns, the habit calendar, focus statistics, Pomodoro
+  options, rescheduling, completion and My Day, dates in words, special repeats and the Settings section. Its lazy
+  pages file is now `js/views/smart-list-pages.js`. Same slot and order; the type errors that moved with the code are
+  fixed (the type baseline stays at 846). Clean code audit A11 step 8.
+- App: `js/tasks/sp-vikunja-extras.js` is split into twenty files, one per feature: moving tasks by hand
+  (`js/tasks/move-by-hand.js`, which creates `spvChecklist`), the add bar, short syntax on edit, repeat options, Markdown
+  checklists, the estimate roll-up, reminder switches, Worklog time per tag, the bookmarklet, filter autocomplete,
+  Kanban filter buckets, Gantt keys, palette scopes, the skip link, duplicating a project with its sub-projects, the
+  Trash notice, the Upcoming greeting, notification history, hiding a project from the sidebar and their Settings
+  sections. Its lazy pages file is now `js/tasks/spv-pages.js` (the "spvpages" group). Same slot and order; the seven
+  type errors that moved with the code are fixed, so the type baseline falls from 846 to 839. Clean code audit A11
+  step 8.
+- App: less start-up code. Seven file-local names nothing read are gone, and 305 style rules (22.6 KB) that only lazily
+  drawn markup uses moved from 27 start-up files into the 25 lazy files that draw that markup (a rule moved only when
+  each of its selectors names a class used by that one lazy file and by no start-up code, with no rule elsewhere that
+  could change the cascade). `test/notes-split.test.js` gives its page-like context an `addStyle`. Start-up code
+  weight: 2,914,109 B to 2,891,381 B. Clean code audit "Start-up minimum", steps 1 and 2.
+- App: 24 Settings sections no longer load at start-up. Their HTML, and the handlers only they use, moved into 23 small
+  Lazy groups (`js/integrations/automation-settings.js`, `js/io/backups-settings.js`, `js/io/recovery-settings.js` and
+  the `*-section.js` files) that load when Settings first draws the section or one of its buttons is used; the
+  handlers stay callable through `Lazy.act` stubs. The new `Lazy.ctx(id)` (app/CONTRACT.md "Lazy groups") hands a
+  start-up file's own names to its group's file. Tests that read a moved section's HTML or call a moved handler
+  directly now load the group or await the stub (XO-49, XO-54, XO-69, W11X-S12, IO-S01), W10D-01 waits for the
+  moved sections, and DN-02 waits for the
+  code-block buttons, which arrive after the editor group's first decoration. Start-up code weight: 2,891,381 B to
+  2,845,799 B; the baseline is lowered to it (limit 2,853,288 B) and the type baseline falls from 839 to 837. Clean
+  code audit "Start-up minimum", step 3.
+- App: eleven more Settings sections load when Settings first draws them: Templates and daily notes, Taskwarrior,
+  Editor, Adding and planning, Overdue and due soon, Adding tasks, Logbook, Sandbox, Date format, Forecast tag and
+  Things keys (one `*-section.js` Lazy group each). Start-up code weight: 2,845,799 B to 2,837,816 B; the baseline is lowered to
+  it and the type baseline falls from 837 to 836. Clean code audit "Start-up minimum", step 3.
+- App: Duplicate (a page's More dialog) now copies the page's sub-pages too, at every level and in order, leaving out
+  those in the Trash; it copied the page alone although its description said otherwise. Test: WKT-01.
+- App: every page can be edited as Markdown source (More → Edit as Markdown source); slip-box notes keep their Source
+  button. Test: WKT-02.
+- App: version history compares the selected version with any other version (Compared with another version), can show
+  the blocks as Markdown, and steps through the changes with Previous change / Next change. Test: WKT-03.
+- App: Move to Trash on a page with sub-pages first lists them and asks; a page without sub-pages goes at once as before.
+  Test: WKT-04.
+- App: watch a page, or a page and its sub-pages (More → Watch); edits to it that arrive by sync go to Notifications, one
+  unread entry per page, naming who edited it. The watch list is kept per device. Test: WKT-05.
+- App: in version history a version can be kept (the retention rules then leave it; the store's size limit still
+  applies) or deleted by hand (pressed twice; also removed from the page's synced history). The newest version on this
+  device stays. Test: WKT-06.
+- App: All docs has a Not linked switch listing the orphan pages: no parent page, no link from a page or task, in no folder
+  or collection. Test: WKT-07.
+- App: a page's Info names who edited it last, lists the pages and tasks linking to it (each opens on a click) and the
+  pages it embeds. Test: WKT-08.
+- App: a double click on a picture in a page opens it large with its caption; Previous / Next or the arrow keys step
+  through the page's pictures. Test: WKT-09.
+- Fix: Settings → E-mail to Trellis kept the first press of Turn off on the button, so a redraw of Settings between the
+  two presses (a lazily loaded section arriving) lost it and the second press only asked again; the state is now kept
+  with the section. Settings → General's "Change the default" link (from Convert to project) waits for the lazily loaded
+  Adding and planning section before focusing its setting. Both came with moving Settings sections out of start-up.
+  Tests: bench-features.smoke.js, wave7-ui.smoke.js W7U-11.
+- App: Pages → Import takes OpenDocument text (.odt): headings, paragraphs, bulleted and numbered lists, tables, bold /
+  italic / underline / strike-through, links, line breaks and pictures; notes are left out. Test: WKT-10.
+- App: a page can have a template for its new sub-pages (More → Template for new sub-pages…); Add sub-page, a new page
+  under it and the Sub-page slash command start from that template, its variables filled in. Duplicate keeps the setting.
+  Test: WKT-11.
+- App: a page's More → Check web links… lists the page's web addresses and, on Check now, asks each whether it answers
+  (from the browser, without cookies; no answer at all is reported, an error page still counts as an answer). Loaded on
+  first use. Test: WKT-12.
+- App: hidden pages. More → Hide from lists takes a page and its sub-pages out of the sidebar tree, the Pages index,
+  search and All docs; links, favourites and Recent still open it. "Show hidden pages" on the Pages index (kept on this
+  device) brings them back. Test: WKT-13.
+- App: page status. More → Page status… marks a page Draft, In progress or Ready; a chip under the title shows it (click
+  it to change) and All docs can filter by it. Test: WKT-14.
+- App: velocity. The Cycles page shows, for each scope with two or more finished cycles, what each of the last eight
+  completed (estimate points when there are any, else tasks) and the average of the last three. Test: IG-01.
+- App: copy a git branch name. In the task panel, beside an item's key, a button copies a branch name made of the key and
+  the title (`web-12-fix-the-login-page`); a pull request from that branch is linked to the item. Test: IG-02.
+- App: cycles on a schedule. "Create cycles on a schedule" on the Cycles page keeps upcoming workspace cycles ready:
+  choose the length in weeks, the weekday they start on, how many to keep ahead and the free days between them. Made
+  cycles are ordinary cycles. Off by default. Test: IG-03.
+- App: milestones. Project settings has a Milestones section (name, date, progress, delete); a task of a project with
+  milestones gets a Milestone field in its panel; the Gantt and the Timeline draw each dated milestone as a diamond on
+  the project's row, red when its date passed with work left. New fields `project.milestones` and `task.milestoneId`.
+  Test: IG-04.
+- App: scope changes on a cycle. A task that joins a running cycle after its first day now counts from that day: the
+  burndown draws the scope as a third line and its ideal line starts from the scope at the start. A Scope card under the
+  chart says how many tasks were planned, added later, removed, completed, open and carried over. Read from each
+  task's history, so past cycles show it too. Test: IG-05.
+- App: item keys as links. A key like WEB-12 typed in a task's notes or in a comment is drawn as a link that opens that
+  item, and the item's panel gains a "Mentioned in" list of the tasks that name it. Keys of no item, keys inside code
+  or links, and items in Trash stay plain text. Nothing new is stored. Test: IG-06.
+- App: dependency-driven dates. A task that follows another (precedes / blocking) may start the day after it ends, plus
+  optional lag days set in the new Dependencies section of the task panel. A follower that starts too soon is flagged
+  there (with "Move after it") and on its Gantt arrow. The Gantt's new "Move the tasks that follow too" switch (off by
+  default) makes a move push each follower that would be in conflict by just enough, down the chain. New setting
+  `depShift` and relation field `lag`. Test: IG-07.
+- App: capacity hint. A current or upcoming cycle says what is planned beside what the finished cycles of its scope
+  completed on average, and marks a plan more than a tenth above that. Test: IG-08.
+- App: unblocked notices. When a task that blocked others is completed (here, or by a change that arrives by sync), each
+  task it frees gets a "No longer blocked" entry in Notifications that opens it. A task another open task still blocks
+  waits for that one. Test: IG-09.
+- App: merge tasks. "Merge into…" in the task menu: the task you pick takes the other's notes, checklist, comments, files,
+  tags, tracked time and relations (subtasks included) and any date or priority it lacks; the merged task goes to Trash
+  as a duplicate of it, and Undo restores both. Test: IG-10.
+- App: time in state. The task panel gets a "Time in each state" section once a task has changed state: how long it sat in
+  each (from its activity history), its lead time (created to done) and, in a project with workflow states, its cycle
+  time (first Started state to done). Test: IG-11.
+- App: cumulative flow diagram. Analytics gets a card with the tasks in each state group (Backlog, Unstarted, Started,
+  Completed) at the end of each of the last 14, 30 or 90 days, as stacked bands, rebuilt from the activity history. It
+  follows the page's Project filter. Test: IG-12.
+- Fix: "Merge into…" chosen before any task panel had been opened threw "html is not defined"; an import no longer files
+  "No longer blocked" notices, and editing an already completed blocker no longer files its notices again (that also made
+  a 5000-task re-import five times slower). Tests: IG-10, IG-09, TWBIG-03.
+- App: approvals. "Ask for approval" in the task menu marks a task as waiting; its panel then offers Approve, Send back
+  and Reject with an optional note, and keeps every step with who made it and when (new task field `approval`). Asking
+  again starts a new round; a pending request can be withdrawn. Test: IG-13.
+- App: workload. Analytics gets a Workload card: each assignee's open, dated work per week (work due earlier, this week
+  and the next three) in estimated hours, points or tasks. In hours, a week above the capacity (new setting
+  `workloadHours`, 40 at first) is marked. Test: IG-14.
+- App: similar tasks while adding one. As you type in the quick-add field, up to three open tasks whose titles share words
+  with it are listed under the field; choosing one opens it. Test: IG-15.
+- App: an assignee and a due date on a checklist step. Each step in the task panel has a button that opens a dialog for
+  both; the button then shows them and is marked when the step is overdue. Promoting the step to a task, or turning the
+  task into a project, carries them over. New step fields `who` and `due`. Tests: IG-16, IGU-11.
+- App: replies on a task's comments. Each comment has a Reply button; replies are drawn under their comment, indented,
+  oldest first. Threads are one level deep, and a reply outlives the comment it answers. New comment field `re`.
+  Tests: IG-17, IGU-12.
+- App: form logic. In a project's Form view, a question can be shown only when an earlier answer matches: the form
+  editor has a Logic block, and a question whose rule is not met is hidden and not sent. New view field `form.rules`.
+  Tests: IG-19, IGU-13.
+- Server (standby replication): a file written while the change feed's safety-net scan was listing the data folder
+  could be reported to the standby as deleted (the scan took "known but not in the list" as removed), so the standby
+  removed a file the primary has until the next scan, a minute later, reported it again. The scan now looks at the
+  file itself before it reports a delete. This was also why the feed test failed in CI now and then. Test:
+  server/test/ha.test.js "a file written while a scan is listing the folder is not reported as deleted" (fails
+  without the fix).
+- App: send a page by e-mail. More → "Send by e-mail" opens your own mail program (a `mailto:` link; Trellis sends
+  nothing) with the page's title as the subject and its text as the message. A page with a public link starts with
+  the link. A long page is cut at a line end to what a mail link can carry (1,800 encoded characters), ends with "…"
+  and a toast says so. New file `app/js/notes/page-mail.js` in the Lazy group "editor" (`AFP.mail`); strings
+  `pmail.*` in the 30 catalogues. Tests: WKT-19 (4 checks).
+- App: language versions of a page. More → "Language versions…" sets the language of a page and adds versions in other
+  languages: each is a page of its own (made as a sub-page with the original's title and text, to translate), linked
+  to the original. A page and its versions show a row of language buttons under the title, the open one marked and
+  the reader's interface language underlined; the title and text carry the page's language (`lang`), so a screen
+  reader uses the right voice. Unlink makes a version an ordinary page again. New page fields `lang` and `langOf`.
+  New file `app/js/notes/page-langs.js` in the Lazy group "editor" (`AFP.langs`); strings `lgv.*` in the 30
+  catalogues. Tests: WKT-18 (6 checks).
+- App: the sandbox has sample pages too. Opening or resetting the sandbox adds three pages in the interface language:
+  kitchen notes with a table and a checklist, a newsletter draft with headings, and a sub-page of ideas the draft
+  links to. Like the sample tasks they stay in memory and are never saved or synced. Tests: WKT-17.
+- App: version history shows a page line by line. The new view "Line by line" lists each line of the selected version
+  with the day and the device (or the version's name) of the version that first had it, worked out by matching the
+  lines of each kept version with the next. Versions kept only on the sync server are not counted. Tests: WKT-16.
+- App: a tag cloud in All docs. The switch "Tag cloud" in the filter bar shows every tag of the workspace's docs, larger
+  the more docs carry it (five sizes, by the logarithm of the count), with the count beside it; a tag opens its page.
+  Tests: WKT-15.
+- App: page tables can merge and split cells. The table toolbar has Merge right, Merge down and Split. A merged cell
+  is the top left cell of its block with `<!-- span:2x1 -->` (columns x rows, up to 9 each) at the start of its text;
+  the cells it covers stay in the Markdown table, empty, with `<!-- span:0x0 -->`, so other Markdown readers still see
+  a table. The texts of merged cells are joined in the first cell. A row or column added inside a merged cell makes it
+  larger, a deleted one smaller; rows cannot be moved or sorted while a cell spans rows, nor columns moved while one
+  spans columns. A header cell cannot be merged with a body cell. Published pages draw the merged cells; other
+  exports show the covered cells as empty cells. Tests: IG-69, IGU-57.
+- App: the property type Button. Every row of a table shows a button that does one thing to its task; the property
+  manager chooses what: mark done, due today, start today, assign to me, duplicate or open. The property holds no
+  value, and the button does nothing in a shared space a member can only view. Tests: IG-68.
+- App: a project's Gantt has a zoom of its own: Day, Week or Month (30, 12 or 4 px per day), kept on the view. In Week
+  the header names the first day of each week, in Month only the months. Dragging bars, the baseline and slack marks,
+  linking by dragging and the saved image all follow the zoom. Tests: IG-67.
+- App: suggested edits. Page → More → "Suggest edits" opens the page's text in an editor of its own; what is changed
+  there is kept beside the page as a proposal (a new page field, `sugg`) and the page stays as it is. A chip under
+  the title ("Suggested edits: n") opens the review: the page's lines with each proposed change in place, removed
+  words struck through and added words marked, with Accept and Reject on each and Accept all / Reject all. If the
+  page was edited after the proposal was made, the proposal is carried over to the new text and the changes that no
+  longer fit are left out and counted. Not for locked pages, slip-box notes or whiteboards. Tests: IG-66, IGU-56.
+- App: PDF pages and highlights. The page of a PDF file has a section "Pages and highlights": type a page number to
+  show the PDF at that page, copy a link to the page (`[[file:<id>#page=<n>|name, p. n]]`; in a page or a note its
+  chip opens the PDF at that page), and keep highlights: passages pasted from the PDF with their page number, listed
+  by page, each jumping to its page (a new field `marks` on the file's record, so they sync). The app shows PDFs in
+  the browser's own viewer, so a highlight is a quoted passage beside it, not a mark on the page. Tests: IG-65, IGU-55.
+- App: news posts. The slash command "News" adds a news block to a page: its sub-pages as posts, newest first,
+  each with its date, its title and the start of its text (ten at first, then "Show all"), and "New post", which
+  makes a sub-page dated today. A post shows "Posted" with its date under its title, where the date can be changed
+  (a new page field, `postAt`; a sub-page without one counts from the day it was made). The line is `[[news]]` or
+  `[[news:<page id>]]`, so a home page can show another page's news. Published pages and exports leave the block
+  out. Tests: IG-64, IGU-54.
+- App, fix: on a holiday, today's number in the month calendar was holiday red on the accent circle, too faint to read
+  (the a11y audit failed on 25 December). Today's number keeps the accent circle's own ink; other holidays stay red.
+  Tests: W6U-05b.
+- App, fix: a whiteboard opened in the moment its code was still loading stayed empty until the page was drawn again.
+  The page drew the board's slot (the first files of the group had run) but nothing mounted the board when the load
+  ended. The start-up part now mounts it then. This made IG-57 fail now and then. Tests: EDG-91.
+- App: graph time-lapse. The graph (the slip box's and the graph of every object) has a "Time-lapse" button: the
+  nodes appear in the order they were made, one after another at an even pace, each link once both its ends are
+  there. The bar under the graph has Play / Pause, a slider to move through time by hand, the date reached and the
+  count, and Close (Esc). The layout does not change and nothing is stored; with "reduce motion" set it opens paused.
+  Tests: IG-63, IGU-53.
+- App: bookmark a heading or any block of a page. The block menu has "Bookmark" / "Remove bookmark". "Bookmarks" in
+  Page More and the command palette lists every bookmark by group and page: a click opens the page at the block and
+  flashes it; each bookmark can be put in a group (type a name or pick one in use) or removed. Bookmarks are kept on
+  their page (a new field, `bmarks`, synced with it); the page's text is not changed. A bookmark follows its block
+  when other text changes; if the block itself is rewritten, opening the bookmark says so. Test: IG-62.
+- Server, control node: a leader killed while it was renewing its file lock left the lock's mutex folder behind, and
+  the other replicas waited until that folder was 10 s old before one could take over, whatever the lock's lifetime
+  was. The mutex now counts as stale after the lock's lifetime (`TRELLIS_CONTROL_LOCK_TTL_MS`; at most 10 s, at least
+  1 s), so the default (15 s) behaves as before and a shorter lifetime is honoured. This made the hand-over test
+  O-CT-03 fail now and then. Test: O-CT-01b.
+- App: unlinked mentions, merge and random page on ordinary pages (they were slip-box only). Under a page, "Unlinked
+  mentions" lists the pages that name it (its title or an alias, whole words) without linking, with the words around
+  the mention; "Link" turns the first mention into a link and can be undone. Page More → "Merge into…" adds the
+  page's text to the end of another page under a heading, moves its sub-pages there, points every link to it (in
+  pages and task notes) at the other page and puts it in the Trash. "Open a random page" is in Page More and the
+  command palette. Tests: IG-61, IGU-52.
+- App: fold any heading or list in a page. The block menu of a heading has "Fold": everything below it, up to the
+  next heading of the same or a higher level, is hidden and the heading shows "⋯" (click it to open). A list with
+  sub-items folds the same way. Page More has "Fold all" and "Unfold all". Folds are a view on this device: the
+  page's text is not changed and nothing syncs; a fold opens by itself when the caret lands inside it. Tests: IG-60,
+  IGU-51.
+- App: move one block to another page from its own menu. The block menu (the grip beside a block) has "Move to…":
+  pick a page or a task by name and the block leaves this page and is added at the end of the other's text. Until
+  now this needed the block selected first (Esc) and the selection bar. Test: IG-59.
+- App: reading time. A page of 100 words or more shows under its title how long it takes to read ("3 min read"): 200
+  words a minute, the words counted as the word count does. The count line of an editor (task notes) ends with the
+  same figure. `AFE.readMinutes(markdown)`, `AFP.readTime(page)`. Test: IG-58.
+- App: whiteboards as JSON Canvas files (the open `.canvas` format), both ways. A board's Export menu has "Board as
+  JSON Canvas": shapes, texts, sticky notes and notes become text nodes, cards of pages become file nodes, frames
+  become groups, a mind map becomes its outline, attached connectors become edges; pen strokes, pictures and free
+  connectors have no form there and are counted in a notice. Pages → Import takes a `.canvas` file as a new
+  whiteboard page; every element is checked by the board model and nothing is fetched. Tests: IG-57, IGU-50.
+- App: a button block on a page. Slash → "Button" adds a button; "Edit" sets its label and what one click does: make
+  a sub-page from a template and open it, add a task to a project and open it, or set this page's status. A button
+  whose template or project is gone says so. Published pages and exports leave buttons out. Markdown form:
+  `[[button:<kind>|<target>|<label>]]`. Tests: IG-56, IGU-49.
+- Fix: the slide presenter's check for a page that starts with its own title used a pattern that could backtrack on a
+  long run of spaces (the regex lint in CI refused it); it now anchors on the first visible character. Test: IG-55.
+- App: present a page as slides. Page More → "Present" shows the page over the whole window, one slide at a time: a
+  new slide starts at each rule and at each top heading, the first slide carries the page's title. Arrow keys, Space,
+  Page Up and Down, Home and End move; F switches full screen; Esc leaves. Nothing is saved, and no other shortcut of
+  the app runs under the slides. Tests: IG-55, IGU-48.
+- Fix: the grey status chip and a table's header column were drawn on the page's own colour, so neither stood out:
+  their style named a theme colour that does not exist (`--surface2` for `--surface-2`). Tests: IG-51, IG-53 (each
+  now compares the drawn colour with the theme's).
+- App: import notes from Evernote, Google Keep and Confluence. Settings → Data has an "Evernote, Google Keep, Confluence"
+  button, and Pages → Import takes the same files. An Evernote `.enex` file becomes a page named after the file with a
+  page per note (text, to-dos, pictures, tags, the date and the source link; encrypted text becomes a notice). The
+  Keep folder of a Google Takeout archive becomes pages under "Google Keep" (text, lists as to-dos, links, pictures,
+  labels as tags; archived notes are archived, trashed ones skipped). The HTML export of a Confluence space becomes
+  its page tree, with links between its pages kept as page links. Written from the public format descriptions and
+  tested with made-up files: other attachments, Confluence comments and its XML export are not read. Tests: IG-54,
+  IGU-47.
+- App: page tables gain four toolbar buttons: a header column, numbered rows, a cell colour (the editor's nine
+  colours) and "sort the rows by this column" (numbers by value, text in the user's language; a second press sorts
+  the other way; the header row stays on top). The first two are options in the table's extras line
+  (`<!-- trellis:table opts=hcol,num -->`), the colour is a comment at the start of the cell (`<!-- bg:yellow -->`):
+  other Markdown tools show neither. Published pages draw the header column and the numbering; exports keep the
+  column widths beside the new options. `AFE.tableTools` lets lazy code add table toolbar buttons. Merging cells is
+  still open. Tests: IG-53, IGU-46.
+- App: archive a page. Page More → "Archive" takes a page and the pages below it out of the sidebar, the Pages
+  list, search and link suggestions, without moving them to the Trash: they are kept, links to them still open them
+  (with an "Archived · Restore" chip), and "Archived pages…" lists them and puts them back where they were. New page
+  fields `archivedAt` and `archivedWith`. Tests: IG-52, IGU-45.
+- App: a coloured status chip inside text and a decision block. `/status` puts a small coloured label in the line
+  (click it to change its text and colour); `/decision` adds a decision that is open, decided or dropped, with the
+  day; Page More → "Decisions…" lists the decisions of a page and its sub-pages, or of every page. Both are plain
+  text in the Markdown (`@status(colour|text)`, `[[decision:state|date|text]]`). A published page shows a status as
+  highlighted text. The editor gained an inline registry (`AFE.registerInline`) for this. Tests: IG-51, IGU-44.
+- App: three more search terms for notes and pages. `under:Handbook` keeps the page with that title and the pages
+  below it (or the pages in a folder with that name); `line:"budget approved"` wants every word on one line and
+  `section:"budget approved"` in one section under a heading. They combine with the other terms and can be negated;
+  the search syntax help lists them. Tests: IG-50, IGU-43.
+- App: a saved version of a page can be given a name and a note saying what changed (Version history). The list shows
+  both; a named version is kept and the next edit starts a new one. The name stays on this device. Tests: IG-49.
+- App: hovering a link to a page (or moving keyboard focus to it) shows a small card with where the page sits, its
+  title and the start of its text. Until now only the slip box had this, and only with Zettelkasten mode on.
+  Tests: IG-48, IGU-42.
+- App: a page can be marked as verified. More → "Verify this page…" records who checked it and until which day; the
+  page header shows "Verified by … until …" and, from the day after, asks for a new review. Tests: IG-47, IGU-41.
+- App and server: publish a page with its sub-pages. The Share dialog of a page that has sub-pages offers "With
+  sub-pages": one public page with a contents list, each page under its title. Hidden sub-pages (and what is under
+  them), trashed pages and pages of another workspace or space are never included, and the server's check that a
+  personal token cannot publish a shared space's page covers the new reference too. Tests: IG-46, IGU-40, R10-03.
+- App: comments pinned to a point on an image attachment. Each image attached to a task has a comments button in
+  the task panel: click a point on the picture, write a comment, and it shows as a numbered pin with the comment
+  listed underneath. The comments are kept on the attachment and sync with the task. Tests: IG-45, IGU-39.
+- App: filter and search queries over a task's history. `was:state=Review` finds tasks that were in a state (or had
+  an assignee, a priority, a tag…) at some time; `changed:due` finds tasks whose due date was changed;
+  `changed:state>2026-12-01` and `changed:priority>7d` limit it to after a day or to the last days (`<` for
+  before). Answered from each task's own change log. Tests: IG-44, IGU-38.
+- App: response-time targets. Project settings gain "Response targets": the hours a task of each priority may stay
+  open, counted from when it was created. An open task counts down in its panel and turns to the warning colour once
+  late; rows show a chip for tasks that are late or nearly out of time; a completed task says whether it met the
+  target. Tests: IG-43, IGU-37.
+- App: custom priority levels. Settings → Priorities → Style gains "Your own levels": choose 2 to 5 levels and name
+  each one; the names show wherever a priority does. Stored priorities do not change. Test: IG-42b.
+- App: different states per work item type. In a project with workflow states and work item types, project settings
+  gain "States per type": untick a state a type never uses, and a task of that type can no longer be moved there
+  (the task panel greys it out). Tests: IG-42, IGU-36.
+- App: project details and projects that wait for other projects. Project settings gain Lead, Health and Priority
+  and "Starts after these projects" (a link that would close a loop is not offered). The Projects page has a Table
+  switch that lists these fields, and the Timeline draws a line between the two projects' bars, in the warning
+  colour when a project starts before the one it waits for ends. Tests: IG-41, IGU-35.
+- App: import a ClickUp CSV export (Settings → Import). Each list becomes a project and each status a section;
+  dates, priorities, tags, the first assignee, estimates and subtasks come across, and importing the same file
+  again updates the same tasks. Tests: IG-40, CU-01, CU-02.
+- App: three more property types for a project's tables: Rating (1 to 5, shown as stars), Progress bar (0 to 100)
+  and Auto-number (read-only: the task's number in its project). Tests: IG-39, IGU-34.
+- App: actions on one board column. A column's menu can sort the column once (by due date, priority or title),
+  move all its cards to another column, and archive all its cards after a confirmation; the header shows the
+  column's estimate-point total. Tests: IG-38, IGU-33.
+- App and server: commits that name an item key are linked to the task. Checking a project's GitHub or GitLab
+  repository also reads its newest commits (at most 100); a commit whose message names a key such as WEB-12 is
+  recorded on that task and shown on its panel. `POST /v1/integrations/prs` takes `commits: true` and then also
+  answers `commits`. Tests: IG-37, IGU-32, PLB-92b, PRS-01.
+- App: a completed task shows whether it met its due date. Its panel says "Completed on time" or "Completed late"
+  with the number of days after the due date. Tests: IG-36, IGU-31.
+- App: tag groups where a task takes one tag of the group. A tag's details dialog has a switch for it; the group's
+  tags are those nested under the tag. Giving a task another tag of the group takes the earlier one off.
+  Tests: IG-35, IGU-30.
+- App: one task in several projects. The task panel has an Also in row: add or remove other projects the task is
+  shown in. It is the same task everywhere, appears in every view of each listed project with a chip naming its home
+  project, and each project's progress counts only its own tasks. Tests: IG-34, IGU-29.
+- App: votes on tasks. The task panel has a Vote button with the count (press again to take the vote back); a
+  project's views can be sorted by Votes, tasks without votes last. Tests: IG-33, IGU-28.
+- App: a project's default assignee, and assign me when I start a task. Two choices in a project's settings: new
+  tasks with nobody assigned get the default assignee; an unassigned task that you move into a started state is
+  assigned to you. A task that already has an assignee is never changed. Tests: IG-32, IGU-27.
+- App: quote a comment and saved replies. Every comment in the task panel has a Quote button that opens its thread's
+  reply field with the comment as quoted lines. The reply field can keep a reply to use again (up to 20), insert one
+  from a list and remove one. Tests: IG-31, IGU-26.
+- App: backlog and cycle planning on one screen. A cycle's page has a Plan this cycle button: the backlog and the
+  cycle side by side, each with a running total of tasks and points, the cycle's beside what recent cycles completed.
+  A task moves across by its arrow button or by dragging; the backlog can be searched. Tests: IG-30, IGU-25.
+- App: subscribe to a saved filter. Its page has a Notify me choice: when a task enters the view, a daily summary, or
+  both. Notices go to the Notifications inbox and open the view; they are sent while the app is open.
+  Tests: IG-29, IGU-24.
+- App: billable time. A project can carry an hourly rate, with a default rate and a currency for everything else; a
+  task is billable by its project's default or by its own Billable choice in the drawer. The Worklog page starts with
+  a weekly Timesheet: tasks by days with the hours to edit, totals, the billable amount and a CSV export.
+  Tests: IG-28, IGU-23.
+- App: rule builder. A project can keep rules in its settings: when a task is created, changes state, has a field
+  changed, reaches its due date, or once a day; if up to two conditions hold; then move it to a state, set its
+  priority, assignee or due date, add a tag or a comment, or create a task. Rules run in the app on the device that
+  made the change (a change that arrives by sync fires nothing), chain at most three deep, obey the project's workflow
+  rules and leave an entry in the task's activity. Tests: IG-27, IGU-22.
+- App: measurable targets on initiatives. An initiative can carry a target: a number or an amount of money (from a
+  start value to a target value), yes / no, or linked work (the done share of its projects' and epics' tasks). Its
+  page has a Target block with a progress bar and the current value; the Initiatives page shows the progress on each
+  card. Tests: IG-26, IGU-21.
+- App: Gantt handling. On a project's Gantt each bar has a small handle after its end: drag it onto another bar and
+  the first task precedes the second (with undo). The toolbar gains Save as image (the Gantt as an SVG file) and
+  Print (the Gantt alone, full width; the browser's print dialog offers PDF). Zoom on a project's Gantt is not part
+  of this change. Tests: IG-25, IGU-20.
+- App: critical path and slack on the Gantt. A project's Gantt has a Critical path tick box: when on, the tasks
+  whose delay would move the project's last day are outlined, and every other dated task has a dashed line as long
+  as the days it could slip. Worked out from precedes / blocking links and their lag. Tests: IG-24, IGU-19.
+- App: baselines on the Gantt. A project's Gantt has Set baseline: it keeps each dated task's planned start and
+  end. The Gantt then draws the planned dates as a thin strip under each bar and, next to a bar whose end moved, the
+  difference in days; the toolbar says how many open tasks end later or earlier. Update and Clear, with undo.
+  Tests: IG-23, IGU-18.
+- App: workflow rules. A project with workflow states can say which state may follow which, and which states need
+  a comment to move into (project settings, Workflow rules). A refused move shows a message and changes nothing; the
+  task panel greys out the refused states; a move that needs a comment opens a small dialog first. Moves by sync and
+  completing a task by its checkbox are not checked. `Plane.setTaskState` asks the new `Plane.stateGuard` before a
+  move. Tests: IG-22, IGU-17.
+- App: releases. A module's page has a Release block: mark the module as released (today's date, with undo) and
+  open release notes written from its tasks: finished tasks under their work item type, open ones under "Not
+  finished". The notes can be changed in the dialog and copied. Tests: IG-21, IGU-16.
+- App: formula property. A new property type whose value is worked out from other fields of the same task:
+  `{Property name}`, numbers, text, `+ - * / %`, `&`, comparisons, `and` / `or` / `not` and a few functions (if, round,
+  min, max, sum, days, today and others). The property manager has a Formulas block with each formula and its error.
+  The formula is read by its own small parser; nothing is run as code. Tests: IG-20, IGU-14, IGU-15.
+- Fix: the task menu's lazy items ("Add to agenda…", "Merge into…", "Ask for approval") keep one order. They come from
+  two Lazy groups that load side by side, so their order followed whichever finished first (and the XO-16 pin failed now
+  and then). Each now carries a position (`at`) and sorts the list after its push. Test: IG-18.
+- Tests: `app/test/industry-gaps.test.js` runs the logic of the industry-gap features in Node (time in state, cumulative
+  flow, workload, similar tasks, approvals, merging, dependency dates, unblocked notices), so the unit coverage counts
+  them. Ids IGU-01 to IGU-10.
+- Docs: `docs/benchmarks/GAPS-INDUSTRY.md` lists what Jira, Linear, GitHub Issues and Projects, Asana, Trello, ClickUp,
+  monday.com, Microsoft Planner, Confluence, Notion and Obsidian document that Trellis lacks (67 rows, from public
+  documentation only), with an order of work.
+- Docs: `docs/benchmarks/GAPS-XWIKI.md` compares page features with XWiki's public user documentation and sets the order
+  the missing ones are built in.
 - Server: a device pairing request can be denied only while it waits (claimed, committed, nonce, revealed or
   approved). A deny during completion or a second deny is refused with `pair_state`, like every other step out of
   turn; it used to be accepted in any state. Test PRF-04. Clean code audit D2.

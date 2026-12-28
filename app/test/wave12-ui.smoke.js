@@ -1,7 +1,7 @@
 /* Wave 12 builder C (js/settings/look-presets.js, js/projects/area-page.js, js/integrations/issue-providers.js, js/integrations/issue-sources-more.js, prefix w12u): views and integrations. Ids W12U-xx.
    Run: node app/test/wave12-ui.smoke.js   (ONLY=W12U-03 runs one; W12U_SHOTS=<dir> saves
    screenshots). W12U-07 starts the sync server (server/src/server.js) and a local fake Jira; W12U-10 builds a 10,000-task
-   library in IndexedDB (test/perf-data.js). Server-side tests: server/test/w12-sources.test.js (W12S-xx). */
+   library in IndexedDB (test/perf-data.js). Server-side tests: server/test/issue-sources-more.test.js (W12S-xx). */
 "use strict";
 const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");

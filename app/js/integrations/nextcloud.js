@@ -12,7 +12,7 @@
  *   qnc-discover, qnc-deck, qnc-del, qnc-bk-on, form:qnc-bk, qnc-bk-now, form:qnc-talk, form:qnc-mx, qnc-chat-test,
  *   qnc-chat-off, qnc-pick-dir, qnc-pick-file. Globals on W10IUI: qncHTML, qncPick. Docs: docs/integrations/nextcloud.md.
  * Markup is built with the html tag (js/core/html-tag.js).
- * Tests: test/nextcloud.smoke.js, server/test/qa-nextcloud.test.js, test/html-tag.smoke.js (HT-41). */
+ * Tests: test/nextcloud.smoke.js, server/test/nextcloud.test.js, test/html-tag.smoke.js (HT-41). */
 "use strict";
 (function () {
   if (!globalThis.W10IUI || !W10IUI._h) return;

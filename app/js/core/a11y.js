@@ -5,7 +5,7 @@
  * (j / k) the real focus (Esc leaves the list), arrow keys between the tabs of a [role=tablist], and a polite live region
  * that announces sync status changes (A11y.announce for others). Task lists carry their list semantics in their markup
  * (js/core/ui-base.js listOpen / liA, js/tasks/outline.js nestedRowsHTML). The skip link and the main landmark are
- * js/tasks/sp-vikunja-extras.js's. The Lazy group "a11y" (js/core/ui-layout.js; no switch, eager: "idle"). Registers:
+ * js/views/skip-link.js's. The Lazy group "a11y" (js/core/ui-layout.js; no switch, eager: "idle"). Registers:
  * MODAL_AFTER, Pipes: modal:html, Hooks: capture:open, capture:opened, drawer:open, drawer:closed, render:end. Tests:
  * test/a11y-audit.smoke.js KA11Y-05 … KA11Y-08, test/a11y-gaps.smoke.js. */
 "use strict";

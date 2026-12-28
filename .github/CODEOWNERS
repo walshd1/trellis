@@ -27,7 +27,7 @@
 /app/src/lib/sync-merge.js                @walshd1
 /app/src/lib/sync-delta.js                @walshd1
 /app/src/lib/crdt-fields.js               @walshd1
-/app/src/lib/seq-text.js                  @walshd1
+/app/src/lib/live-text.js                 @walshd1
 /app/js/sync/edit-merge.js                @walshd1
 /server/src/merge.js                      @walshd1
 /server/src/delta.js                      @walshd1

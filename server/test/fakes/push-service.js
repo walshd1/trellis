@@ -12,10 +12,10 @@ function fakePushService() {
   const ua = crypto.createECDH("prime256v1"); ua.generateKeys();
   const auth = crypto.randomBytes(16);
   const server = http.createServer((req, res) => {
-    const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", () => {
+    const chunks = []; req.on("data", c => chunks.push(c)); req.on("end", async () => {
       const body = Buffer.concat(chunks);
       const m = /^vapid t=([^,]+),\s*k=(\S+)$/.exec(req.headers.authorization || "");
-      const claims = m ? WP.verifyVapidJwt(m[1], m[2]) : null;
+      const claims = m ? await WP.verifyVapidJwt(m[1], m[2]) : null;
       const rec = { path: req.url, headers: req.headers, claims, vapidKey: m && m[2], payload: null, error: null };
       if (!claims) { rec.error = "bad vapid"; got.push(rec); res.writeHead(401); return res.end(); }
       if (req.headers["content-encoding"] !== "aes128gcm") { rec.error = "encoding"; got.push(rec); res.writeHead(400); return res.end(); }

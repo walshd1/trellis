@@ -58,15 +58,15 @@
  *
  * API: createAccounts(ctx) → {enabled, ready, route(req, res, url, io), health(), limitsFor, setLimitsProvider, seats,
  * onEvent, sweep(now), start(), stop(), findByEmail(email), exportTo(ns, out), purge(ns), scheduleDelete(ns), list(),
- * attachPeer(peer), adminRoute(...)}. Tests: test/p-accounts*.test.js, test/p-saas-cluster.test.js.
+ * attachPeer(peer), adminRoute(...)}. Tests: test/accounts*.test.js, test/hosted-cluster.test.js.
  */
 const fsp = require("node:fs/promises");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
-const { HttpError } = require("./http-util");
-const { createLimiter, safeJsonParse, coarseIp, overTls, requestContext, ipKey } = require("./security");
+const { HttpError, cookieValue } = require("./http-util");
+const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
 const U = require("./account-util");
@@ -82,7 +82,7 @@ const SESSION_IDLE = 7 * DAY, SESSION_ABS = 30 * DAY, SESSIONS_MAX = 50, SEEN_FL
 const SIGNUP_TTL = 2 * DAY, RESET_TTL = HOUR, CHALLENGE_TTL = 3 * MIN, PASSKEYS_MAX = 10;
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
-const COOKIE_RE = /^\s*(__Host-trellis-acct|trellis-acct)=(tas_[A-Za-z0-9_.-]{40,80})\s*$/;
+const COOKIE_RE = U.SESSION_COOKIE_RE;
 const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const clean = (v, max) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, max);
 
@@ -224,14 +224,14 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   if (spaces && spaces.setNsLimits) spaces.setNsLimits(nsLimits);
 
   /* ---------- transport, cookies, CSRF ---------- */
-  const secureReq = req => overTls(req, config) || /^https:/i.test(config.publicUrl || "");
-  const hostOf = req => String(((config.trustProxy || req.trellisProxied) && req.headers["x-forwarded-host"]) || req.headers.host || "").split(",")[0].trim().toLowerCase();
-  const loopback = req => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/.test(hostOf(req));
+  const secureReq = req => secureRequest(req, config);
+  const hostOf = req => requestHost(req, config);
+  const loopback = req => loopbackRequest(req, config);
   function needTransport(req) {
     if (!secureReq(req) && !loopback(req) && !config.saasAllowHttp) throw new HttpError(403, "accounts need https (set TRELLIS_SYNC_PUBLIC_URL behind a TLS proxy)", { code: "https_required" });
   }
-  const cookieName = req => (secureReq(req) ? "__Host-trellis-acct" : "trellis-acct");
-  const cookie = (req, token, maxAge) => `${cookieName(req)}=${token}; Path=/; HttpOnly; SameSite=Strict${secureReq(req) ? "; Secure" : ""}; Max-Age=${Math.max(0, Math.floor(maxAge))}`;
+  const cookieName = req => hostCookie("trellis-acct", secureReq(req)).name;
+  const cookie = (req, token, maxAge) => setCookie("trellis-acct", secureReq(req), token, { maxAge });
   const csrfOf = token => U.mac(key, "csrf", token).slice(0, 32);
   /* the app on other origins (TRELLIS_SYNC_SAAS_APP_ORIGINS; see the header): bearer sessions, CORS without credentials */
   const appOrigins = new Set(config.saasAppOrigins || []);
@@ -257,14 +257,12 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     // only the name this server sets for the request's transport: over https the __Host- cookie, which no other host (a
     // sibling under the same domain, a plain-http page) can set; an unprefixed one there is ignored, wherever it stands
     const name = cookieName(req);
-    for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const m = COOKIE_RE.exec(part); if (m && m[1] === name) return m[2]; }
-    return null;
+    const v = cookieValue(req, name);
+    return COOKIE_RE.test(v) ? v : null;
   }
   function sameOrigin(req) {
-    const o = req.headers.origin; if (!o) return;
-    if (appOrigin(req)) return; // a listed app origin (bearer sessions only, see presented)
-    let a, b; try { a = new URL(o).host.toLowerCase(); b = new URL(publicBase(req)).host.toLowerCase(); } catch (e) { a = "x"; b = "y"; }
-    if (a !== b && a !== hostOf(req)) throw new HttpError(403, "cross-origin request refused", { code: "csrf" });
+    if (!req.headers.origin || appOrigin(req)) return; // a listed app origin: bearer sessions only, see presented
+    if (foreignOrigin(req, config, publicBase(req))) throw new HttpError(403, "cross-origin request refused", { code: "csrf" }); // src/security.js: host and scheme
   }
   /** A state-changing request: same origin, JSON, and with a session the CSRF header. */
   function checkWrite(req, sess) {
@@ -369,10 +367,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
    * this machine); never a Host or X-Forwarded-Host a request names, which a page on another host or port could choose.
    * null: passkeys are not set up on this server (the ceremonies answer 409 passkeys_unconfigured).
    */
-  function pinnedOrigin(req) {
-    if (config.publicUrl) { try { return new URL(config.publicUrl).origin.toLowerCase(); } catch (e) { return null; } }
-    return loopback(req) ? (secureReq(req) ? "https://" : "http://") + hostOf(req) : null;
-  }
+  const pinnedOrigin = req => originPin(req, config);
   const unpinned = () => new HttpError(409, "passkeys need this server's public address: set TRELLIS_SYNC_PUBLIC_URL (or TRELLIS_SYNC_SAAS_RP_ID and TRELLIS_SYNC_SAAS_ORIGIN)", { code: "passkeys_unconfigured" });
   /** The relying-party id: TRELLIS_SYNC_SAAS_RP_ID, else the pinned origin's host name. */
   const rpIdOf = req => { if (config.saasRpId) return config.saasRpId; const o = pinnedOrigin(req); if (!o) throw unpinned(); return new URL(o).hostname; };
@@ -553,11 +548,17 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
     if (!e || e.kind !== "account-reset" || !(e.expiresAt > now())) { if (authFails) authFails.hit(ip); throw new HttpError(410, "this link has expired or was used; ask for a new one", { code: "link_expired" }); }
     const bad = U.passphraseProblem(b.passphrase); if (bad) throw new HttpError(400, bad, { code: "weak_passphrase" });
     const pw = await U.hashPassphrase(b.passphrase);
-    const a = await editAccount(e.ns, x => { if (x.id !== e.accountId) throw new HttpError(410, "this link has expired", { code: "link_expired" }); x.pw = pw; x.pwChangedAt = iso(); });
+    // signOutAll: the person thinks someone else had access. Passkeys and device credentials added before the reset would
+    // outlive it (an intruder's too), so they go as well; the devices are signed out, never asked to erase their data.
+    const all = b.signOutAll === true; let hadKeys = 0;
+    const a = await editAccount(e.ns, x => { if (x.id !== e.accountId) throw new HttpError(410, "this link has expired", { code: "link_expired" }); x.pw = pw; x.pwChangedAt = iso(); hadKeys = (x.passkeys || []).length; if (all) x.passkeys = []; });
     await store.revokeSecret(e.ns, "account-reset");
     await store.revokeSecret(e.ns, "account-session"); // every session ends: whoever knew the old passphrase is signed out
-    audit("account.reset", { target: "account:" + a.id, actor: "account:" + a.id });
-    sendMail(a.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was just reset, and every browser was signed out. If this wasn't you, reset it again at once and tell the operator of this service.\n`, "changed");
+    const { live } = await devices.entries(e.ns); let gone = 0;
+    if (all) { await store.revokeSecret(e.ns, "account-passkey"); gone = await devices.removeAllFor(e.ns, live.map(d => d.id), { wipe: false }); }
+    audit("account.reset", { target: "account:" + a.id, actor: "account:" + a.id, signOutAll: all, passkeys: all ? hadKeys : 0, devices: gone });
+    const kept = all ? `${hadKeys} passkey(s) were removed and ${gone} device(s) were signed out; add them again from a device you trust.` : (hadKeys || live.length ? `${hadKeys} passkey(s) and ${live.length} device(s) added before the reset still have access. If you do not know one of them, remove it under Settings → Sync → Account, or reset again and choose to sign out everything.` : "");
+    sendMail(a.email, `${brand()}: your passphrase was changed`, `The passphrase of your ${brand()} account was just reset, and every browser was signed out. ${kept}\n\nIf this wasn't you, reset it again at once and tell the operator of this service.\n`, "changed");
     const s = await openSession(req, e.ns, a, "pwd");
     return sendSession(req, res, send, 200, { account: await view({ ns: e.ns, account: a }) }, s);
   }

@@ -15,11 +15,12 @@ const IOP = (() => {
   const hash = s => { let h = 5381; s = String(s); for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0; return h.toString(36); };
   const dataUrl = (bytes, mime) => (DXI._h ? DXI._h.dataUrlOf(bytes, mime) : Promise.resolve("data:" + mime + ";base64," + DX.b64(bytes)));
   /** After an import: save pages now, toast the counts, open what was made and redraw. */
-  const done = r => { try { W9P.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
+  const done = r => { try { PagesStore.flush(); } catch (e) { /* saved later */ } toast(LX("afp.imported", "Imported {pages, plural, one {# page} other {# pages}} and {projects, plural, one {# project} other {# projects}}.", { pages: r.pages.length, projects: 0 })); if (r.pages[0]) go("page-" + r.pages[0].id); return r; };
   const fail = e => { console.error(e); toast(LX("afp.importErr", "Those files couldn't be imported.")); };
   const files = el => { const f = [...((el && el.files) || [])]; if (el) el.value = ""; return f; };
   // imported text holds its remote images until clicked (js/security/client-hardening.js RTC.ext: importId)
   const mark = (p, src) => { AFP.update(p.id, { importId: src + ":" + hash(p.title + "|" + p.createdAt + "|" + p.id) }, true); return p; };
+  W._h = { utf8, base, norm, dec, dataUrl, mark, readZip: f => readZip(f), bin: s => bin(s) }; // for js/io/notes-import.js
 
   /* ================================================================ Bear */
   /* Bear exports: a backup (.bear2bk: a ZIP of TextBundles), TextPack (.textpack: one zipped TextBundle), TextBundle /
@@ -29,7 +30,12 @@ const IOP = (() => {
   const zips = new WeakMap();
   const readZip = async f => { if (!zips.has(f)) zips.set(f, await Zip.read(f)); return zips.get(f); };
   const bundleRe = /^(.*?\.(?:textbundle|bearnote))\//i;
-  W.isBearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /** Whether a ZIP file is a Bear backup. */
+  const bearZip = async f => { const ents = await readZip(f); return ents.some(e => bundleRe.test(e.name)) || ents.some(e => /(^|\/)info\.json$/.test(e.name) && /net\.shinyfrog\.bear/.test(utf8(e.data).slice(0, 4000))); };
+  /* Evernote, Google Keep and Confluence exports: js/io/notes-import.js, loaded when one may be at hand */
+  const more = () => lzJS("io/notes-import").then(() => W.notes);
+  // the start-up part (js/io/export-zip.js) asks this for every .zip given to Pages → Import: also true for the ZIPs notes-import.js reads
+  W.isBearZip = async f => (await bearZip(f)) || (await more()).isZip(await readZip(f));
   const TAG_RE = /(^|[\s(])#([^\s#][^#\n]*?[^\s#\\])#(?=[\s.,;:!?)]|$)|(^|[\s(])#([\p{L}\p{N}_\-/]*[\p{L}\p{N}_\-])(?=[\s.,;:!?)]|$)/gu;
   /** Bear #tags in a note (nested ones as #a/b), skipping code, headings and links. */
   function bearTags(md) {
@@ -128,7 +134,8 @@ const IOP = (() => {
     return { pages, projects: [] };
   }
   W.onenote = onenote; W.mht = mht;
-  W.importFile = (f, parentId) => (/\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : bear([f], parentId));
+  W.importFile = async (f, parentId) => (/\.canvas$/i.test(f.name) ? lzJS("io/json-canvas").then(() => AFP.jsonCanvas.importFile(f, parentId)) : /\.(mht|mhtml)$/i.test(f.name) ? onenote([f], parentId) : /\.enex$/i.test(f.name) || (/\.zip$/i.test(f.name) && !(await bearZip(f))) ? (await more()).importFiles([f], parentId) : bear([f], parentId));
+  W.act["iop-notes"] = el => { const fs = files(el); if (fs.length) return more().then(m => m.importFiles(fs, null)).then(done, fail); };
   W.act["iop-bear"] = el => { const fs = files(el); if (fs.length) return bear(fs, null).then(done, fail); };
   W.act["iop-onenote"] = el => { const fs = files(el); if (fs.length) return onenote(fs, null).then(done, fail); };
 
@@ -293,7 +300,7 @@ const IOP = (() => {
     if (Store.batch) Store.batch(run); else run();
     const coll = OM.createObject("collection", { title: s.coll || s.name });
     AFP.update(coll.id, { members: objects.slice(), views: [{ id: "v" + hash(coll.id), kind: "grid", title: LX("om.v.grid", "Grid"), cols: ["title"].concat(props.map(x => "cf:" + x.f.id)) }] });
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     S.ui.dxoObjView = "views"; // the new collection opens on its grid of imported columns (FULL-ANYTYPE bug 3), not the plain list
     W.test.lastCsv = { coll: coll.id, objects, props: props.map(x => x.f.id) };
     return { coll: coll.id, objects, props };
@@ -348,7 +355,7 @@ const IOP = (() => {
     const src = OM.prop("sp-source"); if (c.url && src) OM.setVal("pages", rw.id, src.id, c.url);
     let coll = o.coll || ""; if (coll === "+") coll = OM.createObject("collection", { title: LX("dx.org.newColl", "New collection") }).id;
     if (coll) DocsOrg.add(coll, rw.id);
-    try { W9P.flush(); } catch (e) { /* later */ }
+    try { PagesStore.flush(); } catch (e) { /* later */ }
     IOPS.clip = null; W.test.lastClip = { id: rw.id, coll };
     return rw;
   }

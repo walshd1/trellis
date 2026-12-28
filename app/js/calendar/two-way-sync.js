@@ -2,7 +2,7 @@
  * Providers: Outlook (Microsoft Graph), Google Calendar through the claude.ai connector ("gcal"), or Google Calendar signed in
  * directly ("google": js/calendar/google-calendar.js, loaded first in the same group).
  * Loads lazily: the Lazy group "calsync" (registered by js/sync/auto-sync.js, featCalSync), at start-up once sync is switched on
- * (settings gxCal.on: eagerWhen), else when its Settings section (gx-cal, GXUI._h.calHTML) is drawn.
+ * (settings gxCal.on: eagerWhen), else when its Settings section (gx-cal, SourcesUI._h.calHTML) is drawn.
  * ACT handlers: gx-cal-on, gx-cal-provider, gx-cal-id, gx-cal-inbox, gx-cal-import, gx-cal-auto, gx-cal-proj,
  *   gx-cal-sync. Registers: Hooks: task:saved (its Pipes gcal:raw filter is in js/sync/auto-sync.js, at start-up). Settings written: gxCal (not in SYNC_KEYS). Strings:
  *   w5d.*.
@@ -10,8 +10,8 @@
  */
 "use strict";
 (function () {
-  if (!window.GXUI) return;
-  const W = GXUI;
+  if (!window.SourcesUI) return;
+  const W = SourcesUI;
   const { IT, accountHTML, acct, apps, authFor, direct, errText, getMcp, liveProjects, msgHTML, net, refresh, say, sw, when } = W._h;
   const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   /* ---------------- Two-way calendar sync (Todoist 96 / 97, TickTick 68) ---------------- */
@@ -21,18 +21,18 @@
   function calAdapter() {
     const c = calCfg();
     if (c.provider === "google" && W.gcalDirect) return W.gcalDirect(c);
-    if (c.provider === "outlook") return GX.cal.graphAdapter({ fetch: net(), auth: authFor("gxMs", "microsoft"), base: acct("gxMs").graphBase || undefined, calendarId: c.calendarId || "", timeZone: S.settings.timeZone || undefined });
-    return GX.cal.gcalAdapter({ mcp: getMcp, calendarId: c.calendarId || "" });
+    if (c.provider === "outlook") return Sources.cal.graphAdapter({ fetch: net(), auth: authFor("gxMs", "microsoft"), base: acct("gxMs").graphBase || undefined, calendarId: c.calendarId || "", timeZone: S.settings.timeZone || undefined });
+    return Sources.cal.gcalAdapter({ mcp: getMcp, calendarId: c.calendarId || "" });
   }
   let calQuiet = false;
-  /** Run two-way calendar sync once through GX.cal.run (manual: report progress and errors in Settings) and record its last result. */
+  /** Run two-way calendar sync once through Sources.cal.run (manual: report progress and errors in Settings) and record its last result. */
   async function calSyncNow(manual) {
     const c = calCfg(); if (W.busy.cal) return;
     if (!c.on) { if (manual) say("cal", IT("calOff", "Turn on two-way calendar sync first."), "err"); return; }
     W.busy.cal = true; if (manual) say("cal", IT("syncing", "Syncing…"));
     const service = c.provider === "outlook" ? "Outlook" : "Google Calendar"; // gcal (connector) and google (signed in directly)
     try {
-      const r = await GX.cal.run({
+      const r = await Sources.cal.run({
         adapter: calAdapter(), tasks: Object.values(S.tasks), projects: S.projects, cfg: c, now: wallNow(),
         apply: {
           get: id => S.tasks[id],
@@ -52,7 +52,7 @@
   /** A task changed: when automatic sync is on and agreed to and the task syncs, sync again after the debounce. */
   function calEdited(t) {
     if (calQuiet || !t) return; const c = calCfg(); if (!c.on || !c.auto || !c.consent) return;
-    if (!(t.gxCal || GX.cal.eligible(t, c, S.projects))) return;
+    if (!(t.gxCal || Sources.cal.eligible(t, c, S.projects))) return;
     clearTimeout(calTimer); calTimer = setTimeout(() => calSyncNow(false), W.calDebounceMs || 20000);
   }
   Hooks.on("task:saved", ({ t }) => { try { calEdited(t); } catch (e) {} });

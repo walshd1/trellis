@@ -1,18 +1,18 @@
-/* Wiki links in pages (W11N; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
+/* Wiki links in pages (NoteTemplates; prefix w11n): the [[ picker (pages, slip-box notes, headings with #, blocks with ^, create a new
  * page), link chips that follow renames, heading and block links, live ![[embeds]] of a page, heading or block, and aliases
  * (a page answers to its other names). Links stay Markdown ([[page:id|Title]] or [[Title]], CONTRACT.md "Wiki links").
  * Registers: ACT w11n-go, w11n-create, w11n-alias-del (and editor hooks through AFE); adds resolve, linkify, linkifyDoc, jump,
- * items, onBracket, pickKey, aliasHTML … to W11N. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
+ * items, onBracket, pickKey, aliasHTML … to NoteTemplates. Lazy: in the Lazy group "editor" of js/notes/editor-core.js (every caller is a
  * page or a page editor, which wait for that group; js/notes/templates-and-daily-ui.js keeps the picker's key listener and the
  * ACT stubs at this file's old place).
  * Tests: test/wave11-notes.smoke.js, test/csl-citations.smoke.js, test/page-tree.smoke.js, test/render-safety.smoke.js, test/notes-lazy.smoke.js,
  * test/html-tag.smoke.js (HT-63). */
 "use strict";
 (() => {
-  if (!W11N.test) return; // js/notes/templates-and-daily.js stopped early
-  const C = W11NCore;
+  if (!NoteTemplates.test) return; // js/notes/templates-and-daily.js stopped early
+  const C = WikiLinks;
   const IT = LXP("w11n.");
-  const W = W11N;
+  const W = NoteTemplates;
   const { $q, $qa, ZKo, zkOn, isNote, titleOf, flush, curPid, pidOf, pagesNow } = W._h;
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
 
@@ -312,7 +312,7 @@
     if (!r) { const c = caretCtx(); if (!c || c.ed !== ed) return; r = rangeBack(c.blk, c.r, c.q.length + 2); } if (!r) return;
     const s = getSelection(); s.removeAllRanges(); s.addRange(r); document.execCommand("insertText", false, " ");
     const s2 = getSelection(); const cr = s2.rangeCount ? s2.getRangeAt(0) : null; if (!cr) return;
-    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text; const fm = /^\[\[file:([A-Za-z0-9_-]+)/.exec(text); if (fm) { chip.dataset.act = "nav"; chip.dataset.route = "file-" + fm[1]; chip.textContent = "📎 " + chip.textContent; }
+    const lab = /\|([^\]]*)\]\]$/.exec(text); const chip = document.createElement("span"); chip.className = "afe-atom afe-tlink"; chip.contentEditable = "false"; chip.dataset.md = text; chip.textContent = lab ? lab[1] : text; const fm = /^\[\[file:([A-Za-z0-9_-]+)(?:#page=(\d{1,5}))?/.exec(text); if (fm) { chip.dataset.act = "nav"; chip.dataset.route = "file-" + fm[1] + (fm[2] ? "@" + fm[2] : ""); /* @n: a page of a PDF (js/objects/file-marks.js) */ chip.textContent = "📎 " + chip.textContent; }
     const at = cr.cloneRange(); at.setStart(cr.startContainer, Math.max(0, cr.startOffset - 1)); at.collapse(true); at.insertNode(chip);
     const st2 = window.AFE && AFE.state ? AFE.state(ed) : null; if (st2) AFE.commit(st2); else ed.dispatchEvent(new Event("input", { bubbles: true }));
   }

@@ -11,13 +11,13 @@
  *                                           wrote it, null for several or unknown) or an editor sent "changed": pull now
  *     event: presence  {member, name, tab, view, rec, on, at}   another member opened / left a view or a record
  *     event: cursor    {member, name, tab, rec, field, seg, a, h, at} | {member, name, tab, rec, canvas, sel, out?, at}
- *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): seq-text
- *                                           ops (app/lib/seq-text.js, checked here with vendor/seq-text.js) of one block's
+ *     event: op        {member, name, tab, rec, field, seg, block, base, q, ops, at}   live co-editing ops (step S7): Yjs
+ *                                           updates (app/lib/live-text.js, checked here with vendor/live-text.js) of one block's
  *                                           live session (block "o<ordinal>", base = hash of the block's text when the session
  *                                           started; q = the sender's message counter, so a gap shows)
  *     event: sync      {member, name, tab, rec, field, seg, block, base, want: true, at}   a member asks for a live
  *                                           session's state | {…, to, toTab, nonce, part, parts, state, at}: one piece of
- *                                           the answer (a seq-text snapshot), delivered only to the member (tab) that asked
+ *                                           the answer (a live-text snapshot), delivered only to the member (tab) that asked
  *     event: member    {member, event, at}  the roster changed (role change, approval, removal, transfer): read it again
  *     event: leave     {member, tab?, at}   a member's stream (or the member) went away: drop its presence and cursors
  *     event: bye       {reason}             this stream ends now ("removed", "left", "deleted", "role"): the server closes it
@@ -74,8 +74,8 @@ const BASE_RE = /^[0-9a-z]{1,64}$/, NONCE_RE = /^[a-z0-9]{1,16}$/, MID_RE = /^m[
 const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, B64_RE = /^[A-Za-z0-9+/]+={0,2}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MAX_SEALED = 3600;
 /** Messages only editors and up may send (403 live_forbidden for the others, checked before the message is parsed further). */
 const WRITE_KINDS = new Set(["op", "sync", "changed"]);
-let SeqText = null;
-try { SeqText = require("../vendor/seq-text.js"); } catch { SeqText = null; } // node scripts/vendor.js ../app
+let LiveText = null;
+try { LiveText = require("../vendor/live-text.js"); } catch { LiveText = null; } // node scripts/vendor.js ../app (with vendor/yjs.js, the Yjs library)
 
 /** Nesting depth of a JSON text (brackets outside strings), counted before JSON.parse (R4-01). */
 function depthOf(text) {
@@ -139,16 +139,17 @@ function normalize(b) {
     }
     case "op": {
       const { rec, field, seg, block, base } = sessionOf(b, "an op is {rec, field, seg, block, base, q, ops: [...]}");
-      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " seq-text ops");
-      // step S7: the ops' shape is checked with the app's own lib/seq-text.js (vendor/seq-text.js) and rebuilt from it
-      const ops = SeqText ? SeqText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
-      if (!ops) throw bad("malformed seq-text ops (lib/seq-text.js: {i, o, x} inserts and {d} deletes)");
+      if (!Array.isArray(b.ops) || !b.ops.length || b.ops.length > MAX_OPS) throw bad("an op carries 1 to " + MAX_OPS + " live-text ops");
+      // step S7: each op is checked with the app's own lib/live-text.js (vendor/live-text.js: a Yjs update that holds only
+      // plain text of the block, within the limits) and rebuilt from it
+      const ops = LiveText ? LiveText.validOps(b.ops) : b.ops.every(isObj) ? b.ops : null;
+      if (!ops) throw bad("malformed live-text ops (lib/live-text.js: {u: a Yjs update of the block's text, base64})");
       const q = int(b.q || 0, 0, 1e9); if (q === null) throw bad("q is the sender's message counter");
       return { kind: "op", tab, rec, field, seg, block, base, q, ops };
     }
     case "sync": {
       // step S7: a member asks the others for a live session's state ({want: true}), or answers one member's request
-      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/seq-text.js in pieces, delivered to that member only)
+      // ({to, toTab, nonce, part, parts, state}: a snapshot of lib/live-text.js in pieces, delivered to that member only)
       const { rec, field, seg, block, base } = sessionOf(b, "a sync is {rec, field, seg, block, base, want | to, nonce, part, parts, state}");
       if (b.want === true) return { kind: "sync", tab, rec, field, seg, block, base, want: true };
       if (typeof b.to !== "string" || !MID_RE.test(b.to) || typeof b.nonce !== "string" || !NONCE_RE.test(b.nonce) || typeof b.state !== "string" || b.state.length > MAX_STATE) throw bad("a sync answer is {to, toTab, nonce, part, parts, state}");

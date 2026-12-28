@@ -8,7 +8,7 @@
  * server/test/fetch-profiles.test.js fails if createSafeFetch( appears in src/ outside this file and safe-fetch.js.
  *
  * Loaded by: src/integrations.js, int-nextcloud.js, int-omniproject.js, int-ws.js, int-gov-notify.js, int-gov-oidc.js,
- * oidc.js, w10-int.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js, billing-stripe.js.
+ * oidc.js, push-hooks.js, imap-watch.js, prsync.js, oauth-google.js, fetch-ics.js, compose.js, webdav-proxy.js, billing-stripe.js.
  * Tests: server/test/fetch-profiles.test.js (FP-01 to FP-03) and the suites of those modules.
  */
 const { createSafeFetch } = require("./safe-fetch");
@@ -18,9 +18,9 @@ const HOOK_ENV = "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", SOURCE_ENV = "TRELLIS_SYNC_SOU
 
 /** name → (…inputs) → createSafeFetch options. Every entry states its allow-list; most also their limits. */
 const PROFILES = {
-  /** Outgoing webhooks and the Slack digest and reminders (src/w10-int.js, src/int-omniproject.js). */
+  /** Outgoing webhooks and the Slack digest and reminders (src/push-hooks.js, src/int-omniproject.js). */
   hook: (config, lookup) => ({ allowHosts: config.hookAllowHosts || [], allowEnv: HOOK_ENV, redirect: "manual", timeoutMs: 10000, maxBytes: 256 * KB, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined }),
-  /** The before-write hook: answered within the write's deadline, a small answer (src/w10-int.js). */
+  /** The before-write hook: answered within the write's deadline, a small answer (src/push-hooks.js). */
   hookBefore: (config, lookup, timeoutMs) => ({ allowHosts: config.hookAllowHosts || [], allowEnv: HOOK_ENV, redirect: "manual", timeoutMs, maxBytes: 64 * KB, agent: "TrellisSync-Webhooks/1", lookup: lookup || undefined }),
   /** Task sources: GitHub, GitLab, Jira, … (src/integrations.js). */
   sources: (config, lookup) => ({ allowHosts: config.sourceAllowHosts || [], allowEnv: SOURCE_ENV, redirect: "follow", timeoutMs: 30000, maxBytes: 20 * MB, agent: "TrellisSync-sources", lookup: lookup || undefined }),

@@ -12,7 +12,7 @@
  *
  * Metric names, types and labels: docs/OPERATIONS.md "Metrics" (and the list in this package's report). The alert rules
  * in deploy/observability/rules/*.yml and the dashboards use exactly these names (deploy/test/observability.test.js checks it).
- * Tests: server/test/o-node-metrics.test.js.
+ * Tests: server/test/node-metrics.test.js.
  */
 const fs = require("node:fs");
 const M = require("./metrics");

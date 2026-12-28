@@ -196,6 +196,7 @@ const TrellisSpaces = (() => {
     const sv = meta().get("w5dServer", {}) || {}; // on our own server, our token ties the membership to our library
     const r = await call(j.host, "POST", "/v1/join", { token: cleanBase(sv.url) === j.host ? sv.token : null, body: Object.assign({ spaceId: j.spaceId, secret: j.secret, name: String(opts.name || myName()).slice(0, 80), node }, extra) });
     await W.TrellisVault.set(vaultKey(wsId), r.token);
+    if (j.kinv) await (await e2e()).joined(wsId, j, node, r); // the invite's key wrap comes with the join, not the preview
     const c = Object.assign({}, conf(), { on: true }); c.list = Object.assign({}, listMap()); c.list[wsId] = Object.assign({ host: j.host, spaceId: j.spaceId, name: r.name || "", memberId: r.memberId, role: r.role, status: r.status, node, joinedAt: Date.now() }, j.genesis ? { e2e: true, genesis: j.genesis } : {}); saveConf(c);
     if (r.role !== "guest") ensureEntry(wsId, r.name, j.host, j.spaceId); // a guest's pages show under "Shared with me" only
     afterJoin(wsId);
@@ -758,7 +759,7 @@ body.sp-ro #qaForm,body.sp-co #qaForm{opacity:.5;pointer-events:none}`;
    * present; one shared load, reset after a failure. */
   function loadE2E() {
     if (E2E_LIBS.every(x => x[1]())) return TrellisSync.useChannels().then(() => true);
-    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : new Promise((res, rej) => { const el = W.document.createElement("script"); el.src = src; el.async = true; el.onload = res; el.onerror = () => rej(new Error(src)); W.document.head.appendChild(el); }))), TrellisSync.useChannels())
+    if (!e2eP) e2eP = E2E_LIBS.reduce((p, [src, has]) => p.then(() => (has() ? null : lzSrc(src))), TrellisSync.useChannels())
       .then(() => { if (!E2E_LIBS.every(x => x[1]())) throw new Error("spaces-e2e"); return true; }).catch(e => { e2eP = null; throw e; });
     return e2eP;
   }

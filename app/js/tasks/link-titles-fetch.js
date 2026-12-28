@@ -1,4 +1,4 @@
-/* Page titles for captured web addresses: shell, sync server or direct fetch (lazy: W13C.call; merged into W13CM; prefix w13c).
+/* Page titles for captured web addresses: shell, sync server or direct fetch (lazy: LinkTitles.call; merged into W13CM; prefix w13c).
  * Loads lazily (lazy, loaded by js/tasks/link-titles.js), not at start-up.
  * Stored: layout lookupTitles, layout w13cRetry.
  * Tests: link-preview-net.test.js.
@@ -8,7 +8,7 @@
   const W = (() => { try { return window; } catch (e) { return {}; } })();
   const clean = s => String(s || "").replace(/\s+/g, " ").trim().slice(0, 200);
   const lookOn = () => lpGet("lookupTitles", null) === true; // asked once: askLook below
-  const artifact = () => !!(W.claude && W.claude.use) || !!W.W5B_SANDBOX;
+  const artifact = () => !!(W.claude && W.claude.use) || (() => { try { return Sandbox.active; } catch (e) { return false; } })();
   const appEnv = () => { try { return !!TrellisPlatform.env().app; } catch (e) { return false; } };
   /** fetch with a timeout (ms, default 5 s), aborted after it. */
   async function tfetch(url, o, ms = 5000) {
@@ -33,7 +33,7 @@
     const p = (async () => {
       try {
         if (appEnv()) { const v = await W10A.appPreview(url, { ask }); return v && v.title ? { title: clean(v.title) } : { fail: true }; }
-        const srv = W.W10D && W10D.server ? await W10D.server().catch(() => null) : null;
+        const srv = W.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server().catch(() => null) : null;
         if (srv) {
           const r = await tfetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(url), { headers: { Authorization: "Bearer " + srv.token } });
           if (r.ok) { const j = await r.json().catch(() => ({})); return j && j.title ? { title: clean(j.title) } : { fail: true }; }

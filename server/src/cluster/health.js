@@ -9,7 +9,7 @@
  * member answers null (the proxy says 503 + Retry-After for its libraries). The first check of a node runs at once.
  *
  * API: createHealth({nodes: () => [{id, url, standby}], intervalMs, logger}) → {base(id) → url | null, ready(id),
- * check() → Promise, start(), stop(), view() → {id: {ready, member, epoch, split, at}}}. Tests: test/o-cluster.test.js.
+ * check() → Promise, start(), stop(), view() → {id: {ready, member, epoch, split, at}}}. Tests: test/cluster.test.js.
  */
 const net = require("./net");
 

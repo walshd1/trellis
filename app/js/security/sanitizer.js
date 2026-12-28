@@ -144,7 +144,7 @@ const Sanitizer = (function () {
   /** @param {Element} el */
   const vouched = el => W.frameOk.some(f => { try { return f(el) === true; } catch (e) { return false; } });
   const stats = W.stats = { scrubbed: 0, removed: 0 };
-  // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/sp-vikunja-extras.js), recognised by
+  // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/bookmarklet.js), recognised by
   // its class and its exact prefix for this page's address.
   /** @param {Element} el */
   const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };

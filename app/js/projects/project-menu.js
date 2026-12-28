@@ -7,7 +7,6 @@
 "use strict";
 (function () {
   const $1 = (s, r = document) => r.querySelector(s);
-  const $all = $$;
   const MGX = LXP("mg.");
   /* ---------- Drag tasks onto sidebar status lists (js/tasks/interact.js sideTarget calls dropOnStatus) ---------- */
   window.STATUS_DROP = { inbox: "inbox", next: "next", waiting: "waiting", someday: "someday", reference: "reference", history: "done" };

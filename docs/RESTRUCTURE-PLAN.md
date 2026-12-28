@@ -381,7 +381,7 @@ lib/ (unchanged): `lib/tw-prio.js`, `lib/tw-r2.js`, `lib/twb.js`, `lib/urgency.j
 | `js/spaces-e2e.js` | `js/spaces/spaces-e2e.js` | lazy (spaces.js) |  |
 | `js/spaces-ui.js` | `js/spaces/spaces-ui.js` | lazy (spaces.js) |  |
 
-lib/ (unchanged): `lib/gc-mark.js`, `lib/p2p-rdv.js`, `lib/peer-proto.js`, `lib/qr.js`, `lib/roster.js`, `lib/seq-text.js`
+lib/ (unchanged): `lib/gc-mark.js`, `lib/p2p-rdv.js`, `lib/peer-proto.js`, `lib/qr.js`, `lib/roster.js`, the seq-text module (since replaced by `lib/live-text.js` on Yjs)
 
 ## 2. Step 2: move the files into folders (no splitting)
 

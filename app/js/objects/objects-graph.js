@@ -13,6 +13,8 @@
   /* ================================================================ the global graph (js/notes/zettel.js mode "all") */
   const PAL = ["#2C6A55", "#3570C6", "#8E5BB5", "#C2477A", "#CF3E33", "#DA7B12", "#2A9D8F", "#6D6875", "#4361EE", "#B5838D"];
   const colOfType = id => { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return PAL[h % PAL.length]; };
+  /** When an object was made (0: not known), for the graph's time-lapse (js/notes/graph-timelapse.js); a file counts as its owner. */
+  const madeAt = rw => +(rw.rec.createdAt || rw.rec.created) || 0;
   /** The global graph's nodes and edges for the settings u (kinds, hidden types, files, relations, unlinked objects, local depth around a focus): body links and mentions, relation properties, task relations, collection membership. @param {object} u graph settings */
   function objGraph(u) {
     const kinds = Object.assign({ pages: true, tasks: true, projects: true }, u.kinds || {}); const hidden = u.hideTypes || {};
@@ -30,10 +32,10 @@
     if (u.center && ids.has(u.center)) { const near = new Set([u.center]); let fr = [u.center]; for (let d = 0; d < Math.max(1, Math.min(5, Math.round(+u.depth) || 1)); d++) { const nx = []; fr.forEach(id => adj.get(id).forEach(o => { if (!near.has(o) && keep.has(o)) { near.add(o); nx.push(o); } })); fr = nx; } keep = near; }
     if (u.orphans === false) keep = new Set([...keep].filter(id => [...adj.get(id)].some(o => keep.has(o))));
     const list = rows.filter(rw => keep.has(rw.id)); const at = new Map(list.map((rw, i) => [rw.id, i]));
-    const nodes = list.map(rw => { const tid = OM.typeIdOf(rw.rec, rw.coll); const ic0 = OM.icon(rw); return { p: { id: rw.id, title: OM.title(rw) }, deg: 0, color: colOfType(tid), icon: /^img:/.test(ic0) ? "" : ic0, route: OM.route(rw), tid }; });
+    const nodes = list.map(rw => { const tid = OM.typeIdOf(rw.rec, rw.coll); const ic0 = OM.icon(rw); return { p: { id: rw.id, title: OM.title(rw), createdAt: madeAt(rw) }, deg: 0, color: colOfType(tid), icon: /^img:/.test(ic0) ? "" : ic0, route: OM.route(rw), tid }; });
     const edges = [], rel = [], bi = [];
     E.forEach(([a, b, r]) => { if (at.has(a) && at.has(b)) { edges.push([at.get(a), at.get(b)]); rel.push(r); bi.push(false); nodes[at.get(a)].deg++; nodes[at.get(b)].deg++; } });
-    if (u.files) list.forEach((rw, i) => (rw.rec.attachments || []).slice(0, 20).forEach(a => { nodes.push({ p: { id: "f:" + a.id, title: a.name || LX("afe.slash.file", "File") }, deg: 1, color: "#8A8F98", icon: "📎", route: OM.route(rw) }); edges.push([i, nodes.length - 1]); rel.push(false); bi.push(false); }));
+    if (u.files) list.forEach((rw, i) => (rw.rec.attachments || []).slice(0, 20).forEach(a => { nodes.push({ p: { id: "f:" + a.id, title: a.name || LX("afe.slash.file", "File"), createdAt: madeAt(rw) }, deg: 1, color: "#8A8F98", icon: "📎", route: OM.route(rw) }); edges.push([i, nodes.length - 1]); rel.push(false); bi.push(false); }));
     if (u.cluster) { const hubs = new Map(); nodes.slice().forEach((n, i) => { if (!n.tid) return; if (!hubs.has(n.tid)) { hubs.set(n.tid, nodes.length); nodes.push({ p: { id: "hub:" + n.tid, title: "" }, deg: 0, color: "transparent", hub: true }); } edges.push([i, hubs.get(n.tid)]); rel.push(false); bi.push(false); }); }
     return { nodes, edges, bi, rel, center: u.center && at.has(u.center) ? u.center : null };
   }

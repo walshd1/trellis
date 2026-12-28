@@ -276,6 +276,40 @@ pub(crate) async fn approve_host(app: &AppHandle, host: &str, reason: &str, purp
     Ok(ok)
 }
 
+/// The address with a host name's trailing dot taken off ("example.com." is "example.com"). The checks and the pinned
+/// addresses are keyed on the name without the dot; left in the address, the client looked the dotted name up a second
+/// time, after the check, and connected to whatever that answer was.
+pub(crate) fn without_trailing_dot(u: &mut url::Url) -> Result<(), String> {
+    let h = match u.host_str() {
+        Some(h) if h.ends_with('.') => h.trim_end_matches('.').to_string(),
+        _ => return Ok(()),
+    };
+    if h.is_empty() {
+        return Err("The address has no host.".into());
+    }
+    u.set_host(Some(&h)).map_err(|e| format!("Bad host: {e}"))
+}
+
+/// Headers that carry a credential: dropped when a redirect leads to another origin. The same names as the sync
+/// server drops (server/src/safe-fetch.js), plus the API-key headers the desktop app's own callers send.
+pub(crate) fn is_credential_header(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "authorization"
+            | "cookie"
+            | "proxy-authorization"
+            | "private-token"
+            | "x-api-key"
+            | "x-goog-api-key"
+            | "api-key"
+            | "x-redmine-api-key"
+            | "x-bugzilla-api-key"
+            | "shortcut-token"
+            | "x-trellis-device"
+            | "x-auth-token"
+    )
+}
+
 pub(crate) const DROP_HEADERS: &[&str] = &[
     "host",
     "connection",
@@ -317,6 +351,7 @@ pub(crate) async fn guarded_fetch(
     let mut purpose = purpose;
     for _hop in 0..=MAX_REDIRECTS {
         let reads = m == reqwest::Method::GET || m == reqwest::Method::HEAD;
+        without_trailing_dot(&mut u)?;
         let host = host_of(&u)?;
         let approved = host_approved(app, &host, purpose);
         let need = check_target(&u, reads, purpose, approved)?;
@@ -357,12 +392,7 @@ pub(crate) async fn guarded_fetch(
                 .to_string();
             let next = u.join(&loc).map_err(|e| format!("Bad redirect: {e}"))?;
             if next.origin() != u.origin() {
-                hdrs.retain(|(k, _)| {
-                    !matches!(
-                        k.to_ascii_lowercase().as_str(),
-                        "authorization" | "cookie" | "x-api-key" | "x-goog-api-key" | "api-key"
-                    )
-                });
+                hdrs.retain(|(k, _)| !is_credential_header(k));
             }
             if status == 303 || ((status == 301 || status == 302) && m == reqwest::Method::POST) {
                 m = reqwest::Method::GET;

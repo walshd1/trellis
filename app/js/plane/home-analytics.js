@@ -39,8 +39,9 @@ const PLH = (() => {
       { name: "xl/worksheets/sheet1.xml", data: X + `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>` },
     ];
   }
-  /** Rows as CSV text (quoted where needed). */
-  const csvOf = rows => rows.map(r => r.map(v => { const s = String(v == null ? "" : v); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(",")).join("\r\n") + "\r\n";
+  /** Rows as CSV text: the writer of the other CSV exports (js/io/importers.js toCSVText, the "importers" Lazy group, which
+   *  the caller loads first), so a text cell a spreadsheet would run as a formula gets its leading ' by the one rule. */
+  const csvOf = rows => Importers.toCSVText(rows);
   Object.assign(H, { segmentTable, xlsxFiles, csvOf });
   if (!globalThis.document) return H;
 
@@ -106,19 +107,10 @@ const PLH = (() => {
 
   addStyle(`
   .plh-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start}
-  .plh-w{display:flex;flex-direction:column;gap:8px;min-width:0}
-  .plh-w.off{opacity:.55}
   .plh-wh{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  .plh-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-  .plh-sticky{background:color-mix(in srgb,var(--sc) 35%,var(--surface));border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;cursor:pointer;font-size:12.5px;min-height:60px}
-  .plh-cyc{display:flex;align-items:center;gap:10px}
-  .plh-prog{width:110px;flex:0 0 auto}
   .plh-work{display:flex;flex-wrap:wrap;gap:12px}
   .plh-wk{display:inline-flex;align-items:center;gap:5px}
-  .plh-an .filters{flex-wrap:wrap}
-  .plh-table td,.plh-table th{white-space:nowrap}
   .plh-pages{margin-top:6px}
-  @media (max-width:420px){.plh-grid{grid-template-columns:minmax(0,1fr)}}
   `);
   return H;
 })();

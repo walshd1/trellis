@@ -11,7 +11,7 @@
  *
  * request(url, {method, token, body, headers, timeoutMs, agent}) → {status, headers, json, text}: one JSON request with
  * keep-alive agents per origin (agentFor), a timeout, and an answer bounded to 32 MB. readNdjson(url, opts, onLine) streams
- * an NDJSON answer line by line. Tests: test/o-cluster-unit.test.js.
+ * an NDJSON answer line by line. Tests: test/cluster-unit.test.js.
  */
 const http = require("node:http");
 const https = require("node:https");
@@ -132,5 +132,28 @@ function readNdjson(url, opts, onLine) {
     req.end();
   });
 }
+/** Strict HTTP(S) node base address, without credentials, query or fragment; null if invalid. */
+function canonicalNodeBase(raw) {
+  if (typeof raw !== "string" || /[\u0000-\u0020\u007f\\?#]/.test(raw)) return null;
+  const authority = /^https?:\/\/([^/]+)(?:\/|$)/i.exec(raw);
+  if (!authority || authority[1].includes("@")) return null;
+  let u; try { u = new URL(raw); } catch (e) { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) return null;
+  return u.origin + u.pathname.replace(/\/+$/, "");
+}
+/** Resolve a move source to the canonical URL of a listed node or standby, never the caller's original address.
+ * Private cluster addresses are intentional; the authenticated node roster is the destination trust boundary.
+ * Tests: test/cluster-unit.test.js (O-UN-12). */
+function resolveKnownSource(from, nodes) {
+  const want = canonicalNodeBase(from);
+  if (!want) return null;
+  for (const n of nodes || []) if (n) {
+    const primary = canonicalNodeBase(n.url), standby = canonicalNodeBase(n.standby);
+    if (primary === want) return primary;
+    if (standby === want) return standby;
+  }
+  return null;
+}
+function knownSource(from, nodes) { return resolveKnownSource(from, nodes) !== null; }
 
-module.exports = { NODE_HEADER, agentFor, closeAgents, isPrivateIp, plainHttpOk, nodeTokenOk, bearerOf, request, readNdjson, clusterCa };
+module.exports = { NODE_HEADER, agentFor, closeAgents, isPrivateIp, plainHttpOk, nodeTokenOk, bearerOf, request, readNdjson, clusterCa, canonicalNodeBase, resolveKnownSource, knownSource };

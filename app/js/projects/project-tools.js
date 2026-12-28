@@ -13,7 +13,7 @@
  *   N4  Bulk time estimate (estBulkHTML in the bulk bar); the "No estimate" filter value is js/core/ui-base.js + js/core/parse.js.
  * Tests: test/w13-org.smoke.js. */
 "use strict";
-W13B = (() => {
+ProjectTools = (() => {
   const T = LXP("w13b.");
   const H = s => esc(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];

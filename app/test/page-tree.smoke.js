@@ -105,6 +105,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     // trash / restore / purge through the UI
     const ids = await ev(() => { const a = AFP.create({ title: "Old notes" }); const b = AFP.create({ title: "Child note", parentId: a.id }); return [a.id, b.id]; });
     await go("page-" + ids[0]); await p.click('.afp-tools [data-act="afp-more"]'); await settle(p); await p.click('[data-act="afp-trash"]'); await settle(p);
+    await p.click('#modalWrap [data-act="afp-trash-go"]'); await settle(p); // a page with sub-pages lists them first (WKT-04)
     ok(await ev(ids => AFP.get(ids[0]).deletedAt && AFP.get(ids[1]).deletedAt && AFP.get(ids[1]).trashedWith === ids[0] && !document.querySelector(`#side [data-afp-drag="${ids[0]}"]`), ids), "Move to Trash takes the sub-pages along and leaves the tree");
     await go("trash"); await p.click('.trash-bar [data-act="trash-tab"][data-v="pages"]'); await settle(p);
     ok(await ev(() => /Old notes/.test(document.querySelector(".afp-trash").textContent) && !/Child note/.test(document.querySelector(".afp-trash").textContent)), "Trash has a Pages tab listing the deleted page");

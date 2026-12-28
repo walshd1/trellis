@@ -37,7 +37,7 @@
             merge can keep the first trash (its updatedAt bumped 30 s by overruled), the delta the second
      SPR-12 delta patches are exact: patch(base, diff(base, next)) has next's JSON byte for byte; opFor + reconstruct
             rebuilds a whole chain of versions
-     SPR-13 seq-text: sites editing one block concurrently (unicode, any delivery order, duplicates) converge, and keep
+     SPR-13 live-text: sites editing one block concurrently (unicode, any delivery order, duplicates) converge, and keep
             every site's intent: exactly the characters inserted and not deleted are present, each insert's characters
             in their typed order
      SPR-14 tombstone watermark: W[n] is never above what any counted device stated for n; a node some counted device has
@@ -63,7 +63,7 @@ const path = require("node:path");
 const P = require("../../scripts/prop/prop.js");
 const R = require("./fixtures/sync-replica.js");
 const H = require("../lib/hlc.js");
-const ST = require("../lib/seq-text.js");
+const ST = require("../lib/live-text.js");
 const GM = require("../lib/gc-mark.js");
 const { G } = P;
 const { SM, SD, stable, clone } = R;
@@ -474,33 +474,35 @@ prop("SPR-12 delta patches are exact: patch(base, diff(base, next)) has next's J
   }
 }, 160);
 
-/* ---------- seq-text ---------- */
+/* ---------- live-text (the live character merge, done by Yjs) ---------- */
 const SITES = ["a", "b", "c"];
-prop("SPR-13 seq-text: concurrent inserts and deletes converge in any delivery order with duplicates, keeping every site's intent", G.record({
+/** How another document names a site's characters ("#" and its client id): read from a document that took one of its ops. */
+const ALIAS = new Map(SITES.map(s => { const d = ST.create("zz", ""); d.apply(ST.create(s, "").insert(0, "x")); return [d.runs()[0].s, s]; }));
+/** [[id, character]…] of the visible characters, with every site under its own name. */
+const visible = d => { const out = []; d.runs().forEach(r => { if (!r.d) for (let i = 0; i < r.n; i++) out.push([(ALIAS.get(r.s) || r.s) + ":" + (r.c + i), r.t[i]]); }); return out; };
+prop("SPR-13 live-text: concurrent inserts and deletes converge in any delivery order with duplicates, keeping every site's intent", G.record({
   base: G.string({ max: 12 }), n: G.int(2, 3),
   edits: G.array(G.record({ site: G.nat(2), del: G.bool(0.35), pos: G.nat(1e6), len: G.int(1, 4), text: G.string({ min: 1, max: 6 }), see: G.bool(0.3) }), { min: 1, max: 25 }),
   orders: G.array(G.nat(1e6), { min: 3, max: 3 }), dups: G.nat(5),
 }), x => {
-  const docs = SITES.slice(0, x.n).map(s => ST.create(s, x.base)); const all = []; const inserted = [];
+  const docs = SITES.slice(0, x.n).map(s => ST.create(s, x.base)); const all = [];
+  const want = new Map(visible(docs[0])), deleted = new Set(), inserts = []; // every character ever typed; the ones removed; each insert's ids in order
   for (const e of x.edits) {
-    const d = docs[e.site % x.n]; const L = d.length();
-    const ops = e.del ? (L ? d.remove(e.pos % L, Math.min(e.len, L - (e.pos % L))) : []) : [d.insert(e.pos % (L + 1), e.text)];
-    ops.forEach(op => { if (!op) return; all.push(clone(op)); if (op.i) inserted.push(op); });
+    const d = docs[e.site % x.n]; const L = d.length(); const before = visible(d), had = new Set(before.map(z => z[0]));
+    if (e.del) { if (L) { const p = e.pos % L, n = Math.min(e.len, L - p); d.remove(p, n).forEach(op => all.push(clone(op))); const now = new Set(visible(d).map(z => z[0])); before.forEach(z => { if (!now.has(z[0])) deleted.add(z[0]); }); } } // (a cut through a two-unit character takes the whole character)
+    else { const op = d.insert(e.pos % (L + 1), e.text); if (op) { all.push(clone(op)); const fresh = visible(d).filter(z => !had.has(z[0])); fresh.forEach(z => want.set(z[0], z[1])); inserts.push(fresh.map(z => z[0])); } }
     if (e.see) docs.forEach(o => { if (o !== d) all.forEach(op => o.apply(clone(op))); }); // some sites catch up between edits
   }
-  docs.forEach((d, k) => { const r = P.rng(x.orders[k % 3]); const list = all.concat(all.slice(0, x.dups)); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r.float() * (i + 1)); const tmp = list[i]; list[i] = list[j]; list[j] = tmp; } list.forEach(op => assert.ok(["ok", "dup", "wait"].includes(d.apply(clone(op))))); assert.strictEqual(d.stats().waiting, 0, "nothing left waiting"); });
+  docs.forEach((d, k) => { const r = P.rng(x.orders[k % 3]); const list = all.concat(all.slice(0, x.dups)); for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(r.float() * (i + 1)); const tmp = list[i]; list[i] = list[j]; list[j] = tmp; } list.forEach(op => d.apply(clone(op))); assert.strictEqual(d.stats().waiting, 0, "nothing left waiting"); });
   const text = docs[0].text(); docs.forEach(d => assert.strictEqual(d.text(), text, "every site holds the same text"));
-  // intent: per character id, present iff inserted (or in the base) and never deleted, with the character typed
-  const deleted = new Set(); all.forEach(op => (op.d || []).forEach(([s, c, len]) => { for (let i = 0; i < len; i++) deleted.add(s + ":" + (c + i)); }));
-  const want = new Map(); for (let i = 0; i < x.base.length; i++) want.set("0:" + i, x.base[i]);
-  inserted.forEach(op => { for (let i = 0; i < op.x.length; i++) want.set(op.i[0] + ":" + (op.i[1] + i), op.x[i]); });
-  const live = []; docs[0].runs().forEach(r => { if (!r.d) for (let i = 0; i < r.n; i++) live.push([r.s + ":" + (r.c + i), r.t[i]]); });
+  // intent: per character id, present iff typed (or in the base) and never deleted, with the character typed
+  const live = visible(docs[0]);
   assert.strictEqual(live.map(z => z[1]).join(""), text, "the runs spell the text");
   const liveIds = live.map(z => z[0]); assert.strictEqual(new Set(liveIds).size, liveIds.length, "no character twice");
   const expect = [...want.keys()].filter(k => !deleted.has(k)).sort(); assert.deepStrictEqual(liveIds.slice().sort(), expect, "exactly the characters inserted and not deleted");
   live.forEach(([k, ch]) => assert.strictEqual(ch, want.get(k), "each character as typed"));
   const posOf = new Map(liveIds.map((k, i) => [k, i]));
-  inserted.forEach(op => { let last = -1; for (let i = 0; i < op.x.length; i++) { const p = posOf.get(op.i[0] + ":" + (op.i[1] + i)); if (p === undefined) continue; assert.ok(p > last, "an insert's characters stay in typed order"); last = p; } });
+  inserts.forEach(ids => { let last = -1; for (const k of ids) { const p = posOf.get(k); if (p === undefined) continue; assert.ok(p > last, "an insert's characters keep their order"); last = p; } });
 }, 300);
 
 /* ---------- tombstone watermark (gc-mark) ---------- */

@@ -1,7 +1,7 @@
 "use strict";
 /**
  * Taskwarrior import on a snapshot (POST /v1/import and the command-line client's `trellis import`, encrypted spaces too).
- * The file is read and planned by the app's own importer (vendor/tw-export.js = app/js/taskwarrior/taskwarrior.js
+ * The file is read and planned by the app's own importer (vendor/taskwarrior.js = app/js/taskwarrior/taskwarrior.js
  * TWA.toPlan: dates, tags, priority, nested projects, annotations, dependencies, repeating series folded into one task,
  * prototype keys dropped); this module applies the plan the way the app's import does (js/io/import-ui.js), on the server's
  * record operations (src/trellis.js):
@@ -14,7 +14,7 @@
 const T = require("./trellis");
 globalThis.TrellisSyncMerge = globalThis.TrellisSyncMerge || require("../vendor/sync-merge.js");
 globalThis.TwPrio = globalThis.TwPrio || require("../vendor/tw-prio.js");
-const TWA = require("../vendor/tw-export.js");
+const TWA = require("../vendor/taskwarrior.js");
 
 const MAX_TASKS = 20000;
 const live = r => r && typeof r === "object" && !r.deletedAt;

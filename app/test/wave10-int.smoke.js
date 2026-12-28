@@ -30,7 +30,7 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { await ctx.close(); }
 };
-/* In-page fake Trellis Sync server (the REST routes of server/src/w10-int.js) and push stack. */
+/* In-page fake Trellis Sync server (the REST routes of server/src/push-hooks.js) and push stack. */
 const FAKE = () => {
   const st = window.__fk = { calls: [], subs: [], unsub: 0, perm: "default", hooks: { events: ["task.created", "task.completed", "task.updated", "task.deleted"], outgoing: [], incoming: [], slack: { configured: false, digest: false, time: "08:00" }, deliveries: [], queued: 0 } };
   W10IUI.test.server = { base: "https://sync.test", token: "tok-123" };

@@ -8,7 +8,7 @@
   const IT = LXP("w5u.");
   const isRow = el => !!(el && el.classList && el.classList.contains("row") && el.dataset.id);
   const depthOf = el => +(el.dataset.depth || 0);
-  const W = window.W5U = { sounds: [], pitches: [], dict: null, isRow, depthOf };
+  window.W5U = { sounds: [], pitches: [], dict: null, isRow, depthOf };
 
   /* ======================================================================
      PINNED GROUP AT THE TOP (TickTick #39)

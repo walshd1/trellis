@@ -36,7 +36,8 @@ function readSource(f) {
 }
 /** The globals a generated lib/ file defines (scripts/esm-lib.js LIBS), or null for other files. */
 function libGlobals(f) {
-  const m = /^lib\/([\w-]+)\.js$/.exec(f); const lib = m && require("./esm-lib.js").LIBS[m[1]];
+  const m = /^lib\/([\w-]+)\.js$/.exec(f); const E = require("./esm-lib.js"), lib = m && E.LIBS[m[1]];
+  if (m && E.BUNDLED[m[1]]) return [{ name: E.BUNDLED[m[1]], line: 1, how: "var" }]; // a third-party bundle (scripts/lib-bundle.js): its one global, its insides are not read
   if (!lib) return null;
   const how = lib.kind === "prop" || lib.kind === "both" ? "window" : "var";
   return (lib.global ? [{ name: lib.global, line: 1, how }] : []).concat(lib.extra ? [{ name: /^const (\w+)/.exec(lib.extra)[1], line: 1, how: "var" }] : []);

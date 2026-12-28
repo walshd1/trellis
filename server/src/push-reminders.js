@@ -11,7 +11,7 @@
  * Reminder preferences are per device in the app, so each push subscription carries its device's copy
  * (cleanPrefs; the app sends them with the subscription and again whenever they change).
  * `private` is set while the device has an app lock (app/js/security/applock.js): its pushes then carry generic text only
- * (w10-int.js pushReminders), while Complete / Snooze keep working.
+ * (push-hooks.js pushReminders), while Complete / Snooze keep working.
  */
 const { reminderTimes } = require("./integrations");
 

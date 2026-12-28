@@ -11,13 +11,13 @@
  * Solar terms (节气) are computed from the Sun's apparent longitude (Meeus, "Astronomical Algorithms" ch. 25, low
  * accuracy, ~0.01°, ≈ 15 min) in China Standard Time (UTC+8).
  *
- * W7Lunar.toLunar("2027-02-06") → {year: 2027, month: 1, day: 1, leap: false, monthDays: 30}
- * W7Lunar.fromLunar(2027, 1, 1) → "2027-02-06"; W7Lunar.festival(d), W7Lunar.solarTerm(d), W7Lunar.calendarInfo(d)
- * Loads at start-up (an index.html script), main global W7Lunar.
+ * Lunar.toLunar("2027-02-06") → {year: 2027, month: 1, day: 1, leap: false, monthDays: 30}
+ * Lunar.fromLunar(2027, 1, 1) → "2027-02-06"; Lunar.festival(d), Lunar.solarTerm(d), Lunar.calendarInfo(d)
+ * Loads at start-up (an index.html script), main global Lunar.
  * Tests: globals.smoke.js, todo-tt.smoke.js, wave7-data.smoke.js, lunar-calendar.test.js.
  */
 "use strict";
-const W7Lunar = (() => {
+const Lunar = (() => {
   const LUNAR_INFO = [
     0x04bd8, 0x04ae0, 0x0a570, 0x054d5, 0x0d260, 0x0d950, 0x16554, 0x056a0, 0x09ad0, 0x055d2, // 1900-1909
     0x04ae0, 0x0a5b6, 0x0a4d0, 0x0d250, 0x1d255, 0x0b540, 0x0d6a0, 0x0ada2, 0x095b0, 0x14977, // 1910-1919
@@ -146,4 +146,4 @@ const W7Lunar = (() => {
   const monthDayKey = d => { const l = toLunar(d); return l ? l.month + "/" + l.day : null; };
   return { LUNAR_INFO, TERMS, toLunar, fromLunar, newYear, leapMonth, monthDays, leapDays, yearDays, solarTerm, termsOf, festival, calendarInfo, cnDay, cnMonth, monthDayKey, sunLon };
 })();
-if (typeof module !== "undefined") module.exports = W7Lunar;
+if (typeof module !== "undefined") module.exports = Lunar;

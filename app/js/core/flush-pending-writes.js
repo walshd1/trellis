@@ -5,9 +5,7 @@
  * categories. Tests: test/fixes-data.smoke.js. */
 "use strict";
 (() => {
-  const FD = LXP("fd.");
   /** @type {any} open namespace: other code adds members (window.FDX is any in app/types/globals.d.ts) */ const W = window.FDX = { flushes: [], recorded: 0 }; // test hooks
-  const refreshSettingsPage = () => { if (typeof window.refreshSettings === "function") window.refreshSettings(); };
   if (typeof SETTINGS_CATEGORY_OF !== "undefined") Object.assign(SETTINGS_CATEGORY_OF, { "fd-del": "general", "fd-dates": "general", "fd-proj": "general", "fd-play": "time" });
   /** A settings switch row: a checkbox for boolean setting k (ACT fd-set) with its label and optional sub text. */
   const sw = (k, on, label, sub) => `<label class="switch"><input type="checkbox" data-act-change="fd-set" data-k="${k}" ${on ? "checked" : ""}><span>${esc(label)}${sub ? `<div class="sub muted" style="font-size:12px">${esc(sub)}</div>` : ""}</span></label>`;

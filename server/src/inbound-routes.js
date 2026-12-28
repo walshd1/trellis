@@ -47,7 +47,9 @@ const SECTION_FIELDS = S.obj({ title: S.maybe(S.str({ max: 500, nfc: true })), n
 const LABEL = S.str({ max: 200, nfc: true });
 
 const J = (schema, max = "maxJsonBody", o = {}) => json(schema, Object.assign({ max }, o));
-const P = (why, max = "maxJsonBody", o = {}) => json(PASS(why), Object.assign({ max }, o));
+const P = (why, max = "maxJsonBody", { scalars, ...o } = {}) => json(PASS(why, scalars ? { scalars } : {}), Object.assign({ max }, o));
+/** P with the top-level fields the handler reads as text, a number or a boolean (an object there is refused at the gate). */
+const PS = (why, max, ...scalars) => P(why, max, { scalars });
 const EMPTY = J(S.obj({}), 4096); // a POST that takes no fields (an empty body or {})
 
 const DAV_METHODS = "GET HEAD PUT DELETE PROPFIND PROPPATCH REPORT MKCALENDAR MKCOL MOVE COPY LOCK UNLOCK";
@@ -82,11 +84,11 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST DELETE", "/mcp", { body: P("a JSON-RPC 2.0 call: src/mcp.js checks the envelope and each tool's arguments", "maxMcpBody", { ownParseError: true }), why: "the MCP endpoint with a named secret in the Authorization header (src/mcp.js)" });
   add("GET POST DELETE", "/mcp/:secret", { body: P("a JSON-RPC 2.0 call: src/mcp.js checks the envelope and each tool's arguments", "maxMcpBody", { ownParseError: true }) });
   add("POST", "/broker/:secret", { body: raw({ ct: ["application/json", "text/plain", "none"], max: "maxMcpBody" }), why: "OmniProject broker wire format, parsed by src/broker.js" });
-  add("POST", "/push/action/:tok", { params: { tok: /^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{16,40}$/ }, q: { a: S.str({ max: 40 }), m: INT_Q }, body: raw({ ct: ["*"], max: 4096 }), why: "a notification action: the action token is the credential; the body (optional JSON {action, minutes}) is read by src/w10-int.js" });
-  add("POST", "/hooks/in/:secret", { body: raw({ ct: ["*"], max: "maxJsonBody" }), why: "incoming webhooks take JSON, form or text from any service: src/w10-int.js parseInbound keeps known fields only" });
-  add("POST", "/slack/in/:secret", { body: raw({ ct: ["application/x-www-form-urlencoded", "application/json", "none"], max: 64 * 1024 }), why: "the Slack signature covers the exact bytes: verified before parsing (src/w10-int.js slackVerify)" });
+  add("POST", "/push/action/:tok", { params: { tok: /^[A-Za-z0-9_-]{20,400}\.[A-Za-z0-9_-]{16,40}$/ }, q: { a: S.str({ max: 40 }), m: INT_Q }, body: raw({ ct: ["*"], max: 4096 }), why: "a notification action: the action token is the credential; the body (optional JSON {action, minutes}) is read by src/push-hooks.js" });
+  add("POST", "/hooks/in/:secret", { body: raw({ ct: ["*"], max: "maxJsonBody" }), why: "incoming webhooks take JSON, form or text from any service: src/push-hooks.js parseInbound keeps known fields only" });
+  add("POST", "/slack/in/:secret", { body: raw({ ct: ["application/x-www-form-urlencoded", "application/json", "none"], max: 64 * 1024 }), why: "the Slack signature covers the exact bytes: verified before parsing (src/push-hooks.js slackVerify)" });
   add("POST", "/omni/in/:secret", { body: raw({ ct: ["application/json", "none"], max: 1024 * 1024 }), why: "the OmniProject HMAC covers the exact bytes: verified before parsing (src/int-omniproject.js)" });
-  add("GET", "/oauth/ws/begin", { q: { s: S.str({ max: 200 }) } });
+  add("GET", "/oauth/ws/begin", { q: { s: S.str({ max: 200 }), c: S.str({ max: 16 }) } });
   add("GET", "/oauth/ws/callback", { q: "*", why: "the provider's OAuth parameters (code, state, error, session_state …): generic checks; state and the binding cookie are checked by src/int-ws.js" });
   add("POST", "/hooks/ws/:provider/:secret", { params: { provider: /^(?:graph|google)$/ }, q: { validationToken: S.str({ max: 1024 }) }, body: raw({ ct: ["*"], max: 512 * 1024 }), why: "Microsoft Graph / Google push notifications, parsed by src/int-ws.js" });
   add("GET POST", "/p/:slug", { params: { slug: /^[^/]{1,200}$/ }, q: "*", body: raw({ ct: ["application/x-www-form-urlencoded"], max: 64 * 1024 }), why: "published pages: visitors' links may carry any query (generic checks); forms post urlencoded fields that src/publish.js reads field by field" });
@@ -103,27 +105,27 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", "/admin/oidc/jwks.json");
   add("POST", "/admin/oidc/backchannel-logout", { body: raw({ ct: ["application/x-www-form-urlencoded"], max: 64 * 1024 }), why: "a signed logout token (src/int-gov-oidc.js verifies it)" });
   const A = "/admin/api";
-  const ADMIN_PASS = why => P(why, 16 * 1024);
+  const ADMIN_PASS = (why, ...scalars) => P(why, 16 * 1024, scalars.length ? { scalars } : {});
   add("GET", A + "/state");
   add("POST", A + "/bootstrap", { body: J(S.obj({ setupKey: S.str({ max: 512 }), name: S.str({ max: 64, nfc: true }), password: S.str({ max: 1024 }), bearer: S.bool() }), 16 * 1024) });
   add("POST", A + "/login", { body: J(S.obj({ name: S.str({ max: 256, nfc: true }), password: S.str({ max: 1024 }), bearer: S.bool() }), 16 * 1024) });
   add("POST", A + "/login/mfa", { body: J(S.obj({ code: S.str({ max: 32 }), recovery: S.str({ max: 64 }) }), 16 * 1024) });
   add("POST", A + "/login/passkey", { body: ADMIN_PASS("a WebAuthn assertion (src/webauthn.js checks it)") });
   add("POST", A + "/webauthn/auth/options", { body: ADMIN_PASS("WebAuthn options request") });
-  add("POST", A + "/webauthn/register/:step", { params: { step: /^(?:options|verify)$/ }, body: ADMIN_PASS("WebAuthn registration (src/webauthn.js)") });
+  add("POST", A + "/webauthn/register/:step", { params: { step: /^(?:options|verify)$/ }, body: ADMIN_PASS("WebAuthn registration (src/webauthn.js)", "code", "name") });
   add("GET", A + "/passkeys"); add("PATCH", A + "/passkeys/:id", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 16 * 1024) });
-  add("DELETE", A + "/passkeys/:id", { body: ADMIN_PASS("step-up fields (a current second factor: code or assertion)") });
+  add("DELETE", A + "/passkeys/:id", { body: ADMIN_PASS("step-up fields (a current second factor: code or assertion)", "code") });
   add("POST", A + "/logout", { body: EMPTY });
   add("POST", A + "/totp/:step", { params: { step: /^(?:new|confirm)$/ }, body: J(S.obj({ code: S.str({ max: 32 }), password: S.str({ max: 1024 }), assertion: S.any("a passkey assertion for the step-up (src/admin.js stepUp; src/webauthn.js checks it)") }), 16 * 1024) });
-  add("POST", A + "/recovery-codes", { body: ADMIN_PASS("step-up fields (password or a second factor)") });
+  add("POST", A + "/recovery-codes", { body: ADMIN_PASS("step-up fields (password or a second factor)", "code") });
   add("GET", A + "/sessions"); add("DELETE", A + "/sessions/:id", { body: EMPTY });
-  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin.js checks each)") });
+  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin.js checks each)", "name", "password") });
   add("DELETE", A + "/admins/:id", { body: EMPTY });
   add("POST", A + "/admins/:id/policy", { body: J(S.obj({ requirePhishingResistant: S.bool() }), 16 * 1024) });
-  add("GET PUT POST", A + "/settings", { body: ADMIN_PASS("the server-wide sign-in policy") });
+  add("GET PUT POST", A + "/settings", { body: ADMIN_PASS("the server-wide sign-in policy", "requirePhishingResistant") });
   add("GET", A + "/audit", { q: { limit: INT_Q, action: S.str({ max: 80 }), actor: S.str({ max: 200 }), result: S.str({ max: 20 }), since: DATE, q: TEXT_Q } }); // src/audit-log.js read filters
   add("GET", A + "/audit/verify");
-  add("GET", A + "/ha"); add("POST", A + "/ha/promote", { body: ADMIN_PASS("promotion confirmation") });
+  add("GET", A + "/ha"); add("POST", A + "/ha/promote", { body: ADMIN_PASS("promotion confirmation", "confirm") });
   add("GET", A + "/features"); add("GET", A + "/devices"); add("GET", A + "/spaces");
   add("GET", A + "/accounts", { q: { limit: INT_Q } });
   add("GET", A + "/accounts/:id"); add("POST", A + "/accounts/:id/delete", { body: J(S.obj({ confirm: S.bool(), purge: S.bool(), reason: S.str({ max: 500 }) }), 16 * 1024) });
@@ -133,16 +135,16 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("DELETE", A + "/libraries/:id/tokens/:kind/:tid", { body: EMPTY });
   add("DELETE", A + "/libraries/:id/devices/:did", { q: { wipe: BOOLISH }, body: EMPTY });
   // package p-edge (src/edge.js): status incidents, abuse stats / bans / reports
-  add("GET POST", A + "/status/incidents", { body: P("an incident (src/edge-status.js checks each field)", 64 * 1024) });
-  add("PATCH DELETE", A + "/status/incidents/:id", { body: P("incident changes (src/edge-status.js)", 64 * 1024) });
-  add("POST", A + "/status/incidents/:id/updates", { body: P("an incident update (src/edge-status.js)", 64 * 1024) });
-  add("GET", A + "/abuse/stats"); add("GET POST", A + "/abuse/bans", { body: P("a ban (src/edge.js checks kind, value, reason, expiry)", 16 * 1024) });
+  add("GET POST", A + "/status/incidents", { body: PS("an incident (src/edge-status.js checks each field)", 64 * 1024, "kind", "title", "impact", "status", "startsAt", "endsAt", "message") });
+  add("PATCH DELETE", A + "/status/incidents/:id", { body: PS("incident changes (src/edge-status.js)", 64 * 1024, "title", "impact", "startsAt", "endsAt") });
+  add("POST", A + "/status/incidents/:id/updates", { body: PS("an incident update (src/edge-status.js)", 64 * 1024, "status", "message") });
+  add("GET", A + "/abuse/stats"); add("GET POST", A + "/abuse/bans", { body: PS("a ban (src/edge.js checks kind, value, reason, expiry)", 16 * 1024, "key", "minutes") });
   add("DELETE", A + "/abuse/bans/:id", { body: EMPTY });
   add("GET", A + "/abuse/reports", { q: { status: S.str({ max: 40 }) } });
-  add("POST", A + "/abuse/reports/:id", { body: P("a report decision (src/edge-reports.js)", 16 * 1024) });
+  add("POST", A + "/abuse/reports/:id", { body: PS("a report decision (src/edge-reports.js)", 16 * 1024, "action") });
   // package p-billing (src/billing.js)
   add("GET", A + "/billing"); add("GET", A + "/billing/subscriptions", { q: { limit: INT_Q, status: S.str({ max: 40 }) } });
-  add("POST", A + "/billing/:kind/:id/plan", { params: { kind: /^(?:accounts|orgs)$/ }, body: P("a plan change (src/billing.js checks the plan id)", 16 * 1024) });
+  add("POST", A + "/billing/:kind/:id/plan", { params: { kind: /^(?:accounts|orgs)$/ }, body: PS("a plan change (src/billing.js checks the plan id)", 16 * 1024, "plan") });
 
   /* ---------------- hosted accounts (src/accounts.js; same origin, session cookie + CSRF) ---------------- */
   const AC = "/account/api";
@@ -150,35 +152,35 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   const PASSPHRASE = S.str({ max: 1024 });
   const EMAIL = S.str({ max: 320, nfc: true });
   add("GET", AC, { why: "the account API root (404 from src/accounts.js)" }); add("GET", AC + "/info");
-  add("POST", AC + "/signup", { body: P("sign-up fields (e-mail, passphrase, proof of work, invite): src/accounts.js checks each", 8192) });
+  add("POST", AC + "/signup", { body: PS("sign-up fields (e-mail, passphrase, proof of work, invite): src/accounts.js checks each", 8192, "email", "passphrase") });
   add("POST", AC + "/verify", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE })) });
-  add("POST", AC + "/signin", { body: P("sign-in fields (e-mail, passphrase, second factor, bearer): src/accounts.js", 8192) });
+  add("POST", AC + "/signin", { body: PS("sign-in fields (e-mail, passphrase, second factor, bearer): src/accounts.js", 8192, "email", "passphrase") });
   add("POST", AC + "/signin/passkey/options", { body: P("WebAuthn options request", 8192) });
   add("POST", AC + "/signin/passkey", { body: P("a WebAuthn assertion (src/webauthn.js)", 16384) });
   add("POST", AC + "/reset-request", { body: PUBACC(S.obj({ email: EMAIL })) });
-  add("POST", AC + "/reset", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE })) });
+  add("POST", AC + "/reset", { body: PUBACC(S.obj({ token: S.str({ max: 512 }), passphrase: PASSPHRASE, signOutAll: S.bool() })) });
   add("POST", AC + "/signout", { body: EMPTY });
   add("GET", AC + "/me");
   add("POST", AC + "/passphrase", { body: PUBACC(S.obj({ current: PASSPHRASE, passphrase: PASSPHRASE })) });
   add("GET", AC + "/sessions"); add("DELETE", AC + "/sessions/:id", { body: EMPTY });
-  add("POST", AC + "/passkeys/options", { body: P("step-up fields and WebAuthn options", 8192) });
-  add("POST", AC + "/passkeys", { body: P("a WebAuthn registration (src/webauthn.js)", 16384) });
+  add("POST", AC + "/passkeys/options", { body: PS("step-up fields and WebAuthn options", 8192, "passphrase") });
+  add("POST", AC + "/passkeys", { body: PS("a WebAuthn registration (src/webauthn.js)", 16384, "name") });
   add("DELETE", AC + "/passkeys/:id", { body: EMPTY });
-  add("GET POST", AC + "/devices", { body: P("an account device (src/accounts.js deviceRoute)", 8192) });
+  add("GET POST", AC + "/devices", { body: PS("an account device (src/accounts.js deviceRoute)", 8192, "account", "id", "credential", "name", "platform") });
   add("DELETE", AC + "/devices/:id", { body: EMPTY });
-  add("POST", AC + "/export", { body: P("step-up fields", 8192) });
-  add("POST", AC + "/delete", { body: P("step-up fields", 8192) });
+  add("POST", AC + "/export", { body: PS("step-up fields", 8192, "passphrase") });
+  add("POST", AC + "/delete", { body: PS("step-up fields", 8192, "passphrase") });
   add("POST", AC + "/delete/cancel", { body: EMPTY });
   add("GET POST", AC + "/orgs", { body: P("a new organisation (src/account-orgs.js)", 8192) });
-  add("POST", AC + "/orgs/accept", { body: P("an organisation invite (src/account-orgs.js)", 8192) });
-  add("GET PATCH DELETE", AC + "/orgs/:id", { body: P("organisation changes (src/account-orgs.js)", 8192) });
-  add("GET POST", AC + "/orgs/:id/invites", { body: P("an organisation invite (src/account-orgs.js)", 8192) });
+  add("POST", AC + "/orgs/accept", { body: PS("an organisation invite (src/account-orgs.js)", 8192, "token") });
+  add("GET PATCH DELETE", AC + "/orgs/:id", { body: PS("organisation changes (src/account-orgs.js)", 8192, "passphrase") });
+  add("GET POST", AC + "/orgs/:id/invites", { body: PS("an organisation invite (src/account-orgs.js)", 8192, "email", "role") });
   add("DELETE", AC + "/orgs/:id/invites/:iid", { body: EMPTY });
-  add("PATCH DELETE", AC + "/orgs/:id/members/:mid", { body: P("a member change (src/account-orgs.js)", 8192) });
-  add("POST", AC + "/orgs/:id/transfer", { body: P("a transfer (src/account-orgs.js)", 8192) });
-  add("GET POST", AC + "/orgs/:id/spaces", { body: P("an organisation space (src/account-orgs.js)", 8192) });
+  add("PATCH DELETE", AC + "/orgs/:id/members/:mid", { body: PS("a member change (src/account-orgs.js)", 8192, "role") });
+  add("POST", AC + "/orgs/:id/transfer", { body: PS("a transfer (src/account-orgs.js)", 8192, "passphrase", "to") });
+  add("GET POST", AC + "/orgs/:id/spaces", { body: PS("an organisation space (src/account-orgs.js)", 8192, "spaceId") });
   add("DELETE", AC + "/orgs/:id/spaces/:sid", { body: EMPTY });
-  add("GET", AC + "/billing"); add("POST", AC + "/billing/:op", { params: { op: /^(?:checkout|portal|cancel|resume)$/ }, body: P("a billing request (src/billing.js appRoute)", 8192) });
+  add("GET", AC + "/billing"); add("POST", AC + "/billing/:op", { params: { op: /^(?:checkout|portal|cancel|resume)$/ }, body: PS("a billing request (src/billing.js appRoute)", 8192, "org", "plan", "interval") });
   add("POST", "/billing/stripe/webhook", { body: raw({ ct: ["application/json"], max: 1024 * 1024 }), why: "the Stripe-Signature HMAC covers the exact bytes: verified before parsing (src/billing-stripe.js)" });
 
   /* ---------------- the public API (src/int-api.js; its own route table) ---------------- */
@@ -297,16 +299,16 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("POST", V + "/integrations/omniproject/notify/test", { body: EMPTY });
   add("POST", V + "/integrations/omniproject/sync", { body: EMPTY });
   add("POST DELETE", V + "/integrations/omniproject/webhook", { body: INT("webhook settings") });
-  add("GET", V + "/push"); add("POST", V + "/push/subscriptions", { body: INT("a Web Push subscription: src/w10-int.js cleanSub rebuilds it") });
+  add("GET", V + "/push"); add("POST", V + "/push/subscriptions", { body: INT("a Web Push subscription: src/push-hooks.js cleanSub rebuilds it") });
   add("DELETE", V + "/push/subscriptions", { body: J(S.obj({ endpoint: S.str({ max: 4096 }) })) });
   add("DELETE", V + "/push/subscriptions/:id", { body: EMPTY });
   add("POST", V + "/push/test", { body: EMPTY });
-  add("GET PATCH PUT", V + "/hooks", { body: INT("outgoing webhooks: src/w10-int.js patchHooks keeps known fields only") });
+  add("GET PATCH PUT", V + "/hooks", { body: INT("outgoing webhooks: src/push-hooks.js patchHooks keeps known fields only") });
   add("POST", V + "/hooks/test", { body: J(S.obj({ id: S.str({ max: 200 }) })) });
-  add("GET PUT PATCH DELETE", V + "/hooks/before", { body: INT("the before-write hook (src/w10-int.js patchBefore)") });
+  add("GET PUT PATCH DELETE", V + "/hooks/before", { body: INT("the before-write hook (src/push-hooks.js patchBefore)") });
   add("POST", V + "/hooks/incoming", { body: J(S.obj({ label: S.maybe(LABEL) })) });
   add("DELETE", V + "/hooks/incoming/:id", { body: EMPTY });
-  add("POST", V + "/hooks/slack/:act", { params: { act: /^(?:test|send)$/ }, body: INT("a Slack message (src/w10-int.js slackSend)") });
+  add("POST", V + "/hooks/slack/:act", { params: { act: /^(?:test|send)$/ }, body: INT("a Slack message (src/push-hooks.js slackSend)") });
   add("GET POST DELETE", V + "/hooks/slack/capture", { body: EMPTY });
   add("POST", V + "/hooks/flush", { body: EMPTY });
   add("POST", V + "/plugins/fetch", { body: J(S.obj({ url: S.str({ max: 4096 }) })) });
@@ -354,7 +356,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET POST", V + "/spaces/:id/chat", { params: SPID, q: { since: INT_Q, after: INT_Q, limit: INT_Q, before: INT_Q }, body: P("a chat operation (src/space-collab.js checks it; e2e: boxShape)", 64 * 1024) });
   add("POST", V + "/spaces/:id/notify", { params: SPID, body: P("a mention notice (src/space-collab.js notify)", 64 * 1024) });
   add("GET", V + "/spaces/:id/inbox", { params: SPID, q: { since: INT_Q, after: INT_Q, limit: INT_Q } });
-  add("GET POST DELETE", V + "/spaces/:id/push", { params: SPID, body: P("a member's push subscription (src/w10-int.js cleanSub)", 64 * 1024) });
+  add("GET POST DELETE", V + "/spaces/:id/push", { params: SPID, body: P("a member's push subscription (src/push-hooks.js cleanSub)", 64 * 1024) });
   add("GET", V + "/spaces/:id/shared", { params: SPID });
   add("GET PUT", V + "/spaces/:id/shared/:pid", { params: Object.assign({ pid: /^[A-Za-z0-9_.:-]{1,80}$/ }, SPID), body: P("a shared page's new content (src/space-share.js writeShared checks it)", "maxJsonBody") });
   add("GET POST", V + "/spaces/:id/shares", { params: SPID, body: J(S.obj({ page: S.str({ max: 80 }), member: S.str({ max: 80 }), level: S.maybe(S.str({ max: 20 })) }), 16 * 1024) });
@@ -386,7 +388,7 @@ const MESSAGES = {
     types: {
       presence: S.obj({ kind: S.str(), tab: TAB, view: S.maybe(S.str({ max: 200 })), rec: S.maybe(REC), on: S.bool() }),
       cursor: S.obj({ kind: S.str(), tab: TAB, rec: REC, field: S.str({ max: 20 }), seg: S.int({ min: 0, max: 999 }), a: POS, h: POS, canvas: S.obj({ x: S.num(), y: S.num() }), sel: S.arr(S.str({ max: 80 }), { max: 200 }), out: S.bool() }, { req: ["kind", "rec"] }),
-      op: S.obj(Object.assign({ kind: S.str(), tab: TAB, q: S.int({ min: 0, max: 1e9 }), ops: S.arr(S.any("seq-text ops: vendor/seq-text.js validOps rebuilds them"), { min: 1, max: 200 }) }, SESSION), { req: ["kind", "rec", "block", "base", "ops"] }),
+      op: S.obj(Object.assign({ kind: S.str(), tab: TAB, q: S.int({ min: 0, max: 1e9 }), ops: S.arr(S.any("live-text ops: vendor/live-text.js validOps rebuilds them"), { min: 1, max: 200 }) }, SESSION), { req: ["kind", "rec", "block", "base", "ops"] }),
       sync: S.obj(Object.assign({ kind: S.str(), tab: TAB, want: S.bool(), to: S.str({ max: 40 }), toTab: S.maybe(TAB), nonce: S.str({ max: 16 }), part: S.int({ min: 0, max: 63 }), parts: S.int({ min: 1, max: 64 }), state: S.str({ max: 3600 }) }, SESSION), { req: ["kind", "rec", "block", "base"] }),
       changed: S.obj({ kind: S.str(), tab: TAB }),
       sealed: S.obj({ kind: S.str(), tab: TAB, w: S.bool(), epoch: S.int({ min: 1, max: 1e9 }), kid: S.str({ max: 26 }), ctr: S.int({ min: 1 }), iv: S.str({ max: 16 }), data: S.str({ min: 1, max: 3600 }), sig: S.str({ max: 120 }), to: S.str({ max: 40 }), toTab: S.maybe(TAB) }, { req: ["kind", "epoch", "kid", "ctr", "iv", "data"] }),
