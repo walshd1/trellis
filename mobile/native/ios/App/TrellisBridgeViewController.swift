@@ -1,6 +1,7 @@
 // Round 10 clean-room build: registers the app's own Capacitor plugins (App Group files, EventKit calendar, name resolution,
 // on-device speech recognition).
-// scripts/setup-native.js points Main.storyboard at this class instead of CAPBridgeViewController.
+// scripts/setup-native.js adds this file to the App target and makes the template's CapacitorView.swift create this
+// class instead of CAPBridgeViewController (capacitorViewWithBridge; Main.storyboard in templates that still have one).
 import Capacitor
 import UIKit
 

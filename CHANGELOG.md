@@ -18,6 +18,28 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   suggests three. The coach is rule-based and local: no data leaves the device and no AI provider is needed. Its
   wording never counts missed days. New per-device settings `coach` and `coachMode`. English only for now. Tests:
   app/test/coach-core.test.js (COA-01 to 16), app/test/coach.smoke.js (COS-01 to 11).
+- iOS: "Share to Trellis" is built. `mobile/scripts/setup-native.js` adds the Share Extension to the generated Xcode
+  project as a target of its own (`pbxprojWithShareExtension`: bundle id `app.trellis.tasks.share`, built from
+  `ios/App/ShareExtension`, a dependency of the App target and embedded in it), and gives the app and the extension
+  the App Group entitlement they share the capture queue through. Before, the sources were copied and the target had
+  to be made by hand. A signed build now needs a provisioning profile for each of the two bundle ids, with the App
+  Groups capability; `TRELLIS_IOS_SHARE_EXTENSION=0` leaves the extension and the entitlement out.
+  Tests: app/test/setup-native.test.js SN-07.
+- iOS: the app's own Swift code is now part of the build. `mobile/scripts/setup-native.js` copied the plug-ins
+  (App Group, calendar, name resolution, speech), the capture queue and the Shortcuts intents into the generated
+  project but put them in no target, and it pointed a `Main.storyboard` at the bridge view controller that the
+  Capacitor template no longer has, so the plug-ins were neither compiled nor registered. The script now adds the
+  files to the App target (`pbxprojWithSources`) and makes the template's `CapacitorView.swift` create
+  `TrellisBridgeViewController` (`capacitorViewWithBridge`); it stops when neither hook exists. Tests: app/test/setup-native.test.js SN-05, SN-06.
+- CI: a CodeQL scan of the iOS shell's Swift code (`.github/workflows/codeql-swift.yml`): it generates the Capacitor
+  Xcode project, builds it unsigned on macOS, prints each finding and fails on one in the app's own code. Nothing is
+  uploaded, because GitHub refuses CodeQL results from a workflow while default setup is on. Weekly, by hand, and
+  when the Swift sources or mobile dependencies change on main. Checked by scripts/ci-policy.test.js (CIP-02).
+- Desktop (Linux): zbus 6.9.0 for the app's own D-Bus use (the device calendar, src/devcal.rs) and for notify-rust,
+  which fixes RUSTSEC-2026-0724 there. zbus 6 has no blocking API, so each call now runs with `zbus::block_on`.
+  zbus 5.19.0 (the Tauri 2 notification, opener and single-instance plug-ins) and 4.4.0 (keyring 3's secret-service)
+  remain in the lock file until those crates release with a patched zbus, so the Cargo audit still reports them.
+  Tests: the desktop unit tests, cargo check and clippy.
 - Coach, keeping the list short and learning what works: a record on the device of which technique was used on which
   task (Start for 5 minutes, if-then plan, Picture it then plan, a named next action, the day plan), and "What your
   history says" now shows whether the list grew or shrank in the last week, how much of the day plans got done, and
@@ -89,6 +111,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Tests: the next-action-prompt case (choices CHO-K05) drove the installed fake clock past the prompt's 350 ms timer
+  with `runFor` instead of waiting real wall-clock time, so it no longer flaked on WebKit in CI (where the realistic
+  clock's auto-advance lags under load).
+- End-to-end encrypted spaces: a sync batch from a device the signed member list does not hold is now dropped and its
+  place passed — the same as a removed or demoted member's batch — so one such batch in the relay no longer stops the
+  space's sync (R13S-05).
+- Restore from backup (Replace): the backup's library content and preferences are restored, but this device keeps its
+  own sync, AI, integration, custom-CSS and plug-in-list settings rather than taking them from the file (RSS-01..03).
+- Server: a project-scoped API token or MCP grant can no longer open a new project through Quick Add's `+name` syntax.
+  Adding a task whose text names a project the credential is not scoped to is refused with 403, the same as naming an
+  out-of-scope project directly; an unscoped credential still creates the project as before.
+- Server (outgoing requests): the request time limit now covers host-name resolution, so a slow resolver can no longer
+  hold a safe-fetch request open past its deadline, and aborting the request interrupts the name lookup as well.
+- Server (cluster): a library move's destination now pulls only from an address the cluster map lists. The move command
+  names the source node's address; requiring it to match a known member keeps the file fetch inside the roster
+  (O-UN-12).
+- Server (push): a push subscription's request-derived base address is trimmed of trailing slashes in linear time, so a
+  long run of slashes can no longer make the trim slow (SEC-I21).
 - After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
   library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
   deleted. The trigger is now read from the list of old copies itself (RTS-04).

@@ -131,10 +131,13 @@ function quickAddOptions(s, now) {
 }
 
 /** Parse quick-add text with the app's parser into task fields (may create a project, as the app does). */
-function fieldsFromQuickAdd(s, input, now) {
+function fieldsFromQuickAdd(s, input, now, { allowProjectCreation = true } = {}) {
   const p = QuickAdd.parse(String(input).trim(), quickAddOptions(s, now));
   const f = { title: p.title || String(input).trim() };
-  if (p.newProjectName) f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
+  if (p.newProjectName) {
+    if (!allowProjectCreation) throw new HttpError(403, "this credential cannot create projects");
+    f.projectId = createProject(s, { name: p.newProjectName.replace(/_/g, " ") }, now).id;
+  }
   ["projectId", "sectionId", "areaId", "priority", "energy", "estimate", "start", "due", "planned", "end", "reviewAt", "recurrence", "notes", "status", "focused", "starred", "assignee"].forEach(k => { if (p[k] !== undefined && p[k] !== null) f[k] = p[k]; });
   if (p.contexts && p.contexts.length) f.contexts = p.contexts;
   if (p.tags && p.tags.length) f.tags = p.tags;
