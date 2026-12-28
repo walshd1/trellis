@@ -116,6 +116,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   space's sync (R13S-05).
 - Restore from backup (Replace): the backup's library content and preferences are restored, but this device keeps its
   own sync, AI, integration, custom-CSS and plug-in-list settings rather than taking them from the file (RSS-01..03).
+- Server: a project-scoped API token or MCP grant can no longer open a new project through Quick Add's `+name` syntax.
+  Adding a task whose text names a project the credential is not scoped to is refused with 403, the same as naming an
+  out-of-scope project directly; an unscoped credential still creates the project as before.
+- Server (outgoing requests): the request time limit now covers host-name resolution, so a slow resolver can no longer
+  hold a safe-fetch request open past its deadline, and aborting the request interrupts the name lookup as well.
 - After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
   library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
   deleted. The trigger is now read from the list of old copies itself (RTS-04).
