@@ -111,6 +111,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Tests: the next-action-prompt case (choices CHO-K05) drove the installed fake clock past the prompt's 350 ms timer
+  with `runFor` instead of waiting real wall-clock time, so it no longer flaked on WebKit in CI (where the realistic
+  clock's auto-advance lags under load).
 - End-to-end encrypted spaces: a sync batch from a device the signed member list does not hold is now dropped and its
   place passed — the same as a removed or demoted member's batch — so one such batch in the relay no longer stops the
   space's sync (R13S-05).
