@@ -132,19 +132,28 @@ function readNdjson(url, opts, onLine) {
     req.end();
   });
 }
-/** An address as origin + path, trailing slashes dropped, for comparing two node URLs; null when it does not parse. */
-function addrKey(u) { try { const x = new URL(String(u)); return x.origin + x.pathname.replace(/\/+$/, ""); } catch (e) { return null; } }
-/**
- * True when `from` is the url or standby of a node the map lists (compared by origin and path, trailing slashes ignored).
- * A library move pulls files from the address a move command names; requiring that address to be a known cluster member
- * keeps the pull inside the roster, so the move command cannot point a node's fetch at an address outside the cluster.
- * nodes is the array map.nodes() returns. Tests: test/cluster-unit.test.js (O-UN-12).
- */
-function knownSource(from, nodes) {
-  const want = addrKey(from);
-  if (!want) return false;
-  for (const n of nodes || []) if (n && (addrKey(n.url) === want || (n.standby && addrKey(n.standby) === want))) return true;
-  return false;
+/** Strict HTTP(S) node base address, without credentials, query or fragment; null if invalid. */
+function canonicalNodeBase(raw) {
+  if (typeof raw !== "string" || /[\u0000-\u0020\u007f\\?#]/.test(raw)) return null;
+  const authority = /^https?:\/\/([^/]+)(?:\/|$)/i.exec(raw);
+  if (!authority || authority[1].includes("@")) return null;
+  let u; try { u = new URL(raw); } catch (e) { return null; }
+  if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) return null;
+  return u.origin + u.pathname.replace(/\/+$/, "");
 }
+/** Resolve a move source to the canonical URL of a listed node or standby, never the caller's original address.
+ * Private cluster addresses are intentional; the authenticated node roster is the destination trust boundary.
+ * Tests: test/cluster-unit.test.js (O-UN-12). */
+function resolveKnownSource(from, nodes) {
+  const want = canonicalNodeBase(from);
+  if (!want) return null;
+  for (const n of nodes || []) if (n) {
+    const primary = canonicalNodeBase(n.url), standby = canonicalNodeBase(n.standby);
+    if (primary === want) return primary;
+    if (standby === want) return standby;
+  }
+  return null;
+}
+function knownSource(from, nodes) { return resolveKnownSource(from, nodes) !== null; }
 
-module.exports = { NODE_HEADER, agentFor, closeAgents, isPrivateIp, plainHttpOk, nodeTokenOk, bearerOf, request, readNdjson, clusterCa, knownSource };
+module.exports = { NODE_HEADER, agentFor, closeAgents, isPrivateIp, plainHttpOk, nodeTokenOk, bearerOf, request, readNdjson, clusterCa, canonicalNodeBase, resolveKnownSource, knownSource };

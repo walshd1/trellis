@@ -211,10 +211,11 @@ test("O-UN-11 a move's forward step keeps one error per step: a release that wor
   assert.deepEqual((await run({ "/_cluster/move/activate": ok, "/_cluster/move/release": ok })).err, null);
 });
 
-test("O-UN-12 knownSource accepts only a node the map lists (a move's source address stays inside the roster)", () => {
+test("O-UN-12 knownSource accepts only a node the map lists (a move's source address stays inside the roster)", async t => {
   const nodes = [
     { id: "n1", url: "http://10.0.0.1:8787", standby: "http://10.0.0.9:8787" },
     { id: "n2", url: "https://node2.internal:8443" },
+    { id: "n3", url: "https://node3.example/cluster" },
   ];
   // a listed node's url, with or without a trailing slash, and a listed standby
   assert.equal(net.knownSource("http://10.0.0.1:8787", nodes), true);
@@ -228,4 +229,20 @@ test("O-UN-12 knownSource accepts only a node the map lists (a move's source add
   assert.equal(net.knownSource("not a url", nodes), false);
   assert.equal(net.knownSource("http://10.0.0.1:8787", []), false, "an empty roster allows nothing");
   assert.equal(net.knownSource("", null), false);
+  assert.equal(net.resolveKnownSource("https://NODE3.example:443/cluster///", nodes), "https://node3.example/cluster");
+  assert.equal(net.resolveKnownSource("http://10.0.0.9:8787/", nodes), "http://10.0.0.9:8787", "standby resolves to roster URL");
+  assert.equal(net.resolveKnownSource("https://node3.example/other", nodes), null, "different path refused");
+  const { createNsPuller } = require("../src/cluster/move-pull");
+  const ns = "a".repeat(64);
+  for (const invalid of ["https://node3.example/cluster?x=1", "https://node3.example/cluster#part",
+    "https://node3.example/cluster?", "https://node3.example/cluster#", "https://user:pass@node3.example/cluster",
+    "https://@node3.example/cluster", "file:///cluster", "ftp://node3.example/cluster", "https:///node3.example/cluster",
+    "not a url", null]) {
+    assert.equal(net.resolveKnownSource(invalid, nodes), null, "invalid base rejected");
+    assert.throws(() => createNsPuller({ dataDir: ".", from: invalid, token: TOKEN, ns }), { code: "bad_from" });
+  }
+  const read = t.mock.method(net, "readNdjson", async () => 418);
+  const p = createNsPuller({ dataDir: ".", from: "https://NODE3.example:443/cluster///", token: TOKEN, ns });
+  await assert.rejects(p.verify(), /manifest answered 418/);
+  assert.equal(read.mock.calls[0].arguments[0], "https://node3.example/cluster/v1/replica/manifest?ns=" + ns);
 });
