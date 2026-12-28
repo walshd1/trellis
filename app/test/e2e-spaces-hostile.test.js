@@ -59,13 +59,13 @@ T("R13-01 a removed admin's roster op on old parents (back-dated or not) never l
       const so = await O.e2e.refresh(true), se = await E.e2e.refresh(true);
       assert.strictEqual(so.member(Z.me.kid), null, "the owner's roster does not hold the removed admin's add"); assert.strictEqual(se.member(Z.me.kid), null);
       assert.ok(["at", "revoked"].includes(so.ignored.get(back.id)), so.ignored.get(back.id));
-      // Z's batch under epoch 1 (the removed admin's old key) is refused
+      // Z's batch under epoch 1 (the removed admin's old key): Z's add was ignored, so Z is in no roster position; its
+      // batch is dropped (unknown signer), its content never applied, and the sync is not stopped by it
       const ring = TS.Keyring({}); const zc = ring.channel("space:" + O.spaceId); await zc.setKey(1, raw1);
       const evil = await zc.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: Object.assign(clone(O.Store.get("tasks", "base")), { title: "written by the removed admin", updatedAt: Date.now() + 60000 }) }] }), { node: zNode, vector: {}, epoch: 1 }, Z.signer);
       O.hook = json => { json.batches = [evil].concat(json.batches || []); return json; };
-      let err = null; try { await O.engine().sync(); } catch (e) { err = e; } O.hook = null;
-      assert.ok(err && /unknown_signer|node_not_owned/.test(err.code), "the injected batch is refused: " + (err && err.code));
-      assert.strictEqual(O.Store.get("tasks", "base").title, "base");
+      await O.engine().sync(); O.hook = null;
+      assert.strictEqual(O.Store.get("tasks", "base").title, "base", "the injected batch is not applied");
       // a rotation now (its parents include the injected op) wraps to nobody added concurrently
       const seen = spyRoster(srv);
       try { await O.e2e.rotate(); } catch (e) { /* the honest server refuses an op naming parents it does not hold */ }
