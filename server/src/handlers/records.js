@@ -66,7 +66,7 @@ function createRecords({ config, service }) {
         if (typeof body.input === "string" && body.input.length > 2000) throw new HttpError(400, "input is too long");
         const r = await service.mutate(ns, (s, n) => {
           let fields, explicitStatus, parsed;
-          if (typeof body.input === "string") ({ fields, explicitStatus, parsed } = T.fieldsFromQuickAdd(s, body.input, n));
+          if (typeof body.input === "string") ({ fields, explicitStatus, parsed } = T.fieldsFromQuickAdd(s, body.input, n, { allowProjectCreation: !lim }));
           else fields = { title: body.title.trim() };
           const extra = T.cleanTaskFields(props, { allowTitle: false });
           if ("status" in extra) explicitStatus = true;

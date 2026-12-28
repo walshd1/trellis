@@ -212,7 +212,7 @@ Trellis UI shell, part 1 of 9, the extension points
 
 - Loads: start-up
 - Defines (main: `Hooks`): `ROUTES`, `BODY`, `ACT`, `AFTER`, `AFTER_LAST`, `NAV_EXTRA`, `DRAWER_SECTIONS`, `ROW_META`, `SETTINGS_SECTIONS`, `SF_DENY`, `SettingsFile`, `SIDE_AFTER`, `ALERT_AFTER`, `BUCKET_MENU`, `DROP_TARGETS`, `NEXT_ACTION_SKIP`, `CHOICES`, `filterMode`, `plainDateField`, `URL_ACTIONS`, `MODAL_AFTER`, `PLUGIN_BOOT`, `SOURCE_LABELS`, `RENDER_PARTS`, `HELP_SECTIONS`, `PALETTE_PROVIDERS`, `regOrdered`, `hookAdd`, `Hooks`, `Pipes`, `Layers`, `entryLayers`, `actLayers`, `m`, `bodyLayers`, `PAL_EXTRA`
-- Tests: ai-switch.smoke.js*, arch.test.js, codemap.test.js, device-pairing.test.js*, edgeless-split.test.js*, extension-order.smoke.js*, features.smoke.js, fixes-ui.smoke.js, globals.smoke.js, hooks-pipes.test.js, i18n-extra.build.test.js, input-safety.test.js, key-derivation.smoke.js*, lazy-features-security.smoke.js*, lazy-groups.smoke.js, lazy.smoke.js, list-markup.smoke.js, load-order.test.js*, mindwtr-gaps.smoke.js*, redteam-client.smoke.js, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-redraw.smoke.js, storage-full.smoke.js*, sync-writer-tab.test.js*, task-list-polish.smoke.js, taskwarrior-b.smoke.js*, ui-flows.smoke.js, wave5-data.smoke.js
+- Tests: ai-switch.smoke.js*, arch.test.js, codemap.test.js, device-pairing.test.js*, edgeless-split.test.js*, extension-order.smoke.js*, features.smoke.js, fixes-ui.smoke.js, globals.smoke.js, hooks-pipes.test.js, i18n-extra.build.test.js, input-safety.test.js, key-derivation.smoke.js*, lazy-features-security.smoke.js*, lazy-groups.smoke.js, lazy.smoke.js, list-markup.smoke.js, load-order.test.js*, mindwtr-gaps.smoke.js*, redteam-client.smoke.js, restore-settings.test.js, save-errors.smoke.js*, save-errors.test.js*, settings-file.smoke.js*, settings-redraw.smoke.js, storage-full.smoke.js*, sync-writer-tab.test.js*, task-list-polish.smoke.js, taskwarrior-b.smoke.js*, ui-flows.smoke.js, wave5-data.smoke.js
 
 <a id="f-js-core-ui-lazy-js"></a>
 ### js/core/ui-lazy.js
@@ -496,7 +496,7 @@ Trellis sync merge: the pure snapshot merge shared by the app and the sync serve
 
 - Loads: start-up
 - Defines: `TrellisSyncMerge`, `SafeJSON`
-- Tests: agenda-core.test.js, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, edgeless-merge.test.js, edit-merge.test.js, features.test.js, hlc.test.js, inbound.test.js, link-providers.test.js, p2p-converge.test.js, p2p-gc.test.js, r16.test.js, safe-json.test.js, settings-meta.smoke.js, settings-meta.test.js, settings-schemas.test.js, spaces-e2e.test.js, startup-split.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-freshness.test.js, sync-merge.test.js, sync-props.test.js, sync-split.test.js, task-list-polish.test.js, uda.test.js
+- Tests: agenda-core.test.js, crdt-converge.test.js, crdt-fields.test.js, crdt.test.js, edgeless-merge.test.js, edit-merge.test.js, features.test.js, hlc.test.js, inbound.test.js, link-providers.test.js, p2p-converge.test.js, p2p-gc.test.js, r16.test.js, restore-settings.test.js, safe-json.test.js, settings-meta.smoke.js, settings-meta.test.js, settings-schemas.test.js, spaces-e2e.test.js, startup-split.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta.test.js, sync-freshness.test.js, sync-merge.test.js, sync-props.test.js, sync-split.test.js, task-list-polish.test.js, uda.test.js
 
 <a id="f-js-sync-sync-js"></a>
 ### js/sync/sync.js
@@ -633,7 +633,7 @@ The user's sync server for the app (PagesStore
 Live push from the sync server
 
 - Loads: start-up; From js/wave10-data.js (step 3), at its slot in section order. ServerFeatures.push is read by js/sync/live-upload-switch.js and wave11-perf.js. Notes its own syncs' end on Hooks "sync:after" (step 5; it wrapped syncNow); its Hooks "tracking:after" listener (publish presence) runs after js/tasks/tracking-presence-sooner.js's (step 5); its Settings section keeps its order.
-- Tests: features.smoke.js, inbound-coverage.test.js, inbound.test.js, server-trust.test.js, sw-cache.smoke.js, wave10-data.smoke.js
+- Tests: features.smoke.js, inbound-coverage.test.js, inbound.test.js, server-trust.test.js, sw-cache.smoke.js, sync-rot.smoke.js, wave10-data.smoke.js
 
 <a id="f-js-sync-live-upload-js"></a>
 ### js/sync/live-upload.js
@@ -2696,7 +2696,7 @@ Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strin
 Settings → Data's export, restore and import plans, prefix fl
 
 - Loads: lazy, loaded by `js/review/flows.js Lazy.group("flowsdata")`; Settings → Data's export, restore and import plans, the Lazy group "flowsdata" of js/review/flows.js.
-- Tests: features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, link-providers.test.js
+- Tests: features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, link-providers.test.js, restore-settings.test.js
 
 <a id="f-js-review-mind-sweep-js"></a>
 ### js/review/mind-sweep.js
@@ -3841,7 +3841,7 @@ HTTP, OAuth, file transports, task sources, calendar sync (Sources
 
 - Loads: start-up; From js/integrations-extra.js (step 3), at its slot in section order. The pure part, whole: Sources keeps module.exports (integrations-extra.test.js and the lazy wave13-cal-more.js require this path) and Sources.SOURCES stays the issue-source registry. server/scripts/vendor.js vendors it under its old name, vendor/integrations-extra.js, which server/src/integrations.js requires.
 - Defines (main: `Sources`): `Sources`
-- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, startup-split.test.js, todo-inert.smoke.js, wave11-notes.smoke.js*, wave9-data.smoke.js, worklog-sandbox.test.js*, ws2-gaps.test.js
+- Tests: d-integrations.test.js, google-tasks.test.js, inbound-coverage.test.js, integrations-extra.smoke.js, integrations-extra.test.js, planner-sources.test.js, qc-omniproject.test.js, setup-native.test.js*, startup-split.test.js, todo-inert.smoke.js, wave11-notes.smoke.js*, wave9-data.smoke.js, worklog-sandbox.test.js*, ws2-gaps.test.js
 
 <a id="f-js-integrations-accounts-js"></a>
 ### js/integrations/accounts.js
@@ -4116,7 +4116,7 @@ Folder: `app/js/io`. Contract: [CONTRACT.md, io](../app/CONTRACT.md#feature-io).
 | [`js/io/outlook-tasks.js`](#f-js-io-outlook-tasks-js) | lazy, loaded by `js/tasks/link-titles.js` | Microsoft To Do from a classic Outlook Tasks CSV export (lazy |
 | [`js/io/pdf-unicode-writer.js`](#f-js-io-pdf-unicode-writer-js) | lazy, loaded by `js/io/pdf-unicode.js` | PDF export with an embedded Unicode font (subset on the device), images and table grid lines, around the built-in writer (W10A |
 | [`js/io/recovery-settings.js`](#f-js-io-recovery-settings-js) | lazy, loaded by `js/io/recovery-snapshots.js Lazy.group("mg-settings")` | Settings → About → Debug log and Settings → Data → Recovery snapshots |
-| [`js/io/settings-file.js`](#f-js-io-settings-file-js) | lazy, loaded by `js/io/import-ui.js`, `js/settings/presets.js` | Settings file (prefix sf; strings sf.*; CONTRACT.md "Settings file", docs/settings-file.md): Settings → Data → Export settings / Import settings. Loaded on demand … |
+| [`js/io/settings-file.js`](#f-js-io-settings-file-js) | lazy, loaded by `js/io/import-ui.js`, `js/review/flows-data.js`, `js/settings/presets.js` | Settings file (prefix sf; strings sf.*; CONTRACT.md "Settings file", docs/settings-file.md): Settings → Data → Export settings / Import settings. Loaded on demand … |
 | [`js/io/sign-in-import-settings.js`](#f-js-io-sign-in-import-settings-js) | lazy, loaded by `js/io/sign-in-import.js Lazy.group("w5b-imp")` | Settings → Data → Import by signing in |
 
 <a id="f-js-io-zip-js"></a>
@@ -4345,8 +4345,8 @@ Settings → About → Debug log and Settings → Data → Recovery snapshots
 
 Settings file (prefix sf; strings sf.*; CONTRACT.md "Settings file", docs/settings-file.md): Settings → Data → Export settings / Import settings. Loaded on demand …
 
-- Loads: lazy, loaded by `js/io/import-ui.js`, `js/settings/presets.js`; Lazy, loaded by js/io/import-ui.js (Settings → Data → Export / Import settings, lzJS on the first click). Fills in SettingsFile, the registry js/core/ui-base.js defines at start-up (SettingsFile.allow). New with the settings file (prefs-json).
-- Tests: inbound-coverage.test.js, link-providers.test.js, settings-file.smoke.js, settings-schemas.test.js, task-list-polish.test.js
+- Loads: lazy, loaded by `js/io/import-ui.js`, `js/review/flows-data.js`, `js/settings/presets.js`; Lazy, loaded by js/io/import-ui.js (Settings → Data → Export / Import settings, lzJS on the first click). Fills in SettingsFile, the registry js/core/ui-base.js defines at start-up (SettingsFile.allow). New with the settings file (prefs-json).
+- Tests: inbound-coverage.test.js, link-providers.test.js, restore-settings.test.js, settings-file.smoke.js, settings-schemas.test.js, task-list-polish.test.js
 
 <a id="f-js-io-sign-in-import-settings-js"></a>
 ### js/io/sign-in-import-settings.js
@@ -6041,7 +6041,7 @@ Yjs (shared data types that merge) for the browser
 | `js/io/outlook-tasks.js` | `js/tasks/link-titles.js` |
 | `js/io/pdf-unicode-writer.js` | `js/io/pdf-unicode.js` |
 | `js/io/recovery-settings.js` | `js/io/recovery-snapshots.js Lazy.group("mg-settings")` |
-| `js/io/settings-file.js` | `js/io/import-ui.js`, `js/settings/presets.js` |
+| `js/io/settings-file.js` | `js/io/import-ui.js`, `js/review/flows-data.js`, `js/settings/presets.js` |
 | `js/io/sign-in-import-settings.js` | `js/io/sign-in-import.js Lazy.group("w5b-imp")` |
 | `js/notes/citation-styles.js` | `js/notes/search.js Lazy.group("cite")` |
 | `js/notes/citations.js` | `js/notes/search.js Lazy.group("cite")` |

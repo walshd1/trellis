@@ -76,11 +76,12 @@ ok("E2E-02 a hostile server adds a member: forged adds, another genesis, a fake 
     const done = await O.e2e.maintain(await O.api("GET", `/v1/spaces/${O.spaceId}`));
     assert.deepStrictEqual(done, [{ skip: X.me.kid, code: "no_proof" }]);
     O.apiHook = null;
-    // 4. a batch sealed and signed by the attacker (it has no space key: it uses a key of its own) is refused before decryption
+    // 4. a batch sealed and signed by the attacker (it has no space key: it uses a key of its own) is dropped before
+    //    decryption: its signer is in no roster position, so it is skipped (content never applied) rather than stopping the sync
     const ring = TS.Keyring({}); const chn = ring.channel("space:" + O.spaceId); await chn.setKey(1, new Uint8Array(32).fill(7));
     const evil = await chn.seal(JSON.stringify({ recs: [{ coll: "tasks", id: "base", rec: { id: "base", title: "pwned", updatedAt: Date.now() + 1e6 } }] }), { node: "evil1", vector: {} }, X.signer);
     A.hook = json => { json.batches = [evil].concat(json.batches || []); return json; };
-    await rejects(A.engine().sync(), "unknown_signer", "a batch of a key the roster does not hold");
+    await A.engine().sync(); // a batch of a key the roster does not hold is dropped, not applied, and does not stop the sync
     A.hook = null; assert.strictEqual(A.Store.get("tasks", "base").title, "base");
   } finally { await srv.close(); }
 });

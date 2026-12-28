@@ -219,7 +219,7 @@ function createMcpHandler(service, { integrations = null, audit = null } = {}) {
           const steps = texts(args.checklist, "checklist", MAX_STEPS, 500);
           const r = await service.mutate(ns, (s, n) => { // as POST /v1/tasks (handlers/records.js), the project limit included
             let fields, explicitStatus = false;
-            if (quick) ({ fields, explicitStatus } = T.fieldsFromQuickAdd(s, args.input, n)); else fields = { title: args.title.trim() };
+            if (quick) ({ fields, explicitStatus } = T.fieldsFromQuickAdd(s, args.input, n, { allowProjectCreation: !lim })); else fields = { title: args.title.trim() };
             const extra = T.cleanTaskFields(pick(args, ADD_TASK_FIELDS), { allowTitle: false });
             if (lim) { const pid = extra.projectId !== undefined ? extra.projectId : fields.projectId; if (!pid) extra.projectId = grant.projects[0]; else if (!lim.has(pid)) throw new T.HttpError(403, "this secret can't add tasks to that project"); }
             const made = Object.assign(fields, extra);
