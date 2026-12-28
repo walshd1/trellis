@@ -79,9 +79,9 @@
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
     await Lazy.use("importers");
-    // the settings-file module owns the policy for which backed-up settings this device keeps its own value for
-    // (SettingsFile.restoreSafe); load it now so restore-replace (sync) can apply that policy to the backup's settings.
-    await lzJS("io/settings-file").catch(() => 0);
+    // Warm the settings-file module (SettingsFile.restoreSafe: the policy for which backed-up settings this device keeps
+    // its own value for) without blocking the modal below; restore-replace awaits it before applying that policy.
+    lzJS("io/settings-file").catch(() => 0);
     const r = Importers.backup(text);
     if (!r.ok) { mShow("restore", String(html`<h2>${I7s("Can't restore this file")}</h2><p class="fl-err">${r.error}</p><p class="sub">${I7s("Your data hasn't changed.")}</p><div class="row-btns">${bH("back-settings", "Back to settings")}</div>`)); return; }
     FL.restore = r.data; const s = r.summary;
@@ -99,14 +99,15 @@
   }
   /** Restore by replacing: a recovery snapshot first, then the backup's tasks, projects, settings and pages exactly, restored
    * records freshened so purges made elsewhere don't delete them again; undo from the toast. */
-  DO["restore-replace"] = () => {
+  DO["restore-replace"] = async () => {
     const d = FL.restore; if (!d) return;
+    await lzJS("io/settings-file").catch(() => 0); // SettingsFile.restoreSafe (warmed in restore-file); await so it is loaded before use
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
     FL.snapshot = clone(Store.snapshot()); // every workspace (js/core/store.js)
     // Restore keeps the backup's library content and preferences, but for the active settings keys (sync, AI,
     // integrations, custom CSS, plug-in list) it keeps THIS device's value rather than the file's — the same policy the
     // Import-settings path uses (SettingsFile.restoreSafe). If the module did not load, keep this device's settings.
-    const safe = SettingsFile && SettingsFile.restoreSafe; // a start-up global; the module loaded in restore-file above
+    const safe = SettingsFile && SettingsFile.restoreSafe; // a start-up global; its module awaited above
     const incoming = d.settings ? (safe ? SettingsFile.restoreSafe(d.settings, S.settings) : clone(S.settings)) : clone(S.settings);
     const settings = Object.assign(defaultSettings(), incoming);
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
