@@ -10,6 +10,7 @@
  *   CIP-07 no tracked symbolic link; no tracked file matches an ignore rule (git ls-files -ci --exclude-standard)
  *   CIP-08 every app/test suite asserts something (an assert, ok / eq / check call, or a FAIL line)
  *   CIP-09 CI service containers are pinned by digest
+ *   CIP-10 CodeQL scans all languages; generated mobile projects are compiled in manual mode and results uploaded
  * Run: node scripts/ci-policy.test.js */
 "use strict";
 const assert = require("node:assert/strict");
@@ -115,6 +116,44 @@ t("CIP-08 every app/test suite asserts something", () => {
 t("CIP-09 CI service containers are pinned by digest", () => {
   for (const f of workflows) for (const [name, job] of Object.entries(wf(f).jobs)) for (const [svc, def] of Object.entries(job.services || {}))
     assert.match(String(def.image), /@sha256:[0-9a-f]{64}$/, `${f} ${name}: service ${svc} (${def.image}) pinned by digest`);
+});
+
+t("CIP-10 CodeQL covers all languages and traces both native builds", () => {
+  const codeql = wf("codeql.yml");
+  assert.ok(!workflows.includes("codeql-swift.yml"), "the old log-only workflow is retired");
+  assert.ok(codeql.on.push.branches.includes("main") && codeql.on.pull_request.branches.includes("main"));
+  assert.ok(codeql.on.schedule.length && Object.hasOwn(codeql.on, "workflow_dispatch"));
+  const job = codeql.jobs.analyze;
+  assert.equal(job.permissions["security-events"], "write");
+  assert.equal(job.strategy["fail-fast"], false);
+  const matrix = job.strategy.matrix.include;
+  assert.deepEqual(matrix.map(m => m.language).sort(), ["actions", "java-kotlin", "javascript-typescript", "rust", "swift"]);
+  for (const m of matrix) assert.equal(m["build-mode"], m.native ? "manual" : "none", m.language);
+  assert.equal(matrix.find(m => m.language === "java-kotlin").native, "android");
+  assert.equal(matrix.find(m => m.language === "swift").native, "ios");
+  assert.equal(matrix.find(m => m.language === "swift").os, "macos-latest");
+  assert.equal(matrix.find(m => m.language === "java-kotlin").os, "ubuntu-latest");
+  const steps = stepsOf(job);
+  const init = steps.findIndex(s => /github\/codeql-action\/init@/.test(s.uses || ""));
+  const analyze = steps.findIndex(s => /github\/codeql-action\/analyze@/.test(s.uses || ""));
+  assert.ok(init >= 0 && analyze > init);
+  assert.equal(steps[init].with.languages, "${{ matrix.language }}");
+  assert.equal(steps[init].with["build-mode"], "${{ matrix.build-mode }}");
+  assert.equal(steps[analyze].with.category, "/language:${{ matrix.language }}");
+  assert.ok([undefined, "always", true].includes(steps[analyze].with.upload), "results are uploaded to code scanning");
+  for (const [target, build, dir] of [
+    ["android", /gradlew assembleDebug/, "mobile/android"],
+    ["ios", /xcodebuild .*CODE_SIGNING_ALLOWED=NO/s, "mobile/ios/App"]
+  ]) {
+    const setup = steps.findIndex(s => (s.run || "").includes("setup-native.js " + target) && (s.run || "").includes("cap sync " + target));
+    const compile = steps.findIndex(s => build.test(s.run || ""));
+    assert.ok(setup >= 0 && setup < init && compile > init && compile < analyze, target + ": generate, initialize, compile, analyze");
+    assert.equal(steps[setup].if, "matrix.native == '" + target + "'");
+    assert.equal(steps[compile].if, steps[setup].if);
+    assert.equal(steps[compile]["working-directory"], dir);
+    assert.ok(!steps[compile]["continue-on-error"], target + ": compilation must succeed");
+  }
+  assert.ok(!job["continue-on-error"] && !steps[analyze]["continue-on-error"]);
 });
 
 console.log(`ci-policy.test.js: ${n} checks passed`);

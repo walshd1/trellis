@@ -49,8 +49,23 @@ mod imp {
     use super::*;
     use crate::native13::{event_uid, has_marker, vevent};
     use std::collections::HashMap;
-    use zbus::blocking::Connection;
-    use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+    use zbus::{DynamicType, OwnedObjectPath, OwnedVariant};
+
+    /// The session bus, used synchronously. zbus 6 has no blocking API, so each call is run to completion on the
+    /// calling thread with `zbus::block_on`. These functions are called from synchronous commands only, never from
+    /// inside a task zbus runs, which is the one place `block_on` must not be used.
+    struct Connection(zbus::Connection);
+    impl Connection {
+        fn session() -> zbus::Result<Self> {
+            zbus::block_on(zbus::Connection::session()).map(Self)
+        }
+        fn call_method<B>(&self, destination: Option<&str>, path: &str, interface: Option<&str>, method: &str, body: &B) -> zbus::Result<zbus::Message>
+        where
+            B: serde::ser::Serialize + DynamicType,
+        {
+            zbus::block_on(self.0.call_method(destination, path, interface, method, body))
+        }
+    }
 
     const SOURCE_IFACE: &str = "org.gnome.evolution.dataserver.Source";
     const CAL_IFACE: &str = "org.gnome.evolution.dataserver.Calendar";
@@ -107,7 +122,7 @@ mod imp {
                 &(),
             )
             .map_err(|e| e.to_string())?;
-        let objs: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> = r.body().deserialize().map_err(|e| e.to_string())?;
+        let objs: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedVariant>>> = r.body().deserialize().map_err(|e| e.to_string())?;
         let mut out = Vec::new();
         for (_, ifaces) in objs {
             let Some(src) = ifaces.get(SOURCE_IFACE) else { continue };

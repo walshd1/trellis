@@ -192,3 +192,17 @@ test("SEC-I20 an attachment is served only under the name the disk has for it; a
     assert.equal(bad.status, 400, bad.text);
   } finally { await h.close(); }
 });
+
+test("SEC-I21 a push subscription's request-derived base is trimmed in linear time (no backtracking regex)", { timeout: 4000 }, () => {
+  const { dropTrailingSlash } = require("../src/push-hooks");
+  // correctness: trailing slashes go, the rest is kept, a string with none is returned unchanged
+  assert.equal(dropTrailingSlash("https://x.example/app///"), "https://x.example/app");
+  assert.equal(dropTrailingSlash("https://x.example"), "https://x.example");
+  assert.equal(dropTrailingSlash("/"), "");
+  assert.equal(dropTrailingSlash(""), "");
+  // a long run of slashes (request-derived, so attacker-shaped) is trimmed within this test's timeout, where the old
+  // /\/+$/ regex backtracked quadratically: a non-trailing run (ends in "a") was the quadratic case and would time out.
+  const many = "/".repeat(200000);
+  assert.equal(dropTrailingSlash("https://x.example" + many), "https://x.example");
+  assert.equal(dropTrailingSlash("https://x.example/" + many + "a"), "https://x.example/" + many + "a");
+});
