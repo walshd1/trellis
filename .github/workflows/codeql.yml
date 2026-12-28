@@ -1,0 +1,107 @@
+name: CodeQL
+
+# Advanced CodeQL setup for all repository languages; replaces the log-only Swift workflow.
+# Maintainer: switch off default CodeQL setup when merging this workflow (Settings -> Code security);
+# GitHub otherwise rejects uploads from advanced setup. Then run it on main and check all five analyses.
+# The Android and iOS projects are generated, so CodeQL must trace their actual native compilation.
+# No signing secrets or release credentials are needed. Checked by scripts/ci-policy.test.js (CIP-02, CIP-10).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "41 4 * * 1" # Mondays, 04:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { language: actions, build-mode: none, os: ubuntu-latest, native: '' }
+          - { language: javascript-typescript, build-mode: none, os: ubuntu-latest, native: '' }
+          - { language: rust, build-mode: none, os: ubuntu-latest, native: '' }
+          - { language: java-kotlin, build-mode: manual, os: ubuntu-latest, native: android }
+          - { language: swift, build-mode: manual, os: macos-latest, native: ios }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.native != ''
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # Capacitor 9 CLI requires Node >= 24
+          cache: npm
+      - if: matrix.native == 'android'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21 # Capacitor 9 Android build
+          cache: gradle
+          cache-dependency-path: mobile/package-lock.json
+      - if: matrix.native == 'android'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+      - name: Build the web bundle
+        if: matrix.native != ''
+        run: |
+          npm ci
+          node scripts/build-web.js mobile
+      - name: Generate the Android project
+        if: matrix.native == 'android'
+        working-directory: mobile
+        run: |
+          npm ci
+          node scripts/setup-native.js android --no-sync
+          npx cap sync android
+      - name: Generate the iOS project
+        if: matrix.native == 'ios'
+        working-directory: mobile
+        run: |
+          npm ci
+          node scripts/setup-native.js ios --no-sync
+          npx cap sync ios
+
+      # The native projects now exist. Initialize before invoking the compilers below.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+      - name: Android debug build
+        if: matrix.native == 'android'
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon --no-build-cache --rerun-tasks
+      - name: iOS build (unsigned)
+        if: matrix.native == 'ios'
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' \
+            build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+          output: sarif-results
+      # Retain the existing Swift finding gate without printing finding details in public Actions logs.
+      - name: Swift findings in app code
+        if: matrix.language == 'swift'
+        run: |
+          f=sarif-results/swift.sarif
+          own=$(jq '[.runs[].results[] | select((.locations[0].physicalLocation.artifactLocation.uri // "?") | test("node_modules/|/Pods/") | not)] | length' "$f")
+          echo "Swift findings in app code: $own"
+          test "$own" = 0

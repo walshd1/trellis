@@ -87,7 +87,21 @@ the views' counts) and end with "N checks passed"; a wrong value fails them.
 `scripts/ci-policy.test.js` (tools tier) checks the workflows themselves: every action pinned by commit SHA,
 `persist-credentials: false` on checkouts, the release and publish jobs behind the `release` environment with
 attestations that fail closed, cosign 3.1.6 or later, Dependabot's cooldown, `TRELLIS_NO_SKIP` in CI, service images
-pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file.
+pinned by digest, every tooling test in a tier, and no tracked symlink or ignored file. It also checks CodeQL language
+coverage, native build order and result uploads.
+
+### CodeQL
+
+`.github/workflows/codeql.yml` analyzes JavaScript/TypeScript, Rust and GitHub Actions without a build, and Java/Kotlin
+(Android) and Swift (iOS) with manual builds. The mobile jobs generate their Capacitor projects before initializing
+CodeQL, then compile the Android debug app or unsigned iOS app so CodeQL can resolve native dependencies. It runs on
+pull requests to main, pushes to main, weekly and by hand. Findings are uploaded to GitHub code scanning.
+
+When migrating from default setup, a maintainer must switch to advanced setup in **Settings → Code security → CodeQL
+analysis** (disable default setup). GitHub rejects advanced-workflow uploads while default setup is enabled. After merging,
+make sure the new workflow is enabled and run it on main from Actions → CodeQL. Check all five analyses in Security → Code
+scanning, including the Android extraction-quality metrics; review any stale default-setup configurations only after the
+replacement scans are working. No signing credentials are needed.
 
 ### The bundled build
 
