@@ -79,6 +79,9 @@
     const f = el.files && el.files[0]; if (!f) return;
     const text = await f.text(); el.value = "";
     await Lazy.use("importers");
+    // the settings-file module owns the policy for which backed-up settings this device keeps its own value for
+    // (SettingsFile.restoreSafe); load it now so restore-replace (sync) can apply that policy to the backup's settings.
+    await lzJS("io/settings-file").catch(() => 0);
     const r = Importers.backup(text);
     if (!r.ok) { mShow("restore", String(html`<h2>${I7s("Can't restore this file")}</h2><p class="fl-err">${r.error}</p><p class="sub">${I7s("Your data hasn't changed.")}</p><div class="row-btns">${bH("back-settings", "Back to settings")}</div>`)); return; }
     FL.restore = r.data; const s = r.summary;
@@ -100,7 +103,12 @@
     const d = FL.restore; if (!d) return;
     if (typeof recoverySnapshot === "function") recoverySnapshot(I7s("Before restore (replace)"));
     FL.snapshot = clone(Store.snapshot()); // every workspace (js/core/store.js)
-    const settings = Object.assign(defaultSettings(), d.settings || clone(S.settings));
+    // Restore keeps the backup's library content and preferences, but for the active settings keys (sync, AI,
+    // integrations, custom CSS, plug-in list) it keeps THIS device's value rather than the file's — the same policy the
+    // Import-settings path uses (SettingsFile.restoreSafe). If the module did not load, keep this device's settings.
+    const safe = SettingsFile && SettingsFile.restoreSafe; // a start-up global; the module loaded in restore-file above
+    const incoming = d.settings ? (safe ? SettingsFile.restoreSafe(d.settings, S.settings) : clone(S.settings)) : clone(S.settings);
+    const settings = Object.assign(defaultSettings(), incoming);
     if (Array.isArray(d.areas)) settings.areas = d.areas.filter(a => !a.deletedAt);
     // Document pages (js/notes/pages-store.js) live in S.pages; backups carry them as settings.pages. Replace must put the
     // backup's pages back exactly — the one-time migration would keep newer local copies and skip purged pages.

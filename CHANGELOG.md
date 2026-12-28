@@ -111,6 +111,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- End-to-end encrypted spaces: a sync batch from a device the signed member list does not hold, or one that fails its
+  signature, channel, node or seal checks, is now dropped and its place passed — the same as a removed or demoted
+  member's batch — so one such batch in the relay no longer stops the space's sync (R13S-05).
+- Restore from backup (Replace): the backup's library content and preferences are restored, but this device keeps its
+  own sync, AI, integration, custom-CSS and plug-in-list settings rather than taking them from the file (RSS-01..03).
 - After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
   library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
   deleted. The trigger is now read from the list of old copies itself (RTS-04).

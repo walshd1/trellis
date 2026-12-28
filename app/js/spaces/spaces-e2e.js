@@ -58,6 +58,13 @@ const TrellisSpacesE2E = (() => {
   const isFn = f => f instanceof Function;
   const ERR = (code, message, extra) => Object.assign({ code, message }, extra || {});
   const EDIT = { owner: 1, admin: 1, editor: 1 }, COMMENT = { owner: 1, admin: 1, editor: 1, commenter: 1 };
+  /* Batch-open failures that mean "this is not an authentic batch from a device the signed member list recognises" — an
+     unknown or non-owning signer, a bad signature, tampered or malformed ciphertext, a batch for another channel, or
+     plaintext where a seal is required. The batch's content is unusable either way, so (like a cutoff or demoted batch
+     below) it is dropped and its position taken, honouring the invariant that one bad batch never stops the space's
+     sync. Ordering codes (replay/gap/fork/claim_chain) and needs_key keep their own handling.
+     Tests: test/e2e-spaces-hostile.smoke.js R13S-05. */
+  const SKIP_OPEN = new Set(["unknown_signer", "node_not_owned", "bad_signature", "tampered", "bad_file", "wrong_channel", "plaintext_rejected"]);
   const KID_RE = /^[a-z2-7]{26}$/, IV_RE = /^[A-Za-z0-9+/]{16}$/, SIG_RE = /^[A-Za-z0-9+/]{43,120}={0,2}$/, MID_RE = /^m[0-9a-f]{16}$/, CID_RE = /^[A-Za-z0-9_-]{1,40}$/;
   const LIVE_WINDOW = 30000, CMT_MAX_TEXT = 10000, RV = 2; // RV: the roster protocol (2: checkpoints, red team R16-07)
   const keyAad = (spaceId, epoch, kid) => JSON.stringify(["trellis-space-key", spaceId, epoch, kid]);
@@ -592,6 +599,7 @@ const TrellisSpacesE2E = (() => {
           catch (e) {
             if (e && (e.code === "cutoff" || e.code === "cutoff_chain")) return skip(e.code);
             if (e && e.code === "old_epoch") return skip("old_epoch"); // R13-10: past the grace period of the rotation that replaced it
+            if (e && SKIP_OPEN.has(e.code)) return skip(e.code); // an inauthentic batch is dropped, its position taken (never a wedge)
             // R13-10: a member's signed batch under an epoch this roster does not have yet: remember it (no more sealing)
             if (e && e.code === "needs_key" && Number(e.epoch) > s.epoch && b && KID_RE.test(String(b.kid))) {
               claimNewer(s, b.kid, Number(e.epoch));
