@@ -103,9 +103,12 @@ const T = async (id, fn) => {
     await key("ArrowDown"); f = await focused(); ok(f && f.v === await day(r.today, 8), "ArrowDown moves a week down");
     await key("ArrowUp"); await key("ArrowLeft"); f = await focused(); ok(f && f.v === r.today, "ArrowUp / ArrowLeft come back to today");
     await key("Home"); f = await focused(); const ws = await ev(d => calStartOfWeek(d), r.today); ok(f && f.v === ws, "Home goes to the first day of the week: " + (f && f.v));
-    await key("End"); f = await focused(); ok(f && f.v === await day(ws, 6), "End goes to the last day of the week");
-    await key("Control+Home"); f = await focused(); ok(f && f.v === r.today.slice(0, 8) + "01", "Ctrl+Home goes to the first day of the month");
-    await key("PageDown"); f = await focused(); const next = await ev(d => addMonths(d, 1), r.today.slice(0, 8) + "01");
+    await key("End"); f = await focused(); const eow = await day(ws, 6); ok(f && f.v === eow, "End goes to the last day of the week");
+    // End can land in the next month (the grid follows focus across a month boundary, the WAI-ARIA grid pattern), so the
+    // month now shown is the end-of-week day's month; Ctrl+Home and the steps after it track that, not necessarily today's.
+    const fom = eow.slice(0, 8) + "01";
+    await key("Control+Home"); f = await focused(); ok(f && f.v === fom, "Ctrl+Home goes to the first day of the month");
+    await key("PageDown"); f = await focused(); const next = await ev(d => addMonths(d, 1), fom);
     ok(f && f.v === next && (await ev(() => S.ui.calDay)) === next, "PageDown moves a month on and the grid follows: " + (f && f.v));
     await key("Shift+PageUp"); f = await focused(); const back = await ev(d => addMonths(d, -12), next); ok(f && f.v === back, "Shift+PageUp moves a year back: " + (f && f.v));
     await key("Enter"); ok((await ev(() => S.ui.calDay)) === back && (await focused()), "Enter keeps the day selected and focused");

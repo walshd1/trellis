@@ -9,7 +9,7 @@
  * Tests: r12.smoke.js.
  */
 "use strict";
-globalThis.TW2 = (() => {
+globalThis.TwTimers = (() => {
   if (!globalThis.document) return {};
   const L2 = TwR2Lib;
   const T = LXP("tw2.");
@@ -195,12 +195,9 @@ globalThis.TW2 = (() => {
     confirmBulk(n, () => { if (fn) fn(el, e, { id: el.dataset.id, v: el.dataset.v, task: null }); });
   }, true);
   ACT["tw2-set"] = el => { const v = Math.max(0, Math.min(1000, Math.floor(+el.value) || 0)); setSetting("twBulkConfirm", el.type === "checkbox" ? (el.checked ? 3 : null) : v || null); refreshSettings(); };
-  SETTINGS_SECTIONS.push({ id: "tw2", title: () => T("setTitle", "Bulk changes"), html: () => {
-    const n = bulkMax();
-    return `<label class="switch"><input type="checkbox" data-act-change="tw2-set" ${n ? "checked" : ""}><span>${esc(T("bulkSet", "Ask before changing more than this many tasks at once"))}</span></label>
-      <label class="lbl">${esc(T("bulkN", "Number of tasks"))}<input class="ctl sm" type="number" min="1" max="1000" data-act-change="tw2-set" value="${n || 3}" ${n ? "" : "disabled"}></label>
-      <div class="sub">${esc(T("bulkSub", "Every change to more tasks than this asks first: the bulk bar, the right-click menu, dragging a selection and Quick Move. Taskwarrior asks above 3."))}</div>`;
-  } });
+  // Settings → Taskwarrior: its HTML is in js/taskwarrior/virtual-tags-and-timers-section.js, loaded when the section is first drawn
+  Lazy.group("tw2", { files: ["js/taskwarrior/virtual-tags-and-timers-section.js"], area: "taskwarrior", kb: 1, ctx: { bulkMax } });
+  Lazy.settings("tw2", { id: "tw2", title: () => T("setTitle", "Bulk changes") });
 
   /* ---------------------------------------------------------------- the drawer: intervals, track alongside */
   const clock = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
@@ -222,7 +219,7 @@ globalThis.TW2 = (() => {
 
   /* ---------------------------------------------------------------- pages (drawn by timers-and-stats-ui.js, loaded on first use) */
   let P = null;
-  const UI = () => globalThis.TW2UI || null;
+  const UI = () => globalThis.TwTimersUI || null;
   const load = () => P || (P = Lazy.load("taskwarrior").then(() => UI() || Promise.reject(new Error("tw-r2-ui")), e => { P = null; throw e; })); // the "taskwarrior" Lazy group (reports.js)
   const loading = () => { load().then(() => renderBody(), () => toast(LX("om.loadFail", "That part of Trellis didn't load. Try again."))); return `<p class="muted" role="status">${esc(LX("dx.hist.loading", "Loading…"))}</p>`; };
   const PAGES = { twactive: ["active", () => T("activeTitle", "Active timers"), () => T("activeSub", "Every running timer, timers without a task, and today's time intervals."), "clock"],

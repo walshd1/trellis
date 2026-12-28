@@ -312,6 +312,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   function setTaskState(id, stateId, quiet) {
     const t = S.tasks[id]; const st = t && projectStates(t.projectId); const s = st && st.find(x => x.id === stateId); if (!s) return;
     const from = planeStateOf(t); if (from && from.id === s.id) return;
+    if (!quiet && P.stateGuard && !P.stateGuard(t, from, s)) return; // js/plane/workflow-rules.js: a project's rules may refuse the move
     if (!quiet) logActivity(t, "state", from ? from.name : null, s.name);
     if (s.group === "completed") {
       t.state = s.id;
@@ -336,11 +337,11 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
      module dialogs and their actions load on first use (a route, an action) or when the browser is idle. Their routes, sidebar
      entries, row chips, the drawer section, the sweeps, the palette and the two-key shortcuts stay here; the group reads the
      helpers it shares with this file from Plane._h (set at the end of this part). */
-  Lazy.group("planepages", { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js"], eager: "idle", kb: 56, area: "plane" }); // types-pages.js: js/plane/types.js's pages
+  Lazy.group("planepages", { files: ["js/plane/plane-pages.js", "js/plane/types-pages.js", "js/plane/milestones.js", "js/plane/key-links.js", "js/plane/dep-dates.js", "js/plane/merge-tasks.js", "js/plane/time-in-state.js", "js/plane/cfd.js", "js/plane/approvals.js", "js/plane/workload.js", "js/plane/similar-add.js", "js/plane/step-details.js", "js/plane/comment-replies.js", "js/plane/releases.js", "js/plane/workflow-rules.js", "js/plane/baselines.js", "js/plane/critical-path.js", "js/plane/gantt-tools.js", "js/plane/goal-targets.js", "js/plane/rules.js", "js/plane/sprint-plan.js", "js/plane/auto-assign.js", "js/plane/votes.js", "js/plane/multi-home.js", "js/plane/tag-groups.js", "js/plane/on-time.js", "js/plane/commit-links.js", "js/plane/column-actions.js", "js/plane/project-links.js", "js/plane/type-states.js", "js/plane/response-targets.js", "js/plane/history-query.js", "js/plane/image-pins.js"], eager: "idle", kb: 181, area: "plane" }); // types-pages.js: js/plane/types.js's pages; milestones.js: project milestones; key-links.js: item keys as links; dep-dates.js: dependency dates; merge-tasks.js: merge one task into another; time-in-state.js: time in each state; cfd.js: the cumulative flow diagram; approvals.js: approvals on a task; workload.js: the workload card; similar-add.js: similar tasks under the quick-add field; step-details.js: an assignee and a due date on a checklist step; comment-replies.js: replies on a task's comments
   ["pl-psettings", "pl-cycles", "pl-cycle", "pl-modules", "pl-module", "pl-analytics", "pl-stickies"].forEach(k => Lazy.body("planepages", k));
   Lazy.act("planepages", "pl-nav", "pl-ps-states", "pl-ps-st-name", "pl-ps-st-color", "pl-ps-st-default", "pl-ps-st-move", "pl-ps-st-del", "form:pl-ps-st-add",
     "pl-ps-est-edit", "pl-ps-est-cancel", "pl-ps-lb-color", "pl-ps-lb-del", "pl-ps-lb-used", "form:pl-ps-lb-add", "pl-ps-est-off", "pl-ps-est-type", "pl-ps-est-tpl", "form:pl-ps-est", "pl-ps-auto",
-    "pl-cycle-new", "pl-cycle-edit", "form:pl-cycle", "pl-cycle-archive", "pl-cycle-unarchive", "pl-cycle-del", "pl-transfer", "pl-transfer-go", "pl-burn", "pl-rollover",
+    "pl-cycle-new", "pl-cycle-edit", "form:pl-cycle", "pl-cycle-archive", "pl-cycle-unarchive", "pl-cycle-del", "pl-transfer", "pl-transfer-go", "pl-burn", "pl-rollover", "pl-auto",
     "pl-mod-new", "pl-mod-edit", "pl-mod-view", "pl-mod-person", "form:pl-mod", "pl-mod-status", "pl-mod-archive", "pl-mod-unarchive", "pl-mod-delete", "pl-ax",
     "pl-st-add", "pl-st-title", "pl-st-body", "pl-st-color", "pl-st-move", "pl-st-del");
   /** Open a project's settings dialog at once (as before the split), "Loading…" inside until plane-pages.js is in; its
@@ -554,7 +555,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   }
   P.palAll = palAll; // js/taskwarrior/shortcuts.js
   function palFilter(q) {
-    if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/tasks/sp-vikunja-extras.js
+    if (typeof palScopedItems === "function") { const sc = palScopedItems(q); if (sc) return sc; } // scoped search (+project *label …), js/views/palette-scopes.js
     const groups = ["Contextual", "Commands", "Navigate", "Create", "Help", "Tasks"]; /* "Commands": plug-in commands (js/integrations/plugin-commands.js) */ const lim = q.trim() ? 8 : 6;
     let scored = palAll().map(it => Object.assign(it, { score: P.fuzzyScore(q, it.label + " " + it.hint) })).filter(it => it.score > 0);
     const wsHint = t => { const n = typeof wsTaskHint === "function" ? wsTaskHint(t) : ""; return n ? " · " + n : ""; }; // js/projects/workspaces.js: "Search all workspaces"
@@ -632,23 +633,10 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   .pl-ps section{padding:12px 0;border-top:1px solid var(--line)}
   .pl-ps section:first-child{border-top:0;padding-top:0}
   .pl-ps h3{font-family:var(--f-display);font-size:17px;margin:0 0 8px}
-  .pl-sg{margin-top:12px}
-  .pl-sg-h{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:4px}
-  .pl-st-row{display:flex;align-items:center;gap:6px;padding:3px 0;flex-wrap:wrap}
   .pl-st-row .pl-st-name{flex:1 1 90px;min-width:0;width:auto}
-  .pl-st-acts{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto}
   .pl-ps .switch .sub,.pl-roll .sub{display:block}
   #pl-snooze-date{width:150px}
-  .pl-color{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);flex:none}
   .pl-st-add .ctl{width:100%;margin-top:2px}
-  .pl-auto{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
-  .pl-est .seg{align-self:flex-start}
-  .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
-  .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
-  .pl-card:hover{border-color:var(--accent)}
-  .pl-card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-  .pl-card-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-  .pl-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
   .pl-st-current{background:var(--accent-soft);color:var(--accent)}
   .pl-st-completed{color:var(--ok)}
   .pl-bar{display:flex;height:8px;border-radius:4px;background:var(--surface-2);overflow:hidden;width:100%;margin:4px 0}
@@ -657,13 +645,7 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   .pl-legend span{display:inline-flex;align-items:center;gap:5px}
   .pl-legend b{color:var(--fg);font-weight:500}
   .pl-line{display:inline-block;width:18px;height:0;border-top:2.5px solid var(--accent)}
-  .pl-line-ideal{border-top:2px dashed var(--muted)}
   .pl-sec{margin:12px 0;display:flex;flex-direction:column;gap:4px}
-  .pl-toolbar{margin:4px 0 8px}
-  .pl-desc{white-space:pre-wrap;color:var(--muted);margin:4px 0 8px;overflow-wrap:anywhere}
-  .pl-roll{margin:4px 0 12px}
-  .pl-tagrow{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) auto;gap:10px;align-items:center}
-  .pl-tagrow .m-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
   .pl-chart-scroll{overflow-x:auto;max-width:100%}
   .pl-chart{display:block;width:100%;min-width:480px;height:auto}
   .pl-chart .pl-grid{stroke:var(--line);stroke-width:1}
@@ -673,16 +655,6 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   .pl-chart .pl-ideal{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4}
   .pl-chart .pl-actual{fill:none;stroke:var(--accent);stroke-width:2.5;stroke-linejoin:round}
   .pl-chart .pl-pt{fill:var(--surface);stroke:var(--accent);stroke-width:2}
-  .pl-bars .pl-bar-r{fill:var(--accent)}
-  .pl-bars .pl-barg:hover .pl-bar-r{fill:var(--fg)}
-  .pl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:8px}
-  .pl-tile{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 6px;padding:10px 12px}
-  .pl-tile b{grid-column:1 / -1;font-size:24px;font-weight:500}
-  .pl-builder{flex-wrap:wrap}
-  .pl-mrow{align-items:center}
-  .pl-mbar{flex:0 0 120px}
-  @media (max-width:520px){.pl-mbar{display:none}}
-  .pl-mchip{gap:5px}
   .pl-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
   .pl-sticky{display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--sc) 55%,var(--line));background:color-mix(in srgb,var(--sc) 24%,var(--surface));min-width:0}
   .pl-sticky input,.pl-sticky textarea{border:0;background:transparent;outline:0;width:100%;resize:vertical;color:var(--fg)}
@@ -690,9 +662,6 @@ if (typeof window !== "undefined" && typeof ROUTES !== "undefined") (() => {
   .pl-st-title{font-family:var(--f-display);font-weight:700;font-size:16px}
   .pl-st-body{min-height:70px;line-height:1.45}
   .pl-st-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
-  .pl-swatches{display:flex;gap:4px}
-  .pl-sw{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
-  .pl-sw.on{outline:2px solid var(--fg);outline-offset:1px}
   .pl-pal-modal{padding:12px}
   .pl-pal .ctl{width:100%;font-size:16px;padding:10px 12px}
   .pl-pal-list{max-height:min(60vh,420px);overflow-y:auto;margin-top:8px;display:flex;flex-direction:column}

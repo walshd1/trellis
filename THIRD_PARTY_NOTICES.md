@@ -7,7 +7,7 @@ Small pure functions in `app/js/tasks/time-tracking.js` and the "superprod" quic
 are adapted from Super Productivity (duration parsing, short-syntax time/project patterns, simple-counter
 streak calculation, available-hours calculation, worklog export rounding). Each adapted block is marked
 in the source with its original path.
-The markdown-checklist helpers in `app/js/tasks/sp-vikunja-extras.js` (checklist progress, check / uncheck all, clear completed,
+The markdown-checklist helpers in `app/js/tasks/markdown-checklists.js` (checklist progress, check / uncheck all, clear completed,
 toggle the Nth item) are adapted from `src/app/features/markdown-checklist/checklist-operations.ts` and
 `get-checklist-progress.ts`; the block is marked in the source.
 
@@ -32,6 +32,9 @@ each release carries. `scripts/build-web.test.js` fails when a vendored library 
 | KaTeX 0.16.9 (`katex`) | MIT | Maths in notes (`app/js/notes/editor-core.js`); loaded from the CDN on first use with an SRI pin, not vendored (the built-in MathML fallback is used offline) |
 | DejaVu Sans 2.37 (`dejavu-fonts-ttf@2.37.3`, jsDelivr) | Bitstream Vera / DejaVu font licence (free, embedding allowed) | Subset into exported PDFs for non-Latin text (`app/js/io/pdf-unicode-writer.js`); fetched only when a page needs it |
 | whisper.cpp for WebAssembly (`@fugood/node-whisper-wasm` 1.1.3: `whisper-node.js`, `whisper-node.wasm`; whisper.cpp by Georgi Gerganov and contributors) | MIT | Offline transcription (`app/js/ai/stt-whisper-worker.js`); vendored by `scripts/build-web.js`, loaded only when a speech model is downloaded and used. No model is shipped. |
+| hpke-js: `@hpke/core` 1.10.1 and `@hpke/common` 1.13.0 (© Ajitomi Daisuke) | MIT | HPKE (RFC 9180) for wrapping a shared key to a device's public key (`app/js/spaces/identity.js`); their CommonJS files joined unchanged into `app/lib/hpke.js` by `scripts/lib-bundle.js`, loaded on first use |
+| Yjs: `yjs` 13.6.33 and `lib0` 0.2.121 (© Kevin Jahns and the Yjs contributors) | MIT | The merge of text typed by several people in one block at once (`app/src/lib/live-text.js`); their CommonJS files joined unchanged into `app/lib/yjs.js` by `scripts/lib-bundle.js`, loaded with the live editor; the server vendors the same file (`server/vendor/yjs.js`) to check live updates |
+| jose 6.3.1 (`jose`; © Filip Skokan) | MIT | Compact JWS on the sync server: identity-provider tokens, client assertions and VAPID (`server/src/jws.js`); an npm package of `server/` (`server/package-lock.json`), installed into the container image |
 | hash-wasm 4.12.0 (`hash-wasm`, its `dist/argon2.umd.min.js` build; © Dani Biró) | MIT | Argon2id for sync passphrases (`app/lib/kdf.js`, run in `app/js/sync/kdf-worker.js`); vendored by `scripts/build-web.js` and, for the `trellis` client, by `server/scripts/vendor.js`; loaded only when a sync key is derived |
 | Common-password list: the 10,000 most frequent entries of zxcvbn's password frequency list (`@zxcvbn-ts/language-common` 3.0.4 `passwords.json`; © 2012-2016 Dan Wheeler and Dropbox, Inc.) | MIT | Refusing common passphrases (`app/lib/common-passwords.js`, loaded with the passphrase strength meter only) |
 | Google Fonts: Bricolage Grotesque, Inter, JetBrains Mono (`app/index.html`); Open Sans, Quicksand, Crimson Pro (look-and-feel presets) | SIL Open Font License 1.1 | Interface type, loaded from fonts.googleapis.com; not vendored (system fonts are used offline) |

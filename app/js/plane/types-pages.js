@@ -78,3 +78,11 @@
     },
   });
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/types.js until 2026-12).
+addStyle(`
+  .plt-fields{display:flex;flex-wrap:wrap;gap:4px;flex:1}
+  .plt-reql{font-size:11px;color:var(--muted)}
+  .plt-ebar{width:140px;flex:0 0 auto}
+  .plt-erow{display:flex;gap:10px;align-items:center}
+  .plt-pick{display:flex;flex-wrap:wrap;gap:6px;border:1px solid var(--line);border-radius:8px;padding:8px}
+`);

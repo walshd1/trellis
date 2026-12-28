@@ -189,9 +189,12 @@ function filterLabel(f) { const d = f && DEFAULT_FILTER_NAMES[f.id]; return d &&
 
 /* Priority: stored on Vikunja's 0–5 scale; displayed in the chosen style */
 const PRIO_NAMES = ["None", "Low", "Medium", "High", "Urgent", "Do now"];
-/** A priority as text in the chosen style: Vikunja "!n Name", Mindwtr name (capped at Urgent), else P1–P4. */
+/** The names of the "custom" priority style (settings.prioNames: index 0 is no priority, then 2 to 5 levels), or the built-in names. */
+const prioNames = () => { const n = S.settings.prioNames; return Array.isArray(n) && n.length > 2 ? n.slice(0, 6) : PRIO_NAMES; };
+/** A priority as text in the chosen style: Vikunja "!n Name", Mindwtr name (capped at Urgent), your own names, else P1–P4. */
 function prioLabel(p, style = S.settings.priorityStyle) {
   if (!p) return "";
+  if (style === "custom") return prioNames()[p] || PRIO_NAMES[p];
   if (style === "vikunja") return `!${p} ${PRIO_NAMES[p]}`;
   if (style === "mindwtr") return PRIO_NAMES[Math.min(p, 4)];
   return p >= 4 ? "P1" : p === 3 ? "P2" : p === 2 ? "P3" : "P4";
@@ -199,6 +202,7 @@ function prioLabel(p, style = S.settings.priorityStyle) {
 const prioClass = p => p >= 4 ? "p1" : p === 3 ? "p2" : p === 2 ? "p3" : "p4";
 /** The [value, label] priority choices for the chosen style (Vikunja 0–5, Mindwtr 0–4, else P1–P4 as 4, 3, 2, 0). */
 function prioChoices(style = S.settings.priorityStyle) {
+  if (style === "custom") return prioNames().map((l, v) => [v, l || PRIO_NAMES[v]]);
   if (style === "vikunja") return [[0, "Unset"], [1, "1 Low"], [2, "2 Medium"], [3, "3 High"], [4, "4 Urgent"], [5, "5 Do now"]];
   if (style === "mindwtr") return [[0, "None"], [1, "Low"], [2, "Medium"], [3, "High"], [4, "Urgent"]];
   return [[4, "P1"], [3, "P2"], [2, "P3"], [0, "P4"]];

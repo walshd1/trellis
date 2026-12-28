@@ -31,9 +31,9 @@
  * the excerpt. A push to a member of an end-to-end space carries generic words only.
  *
  * Push: a member registers the push subscription of its device with the space (one member is one device; at most 4).
- * A subscription is accepted only for an https push service (src/w10-int.js cleanSub, the same check as personal
+ * A subscription is accepted only for an https push service (src/push-hooks.js cleanSub, the same check as personal
  * push). `private: true` (the device has an app lock) or an end-to-end space: the push says only that something
- * happened ("labels.private"), never who wrote what. Sent through src/w10-int.js sendRaw with the server's VAPID keys.
+ * happened ("labels.private"), never who wrote what. Sent through src/push-hooks.js sendRaw with the server's VAPID keys.
  *
  * Storage (mode 0600, written atomically under the space lock): DATA_DIR/<ns>/chat.json {v: 1, seq, floor, ops: [the
  * last CHAT_MAX]}, inbox.json {v: 1, seq, items: [the last INBOX_MAX; at most INBOX_PER per recipient]}, push.json

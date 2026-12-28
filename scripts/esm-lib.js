@@ -4,7 +4,8 @@
  * The page has no build step: app/index.html loads lib/ files as classic <script> tags (from disk too, where Chromium
  * refuses module scripts), and Node (the tests, the server's vendor/ copies) require() them. So each generated file keeps
  * the shape the hand-written one had: one global (a top-level const shared by the page's scripts, or a property of the
- * global object for the files that were UMD), module.exports in Node, and the same public object. The source is a real
+ * global object for the files that were UMD), module.exports in Node, and the same public object. A source may also
+ * import a third-party library that scripts/lib-bundle.js writes into app/lib, as "../bundled/<name>.js" (BUNDLED). The source is a real
  * ES module: named exports plus a default export (the public object); its imports of sibling lib modules become, in the
  * generated file, the sibling's page global or require("./sibling.js") in Node.
  *
@@ -55,6 +56,7 @@ const LIBS = {
   "inbound": { global: "TrellisInbound" },
   "inbound-schemas": { kind: "none" },
   "kdf": { global: "TrellisKdf", kind: "global" },
+  "live-text": { global: "TrellisLiveText" },
   "objmodel": { global: "ObjModel" },
   "odf": { global: "TrellisOdf" },
   "omniproject-source": { global: "TrellisOmniSource", kind: "prop" },
@@ -65,7 +67,6 @@ const LIBS = {
   "qr": { global: "TrellisQR" },
   "roster": { global: "TrellisRoster" },
   "search-rank": { global: "TrellisSearchRank", kind: "global" },
-  "seq-text": { global: "TrellisSeqText" },
   "sync-delta": { global: "TrellisSyncDelta" },
   "sync-merge": { global: "TrellisSyncMerge", extra: "const SafeJSON = TrellisSyncMerge.safeJSON;" },
   "transport-sig": { global: "TrellisTransportSig" },
@@ -75,6 +76,9 @@ const LIBS = {
   "uda": { global: "TrellisUda", kind: "prop" },
   "urgency": { global: "UrgencyLib", kind: "prop" },
 };
+/* The third-party libraries scripts/lib-bundle.js writes into app/lib (no source here): file name → page global. A lib
+ * module imports one as "../bundled/<name>.js" (app/src/bundled: the same library for Node's module loader). */
+const BUNDLED = { hpke: "TrellisHpke", yjs: "TrellisY" };
 const GLOBALS = new Set(Object.values(LIBS).map(l => l.global).filter(Boolean).concat("SafeJSON"));
 const EXPORTS = 'if (typeof module === "object" && module) module.exports = ';
 
@@ -82,6 +86,8 @@ const EXPORTS = 'if (typeof module === "object" && module) module.exports = ';
  *  worker that imported this file alone; using the binding then fails, as a missing global would). */
 function resolve(spec, from) {
   const m = /^\.\/([a-z0-9-]+)\.js$/.exec(spec);
+  const b = /^\.\.\/bundled\/([a-z0-9-]+)\.js$/.exec(spec);
+  if (b && BUNDLED[b[1]]) return `typeof ${BUNDLED[b[1]]} !== "undefined" ? ${BUNDLED[b[1]]} : typeof require === "function" ? require("./${b[1]}.js") : undefined`;
   if (!m || !LIBS[m[1]] || !LIBS[m[1]].global) throw new Error(`${from}: import "${spec}" is not a sibling lib module with a global`);
   const g = LIBS[m[1]].global;
   return `typeof ${g} !== "undefined" ? ${g} : typeof require === "function" ? require("${spec}") : undefined`;
@@ -142,11 +148,13 @@ function generate(name, text) {
   return `${head}"use strict";\nconst ${G} = (() => {\n${body}\n})();\n${lib.extra ? lib.extra + "\n" : ""}${EXPORTS}${G};\n${kind === "global" ? `else globalThis.${G} = ${G};\n` : ""}`;
 }
 
+/** Files of app/lib that another generator writes (scripts/lib-bundle.js, from npm packages). */
+const OTHER_GENERATED = Object.keys(BUNDLED).map(n => n + ".js");
 /** [{name, out, text}] for every source, plus the names of app/lib files with no source. */
 function plan() {
   const names = fs.readdirSync(SRC).filter(f => f.endsWith(".js")).map(f => f.slice(0, -3)).sort();
   const files = names.map(n => ({ name: n, out: path.join(OUT, n + ".js"), text: generate(n, fs.readFileSync(path.join(SRC, n + ".js"), "utf8")) }));
-  const orphans = fs.readdirSync(OUT).filter(f => f.endsWith(".js") && !names.includes(f.slice(0, -3)));
+  const orphans = fs.readdirSync(OUT).filter(f => f.endsWith(".js") && !names.includes(f.slice(0, -3)) && !OTHER_GENERATED.includes(f));
   const unused = Object.keys(LIBS).filter(n => !names.includes(n));
   return { files, orphans, unused };
 }
@@ -167,4 +175,4 @@ if (require.main === module) {
   if (check) console.log(`esm-lib: ${files.length} generated lib files up to date`);
 }
 
-module.exports = { LIBS, generate, plan, resolve, SRC, OUT };
+module.exports = { LIBS, generate, plan, resolve, SRC, OUT, BUNDLED };

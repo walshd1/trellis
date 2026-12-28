@@ -62,7 +62,7 @@ const AppLock = (() => {
     if (locked) return true;
     locked = true; mode = "enter";
     try { const ae = D.activeElement; if (ae && ae !== D.body) ae.blur(); } catch (e) { /* */ }
-    try { W9P.flush(); } catch (e) { /* pages not loaded */ }
+    try { PagesStore.flush(); } catch (e) { /* pages not loaded */ }
     H.setAttribute("data-lk", "");
     try { release = holdRender(); } catch (e) { release = null; }
     /* Each content container leaves the document whole and an empty copy (same id and classes) takes its place: what was drawn

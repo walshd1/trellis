@@ -11,12 +11,13 @@
   /* ======================================================================
      MICROSOFT PLANNER: default plan + bucket (new tasks are created in Planner)
      ====================================================================== */
-  const plannerDef = () => (GX.SOURCES && GX.SOURCES.planner) || null;
+  const plannerDef = () => (Sources.SOURCES && Sources.SOURCES.planner) || null;
   /** Microsoft Graph options for Planner calls: the network function and the gxMs account's auth. */
-  const graphOpts = () => ({ fetch: (window.GXUI && GXUI.net && GXUI.net()) || (typeof fetch === "function" ? fetch.bind(window) : null), auth: window.GXUI && GXUI.authFor ? GXUI.authFor("gxMs", "microsoft") : null });
-  const graphP = src => { const a = window.GXUI && GXUI.acct ? GXUI.acct("gxMs") : {}; return Object.assign({}, src, a.graphBase ? { graphBase: a.graphBase } : {}); };
+  const graphOpts = () => ({ fetch: (window.SourcesUI && SourcesUI.net && SourcesUI.net()) || (typeof fetch === "function" ? fetch.bind(window) : null), auth: window.SourcesUI && SourcesUI.authFor ? SourcesUI.authFor("gxMs", "microsoft") : null });
+  /** A task source with the gxMs account's Graph address (graphBase) when the account sets one. */
+  const graphP = src => { const a = window.SourcesUI && SourcesUI.acct ? SourcesUI.acct("gxMs") : {}; return Object.assign({}, src, a.graphBase ? { graphBase: a.graphBase } : {}); };
   /** Save a change to task source id (marked for sending to the sync server again). */
-  const saveSrc = (id, patch) => { if (!window.GXUI || !GXUI.srcSave) return; GXUI.srcSave(GXUI.srcList().map(s => (s.id === id ? Object.assign(s, patch, { sentToServer: false }) : s))); };
+  const saveSrc = (id, patch) => { if (!window.SourcesUI || !SourcesUI.srcSave) return; SourcesUI.srcSave(SourcesUI.srcList().map(s => (s.id === id ? Object.assign(s, patch, { sentToServer: false }) : s))); };
   const errMsg = e => String((e && (e.message || e.code)) || e || "error").slice(0, 200);
   /** Load the Planner plans the account can see for source id. */
   async function loadPlans(id) {

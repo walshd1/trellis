@@ -252,7 +252,7 @@ const T = async (id, fn, o = {}) => {
       await SyncEnc.enable("presence passphrase 1", {});
       const encId = W10D.wireDevice();
       // key rotation: a new salt; the settings section offers it while unlocked
-      const salt0 = SyncEnc.state().salt; const html = (SETTINGS_SECTIONS.find(x => x.id === "w11x-rot") || { html: () => "" }).html();
+      const salt0 = SyncEnc.state().salt; await Lazy.load("w11x-rot"); /* the section's HTML: js/sync/sync-safety-section.js */ const html = (SETTINGS_SECTIONS.find(x => x.id === "w11x-rot") || { html: () => "" }).html();
       await SyncEnc.rotate("a brand new passphrase");
       let weak = null; try { await SyncEnc.rotate("short"); } catch (e) { weak = e.code; }
       return { plainId, encId, real: TrellisStorage.deviceId(), on: W10D.e2eOn(), rotated: SyncEnc.state().salt !== salt0 && SyncEnc.state().unlocked, form: /data-form="w11x-rot"/.test(html), weak };

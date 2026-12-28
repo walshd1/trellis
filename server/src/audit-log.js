@@ -22,7 +22,7 @@
  * API: createAudit(config, logger, {clock}) → audit(event, fields) (t comes from clock, the app's own clock) (fields.result / fields.target / fields.actor optional; the
  * request's actor and address come from requestContext), verify(dataDir), read(dataDir, filter), auditFiles(dataDir),
  * main(argv, env) (the command line), stats() → {writeFailures}. A write that fails never fails the caller; it logs
- * "audit write failed" at error level (code and place only) and counts. Tests: test/l-audit.test.js.
+ * "audit write failed" at error level (code and place only) and counts. Tests: test/audit-log.test.js.
  *
  * The append is synchronous on purpose: reading the head, chaining and appending in one step keeps the chain in order
  * inside one process (no two events can take the same prev). Audit events are few, so the blocking cost is small.

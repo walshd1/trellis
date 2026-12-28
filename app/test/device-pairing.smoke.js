@@ -7,6 +7,7 @@
    JDS-02 pairing with the PIN: a new device shows a code; the approving device types it and both show the same 6-digit
           code; Approve asks for the app lock PIN every time (an unlock just before counts for nothing); a wrong PIN sends
           nothing; the right one sends the key end to end and the new device decrypts the library with its own credential.
+          The new device then trusts the approving device's signing key for key changes (js/sync/sync-rot.js).
    JDS-03 lockout: repeated wrong PINs bring the app lock's back-off; during it even the right PIN sends nothing; after it
           the right PIN approves.
    JDS-04 passkey: "Use passkey" with a virtual authenticator approves; user verification off, or a cancelled assertion,
@@ -87,7 +88,9 @@ async function startServer() {
     await devicesSection(ap); await ap.p.click('[data-act="dv-add"]');
     await ap.p.fill('#modalWrap form[data-form="dv-claim"] input[name="code"]', code); await ap.p.click('#modalWrap form[data-form="dv-claim"] button.primary');
     await ap.p.waitForSelector("#modalWrap [data-dv-sas]", { timeout: 20000 }); await nd.p.waitForSelector("#modalWrap [data-dv-sas]", { timeout: 20000 });
-    return { codeN: await nd.p.getAttribute("#modalWrap [data-dv-sas]", "data-dv-sas"), codeA: await ap.p.getAttribute("#modalWrap [data-dv-sas]", "data-dv-sas") };
+    const codes = { codeN: await nd.p.getAttribute("#modalWrap [data-dv-sas]", "data-dv-sas"), codeA: await ap.p.getAttribute("#modalWrap [data-dv-sas]", "data-dv-sas") };
+    if (!o.hold) await nd.p.click('#modalWrap [data-act="dv-pair-same"]'); // the new device confirms the code too (o.hold: the case does it)
+    return codes;
   }
   /** The new device's request state as the server tells it (its own view, with its secret). */
   const reqState = async nd => { const P = await nd.ev(() => ({ id: DevicesUI._P.id, secret: DevicesUI._P.secret })); const r = await fetch(h.api + "/v1/devices/pair-request/" + P.id, { headers: { "X-Pair-Secret": P.secret } }); return r.status === 200 ? (await r.json()).state : "gone:" + r.status; };
@@ -128,7 +131,7 @@ async function startServer() {
     id = "JDS-02";
     const B = await dev("Phone B");
     ok(await B.ev(() => !Object.values(S.tasks).some(t => t.title === "Sealed devices task")), "(B starts empty)");
-    const c2 = await pairToCodes(B, A);
+    const c2 = await pairToCodes(B, A, { hold: true });
     ok(/^\d{3} \d{3}$/.test(c2.codeA) && c2.codeA === c2.codeN, "both screens show the same 6-digit code: " + c2.codeA);
     ok(/Approve new device: Phone B/.test(await A.p.textContent("#modalWrap .dv-a")), "the approver names the new device");
     // an unlock just before counts for nothing
@@ -144,10 +147,18 @@ async function startServer() {
     ok(/isn't the PIN/.test(await A.p.textContent("#modalWrap [data-dv-ferr]")) && await sentCount(A) === 0 && await reqState(B) === "revealed", "a wrong PIN sends nothing");
     await approvePin(A, PIN); await A.p.waitForSelector("#modalWrap [data-dv-done]", { timeout: 15000 });
     ok(await sentCount(A) === 1, "the right PIN sends the approval");
+    // the new device takes the key only after its own person said the codes match: an approval alone (which a server could
+    // make up, with a box holding a key of its own) finishes nothing
+    await B.p.waitForFunction(() => !!DevicesUI._P.box, null, { timeout: 20000 });
+    ok(await B.ev(() => DevicesUI._P.step === "sas" && !!document.querySelector('#modalWrap [data-act="dv-pair-same"]') && !(TrellisStorage.meta.get("w5dServer", {}) || {}).deviceId && !SyncEnc.state().on), "approved, but B has not confirmed its code: no key adopted, nothing registered");
+    await B.p.click('#modalWrap [data-act="dv-pair-same"]');
     await waitPaired(B, "Sealed devices task");
     const cB = await cfgOf(B);
     ok(/^tdv_/.test(cB.token) && cB.deviceId && cB.deviceId !== cA.deviceId && await B.ev(() => SyncEnc.state().on && SyncEnc.state().unlocked), "B decrypts the library with its own credential and the key it was sent");
     ok(await B.ev(async () => { const c = TrellisStorage.meta.get("w5dServer", {}); return c.token === await TrellisDeviceAuth.credential(c.devGuid, SyncEnc.ring.getKey(SyncEnc.ring.salt)); }), "B's credential is derived the same way");
+    // signed key changes (js/sync/sync-rot.js): the box also carried the fingerprints A trusts, so B follows a key change A signs without asking
+    const fpsA = await A.ev(async () => (await SyncRot.pinsOut()).pins.map(p => p.id)), pinsB = await B.ev(() => Object.keys(SyncRot.state().pins));
+    ok(fpsA.length >= 1 && fpsA.every(f => pinsB.includes(f)), "B trusts the device that approved it for key changes: " + fpsA.length + " of " + pinsB.length);
     await A.ev(() => closeModal());
 
     // ---------------------------------------------------------------- JDS-03 lockout

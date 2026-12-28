@@ -2,7 +2,7 @@
  * automatic runs and the Trellis side of GTasks.run (js/integrations/google-tasks.js, loaded first in the same group).
  * Loads lazily: second file of the Lazy group "gtasks" (registered by js/sync/auto-sync.js; on while Features → Two-way
  * calendar sync (featCalSync) is on; it needs the "calsync" group, whose js/calendar/google-calendar.js holds the shared Google
- * account "gxGoogle": GXUI.gAuth / gFetch / gHasTasks / gcalDirectHTML("tasks")). It loads at start-up once sync is switched
+ * account "gxGoogle": SourcesUI.gAuth / gFetch / gHasTasks / gcalDirectHTML("tasks")). It loads at start-up once sync is switched
  * on (settings gxTasks.on: eagerWhen), so its task:saved hook and 15-minute run work from boot; otherwise its Settings section
  * (gx-gtasks, a Lazy.settings stub) loads it. Web page, installed web app and self-hosted web app (token exchange optionally
  * through the sync server, POST /v1/oauth/google/token) and the desktop / mobile apps (keychain sign-in, native HTTP).
@@ -12,8 +12,8 @@
  */
 "use strict";
 (function () {
-  if (!window.GXUI || !GXUI._h) return; // GTasks: js/integrations/google-tasks.js, loaded just before in the same group
-  const W = GXUI;
+  if (!window.SourcesUI || !SourcesUI._h) return; // GTasks: js/integrations/google-tasks.js, loaded just before in the same group
+  const W = SourcesUI;
   const { IT: GI, acct, errText, liveProjects, msgHTML, refresh, say, sw, when } = W._h; // GI: the shared gx.* strings
   const IT = LXP("gt.");
   const { html, raw } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files

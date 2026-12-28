@@ -10,13 +10,25 @@ const path = require('path');
   p.on('console', m => { if (m.type() === 'error' && !/ERR_|Failed to load|net::|CORS request did not succeed/.test(m.text())) errs.push('console: ' + m.text()); });
   await p.route(/^https?:\/\//, r => r.abort()); // offline: exercise the HTML5 DnD fallback
   await p.goto('file://' + path.resolve(__dirname, '../index.html'));
-  await p.waitForTimeout(500);
+  // wait for the app rather than a fixed time: on a slow runner the first click came before the sidebar's handlers
+  await p.waitForFunction(() => typeof S !== 'undefined' && S.ready, null, { timeout: 30000 });
   const wait = (ms = 120) => p.waitForTimeout(ms);
   const shot = n => saveShot(p, `ui-project-${n}.png`);
   const SC = require("./smoke-lib.js").serialChecks(); const ok = (c, msg) => SC.check(c, msg);
   const PUI = (fn, ...a) => p.evaluate(([fn, a]) => window.ProjectUI[fn](...a), [fn, a]);
 
   // 1. create project through the modal
+  // the modal's delayed first-field focus must not take focus from a field the user has already moved to (it put the
+  // identifier's text into the name field on a slow runner)
+  const kept = await p.evaluate(() => new Promise(res => {
+    ACT["new-project"](); const t0 = Date.now();
+    (function poll() {
+      const i = document.querySelector('#modalWrap [name="identifier"]'); if (!i) return Date.now() - t0 > 10000 ? res("no identifier field") : setTimeout(poll, 0);
+      i.focus(); setTimeout(() => { const a = document.activeElement; res(a && a.getAttribute("name")); }, 120);
+    })();
+  }));
+  ok(kept === 'identifier', 'the modal leaves focus on the field the user moved to: ' + kept);
+  await p.evaluate(() => closeModal()); await settle(p);
   await p.click('[data-act="new-project"]'); await settle(p);
   await p.fill('#modalWrap [name="name"]', 'Office move');
   await p.fill('#modalWrap [name="identifier"]', 'move');

@@ -33,6 +33,7 @@ function inline(src, o) {
   h = h.replace(/&lt;(u|sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
     .replace(/&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, "$1")
     .replace(/&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, "<mark>$1</mark>")
+    .replace(/@status\([a-z]+\|([^()|\n]{1,60})\)/g, "<mark>$1</mark>")
     .replace(/&lt;br\s*\/?&gt;/g, "<br>");
   h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>")
     .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
@@ -83,14 +84,17 @@ function blocks(L, a, b, o, depth) {
       if (m[2].toLowerCase() === "gallery") { let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; } out.push(`<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`); i = j + 1; continue; }
       i++; continue;
     }
-    const tm = /^\s*<!--\s*trellis:table\b[^>]*-->\s*$/.test(ln);
+    const tm = /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
+    const topt = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(",");
+    const tcls = (topt.includes("hcol") ? " hc" : "") + (topt.includes("num") ? " nm" : "");
     const h0 = tm ? i + 1 : i;
     if (h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1])) {
       const head = cells(L[h0]); const al = cells(L[h0 + 1]).map(( c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
       let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
       const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
       const noHead = head.every(( c) => !c);
-      out.push(`<div class="tw"><table>${noHead ? "" : `<thead><tr>${head.map((c, k) => `<th${st(k)}>${inline(c, o)}</th>`).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => `<td${st(k)}>${inline(r[k] || "", o)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      const tc = (tag, c, k) => { const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); return s && !+s[1] ? "" : `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${st(k)}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`; };
+      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => tc("th", c, k)).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => tc("td", r[k] || "", k)).join("")}</tr>`).join("")}</tbody></table></div>`);
       i = j; continue;
     }
     if (tm) { i++; continue; }
@@ -162,7 +166,7 @@ a{color:var(--accent)}pre{background:var(--code);padding:12px;border-radius:8px;
 blockquote{margin:1em 0;padding:0 0 0 14px;border-left:3px solid var(--line);color:var(--muted)}.callout{margin:1em 0;padding:10px 14px;border-radius:8px;background:var(--soft)}
 hr{border:0;border-top:1px solid var(--line);margin:2em 0}hr.dots{border:0;text-align:center}hr.dots::after{content:"• • •";color:var(--muted);letter-spacing:.6em}
 img{max-width:100%;height:auto;border-radius:6px}figure{margin:1em 0}figcaption{color:var(--muted);font-size:13px}.img-missing{color:var(--muted);font-style:italic}
-.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--soft)}
+.tw{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:1em 0}th,td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}th{background:var(--soft)}table.hc td:first-child{font-weight:600;background:var(--soft)}table.nm{counter-reset:r}table.nm tbody tr{counter-increment:r}table.nm tbody td:first-child::before{content:counter(r) ". ";color:var(--muted)}
 li.task{list-style:none;margin-left:-1.2em}details{margin:.6em 0}summary{cursor:pointer;font-weight:600}mark{background:#f6e7a6;color:inherit}.mention{color:var(--accent)}.muted{color:var(--muted)}
 .toc{border:1px solid var(--line);border-radius:8px;padding:8px 14px}.toc ol{margin:0;padding-left:1em}.gallery{display:flex;flex-wrap:wrap;gap:8px}.gallery img{width:160px;height:120px;object-fit:cover}
 .pubform{display:flex;flex-direction:column;gap:14px;margin-top:16px}.fld{display:flex;flex-direction:column;gap:4px}.fld label{font-weight:600;font-size:14px}

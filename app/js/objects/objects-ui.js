@@ -111,7 +111,7 @@ const OMUI = (() => {
       const { coll, id, p } = tgt(el); const rec = recOf(coll, id); const x = rec && ((rec.cf || {})[p] || []).find(f => f.id === el.dataset.v); if (!x) return;
       const m = /^data:([^;,]*)(;base64)?,(.*)$/is.exec(String(x.url || "")); if (!m) return;
       let bytes; try { bytes = m[2] ? Uint8Array.from(atob(m[3]), c => c.charCodeAt(0)) : new TextEncoder().encode(decodeURIComponent(m[3])); } catch (err) { return; }
-      IOXUI.deliver(x.name || "file", bytes, "application/octet-stream"); // saved as a file, never opened as a page
+      ImportUI.deliver(x.name || "file", bytes, "application/octet-stream"); // saved as a file, never opened as a page
     },
     "om-file-del": el => { const { coll, id, p } = tgt(el); const rec = recOf(coll, id); if (rec) setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).filter(x => x.id !== el.dataset.v)); },
     "om-file-pick": el => { const { coll, id, p } = tgt(el); const f = OM.fileList().find(x => x.id === el.value); const rec = recOf(coll, id); if (!f || !rec || ((rec.cf || {})[p] || []).some(x => x.file === f.id)) return; setAndRefresh(coll, id, p, ((rec.cf || {})[p] || []).concat([{ id: newId(), name: f.name.slice(0, 120), file: f.id }])); },
@@ -312,7 +312,7 @@ const OMUI = (() => {
     "om-tp-rm": el => { const t = OM.type(el.dataset.t); if (t) { OM.updateType(t.id, { props: t.props.filter(x => x !== el.dataset.v) }); renderBody(); } },
     "om-tp-move": el => { const t = OM.type(el.dataset.t); if (!t) return; const ps = t.props.slice(); const i = ps.indexOf(el.dataset.v); const j = i + +el.dataset.d; if (i < 0 || j < 0 || j >= ps.length) return; [ps[i], ps[j]] = [ps[j], ps[i]]; OM.updateType(t.id, { props: ps }); renderBody(); },
     "om-t-desc": el => { const r = OM.typeRec(el.dataset.t); if (r) { r.showDesc = el.checked; OM.writeRec(r); } },
-    "om-tpl-new": el => { const t = OM.type(el.dataset.t); if (!t) return; const box = W11N.tplBox(); const p = AFP.create({ title: IT("tplName", "{type} template", { type: t.name }), parentId: box.id }); AFP.update(p.id, { tplType: t.id }); if (!t.tplId) OM.updateType(t.id, { tplId: p.id }); go("page-" + p.id); },
+    "om-tpl-new": el => { const t = OM.type(el.dataset.t); if (!t) return; const box = NoteTemplates.tplBox(); const p = AFP.create({ title: IT("tplName", "{type} template", { type: t.name }), parentId: box.id }); AFP.update(p.id, { tplType: t.id }); if (!t.tplId) OM.updateType(t.id, { tplId: p.id }); go("page-" + p.id); },
     "om-t-del": el => { const t = OM.type(el.dataset.t); if (!t) return; const n = OM.objects().filter(rw => OM.typeIdOf(rw.rec, rw.coll) === t.id).length; openModal(String(html`<h2>${IT("delTypeQ", "Delete the type {type}?", { type: t.name })}</h2><p>${IT("delTypeSub", "{count, plural, one {# object has this type.} other {# objects have this type.}}", { count: n })}</p><label class="switch"><input type="checkbox" id="om-del-objs"><span>${IT("delTypeObjs", "Also move its objects to the Trash")}</span></label><div class="row-btns"><button class="btn" data-act="close-modal">${LX("common.cancel", "Cancel")}</button><button class="btn danger" data-act="om-t-del-go" data-t="${t.id}">${IT("delType", "Delete type")}</button></div>`)); },
     "om-t-del-go": el => { const trash = !!(document.getElementById("om-del-objs") || {}).checked; closeModal(); if (OM.removeType(el.dataset.t, { trashObjects: trash })) { toast(IT("typeDeleted", "Type deleted.")); go("library-types"); } },
   });

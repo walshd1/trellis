@@ -6,6 +6,8 @@
    R13S-03 (R13-08c) when sealing fails (and the hello says e2e:false), nothing is sent (never the message in the clear)
    R13S-04 (R13-09) the server swaps two members' keys in its member list: the owner's members screen shows the roster's
            keys and fingerprints; "Remove" on Bo's row removes Bo's key (and the confirm names its fingerprint)
+   R13S-05 a batch signed by a device that is not in the signed roster is spliced into the delta answer: the member
+           drops it (its content ignored, its place passed) and keeps syncing, and its own data is intact
    Run: node app/test/e2e-spaces-hostile.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
@@ -32,7 +34,16 @@ async function startServer() {
       const pr = http.request(up + req.url, { method: req.method, headers: Object.assign({}, req.headers, { host: "127.0.0.1:" + port, "accept-encoding": "identity" }) }, r2 => {
         const live = req.method === "GET" && req.url.startsWith("/v1/live") && /event-stream/.test(r2.headers["content-type"] || "");
         const view = req.method === "GET" && /^\/v1\/spaces\/[A-Za-z0-9_-]+$/.test(req.url.split("?")[0]) && MODE.swap;
-        if (live) {
+        // splice a batch from a device that is not in the signed roster into the delta answer, to prove one such batch
+        // never stops the member's sync.
+        const inject = req.method === "POST" && req.url.split("?")[0] === "/v1/delta" && MODE.injectBatch;
+        if (inject) {
+          const parts = []; r2.on("data", c => parts.push(c)); r2.on("end", () => {
+            let text = Buffer.concat(parts).toString();
+            try { const j = JSON.parse(text); if (Array.isArray(j.batches)) { j.batches.push(MODE.injectBatch); text = JSON.stringify(j); } } catch (e) { /* as it is */ }
+            const h2 = Object.assign({}, r2.headers); delete h2["content-length"]; delete h2.etag; res.writeHead(r2.statusCode, h2); res.end(text);
+          });
+        } else if (live) {
           res.writeHead(r2.statusCode, r2.headers);
           MODE.streams.push(res); res.on("close", () => { MODE.streams = MODE.streams.filter(x => x !== res); });
           r2.on("data", c => { let s = c.toString(); if (MODE.downgrade) s = s.replace(/"e2e":true/g, '"e2e":false'); res.write(s); });
@@ -96,7 +107,7 @@ async function linkMember(A, D, ws) {
 }
 const T = async (id, fn) => {
   if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const h = await startServer(); const devs = []; MODE.downgrade = false; MODE.swap = null; MODE.posts = [];
+  const h = await startServer(); const devs = []; MODE.downgrade = false; MODE.swap = null; MODE.posts = []; MODE.injectBatch = null;
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     await fn({ h, ok, dev: async (name, token) => { const D = await device(h, name, token); devs.push(D); return D; } });
@@ -171,6 +182,19 @@ const waitLive = async (D, ws) => { for (let i = 0; i < 80; i++) { if (await D.e
       const st = await A.ev(([ws, kb, kc]) => TrellisSpaces.e2eOf(ws).then(h => h.refresh(true)).then(s => [s.member(kb).status, s.member(kc).status, s.epoch, !!s.wrapFor(kb, s.epoch)]), [ws, kb, kc]);
       ok(st[0] === "removed" && st[1] === "active", "Bo's key is removed, Ann's stays: " + JSON.stringify(st));
       ok(st[2] === 2 && st[3] === false, "the new epoch is not wrapped to Bo");
+    });
+    await T("R13S-05", async ({ ok, dev }) => {
+      const A = await dev("Ann", TOKENS[0]);
+      const ws = await makeSpace(A);
+      const sid = await A.ev(ws => TrellisSpaces.get(ws).spaceId, ws);
+      // a shape-valid v4 batch signed by a kid that is not in the signed roster: the channel rejects it as an unknown
+      // signer, and openBatch drops it (content dropped, its position taken) rather than letting it stop the sync.
+      MODE.injectBatch = { format: "trellis-sync-enc", v: 4, ch: "space:" + sid, epoch: 1, iv: "aXZpdml2aXZpdml2", data: "c2VhbGVk", node: "atk1node", seq: 1, kid: "aaaaaaaaaaaaaaaaaaaaaaaaaa", sig: "a".repeat(43) };
+      let threw = false;
+      for (let i = 0; i < 3; i++) { try { await spSync(A, ws); } catch (e) { threw = true; } }
+      ok(!threw, "the member keeps syncing despite a batch from a device not in the roster");
+      const safe = await A.ev(ws => Object.values(Store.all("tasks")).some(t => t.workspaceId === ws && /Merger/.test(t.title || "")), ws);
+      ok(safe, "the member's own data is intact");
     });
   } finally { await browser.close(); }
   console.log(fails.length ? `\ne2e-spaces-hostile.smoke.js: ${fails.length} failed\n` + fails.join("\n") : `\ne2e-spaces-hostile.smoke.js: ${n} checks passed`);

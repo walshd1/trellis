@@ -48,6 +48,6 @@ ok(IMP.parseCSV(IMP.toCSVText([["=1+1"]], ",", { raw: true }))[0][0] === "=1+1",
 // ISA-03
 const grid = read("js/projects/database-ui.js");
 const at = grid.indexOf('ACT["afd-csv"]');
-ok(at > 0 && grid.slice(at, at + 1400).includes('/^=/.test(f) || (/^[+\\-@]/.test(f) && /[(|!]/.test(f))'), "ISA-03 the grid view's CSV export guards formula cells");
+ok(at > 0 && /Importers\.toCSVText\(/.test(grid.slice(at, at + 700)) && !/raw:\s*true/.test(grid.slice(at, at + 700)), "ISA-03 the grid view's CSV export uses the guarded CSV writer (ISA-02)");
 
 console.log(`${n} checks passed`);

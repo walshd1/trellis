@@ -19,7 +19,7 @@
  *   POST /admin/api/abuse/reports/<id>  {action: "dismiss" | "unpublish"}   unpublish removes the page (its link 404s)
  *
  * API: createReports({config, dataDir, clock, audit, publish, abuse}) → {publicRoute(req, res, p, {ip, send}) → handled?,
- * adminRoute(req, res, part, M, {readJson, send, authorize}) → handled?, list()}. Tests: server/test/p-abuse-reports.test.js.
+ * adminRoute(req, res, part, M, {readJson, send, authorize}) → handled?, list()}. Tests: server/test/abuse-reports.test.js.
  */
 const fs = require("node:fs");
 const path = require("node:path");

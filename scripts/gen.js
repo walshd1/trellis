@@ -22,6 +22,7 @@ const check = process.argv.includes("--check");
 /** [label, script, args to write, args to check]; a null write runs the check in both modes. */
 const STEPS = [
   ["app/lib (ES-module sources)", "scripts/esm-lib.js", [], ["--check"]],
+  ["app/lib/hpke.js, app/lib/yjs.js (the npm packages joined)", "scripts/lib-bundle.js", [], ["--check"]],
   ["server/vendor", "server/scripts/vendor.js", [APP], null],
   ["locales and the embedded English block", "scripts/i18n-embed.js", [], ["--check"]],
   ["index.html preload block", "scripts/preload-sync.js", [], ["--check"]],
@@ -32,10 +33,15 @@ const STEPS = [
   ["versions (check only)", "scripts/version.js", null, ["--check"]],
 ];
 
-/** The paths under server/vendor that differ from what server/scripts/vendor.js would write from app/ ([] = current). */
-function vendorDiff() {
+/**
+ * The paths under server/vendor (or `out`) that differ from what server/scripts/vendor.js would write from app/, and the
+ * files there it no longer writes (a renamed output left behind) → [] when current.
+ */
+function vendorDiff(out = path.join(ROOT, "server", "vendor")) {
   const { FILES, OPTIONAL, ARGON } = require(path.join(ROOT, "server", "scripts", "vendor.js"));
-  const out = path.join(ROOT, "server", "vendor"), bad = [];
+  const bad = [];
+  const written = new Set(FILES.concat(OPTIONAL).map(e => e.to).concat(ARGON.file));
+  for (const f of fs.readdirSync(out)) if (!written.has(f)) bad.push("server/vendor/" + f + " (not written by vendor.js)");
   for (const { from, to } of FILES.concat(OPTIONAL)) {
     const want = `/* Vendored from the Trellis app (${from}) by \`npm run vendor\`. Do not edit here; edit the app and re-run. */\n` + fs.readFileSync(path.join(APP, from), "utf8");
     const f = path.join(out, to);

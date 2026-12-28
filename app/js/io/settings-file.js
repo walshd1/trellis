@@ -72,6 +72,21 @@
   /* Never in the file, whoever asks (the same test as SettingsFile.allow): secrets, and the library data the settings object carries. */
   const LIBRARY = new Set(["contexts", "tagColors", "areas", "people", "filters", "somedaySections", "cycles", "modules", "stickies", "counters", "boards", "metrics", "log", "tagHold", "tagDropped", "countdowns", "workspaces", "tagMeta", "tagOrder", "inboxSections", "forecastTag", "holidayDates", "syncedPlugins", "bgPhotos", "trackPresence", "pages", "zk", "w11sSaved", "w11sBib", "reviewState", "reviewNotes", "lastReview", "lastDailyReview", "dashboards", "agendas", "agendaTemplates", "drafts", "initiatives", "docViews", "edgTemplates", "homeWidgets", "focusFilters", "colorRules", "customCss", "sync", "ai", "jira", "openproject", "emailCapture", "gxCal", "gxFeeds", "digestFired", "schema", "defaultsRev", "myName"]);
   const refused = k => LIBRARY.has(k) || SF_DENY.test(k);
+  /* Of the keys a backup carries, the ones that reach the network, inject CSS or run plug-in code when restored. A
+     settings file refuses the whole of LIBRARY; a backup restore keeps library content but still keeps this device's
+     own value for these active keys rather than taking them from the file. Secrets (SF_DENY) are refused everywhere.
+     Tests: ../../test/restore-settings.test.js. */
+  const ACTIVE_KEYS = new Set(["sync", "ai", "customCss", "syncedPlugins", "jira", "openproject", "emailCapture", "gxCal", "gxFeeds"]);
+  const unsafeFromFile = k => ACTIVE_KEYS.has(k) || SF_DENY.test(k);
+  /** A backup's settings object made safe to restore: the unsafe-from-file keys are dropped and this device's current
+   *  value kept instead (so a restore neither takes those keys from the file nor wipes the device's own config);
+   *  library content and preferences pass through. @param {any} src the backup's settings @param {any} current S.settings */
+  const restoreSafe = (src, current) => {
+    const out = {}, cur = current || {};
+    for (const k of Object.keys(src || {})) if (!unsafeFromFile(k)) out[k] = src[k];
+    for (const k of Object.keys(cur)) if (unsafeFromFile(k)) out[k] = cur[k];
+    return out;
+  };
   /** The settings keys a file carries (device keys when device), with the keys features add (SettingsFile.extra) and refused keys left out. */
   const keysOf = device => {
     const out = Object.assign({}, device ? DEVICE : KEYS);
@@ -101,7 +116,7 @@
     return { format: FORMAT, version: VERSION, exportedAt: new Date(now || Date.now()).toISOString(), app: String(TRELLIS_VERSION), settings: pick(keysOf(false), curSetting), device: pick(keysOf(true), curDevice) };
   }
   const text = now => JSON.stringify(build(now), null, 2) + "\n";
-  function exportFile() { IOXUI.deliver(FILE, text(), "application/json"); }
+  function exportFile() { ImportUI.deliver(FILE, text(), "application/json"); }
 
   /** File text → {ok: false, error} or {ok: true, meta, changes: [{scope, key, from, to}], skipped: [{scope, key, why}], unknown: [{scope, key}], newer}. */
   function plan(src) {
@@ -217,5 +232,5 @@
     toast(LX("sf.applied", "Settings imported ({n} changed)", { n: p.changes.length }), undo, true);
   };
 
-  Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, refused, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });
+  Object.assign(SettingsFile, { FORMAT, VERSION, KEYS, DEVICE, refused, unsafeFromFile, restoreSafe, keysOf, build, text, plan, apply, exportFile, importFile, importText, labels });
 })();

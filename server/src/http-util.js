@@ -58,7 +58,15 @@ function send(res, status, body, headers = {}) {
   res.end(res.req && res.req.method === "HEAD" ? undefined : payload);
 }
 
+/** What this engine says when String() or a template is given an object that cannot become text ({"toString": 1}):
+ *  asked of the engine once, so the rule below does not depend on the wording of one version. */
+const NOT_PRIMITIVE = (() => { try { return String({ toString: 1, valueOf: 1 }); } catch (e) { return e.message; } })();
+/** Text for an HTML page the server writes itself (text and double- or single-quoted attributes). */
+const htmlEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 function sendError(res, err) {
+  // a JSON object where a string or number belongs ({"email": {"toString": 1}}) makes String() or a template throw this
+  // TypeError: the request is wrong, not the server (400). Any other TypeError is a fault of the server (500).
+  if (!err.status && err instanceof TypeError && err.message === NOT_PRIMITIVE) err = Object.assign(new Error("a field has the wrong type"), { status: 400 });
   const status = err.status || 500;
   const body = Object.assign({ error: status >= 500 && !err.expose ? "internal error" : err.message }, err.extra || {});
   send(res, status, body, err.headers || {}); // err.headers: e.g. Retry-After on a cluster node's 503 during a move
@@ -183,4 +191,10 @@ function pageWindow(q) {
 }
 const truthy = v => v === "1" || v === "true" || v === "yes";
 
-module.exports = { readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };
+/** The value of the request's cookie `name` (exact name; the first one), or "". The header is read up to 8192 bytes.
+ *  Callers check the value's shape. */
+function cookieValue(req, name) {
+  for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const i = part.indexOf("="); if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim(); }
+  return "";
+}
+module.exports = { cookieValue, htmlEsc, readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };

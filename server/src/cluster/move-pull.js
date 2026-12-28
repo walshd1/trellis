@@ -15,7 +15,7 @@
  * the feed alone.
  *
  * API: createNsPuller({dataDir, from, token, ns}) → {start() → Promise (first copy done), status(), catchUp(seq),
- * verify() → {files, bytes, fetched, removed}, stop() → Promise}. Tests: test/o-cluster.test.js (O-CL-05), test/o-cluster-ops.test.js.
+ * verify() → {files, bytes, fetched, removed}, stop() → Promise}. Tests: test/cluster.test.js (O-CL-05), test/cluster-ops.test.js.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -27,7 +27,10 @@ const net = require("./net");
 
 function createNsPuller({ dataDir, from, token, ns, maxFileBytes = 512 * 1024 * 1024 }) {
   if (!/^[a-f0-9]{64}$/.test(ns)) throw new Error("bad namespace");
-  const base = String(from).replace(/\/+$/, "") + "/v1/replica/";
+  // The move handler resolves the trusted roster entry; validate again before constructing any request.
+  const source = net.canonicalNodeBase(from);
+  if (!source) throw Object.assign(new Error("invalid cluster source address"), { code: "bad_from" });
+  const base = source + "/v1/replica/";
   const prefix = ns + "/";
   const st = { instance: null, seq: 0, headSeq: 0, copied: false, files: 0, bytes: 0, deletes: 0, lastError: null, lastOkAt: null };
   let stopped = false, loop = null;

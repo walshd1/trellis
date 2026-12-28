@@ -1,7 +1,7 @@
 # Running the Trellis Sync Server
 
 An operations guide for people who host `server/` for themselves, a household or a small team. The server is one Node.js
-process with no dependencies beyond Node.js 24 (the floor since 2.0; CI also runs Node 26); it keeps everything in one data directory. For what each route does and
+process on Node.js 24 (the floor since 2.0; CI also runs Node 26) with one npm package (`jose`; the container image includes it, a checkout needs `npm ci` in `server/`); it keeps everything in one data directory. For what each route does and
 every option in detail, see [server/README.md](../server/README.md); for the threat model, [SECURITY-MODEL.md](SECURITY-MODEL.md).
 
 **Contents:** [Deploy](#deploy) · [HTTPS](#https-through-a-reverse-proxy) · [First devices and the setup key](#first-devices-and-the-setup-key) ·
@@ -767,7 +767,7 @@ poll would.
 
 | Topic | Mode | Sealed | Published by | Consumed by |
 | --- | --- | --- | --- | --- |
-| `trellis.job.webhook` | queue | yes | outgoing webhooks (`src/w10-int.js`), keyed by hook | any node: signs and sends the request |
+| `trellis.job.webhook` | queue | yes | outgoing webhooks (`src/push-hooks.js`), keyed by hook | any node: signs and sends the request |
 | `trellis.job.push` | queue | yes | Web Push (encrypted and VAPID-signed by the producer) | any node: sends the prepared request |
 | `trellis.job.email` | queue | yes | reminders, digests, follow notices, account mail (`src/integrations.js`, `src/app.js`) | any node: SMTP or GOV.UK Notify |
 | `trellis.cluster.map-changed` | broadcast | no | the control node after each map commit | proxies and nodes: fetch the map now |
@@ -902,7 +902,7 @@ chart's NetworkPolicy lets only the monitoring namespace reach it.
 
 Labels are fixed lists (route groups, status classes, operations): no paths, tokens, library ids, IP addresses or user
 agents ever become label values, every metric has a series cap, and anything over it is counted in
-`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/o-metrics.test.js`).
+`trellis_metrics_series_dropped_total{metric}` (`server/src/metrics.js`, tested in `server/test/metrics.test.js`).
 
 | Metric | Type | Labels |
 | --- | --- | --- |

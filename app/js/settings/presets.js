@@ -328,7 +328,7 @@ const Presets = (() => {
     openModal(`<h2>${esc(E("Rename"))}</h2><form class="stack" data-form="pst-ren" data-id="${esc(p.id)}"><label class="lbl">${esc(E("Name"))}<input class="ctl" name="name" maxlength="60" required value="${esc(p.name)}" autocomplete="off"></label><div class="row-btns"><button type="button" class="btn" data-act="close-modal">${esc(L("common.cancel"))}</button><button class="btn primary">${esc(E("Save"))}</button></div></form>`); };
   ACT["form:pst-ren"] = f => { rename(f.dataset.id, f.name.value); closeModal(); };
   ACT["pst-del"] = el => { const p = get(el.dataset.v); const undo = p && remove(p.id); if (undo) toast(T("deleted", "Deleted “{name}”", { name: p.name }), undo); };
-  ACT["pst-export"] = el => { const t = fileText(el.dataset.v); if (t) IOXUI.deliver("trellis-preset-" + (get(el.dataset.v).name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "preset") + ".json", t, "application/json"); };
+  ACT["pst-export"] = el => { const t = fileText(el.dataset.v); if (t) ImportUI.deliver("trellis-preset-" + (get(el.dataset.v).name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "preset") + ".json", t, "application/json"); };
   ACT["pst-import"] = el => { const f = el.files && el.files[0]; el.value = ""; if (!f) return; if (f.size > MAX_FILE) { fail({ ok: false, error: LX("sf.tooBig", "This file is too large for a settings file.") }); return; } lzJS("io/settings-file").then(() => f.text()).then(importText); }; // its library deny-list
 
   /* ---------- the page (Settings → Choose how Trellis works → Presets) ---------- */

@@ -42,6 +42,26 @@ function parseArgs(argv, env) {
 const { HELPER_READ_TOOLS: READ_TOOLS, HELPER_WRITE_TOOLS: WRITE_TOOLS } = require("./mcp-tools");
 const brief = t => ({ id: t.id, title: t.title, status: t.status, projectId: t.projectId || null, due: t.due || null, start: t.start || null, tags: t.tags || [], contexts: t.contexts || [], priority: t.priority || 0, completedAt: t.completedAt || null });
 
+/* Checklists and sections, as the app stores them. */
+const newId = () => Date.now().toString(36) + crypto.randomBytes(4).toString("hex");
+/** v as a list of at most max trimmed texts of at most len characters, or null when absent (anything else: 400). */
+function texts(v, what, max, len) {
+  if (v === undefined) return null;
+  if (!Array.isArray(v) || v.length > max || !v.every(x => typeof x === "string" && x.trim() && x.length <= len)) throw new T.HttpError(400, `${what} is a list of at most ${max} texts of at most ${len} characters`);
+  return v.map(x => x.trim());
+}
+/** Project p with sections named names added (at most 200 in all). */
+function withSections(p, names) {
+  if (!names || !names.length) return p;
+  const cur = Array.isArray(p.sections) ? p.sections : [];
+  if (cur.length + names.length > 200) throw new T.HttpError(400, "a project holds at most 200 sections");
+  p.sections = cur.concat(names.map(name => ({ id: newId(), title: name, name })));
+  return p;
+}
+/** The REST API has no way to add a section: say so (the server's own MCP connector can, and so can a sync folder). */
+function noSections(names) { if (names && names.length) throw new T.HttpError(400, "sections can't be added through --url; use the server's MCP connector or --folder"); }
+const projectOut = p => ({ id: p.id, name: p.name, status: p.status || null, sections: (Array.isArray(p.sections) ? p.sections : []).map(x => ({ id: x.id, name: x.name || x.title || "" })) });
+
 /* ---------- backends ---------- */
 function localBackend({ folder, file }) {
   const deviceId = "mcp-" + crypto.createHash("sha256").update(os.hostname()).digest("hex").slice(0, 10);
@@ -87,8 +107,10 @@ function localBackend({ folder, file }) {
     async reopenTask(id, status, ver) { return mutate((s, now) => { const t = s.tasks && Object.hasOwn(s.tasks, id) ? s.tasks[id] : null; if (t) T.checkVersion(t, ver); return T.reopenTask(s, id, status, now).task; }); },
     async restoreTask(id) { return mutate((s, now) => T.restoreTask(s, id, now).task); },
     async listPeople(deleted) { return T.listPeople(load(), { deleted }); },
-    async updateTask(id, fields) { return mutate((s, now) => T.patchTask(s, id, fields, now).task); },
+    async updateTask(id, fields, ver) { return mutate((s, now) => { T.checkVersion(T.getTask(s, id), ver); return T.patchTask(s, id, fields, now).task; }); },
     async deleteTask(id) { return mutate((s, now) => T.deleteTask(s, id, now)); },
+    async addProject(fields, sections) { return mutate((s, now) => withSections(T.createProject(s, fields, now), sections)); },
+    async updateProject(id, fields, sections) { return mutate((s, now) => withSections(T.patchProject(s, id, fields, now), sections)); },
   };
 }
 function cloudBackend({ url, token, fetchImpl = fetch }) {
@@ -112,7 +134,9 @@ function cloudBackend({ url, token, fetchImpl = fetch }) {
     async reopenTask(id, status, ver) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/reopen`, status ? { status } : {}, ver ? { "If-Match": ver } : null); },
     async restoreTask(id) { return api("POST", `/v1/tasks/${encodeURIComponent(id)}/restore`); },
     async listPeople(deleted) { return (await api("GET", `/v1/people${deleted ? "?deleted=1" : ""}`)).people; },
-    async updateTask(id, fields) { return api("PATCH", `/v1/tasks/${encodeURIComponent(id)}`, fields); },
+    async updateTask(id, fields, ver) { return api("PATCH", `/v1/tasks/${encodeURIComponent(id)}`, fields, ver ? { "If-Match": ver } : null); },
+    async addProject(fields, sections) { noSections(sections); return api("POST", "/v1/projects", fields); },
+    async updateProject(id, fields, sections) { noSections(sections); return api("PATCH", `/v1/projects/${encodeURIComponent(id)}`, fields); },
     async deleteTask(id) { return (await api("DELETE", `/v1/tasks/${encodeURIComponent(id)}`)).task; },
   };
 }
@@ -131,13 +155,22 @@ function createServer(backend, { write = false } = {}) {
         case "trellis_get_task": return ok(await backend.getTask(String(a.id || "")));
         case "trellis_list_projects": return ok({ projects: await backend.listProjects() });
         case "trellis_search": return ok(await backend.search(String(a.query || ""), Math.min(200, Math.max(1, a.limit || 50))));
-        case "trellis_add_task": return ok({ task: brief(await backend.addTask(a)) });
+        case "trellis_add_task": {
+          const steps = texts(a.checklist, "checklist", 200, 500); const b = Object.assign({}, a); delete b.checklist;
+          if (steps) b.steps = steps.map(text => ({ id: newId(), text, done: false }));
+          return ok({ task: brief(await backend.addTask(b)) });
+        }
         case "trellis_complete_task": { const r = await backend.completeTask(String(a.id || ""), typeof a.expectedVersion === "string" ? a.expectedVersion : null); return ok({ task: brief(r.task), next: r.next ? brief(r.next) : null }); }
         case "trellis_archive_task": return ok({ task: brief(await backend.archiveTask(String(a.id || ""), typeof a.expectedVersion === "string" ? a.expectedVersion : null)) });
         case "trellis_reopen_task": return ok({ task: brief(await backend.reopenTask(String(a.id || ""), typeof a.status === "string" ? a.status : null, typeof a.expectedVersion === "string" ? a.expectedVersion : null)) });
         case "trellis_restore_task": return ok({ task: brief(await backend.restoreTask(String(a.id || ""))) });
         case "trellis_list_people": return ok({ people: await backend.listPeople(a.deleted === true) });
-        case "trellis_update_task": return ok({ task: brief(await backend.updateTask(String(a.id || ""), a.fields || {})) });
+        case "trellis_update_task": return ok({ task: brief(await backend.updateTask(String(a.id || ""), a.fields || {}, typeof a.expectedVersion === "string" ? a.expectedVersion : null)) });
+        case "trellis_add_project": {
+          const fields = Object.fromEntries(["name", "notes", "areaId", "parentId", "start", "due"].filter(k => a[k] !== undefined).map(k => [k, a[k]]));
+          return ok({ project: projectOut(await backend.addProject(fields, texts(a.sections, "sections", 50, 200))) });
+        }
+        case "trellis_update_project": return ok({ project: projectOut(await backend.updateProject(String(a.id || ""), a.fields && typeof a.fields === "object" && !Array.isArray(a.fields) ? a.fields : {}, texts(a.addSections, "addSections", 50, 200))) });
         case "trellis_delete_task": return ok({ task: brief(await backend.deleteTask(String(a.id || ""))) });
       }
     } catch (e) { return fail(e && e.message ? e.message : String(e)); }

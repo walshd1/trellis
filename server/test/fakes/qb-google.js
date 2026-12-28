@@ -1,6 +1,6 @@
 "use strict";
-/* A local fake of Google's OAuth / OpenID Connect and the Drive, Gmail and Calendar APIs, for test/qb-workspace.test.js and
-   test/qb-oidc.test.js. Written from Google's public docs. Loopback only; no real credentials.
+/* A local fake of Google's OAuth / OpenID Connect and the Drive, Gmail and Calendar APIs, for test/workspace-connections.test.js and
+   test/admin-oidc-providers.test.js. Written from Google's public docs. Loopback only; no real credentials.
 
    OAuth:   POST /token (authorization_code with PKCE + client secret; refresh_token), POST /revoke,
             GET /.well-known/openid-configuration, /certs (JWKS), GET /oauth2/v3/userinfo

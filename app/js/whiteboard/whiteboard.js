@@ -39,7 +39,7 @@ const Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolba
       const p = AFP.get(m.pageId); const row = $(`#viewBody .afp-doc[data-afp-page="${CSS.escape(m.pageId)}"] .afp-tools`);
       if (p && row && !p.deletedAt && !row.querySelector('[data-act="edg-mode"]')) row.insertAdjacentHTML("afterbegin", `<button type="button" class="btn sm" data-act="edg-mode" data-v="edgeless" data-pid="${esc(p.id)}" aria-pressed="false" ${p.locked ? "disabled" : ""} title="${esc(IT("toEdgeless", "Open this page as a whiteboard"))}">${ic("edgBoard")}<span>${esc(IT("edgelessMode", "Edgeless"))}</span></button>`);
     }
-    if (!Lazy.loaded(WB)) return;
+    if (!Lazy.loaded(WB)) { if (m && m.kind === "edg-page" && Lazy.on(WB)) Lazy.load(WB).then(scheduleRender, () => {}); return; } // drawn while the group was still loading: mount when it is there
     if (!m || m.kind !== "edg-page") { if (Edgeless.state) Edgeless.destroy(); return; }
     Edgeless.mount(m.pageId, m.focusId); if (Edgeless.state) Edgeless.state.peek = !!m.peek;
   });

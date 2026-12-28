@@ -6,7 +6,7 @@
           name and password, the lock-out per name after 10 wrong passwords, no session, a code step out of turn
    ARF-02 the console: a taken name, removing yourself, an unknown administrator, a policy body that is not a boolean, a
           passkey sign-in with no passkey registered
-   The accepted paths and the other codes are in test/l-admin.test.js (LA-01..13) and test/m-webauthn.test.js.
+   The accepted paths and the other codes are in test/admin-second-factor.test.js (LA-01..13) and test/admin-webauthn.test.js.
    Run: cd server && node --test test/admin-refusals.test.js */
 "use strict";
 const { test, describe, before, after } = require("node:test");

@@ -6,7 +6,7 @@
  * Where the speech is recognised (research suggestion 20; MDN "Using the Web Speech API", on-device speech recognition).
  * Each dictation picks one of three modes, and the microphone button's title names it (data-mode on the button):
  *   "app"     the in-app speech model: the microphone is recorded, then transcribed on this device by the offline model or
- *             engine of Settings → AI → Voice capture (W13C.stt, js/ai/stt-offline.js); no audio leaves the device
+ *             engine of Settings → AI → Voice capture (LinkTitles.stt, js/ai/stt-offline.js); no audio leaves the device
  *   "device"  on-device recognition by the browser: SpeechRecognition with processLocally = true, used once
  *             SpeechRecognition.available({langs: [language], processLocally: true}) answers "available". A "downloadable"
  *             language pack is installed with SpeechRecognition.install(the same options) when the microphone is pressed,
@@ -26,7 +26,7 @@
   const SR0 = () => window.SpeechRecognition || window.webkitSpeechRecognition;
   const lang = () => { const l = typeof I18n !== "undefined" ? I18n.lang : ""; return l && l !== "en" ? l : (navigator.language || "en-US"); };
   /** Whether the in-app model can transcribe: a downloaded offline model or a registered engine chosen in Settings. */
-  const appReady = () => { try { return !!W13C.stt && !!(lpGet("sttLocalReady", "") || lpGet("sttEngine", "")); } catch (e) { return false; } }; // W13C: js/ai/stt-offline.js, lazy
+  const appReady = () => { try { return !!LinkTitles.stt && !!(lpGet("sttLocalReady", "") || lpGet("sttEngine", "")); } catch (e) { return false; } }; // LinkTitles: js/ai/stt-offline.js, lazy
   /** Whether the open workspace is an end-to-end encrypted space. An open workspace whose space cannot be looked up counts as
       encrypted (fail closed: the vendor's service is not used unless allowed, as in an encrypted space). */
   const e2eSpace = () => { let w; try { w = OrgWs.active(); } catch (e) { return false; } if (!w) return false; try { const sp = TrellisSpaces.get(w); return !!(sp && sp.e2e); } catch (e) { return true; } };
@@ -69,7 +69,7 @@
         } catch (e) { rec = null; reject({ code: "unavailable" }); }
       });
     }
-    /** The in-app model: record until stop, then transcribe the recording on this device (W13C.stt). */
+    /** The in-app model: record until stop, then transcribe the recording on this device (LinkTitles.stt). */
     function startApp() {
       reason = "";
       const md = navigator.mediaDevices;
@@ -81,7 +81,7 @@
           const type = (mr && mr.mimeType) || "audio/webm"; mr = null;
           try { stream.getTracks().forEach(t => t.stop()); } catch (e) { /* already stopped */ }
           emit("partial", { text: IT("dictTx", "Transcribing on this device…") });
-          Promise.resolve(W13C.stt(new Blob(chunks, { type }))).then(t => { t = String(t || "").trim(); if (t) emit("final", { text: " " + t }); }, () => { reason = "upstream_error"; })
+          Promise.resolve(LinkTitles.stt(new Blob(chunks, { type }))).then(t => { t = String(t || "").trim(); if (t) emit("final", { text: " " + t }); }, () => { reason = "upstream_error"; })
             .then(() => { mode = ""; emit("partial", { text: "" }); emit("state", { state: "idle", reason }); });
         };
         mr.start(); emit("state", { state: "listening", mode });

@@ -193,7 +193,7 @@ const Agendas = (() => {
      the minutes; the published copy shows it only when "Include the transcript when shared" is on. */
   const MU = id => { const u = U(); u.min = u.min || {}; return (u.min[id] = u.min[id] || { tx: "", review: null, busy: "", err: "", keepTx: false, keep: null }); };
   const aiReady = () => aiOn() && Lazy.loaded("ai") && !!(window.AFA && AFA.status);
-  const localStt = () => W13C.localStt();
+  const localStt = () => LinkTitles.localStt();
   /** Who transcribes audio and who drafts minutes, for the notice under the buttons (labels of AFA.status). */
   const providers = () => { const st = AFA.status(); return { stt: st.stt ? (localStt() ? T("onDevice", "this device (offline)") : st.label) : "", ai: st.ok ? st.label : "" }; };
   const keepDefault = () => { try { return !!(lsGetJSON("w10a-voice-v1", {}) || {}).keep; } catch (e) { return false; } };
@@ -436,7 +436,8 @@ const Agendas = (() => {
     const c = clone(a); if (!(c.items || []).some(it => it.task === id)) c.items = (c.items || []).concat([{ id: newId(), sec: c.cap || c.sections[0].id, task: id }]);
     closeModal(); save(c); toast(T("added", "Added to the agenda for {name}.", { name: nameOf(c) }));
   };
-  TASK_MENU.push({ html: (t, mb) => (t && !t.deletedAt ? mb("agd-pick", esc(T("addTo", "Add to agenda…")), "people") : ""), run: (cm, v, ids) => { if (cm !== "agd-pick") return false; setTimeout(() => pick(ids[0]), 0); return true; } });
+  TASK_MENU.push({ at: 10, html: (t, mb) => (t && !t.deletedAt ? mb("agd-pick", esc(T("addTo", "Add to agenda…")), "people") : ""), run: (cm, v, ids) => { if (cm !== "agd-pick") return false; setTimeout(() => pick(ids[0]), 0); return true; } });
+  TASK_MENU.sort((a, b) => (a.at || 0) - (b.at || 0)); // lazy items keep one order whichever Lazy group loads first (CONTRACT.md TASK_MENU)
   DRAWER_AFTER.push((t, dr) => {
     const m = t && S.ui.drawerMenu && dr && dr.querySelector(".menu"); if (!m || m.querySelector('[data-do="agd-pick"]') || t.deletedAt) return;
     const hr = m.querySelector("hr"); const b = String(html`<button type="button" data-act="fl" data-do="agd-pick" data-id="${t.id}">${icH("people")}${T("addTo", "Add to agenda…")}</button>`);

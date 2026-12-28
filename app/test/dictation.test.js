@@ -41,7 +41,7 @@ function load(o = {}) {
     toast: m => toasts.push(m), toastActions: (m, a) => { toasts.push(m); actions.push(a); },
     pxDictLive() {}, pxDictButtons() {}, pxDictInject() {}, pxDictAppend: t => appended.push(t), $: () => null,
     TrellisSpaces: { get: id => (id === "sp1" ? { id, e2e: !!o.e2e } : null) }, OrgWs: { active: () => "sp1" },
-    W13C: { stt: blob => (o.stt instanceof Error ? Promise.reject(o.stt) : Promise.resolve(o.stt == null ? "spoken offline" : o.stt)) },
+    LinkTitles: { stt: blob => (o.stt instanceof Error ? Promise.reject(o.stt) : Promise.resolve(o.stt == null ? "spoken offline" : o.stt)) },
     console, setTimeout, Promise,
   };
   if (o.SR) box.window.SpeechRecognition = o.SR;
@@ -100,7 +100,7 @@ ok("DI-04 end-to-end encrypted space: never the vendor's service unless allowed;
   env = load({ SR: fakeSR().SR, prefs: { sttLocalReady: "tiny" } }); await tick(); assert.strictEqual(env.DICT.ns.mode(), "service");
 });
 
-ok("DI-05 the in-app model: records, transcribes on this device (W13C.stt) and appends the text; chosen first when Voice capture is set to this device", async () => {
+ok("DI-05 the in-app model: records, transcribes on this device (LinkTitles.stt) and appends the text; chosen first when Voice capture is set to this device", async () => {
   const f = fakeSR({ local: "available" }); const env = load({ SR: f.SR, prefs: { sttProvider: "local", sttLocalReady: "tiny" }, stt: "call the bank" }); await tick();
   assert.strictEqual(env.DICT.ns.mode(), "app"); assert.match(env.DICT.ns.label(), /in-app speech model/);
   assert.strictEqual(await dictate(env), null); assert.strictEqual(env.recs.length, 1); assert.strictEqual(env.recs[0].state, "recording"); assert.strictEqual(env.DICT.state, "listening");

@@ -22,7 +22,7 @@
  *
  * API: cborDecode(buf) (whole buffer), cborDecodeFirst(buf, offset) → {value, end}, parseAuthData(buf), coseKey(map) →
  * {key, alg, spki}, verifyRegistration(opts), verifyAssertion(opts), challenge(), WebAuthnError, ALGS. Values are Buffers
- * (byte strings), strings, numbers, booleans, null, arrays and Maps. Tests: test/m-webauthn.test.js (a software
+ * (byte strings), strings, numbers, booleans, null, arrays and Maps. Tests: test/admin-webauthn.test.js (a software
  * authenticator), test/webauthn-refusals.test.js (every refusal code and message), fuzz target scripts/fuzz/targets/webauthn.js.
  */
 const crypto = require("node:crypto");

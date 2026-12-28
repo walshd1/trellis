@@ -47,8 +47,10 @@ function createIcsFetcher(config = {}, deps = {}) {
   async function resolve(u, what = "calendar") {
     try { return await safe.vet(u, { what }); }
     catch (e) {
+      // an address given as a number (or localhost) is refused as private. A host name that was looked up gets one answer whether it was not found or
+      // resolves to a private address: else a token holder could tell which names exist inside the server's network
       if (isBlocked(e)) throw new HttpError(403, "that address is on a private network");
-      throw new HttpError(502, `the ${what}'s host name could not be found`);
+      throw new HttpError(502, `the ${what}'s host name could not be found, or it is on a private network`);
     }
   }
 

@@ -68,7 +68,7 @@ interface Task {
   relStart?: { amount: number; unit: "minute" | "hour" | "day" | "week" } | null;
   recurrence?: Rule | null;
   reminders?: Reminder[];
-  steps?: { id: string; text: string; done: boolean }[];
+  steps?: { id: string; text: string; done: boolean; who?: string; due?: string }[]; // who, due: js/plane/step-details.js
   taskMode?: "task" | "list";
   links?: { title: string; url: string }[];
   focused?: boolean;
@@ -219,7 +219,7 @@ interface SettingsSection {
  * Such a file is a module to tsc, so its top-level names stop being global. They are declared here with the type tsc
  * infers from the defining file: `typeof import(file)` for the exported value, `import(file).Globals[name]` for the
  * other top-level names (each such file lists them in a JSDoc `@typedef {…} Globals` comment next to its footer). */
-declare var W7Lunar: typeof import("../js/calendar/lunar.js");
+declare var Lunar: typeof import("../js/calendar/lunar.js");
 declare var Engine: typeof import("../js/core/engine.js");
 declare var HtmlTag: typeof import("../js/core/html-tag.js");
 declare var TrellisIds: typeof import("../js/core/ids.js");
@@ -233,20 +233,20 @@ declare var TrellisTabs: { writer(): boolean; state(): string; tab: string; noti
 declare var Store: typeof import("../js/core/store.js");
 declare var TRELLIS_VERSION: typeof import("../js/core/version.js");
 declare var I18n: typeof import("../js/i18n/i18n.js");
-declare var I18nX: typeof import("../js/i18n/languages.js");
+declare var Languages: typeof import("../js/i18n/languages.js");
 declare var W9A: typeof import("../js/i18n/leftovers.js");
 declare var GTasks: typeof import("../js/integrations/google-tasks.js");
-declare var W12S: typeof import("../js/integrations/issue-sources-more.js");
+declare var IssueSourcesMore: typeof import("../js/integrations/issue-sources-more.js");
 declare var Integrations: typeof import("../js/integrations/jira-omni.js");
-declare var GX: typeof import("../js/integrations/sources.js");
-declare var IOX: typeof import("../js/io/importers-more.js");
+declare var Sources: typeof import("../js/integrations/sources.js");
+declare var ImportFormats: typeof import("../js/io/importers-more.js");
 declare var Importers: typeof import("../js/io/importers.js");
 declare var Wave9Pages: typeof import("../js/io/pdf-writer.js");
 declare var Zip: typeof import("../js/io/zip.js");
-declare var W11Bib: typeof import("../js/notes/citations-core.js")["W11Bib"];
-declare var W12Csl: typeof import("../js/notes/csl.js");
-declare var W11NCore: typeof import("../js/notes/note-text.js");
-declare var W11Query: typeof import("../js/notes/search-query.js")["W11Query"];
+declare var Citations: typeof import("../js/notes/citations-core.js")["Citations"];
+declare var Csl: typeof import("../js/notes/csl.js");
+declare var WikiLinks: typeof import("../js/notes/note-text.js");
+declare var SearchQuery: typeof import("../js/notes/search-query.js")["SearchQuery"];
 declare var OM: typeof import("../js/objects/objects.js");
 declare var PLH: typeof import("../js/plane/home-analytics.js");
 declare var PLI: typeof import("../js/plane/importers.js");
@@ -264,6 +264,7 @@ declare var W5B: typeof import("../js/projects/workspace-isolation.js");
 declare var OrgX: typeof import("../js/projects/workspaces.js");
 declare var Places: typeof import("../js/projects/places.js");
 declare var AgendaCore: typeof import("../js/review/agenda-core.js");
+declare var CoachCore: typeof import("../js/review/coach-core.js");
 declare var W12U: typeof import("../js/settings/look-presets.js");
 declare var TrellisIdentity: typeof import("../js/spaces/identity.js");
 declare var TrellisP2PApp: typeof import("../js/spaces/p2p-app.js");
@@ -276,6 +277,7 @@ declare var TrellisSpacesE2E: typeof import("../js/spaces/spaces-e2e.js");
 declare var TrellisSpaces: typeof import("../js/spaces/spaces.js");
 declare var TrellisCrdt: typeof import("../js/sync/crdt.js");
 declare var SyncFresh: typeof import("../js/sync/freshness.js");
+declare var SyncRot: any; // js/sync/sync-rot.js (lazy)
 declare var TrellisSyncChannels: typeof import("../js/sync/sync-channels.js");
 declare var TrellisDeltaSync: typeof import("../js/sync/sync-delta.js");
 declare var FolderFSA: typeof import("../js/sync/folder-fsa.js");
@@ -314,7 +316,8 @@ declare var TrellisPeerProto: typeof import("../src/lib/peer-proto.js").default;
 declare var TrellisQR: typeof import("../src/lib/qr.js").default;
 declare var TrellisRoster: typeof import("../src/lib/roster.js").default;
 declare var TrellisSearchRank: typeof import("../src/lib/search-rank.js").default;
-declare var TrellisSeqText: typeof import("../src/lib/seq-text.js").default;
+declare var TrellisLiveText: typeof import("../src/lib/live-text.js").default;
+declare var TrellisY: any;
 declare var TrellisSyncDelta: typeof import("../src/lib/sync-delta.js").default;
 declare var TrellisSyncMerge: typeof import("../src/lib/sync-merge.js").default;
 declare var TrellisTransportSig: typeof import("../src/lib/transport-sig.js").default;
@@ -346,11 +349,11 @@ declare var W13CM: any;
 /** js/core/flush-pending-writes.js */
 declare var FDX: any;
 /** js/integrations/accounts.js */
-declare var GXUI: any;
+declare var SourcesUI: any;
 /** js/integrations/plugin-runner.js */
 declare var OrgPlugins: any;
 /** js/io/import-ui.js */
-declare var IOXUI: any;
+declare var ImportUI: any;
 /** js/io/recovery-snapshots.js */
 declare var confirmRetention: any, recoverySnapshot: any;
 /** js/io/trello-handoff.js */
@@ -358,9 +361,10 @@ declare var W7D: any;
 /** js/notes/editor-core.js */
 declare var AFE: any;
 /** js/notes/pages-store.js */
-declare var W9P: any;
+declare var PagesStore: any;
 /** js/notes/pages.js */
 declare var AFP: any;
+declare var Zettel: any; // js/notes/zettel.js (start-up): the slip box; Zettel.on() says whether Zettelkasten mode is on
 /** js/notes/zettel.js */
 declare var ZK: any;
 /** js/plane/plane.js */
@@ -399,12 +403,14 @@ declare var UX: any;
 declare var W10U: any;
 /** js/settings/smart-nav-setting.js */
 declare var smartNavSettingsHTML: any;
+/** js/tasks/break-and-done-sounds.js */
+declare var spBreakAlertFx: any, w5uDonePitch: any;
 /** js/tasks/checklist-drag.js */
 declare var W6U: any;
 /** js/tasks/checklist.js */
 declare var W9U: any;
 /** js/tasks/date-only-reminders.js */
-declare var W10D: any;
+declare var ServerFeatures: any;
 /** js/tasks/default-times.js */
 declare var W9D: any;
 /** js/tasks/due-soon.js */
@@ -419,10 +425,8 @@ declare var W5U: any;
 declare var isPlannedOverdue: any, pastPlannedOverdue: any, plannedOverdueTasks: any;
 /** js/tasks/rich-notes.js */
 declare var W5BRich: any;
-/** js/tasks/sp-vikunja-extras.js */
+/** js/tasks/move-by-hand.js (spvChecklist, spvMoveTask), js/projects/kanban-filter-buckets.js, js/views/palette-scopes.js */
 declare var kbFilterGroups: any, kbNoDragNote: any, palScopedItems: any, spvChecklist: any, spvMoveTask: any;
-/** js/tasks/super-productivity-extras.js */
-declare var spBreakAlertFx: any, w5uDonePitch: any;
 /** js/tasks/task-menu.js */
 declare var quickMove: any;
 /** js/tasks/task-names-in-views.js */
@@ -431,10 +435,10 @@ declare var W7U: any;
 declare var applyQuickTemplate: any;
 /** js/tasks/time-tracking.js */
 declare var SPX: any, onModalClose: any, spAddSec: any, spBoardTasks: any, spDay: any, spDayOpen: any, spDurDialog: any, spStart: any, spStop: any, spSubtractRecent: any, spToggle: any, spTotalSec: any;
-/** js/tasks/todoist-ticktick-extras.js */
-declare var TTX: any, moveToDay: any;
 /** js/tasks/tracking-switch.js */
 declare var W5D: any;
+/** js/views/smart-lists.js */
+declare var TTX: any, moveToDay: any;
 /** js/views/karma-and-filter-colors.js */
 declare var karmaPenalty: any, karmaPenaltyNote: any;
 /** js/views/planner.js */
@@ -591,9 +595,8 @@ interface Window {
   trellisUrlAction?: any;
   uxKeyHook?: any;
   W10A: typeof W10A;
-  W11N?: any;
-  W11S?: any;
-  W5B_SANDBOX?: any;
+  NoteTemplates?: any;
+  Search?: any;
   w5bBookmarkHTML?: any;
   W6U_SB_FILL?: any;
   w7dLunarOf?: any;

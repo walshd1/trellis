@@ -5,7 +5,7 @@
  * runs. drawer.js keeps openDrawer / closeDrawer / renderDrawer, the hook lists, the attachments and copy helpers other
  * files use and an ACT stub for every handler here (so layers other files add keep wrapping them).
  * Defines DRAWER_H (the handlers keyed by ACT name), DRAWER_ON (the drawer's listeners), drawTask and the editors globally.
- * Tests: test/ui-interact.smoke.js, test/startup-split.test.js, test/startup-lazy.smoke.js. */
+ * Tests: test/industry-gaps.smoke.js (IG-02: branch name), test/ui-interact.smoke.js, test/startup-split.test.js, test/startup-lazy.smoke.js. */
 "use strict";
 // js/core/html-tag.js, which ui-lazy.js loads before any Lazy group's files. var: this file's code runs at the top level, so these
 // are globals, which another such file declares too (a second const would stop it loading; html-tag.test.js HT-86).
@@ -18,7 +18,7 @@ const pipeLink = v => { const w = v.search(/\s\S*$/); let i = w < 0 ? -1 : v.sli
 function linkAdd(t, val) {
   const m = /^\[([^\]]+)\]\((\S+)\)$/.exec(val) || pipeLink(val), url = m ? m[2] : val, bare = !m && /^https?:\/\/\S+$/i.test(val), id = newId();
   t.links = (t.links || []).concat([{ id, title: m ? m[1].trim() : bare ? url : url.replace(/^https?:\/\//, "").slice(0, 80), url }]); saveTask(t); renderDrawer();
-  if (bare) W13C.whenLook(() => W13C.lookupLabel(url).then(title => { const o = S.tasks[t.id], l = o && /** @type {any[]} */ (o.links || []).find(x => x.id === id); if (title && l && l.title === url) updateTask(o.id, { links: o.links.map(x => (x === l ? Object.assign({}, l, { title }) : x)) }); }));
+  if (bare) LinkTitles.whenLook(() => LinkTitles.lookupLabel(url).then(title => { const o = S.tasks[t.id], l = o && /** @type {any[]} */ (o.links || []).find(x => x.id === id); if (title && l && l.title === url) updateTask(o.id, { links: o.links.map(x => (x === l ? Object.assign({}, l, { title }) : x)) }); }));
 }
 const dPart = s => (s ? s.slice(0, 10) : ""), tPart = s => (s && s.length > 10 ? s.slice(11, 16) : "");
 /** A date field of the drawer: date and time inputs for field f of task t, an optional hint and, with quick, the quick-date chips. */
@@ -117,7 +117,7 @@ function drawTask(t, dr) {
   const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => html`<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${x.name}</option>`);
   const done = isDoneStatus(t);
   const ident = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : "";
-  dr.innerHTML = String(html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button>` : ""}<span class="sp"></span>
+  dr.innerHTML = String(html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button><button class="chip btnchip" data-act="copy-branch" title="${LX("plx.copyBranch", "Copy a git branch name")}" aria-label="${LX("plx.copyBranch", "Copy a git branch name")}">${icH("link", "i mini")}</button>` : ""}<span class="sp"></span>
       <button class="icon-btn tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${icH("focus")}</button>
       <button class="icon-btn tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important">${icH("star")}</button>
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${icH("dots")}</button>
@@ -263,7 +263,7 @@ const DRAWER_ON = [
     const val = e.target.value && e.target.value.trim();
     if (e.target.id === "d-newstep" && val) { t.steps = (t.steps || []).concat([{ id: newId(), text: val, done: false }]); saveTask(t); renderDrawer(); $("#d-newstep").focus(); }
     else if (e.target.id === "d-newctx" && val) { const c = ensureContext(val.replace(/\s+/g, "-")); if (!t.contexts.includes(c)) updateTask(t.id, { contexts: t.contexts.concat([c]) }); renderDrawer(); }
-    else if (e.target.id === "d-newtag" && val && !(globalThis.TW2 && TW2.refuseTag && TW2.refuseTag(val))) { const l = ensureTag(val.replace(/\s+/g, "-")); const lp = S.settings.projectLabels && t.projectId && S.projects[t.projectId]; if (lp && projectLabelList(lp).length && !projectLabelList(lp).includes(l)) { addProjectLabel(lp, l); saveProject(lp); } if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
+    else if (e.target.id === "d-newtag" && val && !(globalThis.TwTimers && TwTimers.refuseTag && TwTimers.refuseTag(val))) { const l = ensureTag(val.replace(/\s+/g, "-")); const lp = S.settings.projectLabels && t.projectId && S.projects[t.projectId]; if (lp && projectLabelList(lp).length && !projectLabelList(lp).includes(l)) { addProjectLabel(lp, l); saveProject(lp); } if (!t.tags.includes(l)) updateTask(t.id, { tags: t.tags.concat([l]) }); renderDrawer(); }
     else if (e.target.id === "d-linkurl" && val) linkAdd(t, val);
   },
   e => { if (e.target.id === "d-relq") { S.ui.relQuery = e.target.value; const pos = e.target.selectionStart; renderDrawer(); const el = $("#d-relq"); el.focus(); el.setSelectionRange(pos, pos); } },
@@ -337,11 +337,16 @@ DRAWER_H["d-backdate-ok"] = () => { const v = $("#d-backdate").value; S.ui.backd
 DRAWER_H["d-to-project"] = () => {
   const t = cur(); S.ui.drawerMenu = false;
   const p = createProject({ name: t.title, areaId: t.areaId || null, notes: t.notes || "" });
-  (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i }, { implicitStatus: true }));
+  (t.steps || []).forEach((s, i) => createTask({ title: s.text, projectId: p.id, status: s.done ? "done" : "next", completedAt: s.done ? Date.now() : null, order: i, ...(s.who && { assignee: s.who }), ...(s.due && { due: s.due }) }, { implicitStatus: true }));
   const snapshot = clone(t); trashTask(t.id, { silent: true });
   toast(`Created project “${p.name}”${(t.steps || []).length ? ` with ${t.steps.length} tasks` : ""}`, () => { Store.place("tasks", snapshot); snapshot.deletedAt = null; saveTask(snapshot); purgeProject(p.id); projectTasks(p.id).forEach(x => purgeTask(x.id)); });
   go("project-" + p.id);
 };
+/** A git branch name for an item: its key and its title in lower case, letters and digits joined by hyphens (accents dropped),
+ *  at most 60 characters: "web-12-fix-the-login-page". A pull request from a branch named so is linked to the item
+ *  (js/plane/importers.js matches the key). docs/benchmarks/GAPS-INDUSTRY.md row T4; test/industry-gaps.smoke.js IG-02. */
+const taskBranchName = (key, title) => { const slug = String(title || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, ""); return (String(key).toLowerCase() + (slug ? "-" + slug : "")).slice(0, 60).replace(/-$/, ""); };
+DRAWER_H["copy-branch"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = taskBranchName(`${p.identifier}-${t.num}`, t.title); Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };
 DRAWER_H["copy-ident"] = () => { const t = cur(); const p = S.projects[t.projectId]; const s = `${p.identifier}-${t.num}`; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(s)).then(() => toast(I7("t.Copied", "Copied {s}", { s: s })), () => toast(s)); };
 DRAWER_H["myday-toggle"] = (el, e, c) => { const t = c.task; updateTask(t.id, { myDay: VS(t, "myDay") === today() ? null : today() }); renderDrawer(); };
 DRAWER_H["ai-steps"] = async el => {
@@ -425,4 +430,13 @@ DRAWER_H["d-done-save"] = () => {
   }
   renderDrawer();
 };
-
+// The styles of this file's markup, loaded with it (start-up CSS in js/tasks/drawer.js until 2026-12).
+addStyle(`
+  .dsec-sum{margin-left:auto;font-weight:400;text-transform:none;letter-spacing:0;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .d-datecol{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .qdates{display:flex;flex-wrap:wrap;gap:4px}
+  .d-done-at{background:none;border:0;padding:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer}
+  .d-done-at:hover{color:var(--accent)}
+  .d-archived{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .d-archived span{flex:1 1 160px}
+`);

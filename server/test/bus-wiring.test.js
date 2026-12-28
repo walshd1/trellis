@@ -1,5 +1,5 @@
 "use strict";
-/* Where the server's own code publishes on the message bus (src/bus/wire.js, src/w10-int.js, src/integrations.js,
+/* Where the server's own code publishes on the message bus (src/bus/wire.js, src/push-hooks.js, src/integrations.js,
    src/cluster/*), and that the handlers on the other end run.
 
    BW-01  memory mode (the default) through the HTTP API: a write emits trellis.event.library-changed (ids only, never a

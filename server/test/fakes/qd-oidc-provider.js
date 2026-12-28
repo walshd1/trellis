@@ -1,5 +1,5 @@
 "use strict";
-/* A local fake OpenID provider for the wave Q government presets (test/qd-gov-oidc.test.js): it stands in for GOV.UK One
+/* A local fake OpenID provider for the wave Q government presets (test/gov-oidc.test.js): it stands in for GOV.UK One
    Login, EU Login, FranceConnect and a Keycloak broker (BundID, SPID, CIE behind it). Written from the providers' public
    OIDC documentation; never a real provider.
    Endpoints: discovery, JWKS, /token (authorization_code with PKCE; client auth by private_key_jwt — the assertion is

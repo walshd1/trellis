@@ -33,7 +33,8 @@ async function startServer(env) {
   try {
     // connect through the server's own pages, as a browser tab would (the fake approves the consent)
     const r = await h.api("POST", "/v1/workspace/microsoft/connect", { features: ["calendar", "files", "todo"] });
-    const begin = await fetch(r.url, { redirect: "manual" });
+    ok((await fetch(r.url, { redirect: "manual" })).status === 200, "the link alone shows the page that asks for the code");
+    const begin = await fetch(r.url + "&c=" + r.code, { redirect: "manual" });
     const cookie = /trellis-ws=[^;]+/.exec(begin.headers.get("set-cookie"))[0];
     const { code, state } = graph.codes.approve(begin.headers.get("location"));
     const cb = await fetch(`${h.base}/oauth/ws/callback?code=${code}&state=${state}`, { headers: { Cookie: cookie } });
@@ -72,6 +73,18 @@ async function startServer(env) {
     await p.click('form[data-form="qws-link"] button.primary'); await p.waitForTimeout(600);
     const task = await fetch(h.base + "/v1/tasks/" + t.id, { headers: { Authorization: "Bearer " + TOKEN } }).then(x => x.json());
     ok(task.links && task.links[0] && task.links[0].title === "Budget.xlsx", "the server linked the SharePoint file to the task");
+    // Connect in the app shows the code the sign-in page asks for (pop-ups blocked here: the dialog carries the link)
+    await h.api("DELETE", "/v1/workspace/microsoft");
+    await p.evaluate(() => { document.querySelectorAll(".modal-back, .modal").forEach(m => m.remove()); ACT["qws-load"](document.querySelector('[data-act="qws-load"]') || document.body); });
+    await p.waitForSelector('[data-sec="qws-ws"] [data-act="qws-connect"]', { timeout: 8000 });
+    const btn = p.locator('[data-sec="qws-ws"] [data-act="qws-connect"]').first();
+    if (await btn.count()) {
+      await p.evaluate(() => { window.open = () => null; });
+      await btn.click();
+      await p.waitForFunction(() => /\b\d{6}\b/.test((document.querySelector(".modal") || document.body).innerText) && !!document.querySelector('a[href*="/oauth/ws/begin"]'), null, { timeout: 8000 });
+      const href = await p.getAttribute('a[href*="/oauth/ws/begin"]', "href");
+      ok(!/[?&]c=/.test(href), "the link in the dialog does not carry the code");
+    } else ok(false, "a provider that is not connected offers Connect");
     if (errs.length) throw new Error("page errors: " + errs.join(" | "));
   } catch (e) { fails.push(e.message); console.log("FAIL QWS-S01: " + e.message + (errs.length ? " (page errors: " + errs.slice(0, 3).join(" | ") + ")" : "")); }
   finally { await ctx.close(); await browser.close(); h.close(); await graph.close(); await hook.close(); }

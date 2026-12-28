@@ -365,7 +365,7 @@
     const name = f.name.value.trim(); if (!name) return;
     const m = $1("#ctxMenu"); const tid = (m && m.dataset.id) || S.ui.cmTarget || null;
     const targets = S.sel.size > 1 ? [...S.sel] : [tid || (typeof CM_LAST !== "undefined" ? CM_LAST : null)].filter(Boolean);
-    if (targets.length > 1 && globalThis.TW2 && TW2.needsConfirm && TW2.needsConfirm(targets.length)) { if (globalThis.Interact && Interact.closeMenu) Interact.closeMenu(); TW2.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
+    if (targets.length > 1 && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(targets.length)) { if (globalThis.Interact && Interact.closeMenu) Interact.closeMenu(); TwTimers.confirmBulk(targets.length, () => ACT["form:mg-newproj"]({ name: { value: name } })); return; } // round 3 (bug 2)
     const p = createProject({ name });
     (targets.length ? targets : []).forEach(id => { if (S.tasks[id]) updateTask(id, { projectId: p.id }); });
     if (typeof Interact !== "undefined" && Interact.closeMenu) Interact.closeMenu();
@@ -438,7 +438,9 @@
     const core = f === "iso" ? `${Y}-${M}-${D}` : f === "dmy" ? `${D}/${M}/${Y}` : f === "mdy" ? `${M}/${D}/${Y}` : f === "dmon" ? `${d.getDate()} ${d.toLocaleDateString(undefined, { month: "short" })} ${Y}` : d.toLocaleDateString();
     return long ? d.toLocaleDateString(undefined, { weekday: "short" }) + " " + core : core;
   };
-  SETTINGS_SECTIONS.push({ id: "datefmt", title: () => MGX("dateFmtTitle", "Date format"), html: () => `<label class="lbl">${esc(MGX("dateFmt", "Date format"))}<select class="ctl" data-act-change="mg-datefmt">${DATE_FMTS.map(([v, l]) => `<option value="${v}" ${(S.settings.dateFormat || "") === v ? "selected" : ""}>${esc(v ? l : MGX("dateSystem", "System (your browser's format)"))}</option>`).join("")}</select></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("dateFmtSub", "Used for dates beyond the coming week; Today, Tomorrow and weekday names stay as they are. Hover a relative date to see the exact date."))}</p>` });
+  // Settings → Date format: its HTML is in js/views/date-format-section.js, loaded when the section is first drawn
+  Lazy.group("datefmt", { files: ["js/views/date-format-section.js"], area: "views", kb: 1, ctx: { DATE_FMTS } });
+  Lazy.settings("datefmt", { id: "datefmt", title: () => MGX("dateFmtTitle", "Date format") });
   ACT["mg-datefmt"] = el => { setSetting("dateFormat", el.value || null); invalidateHeader(); refreshSettings(); };
   /* Default schedule time (Settings → Calendar): where Schedule looks for the first free slot on a day. */
   SETTINGS_SECTIONS.push({ id: "schedtime", title: () => MGX("schedTitle", "Scheduling"), html: () => `<label class="lbl">${esc(MGX("schedTime", "Default schedule time"))}<input class="ctl" type="time" value="${esc(S.settings.defaultScheduleTime || "")}" data-act-change="mg-schedtime" style="max-width:160px"></label><p class="muted" style="margin:0;font-size:12px">${esc(MGX("schedSub", "Scheduling a task on a day (Calendar → Plan) starts looking for free time here. Leave it empty for 9:00."))}</p>` });
@@ -454,7 +456,7 @@
       e.preventDefault(); e.stopImmediatePropagation(); if (!target.hasAttribute("tabindex")) target.setAttribute("tabindex", "-1");
       if (rows.includes(target)) { S.kb = rows.indexOf(target); rows.forEach(r => r.classList.toggle("kb", r === target)); }
       target.focus();
-    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/tasks/sp-vikunja-extras.js, js/projects/database.js; wave 9)
+    } else if (inList && (e.key === "ArrowLeft" || (vim && e.key === "h")) && !ae.closest(".seg, [role=radiogroup], [role=tablist], [data-gbar], [data-afd-grid], [role=grid], .ProseMirror, [data-w9u-keys], [data-keys-own]")) { // Gantt bars and database grids use ←/→ themselves (js/projects/gantt-keys.js, js/projects/database.js; wave 9)
       const n = $1("#side .nav.on") || $1("#side .nav"); if (!n) return; e.preventDefault(); e.stopImmediatePropagation(); n.focus();
     }
   }, true);
@@ -553,8 +555,6 @@
   .mg-ev{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:2px 4px 2px 10px;background:var(--surface);max-width:100%}
   .mg-ev-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   [data-tl] .tl-bar{cursor:grab;touch-action:none} [data-tl] .tl-bar.dragging{cursor:grabbing;opacity:.85}
-  [data-tl] .tl-rs{position:absolute;right:0;top:0;bottom:0;width:8px;cursor:ew-resize;border-radius:0 6px 6px 0}
-  [data-tl] .tl-rs:hover{background:rgba(0,0,0,.15)}
   .tl-status{display:inline-flex;align-items:center;gap:6px} .tl-hint{font-size:12px}
   .sp-sess{font-size:10px;margin-left:2px;opacity:.8}
   .mg-cb{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}

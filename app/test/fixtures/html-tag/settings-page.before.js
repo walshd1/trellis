@@ -64,7 +64,7 @@
       ${swc("cleanDates", "Clean up date text", "Remove recognised date words from the title.", true)}
       ${timec("defaultDueTime", "Default due time (leave empty for date-only)")}`, o("qa"));
     h += sec("prio", esc(LX("settings.prio", "Priorities")), `${swc("priorities", "Show priorities", "Priority flags on tasks and in sorting.", true)}${swc("estimates", esc(LX("settings.estimates", "Time estimates")), esc(LX("settings.estimatesSub", "Estimate field, row chips and the estimate quick-add token. Off hides them and ignores the token.")), true)}
-      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"]])}
+      <div class="fl-grid">${selc("priorityStyle", "Style", [["todoist", "Todoist (P1–P4)"], ["mindwtr", "Mindwtr (Low–Urgent)"], ["vikunja", "Vikunja (1–5)"], ["custom", LX("settings.prioCustom", "Your own levels")]])}
       ${selc("minPriorityBadge", "Show the badge from", [[1, "Low and up"], [2, "Medium and up"], [3, "High and up"], [4, "Urgent and up"]], "num", 1)}</div>`, o("prio"));
     h += sec("focus", esc(L("settings.focus")), `<div class="fl-grid">${numc("focusLimit", "Today's Focus limit", 1, 20, 5)}</div>
       ${swc("includeStartingToday", "Include tasks starting today in Today", "", true)}
@@ -105,7 +105,7 @@
   /** Settings → Theme (System / Light / Dark) as a radio group. */
   function themeHTML() {
     const cur = lpGet("theme", "system");
-    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(LX("settings.themeSub", "System follows your device. Saved on this device only."))}</div></div>${typeof paletteHTML === "function" ? paletteHTML() : ""}`;
+    return `<div class="fl-field">${esc(L("settings.themeLabel"))}<span class="seg theme-seg" role="radiogroup" aria-label="${esc(L("settings.themeLabel"))}">${[["system", L("settings.themeSystem")], ["light", L("settings.themeLight")], ["dark", L("settings.themeDark")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-act="set-theme" data-v="${v}">${esc(l)}</button>`).join("")}</span><div class="sub" style="margin-top:4px">${esc(LX("settings.themeSub", "System follows your device. Saved on this device only."))}</div></div><div class="fl-field">${esc(LX("wkx.icons", "Icon weight"))}<span class="seg" role="radiogroup" aria-label="${esc(LX("wkx.icons", "Icon weight"))}">${[["1.3", LX("wkx.iconThin", "Thin")], ["", LX("wkx.iconRegular", "Regular")], ["2.4", LX("wkx.iconThick", "Thick")]].map(([v, l]) => `<button type="button" role="radio" aria-checked="${lpGet("isw", "") === v}" class="${lpGet("isw", "") === v ? "on" : ""}" data-act="set-icons" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</span></div>${typeof paletteHTML === "function" ? paletteHTML() : ""}`;
   }
   /** Settings → Sidebar: a switch per sidebar entry to show or hide it (navCatalog / navHidden). */
   function sidebarHTML() {

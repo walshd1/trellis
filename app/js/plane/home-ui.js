@@ -76,7 +76,7 @@
   const stamp = () => today();
   Object.assign(ACT, {
     "plh-ax": el => { const u = ui(); u[el.dataset.k] = el.value; if (el.dataset.k === "x" && u.seg === el.value) u.seg = ""; renderBody(); },
-    "plh-csv": () => deliver(`analytics-${stamp()}.csv`, csvOf(tableRows(table())), "text/csv"),
+    "plh-csv": () => Lazy.use("importers", () => deliver(`analytics-${stamp()}.csv`, csvOf(tableRows(table())), "text/csv")),
     "plh-xlsx": () => deliver(`analytics-${stamp()}.xlsx`, Zip.write(xlsxFiles(tableRows(table()), T("analytics", "Analytics"))), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
   });
 
@@ -104,3 +104,15 @@
     "plh-move": el => { const L0 = layout(); const i = L0.findIndex(x => x.id === el.dataset.v); const j = i + Number(el.dataset.d); if (i < 0 || j < 0 || j >= L0.length) return; const [w] = L0.splice(i, 1); L0.splice(j, 0, w); saveLayout(L0); },
   });
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/home-analytics.js until 2026-12).
+addStyle(`
+  .plh-w{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .plh-w.off{opacity:.55}
+  .plh-stickies{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+  .plh-sticky{background:color-mix(in srgb,var(--sc) 35%,var(--surface));border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:4px;cursor:pointer;font-size:12.5px;min-height:60px}
+  .plh-cyc{display:flex;align-items:center;gap:10px}
+  .plh-prog{width:110px;flex:0 0 auto}
+  .plh-an .filters{flex-wrap:wrap}
+  .plh-table td,.plh-table th{white-space:nowrap}
+  @media (max-width:420px){.plh-grid{grid-template-columns:minmax(0,1fr)}}
+`);

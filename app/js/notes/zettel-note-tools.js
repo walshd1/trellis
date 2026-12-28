@@ -1,19 +1,19 @@
-/* Slip-box note tools (W12N; prefix w12n; CONTRACT.md notes chapter, "Slip-box tools"): copy a note's ID or link, change its ID
+/* Slip-box note tools (ZettelTools; prefix w12n; CONTRACT.md notes chapter, "Slip-box tools"): copy a note's ID or link, change its ID
  * (links follow), #tag autocomplete in the editor, a warm-up of the [[ picker's index when a note opens, the note head (source
  * mode: the Markdown in a text area; a word goal with progress), an outline and a local graph of the note's links, footnotes
  * ([^id] with their definitions at the end) and ```query blocks (live slip-box search results), and the large attachments of an
  * import. Only while the Zettelkasten switch is on (ZK.on(); js/notes/zettel.js), except footnotes, query blocks and
- * attachments, which work on every page.
- * Globals: adds changeId, tagMatches, tacKey, warm, headings, footDefs, footnotes, queries, decorate, fillAtts, … to W12N
+ * attachments, which work on every page, and source mode, which every other page reaches from its More dialog.
+ * Globals: adds changeId, tagMatches, tacKey, warm, headings, footDefs, footnotes, queries, decorate, fillAtts, … to ZettelTools
  * (defined at start-up by js/notes/zettel-tools.js). Registers: ACT w12n-copy-id, -copy-link, -edit-id, form:w12n-id, w12n-goal,
- * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd.
+ * form:w12n-goal, w12n-src, w12n-jump, w12n-fn; AFTER; ZK.headExtra / panelTop / panelEnd; AFP.moreItems.
  * Lazy: in the Lazy group "editor" of js/notes/editor-core.js (a page, and so a note, is drawn once that group is in).
  * Tests: test/csl-citations.smoke.js (W12N-xx), test/slip-box-extras.smoke.js, test/notes-lazy.smoke.js, test/html-tag.smoke.js (HT-28:
- * the markup is the same as before the html tag). */
+ * the markup is the same as before the html tag), test/wiki-tools.smoke.js (WKT-02: source mode on any page). */
 "use strict";
 (() => {
-  if (!W12N) return;
-  const W = W12N;
+  if (!ZettelTools) return;
+  const W = ZettelTools;
   const { html, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const icH = rawOf(ic); // an icon, kept as markup in an html template
   const IT = LXP("w12n.");
@@ -22,7 +22,7 @@
   const zkOn = () => !!(ZK.on && ZK.on());
   const isNote = ZK.isNote; // js/notes/zettel.js
   const titleOf = p => AFP.titleOf(p);
-  const flush = () => { try { if (window.W9P && W9P.flush) W9P.flush(); } catch (e) { /* next flush */ } };
+  const flush = () => { try { if (window.PagesStore && PagesStore.flush) PagesStore.flush(); } catch (e) { /* next flush */ } };
   Object.assign(ICONS, {
     w12nhash: '<path d="M5 9h14M5 15h14M10 4 8 20M16 4l-2 16"/>',
     w12nsrc: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M13.5 5l-3 14"/>',
@@ -114,7 +114,7 @@
   /** Open, update or close the # tag autocomplete for the caret in a note's editor (not while the [[ picker is open, not in code). @param {HTMLElement} ed */
   function tacUpdate(ed) {
     if (!zkOn()) return tacClose();
-    if (window.W11N && W11N.picker && W11N.picker.open) return tacClose();
+    if (window.NoteTemplates && NoteTemplates.picker && NoteTemplates.picker.open) return tacClose();
     const sel = getSelection(); if (!sel || !sel.rangeCount || !sel.isCollapsed) return tacClose();
     const node = sel.anchorNode; if (!node || node.nodeType !== 3 || !ed.contains(node) || (node.parentElement && node.parentElement.closest("code,pre,.afe-atom,a"))) return tacClose();
     const before = node.nodeValue.slice(0, sel.anchorOffset); if (before.lastIndexOf("[[") > before.lastIndexOf("]]")) return tacClose();
@@ -153,8 +153,8 @@
   let warmKey = "";
   /** Build the slip-box index and the [[ picker's lists for a note when the browser is idle, once per note and page count. @param {string} pid */
   function warm(pid) {
-    const key = pid + ":" + Object.keys(S.pages || {}).length; if (warmKey === key || !window.W11N || !W11N.items) return; warmKey = key;
-    idle(() => { const t0 = performance.now(); try { ZK.index(); W11N.items("", pid); W11N.items("e", pid); } catch (e) { /* picker builds it on first use */ } W.perf.warm = Math.round(performance.now() - t0); W.perf.warmed = (W.perf.warmed || 0) + 1; });
+    const key = pid + ":" + Object.keys(S.pages || {}).length; if (warmKey === key || !window.NoteTemplates || !NoteTemplates.items) return; warmKey = key;
+    idle(() => { const t0 = performance.now(); try { ZK.index(); NoteTemplates.items("", pid); NoteTemplates.items("e", pid); } catch (e) { /* picker builds it on first use */ } W.perf.warm = Math.round(performance.now() - t0); W.perf.warmed = (W.perf.warmed || 0) + 1; });
   }
   W.warm = warm;
 
@@ -185,16 +185,18 @@
 
   /* ---------- source mode: the whole note as raw Markdown in a text area ---------- */
   ACT["w12n-src"] = (el, e, c) => {
-    const pid = c.v; const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`);
+    const pid = c.v; if (el && el.closest && el.closest("#modalWrap")) closeModal(); /* from the page's More dialog */ const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`);
     if (document.activeElement && doc && doc.contains(document.activeElement)) document.activeElement.blur(); flush();
     S.ui.w12nSrc = S.ui.w12nSrc === pid ? null : pid; renderBody();
     if (S.ui.w12nSrc) setTimeout(() => { const ta = $q(`textarea[data-w12n-src="${CSS.escape(pid)}"]`); if (ta) ta.focus(); }, 30);
   };
   W.srcMode = pid => S.ui.w12nSrc === pid;
+  // every other page reaches source mode from its More dialog (a slip-box note has the Source button in its head)
+  AFP.moreItems.push((p, b) => (isNote(p) ? "" : b("w12n-src", "w12nsrc", S.ui.w12nSrc === p.id ? IT("srcOff", "Show the page formatted") : IT("srcPage", "Edit as Markdown source"))));
   /** Source mode: replace the open note's editor with a text area of its Markdown (saved as it is typed). @param {string} pid @returns {boolean} */
   function mountSource(pid) {
     const doc = $q(`#viewBody .afp-doc[data-afp-page="${CSS.escape(pid)}"]`); const body = doc && $q(".afp-body", doc); const p = AFP.get(pid); if (!body || !p) return false;
-    body.innerHTML = String(html`<textarea class="ctl w12n-srcta mono" data-w12n-src="${pid}" spellcheck="true" dir="auto" aria-label="${IT("srcAria", "Note text as Markdown")}"></textarea><p class="muted w12n-small">${IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted.")}</p>`);
+    body.innerHTML = String(html`<textarea class="ctl w12n-srcta mono" data-w12n-src="${pid}" spellcheck="true" dir="auto" aria-label="${IT("srcAria", "Note text as Markdown")}"></textarea><p class="muted w12n-small">${isNote(p) ? IT("srcHelp", "Source mode: you are editing the Markdown itself. Press Source again to see it formatted.") : IT("srcHelpPage", "Source mode: you are editing the Markdown itself.")}${isNote(p) ? "" : html` <button type="button" class="btn sm" data-act="w12n-src" data-v="${pid}">${IT("srcOff", "Show the page formatted")}</button>`}</p>`);
     const ta = $q("textarea", body); ta.value = String(p.body || ""); const fit = () => { ta.style.height = "auto"; ta.style.height = Math.max(240, ta.scrollHeight + 4) + "px"; }; fit();
     ta.addEventListener("input", () => { AFP.update(pid, { body: ta.value }, true); fit(); });
     return true;
@@ -219,7 +221,7 @@
     const lg = html`<div class="zk-sub w12n-lgs"><h3>${IT("localGraph", "Local graph")}</h3><canvas class="w12n-lg" data-w12n-lg="${p.id}" role="img" tabindex="0" aria-label="${IT("lgAria", "Notes linked to this note. Click one to open it.")}"></canvas><button type="button" class="btn sm" data-act="zk-local" data-v="${p.id}">${IT("lgOpen", "Open in the graph")}</button></div>`;
     return "" + outline + lg;
   });
-  ACT["w12n-jump"] = (el, e, c) => { if (window.W11N && W11N.jump) W11N.jump(c.v, el.dataset.h, ""); };
+  ACT["w12n-jump"] = (el, e, c) => { if (window.NoteTemplates && NoteTemplates.jump) NoteTemplates.jump(c.v, el.dataset.h, ""); };
   const LG = new WeakMap();
   /** Draw the local graph of a note on its canvas (the note, what it links to and what links to it, at most 60; a click opens a note). */
   function drawLocal(cv) {

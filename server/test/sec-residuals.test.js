@@ -3,7 +3,7 @@
  * Security residuals (December 2026, second wave): outgoing addresses checked when called rather than when saved
  * (SRV-OUTBOUND-04), the address ownership of on-demand and scheduled mail (SRV-OUTBOUND-05), tokens made before
  * device tagging (legacy untied tokens), and the signed-answer policy (v1 off for new data directories, cookie sessions
- * bound to a session id, SRV-AUTH-01). Request ids (SRV-CLUSTER-02): test/o-obs.test.js.
+ * bound to a session id, SRV-AUTH-01). Request ids (SRV-CLUSTER-02): test/observability.test.js.
  */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -64,6 +64,16 @@ describe("SRV-OUTBOUND-04 outgoing addresses are checked when called; saving loo
     assert.throws(() => sf.checkSaved("ftp://example.com/"), /must start with https/);
     assert.equal(lookups, 0);
     await assert.rejects(sf.fetch("https://anything.example.com/x"), e => isUnreachable(e));
+    // one error for a name that resolves to a private address and one that is not found: no caller of the guard can
+    // answer them differently (regression: the WebDAV relay, the pull-request source and the Nextcloud set-up did)
+    const { isUnknownName, isBlocked } = require("../src/safe-fetch");
+    const gone = createSafeFetch({ lookup: async () => { throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" }); } });
+    const errOf = async f => { try { await f.vet("https://anything.example.com/x", { what: "feed" }); } catch (e) { return e; } return null; };
+    const priv = await errOf(createSafeFetch({ lookup: async () => [{ address: "192.168.1.9", family: 4 }] })), none = await errOf(gone), empty = await errOf(createSafeFetch({ lookup: async () => [] }));
+    for (const e of [priv, none, empty]) { assert.ok(e instanceof TypeError && isUnknownName(e) && !isBlocked(e)); assert.equal(e.status, undefined); assert.equal(e.code, undefined); }
+    assert.equal(priv.message, none.message); assert.equal(priv.message, empty.message); assert.equal(priv.name, none.name);
+    assert.ok(priv.cause instanceof BlockedError, "the refusal is kept as the cause, for the log");
+    await assert.rejects(gone.vet("http://10.0.0.1/"), BlockedError, "an address written as a number is still refused as private");
     assert.equal(lookups, 1, "the call resolves the name");
     const sf2 = createSafeFetch({ lookup: async () => { throw new Error("ENOTFOUND"); } });
     await assert.rejects(sf2.fetch("https://gone.example.com/x"), e => isUnreachable(e));

@@ -29,7 +29,7 @@ const { createLinkPreview } = require("./link-preview");
 const { createUnsplash } = require("./unsplash");
 const { createConverter } = require("./convert");
 const { createPrSync } = require("./prsync");
-const { createW10Int } = require("./w10-int");
+const { createPushHooks } = require("./push-hooks");
 const { createOmniProject } = require("./int-omniproject");
 const { createOAuthGoogle } = require("./oauth-google");
 const { createWorkspace } = require("./int-ws");
@@ -38,7 +38,7 @@ const { createImapWatch } = require("./imap-watch");
 const { createQuota } = require("./quota");
 const { createModels } = require("./models");
 const { send, createSelfHostCheck, hostnameOf } = require("./http-util");
-const { createLimiter, createAudit, auditSecrets, requestContext, forwardedIp } = require("./security");
+const { createLimiter, createAudit, auditSecrets, requestContext, forwardedIp, forwardedProto } = require("./security");
 const { createSpaces } = require("./spaces");
 const { createSignal } = require("./signal");
 const { createDevices } = require("./devices");
@@ -121,7 +121,7 @@ function buildContext(config, opts = {}, late = {}) {
   const quota = createQuota({ store, config });
   const publish = createPublish({ store, service, config, clock, quota }); // visitor talk files count against the storage budget
   /** A published item's ref ("page:<id>", "board:<id>", "view:project:<id>", "form:<id>") → the record it copies. */
-  const refRecord = ref => { const m = /^(?:(page|board):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
+  const refRecord = ref => { const m = /^(?:(page|board|tree):([A-Za-z0-9_-]{1,80})|view:project:([A-Za-z0-9_-]{1,80})|form:([A-Za-z0-9_-]{1,80}))$/.exec(String(ref || "")); return !m ? null : m[2] ? { coll: "pages", id: m[2] } : { coll: "projects", id: m[3] || m[4] }; };
   const eventStream = createEventStream({ service, store, config, clock, logger, quota }); // wraps the service's write paths to send "changed" nudges
   const models = createModels({ config, send }); // GET /v1/models/… from TRELLIS_SYNC_MODELS_DIR
   const icsFetcher = opts.icsFetcher || createIcsFetcher(config, opts.icsLookup ? { lookup: opts.icsLookup } : {});
@@ -143,7 +143,7 @@ function buildContext(config, opts = {}, late = {}) {
   const webdav = createWebdavProxy({ store, config, fetchImpl: opts.webdavFetch || null, lookup: opts.icsLookup || null });
   const nextcloud = createNextcloud({ store, service, config, clock, logger, audit, integrations, fetchImpl: opts.nextcloudFetch || null, lookup: opts.icsLookup || null }); // src/int-nextcloud.js
   const prsync = createPrSync({ fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, allowHosts: config.sourceAllowHosts });
-  const pushHooks = createW10Int({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
+  const pushHooks = createPushHooks({ store, service, config, clock, logger, icsFetcher, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null, bus }); // webhooks and Web Push as bus jobs
   const omni = createOmniProject({ store, service, config, clock, logger, integrations, pushHooks, audit, fetchImpl: opts.fetch || null, lookup: opts.icsLookup || null });
   const oauthGoogle = createOAuthGoogle({ config });
   const ws = createWorkspace({ store, service, config, clock, logger, audit, integrations, notify: (n, ev, data) => eventStream.notify(n, ev, data) }); // src/int-ws.js
@@ -194,7 +194,7 @@ function buildContext(config, opts = {}, late = {}) {
   const publicBase = req => {
     if (config.publicUrl) return config.publicUrl;
     const fwd = config.trustProxy || !!req.trellisProxied;
-    const fproto = fwd && req.headers["x-forwarded-proto"] ? String(req.headers["x-forwarded-proto"]).split(",")[0].trim().toLowerCase() : "";
+    const fproto = forwardedProto(req, config);
     const proto = fproto === "https" || fproto === "http" ? fproto : req.socket.encrypted ? "https" : "http";
     const fhost = fwd && req.headers["x-forwarded-host"] ? String(req.headers["x-forwarded-host"]).split(",")[0].trim() : "";
     if (fhost && hostnameOf(fhost)) return `${proto}://${fhost}`; // set by a proxy the operator trusts

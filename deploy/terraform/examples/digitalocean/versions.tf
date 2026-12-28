@@ -5,7 +5,7 @@ terraform {
     # Spaces keys; this example needs a current v2 release.
     digitalocean = {
       source  = "digitalocean/digitalocean"
-      version = "2.110.0"
+      version = "2.113.0"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"

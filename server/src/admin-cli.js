@@ -23,7 +23,7 @@
  *   trellis-sync-server audit verify [--data-dir DIR]            check the audit log's hash chain (src/audit-log.js)
  *
  * Each change is written to the audit log with actor "cli". API: main(argv, io) → exit code (io: {env, out, err, readSecret}
- * for tests). Tests: test/l-admin.test.js, test/m-webauthn.test.js (passkeys, remove-passkey).
+ * for tests). Tests: test/admin-second-factor.test.js, test/admin-webauthn.test.js (passkeys, remove-passkey).
  */
 const path = require("node:path");
 const A = require("./admin");

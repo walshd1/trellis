@@ -8,7 +8,7 @@
  * and the palette, and stubs each BODY (Lazy.body) and ACT (Lazy.act) defined here; shared helpers come from Plane._h.
  * Exposes: Plane._psOpen (window.planeProjectSettings in plane.js calls it once loaded), Plane._psRefresh (Plane.psRefresh calls it).
  * Markup is built with the html tag (js/core/html-tag.js): values are escaped by default.
- * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js
+ * Tests: test/ui-plane.smoke.js, test/plane-a.smoke.js, test/plane-b.smoke.js, test/r2-plane.smoke.js, test/html-tag.smoke.js, test/industry-gaps.smoke.js (IG-01: velocity; IG-03: cycles on a schedule; IG-05: scope changes; IG-08: capacity hint)
  * (HT-17: the same markup as before the html tag). */
 "use strict";
 (() => {
@@ -164,14 +164,77 @@
     return html`<div class="card pl-card" data-act="nav" data-route="cycle-${c.id}" role="link" tabindex="0"><div class="pl-card-h"><b>${c.name}</b><span class="chip pl-st-${s}">${P.cycleStatusLabel(c, T)}</span>${raw((P.statusBadge || (() => ""))(c))}</div>
       <div class="pl-small muted">${range(c.start, c.end)} · ${scopeName(c)}${c.archivedAt ? " · archived" : ""}</div>${progressBar(ts)}<div class="pl-small">${progressText(ts)}</div></div>`;
   }
+  /* Cycles on a schedule (docs/benchmarks/GAPS-INDUSTRY.md row T3): with S.settings.cycleAuto = {on, weeks, dow, ahead, gap} the
+     workspace keeps `ahead` upcoming cycles, each `weeks` long, starting on weekday `dow` (0 = Sunday), `gap` free days after
+     the one before. Only workspace cycles (no project) are made, after the last dated one, so nothing overlaps; made cycles are
+     ordinary cycles (marked auto: true) that can be renamed, moved or deleted. Runs when this file loads, with the daily sweep
+     and when the settings change. Test: test/industry-gaps.smoke.js IG-03. */
+  const AUTO_DEF = { on: false, weeks: 2, dow: 1, ahead: 2, gap: 0 };
+  const autoCfg = () => Object.assign({}, AUTO_DEF, S.settings.cycleAuto || {});
+  /** The cycles to add so that `cfg.ahead` upcoming workspace cycles exist. Pure. @param {object[]} list every cycle @param {object} cfg @param {string} T today, YYYY-MM-DD @returns {object[]} */
+  function autoPlan(list, cfg, T) {
+    const add = n => (s => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); });
+    const mine = list.filter(c => !c.projectId && c.start && c.end); const out = [];
+    const weeks = Math.min(8, Math.max(1, +cfg.weeks || 2)), ahead = Math.min(6, Math.max(1, +cfg.ahead || 1)), gap = Math.min(28, Math.max(0, +cfg.gap || 0));
+    let last = mine.map(c => c.end).sort().pop() || null; let upcoming = mine.filter(c => c.start > T).length; let n = list.filter(c => !c.projectId).length;
+    while (upcoming < ahead && out.length < 8) {
+      let start = last && last >= T ? add(1 + gap)(last) : T;
+      for (let i = 0; i < 7 && parseYmd(start).getDay() !== (+cfg.dow || 0) % 7; i++) start = add(1)(start);
+      const end = add(weeks * 7 - 1)(start); let name;
+      do { name = LX("plx.autoName", "Cycle {n}", { n: ++n }); } while (list.concat(out).some(c => c.name === name));
+      out.push({ id: newId(), name, description: "", start, end, projectId: null, auto: true }); last = end; if (start > T) upcoming++;
+    }
+    return out;
+  }
+  P._autoPlan = autoPlan;
+  /** Make the scheduled cycles that are due (nothing while the switch is off). */
+  function autoCycles() {
+    const cfg = autoCfg(); if (!cfg.on) return;
+    const add = autoPlan(cycles(), cfg, today()); if (!add.length) return;
+    add.forEach(c => cycles().push(c)); saveSettings(); if (S.route === "cycles") renderBody();
+  }
+  SWEEP_HOOKS.push(autoCycles); setTimeout(autoCycles, 0);
+  /** The schedule controls at the top of the Cycles page. */
+  function autoHTML() {
+    const c = autoCfg(); const sel = (k, opts) => html`<select class="ctl sm" data-act-change="pl-auto" data-k="${k}" aria-label="${opts.label}">${opts.list.map(([v, l]) => html`<option value="${v}" ${String(c[k]) === String(v) ? "selected" : ""}>${l}</option>`)}</select>`;
+    const wd = i => new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: "long" }); // 7 January 2024 was a Sunday
+    return html`<label class="switch pl-auto"><input type="checkbox" data-act-change="pl-auto" data-k="on" ${c.on ? "checked" : ""}><span>${LX("plx.autoOn", "Create cycles on a schedule")}<span class="sub">${LX("plx.autoSub", "Keeps upcoming workspace cycles ready, one after the other.")}</span></span></label>${c.on ? html`<div class="pl-auto-row">
+      <label>${LX("plx.autoWeeks", "Length (weeks)")} ${sel("weeks", { label: LX("plx.autoWeeks", "Length (weeks)"), list: [1, 2, 3, 4, 6].map(n => [n, n]) })}</label>
+      <label>${LX("plx.autoDow", "Starts on")} ${sel("dow", { label: LX("plx.autoDow", "Starts on"), list: [1, 2, 3, 4, 5, 6, 0].map(i => [i, wd(i)]) })}</label>
+      <label>${LX("plx.autoAhead", "Upcoming cycles kept")} ${sel("ahead", { label: LX("plx.autoAhead", "Upcoming cycles kept"), list: [1, 2, 3, 4].map(n => [n, n]) })}</label>
+      <label>${LX("plx.autoGap", "Free days between cycles")} ${sel("gap", { label: LX("plx.autoGap", "Free days between cycles"), list: [0, 1, 2, 3, 7, 14].map(n => [n, n]) })}</label></div>` : ""}`;
+  }
+  /* Velocity (docs/benchmarks/GAPS-INDUSTRY.md row T2): what the finished cycles of one scope completed, oldest first, with the
+     average of the last three. Counts estimate points when any of those cycles completed some, else tasks. A finished cycle's
+     numbers come from its frozen snapshot (plane.js freezeSnapshots), else from its tasks now. Test: test/industry-gaps.smoke.js IG-01. */
+  /** @param {object[]} done finished cycles of one scope @returns {{rows: {id: string, name: string, v: number}[], points: boolean, avg: number, of: number}} */
+  function velocity(done) {
+    const snaps = done.slice().sort((a, b) => (a.end || "").localeCompare(b.end || "")).slice(-8).map(c => ({ c, s: c.snapshot || snapshotOf(c) }));
+    const points = snaps.some(x => x.s.pointsDone > 0);
+    const rows = snaps.map(x => ({ id: x.c.id, name: x.c.name, v: (points ? x.s.pointsDone : x.s.done) || 0 }));
+    const last = rows.slice(-3); const avg = last.length ? Math.round(last.reduce((n, r) => n + r.v, 0) / last.length * 10) / 10 : 0;
+    return { rows, points, avg, of: last.length };
+  }
+  P._velocity = velocity;
+  /** The Velocity cards of the Cycles page: one per scope with at least two finished cycles. */
+  function velocityHTML(done) {
+    const by = new Map(); done.forEach(c => { const k = c.projectId || ""; if (!by.has(k)) by.set(k, []); by.get(k).push(c); });
+    return [...by.values()].filter(l => l.length > 1).map(l => {
+      const v = velocity(l); const max = Math.max(1, ...v.rows.map(r => r.v)); const unit = v.points ? LX("plx.velPts", "Points completed per cycle") : LX("plx.velItems", "Tasks completed per cycle");
+      return html`<div class="card pl-vel" data-pl-vel="${l[0].projectId || ""}"><div class="pl-card-h"><b>${LX("plx.vel", "Velocity")} · ${scopeName(l[0])}</b><span class="pl-small muted">${unit}</span></div>
+        <div class="pl-vel-bars">${v.rows.map(r => html`<a class="pl-vel-b" href="#cycle-${r.id}" data-act="nav" data-route="cycle-${r.id}" title="${r.name}: ${r.v}"><span>${r.v}</span><i style="height:${Math.round(r.v / max * 100)}%"></i><small>${r.name}</small></a>`)}</div>
+        <div class="pl-small pl-vel-avg">${LX("plx.velAvg", "Average of the last {n}: {v}", { n: v.of, v: v.avg })}</div></div>`;
+    }).join("");
+  }
   BODY["pl-cycles"] = () => {
     const T = today(); const featOn = c => !c.projectId || !P.featureOn || P.featureOn(c.projectId, "cycles"); // Cycles switched off in a project: its cycles are hidden here too
     const live = cycles().filter(c => !c.archivedAt && featOn(c)); const arch = cycles().filter(c => c.archivedAt && featOn(c));
     let h = "" + html`<label class="switch pl-roll"><input type="checkbox" data-act-change="pl-rollover" ${S.settings.cycleAutoRollover ? "checked" : ""}><span>${I7s("Move unfinished tasks to the next cycle automatically")}<span class="sub">${I7s("When a cycle ends, its open tasks go to the next upcoming cycle in the same scope.")}</span></span></label>`;
+    h += autoHTML();
     if (!cycles().length) return h + emptyHTML("cycle", "No cycles yet", "Create a cycle to time-box a week or two of work, then add tasks to it from their details panel or the cycle page.");
     [["current", "Current"], ["upcoming", "Upcoming"], ["draft", I7s("Drafts")], ["completed", "Completed"]].forEach(([k, l]) => {
       const list = live.filter(c => P.cycleStatus(c, T) === k).sort((a, b) => (a.start || "").localeCompare(b.start || "") * (k === "completed" ? -1 : 1));
-      if (list.length) h += html`<div class="group"><div class="group-h">${l}<span class="n">${list.length}</span></div><div class="pl-cards">${list.map(cycleCard)}</div></div>`;
+      if (list.length) h += html`<div class="group"><div class="group-h">${l}<span class="n">${list.length}</span></div>${k === "completed" ? raw(velocityHTML(list)) : ""}<div class="pl-cards">${list.map(cycleCard)}</div></div>`;
     });
     if (arch.length) { const open = S.ui.expanded["pl-carch"] === true; h += html`<div class="group"><div class="group-h"><button class="twisty ${open ? "open" : ""}" data-act="twist" data-v="pl-carch" data-default="closed" aria-label="${I7s("Toggle archived cycles")}">${raw(ic("arrowr"))}</button>Archived<span class="n">${arch.length}</span></div>${open ? html`<div class="pl-cards">${arch.map(cycleCard)}</div>` : ""}</div>`; }
     return h;
@@ -188,10 +251,56 @@
       ${xl.map(i => html`<text x="${x(i)}" y="${H - B + 16}" text-anchor="${i === 0 ? "start" : i === n - 1 ? "end" : "middle"}" class="pl-ax">${sd(b.days[i])}</text>`)}
       <text x="${(L + W - R) / 2}" y="${H - 4}" text-anchor="middle" class="pl-ax">Day</text>
       <text x="12" y="${(Tp + H - B) / 2}" text-anchor="middle" class="pl-ax" transform="rotate(-90 12 ${(Tp + H - B) / 2})">Remaining ${unit}</text>
-      <polyline points="${pts(b.ideal)}" class="pl-ideal"/>
+      <polyline points="${pts(b.ideal)}" class="pl-ideal"/>${b.scopeLine ? html`<polyline points="${pts(b.scopeLine)}" class="pl-scope"/>` : ""}
       ${b.actual.length ? html`<polyline points="${pts(b.actual)}" class="pl-actual"/>${b.actual.map((v, i) => html`<circle cx="${x(i)}" cy="${y(v)}" r="3.5" class="pl-pt"><title>${sd(b.days[i])}: ${fmtNum(v)} ${unit} remaining (ideal ${fmtNum(b.ideal[i])})</title></circle>`)}` : ""}
-    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>${I7s("Ideal")}</span><span><i class="pl-line"></i>${I7s("Actual remaining")}</span></div>`;
+    </svg></div><div class="pl-legend"><span><i class="pl-line pl-line-ideal"></i>${I7s("Ideal")}</span><span><i class="pl-line"></i>${I7s("Actual remaining")}</span>${b.scopeLine ? html`<span><i class="pl-line pl-line-scope"></i>${LX("plx.rep.scopeLine", "Scope")}</span>` : ""}</div>`;
   }
+  /* Scope changes (docs/benchmarks/GAPS-INDUSTRY.md row T5). A task joined a cycle on the day of its last history entry that
+     moved it there (task.activity, field cycleId), else on the day it was made; it was added late when that day is after the
+     cycle's first day and no later than its last. The burndown then counts a late task from its day on and draws the scope
+     as a third line; the Scope card under it says how the cycle changed. Test: test/industry-gaps.smoke.js IG-05. */
+  const dayOfMs = ms => ymd(new Date(ms || 0));
+  const joinedDay = (t, c) => { const e = (t.activity || []).filter(a => a.field === "cycleId" && a.to === c.id).pop(); return dayOfMs(e ? e.at : t.createdAt); };
+  const addedLate = (t, c) => { const d = joinedDay(t, c); return d > c.start && d <= c.end; };
+  /** P.burndown, with late tasks counted from the day they joined: actual and ideal follow, scopeLine is the scope per day
+   *  (only set when a task joined late). @returns {object|null} */
+  function scopeBurn(ts, c, mode, T) {
+    const b = P.burndown(ts, c, mode, T); if (!b || !ts.some(t => addedLate(t, c))) return b;
+    const w = t => (mode === "points" ? P.pointsOf(t) : 1), from = new Map(ts.map(t => [t, addedLate(t, c) ? joinedDay(t, c) : c.start]));
+    const past = b.days.filter(d => d <= T); if (!past.length) return b;
+    b.scopeLine = past.map(d => ts.reduce((s, t) => s + (from.get(t) <= d ? w(t) : 0), 0));
+    const n = b.days.length; b.ideal = b.days.map((d, i) => (n === 1 ? 0 : +(b.scopeLine[0] * (1 - i / (n - 1))).toFixed(2)));
+    b.actual = past.map((d, i) => b.scopeLine[i] - ts.reduce((s, t) => { const cd = P.closedDay(t); return s + (cd && cd <= d && from.get(t) <= d ? w(t) : 0); }, 0));
+    return b;
+  }
+  /** How a dated cycle changed: tasks planned at the start, added late, removed while it ran, completed, still open, and
+   *  carried over (moved out after its last day). ts are the cycle's tasks now. */
+  function cycleReport(c, ts) {
+    const mine = ts.filter(t => !t.deletedAt && !t.cancelled); let removed = 0; const carried = [];
+    all().forEach(t => { if (t.cycleId === c.id) return; const e = (t.activity || []).filter(a => a.field === "cycleId" && a.from === c.id).pop(); if (!e) return; const d = dayOfMs(e.at); if (d > c.end) carried.push(t); else if (d >= c.start) removed++; });
+    const every = mine.concat(carried), added = every.filter(t => addedLate(t, c)).length, done = mine.filter(t => planeGroupOf(t) === "completed").length;
+    return { planned: every.length - added, added, removed, done, open: mine.length - done, carried: carried.length };
+  }
+  P._cycleReport = cycleReport; P._scopeBurn = scopeBurn;
+  /** The Scope card of a cycle page; nothing unless the cycle's scope changed. */
+  function reportHTML(c, ts) {
+    if (!c.start || !c.end) return ""; const r = cycleReport(c, ts); if (!r.added && !r.removed && !r.carried) return "";
+    const chip = (k, en, n) => html`<span class="chip" data-rep="${k}">${LX("plx.rep." + k, en)}: <b>${n}</b></span>`;
+    return html`<div class="card pl-sec pl-rep"><div class="section-t">${LX("plx.rep.title", "Scope")}</div><div class="hstack pl-wrap">${chip("planned", "Planned at the start", r.planned)}${chip("added", "Added later", r.added)}${chip("removed", "Removed", r.removed)}${chip("done", "Completed", r.done)}${chip("open", "Open", r.open)}${r.carried ? chip("carried", "Carried over", r.carried) : ""}</div></div>`;
+  }
+  /* Capacity hint (docs/benchmarks/GAPS-INDUSTRY.md row T16): on a current or upcoming cycle, what is planned beside what the
+     finished cycles of the same scope completed on average (the last three, as the Velocity card counts them: points when
+     they have any, else tasks). Marked over when the plan is more than a tenth above that. Test: test/industry-gaps.smoke.js IG-08. */
+  /** @returns {{planned: number, avg: number, of: number, points: boolean, over: boolean}|null} null without a finished cycle to go by */
+  function capacity(c, ts) {
+    const past = cycles().filter(o => o.id !== c.id && (o.projectId || "") === (c.projectId || "") && P.cycleStatus(o, today()) === "completed");
+    const v = velocity(past); if (!v.of || !v.avg) return null;
+    const mine = ts.filter(t => !t.deletedAt && !t.cancelled), planned = v.points ? mine.reduce((n, t) => n + P.pointsOf(t), 0) : mine.length;
+    return { planned, avg: v.avg, of: v.of, points: v.points, over: planned > v.avg * 1.1 };
+  }
+  P._capacity = capacity;
+  /** The hint as a line of the Progress card; empty for a finished or draft cycle and when there is nothing to go by. */
+  const capacityHTML = (c, ts, s) => { const k = s === "current" || s === "upcoming" ? capacity(c, ts) : null; return k ? html`<p class="pl-small pl-cap ${k.over ? "over" : "muted"}" data-cap="${k.over ? "over" : "ok"}">${k.points ? LX("plx.capPts", "Planned: {planned} points. Recent cycles completed {avg} on average.", k) : LX("plx.capItems", "Planned: {planned} tasks. Recent cycles completed {avg} on average.", k)}${k.over ? " " + LX("plx.capOver", "That is more than usual.") : ""}</p>` : ""; };
   BODY["pl-cycle"] = m => {
     const c = cycleById(m.cid); if (!c) return "";
     const T = today(); const s = P.cycleStatus(c, T); const ts = cycleTasks(c); const u = ui();
@@ -200,6 +309,7 @@
     let h = "" + html`<div class="hstack pl-wrap pl-toolbar">${s === "completed" && !c.archivedAt ? html`<button class="btn sm" data-act="pl-cycle-archive" data-v="${c.id}">${raw(ic("archive"))}Archive</button>` : ""}${c.archivedAt ? html`<button class="btn sm" data-act="pl-cycle-unarchive" data-v="${c.id}">${I7s("Restore from archive")}</button>` : ""}<button class="btn sm ${u.confirm === "cdel:" + c.id ? "danger" : ""}" data-act="pl-cycle-del" data-v="${c.id}">${raw(ic("trash"))}${u.confirm === "cdel:" + c.id ? "Confirm delete" : "Delete"}</button></div>`;
     if (c.description) h += html`<p class="pl-desc">${c.description}</p>`;
     h += html`<div class="card pl-sec"><div class="section-t">Progress</div>${progressBar(ts)}<div>${progressText(ts)}</div>${groupLegend(ts)}`;
+    h += capacityHTML(c, ts, s);
     if (c.snapshot) h += html`<p class="pl-small muted">Frozen when the cycle ended: ${c.snapshot.done} of ${c.snapshot.total - (c.snapshot.cancelled || 0)} done${c.snapshot.points ? `, ${fmtNum(c.snapshot.pointsDone)} of ${fmtNum(c.snapshot.points)} points` : ""}.</p>`;
     if (s === "completed" && open.length) {
       const targets = cycles().filter(o => o.id !== c.id && !o.archivedAt && ["upcoming", "current"].includes(P.cycleStatus(o, T)));
@@ -209,8 +319,8 @@
     h += html`</div>`;
     const hasPts = ts.some(t => P.pointsOf(t));
     const mode = hasPts && u.burn === "points" ? "points" : "count";
-    const b = P.burndown(ts, c, mode, T);
-    h += html`<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${I7s("Burndown")}</div>${hasPts ? html`<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${I7s("Points")}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : html`<p class="muted">${I7s("Add tasks to this cycle to see its burndown.")}</p>`) : html`<p class="muted">${I7s("Set start and end dates to see a burndown.")}</p>`}</div>`;
+    const b = scopeBurn(ts, c, mode, T);
+    h += html`<div class="card pl-sec"><div class="pl-card-h"><div class="section-t">${I7s("Burndown")}</div>${hasPts ? html`<span class="seg sm"><button class="${mode === "count" ? "on" : ""}" data-act="pl-burn" data-v="count">Tasks</button><button class="${mode === "points" ? "on" : ""}" data-act="pl-burn" data-v="points">${I7s("Points")}</button></span>` : ""}</div>${b ? (b.scope ? burndownSVG(b, mode === "points" ? "points" : "tasks") : html`<p class="muted">${I7s("Add tasks to this cycle to see its burndown.")}</p>`) : html`<p class="muted">${I7s("Set start and end dates to see a burndown.")}</p>`}</div>${reportHTML(c, ts)}`;
     const tags = {}; ts.forEach(t => (t.tags || []).forEach(g => { const e = tags[g] = tags[g] || { n: 0, d: 0 }; e.n++; if (planeGroupOf(t) === "completed") e.d++; }));
     const tk = Object.keys(tags).sort((a, b2) => tags[b2].n - tags[a].n);
     if (tk.length) h += html`<div class="card pl-sec"><div class="section-t">By tag</div>${tk.map(g => html`<div class="pl-tagrow"><span class="m-label" style="color:${tagInk(g)}">#${g}</span><div class="pl-bar"><i style="width:${(tags[g].d / tags[g].n * 100).toFixed(1)}%;background:var(--ok)"></i></div><span class="mono pl-small">${tags[g].d}/${tags[g].n}</span></div>`)}</div>`;
@@ -266,6 +376,7 @@
       toast(`Moved ${I7p(ids.length, "task")} to “${to.name}”`, () => ids.forEach(id => updateTask(id, { cycleId: from.id })));
     },
     "pl-burn": (el, e, c) => { ui().burn = c.v; renderBody(); },
+    "pl-auto": el => { const c = autoCfg(); c[el.dataset.k] = el.type === "checkbox" ? el.checked : +el.value; setSetting("cycleAuto", c); autoCycles(); renderBody(); },
     "pl-rollover": el => { setSetting("cycleAutoRollover", el.checked); if (el.checked) sweepCycles(); },
   });
 
@@ -409,3 +520,42 @@
 
   P._psRefresh = psRefresh;
 })();
+// The styles of this file's markup, loaded with it (start-up CSS in js/plane/plane.js until 2026-12).
+addStyle(`
+  .pl-sg{margin-top:12px}
+  .pl-sg-h{display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px;margin-bottom:4px}
+  .pl-st-row{display:flex;align-items:center;gap:6px;padding:3px 0;flex-wrap:wrap}
+  .pl-st-acts{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto}
+  .pl-color{width:28px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--surface);flex:none}
+  .pl-auto{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
+  .pl-est .seg{align-self:flex-start}
+  .pl-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}
+  .pl-auto-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:4px 0 12px;font-size:13px}.pl-auto-row label{display:flex;gap:6px;align-items:center}
+  .pl-chart .pl-scope{fill:none;stroke:var(--p2);stroke-width:1.5}.pl-line-scope{border-top:2px solid var(--p2)}
+  .pl-cap.over{color:var(--p1)}
+  .pl-vel{margin-bottom:10px}.pl-vel-bars{display:flex;align-items:flex-end;gap:10px;height:150px;margin:10px 0 4px;overflow-x:auto}.pl-vel-b{flex:1 1 0;min-width:44px;max-width:90px;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;color:inherit;text-decoration:none;font-size:12px}.pl-vel-b i{display:block;width:100%;min-height:2px;background:var(--accent);border-radius:4px 4px 0 0}.pl-vel-b small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
+  .pl-card{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+  .pl-card:hover{border-color:var(--accent)}
+  .pl-card-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+  .pl-card-h b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .pl-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+  .pl-line-ideal{border-top:2px dashed var(--muted)}
+  .pl-toolbar{margin:4px 0 8px}
+  .pl-desc{white-space:pre-wrap;color:var(--muted);margin:4px 0 8px;overflow-wrap:anywhere}
+  .pl-roll{margin:4px 0 12px}
+  .pl-tagrow{display:grid;grid-template-columns:minmax(0,120px) minmax(0,1fr) auto;gap:10px;align-items:center}
+  .pl-tagrow .m-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+  .pl-bars .pl-bar-r{fill:var(--accent)}
+  .pl-bars .pl-barg:hover .pl-bar-r{fill:var(--fg)}
+  .pl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin-bottom:8px}
+  .pl-tile{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2px 6px;padding:10px 12px}
+  .pl-tile b{grid-column:1 / -1;font-size:24px;font-weight:500}
+  .pl-builder{flex-wrap:wrap}
+  .pl-mrow{align-items:center}
+  .pl-mbar{flex:0 0 120px}
+  @media (max-width:520px){.pl-mbar{display:none}}
+  .pl-mchip{gap:5px}
+  .pl-swatches{display:flex;gap:4px}
+  .pl-sw{width:16px;height:16px;border-radius:50%;border:1px solid var(--line)}
+  .pl-sw.on{outline:2px solid var(--fg);outline-offset:1px}
+`);

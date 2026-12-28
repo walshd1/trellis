@@ -27,7 +27,7 @@
   let lastPoll = 0, polling = false;
   /** A quiet sync now (for presence: why says what asked), unless one is running or there is no provider. → whether it started */
   function lightSync(why) {
-    const p = provider(); if (!p || polling || window.W5B_SANDBOX) return false;
+    const p = provider(); if (!p || polling || Sandbox.active) return false;
     polling = true; lastPoll = Date.now(); W.polls++; W.lastPollWhy = why;
     Promise.resolve().then(() => syncNow(p)).then(() => { if (window.W7D && W7D.presenceCheck) W7D.presenceCheck(); }, () => {}).finally(() => { polling = false; });
     return true;
