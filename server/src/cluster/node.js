@@ -393,15 +393,17 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   /* ---------- moves: destination side ---------- */
   const pullers = new Map(); // move id → {group, from, pulls: [puller], started, imported, error}
   async function moveIn(b) {
-    if (!/^https?:\/\//.test(String(b.from || ""))) throw clusterError(400, "bad_from", "from must be the source node's address");
+    // Resolve against the authenticated map, then persist and pull only its canonical address.
+    const from = net.resolveKnownSource(b.from, mapc && mapc.map ? mapc.map.nodes() : []);
+    if (!from) throw clusterError(400, "bad_from", "from is not a valid node address the cluster map lists");
     for (const ns of b.ns) {
       if (state.incoming[ns] && state.incoming[ns].move !== b.move) throw clusterError(409, "busy", "a namespace of this group is moving here already");
       if (fs.existsSync(path.join(dir, ns)) && !state.away[ns] && !state.incoming[ns]) throw clusterError(409, "exists", "this node holds a live copy of a namespace of this group");
     }
     if (pullers.has(b.move)) return { ok: true, already: true };
-    for (const ns of b.ns) { state.incoming[ns] = { move: b.move, from: b.from, at: new Date(now()).toISOString() }; delete state.away[ns]; }
+    for (const ns of b.ns) { state.incoming[ns] = { move: b.move, from, at: new Date(now()).toISOString() }; delete state.away[ns]; }
     await saveState();
-    const job = { group: b.ns, from: b.from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from: b.from, token, ns })), copied: false, imported: false, error: null };
+    const job = { group: b.ns, from, pulls: b.ns.map(ns => createNsPuller({ dataDir: dir, from, token, ns })), copied: false, imported: false, error: null };
     pullers.set(b.move, job);
     Promise.all(job.pulls.map(p => p.start())).then(() => { job.copied = true; }, e => { job.error = String(e.message).slice(0, 200); log("error", "move copy failed", { move: b.move, err: job.error }); });
     audit("cluster.move.in", { move: b.move, namespaces: b.ns.length });

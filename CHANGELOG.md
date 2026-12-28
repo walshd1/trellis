@@ -111,11 +111,24 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Tests: the next-action-prompt case (choices CHO-K05) drove the installed fake clock past the prompt's 350 ms timer
+  with `runFor` instead of waiting real wall-clock time, so it no longer flaked on WebKit in CI (where the realistic
+  clock's auto-advance lags under load).
 - End-to-end encrypted spaces: a sync batch from a device the signed member list does not hold is now dropped and its
   place passed — the same as a removed or demoted member's batch — so one such batch in the relay no longer stops the
   space's sync (R13S-05).
 - Restore from backup (Replace): the backup's library content and preferences are restored, but this device keeps its
   own sync, AI, integration, custom-CSS and plug-in-list settings rather than taking them from the file (RSS-01..03).
+- Server: a project-scoped API token or MCP grant can no longer open a new project through Quick Add's `+name` syntax.
+  Adding a task whose text names a project the credential is not scoped to is refused with 403, the same as naming an
+  out-of-scope project directly; an unscoped credential still creates the project as before.
+- Server (outgoing requests): the request time limit now covers host-name resolution, so a slow resolver can no longer
+  hold a safe-fetch request open past its deadline, and aborting the request interrupts the name lookup as well.
+- Server (cluster): a library move's destination now pulls only from an address the cluster map lists. The move command
+  names the source node's address; requiring it to match a known member keeps the file fetch inside the roster
+  (O-UN-12).
+- Server (push): a push subscription's request-derived base address is trimmed of trailing slashes in linear time, so a
+  long run of slashes can no longer make the trim slow (SEC-I21).
 - After a key change's old file copies were all deleted, every later sync still loaded the re-seal code and scanned the
   library for nothing (the saved state read as "an old copy is due"); and old copies noted by an earlier build were never
   deleted. The trigger is now read from the list of old copies itself (RTS-04).
