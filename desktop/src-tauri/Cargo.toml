@@ -5,7 +5,7 @@ description = "Trellis Tasks desktop app"
 authors = ["Trellis contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.88"
 
 [lib]
 name = "trellis_desktop_lib"
@@ -30,7 +30,10 @@ url = "2"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
-keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
+# keyring 4: the "v1" feature keeps the v3 Entry API (Entry::new/get_password/set_password/delete_credential) and bundles
+# the same three platform stores (apple keychain, windows, zbus secret-service). v4's zbus secret-service store uses a
+# patched zbus, which drops the old transitive zbus 4.4.0 (RUSTSEC-2026-0724). Needs rustc 1.88 (crate rust-version above).
+keyring = { version = "4", features = ["v1"] }
 # P7a (direct sync on the local network): mDNS service discovery (MIT OR Apache-2.0, pure Rust; no logging, no async
 # runtime). 0.21.7 or later: 0.13 panicked on a truncated HINFO record from any host on the link (red team P2P-08).
 mdns-sd = { version = "0.23.1", default-features = false }
