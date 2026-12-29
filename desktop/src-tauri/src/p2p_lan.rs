@@ -478,7 +478,7 @@ impl Lan {
         if !matches!(ip, IpAddr::V4(_)) {
             return false;
         }
-        let stale = self.subnets.locked().at.map_or(true, |t| t.elapsed() >= self.limits.ifaces_ttl);
+        let stale = self.subnets.locked().at.is_none_or(|t| t.elapsed() >= self.limits.ifaces_ttl);
         if stale {
             self.refresh_subnets();
         }
@@ -1358,7 +1358,7 @@ mod tests {
         b.send(&cb, &b64_encode(b"\x00\x00\x00\x05\x01{bad")).unwrap(); // malformed for the protocol: still just bytes here
         assert_eq!(read_n(&a, &ca, 9, 2000), b"\x00\x00\x00\x05\x01{bad");
         b.close(&cb);
-        assert!(wait(|| a.recv(&ca).map_or(true, |(_, closed)| closed), 2000), "the other end sees the close");
+        assert!(wait(|| a.recv(&ca).is_none_or(|(_, closed)| closed), 2000), "the other end sees the close");
         assert_eq!(a.recv(&ca).unwrap_err(), "unknown connection", "a closed connection is forgotten once read");
         a.stop();
         b.stop();
@@ -1428,7 +1428,7 @@ mod tests {
         assert!(matches!(s3.read(&mut x), Ok(0) | Err(_)), "the third is closed at once");
         // connections that never send a byte are closed after first_byte
         assert!(
-            wait(|| got.iter().all(|id| b.recv(id).map_or(true, |(_, c)| c)), 3000),
+            wait(|| got.iter().all(|id| b.recv(id).is_none_or(|(_, c)| c)), 3000),
             "silent inbound connections close"
         );
         drop((s1, s2));
@@ -1637,7 +1637,7 @@ mod tests {
         ));
         b.stop();
         assert!(b.recv(&inc[0]).is_err(), "b forgot its connections");
-        assert!(wait(|| a.recv(&ca).map_or(true, |(_, c)| c), 2000), "a sees b's side close");
+        assert!(wait(|| a.recv(&ca).is_none_or(|(_, c)| c), 2000), "a sees b's side close");
         assert!(a.add_discovered(&full("cccccc"), "44556677ccdd", "", &LO, pb).is_some());
         a.stop();
         assert!(a.discover().is_empty());
