@@ -17,7 +17,7 @@
  *          passphrase
  * Run: NODE_PATH=<repo>/node_modules node app/test/e2e-default.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js");
+const { browserType: chromium, lazyIdle, settle } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");
 const { aliasRemote } = require("./e2e-lib.js");
 const path = require("path");
@@ -42,13 +42,19 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
       return { p, ctx, remote, ev: (f, a) => p.evaluate(f, a) };
     };
     const dlg = sel => `#modalWrap:not([hidden]) .e2e-dlg${sel || ""}`;
+    // Settings redraws as lazy sections arrive; clicking a button replaced during that redraw can lose the click.
+    const openSyncSettings = async d => {
+      await d.ev(() => go("settings/sync"));
+      await d.p.waitForSelector('[data-act="px-sync-now"]');
+      await lazyIdle(d.p); await settle(d.p);
+    };
 
     // E2S-01
     id = "E2S-01"; let ok = ok0(id);
     const loaded = []; const A = await device("remote", loaded);
     ok(!loaded.some(u => /e2e-setup/.test(u)), "the dialog's code is not loaded at start-up");
     await A.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); createTask({ title: "Remote secret task", status: "next" }); }, [A.remote, TOK.a]);
-    await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="px-sync-now"]');
+    await openSyncSettings(A);
     ok(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').count() === 1 && /trellis-remote\.test/.test(await A.p.locator('#pxEnc [data-e2e-mark="plain"]').innerText()), "Settings → Sync: the marker names who can read the data");
     ok(await A.p.locator('#sync .e2e-mark[data-e2e-mark="plain"]').count() === 1, "the shell's sync label carries the marker");
     await A.p.click('[data-act="px-sync-now"]');
@@ -66,7 +72,7 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
 
     // E2S-02
     id = "E2S-02"; ok = ok0(id);
-    await A.p.keyboard.press("Escape"); await A.p.waitForTimeout(200);
+    await A.p.keyboard.press("Escape"); await A.p.locator("#modalWrap").waitFor({ state: "hidden" }); await lazyIdle(A.p); await settle(A.p);
     ok(await A.ev(() => document.getElementById("modalWrap").hidden && !TrellisStorage.meta.get("e2eChoice", null)), "Escape closes it without recording a choice");
     await A.p.click('[data-act="px-sync-now"]'); await A.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
     ok(!/Remote secret task/.test(await server(TOK.a)), "the next Sync now asks again, still nothing sent");
@@ -144,7 +150,7 @@ const ok0 = id => (c, m) => { n++; if (!c) throw new Error("check failed: " + m)
     id = "E2S-06"; ok = ok0(id);
     const D = await device("remote");
     await D.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); }, [D.remote, TOK.a]);
-    await D.ev(() => go("settings/sync")); await D.p.waitForSelector('[data-act="px-sync-now"]');
+    await openSyncSettings(D);
     await D.p.click('[data-act="px-sync-now"]'); await D.p.waitForSelector(dlg('[data-e2e="setup"]'), { timeout: 30000 });
     const OTHER = "harbor violin maple cactus lantern ostrich zebra";
     await D.p.fill(dlg(' input[name="pass"]'), OTHER); await D.p.fill(dlg(' input[name="pass2"]'), OTHER); await D.p.click(dlg(' button[type="submit"]'));
