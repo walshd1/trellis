@@ -1,7 +1,7 @@
 /* Wave 9 builder B (wave9-pages.js (now js/io/pdf-export.js, js/io/pdf-writer.js, js/notes/link-previews.js, js/notes/pages-store.js, js/sync/server-api.js)) smoke tests, ids W9P-xx cited in docs/benchmarks/FULL-APPFLOWY.md / FULL-VIKUNJA.md.
    Run: node app/test/wave9-pages.smoke.js */
 "use strict";
-const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, settle, until } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = process.env.W9P_APP || "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -48,9 +48,10 @@ const FAKE = () => {
   browser = await chromium.launch();
 
   /* W9P-01 (AppFlowy row 1): pages are a record collection with their own storage, not a settings key. */
-  await T("W9P-01", async ({ p, ev, ok, wait }) => {
+  await T("W9P-01", async ({ p, ev, ok }) => {
     const id = await ev(() => AFP.create({ title: "Collection page", body: "Hello" }).id);
-    await p.waitForFunction(id => { try { const b = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(b && b.pages && b.pages[id]); } catch (e) { return false; } }, id, { timeout: 10000 }).catch(() => {}); // the save is debounced
+    // Storage writes are debounced: wait for the persisted page, not a timer guess.
+    await until(p, id => { const b = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(b && b.pages && b.pages[id]); }, id);
     const r = await ev(id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return { inColl: !!S.pages[id], blob: !!(blob.pages && blob.pages[id]), legacy: Object.keys(S.settings.pages || {}).length, blobLegacy: Object.keys((blob.settings && blob.settings.pages) || {}).length }; }, id);
     ok(r.inColl && r.blob, "a new page lives in S.pages and the storage backend's pages collection");
     ok(r.legacy === 0 && r.blobLegacy === 0, "settings.pages stays empty");
@@ -58,8 +59,8 @@ const FAKE = () => {
     ok(await ev(id => AFP.get(id) && AFP.get(id).title === "Collection page", id), "the page is still there after a reload");
     const snap = await ev(() => buildSnapshot());
     ok(snap.pages && Object.values(snap.pages).some(g => g.title === "Collection page") && !(snap.settings.pages && Object.keys(snap.settings.pages).length), "sync snapshots carry it in snapshot.pages");
-    await ev(id => AFP.purge(id), id); await wait(400);
-    ok(await ev(id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !blob.pages[id] && !!TrellisStorage.meta.get("tombstones", {})[id]; }, id), "purging deletes it from storage and leaves a record tombstone");
+    await ev(id => AFP.purge(id), id);
+    ok(await until(p, id => { const blob = JSON.parse(localStorage.getItem("trellis-tasks-v1")); return !!(blob && blob.pages) && !blob.pages[id] && !!TrellisStorage.meta.get("tombstones", {})[id]; }, id), "purging deletes it from storage and leaves a record tombstone");
   });
 
   /* W9P-02: one-time migration from settings.pages, idempotent and safe when two devices migrate at once. */
