@@ -478,7 +478,7 @@ impl Lan {
         if !matches!(ip, IpAddr::V4(_)) {
             return false;
         }
-        let stale = self.subnets.locked().at.map_or(true, |t| t.elapsed() >= self.limits.ifaces_ttl);
+        let stale = self.subnets.locked().at.is_none_or(|t| t.elapsed() >= self.limits.ifaces_ttl);
         if stale {
             self.refresh_subnets();
         }

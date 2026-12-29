@@ -70,6 +70,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- Desktop (`desktop/src-tauri`): the credential store (`keyring`) moved from 3 to 4, which drops the old transitive
+  `zbus 4.4.0` that `secret-service 4` pulled in; with `zbus` already updated to 5.19.1 for the Tauri plugins, both
+  copies flagged by RUSTSEC-2026-0724 are gone and the Cargo dependency audit is clean. The v3 `Entry` API is unchanged
+  (keyring 4's `v1` feature), so the secret commands are untouched. The crate's minimum Rust is now 1.88 (keyring 4).
 - The remaining items of the security review of 25 December 2026 (docs/SECURITY-MODEL.md):
   - Connecting Microsoft 365 or Google: the sign-in page asks for a six-digit code that only the app that asked shows,
     so a link sent to someone else cannot connect their account to the sender's library.
