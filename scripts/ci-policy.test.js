@@ -123,6 +123,8 @@ t("CIP-10 CodeQL covers all languages and traces both native builds", () => {
   assert.ok(!workflows.includes("codeql-swift.yml"), "the old log-only workflow is retired");
   assert.ok(codeql.on.push.branches.includes("main") && codeql.on.pull_request.branches.includes("main"));
   assert.ok(codeql.on.schedule.length && Object.hasOwn(codeql.on, "workflow_dispatch"));
+  // a cancelled scan of main is recorded as an error for its language, so only pull request scans may be cancelled
+  assert.equal(codeql.concurrency["cancel-in-progress"], "${{ github.event_name == 'pull_request' }}");
   const job = codeql.jobs.analyze;
   assert.equal(job.permissions["security-events"], "write");
   assert.equal(job.strategy["fail-fast"], false);

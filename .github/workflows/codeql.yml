@@ -20,7 +20,9 @@ permissions:
 
 concurrency:
   group: codeql-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to a pull request supersedes the old scan. Scans of main finish: code scanning shows a cancelled one
+  # as an error for each language it cut off.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   analyze:
