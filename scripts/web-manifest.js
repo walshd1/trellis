@@ -65,7 +65,7 @@ const stripNonces = html => String(html).replace(/<script nonce="[A-Za-z0-9+/=]*
  *  function (tests). Files are fetched a few at a time. */
 async function verify(manifest, base, opts = {}) {
   const fetchFn = opts.fetch || globalThis.fetch;
-  let u; try { u = new URL(base); } catch (e) { throw new Error("not an address: " + base); }
+  let u; try { u = new URL(base); } catch (e) { throw new Error("not an address: " + base, { cause: e }); }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("use an http(s) address without user name or password");
   if (!u.pathname.endsWith("/")) u.pathname += "/";
   const paths = Object.keys(manifest.files).sort(); const bad = []; let i = 0;
