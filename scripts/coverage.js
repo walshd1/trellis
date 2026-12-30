@@ -377,7 +377,7 @@ if (require.main === module) {
       if (only || failed.length) { console.log("--write-baseline needs both suites, passing (drop --only; fix the failures)"); process.exit(1); }
       const folders = {}; for (const [k, a] of Object.entries(summary.folders)) folders[k] = { lines: a.pctLines, branches: a.pctBranches, functions: a.pctFunctions };
       // the files with their own floor stay listed, at what they measure now
-      let named = {}; try { named = JSON.parse(fs.readFileSync(BASELINE, "utf8")).files || {}; } catch { named = {}; }
+      let named; try { named = JSON.parse(fs.readFileSync(BASELINE, "utf8")).files || {}; } catch { named = {}; }
       const fileFloors = {}; for (const k of Object.keys(named)) if (files[k]) { const a = filePct(files[k]); fileFloors[k] = { lines: a.pctLines, branches: a.pctBranches, functions: a.pctFunctions }; }
       fs.writeFileSync(BASELINE, JSON.stringify({ note: `Coverage ratchet (scripts/coverage.js --check): per folder, the line and branch shares may not fall more than the tolerance below these. Raise with \`node scripts/coverage.js --write-baseline\` after coverage rose.`, tolerance: TOLERANCE, folders, ...(Object.keys(fileFloors).length ? { files: fileFloors } : {}) }, null, 2) + "\n");
       console.log(`wrote ${path.relative(process.cwd(), BASELINE)}`);

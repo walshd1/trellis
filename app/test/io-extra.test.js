@@ -99,6 +99,10 @@ function planToData(p) {
     eq([w.notes, w.recurrence.freq, w.recurrence.byDay, w.steps.length], ["Milk and eggs", "week", [6], 2], "HTML notes, weekly repeat on Saturday, steps");
     eq(byTitle(p, "Return bottles").status, "done", "completed");
     eq(p.projects.map(x => x.name), ["Groceries"], "other lists → projects");
+    const malformed = { displayName: "Groceries", tasks: [{ title: "Keep", id: [{ toString: {} }] }] };
+    const recovered = IOX.msTodo(JSON.stringify(malformed), { now });
+    eq(recovered.tasks[0].title, "Keep", "a malformed external id does not stop import");
+    eq(recovered.tasks[0].ext.id, IOX.msTodo(JSON.stringify(malformed), { now }).tasks[0].ext.id, "fallback id is stable");
   });
 
   await T("IO-U06 Apple Reminders .ics (VTODO): folding, escapes, TZID, alarms, priority, RRULE, RELATED-TO, events skipped", async () => {

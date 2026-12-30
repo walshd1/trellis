@@ -526,6 +526,9 @@ test("dgtGTD accepts lowercase/plural collections, epoch-second dates and reject
   assert.ok(I.dgtGTD(JSON.stringify({ hello: 1 })).error);
   const again = I.dgtGTD(DGT, { existingIds: new Set(["dgt:101"]) });
   assert.ok(!again.tasks.some((t) => t.title === "Write copy"));
+  const malformed = I.dgtGTD(JSON.stringify({ tasks: [{ id: "a", title: [{ toString: {} }] }, { id: "b", title: "Keep" }] }));
+  assert.deepStrictEqual(malformed.tasks.map(t => t.title), ["Keep"]);
+  assert.ok(malformed.warnings.some(w => /without a title skipped/.test(w)));
 });
 
 test("PLB-04 Asana CSV export: Name is the title, Assignee and Completed At are mapped (Plane audit bug 4)", () => {

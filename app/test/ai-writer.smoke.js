@@ -322,7 +322,8 @@ const T = async (id, fn, o = {}) => {
     if (!(await ev(() => !!(window.AFP && AFP.create)))) { ok(true, "document pages module not loaded: skipped"); return; }
     const pid = await ev(() => AFP.create({ title: "Boiler notes", body: "The boilr was servised in March." }).id);
     await go("page-" + pid);
-    ok(await ev(() => !!document.querySelector('#viewBody .afp-tools [data-act="afa-page-open"]')), "AI writer button in the page toolbar");
+    // The AI group may still be loading when the page is first drawn.
+    ok(await until(p, () => !!document.querySelector('#viewBody .afp-tools [data-act="afa-page-open"]')), "AI writer button in the page toolbar");
     await p.click('#viewBody [data-act="afa-page-open"]'); await settle(p);
     ok(/Whole note/.test(await modal()), "writer opens on the page body");
     await p.click('#modalWrap [data-act="afa-run"][data-v="fix"]'); await settle(p); await p.click('#modalWrap [data-act="afa-replace"]');

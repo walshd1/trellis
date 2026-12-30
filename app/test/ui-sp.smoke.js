@@ -132,10 +132,13 @@ const SC = require("./smoke-lib.js").serialChecks(); const ok = (name, cond, inf
   ok("break time > 0 → count ≥ 1", await ev(() => S.settings.workDays[spDay()].b === 1));
   await page.click('[data-act="sp-fd-tab"][data-v="evaluate"]'); await tick(200);
   await page.click('[data-act="sp-fd-met"][data-k="impact"][data-v="3"]'); await tick(100);
-  await page.fill("#spReflect", "Shipped the copy"); await page.locator("#spReflect").dispatchEvent("change");
+  // Commit the textarea before clicking: a change-triggered redraw during the click can replace its button.
+  await page.fill("#spReflect", "Shipped the copy");
+  await page.locator("#spReflect").blur(); await tick(200);
+  ok("metrics stored", await until(page, () => S.settings.metrics[spDay()].impact === 3 && S.settings.metrics[spDay()].reflection === "Shipped the copy"));
   await page.click('[data-act="sp-fd-remind"]'); await tick(200);
-  ok("metrics stored", await ev(() => S.settings.metrics[spDay()].impact === 3 && S.settings.metrics[spDay()].reflection === "Shipped the copy"));
-  ok("remind me tomorrow task", await ev(() => all().some(t => t.title.startsWith("Reflection:") && t.due === addDays(today(), 1) + "T09:00" && t.reminders.length === 1)));
+  const reminded = await until(page, () => all().some(t => t.title === "Reflection: Shipped the copy" && t.due === addDays(today(), 1) + "T09:00" && t.reminders.length === 1));
+  ok("remind me tomorrow task", reminded, reminded ? undefined : await ev(() => all().filter(t => t.title.startsWith("Reflection:")).map(t => ({ title: t.title, due: t.due, reminders: t.reminders }))));
   await page.click('[data-act="sp-fd-tab"][data-v="plan"]'); await tick(200);
   await page.fill('form[data-form="sp-fd-add"] input', "Prepare demo 30m"); await page.press('form[data-form="sp-fd-add"] input', "Enter"); await tick(200);
   ok("plan tomorrow quick add defaults to tomorrow", await ev(() => all().some(t => t.title === "Prepare demo" && t.due === addDays(today(), 1) && t.estimate === 30)));
@@ -156,11 +159,16 @@ const SC = require("./smoke-lib.js").serialChecks(); const ok = (name, cond, inf
   ok("worklog tree", await page.locator("#viewBody .sp-wl").count() >= 3);
   ok("worklog per-project table", /time per project/i.test(await page.locator("#viewBody").innerText()));
   await page.locator('#viewBody [data-act="sp-wl-edit"]').first().click(); await tick(100);
-  const inp = page.locator("#viewBody .sp-wl-e input"); await inp.fill("2h"); await inp.dispatchEvent("change"); await tick(200);
-  ok("inline edit sets day entry", await ev(() => Object.values(S.tasks).some(t => Object.values(t.tsd || {}).includes(7200))));
-  ok("restore archived button", await page.locator('#viewBody [data-act="sp-wl-restore"]').count() >= 1);
-  await page.locator('#viewBody [data-act="sp-wl-restore"]').first().click(); await tick(200);
-  ok("restore → inbox + My Day", await ev(id => S.tasks[id].status === "inbox" && S.tasks[id].myDay === today(), ids.a));
+  const inp = page.locator("#viewBody .sp-wl-e input");
+  const entry = { id: await inp.getAttribute("data-id"), day: await inp.getAttribute("data-v") };
+  await inp.fill("2h"); await inp.blur(); await tick(200);
+  ok("inline edit sets day entry", await until(page, ({ id, day }) => S.tasks[id].tsd?.[day] === 7200 && S.ui.wlEdit === null, entry));
+  // Worklog order is not a task identity; several archived tasks (or days for one task) can have Restore buttons.
+  const restore = page.locator(`#viewBody [data-act="sp-wl-restore"][data-id="${ids.a}"]`);
+  ok("restore archived button", await restore.count() >= 1);
+  await restore.first().click(); await tick(200);
+  const restored = await until(page, id => S.tasks[id].status === "inbox" && S.tasks[id].myDay === today(), ids.a);
+  ok("restore → inbox + My Day", restored, restored ? undefined : await ev(id => ({ status: S.tasks[id].status, myDay: S.tasks[id].myDay, day: today(), editing: S.ui.wlEdit }), ids.a));
   await page.click('#viewHead [data-act="sp-export"]'); await tick(200);
   ok("export dialog", await page.locator("#spExOut").count() === 1);
   const csv = await page.inputValue("#spExOut");

@@ -81,6 +81,7 @@ t("WMF-04 verify refuses user names and other schemes", async () => {
   const m = { files: { "a.js": sha("a") } };
   await assert.rejects(WM.verify(m, "https://u:p@sync.example.org/", { fetch: async () => { throw new Error("no fetch"); } }), /user name/);
   await assert.rejects(WM.verify(m, "file:///etc/", { fetch: async () => { throw new Error("no fetch"); } }), /http/);
+  await assert.rejects(WM.verify(m, "not a URL", { fetch: async () => { throw new Error("no fetch"); } }), e => /not an address/.test(e.message) && e.cause instanceof TypeError);
 });
 
 t("WMF-05 the release workflow writes, attests and attaches the manifest", () => {

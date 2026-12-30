@@ -3,7 +3,7 @@ terraform {
   required_providers {
     opentelekomcloud = {
       source  = "opentelekomcloud/opentelekomcloud"
-      version = "1.37.15"
+      version = "1.37.16"
     }
     kubernetes = {
       source  = "hashicorp/kubernetes"
