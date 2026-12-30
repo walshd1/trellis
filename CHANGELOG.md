@@ -115,6 +115,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Slip box: a note whose title, source or alias holds a backslash (`C:\Users`) exported invalid front matter, and quotes
+  came back from an export as `\"`. Both are now written as valid quoted YAML and read back as they were, in the slip-box
+  import and the Obsidian import; earlier exports still read. Tests: app/test/zettel.smoke.js (ZK-17),
+  app/test/io-extra.test.js (IO-U10b).
 - Tests: the next-action-prompt case (choices CHO-K05) drove the installed fake clock past the prompt's 350 ms timer
   with `runFor` instead of waiting real wall-clock time, so it no longer flaked on WebKit in CI (where the realistic
   clock's auto-advance lags under load).

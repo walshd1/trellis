@@ -526,7 +526,7 @@ const ImportFormats = (() => {
   function frontmatter(text) {
     const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/.exec(text); if (!m) return { fm: null, body: text };
     const fm = Object.create(null); let key = null; // no prototype: a "__proto__:" line is an ordinary key (fuzzing)
-    const unq = s => { s = s.trim(); return /^(["']).*\1$/.test(s) ? s.slice(1, -1).replace(/\\"/g, '"') : s; };
+    const unq = s => { s = s.trim(); return /^(["']).*\1$/.test(s) ? s.slice(1, -1).replace(s[0] === '"' ? /\\(["\\])/g : /\\(")/g, "$1") : s; };
     m[1].split(/\r?\n/).forEach(l => {
       const li = /^\s*-\s+(?!\s)(.*)$/.exec(l);
       if (li && key) { if (!Array.isArray(fm[key])) fm[key] = []; fm[key].push(unq(li[1])); return; }

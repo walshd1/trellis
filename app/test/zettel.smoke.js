@@ -448,6 +448,24 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
     ok(/^Look !\[\]\(data:image\/png;base64,iVBOR/.test(await ev(() => Object.values(S.pages).find(p => p.title === "Loose").body)), "an image chosen with the Markdown files is imported as well");
   });
 
+  /* ZK-17 quotes and backslashes in the front matter: valid YAML out, the same text back in, and older exports still read. */
+  await T("ZK-17", async ({ ev, ok }) => {
+    const r = await ev(() => {
+      const title = 'say "hi" in C:\\Users\\', src = { author: 'Ann "A" \\ Bo', title: "D:\\books\\", year: "2020" }, aliases = ['the "x"', "C:\\new"], props = { path: "E:\\t \"q\"" };
+      const p = ZK.createNote({ title, type: "permanent", body: "Body" }); p.zk = Object.assign({}, p.zk, { src, aliases, props });
+      const md = ZK.noteMd(p); const back = ZK.importFiles([{ name: "back.md", text: md }])[0];
+      const fm = C => ZK.core.frontMatter("---\n" + C + "\n---\n").meta;
+      return { md, want: { title, src, aliases, props }, got: { title: back.title, src: { author: back.zk.src.author, title: back.zk.src.title, year: back.zk.src.year }, aliases: back.zk.aliases, props: back.zk.props },
+        old: fm('title: "C:\\Users"').title, single: fm("title: 'a\\\\b'").title };
+    });
+    // JSON strings and double-quoted YAML agree on \\ and \", so JSON.parse checks that each quoted value is well formed
+    const line = k => r.md.split("\n").find(l => l.startsWith(k + ": ")).slice(k.length + 2); const parse = s => { try { return JSON.parse(s); } catch (e) { return "INVALID " + s; } };
+    ok(parse(line("title")) === r.want.title && parse(line("author")) === r.want.src.author && parse(line("source")) === r.want.src.title, "the title and source are valid quoted YAML: " + line("title"));
+    ok(JSON.stringify(parse(line("aliases"))) === JSON.stringify(r.want.aliases), "so are the aliases: " + line("aliases"));
+    ok(JSON.stringify(r.got) === JSON.stringify(r.want), "importing the export gives the same title, source, aliases and properties: " + JSON.stringify(r.got));
+    ok(r.old === "C:\\Users" && r.single === "a\\\\b", "a lone backslash from an older export and single quotes are read as written");
+  });
+
   await browser.close();
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { fails.forEach(f => console.log("  - " + f)); process.exit(1); }

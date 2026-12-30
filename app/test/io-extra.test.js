@@ -184,6 +184,11 @@ function planToData(p) {
     eq(zp.tasks.length, p.tasks.length, "the same vault as a ZIP gives the same tasks");
   });
 
+  await T("IO-U10b front matter: escaped quotes and backslashes in double quotes are read back, single quotes as written", async () => {
+    const { fm } = IOX.frontmatter('---\ntitle: "say \\"hi\\" in C:\\\\Users"\nold: "C:\\Users"\nsingle: \'a\\\\b\'\n---\n');
+    eq([fm.title, fm.old, fm.single], ['say "hi" in C:\\Users', "C:\\Users", "a\\\\b"], "values");
+  });
+
   await T("IO-U11 Obsidian TaskNotes files take precedence over inline checkboxes (Mindwtr behaviour)", async () => {
     const p = IOX.obsidian(walk(path.join(FX, "tasknotes")), { now, vault: "TN" });
     eq(p.tasks.length, 1, "only the TaskNotes file");
