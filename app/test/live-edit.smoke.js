@@ -56,11 +56,11 @@ const caret = (D, pid, bi, o) => D.ev(([pid, bi, o]) => {
   document.dispatchEvent(new Event("selectionchange"));
 }, [pid, bi, o]);
 const type = (D, text, delay = 35) => D.p.keyboard.type(text, { delay });
-/** Wait until every device shows the same text in block bi, and return it. */
-async function converged(devs, pid, bi, ms = 8000) {
+/** Wait until every device shows the same text in block bi (the full expected text, when supplied), and return it. */
+async function converged(devs, pid, bi, ms = 8000, expected = null) {
   const t0 = Date.now(); let last = [];
-  while (Date.now() - t0 < ms) { last = await Promise.all(devs.map(D => blockText(D, pid, bi))); if (last.every(x => x !== null && x === last[0])) return { text: last[0], ms: Date.now() - t0 }; await new Promise(r => setTimeout(r, 100)); }
-  throw new Error("block " + bi + " did not converge: " + JSON.stringify(last));
+  while (Date.now() - t0 < ms) { last = await Promise.all(devs.map(D => blockText(D, pid, bi))); if (last.every(x => x !== null && x === last[0]) && (expected === null || last[0] === expected)) return { text: last[0], ms: Date.now() - t0 }; await new Promise(r => setTimeout(r, 100)); }
+  throw new Error("block " + bi + " did not converge" + (expected === null ? "" : " to " + JSON.stringify(expected)) + ": " + JSON.stringify(last));
 }
 const storedBody = (D, pid) => D.ev(pid => { const p = Store.get("pages", pid); return p ? p.body : null; }, pid);
 /** Let the live sessions end and the saves land, then sync every device twice. A session ends 6 s after its last edit
@@ -124,12 +124,15 @@ async function team(dev, roles) {
     for (const D of devs) { await ready(D, ws); await openPage(D, ws, pid); }
     await caret(A, pid, 1, 0); await caret(B, pid, 1, -1);
     await Promise.all([type(A, "Start: ", 40), type(B, " :end", 40)]);
-    const r = await converged(devs, pid, 1);
-    ok(r.text === "Start: The quick brown fox jumps :end", "the start and the end of one paragraph typed at once both land: " + JSON.stringify(r.text));
+    // Equal screens can briefly hold only a prefix of the typing while live ops are still being sent.
+    const want = "Start: The quick brown fox jumps :end";
+    const r = await converged(devs, pid, 1, 8000, want);
+    ok(r.text === want, "the start and the end of one paragraph typed at once both land: " + JSON.stringify(r.text));
     // a second burst from the same carets: each one's caret stayed with its own text
     await Promise.all([type(A, "A", 40), type(B, "B", 40)]);
-    const r2 = await converged(devs, pid, 1);
-    ok(r2.text === "Start: AThe quick brown fox jumps :endB", "each caret stayed after its own text while the other typed: " + JSON.stringify(r2.text));
+    const want2 = "Start: AThe quick brown fox jumps :endB";
+    const r2 = await converged(devs, pid, 1, 8000, want2);
+    ok(r2.text === want2, "each caret stayed after its own text while the other typed: " + JSON.stringify(r2.text));
     await settle(devs, ws);
     const bodies = await Promise.all(devs.map(D => storedBody(D, pid)));
     ok(bodies[0] === bodies[1] && bodies[0].includes(r2.text), "both stores hold it after the saves and a sync");
