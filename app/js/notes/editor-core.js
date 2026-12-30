@@ -690,7 +690,7 @@
   /** Inline Markdown for the reading view where the main renderer leaves text alone: inline math and the inline extensions only. */
   function inlLite(v) { // only the inline extensions marked/the fallback leave as text
     let h = E(v); const keep = []; const K = x => { keep.push(x); return "\u0002" + (keep.length - 1) + "\u0003"; };
-    h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">"), false)}</span>`));
+    h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), false)}</span>`));
     h = h.replace(DATE_RE, (m, kind, d, tm) => K(`<span class="afe-date${kind === "remind" ? " afe-remind" : ""}">${kind === "remind" ? "⏰ " : "📅 "}${E(dateLabel(d, tm))}</span>`));
     INL_EXT.forEach(x => { h = h.replace(x.re, (...a) => K(`<span class="${x.cls}">${x.html(a, String)}</span>`)); }); // the text is escaped already
     h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");

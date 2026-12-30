@@ -115,6 +115,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Text decoded twice: an HTML-only e-mail that shows `&lt;b&gt;` as text arrived as `<b>`, and a formula in the reading
+  view had the same fault. Entities are now decoded once. Tests: server/test/email-in.test.js, app/test/block-editor.smoke.js
+  (AFE-22).
 - Slip box: a note whose title, source or alias holds a backslash (`C:\Users`) exported invalid front matter, and quotes
   came back from an export as `\"`. Both are now written as valid quoted YAML and read back as they were, in the slip-box
   import and the Obsidian import; earlier exports still read. Tests: app/test/zettel.smoke.js (ZK-17),

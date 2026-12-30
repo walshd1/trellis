@@ -110,7 +110,7 @@ function parseRaw(raw, opts = {}) {
     return null;
   };
   const t = textOf(headers, body, 0);
-  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&") /* last: "&amp;lt;" is the text "&lt;" */;
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 

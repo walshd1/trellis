@@ -471,6 +471,12 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(await ev(() => { const c = getComputedStyle(document.querySelector("#ux-rich .afe-callout")); return c.color !== c.backgroundColor; }), "callout readable in dark mode");
   }, { width: 400, height: 800, dark: true });
 
+  /* AFE-22 a formula in the reading view gets the text as written: "&lt;" typed in it is not turned into "<" */
+  await T("AFE-22", async ({ ok, ev }) => {
+    const r = await ev(() => { const seen = [], k = window.katex; window.katex = { renderToString: t => { seen.push(t); return "<i>f</i>"; } }; window.marked = { parse: () => "<p>$a&amp;lt;b$ and $c&lt;d&amp;e$</p>" }; window.DOMPurify = { sanitize: h => h, addHook() {} }; try { notesMarkdownHTML("x"); } finally { window.katex = k; delete window.marked; delete window.DOMPurify; } return seen; });
+    ok(JSON.stringify(r) === JSON.stringify(["a&lt;b", "c<d&e"]), "decoded once: " + JSON.stringify(r));
+  });
+
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
 })();
