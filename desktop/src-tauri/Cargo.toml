@@ -38,8 +38,8 @@ keyring = { version = "4", features = ["v1"] }
 # runtime). 0.21.7 or later: 0.13 panicked on a truncated HINFO record from any host on the link (red team P2P-08).
 mdns-sd = { version = "0.23.1", default-features = false }
 # LAN sync's own-subnet rule (owner decision, plan "P8 / S11 status" option b): reads this computer's IPv4 interfaces and
-# masks. MIT OR BSD-3-Clause; already in the tree through mdns-sd (same version, no new code).
-if-addrs = "0.15"
+# masks. MIT OR BSD-3-Clause. mdns-sd still uses 0.15; revisit the duplicate when mdns-sd updates.
+if-addrs = "0.16"
 
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]
