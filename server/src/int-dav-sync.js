@@ -20,6 +20,7 @@
 const crypto = require("node:crypto");
 const I = require("./ical");
 const T = require("./trellis");
+const { dropTrailingSlash } = require("./http-util");
 const { taskToIcs, icsToFields } = require("./caldav");
 
 const DONE_PUSH_WINDOW_MS = 30 * 864e5; // done tasks older than this are not written to a newly linked list
@@ -50,7 +51,7 @@ function createFromRemote(s, f, projectId, now) {
 const mapOf = t => (t && t.ext && t.ext.ncdav) || null;
 const setMap = (t, m, now) => { const ext = Object.assign({}, t.ext); if (m) ext.ncdav = m; else delete ext.ncdav; t.ext = ext; t.updatedAt = Math.max(t.updatedAt || 0, now.getTime() + 1); };
 const uidOf = t => (t.ext && t.ext.caldav && t.ext.caldav.uid) || `${t.id}@trellis`;
-const sameUrl = (a, b) => String(a || "").replace(/\/+$/, "") === String(b || "").replace(/\/+$/, "");
+const sameUrl = (a, b) => dropTrailingSlash(String(a || "")) === dropTrailingSlash(String(b || ""));
 
 /** The project a task list syncs with: the chosen one when live, else a live project with the list's name, else a new one. */
 function projectFor(s, cal, now) {

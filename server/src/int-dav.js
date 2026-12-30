@@ -20,6 +20,8 @@
  * failures throw {code: "dav_http", status}. Every request goes through the fetch it is given (src/safe-fetch.js in the app).
  */
 
+const { dropTrailingSlash } = require("./http-util");
+
 const NS = { d: "DAV:", c: "urn:ietf:params:xml:ns:caldav", cs: "http://calendarserver.org/ns/", ic: "http://apple.com/ns/ical/", oc: "http://owncloud.org/ns", nc: "http://nextcloud.org/ns" };
 const MAX_XML = 8 * 1024 * 1024, MAX_DEPTH = 64, MAX_NODES = 200000;
 
@@ -145,7 +147,7 @@ function createDavClient({ fetch: f, auth, maxItems = 5000 }) {
     const set = P(x, NS.c, "supported-calendar-component-set");
     const comps = set ? kids(set, NS.c, "comp").map(c => String(c.attrs.name || "").toUpperCase()).filter(Boolean) : ["VEVENT", "VTODO"];
     const color = textOf(P(x, NS.ic, "calendar-color"));
-    return { url: x.url, name: textOf(P(x, NS.d, "displayname")) || decodeURIComponent(x.url.replace(/\/+$/, "").split("/").pop() || "Calendar"), comps, ctag: textOf(P(x, NS.cs, "getctag")) || null, syncToken: textOf(P(x, NS.d, "sync-token")) || null, color: /^#[0-9a-fA-F]{6}/.test(color) ? color.slice(0, 7) : null };
+    return { url: x.url, name: textOf(P(x, NS.d, "displayname")) || decodeURIComponent(dropTrailingSlash(x.url).split("/").pop() || "Calendar"), comps, ctag: textOf(P(x, NS.cs, "getctag")) || null, syncToken: textOf(P(x, NS.d, "sync-token")) || null, color: /^#[0-9a-fA-F]{6}/.test(color) ? color.slice(0, 7) : null };
   }
   async function calendars(home) {
     const list = await propfind(home, 1, "<d:resourcetype/><d:displayname/><c:supported-calendar-component-set/><cs:getctag/><d:sync-token/><ic:calendar-color/>");
@@ -184,7 +186,7 @@ function createDavClient({ fetch: f, auth, maxItems = 5000 }) {
     const list = parseMultistatus(await r.text());
     const changed = [], removed = [];
     for (const x of list) {
-      const href = abs(url, x.href); if (href.replace(/\/+$/, "") === url.replace(/\/+$/, "")) continue;
+      const href = abs(url, x.href); if (dropTrailingSlash(href) === dropTrailingSlash(url)) continue;
       if (x.status === 404) removed.push(href); else changed.push({ href, etag: textOf(P(x, NS.d, "getetag")) || null });
     }
     if (changed.length > maxItems) throw new DavError("too_many", "the calendar holds too many items");
@@ -198,7 +200,7 @@ function createDavClient({ fetch: f, auth, maxItems = 5000 }) {
     const r = await req(url, "REPORT", { headers: { Depth: "1", "Content-Type": "application/xml; charset=utf-8" }, body, ok: [207] });
     const list = parseMultistatus(await r.text()).filter(x => x.status !== 404);
     if (list.length > maxItems) throw new DavError("too_many", "the calendar holds too many items");
-    return list.map(x => ({ href: abs(url, x.href), etag: textOf(P(x, NS.d, "getetag")) || null, data: dataOf(x) })).filter(x => x.href.replace(/\/+$/, "") !== url.replace(/\/+$/, ""));
+    return list.map(x => ({ href: abs(url, x.href), etag: textOf(P(x, NS.d, "getetag")) || null, data: dataOf(x) })).filter(x => dropTrailingSlash(x.href) !== dropTrailingSlash(url));
   }
   /** RFC 4791 calendar-multiget (in batches of 50). */
   async function multiget(url, hrefs) {
@@ -232,10 +234,10 @@ function createDavClient({ fetch: f, auth, maxItems = 5000 }) {
   /** A folder's members (Depth 1), the folder itself left out. */
   async function list(folder) {
     const r = await propfind(folder, 1, "<d:resourcetype/><d:displayname/><d:getcontentlength/><d:getcontenttype/><d:getlastmodified/><oc:fileid/><oc:size/>");
-    const self = new URL(folder).pathname.replace(/\/+$/, "");
-    return r.filter(x => new URL(x.url).pathname.replace(/\/+$/, "") !== self).map(x => {
+    const self = dropTrailingSlash(new URL(folder).pathname);
+    return r.filter(x => dropTrailingSlash(new URL(x.url).pathname) !== self).map(x => {
       const rt = P(x, NS.d, "resourcetype"); const dir = !!(rt && kid(rt, NS.d, "collection"));
-      const path = new URL(x.url).pathname.replace(/\/+$/, "");
+      const path = dropTrailingSlash(new URL(x.url).pathname);
       let name; try { name = decodeURIComponent(path.split("/").pop()); } catch { name = path.split("/").pop(); }
       return { url: x.url, name, dir, size: +(textOf(P(x, NS.d, "getcontentlength")) || textOf(P(x, NS.oc, "size")) || 0) || 0, type: dir ? null : (textOf(P(x, NS.d, "getcontenttype")) || null), mtime: Date.parse(textOf(P(x, NS.d, "getlastmodified"))) || null, fileid: textOf(P(x, NS.oc, "fileid")) || null };
     }).slice(0, 1000);

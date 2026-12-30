@@ -70,6 +70,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- Server: one request from a signed-in user could keep the server busy for seconds to minutes. Trailing "=" and "/" were
+  dropped with a pattern that takes quadratic time on a long run of them inside a value: push subscription keys, the
+  addresses given for pull request sources, OmniProject, chat notices and Nextcloud / CalDAV accounts, and the item
+  addresses a CalDAV server answers with. They are now trimmed in one pass (`dropTrailing` in `server/src/http-util.js`),
+  and a push key longer than 200 characters is refused. Tests: server/test/input-safety.test.js (ISF-10 to 12).
 - Desktop (`desktop/src-tauri`): the credential store (`keyring`) moved from 3 to 4, which drops the old transitive
   `zbus 4.4.0` that `secret-service 4` pulled in; with `zbus` already updated to 5.19.1 for the Tauri plugins, both
   copies flagged by RUSTSEC-2026-0724 are gone and the Cargo dependency audit is clean. The v3 `Entry` API is unchanged

@@ -34,6 +34,7 @@ const { createNsJob } = require("./ns-jobs");
 const { isUnreachable } = require("./safe-fetch");
 const { hookFetch, omniprojectFetch } = require("./fetch-profiles");
 const { safeJsonParse } = require("./security");
+const { dropTrailingSlash } = require("./http-util");
 const T = require("./trellis");
 const { reminderTimes: REMIND, openTask, originOf } = require("./integrations");
 const { HttpError } = T;
@@ -96,7 +97,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   async function connect(ns, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const ic = await integrations.load(ns); const prev = sourceOf(ic) || {};
-    const baseUrl = typeof body.baseUrl === "string" ? body.baseUrl.trim().replace(/\/+$/, "") : prev.baseUrl || "";
+    const baseUrl = typeof body.baseUrl === "string" ? dropTrailingSlash(body.baseUrl.trim()) : prev.baseUrl || "";
     if (!/^https?:\/\/[^\s/]+(\/\S*)?$/i.test(baseUrl) || baseUrl.length > 500) throw new HttpError(400, "baseUrl must be your OmniProject address (https://…)");
     // the stored token (and the ingest secret) go to the address they were given for: a new address needs them again
     const moved = !!prev.baseUrl && originOf(prev.baseUrl) !== originOf(baseUrl);
