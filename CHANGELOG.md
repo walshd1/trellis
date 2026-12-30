@@ -115,6 +115,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Whiteboard: the last check on a board picture that leaves the app (export, slides, published boards) parses it and keeps
+  only drawing tags, instead of removing known bad markup with patterns, which missed some forms. No way to get such markup
+  into a board is known: boards are checked when they load. Test: app/test/edgeless.smoke.js (EDG-92).
 - Text decoded twice: an HTML-only e-mail that shows `&lt;b&gt;` as text arrived as `<b>`, and a formula in the reading
   view had the same fault. Entities are now decoded once. Tests: server/test/email-in.test.js, app/test/block-editor.smoke.js
   (AFE-22).
