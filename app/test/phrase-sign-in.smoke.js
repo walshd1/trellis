@@ -18,7 +18,7 @@
  *          Change recovery phrase… is gone
  * Run: node app/test/phrase-sign-in.smoke.js */
 "use strict";
-const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, lazyIdle, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -37,10 +37,12 @@ async function startServer() {
     const get = (p, tok) => fetch(h.base + p, { headers: { Authorization: "Bearer " + tok } });
     /** A fresh browser context on the server's page (only the server is reachable) → {p, ev}. */
     const dev = async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx); const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort())); await p.goto(h.base + "/index.html#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); return { p, ev: (f, a) => p.evaluate(f, a) }; };
+    // Settings redraws as lazy sections arrive: a button replaced between press and release never gets the click.
+    const openSync = async (D, sel) => { await D.ev(() => go("settings/sync")); await D.p.waitForSelector(sel, { timeout: 10000 }); await lazyIdle(D.p); await settle(D.p); };
     /** Sign a device in with words (Settings → Sync → Sign in with a recovery phrase) → the status the server gave. */
     const signIn = async (D, words) => {
       if (!(await D.ev(() => !!document.querySelector('#modalWrap form[data-form="rp-signin"]')))) { // a refused try leaves the form open
-        await D.ev(() => go("settings/sync")); await D.p.waitForSelector('[data-act="rp-open"][data-v="signin"]', { timeout: 10000 });
+        await openSync(D, '[data-act="rp-open"][data-v="signin"]');
         await D.p.click('[data-act="rp-open"][data-v="signin"]'); await D.p.waitForSelector('#modalWrap form[data-form="rp-signin"]');
       }
       await D.ev(() => { RecoveryPhrase.test.signin = null; }); await D.p.fill("#modalWrap .rp-in", words); await D.p.click('#modalWrap form[data-form="rp-signin"] button.primary');
@@ -52,7 +54,7 @@ async function startServer() {
     let ok = ok0(id);
     const A = await dev();
     await A.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); createTask({ title: "Sealed phrase task", status: "next" }); }, [h.base, TOKEN]);
-    await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="new"]', { timeout: 10000 });
+    await openSync(A, '[data-act="rp-open"][data-v="new"]');
     await A.p.click('[data-act="rp-open"][data-v="new"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]', { timeout: 10000 });
     const words = await A.ev(() => RecoveryPhrase.test.phrase);
     await A.p.click('#modalWrap [data-act="rp-next"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-confirm"]');
@@ -67,6 +69,7 @@ async function startServer() {
 
     // IPH-02 turn on
     id = "IPH-02"; ok = ok0(id);
+    await openSync(A, '.px-rp-signin [data-act="rp-open"][data-v="regon"]');
     await A.p.click('.px-rp-signin [data-act="rp-open"][data-v="regon"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-regon"]');
     await A.p.fill("#modalWrap .rp-in", await A.ev(() => RecoveryPhrase.newPhrase())); await A.p.click('#modalWrap form[data-form="rp-regon"] button.primary');
     await A.p.waitForSelector("#modalWrap .afa-err", { timeout: 15000 });
@@ -82,7 +85,7 @@ async function startServer() {
 
     // IPH-03 change the phrase
     id = "IPH-03"; ok = ok0(id);
-    await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="change"]', { timeout: 10000 });
+    await openSync(A, '[data-act="rp-open"][data-v="change"]');
     await A.p.click('[data-act="rp-open"][data-v="change"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]');
     const words2 = await A.ev(() => RecoveryPhrase.test.phrase); ok(words2 && words2 !== words, "a new 12-word phrase is shown");
     await A.p.click('#modalWrap [data-act="rp-next"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-confirm"]');
@@ -115,7 +118,7 @@ async function startServer() {
     // the third device's own credential is bound to its device key (docs/SECURITY-MODEL.md 5h): it is used from that device
     const viaC = p => C.ev(([p, t]) => fetch(location.origin + p, { headers: { Authorization: "Bearer " + t } }).then(async r => ({ status: r.status, body: SafeJSON.or(await r.text(), {}) || {} })), [p, cTok]);
     ok((await viaC("/v1/data")).status === 200, "(the third device is signed in)");
-    await A.ev(() => go("settings/sync")); await A.p.waitForSelector('.px-rp-signin [data-act="px-rp-off"]', { timeout: 10000 }); await A.p.click('.px-rp-signin [data-act="px-rp-off"]');
+    await openSync(A, '.px-rp-signin [data-act="px-rp-off"]'); await A.p.click('.px-rp-signin [data-act="px-rp-off"]');
     await A.p.waitForSelector('#modalWrap [data-act="rp-off-go"]');
     const cDev = ((await (await get("/v1/devices", TOKEN)).json()).devices || []).find(d => d.how === "recovery");
     ok(!!cDev, "(the third device is listed as added with the recovery words)");
@@ -136,12 +139,12 @@ async function startServer() {
 
     // IPH-05 the sign-in update fails after the key rotated: the dialog says so and Try again finishes it
     id = "IPH-05"; ok = ok0(id);
-    await A.p.click('.px-rp-signin [data-act="rp-open"][data-v="regon"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-regon"]');
+    await lazyIdle(A.p); await settle(A.p); await A.p.click('.px-rp-signin [data-act="rp-open"][data-v="regon"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-regon"]');
     await A.ev(() => { RecoveryPhrase.test.registered = null; }); await A.p.fill("#modalWrap .rp-in", words2); await A.p.click('#modalWrap form[data-form="rp-regon"] button.primary');
     await A.p.waitForFunction(() => RecoveryPhrase.test.registered === 201, null, { timeout: 15000 });
     const fail = r => (r.request().method() === "PUT" ? r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"busy"}' }) : r.continue());
     await A.p.route(h.base + "/v1/recovery", fail);
-    await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="change"]'); await A.p.click('[data-act="rp-open"][data-v="change"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]');
+    await openSync(A, '[data-act="rp-open"][data-v="change"]'); await A.p.click('[data-act="rp-open"][data-v="change"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]');
     const words3 = await A.ev(() => RecoveryPhrase.test.phrase); await A.p.click('#modalWrap [data-act="rp-next"]'); await A.p.waitForSelector('#modalWrap form[data-form="rp-confirm"]');
     await A.p.fill("#modalWrap .rp-in", words3); await A.p.click('#modalWrap form[data-form="rp-confirm"] button.primary');
     await A.p.waitForSelector('#modalWrap [data-act="rp-retry"]', { timeout: 30000 });
