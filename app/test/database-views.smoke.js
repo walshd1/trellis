@@ -259,8 +259,9 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.uncheck('#viewBody [data-act-change="afd-card-default"]'); await settle(p);
     await p.check(`#viewBody [data-act-change="afd-card-prop"][data-v="cf:${s.budget}"]`); await settle(p);
     await p.uncheck('#viewBody [data-act-change="afd-card-prop"][data-v="tags"]'); await settle(p);
-    const card = await ev(id => document.querySelector(`#viewBody [data-kb-card="${id}"]`).innerText, s.ids.paint);
-    ok(/Budget/.test(card) && /1200/.test(card), "card shows the chosen property: " + card.replace(/\n/g, " / "));
+    // textContent: a card just redrawn has an empty innerText until the next frame (content-visibility:auto, core/render-perf.js)
+    const card = await ev(id => document.querySelector(`#viewBody [data-kb-card="${id}"]`).textContent, s.ids.paint);
+    ok(/Budget/.test(card) && /1200/.test(card), "card shows the chosen property: " + card.replace(/\s+/g, " ").trim());
     ok((await view(h, s.pid, b)).cardProps.includes("cf:" + s.budget), "card properties stored on the view");
     await ev(id => { const t = S.tasks[id]; t.attachments = [{ id: "a1", name: "wall.png", type: "image/png", data: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" }]; saveTask(t); }, s.ids.paint);
     await p.selectOption('#viewBody [data-act-change="afd-card-cover"]', "att"); await settle(p);
