@@ -57,16 +57,17 @@ const Integrations = (() => {
     let s = String(raw).trim().toLowerCase().replace(/\?$/, "").trim();
     if (!s || s === "-") return null;
     const hpd = opts.hoursPerDay || 8, dpw = opts.daysPerWeek || 5;
+    const minutes = n => Number.isSafeInteger(Math.round(n)) ? Math.round(n) : null; // an out-of-range estimate is unreadable
     let m = /^([+-])?p(?:(\d+(?:[.,]\d+)?)w)?(?:(\d+(?:[.,]\d+)?)d)?(?:t(?:(\d+(?:[.,]\d+)?)h)?(?:(\d+(?:[.,]\d+)?)m)?(?:(\d+(?:[.,]\d+)?)s)?)?$/.exec(s);
     if (m && s !== "p" && s !== "pt") {
       const f = x => +(String(x || 0).replace(",", "."));
-      return Math.round(f(m[2]) * 10080 + f(m[3]) * 1440 + f(m[4]) * 60 + f(m[5]) + f(m[6]) / 60);
+      return minutes(f(m[2]) * 10080 + f(m[3]) * 1440 + f(m[4]) * 60 + f(m[5]) + f(m[6]) / 60);
     }
-    if ((m = /^(\d+):(\d{2})(?::\d{2})?$/.exec(s))) return +m[1] * 60 + +m[2];
+    if ((m = /^(\d+):(\d{2})(?::\d{2})?$/.exec(s))) return minutes(+m[1] * 60 + +m[2]);
     if (/^\d+(?:[.,]\d+)?$/.test(s)) {
       const n = +s.replace(",", ".");
       const u = opts.bareUnit || "h";
-      return Math.round(u === "m" ? n : u === "d" ? n * hpd * 60 : n * 60);
+      return minutes(u === "m" ? n : u === "d" ? n * hpd * 60 : n * 60);
     }
     const re = /(\d+(?:[.,]\d+)?)\s*(e?)(weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g;
     let total = 0, any = false, rest = s;
@@ -76,7 +77,7 @@ const Integrations = (() => {
       rest = rest.replace(m[0], " ");
     }
     if (!any || rest.replace(/\band\b|[\s,+]/g, "") !== "") return null;
-    return Math.round(total);
+    return minutes(total);
   }
   /** A percentage cell ("40", "40%", "0,4") → 0..100, or null when empty or not a number. */
   function parsePercent(raw) {
@@ -552,8 +553,8 @@ const Integrations = (() => {
    *  Trellis repeat when its RRULE converts (js/core/recur.js; "fluid" for repeats counted from completion), else null}. */
   function omniRepeat(rr) {
     if (!rr) return { repeat: "", recurrence: null };
-    const ruleStr = typeof rr === "string" ? rr : (rr.ruleString || rr.rule || rr.rrule || "");
-    const method = typeof rr === "object" ? String(rr.method || rr.scheduleType || rr.anchorDateKey || "") : "";
+    const ruleStr = typeof rr === "string" ? rr : txt(rr.ruleString || rr.rule || rr.rrule);
+    const method = typeof rr === "object" ? txt(rr.method || rr.scheduleType || rr.anchorDateKey) : "";
     const repeat = [ruleStr || JSON.stringify(rr), method].filter(Boolean).join(" · ");
     let recurrence = null;
     if (ruleStr && /FREQ=/i.test(ruleStr) && typeof Recur !== "undefined" && !/BYSETPOS|HOURLY|MINUTELY/i.test(ruleStr)) {

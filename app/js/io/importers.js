@@ -661,7 +661,7 @@ const Importers = (() => {
     const p = newPlan();
     let badDate = 0, badRepeat = 0, orphans = 0, noTitle = 0;
     const bump = () => { badDate++; };
-    const name = (o) => String(dgtF(o, "title", "name") || "").trim();
+    const name = (o) => SJ.text(dgtF(o, "title", "name")).trim(); // malformed structured titles count as missing
     const folders = new Map(); dgtCollection(data, ["folder", "folders"]).forEach((f) => { const n = name(f); if (n) folders.set(String(dgtF(f, "id")), n); });
     const ctxs = new Map(); dgtCollection(data, ["context", "contexts"]).forEach((c) => { const n = name(c); if (n) ctxs.set(String(dgtF(c, "id")), n.replace(/^@/, "").trim().toLowerCase().replace(/\s+/g, "-")); });
     const tags = new Map(); dgtCollection(data, ["tag", "tags"]).forEach((c) => { const n = name(c); if (n) tags.set(String(dgtF(c, "id")), n.replace(/^#/, "").trim().toLowerCase().replace(/\s+/g, "-")); });
