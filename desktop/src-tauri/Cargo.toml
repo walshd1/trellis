@@ -43,7 +43,7 @@ if-addrs = "0.15"
 
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "6.9" # 6.9.0 fixes RUSTSEC-2026-0724; 6 has no blocking API, so src/devcal.rs runs each call with zbus::block_on
+zbus = "6.10" # 6 has no blocking API, so src/devcal.rs runs each call with zbus::block_on
 
 [dev-dependencies]
 # the crate's packet parser, for the malformed-packet test (src/p2p_lan.rs); dev-only, the app does not get it
