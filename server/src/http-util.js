@@ -197,4 +197,12 @@ function cookieValue(req, name) {
   for (const part of String(req.headers.cookie || "").slice(0, 8192).split(";")) { const i = part.indexOf("="); if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim(); }
   return "";
 }
-module.exports = { cookieValue, htmlEsc, readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };
+/**
+ * s without the run of ch (one character) at its end, in linear time. A regex such as /\/+$/ or /=+$/ takes quadratic time on
+ * a long run that something else follows, so text a client or a remote server sends is trimmed with this.
+ */
+function dropTrailing(s, ch) { let i = s.length; while (i > 0 && s[i - 1] === ch) i--; return i === s.length ? s : s.slice(0, i); }
+/** s without its trailing "/" (an address or a path), in linear time. */
+const dropTrailingSlash = s => dropTrailing(s, "/");
+
+module.exports = { dropTrailing, dropTrailingSlash, cookieValue, htmlEsc, readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };

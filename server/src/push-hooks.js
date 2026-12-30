@@ -41,7 +41,7 @@ const { writeState } = require("./durable-file"); // temporary file 0600, fsynce
 const { sha256 } = require("./store");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { readBody, send, HttpError } = require("./http-util");
+const { readBody, send, HttpError, dropTrailingSlash } = require("./http-util");
 const { isBlocked } = require("./safe-fetch");
 const { hookBeforeFetch, hookFetch } = require("./fetch-profiles");
 const { createNsJob } = require("./ns-jobs");
@@ -54,8 +54,7 @@ const { CTRL_TEXT } = require("./inbound");
 
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
-/** Drop trailing "/" from a string in linear time (no regex, so a request-derived base of many slashes cannot backtrack). */
-function dropTrailingSlash(s) { let i = s.length; while (i > 0 && s.charCodeAt(i - 1) === 47) i--; return i === s.length ? s : s.slice(0, i); }
+const PUSH_KEY_MAX = 200; // characters of a subscription key: p256dh is 65 bytes and auth 16, so 88 at most in base64
 const EVENTS = ["task.created", "task.completed", "task.updated", "task.deleted"];
 const RETRY_MIN = [1, 5, 30, 120, 720]; // minutes after attempt 1, 2, … (6 attempts in all)
 const { isDone } = T;
@@ -140,7 +139,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
     const s = body && (body.subscription || body);
     if (!s || typeof s.endpoint !== "string" || !s.keys || typeof s.keys.p256dh !== "string" || typeof s.keys.auth !== "string") throw new HttpError(400, "send the browser's PushSubscription as {subscription: {endpoint, keys: {p256dh, auth}}}");
     const endpoint = await checkTarget(s.endpoint, { httpsOnly: true, what: "push service" });
-    if (WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
+    if (s.keys.p256dh.length > PUSH_KEY_MAX || s.keys.auth.length > PUSH_KEY_MAX || WP.unb64u(s.keys.p256dh).length !== 65 || WP.unb64u(s.keys.auth).length < 16) throw new HttpError(400, "the subscription keys aren't valid");
     const L = body.labels && typeof body.labels === "object" ? body.labels : {};
     const labels = {}; ["complete", "snooze", "due", "starts", "planned", "reminder", "dueToday", "startsToday", "private"].forEach(k => { if (typeof L[k] === "string" && L[k].trim()) labels[k] = L[k].trim().slice(0, k === "private" ? 80 : 40); });
     return { endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, label: body.label ? String(body.label).slice(0, 80) : null, labels, prefs: cleanPrefs(body.prefs), base: dropTrailingSlash(String(base || config.publicUrl || "")) };

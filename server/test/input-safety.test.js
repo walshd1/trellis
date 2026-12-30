@@ -2,7 +2,8 @@
 /* Untrusted input reaching costly or dangerous sinks (the input-sanitisation audit): every test sends the input that used to
  * stall the event loop, escape a path or leak a token, and checks the answer and the time it took.
  * ISF-01..04 regex time on e-mail, link-preview and CalDAV input; ISF-05 IMAP memory; ISF-06 static-site redirect;
- * ISF-07 malformed percent-encoding; ISF-08 backup links; ISF-09 cross-origin "next" links. */
+ * ISF-07 malformed percent-encoding; ISF-08 backup links; ISF-09 cross-origin "next" links; ISF-10..12 trailing characters
+ * dropped from settings, push keys and CalDAV addresses in linear time. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -135,5 +136,63 @@ describe("ISF untrusted input", () => {
     };
     await GX.SOURCES.gitlab.fetch({ baseUrl: "https://gl.example", token: "glpat-secret" }, { fetch: fakeFetch });
     assert.ok(seen.every(s => new URL(s.url).host === "gl.example"), "requests: " + seen.map(s => s.url).join(", "));
+  });
+
+  // a run of the trimmed character that does not end the string: the old /=+$/ and /\/+$/ took quadratic time on it
+  const RUN = 100000;
+  test("ISF-10 push keys and typed server addresses with a long run of '=' or '/' are refused or saved at once", async () => {
+    const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1", TRELLIS_SYNC_SOURCE_ALLOW_HOSTS: "127.0.0.1" });
+    const slow = [];
+    const slashes = "/".repeat(RUN) + "x", eq = "=".repeat(RUN) + "x";
+    const sub = keys => ({ subscription: { endpoint: "https://127.0.0.1/push", keys } });
+    const good = { p256dh: Buffer.alloc(65, 4).toString("base64url"), auth: Buffer.alloc(16, 1).toString("base64url") };
+    try {
+      for (const [method, url, body] of [
+        ["POST", "/v1/push/subscriptions", sub({ p256dh: eq, auth: good.auth })],
+        ["POST", "/v1/push/subscriptions", sub({ p256dh: good.p256dh, auth: eq })],
+        ["POST", "/v1/integrations/prs", { provider: "gitlab", repo: "a/b", token: "t", base: slashes }],
+        ["POST", "/v1/integrations/omniproject/connect", { baseUrl: slashes, token: "t" }],
+        ["PATCH", "/v1/chat-notify", { talk: { server: "https://127.0.0.1" + slashes } }],
+        ["POST", "/v1/nextcloud/accounts", { url: "https://127.0.0.1" + slashes }],
+      ]) {
+        const t = Date.now(); const r = await h.api(method, url, { body }); const ms = Date.now() - t;
+        if (ms >= BUDGET) slow.push(`${method} ${url} ${ms} ms`);
+        assert.ok(r.status < 500, `${method} ${url}: ${r.status} ${r.text.slice(0, 200)}`);
+      }
+      assert.deepEqual(slow, []);
+    } finally { await h.close(); }
+  });
+
+  test("ISF-11 push keys: padded and unpadded base64url are read alike; a key far over its size is refused, not stored", async () => {
+    const { unb64u } = require("../src/webpush");
+    const raw = Buffer.from(Array.from({ length: 65 }, (_, i) => (i * 37) & 255));
+    assert.deepEqual(unb64u(raw.toString("base64url")), raw);
+    assert.deepEqual(unb64u(raw.toString("base64")), raw, "the padded standard alphabet too");
+    assert.equal(unb64u("====").length, 0); assert.equal(unb64u(null).length, 0);
+    const h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
+    const post = auth => h.api("POST", "/v1/push/subscriptions", { body: { subscription: { endpoint: "https://127.0.0.1/push", keys: { p256dh: raw.toString("base64"), auth } } } });
+    try {
+      assert.equal((await post(Buffer.alloc(16, 1).toString("base64"))).status, 201, "a padded key still subscribes");
+      const r = await post(Buffer.alloc(5000, 1).toString("base64url"));
+      assert.equal(r.status, 400); assert.match(r.json.error, /keys aren't valid/);
+    } finally { await h.close(); }
+  });
+
+  test("ISF-12 CalDAV: item and folder addresses from the server, and those kept on tasks, are compared in linear time", async () => {
+    const { createDavClient } = require("../src/int-dav");
+    const { syncTaskList } = require("../src/int-dav-sync");
+    const run = "/dav/" + "/".repeat(RUN) + "x";
+    const xml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>${run}</d:href><d:propstat><d:prop><d:getetag>"1"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response><d:sync-token>t</d:sync-token></d:multistatus>`;
+    const dav = createDavClient({ fetch: async () => new Response(xml, { status: 207 }) });
+    const slow = [];
+    const check = async (what, fn) => { const t = Date.now(); const r = await fn(); if (Date.now() - t >= BUDGET) slow.push(`${what} ${Date.now() - t} ms`); return r; };
+    const got = await check("list", () => dav.list("https://dav.example/dav/"));
+    assert.equal(got[0].name, "x");
+    await check("syncCollection", () => dav.syncCollection("https://dav.example/dav/", ""));
+    await check("query", () => dav.query("https://dav.example/dav/", "VTODO"));
+    const task = { id: "t1", title: "a", ext: { ncdav: { acct: "a", cal: run, href: "h" } } };
+    const stop = async () => { throw new Error("stop"); };
+    await check("syncTaskList", () => syncTaskList({ dav: new Proxy({}, { get: () => stop }), service: { getPlain: async () => ({ snapshot: { tasks: { t1: task } } }), mutate: stop }, ns: "n", acct: { id: "a" }, cal: { url: "https://dav.example/dav/" } }).catch(e => assert.equal(e.message, "stop")));
+    assert.deepEqual(slow, []);
   });
 });
