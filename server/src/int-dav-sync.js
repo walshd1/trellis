@@ -20,7 +20,7 @@
 const crypto = require("node:crypto");
 const I = require("./ical");
 const T = require("./trellis");
-const { dropTrailingSlash } = require("./http-util");
+const { dropTrailingSlash, reasonFor } = require("./http-util");
 const { taskToIcs, icsToFields } = require("./caldav");
 
 const DONE_PUSH_WINDOW_MS = 30 * 864e5; // done tasks older than this are not written to a newly linked list
@@ -156,7 +156,7 @@ async function syncTaskList({ dav, service, ns, acct, cal, clock = () => new Dat
       results.push({ id: t.id, map: Object.assign({}, m, { etag, syncedAt: 0 }) }); r.pushed++;
     } catch (e) {
       if (e && e.code === "needs_reauth") throw e;
-      r.errors.push({ id: t.id, code: (e && e.code) || "error", message: String((e && e.message) || e).slice(0, 200) });
+      r.errors.push({ id: t.id, code: (e && e.code) || "error", message: reasonFor(e) });
     }
   }
   if (results.length) await service.mutate(ns, (s, now) => {

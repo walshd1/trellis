@@ -94,10 +94,13 @@ ok("BRL-04 ci.yml cross-browser job: firefox + webkit, exactly the subset, conti
   assert.ok(smoke && !/TRELLIS_BROWSER/.test(smoke) && /install --with-deps chromium/.test(smoke), "the Chromium shards set no engine");
 });
 
+/** Run scripts/run-tests.js with flags in a child whose suites and vendor fill are stubbed out: it prints the suites it would run.
+ *  The flags and the folder travel in the environment, so the script's text is fixed. */
+const STUBBED = `process.argv.push(...JSON.parse(process.env.BRL_FLAGS)); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(process.env.BRL_ROOT + "/scripts/build-web.js").ensureVendor = async () => {}; process.exit = c => { const out = JSON.stringify(ran) + require("node:os").EOL; for (let k = 0; ; k++) { try { require("node:fs").writeSync(1, out); break; } catch (e) { if (e.code !== "EAGAIN" || k > 10000) throw e; } } process.reallyExit(c); }; require(process.env.BRL_ROOT + "/scripts/run-tests.js");`;
+const runStubbed = (...flags) => spawnSync(process.execPath, ["-e", STUBBED], { encoding: "utf8", timeout: 60000, env: Object.assign({}, process.env, { BRL_FLAGS: JSON.stringify(flags), BRL_ROOT: ROOT }) });
+
 ok("BRL-05 scripts/run-tests.js --cross-browser picks exactly CROSS_BROWSER", () => {
-  // run the runner in a child with spawnSync and the vendor fill stubbed out: it records the suites it would run
-  const code = `process.argv.push("--smoke", "--cross-browser"); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { const out = JSON.stringify(ran) + require("node:os").EOL; for (let k = 0; ; k++) { try { require("node:fs").writeSync(1, out); break; } catch (e) { if (e.code !== "EAGAIN" || k > 10000) throw e; } } process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
-  const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 60000 });
+  const r = runStubbed("--smoke", "--cross-browser");
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   const ran = JSON.parse(r.stdout.trim().split("\n").filter(l => /^[[{]/.test(l)).pop());
   assert.deepStrictEqual(ran.slice().sort(), BL.CROSS_BROWSER.slice().sort());
@@ -105,8 +108,7 @@ ok("BRL-05 scripts/run-tests.js --cross-browser picks exactly CROSS_BROWSER", ()
 
 /** What scripts/run-tests.js would run for extra flags (child process; suites stubbed out): the suite file names. */
 function runnerPicks(...flags) {
-  const code = `process.argv.push(${flags.map(x => JSON.stringify(x)).join(", ")}); const cp = require("node:child_process"); const ran = []; cp.spawnSync = (n, a) => { ran.push(require("node:path").basename(a[0])); return { status: 0, stdout: "", stderr: "" }; }; require(${JSON.stringify(path.join(ROOT, "scripts", "build-web.js"))}).ensureVendor = async () => {}; process.exit = c => { const out = JSON.stringify(ran) + require("node:os").EOL; for (let k = 0; ; k++) { try { require("node:fs").writeSync(1, out); break; } catch (e) { if (e.code !== "EAGAIN" || k > 10000) throw e; } } process.reallyExit(c); }; require(${JSON.stringify(path.join(ROOT, "scripts", "run-tests.js"))});`;
-  const r = spawnSync(process.execPath, ["-e", code], { encoding: "utf8", timeout: 60000 });
+  const r = runStubbed(...flags);
   assert.strictEqual(r.status, 0, r.stdout + r.stderr);
   return JSON.parse(r.stdout.trim().split("\n").filter(l => /^[[{]/.test(l)).pop());
 }

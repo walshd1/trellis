@@ -122,6 +122,8 @@ test("O-CT-03 control hand-over on one data directory: kill -9, then SIGTERM; a 
   const proxy = await H.spawnProc(["proxy"], { TRELLIS_PROXY_MAP: "control", TRELLIS_PROXY_CONTROL_URL: c1.base + "," + c2.base, TRELLIS_PROXY_NODE_TOKEN: NODE_TOKEN, TRELLIS_PROXY_HEALTH_MS: "300", TRELLIS_PROXY_MAP_POLL_MS: "300" }, { readyPath: "/ready", okStatus: s => s === 200 });
   procs.push(proxy);
   assert.equal((await api(proxy.base, "PUT", "/v1/data", { token: H.libToken(1), body: snapWith("x", "x") })).status, 200);
+  const refused = await api(c1.base, "GET", "/cluster/status", { token: "wrong-<b>token</b>-0123456789-0123456789" });
+  assert.deepEqual([refused.status, refused.headers.get("content-type"), refused.headers.get("x-content-type-options"), /<b>/.test(refused.text)], [403, "application/json; charset=utf-8", "nosniff", false], "an error reply is JSON a browser never reads as a page, and repeats nothing sent");
   const v1 = (await api(c1.base, "GET", "/cluster/status", { token: NODE_TOKEN })).json.version;
   await c1.stop("SIGKILL");
   const t0 = Date.now();

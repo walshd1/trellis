@@ -18,6 +18,7 @@
    QBW-10  Calendar / Drive push channels: token, resource id, message numbers, renewal replaces and stops the old one
    QBW-11  routes: API tokens refused, not configured → 501, unknown hook secret → 404
    QBW-12  the begin link asks for the 6-digit code the requesting app shows; five wrong codes end the link
+   QBW-13  a fault with a server file never shows its path in a sync's reply or saved last error
    Run: node --test server/test/workspace-connections.test.js */
 const { test, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -174,6 +175,23 @@ test("QBW-03 Outlook calendar two-way with delta queries", async () => {
   tb = (await h.api("GET", "/v1/workspace")).json.microsoft.calendar;
   assert.match(tb.lastError, /another address/);
   await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar: { on: false } } } });
+});
+
+test("QBW-13 a fault with a server file reads \"internal error\" in a sync's reply and its saved last error, never the file's path", async () => {
+  const real = h.app.service.mutate, file = path.join(h.dataDir, NS, "data.json");
+  const { StateFileError } = require("../src/durable-file"), { reasonFor } = require("../src/http-util");
+  const faults = [new StateFileError(file, "unexpected content", null), Object.assign(new Error(`EIO: i/o error, open '${file}'`), { code: "EIO", path: file })];
+  const get = h.app.service.getPlain;
+  assert.equal((await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar: { on: true } } } })).status, 200);
+  for (const e of faults) {
+    h.app.service.mutate = h.app.service.getPlain = async () => { throw e; };
+    let cal; try { cal = await h.api("POST", "/v1/workspace/microsoft/calendar/sync"); } finally { h.app.service.mutate = real; h.app.service.getPlain = get; }
+    assert.ok(!cal.text.includes(h.dataDir), "the reply names no file: " + cal.text); assert.match(cal.text, /internal error/);
+    assert.ok(!(await h.api("GET", "/v1/workspace")).text.includes(h.dataDir), "nor does the saved last error");
+    assert.equal(reasonFor(e), "internal error");
+  }
+  assert.equal((await h.api("PATCH", "/v1/workspace", { body: { microsoft: { calendar: { on: false } } } })).status, 200);
+  assert.equal(reasonFor(new Error("Google answered 503")), "Google answered 503"); assert.equal(reasonFor(new Error("x".repeat(500))).length, 200); assert.equal(reasonFor("text"), "internal error");
 });
 
 test("QBW-04 OneDrive / SharePoint file links", async () => {

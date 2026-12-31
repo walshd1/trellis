@@ -152,7 +152,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
       try { n += await smsFor(ns, c, now, I); }
       catch (e) {
         if (e && e.status === 409) continue; // an end-to-end encrypted library: nothing to read
-        await update(ns, cc => { cc.lastError = String(e && e.message || e).slice(0, 300); }).catch(() => {});
+        await update(ns, cc => { cc.lastError = reasonFor(e, 300); }).catch(() => {});
         if (logger) logger.warn("GOV.UK Notify text messages failed", { err: String(e && e.message || e).slice(0, 300) });
       }
     }

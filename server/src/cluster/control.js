@@ -560,7 +560,7 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
   }
 
   /* ---------- HTTP ---------- */
-  const send = (res, status, obj, headers = {}) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, Object.assign({ "Content-Type": "application/json; charset=utf-8", "Content-Length": String(b.length), "Cache-Control": "no-store" }, headers)); res.end(b); };
+  const send = (res, status, obj, headers = {}) => { const b = Buffer.from(JSON.stringify(obj)); res.setHeader("Content-Type", "application/json; charset=utf-8"); res.setHeader("X-Content-Type-Options", "nosniff"); res.writeHead(status, Object.assign({ "Content-Length": String(b.length), "Cache-Control": "no-store" }, headers)); res.end(b); };
   const readBody = (req, max = 1024 * 1024) => new Promise((resolve, reject) => {
     const chunks = []; let size = 0;
     req.on("data", c => { size += c.length; if (size > max) { reject(Object.assign(new Error("body too large"), { status: 413 })); req.destroy(); return; } chunks.push(c); });

@@ -48,14 +48,14 @@ const T = async (id, fn, o = {}) => {
   } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
   finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) h.close(); }
 };
-const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${count}; i++) ids.push(createTask(Object.assign({ title: "Bulk task " + String(i).padStart(4, "0"), status: "next" }, ${J(extra || {})})).id); return ids; })()`;
+const many = (p, count, extra) => p.ev(([count, extra]) => { const ids = []; for (let i = 0; i < count; i++) ids.push(createTask(Object.assign({ title: "Bulk task " + String(i).padStart(4, "0"), status: "next" }, extra)).id); return ids; }, [count, extra || {}]);
 
 (async () => {
   browser = await chromium.launch();
 
   await T("W11P-01", async ({ ok, page }) => {
     const p = await page(APP + "#inbox");
-    const ids = await p.ev(many(600));
+    const ids = await many(p, 600);
     await p.ev(() => go("next")); await p.waitForTimeout(300);
     const st = await p.ev(() => ({ rows: document.querySelectorAll("#viewBody .row[data-id]").length, light: document.querySelectorAll("#viewBody .row.w11p-ph").length, full: document.querySelectorAll("#viewBody .row[data-id]:not(.w11p-ph)").length }));
     ok(st.rows === 600 && st.light > 300 && st.full >= 150, "600 rows, the first in full and the rest light: " + J(st));
@@ -88,7 +88,7 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
   await T("W11P-02", async ({ ok, page }) => {
     const p = await page(APP + "#inbox");
     const pid = await p.ev(() => createProject({ name: "Huge" }).id);
-    await p.ev(`(() => { for (let i = 0; i < 300; i++) createTask({ title: "Card " + i, status: "next", projectId: ${J(pid)} }); })()`);
+    await p.ev(pid => { for (let i = 0; i < 300; i++) createTask({ title: "Card " + i, status: "next", projectId: pid }); }, pid);
     const setKind = k => p.ev(([pid, k]) => { go("project-" + pid); const pr = S.projects[pid]; pr.viewId = pr.views.find(v => v.kind === k).id; saveProject(pr); go("project-" + pid); }, [pid, k]);
     await setKind("kanban"); await p.waitForTimeout(300);
     const kb = await p.ev(() => ({ cards: document.querySelectorAll("#viewBody .kb-card[data-id]").length, light: document.querySelectorAll("#viewBody .kb-card.w11p-ph").length }));
@@ -104,7 +104,7 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
 
   await T("W11P-03", async ({ ok, page }) => {
     const p = await page(APP + "#inbox");
-    await p.ev(many(5));
+    await many(p, 5);
     const r = await p.ev(() => {
       let inside = null;
       BODY.__w11pTest = () => { const a = all().length; const t = createTask({ title: "Made inside a render", status: "next" }); const b = all().length; trashTask(t.id); const c = all().length; const sorted = all().sort((x, y) => x.title.localeCompare(y.title)); inside = { a, b, c, again: all().length, sortedOk: sorted.length === all().length }; return "<p>test</p>"; };
@@ -201,7 +201,7 @@ const many = (count, extra) => `(() => { const ids = []; for (let i = 0; i < ${c
   await T("W11P-07", async ({ ok, page, h }) => {
     const p = await page(h().base + "/index.html#inbox");
     await p.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); TrellisStorage.meta.set("w11pLiveUpload", false); }, [h().base, TOKEN]);
-    await p.ev(many(20));
+    await many(p, 20);
     await p.ev(() => syncNow("selfhosted-web"));
     const gets = () => p.reqs.filter(r => /^GET .*\/v1\/data$/.test(r)).length;
     const g0 = gets(); const st = await p.ev(() => syncNow("selfhosted-web").then(r => r.stats));

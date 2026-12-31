@@ -102,7 +102,7 @@ const until = async (p, fn, arg, ms = 5000) => { try { await p.waitForFunction(f
     const base = await listen(stat);
     const TOKEN = "ATTA" + "0123456789abcdef".repeat(4) + "1A2B3C4D";
     const trRoutes = async p => {
-      await p.route(/^https:\/\/trello\.com\/1\/authorize/, r => { const ret = new URL(r.request().url()).searchParams.get("return_url"); r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Trello</title><button id="allow">Allow</button><script>document.getElementById("allow").onclick = () => location.href = ${JSON.stringify("RET")}.replace("RET", ${JSON.stringify("")} + new URL(location.href).searchParams.get("return_url")) + "#token=${TOKEN}";</script>` }); });
+      await p.route(/^https:\/\/trello\.com\/1\/authorize/, r => { r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Trello</title><button id="allow">Allow</button><script>document.getElementById("allow").onclick = () => location.href = new URL(location.href).searchParams.get("return_url") + "#token=${TOKEN}";</script>` }); });
       await p.route(/^https:\/\/api\.trello\.com\/1\/members\/me\/boards/, r => { const u = new URL(r.request().url()); r.fulfill({ status: u.searchParams.get("token") === TOKEN ? 200 : 401, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify([{ id: "b1", name: "Roadmap", closed: false }]) }); });
     };
     await T("W7D-02", async ({ p, ctx, ev, ok, go }) => {
@@ -121,7 +121,7 @@ const until = async (p, fn, arg, ms = 5000) => { try { await p.waitForFunction(f
     }, { url: base + "/index.html", hash: "settings/data", clock: false, allowLocal: true, routes: trRoutes });
     await T("W7D-02b", async ({ p, ctx, ev, ok, go }) => {
       await go("settings/data"); await p.fill('#viewBody form[data-form="w5b-tr-key"] input[name="key"]', "0123456789abcdef0123456789abcdef"); await p.evaluate(() => document.querySelector('#viewBody form[data-form="w5b-tr-key"]').requestSubmit()); await settle(p);
-      await ctx.route(/^https:\/\/trello\.com\/1\/authorize/, r => { const ret = new URL(r.request().url()).searchParams.get("return_url"); r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Trello</title><button id="allow">Allow</button><script>document.getElementById("allow").onclick = () => location.href = ${JSON.stringify("RET")}.replace("RET", ${JSON.stringify("")} + new URL(location.href).searchParams.get("return_url")) + "#token=${TOKEN}";</script>` }); });
+      await ctx.route(/^https:\/\/trello\.com\/1\/authorize/, r => { r.fulfill({ status: 200, contentType: "text/html", body: `<!doctype html><title>Trello</title><button id="allow">Allow</button><script>document.getElementById("allow").onclick = () => location.href = new URL(location.href).searchParams.get("return_url") + "#token=${TOKEN}";</script>` }); });
       const popP = ctx.waitForEvent("page", { timeout: 6000 }); await p.click('#viewBody [data-act="w5b-tr-signin"]'); const pop = await popP;
       ok(!!pop && await ev(() => !!localStorage.getItem("w5bTrelloPendingAt")), "installed web app: Trello opens in a new tab; the pending marker is in localStorage");
       await pop.waitForLoadState(); await Promise.all([pop.waitForURL(/127\.0\.0\.1/), pop.click("#allow")]); await ready(pop); await pop.waitForTimeout(300);

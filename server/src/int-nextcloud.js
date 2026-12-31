@@ -43,7 +43,7 @@ const { createNsState } = require("./ns-state"); // the library's state file (sr
 const { nextcloudFetch } = require("./fetch-profiles");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsJob } = require("./ns-jobs");
-const { HttpError, dropTrailingSlash } = require("./http-util");
+const { HttpError, dropTrailingSlash, reasonFor } = require("./http-util");
 const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
@@ -56,7 +56,7 @@ const MODES = ["off", "tasks", "events"];
 const DEFAULT = () => ({ accounts: [] });
 const { ymd: localDay } = require("../vendor/engine.js"); // local "YYYY-MM-DD"
 const ID_RE = /^[\w-]{1,40}$/;
-const failMsg = e => `${(e && e.code) || "error"}: ${String((e && e.message) || e).slice(0, 200)}`;
+const failMsg = e => `${(e && e.code) || "error"}: ${reasonFor(e)}`;
 
 function createNextcloud({ store, service, config, clock = () => new Date(), logger = null, audit = () => {}, integrations = null, fetchImpl = null, lookup = null }) {
   const enabled = config.nextcloud !== false;

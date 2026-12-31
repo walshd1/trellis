@@ -94,6 +94,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- Server: when a Microsoft 365, Google, Nextcloud, chat or OmniProject connection failed because of a fault with one of the server's own files, the
+  "last error" shown to the signed-in user named the file's full path. It now says "internal error"; for Microsoft and Google the detail
+  goes to the server log. The Outlook calendar sync also no longer calls a library it could not read "end-to-end encrypted"
+  when it is not. Test: QBW-13.
 - Server: one request with a long run of "/" in its address, without signing in, kept the server busy for about 0.1 s.
   Addresses, token issuers and other servers' addresses are now trimmed in linear time. Test: SEC-I22.
 - The bookmarklets keep a "%22" in the app's own address as text; a browser turned it into a quote that ended the address
@@ -148,6 +152,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Server: watching a mail folder no longer logs an unhandled error when the mail server closes the connection as the wait for new mail
+  starts. Test: W13I-15.
 - A click was lost when the page redrew between press and release (a sync, a part of the app that had just loaded). Redraws now wait for
   the click, at most 0.6 s. Test: PRESS-01.
 - Keyboard: when the sidebar redrew (after a change or a sync), the focus left the sidebar entry it was on and went back to the top of the

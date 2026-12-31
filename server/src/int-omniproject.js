@@ -34,7 +34,7 @@ const { createNsJob } = require("./ns-jobs");
 const { isUnreachable } = require("./safe-fetch");
 const { hookFetch, omniprojectFetch } = require("./fetch-profiles");
 const { safeJsonParse } = require("./security");
-const { dropTrailingSlash } = require("./http-util");
+const { dropTrailingSlash, reasonFor } = require("./http-util");
 const T = require("./trellis");
 const { reminderTimes: REMIND, openTask, originOf } = require("./integrations");
 const { HttpError } = T;
@@ -71,7 +71,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
   // a private address, a name that does not resolve and one that does not answer read alike (src/safe-fetch.js isUnreachable)
   const UNREACHABLE = "the OmniProject address could not be reached (a host on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
   const MOVED = "the ingest secret was saved for another OmniProject address: paste it again";
-  const failMsg = e => (isUnreachable(e) ? UNREACHABLE : `${(e && e.code) || "error"}: ${String((e && e.message) || "").slice(0, 200)}`);
+  const failMsg = e => (isUnreachable(e) ? UNREACHABLE : `${(e && e.code) || "error"}: ${reasonFor(e)}`);
 
   /** Public view: no token or secret, only whether one is saved. */
   async function view(ns) {
