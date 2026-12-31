@@ -1036,7 +1036,7 @@ Move tasks by hand (spv)
 
 - Loads: start-up; From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h.
 - Defines (main: `spvChecklist`): `spvChecklist`, `spvMoveTask`
-- Tests: fixes-data.smoke.js, html-tag.smoke.js*, sp-vik.smoke.js, startup-split.test.js
+- Tests: fixes-data.smoke.js, html-tag.smoke.js*, io-more.smoke.js*, sp-vik.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-add-bar-js"></a>
 ### js/tasks/add-bar.js
