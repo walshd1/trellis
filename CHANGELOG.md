@@ -115,11 +115,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Notes: with a damaged or password-protected PDF attached to a task, the browser's PDF viewer took the focus while its
+  preview loaded: words being typed in the note were lost. Such a preview now waits until nobody is typing; other PDFs show at
+  once as before. Test: app/test/block-editor.smoke.js (AFE-23).
+- Tests: the `due.before:` case of server/test/cli.test.js failed on the last day of every month; the sandbox case of
+  server/test/convert.test.js failed with a LibreOffice build that loads no linked files, and each sandbox now also has a
+  test that needs no LibreOffice (CV-S16).
 - Whiteboard: the last check on a board picture that leaves the app (export, slides, published boards) parses it and keeps
   only drawing tags, instead of removing known bad markup with patterns, which missed some forms. No way to get such markup
   into a board is known: boards are checked when they load. Test: app/test/edgeless.smoke.js (EDG-92).
 - Text decoded twice: an HTML-only e-mail that shows `&lt;b&gt;` as text arrived as `<b>`, and a formula in the reading
-  view had the same fault. Entities are now decoded once. Tests: server/test/email-in.test.js, app/test/block-editor.smoke.js
+  view had the same fault. Entities are now decoded once, and pieces of broken tags in a mail can no longer join up into a new
+  tag in the text (CodeQL alert 144). Tests: server/test/email-in.test.js, app/test/block-editor.smoke.js
   (AFE-22).
 - Slip box: a note whose title, source or alias holds a backslash (`C:\Users`) exported invalid front matter, and quotes
   came back from an export as `\"`. Both are now written as valid quoted YAML and read back as they were, in the slip-box

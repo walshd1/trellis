@@ -477,6 +477,23 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(JSON.stringify(r) === JSON.stringify(["a&lt;b", "c<d&e"]), "decoded once: " + JSON.stringify(r));
   });
 
+  /* AFE-23 a damaged PDF attached to the item: the PDF viewer's error message would take the focus, so its preview waits until
+     nobody is typing and what is typed stays whole; a sound PDF shows at once. */
+  await T("AFE-23", async ({ p, ok, rich, ev }) => {
+    const sound = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 99 99]>>endobj\ntrailer<</Root 1 0 R>>\nstartxref\n0\n%%EOF";
+    for (const [name, data, now] of [["bad.pdf", "%PDF-1.4 damaged", false], ["sound.pdf", sound, true]]) {
+      await rich(name); await p.keyboard.type("/file", { delay: 8 }); await p.keyboard.press("Enter"); await settle(p);
+      await p.setInputFiles("#drawer .afe-media-pop input[type=file]", { name, mimeType: "application/pdf", buffer: Buffer.from(data) }); await settle(p);
+      await p.click("#ux-rich > p:last-child"); const words = "typed while the preview loads, all of it";
+      await p.keyboard.type(words, { delay: 30 });
+      const st = () => ev(() => ({ text: (document.querySelector("#ux-rich > p:last-child") || {}).textContent, at: document.activeElement.id, shown: [...document.querySelectorAll("#drawer .vx-prev object")].map(o => !!o.data) }));
+      const r = await st(); ok(r.text === words && r.at === "ux-rich", name + ": nothing typed is lost: " + JSON.stringify(r));
+      ok(r.shown.length === 1 && r.shown[0] === now, name + (now ? ": a sound file shows at once" : ": its preview waits"));
+      await ev(() => document.activeElement.blur());
+      ok(await p.waitForFunction(() => { const o = document.querySelector("#drawer .vx-prev object"); return o && !!o.data; }, null, { timeout: 5000 }).then(() => true, () => false), name + ": shown once nobody types");
+    }
+  });
+
   console.log(`\n${n} checks, ${fails.length} failed`);
   if (fails.length) { console.log(fails.join("\n")); process.exit(1); }
 })();
