@@ -94,6 +94,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- Server: one request with a long run of "/" in its address, without signing in, kept the server busy for about 0.1 s.
+  Addresses, token issuers and other servers' addresses are now trimmed in linear time. Test: SEC-I22.
+- The bookmarklets keep a "%22" in the app's own address as text; a browser turned it into a quote that ended the address
+  in the script. Test: IOP-07.
 - Server: one request from a signed-in user could keep the server busy for seconds to minutes. Trailing "=" and "/" were
   dropped with a pattern that takes quadratic time on a long run of them inside a value: push subscription keys, the
   addresses given for pull request sources, OmniProject, chat notices and Nextcloud / CalDAV accounts, and the item
@@ -144,6 +148,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Filters: a custom property with a hyphen in its name made every filter fail. Test: TW2S-03.
+- AI chat: an HTML file added as context gives its visible text only, no longer the source of its scripts and styles. Test: AIB-04.
+- Citations: a backslash in a title is kept and no longer turns formatting on. Jira import: "50 %" is read as a percentage.
+  Tests: search-citations.test.js, integrations.test.js.
 - Notes: with a damaged or password-protected PDF attached to a task, the browser's PDF viewer took the focus while its
   preview loaded: words being typed in the note were lost. Such a preview now waits until nobody is typing; other PDFs show at
   once as before. Test: app/test/block-editor.smoke.js (AFE-23).

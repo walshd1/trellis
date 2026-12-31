@@ -116,6 +116,7 @@ H.run(async () => {
     await p.setInputFiles("#aibFile", { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes\nFILE CONTEXT LINE") }); await settle(p);
     ok(await ev(() => /📎 notes\.md/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent)), "the file becomes a context chip");
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await settle(p);
+    await p.setInputFiles("#aibFile", { name: "saved.html", mimeType: "text/html", buffer: Buffer.from('<html><head><style>.x{color:red}</style></head><body><p>SAVED PAGE TEXT</p><script>var key = "INLINE-SCRIPT-SOURCE";</script></body></html>') }); await settle(p);
     await p.setInputFiles("#aibFile", { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }); await settle(p);
     ok(await ev(() => !/scan\.pdf/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent) && /No text found in scan\.pdf/.test(document.getElementById("toasts").textContent)), "a PDF without a text layer is refused with the reason (PDF text: R10N-07)");
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:att"); await settle(p);
@@ -126,6 +127,7 @@ H.run(async () => {
     await p.click('#modalWrap [data-act="aib-ws-ok"]'); await settle(p);
     await p.click("#dxa-panel textarea"); await p.keyboard.type("What is planned?", { delay: 5 }); await p.keyboard.press("Control+Enter"); await settle(p);
     const q = await ev(() => window.__P[window.__P.length - 1]);
+    ok(/SAVED PAGE TEXT/.test(q) && !/INLINE-SCRIPT-SOURCE|color:red/.test(q), "an HTML file gives its visible text, not the source of its scripts and styles");
     ok(/FILE CONTEXT LINE/.test(q) && /ATTACHED MINUTES TEXT/.test(q) && /Visible here task/.test(q) && /Launch plan text/.test(q), "the prompt carries the file, the attachment and the workspace summary");
     ok(!/Secret other-workspace task/.test(q), "nothing from another workspace is sent");
     ok(await ev(() => AIB.digest().text.length <= 16000), "the summary is bounded");

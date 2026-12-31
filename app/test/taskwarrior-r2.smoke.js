@@ -89,6 +89,9 @@ const runQ = (ev, ids, qs) => ev(([ids, qs]) => { const o = {}; Object.entries(q
     const want = { is: "A", not: "BC", over: "A", under: "B", by: "B", any: "AB", none: "C", isEmpty: "C", notEmpty: "AB", after: "A", before: "B", has: "A", sw: "A", word: "A", noword: "BC", plain: "A", cmp: "A", mix: "A" };
     const bad = Object.keys(want).filter(k => r[k].hit !== want[k] || r[k].err);
     ok(!bad.length, "name.mod:value on properties has the built-in attributes' meaning (M2-uda-modifiers): " + (bad.length ? JSON.stringify(bad.map(k => [k, want[k], r[k]])) : Object.keys(want).map(k => k + "=" + r[k].hit).join(" ")));
+    await ev(ids => { const f = TWP.define({ name: "due-ish", type: "text" }); S.tasks[ids.B].cf[f.id] = "soon"; saveTask(S.tasks[ids.B]); }, ids);
+    const hy = await runQ(ev, ids, { hyphen: "due-ish:soon", other: "size:large" });
+    ok(hy.hyphen.hit === "B" && hy.other.hit === "A" && !hy.hyphen.err && !hy.other.err, "a property with a hyphen in its name can be filtered on, and does not break other filters: " + JSON.stringify(hy));
     const e = await runQ(ev, ids, { badMod: "size.sortof:x", unknown: "nosuch.is:x" });
     ok(e.badMod.err && e.unknown.err && !e.badMod.hit && !e.unknown.hit, "an unknown modifier or attribute is an error, not a text search: " + JSON.stringify(e));
   });

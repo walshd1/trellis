@@ -82,7 +82,7 @@ const Integrations = (() => {
   /** A percentage cell ("40", "40%", "0,4") → 0..100, or null when empty or not a number. */
   function parsePercent(raw) {
     if (raw == null || String(raw).trim() === "") return null;
-    const s = String(raw).trim().replace("%", "").replace(",", ".");
+    const s = String(raw).trim().replace(/^%\s*|\s*%$/g, "").replace(/,/, ".");
     if (!/^\d+(\.\d+)?$/.test(s)) return null;
     let n = +s; if (n > 0 && n <= 1 && /\./.test(s) && !/%/.test(String(raw))) n = n * 100;
     return Math.max(0, Math.min(100, Math.round(n)));

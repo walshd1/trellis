@@ -81,7 +81,7 @@ const TWP = (() => {
   Layers.add("twu:propsOf", (args, inner) => { const t = args[0]; const o = inner([t]); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/\s*,\s*/) : v; }); return o; });
 
   /* ---------------------------------------------------------------- filters: name:value, name: and comparisons */
-  const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.map(n => n.replace(/[-]/g, "\\-")).join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };
+  const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };
   /** A filter test for property f compared with raw by op (=, !=, <, >, … or : for empty), typed by the property. */
   function cond(f, op, raw) {
     const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim();

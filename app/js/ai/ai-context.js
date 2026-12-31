@@ -20,7 +20,10 @@
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");
   /** Plain text of a file's contents (HTML files reduced to their text), with line ends and blank runs normalised. */
-  const asText = (s, name, type) => (/html/i.test(type || "") || /\.html?$/i.test(name || "") ? (new DOMParser().parseFromString(String(s), "text/html").body || {}).textContent || "" : String(s)).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  /** The text a reader of an HTML file sees: read in a document of its own, where nothing runs or loads, without the source of its scripts and styles. */
+  const htmlText = s => { const d = new DOMParser().parseFromString(s, "text/html"); d.querySelectorAll("script, style, template, noscript").forEach(x => x.remove()); return (d.body || {}).textContent || ""; };
+  /** A text file as context: an HTML file's visible text, any other as it is, with plain line breaks. */
+  const asText = (s, name, type) => (/html/i.test(type || "") || /\.html?$/i.test(name || "") ? htmlText(String(s)) : String(s)).replace(/\r\n?/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
   /** Add a file's text to the chat as a context chip (capped at FILE_MAX characters, with a toast when cut). */
   function chip(name, text, add) {
     const cut = text.length > FILE_MAX; add({ kind: "ext", id: "file:" + name, label: "📎 " + name, text: text.slice(0, FILE_MAX), max: FILE_MAX + 200 });

@@ -41,6 +41,7 @@ test("parseDuration", () => {
 });
 test("parsePercent", () => {
   assert.strictEqual(P.parsePercent("50%"), 50);
+  assert.strictEqual(P.parsePercent("50 %"), 50, "a space before the sign"); assert.strictEqual(P.parsePercent("%50"), 50); assert.strictEqual(P.parsePercent("5%0"), null);
   assert.strictEqual(P.parsePercent("100"), 100);
   assert.strictEqual(P.parsePercent("0.25"), 25);
   assert.strictEqual(P.parsePercent(""), null);
