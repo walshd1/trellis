@@ -5,7 +5,7 @@
 "use strict";
 (() => {
   if (!W10A.test) return;
-  const load = () => lzJS("io/pdf-unicode-writer");
+  const load = () => lzJS("io/pdf-writer").then(() => lzJS("io/pdf-unicode-writer"));
   if (window.PagesStore && ACT["w9p-pdf"]) {
     ACT["w9p-pdf"] = (el, e, c) => load().then(() => W10A.pdfAct(el, e, c), x => {
       console.error(x); closeModal(); // the writer could not load (offline before first use): print instead

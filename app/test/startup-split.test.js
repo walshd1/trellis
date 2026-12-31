@@ -84,6 +84,10 @@ const SPLITS = [
   ["js/tasks/planning.js", "js/tasks/planning-pages.js", "pnpages", ["function forecastData", "BODY.outline ="]],
   ["js/views/views.js", "js/views/views-pages.js", "vwpages", ["BODY.history =", "BODY.trash = () =>", "BODY.progress = () =>"]],
   ["js/integrations/task-sources.js", "js/integrations/tracker-sources.js", "trackers", []],
+  ["js/integrations/task-sources.js", "js/integrations/task-sources-run.js", "sources", ["async function syncSource(", "function sourcesHTML"]],
+  ["js/integrations/google-connectors.js", "js/integrations/gmail-capture.js", "gmail", ["function pxEmailHTML", "function pxImportEmails"]],
+  ["js/settings/theme-files.js", "js/settings/theme-files-ui.js", "theme-files", ["function importTheme", "function lookHTML", "function customHTML"]],
+  ["js/settings/quick-tour.js", "js/settings/quick-tour-ui.js", "tour", ["function tourRender", "function tourPlace"]],
 ];
 test("SPL-04 the moved code is lazy: groups, stubs, nothing left behind", () => {
   const html = read("index.html");

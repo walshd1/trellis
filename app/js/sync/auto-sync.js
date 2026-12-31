@@ -13,7 +13,7 @@
 (function () {
   if (!window.SourcesUI) return;
   const W = SourcesUI;
-  const { IT, META, apps, finishSignIn, sourcesHTML, sw, when } = W._h;
+  const { IT, META, apps, finishSignIn, sw, when } = W._h;
   /* ---------------- Auto-sync on the claude.ai page (Mindwtr 228): on open, heartbeat, retry backoff ---------------- */
   const autoCfg = () => META().get("gxAutoSync", {}) || {};
   /** The automatic-sync part of Settings → Sync: the "Sync when this page opens" switch and, after failed automatic
@@ -73,8 +73,8 @@
   Lazy.group("gtasks", { files: ["js/integrations/google-tasks.js", "js/integrations/google-tasks-ui.js"], needs: ["calsync"], when: s => s.featCalSync !== false, kb: 21, area: "integrations", eagerWhen: s => !!(s.gxTasks && s.gxTasks.on) });
   Lazy.settings("gtasks", { id: "gx-gtasks", title: () => LX("gt.title", "Google Tasks sync"), html: () => W._h.gtHTML() }); // js/integrations/google-tasks-ui.js
   Lazy.settings("calendar", { id: "gx-feeds", title: () => IT("feedsTitle", "External calendars: areas, categories and colours"), html: () => W._h.feedsHTML() }); // js/calendar/external-calendars-ui.js
+  Lazy.settings("sources", { id: "gx-sources", title: () => IT("srcTitle", "Issues and Microsoft 365 tasks"), html: () => W._h.sourcesHTML() }); // js/integrations/task-sources-run.js
   SETTINGS_SECTIONS.push(
-    { id: "gx-sources", title: () => IT("srcTitle", "Issues and Microsoft 365 tasks"), html: sourcesHTML },
     { id: "gx-auto", title: () => IT("autoTitle", "Automatic sync on this page"), html: autoHTML },
   );
 

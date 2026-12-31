@@ -1109,6 +1109,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-46", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("sources")); // the task sources section (js/integrations/task-sources-run.js)
     same(await p.ev(() => {
       localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "xo", name: "XO", code: "console.log(1)", on: true }] }));
       OrgPlugins.sync(); const f = document.querySelector('#oxPluginHost iframe[data-plugin="xo"]'); const s = f ? f.srcdoc : "";

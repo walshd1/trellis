@@ -298,7 +298,7 @@ const Search = (() => {
     const rest = fs.filter(f => !bibs.includes(f)); if (rest.length) return inner([{ files: rest, value: "" }]); if (el) el.value = ""; closeModal();
   });
   const has = () => Object.keys(lib()).length > 0;
-  Lazy.group("cite", { files: ["js/notes/citations-core.js", "js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], eager: "idle", eagerWhen: s => !!(s.w11sBib && Object.keys(s.w11sBib).length), kb: 80, area: "notes" });
+  Lazy.group("cite", { files: ["js/notes/citations-core.js", "js/notes/citations.js", "js/notes/csl.js", "js/io/pdf-writer.js", "js/notes/citation-styles.js"], eager: "idle", eagerWhen: s => !!(s.w11sBib && Object.keys(s.w11sBib).length), kb: 94, area: "notes" });
   // with references the group loads at boot: an open page then draws its chips and References section
   whenReady(() => { if (has()) Lazy.load("cite").then(() => { if (/^page-/.test(S.route || "")) renderBody(); }, () => {}); });
   Lazy.act("cite", "w11s-refs-insert", "w11s-refs-copy", "w11s-refs-export", "w11s-cite-pop", "w11s-lit", "w11s-bibfile", "w11s-bibpaste", "w11s-bibdel",

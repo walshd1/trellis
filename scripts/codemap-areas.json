@@ -844,6 +844,9 @@
   "js/core/store.js": {
    "area": "core"
   },
+  "js/sync/sync-delta-state.js": {
+   "area": "sync"
+  },
   "js/sync/sync-delta.js": {
    "area": "sync"
   },

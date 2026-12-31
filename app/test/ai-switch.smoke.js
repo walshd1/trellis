@@ -118,9 +118,10 @@ async function tour(ev, wait) {
     ok(await ev(() => !Plane.palAll().some(x => /Starter space/.test(typeof x.label === "function" ? x.label() : x.label))), "no Starter space (AI) palette row");
     await ev(() => { const pg = AFP.create({ title: "Plan", body: "Hello" }); go("page-" + pg.id); }); await settle(p);
     ok(await ev(() => !document.querySelector("#viewBody .afa-btn, #viewBody .dxa-btn")), "a page has no AI buttons");
-    ok(await ev(() => typeof AFA.applyLook === "function" && typeof AFA.importTheme === "function" && typeof AFA.allMentions === "function"), "theme files and mentions stay (AFA.applyLook, importTheme, allMentions)");
+    ok(await ev(() => typeof AFA.applyLook === "function" && typeof AFA.allMentions === "function"), "theme files and mentions stay (AFA.applyLook, allMentions)");
     await ev(() => go("settings/appearance")); await settle(p);
     ok(await ev(() => !!document.querySelector('#viewBody [data-act="afa-theme-export"]')), "Settings → Appearance still has the theme file buttons");
+    ok(await ev(() => typeof AFA.importTheme === "function"), "and theme files can be imported (js/settings/theme-files-ui.js)");
     await ev(() => go("mentions")); await settle(p);
     ok(await ev(() => routeMeta("mentions").kind === "afa-mentions" && !!document.querySelector("#viewBody .filters")), "the Mentions page still works");
   }, { settings: { featAI: false } });
