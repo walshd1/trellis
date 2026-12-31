@@ -87,6 +87,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the whiteboard model and the rich-text notes editor. The sanitizer, app
   lock, encryption, the checks on incoming data and the merge still load first. A sync that can't load its engine stops
   with a message, sends nothing, keeps the change and tries again at the next sync.
+- **Settings search** (and settings in Ctrl/Cmd+K) finds a section whose code arrives late. It used to stay out of the
+  results until the page was reloaded. Test: W10U-01b.
+- **Sharing a whiteboard** before the whiteboard code has loaded waits for it; the dialog was empty. Test: DXP-01b.
+- **Citations** on an open page appear when the first references arrive after the start, as with a sync. Test: DN-05b.
 
 ### Security
 

@@ -300,10 +300,13 @@ const Search = (() => {
   const has = () => Object.keys(lib()).length > 0;
   Lazy.group("cite", { files: ["js/notes/citations-core.js", "js/notes/citations.js", "js/notes/csl.js", "js/io/pdf-writer.js", "js/notes/citation-styles.js"], eager: "idle", eagerWhen: s => !!(s.w11sBib && Object.keys(s.w11sBib).length), kb: 94, area: "notes" });
   // with references the group loads at boot: an open page then draws its chips and References section
-  whenReady(() => { if (has()) Lazy.load("cite").then(() => { if (/^page-/.test(S.route || "")) renderBody(); }, () => {}); });
+  let citing = false;
+  /** Load the citation code, then draw the open page again (one load at a time). */
+  const citeLater = () => { if (citing) return; citing = true; Lazy.load("cite").then(() => { citing = false; if (/^page-/.test(S.route || "")) scheduleRender(); }, () => { citing = false; }); };
+  whenReady(() => { if (has()) citeLater(); });
   Lazy.act("cite", "w11s-refs-insert", "w11s-refs-copy", "w11s-refs-export", "w11s-cite-pop", "w11s-lit", "w11s-bibfile", "w11s-bibpaste", "w11s-bibdel",
     "w12n-csl-file", "w12n-csl-del", "w12n-csl-loc-del", "w12n-exp-pdf", "w12n-exp-docx");
-  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => (W.refsLayer && has() ? W.refsLayer(args, inner) : inner(args)));
+  if (BODY["afp-page"]) Layers.add("body:afp-page", (args, inner) => { if (has()) { if (W.refsLayer) return W.refsLayer(args, inner); citeLater(); } return inner(args); }); // (references that came after the start, a sync: drawn once the group is in)
   AFTER.push(m => { if (W.citeAfter) W.citeAfter(m); });
   window.addEventListener("keydown", e => { if (W.acKey) W.acKey(e); }, true);
   ACT["w11s-style"] = el => { setSetting("w11sStyle", el.value === "apa" || ext()[el.value] ? el.value : "chicago"); if (typeof renderBody === "function") renderBody(); };

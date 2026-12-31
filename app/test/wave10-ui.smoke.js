@@ -1,7 +1,7 @@
 /* Wave-10 UI fixes (js/settings/settings-search.js, js/settings/date-display.js, js/core/save-safety.js, js/tasks/multi-select.js, js/tasks/inline-paste.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: node app/test/wave10-ui.smoke.js [id-regex] */
 "use strict";
-const { browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
+const { bundled, browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -41,7 +41,7 @@ const paste = async (h, sel, text) => {
   await T("W10U-01", async ({ p, ev, ok, go, wait }) => {
     await go("settings/general");
     const box = p.locator("#viewBody #w10u-ss-q"); ok(await box.count() === 1 && /search settings/i.test(await box.getAttribute("placeholder")), "Settings has a search box");
-    const t0 = Date.now(); await box.type("Text size", { delay: 15 }); await wait(200);
+    const t0 = Date.now(); await box.type("Text size", { delay: 15 }); await p.waitForSelector("#w10u-ss-list .w10u-ss-item", { timeout: 15000 }).catch(() => {});
     const res = await ev(() => [...document.querySelectorAll("#w10u-ss-list .w10u-ss-item")].map(b => b.innerText.replace(/\s+/g, " ")));
     ok(res.length && /^Text size/.test(res[0]) && /Appearance/.test(res[0]), "first result is Text size under Appearance: " + JSON.stringify(res.slice(0, 3)) + " (" + (Date.now() - t0) + " ms)");
     await p.keyboard.press("Enter"); await wait(400);
@@ -58,8 +58,19 @@ const paste = async (h, sel, text) => {
   });
 
   /* W10U-02 Mindwtr A24: Ctrl+K lists settings; Enter jumps to the setting */
+  /* W10U-01b: a settings section whose file arrives after the search index was built is found once it is in (it used to stay
+     out of the index until the page was reloaded), and the open search shows it without another key. */
+  await T("W10U-01b", async ({ p, ev, ok, go }) => {
+    const src = bundled("js/settings/theme-files-ui.js"); let release = null; const held = new Promise(r => { release = r; });
+    await p.route(u => u.pathname.endsWith("/" + src), async r => { await held; await r.continue(); });
+    await go("settings/general"); const box = p.locator("#viewBody #w10u-ss-q");
+    ok(await p.waitForFunction(() => W10U.buildIndex().length > 100, null, { timeout: 15000 }).then(() => true) && !(await ev(() => W10U.searchSettings("Text size", 1).length)), "the index is built while the file is held back");
+    await box.fill("Text size"); release();
+    ok(await p.waitForFunction(() => /^Text size/.test((document.querySelector("#w10u-ss-list .w10u-ss-item") || {}).innerText || ""), null, { timeout: 15000 }).then(() => true, () => false), "the open search finds Text size once the file is in");
+  });
+
   await T("W10U-02", async ({ p, ev, ok, wait, blur }) => {
-    await blur(); await p.keyboard.press("Control+k"); await wait(250); await p.keyboard.type("Text size", { delay: 20 }); await wait(300);
+    await blur(); await p.keyboard.press("Control+k"); await wait(250); await p.keyboard.type("Text size", { delay: 20 }); await p.waitForFunction(() => /Text size/.test((document.querySelector("#pl-pal-list .pl-pal-item.on") || {}).innerText || ""), null, { timeout: 15000 }).catch(() => {});
     const items = await ev(() => [...document.querySelectorAll("#pl-pal-list .pl-pal-item")].map(x => x.innerText.replace(/\s+/g, " ")));
     ok(items.some(x => /Text size/.test(x) && /Setting/.test(x)), "palette shows the Text size setting: " + JSON.stringify(items.slice(0, 4)));
     ok(await ev(() => /Text size/.test(document.querySelector("#pl-pal-list .pl-pal-item.on").innerText)), "it is the highlighted item");

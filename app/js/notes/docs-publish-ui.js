@@ -67,6 +67,7 @@
   }
   /** Redraw the Share dialog (opening it if needed). */
   async function draw() {
+    if (/^board:/.test(UI.ref)) await Lazy.load("whiteboard").catch(() => {}); // the board's picture comes from its own code
     const srv = await DX.server(); const box = $1("#modalWrap .dxp"); if (box) box.outerHTML = dialogHTML(srv); else openModal(dialogHTML(srv));
     if ($1("#modalWrap [data-dxp-talk]")) lzJS("notes/docs-publish-talk").then(() => W.talk.fill(), () => {});
     if ($1("#modalWrap [data-dxp-people]")) lzJS("spaces/share-ui").then(() => globalThis.TrellisShareUI.fill(), () => {}); // round 10: per-page sharing

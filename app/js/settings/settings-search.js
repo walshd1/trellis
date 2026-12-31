@@ -23,7 +23,16 @@
     return s.replace(/\s+/g, " ").trim().replace(/[:：]$/, "");
   }
   const CAND = "h3, label, .fl-field, .btn";
-  let IDX = null, IDXKey = "", building = false;
+  let IDX = null, IDXKey = "", building = false, waiting = false;
+  /** Ask the open search box (Settings, the palette) for its results again: the index changed. */
+  const again = () => { palMemo.q = null; ["pl-pal-q", "w10u-ss-q"].forEach(id => { const q = document.getElementById(id); if (q && q.value) q.dispatchEvent(new Event("input", { bubbles: true })); }); };
+  /** ids: the Lazy groups whose section was still a placeholder (data-lz-sec, now loading) in the index just built: once they
+   * are in, drop the index and search again. A group that fails to load does not repeat this. */
+  function fillLater(ids) {
+    if (waiting || !ids.length) return;
+    waiting = true;
+    Promise.allSettled(ids.map(id => Lazy.load(id))).then(() => { waiting = false; if (ids.some(id => Lazy.loaded(id))) { IDX = null; again(); } });
+  }
   /** Build (or reuse, while language, section count and CHOICES count are unchanged) the search index of every settings
    * category: renders each category off screen and records its sections, controls and buttons. Guards against re-entry
    * and keeps the screen from redrawing meanwhile. */
@@ -38,7 +47,7 @@
     }
     const fn = BODY.settings; if (typeof fn !== "function") return (IDX = []);
     building = true;
-    const out = []; const seen = new Set(); const box = document.createElement("div");
+    const out = []; const seen = new Set(), late = new Set(); const box = document.createElement("div");
     const r0 = S.route, q0 = S.search; let cats = [];
     // a section may ask for a refresh while it renders: nothing on screen changes while the index is built (renderBody and
     // refreshSettings do nothing meanwhile: js/core/ui-base.js withoutRender)
@@ -48,6 +57,7 @@
         cats = $$(".st-cats [data-route]", box).map(b => ({ id: String(b.dataset.route).split("/")[1], label: b.textContent.replace(/\s+/g, " ").trim() })).filter(c => c.id);
         for (const c of cats) {
           S.route = "settings/" + c.id; box.innerHTML = fn({ kind: "settings" });
+          box.querySelectorAll("[data-lz-sec]").forEach((/** @type {any} */ x) => late.add(x.dataset.lzSec));
           $$(".st-pane [data-sec]", box).forEach(sec => {
             const sid = sec.dataset.sec; const h3 = sec.querySelector("h3, summary"); const stitle = h3 ? h3.textContent.replace(/\s+/g, " ").trim() : "";
             $$(CAND, sec).forEach((el, i) => {
@@ -64,7 +74,7 @@
       } catch (e) { console.error(e); }
       finally { building = false; S.route = r0; S.search = q0; }
     });
-    IDX = out; IDXKey = key; return out;
+    IDX = out; IDXKey = key; fillLater([...late]); return out;
   }
   /** Settings entries matching every word of q (in the text, the section / category or the hint), ranked exact > prefix
    * > contains, sections up and actions down; at most limit results. */
