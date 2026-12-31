@@ -111,11 +111,11 @@ const AgendaCore = (() => {
   /** A template outline (one section per line, "- " before a standing item of the section above) → sections. */
   function parseOutline(text) {
     const out = [];
-    String(text || "").split(/\r?\n/).forEach(raw => {
+    String(text || "").split(/\r\n?|[\n\u2028\u2029]/).forEach(raw => {
       const l = raw.trim(); if (!l) return;
       const m = /^[-*•](.*)$/.exec(l);
-      if (m) { if (!m[1].trim()) return; if (!out.length) out.push({ title: "Topics", items: [] }); out[out.length - 1].items.push(str(m[1].trim(), 500)); }
-      else out.push({ title: str(l, 200), items: [] });
+      if (m) { if (!m[1].trim()) return; if (!out.length) out.push({ title: "Topics", items: [] }); out[out.length - 1].items.push(str(m[1].trim(), 500).trim()); }
+      else out.push({ title: str(l, 200).trim(), items: [] });
     });
     return out.slice(0, 50);
   }

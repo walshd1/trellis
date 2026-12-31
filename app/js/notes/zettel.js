@@ -28,7 +28,7 @@ const ZettelCore = (() => {
   /** The next letter suffix in a Luhmann id (a → b, z → aa, az → ba). */
   function nextLetters(s) { const a = s.split(""); let i = a.length - 1; while (i >= 0) { if (a[i] !== "z") { a[i] = String.fromCharCode(a[i].charCodeAt(0) + 1); return a.join(""); } a[i] = "a"; i--; } return "a" + a.join(""); }
   /** The next note in the same sequence: 1 → 2, 1a → 1b, 1a1 → 1a2, 1z → 1aa. */
-  function lhNext(id) { const t = tokens(id); const l = t.pop(); t.push(/^\d+$/.test(l) ? String(+l + 1) : nextLetters(l)); return t.join(""); }
+  function lhNext(id) { const t = tokens(id); const l = t.pop(); t.push(/^\d+$/.test(l) ? String(BigInt(l) + 1n) : nextLetters(l)); return t.join(""); }
   /** The first note of a branch: 1 → 1a, 1a → 1a1. */
   const lhBranch = id => id + (/\d$/.test(id) ? "a" : "1");
   /** "New note after this": the next ID in the sequence, or, when that one is taken (Luhmann's insertion rule), a branch. */
@@ -373,7 +373,7 @@ const Zettel = (() => {
   function merge(targetId, srcId) {
     const t = AFP.get(targetId), s = AFP.get(srcId); if (!isNote(t) || !isNote(s) || t === s) return false;
     const sid = String(s.zk.id), tid = String(t.zk.id);
-    const body = String(t.body || "").replace(/\s+$/, "") + `\n\n## ${titleOf(s)}\n\n` + String(s.body || "").trim();
+    const body = String(t.body || "").trimEnd() + `\n\n## ${titleOf(s)}\n\n` + String(s.body || "").trim();
     const tags = [...new Set((t.zk.tags || []).concat(s.zk.tags || []))];
     AFP.update(targetId, { body, zk: Object.assign({}, t.zk, tags.length ? { tags } : {}) });
     const re = new RegExp(`\\[\\[(?:${reEsc(sid)}(?=[\\s|\\]])|page:${reEsc(s.id)}(?=[|\\]]))`, "g");

@@ -127,11 +127,11 @@ function dayIndex(objects, day) {
 }
 function parseDuration(s) {
   if (typeof s === "number") return isFinite(s) && s >= 0 ? Math.round(s) : null;
-  const t = String(s == null ? "" : s).trim().toLowerCase().replace(/,/g, "."); if (!t) return null;
+  const t = String(s == null ? "" : s).trim().toLowerCase().replace(/,/g, "."); if (!t || t.length > 60) return null;
   if (/^\d+(\.\d+)?$/.test(t)) return Math.round(+t);
   const iso = /^p(?:(\d+(?:\.\d+)?)w)?(?:(\d+(?:\.\d+)?)d)?(?:t(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?)?$/.exec(t);
   if (iso && t !== "p" && t !== "pt") return Math.round((+(iso[1] || 0)) * 10080 + (+(iso[2] || 0)) * 1440 + (+(iso[3] || 0)) * 60 + (+(iso[4] || 0)) + (+(iso[5] || 0)) / 60);
-  const UNIT = ({ w: 10080, wk: 10080, wks: 10080, week: 10080, weeks: 10080, d: 1440, day: 1440, days: 1440, h: 60, hr: 60, hrs: 60, hour: 60, hours: 60, m: 1, min: 1, mins: 1, minute: 1, minutes: 1 });
+  const UNIT = ( ({ __proto__: null, w: 10080, wk: 10080, wks: 10080, week: 10080, weeks: 10080, d: 1440, day: 1440, days: 1440, h: 60, hr: 60, hrs: 60, hour: 60, hours: 60, m: 1, min: 1, mins: 1, minute: 1, minutes: 1 }));
   const re = /(\d+(?:\.\d+)?)\s*([a-z]+)/g; let m, total = 0, used = "";
   while ((m = re.exec(t))) { const u = UNIT[m[2]]; if (!u) return null; total += +m[1] * u; used += m[0]; }
   return used && used.replace(/\s+/g, "") === t.replace(/\s+/g, "") ? Math.round(total) : null;

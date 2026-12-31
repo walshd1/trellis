@@ -52,9 +52,9 @@ const Places = (() => {
     let m = /^geo:([+-]?[\d.]+),([+-]?[\d.]+)(?:,[+-]?[\d.]+)?(?:[;?].*)?$/i.exec(s);
     if (m) return coords(m[1], m[2]);
     if (!/^https?:\/\//i.test(s)) return pair(s);
-    let u; try { u = new URL(s); } catch (e) { return null; }
+    let u, at; try { u = new URL(s); at = decodeURIComponent(u.pathname); } catch (e) { return null; } // also a stray "%" in the path
     const tries = [];
-    if ((m = /@([+-]?[\d.]+),([+-]?[\d.]+)/.exec(decodeURIComponent(u.pathname)))) tries.push(coords(m[1], m[2]));
+    if ((m = /@([+-]?[\d.]+),([+-]?[\d.]+)/.exec(at))) tries.push(coords(m[1], m[2]));
     if ((m = /!3d([+-]?[\d.]+)!4d([+-]?[\d.]+)/.exec(s))) tries.push(coords(m[1], m[2]));
     ["q", "query", "ll", "sll", "center", "destination", "daddr"].forEach(k => { const v = u.searchParams.get(k); if (v) tries.push(pair(v)); });
     if (u.searchParams.get("mlat") && u.searchParams.get("mlon")) tries.push(coords(u.searchParams.get("mlat"), u.searchParams.get("mlon")));

@@ -26,6 +26,10 @@ describe("WS2-C01..05 trellis calc", () => {
     }
   });
 
+  test("WS2-C02b a date past the year 9999 or a count no calendar or number holds is a usage error", async () => {
+    for (const expr of ["9999-12-31+1d", "eom+99999999d", "9".repeat(400) + "h", "9".repeat(30) + "d", "9".repeat(30) + ".5h"]) { const r = await calc([expr]); assert.equal(r.code, 2, `${expr}: ${r.out}`); assert.match(r.err, /can't read/); }
+  });
+
   test("WS2-C03 --json gives the type and the values", async () => {
     const d = JSON.parse((await calc(["eom+2d", "--json"])).out);
     assert.deepEqual([d.expression, d.type, d.value, d.timed], ["eom+2d", "date", "2027-01-02", false]);

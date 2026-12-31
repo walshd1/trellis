@@ -1,9 +1,12 @@
-/* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (Citations; Node tests). */
+/* Citations, pure: BibTeX and CSL JSON import, [@key] clusters, author-date and APA formatting (Citations; Node tests).
+ * First file of the Lazy group "cite" (js/notes/search.js). Tests: test/search-citations.test.js, test/csl-citations.test.js, test/fuzz.test.js. */
 "use strict";
 const Citations = (() => {
   const Q = (typeof SearchQuery === "object" && SearchQuery) || require("./search-query.js").SearchQuery; // escH (js/notes/search-query.js; required in Node)
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+  /** The library's entry for a key, or undefined (a key such as "constructor" is not one unless the library has it). */
+  const own = (lib, k) => (Object.hasOwn(lib, k) ? lib[k] : undefined);
   /* ---------- LaTeX to text ---------- */
   const ACC = { '"': "̈", "'": "́", "`": "̀", "^": "̂", "~": "̃", "=": "̄", ".": "̇", u: "̆", v: "̌", H: "̋", c: "̧", k: "̨", r: "̊", d: "̣", b: "̱" };
   const SPECIAL = { ss: "ß", o: "ø", O: "Ø", ae: "æ", AE: "Æ", oe: "œ", OE: "Œ", aa: "å", AA: "Å", l: "ł", L: "Ł", i: "ı", j: "ȷ" };
@@ -42,8 +45,7 @@ const Citations = (() => {
   }
   /** BibTeX / biblatex text → [{key, type, fields: {name: raw value}}] (@string macros expanded; @comment / @preamble skipped). */
   function parseBibtex(src) {
-    const s = String(src || "").replace(/\r\n?/g, "\n"); const out = []; const strings = {};
-    Object.keys(MONTHS).forEach(k => { strings[k] = String(MONTHS[k]); });
+    const s = String(src || "").replace(/\r\n?/g, "\n"); const out = [], strings = { __proto__: null, ...MONTHS };
     let i = 0;
     while ((i = s.indexOf("@", i)) >= 0) {
       const m = /^@\s*([A-Za-z]+)\s*([{(])/.exec(s.slice(i, i + 60)); if (!m) { i++; continue; }
@@ -53,11 +55,11 @@ const Citations = (() => {
       else { let depth = 1, j = bodyStart; for (; j < s.length && depth; j++) { if (s[j] === "(") depth++; else if (s[j] === ")") depth--; } body = s.slice(bodyStart, j - 1); end = j; }
       i = end;
       if (type === "comment" || type === "preamble") continue;
-      if (type === "string") { const sm = /^\s*([\w:.-]+)\s*=\s*/.exec(body); if (sm) strings[sm[1].toLowerCase()] = readValue(body, sm[0].length, strings)[0]; continue; }
+      if (type === "string") { const sm = /^\s*([\w:.-]+)\s*=\s*/.exec(body); if (sm) strings[sm[1].toLowerCase()] = readValue(body, sm[0].length, strings)[0].slice(0, 1e3); continue; } // capped: a macro made of itself twice, 30 times over, filled the memory
       const comma = body.indexOf(","); const key = (comma < 0 ? body : body.slice(0, comma)).trim(); if (!key || /[\s{}]/.test(key)) continue;
       const fields = {}; let j = comma < 0 ? body.length : comma + 1;
       while (j < body.length) {
-        while (j < body.length && /[\s,]/.test(body[j])) j++;
+        while (/[\s,]/.test(body[j])) j++;
         const fm = /^([\w:.+-]+)\s*=\s*/.exec(body.slice(j)); if (!fm) break;
         j += fm[0].length; const [v, e] = readValue(body, j, strings); fields[fm[1].toLowerCase()] = v; j = e;
       }
@@ -65,22 +67,22 @@ const Citations = (() => {
     }
     return out;
   }
-  /** Split text on a regex only at brace depth 0 ("and" between names, commas in a name). */
-  function splitTop(s, re) { // split on a regex at brace depth 0
-    const out = []; let depth = 0, cur = "";
-    for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === "{") depth++; else if (c === "}") depth--; if (!depth) { const m = re.exec(s.slice(i)); if (m && m.index === 0) { out.push(cur); cur = ""; i += m[0].length - 1; continue; } } cur += c; }
-    out.push(cur); return out.map(x => x.trim()).filter(Boolean);
+  /** Split text at brace depth 0 on a sticky regex ("and" between names, commas in a name): read once, however long the text. */
+  function splitTop(s, re) {
+    const out = []; let depth = 0, from = 0;
+    for (let i = 0; i < s.length; i++) { const c = s[i]; if (c === "{") depth++; else if (c === "}") depth--; if (!depth) { re.lastIndex = i; const m = re.exec(s); if (m) { out.push(s.slice(from, i)); from = i += m[0].length; i--; } } }
+    out.push(s.slice(from)); return out.map(x => x.trim()).filter(Boolean);
   }
   /** A BibTeX name as CSL {family, given} ("Last, First", "First Last", particles), or {literal} for a braced name. */
   function nameOf(raw) {
     const r = raw.trim(); if (r[0] === "{" && readBalanced(r, 0)[1] === r.length) return { literal: delatex(r) };
-    const parts = splitTop(r, /,/);
+    const parts = splitTop(r, /,/y);
     if (parts.length >= 2) { const family = delatex(parts[0]); const given = delatex(parts[parts.length - 1]); const suffix = parts.length > 2 ? delatex(parts[1]) : ""; return Object.assign({ family, given }, suffix ? { suffix } : {}); }
-    const words = splitTop(r, /\s+/); if (words.length === 1) return { family: delatex(words[0]) };
+    const words = splitTop(r, / /y); if (words.length === 1) return { family: delatex(words[0]) };
     let k = words.findIndex((w, idx) => idx > 0 && idx < words.length - 1 && /^[a-z]/.test(w)); if (k < 0) k = words.length - 1;
     return { family: delatex(words.slice(k).join(" ")), given: delatex(words.slice(0, k).join(" ")) };
   }
-  const names = v => splitTop(String(v || ""), /\s+and\s+/i).filter(x => x.toLowerCase() !== "others").map(nameOf);
+  const names = v => splitTop(String(v || "").replace(/\s+/g, " "), / and /iy).filter(x => !/^others$/i.test(x)).map(nameOf);
   const TYPE_MAP = { article: "article-journal", book: "book", mvbook: "book", inbook: "chapter", incollection: "chapter", inproceedings: "paper-conference", conference: "paper-conference", proceedings: "book", phdthesis: "thesis", mastersthesis: "thesis", thesis: "thesis", techreport: "report", report: "report", manual: "book", unpublished: "manuscript", online: "webpage", electronic: "webpage", www: "webpage", misc: "document", booklet: "pamphlet" };
   /** One parsed BibTeX entry → a CSL-JSON item. */
   function bibToCsl(e) {
@@ -152,7 +154,7 @@ const Citations = (() => {
    *  and year, lettered in reference-list order. @returns {Map<string, string>} key → letter */
   function suffixMap(keys, lib) {
     const m = new Map(); const groups = new Map();
-    [...new Set(keys || [])].map(k => lib[k]).filter(Boolean).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.title || "").localeCompare(String(b.title || ""))).forEach(it => {
+    [...new Set(keys || [])].map(k => own(lib, k)).filter(Boolean).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.title || "").localeCompare(String(b.title || ""))).forEach(it => {
       const who = ((it.author && it.author.length ? it.author : it.editor) || []).map(fam).join("|").toLowerCase(); const g = who + "#" + yearOf(it); groups.set(g, (groups.get(g) || []).concat([it.id]));
     });
     groups.forEach(ks => { if (ks.length > 1) ks.forEach((k, i) => m.set(k, i < 26 ? String.fromCharCode(97 + i) : "z" + (i - 25))); });
@@ -163,7 +165,7 @@ const Citations = (() => {
     if (EXT[style]) return EXT[style].cluster(items, lib, narrative, ctx);
     style = style === "apa" ? "apa" : "chicago"; const sf = suffixMap(ctx && ctx.order ? ctx.order : items.map(c => c.key), lib);
     const one = c => {
-      const it = lib[c.key]; if (!it) return { text: c.key + "?", miss: true };
+      const it = own(lib, c.key); if (!it) return { text: c.key + "?", miss: true };
       const y = (yearOf(it) || "n.d.") + (sf.get(c.key) || ""); const loc = locatorText(c.locator, style);
       const au = authorShort(it, style, narrative);
       if (narrative) return { text: `${au} (${y}${loc ? ", " + loc : ""})` };
@@ -171,7 +173,7 @@ const Citations = (() => {
       return { text: [c.prefix, core + (loc ? ", " + loc : "") + (c.suffix ? (/^[,;]/.test(c.suffix) ? "" : ", ") + c.suffix : "")].filter(Boolean).join(" ") };
     };
     const parts = items.map(one); const text = parts.map(p => p.text).join("; ");
-    return { text: narrative ? text : "(" + text + ")", miss: parts.some(p => p.miss), missing: items.filter(c => !lib[c.key]).map(c => c.key) };
+    return { text: narrative ? text : "(" + text + ")", miss: parts.some(p => p.miss), missing: items.filter(c => !own(lib, c.key)).map(c => c.key) };
   }
   /** Bibliography entry as segments [[text, italic?], …] → {md, html, text}. */
   function entry(it, style, ctx) {
@@ -208,7 +210,7 @@ const Citations = (() => {
     }
     const escH = Q.escH;
     const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
-    const trim = s => s.replace(/\s+$/, "");
+    const trim = s => s.trimEnd();
     return {
       md: trim(seg.map(([t, i]) => (i ? "*" + mdEsc(t) + "*" : mdEsc(t))).join("")),
       html: trim(seg.map(([t, i]) => (i ? "<i>" + escH(t) + "</i>" : escH(t))).join("")),
@@ -219,13 +221,13 @@ const Citations = (() => {
   /** Items for keys (unique, in the library) sorted for a reference list → [{key, md, html, text}]. */
   function bibliography(keys, lib, style) {
     if (EXT[style]) return EXT[style].bibliography(keys, lib);
-    const ks = [...new Set(keys)].filter(k => lib[k]);
+    const ks = [...new Set(keys)].filter(k => own(lib, k));
     return ks.map(k => lib[k]).sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || String(a.title || "").localeCompare(String(b.title || ""))).map(it => Object.assign({ key: it.id }, entry(it, style, { order: ks, lib })));
   }
 
   /* ---------- citations in Markdown (Pandoc syntax) ---------- */
   const KEYCH = /[\w:.#$%&+?<>~/-]/;
-  const trimKey = k => k.replace(/[.:,;?#$%&+<>~/-]+$/, "");
+  const trimKey = k => { let n = k.length; while (/[.:,;?#$%&+<>~/-]/.test(k.charAt(n - 1))) n--; return k.slice(0, n); };
   function maskCode(s) { return s.replace(/```[\s\S]*?```|`[^`\n]*`/g, m => " ".repeat(m.length)); }
   /** One item of a [@key …] cluster: the key, a leading - (suppress the author), a prefix and a locator / suffix. */
   function parseItem(part) {
@@ -244,13 +246,14 @@ const Citations = (() => {
    *  decides whether a bare @key (outside brackets) is a citation. Code spans / fences, [[links]] and @date( … ) are skipped. */
   function findCitations(md, has) {
     const s = maskCode(String(md || "")); const out = []; const taken = [];
-    const BR = /\[([^[\]\n]*@[A-Za-z0-9_][^[\]\n]*)\](?!\()/g; let m;
+    const BR = /\[([^[\]\n]*)\](?!\()/g; let m; // each pattern here reads the note once, whatever it holds (fuzzing: a long run of "@", "[[" or "&" took seconds)
     while ((m = BR.exec(s))) {
+      if (!/@\w/.test(m[1])) continue;
       if (m.index > 0 && s[m.index - 1] === "[") continue; if (s[m.index + m[0].length] === "]") continue;
       const items = m[1].split(";").map(parseItem); if (!items.length || items.some(x => !x)) continue;
       out.push({ start: m.index, end: m.index + m[0].length, raw: m[0], items, narrative: false }); taken.push([m.index, m.index + m[0].length]);
     }
-    const NR = /(^|[^\w@[\]/.\\])@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)/g; const sn = s.replace(/\[\[[^\]\n]*\]\]/g, x => " ".repeat(x.length)); // not inside [[links]]
+    const NR = /(^|[^\w@[\]/.\\])@([A-Za-z0-9_][\w:.#$%&+?<>~/-]*)/g; const sn = s.replace(/\[\[[^\]\n]*(]]|)/g, (x, end) => (end ? " ".repeat(x.length) : x)); // not inside [[links]]
     while ((m = NR.exec(sn))) {
       const st = m.index + m[1].length; if (taken.some(([a, b]) => st >= a && st < b)) continue;
       const key = trimKey(m[2]); const end = st + 1 + key.length;
@@ -262,8 +265,8 @@ const Citations = (() => {
   const keysIn = (md, has) => [...new Set(findCitations(md, has).flatMap(c => c.items.map(i => i.key)))];
   /** Replace citations with rendered text (export). */
   function renderText(md, lib, style) {
-    const s = String(md || ""); const cs = findCitations(s, k => !!lib[k]); let out = "", last = 0;
-    const ctx = { order: keysIn(s, k => !!lib[k]), lib };
+    const s = String(md || ""); const cs = findCitations(s, k => !!own(lib, k)); let out = "", last = 0;
+    const ctx = { order: keysIn(s, k => !!own(lib, k)), lib };
     cs.forEach(c => { out += s.slice(last, c.start) + cluster(c.items, lib, style, c.narrative, ctx).text; last = c.end; });
     return out + s.slice(last);
   }

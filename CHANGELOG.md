@@ -7,6 +7,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- **Found by fuzzing.** Seven new fuzz targets cover formulas, citations and CSL styles, the search language, the command
+  line's filters and dates, slip-box and agenda texts, JSON Canvas boards and several small readers. They and new seeds for
+  the older targets found, now fixed: a formula with many brackets broke the page and formulas reading each other took
+  longer with every step; a long BibTeX author, or a note with a long run of `@`, `[[` or `&`, froze the app; a CSL style
+  with a wrong character code or no bibliography layout failed; `@constructor` in a note counted as a reference; search
+  marks were one letter off after `İ`; `due:99999999d` saved a date that is none and `trellis calc` failed past the year
+  9999; a map link with a stray `%` failed; a To Do or OmniFocus file with a `toString` key could not be imported; a
+  Taskwarrior series whose repeat cannot be read was exported as loose tasks. Tests: `app/test/fuzz-finds.test.js`, WS2-C02b, fuzz fixtures.
+- **Start-up:** the citation formatter (`js/notes/citations-core.js`) loads with the rest of the citations code, not at
+  start-up.
 - Coach (sidebar → Extras → Coach): help with doing the work and forming habits. Coaching mode is a switch, off by
   default, that can be turned on and off at any point (the Coach page, or Turn off on its card on the Focus page). On, it
   shows one task to do now with the reason and Start for 5 minutes; one suggestion about the list at a time, with Not

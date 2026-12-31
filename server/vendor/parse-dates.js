@@ -226,8 +226,8 @@ const ParseCore = (() => {
     }
     return null;
   }
-  /** Date value for filters and fields: "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", or null. */
-  const twValue = (raw, C) => { const r = twEval(raw, C); return r ? ymd(r.d) + (r.timed ? "T" + hm(r.d) : "") : null; };
+  /** Date value for filters and fields: "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM", or null (also past the years D allows: "99999999d" gave NaN-NaN-NaN). */
+  const twValue = (raw, C) => { const r = twEval(raw, C); return r && D(r.d) ? ymd(r.d) + (r.timed ? "T" + hm(r.d) : "") : null; };
 
   const DATE_PATS = [
     // Taskwarrior expressions (see above): one token; the existing patterns below still win on ties and longer matches
