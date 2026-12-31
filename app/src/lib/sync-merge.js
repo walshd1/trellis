@@ -497,7 +497,7 @@ function withTime(w, src) {
 function newest(r, t) {
   const o = { ...r }; const c = clkOf(r);
   if (!c && r._clk && typeof r._clk === "object" && r._clk["@"] === t) t++; // stale clocks never turn current by chance
-  o.updatedAt = t; if (c) o._clk = Object.assign({}, c, { "@": t });
+  o.updatedAt = t; if (c) o._clk = { ...c, "@": t };
   return o;
 }
 /* A delete that wins by its stale clocks (trashedFrom: the live copy is not newer than the version it trashed) against a

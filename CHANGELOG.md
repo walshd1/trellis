@@ -7,6 +7,21 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- **Found by fuzzing.** Seven new fuzz targets cover formulas, citations and CSL styles, the search language, the command
+  line's filters and dates, slip-box and agenda texts, JSON Canvas boards and several small readers. They and new seeds for
+  the older targets found, now fixed: a formula with many brackets broke the page and formulas reading each other took
+  longer with every step; a long BibTeX author, or a note with a long run of `@`, `[[` or `&`, froze the app; a CSL style
+  with a wrong character code or no bibliography layout failed; `@constructor` in a note counted as a reference; search
+  marks were one letter off after `İ`; `due:99999999d` saved a date that is none and `trellis calc` failed past the year
+  9999; a map link with a stray `%` failed; a To Do or OmniFocus file with a `toString` key could not be imported; a
+  Taskwarrior series whose repeat cannot be read was exported as loose tasks. Tests: `app/test/fuzz-finds.test.js`, WS2-C02b, fuzz fixtures.
+- **Tests that could not fail.** Ten checks ended in `|| true`, two were true whatever happened and seven recorded a missing
+  module as a pass; each now checks what it says, and `app/test/test-checks.test.js` keeps such checks out. Direct tests
+  for the origin check, cookies, rate limiter, address keys, blocked address ranges and redirects
+  (`server/test/security-units.test.js`): of the deliberate faults tried, they catch 84 % in `security.js` (43 % before)
+  and 90 % in `safe-fetch.js` (77 %).
+- **Start-up:** the citation formatter (`js/notes/citations-core.js`) loads with the rest of the citations code, not at
+  start-up.
 - Coach (sidebar → Extras → Coach): help with doing the work and forming habits. Coaching mode is a switch, off by
   default, that can be turned on and off at any point (the Coach page, or Turn off on its card on the Focus page). On, it
   shows one task to do now with the reason and Start for 5 minutes; one suggestion about the list at a time, with Not
@@ -67,6 +82,15 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   HTML (.zip)"; a .csv file imported on its own becomes a page with a sub-page per row.
 - Settings → Appearance → Theme: icon weight (thin, regular, thick), per device.
 - Shared spaces: an invite link that waits for approval can be sent with your own mail program ("Send by e-mail").
+- **Less code at start-up.** These now load when first used: the sync engine (with the first sync), the PDF writer, the
+  quick tour, the task sources' sync and settings, Gmail capture, the font and theme file settings,
+  the whiteboard model and the rich-text notes editor. The sanitizer, app
+  lock, encryption, the checks on incoming data and the merge still load first. A sync that can't load its engine stops
+  with a message, sends nothing, keeps the change and tries again at the next sync.
+- **Settings search** (and settings in Ctrl/Cmd+K) finds a section whose code arrives late. It used to stay out of the
+  results until the page was reloaded. Test: W10U-01b.
+- **Sharing a whiteboard** before the whiteboard code has loaded waits for it; the dialog was empty. Test: DXP-01b.
+- **Citations** on an open page appear when the first references arrive after the start, as with a sync. Test: DN-05b.
 
 ### Security
 

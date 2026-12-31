@@ -95,7 +95,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
     ok(r.done && files.every(f => H.st.hits["/" + f] === 1), "each file downloaded once and the group is loaded");
     console.log(`  ELZ-01: 7 files (420…60 ms each, sum 1680 ms) loaded in ${r.ms} ms`);
     ok(r.ms < 1000, `about one round trip (the slowest file, 420 ms), not their sum (1680 ms): ${r.ms} ms`);
-    { const left = await ev(() => [...document.querySelectorAll("link[data-lz]")].map(l => l.getAttribute("href"))); ok(!left.length, "no download hints left in the page: " + left.join(", ")); }
+    { const left = (await ev(() => [...document.querySelectorAll("link[data-lz]")].map(l => l.getAttribute("href")))).filter(h => files.includes(h)); ok(!left.length, "none of its download hints left in the page (other groups may still be loading): " + left.join(", ")); }
   });
 
   await T("ELZ-02", H.url, async ({ ok, ev }) => {

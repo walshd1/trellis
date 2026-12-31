@@ -407,7 +407,7 @@
   ACT["afa-retry"] = () => { const [a, x] = WS.last || []; if (a) run(a, x); };
   ACT["afa-discard"] = () => { WS.result = ""; WS.items = null; WS.img = null; WS.action = null; WS.error = ""; closeModal(); };
   ACT["afa-copy"] = () => { const v = ($("#afaResult") || {}).value || WS.result; Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(v)).then(() => toast(IT("copied")), () => {}); };
-  const outText = () => { const ta = $("#afaResult"); return (ta ? ta.value : WS.result).replace(/\s+$/, ""); };
+  const outText = () => { const ta = $("#afaResult"); return (ta ? ta.value : WS.result).trimEnd(); };
   /** Insert out into cur after the target's selection (or at the end), with a blank line or space as separator. → the new text */
   function insertText(cur, tgt, out, cont) {
     const at = tgt.sel ? tgt.sel.end : cur.length; const before = cur.slice(0, at), after = cur.slice(at);

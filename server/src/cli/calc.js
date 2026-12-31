@@ -23,7 +23,8 @@ function durationSeconds(expr, QuickAdd) {
   const s = String(expr || "").replace(/\s+/g, "");
   if (!s || !/^[0-9P]/i.test(s)) return null;
   const whole = QuickAdd.twDuration(s);
-  if (whole) return whole.reduce((a, [n, k]) => a + n * (UNIT_SEC[k] || 0), 0);
+  const real = n => (n <= Number.MAX_SAFE_INTEGER ? n : null); // a longer one could not be written out exactly
+  if (whole) return real(whole.reduce((a, [n, k]) => a + n * (UNIT_SEC[k] || 0), 0));
   const parts = s.split("+"); let total = 0;
   for (const part of parts) {
     const toks = part.match(/\d+(?:\.\d+)?[a-z]+/gi);
@@ -35,7 +36,7 @@ function durationSeconds(expr, QuickAdd) {
       total += parseFloat(m[1]) * (UNIT_SEC[d[0][1]] || 0);
     }
   }
-  return total;
+  return real(total);
 }
 /** ISO 8601 duration of whole seconds (days, then hours, minutes, seconds): 9000 → PT2H30M, 1814400 → P21D. */
 function isoDuration(sec) {

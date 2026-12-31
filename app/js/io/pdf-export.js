@@ -1,11 +1,10 @@
-/* Export a page as PDF with the built-in writer, from the page's More dialog (PagesStore; prefix w9p). Loads at start-up (index.html).
+/* Export a page as PDF with the built-in writer (js/io/pdf-writer.js, which js/io/pdf-unicode.js loads first), from the page's More dialog (PagesStore; prefix w9p). Loads at start-up (index.html).
  * ACT: w9p-pdf. Registers: Layers: act:afp-more. Tests: test/wave9-pages.smoke.js. */
 "use strict";
 (() => {
   if (!window.PagesStore) return;
   const W = PagesStore;
   const IT = LXP("w9p.");
-  const { PDF } = Wave9Pages;
   const { $1 } = W._h;
 
   /* ======================================================================
@@ -21,7 +20,7 @@
   function pagePdf(id) {
     const A = window.AFP; const p = A && A.get ? A.get(id) : null; if (!p) return null;
     const d = new Date();
-    return PDF.build(String(p.title || "").trim() || IT("untitled", "Untitled"), p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` });
+    return Wave9Pages.PDF.build(String(p.title || "").trim() || IT("untitled", "Untitled"), p.body || "", { titleOf: pid => { const x = A.get(pid); return x ? A.titleOf(x) : ""; }, date: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}` });
   }
   W.pagePdf = pagePdf;
   ACT["w9p-pdf"] = (el, e, c) => {

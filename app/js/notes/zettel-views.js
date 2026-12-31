@@ -394,7 +394,7 @@
   function insertAtCaret(pid, text) {
     const r = lastSel && document.contains(lastSel.startContainer) ? lastSel : null; const ed = r && (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest(`.afp-doc[data-afp-page="${CSS.escape(pid)}"] [contenteditable="true"]`);
     if (ed) { ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); if (document.execCommand("insertText", false, text)) return true; }
-    const p = AFP.get(pid); AFP.update(pid, { body: String(p.body || "").replace(/\s+$/, "") + (p.body ? "\n\n" : "") + text }); return true;
+    const p = AFP.get(pid); AFP.update(pid, { body: String(p.body || "").trimEnd() + (p.body ? "\n\n" : "") + text }); return true;
   }
 
   /* ======================================================================
@@ -462,7 +462,7 @@
     const before = AFP.get(p.id).body; const ed = (r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest('[contenteditable="true"]');
     let ok = false; if (ed) { ed.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(r); ok = document.execCommand("insertText", false, linkText(n)); }
     setTimeout(() => {
-      const q = AFP.get(p.id); if (!ok || q.body === before || !q.body.includes(String(n.zk.id))) { const plainSel = r.toString().trim(); const b = q.body.includes(md) ? q.body.replace(md, linkText(n)) : plainSel && q.body.includes(plainSel) ? q.body.replace(plainSel, linkText(n)) : q.body.replace(/\s+$/, "") + "\n\n" + linkText(n); AFP.update(p.id, { body: b }); }
+      const q = AFP.get(p.id); if (!ok || q.body === before || !q.body.includes(String(n.zk.id))) { const plainSel = r.toString().trim(); const b = q.body.includes(md) ? q.body.replace(md, linkText(n)) : plainSel && q.body.includes(plainSel) ? q.body.replace(plainSel, linkText(n)) : q.body.trimEnd() + "\n\n" + linkText(n); AFP.update(p.id, { body: b }); }
       ixDirty(); lastSel = null; toast(IT("splitDone", "Moved the selection to note {id}.", { id: n.zk.id })); scheduleRender();
     }, 500);
   };

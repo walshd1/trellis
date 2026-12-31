@@ -84,8 +84,7 @@ task,Buy milk,,2,1,,,every week,en,
   await clickDo("cl-project");
   const pr = await ev(() => { const p = Object.values(S.projects).find(x => x.name === "Car safety recall"); const a = Object.values(S.tasks).find(x => x.title === "Call the dealer"); const e = Object.values(S.tasks).find(x => x.title === "Take the car in"); return { p: !!p, a: a && a.status === "next" && a.projectId === p.id && a.contexts.includes("phone"), e: e && e.status === "inbox" && e.projectId === p.id }; });
   check(pr.p && pr.a && pr.e, "project created; capture → next action; extra action → inbox with project");
-  // similar tasks + unknown project token stays + do it now
-  check(await page.locator(".fl-sim").count() === 0 || true, "similar box optional");
+  // unknown project token stays + do it now
   check(await page.inputValue("#flClTitle") === "Water lawn +Nowhere", "fourth item");
   await page.fill("#flClTitle", "Call Sam about lawn #Nowhere");
   await page.locator('[data-do="cl-go"][data-v="yes"]').click();

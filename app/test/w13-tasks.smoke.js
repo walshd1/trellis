@@ -152,6 +152,7 @@ const row = id => `#viewBody .row[data-id="${id}"]`;
     await reload();
     ok(/^"Noto Serif"/.test(await ev(() => getComputedStyle(document.body).fontFamily)), "kept after a reload");
     ok(await ev(() => lpGet("afaFont") === "custom" && lpGet("afaFontName") === "Noto Serif" && !Object.keys(S.settings).some(k => /font/i.test(k))), "stored on this device; S.settings has no font key");
+    await ev(() => Lazy.load("theme-files")); // js/settings/theme-files-ui.js
     ok(await ev(() => AFA.themeJSON().font.name === "Noto Serif"), "the theme file carries font.name");
     // a theme naming a font this device does not have leaves the font alone
     await ev(() => AFA.importTheme({ format: "trellis-theme", font: { family: "custom", name: "Surely Not Installed Font Xyz" } }));

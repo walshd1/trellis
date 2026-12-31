@@ -150,13 +150,13 @@
     if (p.assignee) patch.assignee = ensurePerson(p.assignee);
     if (p.myDay) patch.myDay = today();
     if (!Object.keys(patch).length) return false;
-    const title = (before.replace(/\s+$/, "") + (before.trim() && rest.trim() ? " " : "") + rest.replace(/^\s+/, "")).trim();
+    const title = (before.trimEnd() + (before.trim() && rest.trim() ? " " : "") + rest.replace(/^\s+/, "")).trim();
     hideSuggest(); SG.dismissed = null;
     t.title = title || t.title; el.value = t.title;
     if (patch.status === "done") { delete patch.status; updateTask(t.id, patch); completeTask(t.id); } else updateTask(t.id, patch);
     if (typeof renderDrawer === "function") renderDrawer();
     scheduleRender();
-    const ti = document.getElementById(el.id); if (ti) { ti.focus(); const n = before.replace(/\s+$/, "").length + (before.trim() ? 1 : 0); const at = Math.min(n, ti.value.length); try { ti.setSelectionRange(at, at); } catch (e) {} }
+    const ti = document.getElementById(el.id); if (ti) { ti.focus(); const n = before.trimEnd().length + (before.trim() ? 1 : 0); const at = Math.min(n, ti.value.length); try { ti.setSelectionRange(at, at); } catch (e) {} }
     return true;
   }
   document.addEventListener("input", e => { const el = e.target; if (el && el.matches && el.matches(SUGGEST_SEL)) updateSuggest(el); });

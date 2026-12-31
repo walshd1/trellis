@@ -19,7 +19,7 @@
  * Tests: test/industry-gaps.smoke.js (IG-57), test/industry-gaps.test.js (IGU-50).
  */
 (function () {
-  const M = TrellisEdgeless; // lib/edgeless-model.js (start-up)
+  const M = TrellisEdgeless; // lib/edgeless-model.js (loaded before this file)
   const MAX_BYTES = 5e6, SIDES = { top: [0.5, 0], right: [1, 0.5], bottom: [0.5, 1], left: [0, 0.5] };
   const PRESET = { red: "1", orange: "2", yellow: "3", green: "4", teal: "5", blue: "5", purple: "6" }, NAMED = [null, "red", "orange", "yellow", "green", "teal", "purple"];
   const int = v => Math.round(Number(v) || 0);

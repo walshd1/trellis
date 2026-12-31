@@ -213,7 +213,7 @@ const AppflowyPages = (() => {
     if (d.kind === "page") persistNow(); scheduleRender();
   }
   /** Append a block (or text) to a document's body. */
-  function appendToDoc(key, text) { const d = docOf(key); if (!d) return; const b = String(d.body || "").replace(/\s+$/, ""); d.setBody((b ? b + "\n\n" : "") + text); delete docSegs[key]; if (d.kind === "page") persistNow(); scheduleRender(); }
+  function appendToDoc(key, text) { const d = docOf(key); if (!d) return; const b = String(d.body || "").trimEnd(); d.setBody((b ? b + "\n\n" : "") + text); delete docSegs[key]; if (d.kind === "page") persistNow(); scheduleRender(); }
 
   /* ---------- the editor ---------- */
   const hasAFE = () => typeof AFE === "object" && AFE && typeof AFE.mount === "function";

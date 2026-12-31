@@ -130,6 +130,9 @@
    "area": "settings",
    "note": "The AI Features switch and the start-up stubs of the \"ai\" Lazy group (d-ai), at js/ai/ai-writer.js's old slot."
   },
+  "js/settings/theme-files-ui.js": {
+   "area": "settings"
+  },
   "js/settings/theme-files.js": {
    "area": "settings",
    "note": "Theme files, font and text size, split out of js/ai/ai-writer.js (d-ai) so they stay at start-up."
@@ -545,6 +548,9 @@
    "area": "calendar",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. Its Hooks \"task:saved\" listener (step 5; it wrapped saveTask) runs after js/sync/sync-settings.js's; its Google Calendar filter is a Pipes \"gcal:raw\" stage (step 5)."
   },
+  "js/integrations/task-sources-run.js": {
+   "area": "integrations"
+  },
   "js/integrations/task-sources.js": {
    "area": "integrations",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are Sources in js/integrations/sources.js."
@@ -746,6 +752,9 @@
    "area": "ai",
    "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load later, at wave5-ui.js's and wave9-ai.js's slots)."
   },
+  "js/integrations/gmail-capture.js": {
+   "area": "integrations"
+  },
   "js/integrations/google-connectors.js": {
    "area": "integrations",
    "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 6 to 8 (the plan's integrations/email-capture.js and calendar/google-overlay.js). Section 8 (one SETTINGS_SECTIONS push of the sync, appearance, ai, email and gcal entries, ACT px-ai-suggest / px-lang and the AFTER hook that re-applies the language and injects the mic) stays last, as before; step 5's ordered registries can hand each entry to its feature file."
@@ -843,6 +852,9 @@
   },
   "js/core/store.js": {
    "area": "core"
+  },
+  "js/sync/sync-delta-state.js": {
+   "area": "sync"
   },
   "js/sync/sync-delta.js": {
    "area": "sync"
@@ -960,6 +972,9 @@
   "js/settings/list-themes.js": {
    "area": "settings",
    "note": "From js/ui-extra.js (step 3), at its slot in section order. Creates window.UX (the merged test hook; helpers shared as UX._h). js/settings/list-backgrounds.js (wave5-big's synced photos, loads later) builds on it."
+  },
+  "js/tasks/rich-text-edit.js": {
+   "area": "tasks"
   },
   "js/tasks/rich-text-editor.js": {
    "area": "tasks",
@@ -1959,6 +1974,9 @@
   "js/tasks/checklist.js": {
    "area": "tasks",
    "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): its Hooks \"drawer:close\" / \"drawer:open\" listeners (open: prio 10, first) replace its closeDrawer / openDrawer wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part. wave7-ui.js's checklist section comes first (step 3); it also creates the #w7uLive region the file's say() writes to (wave7-ui.js did at its end)."
+  },
+  "js/settings/quick-tour-ui.js": {
+   "area": "settings"
   },
   "js/settings/quick-tour.js": {
    "area": "settings",

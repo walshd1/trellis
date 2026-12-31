@@ -3,7 +3,10 @@
 const Csl = (() => {
   const ENT = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
   /** Decode XML character references and the named entities a CSL file uses. */
-  const ent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] != null ? ENT[e] : m));
+  const ent = s => String(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => {
+    if (e[0] !== "#") return Object.hasOwn(ENT, e) ? ENT[e] : m;
+    const n = /^#x/i.test(e) ? parseInt(e.slice(2), 16) : +e.slice(1); return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m; // no such character: left as written (it threw)
+  });
   /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element (or the tag asked for, e.g. "locale") {name, attrs, kids} or null. */
   function parseXml(src, tag) {
     const s = String(src || "").replace(/^﻿/, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
@@ -14,7 +17,7 @@ const Csl = (() => {
       if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
       const el = { name: m[2].replace(/^\w+:/, ""), attrs: {}, kids: [] };
       m[3].replace(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (x, k, a, b) => { el.attrs[k] = ent(a != null ? a : b); return x; });
-      stack[stack.length - 1].kids.push(el); if (!m[4]) stack.push(el);
+      stack[stack.length - 1].kids.push(el); if (!m[4] && stack.push(el) > 200) return null; // no style is nested this deep (reading it overflowed the stack)
     }
     const want = tag || "style"; const find = n => { if (n.name === want) return n; for (const k of n.kids || []) { const r = k.name !== "#text" && find(k); if (r) return r; } return null; };
     return find(root);
@@ -128,7 +131,7 @@ const Csl = (() => {
     /* ---- names ---- */
     function initials(given, w, hyph) {
       if (w == null) return given;
-      return String(given || "").split(/\s+/).filter(Boolean).map(part => part.split("-").map(p => (p ? p[0].toUpperCase() + w : "")).join(hyph === false ? "" : "-")).join(w.endsWith(" ") ? "" : "").replace(/\s+$/, "");
+      return String(given || "").split(/\s+/).filter(Boolean).map(part => part.split("-").map(p => (p ? p[0].toUpperCase() + w : "")).join(hyph === false ? "" : "-")).join(w.endsWith(" ") ? "" : "").trimEnd();
     }
     function oneName(n, i, o) {
       if (n.literal) return n.literal;
@@ -148,7 +151,7 @@ const Csl = (() => {
       if (strs.length === 1 || !andT) return strs.join(delim);
       const dpl = o["delimiter-precedes-last"] || "contextual"; const lastInv = o.nso === "all" || (o.nso === "first" && strs.length - 2 === 0);
       const useDelim = dpl === "always" || (dpl === "contextual" && strs.length > 2) || (dpl === "after-inverted-name" && lastInv);
-      return strs.slice(0, -1).join(delim) + (useDelim ? delim.replace(/\s+$/, "") + " " : " ") + andT + " " + strs[strs.length - 1];
+      return strs.slice(0, -1).join(delim) + (useDelim ? delim.trimEnd() + " " : " ") + andT + " " + strs[strs.length - 1];
     }
     function renderNames(el, it, cx) {
       const vars = String(el.attrs.variable || "").split(/\s+/).filter(Boolean);
@@ -233,7 +236,7 @@ const Csl = (() => {
     }
     const newCx = o => Object.assign({ vc: 0, vn: 0, depth: 0, used: new Set() }, o);
     const out3 = rs => {
-      const trim = s => s.replace(/\s+$/, "").replace(/\s{2,}/g, " ").replace(/([.,;:])\1+/g, "$1").replace(/\.\./g, ".");
+      const trim = s => s.trimEnd().replace(/\s{2,}/g, " ").replace(/([.,;:])\1+/g, "$1").replace(/\.\./g, ".");
       // merge neighbouring runs with the same formatting
       const m = []; rs.forEach(r => { const l = m[m.length - 1]; if (l && l.i === r.i && l.b === r.b) l.t += r.t; else m.push(Object.assign({}, r)); });
       const md = m.map(r => (r.b ? "**" : "") + (r.i ? "*" : "") + mdEsc(r.t) + (r.i ? "*" : "") + (r.b ? "**" : "")).join("");
@@ -244,7 +247,7 @@ const Csl = (() => {
     const cmpKeys = (x, y) => { for (let i = 0; i < x.length; i++) { const a = x[i].t, b = y[i].t; if (a === b) continue; if (!a) return 1; if (!b) return -1; const r = /^\d+$/.test(a) && /^\d+$/.test(b) ? +a - +b : a.localeCompare(b); return x[i].desc ? -r : r; } return 0; };
     /** Bibliography order (the numbers of a numeric style follow it): sorted by the bibliography's <sort>, else citation order. */
     function order(keys, lib) {
-      const ks = [...new Set(keys)].filter(k => lib[k]); if (!bib || !kid(bib, "sort")) return ks;
+      const ks = [...new Set(keys)].filter(k => Object.hasOwn(lib, k)); if (!bib || !kid(bib, "sort")) return ks;
       const withK = ks.map((k, i) => ({ k, i, s: sortKeys(bib, lib[k], {}) })); withK.sort((a, b) => cmpKeys(a.s, b.s) || a.i - b.i); return withK.map(x => x.k);
     }
     const numOf = (key, cx) => { const o = cx && cx.order ? order(cx.order, cx.lib || {}) : null; const i = o ? o.indexOf(key) : -1; return i >= 0 ? i + 1 : 0; };
@@ -253,7 +256,7 @@ const Csl = (() => {
     function cluster(items, lib, narrative, cx0) {
       const cx = Object.assign({ lib }, cx0 || {}); if (!cx.order) cx.order = items.map(c => c.key);
       const layout = kid(cit, "layout"); const la = layout.attrs;
-      let list = items.map((c, i) => ({ c, i, it: lib[c.key] }));
+      let list = items.map((c, i) => ({ c, i, it: Object.hasOwn(lib, c.key) ? lib[c.key] : undefined }));
       const miss = list.filter(x => !x.it).map(x => x.c.key);
       const csort = kid(cit, "sort"); if (csort) list.sort((a, b) => (!a.it || !b.it ? a.i - b.i : cmpKeys(sortKeys(cit, a.it, { num: numOf(a.c.key, cx) }), sortKeys(cit, b.it, { num: numOf(b.c.key, cx) })) || a.i - b.i));
       const one = x => {
@@ -275,7 +278,7 @@ const Csl = (() => {
     }
     /** One bibliography entry → {md, html, text}. cx.order: keys in citation order (numbers). */
     function entry(it, cx0) {
-      const cx = cx0 || {}; if (!bib) { const r = cluster([{ key: it.id }], { [it.id]: it }, false, cx); return { md: mdEsc(r.text), html: escH(r.text), text: r.text }; }
+      const cx = cx0 || {}; if (!bib || !kid(bib, "layout")) { const r = cluster([{ key: it.id }], { [it.id]: it }, false, cx); return { md: mdEsc(r.text), html: escH(r.text), text: r.text }; }
       const layout = kid(bib, "layout"); const rs = seq(layout.kids, it, newCx({ ys: ysOf(it.id, cx), num: numOf(it.id, Object.assign({ lib: { [it.id]: it } }, cx, { lib: Object.assign({ [it.id]: it }, cx.lib || {}) })) || 1, areaOpts: pickInh(bib) }));
       return out3(fmt(rs, layout.attrs));
     }

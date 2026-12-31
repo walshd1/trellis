@@ -279,7 +279,7 @@ declare var TrellisCrdt: typeof import("../js/sync/crdt.js");
 declare var SyncFresh: typeof import("../js/sync/freshness.js");
 declare var SyncRot: any; // js/sync/sync-rot.js (lazy)
 declare var TrellisSyncChannels: typeof import("../js/sync/sync-channels.js");
-declare var TrellisDeltaSync: typeof import("../js/sync/sync-delta.js");
+declare var TrellisDeltaSync: typeof import("../js/sync/sync-delta-state.js");
 declare var FolderFSA: typeof import("../js/sync/folder-fsa.js");
 declare var TrellisSyncTransports: typeof import("../js/sync/sync-transports.js");
 declare var SyncE2E: typeof import("../js/sync/sync.js")["SyncE2E"];

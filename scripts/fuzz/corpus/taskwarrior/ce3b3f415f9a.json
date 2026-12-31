@@ -1,0 +1,13 @@
+{
+ "target": "taskwarrior",
+ "sig": "PropertyError: toPlan → toExport → toPlan keeps the titles @ ",
+ "found": {
+  "seed": "9103",
+  "iter": 1708
+ },
+ "note": "Medium: a series whose repeat cannot be read was exported as loose tasks. Fixed in js/taskwarrior/tw-format.js.",
+ "input": {
+  "fmt": "tw",
+  "text": "[{\"id\":1,\"description\":\"Z\",\"depations\":[{\"entry\":\"20261102T1015ur with Sam\"}],\"estimate\":\"lar00-00000T090000Z\",\"status\":\"recurring\",\"recur\":\"monthlymontmont-+\",\"uuid\":\"c3d4e5f6-0000-4000-8000-000000000003\",\"urgency\":0},{\"id\":null,\"description\":\"Pay renty\",\"due\":\"20261201T090000Z\",\"parent\":\"c3d4e5f6-0000-4000-8000-000000000003\",\"imad\":\"ng\",\"uuid\":\"f6a7b8c9-0000-4000-8000-000000000006\",\"urgency\":5.2}]"
+ }
+}

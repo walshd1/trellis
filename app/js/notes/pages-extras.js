@@ -37,7 +37,7 @@ const PagesX = (() => {
   function moveTo(kind, id) {
     const m = moving; moving = null; if (!m) return false; const nodes = m.nodes.filter(n => n.isConnected); if (!nodes.length) return false;
     const md = nodes.map(n => AFE.blockMd(n)).join("\n\n").trim(); if (!md) return false;
-    const join = b => String(b || "").replace(/\s+$/, "") + (String(b || "").trim() ? "\n\n" : "") + md;
+    const join = b => String(b || "").trimEnd() + (String(b || "").trim() ? "\n\n" : "") + md;
     const name = kind === "task" ? (S.tasks[id] || {}).title : AFP.get(id) ? AFP.titleOf(AFP.get(id)) : "";
     if (kind === "task") { const t = S.tasks[id]; if (!t) return false; updateTask(id, { notes: join(t.notes) }); }
     else { const p = AFP.get(id); if (!p || p.locked) return false; AFP.update(id, { body: join(p.body) }); }

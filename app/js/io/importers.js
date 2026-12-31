@@ -38,11 +38,12 @@ const Importers = (() => {
   }
 
   /** Drop null and undefined items from every array of parsed JSON, in place, and return it (importers-more.js, jira-omni.js:
-   *  fuzzing found readers that crashed on a null record in a list). */
+   *  fuzzing found readers that crashed on a null record in a list). A "toString" or "valueOf" key goes too: with one, String()
+   *  of the object throws and the whole import failed. */
   function tidy(v, depth = 0) {
     if (!v || typeof v !== "object" || depth > 64) return v;
     if (Array.isArray(v)) { for (let i = v.length - 1; i >= 0; i--) { if (v[i] == null) v.splice(i, 1); else tidy(v[i], depth + 1); } }
-    else for (const k of Object.keys(v)) tidy(v[k], depth + 1);
+    else for (const k of Object.keys(v)) { if (k === "toString" || k === "valueOf") delete v[k]; else tidy(v[k], depth + 1); }
     return v;
   }
   /** The strings trimmed and lower-cased, without empties or duplicates. */

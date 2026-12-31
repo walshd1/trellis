@@ -17,7 +17,7 @@ const GROUPS = {
   places: { files: ["js/projects/places.js"], key: "featPlaces" }, // off by default (G14; test/places.smoke.js)
   gallery: { files: ["js/tasks/template-gallery.js", "js/tasks/template-gallery-categories.js"], global: "galleryHTML", key: "featGallery" },
   reports: { files: ["js/views/reports.js"], key: "featReports" },
-  whiteboard: { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js",
+  whiteboard: { files: ["lib/edgeless-model.js", "lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js",
     "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js", "js/whiteboard/edgeless-mindmap.js",
     "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js", "js/whiteboard/edgeless-note-order.js",
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
@@ -38,7 +38,7 @@ const GROUPS = {
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js", "js/projects/form-logic.js", "js/projects/formula.js", "js/projects/prop-types-more.js"], always: true }, // no switch: the database views (Tier 2)
   editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js", "js/notes/page-readtime.js", "js/notes/page-folds.js", "js/notes/page-links.js", "js/notes/page-bookmarks.js", "js/notes/page-news.js", "js/notes/page-suggest.js", "js/notes/page-langs.js", "js/notes/page-mail.js", "js/notes/wiki-extras.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
   zkview: { files: ["js/notes/zettel-views.js"], always: true }, // no switch: the slip-box views (js/notes/zettel.js, notes start-up split; at boot while Zettelkasten mode is on, else on first use)
-  cite: { files: ["js/notes/citations.js", "js/notes/csl.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
+  cite: { files: ["js/notes/citations-core.js", "js/notes/citations.js", "js/notes/csl.js", "js/io/pdf-writer.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
   review: { files: ["js/review/review-wizard.js"], always: true }, // no switch: Weekly / Daily Review and the review overview (js/review/flows.js)
   sweep: { files: ["js/review/mind-sweep.js"], always: true }, // no switch: Mind Sweep and Paste list (js/review/flows.js)
@@ -104,6 +104,11 @@ const GROUPS = {
   pnpages: { files: ["js/tasks/planning-pages.js"], always: true }, // Forecast and Projects outline (js/tasks/planning.js)
   vwpages: { files: ["js/views/views-pages.js"], always: true }, // history, trash and progress pages (js/views/views.js)
   trackers: { files: ["js/integrations/tracker-sources.js"], always: true }, // Jira / OpenProject / Azure DevOps / Linear runners (js/integrations/task-sources.js)
+  sources: { files: ["js/integrations/task-sources-run.js"], always: true }, // task source sync and its settings (js/integrations/task-sources.js)
+  gmail: { files: ["js/integrations/gmail-capture.js"], always: true }, // Gmail capture on claude.ai (js/integrations/google-connectors.js)
+  "theme-files": { files: ["js/settings/theme-files-ui.js"], always: true }, // font, custom theme and theme file settings (js/settings/theme-files.js)
+  richnotes: { files: ["js/tasks/rich-text-edit.js"], always: true }, // the rich-text notes editor; "drawer" and "editor" need it (js/tasks/rich-text-editor.js)
+  tour: { files: ["js/settings/quick-tour-ui.js"], always: true }, // the quick tour (js/settings/quick-tour.js)
   // Start-up weight split (test/startup-lazy.smoke.js): no switch; loaded on first use or when idle.
   pjpages: { files: ["js/projects/project-pages-ui.js"], always: true }, // projects list page, project header, list / kanban / table views and modals (js/projects/project-pages.js)
   drawer: { files: ["js/tasks/drawer-ui.js"], always: true }, // the task drawer's body, editors and handlers (js/tasks/drawer.js)
@@ -234,7 +239,7 @@ const tagsOf = (ev, files) => ev(fs => fs.filter(f => document.querySelector(`sc
     ok(await ev(() => Lazy.on("database") && !Lazy.list().find(g => g.id === "database").key), "database: always on (no key)");
     ok(await ev(() => Lazy.on("calendar") && !Lazy.list().find(g => g.id === "calendar").key), "calendar: always on (no key; the calendar page, loaded on first draw or when idle)");
     // The page and tracker groups that left start-up (startup-split.test.js; pjpages and drawer: startup-lazy.smoke.js): no switch; loaded on first use or when idle.
-    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas", "coach", "pjpages", "drawer"]; // coach: its own switch is settings.coachMode, on the Coach page
+    const PAGES = ["sppages", "ttpages", "spvpages", "pnpages", "vwpages", "trackers", "agendas", "coach", "pjpages", "drawer", "sources", "gmail", "theme-files", "tour", "richnotes"]; // coach: its own switch is settings.coachMode, on the Coach page
     ok(await ev(ids => ids.every(id => Lazy.on(id) && !Lazy.list().find(g => g.id === id).key), PAGES), "page and tracker groups: always on (no key; loaded on first use)");
     // Settings sections that left start-up (Lazy.settings): no switch; each loads when Settings first draws its section.
     const SECTIONS = ["w10i-hooks", "io-backup", "w5b-imp", "mg-settings", "ox-hol", "w10i-push", "zk-settings", "w10u-display", "tt-pomo", "fx-url", "w5b-bg", "vx-track", "w11x-rot", "w10d-daterem", "plr-notif", "w5b-wl", "tt-lists", "w5b-wssync", "vx-badge", "fd-play", "ox-sync", "tw2", "w10d-push", "w11n", "twa", "dxr-editor", "fd-dates", "vx-logbook", "w5b-sandbox", "ox-forecast", "w9u-thkeys", "w5u-lists", "spv-add", "datefmt"];

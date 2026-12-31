@@ -3,6 +3,7 @@
    Run: node app/test/csl-citations.smoke.js   (ONLY=W12N-03 runs one) */
 "use strict";
 const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const DATA = path.join(__dirname, "perf-data.js");
@@ -252,7 +253,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
       S.settings.w11sBib = { ahrens2017: { id: "ahrens2017", type: "book", title: "How to Take Smart Notes", author: [{ family: "Ahrens", given: "Sönke" }], issued: { "date-parts": [[2017]] }, publisher: "CreateSpace" }, clear2018: { id: "clear2018", type: "book", title: "Atomic Habits", author: [{ family: "Clear", given: "James" }], issued: { "date-parts": [[2018]] } } };
       saveSettings(); const n = ZK.createNote({ title: "Cites", type: "permanent", body: "Claim [@clear2018, p. 5] and [@ahrens2017]. Again [@clear2018]." }); W9P.flush(); return n.id;
     });
-    await go("page-" + pid); await settle(p);
+    await go("page-" + pid); await lazyIdle(p); await settle(p); // the citation code loads with the first page that cites
     const opts = await ev(() => [...document.querySelectorAll('.w11s-refs select[data-act-change="w11s-style"] option')].map(o => o.value));
     ok(["chicago", "apa", "ieee", "harvard"].every(x => opts.includes(x)), "the style menu has Chicago, APA, IEEE and Harvard: " + opts);
     await p.selectOption('.w11s-refs select[data-act-change="w11s-style"]', "ieee"); await settle(p);

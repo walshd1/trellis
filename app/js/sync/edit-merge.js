@@ -67,7 +67,7 @@ const EditMerge = (() => {
     return null;
   }
   /** Both changed the same lines: the stored text stays whole and the editor's changed lines follow it. @param {string} b @param {string} m @param {string} c */
-  function keepBoth(b, m, c) { const x = run(b.split("\n"), m.split("\n")).ins.join("\n").trim(); return x ? c.replace(/\s+$/, "") + "\n\n" + x : c; }
+  function keepBoth(b, m, c) { const x = run(b.split("\n"), m.split("\n")).ins.join("\n").trim(); return x ? c.trimEnd() + "\n\n" + x : c; }
   const CONFLICT = "This text was changed elsewhere at the same place you edited. Both versions were kept: yours follows the other.";
   function conflict() { try { toast(LX("em.conflict", CONFLICT)); } catch (e) { /* no view (unit tests) */ } }
   /** @template T, D @param {() => T} f @param {D} [d] @returns {T | D | undefined} */

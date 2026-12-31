@@ -121,7 +121,7 @@
       closeModal(); return W.AFA.toReview([id === "__new" ? { k: "page.create", f: { title: f.title.value.trim() || IT("chatName", "AI chat"), body: md } } : { k: "page.update", id, f: {}, append: md }]);
     }
     if (id === "__new") { p = W.AFP.create({ title: f.title.value.trim() || IT("chatName", "AI chat"), body: md }); undo = () => { W.AFP.trash(p.id); if (W.AFP.purge) W.AFP.purge(p.id); }; }
-    else { const p0 = W.AFP.get(id); if (!p0) return closeModal(); const before = p0.body || ""; p = W.AFP.update(id, { body: (before.replace(/\s+$/, "") ? before.replace(/\s+$/, "") + "\n\n" : "") + md }); undo = () => W.AFP.update(id, { body: before }); }
+    else { const p0 = W.AFP.get(id); if (!p0) return closeModal(); const before = p0.body || ""; p = W.AFP.update(id, { body: (before.trimEnd() ? before.trimEnd() + "\n\n" : "") + md }); undo = () => W.AFP.update(id, { body: before }); }
     closeModal(); T.lastPageId = p && p.id;
     if (typeof toastActions === "function" && p) toastActions(IT("addedToPage", "Added to “{name}”", { name: (W.AFP.titleOf ? W.AFP.titleOf(p) : p.title) || "" }), [{ label: IT("openPage", "Open page"), run: () => go("page-" + p.id) }, { label: IT("undo", "Undo"), run: undo }]);
     else toast(IT("addedToPage", "Added to “{name}”", { name: (p && p.title) || "" }), undo);

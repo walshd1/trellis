@@ -330,7 +330,7 @@ const blur = p => p.evaluate(() => { if (document.activeElement) document.active
     ok(await ev(a => { const c = document.querySelector(`.afp-seg .afp-mention[data-route="page-${a}"]`); return !!c && c.getAttribute("contenteditable") === "false" && /Target/.test(c.textContent); }, a), "a page mention shows as a chip inside the editor");
     await typeBody(p, " more"); await blur(p); await settle(p);
     ok(await ev(([a, b]) => new RegExp("\\[\\[page:" + a + "\\|Target\\]\\]").test(AFP.get(b).body) && /more/.test(AFP.get(b).body), [a, b]), "editing around the chip keeps the token: " + await ev(b => AFP.get(b).body, b));
-    if (!(await ev(() => typeof AFE === "object" && typeof AFE.registerSlash === "function"))) { ok(true, "builder A's editor is not loaded: slash items not checked"); return; }
+    ok(await ev(() => typeof AFE === "object" && typeof AFE.registerSlash === "function"), "the block editor is loaded");
     await go("page-" + b);
     const ed = await p.$(".afp-seg [contenteditable=true]"); await ed.click(); await p.keyboard.press("End"); await p.keyboard.press("Enter"); await p.keyboard.type("/outline"); await settle(p); await p.keyboard.press("Enter"); await settle(p);
     ok(await ev(b => /\[\[toc\]\]/.test(AFP.get(b).body) && !!document.querySelector(".afp-toc"), b), "slash menu → Outline inserts an outline block");

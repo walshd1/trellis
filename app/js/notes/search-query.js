@@ -227,7 +227,7 @@ const SearchQuery = (() => {
   const escH = s => String(s == null ? "" : s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
   /** The [start, end] ranges of text to highlight for the query's highlight terms (words, phrases, regexes), merged and capped. @param {string} s @param {object[]} hl */
   function ranges(s, hl) {
-    const low = lc(s); const out = [];
+    const low = lc(s.replace(/İ/g, "i")); const out = []; // İ in lower case is two characters: every later mark was one off
     hl.forEach(h => {
       if (h.k === "word") { if (!h.v) return; let i = 0, n = 0; while ((i = low.indexOf(h.v, i)) >= 0 && n++ < 60) { out.push([i, i + h.v.length]); i += h.v.length; } }
       else if (h.k === "re") { const re = new RegExp(h.re.source, h.re.flags.replace(/g/g, "") + "g"); let m, n = 0; const t = s.length > 60000 ? s.slice(0, 60000) : s; while ((m = re.exec(t)) && n++ < 60) { if (!m[0].length) { re.lastIndex++; continue; } out.push([m.index, m.index + m[0].length]); } }

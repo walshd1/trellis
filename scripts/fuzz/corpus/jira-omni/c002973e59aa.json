@@ -1,0 +1,13 @@
+{
+ "target": "jira-omni",
+ "sig": "TypeError: Cannot convert object to primitive value @ app/js/integrations/jira-omni.js",
+ "found": {
+  "seed": "9101",
+  "iter": 1922
+ },
+ "note": "Medium: a \"toString\" key in an OmniFocus record made String() throw and the whole import failed. Fixed in js/io/importers.js tidy().",
+ "input": {
+  "fmt": "ofjson",
+  "text": "{\"metadata\":{\"folders\":[{\"id\":\"f1\",\"name\":\"Work\"},{\"id\":\"f2\",\"name\":\"Clients\",\"parent\":\"f1\"}],\"tags\":[{\"id\":\"g1\",\"name\":\"Pho\"},{\"id\":[0,{\"id\":\"1\"},{\"id\":\"109\"},{\"id\":\"110\"},111,112,113,114,115,116,{\"id\":\"117\"},118,{\"id\":\"119\"},{\"id\":\"120\",\"toString\":\"9999-1734\"},735,{\"id\":\"736\"},{\"id\":\"737\"},{\"id\":\"738\"},739,740,{\"id\":\"741\"},{\"id\":\"742\"},743,{\"id\":\"744\"},{\"id\":\"745\"},746,{\"id\":\"747\"},748,749,750,{\"id\":\"751\"},752,{\"id\":\"753\"},754,{\"id\":\"755\"},756,757,{\"iid\":\"978\"},979,980,{\"id\":\"981\"},982,983,984,{\"id\":\"985\"},986,{\"id\":\"987\"},988,989,990,{\"id\":\"991\"},{\"id\":\"992\"},{\"id\":\"993\"},{\"id\":\"994\"},995,{\"id\":\"996\"},997,998,999],\"name\":\"Someday garden\",\"status\":\"on hold\"}]},\"tasks\":[{\"id\":\"t1\",\"name\":\"Kickoff call\",\"project\":\"p1\",\"\":\"t3\",\"name\":\"Odd repeat\",\"project\":\"p1\",\"repetitionRule\":{\"ruleString\":\"FREQ=MONTHLY;BYDAY=MO;BYSETPOS=2\"}},{\"id\":\"t4\",\"name\":\"Loose action\",\"tags\":[\"Deep Work\"]},{\"id\":\"t5\",\"name\":\"Plant bulbs\",\"project\":\"p2\",\"completed\":true,\"completionDate\":\"2026-10-01T09:00:00Z\"},{\"id\":\"t6\",\"name\":\"Child of t1 via parent\",\"parent\":\"t2\",\"note\":\"has notes\"}]}"
+ }
+}

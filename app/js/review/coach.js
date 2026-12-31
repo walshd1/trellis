@@ -195,7 +195,7 @@
     const v = n => (f[n] ? f[n].value.trim() : ""); const patch = {}; const notes = [];
     if (v("done")) notes.push(IT("doneMeans", "Done means: {text}", { text: v("done") }));
     const plan = C.ifThen(v("when"), v("what"), [IT("ifWord", "If"), IT("thenWord", "then I will")]); if (plan) notes.push(plan);
-    if (notes.length) patch.notes = (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + notes.join("\n");
+    if (notes.length) patch.notes = (t.notes ? t.notes.trimEnd() + "\n\n" : "") + notes.join("\n");
     if (v("step")) patch.steps = [{ id: newId(), text: v("step"), done: false }].concat(t.steps || []);
     if (Object.keys(patch).length) updateTask(t.id, patch);
     if (plan) used("ifThen", t.id);
@@ -247,7 +247,7 @@
   ACT["coach-ask"] = (el, e, c) => { const [k, v] = c.v.split(":"); const a = U().s.a; if (k === "needed") { U().s.a = { needed: v }; } else a[k] = v; renderBody(); };
   ACT["coach-ask-skip"] = () => { const s = U().s; s.n.skipped = (s.n.skipped || 0) + 1; s.i++; s.a = {}; renderBody(); };
   const sub = e => { const b = e && /** @type {any} */ (e).submitter; return b ? b.value : ""; };
-  const addNote = (t, line) => updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + line });
+  const addNote = (t, line) => updateTask(t.id, { notes: (t.notes ? t.notes.trimEnd() + "\n\n" : "") + line });
   ACT["form:coach-ask-cost"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; const text = f.cost.value.trim(); s.a.cost = sub(e) || "matters"; s.a.costText = text; if (t && text && s.a.cost !== "nothing") addNote(t, IT("costNote", "If this is never done: {text}", { text })); renderBody(); };
   ACT["form:coach-ask-when"] = (f, e) => { const s = U().s; const t = S.tasks[s.ids[s.i]]; if (!t) return; const d = f.when.value; if (sub(e) === "none" || !d) s.a.when = "none"; else { s.a.when = d; updateTask(t.id, { due: d }); } renderBody(); };
   ACT["form:coach-ask-next"] = (f, e) => { const t = S.tasks[f.dataset.id]; const step = f.step.value.trim(); if (!t || !step) return; updateTask(t.id, { steps: [{ id: newId(), text: step, done: false }].concat(t.steps || []), status: t.status === "inbox" ? "next" : t.status }); used("next", t.id); if (sub(e) === "five") { U().s = null; startFive(t.id); } else nextAsk("kept"); };
@@ -286,7 +286,7 @@
   ACT["form:coach-woop"] = (f, e) => {
     const t = S.tasks[f.dataset.id]; if (!t) return;
     const text = C.woop(f.outcome.value, f.obstacle.value, f.plan.value, [IT("wOutWord", "Best outcome:"), IT("wObsWord", "What could get in the way:"), IT("ifWord", "If"), IT("thenWord", "then I will")]);
-    if (text) { updateTask(t.id, { notes: (t.notes ? t.notes.replace(/\s+$/, "") + "\n\n" : "") + text }); used("woop", t.id); }
+    if (text) { updateTask(t.id, { notes: (t.notes ? t.notes.trimEnd() + "\n\n" : "") + text }); used("woop", t.id); }
     const sub = e && /** @type {any} */ (e).submitter; U().s = null;
     if (sub && sub.value === "five") startFive(t.id); else { toast(IT("saved", "Saved on the task.")); render(); }
   };

@@ -302,7 +302,7 @@ function withTime(w, src) {
 function newest(r, t) {
   const o = { ...r }; const c = clkOf(r);
   if (!c && r._clk && typeof r._clk === "object" && r._clk["@"] === t) t++;
-  o.updatedAt = t; if (c) o._clk = Object.assign({}, c, { "@": t });
+  o.updatedAt = t; if (c) o._clk = { ...c, "@": t };
   return o;
 }
 function overruled(live, del) {

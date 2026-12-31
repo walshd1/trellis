@@ -113,6 +113,7 @@
      XO-61 duplicate a project with sub-projects, alert notes, note-list route meta, the planner's view filters */
 "use strict";
 const { browserType: chromium, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const fs = require("fs");
@@ -248,7 +249,7 @@ const sideSig = p => p.ev(() => {
       if (window.OrgPlugins) OrgPlugins.running = { fake: { name: "Fake", commands: [{ id: "hello", label: "Say hello" }] } };
       openPalette();
     });
-    await p.wait(300);
+    await p.wait(300); await lazyIdle(p); // the settings index is built again once every section's file is in
     // "Starter space (AI)": js/ai/chat.js (AI builder), registered at chat.js's slot
     same(await p.ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "theme"; return Plane.palAll().filter(x => ["Commands", "Navigate", "Help", "Create"].includes(x.group)).map(x => x.group + ":" + x.label); }).then(l => l.slice(l.indexOf("Commands:Lock now"))), "palette entries from PAL_EXTRA");
     same(await p.ev(() => PAL_EXTRA.map(x => (x.w7d ? "w7d:" : x.w10u ? "w10u:" : x.w11s ? "w11s:" : x.zk ? "zk:" : "") + x.group).filter((x, i, a) => x !== a[i - 1])), "PAL_EXTRA in order (runs collapsed: how many settings-search entries there are depends on lazily loaded sections)");
@@ -1109,6 +1110,7 @@ const sideSig = p => p.ev(() => {
   });
 
   await T("XO-46", async (p, ok, same) => {
+    await p.ev(() => Lazy.load("sources")); // the task sources section (js/integrations/task-sources-run.js)
     same(await p.ev(() => {
       localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "xo", name: "XO", code: "console.log(1)", on: true }] }));
       OrgPlugins.sync(); const f = document.querySelector('#oxPluginHost iframe[data-plugin="xo"]'); const s = f ? f.srcdoc : "";
@@ -1749,7 +1751,7 @@ const sideSig = p => p.ev(() => {
     same(await p.ev(async () => {
       const out = []; const E = xoK.el;
       S.settings.zk = { on: true }; saveSettings();
-      out.push("bib import " + JSON.stringify(ZK.importFiles([{ name: "refs.bib", text: "@book{knuth84, title={Literate Programming}, author={Knuth, Donald}, year={1984}}" }, { name: "Note one.md", text: "# Note one\nbody [@knuth84]" }]).map(x => typeof x === "object" ? Object.keys(x).length : x)) + " " + JSON.stringify(window.W11S && W11S.lastBibImport || null));
+      out.push("bib import " + JSON.stringify(ZK.importFiles([{ name: "refs.bib", text: "@book{knuth84, title={Literate Programming}, author={Knuth, Donald}, year={1984}}" }, { name: "Note one.md", text: "# Note one\nbody [@knuth84]" }]).map(x => typeof x === "object" ? Object.keys(x).length : x)) + " " + JSON.stringify(window.W11S && await W11S.lastBibImport || null));
       const pg = AFP.create({ title: "Plain page", body: "Cites [@knuth84] here" });
       const note = ZK.createNote({ title: "A note", body: "note body [@knuth84]", type: "permanent" });
       const box = ZK.boxPage ? ZK.boxPage() : null;
@@ -1914,7 +1916,7 @@ const sideSig = p => p.ev(() => {
   // rows, plug-in objects and calls, view groupers and property hooks, the desktop folder in an isolated workspace
   await T("XO-69", async (p, ok, same) => {
     await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // the vx-ics settings rows: js/calendar/subscriptions-ui.js (the "calendar" Lazy group)
-    await p.ev(() => Promise.all(["tt-pomo", "vx-badge"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js)
+    await p.ev(() => Promise.all(["tt-pomo", "vx-badge", "sources"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js, js/integrations/task-sources-run.js)
     same(await p.ev(async () => {
       const out = []; const E = xoK.el; const thm = () => JSON.stringify((S.settings.listThemes || {}).inbox || null);
       const sub = () => (document.querySelector("#modalWrap .ux-theme-modal .sub") || {}).textContent || "-";

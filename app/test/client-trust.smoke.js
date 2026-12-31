@@ -140,8 +140,7 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
         return { calls };
       } finally { TrellisSpaces.api = api0; TrellisSpaces.spacePath = sp0; document.getElementById("modalWrap") && typeof closeModal === "function" && closeModal(); }
     });
-    if (shr) ok(shr.calls === 0, "a project-role change from a control outside the sharing dialog does nothing");
-    else ok(true, "sharing dialog not built in this page: skipped");
+    ok(shr && shr.calls === 0, "a project-role change from a control outside the sharing dialog does nothing: " + JSON.stringify(shr));
     const sp = await ev(async () => {
       if (typeof TrellisSpaces !== "object" || !TrellisSpaces.loadUI) return null;
       const UI = await TrellisSpaces.loadUI();
@@ -150,10 +149,10 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
       const s = document.createElement("select"); s.dataset.actChange = "spu-role"; s.dataset.v = "m1"; s.innerHTML = "<option value=admin>admin</option>"; document.body.appendChild(s); s.dispatchEvent(new Event("change", { bubbles: true }));
       return { r1, r2: UI.view.confirm, root: UI.view.root };
     });
-    if (sp) {
-      ok(sp.r1 == null && sp.r2 == null, "shared-space actions from controls outside the space panel do nothing");
+    {
+      ok(sp && sp.r1 == null && sp.r2 == null, "shared-space actions from controls outside the space panel do nothing");
       ok(await ev(() => typeof ACT["spu-role-ok"] === "function"), "a role change has its own confirm action");
-    } else ok(true, "shared spaces not built in this page: skipped");
+    }
   });
 
   await T("SEC-CU02", async ({ p, ok, ev }) => {

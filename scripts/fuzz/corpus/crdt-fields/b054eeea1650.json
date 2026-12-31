@@ -1,0 +1,22 @@
+{
+ "target": "crdt-fields",
+ "sig": "PropertyError: merged record._clk is not a plain object @ ",
+ "found": {
+  "seed": "9102",
+  "iter": 1905
+ },
+ "note": "Low: Object.assign gave a record's clocks the prototype a \"__proto__\" key named (the key is dropped before a snapshot gets here). Fixed in lib/sync-merge.js.",
+ "input": {
+  "x": {
+   "updatedAt": 1795003036161,
+   "_clk": {
+    "@": 1795003036161,
+    "__proto__": {}
+   }
+  },
+  "y": {
+   "updatedAt": 1795003053303,
+   "deletedAt": 1795002301033
+  }
+ }
+}

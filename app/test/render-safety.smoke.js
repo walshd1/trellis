@@ -115,7 +115,7 @@ const T = async (id, fn, o = {}) => {
   await T("W11X-S04", async ({ ev, wait, ok }) => {
     // transclusion (js/notes/wikilinks.js ![[Note]]), when that module is present
     const has = await ev(() => !!window.W11N);
-    if (!has) { ok(true, "transclusion module not loaded: skipped"); return; }
+    ok(has, "the transclusion module is loaded");
     const id = await ev(P => { AFP.create({ title: "Evil source", body: P }); return AFP.create({ title: "Host", body: "Before\n\n![[Evil source]]\n\nAfter" }).id; }, PAYLOADS);
     await ev(id => go("page-" + id), id); await wait(800);
     const r = await ev(() => ({ bad: __AUDIT(document.getElementById("viewBody") || document.body), emb: !!document.querySelector(".w11n-embed") }));

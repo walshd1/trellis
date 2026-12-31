@@ -93,6 +93,13 @@ any failure can be reproduced) and is meant for an hour on a spare machine. Add 
 | `zip` | js/io/zip.js reader and writer | only the reader's own errors; entries have string names and bytes within the bomb limits; write → read round trip |
 | `odf` | lib/docmodel.js, lib/odf.js, lib/ooxml.js, `TrellisOdf.clean` | no throw; every XML part well-formed; no spreadsheet formulas; clean() output parses and cleaning again removes nothing |
 | `parse` | js/core/parse.js quick add (every style) and the filter language | no throw or hang; string titles, real dates, a repeat rule `Recur.next` accepts; compiled filters never throw |
+| `formula` | js/projects/formula.js (formula properties) | no throw; an error has words; a value is a text, yes / no or a finite number; a generated sum gives the value worked out separately |
+| `citations` | js/notes/citations-core.js (BibTeX, CSL JSON, `[@key]`), js/notes/csl.js (styles, locales) | no throw or hang; entries are plain data; citations lie inside the text; rendered HTML holds formatting tags only |
+| `search-query` | js/notes/search-query.js | no throw or hang; marking keeps the text; highlights lie in order inside it; a generated AND / OR / NOT query agrees with its tree |
+| `cli` | server/src/cli (filters, modifications, `calc`, `track`, id words, aliases) | only worded usage errors; dates are real; durations finite; intervals end after they start |
+| `slip-box` | js/notes/zettel.js (front matter, links, IDs), js/review/agenda-core.js (outlines, transcripts) | no throw; the body is the end of the file; an unchanged link leaves the note; new IDs are valid; an outline reads back the same |
+| `canvas` | js/io/json-canvas.js, lib/edgeless-model.js | what is read in is a valid board; every box written out reads back |
+| `small-readers` | link previews, HTML e-mail, map links, signature headers, Outlook CSV, durations | no throw; images are web addresses; no tag left in a mail; positions on the globe; headers read back |
 | `recur` | js/core/recur.js | RRULE round trip; `next` / `skip` / `occurrences` finish, give valid dates in range |
 | `safejson` | SafeJSON, settings-file shapes | known refusal codes only; no false refusal; no prototype keys; round trip; `check()` keeps only known keys |
 | `sync-merge` | lib/sync-merge.js on three devices | commutative, idempotent, absorbing; pairwise syncs converge and stay put; hostile snapshots never throw |

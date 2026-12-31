@@ -14,7 +14,7 @@ const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const DRAWER_BEFORE = [], DRAWER_AFTER = [];
 /* The drawer's body, editors and ACT handlers are js/tasks/drawer-ui.js, the Lazy group "drawer" (no switch; loaded when the
    browser is idle, or when a task is first opened or a drawer ACT runs). */
-Lazy.group("drawer", { files: ["js/tasks/drawer-ui.js"], eager: "idle", kb: 57, area: "tasks" });
+Lazy.group("drawer", { files: ["js/tasks/drawer-ui.js"], needs: ["richnotes"], eager: "idle", kb: 57, area: "tasks" });
 /** js/tasks/drawer-ui.js's {H, on} once the group is in, else null. */
 let drawerUI = null;
 /** The drawer-ui.js parts once the group is in ({H: DRAWER_H, on: DRAWER_ON}, its global declarations), else null. */

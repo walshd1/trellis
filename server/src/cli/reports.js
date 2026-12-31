@@ -64,7 +64,7 @@ function calendar(tasks, { now, months = 1, start = null, paint, width = 80 }) {
   const lines = [];
   for (let i = 0; i < grids.length; i += perLine) {
     const row = grids.slice(i, i + perLine);
-    for (let l = 0; l < 8; l++) lines.push(row.map(g => g[l]).join("   ").replace(/\s+$/, ""));
+    for (let l = 0; l < 8; l++) lines.push(row.map(g => g[l]).join("   ").trimEnd());
     lines.push("");
   }
   // legend and the due tasks of the months shown (Taskwarrior calendar.details)

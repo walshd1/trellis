@@ -9,7 +9,8 @@
  * {Name} is a property of the task's project by name (without case), else one of the task's own fields: Title, Status,
  * Priority, Estimate (minutes), Time spent (minutes), Points, Assignee, Start, End, Due, Created, Completed (dates as
  * YYYY-MM-DD). A choice reads as its name, several choices as their names joined by ", ", a checkbox as true or false.
- * A formula may read another formula; one that leads back to itself is an error.
+ * A formula may read another formula; one that leads back to itself is an error. A number too large to hold gives an
+ * empty result; joined text is cut at MAX_TEXT characters.
  * What loads it: the Lazy group "database" (js/projects/database.js; eager "idle"), so it is no start-up code. Registers
  * the property type "formula", an AFDB.pmExtras entry (the Formulas block of the property manager) and the action afx-set.
  * API: AFDB.formula.calc(text, get) → {value, error: null | {key, vars}} (get(name) → the value, or undefined when no
@@ -34,9 +35,10 @@
     return out;
   }
   const LEVELS = [["or"], ["and"], ["=", "!=", "<", "<=", ">", ">="], ["&"], ["+", "-"], ["*", "/", "%"]];
-  /** Read a formula into a tree: ["num", n] | ["str", s] | ["ref", name] | ["call", fn, args] | ["un", op, a] | ["bin", op, a, b]. */
+  const MAX_DEPTH = 100, MAX_TERMS = 1500, MAX_TEXT = 10000;
+  /** Read a formula into a tree (at most MAX_DEPTH brackets, signs and calls deep, so that no formula overflows the stack): ["num", n] | ["str", s] | ["ref", name] | ["call", fn, args] | ["un", op, a] | ["bin", op, a, b]. */
   function parse(src) {
-    const tk = tokens(src); let i = 0;
+    const tk = tokens(src); let i = 0, deep = 0; if (tk.length > MAX_TERMS) fail("syntax", { at: String(tk[MAX_TERMS].v).slice(0, 12) });
     const peek = () => tk[i], isOp = v => !!tk[i] && (tk[i].t === "op" || tk[i].t === "id") && tk[i].v === v;
     const want = v => { if (!isOp(v)) fail(tk[i] ? "syntax" : "end", { at: tk[i] ? String(tk[i].v) : "" }); i++; };
     const level = n => {
@@ -44,7 +46,8 @@
       let a = level(n + 1);
       for (;;) { const op = LEVELS[n].find(isOp); if (!op) return a; i++; a = ["bin", op, a, level(n + 1)]; if (n === 2) return a; }
     };
-    const unary = () => { if (isOp("-") || isOp("not")) { const op = tk[i++].v; return ["un", op, unary()]; } return primary(); };
+    const unary = () => { if (++deep > MAX_DEPTH) fail("syntax", { at: tk[i] ? String(tk[i].v).slice(0, 12) : "" }); const e = signed(); deep--; return e; };
+    const signed = () => { if (isOp("-") || isOp("not")) { const op = tk[i++].v; return ["un", op, unary()]; } return primary(); };
     const primary = () => {
       const t = peek(); if (!t) fail("end");
       i++;
@@ -92,7 +95,7 @@
         if (op === "and") return truthy(go(n[2])) && truthy(go(n[3]));
         if (op === "or") return truthy(go(n[2])) || truthy(go(n[3]));
         const a = go(n[2]), b = go(n[3]);
-        if (op === "&") return text(a) + text(b);
+        if (op === "&") return (text(a) + text(b)).slice(0, MAX_TEXT);
         if (CMP[op]) { const both = typeof a === "number" || typeof b === "number"; if (none(a) || none(b)) return op === "=" ? none(a) && none(b) : op === "!=" ? none(a) !== none(b) : false; return both ? CMP[op](num(a), num(b)) : CMP[op](text(a).toLowerCase(), text(b).toLowerCase()); }
         const x = num(a), y = num(b); if (x == null || y == null) return null;
         const r = MATH[op](x, y); return r == null ? null : Math.round(r * 1e10) / 1e10;
@@ -103,7 +106,7 @@
   /** A formula's value for get, with any error instead of a throw; an empty formula is an empty value. */
   function calc(src, get) {
     const s = String(src || "").trim(); if (!s) return { value: null, error: null };
-    try { let tree = TREES.get(s); if (!tree) { tree = parse(s); if (TREES.size > 500) TREES.clear(); TREES.set(s, tree); } const v = run(tree, get); return { value: v === "" || v === undefined ? null : v, error: null }; }
+    try { let tree = TREES.get(s); if (!tree) { tree = parse(s); if (TREES.size > 500) TREES.clear(); TREES.set(s, tree); } const v = run(tree, get); return { value: v === "" || v === undefined || (typeof v === "number" && !isFinite(v)) ? null : v, error: null }; }
     catch (e) { if (e && e.fx) return { value: null, error: { key: e.key, vars: e.vars } }; throw e; }
   }
   /** A date as YYYY-MM-DD: a time in ms, or the first ten characters of a date text; null when there is none. */
@@ -122,15 +125,21 @@
     if (f.type === "created" || f.type === "modified") return ymd(v);
     try { return H.typeOf(f).text ? H.typeOf(f).text(v, f, t) : String(v); } catch (e) { return ""; }
   }
-  /** The outcome of property f's formula for task t: {value, error}; seen holds the formulas being worked out (a loop is an error). */
+  /** The outcome of property f's formula for task t: {value, error}; seen holds the formulas being worked out (a loop is an error)
+   *  and, as .done, the values already worked out for this cell: a chain of formulas that each read the one before twice took
+   *  twice as long with every step. */
   function outcome(t, f, seen) {
-    const fields = H.fieldsOf(H.projOf(t)), stack = new Set(seen); stack.add(f.id);
+    const fields = H.fieldsOf(H.projOf(t)), stack = /** @type {any} */ (new Set(seen)); stack.add(f.id); stack.done = (seen && seen.done) || new Map();
     return calc(f.formula, name => { const k = name.toLowerCase(), p = fields.find(x => String(x.name || "").trim().toLowerCase() === k);
       if (p) { if (stack.has(p.id)) fail("loop"); return plain(t, p, stack); }
-      return OWN[k] ? OWN[k](t) : undefined; });
+      return Object.hasOwn(OWN, k) ? OWN[k](t) : undefined; });
   }
   /** Inside another formula an error carries on (the outer formula reports it); for a cell it is an empty value. */
-  function valueOf(t, f, seen) { const r = outcome(t, f, seen || new Set()); if (r.error && seen) fail(r.error.key, r.error.vars); return r.value; }
+  function valueOf(t, f, seen) {
+    if (seen && seen.done && seen.done.has(f.id)) return seen.done.get(f.id);
+    const r = outcome(t, f, seen || new Set()); if (r.error && seen) fail(r.error.key, r.error.vars);
+    if (seen && seen.done) seen.done.set(f.id, r.value); return r.value;
+  }
   const MSG = { syntax: ["The formula can't be read near “{at}”.", "at"], end: ["The formula ends too soon."], name: ["There is no property named “{name}”.", "name"], fn: ["There is no function named “{name}”.", "name"], num: ["“{v}” is not a number.", "v"], date: ["“{v}” is not a date.", "v"], loop: ["The formula refers to itself."] };
   const errorText = e => (e && MSG[e.key] ? T("e." + e.key, MSG[e.key][0], e.vars) : "");
   AFDB.formula = { calc, value: (t, f) => valueOf(t, f), errorText };

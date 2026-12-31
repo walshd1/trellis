@@ -8,7 +8,7 @@
 "use strict";
 (() => {
   if (typeof window === "undefined" || typeof S === "undefined" || typeof ACT === "undefined") return;
-  /** @type {any} open namespace: other code adds members (window.PagesStore is any in app/types/globals.d.ts) */ const W = window.PagesStore = { test: {}, PDF: Wave9Pages.PDF, migrated: 0, flushes: 0 };
+  /** @type {any} open namespace: other code adds members (window.PagesStore is any in app/types/globals.d.ts) */ const W = window.PagesStore = { test: {}, migrated: 0, flushes: 0 };
   const $1 = $; // core.js
   const $all = $$;
   const TSY = () => (typeof TrellisSync !== "undefined" ? TrellisSync : null);

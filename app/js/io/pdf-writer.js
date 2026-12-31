@@ -1,4 +1,5 @@
-/* Built-in PDF writer, pure: Markdown to styled runs, standard fonts (Wave9Pages.PDF; Node tests). Loads at start-up (index.html).
+/* Built-in PDF writer, pure: Markdown to styled runs, standard fonts (Wave9Pages.PDF, in the app also PagesStore.PDF; Node tests).
+ * Lazy: js/io/pdf-unicode.js loads it before the first PDF export, and the "cite" group (js/notes/search.js) with its own export.
  * Tests: test/wave9-pages.smoke.js, test/wave9-pages.test.js. */
 "use strict";
 const Wave9Pages = (() => {
@@ -171,3 +172,4 @@ const Wave9Pages = (() => {
   return { PDF };
 })();
 if (typeof module !== "undefined") module.exports = Wave9Pages;
+else PagesStore.PDF = Wave9Pages.PDF; // js/notes/pages-store.js

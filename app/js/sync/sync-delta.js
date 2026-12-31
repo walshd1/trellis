@@ -1,5 +1,6 @@
-/* Trellis delta sync, the device side (CONTRACT.md "Delta sync"; the server: server/src/delta.js, POST /v1/delta). Loaded
- * after crdt.js; a classic script and a CommonJS module. The run, its fallbacks, state and API: CONTRACT.md "Delta sync"
+/* Trellis delta sync, the device side (CONTRACT.md "Delta sync"; the server: server/src/delta.js, POST /v1/delta): the engine,
+ * TrellisDeltaSync.create. Loaded by js/sync/sync-delta-state.js TrellisDeltaSync.load() before the first sync with a server
+ * or a shared space; that start-up file has the bookkeeping. A classic script and a CommonJS module. The run, its fallbacks, state and API: CONTRACT.md "Delta sync"
  * (module notes).
  * Tests: test/sync-delta-client.test.js, test/sync-delta-enc.test.js, test/sync-channels.test.js, test/crdt-converge.test.js, test/delta-sync.smoke.js, test/wave10-data.smoke.js. */
 "use strict";
@@ -7,7 +8,9 @@
 /** @typedef {{ read(): Promise<any[]>, compact(mark: string, ws?: string): any }} DLog the op log (js/sync/crdt.js oplog) */
 /** @typedef {{ committed(c: string, id: string): string | undefined, committedIds(c: string): string[], get?(c: string, id: string): any }} DStore the committed records (js/core/store.js) */
 /** @typedef {{ meta: DMeta, store: DStore, oplog: DLog, key: string, node: string, ws?: string | null, keep?: ((c: string, id: string) => any) | null, codec?: any, settings(): any, skip?(): string[], applyRemote(ops: any[]): void, enabled(): boolean, [k: string]: any }} DEnv what create() is given (the header of create lists it) */
-const TrellisDeltaSync = (() => {
+(() => {
+  const STATE = (typeof TrellisDeltaSync === "object" && TrellisDeltaSync) || require("./sync-delta-state.js"); // js/sync/sync-delta-state.js
+  const { wsMeta, nodeKey, plain } = STATE;
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
   const D = (typeof TrellisSyncDelta === "object" && TrellisSyncDelta) || require("../../lib/sync-delta.js");
   const SM = (typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js");
@@ -17,39 +20,10 @@ const TrellisDeltaSync = (() => {
   const COLLS = ["tasks", "projects", "pages"];
   const CHUNK = 400, MAX_ROUNDS = 8, UNSUPPORTED_MS = 3600000;
   const J = /** @param {any} v */ v => JSON.stringify(v === undefined ? null : v);
-  const plain = /** @param {any} o */ o => !!o && typeof o === "object" && !Array.isArray(o);
   /** @type {Record<string, number>} */
   const KINDS = { patch: 1, rec: 1, purge: 1, full: 1 };
   /** Whether an op-log entry has a positive integer seq and a list of known ops (settings ops must be "keys"). */
   const okEntry = /** @param {any} e */ e => plain(e) && Number.isInteger(e.seq) && e.seq > 0 && Array.isArray(e.ops) && e.ops.every(/** @param {any} o */ o => plain(o) && (o.coll === "settings" ? o.kind === "keys" : KINDS[o.kind]));
-  /** This device's node key for node (made once per node id, kept in device meta "deltaNodeKey"). */
-  /** @param {DMeta} meta @param {string} node */
-  function nodeKey(meta, node) {
-    const cur = meta.get("deltaNodeKey", null);
-    if (plain(cur) && cur.node === node && typeof cur.key === "string" && /^[0-9a-f]{48}$/.test(cur.key)) return cur.key;
-    const b = new Uint8Array(24);
-    const wc = globalThis.crypto;
-    if (wc && wc.getRandomValues) wc.getRandomValues(b);
-    // @ts-expect-error: Node only (no @types/node here)
-    else { const r = require("node:crypto").randomBytes(24); for (let i = 0; i < 24; i++) b[i] = r[i]; }
-    const key = Array.from(b, x => x.toString(16).padStart(2, "0")).join("");
-    meta.set("deltaNodeKey", { node, key });
-    return key;
-  }
-
-  /** Device meta keys a workspace engine keeps under "ws:<id>:<key>" (crdt.js writes oplogSeq / oplogTrunc / deltaSnap
-      there for the space's entries). */
-  const WS_META = ["deltaSync", "deltaNodeKey", "deltaSnap", "oplogSeq", "oplogTrunc", "settingsTrack", "settingsTombstones", "tombstones", "settingsEdits", "syncGroups"];
-  /** meta seen from workspace ws: WS_META keys read and write "ws:<id>:<key>". */
-  /** @param {DMeta} meta @param {string} ws @returns {DMeta} */
-  function wsMeta(meta, ws) {
-    const k = /** @param {string} key */ key => (WS_META.includes(key) ? "ws:" + ws + ":" + key : key);
-    return {
-      get: (key, def) => meta.get(k(key), def),
-      set: (key, v) => meta.set(k(key), v),
-      all: () => { const o = Object.assign({}, meta.all ? meta.all() : {}); WS_META.forEach(key => { const v = meta.get(k(key), undefined); if (v === undefined) delete o[key]; else o[key] = v; }); return o; },
-    };
-  }
   /** The op log seen from ws (none: the personal entries, those without `ws`); compaction stays within it. */
   /** @param {DLog} oplog @param {string | null} ws @returns {DLog} */
   function wsLog(oplog, ws) {
@@ -538,24 +512,6 @@ const TrellisDeltaSync = (() => {
     const kit = { applyBatch, settingsNow, localDigest, committed, keyOf, split, store, meta };
     return { sync, localDigest, state: load, kit };
   }
-  /** Add record keys ("coll/id") to the records engine `key` pushes whole next time (plain and encrypted state): a device on
-      several channels republishes on this one what it took in on another (js/spaces/peer-sync.js, CONTRACT.md "Peer sync"). */
-  /** @param {DMeta} meta @param {string} key @param {Iterable<string>} keys */
-  function markFull(meta, key, keys) {
-    const list = [...keys]; if (!list.length) return;
-    const all = Object.assign({}, meta.get("deltaSync", {}) || {});
-    [key, key + "|enc"].forEach(k => { if (!plain(all[k])) return; all[k] = Object.assign({}, all[k], { full: [...new Set([...(all[k].full || []), ...list])] }); });
-    meta.set("deltaSync", all);
-  }
-  /** The op-log sequence number engine `key` has acknowledged (plain: its own node's position in the server's vector;
-      enc: the encrypted engine's opAck), or null when that engine has no state yet (sync.js channel cursors, CONTRACT.md
-      "Op log"). */
-  /** @param {DMeta} meta @param {string} key @param {string} node @param {boolean} [enc] */
-  function ackOf(meta, key, node, enc) {
-    const st = (meta.get("deltaSync", {}) || {})[enc ? key + "|enc" : key];
-    if (!plain(st) || !st.epoch) return null;
-    return Math.max(0, Number(enc ? st.opAck : plain(st.vector) ? st.vector[node] : 0) || 0);
-  }
-  return { create, CHUNK, nodeKey, wsMeta, WS_META, markFull, ackOf };
+  Object.assign(STATE, { create, CHUNK });
+  if (typeof module === "object" && module) module.exports = STATE;
 })();
-if (typeof module === "object" && module) module.exports = TrellisDeltaSync;

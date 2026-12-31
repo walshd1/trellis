@@ -136,6 +136,7 @@ const noHScroll = ev => ev(() => document.documentElement.scrollWidth <= documen
     await ev(async id => { await DXH.record(id, null, { force: true }); await DXH.close(id); AFP.update(id, { body: "Second draft, rewritten." }); W9P.flush(); await new Promise(r => setTimeout(r, 300)); await DXH.close(id); }, pid);
     ok(await ev(() => !!document.querySelector('.zkx-tools [data-act="zkx-hist"]')), "the note head has a Version history button");
     await p.click('.zkx-tools [data-act="zkx-hist"]'); await settle(p);
+    await until(p, () => document.querySelectorAll("#modalWrap .dxh-v").length >= 2); // the list is read from storage
     const n = await ev(() => document.querySelectorAll("#modalWrap .dxh-v").length);
     ok(n >= 2, "the note's versions are listed: " + n);
     await p.click("#modalWrap .dxh-v:last-of-type"); await settle(p);

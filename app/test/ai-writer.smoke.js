@@ -3,6 +3,7 @@
    Run: node app/test/ai-writer.smoke.js [id-regex] */
 "use strict";
 const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -262,7 +263,8 @@ const T = async (id, fn, o = {}) => {
 
   /* AFA-10 rows 152–154: theme JSON export / import, font family, text size */
   await T("AFA-10", async ({ p, ev, wait, ok, go }) => {
-    await go("settings/appearance"); const t = await ev(() => document.querySelector("#viewBody").innerText);
+    await go("settings/appearance"); await lazyIdle(p); // a section draws again when its lazy file arrives
+    const t = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Font family/.test(t) && /Text size/.test(t) && /Export theme \(JSON\)/.test(t) && /Import theme/.test(t), "font family, text size and theme file controls");
     await p.selectOption('#viewBody select[data-act-change="afa-font"]', "serif");
     ok(await until(p, () => /Georgia/.test(getComputedStyle(document.body).fontFamily)), "font family applies");
@@ -319,7 +321,7 @@ const T = async (id, fn, o = {}) => {
 
   /* AFA-14 rows 134–136: the AI writer on document pages (js/notes/pages.js) */
   await T("AFA-14", async ({ p, ev, ok, go, modal }) => {
-    if (!(await ev(() => !!(window.AFP && AFP.create)))) { ok(true, "document pages module not loaded: skipped"); return; }
+    ok(await ev(() => !!(window.AFP && AFP.create)), "the document pages module is loaded");
     const pid = await ev(() => AFP.create({ title: "Boiler notes", body: "The boilr was servised in March." }).id);
     await go("page-" + pid);
     // The AI group may still be loading when the page is first drawn.

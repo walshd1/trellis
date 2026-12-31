@@ -372,6 +372,7 @@ const TrellisSpaces = (() => {
       let pull = !editAny(wsId); // viewers and commenters only read (S4), unless a project role lets them edit there (round 10)
       let ro = false;
       if (s.e2e) { try { ro = await e2ePrepare(wsId); } catch (e) { const st = noteState(wsId, e); patchSpace(wsId, { lastError: String((e && (e.message || e.code)) || e).slice(0, 300) }); if (st) return { state: st, status: e.status }; throw e; } pull = false; } // step S8: sealed engine for every role
+      if (!pull) await TrellisDeltaSync.load();
       const eng = pull ? null : engineFor(wsId, ro); if (!pull && !eng) return { state: "no_token" };
       try {
         const r = pull ? await pullOnly(wsId) : await eng.sync();

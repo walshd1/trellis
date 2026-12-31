@@ -13,6 +13,7 @@
    Run: NODE_PATH=<repo>/node_modules node app/test/notes-lazy.smoke.js   (ONLY=DN-01,… runs some) */
 "use strict";
 const { harness, typeIn, body, newPage, ED } = require("./docs-lib");
+const { bundled } = require("./browser-lib.js");
 const { settle } = require("./wait-lib.js");
 const H = harness("notes-lazy.smoke.js", { preload: false });
 const { T } = H;
@@ -81,13 +82,26 @@ H.run(async () => {
   }, { init: NOIDLE });
 
   await T("DN-05", async ({ p, ok, ev }) => {
-    const pid = await ev(bib => { W11S.importText(bib); const pg = AFP.create({ title: "Boot cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; }, BIB);
-    ok(await ev(() => !Lazy.loaded("cite") && Object.keys(S.settings.w11sBib).length === 2), "the import works at start-up (the model stays eager), citations not loaded");
+    ok(await ev(() => !Lazy.loaded("cite") && typeof Citations === "undefined"), "without references no citation code is loaded at start-up");
+    const pid = await ev(async bib => { await W11S.importText(bib); const pg = AFP.create({ title: "Boot cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; }, BIB);
+    ok(await ev(() => Lazy.loaded("cite") && Object.keys(S.settings.w11sBib).length === 2), "an import loads the group, then saves the references");
     await settle(p); await ev(pid => { location.hash = "page-" + pid; }, pid); await settle(p);
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
     await p.waitForSelector("#viewBody .w11s-cite", { timeout: 15000 });
     ok(await ev(() => Lazy.loaded("cite") && document.querySelector("#viewBody .w11s-cite").textContent === "(Ahrens 2017)"), "with references the group loads at boot and the page draws its chip");
     ok(await ev(() => /How to Take Smart Notes/.test((document.querySelector("#viewBody .w11s-refs") || {}).textContent || "")), "and its References");
+  }, { init: NOIDLE });
+
+  /* DN-05b: the first references arrive after the start (a sync) while a page that cites them is open: its chips and
+     References appear once the citation code is in, with no other redraw. */
+  await T("DN-05b", async ({ p, ok, ev }) => {
+    const src = bundled("js/notes/citations-core.js"); let release = null; const held = new Promise(r => { release = r; });
+    await p.route(u => u.pathname.endsWith("/" + src), async r => { await held; await r.continue(); });
+    const pid = await ev(() => { S.settings.w11sBib = { ahrens2017: { id: "ahrens2017", type: "book", title: "How to Take Smart Notes", author: [{ family: "Ahrens", given: "Sönke" }], issued: { "date-parts": [[2017]] } } }; saveSettings(); const pg = AFP.create({ title: "Late cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; });
+    await ev(pid => go("page-" + pid), pid); await p.waitForFunction(() => /Read/.test(document.querySelector("#viewBody").innerText));
+    ok(await ev(() => !Lazy.loaded("cite") && !document.querySelector("#viewBody .w11s-refs")), "the page is drawn while the citation code is held back");
+    release();
+    ok(await p.waitForSelector("#viewBody .w11s-refs", { timeout: 15000 }).then(() => true, () => false) && await ev(() => !!document.querySelector("#viewBody .w11s-cite")), "the chip and References appear once it is in");
   }, { init: NOIDLE });
 
   await T("DN-06", async ({ p, ok, ev }) => {

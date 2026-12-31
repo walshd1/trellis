@@ -2,9 +2,9 @@
  * (CONTRACT.md section 5 "Lazy groups" and "Edgeless whiteboards"): lib/edgeless-geom.js and js/whiteboard/edgeless*.js load
  * when the browser is idle while Settings → Choose how Trellis works → Features → Whiteboards is on (featWhiteboard, on by
  * default), and on first use either way (a board page, the Whiteboards list, the Page / Edgeless switch, New whiteboard).
- * The element model (lib/edgeless-model.js, TrellisEdgeless) stays at start-up, and boards are ordinary page fields
+ * The element model (lib/edgeless-model.js, TrellisEdgeless) is the group's first file, and boards are ordinary page fields
  * (page.mode, page.edgeless), so a switched-off feature's boards still sync, export and back up.
- * Globals: Edgeless (the API object: {_: R} now, with R.M = TrellisEdgeless and the hook lists other files push to at
+ * Globals: Edgeless (the API object: {_: R} now, with the hook lists other files push to at
  * start-up; js/whiteboard/edgeless.js adds mount, destroy, setMode, state and the rest of R when it loads).
  * Registers: window keydown / keyup (capture) and document copy / cut / paste listeners that hand over to
  * Edgeless._.on (so the board's keys keep their place before later handlers), ROUTES (a page in edgeless mode → "edg-page", first; "edgeless" → "edg-list"), BODY stubs for both, AFTER (the
@@ -12,12 +12,12 @@
  * PALETTE_PROVIDERS (Present frames as slides, New whiteboard, Whiteboards), ICONS (edgBoard and the edg icons other start-up files use), AFP.pageExtras (the page-mode reading flow of a board's notes,
  * js/notes/pages-extras.js). Strings: edg.*, lzf.wb*. Tests: test/edgeless.smoke.js (EDG-xx), test/features.smoke.js. */
 "use strict";
-const Edgeless = { _: { M: TrellisEdgeless, on: {}, types: {}, tools: {}, toolbar: [], hooks: { resolve: [], normalize: [], drawUI: [], inspector: [], topbar: [], keys: [], menu: [], select: [], afterDraw: [], mounted: [], dblclick: [], paste: [], commit: [] } } };
+const Edgeless = { _: { on: {}, types: {}, tools: {}, toolbar: [], hooks: { resolve: [], normalize: [], drawUI: [], inspector: [], topbar: [], keys: [], menu: [], select: [], afterDraw: [], mounted: [], dblclick: [], paste: [], commit: [] } } };
 (() => {
   const IT = LXP("edg."), WB = "whiteboard";
-  Lazy.group("whiteboard", { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js", "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js",
+  Lazy.group("whiteboard", { files: ["lib/edgeless-model.js", "lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js", "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js",
     "js/whiteboard/edgeless-mindmap.js", "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js",
-    "js/whiteboard/edgeless-note-order.js", "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], needs: ["editor"], key: "featWhiteboard", eager: "idle", kb: 188, area: "whiteboard", tools: ["affine"],
+    "js/whiteboard/edgeless-note-order.js", "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], needs: ["editor"], key: "featWhiteboard", eager: "idle", kb: 224, area: "whiteboard", tools: ["affine"],
     label: () => LX("lzf.wb", "Whiteboards"), help: () => LX("lzf.wbH", "Draw on pages: shapes, sticky notes, connectors, mind maps and frames to present. Your boards still sync while this is off.") });
   /* The board's keyboard and clipboard listeners, added here so they keep today's place (before js/taskwarrior/undo.js's
      Ctrl+Shift+Z, for one); edgeless.js fills Edgeless._.on when it loads. */

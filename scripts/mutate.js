@@ -53,6 +53,9 @@ const PRESETS = {
   // the lease and fencing parts: the promotion lease, effective role, promotion epochs, the write gate and the
   // min-epoch check, fencing, the peer check and the lease timers; marked in ha.js by "mutate:begin ha-lease" comments
   "ha-lease": { file: "server/src/ha.js", region: "ha-lease", test: "cd server && node --test test/ha-witness.test.js test/ha-fence.test.js test/ha.test.js" },
+  // the origin check, cookies, rate limiter and address keys; the outgoing-request (SSRF) guard
+  security: { file: "server/src/security.js", min: 75, test: "cd server && node --test test/security-units.test.js test/security-headers.test.js test/security-input.test.js test/net-sec.test.js" },
+  "safe-fetch": { file: "server/src/safe-fetch.js", min: 80, test: "cd server && node --test test/security-units.test.js test/ssrf.test.js" },
   // the encrypted delta run (encSync and the claim bookkeeping), against its refusal tests and the end-to-end cases
   "enc-sync": { file: "app/js/sync/sync-delta.js", region: "enc-sync", min: 72, test: "node app/test/sync-delta-refusals.test.js && node app/test/sync-delta-enc.test.js" },
   // the server trust layer's key document, signature checks and trustedFetch, against the real sync server in process

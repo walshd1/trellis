@@ -6,6 +6,7 @@
 "use strict";
 const { harness, newPage } = require("./docs-lib");
 const { settle } = require("./wait-lib.js");
+const { bundled } = require("./browser-lib.js");
 const H = harness("docs-publish.smoke.js");
 const { T } = H;
 const pubGet = (p, url) => p.evaluate(u => fetch(u).then(async r => ({ status: r.status, text: await r.text(), csp: r.headers.get("content-security-policy") })), url);
@@ -32,6 +33,18 @@ H.run(async () => {
     ok(await ev(() => /Confirm/.test(document.querySelector('#modalWrap [data-act="dxp-unpublish"]').textContent)), "unpublish asks for a second click");
     await p.click('#modalWrap [data-act="dxp-unpublish"]'); await wait(700);
     ok((await pubGet(p, url)).status === 404, "after unpublishing the link answers 404");
+  }, { server: true, clock: false });
+
+  /* DXP-01b: sharing a whiteboard before the whiteboard code is in waits for it (the dialog was empty). */
+  await T("DXP-01b", async ({ p, ev, ok }) => {
+    const src = bundled("js/whiteboard/edgeless.js"); let release = null; const held = new Promise(r => { release = r; });
+    await p.route(u => u.pathname.endsWith("/" + src), async r => { await held; await r.continue(); });
+    await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 });
+    const pid = await newPage(p, "Board page", "");
+    await ev(pid => { AFP.update(pid, { edgeless: [{ id: "n1", type: "note", x: 0, y: 0, w: 200, h: 100, z: "a0", md: "On the board" }] }); W9P.flush(); }, pid);
+    ok(await ev(() => !Lazy.loaded("whiteboard")), "the whiteboard code is held back");
+    await ev(pid => { DXP.open("board:" + pid); }, pid); await ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))); release();
+    ok(await p.waitForSelector("#modalWrap .dxp .dxp-mode", { timeout: 15000 }).then(() => true, () => false), "the Share dialog of the board has its content");
   }, { server: true, clock: false });
 
   /* DXP-02: an end-to-end encrypted library: publishing needs the warning ticked first. */
