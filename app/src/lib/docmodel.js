@@ -189,6 +189,9 @@ function inline(src, f = {}, depth = 0) {
   const at = /** @type {Record<string, number>} */ ({});
   /** @param {string} key @param {RegExp} re @param {number} from */
   const nextAt = (key, re, from) => { const a = at[key]; if (a !== undefined && (a < 0 || a >= from)) return a; re.lastIndex = from; const r = re.exec(s); return (at[key] = r ? r.index : -1); };
+  // Where the comment open at from ends (the index of its "-->"; -1: never), remembered the same way.
+  /** @param {number} from */
+  const commentEnd = from => { const a = at.comment; if (a !== undefined && (a < 0 || a >= from)) return a; return (at.comment = s.indexOf("-->", from)); };
   // [text](url): the text ends at the first "]" that is followed by a working "(url)"; every "]" before it must close a
   // "[...]" inside the text. Scanning that from each "[" was quadratic on runs of "[" (fuzzing), so the brackets are indexed
   // once and the outcome from each "]" is remembered. Same result as the single pattern this replaced.
@@ -282,7 +285,7 @@ function inline(src, f = {}, depth = 0) {
       i += m[0].length; continue;
     }
     if (c === "<") {
-      if (ahead("-->", /-->/g) && (m = /^<!--[\s\S]*?-->/.exec(rest))) { i += m[0].length; continue; }
+      if (s.startsWith("<!--", i) && commentEnd(i + 4) >= 0) { i = commentEnd(i + 4) + 3; continue; }
       if ((m = /^<br\s*\/?>/i.exec(rest))) { flush(); out.push({ br: true }); i += m[0].length; continue; }
       if ((m = /^<(https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)>/i.exec(rest))) { add(m[1], { href: safeHref(m[1]) }); i += m[0].length; continue; }
       const tag = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)[\s>]/i.exec(rest.slice(0, 9));

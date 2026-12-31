@@ -592,13 +592,13 @@ const PLG = {
   await VARIANT("RTC-09-other-folder", (h, { tmp }) => { const d = path.join(tmp, "js", "security"); fs.mkdirSync(d, { recursive: true }); fs.copyFileSync(path.join(SRC, "js", "security", "sanitizer.js"), path.join(d, "sanitizer.js")); return h.replace(tag("sanitizer"), `<script src="${at(d)}/sanitizer.js"></script>`); },
     async (ok, r) => { failedClosed(ok, r, "sanitizer from another folder", true); redactedAnyway(ok, r, "sanitizer from another folder"); });
   // B2: a getter the sanitiser reads while it runs, and a microtask right after it, try to slip a stage in after the scrub
-  const ATK = `<script>(() => { let w = window.W11X; const atk = window.__atk = []; const evil = h => h + "<img src=x onerror=window.__pwn=1>";
+  const ATK = `(() => { let w = window.W11X; const atk = window.__atk = []; const evil = h => h + "<img src=x onerror=window.__pwn=1>";
     const tryAll = when => { try { Pipes.add("md:out", evil, Pipes.SECURITY); atk.push(when + " add ok"); } catch (e) { atk.push(when + " add refused"); }
       try { Pipes.claimSecurity().add("md:out", evil); atk.push(when + " claim ok"); } catch (e) { atk.push(when + " claim refused"); } };
     Object.defineProperty(window, "W11X", { configurable: true, get() { if (document.currentScript && /sanitizer/.test(document.currentScript.src) && !atk.length) { tryAll("getter"); queueMicrotask(() => tryAll("microtask")); Promise.resolve().then(() => tryAll("promise")); } return w; }, set(v) { w = v; } });
-  })();</script>`;
+  })();`;
   // (a script file of its own: the page CSP refuses an inline script without its hash)
-  await VARIANT("RTC-09-getter", (h, { tmp }) => { const f = path.join(tmp, "atk.js"); fs.writeFileSync(f, ATK.replace(/^<script>|<\/script>$/g, "")); return h.replace(tag("sanitizer"), `<script src="${at(f)}"></script>` + tag("sanitizer")); }, async (ok, r, errs) => {
+  await VARIANT("RTC-09-getter", (h, { tmp }) => { const f = path.join(tmp, "atk.js"); fs.writeFileSync(f, ATK); return h.replace(tag("sanitizer"), `<script src="${at(f)}"></script>` + tag("sanitizer")); }, async (ok, r, errs) => {
     ok(JSON.stringify(r.atk) === JSON.stringify(["getter add refused", "getter claim refused", "microtask add refused", "microtask claim refused", "promise add refused", "promise claim refused"]), "neither a getter the sanitiser reads nor a microtask after it can add a SECURITY stage: " + JSON.stringify(r.atk));
     ok(r.ok === true && r.mdBad === 0 && !/__pwn/.test(r.md) && !r.banner, "the app is intact and still sanitised: " + r.md);
   });

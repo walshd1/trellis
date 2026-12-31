@@ -121,6 +121,7 @@ function inline(src, f = {}, depth = 0) {
   const ahead = (key, re) => { const a = after[key]; if (a !== undefined && (a < 0 || a >= i)) return a >= 0; re.lastIndex = i; const r = re.exec(s); after[key] = r ? r.index : -1; return !!r; };
   const at = ({});
   const nextAt = (key, re, from) => { const a = at[key]; if (a !== undefined && (a < 0 || a >= from)) return a; re.lastIndex = from; const r = re.exec(s); return (at[key] = r ? r.index : -1); };
+  const commentEnd = from => { const a = at.comment; if (a !== undefined && (a < 0 || a >= from)) return a; return (at.comment = s.indexOf("-->", from)); };
   let LK = ( (null));
   const linkTables = () => {
     const n = s.length, lastOpen = new Int32Array(n + 1), lastClose = new Int32Array(n + 1), lastEscClose = new Int32Array(n + 1), nextClose = new Int32Array(n + 2), nextNL = new Int32Array(n + 2), close = new Uint8Array(n);
@@ -205,7 +206,7 @@ function inline(src, f = {}, depth = 0) {
       i += m[0].length; continue;
     }
     if (c === "<") {
-      if (ahead("-->", /-->/g) && (m = /^<!--[\s\S]*?-->/.exec(rest))) { i += m[0].length; continue; }
+      if (s.startsWith("<!--", i) && commentEnd(i + 4) >= 0) { i = commentEnd(i + 4) + 3; continue; }
       if ((m = /^<br\s*\/?>/i.exec(rest))) { flush(); out.push({ br: true }); i += m[0].length; continue; }
       if ((m = /^<(https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)>/i.exec(rest))) { add(m[1], { href: safeHref(m[1]) }); i += m[0].length; continue; }
       const tag = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)[\s>]/i.exec(rest.slice(0, 9));

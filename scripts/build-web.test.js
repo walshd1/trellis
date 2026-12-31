@@ -422,7 +422,7 @@ function workerRun(fn, n, edges, o) {
       assert.ok(fs.readFileSync(path.join(desk, "capture.html"), "utf8").includes('emitTo("main", "trellis://capture"'));
     });
     { // Quick Entry with Autofill: the capture window fills in a copied link once when it opens (the script run in a stub)
-      const capScript = fs.readFileSync(path.join(desk, "capture.html"), "utf8").match(/<script>([\s\S]*?)<\/script>/)[1];
+      const capScript = fs.readFileSync(path.join(desk, "capture.html"), "utf8").match(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i)[1];
       const el = { value: "", textContent: "", focus() {}, setSelectionRange() {}, addEventListener() {} };
       const capCtx = { window: {}, document: { getElementById: () => el }, navigator: { clipboard: { readText: async () => "https://example.com/article" } }, addEventListener() {} };
       vm.createContext(capCtx); vm.runInContext(capScript, capCtx); await new Promise(r => setTimeout(r, 20));
