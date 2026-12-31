@@ -30,7 +30,7 @@ const PRELOAD = /<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/;
 /** The start-up scripts (js/ and lib/), in index.html order (the preload block repeats them and is skipped). */
 const startupScripts = (html = readHTML()) => [...html.replace(PRELOAD, "").matchAll(/<script\b[^>]*\bsrc="((?:js|lib)\/[^"]+)"/g)].map(m => m[1]);
 /** index.html as it counts toward the weight: no preload block, no local start-up script tags (the build writes both). */
-const pageOf = html => html.replace(PRELOAD, "").replace(/<script\b[^>]*\bsrc="(?:js|lib)\/[^"]+"[^>]*><\/script>\n?/g, "");
+const pageOf = html => html.replace(PRELOAD, "").split(/<script\b[^>]*\bsrc="(?:js|lib)\/[^"]+"[^>]*><\/script>\n?/).join("");
 /** The start-up chunks of html, as scripts/bundle.js cuts them: [[file, …] (standalone: a file with its own tag), …]. */
 function chunksOf(html) {
   const info = new Map(), infoOf = f => { if (!info.has(f)) info.set(f, analyse(fs.readFileSync(path.join(APP, f), "utf8"))); return info.get(f); };

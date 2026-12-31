@@ -514,16 +514,16 @@ function makeCerts() {
 }
 
 describe("AMQP over TLS", { skip: !haveOpenssl && "openssl is not installed" }, () => {
-  let certs, t;
-  before(async () => { certs = makeCerts(); t = await startFakeAmqp({ tls: { key: certs.key, cert: certs.cert, ca: certs.ca } }); });
-  after(async () => { if (t) await t.close(); });
+  let certs, t, plain; // t asks every client for a certificate; plain asks for none
+  before(async () => { certs = makeCerts(); const own = { key: certs.key, cert: certs.cert }; t = await startFakeAmqp({ tls: Object.assign({ ca: certs.ca }, own) }); plain = await startFakeAmqp({ tls: own }); });
+  after(async () => { for (const b of [t, plain]) if (b) await b.close(); });
 
   test("AMQP-27 amqps:// verifies the broker certificate by default; a CA override makes it trusted", async () => {
-    const bad = amqp.create(Object.assign({ url: t.url() }, FAST, { startTimeoutMs: 300 }));
-    await assert.rejects(bad.start(), e => /certificate|self.signed|unable to verify/i.test(String(e.message) + String(e.cause && e.cause.code)));
-    const a = amqp.create(Object.assign({ url: t.url(), tls: { ca: certs.ca } }, FAST));
+    const bad = amqp.create(Object.assign({ url: plain.url() }, FAST, { startTimeoutMs: 300 }));
+    await assert.rejects(bad.start(), e => /certificate|self.signed|unable.to.verify/i.test(String(e.message) + String(e.cause && e.cause.code)));
+    const a = amqp.create(Object.assign({ url: plain.url(), tls: { ca: certs.ca } }, FAST));
     await a.start();
-    try { await a.publish("tls.ok", Buffer.from("{}"), { id: "t1" }); assert.ok(t.published.some(m => m.props.messageId === "t1")); } finally { await a.stop(); }
+    try { await a.publish("tls.ok", Buffer.from("{}"), { id: "t1" }); assert.ok(plain.published.some(m => m.props.messageId === "t1")); } finally { await a.stop(); }
   });
 
   test("AMQP-28 SASL EXTERNAL authenticates with the TLS client certificate", async () => {

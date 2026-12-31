@@ -446,7 +446,7 @@ if (appDir()) {
   }
 }
 
-const { until, value, poll, settle, lazyIdle } = require("./wait-lib.js");
+const { onlyIds, until, value, poll, settle, lazyIdle } = require("./wait-lib.js");
 /** Save a screenshot of page as <name> only when SHOTS is set: SHOTS=1 writes to <tmp>/trellis-shots, SHOTS=<dir> to that
  * folder. A normal run writes nothing (nothing lands in app/test). Returns the file path, or null. */
 async function saveShot(page, name, opts = {}) {
@@ -459,4 +459,4 @@ async function saveShot(page, name, opts = {}) {
   return file;
 }
 
-module.exports = { saveShot, until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };
+module.exports = { onlyIds, saveShot, until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };

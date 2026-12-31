@@ -130,6 +130,14 @@ H.run(async () => {
     await go("settings/data"); await settle(p);
     const bm = await ev(() => { const a = document.querySelector('#viewBody a.spv-bm-link[data-act="iop-bm"]'); return a && a.getAttribute("href"); });
     ok(bm && bm.startsWith("javascript:(function(){var u="), "the bookmarklet link survives the sanitiser");
+    { // the app opened from a folder with a quote in its name: its address has %22, which a browser decodes once before running a bookmarklet
+      const odd = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "iop-q-")), 'a"b'); fs.symlinkSync(path.dirname(require("url").fileURLToPath(APP)), odd);
+      const q = await p.context().newPage(); await q.goto("file://" + path.dirname(odd) + "/a%22b/index.html"); await q.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
+      await q.evaluate(() => go("settings/data")); await q.waitForSelector('#viewBody a.spv-bm-link[data-act="iop-bm"]', { state: "attached", timeout: 15000 });
+      const codes = await q.evaluate(() => [document.querySelector('#viewBody a.spv-bm-link[data-act="iop-bm"]').getAttribute("href"), spvChecklist._h.bookmarkletCode()]);
+      const runs = c => { const code = decodeURIComponent(c.replace(/^javascript:/, "")); try { new (require("vm").Script)(code); } catch (e) { return false; } return code.includes('/a%22b/index.html"'); };
+      ok(codes.every(runs), "a %22 in the app's own address stays an address in both bookmarklets: " + codes.map(c => c.slice(0, 120)).join(" | ")); await q.close();
+    }
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "iop-")); const src = path.join(dir, "article.html");
     fs.writeFileSync(src, `<!doctype html><html><head><title>Bird news</title></head><body><nav>menu</nav><article><h2>Swifts are back</h2><p>They arrived <b>early</b>, see <a href="/more">more</a>.</p><img src="pics/swift.jpg" alt="swift"><script>window.__x=1</script><p onclick="alert(1)">End.</p></article></body></html>`);
     const ctx = p.context(); await ctx.route(/^https?:\/\//, r => r.abort());

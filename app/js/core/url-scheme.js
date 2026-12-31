@@ -123,9 +123,9 @@
     const spec = ACTIONS[act], v = Object.create(null);
     for (const [k, x] of entries) {
       if (UNSAFE(k)) BAD("prototype");
-      if (!own(spec, k)) BAD("parameter");
+      const read = own(spec, k) && spec[k]; if (typeof read !== "function") BAD("parameter");
       if (k in v) BAD("duplicate");
-      v[k] = spec[k](x);
+      v[k] = read(x);
     }
     if (act === "pair" && !v.client) BAD("missing");
     return { act, v };

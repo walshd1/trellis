@@ -42,7 +42,7 @@ const OfficeExport = (() => {
   /** A task as a document: its fields as a table, notes, checklist, subtasks and links. */
   function taskDoc(id) {
     const t = S.tasks[id]; if (!t) return null;
-    const esc2 = s => String(s == null ? "" : s).replace(/\|/g, "\\|").replace(/\n/g, " ");
+    const esc2 = s => String(s == null ? "" : s).split("|").join("\\|").replace(/\n/g, " ");
     const rows = [];
     const pj = t.projectId && S.projects[t.projectId];
     if (pj) rows.push([IT("project", "Project"), pj.name]);

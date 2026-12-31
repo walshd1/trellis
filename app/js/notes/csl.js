@@ -9,7 +9,7 @@ const Csl = (() => {
   });
   /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element (or the tag asked for, e.g. "locale") {name, attrs, kids} or null. */
   function parseXml(src, tag) {
-    const s = String(src || "").replace(/^﻿/, "").replace(/<\?[\s\S]*?\?>/g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/<!DOCTYPE[^>]*>/gi, "");
+    const s = String(src || "").replace(/^﻿/, "").replace(/<\?[\s\S]*?\?>/g, "").split(/<!--[\s\S]*?-->/).join("").replace(/<!DOCTYPE[^>]*>/gi, "");
     const root = { name: "#root", attrs: {}, kids: [] }; const stack = [root];
     const re = /<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g; let m;
     while ((m = re.exec(s))) {
@@ -45,7 +45,7 @@ const Csl = (() => {
   const isNum = v => /^\s*\d+[a-z]?(?:\s*[-–,&]\s*\d+[a-z]?)*\s*$/i.test(String(v == null ? "" : v));
   const plural = v => /[-–,&]/.test(String(v || ""));
   const escH = ((typeof SearchQuery === "object" && SearchQuery) || require("./search-query.js").SearchQuery).escH; // js/notes/search-query.js (required in Node)
-  const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
+  const mdEsc = s => String(s).replace(/[\\*_`[\]]/g, "\\$&");
 
   /** The terms of a <locale> element merged into terms ({name: {form: [singular, plural]}}). */
   const mergeTerms = (lc, terms) => kids(kid(lc, "terms"), "term").forEach(t => { const f = t.attrs.form || "long"; const sg = kid(t, "single"), mu = kid(t, "multiple"); const one = sg ? textOf(sg) : textOf(t); terms[t.attrs.name] = Object.assign(terms[t.attrs.name] || {}, { [f]: [one, mu ? textOf(mu) : one] }); });

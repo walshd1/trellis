@@ -85,7 +85,7 @@ async function createFakeGraph({ clientId = "ms-client", clientSecret = "ms-secr
     }
     if ((m = /^\/shares\/(u![A-Za-z0-9_-]+)\/driveItem$/.exec(gp))) {
       const url = Buffer.from(m[1].slice(2), "base64url").toString("utf8");
-      if (!url.includes("contoso.sharepoint.com")) return json(404, { error: { code: "itemNotFound" } });
+      if (!URL.canParse(url) || new URL(url).hostname !== "contoso.sharepoint.com") return json(404, { error: { code: "itemNotFound" } });
       return json(200, { id: "item-1", name: "Budget.xlsx", webUrl: url.split("?")[0], size: 1234, file: { mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, parentReference: { driveId: "b!drive1" }, lastModifiedDateTime: "2026-11-01T10:00:00Z" });
     }
     if ((m = /^\/drives\/([^/]+)\/items\/([^/]+)$/.exec(gp))) return json(200, { id: decodeURIComponent(m[2]), name: "Plan.docx", webUrl: "https://contoso-my.sharepoint.com/personal/pat/Documents/Plan.docx", size: 99, file: { mimeType: "application/msword" }, parentReference: { driveId: decodeURIComponent(m[1]) } });

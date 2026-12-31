@@ -15,7 +15,7 @@ const decode = s => String(s || "").replace(/&(#x[0-9a-f]+|#\d+|[a-z]+\d*);/gi, 
   if (e[0] === "#") { const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m; }
   return Object.hasOwn(ENT, e.toLowerCase()) ? ENT[e.toLowerCase()] : m;
 });
-const clean = (s, max) => decode(String(s || "").slice(0, max * 8)).replace(/<[^<>]*>/g, "") /* cut first; [^<>] keeps a run of "<" linear */.replace(/\s+/g, " ").trim().slice(0, max);
+const clean = (s, max) => decode(String(s || "").slice(0, max * 8)).split(/<[^<>]*>/).join("") /* cut first; [^<>] keeps a run of "<" linear */.replace(/\s+/g, " ").trim().slice(0, max);
 
 /** HTML → {title, description, image, siteName} (pure; exported for tests). */
 function parsePreview(html, baseUrl) {

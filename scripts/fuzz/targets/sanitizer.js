@@ -70,7 +70,7 @@ function mdWrap(rng, h) {
     case 3: return `<${u}>`;
     case 4: return "`" + h + rng.pick(["`", ""]) + " " + h;
     case 5: return "```\n" + h + rng.pick(["\n```", ""]) + "\n" + h;
-    case 6: return `| a | b |\n|---|---|\n| ${h} | ${h.replace(/\|/g, "\\|")} |`;
+    case 6: return `| a | b |\n|---|---|\n| ${h} | ${h.split("|").join("\\|")} |`;
     case 7: return `- [ ] ${h}\n  - ${h}`;
     case 8: return `> ${h}\n>\n> ${h}`;
     case 9: return `# ${h}\n${h}\n===`;

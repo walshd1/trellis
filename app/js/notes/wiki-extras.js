@@ -84,7 +84,7 @@
 
   /* ---------- HTML of a page with its sub-pages ---------- */
   const LINK = "https://trellis-export.invalid/p/"; // stands in for a link to an exported page until its file is written
-  const LINK_RE = new RegExp(LINK.replace(/[.\/]/g, "\\$&") + "([A-Za-z0-9_-]+)", "g");
+  const LINK_RE = /https:\/\/trellis-export\.invalid\/p\/([A-Za-z0-9_-]+)/g;
   /** The files of the export: one HTML document per page, in folders by parent. @returns {Promise<{name: string, data: string}[]>} */
   async function htmlFiles(pid) {
     const root = AFP.get(pid); if (!root) return [];

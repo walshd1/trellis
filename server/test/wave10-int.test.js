@@ -101,7 +101,7 @@ describe("W10I-02..05 sync server: push, hooks, plug-in download", () => {
     assert.equal(m.payload.title, "Call the dentist"); assert.equal(m.payload.taskId, t.id);
     assert.match(m.payload.body, /^Fällig 08:20/);
     assert.deepEqual(m.payload.labels, { complete: "Erledigt", snooze: "Später" });
-    assert.match(m.payload.actionUrl, new RegExp("^" + h.base.replace(/[.]/g, "\\.") + "/push/action/"));
+    assert.match(m.payload.actionUrl, new RegExp("^" + RegExp.escape(h.base) + "/push/action/"));
     // Snooze from the notification (what the service worker sends: POST, no credentials)
     const sn = await fetch(m.payload.actionUrl + "?a=snooze&m=10", { method: "POST" });
     assert.equal(sn.status, 200); assert.equal(sn.headers.get("access-control-allow-origin"), "*");

@@ -30,7 +30,7 @@
     setTimeout(tick, 0);
   })();
   /** The javascript: bookmarklet that opens this page with the current page's title, address and selected text. */
-  const bookmarkletCode = () => { const base = String(location.href).split(/[?#]/)[0]; return `javascript:(function(){var u=${JSON.stringify(base)};window.open(u+'?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href)+'&description='+encodeURIComponent(String(window.getSelection?getSelection():'')))})();`; };
+  const bookmarkletCode = () => { const base = String(location.href).split(/[?#]/)[0]; return `javascript:(function(){var u=${JSON.stringify(base).replace(/%/g, "%25")};window.open(u+'?title='+encodeURIComponent(document.title)+'&url='+encodeURIComponent(location.href)+'&description='+encodeURIComponent(String(window.getSelection?getSelection():'')))})();`; };
   ACT["spv-bm-noop"] = () => toast(T("bmHelp"));
   Object.assign(spvChecklist._h, { bookmarkletCode });
 })();

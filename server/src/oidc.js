@@ -39,6 +39,7 @@
  * bind, redirectUri}) → {iss, sub, email, amr, acr}; errors are OidcError {code}}; amrCheck(who, config, phishingResistant)
  * → null or a reason. Tests: test/admin-oidc.test.js (a fake provider), test/admin-webauthn.test.js (amr / acr).
  */
+const { dropTrailingSlash } = require("./http-util");
 const { safeJsonParse } = require("./security");
 const { OidcError, okUrl, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
 const { oidcFetch } = require("./fetch-profiles");
@@ -50,7 +51,7 @@ const PR_AMR = ["hwk", "swk", "phr", "phrh"]; // phishing-resistant method refer
 
 /** The OIDC client. opts: {config, clock: () → Date, fetchImpl (default global fetch)}. */
 function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
-  const issuer = String(config.oidcIssuer || "").replace(/\/+$/, "");
+  const issuer = dropTrailingSlash(String(config.oidcIssuer || ""));
   const enabled = !!(issuer && config.oidcClientId);
   const doFetch = fetchImpl || oidcFetch(config).fetch; // SSRF-safe: a provider on a private network needs TRELLIS_SYNC_OIDC_ALLOW_HOSTS
   const pending = createPending(clock); // state → {nonce, verifier, bindHash, at, redirectUri} (src/oidc-core.js)
@@ -68,7 +69,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   /** The ID token's issuer check: the configured issuer, or (multi-tenant) the template filled with the token's GUID tid;
       then the tenant list and the hosted domain. */
   function issuerOk(c) {
-    const iss = String(c.iss || "").replace(/\/+$/, "");
+    const iss = dropTrailingSlash(String(c.iss || ""));
     const tid = typeof c.tid === "string" ? c.tid.toLowerCase() : "";
     if (tmpl) {
       if (!GUID_RE.test(tid)) throw new OidcError("bad_iss", "the ID token names no tenant");
@@ -129,7 +130,7 @@ function createOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     if (!okSub && !okMail) throw new OidcError("not_allowed", "this account is not on the server's list of administrators (TRELLIS_SYNC_OIDC_ALLOWED)");
     const amr = Array.isArray(c.amr) ? c.amr.filter(x => typeof x === "string").slice(0, 20).map(x => x.slice(0, 40)) : [];
     const acr = typeof c.acr === "string" ? c.acr.slice(0, 200) : null;
-    return { iss: String(c.iss || issuer).replace(/\/+$/, ""), tid: typeof c.tid === "string" ? c.tid.toLowerCase() : null, hd: typeof c.hd === "string" ? c.hd.toLowerCase() : null, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
+    return { iss: dropTrailingSlash(String(c.iss || issuer)), tid: typeof c.tid === "string" ? c.tid.toLowerCase() : null, hd: typeof c.hd === "string" ? c.hd.toLowerCase() : null, sub: c.sub, email, emailVerified: c.email_verified === true, name: typeof c.name === "string" ? c.name.slice(0, 80) : null, amr, acr };
   }
   return { enabled, issuer, start, callback, verifyIdToken, _pending: pending.map };
 }

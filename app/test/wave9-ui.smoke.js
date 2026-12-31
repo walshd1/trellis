@@ -1,11 +1,11 @@
 /* Wave-9 UI fixes (js/core/render-while-focused.js, js/views/palette-pages.js, js/projects/database-calendar.js, js/notes/editor-tables.js, js/projects/project-cover.js, js/tasks/select-mode.js, js/tasks/quick-add-paste.js, js/settings/things-keys.js, js/tasks/checklist.js, js/settings/quick-tour.js plus small edits in mindwtr-gaps, wave6-ui, wave7-ui, appflowy-pages). Test ids W9U-xx are
    cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave9-ui.smoke.js [id-regex] */
 "use strict";
-const { browserType, grantClipboard, until, settle } = require("./browser-lib.js");
+const { onlyIds, browserType, grantClipboard, until, settle } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 let browser;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
@@ -182,7 +182,7 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     const view = await ev(md => AFE.renderHTML(md), md);
     ok(/width:180px/.test(view) && /data-k="todo"><input type="checkbox" checked disabled>tape/.test(view) && /data-k="ul">grout/.test(view) && !/trellis:table/.test(view), "read-only render: width, to-dos and bullets in cells, no comment text");
     const prev = await ev(md => notesMarkdownHTML(md), md);
-    ok(!/trellis:table/.test(prev.replace(/<!--[\s\S]*?-->/g, "")) && /<table/.test(prev), "the plain Markdown preview shows an ordinary table (the widths line stays hidden)");
+    ok(!/trellis:table/.test(prev.split(/<!--[\s\S]*?-->/).join("")) && /<table/.test(prev), "the plain Markdown preview shows an ordinary table (the widths line stays hidden)");
     const id = await ev(md => AFP.create({ title: "Table page", body: md }).id, md); await go("page-" + id); await settle(p);
     const dom = await ev(() => { const t = document.querySelector("#viewBody .afe-ed table"); return { w: t.rows[0].cells[0].style.width, todo: t.querySelectorAll('.afe-cl[data-k="todo"] input').length, ul: t.querySelectorAll('.afe-cl[data-k="ul"]').length }; });
     ok(dom.w === "180px" && dom.todo === 2 && dom.ul === 2, "editor: first column 180 px, two to-dos and two bullets in cells " + JSON.stringify(dom));

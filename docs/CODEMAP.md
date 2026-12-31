@@ -247,7 +247,7 @@ Trellis UI shell, part 4 of 9, the render loop (render, scheduleRender, holdRend
 Trellis UI shell, part 5 of 9, the area filter (areaFiltered
 
 - Loads: start-up; Part 5 of the UI shell (split out of js/core/ui-base.js, CORE-03): the area filter and the sidebar.
-- Defines: `taskAreaId`, `areaFiltered`, `areaFilteredBase`, `counts`, `navBtn`, `projectNav`, `navCatalog`, `navItemsHTML`, `navGroupHTML`, `renderSide`, `safeCount`, `compileFilter`, `areaColor`, `NAV_EXTRAS_ORDER`, `WORK_NAV`, `SMART_NAV_ALL`, `SMART_NAV_DEFAULT`, `smartNavKeys`, `navHidden`, `navFolded`
+- Defines: `taskAreaId`, `areaFiltered`, `areaFilteredBase`, `counts`, `navBtn`, `projectNav`, `navCatalog`, `navItemsHTML`, `navGroupHTML`, `sideFocus`, `renderSide`, `safeCount`, `compileFilter`, `areaColor`, `NAV_EXTRAS_ORDER`, `WORK_NAV`, `SMART_NAV_ALL`, `SMART_NAV_DEFAULT`, `smartNavKeys`, `navHidden`, `navFolded`
 - Tests: ui-flows.smoke.js
 
 <a id="f-js-core-ui-rows-js"></a>
@@ -1036,7 +1036,7 @@ Move tasks by hand (spv)
 
 - Loads: start-up; From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h.
 - Defines (main: `spvChecklist`): `spvChecklist`, `spvMoveTask`
-- Tests: fixes-data.smoke.js, html-tag.smoke.js*, sp-vik.smoke.js, startup-split.test.js
+- Tests: fixes-data.smoke.js, html-tag.smoke.js*, io-more.smoke.js*, sp-vik.smoke.js, startup-split.test.js
 
 <a id="f-js-tasks-add-bar-js"></a>
 ### js/tasks/add-bar.js
@@ -7249,6 +7249,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `SF_DENY` | `js/core/ui-base.js` |
 | `SIDE_AFTER` | `js/core/ui-base.js` |
 | `SIDE_SLOW_MS` | `js/core/ui-render.js` |
+| `sideFocus` | `js/core/ui-sidebar.js` |
 | `skipOccurrence` | `js/core/core-tasks.js` |
 | `sleep` | `js/core/core.js` |
 | `slotTab` | `js/core/ui-layout.js` |

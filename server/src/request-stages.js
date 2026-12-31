@@ -16,7 +16,7 @@ const { securityTxt } = require("./security-txt"); // /.well-known/security.txt
 const { grantOf: mcpGrantOf } = require("./mcp");
 const { buildIcs } = require("./ics");
 const { readInbound, emailToTask } = require("./email-in");
-const { readBody, readJson, send, HttpError } = require("./http-util");
+const { dropTrailingSlash, readBody, readJson, send, HttpError } = require("./http-util");
 const { applyBaseHeaders, requestContext, safeJsonParse, safeEqual } = require("./security");
 const VERSION = require("../package.json").version;
 const CLAUDE_ORIGINS = [/^https:\/\/claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.ai$/, /^https:\/\/([a-z0-9-]+\.)*claude\.com$/];
@@ -155,7 +155,7 @@ function createStages(ctx) {
     stage("signalOnly", async rc => {
       const { res, p, ip, api } = rc;
       // TRELLIS_SYNC_SIGNAL_ONLY: nothing but the signalling relay (and the web app's files, if any)
-      if (config.signalOnly && p.replace(/\/+$/, "") !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return done(tooMany(res)); throw new HttpError(404, "not found"); }
+      if (config.signalOnly && dropTrailingSlash(p) !== "/v1/signal" && (api || p.startsWith("/p/"))) { if (requests.exceeded(ip)) return done(tooMany(res)); throw new HttpError(404, "not found"); }
     }),
     stage("perIpLimit", async rc => {
       const { req, res, p, ip, api } = rc;
@@ -235,7 +235,7 @@ function createStages(ctx) {
         if (auth.removed) return done(send(res, 401, { error: "this device was removed from the library", code: "device_removed", device: auth.removed.device, wipe: auth.removed.wipe, reason: auth.removed.reason }, { "WWW-Authenticate": 'Bearer realm="trellis-sync"', "Cache-Control": "no-store" }));
         // the device proof (src/transport-sec.js; TRELLIS_SYNC_REQUIRE_PROOF): a credential bound to a device key works only with
         // that key's proof; under "all" a library credential without a key may only register a device or enrol its key
-        { const sg = p.replace(/\/+$/, "").split("/"); const boot = (sg[2] === "devices" && sg.length === 3 && req.method === "POST") || (sg[2] === "devices" && sg[4] === "proof-key" && sg.length === 5);
+        { const sg = dropTrailingSlash(p).split("/"); const boot = (sg[2] === "devices" && sg.length === 3 && req.method === "POST") || (sg[2] === "devices" && sg[4] === "proof-key" && sg.length === 5);
           try { tsec.checkProof(req, auth, bearerOf(req), { bootstrap: boot }); } catch (e) { authFailed(); throw e; } }
         { const c = requestContext.getStore(); if (c) c.actor = actorOf(auth); } // who the audit log names (src/audit-log.js)
         noteCredential(auth);

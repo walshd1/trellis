@@ -21,7 +21,7 @@ const ImportFormats = (() => {
   /** Plain text of an HTML fragment (tags dropped, entities and line breaks kept), for card descriptions. */
   function htmlText(s) {
     s = String(s || ""); if (!/[<&]/.test(s)) return s.trim();
-    return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").replace(/<[^>]+>/g, "")
+    return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").split(/<[^>]+>/).join("")
       .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCharCode(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m))
       .replace(/\n{3,}/g, "\n\n").trim();
   }

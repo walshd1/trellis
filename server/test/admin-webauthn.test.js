@@ -116,7 +116,7 @@ test("MW-02 authenticator data and COSE keys", () => {
   for (const [name, buf] of Object.entries({ "short": plain.subarray(0, 36), "leftover bytes": Buffer.concat([plain, Buffer.from([0])]), "AT without data": Buffer.concat([plain.subarray(0, 32), Buffer.from([0x41]), plain.subarray(33)]) }))
     assert.throws(() => WA.parseAuthData(buf), e => e.code === "auth_data", name);
   const p384 = crypto.generateKeyPairSync("ec", { namedCurve: "P-384" }).publicKey.export({ format: "jwk" });
-  const small = crypto.generateKeyPairSync("rsa", { modulusLength: 1024 }).publicKey.export({ format: "jwk" });
+  const small = { n: Buffer.alloc(128, 0xff).toString("base64url"), e: "AQAB" }; // a 1024-bit modulus: the size alone is refused
   const keys = {
     "P-384": new Map([[1, 2], [3, -7], [-1, 2], [-2, Buffer.from(p384.x, "base64url")], [-3, Buffer.from(p384.y, "base64url")]]),
     "RSA 1024": new Map([[1, 3], [3, -257], [-1, Buffer.from(small.n, "base64url")], [-2, Buffer.from(small.e, "base64url")]]),

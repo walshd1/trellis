@@ -6,14 +6,14 @@
    Run: node app/test/wave10-ai.smoke.js [id-regex] */
 "use strict";
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
-const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
+const { onlyIds, browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const os = require("os");
 const { spawnSync } = require("child_process");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 
 /* Host model mock: claude.ai `sample` (callable + .json). Chat answers cite the first item in the context. */
 const HOST = `(() => {

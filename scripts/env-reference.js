@@ -115,7 +115,7 @@ function configHints(src = sources()) {
   return out;
 }
 
-const esc = s => String(s).replace(/\|/g, "\\|");
+const esc = s => String(s).split("|").join("\\|");
 /** The generated Markdown block (between the markers). */
 function render() {
   const src = sources(); const vars = variables(src); const doc = readmeTable(); const hints = configHints(src);

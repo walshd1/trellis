@@ -26,6 +26,7 @@
  * API: createPuller({dataDir, from, token, logger, fetch, reconcileMs, ownEpoch(), setEpoch(e), onAlert(code, fields),
  * maxFileBytes}) → {start(), stop() → Promise, status(), resyncNow() → Promise}. Tests: test/ha.test.js.
  */
+const { dropTrailingSlash } = require("./http-util");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -91,7 +92,7 @@ async function readNdjson(stream, onLine, { maxLine = 8192 } = {}) {
 /** The standby's puller (see the header). */
 function createPuller({ dataDir, from, token, logger = null, fetch: fetchImpl = null, reconcileMs = 30 * 60 * 1000, ownEpoch = () => 0, setEpoch = () => {}, onAlert = () => {}, maxFileBytes = 0 }) {
   const doFetch = fetchImpl || globalThis.fetch;
-  const base = String(from || "").replace(/\/+$/, "");
+  const base = dropTrailingSlash(String(from || ""));
   const maxBytes = maxFileBytes > 0 ? maxFileBytes : 512 * 1024 * 1024;
   const id = crypto.randomBytes(6).toString("base64url");
   const log = optionalLog(logger);

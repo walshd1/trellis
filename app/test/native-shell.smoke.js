@@ -40,7 +40,7 @@ H.run(async () => {
     await go("next"); await settle(p);
     await ev(() => openDrawer("tw1")); await settle(p);
     const links = await ev(() => [...document.querySelectorAll("#drawer a, .drawer a")].map(a => a.getAttribute("href") || ""));
-    ok(!links.some(h => /^\s*javascript:/i.test(h)) && links.some(h => h.startsWith("https://example.org")), "the javascript: link in notes is not clickable: " + JSON.stringify(links.filter(h => !h.startsWith("#"))));
+    ok(!links.some(h => /^\s*javascript:/i.test(h)) && links.some(h => /^https:/.test(h) && new URL(h).host === "example.org"), "the javascript: link in notes is not clickable: " + JSON.stringify(links.filter(h => !h.startsWith("#"))));
   }, INIT);
 
   /* W13S-03 (244): with a Trellis Sync server, the module loads after start and Settings → Integrations has the Email capture

@@ -56,7 +56,12 @@ else if (mode === "hang") { const g = spawn(process.execPath, ["-e", "setInterva
 }
 const post = (h, body, to = "pdf", o = {}) => h.api("POST", "/v1/convert?to=" + to, Object.assign({ raw: body, headers: { "Content-Type": "application/vnd.oasis.opendocument.text" } }, o));
 /** Running (a zombie — killed, waiting for a reaper that a container's PID 1 may never be — counts as gone). */
-const alive = pid => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, "utf8")); } catch { return true; } };
+/** Whether process pid runs (a zombie does not). When /proc has no entry, ask again: it can end between the two looks, and
+ *  only a system without /proc still knows the process then. */
+const alive = (pid, exists = p => { try { process.kill(p, 0); return true; } catch { return false; } }, stat = p => fs.readFileSync(`/proc/${p}/stat`, "utf8")) => {
+  if (!exists(pid)) return false;
+  try { return !/^\d+ \(.*\) Z/.test(stat(pid)); } catch { return exists(pid); }
+};
 
 describe("CV-S01 conversion is off by default", () => {
   let h;
@@ -169,6 +174,13 @@ describe("CV-S03..S06 conversions with a fake soffice", () => {
     for (const bad of ["Basic/", "Scripts/", "office:scripts", "event-listener", "tracker.example", "file:///etc/passwd", "Shell("]) assert.ok(!seen.includes(bad), "removed before soffice: " + bad);
     assert.ok(seen.startsWith("PK") && seen.includes("mimetype" + O.MIME.odt) && seen.includes("Hi"), "a re-packed ODF with the text");
   });
+});
+
+test("CV-S07 the tests' own look at a process: one that ends between the two looks is gone, one without /proc runs", () => {
+  const gone = () => { throw new Error("ENOENT"); }; let looks = 0;
+  assert.equal(alive(1, () => looks++ === 0, gone), false, "ended between the looks");
+  assert.equal(alive(1, () => true, gone), true, "no /proc on this system"); assert.equal(alive(1, () => true, () => "1 (x) Z 1"), false, "a zombie");
+  assert.equal(alive(process.pid), true, "this process");
 });
 
 describe("CV-S07 a run past the timeout is killed with its whole process tree", () => {

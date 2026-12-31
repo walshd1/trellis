@@ -136,10 +136,10 @@ t("SN-05 the iOS project file: the app's Swift sources are in the App target; id
   const out = S.pbxprojWithSources(PBX);
   const section = name => out.split(`/* Begin ${name} section */`)[1].split(`/* End ${name} section */`)[0];
   for (const f of S.IOS_APP_SOURCES) {
-    const ref = new RegExp(`([0-9A-F]{24}) /\\* ${f.name.replace(".", "\\.")} \\*/ = \\{isa = PBXFileReference; lastKnownFileType = sourcecode\\.swift; [^}]*path = ${f.path.replace(/[.\/]/g, "\\$&")}; sourceTree`).exec(section("PBXFileReference"));
+    const ref = new RegExp(`([0-9A-F]{24}) /\\* ${RegExp.escape(f.name)} \\*/ = \\{isa = PBXFileReference; lastKnownFileType = sourcecode\\.swift; [^}]*path = ${RegExp.escape(f.path)}; sourceTree`).exec(section("PBXFileReference"));
     assert.ok(ref, `${f.name}: a file reference with its path`);
     assert.ok(section("PBXGroup").includes(`${ref[1]} /* ${f.name} */,`), `${f.name}: in the App group`);
-    const build = new RegExp(`([0-9A-F]{24}) /\\* ${f.name.replace(".", "\\.")} in Sources \\*/ = \\{isa = PBXBuildFile; fileRef = ${ref[1]} `).exec(section("PBXBuildFile"));
+    const build = new RegExp(`([0-9A-F]{24}) /\\* ${RegExp.escape(f.name)} in Sources \\*/ = \\{isa = PBXBuildFile; fileRef = ${ref[1]} `).exec(section("PBXBuildFile"));
     assert.ok(build, `${f.name}: a build file that names the reference`);
     assert.ok(section("PBXSourcesBuildPhase").includes(`${build[1]} /* ${f.name} in Sources */,`), `${f.name}: in the Sources phase`);
   }

@@ -47,7 +47,7 @@ ok("BRL-01 TRELLIS_BROWSER: default chromium, firefox and webkit accepted, anyth
   assert.strictEqual(BL.select({ TRELLIS_BROWSER: "webkit" }), "webkit");
   assert.throws(() => BL.select({ TRELLIS_BROWSER: "edge" }), /not one of chromium, firefox, webkit/);
   if (!process.env.TRELLIS_BROWSER) { assert.strictEqual(BL.name, "chromium"); assert.strictEqual(BL.browserType.name, "chromium"); }
-  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "lazyIdle", "mapAppUrl", "name", "onLoad", "poll", "saveShot", "select", "serveApp", "servedFile", "servedRoute", "settle", "skipChromiumOnly", "sourceUrl", "stripGuarded", "until", "value", "vendorFile"], "one launcher export (no `chromium` alias that may launch another engine)");
+  assert.deepStrictEqual(Object.keys(BL).sort(), ["ALL_ROWS", "BUILD_SKIP", "BUNDLE_SKIP", "CROSS_BROWSER", "ENGINES", "appDir", "appPath", "appUrl", "browserType", "buildSkip", "bundled", "chromiumOnly", "clipboardStandIn", "crossEligible", "firePaste", "grantClipboard", "isChromium", "launchOptions", "lazyIdle", "mapAppUrl", "name", "onLoad", "onlyIds", "poll", "saveShot", "select", "serveApp", "servedFile", "servedRoute", "settle", "skipChromiumOnly", "sourceUrl", "stripGuarded", "until", "value", "vendorFile"], "one launcher export (no `chromium` alias that may launch another engine)");
   assert.strictEqual(BL.isChromium, BL.name === "chromium");
 });
 

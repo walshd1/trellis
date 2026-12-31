@@ -42,14 +42,14 @@ const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"
 /** u when it is a base64 PNG / JPEG / GIF / WebP data URL within max bytes, else "" (the only images a published page carries). @param {string} u @param {number} [max] */
 const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
 /** A heading's anchor id: lower-case letters, digits and dashes, at most 60 characters ("h" when nothing is left). @param {any} t */
-const slug = t => String(t || "").toLowerCase().replace(/<[^>]*>/g, "").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
+const slug = t => String(t || "").toLowerCase().split(/<[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
 /* ---------- inline ---------- */
 /** @param {any} src @param {any} [o] */
 function inline(src, o) {
   let s = String(src || "");
   const keep = /** @type {string[]} */ ([]); const K = (/** @type {string} */ h) => { keep.push(h); return "\u0001" + (keep.length - 1) + "\u0002"; };
-  s = s.replace(/<!--[\s\S]*?-->/g, "").replace(/\u0001|\u0002/g, "");
+  s = s.split(/<!--[\s\S]*?-->/).join("").replace(/\u0001|\u0002/g, "");
   // code spans first (their content is never formatted)
   s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
   s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));

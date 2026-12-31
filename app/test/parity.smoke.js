@@ -232,7 +232,7 @@ function stubs() {
   ok(await p.locator('[data-act-change="px-email-remove"]').isChecked() === false, "remove-label option off by default");
   await p.click('[data-act="px-email-import"]'); await settle(500);
   const mails = await ev(() => Object.values(S.tasks).filter(t => t.ext && t.ext.system === "gmail"));
-  ok(mails.length === 2 && mails.every(t => t.status === "inbox" && t.links[0].url.startsWith("https://mail.google.com")), "labelled emails became inbox tasks with a Gmail link");
+  ok(mails.length === 2 && mails.every(t => t.status === "inbox" && new URL(t.links[0].url).origin === "https://mail.google.com"), "labelled emails became inbox tasks with a Gmail link");
   ok(mails[0].notes.includes("From: Ana") && mails[0].notes.length < 1700, "notes hold sender, date and the first 1500 characters");
   ok(await ev(() => __px.calls.filter(c => c.tool === "unlabel_thread").length) === 0, "label kept when the option is off");
   await p.check('[data-act-change="px-email-remove"]'); await settle(100);

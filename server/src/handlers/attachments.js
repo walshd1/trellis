@@ -16,7 +16,7 @@ const crypto = require("node:crypto");
 const HAF = require("../ha-feed");
 const { markWrote } = require("../store");
 const { isEncrypted } = require("../service");
-const { send, sendFile, openFile, HttpError } = require("../http-util");
+const { dropTrailingSlash, send, sendFile, openFile, HttpError } = require("../http-util");
 const { requestContext, requestGuard, safeJsonParse } = require("../security");
 const { lockKey } = require("../lock-keys"); // the lock names (SRV-18)
 
@@ -232,7 +232,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
    *  attachment entry and is refused there. */
   function serve(req, res, { url, seg, M, ns, q, auth }) {
     if (eventStream.handles(seg, M)) return eventStream.handlers["PUT /v1/attachments/blobs/:hash"](req, res, { seg, M, ns, q, auth });
-    return attachments(req, res, ns, seg.slice(1), url.pathname.replace(/\/+$/, "") || "/");
+    return attachments(req, res, ns, seg.slice(1), dropTrailingSlash(url.pathname) || "/");
   }
   const handlers = { "POST DELETE /v1/attachments/orphans": serve, "GET PUT DELETE /v1/attachments/**": serve };
 

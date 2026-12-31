@@ -64,7 +64,7 @@ const WikiLinks = (() => {
     return { base, heading, block, alias, frag };
   }
   /** Inline Markdown as plain text: comments, block ids and marks removed, links reduced to their labels. */
-  const inlinePlain = s => String(s || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^>]*>/gi, "").replace(/‏|‎/g, "").trim();
+  const inlinePlain = s => String(s || "").split(/<!--[\s\S]*?-->/).join("").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^>]*>/gi, "").replace(/‏|‎/g, "").trim();
   /** Comparable form of a heading (case, spacing, marks, block id and alignment comment ignored). */
   const normH = s => fold(inlinePlain(s)).replace(/\s+/g, " ").trim();
   // "## text ##" → [, "##", "text"]: (.+?)\s*#*\s*$ without the backtracking

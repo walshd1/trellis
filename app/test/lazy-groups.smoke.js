@@ -26,7 +26,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 let n = 0; const fails = []; let browser;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** A static server for root with control over delays: GET /__ctl?delay=ms&match=regex&fail=a,b sets them; /__lz/<name>.js?d=ms
+/** A static server for root with control over delays: GET /__ctl?delay=ms&match=file,file&fail=a,b sets them; /__lz/<name>.js?d=ms
  *  answers a generated fixture that records its name in window.__elz (after d ms; 404 while <name> is in fail). hits counts
  *  requests per path + query. */
 function serve(root) {
@@ -34,7 +34,7 @@ function serve(root) {
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://x"); const key = u.pathname + u.search;
     if (u.pathname === "/__ctl") {
-      const q = u.searchParams; if (q.has("delay")) st.delay = +q.get("delay"); if (q.has("match")) st.match = q.get("match") ? new RegExp(q.get("match")) : null;
+      const q = u.searchParams; if (q.has("delay")) st.delay = +q.get("delay"); if (q.has("match")) st.match = q.get("match") ? new Set(q.get("match").split(",")) : null;
       if (q.has("fail")) st.fail = new Set(q.get("fail").split(",").filter(Boolean)); if (q.has("reset")) st.hits = {};
       res.end("ok"); return;
     }
@@ -49,7 +49,7 @@ function serve(root) {
     const rel = decodeURIComponent(u.pathname).replace(/^\/+/, "") || "index.html";
     const full = path.join(root, rel);
     if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end(); return; }
-    if (st.delay && /\.js$/.test(rel) && (!st.match || st.match.test(rel))) await sleep(st.delay);
+    if (st.delay && /\.js$/.test(rel) && (!st.match || st.match.has(rel))) await sleep(st.delay);
     res.writeHead(200, { "Content-Type": TYPES[path.extname(rel)] || "application/octet-stream", "Cache-Control": "no-cache" });
     fs.createReadStream(full).pipe(res);
   });
@@ -142,7 +142,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
       const deps = await ev(g => (Lazy.list().find(x => x.id === g).needs || []), g);
       ok(!(await ev(g => Lazy.loaded(g), g)), `"${g}" is not loaded before first use`);
       await ev(() => performance.setResourceTimingBufferSize(5000)); // 240+ start-up scripts fill the default 250-entry buffer
-      await ctl("delay=150&match=" + encodeURIComponent("^(" + files.map(f => f.replace(/[.]/g, "\\.")).join("|") + ")$"));
+      await ctl("delay=150&match=" + encodeURIComponent(files.join(",")));
       const r = await timed(ev, g); await ctl("delay=0&match=");
       timings[g] = r.ms;
       console.log(`  ELZ-05: "${g}" (${files.length} files, 150 ms each${deps.length ? ", needs " + deps : ""}) loaded in ${r.ms} ms`);

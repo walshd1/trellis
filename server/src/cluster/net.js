@@ -13,6 +13,7 @@
  * keep-alive agents per origin (agentFor), a timeout, and an answer bounded to 32 MB. readNdjson(url, opts, onLine) streams
  * an NDJSON answer line by line. Tests: test/cluster-unit.test.js.
  */
+const { dropTrailingSlash } = require("../http-util");
 const http = require("node:http");
 const https = require("node:https");
 const fs = require("node:fs");
@@ -139,7 +140,7 @@ function canonicalNodeBase(raw) {
   if (!authority || authority[1].includes("@")) return null;
   let u; try { u = new URL(raw); } catch (e) { return null; }
   if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) return null;
-  return u.origin + u.pathname.replace(/\/+$/, "");
+  return u.origin + dropTrailingSlash(u.pathname);
 }
 /** Resolve a move source to the canonical URL of a listed node or standby, never the caller's original address.
  * Private cluster addresses are intentional; the authenticated node roster is the destination trust boundary.

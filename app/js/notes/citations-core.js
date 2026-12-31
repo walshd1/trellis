@@ -209,7 +209,7 @@ const Citations = (() => {
       if (doi) add(doi + ".");
     }
     const escH = Q.escH;
-    const mdEsc = s => String(s).replace(/([*_`[\]])/g, "\\$1");
+    const mdEsc = s => String(s).replace(/[\\*_`[\]]/g, "\\$&");
     const trim = s => s.trimEnd();
     return {
       md: trim(seg.map(([t, i]) => (i ? "*" + mdEsc(t) + "*" : mdEsc(t))).join("")),

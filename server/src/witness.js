@@ -38,7 +38,7 @@ const path = require("node:path");
 const http = require("node:http");
 const { performance } = require("node:perf_hooks");
 const { safeJsonParse, createLimiter, ipKey } = require("./security");
-const { readJson, send: sendRaw } = require("./http-util");
+const { dropTrailingSlash, readJson, send: sendRaw } = require("./http-util");
 const net = require("./cluster/net");
 const { bearerOf, nodeTokenOk } = net;
 const { writeDurable } = require("./durable-file");
@@ -148,7 +148,7 @@ function createLeaseClient({ url, token, ttlMs = 10000, holder, now = mono, requ
   const ttl = clampTtl(ttlMs);
   const to = timeoutMs > 0 ? timeoutMs : Math.max(500, Math.min(5000, Math.floor(ttl / 2)));
   const ask = request || (async body => {
-    const r = await net.request(url.replace(/\/+$/, "") + "/witness/lease", { method: "POST", token, body, timeoutMs: to, maxBytes: 64 * 1024 });
+    const r = await net.request(dropTrailingSlash(url) + "/witness/lease", { method: "POST", token, body, timeoutMs: to, maxBytes: 64 * 1024 });
     if (r.status !== 200 || !r.json || typeof r.json !== "object" || Array.isArray(r.json)) throw new Error("the witness answered " + r.status);
     return r.json;
   });

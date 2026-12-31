@@ -39,7 +39,7 @@ t("W12C-N02", "marked and Sortable pins agree between index.html and build-web.j
   const kdf = fs.readFileSync(path.join(ROOT, "app", "lib", "kdf.js"), "utf8");
   B.VENDOR.filter(x => x.pkg === "hash-wasm").forEach(v => assert.ok(kdf.includes(`hash-wasm@${v.version}/dist/${v.file}`) && kdf.includes(`"${v.integrity}"`), "hash-wasm " + v.version + " pinned in lib/kdf.js"));
   for (const v of B.VENDOR.filter(x => x.pkg !== "dompurify" && x.pkg !== "mermaid" && x.pkg !== "@fugood/node-whisper-wasm" && x.pkg !== "hash-wasm")) { // the speech runtime is no script tag (js/ai/stt-local.js BUILTIN, test/speech-offline.test.js)
-    const re = new RegExp(`<script src="https://[^"]*${v.pkg === "sortablejs" ? "sortablejs@" : "marked/"}${v.version.replace(/\./g, "\\.")}[^"]*" integrity="${v.integrity.replace(/[+/]/g, m => "\\" + m)}"`);
+    const re = new RegExp(`<script src="https://[^"]*${v.pkg === "sortablejs" ? "sortablejs@" : "marked/"}${RegExp.escape(v.version)}[^"]*" integrity="${RegExp.escape(v.integrity)}"`);
     assert.ok(re.test(html), v.pkg + " " + v.version);
   }
 });

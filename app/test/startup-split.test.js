@@ -94,7 +94,7 @@ test("SPL-04 the moved code is lazy: groups, stubs, nothing left behind", () => 
   for (const f of ["js/core/parse-langs.js", "js/integrations/sources-cal.js"].concat(SPLITS.map(s => s[1]))) assert.ok(!html.includes(f), "index.html must not load " + f);
   for (const [eager, lazy, group, gone] of SPLITS) {
     const e = [].concat(eager).map(read).join("\n"), l = read(lazy);
-    assert.ok(new RegExp(`Lazy\\.group\\("${group}", \\{ files: \\["${lazy.replace(/[.]/g, "\\.")}"\\]`).test(e), `${eager} registers Lazy group ${group} with ${lazy}`);
+    assert.ok(new RegExp(`Lazy\\.group\\("${group}", \\{ files: \\["${RegExp.escape(lazy)}"\\]`).test(e), `${eager} registers Lazy group ${group} with ${lazy}`);
     for (const g of gone) { assert.ok(!e.includes(g), `${eager} no longer has ${g}`); assert.ok(l.includes(g.replace(/^BODY(\.|\[)/, "LZ_BODY$1").replace("LZ_BODY.trash", "LZ_BODY[\"trash\"]").replace("LZ_BODY.progress", "LZ_BODY[\"progress\"]")) || l.includes(g), `${lazy} has ${g}`); }
     // every stub names a handler (ACT) or a page (BODY / LZ_BODY) the lazy file defines
     const stubs = [...e.matchAll(new RegExp(`Lazy\\.act\\("${group}", ([^)]*)\\)`, "g"))].flatMap(x => JSON.parse("[" + x[1] + "]"));

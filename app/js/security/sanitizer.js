@@ -147,7 +147,7 @@ const Sanitizer = (function () {
   // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/bookmarklet.js), recognised by
   // its class and its exact prefix for this page's address.
   /** @param {Element} el */
-  const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]) + ";"); } catch (e) { return false; } };
+  const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]).replace(/%/g, "%25") + ";"); } catch (e) { return false; } };
   /** DOM safety net for one element outside the plug-in host: removes frames (unless a registered checker vouches for
    * the iframe), base, meta refresh, link imports, <input type=image> and object / embed with a dangerous URL; strips on*
    * handlers, srcdoc, QUIET attributes and dangerous URLs (the app's own bookmarklet link keeps its href). @param {Element} el */

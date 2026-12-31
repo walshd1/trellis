@@ -80,22 +80,22 @@ try { module.exports = GCalDirect; } catch (e) { /* browser */ }
   W.gcalDirect = c => GCalDirect.restAdapter({ fetch: W.gFetch(), auth: gAuth(), base: acct(K).calBase || undefined, calendarId: c.calendarId || "", timeZone: (S.settings && S.settings.timeZone) || undefined });
   const signedIn = () => (native() ? PF().google.signedIn(KEY) : !!(acct(K).accessToken || acct(K).refreshToken));
   /** The scopes this sign-in holds (a sign-in from before scopes were recorded held the Calendar scope only). */
-  const granted = () => (signedIn() ? String(acct(K).scope || GCalDirect.SCOPE).split(/\s+/).filter(Boolean) : []);
+  const granted = () => new Set(signedIn() ? String(acct(K).scope || GCalDirect.SCOPE).split(/\s+/).filter(Boolean) : []);
   /** The scopes a sign-in started from the calendar ("cal") or the Google Tasks ("tasks") section asks for: its own, plus
    *  the other one only when that sync is switched on or was granted before, so a calendar-only sign-in never asks for Tasks. */
   function scopesFor(what) {
     const s = S.settings || {}; const had = granted();
-    const cal = what !== "tasks" || had.includes(GCalDirect.SCOPE) || !!(s.gxCal && s.gxCal.on && s.gxCal.provider === "google");
-    const tasks = what === "tasks" || had.includes(TASKS) || !!(s.gxTasks && s.gxTasks.on);
+    const cal = what !== "tasks" || had.has(GCalDirect.SCOPE) || !!(s.gxCal && s.gxCal.on && s.gxCal.provider === "google");
+    const tasks = what === "tasks" || had.has(TASKS) || !!(s.gxTasks && s.gxTasks.on);
     return [cal ? GCalDirect.SCOPE : "", tasks ? TASKS : ""].filter(Boolean).join(" ");
   }
   /* Shared with Google Tasks sync (js/integrations/google-tasks-ui.js): the same account, token holder and transport. */
-  Object.assign(W, { gAuth, gFetch: () => (native() ? PF().nativeFetch : net()), gSignedIn: signedIn, gHasTasks: () => granted().includes(TASKS), gNative: native });
+  Object.assign(W, { gAuth, gFetch: () => (native() ? PF().nativeFetch : net()), gSignedIn: signedIn, gHasTasks: () => granted().has(TASKS), gNative: native });
   /** Settings rows of the Google account used by two-way calendar sync ("cal") and Google Tasks sync ("tasks"): client ID,
    *  token exchange through the server, sign in / out, and for Tasks the extra consent a calendar-only sign-in still needs. */
   W.gcalDirectHTML = (what = "cal") => {
     const a = acct(K); const on = signedIn(); const ok = direct(); const tk = what === "tasks";
-    const needTasks = tk && on && !granted().includes(TASKS);
+    const needTasks = tk && on && !granted().has(TASKS);
     const note = !ok ? (tk ? LX("gt.page", "Google Tasks sync works in the web page you open yourself and in the apps, not on claude.ai.") : IT("gcPage", "On claude.ai, choose the Google Calendar connector instead."))
       : native() ? (tk ? LX("gt.apps", "Uses your Google OAuth client with the Google Tasks API turned on (docs/google-tasks.md). The sign-in stays in this device's keychain.") : IT("gcApps", "Uses your Google OAuth client with the Calendar API turned on (docs/google-calendar.md). The sign-in stays in this device's keychain."))
       : IT("gcWeb", "Saved on this device only. Add this page's address as an authorized redirect URI of your OAuth client (docs/google-calendar.md).");

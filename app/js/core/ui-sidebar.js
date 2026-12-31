@@ -108,6 +108,14 @@ function navGroupHTML(id, label, inner, tools) {
   const folded = navFolded(id);
   return `<div class="nav-group" data-nav-group="${id}"><div class="nav-label"><button class="nav-fold" data-act="nav-fold" data-v="${id}" aria-expanded="${!folded}"><svg class="i mini fold ${folded ? "" : "open"}" viewBox="0 0 24 24" aria-hidden="true">${ICONS.arrowr}</svg><span>${esc(label)}</span></button>${tools ? `<span>${tools}</span>` : ""}</div><div class="nav-items" ${folded ? "hidden" : ""}>${inner}</div></div>`;
 }
+/** Remember which entry of the sidebar has the focus; the function it returns focuses the same entry (the same data-
+ * attributes, and the same one of several alike) once the sidebar is redrawn, unless the focus is somewhere else by then. */
+function sideFocus(side) {
+  const ae = document.activeElement; if (!ae || ae === side || !side.contains(ae)) return () => {};
+  const key = e => e.id + JSON.stringify(e.dataset) + (e.dataset.act ? "" : JSON.stringify((e.parentElement || e).dataset));
+  const k = key(ae), alike = () => [...side.querySelectorAll(ae.tagName)].filter(e => key(e) === k), i = alike().indexOf(ae);
+  return () => { if (document.activeElement && document.activeElement !== document.body) return; const l = alike(), e = l[i] || l[0]; if (e) e.focus({ preventScroll: true }); };
+}
 /** Draw the sidebar (in a render pass): brand, Add task, the item groups, favourite and area-grouped projects, context
  * drop targets, saved filters, extras, the area switcher and Settings; then run the SIDE_AFTER callbacks. */
 function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(() => { // render-perf's sidebar layer, then the pass
@@ -138,8 +146,9 @@ function renderSide() { return RenderPass.outer("side", () => RenderPass.pass(()
   h += navGroupHTML("extras", L("nav.extras"), navItemsHTML(cat, cat.groups.extras));
   if (sw) h += `<div class="w13b-asw" data-w13b-asw="side">${w13h("aswHTML")}</div>`; else if ($(".top>.w13b-asw")) $(".top>.w13b-asw").remove();
   h += `<div class="side-foot">${navBtn("settings", L("nav.settings"), "gear", "", false, /^settings/.test(S.route))}</div>`;
-  const side = $("#side"); side.innerHTML = h;
+  const side = $("#side"), back = sideFocus(side); side.innerHTML = h;
   SIDE_AFTER.forEach(f => { try { f(side); } catch (e) { console.error(e); } });
+  back();
 })); }
 function safeCount(q) { try { return all().filter(compileFilter(q).test).length; } catch (e) { return ""; } }
 /** Compile filter query q with Filter.compile against the current projects, visible areas, week start and filter mode;

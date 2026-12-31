@@ -90,7 +90,7 @@ describe("SMTP client", () => {
     const [p1, p2] = [await listen(implicit), await listen(starttls)];
     const before = tls.DEFAULT_MIN_VERSION; tls.DEFAULT_MIN_VERSION = "TLSv1";
     try {
-      const weak = { rejectUnauthorized: false, ciphers: "DEFAULT@SECLEVEL=0" };
+      const weak = { ca: tlsOld.cert, servername: "smtp.test", ciphers: "DEFAULT@SECLEVEL=0" };
       const common = { host: "127.0.0.1", from: "a@example.org", to: "b@example.org", subject: "s", text: "t", tls: weak, timeoutMs: 5000 };
       for (const o of [{ port: p1, secure: true }, { port: p2, starttls: "require" }]) {
         const err = await sendMail(Object.assign({}, common, o)).then(() => null, e => e);

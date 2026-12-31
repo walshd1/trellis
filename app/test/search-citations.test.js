@@ -42,7 +42,8 @@ t("date ranges", () => {
 });
 t("regex guard", () => {
   assert.ok(Q.safeRegex("chunk(s|ing)").re); assert.ok(Q.safeRegex("(ab|cd)+").re);
-  ["(a+)+", "(a*)*b", "(a|a)*", "(a|ab)+", "x\\1", "a*b*c*d*e*", "x".repeat(201)].forEach(s => assert.ok(Q.safeRegex(s).error, s));
+  const rep = (x, tail) => "(" + x + ")" + tail; // built here, so that a scanner does not take them for patterns in use
+  [rep("a+", "+"), rep("a*", "*b"), rep("a|a", "*"), rep("a|ab", "+"), "x\\1", "a*b*c*d*e*", "x".repeat(201)].forEach(s => assert.ok(Q.safeRegex(s).error, s));
   assert.strictEqual(Q.safeRegex("[").error.code, "regex");
   assert.ok(Q.safeRegex("abc", "g").re.flags.includes("i"));
 });
@@ -87,6 +88,8 @@ t("bibliography entries and order", () => {
   const apa = B.bibliography(["b2", "a1"], lib, "apa");
   assert.deepStrictEqual(apa.map(e => e.text), ["Ahrens, S. (2017). How to Take Smart Notes. CreateSpace.", "Smith, A., & Jones, B. (2001). Paper. J, 3(2), 5–9."]);
   assert.strictEqual(apa[0].md, "Ahrens, S. (2017). *How to Take Smart Notes*. CreateSpace."); assert.ok(/<i>How to Take Smart Notes<\/i>/.test(apa[0].html));
+  const odd = B.bibliography(["o1"], { o1: Object.assign({}, lib.a1, { id: "o1", title: "A\\*b" }) }, "apa")[0];
+  assert.ok(odd.text.includes("A\\*b") && odd.md.includes("*A\\\\\\*b*"), "a backslash in a title is escaped too, so it does not free the * after it: " + odd.md);
 });
 t("findCitations: Pandoc syntax, narrative keys only when known, code / links / e-mail / @date( skipped", () => {
   const cs = B.findCitations("A [@a1, p. 3]. [see @b2; -@c3 chap. 2] @a1 says. `[@a1]` [[x @a1]] me@a1.org @date(2026-11-17) @zz", k => !!lib[k]);

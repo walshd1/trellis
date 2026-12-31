@@ -28,7 +28,7 @@ const { safeJsonParse } = require("./security");
 const JWS = require("./jws"); // compact JWS (the jose package)
 const { OidcError, okUrl, b64u, rand, sha, createPending, createProvider, checkNonceAndSub } = require("./oidc-core");
 const { govOidcFetch } = require("./fetch-profiles");
-const { readBody } = require("./http-util");
+const { dropTrailingSlash, readBody } = require("./http-util");
 
 const LOGOUT_MAX_AGE_S = 600;
 const LEVELS = ["low", "substantial", "high"];
@@ -97,7 +97,7 @@ const signJwt = (sk, claims) => JWS.sign(claims, sk.key, { alg: sk.alg, kid: sk.
 function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
   // a suite preset (keycloak, nextcloud, proconnect: src/int-suites.js) has already filled in its values; it brings no defaults here
   const preset = !config.oidcPreset || !Object.hasOwn(PRESETS, config.oidcPreset) ? {} : PRESETS[config.oidcPreset];
-  const issuer = String(config.oidcIssuer || preset.issuer || "").replace(/\/+$/, "");
+  const issuer = dropTrailingSlash(String(config.oidcIssuer || preset.issuer || ""));
   const clientId = config.oidcClientId;
   const clientAuth = config.oidcClientAuth || preset.clientAuth || "client_secret_post";
   if (!["client_secret_post", "client_secret_basic", "private_key_jwt", "none"].includes(clientAuth)) throw new Error("TRELLIS_SYNC_OIDC_CLIENT_AUTH must be client_secret_post, client_secret_basic, private_key_jwt or none");
@@ -133,7 +133,7 @@ function createGovOidc({ config, clock = () => new Date(), fetchImpl = null }) {
     if (d.userinfo_endpoint && !okUrl(d.userinfo_endpoint)) throw new OidcError("provider_url", "the discovery document's userinfo_endpoint is not https");
   } });
   const discovery = provider.discovery;
-  const checkIssuer = c => { if (String(c.iss || "").replace(/\/+$/, "") !== issuer) throw new OidcError("bad_iss", "the token is from another issuer"); };
+  const checkIssuer = c => { if (dropTrailingSlash(String(c.iss || "")) !== issuer) throw new OidcError("bad_iss", "the token is from another issuer"); };
   /** Verify a JWS from the provider → claims (signature, iss, aud / azp, exp, iat, nbf). opts: {requireExp}. */
   const verifyJws = (token, { requireExp = true } = {}) => provider.verifyJws(token, { clientId, checkIssuer, requireExp });
   const verifyIdToken = async (token, nonce) => checkNonceAndSub(await verifyJws(token), nonce);
