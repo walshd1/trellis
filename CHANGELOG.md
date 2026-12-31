@@ -94,6 +94,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Security
 
+- Android: passwords, tokens and remembered sync keys are kept in a store that uses AES-GCM with a key in the Android Keystore, in place of one that
+  used an outdated RSA padding, and a failed save is now reported. A test build installed before this asks for its sign-ins again. iPhone and
+  iPad already used the system Keychain and are unchanged. Tests: AND-01 to AND-05, RTC-04e.
 - Server: when a Microsoft 365, Google, Nextcloud, chat or OmniProject connection failed because of a fault with one of the server's own files, the
   "last error" shown to the signed-in user named the file's full path. It now says "internal error"; for Microsoft and Google the detail
   goes to the server log. The Outlook calendar sync also no longer calls a library it could not read "end-to-end encrypted"

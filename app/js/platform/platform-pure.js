@@ -1,10 +1,10 @@
 /* Trellis platform glue, part 1 of 4, pure helpers: version compare, notification ids, local times, URL and host
    checks, reminder schedules, deep links, capture mode, JSON out of an AI reply, WebDAV PROPFIND, ICS parse and expand,
-   sync file names. No window, no network.
+   sync file names, the Android secret store (androidSecrets). No window, no network.
    Loaded only in builds made by scripts/build-web.js, before js/platform/platform-ics.js, platform-ai.js and
    platform.js (which spreads these onto TrellisPlatform).
    Globals it adds: TrellisPlatformPure. Node: requiring it gives the same object (platform.js requires it in Node).
-   Tests: test/platform.smoke.js, test/inbound.test.js, test/d-integrations.test.js. */
+   Tests: test/platform.smoke.js, test/inbound.test.js, test/d-integrations.test.js, test/android-secrets.test.js. */
 "use strict";
 const TrellisPlatformPure = (() => {
   const SJ = ((typeof TrellisSyncMerge === "object" && TrellisSyncMerge) || require("../../lib/sync-merge.js")).safeJSON; // safe JSON (lib/sync-merge.js; required in Node)
@@ -258,6 +258,18 @@ const TrellisPlatformPure = (() => {
     }
     return 0;
   }
-  return { compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
+  /** Secrets on Android: the plugin @aparajita/capacitor-secure-storage (N; AES-GCM under an Android Keystore key), called through
+   *  its native methods, with the calls of the keychain plugin iPhone and iPad use ({key} → {value}): get gives {value: null} when
+   *  there is none; every call rejects when it failed (`exact`: a rejected remove did not happen). Tests: test/android-secrets.test.js. */
+  function androidSecrets(N) {
+    const at = k => ({ prefixedKey: "trellis:" + k, sync: false });
+    return {
+      exact: true,
+      get: async ({ key }) => { const r = await N.internalGetItem(at(key)); return { value: r && typeof r.data === "string" ? r.data : null }; },
+      set: async ({ key, value }) => { await N.internalSetItem(Object.assign({ data: String(value) }, at(key))); },
+      remove: async ({ key }) => { await N.internalRemoveItem(at(key)); },
+    };
+  }
+  return { androidSecrets, compareVersions, hashId, localToMs, isPrivateHost, checkUrl, computeSchedule, parseDeepLink, captureMode, extractJSON, parsePropfind, parseICS, expandICS, parseICSTime, syncFileName, SYNC_FILE_RE };
 })();
 if (typeof module === "object" && module.exports) module.exports = TrellisPlatformPure;

@@ -447,6 +447,28 @@ const PLG = {
     await ev(async () => { const L = await appLock(); L.test.noReload = true; await L.wipe(); });
     ok(!Object.keys(kc2).length, "erasing the device deletes the keychain entries too: " + JSON.stringify(Object.keys(kc2)));
   });
+  /* RTC-04e: the Android app keeps its secrets in the AES-GCM store (platform-pure.js androidSecrets) and nowhere else: they read back
+     after a restart; sign-out and "Erase" delete them; a refused delete is retried. */
+  const kcA = {}; let kcAFail = false;
+  const FAKE_ANDROID = `(() => { const op = (...a) => window.kcAOp(...a);
+    window.Capacitor = { isNativePlatform: () => true, getPlatform: () => "android", Plugins: { SecureStorage: { internalGetItem: o => op("get", o.prefixedKey).then(data => ({ data })), internalSetItem: o => op("set", o.prefixedKey, o.data), internalRemoveItem: o => op("del", o.prefixedKey).then(success => ({ success })) } } }; })();`;
+  await T("RTC-04e", async ({ p, ev, ok, wait }) => {
+    await p.exposeFunction("kcAOp", (op, k, v) => { if (kcAFail) throw new Error("keystore failure"); if (op === "set") { kcA[k] = v; return true; } if (op === "del") { const had = k in kcA; delete kcA[k]; return had; } return k in kcA ? kcA[k] : null; });
+    await p.addInitScript(FAKE_ANDROID);
+    const app = async () => { await p.reload(); await ready(p); await ev(async () => { for (const src of ["js/platform/platform-pure.js", "js/platform/platform-ics.js", "js/platform/platform-ai.js", "js/platform/platform.js"]) { const s = document.createElement("script"); s.src = src; await new Promise(r => { s.onload = r; s.onerror = r; document.head.appendChild(s); }); } await TrellisVault.ready; await TrellisVault.flush(); }); await wait(300); };
+    await app();
+    await ev(async () => { TrellisStorage.meta.set("gxDropbox", { clientId: "dc", refreshToken: "dbx-ANDROID-11" }); await TrellisVault.flush(); await TrellisPlatform.secrets.set("selfhosted-token", "srv-ANDROID-22"); });
+    ok(kcA["trellis:vault:meta:gxDropbox#refreshToken"] === "dbx-ANDROID-11" && kcA["trellis:selfhosted-token"] === "srv-ANDROID-22", "the secrets are in the new store: " + Object.keys(kcA).join(", "));
+    ok(await ev(() => !/dbx-ANDROID-11|srv-ANDROID-22/.test(JSON.stringify(Object.assign({}, localStorage)))), "and not in localStorage");
+    await app();
+    ok(await ev(async () => TrellisStorage.meta.get("gxDropbox", {}).refreshToken === "dbx-ANDROID-11" && await TrellisPlatform.secrets.get("selfhosted-token") === "srv-ANDROID-22"), "they read back after a restart");
+    kcAFail = true; await ev(async () => { TrellisStorage.meta.set("gxDropbox", { clientId: "dc" }); await TrellisVault.flush(); });
+    ok(await ev(() => /gxDropbox/.test(localStorage.getItem("trellis-vault-native-del") || "")), "a delete that failed while the store cannot be read either is listed for a retry");
+    kcAFail = false; await app();
+    ok(!("trellis:vault:meta:gxDropbox#refreshToken" in kcA) && await ev(() => !TrellisStorage.meta.get("gxDropbox", {}).refreshToken), "and done at the next start: signed out");
+    await ev(async () => { const L = await appLock(); L.test.noReload = true; await L.wipe(); });
+    ok(!Object.keys(kcA).length, "erasing the device deletes the rest: " + Object.keys(kcA).join(", "));
+  });
   // the Trello hand-off entry never holds the token, and it is removed right after use
   await T("RTC-04b", async ({ ev, ok, wait }) => {
     const src = fs.readFileSync(path.join(ROOT, "js", "io", "sign-in-import.js"), "utf8");

@@ -4,11 +4,29 @@
   "webDir": "../dist/web-mobile",
   "loggingBehavior": "debug",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "includePlugins": [
+      "@aparajita/capacitor-secure-storage",
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/filesystem",
+      "@capacitor/local-notifications",
+      "@capacitor/preferences",
+      "@capacitor/share"
+    ]
   },
   "ios": {
     "contentInset": "never",
-    "scheme": "Trellis"
+    "scheme": "Trellis",
+    "includePlugins": [
+      "@capacitor/app",
+      "@capacitor/browser",
+      "@capacitor/filesystem",
+      "@capacitor/local-notifications",
+      "@capacitor/preferences",
+      "@capacitor/share",
+      "capacitor-secure-storage-plugin"
+    ]
   },
   "plugins": {
     "CapacitorHttp": { "enabled": false },

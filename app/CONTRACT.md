@@ -4953,7 +4953,7 @@ notes are not rewritten (they would be written back); the app holds their images
 
 Owner decision (round 20 reviews). Device meta `gxDropbox` / `gxMs` credential fields were already sealed in the vault
 (`SECRET_META`, never plain in `trellis-device-v1`). In the desktop and mobile apps (Tauri `secret_*` commands, Capacitor
-`SecureStoragePlugin`) the refresh tokens (`meta:[ws:<id>:]gxDropbox#refreshToken`, `…gxMs#refreshToken`) go to the platform
+`SecureStoragePlugin`, on Android `SecureStorage`) the refresh tokens (`meta:[ws:<id>:]gxDropbox#refreshToken`, `…gxMs#refreshToken`) go to the platform
 secret store that keeps WebDAV and sync-server secrets: js/platform/platform.js sets `TrellisVault.home(name) → {set, del}` for
 those names, the vault's `vset` writes there instead of `trellis-vault-v1` (and removes any copy there), `TrellisVault.adopt`
 reads them back at start (localStorage `trellis-vault-native` lists the names, never values; key `vault:<name>`), and a refresh
