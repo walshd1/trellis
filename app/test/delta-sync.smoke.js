@@ -10,6 +10,7 @@
    Run: node app/test/delta-sync.smoke.js   (ONLY=DSS-02 to run one case) */
 "use strict";
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
+const { bundled } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const TOKEN = "delta-smoke-token-0123456789abcdef";
@@ -76,8 +77,8 @@ S_.run(async () => {  await T("DSS-01", async ({ h, ok, dev }) => {
   // The engine loads with the first sync (js/sync/sync-delta-state.js load): when it can't, the sync stops with an error and
   // nothing is uploaded another way (no snapshot in its place), the change is kept, and a later sync sends it.
   await T("DSS-04", async ({ h, ok, dev }) => {
-    const A = await dev("A"); const FILE = /\/js\/sync\/sync-delta\.js/;
-    ok(await A.ev(() => !TrellisDeltaSync.create && !document.querySelector('script[src*="js/sync/sync-delta.js"]')), "the engine is not loaded before a sync");
+    const A = await dev("A"); const src = bundled("js/sync/sync-delta.js"), FILE = u => u.pathname.endsWith("/" + src); // in a bundled build, the bundle it is in
+    ok(await A.ev(src => !TrellisDeltaSync.create && !document.querySelector(`script[src*="${src}"]`), src), "the engine is not loaded before a sync");
     await A.p.route(FILE, r => r.abort());
     await A.ev(() => { const t = createTask({ title: "Kept until the engine loads", status: "next" }); saveTask(t); });
     const err = await sync(A).then(() => "", e => e.message); ok(/couldn't load its sync engine/.test(err), "the sync reports it: " + err);
