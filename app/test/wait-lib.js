@@ -92,7 +92,7 @@ async function appSettled({ ms, flowing }) {
   const end = Date.now() + ms, frame = () => new Promise(r => requestAnimationFrame(() => r(undefined)));
   /* global lzP, rq */
   const lz = () => (typeof lzP === "object" && lzP ? Object.values(lzP) : []);
-  const queued = () => { try { return typeof rq !== "undefined" && !!rq; } catch (e) { return false; } };
+  const queued = () => { try { return typeof rq !== "undefined" && (!!rq || renderHeldWant); } catch (e) { return false; } };
   while (Date.now() < end) {
     const n = lz().length;
     await Promise.race([Promise.allSettled(lz()), new Promise(r => setTimeout(r, Math.max(0, end - Date.now())))]);

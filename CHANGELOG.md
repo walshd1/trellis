@@ -148,6 +148,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- A click was lost when the page redrew between press and release (a sync, a part of the app that had just loaded). Redraws now wait for
+  the click, at most 0.6 s. Test: PRESS-01.
 - Keyboard: when the sidebar redrew (after a change or a sync), the focus left the sidebar entry it was on and went back to the top of the
   page; it stays on the entry. Test: MENU-08.
 - Filters: a custom property with a hyphen in its name made every filter fail. Test: TW2S-03.

@@ -25,10 +25,19 @@ function renderSideSoon() {
 let renderHolds = 0, renderHeldWant = false;
 /** Render on the next animation frame (once however often it is asked); while renders are held, only note that one is
  * wanted. */
-function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; render(); }); }
+function scheduleRender() { if (renderHolds) { renderHeldWant = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; if (renderHolds) renderHeldWant = true; else render(); }); }
 /* Bulk writers (js/io/import-ui.js applyPlanAsync, Taskwarrior round-2 bug 11): hold the redraws their writes ask for while
    they work slice by slice; the returned release() draws once if one was asked for meanwhile. */
 function holdRender() { renderHolds++; let on = true; return () => { if (!on) return; on = false; if (--renderHolds === 0 && renderHeldWant) { renderHeldWant = false; scheduleRender(); } }; }
+/* A press holds the redraws asked for meanwhile (a sync, a file that loads): one that replaced the pressed button before the release
+   lost the click. It ends with the click, just after a release without one, with a drag or a cancelled press, or after 0.6 s. */
+{
+  let free = null, t = 0; const end = () => { clearTimeout(t); if (free) free(); free = null; }, on = (n, f) => addEventListener(n, f, true);
+  on("pointerdown", () => { end(); free = holdRender(); t = setTimeout(end, 600); });
+  on("pointerup", () => { if (free) { clearTimeout(t); t = setTimeout(end, 50); } });
+  ["click", "pointercancel", "dragstart"].forEach(n => on(n, end));
+  on("blur", e => { if (e.target === window) end(); }); // the window's own; a field left by the press is not the end of it
+}
 /** Focus inside el counts as typing: a text field or contenteditable, else any of TYPING_TARGETS (fns(el, activeElement) → true; push order). */
 const TYPING_TARGETS = [];
 function typingIn(el) { const ae = document.activeElement; if (ae && el.contains(ae) && (ae.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && !["checkbox", "radio", "file", "button"].includes(ae.type))) return true; return TYPING_TARGETS.some(f => { try { return !!f(el, ae); } catch (e) { console.error(e); return false; } }); } // contenteditable: rich notes editor (js/tasks/rich-text-editor.js)

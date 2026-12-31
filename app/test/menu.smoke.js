@@ -6,7 +6,7 @@
    (quick-add popup), wave6-ui / wave7-ui (checklist step menu), edgeless (board menu). */
 "use strict";
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network, page errors fail a case
-const { until } = require("./wait-lib.js"); // wait for a state, never a fixed time
+const { until, settle } = require("./wait-lib.js"); // wait for a state, never a fixed time
 const S_ = suite("menu smoke");
 /** Two test menus (#m1, #m2) with three items (the second disabled), an opener button #op and a log of closes. */
 const playground = () => {
@@ -96,6 +96,27 @@ S_.run(async () => {
     });
     ok(r.project && r.view, "a project's row and a view's entry keep the focus through a redraw (" + JSON.stringify(r) + ")");
     ok(r.second, "of two alike the same one keeps it"); ok(r.elsewhere === "op", "a redraw leaves the focus elsewhere alone");
+  });
+
+  /* PRESS-01 a redraw asked for before or during a press waits for its click (it replaced the pressed button and the click was
+     lost: AFD-07 in CI); a long press, a release elsewhere and a drag let it through */
+  await T("PRESS-01", async ({ p, ev, ok }) => {
+    await ev(() => {
+      const pr = createProject({ name: "Barn" }); createTask({ title: "Sweep", status: "next", projectId: pr.id }); go("project-" + pr.id);
+      window.pClicks = 0; window.pDraws = 0; Hooks.on("render:end", () => { pDraws++; });
+      document.addEventListener("click", e => { if (e.target.closest("#viewBody .row[data-id] .title, #viewBody .row[data-id]")) pClicks++; }, true);
+    });
+    await until(p, () => !!document.querySelector("#viewBody .row[data-id]")); await settle(p);
+    const at = async () => { const b = await p.locator("#viewBody .row[data-id]").first().boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); };
+    const frames = () => ev(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(pDraws)))));
+    await ev(() => document.getElementById("search").focus()); // the press takes the focus from a field: its blur must not end the hold
+    await at(); const n0 = await ev(() => { scheduleRender(); return pDraws; }); await p.mouse.down(); await ev(() => { invalidateHeader(); scheduleRender(); }); const n1 = await frames(); await p.mouse.up();
+    ok(await until(p, n => pClicks === 1 && pDraws > n, n1), "the click arrives and the redraw follows (" + JSON.stringify(await ev(() => [pClicks, pDraws])) + ", before " + n0 + ")");
+    await settle(p); await ev(() => { const d = document.getElementById("drawer"); if (d && !d.hidden) closeDrawer(); }); await settle(p);
+    const n2 = await ev(() => pDraws); await p.mouse.move(5, 5); await p.mouse.down(); await ev(() => scheduleRender()); const n3 = await frames();
+    ok(n3 === n2 && await until(p, n => pDraws > n, n2), "held while pressed, drawn during a long press"); await p.mouse.up();
+    const n4 = await ev(() => { dispatchEvent(new PointerEvent("pointerdown")); scheduleRender(); dispatchEvent(new PointerEvent("pointercancel")); return pDraws; });
+    ok(await until(p, n => pDraws > n, n4), "a cancelled press lets it through");
   });
 
   /* MENU-05 the quick-add popup: its button toggles it, the focus goes into it and Escape returns it to the button */
