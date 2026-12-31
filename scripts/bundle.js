@@ -173,7 +173,7 @@ function sources(dir) {
 /** The start-up script runs of html: [{start, end, files}] (see the header). */
 function startupRuns(html) {
   const runs = []; let run = null, last = -1;
-  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+  for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const loc = !m[2].trim() && LOCAL.exec(m[1]);
     if (!loc) { run = null; continue; }
     if (!run || /\S/.test(html.slice(last, m.index).replace(/<!--[\s\S]*?-->/g, ""))) runs.push(run = { start: m.index, end: 0, files: [] });

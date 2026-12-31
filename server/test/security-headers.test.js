@@ -55,7 +55,7 @@ test("SEC-H03 web app: CSP with a fresh nonce on every inline script, pinned CDN
     const html1 = await r1.text(), html2 = await r2.text();
     const n1 = /'nonce-([^']+)'/.exec(csp1)[1], n2 = /'nonce-([^']+)'/.exec(csp2)[1];
     assert.notEqual(n1, n2, "a new nonce per answer");
-    const tags = html1.match(/<script[^>]*>/g);
+    const tags = html1.match(/<script[^>]*>/gi);
     assert.equal(tags.length, 4); assert.ok(tags.every(t => t.includes(`nonce="${n1}"`)), "every script tag carries the nonce");
     assert.ok(!html2.includes(n1));
     assert.equal(Number(r1.headers.get("content-length")), Buffer.byteLength(html1));

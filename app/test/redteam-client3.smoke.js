@@ -63,7 +63,7 @@ const FAKE_MERMAID = () => {
     initialize(o) { window.__mmd.init = o; },
     async render(id, src) {
       const M = window.__mmd; M.calls.push(src); M.active++; M.maxActive = Math.max(M.maxActive, M.active);
-      const edges = (src.match(/-->/g) || []).length; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ } M.maxLayout = Math.max(M.maxLayout, performance.now() - t0);
+      const edges = src.split("-->").length - 1; const t0 = performance.now(); while (performance.now() - t0 < edges * 4) { /* layout */ } M.maxLayout = Math.max(M.maxLayout, performance.now() - t0);
       await new Promise(r => setTimeout(r, 30)); M.active--;
       return { svg: `<svg data-edges="${edges}"></svg>` };
     }
@@ -103,7 +103,7 @@ const FAKE_MERMAID = () => {
     }, null, { timeout: 15000, polling: 100 });
     const gap = await ev(() => { clearInterval(window.__tick); return Math.round(window.__gap); });
     const M = await ev(() => window.__mmd);
-    ok(!M.calls.some(s => s.length > 4000 || (s.match(/-->/g) || []).length > 100) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");
+    ok(!M.calls.some(s => s.length > 4000 || s.split("-->").length > 101) && M.calls.length === 3, "opening the note never hands the PoC diagram to Mermaid (" + M.calls.length + " small renders)");
     ok(M.maxLayout < 100, "no diagram layout blocks the page for long: longest " + Math.round(M.maxLayout) + " ms (the PoC diagram's would be " + 459 * 4 + " ms, 17 s with the real Mermaid)");
     // the whole page's longest stall also counts the drawer's own drawing, which a CPU-starved machine slows (up to ~700 ms seen
     // at 6x throttling): the bound sits below the PoC layout's 1.8 s, which the fake Mermaid spends in real time whatever the CPU
