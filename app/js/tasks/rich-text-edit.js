@@ -1,8 +1,8 @@
 /* Rich-text task notes that round-trip to Markdown (prefix ux): the editor. Escaped Markdown → HTML with DOMPurify as a second
  * pass, the DOM back to Markdown, the toolbar, typing shortcuts and paste (HTML only through DOMPurify). Used where the block
  * editor (js/notes/editor.js) has not taken over the field, and by js/notes/pages-view.js as its fallback.
- * Loads lazily (lazy, loaded by the Lazy groups "drawer" of js/tasks/drawer.js and "editor" of js/notes/editor-core.js), so it is
- * in before the drawer is first drawn. Adds UX.mdToHtml, htmlToMd, saveRich, roundTrip and UX._h.decorateRich.
+ * Loads lazily (lazy, loaded by js/tasks/rich-text-editor.js Lazy.group("richnotes"), which the groups "drawer" and "editor" need), so
+ * it is in before the drawer is first drawn. Adds UX.mdToHtml, htmlToMd, saveRich, roundTrip and UX._h.decorateRich.
  * ACT: ux-notes-mode, ux-rt, form:ux-rt-link. Tests: test/ui-extra.smoke.js, test/wave5-big.smoke.js, test/block-editor.smoke.js. */
 "use strict";
 (function () {

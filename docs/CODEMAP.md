@@ -20,17 +20,16 @@ In "Tests", a `*` means the test names the file's main global, not its path. In 
 | [notes](#area-notes) | `js/notes` | 81 | 24 | 57 | Block editor, document pages, slip box (Zettelkasten), search, citations, docs features, office export |
 | [whiteboard](#area-whiteboard) | `js/whiteboard` | 19 | 1 | 18 | Edgeless whiteboards |
 | [objects](#area-objects) | `js/objects` | 10 | 2 | 8 | Object model: types, properties, objects, files as objects, object views and graph |
-| [integrations](#area-integrations) | `js/integrations` | 33 | 12 | 21 | Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services |
+| [integrations](#area-integrations) | `js/integrations` | 35 | 12 | 23 | Issue sources, connectors, plug-ins, automation, Obsidian vault, Microsoft and Google services |
 | [io](#area-io) | `js/io` | 28 | 9 | 19 | Import, export, PDF, backups and recovery snapshots |
 | [ai](#area-ai) | `js/ai` | 14 | 0 | 14 | AI writer, copilot, chat, dictation, voice capture and transcription |
 | [security](#area-security) | `js/security` | 15 | 5 | 10 | Sanitiser, secret vault and redaction, red-team hardening, app lock |
 | [platform](#area-platform) | `js/platform` | 11 | 2 | 5 | Native and PWA glue: platform layer, native shells, Web Push service-worker side |
 | [i18n](#area-i18n) | `js/i18n` | 4 | 3 | 1 | Message catalogue and interface languages |
-| [settings](#area-settings) | `js/settings` | 26 | 18 | 8 | Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour |
+| [settings](#area-settings) | `js/settings` | 28 | 18 | 10 | Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour |
 | [taskwarrior](#area-taskwarrior) | `js/taskwarrior` | 19 | 13 | 6 | Taskwarrior parity: urgency, undo journal, properties, contexts, hooks, colours, reports, timers |
 | [plane](#area-plane) | `js/plane` | 46 | 8 | 38 | Plane parity: workflow states, cycles, modules, work items, types, analytics, Plane importers |
 | [spaces](#area-spaces) | `js/spaces` | 27 | 2 | 25 | Shared spaces, live channel and co-editing, device identity, direct peer-to-peer sync |
-| unassigned | | 4 | | | add these to scripts/codemap-areas.json |
 
 <a id="area-core"></a>
 ## core: Domain rules, state, Store, storage seam, render loop and registries, shell and boot
@@ -941,7 +940,7 @@ Folder: `app/js/tasks`. Contract: [CONTRACT.md, tasks](../app/CONTRACT.md#featur
 | [`js/tasks/play-button-section.js`](#f-js-tasks-play-button-section-js) | lazy, loaded by `js/tasks/play-button.js Lazy.group("fd-play")` | Settings → Focus → Play button |
 | [`js/tasks/pomodoro-options-section.js`](#f-js-tasks-pomodoro-options-section-js) | lazy, loaded by `js/tasks/pomodoro-options.js Lazy.group("tt-pomo")` | Settings → Focus → Pomodoro |
 | [`js/tasks/rich-notes-section.js`](#f-js-tasks-rich-notes-section-js) | lazy, loaded by `js/tasks/rich-notes.js Lazy.group("w5b-bg")` | Settings → Background sync of rich notes |
-| [`js/tasks/rich-text-edit.js`](#f-js-tasks-rich-text-edit-js) | lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`, `js/tasks/drawer.js Lazy.group("drawer")` | Rich-text task notes that round-trip to Markdown |
+| [`js/tasks/rich-text-edit.js`](#f-js-tasks-rich-text-edit-js) | lazy, loaded by `js/tasks/rich-text-editor.js Lazy.group("richnotes")` | Rich-text task notes that round-trip to Markdown |
 | [`js/tasks/spv-pages.js`](#f-js-tasks-spv-pages-js) | lazy, loaded by `js/tasks/add-bar.js Lazy.group("spvpages")` | The pages and dialogs of the spv features that only run on first use |
 | [`js/tasks/template-gallery-categories.js`](#f-js-tasks-template-gallery-categories-js) | lazy, loaded by `js/tasks/templates.js Lazy.group("gallery")` | Template gallery: 45 templates in 11 categories with search, filters and a preview (W10A; prefix w10a, w7u). Loads lazily (lazy, loaded by js/tasks/templates.js … |
 | [`js/tasks/template-gallery-data.js`](#f-js-tasks-template-gallery-data-js) | lazy, loaded by `js/tasks/template-gallery-categories.js` | Template gallery data of js/tasks/template-gallery-categories.js (FULL-TODOIST 147) |
@@ -1270,7 +1269,7 @@ Drag to reorder rows and Kanban buckets, pin to top, attachment previews
 Rich-text task notes (prefix ux), the start-up part: the task editor's layout settings (EL), the notes mode of the open task, the toolbar's button list …
 
 - Loads: start-up; From js/ui-extra.js (step 3), at its slot in section order. Stays at ui-extra.js's slot under its own name (the plan's tasks/rich-notes.js is wave5-big.js's, which loads later): its Hooks "drawer:open" listener (prio 30) keeps its order. js/notes/editor.js takes over its #ux-rich editor.
-- Tests: ui-extra.smoke.js
+- Tests: features.smoke.js, ui-extra.smoke.js
 
 <a id="f-js-tasks-editor-layout-js"></a>
 ### js/tasks/editor-layout.js
@@ -1701,7 +1700,7 @@ Settings → Background sync of rich notes
 
 Rich-text task notes that round-trip to Markdown
 
-- Loads: lazy, loaded by `js/notes/editor-core.js Lazy.group("editor")`, `js/tasks/drawer.js Lazy.group("drawer")`
+- Loads: lazy, loaded by `js/tasks/rich-text-editor.js Lazy.group("richnotes")`
 - Tests: block-editor.smoke.js, features.smoke.js, ui-extra.smoke.js, wave5-big.smoke.js
 
 <a id="f-js-tasks-spv-pages-js"></a>
@@ -3806,6 +3805,7 @@ Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONT
 | [`js/integrations/automation.js`](#f-js-integrations-automation-js) | start-up | Automation and the server integrations' start-up part |
 | [`js/integrations/issue-providers.js`](#f-js-integrations-issue-providers-js) | start-up | Issue providers: Jira / OpenProject worklogs through the sync server, ClickUp / Trello / Deck and Bugwarrior trackers loaded on first use (prefix w12u). Loads at … |
 | [`js/integrations/automation-settings.js`](#f-js-integrations-automation-settings-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("w10i-hooks")` | Settings → Integrations → Automation |
+| [`js/integrations/gmail-capture.js`](#f-js-integrations-gmail-capture-js) | lazy, loaded by `js/integrations/google-connectors.js Lazy.group("gmail")` | Gmail capture (prefix px; strings through I7s): inside claude.ai, e-mails with a chosen Gmail label become Inbox tasks through the viewer's Gmail connector, one per … |
 | [`js/integrations/google-tasks-ui.js`](#f-js-integrations-google-tasks-ui-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("gtasks")` | Google Tasks two-way sync, the page side |
 | [`js/integrations/google-tasks.js`](#f-js-integrations-google-tasks-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("gtasks")` | Google Tasks two-way sync, the engine |
 | [`js/integrations/issue-sources-more.js`](#f-js-integrations-issue-sources-more-js) | lazy, loaded by `js/integrations/issue-providers.js` | Trellis wave 12: more issue providers on the Sources.SOURCES contract (Super Productivity SP-D07: ClickUp, Trello as an issue provider, Nextcloud Deck). Pure module (no … |
@@ -3822,6 +3822,7 @@ Folder: `app/js/integrations`. Contract: [CONTRACT.md, integrations](../app/CONT
 | [`js/integrations/plugins-api.js`](#f-js-integrations-plugins-api-js) | lazy, loaded by `js/integrations/plugins.js Lazy.group("plugins")` | Plug-ins: the wider API (projects, tags, perspectives, dialogs) and plug-ins shared through sync, allowed per device by SHA-256 (prefix w5b). Loads lazily (lazy, loaded … |
 | [`js/integrations/slack.js`](#f-js-integrations-slack-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("slack")` | Slack beyond the daily digest, through the Trellis Sync server |
 | [`js/integrations/sources-cal.js`](#f-js-integrations-sources-cal-js) | lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")` | Two-way calendar sync engine (Sources.cal |
+| [`js/integrations/task-sources-run.js`](#f-js-integrations-task-sources-run-js) | lazy, loaded by `js/integrations/task-sources.js Lazy.group("sources")` | Task sources, the runner and their Settings section (SourcesUI |
 | [`js/integrations/tracker-sources.js`](#f-js-integrations-tracker-sources-js) | lazy, loaded by `js/integrations/task-sources.js Lazy.group("trackers")` | Jira, OpenProject, Azure DevOps, Linear sources (pure |
 | [`js/integrations/workspace.js`](#f-js-integrations-workspace-js) | lazy, loaded by `js/integrations/automation.js Lazy.group("workspace")` | Microsoft 365 and Google Workspace through the Trellis Sync server (wave Q |
 | [`lib/bw-sources.js`](#f-lib-bw-sources-js) | lazy, loaded by `js/integrations/issue-providers.js` | Issue trackers from Bugwarrior's documented service list (Taskwarrior audit row 203), on the Sources.SOURCES contract of js/integrations/sources.js |
@@ -3934,6 +3935,14 @@ Settings → Integrations → Automation
 
 - Loads: lazy, loaded by `js/integrations/automation.js Lazy.group("w10i-hooks")`; The Settings section moved out of start-up from js/integrations/automation.js (Lazy group "w10i-hooks", 2026-12).
 - Tests: features.smoke.js
+
+<a id="f-js-integrations-gmail-capture-js"></a>
+### js/integrations/gmail-capture.js
+
+Gmail capture (prefix px; strings through I7s): inside claude.ai, e-mails with a chosen Gmail label become Inbox tasks through the viewer's Gmail connector, one per …
+
+- Loads: lazy, loaded by `js/integrations/google-connectors.js Lazy.group("gmail")`
+- Tests: features.smoke.js, startup-split.test.js
 
 <a id="f-js-integrations-google-tasks-ui-js"></a>
 ### js/integrations/google-tasks-ui.js
@@ -4067,6 +4076,14 @@ Two-way calendar sync engine (Sources.cal
 
 - Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")`; The two-way calendar sync engine (Sources.cal), split from js/integrations/sources.js for the start-up weight: the first file of the "calsync" Lazy group.
 - Tests: features.smoke.js, startup-split.test.js, wave5-data.smoke.js
+
+<a id="f-js-integrations-task-sources-run-js"></a>
+### js/integrations/task-sources-run.js
+
+Task sources, the runner and their Settings section (SourcesUI
+
+- Loads: lazy, loaded by `js/integrations/task-sources.js Lazy.group("sources")`
+- Tests: extension-order.smoke.js, features.smoke.js, startup-split.test.js
 
 <a id="f-js-integrations-tracker-sources-js"></a>
 ### js/integrations/tracker-sources.js
@@ -4865,8 +4882,10 @@ Folder: `app/js/settings`. Contract: [CONTRACT.md, settings](../app/CONTRACT.md#
 | [`js/settings/choices.js`](#f-js-settings-choices-js) | lazy, loaded by `js/io/import-ui.js`, `js/settings/look-and-feel.js`, `js/settings/settings-search.js`, `js/tasks/confirm-delete.js` | Settings → Choose how Trellis works |
 | [`js/settings/date-display-section.js`](#f-js-settings-date-display-section-js) | lazy, loaded by `js/settings/date-display.js Lazy.group("w10u-display")` | Settings → Appearance → Time format and task rows |
 | [`js/settings/presets.js`](#f-js-settings-presets-js) | lazy, loaded by `js/io/import-ui.js`, `js/settings/settings-search.js` | Settings → Choose how Trellis works → Presets |
+| [`js/settings/quick-tour-ui.js`](#f-js-settings-quick-tour-ui-js) | lazy, loaded by `js/settings/quick-tour.js Lazy.group("tour")` | Quick tour, the walk itself |
 | [`js/settings/settings-page.js`](#f-js-settings-settings-page-js) | lazy, loaded by `js/review/flows.js Lazy.group("settingspage")` | The Settings page (prefix fl, part of Flows): the category list and the open category's sections (SETTINGS_SECTIONS filed by SETTINGS_CATEGORY_OF), the built-in sections … |
 | [`js/settings/smart-lists-and-completion-section.js`](#f-js-settings-smart-lists-and-completion-section-js) | lazy, loaded by `js/settings/smart-lists-and-completion.js Lazy.group("tt-lists")` | Settings → Smart lists |
+| [`js/settings/theme-files-ui.js`](#f-js-settings-theme-files-ui-js) | lazy, loaded by `js/settings/theme-files.js Lazy.group("theme-files")` | Settings → Appearance → Font and theme file (font, a font installed on this device, text size, theme file export and import) and Custom theme (a colour picker per theme … |
 | [`js/settings/things-keys-section.js`](#f-js-settings-things-keys-section-js) | lazy, loaded by `js/settings/things-keys.js Lazy.group("w9u-thkeys")` | Settings → Things keys in a browser |
 
 <a id="f-js-settings-key-presets-js"></a>
@@ -5064,6 +5083,15 @@ Settings → Choose how Trellis works → Presets
 - Defines (main: `Presets`): `Presets`
 - Tests: features.smoke.js*, g-tasks.smoke.js*, link-providers.test.js, presets.smoke.js, r10-presets.smoke.js*, r10-views.smoke.js*, settings-schemas.test.js
 
+<a id="f-js-settings-quick-tour-ui-js"></a>
+### js/settings/quick-tour-ui.js
+
+Quick tour, the walk itself
+
+- Loads: lazy, loaded by `js/settings/quick-tour.js Lazy.group("tour")`
+- Defines: `tourExtraSteps`
+- Tests: features.smoke.js, startup-split.test.js
+
 <a id="f-js-settings-settings-page-js"></a>
 ### js/settings/settings-page.js
 
@@ -5079,6 +5107,14 @@ Settings → Smart lists
 
 - Loads: lazy, loaded by `js/settings/smart-lists-and-completion.js Lazy.group("tt-lists")`; The Settings section moved out of start-up from js/settings/smart-lists-and-completion.js (Lazy group "tt-lists", 2026-12).
 - Tests: features.smoke.js
+
+<a id="f-js-settings-theme-files-ui-js"></a>
+### js/settings/theme-files-ui.js
+
+Settings → Appearance → Font and theme file (font, a font installed on this device, text size, theme file export and import) and Custom theme (a colour picker per theme …
+
+- Loads: lazy, loaded by `js/settings/theme-files.js Lazy.group("theme-files")`
+- Tests: ai-switch.smoke.js, features.smoke.js, startup-split.test.js, w13-tasks.smoke.js
 
 <a id="f-js-settings-things-keys-section-js"></a>
 ### js/settings/things-keys-section.js
@@ -5990,49 +6026,6 @@ Yjs (shared data types that merge) for the browser
 - Defines (main: `TrellisY`): `TrellisY`
 - Tests: arch.test.js, live-text.test.js
 
-<a id="area-unassigned"></a>
-## unassigned: Not yet in scripts/codemap-areas.json
-
-| File | Loads | Purpose |
-|---|---|---|
-| [`js/integrations/gmail-capture.js`](#f-js-integrations-gmail-capture-js) | lazy, loaded by `js/integrations/google-connectors.js Lazy.group("gmail")` | Gmail capture (prefix px; strings through I7s): inside claude.ai, e-mails with a chosen Gmail label become Inbox tasks through the viewer's Gmail connector, one per … |
-| [`js/integrations/task-sources-run.js`](#f-js-integrations-task-sources-run-js) | lazy, loaded by `js/integrations/task-sources.js Lazy.group("sources")` | Task sources, the runner and their Settings section (SourcesUI |
-| [`js/settings/quick-tour-ui.js`](#f-js-settings-quick-tour-ui-js) | lazy, loaded by `js/settings/quick-tour.js Lazy.group("tour")` | Quick tour, the walk itself |
-| [`js/settings/theme-files-ui.js`](#f-js-settings-theme-files-ui-js) | lazy, loaded by `js/settings/theme-files.js Lazy.group("theme-files")` | Settings → Appearance → Font and theme file (font, a font installed on this device, text size, theme file export and import) and Custom theme (a colour picker per theme … |
-
-<a id="f-js-integrations-gmail-capture-js"></a>
-### js/integrations/gmail-capture.js
-
-Gmail capture (prefix px; strings through I7s): inside claude.ai, e-mails with a chosen Gmail label become Inbox tasks through the viewer's Gmail connector, one per …
-
-- Loads: lazy, loaded by `js/integrations/google-connectors.js Lazy.group("gmail")`
-- Tests: features.smoke.js, startup-split.test.js
-
-<a id="f-js-integrations-task-sources-run-js"></a>
-### js/integrations/task-sources-run.js
-
-Task sources, the runner and their Settings section (SourcesUI
-
-- Loads: lazy, loaded by `js/integrations/task-sources.js Lazy.group("sources")`
-- Tests: extension-order.smoke.js, features.smoke.js, startup-split.test.js
-
-<a id="f-js-settings-quick-tour-ui-js"></a>
-### js/settings/quick-tour-ui.js
-
-Quick tour, the walk itself
-
-- Loads: lazy, loaded by `js/settings/quick-tour.js Lazy.group("tour")`
-- Defines: `tourExtraSteps`
-- Tests: features.smoke.js, startup-split.test.js
-
-<a id="f-js-settings-theme-files-ui-js"></a>
-### js/settings/theme-files-ui.js
-
-Settings → Appearance → Font and theme file (font, a font installed on this device, text size, theme file export and import) and Custom theme (a colour picker per theme …
-
-- Loads: lazy, loaded by `js/settings/theme-files.js Lazy.group("theme-files")`
-- Tests: ai-switch.smoke.js, features.smoke.js, startup-split.test.js, w13-tasks.smoke.js
-
 ## Lazy loaders
 
 | File | Loaded by |
@@ -6292,7 +6285,7 @@ Settings → Appearance → Font and theme file (font, a font installed on this 
 | `js/tasks/play-button-section.js` | `js/tasks/play-button.js Lazy.group("fd-play")` |
 | `js/tasks/pomodoro-options-section.js` | `js/tasks/pomodoro-options.js Lazy.group("tt-pomo")` |
 | `js/tasks/rich-notes-section.js` | `js/tasks/rich-notes.js Lazy.group("w5b-bg")` |
-| `js/tasks/rich-text-edit.js` | `js/notes/editor-core.js Lazy.group("editor")`, `js/tasks/drawer.js Lazy.group("drawer")` |
+| `js/tasks/rich-text-edit.js` | `js/tasks/rich-text-editor.js Lazy.group("richnotes")` |
 | `js/tasks/spv-pages.js` | `js/tasks/add-bar.js Lazy.group("spvpages")` |
 | `js/tasks/template-gallery-categories.js` | `js/tasks/templates.js Lazy.group("gallery")` |
 | `js/tasks/template-gallery-data.js` | `js/tasks/template-gallery-categories.js` |

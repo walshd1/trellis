@@ -1915,7 +1915,7 @@ const sideSig = p => p.ev(() => {
   // rows, plug-in objects and calls, view groupers and property hooks, the desktop folder in an isolated workspace
   await T("XO-69", async (p, ok, same) => {
     await norm(p); await xoKit(p); await p.ev(() => Lazy.load("calendar")); // the vx-ics settings rows: js/calendar/subscriptions-ui.js (the "calendar" Lazy group)
-    await p.ev(() => Promise.all(["tt-pomo", "vx-badge"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js)
+    await p.ev(() => Promise.all(["tt-pomo", "vx-badge", "sources"].map(id => Lazy.load(id)))); // those sections' HTML (js/tasks/pomodoro-options-section.js, js/views/logbook-and-badge-section.js, js/integrations/task-sources-run.js)
     same(await p.ev(async () => {
       const out = []; const E = xoK.el; const thm = () => JSON.stringify((S.settings.listThemes || {}).inbox || null);
       const sub = () => (document.querySelector("#modalWrap .ux-theme-modal .sub") || {}).textContent || "-";

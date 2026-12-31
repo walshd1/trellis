@@ -386,7 +386,7 @@ Start-up code weight: 2,914,109 B before step 1, 2,891,381 B after step 2, 2,845
 
 5. Whole parts of features (2026-12-31): the citation formatter, the sync engine (`js/sync/sync-delta-state.js` keeps the
    bookkeeping), the PDF writer, the quick tour, the task sources' runner, Gmail capture, the font and theme file settings,
-   the whiteboard model and the rich-text notes editor. **Done:** 2,845,324 B before, 2,732,078 B after (-110.6 KB), and one
+   the whiteboard model and the rich-text notes editor. **Done:** 2,845,324 B before, 2,732,142 B after (-110.6 KB), and one
    start-up request less. Kept at start-up on purpose: the sanitizer, the sandbox, app lock and encryption, the inbound
    checks (`lib/inbound.js`), the merge, the link-action checks (`js/core/url-scheme.js`), `js/spaces/spaces.js`, and
    `js/integrations/sources.js`, whose connectors get their sandbox guards at start-up. Left: templates and quick add, whose

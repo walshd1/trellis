@@ -130,6 +130,9 @@
    "area": "settings",
    "note": "The AI Features switch and the start-up stubs of the \"ai\" Lazy group (d-ai), at js/ai/ai-writer.js's old slot."
   },
+  "js/settings/theme-files-ui.js": {
+   "area": "settings"
+  },
   "js/settings/theme-files.js": {
    "area": "settings",
    "note": "Theme files, font and text size, split out of js/ai/ai-writer.js (d-ai) so they stay at start-up."
@@ -545,6 +548,9 @@
    "area": "calendar",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. Its Hooks \"task:saved\" listener (step 5; it wrapped saveTask) runs after js/sync/sync-settings.js's; its Google Calendar filter is a Pipes \"gcal:raw\" stage (step 5)."
   },
+  "js/integrations/task-sources-run.js": {
+   "area": "integrations"
+  },
   "js/integrations/task-sources.js": {
    "area": "integrations",
    "note": "From js/integrations-extra.js (step 3), at its slot in section order. The browser part; the pure sources are Sources in js/integrations/sources.js."
@@ -745,6 +751,9 @@
   "js/ai/speech-and-suggestions.js": {
    "area": "ai",
    "note": "From js/parity.js (step 3), at its slot in section order: a top-level script, so every name stays global. Sections 4 and 5: they stay at parity.js's slot under their own name (the plan's ai/dictation.js and ai/copilot.js load later, at wave5-ui.js's and wave9-ai.js's slots)."
+  },
+  "js/integrations/gmail-capture.js": {
+   "area": "integrations"
   },
   "js/integrations/google-connectors.js": {
    "area": "integrations",
@@ -1965,6 +1974,9 @@
   "js/tasks/checklist.js": {
    "area": "tasks",
    "note": "From js/wave9-ui.js (step 3). The Alt+Enter cleanup, moved from #67 to wave7-ui.js's slot (#60): its Hooks \"drawer:close\" / \"drawer:open\" listeners (open: prio 10, first) replace its closeDrawer / openDrawer wraps, and reads W7U.newSteps only when called. It creates window.W9U, the merged test hook (read from #72 on). wave6-ui.js's and wave7-ui.js's checklist sections join it before this part. wave7-ui.js's checklist section comes first (step 3); it also creates the #w7uLive region the file's say() writes to (wave7-ui.js did at its end)."
+  },
+  "js/settings/quick-tour-ui.js": {
+   "area": "settings"
   },
   "js/settings/quick-tour.js": {
    "area": "settings",
