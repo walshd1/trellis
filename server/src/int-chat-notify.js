@@ -21,7 +21,7 @@
 const crypto = require("node:crypto");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { HttpError, dropTrailingSlash } = require("./http-util");
+const { HttpError, dropTrailingSlash, reasonFor } = require("./http-util");
 const { digestOf, reminderTimes, openTask, originOf } = require("./integrations");
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -136,7 +136,7 @@ function createChatNotify({ store, service, config, clock = () => new Date(), fe
     }
     throw new HttpError(400, "channel must be talk or matrix");
   }
-  const failMsg = e => `${(e && e.code) || "error"}: ${String((e && e.message) || e).slice(0, 200)}`;
+  const failMsg = e => `${(e && e.code) || "error"}: ${reasonFor(e)}`;
   async function sendDigest(ns, channel, { force = false } = {}) {
     const c = await load(ns); const now = clock();
     const { snapshot } = await service.getPlain(ns);

@@ -63,6 +63,12 @@ function send(res, status, body, headers = {}) {
 const NOT_PRIMITIVE = (() => { try { return String({ toString: 1, valueOf: 1 }); } catch (e) { return e.message; } })();
 /** Text for an HTML page the server writes itself (text and double- or single-quoted attributes). */
 const htmlEsc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+/** What a connection may tell the library's owner about a failure ("last error" and the like), at most max characters: the
+ *  error's own message, except for a fault with one of this server's files, whose message names the file: "internal error". */
+function reasonFor(err, max = 200) {
+  const own = err && (err.code === "state_damaged" || typeof err.path === "string");
+  return own || !err || typeof err.message !== "string" ? "internal error" : err.message.slice(0, max);
+}
 function sendError(res, err) {
   // a JSON object where a string or number belongs ({"email": {"toString": 1}}) makes String() or a template throw this
   // TypeError: the request is wrong, not the server (400). Any other TypeError is a fault of the server (500).
@@ -205,4 +211,4 @@ function dropTrailing(s, ch) { let i = s.length; while (i > 0 && s[i - 1] === ch
 /** s without its trailing "/" (an address or a path), in linear time. */
 const dropTrailingSlash = s => dropTrailing(s, "/");
 
-module.exports = { dropTrailing, dropTrailingSlash, cookieValue, htmlEsc, readBody, readJson, send, sendError, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };
+module.exports = { dropTrailing, dropTrailingSlash, cookieValue, htmlEsc, readBody, readJson, send, sendError, reasonFor, sendFile, openFile, parseMultipart, MULTIPART_MAX_PARTS, createSelfHostCheck, hostnameOf, parseQuery, pageWindow, truthy, HttpError };

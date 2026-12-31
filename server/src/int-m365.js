@@ -22,7 +22,7 @@
  *     notifications: its task source keeps polling.
  */
 const crypto = require("node:crypto");
-const { HttpError } = require("./http-util");
+const { HttpError, reasonFor } = require("./http-util");
 const { safeEqual } = require("./security");
 const T = require("./trellis");
 
@@ -74,7 +74,7 @@ function createM365(ctx) {
     const headers = { Prefer: `outlook.timezone="${tz}", odata.maxpagesize=100` };
     const out = { pulled: 0, updatedTasks: 0, unlinked: 0, created: 0, updated: 0, deleted: 0, error: null };
     try {
-      let snapshot; try { ({ snapshot } = await service.getPlain(ns)); } catch { throw new HttpError(409, "this library is end-to-end encrypted, so the server can't read its tasks for the calendar"); }
+      let snapshot; try { ({ snapshot } = await service.getPlain(ns)); } catch (e) { if (e && e.status === 409) throw new HttpError(409, "this library is end-to-end encrypted, so the server can't read its tasks for the calendar"); throw e; }
       const map = Object.assign({}, ms.calendar.map), detached = Object.assign({}, ms.calendar.detached);
       /* 1. pull: what changed in Outlook since the last run */
       const now = clock();
@@ -135,7 +135,8 @@ function createM365(ctx) {
       }
       await update(ns, cc => { if (!cc.microsoft) return; Object.assign(cc.microsoft.calendar, { map, detached, deltaLink: deltaLink || cc.microsoft.calendar.deltaLink, lastSync: new Date(clock().getTime()).toISOString(), lastError: null }); });
     } catch (e) {
-      out.error = e.status && e.status < 500 ? e.message : String(e.message || e).slice(0, 200);
+      out.error = reasonFor(e);
+      if (ctx.logger && out.error !== e.message) ctx.logger.error("Outlook calendar sync failed", { err: String(e && e.message).slice(0, 300) }); // the operator sees what the reply leaves out
       await update(ns, cc => { if (cc.microsoft) Object.assign(cc.microsoft.calendar, { lastSync: new Date(clock().getTime()).toISOString(), lastError: out.error }); });
       if (e.status === 409) throw e;
     }

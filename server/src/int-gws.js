@@ -18,7 +18,7 @@
  *     ends: Calendar channels last 7 days, Drive file channels 1 day.
  */
 const crypto = require("node:crypto");
-const { HttpError } = require("./http-util");
+const { HttpError, reasonFor } = require("./http-util");
 const { safeEqual } = require("./security");
 const T = require("./trellis");
 
@@ -95,7 +95,8 @@ function createGws(ctx) {
       }
       await update(ns, c => { if (!c.google) return; const s = (c.google.gmail.seen || []).concat(items.map(i => i.thread)); c.google.gmail.seen = s.slice(-MAX_SEEN); c.google.gmail.lastPoll = new Date(clock().getTime()).toISOString(); c.google.gmail.lastError = null; });
     } catch (e) {
-      out.error = e.status && e.status < 500 ? e.message : String(e.message || e).slice(0, 200);
+      out.error = reasonFor(e);
+      if (ctx.logger && out.error !== e.message) ctx.logger.error("Gmail import failed", { err: String(e && e.message).slice(0, 300) }); // the operator sees what the reply leaves out
       await update(ns, c => { if (c.google) { c.google.gmail.lastPoll = new Date(clock().getTime()).toISOString(); c.google.gmail.lastError = out.error; } });
       if (e.status === 409) throw e;
     }
