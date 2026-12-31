@@ -117,7 +117,10 @@ function startupWeight() { return require("../../scripts/startup-metrics.js").we
       for (let i = 0; i < 3; i++) {
         await ev(() => go("trash")); await ev(FRAME);
         if (prep) await ev(prep, big);
-        runs.push(await ev(`(() => { const t0 = performance.now(); go(${JSON.stringify(route)}); return ${FRAME}.then(() => performance.now() - t0); })()`));
+        runs.push(await ev(async route => {
+          const frame = () => new Promise(r => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }));
+          const t0 = performance.now(); go(route); await frame(); return performance.now() - t0;
+        }, route));
       }
       return median(runs);
     };
@@ -173,7 +176,12 @@ function startupWeight() { return require("../../scripts/startup-metrics.js").we
       rec("type.searchP50Ms", median(lat)); rec("type.searchP95Ms", pct(lat, 0.95), lat.length + " keys");
       // search results for a query typed at once
       const sr = [];
-      for (const q of ["budget", "quarterly report", "#work deep", "kitchen"]) sr.push(await ev(`(() => { const el = document.querySelector("#search"); const t0 = performance.now(); el.value = ${JSON.stringify(q)}; el.dispatchEvent(new Event("input", { bubbles: true })); return new Promise(r => { const chk = () => { if (S.search === ${JSON.stringify(q)} || performance.now() - t0 > 5000) ${FRAME}.then(() => r(performance.now() - t0)); else setTimeout(chk, 5); }; chk(); }); })()`));
+      for (const q of ["budget", "quarterly report", "#work deep", "kitchen"]) sr.push(await ev(async q => {
+        const frame = () => new Promise(r => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }));
+        const el = document.querySelector("#search"), t0 = performance.now(); el.value = q; el.dispatchEvent(new Event("input", { bubbles: true }));
+        while (S.search !== q && performance.now() - t0 <= 5000) await new Promise(r => setTimeout(r, 5));
+        await frame(); return performance.now() - t0;
+      }, q));
       rec("search.resultsMs", median(sr), "median of 4 queries: " + sr.map(Math.round).join(", "));
       await ev(() => go("inbox"));
     }

@@ -16,7 +16,7 @@ const T = async (id, fn, o = {}) => {
   // Network is off except the local servers a test starts (127.0.0.1).
   await p.route(/^https?:\/\//, r => (o.allowLocal && /^https?:\/\/127\.0\.0\.1[:/]/.test(r.request().url()) ? r.continue() : r.abort()));
   if (o.routes) await o.routes(p);
-  if (o.init) await p.addInitScript(o.init);
+  if (o.init) await p.addInitScript(o.init, o.initArg);
   if (o.clock !== false) await p.clock.install({ time: new Date("2026-11-16T10:00:00") });
   await p.goto((o.url || APP) + "#" + (o.hash || "inbox")); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await p.evaluate(() => Lazy.load("plugins")); await skipFixedE2E(p);
   await p.addStyleTag({ content: "#alerts{display:none!important}" });
@@ -126,7 +126,7 @@ const ICS = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:w6d-1\r\nDTST
       await p.waitForFunction(() => Object.values(W6D.icsVia).length > 0, null, { timeout: 5000 }).catch(() => {});
       const r = await ev(() => ({ via: Object.values(W6D.icsVia)[0], calls: window.__tauriCalls, ev: (TRELLIS_CALENDAR_OVERLAYS || []).flatMap(o => o("2026-11-18", "2026-11-18")).map(e => e.title) }));
       ok(r.via === "desktop" && r.calls.length === 1 && r.calls[0][0] === "fetch_ics" && r.calls[0][1].url === "https://calendar.example.org/team.ics" && r.ev.includes("Board meeting"), "desktop shell: Tauri command fetch_ics used when the browser fetch fails: " + JSON.stringify(r));
-    }, { clock: false, init: `window.__tauriCalls = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { window.__tauriCalls.push([cmd, args]); if (cmd === "fetch_ics") return ${JSON.stringify(ICS)}; throw new Error("unknown command " + cmd); } } };` });
+    }, { clock: false, initArg: ICS, init: ics => { window.__tauriCalls = []; window.__TAURI__ = { core: { invoke: async (cmd, args) => { window.__tauriCalls.push([cmd, args]); if (cmd === "fetch_ics") return ics; throw new Error("unknown command " + cmd); } } }; } });
     await T("W6D-05c", async ({ p, ev, ok, go }) => {
       await go("settings/calendar"); await p.fill('form[data-form="vx-ics-add"] input[name="url"]', "https://calendar.example.org/team.ics"); await p.press('form[data-form="vx-ics-add"] input[name="url"]', "Enter");
       await p.waitForTimeout(800); const txt = await p.textContent("#viewBody");

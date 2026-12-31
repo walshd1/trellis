@@ -113,7 +113,7 @@ function createFakeGoogle(o = {}) {
       if (req.method === "PATCH") { writeFields(t, body); touch(t); return send(res, 200, out(t)); }
       if (req.method === "DELETE") { remove(t); return send(res, 204); }
       return send(res, 405, { error: { code: 405, message: "Method not allowed" } });
-    } catch (e) { return send(res, e.status || 500, { error: { code: e.status || 500, message: e.message || String(e) } }); }
+    } catch (e) { return send(res, e.status || 500, { error: { code: e.status || 500, message: e.message || "a fault in the fake" } }); }
   }
 
   const server = http.createServer((req, res) => {

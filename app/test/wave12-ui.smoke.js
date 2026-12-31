@@ -314,7 +314,12 @@ const openGap = async (p, ev, id) => {
     ok(await ev(([pid, before]) => { const el = document.querySelector(`#side [data-route="project-${pid}"]`); return !!el; }, [big, counted]), "the sidebar follows right after");
     const qk = await around(async () => { const qa = [];
     for (let i = 0; i < 3; i++) {
-      qa.push(await ev(`(() => { const q = document.querySelector('#qa'); q.value = 'Perf add ${i}'; q.dispatchEvent(new Event('input', { bubbles: true })); const t0 = performance.now(); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return ${FRAME}.then(() => ({ ms: performance.now() - t0, ok: Object.values(S.tasks).some(t => t.title === 'Perf add ${i}' && t.projectId === ${JSON.stringify(big)}) })); })()`));
+      qa.push(await ev(async ([title, big]) => {
+        const frame = () => new Promise(r => requestAnimationFrame(() => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); }));
+        const q = document.querySelector("#qa"); q.value = title; q.dispatchEvent(new Event("input", { bubbles: true }));
+        const t0 = performance.now(); q.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); await frame();
+        return { ms: performance.now() - t0, ok: Object.values(S.tasks).some(t => t.title === title && t.projectId === big) };
+      }, ["Perf add " + i, big]));
       await wait(500);
     } return qa; }); const qa = qk.r;
     console.log("    W12U-10 quick add ms: " + qa.map(x => Math.round(x.ms)).join(", "));
