@@ -81,8 +81,9 @@ H.run(async () => {
   }, { init: NOIDLE });
 
   await T("DN-05", async ({ p, ok, ev }) => {
-    const pid = await ev(bib => { W11S.importText(bib); const pg = AFP.create({ title: "Boot cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; }, BIB);
-    ok(await ev(() => !Lazy.loaded("cite") && Object.keys(S.settings.w11sBib).length === 2), "the import works at start-up (the model stays eager), citations not loaded");
+    ok(await ev(() => !Lazy.loaded("cite") && typeof Citations === "undefined"), "without references no citation code is loaded at start-up");
+    const pid = await ev(async bib => { await W11S.importText(bib); const pg = AFP.create({ title: "Boot cites", body: "Read [@ahrens2017]." }); W9P.flush(); return pg.id; }, BIB);
+    ok(await ev(() => Lazy.loaded("cite") && Object.keys(S.settings.w11sBib).length === 2), "an import loads the group, then saves the references");
     await settle(p); await ev(pid => { location.hash = "page-" + pid; }, pid); await settle(p);
     await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 25000 });
     await p.waitForSelector("#viewBody .w11s-cite", { timeout: 15000 });

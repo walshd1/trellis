@@ -194,7 +194,7 @@ const rows = ev => ev(() => [...document.querySelectorAll("#zk-results .zk-row .
     const list = await ev(() => document.querySelector("#w11s-biblist").innerText);
     ok(/Ahrens, Sönke\. 2017\. How to Take Smart Notes\. North Charleston: CreateSpace\./.test(list) && /3 references/.test(await ev(() => document.querySelector(".w11s-bibbar").innerText)), "the bibliography page lists formatted references: " + list.slice(0, 200) + " / " + await ev(() => document.querySelector(".w11s-bibbar").innerText));
     await p.fill("#w11s-bibq", "luhm"); await settle(p); ok(await ev(() => document.querySelectorAll(".w11s-bibitem").length) === 1, "filter the references");
-    const zi = await ev(() => { const r = ZK.importFiles([{ name: "lib.bib", text: "@book{doe2020, author={Doe, Jane}, title={Notes}, year={2020}}" }, { name: "n.md", text: "# A note\nbody" }]); return { notes: r.length, bib: !!S.settings.w11sBib.doe2020 }; });
+    const zi = await ev(async () => { const r = ZK.importFiles([{ name: "lib.bib", text: "@book{doe2020, author={Doe, Jane}, title={Notes}, year={2020}}" }, { name: "n.md", text: "# A note\nbody" }]); await W11S.lastBibImport; return { notes: r.length, bib: !!S.settings.w11sBib.doe2020 }; });
     ok(zi.notes === 1 && zi.bib, "ZK.importFiles takes .bib files into the bibliography (Markdown still becomes notes)");
     const acc = await ev(() => { ACT["zk-import"](); const i = document.querySelector('#modalWrap input[type=file]:not([webkitdirectory])'); const v = i && i.accept; closeModal(); return v; });
     ok(/\.bib/.test(acc) && /\.json/.test(acc), "the slip-box import accepts .bib and .json: " + acc);

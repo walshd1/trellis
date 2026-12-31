@@ -1000,9 +1000,9 @@ code only when it is needed, and only what the user's settings ask for.
   registered as forwarders, so `act:lp-pick` / `act:cmt-del` layers and view-options.js's `d-to-project` replacement are
   unchanged.
 - "cite" (js/notes/search.js; no switch, `eager: "idle"`, `eagerWhen`: the bibliography `settings.w11sBib` has references):
-  js/notes/citations.js, js/notes/csl.js and js/notes/citation-styles.js. js/notes/citations-core.js (`W11Bib`) stays at
-  start-up with the bibliography model in js/notes/search.js (`W11S.lib`, `style`, `addItems`, `importText`: the slip-box
-  import takes .bib / CSL JSON synchronously), the slip-box import layers, the w11s-bib route (`Lazy.body`), Settings →
+  js/notes/citations-core.js (`W11Bib`), js/notes/citations.js, js/notes/csl.js and js/notes/citation-styles.js. The
+  bibliography model stays at start-up in js/notes/search.js (`W11S.lib`, `style`, `addItems`, and `importText`, which loads
+  the group and gives a Promise, as does `W11S.lastBibImport` after a slip-box import), with the slip-box import layers, the w11s-bib route (`Lazy.body`), Settings →
   Citations, and stubs at the old places of the group's body:afp-page layer, AFTER entry and @ autocomplete key listener
   (`W11S.refsLayer`, `citeAfter`, `acKey`). With references the group loads at boot and an open page is drawn again once it
   is in; without, nothing is cited, so first use (the bibliography page, Settings → Citation styles, an ACT) loads it. The

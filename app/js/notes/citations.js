@@ -14,7 +14,7 @@
 "use strict";
 (() => {
   if (!Search) return;
-  const W = Search;
+  const W = Search; W.B = Citations;
   const IT = LXP("w11s.");
   const { $q, $qa, AF, ZKon } = W._h;
   const { html, raw, rawOf } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
@@ -24,7 +24,7 @@
      Citations (the model is in js/notes/search.js)
      ====================================================================== */
   const { lib, style, importText, importToast } = W;
-  const hasKey = k => !!lib()[k];
+  const hasKey = k => Object.hasOwn(lib(), k); // "@constructor" in a note is no reference
 
   /* ---------- literature notes ---------- */
   function findLit(key) { const A = AF(); if (!A) return null; return A.pages().find(p => p && !p.deletedAt && ((p.zk && p.zk.src && p.zk.src.key === key) || (p.w11sKey === key))) || null; }
@@ -79,12 +79,12 @@
   /** The References section of a page body as Markdown ("" when it cites nothing known). @param {string} md */
   function refsMd(md) { const items = Citations.bibliography(Citations.keysIn(stripRefs(md), hasKey), lib(), style()); return items.length ? `## ${IT("refs", "References")}\n\n` + items.map(e => "- " + e.md).join("\n") + "\n" : ""; }
   /** Markdown with citations rendered as text and a References section at the end (export). */
-  function renderMd(md) { const body = stripRefs(md).replace(/\s+$/, ""); const refs = refsMd(body); return Citations.renderText(body, lib(), style()) + (refs ? "\n\n" + refs : "\n"); }
+  function renderMd(md) { const body = stripRefs(md).trimEnd(); const refs = refsMd(body); return Citations.renderText(body, lib(), style()) + (refs ? "\n\n" + refs : "\n"); }
   W.renderMd = renderMd; W.refsMd = refsMd;
   /** Write (or replace) the References section at the end of a page's body. @param {string} pid @returns {boolean} whether it wrote */
   function insertRefs(pid) {
     const A = AF(); const p = A && A.get(pid); if (!p) return false; const refs = refsMd(p.body); if (!refs) return false;
-    const body = REFS_RE.test(p.body) ? String(p.body).replace(REFS_RE, (m, a) => a + refs.replace(/\n$/, "")) : String(p.body || "").replace(/\s+$/, "") + "\n\n" + refs;
+    const body = REFS_RE.test(p.body) ? String(p.body).replace(REFS_RE, (m, a) => a + refs.replace(/\n$/, "")) : String(p.body || "").trimEnd() + "\n\n" + refs;
     A.update(pid, { body }); if (window.PagesStore && PagesStore.flush) try { PagesStore.flush(); } catch (e) { /* saved by the next flush */ } return true;
   }
   W.insertRefs = insertRefs;
@@ -108,7 +108,7 @@
   document.addEventListener("focusout", e => { const seg = e.target && e.target.closest && e.target.closest(".afp-seg"); if (seg && Object.keys(lib()).length) setTimeout(() => { if (!seg.contains(document.activeElement)) citeAtomize(seg); }, 0); });
   // zip export (js/notes/zettel.js noteMd): a References section after the body; [@key] stays as written (Pandoc).
   if (window.ZK) {
-    ZK.noteMdExt = (p, md) => { if (!Object.keys(lib()).length || REFS_RE.test(p.body || "")) return md; const refs = refsMd(p.body); return refs ? md.replace(/\s+$/, "") + "\n\n" + refs : md; };
+    ZK.noteMdExt = (p, md) => { if (!Object.keys(lib()).length || REFS_RE.test(p.body || "")) return md; const refs = refsMd(p.body); return refs ? md.trimEnd() + "\n\n" + refs : md; };
   }
 
   /* hover / click details */
@@ -210,8 +210,8 @@
     return String(html`<p class="muted">${IT("howto", "Type [@ in a note to cite a reference; citations show as (Author Year) and the note lists its references.")}</p>${importHTML()}<div class="filters w11s-bibbar"><input id="w11s-bibq" class="ctl" type="search" value="${S.ui.w11sBibQ || ""}" placeholder="${IT("filterPh", "Filter references")}" aria-label="${IT("filterPh", "Filter references")}"><span class="muted">${IT("count", "{count, plural, one {# reference} other {# references}}", { count: n })}</span><select class="ctl sm" data-act-change="w11s-style" aria-label="${IT("style", "Citation style")}"><option value="chicago" ${style() === "chicago" ? "selected" : ""}>${IT("chicago", "Chicago author-date")}</option><option value="apa" ${style() === "apa" ? "selected" : ""}>${IT("apa", "APA")}</option></select></div><div id="w11s-biblist">${bibListHTML()}</div>`);
   };
   document.addEventListener("input", e => { if (!e.target || e.target.id !== "w11s-bibq") return; S.ui.w11sBibQ = e.target.value; const b = $q("#w11s-biblist"); if (b) b.innerHTML = String(bibListHTML()); });
-  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += importText(await f.text()).found; } catch (x) { console.error(x); } } importToast(r); renderBody(); };
-  ACT["w11s-bibpaste"] = () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = importText(t.value); importToast(r); if (r.found) renderBody(); };
+  ACT["w11s-bibfile"] = async el => { const fs = [...(el.files || [])]; el.value = ""; const r = { found: 0 }; for (const f of fs) { try { r.found += (await importText(await f.text())).found; } catch (x) { console.error(x); } } importToast(r); renderBody(); };
+  ACT["w11s-bibpaste"] = async () => { const t = $q("#w11s-bibtext"); if (!t || !t.value.trim()) return; const r = await importText(t.value); importToast(r); if (r.found) renderBody(); };
   ACT["w11s-bibdel"] = (el, e, c) => {
     if (el && el.dataset.armed !== "1") { el.dataset.armed = "1"; el.classList.add("danger"); const s = el.querySelector("span"); if (s) s.textContent = IT("delConfirm", "Confirm delete"); return; }
     const cur = Object.assign({}, lib()); delete cur[c.v]; setSetting("w11sBib", cur); renderBody();

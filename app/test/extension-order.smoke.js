@@ -1749,7 +1749,7 @@ const sideSig = p => p.ev(() => {
     same(await p.ev(async () => {
       const out = []; const E = xoK.el;
       S.settings.zk = { on: true }; saveSettings();
-      out.push("bib import " + JSON.stringify(ZK.importFiles([{ name: "refs.bib", text: "@book{knuth84, title={Literate Programming}, author={Knuth, Donald}, year={1984}}" }, { name: "Note one.md", text: "# Note one\nbody [@knuth84]" }]).map(x => typeof x === "object" ? Object.keys(x).length : x)) + " " + JSON.stringify(window.W11S && W11S.lastBibImport || null));
+      out.push("bib import " + JSON.stringify(ZK.importFiles([{ name: "refs.bib", text: "@book{knuth84, title={Literate Programming}, author={Knuth, Donald}, year={1984}}" }, { name: "Note one.md", text: "# Note one\nbody [@knuth84]" }]).map(x => typeof x === "object" ? Object.keys(x).length : x)) + " " + JSON.stringify(window.W11S && await W11S.lastBibImport || null));
       const pg = AFP.create({ title: "Plain page", body: "Cites [@knuth84] here" });
       const note = ZK.createNote({ title: "A note", body: "note body [@knuth84]", type: "permanent" });
       const box = ZK.boxPage ? ZK.boxPage() : null;
