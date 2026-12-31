@@ -148,6 +148,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Keyboard: when the sidebar redrew (after a change or a sync), the focus left the sidebar entry it was on and went back to the top of the
+  page; it stays on the entry. Test: MENU-08.
 - Filters: a custom property with a hyphen in its name made every filter fail. Test: TW2S-03.
 - AI chat: an HTML file added as context gives its visible text only, no longer the source of its scripts and styles; a
   binary file with a text name is refused. Test: AIB-04.

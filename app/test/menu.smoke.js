@@ -82,6 +82,22 @@ S_.run(async () => {
     ok(last === "trash" && back.gone && back.row, "ArrowUp wraps to the last item; Escape removes it and focuses the sidebar row (" + last + " " + JSON.stringify(back) + ")");
   });
 
+  /* MENU-08 a redraw of the sidebar replaces its entries: the focus stays on the same entry (it went to the page, so the
+     keyboard started again from the top), also for the second of two alike, and a redraw never takes it from elsewhere */
+  await T("MENU-08", async ({ ev, ok }) => {
+    const r = await ev(() => {
+      const pr = createProject({ name: "Orchard" }); createProject({ name: "Pond" }); renderSide();
+      const row = () => document.querySelector(`#side [data-proj-drag="${pr.id}"] .nav`), nav = () => document.querySelector('#side .nav[data-route="today"]');
+      const o = {}; row().focus(); const was = row(); renderSide(); o.project = document.activeElement === row() && row() !== was;
+      nav().focus(); renderSide(); o.view = document.activeElement === nav();
+      nav().after(nav().cloneNode(true)); SIDE_AFTER.push(s => { const n = s.querySelector('.nav[data-route="today"]'); n.after(n.cloneNode(true)); });
+      document.querySelectorAll('#side .nav[data-route="today"]')[1].focus(); renderSide(); o.second = document.activeElement === document.querySelectorAll('#side .nav[data-route="today"]')[1];
+      document.getElementById("op").focus(); renderSide(); o.elsewhere = fid(); return o;
+    });
+    ok(r.project && r.view, "a project's row and a view's entry keep the focus through a redraw (" + JSON.stringify(r) + ")");
+    ok(r.second, "of two alike the same one keeps it"); ok(r.elsewhere === "op", "a redraw leaves the focus elsewhere alone");
+  });
+
   /* MENU-05 the quick-add popup: its button toggles it, the focus goes into it and Escape returns it to the button */
   await T("MENU-05", async ({ p, ev, ok }) => {
     await p.click("#qa"); await until(p, () => !!document.querySelector('#qaForm [data-act="w5u-qa-pop"][data-v="due"]'));
