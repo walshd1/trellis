@@ -43,7 +43,7 @@ const { createNsState } = require("./ns-state"); // the library's state file (sr
 const { nextcloudFetch } = require("./fetch-profiles");
 const UNREACHABLE = "the Nextcloud server could not be reached (a server on a private network needs TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)";
 const { createNsJob } = require("./ns-jobs");
-const { HttpError } = require("./http-util");
+const { HttpError, dropTrailingSlash } = require("./http-util");
 const { createDavClient } = require("./int-dav");
 const { syncTaskList, syncEvents } = require("./int-dav-sync");
 const { createChatNotify } = require("./int-chat-notify");
@@ -82,7 +82,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
     let u; try { u = sf.checkSaved(String(raw || "").trim().replace(/^(?!https?:\/\/)/i, "https://"), { what: "server address" }); }
     catch (e) { throw new HttpError(400, e.message); } // the guard's own words (a private address names TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)
     if (u.search || u.hash) throw new HttpError(400, "the server address can't have a query or fragment");
-    let p = u.pathname.replace(/\/+$/, ""); if (p.endsWith("/index.php")) p = p.slice(0, -10);
+    let p = dropTrailingSlash(u.pathname); if (p.endsWith("/index.php")) p = p.slice(0, -10);
     return u.origin + p;
   }
   const sameOrigin = (a, b) => { try { return new URL(a).origin === new URL(b).origin; } catch { return false; } };
@@ -128,7 +128,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
     } else d = await dav(a).discover(a.server);
     const old = new Map((a.calendars || []).map(c => [c.url, c]));
     const calendars = d.calendars.map(c => Object.assign({ mode: "off", projectId: null, syncToken: null }, old.get(c.url) ? { mode: old.get(c.url).mode, projectId: old.get(c.url).projectId, syncToken: old.get(c.url).syncToken } : {}, { url: c.url, name: c.name, comps: c.comps, color: c.color }));
-    const uid = d.principal ? decodeURIComponent(new URL(d.principal).pathname.replace(/\/+$/, "").split("/").pop() || "") : "";
+    const uid = d.principal ? decodeURIComponent(dropTrailingSlash(new URL(d.principal).pathname).split("/").pop() || "") : "";
     return { calendars, home: d.home, principal: d.principal, uid: uid || a.user, lastError: null };
   }
   async function addCaldav(ns, body) {
@@ -235,7 +235,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
     ncOnly(a); const parts = filePath(raw); const base = filesBase(a);
     try {
       const items = await dav(a).list(fileUrl(a, parts, true));
-      return { path: "/" + parts.join("/"), items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size, type: x.type, mtime: x.mtime, path: "/" + decodeURIComponent(x.url.slice(base.length)).replace(/\/+$/, "") })) };
+      return { path: "/" + parts.join("/"), items: items.map(x => ({ name: x.name, dir: x.dir, size: x.size, type: x.type, mtime: x.mtime, path: "/" + dropTrailingSlash(decodeURIComponent(x.url.slice(base.length))) })) };
     } catch (e) { throw davFail(e); }
   }
   async function linkFile(a, body) {

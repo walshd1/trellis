@@ -7,9 +7,10 @@
  */
 const crypto = require("node:crypto");
 const JWS = require("./jws"); // compact JWS (the jose package)
+const { dropTrailing } = require("./http-util");
 
 const b64u = buf => Buffer.from(buf).toString("base64url");
-const unb64u = s => Buffer.from(String(s || "").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_"), "base64url");
+const unb64u = s => Buffer.from(dropTrailing(String(s || ""), "=").replace(/\+/g, "-").replace(/\//g, "_"), "base64url");
 const hmac = (key, data) => crypto.createHmac("sha256", key).update(data).digest();
 /** HKDF (RFC 5869) with one expand block (L ≤ 32), as RFC 8291 uses it. */
 const hkdf = (salt, ikm, info, len) => hmac(hmac(salt, ikm), Buffer.concat([info, Buffer.from([1])])).subarray(0, len);

@@ -30,7 +30,7 @@
    engines print a "skip - R10C-06: needs Chromium" line for it.
    Run: node app/test/r10-collab.smoke.js (ONLY=R10C-01,… runs some) */
 "use strict";
-const { browserType, isChromium, skipChromiumOnly } = require("./browser-lib.js");
+const { browserType, isChromium, skipChromiumOnly, settle: drawn, lazyIdle } = require("./browser-lib.js");
 const { startSyncServer } = require("./sync-server-lib.js");
 const path = require("path");
 const APP_DIR = path.resolve(__dirname, "..");
@@ -310,9 +310,14 @@ const T = async (id, fn) => {
     for (const D of [A, B]) { await D.ev(ws => { TrellisSpaces.loadLive(); OrgWs.switchTo(ws); }, ws); await D.p.waitForFunction(ws => typeof TrellisLive === "object" && TrellisLive && TrellisLive.state(ws) === "live", ws, { timeout: 20000 }); }
     const ED = `#viewBody .afp-seg[data-afp-doc="${pg}"] .afe-ed`;
     for (const D of [A, B]) { await D.ev(id => go("page-" + id), pg); await D.p.waitForSelector(ED, { timeout: 15000 }); }
-    const clickEnd = async (D, word) => {
+    // The page can still move between measuring the line and the click, which then lands on another line (the words were typed
+    // there: CI, 2026-12-30). Let it settle, and type only once the caret is in the line asked for.
+    const caretIn = (D, word) => D.ev(([sel, word]) => { const s = getSelection(), ed = document.querySelector(sel); let n = s.anchorNode; if (!n || !ed.contains(n) || n === ed) return false; while (n.parentNode !== ed) n = n.parentNode; return n.textContent.startsWith(word); }, [ED, word]);
+    const clickEnd = async (D, word, tries = 3) => {
+      await lazyIdle(D.p); await drawn(D.p);
       const box = await D.ev(([sel, word]) => { const ed = document.querySelector(sel); const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT); let n; while ((n = tw.nextNode())) { const i = n.nodeValue.indexOf(word); if (i >= 0) { const r = document.createRange(); r.setStart(n, i + word.length - 1); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect(); return { x: b.right - 1, y: b.y + b.height / 2 }; } } return null; }, [ED, word]);
       if (!box) throw new Error(D.name + ": no \"" + word + "\" in the editor"); await D.p.mouse.click(box.x, box.y); await D.p.keyboard.press("End");
+      if (!(await caretIn(D, word))) { if (tries > 1) return clickEnd(D, word, tries - 1); throw new Error(D.name + ": the caret is not in \"" + word + "\" after the click"); }
     };
     const rounds = [["Line one", " alpha", " beta", 0], ["Line two", " gamma", " delta", 7000], ["Line three", " tea", " eat", 0], ["Line four", " aaa", " ab", 7000]];
     for (const [line, wa, wb, pause] of rounds) {

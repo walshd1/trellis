@@ -21,7 +21,7 @@
 const crypto = require("node:crypto");
 const { sealerFor, SEALED_FILES } = require("./sealed-secrets"); // credentials sealed at rest
 const { createNsState } = require("./ns-state"); // the library's state file (src/ns-state.js; EXT-04)
-const { HttpError } = require("./http-util");
+const { HttpError, dropTrailingSlash } = require("./http-util");
 const { digestOf, reminderTimes, openTask, originOf } = require("./integrations");
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -62,7 +62,7 @@ function createChatNotify({ store, service, config, clock = () => new Date(), fe
   function httpsUrl(raw, what) {
     let u; try { u = new URL(String(raw || "").trim()); } catch { throw new HttpError(400, `${what} must be an https address`); }
     if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) throw new HttpError(400, `${what} must be a plain https address`);
-    return u.origin + u.pathname.replace(/\/+$/, "");
+    return u.origin + dropTrailingSlash(u.pathname);
   }
   const flag = (o, k, dst) => { if (k in o) dst[k] = !!o[k]; };
   function applyPatch(c, body) {

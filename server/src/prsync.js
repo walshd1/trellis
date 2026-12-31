@@ -15,7 +15,7 @@
  * Nothing is stored: the token is used for this request only and never logged. The app matches PRs to items itself, so
  * an end-to-end encrypted library stays encrypted.
  */
-const { HttpError } = require("./http-util");
+const { HttpError, dropTrailingSlash } = require("./http-util");
 const { prsFetch } = require("./fetch-profiles");
 
 const MAX_PAGES = 10, PER_PAGE = 100;
@@ -38,7 +38,7 @@ function createPrSync({ fetchImpl, lookup, allowHosts } = {}) {
     const repo = String(body.repo || "").trim(); const token = String(body.token || "");
     if (!/^[A-Za-z0-9_.-]{1,100}(\/[A-Za-z0-9_.-]{1,100}){1,5}$/.test(repo) || repo.split("/").some(x => /^\.+$/.test(x))) throw new HttpError(400, "repo must look like owner/name");
     if (!token || token.length > 400 || /[\s\u0000-\u001f]/.test(token)) throw new HttpError(400, "a token is needed");
-    let base = String(body.base || "").trim().replace(/\/+$/, "");
+    let base = dropTrailingSlash(String(body.base || "").trim());
     if (base && !/^https?:\/\/[^/\s?#@]+(\/[^\s?#]*)?$/.test(base)) throw new HttpError(400, "base must be an http(s) address"); // private hosts only when allow-listed (TRELLIS_SYNC_SOURCE_ALLOW_HOSTS)
     const since = body.since ? Date.parse(body.since) : 0;
     const enc = encodeURIComponent; const out = []; let pages = 0, truncated = false;
