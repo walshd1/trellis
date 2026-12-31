@@ -133,8 +133,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
 
   /* W7U-06 Super Productivity SP-X04: quick tour (first run, Help, palette; focus, Esc) */
   await T("W7U-06", async ({ p, ev, ok, wait, blur }) => {
-    await wait(1200);
-    ok(await ev(() => !!document.querySelector("#w7u-tour-card")), "first run with an empty library opens the tour");
+    ok(await p.waitForSelector("#w7u-tour-card", { timeout: 15000 }).then(() => true, () => false), "first run with an empty library opens the tour");
     ok(await ev(() => document.querySelector("#w7u-tour").dataset.target === "capture" && document.activeElement && !!document.activeElement.closest("#w7u-tour-card")), "step 1 points at quick add; focus is in the tour");
     const card = await ev(() => document.querySelector("#w7u-tour-card").getAttribute("role") + "/" + document.querySelector("#w7u-tour-card").getAttribute("aria-modal"));
     ok(card === "dialog/true", "it is a modal dialog for assistive tech");
@@ -153,7 +152,7 @@ const calMode = async (ev, wait, m) => { await ev(m => { S.ui.calMode = m; rende
     ok(await ev(() => !document.querySelector("#w7u-tour")), "not shown again on this device");
     await blur(); await p.keyboard.press("?"); await wait(250);
     ok(await ev(() => !!document.querySelector('#modalWrap [data-act="w7u-tour"][data-v="start"]')), "Help has a Quick tour button");
-    await p.click('#modalWrap [data-act="w7u-tour"][data-v="start"]'); await wait(250);
+    await p.click('#modalWrap [data-act="w7u-tour"][data-v="start"]'); await p.waitForSelector("#w7u-tour-card", { timeout: 15000 }).catch(() => {});
     ok(await ev(() => !!document.querySelector("#w7u-tour-card") && document.querySelector("#modalWrap").hidden), "Help → Quick tour reopens it");
     await p.click("#w7u-tour-card .w7u-tour-skip"); await wait(150);
     ok(await ev(() => !document.querySelector("#w7u-tour") && document.activeElement && document.activeElement !== document.body), "Skip closes it and puts focus back");

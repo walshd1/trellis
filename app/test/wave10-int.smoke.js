@@ -4,6 +4,7 @@
    Run: node app/test/wave10-int.smoke.js */
 "use strict";
 const { browserType: chromium } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const Zip = require(path.join(__dirname, "..", "js", "io", "zip.js"));
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
@@ -97,7 +98,7 @@ const FAKE = () => {
 
   /* W10I-S03 SP-D07: Jira / OpenProject / Azure DevOps / Linear in the Issues source form; Jira needs the account e-mail. */
   await T("W10I-S03", async ({ p, ev, ok, go, wait }) => {
-    await go("settings/integrations");
+    await go("settings/integrations"); await lazyIdle(p); // a section draws again when its lazy file arrives
     const opts = await p.locator('form[data-form="gx-src-add"] select[name="type"] option').evaluateAll(os => os.map(o => o.value));
     ok(["jira", "openproject", "azdo", "linear", "gitea", "redmine"].every(t => opts.includes(t)), "source types include Jira, OpenProject, Azure DevOps, Linear (+ Gitea, Redmine)");
     ok(await p.locator('form[data-form="gx-src-add"] input[name="w10iUser"]').count() === 1, "account e-mail field added");

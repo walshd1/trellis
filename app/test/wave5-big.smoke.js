@@ -5,6 +5,7 @@
    microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */
 "use strict";
 const { browserType, isChromium, launchOptions, skipChromiumOnly, settle } = require("./browser-lib.js");
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
@@ -336,7 +337,7 @@ const T = async (id, fn, o = {}) => {
     await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Notes.md"); await p.click("#viewBody .w5b-bmform button"); await settle(p);
     ok(await ev(pid => S.projects[pid].bookmarks.some(b => b.kind === "file" && b.title === "Notes.md"), pid), "a file bookmark can be added in the desktop app");
     // issue sources
-    await go("settings/integrations");
+    await go("settings/integrations"); await lazyIdle(p); // a section draws again when its lazy file arrives
     ok(await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="gitea"]').count() === 1 && await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="redmine"]').count() === 1, "Gitea and Redmine appear as issue sources");
     await ev(() => TrellisStorage.meta.set("gxSources", [{ id: "s1", type: "gitea", token: "gt", baseUrl: "https://git.example.test" }, { id: "s2", type: "redmine", token: "rk", baseUrl: "https://rm.example.test" }, { id: "s3", type: "github", token: "gh", baseUrl: "https://gh.example.test" }]));
     await ev(() => GXUI.syncSources(null, true)); await settle(p);

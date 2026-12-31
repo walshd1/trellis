@@ -113,6 +113,7 @@
      XO-61 duplicate a project with sub-projects, alert notes, note-list route meta, the planner's view filters */
 "use strict";
 const { browserType: chromium, buildSkip } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 const fs = require("fs");
@@ -248,7 +249,7 @@ const sideSig = p => p.ev(() => {
       if (window.OrgPlugins) OrgPlugins.running = { fake: { name: "Fake", commands: [{ id: "hello", label: "Say hello" }] } };
       openPalette();
     });
-    await p.wait(300);
+    await p.wait(300); await lazyIdle(p); // the settings index is built again once every section's file is in
     // "Starter space (AI)": js/ai/chat.js (AI builder), registered at chat.js's slot
     same(await p.ev(() => { const q = document.getElementById("pl-pal-q"); q.value = "theme"; return Plane.palAll().filter(x => ["Commands", "Navigate", "Help", "Create"].includes(x.group)).map(x => x.group + ":" + x.label); }).then(l => l.slice(l.indexOf("Commands:Lock now"))), "palette entries from PAL_EXTRA");
     same(await p.ev(() => PAL_EXTRA.map(x => (x.w7d ? "w7d:" : x.w10u ? "w10u:" : x.w11s ? "w11s:" : x.zk ? "zk:" : "") + x.group).filter((x, i, a) => x !== a[i - 1])), "PAL_EXTRA in order (runs collapsed: how many settings-search entries there are depends on lazily loaded sections)");

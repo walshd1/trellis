@@ -3,6 +3,7 @@
    Run: node app/test/ai-writer.smoke.js [id-regex] */
 "use strict";
 const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -262,7 +263,8 @@ const T = async (id, fn, o = {}) => {
 
   /* AFA-10 rows 152–154: theme JSON export / import, font family, text size */
   await T("AFA-10", async ({ p, ev, wait, ok, go }) => {
-    await go("settings/appearance"); const t = await ev(() => document.querySelector("#viewBody").innerText);
+    await go("settings/appearance"); await lazyIdle(p); // a section draws again when its lazy file arrives
+    const t = await ev(() => document.querySelector("#viewBody").innerText);
     ok(/Font family/.test(t) && /Text size/.test(t) && /Export theme \(JSON\)/.test(t) && /Import theme/.test(t), "font family, text size and theme file controls");
     await p.selectOption('#viewBody select[data-act-change="afa-font"]', "serif");
     ok(await until(p, () => /Georgia/.test(getComputedStyle(document.body).fontFamily)), "font family applies");

@@ -4,6 +4,7 @@
    follows the connector's published tool schemas; "Trellis Sync" mimics the sync server's MCP tools). The clock is pinned. */
 "use strict";
 const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const { skipFixedE2E } = require("./e2e-lib.js"); // remote providers: answer the encryption step "without" (suites from before encryption by default)
 const fs = require("fs");
@@ -55,14 +56,14 @@ const ICS = `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nX-APPLE-CALENDAR-COLOR:#AA3355\r\
   /* GX-S01 Settings: the new sections are in their categories; Dropbox / OneDrive are sync choices (apps only on this page);
      works at 400 px in dark mode with no horizontal scroll */
   await T("GX-S01", async ({ p, ev, ok, go }) => {
-    await go("settings/integrations");
+    await go("settings/integrations"); await lazyIdle(p); // a section draws again when its lazy file arrives
     let t = await p.locator("#viewBody").innerText();
     ok(/Issues and Microsoft 365 tasks/.test(t) && /GitHub issues assigned to me/.test(await p.locator("#viewBody").innerHTML()), "Integrations: issues and Microsoft 365 section");
     ok(/Sync through my Trellis Sync server/.test(t), "page mode offers the server-side fetch");
-    await go("settings/calendar");
+    await go("settings/calendar"); await lazyIdle(p);
     t = await p.locator("#viewBody").innerText();
     ok(/Two-way calendar sync/.test(t) && /External calendars: areas, categories and colours/.test(t), "Calendar: two-way sync and external calendar settings");
-    await go("settings/sync");
+    await go("settings/sync"); await lazyIdle(p);
     const opts = await ev(() => [...document.querySelectorAll('select[data-act-change="px-sync-provider"] option')].map(o => o.value + (o.disabled ? ":off" : "")));
     // Updated (wave 5, SP gap 10 / MS To Do gap 4): the plain web page reaches Dropbox and Microsoft Graph directly (browser CORS),
     // so the providers are available here; on the claude.ai page they stay "apps only" (w5d W5D-11b).
