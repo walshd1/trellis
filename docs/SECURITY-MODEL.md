@@ -537,7 +537,7 @@ detection, not prevention.
 **Keys remembered on the device** ("Remember on this device", wave L). The remembered sync keys (device meta `syncEncKeys`)
 are never stored raw: on the web they are sealed in the secrets vault (AES-GCM under a non-extractable key kept in the
 IndexedDB database `trellis-vault`; localStorage holds only ciphertext), and in the desktop and mobile apps they live in the OS
-keychain / secure storage (Tauri `secret_*`, Capacitor `SecureStoragePlugin`, entry `vault:meta:[ws:<id>:]syncEncKeys`). The
+keychain / secure storage (Tauri `secret_*`, Capacitor: `SecureStorage` on Android, `SecureStoragePlugin` on iPhone and iPad, entry `vault:meta:[ws:<id>:]syncEncKeys`). The
 same holds for this device's sync-server token and device credential (`w5dServer` `token`, `devCred`, `devGuid`), the delta
 node key (`deltaNodeKey.key`) and Plane pull-request tokens (vault `plx:<project>`, moved from plain localStorage at the first
 start). A copy of the profile without the IndexedDB key cannot open them (AR4-02); "Forget" removes the sealed copy and the
@@ -1784,7 +1784,11 @@ informational issues. All are fixed with regression tests, except the residuals 
   sync snapshots never carried them, and redaction learns refresh tokens from token-request bodies (window.fetch and the apps'
   native HTTP) so the debug log can't record them. A keychain that refuses a write (Linux without a Secret Service) leaves the
   token sealed in the vault, moved later; a refused delete at sign-out is retried at every start and the token is never read
-  back; "Forgot it? → Erase" deletes every keychain entry Trellis made. Residual: in a browser where the vault can't work (no IndexedDB / WebCrypto) tokens stay in memory or, from
+  back; "Forgot it? → Erase" deletes every keychain entry Trellis made. **On Android** the store is
+  `@aparajita/capacitor-secure-storage` (AES-256-GCM, the key in the Android Keystore, the file left out of backups; `androidSecrets`
+  in js/platform/platform-pure.js). On iPhone and iPad `capacitor-secure-storage-plugin` stores in the system Keychain (after first
+  unlock, not synchronised). `includePlugins` in mobile/capacitor.config.json gives each app only its own: that plugin's Android side
+  encrypts with RSA and PKCS #1 v1.5 padding and is not built (AND-04). Residual: in a browser where the vault can't work (no IndexedDB / WebCrypto) tokens stay in memory or, from
   before, in device meta.
 
 - **Artifact, `file://`, desktop and mobile builds have no CSP header.** The server's CSP only covers the PWA it serves. A CSP

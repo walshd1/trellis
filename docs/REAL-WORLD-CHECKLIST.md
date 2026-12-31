@@ -749,6 +749,11 @@ Make, IFTTT, Slack)*.
   installers, an APK, and an iOS `.xcarchive` (an IPA if the signing secrets are set). *Report:* the failing job's log
   link and its first error.
 
+### M-07 Android secret store
+- [ ] **M-07** On a real Android phone, sign in to a sync server, turn on "Remember on this device" and connect Dropbox. Close the app
+  fully, start it again, then reboot the phone and start it once more. Then sign out of Dropbox and restart.
+  *Expect:* still signed in after each start, and signed out of Dropbox at the end. *Report:* the phone and Android version.
+
 ---
 
 ## 10. Imports

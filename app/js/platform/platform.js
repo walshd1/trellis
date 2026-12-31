@@ -88,13 +88,16 @@ const TrellisPlatform = (() => {
   saveCfg();
 
   /* ---------- secrets: OS keychain (desktop), secure storage / Preferences (mobile) ---------- */
+  /** The mobile apps' secret store: AES-GCM under the Android Keystore on Android (platform-pure.js androidSecrets), the system
+   *  Keychain on iPhone and iPad. Null elsewhere, or in an app build without its plugin. */
+  const secureStore = () => { const N = env().kind === "android" && capPlugin("SecureStorage"); return N ? PP.androidSecrets(N) : capPlugin("SecureStoragePlugin"); };
   const secrets = {
     async get(k) {
       k = WS_NS + k;
       const e = env();
       try {
         if (e.tauri) return await invoke("secret_get", { key: k });
-        const SS = capPlugin("SecureStoragePlugin"); if (SS) { try { return (await SS.get({ key: k })).value; } catch (x) { return null; } }
+        const SS = secureStore(); if (SS) { try { return (await SS.get({ key: k })).value; } catch (x) { return null; } }
         const P = capPlugin("Preferences"); if (P) return (await P.get({ key: "secret:" + k })).value || null;
       } catch (x) { return null; }
       // browser / PWA: AES-GCM vault with a non-extractable IndexedDB key (js/security/secrets-and-allowlists.js), never plain localStorage
@@ -106,7 +109,7 @@ const TrellisPlatform = (() => {
       k = WS_NS + k;
       const e = env();
       if (e.tauri) return invoke("secret_set", { key: k, value: v });
-      const SS = capPlugin("SecureStoragePlugin"); if (SS) return SS.set({ key: k, value: v });
+      const SS = secureStore(); if (SS) return SS.set({ key: k, value: v });
       const P = capPlugin("Preferences"); if (P) return P.set({ key: "secret:" + k, value: v });
       if (W.TrellisVault) return W.TrellisVault.set("pf:" + k, v);
     },
@@ -115,7 +118,7 @@ const TrellisPlatform = (() => {
       const e = env();
       try {
         if (e.tauri) return await invoke("secret_delete", { key: k });
-        const SS = capPlugin("SecureStoragePlugin"); if (SS) return await SS.remove({ key: k });
+        const SS = secureStore(); if (SS) return await SS.remove({ key: k });
         const P = capPlugin("Preferences"); if (P) return await P.remove({ key: "secret:" + k });
       } catch (x) {}
       try { W.localStorage.removeItem("trellis-secret:" + k); } catch (x) {} // a plain copy from before the vault
@@ -132,10 +135,10 @@ const TrellisPlatform = (() => {
      at every start, and never read back. TrellisVault.wipeNative() deletes everything Trellis keeps in the keychain
      (js/security/applock.js "Forgot it?"). */
   (function vaultHome() {
-    const V = W.TrellisVault; const SS = capPlugin("SecureStoragePlugin"); let K = null;
+    const V = W.TrellisVault; const SS = secureStore(); let K = null;
     if (env().tauri) K = { get: k => invoke("secret_get", { key: k }), set: (k, v) => invoke("secret_set", { key: k, value: v }), del: k => invoke("secret_delete", { key: k }) };
     // a refused remove of a key that isn't there counts as done
-    else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(e => SS.get({ key: k }).then(r => { if (r && r.value) throw e; }, () => null)) };
+    else if (SS) K = { get: k => SS.get({ key: k }).then(r => r && r.value, () => null), set: (k, v) => SS.set({ key: k, value: v }), del: k => SS.remove({ key: k }).catch(e => { if (SS.exact) throw e; return SS.get({ key: k }).then(r => { if (r && r.value) throw e; }, () => null); }) };
     if (!V || !K || V.home) return;
     // wave L: the remembered sync keys and this device's sync-server credential go to the keychain too
     const NAT = /^meta:(ws:[^:]+:)?(?:(?:gxDropbox|gxMs)#refreshToken|syncEncKeys|w5dServer#(?:token|devCred|devGuid))$/, IDX = "trellis-vault-native", DEL = IDX + "-del";
