@@ -8,7 +8,8 @@
    to a local listener); CV-S13 the hardened profile (no network providers, proxies, trusted locations); CV-S14 the
    filesystem sandbox (plan, command lines, start-up detection, TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED); CV-S15 each layer
    behind the sanitiser on its own with the real soffice: the profile stops the fetches, the sandbox stops local reads and
-   hides the data directory, the timeout still kills a sandboxed run.
+   hides the data directory, the timeout still kills a sandboxed run; CV-S16 each sandbox on its own with a shell in place
+   of soffice, so it runs where LibreOffice is missing or loads no linked files.
    soffice is mocked by a small script (test/fixtures are not needed: it is written per test) that records how it was run. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
@@ -17,7 +18,7 @@ const os = require("node:os");
 const path = require("node:path");
 const zlib = require("node:zlib");
 const http = require("node:http");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 const { startApp, TOKEN_A } = require("./helpers");
 const { resolveSoffice, readOdfZip, REGISTRY, createConverter, sandboxPlan, sandboxCommand, detectSandbox } = require("../src/convert");
 const D = require("../vendor/docmodel.js");
@@ -391,6 +392,22 @@ describe("CV-S14 the filesystem sandbox: plan, command lines, detection, require
 });
 
 const KINDS = process.platform === "linux" ? ["bwrap", "unshare"].filter(k => findBin(k)) : [];
+describe("CV-S16 the sandbox itself, without LibreOffice: a program run in it reads the bound path, not the data directory, and has no network", () => {
+  for (const kind of KINDS) test(kind, { timeout: 60000 }, async t => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-sandbox-")), visible = path.join(tmp, "visible"), dataDir = path.join(visible, "data"), other = path.join(tmp, "other"), work = path.join(tmp, "work");
+    for (const d of [visible, dataDir, other, work, path.join(work, "root")]) fs.mkdirSync(d);
+    for (const d of [visible, dataDir, other]) fs.writeFileSync(path.join(d, "f"), "text of " + path.basename(d));
+    try {
+      const plan = sandboxPlan({ bin: "/bin/sh", extra: [visible], dataDir });
+      const sb = detectSandbox(kind, plan, tmp, process.env, spawnSync); if (!sb) { t.skip(`${kind} does not work on this machine`); return; }
+      const script = 'for f in "$@"; do if [ -r "$f" ]; then cat "$f"; else printf no; fi; printf "|"; done; (: > "$1.new") 2>/dev/null && printf written || printf read-only; printf "|"; tail -n +3 /proc/net/dev | grep -vc "^ *lo:"';
+      const c = sandboxCommand(sb, plan, work, "/bin/sh", ["-c", script, "sh", ...[visible, dataDir, other].map(d => path.join(d, "f"))]);
+      const r = spawnSync(c.cmd, c.args, { cwd: work, env: { PATH: "/usr/bin:/bin" }, encoding: "utf8", timeout: 30000 });
+      assert.equal(r.stdout.trim(), "text of visible|no|no|read-only|0", r.stderr);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  });
+});
+
 describe("CV-S15 the layers behind the sanitiser, each on its own, with the real soffice (sanitiser bypassed)", { skip: !SOFFICE && "soffice not installed" }, () => {
   let tmp, dataDir, visible, net;
   before(async () => {
@@ -405,19 +422,33 @@ describe("CV-S15 the layers behind the sanitiser, each on its own, with the real
     for (const [k, mk] of Object.entries(R7)) { const r = await c.convert(mk(net.url("profile-" + k), "xl"), "pdf"); assert.equal(r.bytes.slice(0, 5).toString(), "%PDF-"); }
     await sleep(300); assert.deepEqual(net.hits, [], "the removed network providers leave LibreOffice nothing to fetch with");
   });
+  // whether this LibreOffice loads a linked picture at all, with no sandbox and its own default profile: some builds do not,
+  // and then "no picture in the PDF" says nothing about the layers (the direct check below does not depend on it)
+  let loads = null;
+  const loadsLinks = () => {
+    if (loads !== null) return loads;
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "trellis-links-"));
+    try {
+      fs.writeFileSync(path.join(d, "a.odt"), R7.background(`file://${path.join(visible, "shown.png")}`, "xlink"));
+      execFileSync(SOFFICE, [`-env:UserInstallation=file://${d}/profile`, "--headless", "--convert-to", "pdf", "--outdir", d, path.join(d, "a.odt")], { stdio: "ignore", timeout: 120000 });
+      loads = pdfHasImage(fs.readFileSync(path.join(d, "a.pdf")));
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+    return loads;
+  };
   for (const kind of KINDS) {
-    test(`${kind}: no local file outside the sandbox, the data directory hidden, no network; a bound path is readable (control)`, { timeout: 300000 }, async () => {
+    test(`${kind}: no local file outside the sandbox, the data directory hidden, no network; a bound path is readable (control)`, { timeout: 300000 }, async t => {
+      const links = loadsLinks(); if (!links) t.diagnostic("this LibreOffice loads no linked pictures: the picture controls are left out; the sandbox itself is checked directly in the next case");
       const c = conv(kind); assert.equal(c.sandbox, kind);
       for (const [k, mk] of Object.entries(R7)) {
         assert.ok(!pdfHasImage((await c.convert(mk(`file://${path.join(dataDir, "secret.png")}`, "xl"), "pdf")).bytes), `${k}: the data directory is not readable`);
         assert.ok(!pdfHasImage((await c.convert(mk(net.url(kind + "-" + k), "xl"), "pdf")).bytes), `${k}: no fetch`);
       }
-      assert.ok(pdfHasImage((await c.convert(R7.background(`file://${path.join(visible, "shown.png")}`, "xl"), "pdf")).bytes), "control: the same payload does read a file the sandbox shows");
+      if (links) assert.ok(pdfHasImage((await c.convert(R7.background(`file://${path.join(visible, "shown.png")}`, "xl"), "pdf")).bytes), "control: the same payload does read a file the sandbox shows");
       await sleep(300); assert.deepEqual(net.hits, []);
       // the data directory under a read-only bind is covered, not shown
       fs.mkdirSync(path.join(visible, "data"), { recursive: true }); fs.writeFileSync(path.join(visible, "data", "inner.png"), PNG);
       const masked = createConverter({ libreoffice: fs.realpathSync(SOFFICE), convertTmpDir: tmp, convertTimeoutMs: 120000, dataDir: path.join(visible, "data"), convertSandbox: kind, convertSandboxBind: [visible] }, { testRawInput: true });
-      assert.ok(pdfHasImage((await masked.convert(R7.background(`file://${path.join(visible, "shown.png")}`, "xl"), "pdf")).bytes), "control: the bound path is still readable");
+      if (links) assert.ok(pdfHasImage((await masked.convert(R7.background(`file://${path.join(visible, "shown.png")}`, "xl"), "pdf")).bytes), "control: the bound path is still readable");
       assert.ok(!pdfHasImage((await masked.convert(R7.background(`file://${path.join(visible, "data", "inner.png")}`, "xl"), "pdf")).bytes), "a data directory under a bound path is masked");
       assert.deepEqual(fs.readdirSync(tmp), [], "run directories removed");
     });
