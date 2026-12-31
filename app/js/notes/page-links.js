@@ -68,7 +68,7 @@
     const moved = sBody ? repoint(sBody, s.id, s, t) : "";
     edits.forEach(x => { if (x[0] !== t.id) AFP.update(x[0], { body: x[1] }); });
     tasks.forEach(x => { x.k.notes = x.notes; saveTask(x.k); });
-    const tBody = String((edits.find(x => x[0] === t.id) || [0, t.body || ""])[1]).replace(/\s+$/, "");
+    const tBody = String((edits.find(x => x[0] === t.id) || [0, t.body || ""])[1]).trimEnd();
     if (AFP._h.descendants(s.id).some(k => k.id === t.id)) AFP.move(t.id, s.parentId || null); // the target sat inside the page that goes away
     AFP._h.children(s.id).filter(k => !k.deletedAt && k.id !== t.id).forEach(k => AFP.move(k.id, t.id));
     AFP.update(t.id, { body: moved ? (tBody ? tBody + "\n\n" : "") + `## ${title}\n\n` + moved : tBody });

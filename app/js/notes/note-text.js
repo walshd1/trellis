@@ -117,7 +117,7 @@ const WikiLinks = (() => {
     return null;
   }
   /** Add " ^bid" to the line of a block (before nothing else; a block id is always last). */
-  function addBid(body, line, bid) { const L = String(body || "").split("\n"); if (!L[line] || /\s\^[a-z0-9]{4,12}\s*$/.test(L[line])) return body; L[line] = L[line].replace(/\s+$/, "") + " ^" + bid; return L.join("\n"); }
+  function addBid(body, line, bid) { const L = String(body || "").split("\n"); if (!L[line] || /\s\^[a-z0-9]{4,12}\s*$/.test(L[line])) return body; L[line] = L[line].trimEnd() + " ^" + bid; return L.join("\n"); }
   const cleanT = s => String(s || "").replace(/[[\]|#^\n]/g, " ").replace(/\s+/g, " ").trim();
   return { formatDate, expand, CUR, fuzzy, fold, splitTarget, normH, headingsOf, sectionOf, blocksOf, blockOf, addBid, cleanT, inlinePlain };
 })();

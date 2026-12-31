@@ -42,7 +42,7 @@ const ZKF = (() => {
     const fm = ZK.core.frontMatter(text); const m = fm.meta; let body = fm.body.replace(/^\n+/, ""); let title = String(m.title || "").trim();
     const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
     if (!title) title = ZK.core.parseFileName(base).title || base;
-    const p = AFP.get(pid); const patch = {}; if (title !== (p.title || "")) patch.title = title.slice(0, 300); if (body.replace(/\s+$/, "") !== String(p.body || "").replace(/\s+$/, "")) patch.body = body.replace(/\s+$/, "");
+    const p = AFP.get(pid); const patch = {}; if (title !== (p.title || "")) patch.title = title.slice(0, 300); if (body.trimEnd() !== String(p.body || "").trimEnd()) patch.body = body.trimEnd();
     X.quiet = F.busy = true;
     try {
       if (Object.keys(patch).length) AFP.update(pid, patch);

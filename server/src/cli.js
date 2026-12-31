@@ -934,7 +934,7 @@ function parseEditView(text) {
   String(text).replace(/\r\n?/g, "\n").split("\n").forEach((line, i) => {
     if (inNotes) { if (/^ {2}/.test(line) || line === "") { notes.push(line.slice(2)); return; } inNotes = false; }
     if (/^\s*#/.test(line) || !line.trim()) return;
-    const m = /^([a-z]+):(?: (.*)|)$/.exec(line.replace(/\s+$/, ""));
+    const m = /^([a-z]+):(?: (.*)|)$/.exec(line.trimEnd());
     if (!m) throw new CliError(`line ${i + 1} is not 'name: value': ${term.clean(line).slice(0, 60)}`, 2);
     if (m[1] === "notes") { if ((m[2] || "").trim() !== "|") { notes.push(m[2] || ""); } inNotes = true; return; }
     if (!EDIT_KEYS.includes(m[1])) throw new CliError(`line ${i + 1}: unknown field '${m[1]}'`, 2);

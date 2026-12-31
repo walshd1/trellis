@@ -148,7 +148,7 @@ const AIB = (() => {
     },
     "page.update": o => {
       const p = livePage(o.id); if (!p) return null; const before = { title: p.title || "", body: p.body || "" }; const patch = Object.assign({}, o.f);
-      if (o.append) { const b = before.body.replace(/\s+$/, ""); patch.body = (b ? b + "\n\n" : "") + o.append; }
+      if (o.append) { const b = before.body.trimEnd(); patch.body = (b ? b + "\n\n" : "") + o.append; }
       AFP.update(p.id, patch);
       return () => { const x = AFP.get(o.id); if (!x) return; const b = backFields(x, patch, before); if (Object.keys(b).length) AFP.update(o.id, b); };
     },

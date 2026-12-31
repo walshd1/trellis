@@ -82,7 +82,7 @@
     const lab = (/\|([^\]]*)\]\]$/.exec(tok) || [])[1]; const pm = /^\[\[page:([A-Za-z0-9_-]+)/.exec(tok); const title = lab || (pm && DX.page(pm[1]) ? DX.titleOf(DX.page(pm[1])) : "");
     const block = kind === "embed" && title ? "![[" + title.replace(/[\]|#^]/g, " ").trim() + "]]" : tok;
     if (alone) { lines[li] = block; return lines.join("\n"); }
-    lines[li] = (before + after).replace(/\s{2,}/g, " ").replace(/\s+$/, ""); lines.splice(li + 1, 0, "", block, ""); return lines.join("\n");
+    lines[li] = (before + after).replace(/\s{2,}/g, " ").trimEnd(); lines.splice(li + 1, 0, "", block, ""); return lines.join("\n");
   }
   W.switchView = switchView;
   ACT["dxr-lv"] = (el, e, c) => {

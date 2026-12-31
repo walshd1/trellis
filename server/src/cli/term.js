@@ -96,7 +96,7 @@ function table(cols, rows, { width: maxW = 0, paint = painter(false), header = t
     while (droppable.length && total(use.map(c => (c === flex ? Object.assign({}, c, { w: flexMin(c) }) : c))) > maxW) { const d = droppable.shift(); use = use.filter(c => c !== d); }
     if (flex && total(use) > maxW) flex.w = Math.max(1, flex.w - (total(use) - maxW));
   }
-  const line = (cells, styleOf) => use.map((c, i) => { const raw = truncate(cells[c.key] == null ? "" : String(cells[c.key]), c.w); const txt = i === use.length - 1 && !c.right ? raw : pad(raw, c.w, c.right); const st = styleOf ? styleOf(c) : null; return st ? paint(st, txt) : txt; }).join(" ").replace(/\s+$/, "");
+  const line = (cells, styleOf) => use.map((c, i) => { const raw = truncate(cells[c.key] == null ? "" : String(cells[c.key]), c.w); const txt = i === use.length - 1 && !c.right ? raw : pad(raw, c.w, c.right); const st = styleOf ? styleOf(c) : null; return st ? paint(st, txt) : txt; }).join(" ").trimEnd();
   const out = [];
   if (header) out.push(paint("underline", use.map((c, i) => (i === use.length - 1 && !c.right ? c.label : pad(c.label, c.w, c.right))).join(" ")));
   for (const r of rows) out.push(line(r.cells, c => (r.cellStyle && r.cellStyle[c.key]) || r.style || null));
