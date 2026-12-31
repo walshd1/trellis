@@ -116,6 +116,8 @@ H.run(async () => {
     await p.setInputFiles("#aibFile", { name: "notes.md", mimeType: "text/markdown", buffer: Buffer.from("# Notes\nFILE CONTEXT LINE") }); await settle(p);
     ok(await ev(() => /📎 notes\.md/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent)), "the file becomes a context chip");
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await settle(p);
+    await p.setInputFiles("#aibFile", { name: "binary.txt", mimeType: "text/plain", buffer: Buffer.from([77, 90, 0, 1, 2, 0, 255]) }); await settle(p);
+    ok(await ev(() => !/binary\.txt/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent)), "a binary file named .txt is refused");
     await p.setInputFiles("#aibFile", { name: "saved.html", mimeType: "text/html", buffer: Buffer.from('<html><head><style>.x{color:red}</style></head><body><p>SAVED PAGE TEXT</p><script>var key = "INLINE-SCRIPT-SOURCE";</script></body></html>') }); await settle(p);
     await p.setInputFiles("#aibFile", { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") }); await settle(p);
     ok(await ev(() => !/scan\.pdf/.test(document.querySelector("#dxa-panel .dxa-ctx").textContent) && /No text found in scan\.pdf/.test(document.getElementById("toasts").textContent)), "a PDF without a text layer is refused with the reason (PDF text: R10N-07)");

@@ -149,7 +149,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ### Fixed
 - Filters: a custom property with a hyphen in its name made every filter fail. Test: TW2S-03.
-- AI chat: an HTML file added as context gives its visible text only, no longer the source of its scripts and styles. Test: AIB-04.
+- AI chat: an HTML file added as context gives its visible text only, no longer the source of its scripts and styles; a
+  binary file with a text name is refused. Test: AIB-04.
 - Citations: a backslash in a title is kept and no longer turns formatting on. Jira import: "50 %" is read as a percentage.
   Tests: search-citations.test.js, integrations.test.js.
 - Notes: with a damaged or password-protected PDF attached to a task, the browser's PDF viewer took the focus while its

@@ -19,7 +19,6 @@
   const FILE_MAX = 8000, WS_MAX = 16000, READ_MAX = 2 * 1024 * 1024;
   const TEXT = /^(text\/|application\/(json|xml|x-yaml|yaml|x-ndjson))/i, EXT = /\.(txt|md|markdown|csv|tsv|json|ya?ml|xml|log|html?|ini|toml|rst|tex|bib)$/i;
   const isText = (type, name) => TEXT.test(type || "") || EXT.test(name || "");
-  /** Plain text of a file's contents (HTML files reduced to their text), with line ends and blank runs normalised. */
   /** The text a reader of an HTML file sees: read in a document of its own, where nothing runs or loads, without the source of its scripts and styles. */
   const htmlText = s => { const d = new DOMParser().parseFromString(s, "text/html"); d.querySelectorAll("script, style, template, noscript").forEach(x => x.remove()); return (d.body || {}).textContent || ""; };
   /** A text file as context: an HTML file's visible text, any other as it is, with plain line breaks. */
@@ -101,7 +100,7 @@
   async function fileText(blob, name, type) {
     if (isPdf(type, name)) { if (blob.size > PDF_MAX) { bad(); return null; } const t = await pdfText(await blob.arrayBuffer()); if (!t) { toast(L("pdfNone", "No text found in {name} (a scanned PDF needs text recognition first).", { name })); return null; } return t; }
     if (!isText(type, name) || blob.size > READ_MAX) { bad(); return null; }
-    return asText(await blob.text(), name, type);
+    return asText(await TrellisInbound.fileText("ai.file", blob, { max: READ_MAX }), name, type); // the inbound boundary refuses binary content
   }
   /** Pick a local text or PDF file (a hidden file input made once) and add its text as context. */
   function pickFile(add) {
