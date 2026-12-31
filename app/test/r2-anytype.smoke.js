@@ -28,7 +28,7 @@ H.run(async () => {
     await ev(f => OM.updateProp(f, { title: "Writer" }), fid); await settle(p);
     ok(await until(p, () => /Writer/.test((document.querySelector("#viewBody .dxk-prop") || {}).textContent || "")), "the block follows a rename");
     await ev(f => OM.removeProp(f), fid); await settle(p);
-    ok(/deleted/i.test(await ev(() => document.querySelector("#viewBody .dxk-prop").innerText)), "and says when the property is deleted");
+    ok(await until(p, () => /deleted/i.test((document.querySelector("#viewBody .dxk-prop") || {}).innerText || "")), "and says when the property is deleted");
   });
 
   /* R2A-02 (row 93): a template shows its type's properties and a banner; values set there go into new objects. */

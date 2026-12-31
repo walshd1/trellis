@@ -383,14 +383,22 @@ body.lf-todoist .edg-tools,body.lf-mstodo .edg-tools{border-radius:8px}body.lf-m
   /* ======================================================================
      STANDALONE SVG (presentation, export): the same markup with colours resolved, no scripts, no outside links
      ====================================================================== */
-  /** Defence in depth for markup leaving the app: drops script / foreignObject / event attributes and any href that is
-   * not a data: picture or a local fragment (the renderers already escape every text and URL). */
+  const SVG_NS = "http://www.w3.org/2000/svg", SVG_TAGS = new Set("g path rect circle ellipse polygon polyline line text tspan image".split(" "));
+  /** Defence in depth for markup leaving the app (the renderers already escape every text and URL): parsed without running
+   * anything, then only the drawing tags the renderers use are kept, without event or style attributes, outside url()
+   * references, or any href that is not a data: picture or a local fragment. "" when it holds no SVG. */
   function svgSafe(svg) {
-    return String(svg)
-      .replace(/<script[\s\S]*?<\/script\s*>/gi, "").replace(/<script\b[^>]*\/?>/gi, "")
-      .replace(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, "")
-      .replace(/\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-      .replace(/\s((?:xlink:)?href)\s*=\s*("([^"]*)"|'([^']*)')/gi, (m, a, q, d1, d2) => { const v = d1 != null ? d1 : d2; return /^data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(v) || /^#[\w-]+$/.test(v) ? m : ""; });
+    const tpl = document.createElement("template"); tpl.innerHTML = String(svg);
+    const root = tpl.content.querySelector("svg"); if (!root) return "";
+    [root, ...root.querySelectorAll("*")].forEach(el => {
+      if (el !== root && (el.namespaceURI !== SVG_NS || !SVG_TAGS.has(el.localName))) { el.remove(); return; }
+      [...el.attributes].forEach(a => {
+        const k = a.name.toLowerCase(), v = a.value;
+        const bad = /^(xlink:)?href$/.test(k) ? !/^(data:image\/(png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+|#[\w-]+)$/.test(v) : k.startsWith("on") || k === "style" || /url\(\s*["']?(?!#)[^\s"']/i.test(v);
+        if (bad) el.removeAttribute(a.name);
+      });
+    });
+    return new XMLSerializer().serializeToString(root);
   }
   /** The board (or the elements in ids, or the area box) as a standalone SVG string: {svg, box}. */
   function toSvg(o = {}) {

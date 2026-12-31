@@ -75,7 +75,8 @@ const ZettelCore = (() => {
     });
     return [...set];
   }
-  const unq = s => String(s).trim().replace(/^(["'])(.*)\1$/, "$2");
+  /** A front-matter value without its quotes; in double quotes \" and \\ are read back as " and \ (what noteMd's yq writes). */
+  const unq = s => String(s).trim().replace(/^"(.*)"$|^'(.*)'$/, (m, d, q) => q ?? d.replace(/\\(["\\])/g, "$1"));
   /** YAML-style front matter (the subset Obsidian / Zettlr / The Archive write): scalars, [a, b] lists and "- item" lists. */
   function frontMatter(text) {
     const s = String(text || "").replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -535,15 +536,17 @@ const Zettel = (() => {
     return n;
   }
   const safeName = s => String(s || "").replace(/[\\/:*?"<>|#^[\]]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  /** A double-quoted YAML string on one line (JSON's escapes are YAML's). */
+  const yq = v => JSON.stringify(String(v).replace(/[\t\r\n]/g, " "));
   /** A note as Markdown with YAML front matter (id, title, type, tags, aliases, source, dates, sequence links) for export. */
   function noteMd(p) {
     const ix = index(); const z = p.zk; const tags = ix.tags.get(p.id) || [];
-    let fm = `---\nid: "${z.id}"\ntitle: "${String(titleOf(p)).replace(/"/g, '\\"')}"\ntype: ${typeOf(p)}\n`;
+    let fm = `---\nid: "${z.id}"\ntitle: ${yq(titleOf(p))}\ntype: ${typeOf(p)}\n`;
     if (tags.length) fm += `tags: [${tags.join(", ")}]\n`;
-    if (z.src) ["author", "title", "year", "url", "page"].forEach(k => { if (z.src[k]) fm += `${k === "title" ? "source" : k}: "${String(z.src[k]).replace(/"/g, '\\"')}"\n`; });
-    if (Array.isArray(z.aliases) && z.aliases.length) fm += `aliases: [${z.aliases.map(a => `"${String(a).replace(/"/g, '\\"')}"`).join(", ")}]\n`;
+    if (z.src) ["author", "title", "year", "url", "page"].forEach(k => { if (z.src[k]) fm += `${k === "title" ? "source" : k}: ${yq(z.src[k])}\n`; });
+    if (Array.isArray(z.aliases) && z.aliases.length) fm += `aliases: [${z.aliases.map(yq).join(", ")}]\n`;
     if (z.up) fm += `${z.rel === "branch" ? "branch-of" : "follows"}: "${z.up}"\n`;
-    const qv = v => (typeof v === "string" ? `"${v.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ")}"` : String(v));
+    const qv = v => typeof v === "string" ? yq(v) : "" + v;
     Object.entries(z.props || {}).forEach(([k, v]) => { if (/^[A-Za-z_][\w-]*$/.test(k) && !FM_KNOWN.includes(k.toLowerCase()) && v !== "" && v != null) fm += `${k}: ${Array.isArray(v) ? `[${v.map(qv).join(", ")}]` : qv(v)}\n`; });
     fm += `created: ${new Date(p.createdAt || Date.now()).toISOString()}\n---\n\n`;
     const body = String(p.body || "").replace(/\[\[page:([A-Za-z0-9_-]+)(?:\|([^\]\n]*))?\]\]/g, (m, id, l) => { const q = ix.byPid.get(id); if (q) return `[[${q.zk.id} ${l || titleOf(q)}]]`; const g = AFP.get(id); return g ? (l || titleOf(g)) : l || ""; }).replace(/\[\[(view:[^\]]+|toc)\]\]\n?/g, "");

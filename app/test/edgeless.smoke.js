@@ -600,6 +600,23 @@ function helpers(p, ctx, ok) {
     ok(setViewMs < B(4, cpu).ms, "one pan step costs " + setViewMs.toFixed(2) + " ms of script (one transform, no re-render; budget " + B(4, cpu).label + ")");
   });
 
+  /* EDG-92 svgSafe, the last check on a board's picture (export, slides, published boards): hostile markup goes, a board's own drawing stays. */
+  await T("EDG-92", async ({ ev, ok, board }) => {
+    await board("Safe");
+    const bad = await ev(() => ['<svg><script>alert(1)</script\t\n bar><rect width="1"/></svg>', "<svg/onload=alert(1)><rect/></svg>", "<svg><scr<script></script>ipt>alert(1)</script></svg>", "<svg><a href=javascript:alert(1)><text>x</text></a></svg>",
+      '<svg><g id="a"/><animate xlink:href="#a" attributeName=href values=javascript:alert(1) /></svg>', "<svg><image href=https://evil.example/x.png /></svg>", '<svg><rect fill="url(https://evil.example/#a)" style="fill:url(//evil.example)"/></svg>',
+      "<svg><foreignObject><img src=x onerror=alert(1)></foreignObject></svg>", "<svg><style>*{background:url(//evil.example)}</style></svg>", "<svg><p><img src=x onerror=alert(1)></p></svg>", '<svg><image href="data:image/svg+xml;base64,PHN2Zy8+"/></svg>', "no picture"]
+      .map(s => Edgeless._.svgSafe(s)).filter(s => /script|onload|onerror|javascript|evil|foreign|<style|style=|<animate|<a[ >]|<img|svg\+xml/i.test(s) || (s && !s.startsWith("<svg"))));
+    ok(!bad.length, "nothing active or external is left: " + JSON.stringify(bad));
+    const r = await ev(() => {
+      const px = "data:image/png;base64,iVBORw0KGgo=";
+      const own = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" width="9" height="9"><g transform="rotate(5 1 1)"><rect x="1" y="1" width="5" height="5" rx="1" fill="#fff" stroke="#000" stroke-dasharray="6 4"/><ellipse cx="1" cy="1" rx="2" ry="2"/><polygon points="0,0 1,1 2,0"/><path d="M0 0L1 1" fill="none"/><circle cx="1" cy="1" r="1"/></g><text x="1" y="1" font-family="Georgia, 'Times New Roman', serif"><tspan x="1" dy="0">a &lt;b&gt; &amp;amp; "c"</tspan></text><image href="${px}" x="0" y="0"/></svg>`;
+      const out = Edgeless._.svgSafe(own), d = s => new DOMParser().parseFromString(s, "image/svg+xml").documentElement;
+      return { same: d(out).isEqualNode(d(own)), out };
+    });
+    ok(r.same, "a board's own shapes, text and pictures are unchanged: " + r.out.slice(0, 200));
+  });
+
   await browser.close();
   console.log(fails.length ? `\n${fails.length} failed:\n  ${fails.join("\n  ")}` : `\nedgeless.smoke.js: ${n} checks passed`);
   process.exit(fails.length ? 1 : 0);

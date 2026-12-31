@@ -97,6 +97,22 @@ describe("email-in: endpoint", () => {
     assert.equal((await h.api("GET", "/v1/email-in")).json.email, null);
   });
 
+  test("an HTML-only message: entities are decoded once, so text that shows an entity keeps it", () => {
+    const text = html => readInbound("message/rfc822", Buffer.from("Subject: s\r\nContent-Type: text/html\r\n\r\n" + html)).text.trim();
+    assert.equal(text("<p>type &amp;lt;b&amp;gt; for bold</p>"), "type &lt;b&gt; for bold");
+    assert.equal(text("<p>a &lt; b &amp;&nbsp;c &gt; d</p>"), "a < b & c > d");
+  });
+
+  test("an HTML-only message: tags go whole and never join up into another tag, in linear time", () => {
+    const text = html => readInbound("message/rfc822", Buffer.from("Subject: s\r\nContent-Type: text/html\r\n\r\n" + html)).text.trim();
+    assert.equal(text('<div style="color:#333">Hi Ana,</div><P>See <a href="https://example.com/f">the form</a>.<br/>1 < 2, 3 > 2, <3</P>'), "Hi Ana,\nSee the form.\n1 < 2, 3 > 2, <3");
+    for (const bad of ["<scr<b>ipt>x", "<<b>script>x", "<sc<br>ript>x", "<scr<!-- -->ipt>x", "<<<i></i>script>x", "x <script", "x <<script <b"]) assert.doesNotMatch(text(bad), /<[a-z/!?]/i, bad);
+    assert.equal(text("Hi <b"), "Hi b", "a tag cut off at the end loses only its <");
+    for (const bad of ["<".repeat(300000), "<a".repeat(150000), "<".repeat(300000) + "a", "<br".repeat(100000), "<a>".repeat(100000), "&".repeat(300000)]) {
+      const t0 = performance.now(); text(bad); assert.ok(performance.now() - t0 < 2000, "slow: " + bad.slice(0, 6));
+    }
+  });
+
   test("bad secrets are 404 and managing needs the bearer token", async () => {
     assert.equal((await fetch(h.base + "/v1/email-in/tmail_doesnotexist000000", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{\"subject\":\"x\"}" })).status, 404);
     assert.equal((await h.api("POST", "/v1/email-in", { token: null })).status, 401);

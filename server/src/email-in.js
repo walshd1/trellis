@@ -83,6 +83,15 @@ function* mimeParts(b, boundary, budget) {
     pos = next;
   }
 }
+const ENTITY = { nbsp: " ", lt: "<", gt: ">", amp: "&" };
+/** The text of an HTML mail part. A tag runs from "<" and a name to the next ">", as in a browser, together with any "<"
+ *  right before it, so what is left of the source never joins up into another tag; one that is never closed keeps its
+ *  text without the "<". Any other "<" ("a < b") is text. Entities are decoded after that, once ("&amp;lt;" is the text
+ *  "&lt;"). Every "<" run is consumed where it is met, so the time is linear. */
+const htmlText = html => html
+  .replace(/<+(?:[a-z/!?][^>]*(>|$))?/gi, (m, end) => (end === undefined ? m : !end ? m.replace(/</g, "") : /^<+(?:br|\/p|\/div)\b/i.test(m) ? "\n" : ""))
+  .replace(/&(nbsp|lt|gt|amp);/g, (m, name) => ENTITY[name]);
+
 /** Minimal RFC 822 reader: headers plus the first text/plain part (falls back to stripped text/html). opts.maxParts: parts
  * read over the whole message (default MULTIPART_MAX_PARTS); opts.strict: 413 past it (the webhook), else the rest is skipped. */
 function parseRaw(raw, opts = {}) {
@@ -110,7 +119,7 @@ function parseRaw(raw, opts = {}) {
     return null;
   };
   const t = textOf(headers, body, 0);
-  const text = !t ? "" : t.kind === "text" ? t.value : t.value.replace(/<(br|\/p|\/div)\b[^<>]*>/gi, "\n").replace(/<[^<>]*>/g, "") /* [^<>]: a run of "<" fails at once, linear */.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+  const text = !t ? "" : t.kind === "text" ? t.value : htmlText(t.value);
   return { subject: decodeWords(headers.subject || ""), from: decodeWords(headers.from || ""), text, messageId: decodeText(bytesOf(headers["message-id"] || ""), "") };
 }
 

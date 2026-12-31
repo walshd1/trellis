@@ -63,7 +63,7 @@ describe("CLI-01..05 reports and changes over REST", () => {
     assert.deepEqual(await titles("list", "-errand"), ["Plan trip"]);
     assert.deepEqual(await titles("list", "priority:H"), ["Buy milk"]);
     assert.deepEqual(await titles("list", "trip"), ["Plan trip"]);
-    assert.deepEqual(await titles("list", "due.before:eom+1d"), ["Buy milk"]);
+    assert.deepEqual(await titles("list", "due.before:eom+2d"), ["Buy milk"]); // due tomorrow, which on the last day of a month is eom+1d itself
     assert.deepEqual(await titles("list", "status:completed"), ["Write report"]);
     assert.deepEqual(await titles("completed"), ["Write report"]);
     assert.deepEqual(await titles("list", "+errand", "or", "trip"), ["Buy milk", "Plan trip"]);

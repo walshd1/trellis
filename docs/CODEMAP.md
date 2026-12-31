@@ -953,7 +953,7 @@ Trellis reminders: multiple absolute/relative reminders (Vikunja), automatic sta
 Trellis task detail drawer
 
 - Loads: start-up
-- Defines: `drawerWait`, `openDrawer`, `openTaskEdit`, `closeDrawer`, `attOpen`, `renderDrawer`, `drawRender`, `uploadFiles`, `uploadAssets`, `copyText`, `taskLink`, `taskDetailsText`, `WD_SHORT`, `DRAWER_BEFORE`, `drawerUI`, `DUI`, `drawerWaiting`, `drawerAct`, `drawerDepth`, `ATT_VIEW`, `attMime`, `attView`, `pdfData`, `pdfObjs`, `attA`, `dr`, `cur`, `EXT_TYPES`, `ATTACHMENT_STORES`, `ACT_LABEL`, `DRAWER_AFTER`, `__lastCopied`
+- Defines: `drawerWait`, `openDrawer`, `openTaskEdit`, `closeDrawer`, `attOpen`, `renderDrawer`, `drawRender`, `uploadFiles`, `uploadAssets`, `copyText`, `taskLink`, `taskDetailsText`, `WD_SHORT`, `DRAWER_BEFORE`, `drawerUI`, `DUI`, `drawerWaiting`, `drawerAct`, `drawerDepth`, `ATT_VIEW`, `attMime`, `attView`, `pdfData`, `calm`, `pdfObjs`, `attA`, `dr`, `cur`, `EXT_TYPES`, `ATTACHMENT_STORES`, `ACT_LABEL`, `DRAWER_AFTER`, `__lastCopied`
 - Tests: features.smoke.js, ui-interact.smoke.js, wave9-ai.smoke.js
 
 <a id="f-js-tasks-time-tracking-js"></a>
@@ -6456,6 +6456,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `calLastNarrow` | `js/calendar/calendar-page.js` |
 | `calLayout` | `js/calendar/calendar-page.js` |
 | `calLong` | `js/core/core.js` |
+| `calm` | `js/tasks/drawer.js` |
 | `calMinAt` | `js/calendar/calendar-page.js` |
 | `calMinOf` | `js/calendar/calendar.js` |
 | `calMode` | `js/calendar/calendar.js` |

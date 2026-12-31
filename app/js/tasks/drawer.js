@@ -46,8 +46,14 @@ const attMime = t => { t = String(t || "").split(";")[0].trim().toLowerCase(); r
 const attView = t => ATT_VIEW.test(attMime(t));
 /* PDF <object>s over local sources embed a PDF-typed copy (R19-09) */
 const pdfData = s => (/^https?:/i.test(s) ? `data="${esc(s)}"` : `data-pdf="${esc(s)}"`);
-/** Load the drawer's PDF previews: each object[data-pdf] gets its file as a blob URL typed application/pdf (once). */
-const pdfObjs = () => document.querySelectorAll("object[data-pdf]").forEach(o => { const s = o.dataset.pdf; o.removeAttribute("data-pdf"); fetch(s).then(r => r.blob()).then(b => { o.data = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); }, () => {}); });
+/** Run f at once (now, or nobody is typing in a field), else when the typing is over (for a preview that may take the focus). */
+const calm = (f, now) => { if (now || !typingIn(document.body)) f(); else addEventListener("focusout", () => setTimeout(calm, 0, f), { once: true }); };
+/** Load the drawer's PDF previews: each object[data-pdf] gets its file as a blob URL typed application/pdf (once). For a cut-off
+ * or encrypted file the browser's viewer opens a message that takes the focus, and words being typed were lost: those wait. */
+const pdfObjs = () => document.querySelectorAll("object[data-pdf]").forEach(async o => {
+  const s = o.dataset.pdf; delete o.dataset.pdf;
+  try { const b = await (await fetch(s)).blob(), t = await b.text(); calm(() => { o.data = URL.createObjectURL(new Blob([b], { type: "application/pdf" })); }, /startxref/.test(t.slice(-2048)) && !/\/Encrypt/.test(t)); } catch { /* the link stays */ }
+});
 /** The opening <a> of an attachment link: a safe href for viewable types (else "#"), opened through att-open in a new tab. */
 const attA = (a, src) => `<a href="${esc((!/^data:/i.test(src) && attView(a.type) && W13D.safeHref(src || a.url)) || "#")}" data-act="att-open" data-v="${esc(a.id)}" target="_blank" rel="noopener">`;
 /** Open an attachment in a new tab: a data: URL becomes a blob URL (types that can't be viewed safely as a download), text shown as plain text. */
