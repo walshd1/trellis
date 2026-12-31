@@ -319,7 +319,7 @@ const T = async (id, fn, o = {}) => {
 
   /* AFA-14 rows 134–136: the AI writer on document pages (js/notes/pages.js) */
   await T("AFA-14", async ({ p, ev, ok, go, modal }) => {
-    if (!(await ev(() => !!(window.AFP && AFP.create)))) { ok(true, "document pages module not loaded: skipped"); return; }
+    ok(await ev(() => !!(window.AFP && AFP.create)), "the document pages module is loaded");
     const pid = await ev(() => AFP.create({ title: "Boiler notes", body: "The boilr was servised in March." }).id);
     await go("page-" + pid);
     // The AI group may still be loading when the page is first drawn.

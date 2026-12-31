@@ -54,7 +54,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     await type(["Enter", "# Big"]); await wait(100); ok(/<h1>Big<\/h1>/.test(await html()), "heading shortcut");
     await p.keyboard.press("Control+z"); await wait(150); await p.keyboard.press("Control+z"); await wait(150);
     ok(!/<h1>/.test(await html()), "block changes undo step by step");
-    ok(await ev(() => !S.lastUndo || true), "the app-level undo (Ctrl+Z outside text) is not triggered");
+    ok(await ev(() => !S.lastUndo), "the app-level undo (Ctrl+Z outside text) is not triggered");
     const md = await save(id); ok(/keep this and this/.test(md), "the undone state is what gets saved: " + JSON.stringify(md));
   });
 

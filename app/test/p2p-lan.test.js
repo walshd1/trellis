@@ -136,7 +136,7 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
   });
 
   await okA("LAN-02 a stranger on the network, or anyone who saw a code (the group id), completes no handshake and learns no device id; a holder of the group key with no roster entry is refused", async () => {
-    const W = World(52000, ["new", "new"]); const [A] = await PW.setup(W, W.devices);
+    const W = World(52000, ["new", "new"]); const [A] = await PW.setup(W, W.devices); const had = stable(W.records(A));
     Date.now = () => W.T;
     try {
       const gid = gidNew(); const k = await kOf(gid); const net = stubNet(); const na = net.node("A"), ns = net.node("stranger");
@@ -169,7 +169,7 @@ const edit = (W, D) => { W.edit(D); Date.now = () => W.T; };
       const last = await results[results.length - 1].done;
       assert.strictEqual(last.code, "unknown_peer", "pinned keys are still required: " + last.code);
       for (const c of results.slice(0, 3)) { assert.strictEqual(c.session.peer, null, "the device took no identity from the strangers"); assert.strictEqual((await c.done).ok, false); }
-      assert.strictEqual(Object.keys(W.records(A).tasks).length >= 0, true);
+      assert.strictEqual(stable(W.records(A)), had, "none of the attempts changed the device's records");
       void r3;
       await ta.stop(); await ts.stop();
     } finally { Date.now = realNow; }

@@ -15,6 +15,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   marks were one letter off after `İ`; `due:99999999d` saved a date that is none and `trellis calc` failed past the year
   9999; a map link with a stray `%` failed; a To Do or OmniFocus file with a `toString` key could not be imported; a
   Taskwarrior series whose repeat cannot be read was exported as loose tasks. Tests: `app/test/fuzz-finds.test.js`, WS2-C02b, fuzz fixtures.
+- **Tests that could not fail.** Ten checks ended in `|| true`, two were true whatever happened and seven recorded a missing
+  module as a pass; each now checks what it says, and `app/test/test-checks.test.js` keeps such checks out. Direct tests
+  for the origin check, cookies, rate limiter, address keys, blocked address ranges and redirects
+  (`server/test/security-units.test.js`): of the deliberate faults tried, they catch 84 % in `security.js` (43 % before)
+  and 90 % in `safe-fetch.js` (77 %).
 - **Start-up:** the citation formatter (`js/notes/citations-core.js`) loads with the rest of the citations code, not at
   start-up.
 - Coach (sidebar → Extras → Coach): help with doing the work and forming habits. Coaching mode is a switch, off by

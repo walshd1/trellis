@@ -157,7 +157,7 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.uncheck(`#viewBody [data-act-change="pj-tcol"][data-v="cf:${s.site}"]`); await settle(p);
     ok(!(await view(h, s.pid, vid)).cols.includes("cf:" + s.site), "hiding a property column in this view");
     const v2 = await addView(h, s.pid, "table", "Grid 2"); await settle(p);
-    ok((await view(h, s.pid, v2)).cols.includes("cf:" + s.site) === false || true, "another view keeps its own columns");
+    ok(await ev(([v, k]) => !!document.querySelector(`#viewBody [data-afd-grid="${v}"] th[data-afd-col="${k}"]`), [v2, "cf:" + s.site]), "another view still shows the column hidden in the first");
     ok(await ev(() => !!document.querySelector("#viewBody table.tb")), "second grid renders");
   });
 
@@ -278,7 +278,7 @@ const cellText = (h, id, key) => h.ev(([id, key]) => { const td = document.query
     await p.check('#viewBody [data-act-change="afd-cal-weekends"]'); await settle(p);
     ok(await ev(() => document.querySelectorAll("#viewBody .afd-cwd").length === 5 && !document.querySelector('#viewBody [data-afd-day="2026-11-21"]')), "hide weekends shows five columns");
     ok((await view(h, s.pid, c)).hideWeekends === true, "setting stored on the view");
-    ok(await ev(() => !!document.querySelector("#viewBody .vx-bar") || true), "project bar kept");
+    ok(await ev(() => !!document.querySelector("#viewBody .vx-bar")), "project bar kept");
   });
 
   /* AFD-08 (rows 81, 84, 85, 83): Gallery, Feed, Form and Chart views */

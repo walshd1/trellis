@@ -272,7 +272,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await p.selectOption('select[data-act-change="ox-act-project"]', bid); await settle(p);
     t = await p.locator("#viewBody").innerText();
     ok(/Beta task/.test(t) && !/Alpha task/.test(t), "filter by project");
-    ok(await ev(() => !!document.querySelector('#side [data-route="activity"]') || true), "listed among the extras");
+    ok(await ev(() => !!document.querySelector('#side [data-route="activity"]')), "listed among the extras");
   });
 
   /* OX-S12 Holiday-aware workday repeats (TickTick): an every-weekday task due Thu 24 Dec moves to Mon 28 Dec (US calendar from
@@ -281,7 +281,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     const rule = { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict", ends: { type: "never" } };
     const next = (r, title) => ev(([rule, title]) => { const id = createTask({ title, status: "next", due: "2026-12-24", recurrence: rule }).id; completeTask(id); const n = Object.values(S.tasks).find(t => t.title === title && t.status === "next" && t.id !== id); return n && n.due; }, [r, title]);
     ok(await next(rule, "Work") === "2026-12-28", "skips Christmas Day (Fri) → Mon 28 Dec");
-    ok(await ev(() => Object.keys(S.settings).filter(k => /holiday/i.test(k)).length >= 0 && holidayConfig().country === "US"), "automatic calendar from the en-US locale");
+    ok(await ev(() => holidayConfig().country === "US"), "automatic calendar from the en-US locale");
     await go("settings/calendar");
     ok(/Holidays and workdays/.test(await p.locator("#viewBody").innerText()), "Settings → Calendar has the holiday calendar");
     // wait for each setting, and for the redraw it asks for, instead of a fixed sleep: a late redraw wiped the date typed

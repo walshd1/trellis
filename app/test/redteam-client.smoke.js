@@ -304,7 +304,7 @@ const PLG = {
   // a poisoned CDN edge (poc/sup03_cdn_no_sri.js): DOMPurify replaced by a script that plants a flag → refused by SRI
   await T("RTC-03b", async ({ p, ev, ok, wait }) => {
     ok(await ev(() => !window.__CDN_PWNED && !window.DOMPurify), "the tampered DOMPurify was refused (no code ran, sanitizer not replaced)");
-    ok(await ev(() => !!window.marked || true) && await ev(() => S.ready === true), "the app still starts");
+    ok(await ev(() => S.ready === true), "the app still starts");
     const h = await ev(() => notesMarkdownHTML("**bold** <img src=x onerror=alert(1)> [x](javascript:alert(1))"));
     ok(/<strong>bold<\/strong>/.test(h) && !/<img/i.test(h) && !/href="javascript:/i.test(h), "notes still render safely without the CDN library (built-in renderer)");
     // CSP: a script from a host outside the allow-list is blocked before any request

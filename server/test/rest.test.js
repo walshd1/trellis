@@ -207,16 +207,16 @@ describe("attachments", () => {
 
   test("path traversal attempts are rejected and never escape the namespace", async () => {
     const attempts = ["/v1/attachments/..%2F..%2Fsecret.txt", "/v1/attachments/%2e%2e/x", "/v1/attachments/a/..%2F..%2F..%2Fetc%2Fpasswd", "/v1/attachments/.hidden", "/v1/attachments/a%00b", "/v1/attachments/a%5Cb"];
+    const nsDir = path.join(h.dataDir, sha256(TOKEN_A)), files = () => (fs.existsSync(nsDir) ? fs.readdirSync(nsDir, { recursive: true }).filter(f => /secret|passwd|hidden|^x$|\/x$|\/b$/.test(f)) : []);
     for (const p of attempts) {
       const r = await h.api("PUT", p, { raw: "x" });
       assert.ok([400, 404].includes(r.status), `${p} -> ${r.status}`);
     }
     // Raw "../" segments are normalised away by URL parsing; they still land inside the namespace.
-    const nsDir = path.join(h.dataDir, sha256(TOKEN_A));
     const outside = fs.readdirSync(h.dataDir).filter(f => f !== sha256(TOKEN_A) && !f.startsWith("_"));
     assert.deepEqual(outside, []);
     assert.ok(!fs.existsSync(path.join(h.dataDir, "secret.txt")));
-    assert.ok(fs.existsSync(nsDir) || true);
+    assert.deepEqual(files(), [], "a refused upload left no file in the namespace either");
   });
 
   test("size limit is 413", async () => {

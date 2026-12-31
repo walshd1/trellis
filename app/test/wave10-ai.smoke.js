@@ -5,6 +5,7 @@
    Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
    Run: node app/test/wave10-ai.smoke.js [id-regex] */
 "use strict";
+const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const { browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
@@ -227,7 +228,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
 
   /* W10A-05 (AppFlowy 125): PDF export embeds a Unicode font, images and table grid lines. */
   await T("W10A-05", async ({ p, ev, wait, ok, go }) => {
-    if (!haveFont) { ok(true, "SKIP: no DejaVu Sans on this machine"); return; }
+    if (!haveFont) return skip("W10A-05", "no DejaVu Sans on this machine");
     await ev(h => { W10A.test.fontSri = h; }, SYS_SRI);
     const id = await ev(png => { W9P.test.noDownload = true; AFP.test.noPrint = true; return AFP.create({ title: "Заметки о поездке", body: `# Привет, мир\n\nΚαλημέρα — **жирный** текст and *italic* Ünïcödé.\n\n![Photo of the tent|50%](${png})\n\n| Item | Количество |\n| --- | --- |\n| Tent | 1 |\n| Спальник | 2 |\n\n- [x] Packed` }).id; }, PNG);
     await go("page-" + id); await p.click('.afp-tools [data-act="afp-more"]'); await wait(150); await p.click('#modalWrap [data-act="w9p-pdf"]'); await wait(1500);
@@ -239,7 +240,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
     ok(/\/Subtype \/Image/.test(raw) && /\/DCTDecode/.test(raw) && /\/Im1 Do/.test(raw), "the image is embedded (JPEG) and drawn");
     ok((raw.match(/ re S/g) || []).length >= 3 && / m [\d.]+ [\d.]+ l S/.test(raw), "table rows have grid lines (cell borders)");
     const txt = pdfText(bytes);
-    if (txt === null) ok(true, "SKIP: pdftotext not available");
+    if (txt === null) skip("W10A-05 text", "pdftotext not available");
     else {
       ok(/Заметки о поездке/.test(txt) && /Привет, мир/.test(txt) && /Καλημέρα/.test(txt) && /жирный/.test(txt) && /Ünïcödé/.test(txt), "pdftotext reads the Cyrillic, Greek and accented text");
       ok(/Спальник\s+2/.test(txt) && /Item\s+Количество/.test(txt), "table cells are readable in order");

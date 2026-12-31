@@ -598,7 +598,8 @@ ha-lease`, never by line numbers: line numbers drift when code above them moves,
 without anyone noticing. A preset with a missing or unbalanced marker fails (`scripts/mutate.test.js` MUT-06), and
 MUT-06 refuses a preset that still uses `lines`.
 
-**Floors.** A preset may carry a `min` score (`enc-sync` 72 %, measured 74.8 %; `trusted-fetch` 67 %, measured 69.5 %).
+**Floors.** A preset may carry a `min` score (`enc-sync` 72 %, measured 74.8 %; `trusted-fetch` 67 %, measured 69.5 %;
+`security`, `server/src/security.js`, 75 %, and `safe-fetch`, `server/src/safe-fetch.js`, 80 %: 84.3 % and 90 % of a sample of 70).
 A full run of that preset below its floor exits 1; a run narrowed with `--max`, `--lines` or `--region` is never held
 to it. Raise a floor when new tests lift the score; never lower one to let a change pass (`scripts/mutate.test.js`
 MUT-08).

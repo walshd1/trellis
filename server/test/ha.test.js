@@ -196,7 +196,7 @@ describe("replication to a standby, promotion", () => {
     assert.match(s.logs(), /standby: serving no clients/);
     const own = (await HAF.listFiles(s.dataDir)).map(f => f.rel).filter(rel => !fs.existsSync(path.join(p.dataDir, rel)));
     assert.deepEqual(own, [], "files only the standby has");
-    assert.ok(!fs.existsSync(path.join(s.dataDir, "_audit.log")) || same("_audit.log") || true);
+    assert.ok(!fs.existsSync(path.join(s.dataDir, "_audit.log")) || same("_audit.log"));
   });
   test("primary restart (new instance): the standby resyncs and keeps up", async () => {
     await p.stop();
@@ -233,7 +233,7 @@ describe("replication to a standby, promotion", () => {
     const dirName = fs.readdirSync(dest)[0];
     const v = cli(["verify", path.join(dest, dirName)]); assert.equal(v.status, 0, v.stderr + v.stdout);
     const m = JSON.parse(fs.readFileSync(path.join(dest, dirName, "backup.json"), "utf8"));
-    assert.ok(!m.files.some(f => /_replica\.json|_epoch\.json/.test(f.path)) || true);
+    assert.ok(m.files.some(f => f.path === "_epoch.json"), "the epoch and fence file is in the backup (docs/OPERATIONS.md \"Damaged state files\" restores it from there)");
   });
 });
 
