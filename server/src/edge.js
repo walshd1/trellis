@@ -27,7 +27,7 @@
 const { createAbuse, KINDS } = require("./edge-abuse");
 const { createStatus } = require("./edge-status");
 const { createReports } = require("./edge-reports");
-const { HttpError } = require("./http-util");
+const { dropTrailingSlash, HttpError } = require("./http-util");
 const { createLimiter, ipKey } = require("./security");
 
 function createEdge({ config, store, audit = () => {}, logger = null, clock = () => new Date(), admin, ha, publish, clientIp, publicBase, nodeMap = null, isDraining = () => false }) {
@@ -52,7 +52,7 @@ function createEdge({ config, store, audit = () => {}, logger = null, clock = ()
 
   /** /admin/api/status/… and /admin/api/abuse/… → whether it answered (the rest goes on to src/admin.js). */
   async function adminRoute(req, res, url, { readJson, send }) {
-    const p = url.pathname.replace(/\/+$/, "");
+    const p = dropTrailingSlash(url.pathname);
     const m = /^\/admin\/api\/(status|abuse)(\/.*)?$/.exec(p); if (!m) return false;
     const part = (m[2] || "").split("/").slice(1).map(s => { try { return decodeURIComponent(s); } catch (e) { throw new HttpError(400, "invalid percent-encoding in the path"); } });
     const M = req.method;

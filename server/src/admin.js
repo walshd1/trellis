@@ -58,7 +58,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { HttpError } = require("./trellis");
-const { cookieValue, htmlEsc: esc } = require("./http-util");
+const { dropTrailingSlash, cookieValue, htmlEsc: esc } = require("./http-util");
 const { sha256 } = require("./store");
 const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext } = require("./security");
 const { takeAttempt } = require("./attempts"); // the code step's lock-out counts attempts in flight (no check-then-act)
@@ -419,7 +419,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
   /* ---------- the routes ---------- */
   /** Answer /admin… → true when handled. ctx: {readJson, send}. */
   async function route(req, res, url, { readJson, send }) {
-    const p = url.pathname.replace(/\/+$/, "") || "/";
+    const p = dropTrailingSlash(url.pathname) || "/";
     if (p !== "/admin" && !p.startsWith("/admin/")) return false;
     res.setHeader("Cache-Control", "no-store");
     const M = req.method;
@@ -791,7 +791,7 @@ function createAdmin({ config, store, devices, spaces = null, audit, logger = nu
     res.writeHead(status, Object.assign({ "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", "Cache-Control": "no-store" }, headers));
     res.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">${refresh}<title>${esc(title)}</title></head><body><h1>${esc(title)}</h1><p>${esc(text)}</p><p><a href="/admin">Back to server administration</a></p></body></html>`);
   }
-  const redirectUri = req => config.oidcRedirectUrl || publicBase(req).replace(/\/+$/, "") + "/admin/oidc/callback";
+  const redirectUri = req => config.oidcRedirectUrl || dropTrailingSlash(publicBase(req)) + "/admin/oidc/callback";
   /** GET /admin/oidc/start (→ the provider) and /admin/oidc/callback (← the provider). */
   async function oidcRoute(req, res, url, p, send) {
     if (!oidc || !oidc.enabled) throw new HttpError(404, "single sign-on is not configured");

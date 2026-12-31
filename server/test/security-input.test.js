@@ -193,6 +193,13 @@ test("SEC-I20 an attachment is served only under the name the disk has for it; a
   } finally { await h.close(); }
 });
 
+test("SEC-I22 no server file trims trailing slashes with a backtracking pattern where the text comes from a request, a token or another server", () => {
+  const fs = require("node:fs"), path = require("node:path"), dir = path.join(__dirname, "..", "src");
+  // reads only the operator's own settings (environment, command line), once at start
+  const OWN = new Set(["config.js", "billing-config.js", "edge-config.js", "int-gov-notify.js", "int-gov-api-config.js", "int-omniproject.js", "account-util.js", "mcp-stdio.js", "cli/http.js", "cluster/lock.js", "cluster/cli.js", "http-util.js"]);
+  const bad = fs.readdirSync(dir, { recursive: true }).filter(f => f.endsWith(".js") && !OWN.has(f.split(path.sep).join("/")) && fs.readFileSync(path.join(dir, f), "utf8").includes(".replace(/\\/+$/"));
+  assert.deepEqual(bad, [], "use dropTrailingSlash (http-util.js)");
+});
 test("SEC-I21 a push subscription's request-derived base is trimmed in linear time (no backtracking regex)", { timeout: 4000 }, () => {
   const { dropTrailingSlash } = require("../src/push-hooks");
   // correctness: trailing slashes go, the rest is kept, a string with none is returned unchanged

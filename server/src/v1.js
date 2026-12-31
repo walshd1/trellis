@@ -11,13 +11,13 @@
  * Loaded by: src/app.js. Tests: server/test/refusal-order.test.js (the order of the checks), rest.test.js,
  * inbound-routes.test.js, space-authz.test.js and the HTTP suite.
  */
-const { readJson, send, parseQuery, HttpError } = require("./http-util");
+const { dropTrailingSlash, readJson, send, parseQuery, HttpError } = require("./http-util");
 
 function createV1(ctx) {
   const { routes, signal, gate, spaces, checkScope } = ctx;
   /* ---------------- REST: /v1 ---------------- */
   async function v1(req, res, url, auth) {
-    const p = url.pathname.replace(/\/+$/, "") || "/";
+    const p = dropTrailingSlash(url.pathname) || "/";
     const seg = p.split("/").slice(2); // after "v1"
     const q = parseQuery(url);
     const M = req.method;

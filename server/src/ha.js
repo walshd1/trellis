@@ -64,6 +64,7 @@
  * promoteDir(dataDir, opts), markStandby(dataDir), main(argv) (the promote command). Tests: test/ha.test.js, test/ha-*.test.js
  * (the witness: test/ha-witness.test.js).
  */
+const { dropTrailingSlash } = require("./http-util");
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
 const path = require("node:path");
@@ -379,7 +380,7 @@ function createHa({ config, logger = null, audit = null, store = null, clock = (
   async function checkPeer() {
     if (!config.peer || role !== "primary") return;
     try {
-      const r = await fetch(config.peer.replace(/\/+$/, "") + "/v1/health", { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } });
+      const r = await fetch(dropTrailingSlash(config.peer) + "/v1/health", { signal: AbortSignal.timeout(5000), headers: { Accept: "application/json" } });
       const j = await r.json();
       peerState.lastCheck = clock().toISOString(); peerState.error = null;
       peerState.role = j && typeof j.role === "string" ? j.role.slice(0, 20) : null; peerState.epoch = j && Number.isSafeInteger(j.epoch) ? j.epoch : null;

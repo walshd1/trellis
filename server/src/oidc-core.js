@@ -20,6 +20,7 @@
  * Loaded by: src/oidc.js, src/int-gov-oidc.js. Tests: server/test/oidc-tokens.test.js (OT-01 to OT-04, the same table
  * against both clients), test/admin-oidc.test.js, test/admin-oidc-providers.test.js, test/gov-oidc.test.js, test/admin-webauthn.test.js.
  */
+const { dropTrailingSlash } = require("./http-util");
 const crypto = require("node:crypto");
 const JWS = require("./jws");
 
@@ -75,7 +76,7 @@ function createProvider({ issuer, clock, getDoc, acceptIssuer = di => di === iss
   async function discovery() {
     if (disc && clock().getTime() - discAt < DISCOVERY_TTL_MS) return disc;
     const d = await getDoc(issuer + "/.well-known/openid-configuration");
-    if (!acceptIssuer(String(d.issuer || "").replace(/\/+$/, ""))) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
+    if (!acceptIssuer(dropTrailingSlash(String(d.issuer || "")))) throw new OidcError("issuer_mismatch", "the discovery document names another issuer");
     for (const k of ["authorization_endpoint", "token_endpoint", "jwks_uri"]) if (!okUrl(d[k])) throw new OidcError("provider_url", `the discovery document's ${k} is missing or not https`);
     if (extraCheck) extraCheck(d);
     disc = d; discAt = clock().getTime(); jwks = null;

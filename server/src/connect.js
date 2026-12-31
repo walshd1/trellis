@@ -32,7 +32,7 @@ const path = require("node:path");
 const fsp = require("node:fs/promises");
 const T = require("./trellis");
 const Inbound = require("./inbound");
-const { readBody, send, HttpError } = require("./http-util");
+const { dropTrailingSlash, readBody, send, HttpError } = require("./http-util");
 const { createLimiter, requestContext, safeJsonParse } = require("./security");
 const { atomicWrite } = require("./store");
 const CP = require("./connect-providers");
@@ -161,7 +161,7 @@ function createConnect({ store, service, config = {}, clock = () => new Date(), 
 
   /* ---------- POST /v1/connect/:provider/:operation, GET /v1/connect/openapi.json ---------- */
   async function route(req, res, url, { throttled = null, authFailed = null } = {}) {
-    const p0 = url.pathname.replace(/\/+$/, "");
+    const p0 = dropTrailingSlash(url.pathname);
     if (p0 === "/v1/connect/openapi.json" && (req.method === "GET" || req.method === "HEAD")) return send(res, 200, openapi(), { "Cache-Control": "no-store" });
     const m = /^\/v1\/connect\/([^/]+)\/([^/]+)$/.exec(p0);
     if (!m || req.method !== "POST") { req.resume(); throw fail(404, "route_unknown", "not found"); }

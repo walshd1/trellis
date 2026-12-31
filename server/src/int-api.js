@@ -24,7 +24,7 @@
 const crypto = require("node:crypto");
 const T = require("./trellis");
 const { etagOf } = require("./store");
-const { readBody, send, HttpError } = require("./http-util");
+const { dropTrailingSlash, readBody, send, HttpError } = require("./http-util");
 const { createLimiter, requestContext, safeJsonParse } = require("./security");
 
 const SCOPES = ["tasks:read", "tasks:write", "projects:read", "projects:write", "tags:read", "comments:read", "comments:write", "webhooks:manage"];
@@ -396,7 +396,7 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
     for (const [k, v] of Object.entries(cors(req))) res.setHeader(k, v);
     if (!enabled) return problem(res, req, 404, "not_found", "the public API is not turned on on this server (TRELLIS_SYNC_PUBLIC_API=1)");
     if (req.method === "OPTIONS") return send(res, 204, null);
-    const sub = url.pathname.slice("/api/v1".length).replace(/\/+$/, "");
+    const sub = dropTrailingSlash(url.pathname.slice("/api/v1".length));
     if (!url.pathname.startsWith("/api/v1") || (sub && !sub.startsWith("/"))) return problem(res, req, 404, "not_found", "this API lives under /api/v1");
     const m = match(req.method, sub);
     if (!m) return problem(res, req, 404, "not_found", "no such endpoint");

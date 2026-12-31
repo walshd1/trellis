@@ -53,7 +53,7 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
 const { readStateAsync } = require("./durable-file");
-const { HttpError, readBody } = require("./http-util");
+const { dropTrailingSlash, HttpError, readBody } = require("./http-util");
 /* Stripe API paths start with V1 (kept out of literal "/v1/…" strings so the sync API's route scanners in test/ do not take
  * them for routes of this server). */
 const V1 = "/v1";
@@ -202,7 +202,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
   const view = (b, plan) => ({ plan, status: b ? b.status : null, interval: b ? b.interval : null, currentPeriodEnd: b ? iso(b.currentPeriodEnd) : null, cancelAtPeriodEnd: !!(b && b.cancelAtPeriodEnd), graceUntil: b && b.graceUntil && GRACE.has(b.status) ? iso(b.graceUntil) : null, comp: !!(b && b.comp), portal: !!(b && b.customer) });
   /** Where Checkout and the portal send people back: the app's own https origin when it is a listed app origin
    * (TRELLIS_SYNC_SAAS_APP_ORIGINS), else TRELLIS_SYNC_BILLING_RETURN_URL, else the public URL. */
-  const returnBase = req => { const o = accounts.appOrigin(req); return (o && /^https:\/\//.test(o) ? o : String(B.returnUrl || publicBase(req) || "").replace(/\/+$/, "")) + "/"; };
+  const returnBase = req => { const o = accounts.appOrigin(req); return (o && /^https:\/\//.test(o) ? o : dropTrailingSlash(String(B.returnUrl || publicBase(req) || ""))) + "/"; };
   /** The payer a request names: body.org (an organisation the caller owns) or the caller's account. */
   async function payerOf(sess, orgId) {
     if (orgId === undefined || orgId === null || orgId === "") return subjectOf("account", sess.account.id, sess.ns);
@@ -513,7 +513,7 @@ function createBilling({ config, accounts, store, audit = () => {}, logger = nul
 
   /* ---------- administrators (/admin/api/billing/…) ---------- */
   async function adminRoute(req, res, url, { readJson, send }) {
-    const p = url.pathname.replace(/\/+$/, "");
+    const p = dropTrailingSlash(url.pathname);
     if (p !== "/admin/api/billing" && !p.startsWith("/admin/api/billing/")) return false;
     if (!admin) throw new HttpError(404, "not found");
     res.setHeader("Cache-Control", "no-store");

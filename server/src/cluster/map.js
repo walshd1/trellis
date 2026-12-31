@@ -23,6 +23,7 @@
  * nsOf(id) → count, entries(), moving(ns), since(version) → ops | null (too old), toJSON(), stats(), log}; validateMap(obj)
  * → normalised snapshot (throws on anything unexpected); validateOp(op). Tests: test/cluster-unit.test.js.
  */
+const { dropTrailingSlash } = require("../http-util");
 const { buildRing } = require("./ring");
 
 const NODE_RE = /^[a-z0-9][a-z0-9-]{0,31}$/;
@@ -35,7 +36,7 @@ function cleanUrl(u, what = "url") {
   if (u === null || u === undefined || u === "") return null;
   let x; try { x = new URL(String(u)); } catch (e) { throw new Error(`invalid ${what}`); }
   if (!/^https?:$/.test(x.protocol) || x.username || x.password || x.search || x.hash) throw new Error(`invalid ${what}: a plain http(s) address`);
-  return x.origin + x.pathname.replace(/\/+$/, "");
+  return x.origin + dropTrailingSlash(x.pathname);
 }
 /** A node entry, normalised (throws on a bad field). */
 function cleanNode(id, n) {

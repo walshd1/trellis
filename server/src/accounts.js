@@ -65,7 +65,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { atomicWrite } = require("./store");
-const { HttpError, cookieValue } = require("./http-util");
+const { dropTrailingSlash, HttpError, cookieValue } = require("./http-util");
 const { createLimiter, safeJsonParse, coarseIp, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin: originPin, requestContext, ipKey } = require("./security");
 const { takeAttempt } = require("./attempts"); // failure limits count attempts in flight (no check-then-act across the hash)
 const WA = require("./webauthn");
@@ -760,7 +760,7 @@ function createAccounts({ store, config, clock = () => new Date(), audit = () =>
   /* ---------- routes ---------- */
   /** /account/api/… → handled (true) or not ours (false). io: {readJson, send}. */
   async function route(req, res, url, { readJson, send }) {
-    const p = url.pathname.replace(/\/+$/, "") || "/";
+    const p = dropTrailingSlash(url.pathname) || "/";
     if (p !== "/account/api" && !p.startsWith("/account/api/")) return false;
     await ready;
     res.setHeader("Cache-Control", "no-store");

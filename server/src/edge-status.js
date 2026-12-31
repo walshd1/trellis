@@ -46,7 +46,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
-const { HttpError, htmlEsc: esc } = require("./http-util");
+const { dropTrailingSlash, HttpError, htmlEsc: esc } = require("./http-util");
 const HAF = require("./ha-feed");
 const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
@@ -307,7 +307,7 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
     if (which === "json") { send(res, 200, Object.assign({}, v, { components: v.components.map(c => Object.assign({}, c, { days: undefined })) }), Object.assign(common, { "Access-Control-Allow-Origin": "*" })); return true; }
     if (which === "atom") {
       const all = db.entries.slice().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 50).map(pub);
-      const abs = String(publicBase || "").replace(/\/+$/, "") + base;
+      const abs = dropTrailingSlash(String(publicBase || "")) + base;
       send(res, 200, atom({ title: v.title, feedId: db.feedId, base: abs, entries: all, updatedAt: all.length ? all[0].updatedAt : v.updatedAt }), Object.assign(common, { "Content-Type": "application/atom+xml; charset=utf-8", "Access-Control-Allow-Origin": "*" }));
       return true;
     }
