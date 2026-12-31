@@ -1,12 +1,12 @@
 /* Wave-6 UI fixes (js/tasks/checklist-drag.js, js/projects/picker-groups.js, js/core/sandbox-samples.js, js/calendar/holidays.js, js/tasks/task-names.js, js/projects/sections.js, js/tasks/badge-due-soon.js, js/views/quick-open.js, js/tasks/break-pictures.js, js/tasks/notes-preview.js, js/projects/sidebar-drag.js plus small edits in wave5-big, ui-extra, views-extra). Test ids W6U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: node app/test/wave6-ui.smoke.js [id-regex] */
 "use strict";
-const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { onlyIds, browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US" });

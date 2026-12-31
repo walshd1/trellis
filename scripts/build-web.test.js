@@ -44,7 +44,7 @@ t("desktop document", () => {
   assert.ok(at(html, 'src="js/core/core.js"') < at(html, 'src="js/platform/platform.js"') && at(html, 'src="js/platform/platform.js"') < at(html, 'src="js/core/main.js"'), "platform.js right after core.js");
   assert.deepEqual(scripts.filter(s => s.startsWith("vendor/")), ["vendor/Sortable.min.js", "vendor/marked.min.js", "vendor/purify.min.js"]);
   assert.ok(!/<script[^>]+src="https?:/.test(html), "all CDN scripts vendored");
-  assert.ok(html.includes("fonts.googleapis.com"), "font stylesheet kept (falls back to system fonts offline)");
+  assert.ok(/<link\b[^>]*href="https:\/\/fonts\.googleapis\.com\//.test(html), "font stylesheet kept (falls back to system fonts offline)");
   assert.ok(!html.includes("serviceWorker"), "no service worker outside the PWA");
 });
 

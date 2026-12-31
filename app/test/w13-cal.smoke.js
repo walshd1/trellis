@@ -123,7 +123,7 @@ const cal = evs => ["BEGIN:VCALENDAR", "VERSION:2.0"].concat(...evs.map(e => ["B
     // 5: more than an address → no lookup
     const hits5 = p.reqs.length;
     await p.ev(() => quickAdd("see https://a.example/x")); await p.wait(600);
-    ok(!p.reqs.slice(hits5).some(u => u.startsWith("https://a.example")), "“see https://a.example/x” (more than an address) is not looked up");
+    ok(!p.reqs.slice(hits5).some(u => new URL(u).host === "a.example"), "“see https://a.example/x” (more than an address) is not looked up");
     ok(await p.ev(url => W13C.lookupLabel(url), "https://article.example/label") === "Example Article", "W13C.lookupLabel (wave A's editor links) answers the page title");
     // offline capture: the lookup fails, is kept for the next start and retried once there
     await p.ev(() => quickAdd("https://article.example/down")); await p.wait(600);

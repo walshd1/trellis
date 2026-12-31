@@ -85,7 +85,7 @@ async function startFakeAmqp(options = {}) {
   fake.exchanges.set("", { type: "direct", durable: true });
 
   const listen = () => new Promise(res => {
-    fake.server = o.tls ? tls.createServer(Object.assign({ requestCert: !!o.tls.ca, rejectUnauthorized: false }, o.tls), sock => serve(sock)) : net.createServer(sock => serve(sock));
+    fake.server = o.tls ? tls.createServer(Object.assign({ requestCert: !!o.tls.ca, rejectUnauthorized: !!o.tls.ca }, o.tls), sock => serve(sock)) : net.createServer(sock => serve(sock));
     fake.server.listen(fake.port, "127.0.0.1", () => { fake.port = fake.server.address().port; res(); });
   });
 

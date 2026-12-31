@@ -1,12 +1,12 @@
 /* Wave 8 package A: AppFlowy-style block editor (js/notes/editor.js). Test ids AFE-xx are cited in
    docs/benchmarks/FULL-APPFLOWY.md. Run: node app/test/block-editor.smoke.js [id-regex] */
 "use strict";
-const { browserType, grantClipboard, settle } = require("./browser-lib.js");
+const { onlyIds, browserType, grantClipboard, settle } = require("./browser-lib.js");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const { until } = require("./wait-lib"); // AFE-17: wait for the menus
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
   const b = await browserType.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: "en-US" }); await grantClipboard(ctx); // clipboard permissions in Chromium, a navigator.clipboard stand-in elsewhere (browser-lib.js)
@@ -262,7 +262,7 @@ const selectText = (ev, word) => ev(w => { const ed = document.querySelector("#u
     ok(/\$\$\n\\frac\{a\}\{b\} \+ x\^2\n\$\$/.test(md) && /Area is \$\\pi r\^2\$ ok/.test(md) && /```mermaid\ngraph TD;A-->B\n```/.test(md), "stored as $$…$$, $…$ and ```mermaid: " + JSON.stringify(md));
     const pv = await ev(md => notesMarkdownHTML(md), md);
     ok(/class="afe-math"/.test(pv) && /<math/.test(pv) && /afe-imath/.test(pv), "preview renders math");
-    ok(await ev(() => !/\$5/.test(AFE.renderHTML("costs $5 and $10 today").replace(/<[^>]+>/g, "") === false) && !/afe-imath/.test(AFE.renderHTML("costs $5 and $10 today"))), "prices are not mistaken for formulas");
+    ok(await ev(() => /costs \$5 and \$10 today/.test(AFE.renderHTML("costs $5 and $10 today")) && !/afe-imath/.test(AFE.renderHTML("costs $5 and $10 today"))), "prices are not mistaken for formulas");
     await ev(() => { window.katex = { renderToString: (t, o) => `<span class="katex" data-mode="${o.displayMode ? "block" : "inline"}">${t}</span>` }; window.mermaid = { initialize() {}, render: async (id, src) => ({ svg: `<svg data-src="${src.length}"></svg>` }) }; });
     const viaCdn = await ev(() => AFE.renderHTML("$$\nE=mc^2\n$$\n\n```mermaid\ngraph TD;A-->B\n```"));
     ok(/class="katex" data-mode="block"/.test(viaCdn), "with KaTeX loaded (cdnjs " + "0.16.9) it renders through KaTeX");

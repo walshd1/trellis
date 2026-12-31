@@ -67,7 +67,7 @@ ok("HP-05 Pipes.SECURITY stages run last whatever the other priorities; Pipes.ad
   assert.strictEqual(Pipes.SECURITY, 1000);
   assert.throws(() => Pipes.add("p2", v => v, Pipes.SECURITY), /claimSecurity/);
   const SEC = Pipes.claimSecurity("sanitizer");
-  SEC.add("p2", v => v.replace(/<[^>]*>/g, "")); // registered first
+  SEC.add("p2", v => v.split(/<[^>]*>/).join("")); // registered first
   Pipes.add("p2", v => v + "<b>late</b>", 5000); // capped below SECURITY (to 999: before the next one, registered later)
   Pipes.add("p2", v => v + "<i>mid</i>", 999);
   Pipes.add("p2", v => "<p>" + v);
@@ -124,7 +124,7 @@ ok("HP-08 one claim per security file; no remover; nothing after them; the seal;
 
 ok("HP-09 in a page: a claim only from the security files in ui-base.js's folder, as their running script, once; never from code they call or a later microtask", () => {
   let cur = null; const listeners = {};
-  class Document { get currentScript() { return cur; } addEventListener(k, fn) { listeners[k] = fn; } get readyState() { return "loading"; } createElement() { return { set innerHTML(h) { this.content = { textContent: h.replace(/<[^>]*>/g, "") }; } }; } }
+  class Document { get currentScript() { return cur; } addEventListener(k, fn) { listeners[k] = fn; } get readyState() { return "loading"; } createElement() { return { set innerHTML(h) { this.content = { textContent: h.split(/<[^>]*>/).join("") }; } }; } }
   class HTMLScriptElement { constructor(src) { this._s = src; } get src() { return this._s; } }
   const document = new Document(); const at = s => { cur = s == null ? null : new HTMLScriptElement(s); };
   at("file:///app/js/core/ui-base.js?v=3"); const { Pipes: P } = load({ Document, HTMLScriptElement, document }).out; at(null);

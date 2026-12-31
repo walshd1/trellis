@@ -4,11 +4,11 @@
    other engines check its Ramble button and dialog and skip the rest (a "skip - W9A-05: needs Chromium" line).
    Run: node app/test/wave9-ai.smoke.js [id-regex] */
 "use strict";
-const { browserType: chromium, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { onlyIds, browserType: chromium, isChromium, launchOptions, skipChromiumOnly } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 
 /* Host model mock: claude.ai `sample` (callable + .json). */
 const HOST = `(() => {

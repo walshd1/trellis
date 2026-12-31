@@ -174,7 +174,7 @@ test("LU-05 no secret reaches the audit log", async () => {
     const text = AL.auditFiles(h.dataDir).map(f => fs.readFileSync(path.join(h.dataDir, f), "utf8")).join("") + fs.readFileSync(path.join(h.dataDir, "_audit.head"), "utf8");
     for (const s of secrets) assert.ok(s && !text.includes(s), "the audit log holds no " + String(s).slice(0, 6) + "…");
     assert.match(text, /<redacted>/, "the mistaken secret was masked");
-    for (const ev of ["setup-key.use", "admin.signin", "admin.mfa", "admin.recovery-used", "setup-key.rotate", "device.add", "secret.create"]) assert.match(text, new RegExp(`"event":"${ev.replace(/\./g, "\\.")}"`), ev);
+    for (const ev of ["setup-key.use", "admin.signin", "admin.mfa", "admin.recovery-used", "setup-key.rotate", "device.add", "secret.create"]) assert.match(text, new RegExp(`"event":"${RegExp.escape(ev)}"`), ev);
     assert.equal(AL.verify(h.dataDir).ok, true);
   } finally { await h.close(); }
 });

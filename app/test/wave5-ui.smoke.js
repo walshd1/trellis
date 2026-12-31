@@ -1,11 +1,11 @@
 /* Wave-5 UI fixes (js/tasks/pinned-group.js, quick-add.js, suggested-days.js, quick-add-bar.js, confirm-delete.js, task-key-actions.js, break-and-done-sounds.js, js/projects/project-complete.js, habits-and-focus.js, magic-plus.js, when-typed.js, js/settings/things-evening-keys.js, js/projects/project-from-task.js, js/settings/adding-and-planning.js, js/ai/dictation.js, js/review/next-action-fed.js plus small edits in core, parse, ui-calendar, ui-extra, ui-sp, ui-todo-tt).
    Test ids W5U-xx are cited in docs/benchmarks/FULL-*.md. Run: node app/test/wave5-ui.smoke.js */
 "use strict";
-const { browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { onlyIds, browserType: chromium, until, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light" });

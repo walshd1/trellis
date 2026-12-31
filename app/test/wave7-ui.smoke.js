@@ -1,12 +1,12 @@
 /* Wave-7 UI fixes (js/calendar/week-numbers.js, js/tasks/task-names-in-views.js, js/tasks/break-message.js, js/tasks/checklist.js, js/settings/quick-tour.js, js/tasks/template-gallery.js, js/tasks/starred-top.js, js/views/quick-open-recent.js, js/projects/sidebar-nest-hover.js plus small edits in ui-calendar, ui-plane, wave6-ui). Test ids W7U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: node app/test/wave7-ui.smoke.js [id-regex] */
 "use strict";
-const { browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { onlyIds, browserType: chromium, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const { lazyIdle, until } = require("./wait-lib"); // W7U-11: wait for Settings to finish loading, the sidebar to redraw
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
   const b = await chromium.launch(); const ctx = await b.newContext({ viewport: { width: o.width || 1280, height: o.height || 900 }, colorScheme: o.dark ? "dark" : "light", locale: o.locale || "en-US" });

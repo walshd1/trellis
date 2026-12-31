@@ -221,6 +221,6 @@ test("PX-08 billing mails link to the listed web origin the payer last signed in
     h.tick(1000);
     assert.equal((await h.deliver("customer.subscription.deleted", subObj({ id: sub, customer: cus, status: "canceled" }))).status, 200);
     const m2 = await h.waitMail({ to: "payer@example.org", kind: "account-billing-ended" });
-    assert.ok(m2.text.includes("(https://sync.example.org/)") && !m2.text.includes(WEB), m2.text);
+    assert.ok(m2.text.includes("(https://sync.example.org/)") && m2.text.split(WEB).length === 1, m2.text);
   } finally { await h.close(); }
 });

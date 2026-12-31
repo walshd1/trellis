@@ -149,4 +149,6 @@ function timeLimit(ms) {
   return ms * (s >= 1 ? s : process.env.CI ? 3 : 1);
 }
 
-module.exports = { until, value, poll, settle, lazyIdle, sleepCount, timeLimit };
+/** The tests asked for on the command line ("W7U-06" or "W7U-06|W7U-07"; part of an id is enough), or null for all. */
+const onlyIds = (arg = process.argv[2]) => { const want = String(arg || "").split("|").filter(Boolean); return want.length ? { test: id => want.some(w => id.includes(w)) } : null; };
+module.exports = { onlyIds, until, value, poll, settle, lazyIdle, sleepCount, timeLimit };

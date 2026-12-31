@@ -2,14 +2,14 @@
    docs/benchmarks/FULL-APPFLOWY.md. Every model call is mocked (host `sample` capability or a routed fake endpoint).
    Run: node app/test/ai-writer.smoke.js [id-regex] */
 "use strict";
-const { browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { onlyIds, browserType: chromium, until, saveShot, settle } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 
 /* Host model mock: claude.ai `sample` (callable + .json) and `dictation`. */
 const HOST = `(() => {

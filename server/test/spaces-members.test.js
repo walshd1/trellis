@@ -228,7 +228,7 @@ describe("shared spaces: membership (S2)", () => {
     const a = await h.api("GET", `/v1/spaces/${s.spaceId}/audit`, { token: ad.token });
     assert.deepEqual(a.json.audit.map(e => e.event), ["create", "member.add", "member.add", "patch", "invite.create", "join", "member.role", "member.remove"]);
     const global = fs.readFileSync(path.join(h.dataDir, "_audit.log"), "utf8");
-    for (const ev of ["space.invite.create", "space.join", "space.member.role", "space.member.remove", "space.transfer"]) assert.match(global, new RegExp(`"event":"${ev.replace(/\./g, "\\.")}"`), ev);
+    for (const ev of ["space.invite.create", "space.join", "space.member.role", "space.member.remove", "space.transfer"]) assert.match(global, new RegExp(`"event":"${RegExp.escape(ev)}"`), ev);
     assert.ok(!global.includes(inv.json.secret) && !global.includes(j.json.token), "no invite secret or token in the audit log");
   });
 

@@ -68,7 +68,7 @@ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwA
     await add("https://page.example/slow");
     await p.ev(i => { const t = S.tasks[i]; updateTask(i, { links: t.links.map(x => (x.url === "https://page.example/slow" ? Object.assign({}, x, { title: "Renamed" }) : x)) }); }, id);
     await p.wait(1400); site.delay = 0;
-    ok(site.hits.includes("https://page.example/slow") && (await links()).find(x => x.url === "https://page.example/slow").title === "Renamed", "a label edited before the answer is never replaced");
+    ok(site.hits.some(u => u === "https://page.example/slow") && (await links()).find(x => x.url === "https://page.example/slow").title === "Renamed", "a label edited before the answer is never replaced");
     // lookup off: no request at all
     await p.ev(() => lpSet("lookupTitles", false));
     const h1 = site.hits.length;

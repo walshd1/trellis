@@ -51,7 +51,7 @@ async function fakeNode(id) {
     req.on("end", () => {
       if (p === "/ready") { res.writeHead(n.ready ? 200 : 503); return res.end(); }
       n.calls.push(p);
-      const f = n.script[p] || def[p];
+      const f = [n.script, def].filter(o => Object.hasOwn(o, p)).map(o => o[p]).find(x => typeof x === "function");
       let out = f ? f(body ? JSON.parse(body) : undefined) : {};
       if (!out || typeof out.status !== "number") out = { status: 200, json: out || {} };
       res.writeHead(out.status, { "content-type": "application/json" }); res.end(JSON.stringify(out.json || {}));

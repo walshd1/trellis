@@ -1,12 +1,12 @@
 /* Wave-10 UI fixes (js/settings/settings-search.js, js/settings/date-display.js, js/core/save-safety.js, js/tasks/multi-select.js, js/tasks/inline-paste.js plus the table-toolbar fix in js/notes/editor.js). Test ids W10U-xx are cited in
    docs/benchmarks/FULL-*.md. Run: node app/test/wave10-ui.smoke.js [id-regex] */
 "use strict";
-const { bundled, browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
+const { onlyIds, bundled, browserType, grantClipboard, isChromium, firePaste } = require("./browser-lib.js");
 const path = require("path");
 const fs = require("fs");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
 let n = 0; const fails = [];
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+const only = onlyIds();
 let browser;
 const T = async (id, fn, o = {}) => {
   if (only && !only.test(id)) return;
