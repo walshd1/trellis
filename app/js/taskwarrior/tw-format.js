@@ -268,14 +268,17 @@
         else if (f.type === "number") rec[f.name] = r && r.task && typeof r.task[f.name] === "string" ? String(v) : v;
         else rec[f.name] = String(v);
       });
-      if (t.recurrence && !t.deletedAt) {
+      // a series whose repeat Trellis cannot read stays the series it was in the file (fuzzing: its template came out as a
+      // plain pending task and every past instance as a task of its own)
+      const kept = !t.recurrence && !done && r && r.template && r.template.recur && !recurRule(r.template.recur);
+      if ((t.recurrence || kept) && !t.deletedAt) {
         const tp = Object.assign({}, (r && r.template) || { uuid: uuidFor(t.id + "/template"), entry: rec.entry, mask: "-" });
         const was = r && r.template ? recurRule(r.template.recur) : null; // keep the file's spelling while the rule is the same
-        tp.description = rec.description; tp.status = "recurring"; tp.recur = was && was.freq === t.recurrence.freq && was.interval === (t.recurrence.interval || 1) ? r.template.recur : ruleText(t.recurrence) || "weekly";
+        tp.description = rec.description; tp.status = "recurring"; if (!kept) tp.recur = was && was.freq === t.recurrence.freq && was.interval === (t.recurrence.interval || 1) ? r.template.recur : ruleText(t.recurrence) || "weekly";
         ["project", "tags", "priority"].forEach(k => { if (rec[k] != null) tp[k] = rec[k]; else delete tp[k]; });
         if (!tp.due || !r) { if (rec.due) tp.due = rec.due; }
-        const end = t.recurrence.ends && t.recurrence.ends.type === "on" && t.recurrence.ends.date;
-        if (end) { const old = parseDate(tp.until); if (old == null || ymd(new Date(old)) !== end) tp.until = compact(fromLocal(end)); } else delete tp.until;
+        const end = !kept && t.recurrence.ends && t.recurrence.ends.type === "on" && t.recurrence.ends.date;
+        if (end) { const old = parseDate(tp.until); if (old == null || ymd(new Date(old)) !== end) tp.until = compact(fromLocal(end)); } else if (!kept) delete tp.until;
         out.push(tp);
         if (!r || r.head !== false) { rec.parent = tp.uuid; rec.recur = tp.recur; if (rec.imask == null) rec.imask = 1; out.push(rec); }
         ((r && r.history) || []).forEach(h => out.push(Object.assign({}, h)));

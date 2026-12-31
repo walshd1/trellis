@@ -52,11 +52,11 @@ module.exports = {
       const text = typeof v === "string" ? v : JSON.stringify(v === undefined ? null : v);
       const bytes = Buffer.from(text, "utf8"); const size = Number.isSafeInteger(x.chunk) && x.chunk > 0 ? x.chunk : 16;
       async function* chunks() { for (let i = 0; i < bytes.length; i += size) yield new Uint8Array(bytes.subarray(i, i + size)); }
-      const lines = [];
+      const lines = []; // compared as UTF-8 carries the text: a lone surrogate arrives as U+FFFD
       try { await RP.readNdjson(chunks(), l => { lines.push(l); }); }
       catch (e) { if (e && e.code === "ERR_ENCODING_INVALID_ENCODED_DATA") return; refused(e); return; }
       assert(lines.every(l => typeof l === "string" && l.trim() && !l.includes("\n")), "only non-blank lines without a newline");
-      assert(JSON.stringify(lines) === JSON.stringify(text.split("\n").filter(l => l.trim())), "exactly the non-blank lines, in order");
+      assert(JSON.stringify(lines) === JSON.stringify(text.toWellFormed().split("\n").filter(l => l.trim())), "exactly the non-blank lines, in order");
       return;
     }
     let r;

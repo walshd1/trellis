@@ -301,10 +301,11 @@ module.exports = {
       const file = sparseFile(out.segs, "out.zip");
       const plain = want.every(w => /^[\x20-\x7e]*$/.test(w.stored) && !/[\\*?[\]]/.test(w.stored));
       // unzip rewrites backslashes, control characters, doubled slashes and non-ASCII in central names only (then warns of a
-      // local / central mismatch) and truncates names past its own limit: those archives are left to the other readers
-      const unzipOk = want.every(w => /^[\x20-\x7e]*$/.test(w.stored) && !/\\|\/\//.test(w.stored) && Buffer.byteLength(w.stored) < 1000);
+      // local / central mismatch), reads an empty name as the next entry's and truncates names past its own limit (zipinfo too,
+      // with a warning and status 1): those archives are left to the other readers
+      const unzipOk = want.every(w => /^[\x20-\x7e]+$/.test(w.stored) && !/\\|\/\//.test(w.stored) && Buffer.byteLength(w.stored) < 1000);
       if (T.unzip && !big && unzipOk) { const u = spawnSync("unzip", ["-tqq", file], { encoding: "utf8" }); assert(u.status === 0 || (u.status === 1 && !want.length), `unzip -t passes (status ${u.status}): ${(u.stdout + u.stderr).slice(0, 300)}`); }
-      if (T.zipinfo && total && (plain || big)) {
+      if (T.zipinfo && total && (plain || big) && want.every(w => Buffer.byteLength(w.stored) < 1000)) {
         const zi = spawnSync("zipinfo", ["-1", file], { encoding: "latin1", maxBuffer: 64 * MiB });
         assert(zi.status === 0, `zipinfo reads the archive (status ${zi.status}): ${String(zi.stderr).slice(0, 300)}`);
         const lines = zi.stdout.split("\n"); if (lines[lines.length - 1] === "") lines.pop();

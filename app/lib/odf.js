@@ -417,8 +417,8 @@ const LINK_EL = new Set(["text:a", "draw:a"]);
 const SAFE_CONDITION = /^(value|list-level|outline-level|table-header|table|text-box|section|footnote|endnote|header|footer)\(\)(\s*(<|>|<=|>=|=|!=)\s*-?\d+(\.\d+)?)?$/;
 const OFFICE_SCHEME = /(^|[\s'"(,;])(file|vnd\.sun\.star\.[\w.-]+|vnd\.libreoffice\.[\w.-]+|private|macro|\.uno|slot|service|smb|ftps?|sftp|webdavs?|davs?|cmis|jar|data|ldap|ssh|telnet|gopher|news|nntp)\s*:|[a-z][a-z0-9+.-]*:\/\//i;
 const PIC_RE = /^Pictures\/[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp|bmp)$/i;
-const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/g;
-const ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)((?:\s+[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/g;
+const ATTR = /([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)\s*=\s*("([^"]*)"|'([^']*)')/g;
 const XML_DECL = /^<\?xml\s+version\s*=\s*(["'])1\.[01]\1(\s+encoding\s*=\s*(["'])[uU][tT][fF]-8\3)?(\s+standalone\s*=\s*(["'])(yes|no)\5)?\s*\?>$/;
 function invalid(msg, code = "odf_invalid") { return Object.assign(new Error(msg), { code }); }
 function attrValue(raw) {
