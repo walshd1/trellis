@@ -2,7 +2,7 @@
 /* Direct tests of small pure checks that other suites reach only from outside (found by mutation testing: these could be broken
  * without a security suite noticing): the foreign-origin check and pinned passkey origin, cookie naming, the rate limiter's
  * window and size bound, address keys, and the borders of the blocked address ranges and of redirects.
- * Covers server/src/security.js and server/src/safe-fetch.js. ids SEC-U01 to SEC-U08. */
+ * Covers server/src/security.js and server/src/safe-fetch.js. ids SEC-U01 to SEC-U09. */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -65,11 +65,11 @@ test("SEC-U08 ipBlocked: both sides of every range's border", () => {
   for (const ip of blocked) assert.equal(ipBlocked(ip), true, ip + " is refused"); for (const ip of open) assert.equal(ipBlocked(ip), false, ip + " is allowed");
 });
 test("SEC-U09 redirects: the count limit, the method and headers of each hop, no body or credential to another origin", async () => {
-  const seen = []; let port2;
+  const seen = []; let port2; const NEXT = { "/302/3": "/302/2", "/302/2": "/302/1" }; // every other redirect goes to /end
   const serve = () => new Promise(r => { const s = http.createServer((q, a) => {
     let b = ""; q.on("data", c => { b += c; }).on("end", () => {
-      seen.push({ m: q.method, u: q.url, h: q.headers, b }); const [, code, n] = /^\/(\d+)(?:\/(\d+))?/.exec(q.url) || [];
-      const to = q.url.includes("away") ? `http://127.0.0.1:${port2}/end` : +n > 1 ? `/${code}/${n - 1}` : "/end";
+      seen.push({ m: q.method, u: q.url, h: q.headers, b }); const [, code] = /^\/(\d+)/.exec(q.url) || [];
+      const to = q.url.includes("away") ? `http://127.0.0.1:${port2}/end` : NEXT[q.url] || "/end";
       if (code) a.writeHead(+code, { Location: to }).end(); else a.writeHead(200, { "X-A": ["1", "2"] }).end('{"ok":1}');
     });
   }).listen(0, "127.0.0.1", () => r(s)); });
