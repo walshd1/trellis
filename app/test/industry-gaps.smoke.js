@@ -1459,7 +1459,7 @@ H.run(async () => {
      is left out with a notice); Pages → Import reads one back as a new whiteboard page that passes the board model and
      opens. */
   await T("IG-57", async ({ p, ev, ok }) => {
-    const I = await ev(async () => { const M = TrellisEdgeless; let z = null; const k = () => (z = M.keyBetween(z, null));
+    const I = await ev(async () => { await Lazy.load("whiteboard"); const M = TrellisEdgeless; let z = null; const k = () => (z = M.keyBetween(z, null));
       const doc = AFP.create({ title: "Roadmap", body: "Where we go" }).id, b = AFP.create({ title: "Flow board" }).id;
       const els = [{ id: "fr", type: "frame", x: 0, y: 0, w: 700, h: 400, z: k(), title: "Flow" }, { id: "a", type: "shape", kind: "rounded", x: 40, y: 60, w: 160, h: 80, z: k(), text: "Start", style: { fill: "green" } },
         { id: "b", type: "sticky", x: 320, y: 60, w: 140, h: 140, z: k(), text: "Idea", style: { fill: "yellow" } }, { id: "card", type: "embed", x: 40, y: 220, w: 280, h: 120, z: k(), doc },

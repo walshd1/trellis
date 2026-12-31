@@ -77,6 +77,7 @@ const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFklEQVR
 
   /* ---------- UX-02 rich-text notes (Vikunja VK-T04) ---------- */
   const NOTES = "# Head\n\n**bold** and *it*\n\n- [ ] one\n- [x] two\n\n1. first\n2. second\n\n> quote\n\nSee [site](https://example.com)";
+  await ev(() => Lazy.load("drawer")); // js/tasks/rich-text-edit.js
   ok("UX-02 Markdown → rich → Markdown round-trips", await ev(nt => UX.roundTrip(nt) === nt, NOTES), await ev(nt => UX.roundTrip(nt), NOTES));
   ok("UX-02 nested lists and code blocks round-trip", await ev(() => { const s = "- a\n  - b\n  - c\n- d\n\n```\nx = 1\n```"; return UX.roundTrip(s) === s; }), await ev(() => UX.roundTrip("- a\n  - b\n  - c\n- d\n\n```\nx = 1\n```")));
   ok("UX-02 round trip is stable for loose Markdown", await ev(() => { const a = UX.roundTrip("# T\ntext\n* x\n* y"); return UX.roundTrip(a) === a; }));

@@ -83,7 +83,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - Settings → Appearance → Theme: icon weight (thin, regular, thick), per device.
 - Shared spaces: an invite link that waits for approval can be sent with your own mail program ("Send by e-mail").
 - **Less code at start-up.** These now load when first used: the sync engine (with the first sync), the PDF writer, the
-  quick tour, the task sources' sync and settings, Gmail capture, and the font and theme file settings. The sanitizer, app
+  quick tour, the task sources' sync and settings, Gmail capture, the font and theme file settings,
+  the whiteboard model and the rich-text notes editor. The sanitizer, app
   lock, encryption, the checks on incoming data and the merge still load first. A sync that can't load its engine stops
   with a message, sends nothing, keeps the change and tries again at the next sync.
 

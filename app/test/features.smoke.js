@@ -17,7 +17,7 @@ const GROUPS = {
   places: { files: ["js/projects/places.js"], key: "featPlaces" }, // off by default (G14; test/places.smoke.js)
   gallery: { files: ["js/tasks/template-gallery.js", "js/tasks/template-gallery-categories.js"], global: "galleryHTML", key: "featGallery" },
   reports: { files: ["js/views/reports.js"], key: "featReports" },
-  whiteboard: { files: ["lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js",
+  whiteboard: { files: ["lib/edgeless-model.js", "lib/edgeless-geom.js", "js/whiteboard/edgeless.js", "js/whiteboard/edgeless-geometry.js", "js/whiteboard/edgeless-render.js", "js/whiteboard/edgeless-inspector.js",
     "js/whiteboard/edgeless-input.js", "js/whiteboard/edgeless-elements.js", "js/whiteboard/edgeless-arrange.js", "js/whiteboard/edgeless-notes.js", "js/whiteboard/edgeless-mindmap.js",
     "js/whiteboard/edgeless-present.js", "js/whiteboard/edgeless-export.js", "js/whiteboard/edgeless-templates.js", "js/whiteboard/edgeless-frame-pictures.js", "js/whiteboard/edgeless-note-order.js",
     "js/whiteboard/edgeless-embeds.js", "js/whiteboard/edgeless-quick-connect.js"], global: "TrellisEdgelessGeom", key: "featWhiteboard" },
@@ -36,7 +36,7 @@ const GROUPS = {
   ai: { files: ["js/ai/speech-and-suggestions.js", "js/ai/dictation.js", "js/ai/ai-writer.js", "js/ai/copilot.js", "js/ai/ramble.js", "js/ai/chat.js", "js/ai/voice-capture.js"], key: "featAI" }, // Features → AI (js/settings/ai-switch.js; test/ai-switch.smoke.js)
   filterbuilder: { files: ["js/views/filter-builder.js", "js/views/view-subs.js"], always: true }, // no switch: part of the saved filter dialog
   database: { files: ["js/projects/database-ui.js", "js/projects/database-calendar.js", "js/projects/form-logic.js", "js/projects/formula.js", "js/projects/prop-types-more.js"], always: true }, // no switch: the database views (Tier 2)
-  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js", "js/notes/page-readtime.js", "js/notes/page-folds.js", "js/notes/page-links.js", "js/notes/page-bookmarks.js", "js/notes/page-news.js", "js/notes/page-suggest.js", "js/notes/page-langs.js", "js/notes/page-mail.js", "js/notes/wiki-extras.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
+  editor: { files: ["js/notes/editor.js", "js/notes/editor-tables.js", "js/tasks/rich-text-edit.js", "js/notes/pages-view.js", "js/notes/wikilinks.js", "js/notes/zettel-note-tools.js", "js/notes/docs-blocksel.js", "js/notes/docs-views.js", "js/notes/docs-code-blocks.js", "js/notes/page-verify.js", "js/notes/page-hover.js", "js/notes/search-scope.js", "js/notes/page-marks.js", "js/notes/page-archive.js", "js/notes/page-present.js", "js/notes/page-buttons.js", "js/notes/page-readtime.js", "js/notes/page-folds.js", "js/notes/page-links.js", "js/notes/page-bookmarks.js", "js/notes/page-news.js", "js/notes/page-suggest.js", "js/notes/page-langs.js", "js/notes/page-mail.js", "js/notes/wiki-extras.js"], always: true }, // no switch: the block editor's editing part, wiki links, slip-box note tools, block selection, docs views and code-block tools
   zkview: { files: ["js/notes/zettel-views.js"], always: true }, // no switch: the slip-box views (js/notes/zettel.js, notes start-up split; at boot while Zettelkasten mode is on, else on first use)
   cite: { files: ["js/notes/citations-core.js", "js/notes/citations.js", "js/notes/csl.js", "js/io/pdf-writer.js", "js/notes/citation-styles.js"], always: true }, // no switch: citations (js/notes/search.js; at boot once the bibliography has references)
   clarify: { files: ["js/review/clarify.js"], always: true }, // no switch: Clarify (process inbox) (js/review/flows.js)
@@ -110,7 +110,7 @@ const GROUPS = {
   tour: { files: ["js/settings/quick-tour-ui.js"], always: true }, // the quick tour (js/settings/quick-tour.js)
   // Start-up weight split (test/startup-lazy.smoke.js): no switch; loaded on first use or when idle.
   pjpages: { files: ["js/projects/project-pages-ui.js"], always: true }, // projects list page, project header, list / kanban / table views and modals (js/projects/project-pages.js)
-  drawer: { files: ["js/tasks/drawer-ui.js"], always: true }, // the task drawer's body, editors and handlers (js/tasks/drawer.js)
+  drawer: { files: ["js/tasks/rich-text-edit.js", "js/tasks/drawer-ui.js"], always: true }, // the task drawer's body, editors and handlers (js/tasks/drawer.js)
 };
 const ALL = Object.values(GROUPS).filter(g => !g.always).flatMap(g => g.files); // the files of the optional features
 /* A profile stored before the page loads (the plain page keeps its data in localStorage) */

@@ -9,7 +9,7 @@
  * Module notes (the rest of this comment, moved for the start-up weight): CONTRACT.md, whiteboard chapter, "Module notes kept out of start-up files". */
 "use strict";
 (() => {
-  const M = TrellisEdgeless, G = TrellisEdgelessGeom;
+  const M = Edgeless._.M = TrellisEdgeless, G = TrellisEdgelessGeom;
   const IT = LXP("edg.");
   const $q = $; // core.js
   const NS = "http://www.w3.org/2000/svg";

@@ -271,6 +271,7 @@ const T = async (id, fn, o = {}) => {
 
   /* W5B-S07 Vikunja: tables and images in the rich editor (round-trip to Markdown); list background photos that sync */
   await T("W5B-S07", async ({ p, ev, ok }) => {
+    await ev(() => Lazy.load("drawer")); // js/tasks/rich-text-edit.js
     ok(await ev(() => UX.roundTrip("Shopping\n\n| Item | Qty |\n| --- | --- |\n| Paint | 2 |")) === "Shopping\n\n| Item | Qty |\n| --- | --- |\n| Paint | 2 |", "a Markdown table round-trips through the rich editor");
     const id = await ev(async () => {
       const c = document.createElement("canvas"); c.width = 40; c.height = 30; const g = c.getContext("2d"); g.fillStyle = "#3a7"; g.fillRect(0, 0, 40, 30);

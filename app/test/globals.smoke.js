@@ -37,7 +37,7 @@ const OBJECTS = [
   "SYNC_PROVIDERS", "PROP_TYPES",
   // pure modules
   "Engine", "Recur", "Zip", "I18n", "I18nX", "TrellisStorage", "Store", "TSTORE", "TrellisSync", "SyncEnc", "TrellisSanitize",
-  "TrellisSyncMerge", "TrellisHLC", "TrellisCrdt", "TrellisCrdtFields", "TrellisEdgeless", "Edgeless",
+  "TrellisSyncMerge", "TrellisHLC", "TrellisCrdt", "TrellisCrdtFields", "Edgeless",
   "W11Query", "W11Bib", "W11NCore", "W7Lunar", "Zettel", "Template",
   // feature modules and their test hooks
   "AFP", "AFE", "AFA", "AFDB", "AppflowyPages", "ZK", "SP", "SPX", "POMO", "OrgWs", "OrgX", "OrgPlugins", "GX", "GXUI", "IOXUI",
@@ -52,8 +52,8 @@ const LAZY = {
   TrellisDocModel: "object", TrellisOdf: "object", TrellisOoxml: "object", OfficeExport: "object",
   // Lazy group "taskwarrior" (js/taskwarrior/reports.js): reports, timers and stats pages, user shortcuts
   TWRUI: "object", TW2UI: "object", TW4U: "object",
-  // Lazy group "whiteboard" (js/whiteboard/whiteboard.js): the canvas (lib/edgeless-geom.js, js/whiteboard/edgeless*.js); Edgeless itself is made at start-up
-  TrellisEdgelessGeom: "object",
+  // Lazy group "whiteboard" (js/whiteboard/whiteboard.js): the canvas (lib/edgeless-model.js, lib/edgeless-geom.js, js/whiteboard/edgeless*.js); Edgeless itself is made at start-up
+  TrellisEdgeless: "object", TrellisEdgelessGeom: "object",
   // Lazy group "connectors" (js/integrations/connectors.js): Jira, OpenProject, OmniFocus and OmniPlan (js/integrations/jira-omni.js)
   Integrations: "object",
   // Lazy group "importers" (js/io/import-ui.js): the parsers (js/io/importers.js, importers-more.js), the preview, export formats
