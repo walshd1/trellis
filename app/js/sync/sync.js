@@ -1159,6 +1159,7 @@ async function _syncNowImpl(providerId, viaChannels) {
     applySnapshot. Resolves like a snapshot sync ({merged: null, stats, devices}); stats.delta = {mode, fallback, sent,
     received, snapshot} (bytes; js/sync/sync-settings.js shows what the delta saved). */
 async function _deltaSyncRun(p, id, cfg, client) {
+  await TrellisDeltaSync.load(); // the engine, before anything is read: a change made while it loads is part of this run
   const TS = TrellisStorage; const now = Date.now();
   syncFlushSaves(); // as buildSnapshot
   // the task being tracked counts on in place and is saved every 10 s (js/tasks/time-tracking.js): what it counted since goes with this push,

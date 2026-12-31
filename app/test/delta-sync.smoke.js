@@ -73,6 +73,20 @@ S_.run(async () => {  await T("DSS-01", async ({ h, ok, dev }) => {
     const ra = await records(A), rb = await records(B), rs = await serverRecords(h);
     ok(stable(ra) === stable(rb) && stable(ra) === stable(rs), "both devices and the server converge");
   }, { env: { TRELLIS_SYNC_DELTA_MAX_ENTRIES: "3" } });
+  // The engine loads with the first sync (js/sync/sync-delta-state.js load): when it can't, the sync stops with an error and
+  // nothing is uploaded another way (no snapshot in its place), the change is kept, and a later sync sends it.
+  await T("DSS-04", async ({ h, ok, dev }) => {
+    const A = await dev("A"); const FILE = /\/js\/sync\/sync-delta\.js/;
+    ok(await A.ev(() => !TrellisDeltaSync.create && !document.querySelector('script[src*="js/sync/sync-delta.js"]')), "the engine is not loaded before a sync");
+    await A.p.route(FILE, r => r.abort());
+    await A.ev(() => { const t = createTask({ title: "Kept until the engine loads", status: "next" }); saveTask(t); });
+    const err = await sync(A).then(() => "", e => e.message); ok(/couldn't load its sync engine/.test(err), "the sync reports it: " + err);
+    ok(A.wire.length === 0, "nothing was sent: " + JSON.stringify(A.wire));
+    ok(await A.ev(async () => (await TrellisCrdt.oplog.read()).length > 0), "the change stays in the op log");
+    await A.p.unroute(FILE);
+    const r = await sync(A); ok(r.delta, "the next sync loads the engine");
+    ok(Object.values((await serverRecords(h)).tasks).some(t => t.title === "Kept until the engine loads"), "and the server has the change");
+  });
   await T("DSS-03", async ({ h, ok, dev }) => {
     const A = await dev("A"), B = await dev("B");
     for (const D of [A, B]) await D.ev(() => SyncEnc.enable("delta smoke passphrase"));

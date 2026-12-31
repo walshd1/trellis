@@ -13,7 +13,7 @@ const TrellisP2P = (() => {
   const on = () => conf().on === true;
   const LIBS = [["lib/bytes.js", () => TrellisBytes], ["lib/roster.js", () => TrellisRoster], ["js/spaces/identity.js", () => TrellisIdentity], ["lib/peer-proto.js", () => TrellisPeerProto],
     ["lib/gc-mark.js", () => TrellisGcMark],
-    ["js/spaces/peer-sync.js", () => TrellisPeerSync], ["js/spaces/peer-rtc.js", () => TrellisPeerRtc], ["lib/qr.js", () => TrellisQR],
+    ["js/sync/sync-delta.js", () => TrellisDeltaSync.create], ["js/spaces/peer-sync.js", () => TrellisPeerSync], ["js/spaces/peer-rtc.js", () => TrellisPeerRtc], ["lib/qr.js", () => TrellisQR],
     ["lib/p2p-rdv.js", () => TrellisRdv], ["js/spaces/p2p-signal.js", () => TrellisP2PSignal], ["js/spaces/p2p-lan.js", () => TrellisP2PLan], ["js/spaces/p2p-app.js", () => TrellisP2PApp], ["js/spaces/p2p-ui.js", () => TrellisP2PUI]];
   const got = f => { try { return !!f(); } catch (e) { return false; } }; // (an unloaded global throws)
   let loading = null, appP = null;

@@ -270,7 +270,7 @@ test("LPV-15 device-local only: never in a sync snapshot, the settings, an expor
   const snap = JSON.stringify(SM.buildSnapshotFrom(state, P.ctx.TrellisStorage.meta.all(), Date.now()).snapshot);
   for (const s of [snap, JSON.stringify(state)]) { assert.ok(!s.includes(h) && !s.includes(tok) && !s.includes("linkProviders"), "nothing of the providers"); }
   // exports, backups, the settings file and presets are built from S (tasks, projects, settings), never from device meta
-  const files = ["js/io/backups.js", "js/review/flows-data.js", "js/io/export-zip-core.js", "js/io/settings-file.js", "js/settings/presets.js", "js/sync/sync.js", "js/sync/sync-delta.js", "lib/sync-merge.js"];
+  const files = ["js/io/backups.js", "js/review/flows-data.js", "js/io/export-zip-core.js", "js/io/settings-file.js", "js/settings/presets.js", "js/sync/sync.js", "js/sync/sync-delta-state.js", "js/sync/sync-delta.js", "lib/sync-merge.js"];
   for (const f of files) assert.ok(!read(f).includes("linkProviders"), f + " never names the store");
   const users = []; (function walk(d) { for (const e of fs.readdirSync(path.join(APP, d), { withFileTypes: true })) { const r = d + "/" + e.name; if (e.isDirectory()) walk(r); else if (r.endsWith(".js") && read(r).includes('"linkProviders"')) users.push(r); } })("js");
   assert.deepStrictEqual(users, ["js/core/link-providers.js"], "only the store's owner reads it");
