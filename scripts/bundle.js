@@ -176,13 +176,13 @@ function startupRuns(html) {
   for (const m of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)) {
     const loc = !m[2].trim() && LOCAL.exec(m[1]);
     if (!loc) { run = null; continue; }
-    if (!run || /\S/.test(html.slice(last, m.index).replace(/<!--[\s\S]*?-->/g, ""))) runs.push(run = { start: m.index, end: 0, files: [] });
+    if (!run || /\S/.test(html.slice(last, m.index).split(/<!--[\s\S]*?-->/).join(""))) runs.push(run = { start: m.index, end: 0, files: [] });
     run.files.push(loc[1]); run.end = last = m.index + m[0].length;
   }
   return runs;
 }
 /** html without its start-up script tags and preload block: what scripts/codemap.js lazyLoads reads as inline code. */
-const inlineOf = html => html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").replace(/<link\b[^>]*>/g, "").replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/g, "");
+const inlineOf = html => html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").replace(/<link\b[^>]*>/g, "").split(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/).join("");
 /** Files named statically outside Lazy groups (scripts/codemap.js lazyLoads: "js/x.js" literals, lzJS("x")), split by how:
  *  lz = loaded through lzJS("x") / lzSrc("…"), or named in a file that calls lzSrc (it may pass the name on); named = named
  *  by a literal that is neither an lzSrc argument nor a group's file list (another loader, a Worker, importScripts …). */

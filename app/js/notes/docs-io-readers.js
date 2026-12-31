@@ -64,7 +64,7 @@
         lines.push(text.replace(/<br>/g, "\n"), "");
       } else if (el.localName === "tbl") {
         if (listRun) lines.push(""); listRun = false;
-        const rows = []; for (const tr of kids(el, "tr")) { const cells = []; for (const tc of kids(tr, "tc")) { const ps = []; for (const p of kids(tc, "p")) { const t = (await runs(p)).trim(); if (t) ps.push(t.replace(/\|/g, "\\|")); } cells.push(ps.join("<br>")); } rows.push(cells); }
+        const rows = []; for (const tr of kids(el, "tr")) { const cells = []; for (const tc of kids(tr, "tc")) { const ps = []; for (const p of kids(tc, "p")) { const t = (await runs(p)).trim(); if (t) ps.push(t.split("|").join("\\|")); } cells.push(ps.join("<br>")); } rows.push(cells); }
         if (rows.length) { const w = Math.max(...rows.map(r => r.length)); const line = r => "| " + Array.from({ length: w }, (_, k) => r[k] || "").join(" | ") + " |"; lines.push(line(rows[0]), "| " + Array(w).fill("---").join(" | ") + " |", ...rows.slice(1).map(line), ""); }
       }
     }
@@ -142,7 +142,7 @@
         else if (k === "p") { const t = (await inline(c)).trim(); if (!t) continue; if (styleOf(oa(c, "text", "style-name")) === "title") { if (!title) { title = t.replace(/<br>/g, " "); continue; } gap(); lines.push("# " + t, ""); continue; } gap(); lines.push(t.replace(/<br>/g, "\n"), ""); }
         else if (k === "list") { gap(); await list(c, 0, ""); lines.push(""); }
         else if (k === "table") {
-          const rows = []; const walk = async e => { for (const r of kids(e)) { if (r.localName === "table-row") { const cells = []; for (const cell of kids(r)) { if (cell.localName !== "table-cell" && cell.localName !== "covered-table-cell") continue; const ps = []; for (const p of kids(cell)) if (p.localName === "p" || p.localName === "h") { const t = (await inline(p)).trim(); if (t) ps.push(t.replace(/\|/g, "\\|")); } const rep = Math.min(50, +oa(cell, "table", "number-columns-repeated") || 1); for (let i = 0; i < rep; i++) cells.push(ps.join("<br>")); } while (cells.length && !cells[cells.length - 1]) cells.pop(); if (cells.length) rows.push(cells); } else if (/^table-(header-rows|rows|row-group)$/.test(r.localName)) await walk(r); } };
+          const rows = []; const walk = async e => { for (const r of kids(e)) { if (r.localName === "table-row") { const cells = []; for (const cell of kids(r)) { if (cell.localName !== "table-cell" && cell.localName !== "covered-table-cell") continue; const ps = []; for (const p of kids(cell)) if (p.localName === "p" || p.localName === "h") { const t = (await inline(p)).trim(); if (t) ps.push(t.split("|").join("\\|")); } const rep = Math.min(50, +oa(cell, "table", "number-columns-repeated") || 1); for (let i = 0; i < rep; i++) cells.push(ps.join("<br>")); } while (cells.length && !cells[cells.length - 1]) cells.pop(); if (cells.length) rows.push(cells); } else if (/^table-(header-rows|rows|row-group)$/.test(r.localName)) await walk(r); } };
           await walk(c);
           if (rows.length) { gap(); const w = Math.max(...rows.map(r => r.length)); const line = r => "| " + Array.from({ length: w }, (_, i) => r[i] || "").join(" | ") + " |"; lines.push(line(rows[0]), "| " + Array(w).fill("---").join(" | ") + " |", ...rows.slice(1).map(line), ""); }
         }

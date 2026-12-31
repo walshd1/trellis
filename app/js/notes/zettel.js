@@ -210,7 +210,7 @@ const Zettel = (() => {
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
   const titleOf = p => AFP.titleOf(p);
   /** Markdown → plain text for excerpts and search (comments, link syntax, code and markup removed). */
-  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
+  const plain = md => String(md || "").split(/<!--[\s\S]*?-->/).join("").replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
   const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);

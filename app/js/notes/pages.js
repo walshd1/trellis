@@ -184,7 +184,7 @@ const AppflowyPages = (() => {
   /** The headings of a page's text segments (outside code fences) → [{level, text, slug}]. */
   const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
   /** A page body as plain text (mentions as their labels, views and markup removed) for excerpts and search. */
-  const plain = md => String(md || "").replace(/<!--[\s\S]*?-->/g, "").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
+  const plain = md => String(md || "").split(/<!--[\s\S]*?-->/).join("").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
      DOCUMENTS: a page, or a task opened as a full page (same editor and blocks)
@@ -557,10 +557,8 @@ const AppflowyPages = (() => {
     deliver(safeName(titleOf(root)) + ".zip", Zip.write(files), "application/zip");
   };
   ACT["afp-print"] = (el, e, c) => { closeModal(); W.printed = (W.printed || 0) + 1; document.body.classList.add("afp-printing"); try { if (!W.test.noPrint) window.print(); } finally { setTimeout(() => document.body.classList.remove("afp-printing"), 600); } };
-  if (typeof SETTINGS_SECTIONS !== "undefined") {
-    SETTINGS_SECTIONS.push({ id: "afp-io", title: () => IT("ioTitle", "Pages: import and export"), html: () => `<p class="muted">${esc(IT("ioSub", "Import Markdown files or a Notion export as pages. Export a page from its More menu."))}</p><div class="hstack"><button type="button" class="btn" data-act="afp-import">${ic("copy")}${esc(IT("import", "Import"))}</button></div>` });
-    if (typeof SETTINGS_CATEGORY_OF !== "undefined" && SETTINGS_CATEGORY_OF) SETTINGS_CATEGORY_OF["afp-io"] = "data";
-  }
+  SETTINGS_SECTIONS.push({ id: "afp-io", title: () => IT("ioTitle", "Pages: import and export"), html: () => `<p class="muted">${esc(IT("ioSub", "Import Markdown files or a Notion export as pages. Export a page from its More menu."))}</p><div class="hstack"><button type="button" class="btn" data-act="afp-import">${ic("copy")}${esc(IT("import", "Import"))}</button></div>` });
+  if (typeof SETTINGS_CATEGORY_OF !== "undefined" && SETTINGS_CATEGORY_OF) SETTINGS_CATEGORY_OF["afp-io"] = "data";
 
   /* ======================================================================
      STYLES

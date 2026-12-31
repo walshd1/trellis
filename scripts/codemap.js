@@ -68,7 +68,7 @@ function purposeOf(src) {
   const end = t.search(/(?<!\b(?:e\.g|i\.e|etc|vs|no|cf))[.:;](\s|$)|\s—\s|\s\(prefix\b/);
   if (end > 20) t = t.slice(0, end);
   if (t.length > 170) t = t.slice(0, 170).replace(/\s+\S*$/, "") + " …";
-  return t.replace(/\|/g, "\\|");
+  return t.split("|").join("\\|");
 }
 
 /** The source with the insides of comments, strings, template literals and regular expressions blanked (newlines kept, so
@@ -179,7 +179,7 @@ function lazyLoads(srcs, html) {
     for (const m of s.matchAll(/\blzJS\(\s*["'`]([\w./-]+)["'`]/g)) add("js/" + m[1] + ".js", by);
   };
   for (const [f, s] of srcs) scan(s, f);
-  scan(html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").replace(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/g, ""), "index.html (inline)");
+  scan(html.replace(/<!-- w12c:preload:begin[\s\S]*?w12c:preload:end -->/, "").split(/<script\b[^>]*\bsrc="[^"]*"[^>]*><\/script>/).join(""), "index.html (inline)");
   return out;
 }
 
@@ -239,7 +239,7 @@ function analyse() {
   for (const f of files) {
     const s = srcs.get(f);
     const own = sites.filter(x => x.file === f);
-    const globals = libGlobals(f) || globalsOf(masked.get(f), { strict: /^\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
+    const globals = libGlobals(f) || globalsOf(masked.get(f), { strict: /^\s*(?:\/\*(?:[^*]|\*(?!\/))*\*\/\s*|\/\/[^\n]*\n\s*)*["']use strict["']/.test(s) }).filter(g => !own.some(x => x.fn === g.name && x.line === g.line)); // window.x = … over an existing global is a patch
     for (const m of s.matchAll(new RegExp(`^Object\\.defineProperty\\(\\s*(?:window|globalThis)\\s*,\\s*["'](${ID})["']`, "gm"))) if (!globals.some(g => g.name === m[1])) globals.push({ name: m[1], line: lineAt(s, m.index), how: "window" }); // a top-level accessor global (PAL_EXTRA)
     const main = mainGlobalOf(s, globals);
     const startup = order.indexOf(f);
@@ -251,7 +251,7 @@ function analyse() {
     const esc = s => s.replace(/[.*+?^${}()|[\]\\-]/g, "\\$&");
     // "js/core/core.js" / "../js/core/core.js" / require paths, or path.join(…, "js", "core", "core.js") segment by segment
     const pathRe = new RegExp(`(?:^|[^\\w-])${f.split("/").map(esc).join("[\\\\/]")}\\b|${f.split("/").map(p => `["']${esc(p)}["']`).join("\\s*,\\s*")}`);
-    const mainRe = main && main.length >= 3 ? new RegExp(`\\b${main.replace(/\$/g, "\\$")}\\b`) : null;
+    const mainRe = main && main.length >= 3 ? new RegExp(`\\b${RegExp.escape(main)}\\b`) : null;
     const testRefs = [];
     for (const [t, ts] of tests) { const byPath = pathRe.test(ts); const byGlobal = !byPath && mainRe && mainRe.test(ts); if (byPath || byGlobal) testRefs.push(byPath ? t : t + "*"); }
     const cfg = areasCfg.files[f] || null;
@@ -276,7 +276,7 @@ function wrapKind(msrc, line) {
   const fnAt = win.search(/function\s*\([^)]*\)\s*\{|=>\s*\{/);
   if (!orig || fnAt < 0) return "other";
   const body = win.slice(win.indexOf("{", fnAt) + 1);
-  const call = new RegExp(`\\b${orig.replace(/\$/g, "\\$")}\\s*(?:\\.\\s*(?:apply|call)\\s*)?\\(`).exec(body);
+  const call = new RegExp(`\\b${RegExp.escape(orig)}\\s*(?:\\.\\s*(?:apply|call)\\s*)?\\(`).exec(body);
   if (!call) return "replace";
   const pre = body.slice(0, call.index);
   if (/\btry\s*\{\s*(?:return\s+|(?:const|let)\s+[\w$]+\s*=\s*)?$/.test(pre) || (/\+\+|--/.test(pre) && /finally/.test(body))) return "around";

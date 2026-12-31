@@ -33,7 +33,7 @@
     }
     flush(); return segs;
   }
-  const escCell = c => String(c == null ? "" : c).replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ").trim();
+  const escCell = c => String(c == null ? "" : c).split("|").join("\\|").replace(/\s*\n\s*/g, " ").trim();
   /** rows[0] is the header. */
   function tableToMd(rows, align) {
     rows = (rows || []).filter(r => r && r.length); if (!rows.length) return "";

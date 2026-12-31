@@ -86,7 +86,7 @@
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
     // A value bound for an attribute (href, src, title, alt) carries no placeholder: one restored inside a quoted attribute
     // closed it and gave the tag attributes of the writer's choosing (data-act, style). Its kept fragment goes back as text.
-    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").replace(/<[^>]*>/g, "").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
+    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").split(/<[^>]*>/).join("").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
     s = s.replace(/\\([\\`*_{}[\]()#+\-.!$|=~<>])/g, (m, c) => K(E(c)));
     s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
@@ -565,7 +565,7 @@
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
   /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") and its span comment ("<!-- span:2x1 --> ") when it has them, then its text with pipes escaped. */
-  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).replace(/\|/g, "\\|")).trim();
+  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).split("|").join("\\|")).trim();
   /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
@@ -681,8 +681,13 @@
     root.querySelectorAll('a[title="mention"]').forEach(a => a.classList.add("afe-mention"));
     root.querySelectorAll("pre > code[class*='language-']").forEach(c => {
       const lang = (/language-([\w+#-]+)/.exec(c.className) || [])[1] || ""; if (c.querySelector("span")) return;
-      if (lang === "mermaid") { const pre = c.parentElement; if (pre.nextElementSibling && pre.nextElementSibling.classList.contains("afe-mermaid")) return; const d = document.createElement("div"); d.className = "afe-mermaid"; d.dataset.src = c.textContent; pre.after(d); return; }
-      if (PREVIEWS[lang]) { const pre = c.parentElement; if (pre.nextElementSibling && pre.nextElementSibling.classList.contains("afe-pv")) return; const d = document.createElement("div"); d.className = "afe-pv"; d.dataset.pv = lang; d.dataset.src = c.textContent; pre.after(d); }
+      const kind = lang === "mermaid" ? "afe-mermaid" : PREVIEWS[lang] ? "afe-pv" : ""; // a picture of the block goes after it, once
+      if (kind) {
+        const pre = c.parentElement, next = pre.nextElementSibling; if (next && next.classList.contains(kind)) return;
+        const d = document.createElement("div"); d.className = kind; d.setAttribute("data-src", c.textContent); pre.after(d);
+        if (lang === "mermaid") return;
+        d.dataset.pv = lang;
+      }
       c.innerHTML = highlight(c.textContent, lang);
     });
     return tpl.innerHTML;
@@ -730,7 +735,7 @@
   const AT_HOOKS = [];
   /** Pasted HTML → the editor's allow-list: comments, scripts, frames, forms and unknown tags go (their text stays), only safe links and images and a few attributes stay, and Google Docs / Word bold and italic spans become strong / em. */
   function sanitizeHTML(html) {
-    const tpl = document.createElement("template"); tpl.innerHTML = String(html || "").replace(/<!--[\s\S]*?-->/g, "");
+    const tpl = document.createElement("template"); tpl.innerHTML = String(html || ""); // comments go in walk below
     const ALLOW = /^(P|BR|H[1-6]|STRONG|B|EM|I|U|S|DEL|STRIKE|CODE|PRE|A|UL|OL|LI|BLOCKQUOTE|HR|TABLE|THEAD|TBODY|TR|TH|TD|IMG|MARK|SUB|SUP|SPAN|DIV|INPUT|DETAILS|SUMMARY)$/;
     const walk = el => {
       [...el.childNodes].forEach(n => {
@@ -763,7 +768,7 @@
     return text.split(/\s+/).filter(Boolean).length;
   }
   /** Word, character and reading-time counts of Markdown (markup stripped). */
-  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).replace(/<[^>]+>/g, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; }
+  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).split(/<[^>]+>/).join("").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; }
   /* block links: <app>?afeblock=<blockId>#task-<id> — the app's own #task-<id> deep link opens the item; AFE scrolls to the block */
   let pendingBlock = null;
   (function takeBlockParam() {

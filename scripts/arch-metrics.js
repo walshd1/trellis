@@ -69,7 +69,7 @@ function analyse(opt = {}) {
   const factoryMemo = new Map();
   const freshFactory = (name, file) => {
     const key = file + ":" + name; if (factoryMemo.has(key)) return factoryMemo.get(key);
-    const n = name.replace(/\$/g, "\\$"), defRe = new RegExp(`(?:\\bfunction\\s+${n}\\s*\\([^)]*\\)\\s*|(?:^|[\\s,{;])${n}\\s*\\([^)]*\\)\\s*|\\b${n}\\s*=\\s*(?:function\\b[^{]*|(?:\\([^)]*\\)|[\\w$]+)\\s*=>\\s*))(\\(?\\{)`, "gm");
+    const n = RegExp.escape(name), defRe = new RegExp(`(?:\\bfunction\\s+${n}\\s*\\([^)]*\\)\\s*|(?:^|[\\s,{;])${n}\\s*\\([^)]*\\)\\s*|\\b${n}\\s*=\\s*(?:function\\b[^{]*|(?:\\([^)]*\\)|[\\w$]+)\\s*=>\\s*))(\\(?\\{)`, "gm");
     const bodyAt = (t, k) => { let dep = 0; for (let q = k; q < t.length && q < k + 20000; q++) { const ch = t[q]; if (ch === "{") dep++; else if (ch === "}" && !--dep) return t.slice(k, q + 1); } return ""; };
     let r = false;
     for (const t of [srcs.get(file)].concat([...srcs.entries()].filter(e => e[0] !== file).map(e => e[1]))) {
@@ -122,7 +122,7 @@ function analyse(opt = {}) {
     for (const x of s.matchAll(new RegExp(`\\bwindow\\.(${ID})\\s*=(?!=)`, "g"))) {
       m.windowAssign++;
       const n = x[1];
-      const selfExport = new RegExp(`^\\s*${n.replace(/\$/g, "\\$")}\\s*(?:[;,)]|$)`, "m").test(s.slice(x.index + x[0].length, x.index + x[0].length + n.length + 4));
+      const selfExport = new RegExp(`^\\s*${RegExp.escape(n)}\\s*(?:[;,)]|$)`, "m").test(s.slice(x.index + x[0].length, x.index + x[0].length + n.length + 4));
       if (selfExport) { seenHere.set(n, x.index); continue; } // window.X = X: an export, not an override
       if (defined.has(n) || (ownFns.has(n) && ownFns.get(n) < x.index) || seenHere.has(n)) { m.overrides++; hit(n, f, x.index, "window"); }
       seenHere.set(n, x.index);
@@ -134,7 +134,7 @@ function analyse(opt = {}) {
     //   call to a factory that builds and returns a fresh object (its definition is looked up by name, this file first)
     const ownObject = (target, at) => {
       const root = target.split(/[.[]/)[0], before = s.slice(Math.max(0, at - 1500), at);
-      const d = [...before.matchAll(new RegExp(`(?:const|let|var)\\s+${root.replace(/\$/g, "\\$")}\\s*=\\s*([^;\\n]*)`, "g"))].pop(); if (!d) return false;
+      const d = [...before.matchAll(new RegExp(`(?:const|let|var)\\s+${RegExp.escape(root)}\\s*=\\s*([^;\\n]*)`, "g"))].pop(); if (!d) return false;
       const rhs = d[1].trim();
       if (/^(?:\{|new\s)/.test(rhs)) return true;
       const call = /^(?:await\s+)?(?:[\w$]+(?:\(\))?\.)*([\w$]+)\s*\(/.exec(rhs);
@@ -147,7 +147,7 @@ function analyse(opt = {}) {
       const [, v, target] = x; if (!/[.[]/.test(target) && !globals.has(target)) continue;
       const from = x.index + x[0].length, a = new RegExp(`(?:^|[^\\w$.])${esc(target)}\\s*=(?!=)\\s*${FN}`).exec(s.slice(from, from + 600)); if (!a) continue;
       const at = from + a.index + a[0].length;
-      if (new RegExp(`\\b${v.replace(/\$/g, "\\$")}\\s*(?:\\(|\\.apply\\b|\\.call\\b)`).test(s.slice(at, at + 2000))) patch(target.replace(/\s+/g, ""), from + a.index + 1);
+      if (new RegExp(`\\b${RegExp.escape(v)}\\s*(?:\\(|\\.apply\\b|\\.call\\b)`).test(s.slice(at, at + 2000))) patch(target.replace(/\s+/g, ""), from + a.index + 1);
     }
     //   x = (o => function …)(x)
     for (const x of s.matchAll(new RegExp(`(${LHS})\\s*=\\s*\\(\\s*\\(?\\s*${ID}\\s*\\)?\\s*=>`, "g"))) {

@@ -76,7 +76,7 @@
   /* ---------- export with citations ---------- */
   const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;
   /** Light HTML → Markdown for formatted references (bold, italic, entities). */
-  const htmlToMdLite = h => String(h || "").replace(/<b>([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>([\s\S]*?)<\/i>/g, "*$1*").replace(/<[^>]+>/g, "").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
+  const htmlToMdLite = h => String(h || "").replace(/<b>([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>([\s\S]*?)<\/i>/g, "*$1*").split(/<[^>]+>/).join("").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
   /** {title, body (citations as text), refs: [{md, text}], heading} for page pid in the current citation style. */
   function citedDoc(pid) {
     const p = AFP.get(pid); const b = B(); if (!p || !b) return null; const lib = S.settings.w11sBib && typeof S.settings.w11sBib === "object" ? S.settings.w11sBib : {};

@@ -63,7 +63,7 @@
   const cssUnesc = s => String(s).replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1");
   /** Clean user CSS: comments, style tags, escapes, url(), @import and fonts removed, and capped in size, so it cannot load anything. */
   function clean(src) {
-    let s = String(src || "").slice(0, 60000).replace(/\/\*[\s\S]*?(\*\/|$)/g, " ").replace(/<\/?style/gi, "");
+    let s = String(src || "").slice(0, 60000).replace(/\/\*[\s\S]*?(\*\/|$)/g, " ").replace(/<\/?style/gi, " ");
     s = cssUnesc(s);
     let dep = 0, q = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === "\\") i++; else if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === "{") dep++; else if (c === "}" && --dep < 0) return null; }
