@@ -107,15 +107,16 @@ async function startServer() {
   });
 
   if (!skip("GCO-04")) {
-    const id = "GCO-04"; const ok = ok0(id); const ctxs = [];
+    const id = "GCO-04"; const ok = ok0(id); const ctxs = [], errs = [];
     let h = null;
     try {
       h = await startServer();
-      const dev = async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx); const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message)); await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort())); await p.goto(h.base + "/index.html#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); return { p, ev: (f, a) => p.evaluate(f, a) }; };
+      const dev = async () => { const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "en-US" }); ctxs.push(ctx); const p = await ctx.newPage(); p.errs = errs; p.on("pageerror", e => p.errs.push(e.message)); await p.route(/^https?:\/\//, r => (r.request().url().startsWith(h.base) ? r.continue() : r.abort())); await p.goto(h.base + "/index.html#inbox"); await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); return { p, ev: (f, a) => p.evaluate(f, a) }; };
       const A = await dev();
       await A.ev(([u, t]) => { TrellisStorage.meta.set("w5dServer", { url: u, token: t }); TrellisStorage.meta.patch("sync", { provider: "selfhosted-web" }); createTask({ title: "Sealed secret task", status: "next" }); }, [h.base, TOKEN]);
       // Settings → Sync draws its sections from Lazy groups it loads first: slow on a busy machine (over 10 s with the CPU slowed 6x)
       await A.ev(() => go("settings/sync")); await A.p.waitForSelector('[data-act="rp-open"][data-v="new"]', { timeout: 30000 });
+      await lazyIdle(A.p); // the page redraws as each lazy section arrives: a click on a button that is being replaced is lost
       await A.p.click('[data-act="rp-open"][data-v="new"]'); await A.p.waitForSelector('#modalWrap [data-act="rp-next"]', { timeout: 10000 });
       ok(await A.ev(u => document.querySelector("#modalWrap .rp-dlg").textContent.includes(u), h.base), "the phrase screen names this server's address for a new device");
       const words = await A.ev(() => RecoveryPhrase.test.phrase);
@@ -128,6 +129,7 @@ async function startServer() {
       // device B: only the 12 words
       const B = await dev();
       await B.ev(() => go("settings/sync")); await B.p.waitForSelector('[data-act="rp-open"][data-v="signin"]', { timeout: 30000 });
+      await lazyIdle(B.p); // the page redraws as each lazy section arrives: a click on a button that is being replaced is lost
       await B.p.click('[data-act="rp-open"][data-v="signin"]'); await B.p.waitForSelector('#modalWrap form[data-form="rp-signin"]');
       ok(await B.p.inputValue('#modalWrap form[data-form="rp-signin"] input[name="url"]') === h.base, "the address starts as this page's own (served by the sync server)");
       const wrong = words.split(" "); [wrong[0], wrong[1]] = [wrong[1], wrong[0]];
@@ -160,8 +162,8 @@ async function startServer() {
       // credential stops working too; devices added by approval or the setup key keep theirs (server DV-10, IPH-04)
       const bAfter = (await fetch(h.base + "/v1/data", { headers: { Authorization: "Bearer " + kept.w.token } })).status;
       ok(bAfter === 401 || bAfter === 403 || bAfter === 410, "a device the words added is removed with them: " + bAfter);
-      const errs = [A, B].flatMap(D => D.p.errs); if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-    } catch (e) { fails.push(id + ": " + e.message); console.log("FAIL " + id + ": " + e.message); }
+      if (errs.length) throw new Error("the pages reported errors");
+    } catch (e) { const m = e.message + (errs.length ? " | page errors: " + errs.join(" | ") : ""); fails.push(id + ": " + m); console.log("FAIL " + id + ": " + m); }
     finally { for (const c of ctxs) await c.close().catch(() => {}); if (h) h.close(); }
   }
 
