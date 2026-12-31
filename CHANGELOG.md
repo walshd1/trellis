@@ -152,6 +152,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- Server: watching a mail folder no longer logs an unhandled error when the mail server closes the connection as the wait for new mail
+  starts. Test: W13I-15.
 - A click was lost when the page redrew between press and release (a sync, a part of the app that had just loaded). Redraws now wait for
   the click, at most 0.6 s. Test: PRESS-01.
 - Keyboard: when the sidebar redrew (after a change or a sync), the focus left the sidebar entry it was on and went back to the top of the

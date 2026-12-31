@@ -74,6 +74,7 @@ function fakeImap({ certs, mode = "tls", starttls = false, user = "ann@example.o
             w(`${tag} OK fetch done`);
           } else w(`${tag} BAD not supported here`);
         }
+        else if (cmd === "IDLE" && commands.dropIdle) sock.destroy();
         else if (cmd === "IDLE") { idle = { tag, sock: () => sock, box }; idlers.add(idle); w("+ idling"); }
         else if (cmd === "LOGOUT") { w("* BYE"); w(`${tag} OK bye`); sock.end(); }
         else w(`${tag} BAD unsupported`);
@@ -240,6 +241,17 @@ describe("W13I IMAP folder capture (fake server over TLS)", { skip: !haveOpenssl
       fake.add("Other", msg("Idle news", "arrived while idling"));
       assert.ok(await until(async () => (await h.api("GET", "/v1/tasks?query=Idle")).json.total === 1), "imported after EXISTS");
     } finally { h.app.imap.stop(); }
+  });
+
+  test("W13I-15 a mail server that closes the connection when IDLE starts leaves no unhandled rejection", async () => {
+    const seen = []; const on = e => seen.push(e); process.on("unhandledRejection", on);
+    const before = fake.commands.filter(c => c === "IDLE").length; fake.commands.dropIdle = true;
+    h.app.imap.start(60000, { idleMs: 5000, pollMs: 200 }); // short: a check still running from the last test skips the first turn
+    try {
+      const t0 = Date.now(); while (fake.commands.filter(c => c === "IDLE").length === before && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 50));
+      assert.ok(fake.commands.filter(c => c === "IDLE").length > before, "IDLE sent"); await new Promise(r => setTimeout(r, 300));
+      assert.deepEqual(seen.map(e => e.message), []);
+    } finally { h.app.imap.stop(); fake.commands.dropIdle = false; process.removeListener("unhandledRejection", on); }
   });
 
   test("W13I-12 mail → task fields: prefixes, 20,000-character cap with a marker", () => {

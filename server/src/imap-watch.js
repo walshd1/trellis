@@ -475,6 +475,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
             const grew = new Promise(res => { conn.onUntagged = u => { if (/^\* \d+ (EXISTS|RECENT)/i.test(u.text)) res(true); }; });
             const idleTag = "T" + (++conn.n).toString().padStart(3, "0");
             const cont = conn.wait({ cont: true }); const end = conn.wait({ tag: idleTag });
+            end.catch(() => {}); // the connection may close before "await end" below is reached: handled by the catch there, not an unhandled rejection
             conn.write(`${idleTag} IDLE\r\n`); await cont;
             await Promise.race([grew, sleep(o.idleMs || IDLE_MS, l)]);
             conn.onUntagged = null; conn.write("DONE\r\n"); await end;
