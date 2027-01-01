@@ -2,8 +2,8 @@
 /**
  * The /v1 handler families in src/handlers/ (clean code audit SRV-02 step 4, served through the handler registry since
  * SRV-01): each family names the gate entries it serves (handlers: {entry id: fn}); every name is an authenticated /v1
- * entry and no entry has two families. A request a family's handler does not serve gets v1's own 404 without touching the
- * library. The routes themselves are covered through HTTP by rest.test.js, recovery-signin.test.js, mcp-keys.test.js,
+ * entry and no entry has two families. A request that no entry of a family declares reaches no handler, and what a handler still
+ * refuses by itself (HEAD, an unknown name) is refused without touching the library. The routes themselves are covered through HTTP by rest.test.js, recovery-signin.test.js, mcp-keys.test.js,
  * route-handlers.test.js and the rest of the suite. Ids: HND-01 to HND-03.
  */
 const test = require("node:test");
@@ -40,19 +40,38 @@ test("HND-01 every entry a family names is an authenticated /v1 gate entry, and 
   for (const id of ids) assert.ok([...RECORDS, ...REGISTRY, ...SECRETS, ":secretUrl"].includes(fam(id)), "no foreign entry: " + id);
 });
 
-test("HND-02 a request a family's handler does not serve gets v1's 404, without touching the library", async () => {
-  const h = records().handlers["GET /v1/tasks"], s = secrets().handlers["GET POST /v1/api-tokens"];
-  for (const seg of [["nope"], ["attachments", "x"], ["spaces"]]) {
-    await assert.rejects(h({}, {}, ctx(seg)), e => e.status === 404 && e.message === "not found", seg.join("/"));
-    await assert.rejects(s({}, {}, ctx(seg)), e => e.status === 404 && e.message === "not found", seg.join("/"));
+/** [family, its handlers] with dependencies that must stay untouched, and every gate entry they serve. */
+const FAMILIES = () => [records().handlers, secrets({ clock: () => new Date(), publicBase: () => "http://x" }).handlers];
+const gateTable = () => I.createGate({ routes: buildRoutes({ maxJsonBody: 1024 }), messages: MESSAGES, config: { maxJsonBody: 1024 } }).table;
+/** A path of an entry, as segments below /v1. */
+const pathOf = (e, secretUrl = "mcp-url") => e.parts.slice(1).map(p => (p === ":secretUrl" ? secretUrl : p === ":act" ? "complete" : p[0] === ":" ? "a".repeat(22) : p));
+
+test("HND-02 a request no entry of a family declares reaches no handler, and a HEAD the family does not answer is refused without touching the library", async () => {
+  const table = gateTable();
+  for (const family of FAMILIES()) for (const [id, fn] of Object.entries(family)) {
+    const e = table.find(x => x.id === id), seg = pathOf(e);
+    for (const M of ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"]) {
+      const hit = I.matchRoute(table, M, ["v1", ...seg]), entry = hit && hit.entry;
+      if (entry !== e) assert.ok(!e.methods.has(M), `${M} ${id}: another entry answers a method of this one`);
+      if (entry) assert.ok(Object.hasOwn(family, entry.id), `${M} /${seg.join("/")}: ${entry.id} has no handler in this family`);
+    }
+    for (const extra of [["x"], ["a", "b", "c"]]) { const hit = I.matchRoute(table, "PUT", ["v1", ...seg, ...extra]); assert.ok(!hit || !hit.entry, id + ": a longer path"); }
+    assert.strictEqual(typeof fn, "function");
   }
-  await assert.rejects(s({}, {}, ctx(["recovery", "x"])), e => e.status === 404);
+  // a GET entry also takes HEAD: who refuses it, and how
+  const refusals = { "GET /v1/tasks": 404, "GET /v1/projects": 404, "GET POST /v1/api-tokens": 404, "GET POST /v1/capture-tokens": 404, "GET POST /v1/mcp-keys": 404, "GET PUT DELETE /v1/recovery": 405, "GET POST DELETE /v1/:secretUrl": 405 };
+  const all = Object.assign({}, ...FAMILIES());
+  for (const [id, status] of Object.entries(refusals)) await assert.rejects(async () => all[id]({}, {}, ctx(pathOf(table.find(e => e.id === id)), "HEAD")), e => e.status === status && e.message === (status === 404 ? "not found" : "method not allowed"), id);
+  // the names of a secret address and of a task's actions are looked up again in the handler
+  await assert.rejects(async () => all["GET POST DELETE /v1/:secretUrl"]({}, {}, ctx(["nope"])), e => e.status === 404 && e.message === "not found");
+  for (const act of ["nope", "constructor"]) await assert.rejects(async () => all["POST /v1/tasks/:id/:act"]({}, {}, ctx(["tasks", "a", act], "POST")), e => e.status === 404 && e.message === "not found");
 });
 
 test("HND-03 a request of the family reaches its code (it touches its dependencies)", async () => {
-  const fam = records().handlers;
-  for (const x of RECORDS) { const id = Object.keys(fam).find(k => k.endsWith(" /v1/" + x)); await assert.rejects(fam[id]({ headers: {} }, {}, ctx([x])), /touched|method/, x); }
-  const s = secrets({ clock: () => new Date(), publicBase: () => "http://x" }).handlers["GET POST /v1/api-tokens"];
-  for (const x of SECRETS) await assert.rejects(s({ headers: {} }, {}, ctx([x])), /touched/, x);
+  const table = gateTable();
+  for (const family of FAMILIES()) for (const [id, fn] of Object.entries(family)) {
+    const e = table.find(x => x.id === id);
+    for (const secretUrl of e.params && e.params.secretUrl ? ["calendar-feed", "mcp-url", "broker-url", "email-in"] : [""]) for (const M of [...e.methods].filter(m => m !== "HEAD" && m !== "OPTIONS")) await assert.rejects(async () => fn({ headers: {} }, {}, ctx(pathOf(e, secretUrl), M)), /touched|not iterable|readable|on is not a function/, `${M} ${id}`);
+  }
   assert.strictEqual(typeof createAttachments({ config: {}, store: {}, service: {}, quota: {}, corsHeaders: () => ({}) }).attachments, "function");
 });
