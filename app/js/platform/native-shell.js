@@ -166,6 +166,202 @@ const W13D_NATIVE = (() => {
   /** Compare two strings in constant time (for the local API token). */
   const ctEq = (a, b) => { a = String(a || ""); b = String(b || ""); let d = a.length ^ b.length; for (let i = 0; i < Math.max(a.length, b.length); i++) d |= (a.charCodeAt(i % (a.length || 1)) || 0) ^ (b.charCodeAt(i % (b.length || 1)) || 0); return d === 0 && a.length > 0; };
 
+  /* ---------- the routes ----------
+   * Each route is one function of the request R: {A (o.app), cfg, H (headers), method, full (path with query), q (query),
+   * seg (path segments), id (the second segment), body (an object), out(status, body, headers)}. */
+  const notFound = () => { throw new ApiError(404, "not_found"); };
+  const badRequest = message => { throw new ApiError(400, "bad_request", message); };
+  /** The part of a list the query asks for (limit, offset). */
+  const pageOf = (q, list) => { const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0); return { items: list.slice(offset, offset + limit), total: list.length, limit, offset }; };
+  /** Answer one page of a list, under its name. */
+  const sendList = (R, name, list) => { const pg = pageOf(R.q, list); return R.out(200, { [name]: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset }); };
+  /** Answer one record with its version. */
+  const sendOne = (R, x, status = 200) => R.out(status, x, { ETag: version(x) });
+  /** Refuse a change made to another version of the record than the one If-Match names. */
+  const ifMatch = (R, x, code = "task_version_conflict") => { const h = R.H["if-match"]; if (h && h.trim() !== "*" && !tagList(h).includes(version(x))) throw new ApiError(412, code); };
+  /** The task of the path (withDeleted: also one in the Trash), or 404. */
+  const taskOf = (R, withDeleted) => { const t = R.A.task(R.id); if (!t || (t.deletedAt && !withDeleted)) throw new ApiError(404, "not_found", "task not found"); return t; };
+  const nameHas = (x, text) => String(x.name || "").toLowerCase().includes(text.toLowerCase());
+
+  /** Whether the caller's If-None-Match names this answer (400 when the header is malformed). */
+  function isUnchanged(R, tag) {
+    const inm = R.H["if-none-match"];
+    if (!inm) return false;
+    const v = String(inm).trim();
+    if (v !== "*" && !v.split(",").every(x => /^\s*(W\/)?"[\x21\x23-\x7e]*"\s*$/.test(x))) badRequest("malformed If-None-Match");
+    return v === "*" || tagList(v).includes(tag);
+  }
+  /** The tasks the query asks for, oldest first: open ones unless status, all or deleted say otherwise. */
+  function tasksFor({ A, q }) {
+    const del = truthy(q.deleted), all = truthy(q.all);
+    const inState = t => (q.status ? t.status === q.status : all || del || !isDone(t));
+    let list = A.tasks().filter(t => (del || !t.deletedAt) && inState(t) && textMatch(t, q.query || ""));
+    if (q.projectId !== undefined) list = list.filter(t => (t.projectId || null) === (q.projectId || null));
+    if (q.isFocusedToday !== undefined) list = list.filter(t => !!VS(t, "focused") === truthy(q.isFocusedToday));
+    return list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
+  }
+  function listTasks(R) {
+    if (R.q.status && !STATUSES.includes(R.q.status)) badRequest("unknown status");
+    const pg = pageOf(R.q, tasksFor(R));
+    const res = { tasks: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset, versions: Object.fromEntries(pg.items.map(t => [t.id, version(t)])) };
+    const tag = version({ q: R.full, res }), headers = { ETag: tag, "Cache-Control": "private, no-cache" };
+    return isUnchanged(R, tag) ? R.out(304, null, headers) : R.out(200, res, headers);
+  }
+  /** POST /tasks: quick-add text (input) or a title, with more fields in props. */
+  function addTask(R) {
+    const { A, body } = R;
+    const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
+    const extra = clean(props, TASK_FIELDS, { allowTitle: false });
+    if (typeof body.input === "string" && body.input.trim()) return quickAddTask(R, extra);
+    if (typeof body.title !== "string" || !body.title.trim()) badRequest("send title or quick-add input");
+    return sendOne(R, A.create(Object.assign({ title: body.title.trim().slice(0, 500) }, extra, "status" in extra ? {} : { status: "inbox" })), 201);
+  }
+  function quickAddTask(R, extra) {
+    const { A, body } = R;
+    if (body.input.length > 2000) badRequest("input is too long");
+    const t = A.quickAdd(body.input.trim(), {}); if (!t) badRequest();
+    return sendOne(R, Object.keys(extra).length ? A.update(t.id, extra) || t : t, 201);
+  }
+  const getTask = R => sendOne(R, taskOf(R, truthy(R.q.deleted)));
+  function patchTask(R) {
+    ifMatch(R, taskOf(R));
+    const patch = clean(R.body, TASK_FIELDS);
+    if (patch.projectId && !R.A.project(patch.projectId)) badRequest("projectId does not reference a live project");
+    return sendOne(R, R.A.update(R.id, patch) || taskOf(R, true));
+  }
+  function deleteTask(R) {
+    if (!R.cfg.allowDelete) throw new ApiError(403, "delete_not_allowed", "turn on Allow moving to Trash");
+    ifMatch(R, taskOf(R)); R.A.trash(R.id);
+    return R.out(200, { ok: true, task: taskOf(R, true) });
+  }
+  /** POST /tasks/{id}/complete → the task and the next one of its series, if completing made one. */
+  function completeTask(R) {
+    const { A, id } = R;
+    ifMatch(R, taskOf(R));
+    const before = new Set(A.tasks().map(x => x.id)); A.complete(id);
+    const task = taskOf(R, true), next = A.tasks().find(x => !before.has(x.id) && (x.relations || []).some(r => r.taskId === id)) || null;
+    return R.out(200, { task, next }, { ETag: version(task) });
+  }
+  function archiveTask(R) {
+    if (!R.cfg.allowArchive) throw new ApiError(403, "archive_not_allowed", "turn on Allow archiving");
+    ifMatch(R, taskOf(R)); R.A.archive(R.id);
+    return sendOne(R, taskOf(R, true));
+  }
+  function restoreTask(R) {
+    const t = R.A.task(R.id) || notFound();
+    if (t.deletedAt) R.A.restore(R.id);
+    return sendOne(R, taskOf(R, true));
+  }
+  /** Whether a repeating task already went on as a later copy (reopening it would make two). */
+  const hasLiveCopy = (A, t) => (t.relations || []).some(r => r.kind === "copiedto" && A.task(r.taskId) && !A.task(r.taskId).deletedAt);
+  function reopenTask(R) {
+    const { A, id, body } = R, status = body.status == null ? "next" : body.status;
+    if (!["next", "inbox", "waiting", "someday"].includes(status)) badRequest("status must be next, inbox, waiting or someday");
+    const t = A.task(id) || notFound();
+    if (t.deletedAt) throw new ApiError(409, "task_in_trash");
+    ifMatch(R, t);
+    if (!isDone(t) && !t.cancelled) return sendOne(R, t);
+    if (t.recurrence && hasLiveCopy(A, t)) throw new ApiError(409, "recurring_terminal");
+    A.reopen(id, status);
+    return sendOne(R, taskOf(R));
+  }
+
+  const listProjects = R => sendList(R, "projects", R.A.projects().filter(p => truthy(R.q.deleted) || !p.deletedAt).filter(p => !R.q.query || nameHas(p, R.q.query)));
+  function addProject(R) {
+    const f = clean(R.body, PROJECT_FIELDS); if (!f.name) badRequest("name is required");
+    return sendOne(R, R.A.createProject(f), 201);
+  }
+  /** The live project of the path, or 404. */
+  const projectOf = R => { const p = R.id && R.A.project(R.id); return p && !p.deletedAt ? p : notFound(); };
+  const getProject = R => sendOne(R, projectOf(R));
+  function patchProject(R) {
+    const p = projectOf(R);
+    ifMatch(R, p, "project_version_conflict");
+    Object.assign(p, clean(R.body, PROJECT_FIELDS), { updatedAt: Date.now() }); R.A.saveProject(p);
+    return sendOne(R, p);
+  }
+
+  /** The areas of the settings (an empty list is put there when there is none). */
+  const areasOf = ({ A }) => { const st = A.settings(); return Array.isArray(st.areas) ? st.areas : (st.areas = []); };
+  const listAreas = R => sendList(R, "areas", areasOf(R).filter(a => a && (truthy(R.q.deleted) || !a.deletedAt)));
+  /** POST /areas: an area of that name is given back (out of the Trash when it was there) before a new one is made. */
+  function addArea(R) {
+    const { A, body, out } = R, areas = areasOf(R);
+    const name = typeof body.name === "string" ? body.name.trim().slice(0, 200) : ""; if (!name) badRequest("name is required");
+    const same = a => a && String(a.name || "").trim().toLowerCase() === name.toLowerCase();
+    const live = areas.find(a => same(a) && !a.deletedAt); if (live) return out(200, Object.assign({}, live, { existing: true }));
+    const gone = areas.find(a => same(a) && a.deletedAt);
+    if (gone) { delete gone.deletedAt; gone.updatedAt = Date.now(); A.saveSettings(); return out(200, Object.assign({}, gone, { existing: true, restored: true })); }
+    const a = { id: A.newId(), name, color: typeof body.color === "string" ? body.color.slice(0, 32) : null, updatedAt: Date.now() }; areas.push(a); A.saveSettings(); return out(201, a);
+  }
+
+  const sectionOut = (p, s) => Object.assign({ projectId: p.id }, s, { name: s.title || s.name || "" });
+  /** The sections of a project with this title (case ignored), without one of them. */
+  const sectionsNamed = (p, title, except) => (p.sections || []).filter(s => s && s !== except && String(s.title || s.name || "").trim().toLowerCase() === String(title).trim().toLowerCase());
+  /** The title a request sends (title or name), or undefined. */
+  const titleOf = body => { const v = body.title ?? body.name; return typeof v === "string" ? v.trim().slice(0, 200) : undefined; };
+  function listSections(R) {
+    const projects = R.A.projects().filter(p => !p.deletedAt && (!R.q.projectId || p.id === R.q.projectId));
+    return sendList(R, "sections", projects.flatMap(p => (p.sections || []).filter(s => s && !s.deletedAt).map(s => sectionOut(p, s))));
+  }
+  function addSection(R) {
+    const { A, body, out } = R, title = titleOf(body);
+    const p = body.projectId && A.project(String(body.projectId)); if (!p || p.deletedAt) throw new ApiError(404, "not_found", "project not found");
+    if (!title) badRequest("title is required");
+    const ex = sectionsNamed(p, title).find(s => !s.deletedAt); if (ex) return out(200, Object.assign(sectionOut(p, ex), { existing: true }));
+    const s = { id: A.newId(), title, updatedAt: Date.now() }; p.sections = (p.sections || []).concat([s]); p.updatedAt = Date.now(); A.saveProject(p); return out(201, sectionOut(p, s));
+  }
+  /** The live section of the path and its project, {p, s}, or 404. */
+  function sectionOf({ A, id }) {
+    for (const p of A.projects()) { const s = (p.sections || []).find(x => x && x.id === id && !x.deletedAt); if (s) return { p, s }; }
+    return notFound();
+  }
+  function patchSection(R) {
+    const title = titleOf(R.body), { p, s } = sectionOf(R);
+    if (title !== undefined) {
+      if (!title) badRequest("title is required");
+      if (sectionsNamed(p, title, s).some(x => !x.deletedAt)) throw new ApiError(409, "section_name_conflict");
+      s.title = title;
+    }
+    s.updatedAt = Date.now(); p.updatedAt = Date.now(); R.A.saveProject(p); return R.out(200, sectionOut(p, s));
+  }
+
+  const listPeople = R => { const people = (R.A.settings().people || []).filter(p => p && (truthy(R.q.deleted) || !p.deletedAt)); return R.out(200, { people, total: people.length }); };
+  function search({ A, q, out }) {
+    const query = q.query || q.q || ""; const lim = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 50));
+    const tasks = A.tasks().filter(t => !t.deletedAt && textMatch(t, query)); const projects = A.projects().filter(p => !p.deletedAt && (!query || nameHas(p, query)));
+    return out(200, { query, tasks: tasks.slice(0, lim), projects: projects.slice(0, lim), taskTotal: tasks.length, projectTotal: projects.length });
+  }
+  const health = ({ cfg, out }) => out(200, { ok: true, app: "trellis", readOnly: !cfg.allowChanges, capabilities: { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, archive: !!cfg.allowArchive, delete: !!cfg.allowDelete } });
+
+  /** The routes by their first path segment: list = /x and item = /x/{id}, by method; actions = POST /x/{id}/{action}. */
+  const ROUTES = {
+    tasks: {
+      list: { GET: listTasks, POST: addTask }, item: { GET: getTask, PATCH: patchTask, DELETE: deleteTask },
+      actions: { complete: completeTask, archive: archiveTask, restore: restoreTask, reopen: reopenTask },
+    },
+    projects: { list: { GET: listProjects, POST: addProject }, item: { GET: getProject, PATCH: patchProject } },
+    areas: { list: { GET: listAreas, POST: addArea } },
+    sections: { list: { GET: listSections, POST: addSection }, item: { PATCH: patchSection } },
+    people: { list: { GET: listPeople } },
+    search: { list: { GET: search } },
+  };
+  const own = (table, key) => (table && Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined); // names come from outside
+  /** The route of a request; anything the table does not name is 404. */
+  function routeOf(method, seg) {
+    if (!seg.length || (seg[0] === "health" && seg.length === 1)) return health;
+    const routes = own(ROUTES, seg[0]) || {};
+    if (seg.length === 1) return own(routes.list, method) || notFound;
+    if (seg.length === 2) return own(routes.item, method) || notFound;
+    return (seg.length === 3 && method === "POST" && own(routes.actions, seg[2])) || notFound;
+  }
+  /** Answer one checked request (see createApi) with the app o.app. Throws ApiError for a refusal. */
+  async function route(A, { method, full, H, body, cfg, out }) {
+    const [path, qs] = full.split("?"), q = {}; new URLSearchParams(qs || "").forEach((v, k) => { q[k] = v; });
+    const seg = path.replace(/\/+$/, "").split("/").filter(Boolean).map(s => decodeURIComponent(s));
+    return routeOf(method, seg)({ A, cfg, H, method, full, q, seg, id: seg[1], body, out });
+  }
+
   /**
    * o.cfg() → {token, port, allowChanges, allowArchive, allowDelete, origin}; o.locked() → App Lock is locked;
    * o.app: {tasks(), task(id), projects(), project(id), settings(), saveSettings(), saveProject(p), quickAdd(input, defaults),
@@ -196,103 +392,8 @@ const W13D_NATIVE = (() => {
       let body = null;
       // inbound boundary: a JSON object (depth / size capped, no prototype keys or NUL); the routes check each field they use
       if (write && req.body) { const v = IN.json("local.api", req.body, { type: "object", extra: "allow", maxKeys: 1024 }, { maxBytes: 1048576, maxDepth: 32 }); if (v === undefined) return fail(400, "bad_json"); body = v; }
-      try { return await route(method, req.path || "/", H, body || {}, cfg, out); }
+      try { return await route(o.app, { method, full: req.path || "/", H, body: body || {}, cfg, out }); }
       catch (e) { if (e instanceof ApiError) return fail(e.status, e.code, e.message !== e.code ? e.message : undefined); return fail(500, "internal_error"); }
-    }
-    async function route(method, full, H, body, cfg, out) {
-      const A = o.app; const [p0, qs] = full.split("?"); const q = {}; new URLSearchParams(qs || "").forEach((v, k) => { q[k] = v; });
-      const seg = p0.replace(/\/+$/, "").split("/").filter(Boolean).map(s => decodeURIComponent(s));
-      const no = () => { throw new ApiError(404, "not_found"); };
-      const page = list => { const limit = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 200)), offset = Math.max(0, parseInt(q.offset, 10) || 0); return { items: list.slice(offset, offset + limit), total: list.length, limit, offset }; };
-      const getT = (id, del) => { const t = A.task(id); if (!t || (t.deletedAt && !del)) throw new ApiError(404, "not_found", "task not found"); return t; };
-      const ifMatch = t => { const h = H["if-match"]; if (h && h.trim() !== "*" && !tagList(h).includes(version(t))) throw new ApiError(412, "task_version_conflict"); };
-      const one = (t, status = 200) => out(status, t, { ETag: version(t) });
-      if (!seg.length || (seg[0] === "health" && seg.length === 1)) return out(200, { ok: true, app: "trellis", readOnly: !cfg.allowChanges, capabilities: { taskVersions: true, reopen: true, restore: true, people: true, sectionCreate: true, sectionRename: true, archive: !!cfg.allowArchive, delete: !!cfg.allowDelete } });
-      const k = seg[0];
-      if (k === "tasks") {
-        if (seg.length === 1 && method === "GET") {
-          if (q.status && !STATUSES.includes(q.status)) throw new ApiError(400, "bad_request", "unknown status");
-          const del = truthy(q.deleted), all = truthy(q.all);
-          let list = A.tasks().filter(t => (del || !t.deletedAt) && (q.status ? t.status === q.status : all || del || !isDone(t)) && textMatch(t, q.query || ""));
-          if (q.projectId !== undefined) list = list.filter(t => (t.projectId || null) === (q.projectId || null));
-          if (q.isFocusedToday !== undefined) list = list.filter(t => !!VS(t, "focused") === truthy(q.isFocusedToday));
-          list.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0) || String(a.id).localeCompare(String(b.id)));
-          const pg = page(list); const res = { tasks: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset, versions: Object.fromEntries(pg.items.map(t => [t.id, version(t)])) };
-          const tag = version({ q: full, res }); const inm = H["if-none-match"];
-          if (inm) { const v = String(inm).trim(); if (v !== "*" && !v.split(",").every(x => /^\s*(W\/)?"[\x21\x23-\x7e]*"\s*$/.test(x))) throw new ApiError(400, "bad_request", "malformed If-None-Match"); if (v === "*" || tagList(v).includes(tag)) return out(304, null, { ETag: tag, "Cache-Control": "private, no-cache" }); }
-          return out(200, res, { ETag: tag, "Cache-Control": "private, no-cache" });
-        }
-        if (seg.length === 1 && method === "POST") {
-          const props = body.props && typeof body.props === "object" && !Array.isArray(body.props) ? body.props : {};
-          const extra = clean(props, TASK_FIELDS, { allowTitle: false });
-          if (typeof body.input === "string" && body.input.trim()) { if (body.input.length > 2000) throw new ApiError(400, "bad_request", "input is too long"); const t = A.quickAdd(body.input.trim(), {}); if (!t) throw new ApiError(400, "bad_request"); return one(Object.keys(extra).length ? A.update(t.id, extra) || t : t, 201); }
-          if (typeof body.title !== "string" || !body.title.trim()) throw new ApiError(400, "bad_request", "send title or quick-add input");
-          return one(A.create(Object.assign({ title: body.title.trim().slice(0, 500) }, extra, "status" in extra ? {} : { status: "inbox" })), 201);
-        }
-        const id = seg[1];
-        if (seg.length === 2 && method === "GET") return one(getT(id, truthy(q.deleted)));
-        if (seg.length === 2 && method === "PATCH") { const t = getT(id); ifMatch(t); const patch = clean(body, TASK_FIELDS); if (patch.projectId && !A.project(patch.projectId)) throw new ApiError(400, "bad_request", "projectId does not reference a live project"); return one(A.update(id, patch) || getT(id, true)); }
-        if (seg.length === 2 && method === "DELETE") { if (!cfg.allowDelete) throw new ApiError(403, "delete_not_allowed", "turn on Allow moving to Trash"); const t = getT(id); ifMatch(t); A.trash(id); return out(200, { ok: true, task: getT(id, true) }); }
-        if (seg.length === 3 && method === "POST") {
-          const act = seg[2];
-          if (act === "complete") { const t = getT(id); ifMatch(t); const before = new Set(A.tasks().map(x => x.id)); A.complete(id); const c = getT(id, true); const next = A.tasks().find(x => !before.has(x.id) && (x.relations || []).some(r => r.taskId === id)) || null; return out(200, { task: c, next }, { ETag: version(c) }); }
-          if (act === "archive") { if (!cfg.allowArchive) throw new ApiError(403, "archive_not_allowed", "turn on Allow archiving"); const t = getT(id); ifMatch(t); A.archive(id); return one(getT(id, true)); }
-          if (act === "restore") { const t = A.task(id); if (!t) no(); if (t.deletedAt) A.restore(id); return one(getT(id, true)); }
-          if (act === "reopen") {
-            const st = body.status == null ? "next" : body.status; if (!["next", "inbox", "waiting", "someday"].includes(st)) throw new ApiError(400, "bad_request", "status must be next, inbox, waiting or someday");
-            const t = A.task(id); if (!t) no(); if (t.deletedAt) throw new ApiError(409, "task_in_trash"); ifMatch(t);
-            if (!isDone(t) && !t.cancelled) return one(t);
-            if (t.recurrence && (t.relations || []).some(r => r.kind === "copiedto" && A.task(r.taskId) && !A.task(r.taskId).deletedAt)) throw new ApiError(409, "recurring_terminal");
-            A.reopen(id, st); return one(getT(id));
-          }
-        }
-        no();
-      }
-      if (k === "projects") {
-        const live = () => A.projects().filter(p => truthy(q.deleted) || !p.deletedAt);
-        if (seg.length === 1 && method === "GET") { const pg = page(live().filter(p => !q.query || String(p.name || "").toLowerCase().includes(q.query.toLowerCase()))); return out(200, { projects: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset }); }
-        if (seg.length === 1 && method === "POST") { const f = clean(body, PROJECT_FIELDS); if (!f.name) throw new ApiError(400, "bad_request", "name is required"); const p = A.createProject(f); return out(201, p, { ETag: version(p) }); }
-        const p = seg[1] && A.project(seg[1]); if (!p || p.deletedAt) no();
-        if (seg.length === 2 && method === "GET") return out(200, p, { ETag: version(p) });
-        if (seg.length === 2 && method === "PATCH") { const h = H["if-match"]; if (h && h.trim() !== "*" && !tagList(h).includes(version(p))) throw new ApiError(412, "project_version_conflict"); Object.assign(p, clean(body, PROJECT_FIELDS), { updatedAt: Date.now() }); A.saveProject(p); return out(200, p, { ETag: version(p) }); }
-        no();
-      }
-      if (k === "areas") {
-        const st = A.settings(); const areas = Array.isArray(st.areas) ? st.areas : (st.areas = []);
-        if (seg.length === 1 && method === "GET") { const pg = page(areas.filter(a => a && (truthy(q.deleted) || !a.deletedAt))); return out(200, { areas: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset }); }
-        if (seg.length === 1 && method === "POST") {
-          const name = typeof body.name === "string" ? body.name.trim().slice(0, 200) : ""; if (!name) throw new ApiError(400, "bad_request", "name is required");
-          const same = a => a && String(a.name || "").trim().toLowerCase() === name.toLowerCase();
-          const liveA = areas.find(a => same(a) && !a.deletedAt); if (liveA) return out(200, Object.assign({}, liveA, { existing: true }));
-          const gone = areas.find(a => same(a) && a.deletedAt); if (gone) { delete gone.deletedAt; gone.updatedAt = Date.now(); A.saveSettings(); return out(200, Object.assign({}, gone, { existing: true, restored: true })); }
-          const a = { id: A.newId(), name, color: typeof body.color === "string" ? body.color.slice(0, 32) : null, updatedAt: Date.now() }; areas.push(a); A.saveSettings(); return out(201, a);
-        }
-        no();
-      }
-      if (k === "sections") {
-        const secOut = (p, s) => Object.assign({ projectId: p.id }, s, { name: s.title || s.name || "" });
-        const named = (p, title, except) => (p.sections || []).filter(s => s && s !== except && String(s.title || s.name || "").trim().toLowerCase() === String(title).trim().toLowerCase());
-        if (seg.length === 1 && method === "GET") { const list = []; A.projects().forEach(p => { if (p.deletedAt || (q.projectId && p.id !== q.projectId)) return; (p.sections || []).forEach(s => { if (s && !s.deletedAt) list.push(secOut(p, s)); }); }); const pg = page(list); return out(200, { sections: pg.items, total: pg.total, limit: pg.limit, offset: pg.offset }); }
-        const title = typeof (body.title ?? body.name) === "string" ? String(body.title ?? body.name).trim().slice(0, 200) : undefined;
-        if (seg.length === 1 && method === "POST") {
-          const p = body.projectId && A.project(String(body.projectId)); if (!p || p.deletedAt) throw new ApiError(404, "not_found", "project not found"); if (!title) throw new ApiError(400, "bad_request", "title is required");
-          const ex = named(p, title).find(s => !s.deletedAt); if (ex) return out(200, Object.assign(secOut(p, ex), { existing: true }));
-          const s = { id: A.newId(), title, updatedAt: Date.now() }; p.sections = (p.sections || []).concat([s]); p.updatedAt = Date.now(); A.saveProject(p); return out(201, secOut(p, s));
-        }
-        if (seg.length === 2 && method === "PATCH") {
-          let hit = null; A.projects().forEach(p => { const s = (p.sections || []).find(x => x && x.id === seg[1] && !x.deletedAt); if (s && !hit) hit = { p, s }; }); if (!hit) no();
-          if (title !== undefined) { if (!title) throw new ApiError(400, "bad_request", "title is required"); if (named(hit.p, title, hit.s).some(s => !s.deletedAt)) throw new ApiError(409, "section_name_conflict"); hit.s.title = title; }
-          hit.s.updatedAt = Date.now(); hit.p.updatedAt = Date.now(); A.saveProject(hit.p); return out(200, secOut(hit.p, hit.s));
-        }
-        no();
-      }
-      if (k === "people" && seg.length === 1 && method === "GET") { const people = (A.settings().people || []).filter(p => p && (truthy(q.deleted) || !p.deletedAt)); return out(200, { people, total: people.length }); }
-      if (k === "search" && seg.length === 1 && method === "GET") {
-        const query = q.query || q.q || ""; const lim = Math.min(1000, Math.max(1, parseInt(q.limit, 10) || 50));
-        const tasks = A.tasks().filter(t => !t.deletedAt && textMatch(t, query)); const projects = A.projects().filter(p => !p.deletedAt && (!query || String(p.name || "").toLowerCase().includes(query.toLowerCase())));
-        return out(200, { query, tasks: tasks.slice(0, lim), projects: projects.slice(0, lim), taskTotal: tasks.length, projectTotal: projects.length });
-      }
-      no();
     }
     return { handle };
   }
