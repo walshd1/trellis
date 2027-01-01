@@ -5026,7 +5026,7 @@ Leftover strings in the UI language
 Trellis English catalogue, all of it
 
 - Loads: lazy, loaded by `js/i18n/i18n.js`, `index.html (inline)`; The whole English catalogue, moved out of js/i18n/i18n.js (start-up weight, step 2): preloaded by index.html beside the start-up scripts and run before the first screen (I18n.whenFull, core.js); js/i18n/i18n.js keeps the first screens' strings, its en-core block written from this file by scripts/i18n-embed.js.
-- Tests: i18n-extra.build.test.js, i18n-literals.test.js, live-upload-switch.test.js, startup-lazy.smoke.js, task-list-polish.test.js
+- Tests: i18n-extra.build.test.js, i18n-extra.test.js, i18n-literals.test.js, live-upload-switch.test.js, startup-lazy.smoke.js, task-list-polish.test.js
 
 <a id="area-settings"></a>
 ## settings: Settings search, appearance and look-and-feel presets, list themes, density, keyboard presets and rebinding, quick tour
