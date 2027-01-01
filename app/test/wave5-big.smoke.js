@@ -261,6 +261,15 @@ const T = async (id, fn, o = {}) => {
     await ev(() => completeTask(Object.values(S.tasks).find(t => t.title === "Review quarterly report").id)); await ev(() => W5BUI.lastWb);
     text = await ev(() => window.__vault.store["Tasks/Review.md"]);
     ok(/status: done/.test(text) && /completedDate: 2026-11-16/.test(text) && text.endsWith("## Notes\n"), "TaskNotes: status and completedDate in the frontmatter");
+    // a note that outgrew the size limit, or a vault that reads as empty (drive not connected), is not a deletion
+    const errands = () => ev(() => Object.values(S.tasks).filter(t => /Return library books|Buy stamps/.test(t.title) && !t.deletedAt).length);
+    const had = await errands();
+    await ev(() => { const v = window.__vault; window.__keep = v.store["Errands.md"]; v.store["Errands.md"] += "x".repeat(2e6); v.mt["Errands.md"]++; return W5BUI.obsScan(false); });
+    ok(had === 2 && await errands() === 2, "a note over 2 MB keeps its tasks");
+    await ev(() => { const v = window.__vault; v.store["Errands.md"] = window.__keep; v.mt["Errands.md"]++; window.__all = Object.assign({}, v.store); Object.keys(v.store).forEach(k => { delete v.store[k]; }); return W5BUI.obsScan(false); });
+    ok(await errands() === 2 && /looks empty/.test(await ev(() => W5BUI.obs.err)), "an empty vault removes nothing and says so");
+    await ev(() => { Object.assign(window.__vault.store, window.__all); return W5BUI.obsScan(false); });
+    ok(await ev(() => W5BUI.obs.err) === "", "the message goes once the notes are back");
     // a deleted note removes its tasks
     await ev(() => { delete window.__vault.store["Errands.md"]; }); await ev(() => W5BUI.obsScan(false));
     ok(await ev(() => !Object.values(S.tasks).some(t => /Return library books|Buy stamps/.test(t.title) && !t.deletedAt)), "deleting a note in the vault removes its imported tasks");

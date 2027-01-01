@@ -47,29 +47,40 @@
   const obsCfg = () => { try { return Object.assign({ group: "note", requiredTag: "", writeBack: true }, SafeJSON.or(localStorage.getItem(OBS_KEY), null) || {}); } catch (e) { return { group: "note", requiredTag: "", writeBack: true }; } };
   const obsSave = c => { try { localStorage.setItem(OBS_KEY, JSON.stringify(c)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } };
   const fsOK = () => typeof window.showDirectoryPicker === "function";
-  const O = W.obs = { handle: null, perm: "none", sigs: null, paths: null, timer: null, busy: false, last: 0, scans: 0, writes: 0, files: 0, observer: null };
+  const O = W.obs = { handle: null, perm: "none", sigs: null, paths: null, timer: null, busy: false, last: 0, scans: 0, writes: 0, files: 0, observer: null, lastRes: null, err: "", deb: undefined };
   /** Run fn on the "kv" store of IndexedDB "w5b-obs" (the folder handle) in a transaction of mode. → Promise of the request's result */
   const kv = (mode, fn) => new Promise((res, rej) => { try { const rq = indexedDB.open("w5b-obs", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv"); rq.onsuccess = () => { const tx = rq.result.transaction("kv", mode); const r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r && r.result); tx.onerror = tx.onabort = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
   /** The permission state for the vault handle (read, or read-write with write-back on); ask: request it when not granted. → "granted" or other */
   async function permOf(h, ask) { try { const o = { mode: obsCfg().writeBack ? "readwrite" : "read" }; let p = h.queryPermission ? await h.queryPermission(o) : "granted"; if (p !== "granted" && ask && h.requestPermission) p = await h.requestPermission(o); return p; } catch (e) { return "denied"; } }
-  /** Collect the vault's Markdown files under dir (hidden folders and node_modules skipped, depth-limited) into out with their paths. */
+  /** Collect the vault's Markdown files under dir (hidden folders and node_modules skipped, depth-limited) into out with their paths;
+   *  big: over 2 MB, never read but still there. */
   async function walk(dir, prefix, out, depth) {
     for await (const [name, h] of dir.entries()) {
       if (name.startsWith(".") || name === "node_modules") continue;
       const path = prefix ? prefix + "/" + name : name;
       if (h.kind === "directory") { if (depth < 12) await walk(h, path, out, depth + 1); }
-      else if (/\.md$/i.test(name)) { const f = await h.getFile(); if (f.size <= 2e6) out.push({ path, handle: h, file: f, sig: f.lastModified + ":" + f.size }); }
+      else if (/\.md$/i.test(name)) { const f = await h.getFile(); out.push({ path, handle: h, file: f, big: f.size > 2e6, sig: f.lastModified + ":" + f.size }); }
     }
     return out;
   }
+  /** A vault that had notes and reads as empty is a drive or cloud folder that is not there just now: nothing is removed, and Settings says so. */
+  function looksEmpty(vault) {
+    O.err = IT("obsEmpty", "{name} looks empty, so nothing was removed from Trellis. Is its drive or cloud folder connected?", { name: vault });
+    if (route().startsWith("settings")) refresh();
+    return null;
+  }
+  /** This library's tasks that came from the notes paths of vault. */
+  const tasksOf = (vault, paths) => everyTask().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian" && t.obsVault === vault && (typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)) && paths.includes(String(t.ext.id).split("#")[0]));
+  const canScan = () => !!O.handle && !O.busy && !W.sandbox && O.perm === "granted";
   /** Re-read the vault: changed and new notes are imported (ImportFormats.obsidian through ImportUI.applyPlan), deleted notes remove their tasks. → counts or null */
   async function obsScan(force) {
-    if (!O.handle || O.busy || W.sandbox) return null; if (O.perm !== "granted") return null;
+    if (!canScan()) return null;
     O.busy = true;
     try {
       const files = await walk(O.handle, "", [], 0); O.files = files.length; const cfg = obsCfg(); const vault = O.handle.name || cfg.vault || "Vault";
       const prev = O.sigs || {}; const now = {}; files.forEach(f => { now[f.path] = f.sig; });
-      const changed = files.filter(f => force || prev[f.path] !== f.sig);
+      const changed = files.filter(f => !f.big && (force || prev[f.path] !== f.sig));
+      if (!files.length && Object.keys(prev).length) return looksEmpty(vault);
       const gone = O.sigs ? Object.keys(prev).filter(p => !(p in now)) : [];
       O.sigs = now; O.last = Date.now(); O.scans++;
       let res = { created: 0, updated: 0, removed: 0 };
@@ -79,8 +90,8 @@
         const plan = ImportFormats.obsidian(texts, { vault, group: cfg.group, requiredTag: cfg.requiredTag, now: new Date(), keepTags: true }); /* w6d: tags stay in titles (Mindwtr) */
         if (!plan.error) { const rec = window.ImportUI.applyPlan(plan, { update: true, src: "Obsidian", batch: "obs-watch" }); res.created = rec.tasks.length; res.updated = rec.updated.length; rec.tasks.forEach(id => { const t = S.tasks[id]; if (t) { t.obsVault = vault; saveTask(t); } }); }
       }
-      if (gone.length) everyTask().filter(t => !t.deletedAt && t.ext && t.ext.system === "obsidian" && t.obsVault === vault && (typeof TrellisSpaces !== "object" || TrellisSpaces.ownRec(t)) && gone.includes(String(t.ext.id).split("#")[0])).forEach(t => { trashTask(t.id, { silent: true }); res.removed++; });
-      O.lastRes = res; if (route().startsWith("settings")) refresh();
+      if (gone.length) tasksOf(vault, gone).forEach(t => { trashTask(t.id, { silent: true }); res.removed++; });
+      O.lastRes = res; O.err = ""; if (route().startsWith("settings")) refresh();
       return res;
     } catch (e) { O.err = String((e && e.message) || e); return null; } finally { O.busy = false; }
   }
@@ -137,7 +148,7 @@
     if (!fsOK()) return String(html`<p class="muted w5b-small">${IT("obsNoFs", "Watching a vault needs a browser that can open folders (Chrome or Edge, or the installed Trellis app built on them). Here, use Settings → Data → Import → Obsidian to import the vault again when it changes.")}</p><button type="button" class="btn" disabled>${IT("obsPick", "Choose vault folder…")}</button>`);
     const st = !O.handle ? IT("obsNone", "No vault connected.") : O.perm !== "granted" ? IT("obsPerm", "Trellis needs your permission again to read {name}.", { name: O.handle.name }) : IT("obsState", "Watching {name}: {files} notes, last checked {when}.", { name: O.handle.name, files: O.files, when: O.last ? new Date(O.last).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—" });
     return String(html`<p class="muted w5b-small">${IT("obsHelp", "Connect your Obsidian vault folder: Trellis imports its checkboxes and TaskNotes files, re-reads notes that change (deleted notes remove their tasks), and when you complete or reopen one of those tasks here it changes only that checkbox (or the TaskNotes status) in the note. If the line can't be found exactly once, nothing is written.")}</p>
-      <p class="w5b-small" role="status">${st}${O.lastRes ? " " + IT("obsLast", "Last change: {created} new, {updated} updated, {removed} removed.", O.lastRes) : ""}</p>
+      <p class="w5b-small" role="status">${st}${O.lastRes ? " " + IT("obsLast", "Last change: {created} new, {updated} updated, {removed} removed.", O.lastRes) : ""}</p>${O.err ? html`<p class="callout w5b-small" role="alert">${O.err}</p>` : ""}
       <div class="fl-grid"><label>${IT("obsGroup", "Put tasks in")}<select class="ctl" data-act-change="w5b-obs-opt" data-k="group">${[["note", IT("obsGNote", "A project per note")], ["folder", IT("obsGFolder", "A project per folder")], ["inbox", IT("obsGInbox", "The Inbox")]].map(([v, l]) => html`<option value="${v}" ${c.group === v ? "selected" : ""}>${l}</option>`)}</select></label>
       <label>${IT("obsReq", "Only checkboxes tagged")}<input class="ctl" data-act-change="w5b-obs-opt" data-k="requiredTag" value="${c.requiredTag || ""}" placeholder="#task"></label></div>
       <label class="switch"><input type="checkbox" data-act-change="w5b-obs-opt" data-k="writeBack" ${c.writeBack ? "checked" : ""}><span>${IT("obsWb", "Write completions back to the vault")}</span></label>
