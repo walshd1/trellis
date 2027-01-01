@@ -10,13 +10,14 @@
    HEC-03 src/connect.js and src/signal.js use HttpError.coded, not a private copy of it
    HEC-04 sendError answers 400 for the TypeError a wrong-typed field causes (an object where text belongs) and 500 for
           any other TypeError
+   HEC-05 send: text without a stated type is text/plain, never a page a browser may read as HTML; objects are JSON
    Run: cd server && node --test test/http-error-coded.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { HttpError, sendError } = require("../src/http-util");
+const { HttpError, send, sendError } = require("../src/http-util");
 const { createStatus } = require("../src/edge-status");
 
 /** What sendError writes for err: [status, body text]. */
@@ -107,4 +108,13 @@ test("HEC-04 a field that cannot become text is the request's fault (400); anoth
   let other = null;
   try { null.x; } catch (e) { other = e; }
   assert.deepEqual(answer(other), [500, JSON.stringify({ error: "internal error" })]);
+});
+
+test("HEC-05 text without a stated type goes out as text/plain, an object as JSON, a stated type as stated", () => {
+  const typeOf = (body, headers) => { let h = {}; send({ writeHead: (s, x) => { h = x; }, end: () => {}, headersSent: false }, 200, body, headers); return h["Content-Type"]; };
+  assert.equal(typeOf("<script>x</script>"), "text/plain; charset=utf-8");
+  assert.equal(typeOf(Buffer.from("<b>x</b>")), "text/plain; charset=utf-8");
+  assert.equal(typeOf({ error: "<b>x</b>" }), "application/json; charset=utf-8");
+  assert.equal(typeOf("<p>x</p>", { "Content-Type": "text/html; charset=utf-8" }), "text/html; charset=utf-8");
+  assert.equal(typeOf(""), undefined, "nothing to type");
 });
