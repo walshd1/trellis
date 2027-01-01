@@ -5,8 +5,12 @@
  * admin session (for /admin/api/cluster/…, which it maps onto these paths). What is refused here is a control node that
  * does not lead, and a path no row names.
  *
- * createClusterApi(core) → clusterApi(req, res, url, actor). core: the control node's parts ({cfg, store, st, health, moves()
- * and the operations of src/cluster/control.js}); actor: who a change is recorded under ("cli" or "admin:<id>").
+ * createClusterApi(core) → clusterApi(req, res, url, actor). actor: who a change is recorded under ("cli" or "admin:<id>").
+ * core, from src/cluster/control.js: {cfg, store (the map), st (does this node lead), health, audit} and four groups:
+ *   http       answering: {send, readBody, notLeader}
+ *   libraries  where each library is: {init, commit, place, placeHeld, statusView}
+ *   counters   what the nodes count together: {run, abuse, snapshot}
+ *   moves      libraries on their way to another node: {all() → {queue, done}, view, enqueue, finish, drain, rebalance}
  *
  * Loaded by: src/cluster/control.js. Tests: test/cluster-control.test.js, test/cluster-remove.test.js, test/cluster-ops.test.js,
  * test/cluster-api-routes.test.js.
@@ -20,7 +24,9 @@ const { createRouteTable } = require("../route-table");
 const PARAMS = { node: NODE_RE, move: /^mv_[A-Za-z0-9_-]{12}$/ };
 const refuse = (status, message, code) => Object.assign(new Error(message), code ? { status, code } : { status });
 
-function createClusterApi({ cfg, store, st, health, moves, send, readBody, notLeader, audit, commit, place, counterOps, abuseOp, statusView, moveView, limitsSnapshot, init, placeHeld, enqueue, finish, drain, rebalance }) {
+function createClusterApi({ cfg, store, st, health, audit, http, libraries, counters, moves }) {
+  const { send, readBody, notLeader } = http;
+  const { init, commit, place, placeHeld, statusView } = libraries;
   const map = () => store.map;
   /** The answer to a change: the version the map has now (o: the committed operation, or null when nothing changed). */
   const changed = (o, more = {}) => Object.assign({ ok: true, version: o ? o.version : map().version }, more);
@@ -29,7 +35,7 @@ function createClusterApi({ cfg, store, st, health, moves, send, readBody, notLe
   /** GET mirror: everything a follower with its own data directory keeps a copy of. */
   function mirror({ res }) {
     let admin = null; try { admin = fs.readFileSync(path.join(cfg.dataDir, "_admin.json"), "utf8"); } catch (e) { admin = null; }
-    return send(res, 200, { map: map().toJSON(), moves: moves(), admin, limits: limitsSnapshot() });
+    return send(res, 200, { map: map().toJSON(), moves: moves.all(), admin, limits: counters.snapshot() });
   }
   /** GET map: the whole map, or with ?since=<version>&wait=<s> the operations after it (a long poll; the whole map when too old). */
   async function readMap({ req, res, q }) {
@@ -94,20 +100,20 @@ function createClusterApi({ cfg, store, st, health, moves, send, readBody, notLe
     if (!matches.length) throw refuse(404, "no placed namespace starts with " + prefix, "no_match");
     const limit = Math.min(10000, Math.max(1, Number(b.max) || 1000));
     if (matches.length > limit) throw refuse(409, `${matches.length} namespaces match; give a longer prefix or max`, "too_many");
-    const queued = []; for (const [ns] of matches) { const mv = enqueue(ns, to, "move", actor); if (mv) queued.push(mv.id); }
+    const queued = []; for (const [ns] of matches) { const mv = moves.enqueue(ns, to, "move", actor); if (mv) queued.push(mv.id); }
     return send(res, 200, { queued, matched: matches.length });
   }
   /** POST moves/:move/cancel: only a move that has not started. */
   function cancelMove({ res, actor, params }) {
-    const mv = moves().queue.find(m => m.id === params.move);
+    const mv = moves.all().queue.find(m => m.id === params.move);
     if (!mv) return send(res, 404, { error: "no such queued move" });
     if (mv.phase !== "queued") return send(res, 409, { error: "the move is running; it finishes or fails on its own", code: "running" });
-    finish(mv, "cancelled", "cancelled by " + actor); return send(res, 200, { ok: true });
+    moves.finish(mv, "cancelled", "cancelled by " + actor); return send(res, 200, { ok: true });
   }
   /** POST rebalance: at most maxMoves moves (1 to 1000, 10 when unset). */
   async function startRebalance({ req, res, actor }) {
     const b = await readBody(req); const max = Math.min(1000, Math.max(1, Number(b.maxMoves) || 10));
-    return send(res, 200, rebalance(max, actor));
+    return send(res, 200, moves.rebalance(max, actor));
   }
 
   const SMALL = 64 * 1024; // the largest body of the shared counters and abuse checks
@@ -117,17 +123,17 @@ function createClusterApi({ cfg, store, st, health, moves, send, readBody, notLe
     { on: "GET cluster/status", run: ({ res }) => send(res, 200, statusView()) },
     { on: "GET cluster/history", run: history },
     { on: "POST cluster/place", run: async ({ req, res }) => send(res, 200, place(await readBody(req))) },
-    { on: "POST cluster/counters", run: async ({ req, res }) => send(res, 200, counterOps(await readBody(req, SMALL))) },
-    { on: "POST cluster/abuse", run: async ({ req, res }) => send(res, 200, abuseOp(await readBody(req, SMALL))) },
+    { on: "POST cluster/counters", run: async ({ req, res }) => send(res, 200, counters.run(await readBody(req, SMALL))) },
+    { on: "POST cluster/abuse", run: async ({ req, res }) => send(res, 200, counters.abuse(await readBody(req, SMALL))) },
     { on: "POST cluster/init", run: async ({ req, res, actor }) => send(res, 200, await init(await readBody(req), actor)) },
     { on: "POST cluster/nodes", run: addNode },
     { on: "POST cluster/nodes/:node", run: setNode },
     { on: "DELETE cluster/nodes/:node", run: removeNode },
     { on: "POST cluster/weight", run: setWeight },
-    { on: "GET cluster/moves", run: ({ res }) => send(res, 200, { queue: moves().queue.map(moveView), done: moves().done.map(moveView) }) },
+    { on: "GET cluster/moves", run: ({ res }) => { const { queue, done } = moves.all(); return send(res, 200, { queue: queue.map(moves.view), done: done.map(moves.view) }); } },
     { on: "POST cluster/moves", run: queueMoves },
     { on: "POST cluster/moves/:move/cancel", run: cancelMove },
-    { on: "POST cluster/drain", run: async ({ req, res, actor }) => { const b = await readBody(req); return send(res, 200, await drain(String(b.node || ""), actor)); } },
+    { on: "POST cluster/drain", run: async ({ req, res, actor }) => { const b = await readBody(req); return send(res, 200, await moves.drain(String(b.node || ""), actor)); } },
     { on: "POST cluster/rebalance", run: startRebalance },
   ]);
   const paramsOk = params => Object.entries(params).every(([name, v]) => PARAMS[name].test(v));

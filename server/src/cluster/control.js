@@ -585,7 +585,13 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
   const notLeader = res => send(res, 503, { error: "this control node is not the leader", code: "not_leader" }, { "Retry-After": "2" });
 
   /** The /cluster/… routes (src/cluster/control-api.js); their callers below have checked the node token or the administrator. */
-  const clusterApi = createClusterApi({ cfg, store, st, health, moves: () => moves, send, readBody, notLeader, audit, commit, place, counterOps, abuseOp, statusView, moveView, limitsSnapshot, init, placeHeld, enqueue, finish, drain, rebalance });
+  const clusterApi = createClusterApi({
+    cfg, store, st, health, audit,
+    http: { send, readBody, notLeader },
+    libraries: { init, commit, place, placeHeld, statusView },
+    counters: { run: counterOps, abuse: abuseOp, snapshot: limitsSnapshot },
+    moves: { all: () => moves, view: moveView, enqueue, finish, drain, rebalance },
+  });
 
   /* ---------- admin across nodes ---------- */
   const ADMIN_NODE = /^\/admin\/api\/(libraries|devices|spaces|accounts)(\/|$)/;
