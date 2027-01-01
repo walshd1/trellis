@@ -97,7 +97,7 @@ function setRcValue(file, name, value) {
   if (value == null) { if (had >= 0) lines.splice(had, 1); }
   else if (had >= 0) lines[had] = `${name}=${value}`;
   else { while (lines.length && lines[lines.length - 1] === "") lines.pop(); lines.push(`${name}=${value}`); }
-  writeText(file, lines.join("\n").replace(/\n*$/, "\n"));
+  writeText(file, lines.join("\n").replace(/(?<!\n)\n*$/, "\n"));
   return had >= 0 || value != null;
 }
 

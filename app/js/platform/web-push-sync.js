@@ -13,7 +13,7 @@
   function serverOf(ws) {
     try {
       const raw = SafeJSON.or(localStorage.getItem("trellis-device-v1"), {})[ws + "w5dServer"] || {};
-      const base = String(raw.url || "").trim().replace(/\/+$/, ""), token = TrellisVault.peek("meta:" + ws + "w5dServer#token");
+      const base = String(raw.url || "").trim().replace(/(?<!\/)\/+$/, ""), token = TrellisVault.peek("meta:" + ws + "w5dServer#token");
       return base && token ? { base, token } : null;
     } catch (e) { return null; }
   }

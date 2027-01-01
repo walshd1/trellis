@@ -8,7 +8,7 @@ const WikiLinks = (() => {
   /** Moment-style date format: YYYY YY MMMM MMM MM M DD D dddd ddd HH H hh h mm ss A a ww; [text] is literal. */
   function formatDate(d, fmt, lang) {
     if (!(d instanceof Date) || isNaN(d)) return "";
-    return String(fmt || "YYYY-MM-DD").replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|ss|A|a|ww/g, (t, lit) => {
+    return String(fmt || "YYYY-MM-DD").replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|HH|H|hh|h|mm|ss|A|a|ww/g, (t, lit) => {
       if (lit !== undefined) return lit;
       const h = d.getHours();
       switch (t) {
@@ -64,7 +64,7 @@ const WikiLinks = (() => {
     return { base, heading, block, alias, frag };
   }
   /** Inline Markdown as plain text: comments, block ids and marks removed, links reduced to their labels. */
-  const inlinePlain = s => String(s || "").split(/<!--[\s\S]*?-->/).join("").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^>]*>/gi, "").replace(/‏|‎/g, "").trim();
+  const inlinePlain = s => String(s || "").split(/<!--(?<!<!--(?:(?!-->)[\s\S])*?<!--)[\s\S]*?-->/).join("").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/\[\[(?<!\[\[[^\]]*?\[\[)(?:page:[^|\]]*\|)?([^\]|]*)(?:\|([^\]]*))?\]\]/g, (m, a, b) => b || a).replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "$1").replace(/[*_`~=]|<\/?[a-z][^<>]*>/gi, "").replace(/‏|‎/g, "").trim();
   /** Comparable form of a heading (case, spacing, marks, block id and alignment comment ignored). */
   const normH = s => fold(inlinePlain(s)).replace(/\s+/g, " ").trim();
   // "## text ##" → [, "##", "text"]: (.+?)\s*#*\s*$ without the backtracking
@@ -82,9 +82,9 @@ const WikiLinks = (() => {
       if (/^\s*(```|~~~)/.test(L[i])) { code = !code; continue; } if (code) continue;
       const m = HEAD.exec(L[i]); if (!m) continue;
       if (start < 0) { if (normH(m[2]) === want) { start = i; lvl = m[1].length; } }
-      else if (m[1].length <= lvl) return L.slice(start, i).join("\n").replace(/\n+$/, "");
+      else if (m[1].length <= lvl) return L.slice(start, i).join("\n").replace(/(?<!\n)\n+$/, "");
     }
-    return start < 0 ? null : L.slice(start).join("\n").replace(/\n+$/, "");
+    return start < 0 ? null : L.slice(start).join("\n").replace(/(?<!\n)\n+$/, "");
   }
   const LIST = /^(\s*)(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/;
   /** Linkable blocks: paragraphs, list items and headings outside code, fences, tables and HTML: [{line, text, bid, kind}]. */

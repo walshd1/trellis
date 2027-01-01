@@ -23,6 +23,7 @@ const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somed
   "w11sSaved", "w11sBib", "w11sStyle",
   "userShortcuts",
   "twContexts",
+  "bookmarkLink",
   "wallpaper",
   "dashboards",
   "agendas", "agendaTemplates",

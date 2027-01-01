@@ -78,7 +78,7 @@
   function manifestAt(source) {
     const s = String(source || "").trim();
     if (/\.json(\?.*)?$/i.test(s)) return { manifest: s, base: new URL(".", s).href };
-    const base = s.replace(/\/+$/, "") + "/"; return { manifest: base + "manifest.json", base };
+    const base = s.replace(/(?<!\/)\/+$/, "") + "/"; return { manifest: base + "manifest.json", base };
   }
   /** Download model id from o.source: the manifest, then each file, every one checked against its SHA-256 before it is cached. */
   async function download(id, o) {
@@ -88,7 +88,7 @@
     const auth = u => (o.token && new URL(u).origin === origin ? { Authorization: "Bearer " + o.token } : {}); // the sync token goes to the sync server only
     const mr = await fetch(manifest, { signal: o.signal, credentials: "omit", cache: "no-store", headers: auth(manifest) });
     if (mr.status === 401 || mr.status === 403) throw new Error(T("sttDenied", "The model address refused access (HTTP {status}).", { status: mr.status }));
-    const man = await mr.json().catch(() => null);
+    const man = await TrellisInbound.answer("stt.models", mr);
     const mm = man && man.models && man.models[id];
     const builtin = !!man && (man.runtime == null || man.runtime === "builtin");
     if (!mm || !HEX.test(mm.sha256 || "") || !(builtin || (man.runtime && HEX.test(man.runtime.sha256 || "")))) throw new Error(T("sttManifest", "The model address doesn't offer the {model} model.", { model: id }));
@@ -143,7 +143,7 @@
     else {
       const rt = await c.match(KEY("runtime")); if (!rt) throw notReady();
       for (const k of m.files || []) { const r = await c.match(KEY(k)); if (r) files[k.slice(6)] = await r.arrayBuffer(); }
-      url = URL.createObjectURL(new Blob([await rt.arrayBuffer()], { type: "text/javascript" })); worker = new Worker(url);
+      url = NoCode.codeUrl(await rt.arrayBuffer()); worker = new Worker(url);
     }
     const mb = await model.arrayBuffer(); const waits = new Map();
     const e = { id, worker, waits, language: m.language || "multi" };

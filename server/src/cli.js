@@ -172,7 +172,7 @@ async function main(argv, io = {}) {
     if (cmd === "_commands") { out(COMP.commands(ALL_CMDS, ALIASES, rc).join("\n")); return 0; }
     if (cmd === "devices" || cmd === "setup-key") return await devicesCmd(ctx, cmd, args);
     ctx.backend = backendFor(ctx);
-    if (cmd === "tui") return await require("./cli/tui").runTui({ backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
+    if (cmd === "tui") return await require("./cli/tui").runTui({ cli: module.exports, backend: ctx.backend, ctx, input: io.stdin, output: io.stdout, env: io.env, signals: io.stdin === process.stdin });
     return await runCommand(ctx, cmd, filter, args);
   } catch (e) {
     if (e instanceof CliError) { err("trellis: " + term.clean(e.message)); return e.exitCode || 1; }
@@ -352,7 +352,6 @@ function filterTasks(ctx, data, words, cmd, cf) {
 /* ---------- commands ---------- */
 const title = t => `'${term.clean(t.title || "").slice(0, 80)}'`;
 const notFoundComment = e => !!e && e.status === 404 && /comment not found/i.test(String(e.message || ""));
-/** picked: tasks chosen already (the TUI's selection) instead of id words. */
 /** The fields of t that patch will change, as they are now (null for a field t lacks): what `undo` writes back. */
 const before = (t, patch) => Object.fromEntries(Object.keys(patch).map(k => [k, t[k] === undefined ? null : t[k]]));
 
@@ -505,68 +504,104 @@ const UNDO = {
   },
 };
 
+/** Commands that take no filter and load what they need themselves: (ctx, args) → exit code. */
+const DIRECT = {
+  undo: ctx => undo(ctx),
+  add: (ctx, args) => add(ctx, args, false),
+  log: (ctx, args) => add(ctx, args, true),
+  import: importCmd,
+  context: contextCmd,
+};
+/** One name per line (the `_projects` and `_tags` lists shell completion reads). */
+function nameLines(ctx, names) { if (names.length) ctx.out(names.map(x => term.clean(x)).join("\n")); return 0; }
+/** `trellis export`: done tasks too; deleted ones with status:deleted. */
+function exportCmd({ ctx, data, lib, words }) {
+  const f = M.compileFilter(words, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now });
+  const list = data.tasks.filter(t => (f.wantsDeleted || !t.deletedAt) && f.test(t));
+  ctx.out(JSON.stringify(M.twExport(list, data.projects), null, ctx.flags.json ? 0 : 1));
+  return 0;
+}
+/** Commands that show the library, besides the reports. v: {ctx, cmd, data, lib, words: the filter words}. */
+const VIEWS = {
+  projects: v => projects(v.ctx, v.data, v.words),
+  _projects: v => nameLines(v.ctx, COMP.projectNames(v.data, M.projPath)),
+  _tags: v => nameLines(v.ctx, COMP.tagNames(v.data, M.isOpen)),
+  tags: v => tags(v.ctx, v.data, v.words),
+  export: exportCmd,
+};
+/** How to answer a command that only shows the library (a report, or one of VIEWS), or null for one on tasks. */
+function viewOf(cmd) {
+  if (M.REPORTS[cmd]) return async v => report(v.ctx, cmd, v.data, v.words, await contextFilter(v.ctx, v.data));
+  if (TEXT_REPORTS.includes(cmd)) return async v => textReport(v.ctx, cmd, v.data, v.words, await contextFilter(v.ctx, v.data));
+  return Object.hasOwn(VIEWS, cmd) ? VIEWS[cmd] : null;
+}
+/**
+ * The words of a command on tasks: ids before the command (Taskwarrior) or right after it; a filter before the command and
+ * no ids: every task it matches (Taskwarrior's `task +home modify …`); ids and filter words together: those ids the filter
+ * keeps. → {refs: the ids (null: none given), filterWords, rest: what follows the ids after the command}
+ */
+function taskWords(filter, args) {
+  const isId = w => !!M.parseIdWords([w]);
+  let idWords, rest = args, filterWords = [];
+  if (filter.length) { idWords = filter.filter(isId); filterWords = filter.filter(w => !isId(w)); }
+  else { const n = args.findIndex(w => !isId(w)); idWords = n < 0 ? args : args.slice(0, n); rest = n < 0 ? [] : args.slice(n); }
+  return { refs: idWords.length ? M.parseIdWords(idWords) : null, filterWords, rest };
+}
+/** The tasks a command names (by id, or by filter) → a list, or null when a filter matches none (said here). */
+async function namedTasks({ ctx, cmd, data, lib, ws }, { refs, filterWords }) {
+  if (refs && refs.length) {
+    const tasks = M.resolveIds(refs, data.tasks, ws);
+    if (!filterWords.length) return tasks;
+    const f = M.compileFilter(filterWords, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now }); return tasks.filter(f.test);
+  }
+  if (!filterWords.length && cmd !== "purge") throw new CliError(`${cmd} needs task ids or a filter (for example: trellis 3 ${cmd}, or trellis +home ${cmd})`, 2);
+  const tasks = filterTasks(ctx, data, filterWords, cmd, await contextFilter(ctx, data));
+  if (tasks.length) return tasks;
+  ctx.out(cmd === "purge" ? "No deleted tasks match." : "No matches."); return null;
+}
+/** Whether a command changes so many tasks that it asks first (see bulkLimit). */
+function asksFirst(ctx, cmd, tasks) {
+  if (!BULK_CMDS.has(cmd) || tasks.length <= 1) return false;
+  const lim = bulkLimit(ctx);
+  return lim > 0 && tasks.length > lim;
+}
+/** `purge` removes only deleted tasks, and asks (strictly: see confirmStrict) unless the bulk question was answered. */
+async function confirmPurge(ctx, tasks, num, asked) {
+  const bad = tasks.find(t => !t.deletedAt);
+  if (bad) throw new CliError(`task ${num(bad)} ${title(bad)} is not deleted: purge removes deleted tasks for good (delete it first)`, 2);
+  return asked || confirmStrict(ctx, `Remove ${tasks.length === 1 ? `task ${title(tasks[0])}` : `${tasks.length} deleted tasks`} for good? This can't be undone. (y/N) `);
+}
+/** Run a command's step (RUN) on each of its tasks; what was done is journalled for `undo`, also when a later task fails. */
+async function runSteps(e) {
+  try {
+    const run = Object.hasOwn(RUN, e.cmd) ? RUN[e.cmd] : null; // a command with no per-task step changes nothing
+    if (run) for (const t of e.tasks) await run(e, t, e.data.versions[t.id]);
+  } finally {
+    if (e.ops.length) journal(e.ctx, { cmd: e.cmd, ops: e.ops }); else e.ctx.config.saveState();
+  }
+}
+
+/** Run one command → exit code. filter: the words before the command, args: those after it; picked: tasks chosen already
+ *  (the TUI's selection) instead of id words, which also answers the bulk question. */
 async function runCommand(ctx, cmd, filter, args, picked = null) {
   const { out, backend } = ctx;
-  if (cmd === "undo") return undo(ctx);
-  if (cmd === "add" || cmd === "log") return add(ctx, args, cmd === "log");
-  if (cmd === "import") return importCmd(ctx, args);
-  if (cmd === "context") return contextCmd(ctx, args);
+  if (Object.hasOwn(DIRECT, cmd)) return DIRECT[cmd](ctx, args);
   if (!backend.writable && !READ_CMDS.has(cmd)) throw new CliError(`${cmd}: ` + "this backend is read-only (" + backend.describe + ")", 2);
   const data = await backend.load();
   const lib = stateFor(ctx);
-  const words = filter.concat(cmd === "info" ? [] : args); // a report takes filter words before and after its name (`trellis list +home`)
-  if (M.REPORTS[cmd]) return report(ctx, cmd, data, words, await contextFilter(ctx, data));
-  if (TEXT_REPORTS.includes(cmd)) return textReport(ctx, cmd, data, words, await contextFilter(ctx, data));
-  if (cmd === "projects") return projects(ctx, data, words);
-  if (cmd === "_projects") { const l = COMP.projectNames(data, M.projPath); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
-  if (cmd === "_tags") { const l = COMP.tagNames(data, M.isOpen); if (l.length) out(l.map(x => term.clean(x)).join("\n")); return 0; }
-  if (cmd === "tags") return tags(ctx, data, words);
-  if (cmd === "export") {
-    const f = M.compileFilter(words, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now });
-    const list = data.tasks.filter(t => (f.wantsDeleted || !t.deletedAt) && f.test(t)); // done tasks too; deleted ones with status:deleted
-    out(JSON.stringify(M.twExport(list, data.projects), null, ctx.flags.json ? 0 : 1));
-    return 0;
-  }
-  // id commands: ids before the command (Taskwarrior) or right after it; a filter before the command and no ids: every
-  // task it matches (Taskwarrior's `task +home modify …`); ids and filter words together: those ids the filter keeps
-  let idWords = filter, rest = args, filterWords = [];
-  if (!picked && !idWords.length) { const n = args.findIndex(w => !M.parseIdWords([w])); idWords = n < 0 ? args : args.slice(0, n); rest = n < 0 ? [] : args.slice(n); }
-  else if (!picked) { idWords = filter.filter(w => M.parseIdWords([w])); filterWords = filter.filter(w => !M.parseIdWords([w])); }
-  const refs = picked ? [] : idWords.length ? M.parseIdWords(idWords) : null;
+  const view = viewOf(cmd);
+  if (view) return view({ ctx, cmd, data, lib, words: filter.concat(args) }); // a report takes filter words before and after its name (`trellis list +home`)
+  const words = picked ? { rest: args } : taskWords(filter, args);
   const ws = workingSet(ctx, data, false);
-  let tasks;
-  if (picked) tasks = picked.map(p => data.tasks.find(t => t.id === p.id)).filter(Boolean);
-  else if (refs && refs.length) {
-    tasks = M.resolveIds(refs, data.tasks, ws);
-    if (filterWords.length) { const f = M.compileFilter(filterWords, { projects: data.projects, tasks: data.tasks, active: lib.active, now: ctx.now }); tasks = tasks.filter(f.test); }
-  } else if (filterWords.length || cmd === "purge") {
-    tasks = filterTasks(ctx, data, filterWords, cmd, await contextFilter(ctx, data));
-    if (!tasks.length) { out(cmd === "purge" ? "No deleted tasks match." : "No matches."); return 1; }
-  } else throw new CliError(`${cmd} needs task ids or a filter (for example: trellis 3 ${cmd}, or trellis +home ${cmd})`, 2);
+  const tasks = picked ? picked.map(p => data.tasks.find(t => t.id === p.id)).filter(Boolean) : await namedTasks({ ctx, cmd, data, lib, ws }, words);
+  if (!tasks) return 1;
   if (!tasks.length) throw new CliError("that task is gone (reload the list)", 2);
-  const num = t => { const i = ws.indexOf(t.id); return i >= 0 ? String(i + 1) : t.id.slice(0, 8); };
   if (cmd === "info") return info(ctx, data, tasks, ws);
-  let bulkOk = false;
-  if (BULK_CMDS.has(cmd) && tasks.length > 1 && !picked) {
-    const lim = bulkLimit(ctx);
-    if (lim > 0 && tasks.length > lim) {
-      if (!(await confirm(ctx, `This command will change ${tasks.length} tasks. Proceed? (y/N) `))) { out("No changes made."); return 1; }
-      bulkOk = true;
-    }
-  }
-  if (cmd === "purge") {
-    const bad = tasks.find(t => !t.deletedAt);
-    if (bad) throw new CliError(`task ${num(bad)} ${title(bad)} is not deleted: purge removes deleted tasks for good (delete it first)`, 2);
-    if (!bulkOk && !(await confirmStrict(ctx, `Remove ${tasks.length === 1 ? `task ${title(tasks[0])}` : `${tasks.length} deleted tasks`} for good? This can't be undone. (y/N) `))) { out("No changes made."); return 1; }
-  }
-  const ops = [];
-  try {
-    const e = { ctx, cmd, backend, data, lib, ws, rest, tasks, ops, out, num, bulkOk };
-    const run = Object.hasOwn(RUN, cmd) ? RUN[cmd] : null; // a command with no per-task step changes nothing
-    if (run) for (const t of tasks) await run(e, t, data.versions[t.id]);
-  } finally {
-    if (ops.length) journal(ctx, { cmd, ops }); else ctx.config.saveState();
-  }
+  const num = t => { const i = ws.indexOf(t.id); return i >= 0 ? String(i + 1) : t.id.slice(0, 8); };
+  const asked = !picked && asksFirst(ctx, cmd, tasks);
+  const go = (!asked || await confirm(ctx, `This command will change ${tasks.length} tasks. Proceed? (y/N) `)) && (cmd !== "purge" || await confirmPurge(ctx, tasks, num, asked));
+  if (!go) { out("No changes made."); return 1; }
+  await runSteps({ ctx, cmd, backend, data, lib, ws, rest: words.rest, tasks, ops: [], out, num, bulkOk: asked });
   return 0;
 }
 

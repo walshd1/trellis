@@ -5,6 +5,8 @@
  *   trellis-sync-server backup <dest folder> [--data-dir DIR]     (DIR: --data-dir, else TRELLIS_SYNC_DATA_DIR, else ./data)
  *   trellis-sync-server restore <backup folder> [--data-dir DIR] [--replace]
  *   trellis-sync-server verify <backup folder>
+ * With --seal <public key> (or TRELLIS_SYNC_BACKUP_KEY) the backup is sealed (src/backup-seal.js); verify and restore of a sealed
+ * one take --key <private key file> and open it into a private folder that is removed again.
  *
  * Backup copies every file of the data directory (namespaces: data.json, delta.json, integrations.json, attachments/; the
  * device registry, hashed tokens and secret addresses in _secrets.json; shared spaces in _spaces.json and their namespaces;
@@ -26,12 +28,15 @@
  * lacks) instead of skipping changes. The node-key bindings of the log are carried into the new epoch (src/delta.js).
  *
  * API (also for tests): {backup(dataDir, dest, opts) → {dir, files, passes, settled}, restore(backupDir, dataDir, opts) →
- * {files, movedAside, logsReset}, verify(backupDir) → {files}, main(argv, env) → exit code, LOCK_FILE}.
+ * {files, movedAside, logsReset}, verify(backupDir) → {files}, main(argv, env) → exit code; backup and main are promises, LOCK_FILE}.
  */
 const fs = require("node:fs");
+const fsp = require("node:fs/promises");
+const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
+const SEAL = require("./backup-seal"); // sealed backups (docs/ASSUMED-BREACH.md stage 6)
 const { safeJsonParse } = require("./security"); // prototype keys dropped, size and depth bounded
 
 const LOCK_FILE = "_server.lock";
@@ -72,32 +77,38 @@ function liveServer(dataDir) {
 
 /**
  * Back up dataDir into a new folder under dest → {dir, files, passes, settled}. opts.models: include models/;
- * opts.name: the folder name (default trellis-backup-<UTC time>).
+ * opts.name: the folder name (default trellis-backup-<UTC time>); opts.seal: the public key to seal it to.
  */
-function backup(dataDir, dest, opts = {}) {
+async function backup(dataDir, dest, opts = {}) {
   if (!fs.existsSync(dataDir)) throw new Error(`no data directory at ${dataDir}`);
   const dir = path.join(dest, opts.name || "trellis-backup-" + stamp());
   if (fs.existsSync(dir)) throw new Error(`${dir} already exists`);
   const data = path.join(dir, "data");
-  fs.mkdirSync(data, { recursive: true, mode: 0o700 });
+  fs.mkdirSync(opts.seal ? dir : data, { recursive: true, mode: 0o700 });
   const hashes = new Map();
+  // where the copies go: plain files under data/, or sealed ones (src/backup-seal.js) that this server cannot open again
+  const sizes = new Map();
+  const into = opts.seal ? SEAL.sealer(dir, opts.seal) : {
+    put: (src, r) => { const dst = path.join(data, r); copyPrivate(src, dst); return { sha256: sha256File(dst), size: fs.statSync(dst).size }; },
+    drop: r => fs.rmSync(path.join(data, r), { force: true }),
+    finish: m => writeState(path.join(dir, "backup.json"), JSON.stringify(m, null, 1) + "\n"),
+  };
   let todo = listFiles(dataDir, opts), passes = 0;
   // copy, then hash the sources again: files written meanwhile (or new / removed ones) are copied again, until a pass is quiet
   while (todo.length && passes < MAX_PASSES) {
     passes++;
     for (const r of todo) {
-      const src = path.join(dataDir, r), dst = path.join(data, r);
-      try { copyPrivate(src, dst); hashes.set(r, sha256File(dst)); }
-      catch (e) { if (e.code !== "ENOENT") throw e; hashes.delete(r); fs.rmSync(dst, { force: true }); }
+      try { const c = await into.put(path.join(dataDir, r), r); hashes.set(r, c.sha256); sizes.set(r, c.size); }
+      catch (e) { if (e.code !== "ENOENT") throw e; hashes.delete(r); await into.drop(r); }
     }
     const now = listFiles(dataDir, opts); const nowSet = new Set(now);
-    for (const r of [...hashes.keys()]) if (!nowSet.has(r)) { hashes.delete(r); fs.rmSync(path.join(data, r), { force: true }); }
+    for (const r of [...hashes.keys()]) if (!nowSet.has(r)) { hashes.delete(r); await into.drop(r); }
     todo = now.filter(r => { try { return !hashes.has(r) || sha256File(path.join(dataDir, r)) !== hashes.get(r); } catch (e) { return false; } });
   }
-  const files = [...hashes.keys()].sort().map(r => ({ path: r, size: fs.statSync(path.join(data, r)).size, sha256: hashes.get(r) }));
+  const files = [...hashes.keys()].sort().map(r => ({ path: r, size: sizes.get(r), sha256: hashes.get(r) }));
   let version = null; try { version = require("../package.json").version; } catch (e) { /* not packaged */ }
   const manifest = { format: FORMAT, v: 1, createdAt: new Date().toISOString(), server: version, source: path.resolve(dataDir), settled: !todo.length, passes, files };
-  writeState(path.join(dir, "backup.json"), JSON.stringify(manifest, null, 1) + "\n");
+  await into.finish(manifest);
   writeStatus(dataDir, { at: manifest.createdAt, files: files.length, settled: manifest.settled });
   return { dir, files: files.length, passes, settled: !todo.length };
 }
@@ -111,6 +122,15 @@ function writeStatus(dataDir, st) {
 /** The last successful backup's time in ms since the epoch, or null (no status file, or no valid "at" in it). */
 function lastBackupAt(dataDir) {
   try { const j = safeJsonParse(fs.readFileSync(path.join(dataDir, STATUS_FILE), "utf8")); const t = Date.parse(j && j.at); return Number.isFinite(t) ? t : null; } catch (e) { return null; }
+}
+
+/** Run fn on the plain backup of backupDir: itself, or for a sealed one a copy opened with the private key in keyFile, in a
+ * private folder beside `near` that is removed afterwards. */
+async function opened(backupDir, keyFile, near, fn) {
+  if (!(await SEAL.isSealedBackup(backupDir))) return fn(backupDir);
+  if (!keyFile) throw new Error("this backup is sealed: give its private key with --key <file>");
+  const key = await fsp.readFile(keyFile, "utf8"), tmp = await fsp.mkdtemp(path.join(near, ".trellis-open-"));
+  try { await SEAL.openInto(backupDir, key, tmp); return fn(tmp); } finally { await fsp.rm(tmp, { recursive: true, force: true }); }
 }
 
 /** Check a backup folder against its backup.json → {manifest, files}; throws naming the first missing or changed file. */
@@ -173,23 +193,25 @@ function restore(backupDir, dataDir, opts = {}) {
 }
 
 /** Command line: backup | restore | verify (argv after the command name) → exit code; messages on stdout / stderr. */
-function main(argv, env = process.env, out = console) {
+async function main(argv, env = process.env, out = console) {
   const [cmd, target, ...rest] = argv;
   const flag = n => rest.includes(n);
   const opt = n => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : null; };
   const dataDir = path.resolve(opt("--data-dir") || env.TRELLIS_SYNC_DATA_DIR || "./data");
-  if (!target || !["backup", "restore", "verify"].includes(cmd)) { out.error("usage: trellis-sync-server backup <dest folder> | restore <backup folder> [--replace] | verify <backup folder>   [--data-dir DIR] [--models]"); return 2; }
+  if (!target || !["backup", "restore", "verify"].includes(cmd)) { out.error("usage: trellis-sync-server backup <dest folder> | restore <backup folder> [--replace] | verify <backup folder>   [--data-dir DIR] [--models] [--seal <public key>] [--key <private key file>]"); return 2; }
   try {
     if (cmd === "backup") {
-      const r = backup(dataDir, path.resolve(target), { models: flag("--models") });
-      out.log(`backup written to ${r.dir} (${r.files} files${r.passes > 1 ? `, ${r.passes} passes` : ""})`);
+      const r = await backup(dataDir, path.resolve(target), { models: flag("--models"), seal: opt("--seal") || env.TRELLIS_SYNC_BACKUP_KEY || null });
+      if (env.TRELLIS_SYNC_SEAL_KEY_FILE) out.error(`note: the key that opens stored integration credentials (${env.TRELLIS_SYNC_SEAL_KEY_FILE}) is not in this backup; keep a copy of it somewhere else`);
+      out.log(`${(await SEAL.isSealedBackup(r.dir)) ? "sealed " : ""}backup written to ${r.dir} (${r.files} files${r.passes > 1 ? `, ${r.passes} passes` : ""})`);
       if (!r.settled) out.error("warning: the server kept writing during the backup; it restores safely (devices resync), but for an exact copy run it again or stop the server first");
     } else if (cmd === "verify") {
-      const r = verify(path.resolve(target));
+      const r = await opened(path.resolve(target), opt("--key"), os.tmpdir(), verify);
       if (!r.audit.ok) { out.error(`trellis-sync: the backup's files match their checksums, but its audit log chain is broken: ${r.audit.errors.slice(0, 5).map(e => `${e.file}:${e.line} ${e.problem}`).join("; ")}`); return 1; }
       out.log(`backup OK: ${r.files} files match their checksums; audit log chain intact (${r.audit.entries} entries)`);
     } else {
-      const r = restore(path.resolve(target), dataDir, { replace: flag("--replace") });
+      await fsp.mkdir(path.dirname(dataDir), { recursive: true });
+      const r = await opened(path.resolve(target), opt("--key"), path.dirname(dataDir), dir => restore(dir, dataDir, { replace: flag("--replace") }));
       if (!r.audit.ok) out.error("warning: the restored audit log's hash chain is broken (trellis-sync-server audit verify shows where)");
       out.log(`restored ${r.files} files into ${dataDir}` + (r.movedAside ? `; what was there is in ${r.movedAside}` : "") + (r.logsReset ? `; ${r.logsReset} delta log(s) start a new epoch, so devices resync` : ""));
     }
@@ -197,4 +219,4 @@ function main(argv, env = process.env, out = console) {
   } catch (e) { out.error(`trellis-sync: ${e.message}`); return 1; }
 }
 
-module.exports = { backup, restore, verify, main, liveServer, lastBackupAt, LOCK_FILE, STATUS_FILE };
+module.exports = { backup, restore, verify, opened, main, liveServer, lastBackupAt, LOCK_FILE, STATUS_FILE };

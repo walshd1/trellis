@@ -53,6 +53,8 @@ const SYNC_KEYS = ["contexts", "tagColors", "areas", "people", "filters", "somed
   // js/taskwarrior/contexts.js: Taskwarrior contexts [{id, name, filter}], merged per context id; the command line's
   // `trellis context` reads and writes the same list on the sync server (server/src/trellis.js defineContext)
   "twContexts",
+  // js/projects/bookmark-link.js: the messages of two desktop computers linking to each other (public text; merged per entry)
+  "bookmarkLink",
   // js/io/io-look.js: the app wallpaper ({bg, dim}; a photo it names travels in bgPhotos)
   "wallpaper",
   // js/plane/dashboards.js: named dashboards and their widget grids (merged per dashboard id)

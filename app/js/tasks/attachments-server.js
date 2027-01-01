@@ -33,7 +33,7 @@
     if (Date.now() - srvAt < 5000) return srvCache;
     srvAt = Date.now();
     try { srvCache = window.W6D && W6D.syncServer ? await W6D.syncServer() : null; } catch (e) { srvCache = null; }
-    if (!srvCache) { try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/\/+$/, ""); if (base && c.token) srvCache = { base: window.W5D && W5D.activeBase ? W5D.activeBase(base) : base, token: c.token }; /* the backup address while syncs fail over to it (package n-ha) */ } catch (e) { /* none */ } }
+    if (!srvCache) { try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, ""); if (base && c.token) srvCache = { base: window.W5D && W5D.activeBase ? W5D.activeBase(base) : base, token: c.token }; /* the backup address while syncs fail over to it (package n-ha) */ } catch (e) { /* none */ } }
     return srvCache;
   }
   W.server = server;
@@ -80,6 +80,11 @@
     return new Blob([raw], { type: attMime(a.type) }); // R19-05
   }
   W.blobFile = blobFile;
+  /** Why the server did not take a file: too large for it (413), or its space is full (507). @param {Response} r @param {string} name */
+  async function noRoom(r, name) {
+    const j = (await TrellisInbound.answer("server.api", r)) || {};
+    return r.status === 413 ? IT("blobTooBig", "{name} is larger than your sync server accepts ({limit}); it stays on this device.", { name, limit: fmtSize(j.limitBytes || 0) }) : IT("blobFull", "Your sync server's space for large files is full; {name} stays on this device.", { name });
+  }
   /** One upload pass: this device's large files that the server doesn't hold yet, as they are when the pass starts. → number uploaded */
   async function uploadPass() {
     const srv = await server(); const files = F(); if (!srv || !files) return 0;
@@ -94,7 +99,7 @@
           const up = await blobBody(b); if (!up) break; // locked meanwhile
           const hash = up.hash;
           const r = await fetch(srv.base + "/v1/attachments/blobs/" + hash, { method: "PUT", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/octet-stream" }, body: up.body });
-          if (r.status === 413 || r.status === 507) { const j = await r.json().catch(() => ({})); W.blob.err[a.id] = r.status === 413 ? IT("blobTooBig", "{name} is larger than your sync server accepts ({limit}); it stays on this device.", { name: a.name, limit: fmtSize(j.limitBytes || 0) }) : IT("blobFull", "Your sync server's space for large files is full; {name} stays on this device.", { name: a.name }); continue; }
+          if (r.status === 413 || r.status === 507) { W.blob.err[a.id] = await noRoom(r, a.name); continue; }
           if (!r.ok) throw new Error("HTTP " + r.status);
           if (setBlob(kind, o.id, a.id, hash, up.enc)) { n++; W.blob.up++; }
         } catch (e) { W.blob.lastErr = String((e && e.message) || e); }

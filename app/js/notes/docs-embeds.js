@@ -107,7 +107,7 @@ const DocsEmbeds = (() => {
     if (!srv) return;
     for (const c of cards) {
       const u = c.dataset.lp; let v = lpCache.get(u);
-      if (!v) { try { const r = await fetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(u), { headers: { Authorization: "Bearer " + srv.token } }); v = r.ok ? await r.json() : {}; } catch (e) { v = {}; } lpCache.set(u, v); }
+      if (!v) { try { const r = await fetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(u), { headers: { Authorization: "Bearer " + srv.token } }); v = (r.ok && await TrellisInbound.answer("server.api", r)) || {}; } catch (e) { v = {}; } lpCache.set(u, v); }
       const d = c.querySelector(".dxe-lp-d"); if (d && v.description) d.textContent = String(v.description).slice(0, 200);
       const b = c.querySelector("b"); if (b && v.title && !c.dataset.titled) b.textContent = String(v.title).slice(0, 200);
     }
@@ -127,7 +127,7 @@ const DocsEmbeds = (() => {
 
   /* Kroki on the user's own server (off by default; per device) */
   const KKEY = "dxe-kroki-v1";
-  const kroki = () => { const v = DX.dl(KKEY, null); return v && /^https?:\/\/[^\s"'<>]+$/.test(v.url || "") ? String(v.url).replace(/\/+$/, "") : ""; };
+  const kroki = () => { const v = DX.dl(KKEY, null); return v && /^https?:\/\/[^\s"'<>]+$/.test(v.url || "") ? String(v.url).replace(/(?<!\/)\/+$/, "") : ""; };
   /** Strict SVG clean-up (with or without DOMPurify): no scripts, foreign content, links out, animations or handlers. */
   function cleanSvg(svg) {
     const doc = new DOMParser().parseFromString(String(svg), "image/svg+xml");

@@ -55,7 +55,7 @@ const TrellisIdentity = (() => {
   const subtle = () => { const c = /** @type {any} */ (globalThis).crypto; if (!c || !c.subtle) throw { code: "no_crypto", message: "This browser can't make device keys (WebCrypto is unavailable)." }; return c.subtle; };
   /** Bytes of s: Uint8Array, typed array or ArrayBuffer as a view, anything else as UTF-8 text. */
   const enc = (/** @type {any} */ s) => (s instanceof Uint8Array ? s : ArrayBuffer.isView(s) ? new Uint8Array(s.buffer, s.byteOffset, s.byteLength) : s instanceof ArrayBuffer ? new Uint8Array(s) : new TextEncoder().encode(String(s == null ? "" : s)));
-  const toB64u = (/** @type {Uint8Array} */ u) => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const toB64u = (/** @type {Uint8Array} */ u) => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const fromB64u = (/** @type {string} */ s) => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   const badKey = () => ({ code: "bad_key", message: "That device key isn't a valid P-256 public key." });
   const badWrap = () => ({ code: "bad_wrap", message: "The wrapped key didn't open with this device's key." });

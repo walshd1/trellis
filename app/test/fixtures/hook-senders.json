@@ -1,0 +1,128 @@
+{
+ "body:draw": [
+  "js/core/ui-views.js"
+ ],
+ "body:guard": [
+  "js/core/ui-views.js"
+ ],
+ "capture:open": [
+  "js/core/ui-layout.js"
+ ],
+ "capture:opened": [
+  "js/core/ui-layout.js"
+ ],
+ "devices:event": [
+  "js/sync/live-push.js"
+ ],
+ "drawer:close": [
+  "js/tasks/drawer.js"
+ ],
+ "drawer:closed": [
+  "js/tasks/drawer.js"
+ ],
+ "drawer:open": [
+  "js/tasks/drawer.js"
+ ],
+ "event:toTask": [
+  "js/views/view-options.js"
+ ],
+ "linkpicker:open": [
+  "js/tasks/drawer-ui.js"
+ ],
+ "notify:show": [
+  "js/tasks/reminders.js"
+ ],
+ "plugins:loaded": [
+  "js/integrations/plugin-runner.js"
+ ],
+ "pomo:finish": [
+  "js/views/views.js"
+ ],
+ "pomo:finished": [
+  "js/views/views.js"
+ ],
+ "project:complete": [
+  "js/core/core-projects.js"
+ ],
+ "project:completed": [
+  "js/core/core-projects.js"
+ ],
+ "quickadd:submit": [
+  "js/core/main.js"
+ ],
+ "quickadd:submitted": [
+  "js/core/main.js"
+ ],
+ "render:after": [
+  "js/core/ui-render.js"
+ ],
+ "render:before": [
+  "js/core/ui-render.js"
+ ],
+ "render:end": [
+  "js/core/ui-render.js"
+ ],
+ "render:guard": [
+  "js/core/ui-render.js"
+ ],
+ "route:change": [
+  "js/core/main.js"
+ ],
+ "route:changed": [
+  "js/core/main.js"
+ ],
+ "save:failed": [
+  "js/core/core-persist.js"
+ ],
+ "settings:saved": [
+  "js/core/core-tasks.js"
+ ],
+ "snapshot:applied": [
+  "js/sync/sync.js"
+ ],
+ "snapshot:apply": [
+  "js/sync/sync.js"
+ ],
+ "sync:after": [
+  "js/sync/sync.js"
+ ],
+ "sync:before": [
+  "js/sync/sync.js"
+ ],
+ "syncEnc:switched": [
+  "js/sync/sync.js"
+ ],
+ "task:beforeComplete": [
+  "js/core/core-tasks.js"
+ ],
+ "task:beforeTrash": [
+  "js/core/core-tasks.js"
+ ],
+ "task:complete": [
+  "js/core/core-tasks.js"
+ ],
+ "task:completed": [
+  "js/core/core-tasks.js"
+ ],
+ "task:reopened": [
+  "js/core/core-tasks.js"
+ ],
+ "task:save": [
+  "js/core/core-tasks.js"
+ ],
+ "task:saved": [
+  "js/core/core-tasks.js"
+ ],
+ "toast:show": [
+  "js/core/core-projects.js"
+ ],
+ "tracking:after": [
+  "js/tasks/time-tracking.js"
+ ],
+ "tracking:start": [
+  "js/tasks/time-tracking.js"
+ ],
+ "w5dServer:url": [
+  "js/sync/server-on-web.js"
+ ]
+}

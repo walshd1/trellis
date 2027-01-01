@@ -48,6 +48,7 @@ const crypto = require("node:crypto");
 const { safeJsonParse } = require("./security");
 const { dropTrailingSlash, HttpError, htmlEsc: esc } = require("./http-util");
 const HAF = require("./ha-feed");
+const { createRouteTable } = require("./route-table");
 const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -319,63 +320,113 @@ function createStatus({ config, dataDir, clock = () => new Date(), audit = () =>
   const persist = () => { try { writeJson(file, { v: 1, feedId: db.feedId, entries: db.entries }); } catch (e) { throw new HttpError(500, "the status file could not be written"); } };
   const find = id => { const e = ID_RE.test(String(id)) ? db.entries.find(x => x.id === id) : null; if (!e) throw new HttpError(404, "no such incident"); return e; };
   const adminView = e => Object.assign(pub(e), { componentStates: Object.assign({}, e.components) });
-  /** part: the path after /admin/api/status. authorize(write) → {id, name} or throws 401. */
+  const NO_STORE = { "Cache-Control": "no-store" };
+  /** The JSON object a change was sent with, or 400. */
+  async function readObject({ req, readJson: rj }) {
+    const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
+    return b;
+  }
+  /** What a new entry is: an incident (the default) or maintenance. */
+  function kindOf(b) {
+    const kind = b.kind === "maintenance" ? "maintenance" : b.kind === undefined || b.kind === "incident" ? "incident" : null;
+    if (!kind) throw HttpError.coded(400, "bad_kind", "kind is incident or maintenance");
+    return kind;
+  }
+  /** One of the names of IMPACT itself, not one every object inherits ("constructor"). */
+  const isImpact = v => typeof v === "string" && Object.hasOwn(IMPACT, v);
+  /** An incident's impact (minor when none was sent); maintenance has none. */
+  function impactOf(b, kind) {
+    if (kind !== "incident") return undefined;
+    const impact = b.impact === undefined ? "minor" : b.impact;
+    if (!isImpact(impact)) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical");
+    return impact;
+  }
+  const statusesOf = kind => (kind === "incident" ? INC_STATUS : MNT_STATUS);
+  /** The status sent, which must be one of this kind of entry; unset: the given default. */
+  function statusOf(b, kind, unset) {
+    const statuses = statusesOf(kind);
+    const status = b.status === undefined ? unset : b.status;
+    if (!statuses.includes(status)) throw HttpError.coded(400, "bad_status", `status is one of ${statuses.join(", ")}`);
+    return status;
+  }
+  /** A new entry from what the administrator sent, every field checked. */
+  function newEntry(b, by, t) {
+    const kind = kindOf(b);
+    const title = clean(b.title, TITLE_MAX); if (!title) throw HttpError.coded(400, "bad_title", "a title is needed");
+    const impact = impactOf(b, kind);
+    const status = statusOf(b, kind, statusesOf(kind)[0]);
+    const startsAt = timeOf(b.startsAt, "startsAt"), endsAt = timeOf(b.endsAt, "endsAt");
+    if (startsAt && endsAt && endsAt <= startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
+    if (kind === "maintenance" && status === "scheduled" && !startsAt) throw HttpError.coded(400, "bad_time", "scheduled maintenance needs startsAt");
+    const e = { id: crypto.randomUUID(), kind, title, impact, status, components: cleanComponents(b.components, impact, known), startsAt, endsAt, createdAt: t, updatedAt: t, resolvedAt: null, by, updates: [{ at: t, status, message: clean(b.message, MSG_MAX) || title }] };
+    if (!isOpen(e)) e.resolvedAt = t;
+    return e;
+  }
+  /** GET incidents. */
+  function listEntries({ res, send }) {
+    send(res, 200, { incidents: db.entries.slice().sort((a, b) => b.createdAt - a.createdAt).map(adminView), components: compIds().map(id => ({ id, name: COMP_NAMES[id] })) }, NO_STORE);
+  }
+  /** POST incidents: past MAX_ENTRIES the oldest closed entry goes (the oldest of all when none is closed). */
+  async function createEntry(c) {
+    const e = newEntry(await readObject(c), c.me.id, c.t);
+    db.entries.push(e);
+    while (db.entries.length > MAX_ENTRIES) { const i = db.entries.findIndex(x => !isOpen(x)); db.entries.splice(i < 0 ? 0 : i, 1); }
+    persist();
+    audit("status.incident-create", { target: "incident:" + e.id, kind: e.kind, status: e.status, impact: e.impact || null, components: Object.keys(e.components) });
+    c.send(c.res, 201, adminView(e), NO_STORE);
+  }
+  /** The fields an edit b changes on the entry e, every one checked before any is used: a refused edit changes nothing. */
+  function editsOf(e, b) {
+    const ch = {};
+    if (b.title !== undefined) { ch.title = clean(b.title, TITLE_MAX); if (!ch.title) throw HttpError.coded(400, "bad_title", "a title is needed"); }
+    if (b.impact !== undefined) { if (e.kind !== "incident" || !isImpact(b.impact)) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical (incidents only)"); ch.impact = b.impact; }
+    if (b.components !== undefined) ch.components = cleanComponents(b.components, ch.impact || e.impact, known);
+    for (const k of ["startsAt", "endsAt"]) if (b[k] !== undefined) ch[k] = timeOf(b[k], k);
+    const { startsAt, endsAt } = { ...e, ...ch };
+    if (startsAt && endsAt && endsAt <= startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
+    return ch;
+  }
+  /** PATCH incidents/:id: only the fields that were sent. */
+  async function editEntry(c) {
+    const e = find(c.params.id); const b = await readObject(c);
+    Object.assign(e, editsOf(e, b));
+    e.updatedAt = c.t; persist();
+    audit("status.incident-edit", { target: "incident:" + e.id, fields: Object.keys(b).filter(k => ["title", "impact", "components", "startsAt", "endsAt"].includes(k)) });
+    c.send(c.res, 200, adminView(e), NO_STORE);
+  }
+  /** POST incidents/:id/updates: a message, and the entry's new status (resolved / completed closes it). */
+  async function addUpdate(c) {
+    const e = find(c.params.id); const b = await readObject(c);
+    const status = statusOf(b, e.kind, e.status);
+    const message = clean(b.message, MSG_MAX); if (!message) throw HttpError.coded(400, "bad_message", "a message is needed");
+    if (e.updates.length >= MAX_UPDATES) throw HttpError.coded(409, "too_many_updates", `an incident keeps at most ${MAX_UPDATES} updates`);
+    e.updates.push({ at: c.t, status, message }); e.status = status; e.updatedAt = c.t; e.resolvedAt = isOpen(e) ? null : c.t;
+    persist();
+    audit("status.incident-update", { target: "incident:" + e.id, status });
+    c.send(c.res, 200, adminView(e), NO_STORE);
+  }
+  /** DELETE incidents/:id. */
+  function removeEntry({ res, send, params }) {
+    const e = find(params.id); db.entries = db.entries.filter(x => x !== e); persist();
+    audit("status.incident-delete", { target: "incident:" + e.id });
+    send(res, 200, { ok: true }, NO_STORE);
+  }
+  const ADMIN_ROUTES = createRouteTable([
+    { on: "GET incidents", readOnly: true, run: listEntries },
+    { on: "POST incidents", run: createEntry },
+    { on: "PATCH incidents/:id", run: editEntry },
+    { on: "POST incidents/:id/updates", run: addUpdate },
+    { on: "DELETE incidents/:id", run: removeEntry },
+  ]);
+  /** part: the path after /admin/api/status. authorize(write) → {id, name} or throws 401; it is asked before anything else,
+   *  also for a request no row matches (405). */
   async function adminRoute(req, res, part, M, { readJson: rj, send, authorize }) {
     if (part[0] !== "incidents") return false;
-    if (M === "GET" && part.length === 1) { await authorize(false); send(res, 200, { incidents: db.entries.slice().sort((a, b) => b.createdAt - a.createdAt).map(adminView), components: compIds().map(id => ({ id, name: COMP_NAMES[id] })) }, { "Cache-Control": "no-store" }); return true; }
-    const me = await authorize(true);
-    const t = now();
-    if (M === "POST" && part.length === 1) {
-      const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
-      const kind = b.kind === "maintenance" ? "maintenance" : b.kind === undefined || b.kind === "incident" ? "incident" : null;
-      if (!kind) throw HttpError.coded(400, "bad_kind", "kind is incident or maintenance");
-      const title = clean(b.title, TITLE_MAX); if (!title) throw HttpError.coded(400, "bad_title", "a title is needed");
-      const impact = kind === "incident" ? (b.impact === undefined ? "minor" : b.impact) : undefined;
-      if (kind === "incident" && !IMPACT[impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical");
-      const statuses = kind === "incident" ? INC_STATUS : MNT_STATUS;
-      const status = b.status === undefined ? statuses[0] : b.status;
-      if (!statuses.includes(status)) throw HttpError.coded(400, "bad_status", `status is one of ${statuses.join(", ")}`);
-      const startsAt = timeOf(b.startsAt, "startsAt"), endsAt = timeOf(b.endsAt, "endsAt");
-      if (startsAt && endsAt && endsAt <= startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
-      if (kind === "maintenance" && status === "scheduled" && !startsAt) throw HttpError.coded(400, "bad_time", "scheduled maintenance needs startsAt");
-      const e = { id: crypto.randomUUID(), kind, title, impact, status, components: cleanComponents(b.components, impact, known), startsAt, endsAt, createdAt: t, updatedAt: t, resolvedAt: null, by: me.id, updates: [{ at: t, status, message: clean(b.message, MSG_MAX) || title }] };
-      if (!isOpen(e)) e.resolvedAt = t;
-      db.entries.push(e);
-      while (db.entries.length > MAX_ENTRIES) { const i = db.entries.findIndex(x => !isOpen(x)); db.entries.splice(i < 0 ? 0 : i, 1); }
-      persist();
-      audit("status.incident-create", { target: "incident:" + e.id, kind, status, impact: impact || null, components: Object.keys(e.components) });
-      send(res, 201, adminView(e), { "Cache-Control": "no-store" }); return true;
-    }
-    if (part.length === 2 && M === "PATCH") {
-      const e = find(part[1]); const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
-      if (b.title !== undefined) { const ti = clean(b.title, TITLE_MAX); if (!ti) throw HttpError.coded(400, "bad_title", "a title is needed"); e.title = ti; }
-      if (b.impact !== undefined) { if (e.kind !== "incident" || !IMPACT[b.impact]) throw HttpError.coded(400, "bad_impact", "impact is minor, major or critical (incidents only)"); e.impact = b.impact; }
-      if (b.components !== undefined) e.components = cleanComponents(b.components, e.impact, known);
-      if (b.startsAt !== undefined) e.startsAt = timeOf(b.startsAt, "startsAt");
-      if (b.endsAt !== undefined) e.endsAt = timeOf(b.endsAt, "endsAt");
-      if (e.startsAt && e.endsAt && e.endsAt <= e.startsAt) throw HttpError.coded(400, "bad_time", "endsAt must be after startsAt");
-      e.updatedAt = t; persist();
-      audit("status.incident-edit", { target: "incident:" + e.id, fields: Object.keys(b).filter(k => ["title", "impact", "components", "startsAt", "endsAt"].includes(k)) });
-      send(res, 200, adminView(e), { "Cache-Control": "no-store" }); return true;
-    }
-    if (part.length === 3 && part[2] === "updates" && M === "POST") {
-      const e = find(part[1]); const b = await rj(req, 64 * 1024); if (!b || typeof b !== "object" || Array.isArray(b)) throw new HttpError(400, "send a JSON object");
-      const statuses = e.kind === "incident" ? INC_STATUS : MNT_STATUS;
-      const status = b.status === undefined ? e.status : b.status;
-      if (!statuses.includes(status)) throw HttpError.coded(400, "bad_status", `status is one of ${statuses.join(", ")}`);
-      const message = clean(b.message, MSG_MAX); if (!message) throw HttpError.coded(400, "bad_message", "a message is needed");
-      if (e.updates.length >= MAX_UPDATES) throw HttpError.coded(409, "too_many_updates", `an incident keeps at most ${MAX_UPDATES} updates`);
-      e.updates.push({ at: t, status, message }); e.status = status; e.updatedAt = t; e.resolvedAt = isOpen(e) ? null : t;
-      persist();
-      audit("status.incident-update", { target: "incident:" + e.id, status });
-      send(res, 200, adminView(e), { "Cache-Control": "no-store" }); return true;
-    }
-    if (part.length === 2 && M === "DELETE") {
-      const e = find(part[1]); db.entries = db.entries.filter(x => x !== e); persist();
-      audit("status.incident-delete", { target: "incident:" + e.id });
-      send(res, 200, { ok: true }, { "Cache-Control": "no-store" }); return true;
-    }
-    throw new HttpError(405, "method not allowed");
+    const hit = ADMIN_ROUTES.find(M, part);
+    const me = await authorize(!(hit && hit.route.readOnly));
+    if (!hit) throw new HttpError(405, "method not allowed");
+    await hit.route.run({ req, res, readJson: rj, send, me, t: now(), params: hit.params });
+    return true;
   }
 
   return { route, adminRoute, sample: sampleTimed, view, start, stop, save, samples };

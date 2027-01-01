@@ -536,11 +536,11 @@ self.addEventListener("activate", e => {
     setTimeout(() => sweepStale().catch(() => null), 2000); // and again once the replaced worker's last writes have landed
   })());
 });
-self.addEventListener("message", e => { if (e.data === "skip-waiting") self.skipWaiting(); else if (e.data === "warm-lazy" && e.waitUntil) e.waitUntil(warmLazy()); });
 // Web Push reminders with Trellis closed (js/platform/web-push.js: Complete / Snooze actions call back to the sync server).
 // The installed app (rev 5, js/platform/pwa-sw.js): the share target (POST with files), Done / Snooze on the page's reminder
 // notifications, Periodic Background Sync and Background Sync.
 try { importScripts(${SW_IMPORTS.map(f => JSON.stringify("./" + f)).join(", ")}); if (typeof W10I !== "undefined") W10I.swInstall(self); if (typeof PWASW !== "undefined") PWASW.install(self); } catch (e) { /* push reminders and the installed app's extras unavailable */ }
+if (typeof TrellisInbound === "object") self.addEventListener("message", TrellisInbound.guard("sw.control", { type: "enum", values: ["skip-waiting", "warm-lazy"] }, (what, e) => { if (what === "skip-waiting") self.skipWaiting(); else if (e.waitUntil) e.waitUntil(warmLazy()); })); // from this app's pages only; after importScripts, which loads the checker
 async function fromCache(key) {
   return (await (await caches.open(CACHE)).match(key)) || (await (await caches.open(RUNTIME)).match(key)) || null;
 }
@@ -601,7 +601,7 @@ const T = window.__TAURI__;
 const hide = () => { try { T.window.getCurrentWindow().hide(); } catch (e) { window.close(); } };
 document.getElementById("f").addEventListener("submit", async ev => {
   ev.preventDefault(); const i = document.getElementById("t"); const text = i.value.trim(); if (!text) return;
-  try { await T.event.emitTo("main", "trellis://capture", { text }); } catch (e) { try { await T.core.invoke("capture_forward", { text }); } catch (e2) {} }
+  try { await T.core.invoke("capture_forward", { text }); } catch (e) { return; } // the one thing this window may send
   i.value = ""; hide();
 });
 addEventListener("keydown", e => { if (e.key === "Escape") hide(); });

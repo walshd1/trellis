@@ -201,7 +201,7 @@ const OfficeExport = (() => {
     if (LO.base === srv.base && Date.now() - LO.at < 10 * 60 * 1000) return LO.info;
     if (!LO.pending) LO.pending = (async () => {
       let info = null;
-      try { const r = await fetch(srv.base + "/v1/convert", { headers: { Authorization: "Bearer " + srv.token } }); const j = r.ok ? await r.json() : null; if (j && j.available) info = { via: "server", formats: j.formats || null, maxBytes: j.maxBytes || 0 }; } catch (e) { /* unreachable or older server */ }
+      try { const r = await fetch(srv.base + "/v1/convert", { headers: { Authorization: "Bearer " + srv.token } }); const j = r.ok ? await TrellisInbound.answer("server.api", r) : null; if (j && j.available) info = { via: "server", formats: j.formats || null, maxBytes: j.maxBytes || 0 }; } catch (e) { /* unreachable or older server */ }
       LO.base = srv.base; LO.at = Date.now(); LO.info = info; LO.pending = null; return info;
     })();
     return LO.pending;
@@ -212,7 +212,7 @@ const OfficeExport = (() => {
     if (c.via === "desktop") return new Uint8Array(await CAP.office.convert(bytes, kind, to));
     const srv = await W6D.syncServer();
     const r = await fetch(`${srv.base}/v1/convert?to=${encodeURIComponent(to)}`, { method: "POST", headers: { Authorization: "Bearer " + srv.token, "Content-Type": MIME[kind] }, body: bytes });
-    if (!r.ok) { let msg = ""; try { msg = ((await r.json()) || {}).error || ""; } catch (e) { /* not JSON */ } throw new Error(msg || "HTTP " + r.status); }
+    if (!r.ok) { let msg = ""; msg = ((await TrellisInbound.answer("server.api", r)) || {}).error || ""; throw new Error(msg || "HTTP " + r.status); }
     return new Uint8Array(await r.arrayBuffer());
   }
   const LO_TARGETS = { odt: [["pdf", "loPdf", "PDF via LibreOffice"], ["docx", "loDocx", "Word via LibreOffice"]], odp: [["pdf", "loPdf", "PDF via LibreOffice"], ["pptx", "loPptx", "PowerPoint via LibreOffice"]], ods: [["pdf", "loPdf", "PDF via LibreOffice"]] };

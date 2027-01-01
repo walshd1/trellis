@@ -30,7 +30,7 @@ const GCalDirect = (() => {
    */
   function restAdapter({ fetch: f, auth, base = API, calendarId = "", timeZone } = {}) {
     const tz = timeZone || (globalThis.Intl ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
-    const root = `${String(base || API).replace(/\/+$/, "")}/calendars/${encodeURIComponent(calendarId || "primary")}/events`;
+    const root = `${String(base || API).replace(/(?<!\/)\/+$/, "")}/calendars/${encodeURIComponent(calendarId || "primary")}/events`;
     const J = tok => Object.assign({ "Content-Type": "application/json" }, bearer(tok));
     const when = (d, allDay) => (allDay ? { date: d.slice(0, 10) } : { dateTime: `${d}:00`, timeZone: tz });
     const payload = b => {
@@ -112,5 +112,6 @@ try { module.exports = GCalDirect; } catch (e) { /* browser */ }
     try { await PF().google.signIn({ scope, key: KEY, clientId: acct(K).clientId || undefined }); setAcct(K, Object.assign(acct(K), { scope })); say(K, IT("signedIn", "Signed in."), "ok"); }
     catch (e) { say(K, String((e && e.message) || e).slice(0, 200), "err"); }
   };
-  ACT["gx-gcal-signout"] = async () => { const a = acct(K); if (native()) await PF().google.signOut(KEY); setAcct(K, { clientId: a.clientId, viaServer: a.viaServer, authUrl: a.authUrl, tokenUrl: a.tokenUrl, calBase: a.calBase, tasksBase: a.tasksBase }); refresh(); };
+  ACT["gx-gcal-signout"] = async () => { const a = acct(K); if (native() && await PF().google.signOut(KEY) === false) return; // the key is still on this device, and the person was told
+    setAcct(K, { clientId: a.clientId, viaServer: a.viaServer, authUrl: a.authUrl, tokenUrl: a.tokenUrl, calBase: a.calBase, tasksBase: a.tasksBase }); refresh(); };
 })();

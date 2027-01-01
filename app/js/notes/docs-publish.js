@@ -11,7 +11,8 @@
  *         with any row from another namespace is refused (red-team R10-01; the server cannot check a client-built copy);
  *   form: {fields, desc}: a project's intake form (the Form view's fields, else Summary / Details / E-mail). Answers arrive as
  *         Inbox tasks (plain library: the server writes them; end-to-end encrypted library: the server queues them and this
- *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
+ *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand; they wait there
+ *         sealed: js/notes/form-seal.js).
  * Encrypted libraries: publishing needs an explicit tick under a warning that the copy is stored readable on the server.
  * Published items: the server's list (GET /v1/publish); this device remembers which of its items are published
  * (localStorage "dxp-pubs-v1", {ref: {id, url, ws?, salt?}}) and re-uploads a published page, whiteboard, view or form about 8 s after
@@ -49,13 +50,13 @@ const DocsPublish = (() => {
   function pageDoc(pid, body) {
     const p = DX.page(pid); if (!p) return null;
     const images = {}; let n = 0, total = 0;
-    let md = String(body || p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
+    let md = String(body || p.body || "").replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
       const d = attData(id); if (!d || !TrellisDocRender.safeImg(d, MAX_IMG_TOTAL) || total + d.length > MAX_IMG_TOTAL * 1.37) return alt ? `*${alt.split("|")[0]}*` : "";
       const k = "img:" + (++n); images[k] = d; total += d.length; return `![${alt}](${k})`;
     });
-    md = md.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
-      .replace(/\[([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
-      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+|button:[^\]]+|news(?::[^\]]+)?)\]\]\s*$/gm, "");
+    md = md.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
+      .replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
+      .replace(/^(?<!^\s*?\n)\s*\[\[(?:view:[^\]\n]+|prop:[^\]\n]+|button:[^\]\n]+|news(?::[^\]\n]+)?)\]\]\s*$/gm, ""); // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
     return { md, images };
   }
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
@@ -154,7 +155,7 @@ const DocsPublish = (() => {
     if (ws) { const sp = SPX(); if (!sp || !sp.get(ws)) throw denied(ws); return sp.api(ws, method, path, body); }
     const srv = await DX.server(); if (!srv) throw Object.assign(new Error(IT("pub.noServer", "Publishing needs your own Trellis Sync server.")), { noServer: true });
     const r = await fetch(srv.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + srv.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
-    const j = await r.json().catch(() => ({}));
+    const j = (await TrellisInbound.answer("server.api", r)) || {};
     if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
     return j;
   }
@@ -186,6 +187,8 @@ const DocsPublish = (() => {
     if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
     return null;
   }
+  /** The copy to upload: a form of an encrypted library gets a seal, so that its answers wait on the server sealed. */
+  const withSeal = async (d, doc, ws) => (d.kind === "form" && !ws && encOn() ? (await lzJS("notes/form-seal"), FormSeal.dress(doc)) : doc);
   /** Publish (or update) a reference on the sync server, checking the space rules first; remembers the address on this device. @param {string} ref @param {{auto?: boolean}} [o] @returns {Promise<object|null>} */
   async function publish(ref, o = {}) {
     await lzSrc("lib/doc-render.js"); // a page's copy checks its images with it (loaded once, shared with the "publish" group)
@@ -195,6 +198,7 @@ const DocsPublish = (() => {
     let cur = mine()[ref]; if (cur && (cur.ws || null) !== ws) cur = null; // remembered for the other side: never updated across it
     const r = recOf(ref); let doc = d.doc, salt = cur && cur.salt;
     if (doc.keys) { await lzJS("notes/docs-publish-talk"); salt = salt || W.talk.salt(); doc = Object.assign({}, doc, { keys: await W.talk.keys(doc.keys, salt) }); } // opaque keys
+    doc = await withSeal(d, doc, ws);
     const body = { title: d.title, doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
     let it;
     if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body, ws); } catch (e) { if (e.status !== 404) throw e; } }
@@ -208,21 +212,8 @@ const DocsPublish = (() => {
   /** Encrypted libraries: queued form answers → Inbox tasks on this device, then removed from the server. */
   async function pullAnswers() {
     if (!(await DX.server())) return 0;
-    const items = await list(); let n = 0;
-    for (const it of items.filter(x => x.kind === "form" && x.pending)) {
-      const j = await call("GET", `/v1/publish/${it.id}/submissions`); const done = [];
-      for (const s of j.items || []) {
-        const f = s.fields || []; const tf = f.find(x => x.role === "title") || f[0];
-        const notes = [IT("pub.fromForm", "From the form “{name}”.", { name: it.title })].concat(f.filter(x => x !== tf).map(x => `**${x.label}:** ${x.value}`)).join("\n\n");
-        const fp = /^form:(.+)$/.exec(String(it.ref || "")); const proj = fp && S.projects[fp[1]] && !S.projects[fp[1]].deletedAt ? fp[1] : null; // the form's project: its intake queue
-        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
-        Store.withOrigin("import", () => createTask({ title: String((tf && tf.value) || it.title).split("\n")[0].slice(0, 500), notes, status: "inbox", projectId: proj, formSource: Object.assign({ pub: it.id, title: it.title, ref: it.ref }, mail ? { email: String(mail).trim().slice(0, 254) } : {}) }));
-        done.push(s.id); n++;
-      }
-      if (done.length) await call("DELETE", `/v1/publish/${it.id}/submissions?ids=${done.map(encodeURIComponent).join(",")}`);
-    }
-    if (n) toast(IT("pub.answers", "{count, plural, one {# form answer arrived in the Inbox} other {# form answers arrived in the Inbox}}", { count: n }));
-    return n;
+    const forms = (await list()).filter(x => x.kind === "form"); if (!forms.some(x => x.pending || encOn())) return 0;
+    await lzJS("notes/form-seal"); return FormSeal.collect(forms);
   }
   SWEEP_HOOKS.push(() => { pullAnswers().catch(() => {}); });
 
@@ -270,7 +261,7 @@ const DocsPublish = (() => {
      The Share dialog, the standalone HTML export and Settings → Published to the web load on first use. The More menu entries,
      the project header's Share button and the Settings section keep their places here and hide while the group is off;
      publishing itself, the auto-update above and the form answers stay, so items already published keep updating. */
-  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 30, area: "notes", tools: ["affine", "plane"],
+  Lazy.group("publish", { files: ["lib/doc-render.js", "js/notes/docs-publish-ui.js", "js/notes/docs-publish-tree.js"], key: "featPublish", kb: 36, area: "notes", tools: ["affine", "plane"],
     label: () => LX("lzf.pub", "Publishing"), help: () => LX("lzf.pubH", "Share pages, views and forms on the web, or save them as standalone web pages. Items already published keep updating while this is off.") });
   /** Open the Share dialog for a reference (loads the dialog first; js/notes/docs-publish-ui.js replaces this). @param {string} ref */
   const open = ref => Lazy.use("publish", () => W.open(ref));

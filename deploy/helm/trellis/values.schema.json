@@ -127,6 +127,6 @@
         }
       }
     },
-    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "clientFrom": { "type": "array" } } }
+    "networkPolicy": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "clientFrom": { "type": "array" }, "egress": { "type": "object", "properties": { "enabled": { "type": "boolean" }, "ports": { "type": "array", "items": { "type": "integer", "minimum": 1, "maximum": 65535 } }, "extra": { "type": "array" } } } } }
   }
 }

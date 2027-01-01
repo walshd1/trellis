@@ -228,7 +228,7 @@ const OM = (() => {
     render: (t, f) => { const v = rawV(t, f); return v ? (telOf(v).length >= 3 ? `<a class="afd-link" href="tel:${esc(telOf(v))}" data-act="afd-link">${esc(v)}</a>` : esc(v)) : ""; } });
   const objTitle = id => { const rw = row(id); return rw ? title(rw) : ""; };
   AF.registerType("object", { label: () => IT("t.object", "Object"), icon: "◇",
-    parse: (s, f) => { const names = String(s == null ? "" : s).split(/\s*[,;\n]\s*/).filter(Boolean).map(x => x.toLowerCase()); const ids = objects().filter(rw => names.includes(title(rw).toLowerCase()) && okType(f, rw)).map(rw => rw.id); return ids.length ? [...new Set(ids)] : null; },
+    parse: (s, f) => { const names = String(s == null ? "" : s).split(/(?:(?<!\s)[^\S\n]+)?[,;\n]\s*/).filter(Boolean).map(x => x.toLowerCase()); const ids = objects().filter(rw => names.includes(title(rw).toLowerCase()) && okType(f, rw)).map(rw => rw.id); return ids.length ? [...new Set(ids)] : null; },
     text: v => (Array.isArray(v) ? v.map(objTitle).filter(Boolean).join(", ") : ""), compare: (a, b) => ((a || []).length - (b || []).length),
     render: (t, f) => (rawV(t, f) || []).map(id => row(id)).filter(Boolean).map(rw => `<button class="afd-relchip om-chip" data-act="nav" data-route="${esc(route(rw))}">${AFP.iconHTML(icon(rw))}${esc(title(rw))}</button>`).join(" "),
     edit: (t, f, el) => { el.innerHTML = `<div class="om-objed" data-om-objed="tasks:${esc(t.id)}:${esc(f.id)}"></div>`; ui().then(U => U.mountObjEditor(el.firstElementChild)); } });

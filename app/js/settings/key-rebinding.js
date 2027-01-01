@@ -18,7 +18,7 @@
   /** Add the task to My Day (moving an Inbox task to Next) or take it out again when it is already in today's My Day,
    * with a toast. */
   const myDayToggle = t => { const on = VS(t, "myDay") === today(); updateTask(t.id, on ? { myDay: null } : Object.assign({ myDay: today() }, t.status === "inbox" ? { status: "next" } : {})); toast(on ? UT("mydayOff", "Removed from My Day") : UT("mydayOn", "Added to My Day")); };
-  const undo = () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } };
+  const undo = () => undoLast(); // js/core/main.js
   const sync = () => { manualSync(); };
   const searchF = () => { const s = $1("#search"); if (s) s.focus(); };
   const newList = () => (ACT["new-project"] ? ACT["new-project"](null) : false);

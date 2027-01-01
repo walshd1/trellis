@@ -96,7 +96,7 @@ describe("POST /v1/delta refusals (plain sync space)", () => {
   });
 
   test("DRF-02 the plain push: read-only token (forbidden), invalid record, merge-work budget, record ceiling; nothing is applied", async () => {
-    const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+    const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read", "library"] } })).json.token;
     const steps = n => Array.from({ length: n }, (_, i) => ({ id: "s" + i, text: "s" + i }));
     const big = (title, at) => task("k2", title, { steps: steps(40), _clk: { "@": at, "steps$": "a" + String(at).padStart(32, "0") }, updatedAt: at });
     // the budget counts the merge work of a record the server already holds: store one first (this push is accepted)
@@ -125,7 +125,7 @@ describe("POST /v1/delta refusals (encrypted sync space)", () => {
     h = await startApp({ TRELLIS_SYNC_RELAY_MAX_BATCHES: "3", TRELLIS_SYNC_DELTA_MAX_BODY: "4096" });
     const put = await h.api("PUT", "/v1/data?vector=" + vq({}), { body: env2 });
     assert.equal(put.status, 200, put.text); epoch = put.json.delta.epoch;
-    ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+    ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read", "library"] } })).json.token;
   });
   after(() => h.close());
   const post = (body, token) => h.api("POST", "/v1/delta", { body: Object.assign({ v: 1, enc: true, epoch }, body), token });

@@ -52,11 +52,11 @@ async function team(dev) {
 /** The texts the mention highlight covers (js/spaces/collab.js markMentions). */
 const chips = D => D.ev(() => { const h = CSS.highlights.get("spc-mention"); return h ? [...h].map(r => r.toString()) : []; });
 /** A small PDF: a FlateDecode content stream with Tj and a TJ array, and a second font whose 2-byte codes go through a
-    ToUnicode map (0001 → Z, 0002 → ü, 0003 → r, 0004 → i, 0005 → c, 0006 → h). */
+    ToUnicode map (0001 → Z, 0002 → ü, 0003 → r, 0004 → i, 0005 → c, 0006 → h, 0008 → the emoji after U+1F600, from a range that starts outside the first 65,536 characters). */
 function pdf() {
   const zlib = require("zlib");
-  const content = "BT /F1 12 Tf 72 720 Td (Hello PDF world) Tj 0 -14 Td [(Sec) 20 (ond) -400 (line)] TJ /F2 12 Tf 0 -14 Td <000100020003000400050006> Tj ET";
-  const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0001> <005A> <0002> <00FC> endbfchar 1 beginbfrange <0003> <0006> [<0072> <0069> <0063> <0068>] endbfrange endcmap end end";
+  const content = "BT /F1 12 Tf 72 720 Td (Hello PDF world) Tj 0 -14 Td [(Sec) 20 (ond) -400 (line)] TJ /F2 12 Tf 0 -14 Td <0001000200030004000500060008> Tj ET";
+  const cmap = "/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 2 beginbfchar <0001> <005A> <0002> <00FC> endbfchar 2 beginbfrange <0003> <0006> [<0072> <0069> <0063> <0068>] <0007> <0008> <D83DDE00> endbfrange endcmap end end";
   const z = zlib.deflateSync(Buffer.from(content, "latin1"));
   const parts = [Buffer.from("%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /Contents 4 0 R >> endobj\n"),
     Buffer.from(`4 0 obj << /Length ${z.length} /Filter /FlateDecode >>\nstream\n`), z, Buffer.from("\nendstream\nendobj\n"),
@@ -206,7 +206,7 @@ H.run(async () => {
     await p.setInputFiles("#aibFile", { name: "report.pdf", mimeType: "application/pdf", buffer: pdf() }); await settle(p);
     const ctx = () => ev(pid => DXA.chat.state(pid).ctx.map(c => ({ label: c.label, text: c.text })), pid);
     let c = await ctx(); const pc = c.find(x => /report\.pdf/.test(x.label));
-    ok(pc && /Hello PDF world/.test(pc.text) && /Second line/.test(pc.text) && /Zürich/.test(pc.text), "the PDF's text becomes a context chip: " + JSON.stringify(pc && pc.text));
+    ok(pc && /Hello PDF world/.test(pc.text) && /Second line/.test(pc.text) && /Zürich\u{1F601}/u.test(pc.text), "the PDF's text becomes a context chip: " + JSON.stringify(pc && pc.text));
     await p.selectOption("#dxa-panel .dxa-add", "x:aib:file"); await settle(p);
     await p.setInputFiles("#aibFile", { name: "scan.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF") }); await settle(p);
     ok(await ev(() => /No text found in scan\.pdf/.test(document.getElementById("toasts").textContent)), "a PDF without a text layer is refused with the reason");

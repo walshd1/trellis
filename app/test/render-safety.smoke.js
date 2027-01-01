@@ -247,7 +247,7 @@ const T = async (id, fn, o = {}) => {
   await T("W11X-S12", async ({ ev, ok }) => {
     // live presence under E2E: opaque device id, no task id / device name on the wire
     const r = await ev(async () => {
-      const sent = []; window.fetch = async (u, o) => { sent.push({ u: String(u), o }); return { ok: true, status: 200, json: async () => ({}) }; };
+      const sent = []; window.fetch = async (u, o) => { sent.push({ u: String(u), o }); return { ok: true, status: 200, text: async () => JSON.stringify(({}) )}; };
       const plainId = W10D.wireDevice();
       await SyncEnc.enable("presence passphrase 1", {});
       const encId = W10D.wireDevice();

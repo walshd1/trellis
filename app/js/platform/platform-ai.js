@@ -28,24 +28,24 @@ function TrellisPlatformAi(ctx) {
    * the model or URL is missing or not allowed, or the request fails. */
   async function aiText(prompt, o = {}) {
     const a = ctx.cfg().ai; if (!a.enabled) throw new Error("Turn on your AI provider in Settings first.");
-    const key = await secrets.get("ai-key"); const def = AI_DEFAULTS[a.provider] || AI_DEFAULTS.openai;
-    const base = (a.baseUrl || def.baseUrl).replace(/\/+$/, ""); const model = a.model || def.model;
+    const key = await secrets.use("ai-key", ({ anthropic: "x-api-key", gemini: "x-goog-api-key" })[a.provider] || "bearer"); const def = AI_DEFAULTS[a.provider] || AI_DEFAULTS.openai;
+    const base = (a.baseUrl || def.baseUrl).replace(/(?<!\/)\/+$/, ""); const model = a.model || def.model;
     if (!model) throw new Error("Enter a model name in Settings → AI.");
     const bad = checkUrl(base); if (bad) throw new Error(bad);
     const system = o.system || "Reply with only the requested output.";
     let r, j;
     if (a.provider === "anthropic") {
-      r = await http(`${base}/v1/messages`, { method: "POST", headers: { "content-type": "application/json", "x-api-key": key || "", "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model, max_tokens: o.maxTokens || 16000, system, messages: [{ role: "user", content: prompt }] }) });
+      r = await http(`${base}/v1/messages`, { method: "POST", secret: key.secret, headers: { "content-type": "application/json", ...key.headers, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, body: JSON.stringify({ model, max_tokens: o.maxTokens || 16000, system, messages: [{ role: "user", content: prompt }] }) });
       j = await aiReply("ai.anthropic", r); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       if (j.stop_reason === "refusal") throw new Error("The model declined this request.");
       return (j.content || []).filter(b => b.type === "text").map(b => b.text).join("");
     }
     if (a.provider === "gemini") {
-      r = await http(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": key || "" }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }) });
+      r = await http(`${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: "POST", secret: key.secret, headers: { "content-type": "application/json", ...key.headers }, body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: "user", parts: [{ text: prompt }] }] }) });
       j = await aiReply("ai.gemini", r); if (r.status !== 200) throw new Error((j.error && j.error.message) || `AI request failed (HTTP ${r.status}).`);
       return ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || "").join("");
     }
-    r = await http(`${base}/chat/completions`, { method: "POST", headers: Object.assign({ "content-type": "application/json" }, key ? { Authorization: `Bearer ${key}` } : {}), body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }) });
+    r = await http(`${base}/chat/completions`, { method: "POST", secret: key.secret, headers: { "content-type": "application/json", ...key.headers }, body: JSON.stringify({ model, messages: [{ role: "system", content: system }, { role: "user", content: prompt }] }) });
     j = await aiReply("ai.openai", r); if (r.status !== 200) throw new Error((j.error && (j.error.message || j.error)) || `AI request failed (HTTP ${r.status}).`);
     return (((j.choices || [])[0] || {}).message || {}).content || "";
   }

@@ -17,7 +17,7 @@
   const typeLabel = t => IZ("t" + t[0].toUpperCase() + t.slice(1), t);
   const flush = () => { try { PagesStore.flush(); } catch (e) { /* next flush */ } };
   /** Markdown → plain text for word counts and excerpts (code, link syntax and markup removed). */
-  const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();
+  const plain = md => String(md || "").replace(/```[\s\S]*?```/g, " ").replace(/!?\[\[(?<!\[\[[^\]\n|]*?\[\[)([^\]\n|]*\|)?([^\]\n]*)\]\]/g, "$2").replace(/[#>*_`~=]|\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s+/g, " ").trim();
   const chars = md => plain(md).length;
   const cleanT = s => String(s || "").replace(/[[\]|\n]/g, " ").replace(/\s+/g, " ").trim();
   /** A small icon button with its label as aria-label and title (the label shown too for a non-icon class).
@@ -68,7 +68,7 @@
     let dep = 0, q = "";
     for (let i = 0; i < s.length; i++) { const c = s[i]; if (q) { if (c === "\\") i++; else if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === "{") dep++; else if (c === "}" && --dep < 0) return null; }
     if (dep || q) return null;
-    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\(\s*(?!\s)(["']?)\s*(?!\s)([^"')]*)(?![^"')])\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
+    return s.replace(/@(import|namespace)\b[^;{}]*;?/gi, "").replace(/\b(url|src)\((?:(?=\s*["'])|(?<!\b(?:url|src)\([^"')]*?\b(?:url|src)\())\s*(?!\s)(["']?)\s*(?!\s)([^"')]*)(?![^"')])\2\s*\)/gi, (m, f, qq, a) => (/^data:image\/(png|jpe?g|gif|webp)[;,]/i.test(a) ? m : "none"))
       .replace(/\b(url|src)\((?!\s*["']?data:image\/(png|jpe?g|gif|webp)[;,])/gi, "x-blocked(").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|expression\(|-moz-binding|behavior\s*:/gi, "x-blocked(");
   }
   /** Put the enabled snippets in one <style id="zkx-css">: "notes" ones inside @scope (notes, the slip-box list and panel). */
@@ -305,7 +305,7 @@
   /** Extract heading k (0-based, in reading order) of note pid into a new note; returns {note, undo} or null. */
   function extract(pid, k) {
     const p = AFP.get(pid); if (!isNote(p) || p.locked) return null; const L = String(p.body || "").split("\n"); const h = sections(p.body)[k]; if (!h) return null;
-    const shift = h.level - 1; const inner = L.slice(h.a + 1, h.b).map(ln => (shift && /^#{2,6}\s/.test(ln) ? ln.slice(Math.min(shift, ln.indexOf(" ") - 1)) : ln)).join("\n").replace(/^\n+|\s+$/g, "");
+    const shift = h.level - 1; const inner = L.slice(h.a + 1, h.b).map(ln => (shift && /^#{2,6}\s/.test(ln) ? ln.slice(Math.min(shift, ln.indexOf(" ") - 1)) : ln)).join("\n").replace(/^\n+/, "").trimEnd();
     const before = p.body; const n = ZK.createNote({ title: h.text.slice(0, 300), body: inner, type: typeOf(p) === "fleeting" ? "fleeting" : "permanent", up: String(p.zk.id), rel: "branch", tags: p.zk.tags });
     const link = `[[${n.zk.id} ${cleanT(h.text)}]]`; const nb = L.slice(0, h.a).concat([link]).concat(h.b < L.length ? [""] : []).concat(L.slice(h.b)).join("\n");
     AFP.update(pid, { body: nb }); flush();
@@ -408,7 +408,7 @@
   function linkText(md) {
     const I = ix(); let code = false;
     return String(md || "").split("\n").map(ln => { if (/^\s*(```|~~~)/.test(ln)) { code = !code; return ln; } if (code) return ln;
-      return ln.replace(/!?\[\[([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)(?![^|\]])\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#.*$/, "") : inner; }); }).join("\n");
+      return ln.replace(/!?\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, (m, inner) => { const pg = /^page:([^|\]]+)(?![^|\]])\|?(.*)$/.exec(inner); if (pg) { const g = AFP.get(pg[1]); return pg[2] || (g ? titleOf(g) : ""); } const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const l = ZK.core.parseLinks(m)[0]; const q = l && I.resolve(l); return q ? (l.rest || titleOf(q)).replace(/#(?<!#.*?#).*$/, "") : inner; }); }).join("\n");
   }
   /** The manuscript Markdown for notes ids (in order). o: {title, heads (note titles as ## headings), showIds, links (as text)}. */
   function compileMd(ids, o = {}) {

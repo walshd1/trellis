@@ -145,6 +145,35 @@ pub fn start_hidden(launched_hidden: bool, p: &WindowPrefs) -> bool {
 
 /* ---------------------------------------------------------------- 26 tray tooltip */
 
+/// Text that a dialog can show as it is: at most `max` characters, no line breaks or other controls, and none of the
+/// invisible characters that reorder or hide text. Bookmarks sync, so what the person is asked to approve may come from
+/// someone else, and it must look like what it is.
+pub fn shown_as_is(s: &str, max: usize) -> bool {
+    s.chars().count() <= max
+        && !s.chars().any(|c| {
+            c.is_control()
+                || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}' | '\u{e0000}'..='\u{e007f}')
+        })
+}
+
+/// The command as one line for the question before it runs, each part that is empty or holds a blank or a quote in quotes
+/// (so two arguments don't look like one); None when it can't be shown in full or as it is.
+pub fn command_line(program: &str, args: &[String]) -> Option<String> {
+    let quote = |s: &str| {
+        if s.is_empty() || s.chars().any(|c| c.is_whitespace() || c == '"') {
+            format!("\"{}\"", s.replace('"', "\\\""))
+        } else {
+            s.to_string()
+        }
+    };
+    let line = std::iter::once(program)
+        .chain(args.iter().map(String::as_str))
+        .map(quote)
+        .collect::<Vec<_>>()
+        .join(" ");
+    shown_as_is(&line, 1000).then_some(line)
+}
+
 /// Plain text, no control characters except line breaks, at most 5 lines and 120 characters, cut with "…".
 pub fn tray_text(s: &str) -> String {
     let cleaned: String = s.chars().filter(|c| *c == '\n' || !c.is_control()).collect();
@@ -666,6 +695,26 @@ pub fn vevent(ev: &PushEvent, dtstamp_utc: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_question_shows() {
+        let args = |a: &[&str]| a.iter().map(ToString::to_string).collect::<Vec<_>>();
+        assert_eq!(
+            command_line("code", &args(&["-n", "/home/me/my notes"])).as_deref(),
+            Some("code -n \"/home/me/my notes\"")
+        );
+        assert_eq!(
+            command_line("sh", &args(&["-c", "say \"hi\"", ""])).as_deref(),
+            Some("sh -c \"say \\\"hi\\\"\" \"\"")
+        );
+        // what would hide or reorder a part of it, or push it out of the window, is not shown but refused
+        for bad in ["a\nb", "a\tb", "photo\u{202e}gpj.sh", "a\u{200b}b", "a\u{2028}b", "a\u{2066}b", "a\u{e0041}"] {
+            assert_eq!(command_line("open", &args(&[bad])), None, "{bad:?}");
+            assert!(!shown_as_is(bad, 100), "{bad:?}");
+        }
+        assert_eq!(command_line("open", &args(&["x".repeat(1000).as_str()])), None);
+        assert!(shown_as_is("/home/me/Übersicht 日本.pdf", 100));
+    }
 
     #[test]
     fn quit_steps() {

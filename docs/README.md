@@ -56,6 +56,7 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 
 | Document | Status | About |
 |---|---|---|
+| `ASSUMED-BREACH.md` | Plan | What a thief who is already in could take, and the stages that limit it |
 | `ACTION-LIST.md` | Living | What is done and what only the owner can do before beta testing |
 | `REAL-WORLD-CHECKLIST.md` | Living | Checks against real services that local fakes cannot replace |
 | `SCALING-PLAN.md` | Plan | How the sync server grows (steps 1 and 2 built) |

@@ -64,7 +64,7 @@
   let BD = null;
   /** Mindwtr paste rule: any blank line → one task (lines joined); otherwise one task per non-blank line. */
   function pasteSplit(text) {
-    const t = String(text || "").replace(/\r\n?/g, "\n").replace(/^\s*\n|\n\s*$/g, "");
+    const t = String(text || "").replace(/\r\n?/g, "\n").replace(/^\s*\n|\n(?<!\n\s*?\n)\s*$/g, "");
     const lines = t.split("\n").map(l => l.trim());
     if (!lines.some(Boolean)) return { single: false, items: [] };
     if (lines.some(l => !l)) return { single: true, items: [lines.filter(Boolean).join(" ")] };

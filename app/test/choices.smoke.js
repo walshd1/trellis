@@ -255,7 +255,7 @@ const T = async (id, fn, o = {}) => {
   });
 
   await T("CHO-K13", async ({ p, ev, ok }) => {
-    const sub = () => ev(async () => { const p = AFP.create({ title: "Parent " + Math.random() }); ACT["afp-sub"](null, null, { v: p.id }); await new Promise(r => setTimeout(r, 200)); return AFP.get(p.id).body; });
+    const sub = () => ev(async () => { const p = AFP.create({ title: "Parent " + Math.random() }); ACT["afp-sub"](null, null, { v: p.id }); for (const end = Date.now() + 8000; !AFP.get(p.id).body && Date.now() < end;) await new Promise(r => requestAnimationFrame(r)); return AFP.get(p.id).body; });
     const a = await sub(); await ev(() => { S.settings.linkStyle = "title"; }); const b = await sub();
     ok(/\[\[page:[^|\]]+\|/.test(a), "unset: the app inserts [[page:id|Title]] links (today): " + a.trim().slice(0, 50));
     ok(/^\s*\[\[[^:|\]]+\]\]\s*$/.test(b.split("\n").filter(Boolean).pop()), "title: it inserts [[Title]]: " + b.trim().slice(0, 50));

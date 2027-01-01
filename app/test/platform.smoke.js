@@ -218,6 +218,35 @@ async function main() {
     });
     const tp = await tctx.newPage(); watch(tp, "tauri");
     await tp.goto(base); await waitReady(tp); await tp.waitForTimeout(400);
+    // held secrets: the page hands the WebDAV password and the AI key to the shell with their address, and never has them again
+    const held = await tp.evaluate(async () => {
+      const inv = window.__TAURI__.core.invoke, store = {}, sent = [], asked = []; const P = TrellisPlatform, c = P.config(), before = JSON.stringify([c.ai, c.sync]);
+      window.__TAURI__.core.invoke = (cmd, x) => {
+        if (cmd === "secret_get" || cmd === "secret_set") asked.push(cmd + " " + x.key);
+        if (cmd === "secret_hold") { store[x.key] = x; return Promise.resolve(null); }
+        if (cmd === "secret_held") return Promise.resolve(x.key in store);
+        if (cmd === "http_request") { sent.push(x); return Promise.resolve({ status: 401, headers: {}, body: "{}" }); }
+        return inv(cmd, x);
+      };
+      try {
+        TrellisStorage.meta.patch("webdav", { url: "http://127.0.0.1:9/files/", username: "ana" }); await P.secrets.set("webdav-pass", "DAVPASS");
+        c.ai = { enabled: true, provider: "anthropic", baseUrl: "", model: "" }; await P.secrets.set("ai-key", "AIKEY");
+        P.setSyncProvider("webdav"); await P.runSync("test"); const err = P.config().sync.lastError; P.applyAI(); await CAP.sample.json("x").catch(() => {});
+        const r = { got: [await P.secrets.get("webdav-pass"), await P.secrets.get("ai-key")], has: [await P.secrets.has("webdav-pass"), await P.secrets.has("ai-key"), await P.secrets.has("selfhosted-token")], urls: [store["webdav-pass"].url, store["ai-key"].url], err, sent: JSON.stringify(sent), dav: sent.find(x => /127\.0\.0\.1:9/.test(x.url)), ai: sent.find(x => /anthropic/.test(x.url)), asked: asked.filter(x => /webdav-pass|ai-key/.test(x)) };
+        return r;
+      } finally { const [ai, sync] = JSON.parse(before); c.ai = ai; c.sync = sync; P.saveConfig(); P.applyAI(); P.setSyncProvider(""); TrellisStorage.meta.set("webdav", {}); window.__TAURI__.core.invoke = inv; }
+    });
+    eq(held.got, [null, null], "held secrets: the page can't read them back"); eq(held.has, [true, true, false], "held secrets: it knows that they are saved");
+    eq(held.urls, ["http://127.0.0.1:9/files/", "https://api.anthropic.com"], "held secrets: each is saved for its address"); eq(held.asked, [], "held secrets: never asked for by the old commands");
+    eq(held.dav && held.dav.secret, { key: "webdav-pass", form: "basic", user: "ana" }, "held secrets: WebDAV requests name the password: " + held.err + " " + held.sent.slice(0, 300)); eq(held.ai && held.ai.secret, { key: "ai-key", form: "x-api-key", user: "" }, "held secrets: AI requests name the key");
+    ok(!/DAVPASS|AIKEY|Authorization|x-api-key":/i.test(held.sent), "held secrets: no request the page makes carries one");
+    const out = await tp.evaluate(async () => { // a keychain that refuses to delete: never "signed out" while the key is still there
+      const inv = window.__TAURI__.core.invoke, told = []; const t0 = window.toast; window.toast = m => { told.push(String(m)); }; const P = TrellisPlatform;
+      window.__TAURI__.core.invoke = (c, a) => (c === "secret_delete" ? Promise.reject("the keychain is locked") : inv(c, a));
+      const kept = await P.google.signOut("gx-test"), threw = await P.secrets.del("gx-test").then(() => false, () => true);
+      window.__TAURI__.core.invoke = inv; const gone = await P.google.signOut("gx-test"); window.toast = t0; return { kept, threw, gone, told };
+    });
+    ok(out.kept === false && out.threw && /keychain is locked/.test(out.told.join()) && out.gone === true, "a secret that can't be deleted is told, not shown as signed out: " + JSON.stringify(out));
     const due = await tp.evaluate(() => { const d = new Date(Date.now() + 2 * 3600e3); d.setSeconds(0, 0); const p = n => String(n).padStart(2, "0"); const s = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; createTask({ title: "Call the dentist", status: "next", due: s }); return { s, ms: d.getTime() }; });
     await tp.waitForTimeout(2200);
     const pushed = await tp.evaluate(() => window.__calls.filter(c => c[0] === "set_reminders").pop());

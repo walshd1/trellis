@@ -58,7 +58,7 @@ describe("named MCP secrets", () => {
     const k = await key({ name: "laptop agent" });
     assert.match(k.token, /^tmcp_/);
     assert.deepEqual(k.scopes, ["read"], "read only by default");
-    assert.equal(k.expiresAt, null);
+    assert.ok(Math.abs(Date.parse(k.expiresAt) - Date.now() - 90 * 864e5) < 60000, "90 days unless asked otherwise (AW-10)");
     assert.ok(k.url.endsWith("/mcp"));
     assert.equal(k.pathUrl, undefined);
     for (const bad of [{}, { name: "x", scopes: [] }, { name: "x", scopes: ["admin"] }, { name: "x", projects: ["bad id!"] }, { name: "x", expiresAt: "2001-01-01" }, { name: "x", expiresAt: "not a date" }, { name: "x", expiresInDays: 0 }]) {

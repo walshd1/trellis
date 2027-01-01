@@ -39,7 +39,7 @@
     // a bar at the bottom of the window: it never covers the text being selected or clicked
     const w = Math.min(640, innerWidth - 16); el.style.maxWidth = w + "px"; el.style.left = Math.max(8, Math.round((innerWidth - el.offsetWidth) / 2)) + "px"; el.style.top = ""; el.style.bottom = "16px";
   }
-  const textOf = el => AFE.blockMd(el).replace(/^\s*(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim();
+  const textOf = el => AFE.blockMd(el).replace(/(?:^(?<!^\s*?\n)\s*|^[^\S\n]*)(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim(); // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
   /** The Markdown of a block's text turned into another kind (h1–h3, bullets, numbers, to-dos, quote, callout, code, text). @param {string} kind @param {string} txt */
   function turnMd(kind, txt) {
     const lines = txt.split("\n").filter(x => x.trim());
@@ -73,11 +73,10 @@
   /** A click on the block toolbar: colour swatches, then the actions (turn into, copy, cut, duplicate, delete, move up / down, to database). */
   function barClick(e) {
     const s = e.target.closest("[data-bk]"); if (s) { colour(s.dataset.bk, s.dataset.c); return; }
-    const x = e.target.closest("[data-bx]"); if (!x || !B.st) return; const st = B.st; const first = B.sel[0], last = B.sel[B.sel.length - 1];
+    const x = e.target.closest("[data-bx]"); if (!x || !B.st) return; const st = B.st;
     if (x.dataset.bx === "db") { toDatabase(st); return; }
     if (/^(al-|move)/.test(x.dataset.bx)) { const ns = B.sel.slice(); lzJS("notes/pages-extras").then(() => PagesX.blocks(x.dataset.bx, st, ns, pre => { if (pre) unpaint(); else paint(); if (pre && x.dataset.bx === "move") clear(false); })); return; } // align, move to another object (FULL-ANYTYPE 73)
-    if (x.dataset.bx === "dup") { const copies = B.sel.map(n => { const c = n.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; }); last.after(...copies); AFE.commit(st); select(st, copies); }
-    else { const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(n => n.remove()); AFE.commit(st); if (next && next.isConnected && !next.classList.contains("afe-ui")) select(st, [next]); else clear(false); }
+    if (x.dataset.bx === "dup") duplicate(st); else remove(st);
   }
   function barChange(e) { const t = e.target.closest(".dxk-turn"); if (t && t.value) turnInto(t.value); }
   W.turnInto = turnInto; W.colour = colour;
@@ -127,39 +126,59 @@
   /** Select blocks list of editor st (anchor = where Shift extends from), drop the text selection and keep the editor focused. */
   function select(st, list, anchor) { B.st = st; B.sel = list; B.anchor = anchor || list[0]; paint(); try { getSelection().removeAllRanges(); } catch (e) { /* none */ } st.ed.focus({ preventScroll: true }); if (list[list.length - 1]) list[list.length - 1].scrollIntoView({ block: "nearest" }); }
   const mdOf = list => list.map(el => AFE.blockMd(el)).filter(x => x.trim()).join("\n\n");
+  const edges = () => [B.sel[0], B.sel[B.sel.length - 1]];
+  const isBlock = el => el && !el.classList.contains("afe-ui");
+  /** Put copies of the selected blocks (without their block ids) after them and select the copies. */
+  function duplicate(st) {
+    const copies = B.sel.map(n => { const c = n.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; });
+    edges()[1].after(...copies); AFE.commit(st); select(st, copies);
+  }
+  /** Delete the selected blocks and select the one after them (or before); usable: whether that one may be selected (after a cut any may). */
+  function remove(st, usable = isBlock) {
+    const [first, last] = edges(), next = last.nextElementSibling || first.previousElementSibling;
+    B.sel.forEach(x => x.remove()); AFE.commit(st); if (next && next.isConnected && usable(next)) select(st, [next]); else clear(false);
+  }
+  /** Copy the selected blocks as Markdown; cut takes them out of the page too. */
+  function copy(st, cut) {
+    DX.copy(mdOf(B.sel), cut ? IT("ed.cut", "Blocks cut") : IT("ed.copied", "Blocks copied")); W.lastCopy = mdOf(B.sel);
+    if (cut) remove(st, () => true);
+  }
+  /** Move the selected blocks past the block above or below them. */
+  function move(st, up) {
+    const [first, last] = edges(), next = up ? first.previousElementSibling : last.nextElementSibling;
+    if (isBlock(next)) { if (up) next.before(...B.sel); else next.after(...B.sel); AFE.commit(st); }
+    paint();
+  }
+  /** Select the block above (d = -1) or below (1); with extend, grow or shrink the selection from its anchor. */
+  function step(st, d, extend) {
+    const all = blocks(st), [first, last] = edges();
+    if (!extend) { const i = all.indexOf(d < 0 ? first : last) + d; if (i >= 0 && i < all.length) select(st, [all[i]]); return; }
+    const ai = all.indexOf(B.anchor), edge = all.indexOf(B.anchor === first ? last : first), ni = Math.max(0, Math.min(all.length - 1, edge + d));
+    select(st, all.slice(Math.min(ai, ni), Math.max(ai, ni) + 1), B.anchor);
+  }
+  /** Esc without modifiers in an editor with no block selected: select the block at the caret. */
+  function startSelection(st, e, stop) {
+    if (e.key !== "Escape" || st.menu || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
+    const s = getSelection(), el = s && s.rangeCount ? topOf(st, s.getRangeAt(0).startContainer) : null; if (!el) return false;
+    stop(); select(st, [el]); return true;
+  }
+  /** What a key does to the selected blocks, or null: Ctrl+C / X / D, Delete, the arrows; Enter, Esc and any typed character end the selection without replacing anything. */
+  function selectionKey(st, e) {
+    const k = e.key, mod = e.ctrlKey || e.metaKey, letter = mod && k && k.toLowerCase(), up = k === "ArrowUp";
+    if (up || k === "ArrowDown") return e.altKey && e.shiftKey ? () => move(st, up) : () => step(st, up ? -1 : 1, e.shiftKey);
+    if (letter === "c" || letter === "x") return () => copy(st, letter === "x");
+    if (letter === "d") return () => duplicate(st);
+    if (k === "Delete" || k === "Backspace") return () => remove(st);
+    return k === "Escape" || k === "Enter" || !(mod || /^(Shift|Control|Alt|Meta)$/.test(k)) ? () => clear(true) : null;
+  }
   /** Block selection keys in a page editor (AFE.registerKey): Esc selects the block at the caret; with blocks selected, arrows move / extend, Ctrl+C / X / D, Delete, Alt+Shift+arrows move them, Enter or Esc go back to typing. @returns {boolean} whether it handled the key */
   function onKey(st, e) {
     if (!st.ed.closest("#viewBody .afp-seg")) return false;
-    const k = e.key;
-    if (B.st !== st) {
-      if (k !== "Escape" || st.menu || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return false;
-      const s = getSelection(); const el = s && s.rangeCount ? topOf(st, s.getRangeAt(0).startContainer) : null; if (!el) return false;
-      e.preventDefault(); e.stopPropagation(); select(st, [el]); return true;
-    }
-    const all = blocks(st); const first = B.sel[0], last = B.sel[B.sel.length - 1];
     const stop = () => { e.preventDefault(); e.stopPropagation(); };
-    if (k === "Escape" || k === "Enter") { stop(); clear(true); return true; }
-    if ((k === "ArrowUp" || k === "ArrowDown") && e.altKey && e.shiftKey) {
-      stop(); if (k === "ArrowUp") { const prev = first.previousElementSibling; if (prev && !prev.classList.contains("afe-ui")) { prev.before(...B.sel); AFE.commit(st); } } else { const next = last.nextElementSibling; if (next && !next.classList.contains("afe-ui")) { next.after(...B.sel); AFE.commit(st); } }
-      paint(); return true;
-    }
-    if (k === "ArrowUp" || k === "ArrowDown") {
-      stop(); const d = k === "ArrowUp" ? -1 : 1;
-      if (e.shiftKey) { const ai = all.indexOf(B.anchor); const edge = all.indexOf(B.anchor === first ? last : first); let ni = Math.max(0, Math.min(all.length - 1, edge + d)); const [a, b] = ai < ni ? [ai, ni] : [ni, ai]; select(st, all.slice(a, b + 1), B.anchor); }
-      else { const i = all.indexOf(d < 0 ? first : last) + d; if (i >= 0 && i < all.length) select(st, [all[i]]); }
-      return true;
-    }
-    const mod = e.ctrlKey || e.metaKey;
-    if (mod && (k === "c" || k === "C" || k === "x" || k === "X")) {
-      stop(); DX.copy(mdOf(B.sel), (k === "x" || k === "X") ? IT("ed.cut", "Blocks cut") : IT("ed.copied", "Blocks copied")); W.lastCopy = mdOf(B.sel);
-      if (k === "x" || k === "X") { const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(x => x.remove()); AFE.commit(st); if (next && next.isConnected) select(st, [next]); else clear(false); }
-      return true;
-    }
-    if (mod && (k === "d" || k === "D")) { stop(); const copies = B.sel.map(x => { const c = x.cloneNode(true); c.removeAttribute("data-bid"); c.querySelectorAll("[data-bid]").forEach(y => y.removeAttribute("data-bid")); return c; }); last.after(...copies); AFE.commit(st); select(st, copies); return true; }
-    if (k === "Delete" || k === "Backspace") { stop(); const next = last.nextElementSibling || first.previousElementSibling; B.sel.forEach(x => x.remove()); AFE.commit(st); if (next && next.isConnected && !next.classList.contains("afe-ui")) select(st, [next]); else clear(false); return true; }
-    if (mod && !e.altKey && (k === "z" || k === "Z" || k === "y" || k === "Y")) { clear(false); return false; } // undo / redo: the editor's history (js/notes/editor.js), selection ended first
-    if (k === "Shift" || k === "Control" || k === "Alt" || k === "Meta" || mod) return true;
-    stop(); clear(true); return true; // a typed character ends block selection without replacing anything
+    if (B.st !== st) return startSelection(st, e, stop);
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && /^[zy]$/i.test(e.key)) { clear(false); return false; } // undo / redo: the editor's history (js/notes/editor.js), selection ended first
+    const run = selectionKey(st, e); if (run) { stop(); run(); }
+    return true;
   }
   W.selKey = onKey; // AFE.registerKey stub at the old place in js/notes/docs-editor.js
   document.addEventListener("mousedown", e => { if (B.st && !(e.target.closest && e.target.closest("#dxk-btb"))) clear(false); }, true);

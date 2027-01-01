@@ -28,6 +28,7 @@ in several places. By topic:
 | Direct sync between devices | [§5c](#5c-direct-sync-between-devices-steps-p4p7a), [§5d](#5d-devices-per-device-credentials-remote-removal-and-pairing-package-j-devices) |
 | The app: untrusted text, CSP, tabs | [App (`app/`)](#app-app), [Client inbound boundary](#client-inbound-boundary), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("App: records and rendering", "Content Security Policy and third-party code") |
 | Data on the device and the app lock | [Data safety](#data-safety), [App lock (PIN or passphrase)](#app-lock-pin-or-passphrase), [Places on tags and the Nearby list (G14)](#places-on-tags-and-the-nearby-list-g14) |
+| What a break-in can take | [§5j](#5j-assumed-breach-what-a-break-in-can-take) |
 | Plug-ins | [§6](#6-plug-in-sandbox), [Taskwarrior waves A and B (red team round 11)](#taskwarrior-waves-a-and-b-red-team-round-11), [Taskwarrior round 3, sliced import, hook limits (red team round 12)](#taskwarrior-round-3-sliced-import-hook-limits-red-team-round-12), [Taskwarrior round 4: plug-in attributes, user shortcuts, more issue trackers](#taskwarrior-round-4-plug-in-attributes-user-shortcuts-more-issue-trackers) |
 | AI and the MCP connector | [Server, MCP and project features (December 2026)](#server-mcp-and-project-features-december-2026), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026) ("AI session rule") |
 | Desktop and mobile shells | [Round 10 clean-room build, wave D (server and native shells)](#round-10-clean-room-build-wave-d-server-and-native-shells), [Round 10 clean-room wave A: installed fonts, rename in the row, copy actions](#round-10-clean-room-wave-a-installed-fonts-rename-in-the-row-copy-actions), [Wave H: the offline speech engine](#wave-h-the-offline-speech-engine); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("Desktop", "Android") |
@@ -288,6 +289,15 @@ loaded on first use; API in CONTRACT.md "Inbound boundary"). The rule is **allow
 - A refused value is counted under its family (`TrellisInbound.stats()` / `recent()`: family, code, path, time; never the
   value, which may be private or hostile). The caller then does nothing (listeners), shows its generic fallback (a push shows
   the generic reminder text; a refused share field is empty) or reports a plain error (`bad_input`, `bad_file`, `bad_reply`).
+- The JSON of every fetched answer (the sync server, GitHub, GitLab, Dropbox, Planka, photo search) is read with
+  `TrellisInbound.answer`: 16 MiB (64 MiB for a file through the WebDAV relay), depth 64, no prototype keys. A list that can't be
+  read is an error, never an empty list. `app/test/inbound-coverage.test.js` IBC-05 refuses `r.json()`.
+- No pattern may take time that grows with the square of the text: `npm run lint:regex` refuses the shapes it knows and
+  `app/test/regex-speed.test.js` times every pattern of the app and the server on texts made from its own parts. A /regex/ typed in
+  a search is tried one start at a time against the clock (`app/test/search-regex.test.js`), because a saved search can come from
+  someone else.
+- The desktop app asks before it opens a bookmark's file or runs its command, and shows each argument apart. Text with line
+  breaks or invisible characters, which could hide what is approved, is refused (`native13::shown_as_is`).
 - If the validator is missing where it should be loaded, the code that needs it does not use the input (the push handler
   shows the generic reminder; the share target keeps no fields). The only optional use is the server's vendored copy of
   `app/js/integrations/sources.js`, which falls back to SafeJSON's limits.
@@ -316,6 +326,72 @@ rebuilt separately and does not call `TrellisInbound.deepLink` yet. Answers from
 first-party services Trellis calls (accounts, attachments, docs publishing, signalling, recovery, link titles) still use
 SafeJSON's limits and per-field checks, not declared shapes. Integration answers get the generic shape, not one per
 provider. Pasted HTML relies on DOMPurify and the sanitiser above, not on a shape.
+
+#### Input never runs
+
+Notes, imports, synced records, links, answers from other services and everything else that comes from outside is text. It is
+shown, never run. Renderers escape it and the sanitiser cleans rich text (the rows above); under both lies one rule that does
+not depend on a renderer being right, because the browser applies it wherever text would become code
+(`require-trusted-types-for 'script'` in the page's, the server's and the desktop shell's policy; `app/js/security/no-code.js`):
+
+| Where | What is let through |
+| --- | --- |
+| HTML written into the page | the same markup without scripts, `on…` handlers, `srcdoc`, script links, `<base>` and `<meta http-equiv>`; markup that holds none of these is not changed |
+| Text as a script (`eval`, string timers, `on…` attributes, script text) | nothing |
+| Script and worker addresses | the app's own script files and the pinned library files; a `blob:` only when the app's own code made it with `NoCode.codeUrl` |
+| A whole document in a frame (HTML preview, AI mock-up, plug-in) | only through `NoCode.frame`, which refuses a frame that is not sandboxed or could reach this page |
+
+The page's policy allows the plug-in loader by its hash, so its text would run wherever it was planted; it now does nothing
+outside a sandboxed frame. Pages written for the person to keep (HTML export, slides) carry a policy without scripts.
+
+What runs on purpose, and who decides: a plug-in's code, in its own sandboxed frame, after the person added and allowed that
+exact code on this device (section 6); a speech runtime the person chose, checked by its SHA-256; a project bookmark's
+command, in the desktop app, when this computer or a linked one signed it ("Signed bookmarks" below) and after a question
+that shows the exact command each time. None of them starts from a note.
+A browser without Trusted Types (before Safari 26 and Firefox 148) keeps the other layers: the CSP without inline scripts and
+`eval`, the sanitiser and the DOM safety net.
+Tests: `app/test/no-code.smoke.js`, `app/test/no-code.test.js`, `app/test/csp-hashes.test.js`, `app/test/fuzz-sanitizer.smoke.js`.
+
+#### Signed bookmarks
+
+A project bookmark can hold a file path or a command for the desktop app, and bookmarks sync, so their text may come from
+anyone who can write to the library (a stolen sync token, a member of a shared space, a hijacked page). The desktop shell
+therefore opens one only if this computer, or one the person linked to it, signed exactly that text
+(`desktop/src-tauri/src/signed_marks.rs`, `app/js/projects/bookmark-link.js`):
+
+| Point | How |
+| --- | --- |
+| Key | Ed25519, one per computer, made on first use, in the system's keychain under a service name no page command reads. It never leaves the shell; without a usable keychain nothing is signed or opened |
+| Signing | `bookmark_sign` shows the target in a native question, then signs the bookmark's id, kind and target, each with its length in front. A hijacked page can ask, but the person sees what it asks for |
+| Opening | `bookmark_open` checks the signature in the shell, then asks again with the exact target and the name of the computer it was added on. No signature, changed text, another bookmark's signature or an unknown computer: refused, with no way round |
+| Linking | Each computer trusts only keys its person confirmed. Commit, answer, reveal through the synced library, then the same six digits on both screens, each in a native question. Whoever swaps a key on the way must commit before seeing the other nonce, so the digits match once in a million tries, and each try is a question on the screen |
+| The list | `linked-computers.json`, signed by the computer's own key: a list something else wrote counts as empty. Removing a computer stops its bookmarks on this one only |
+
+What it does not do: a signature says where a bookmark was typed, not that it is safe; whoever controls a linked computer, or
+runs programs as the person there, can sign with its key. A task's file link or attachment (`attachment_open_path`) is not
+signed: it opens documents and folders only, never a program, after its own question. Bookmarks added in a browser or on a
+phone are not signed and do not open. Tests: `signed_marks.rs` (signatures, linking, a key swapped on the way, the list),
+`app/test/bookmark-link.smoke.js`, `app/test/wave5-big.smoke.js` W5B-S08, `app/test/no-code.test.js` NCU-04.
+
+#### Known senders
+
+A message's shape says nothing about who sent it, so each channel also names its senders, in code, and refuses anyone else
+before it reads the message. A channel that is not in the list takes nothing.
+
+| Channel | Who may send | Enforced by |
+| --- | --- | --- |
+| Service worker, `message` | a page inside the app's own folder (a shared host can serve other apps from the same origin) | `app/src/lib/inbound.js` `SENDERS`, "page" |
+| Page, service-worker messages | this app's service worker | `SENDERS`, "worker" |
+| BroadcastChannel (changed records, lock, encryption switched, Trello sign-in) | a page of this origin; the browser names no sender, so a message only makes the tab read its own storage again, lock or reload, and a Trello token is taken only by the tab that started the sign-in | `SENDERS`, "tab"; `trello-handoff.js` `waiting` |
+| Plug-in calls; the web clipper | the running plug-in's own frame; the window that opened the clipper, with its nonce | `plugin-runner.js`, `export-zip.js` |
+| Workers | the page that started them (the browser gives nobody else the port) | the browser |
+| Desktop events | the shell, to the main window by name; the capture window may emit nothing and hands over its text with one command | `desktop/src-tauri/capabilities/`, `SENDERS`, "shell" |
+| Message bus between server processes | the roles named for the topic (`from` in `server/src/bus/topics.js`): only the control node announces a new map, only a server queues mail, webhooks and pushes, a proxy publishes nothing | `server/src/bus/index.js`, when sending and, from the signed envelope, when receiving |
+| The app's data store and security stages | the named origins; the named files | `app/js/core/store.js`, `Pipes.claimSecurity` |
+
+What this does not do: another page of the same origin can post on a BroadcastChannel (it can also read the app's storage, so
+host the app on an origin of its own), and a server process that holds `TRELLIS_BUS_KEY` can name any role in its envelopes.
+Tests: `app/test/known-senders.test.js`, `server/test/bus-core.test.js` BC-04 and BC-13, `scripts/build-web.test.js`.
 
 ### Data safety
 
@@ -492,10 +568,14 @@ each sealed batch, the HLC node id of the device that sent it and its batch coun
 syncs, as before, but per batch), the salt and KDF
 parameters, client IP addresses, and the "tracking yes/no" bit. Large-attachment blobs uploaded while encryption is on are
 sealed, but their size, when they are uploaded, and whether two attachments are the same file (deterministic sealing, so
-the server stores a file once) still show. Blobs uploaded before encryption was turned on stay on the server in the clear
-under their plaintext SHA-256 until they are removed on the server (they are not re-encrypted). Smaller
-attachments kept inside task records travel in the sealed snapshot; files the server receives directly (capture audio,
-e-mail in, the REST attachments API) are not covered by E2E.
+the server stores a file once) still show. Files the server took before encryption was turned on, or under an
+older key (large attachments, page versions, voice notes sent to `/v1/capture`), are sealed again after a sync
+(app/js/tasks/attachments-reseal.js): by the device that attached them at once, by any other after a day; the old copy is
+deleted three days later, so it stays readable on the server until then (reseal-plain.smoke.js RSP-01). Smaller
+attachments kept inside task records travel in the sealed snapshot. Files put on the server directly through the REST
+attachments API and that no record names as above are not covered by E2E. When a library becomes encrypted the server also
+drops the webhook events still waiting, which held task titles and notes (e2e-leftovers.test.js ELO-01). Backups made
+before then keep what they held.
 
 **What E2E does not protect against:** a provider that withholds data or serves the newest copy it has to some devices only
 (denial of service, not forgery): the counter catches an older or different copy from a writer the device has seen, and
@@ -1464,6 +1544,74 @@ message to a dead-letter queue after `TRELLIS_BUS_RETRY_ATTEMPTS` (RabbitMQ: the
 Residual: the outbox is per process and is not copied to an HA standby (§5e), so a primary lost with its disk loses what
 was still queued in it.
 
+### 5j. Assumed breach: what a break-in can take
+
+The sections above keep people out. This one limits what someone who is already in can take, and tells the owner. The design,
+its order and what it does not stop are in [ASSUMED-BREACH.md](ASSUMED-BREACH.md).
+
+**Notices and the reading ledger** (`server/src/access-watch.js`, `GET /v1/access`, app `js/sync/access-ui.js`). For every
+secret that opens a library from outside (API, capture, MCP, calendar, contacts, webhook and e-mail secrets) the server keeps
+counts per day for 30 days: requests, bytes read, whole copies, the busiest hour, and coarse networks (/24 or /48), never a
+title, a path or a full address. The owner's devices are told when a secret is made, is used from a new network (a secret
+that moves between networks by nature goes quiet after five), copies the whole library, or reads far more than usual; at
+most ten notices an hour per library. The same goes to the audit log (`access.*`) and `trellis_access_notices_total`. A
+device's own reading is not reported: a phone changes networks all day, and a first sync is a full copy.
+
+**Limits.** A reading secret that passes its budget is paused and refused with `403 secret_paused` on every route until the
+owner resumes or revokes it; the answer under way when it passes is still finished. An API token needs the `library`
+permission, which the token form leaves unticked, to take the library at once (`/v1/data`, `/v1/delta`). A token or MCP secret
+made without an expiry ends after 90 days. Devices and the library's own key are never paused, so a limit never stops the
+owner from saving.
+
+**Desktop passwords the page never sees** (`desktop/src-tauri/src/held_secrets.rs`). The WebDAV password and the AI key are in
+a keychain service no page command reads. The page names one in `http_request`; the shell adds it as the one header it may
+go in, for the origin it was saved for, and a redirect to another origin drops it. Another origin needs a yes in a native
+dialog. Script in the page can still use them against their own service while the app is open, and still reads the other
+secrets ([ASSUMED-BREACH.md](ASSUMED-BREACH.md) stage 6 lists them).
+
+**Cut everything off** (`POST /v1/access/cut-off`, Settings → Sync → Devices) revokes every such secret at once, signs the
+other devices out if asked (they keep their data), and stops what the server sends out for the library: webhooks, before-write
+hooks and integrations wait until the owner lets them run again. Push reminders to the owner's own devices and reading a
+mailbox go on. Only a full sign-in may do this, never a token.
+
+**Pictures from other sites, desktop app.** An image's address can carry data out as well as a request, so the desktop
+page's policy lets it load none (`img-src 'self' data: blob:`). `js/platform/desktop-images.js` asks the shell instead, which
+fetches only from a host the person approved for pictures in a native dialog (`image_fetch`, `trustedImageHosts` in
+`desktop.json`; every redirect hop too; the answer must be a picture). An approval for pictures opens nothing else. A
+picture nobody approved stays a box that names its site and asks when clicked. The note keeps the real address.
+
+**Only contact the places I use** (Settings → General, off by default; `js/security/host-lock.js`). A second content policy
+is added to the page with only the hosts set up in settings and those the person added. Browsers apply the strictest of all
+policies and never drop one while the page is open, so requests, beacons, sockets, pictures, sounds and documents to any other
+host are refused even for script that edits the list or the policy tag. The phone app's own requests ask the same list
+before every hop. Refused hosts are shown with an Add button; the list stays on the device and never syncs.
+
+**Hosts the server may contact.** `TRELLIS_SYNC_OUTGOING_HOSTS` is checked in `safe-fetch.js`, before a name is looked up, for
+every outgoing request of a library, and for mail folders. The Helm chart's `networkPolicy.egress` lets pods reach DNS, each
+other and public addresses on named ports only. Both are off by default.
+
+**Decoys** (`server/src/decoy.js`). The server leaves `_admin-token.txt` in its data directory, and so in every backup; the
+owner can make others and leave them where only a thief would look. They look like API tokens and open nothing. One that is
+tried gets the answer of any wrong token, the owner's devices and the audit log are told (`secret-decoy`), and every token
+and secret address is refused from that address (IPv6: its /64) for a day. Devices and the library's own key are not, so a
+decoy can't be used to lock the owner out. A thief who reads and tries nothing is not seen.
+
+**A stolen disk or backup** opens less when the operator sets three things, all off by default. `TRELLIS_SYNC_SEAL_KEY_FILE`
+keeps the key of stored integration credentials outside the data directory; the values are sealed again with a new key, so
+the one in an older backup opens none of them. `backup --seal` seals a backup to a public key whose private half the server
+never has (`server/src/backup-seal.js`: X25519, HKDF-SHA256, AES-256-GCM for each file; names hidden, sizes not; secret, not
+signed). `TRELLIS_SYNC_AUDIT_HEAD_URL` sends the audit log's newest hash elsewhere, and `audit verify --head` then shows a log
+that was rewritten or cut. Whoever controls the running server can still use the keys it has while they are there.
+
+**Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
+stays copied; an approved picture host sees what is asked of it. With the switch off, a browser page may load images from any
+host. With it on, script in the page can still make the browser open an address (no policy stops that), use WebRTC, or edit
+the stored list for the next start; in the phone app, script in the page can call the native request itself.
+
+Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`, `host-lock.smoke.js` HL-01 to HL-05, `outgoing-hosts.test.js` OUT-01 to
+OUT-04, `k8s.test.js` OOPS-K14, `decoy.test.js` DCY-01 to DCY-05,
+`sealed-secrets.test.js` SS-06 and SS-07, `backup-seal.test.js` BSL-01 to BSL-04, `audit-anchor.test.js` AAN-01 to AAN-03.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -1797,8 +1945,9 @@ informational issues. All are fixed with regression tests, except the residuals 
   red-team fixes; the server policy should then be kept in line with that meta tag.
 - `style-src 'unsafe-inline'` (the app styles elements inline) and `connect-src *` (user-configured endpoints) in the web
   app's CSP.
-- Task-source tokens, webhook signing secrets and the Slack URL are stored in plain text on the server (file mode 0600): the
-  server needs them to call those services. Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
+- Task-source tokens, webhook signing secrets and the Slack URL are stored sealed on the server (server/src/sealed-secrets.js,
+  file mode 0600), but the server can open them: it needs them to call those services. Its key lies in the data directory
+  unless `TRELLIS_SYNC_SEAL_KEY_FILE` names another place (section 5j). Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
   `TRELLIS_SYNC_TOKEN_HASHES`).
 - Client secrets in the browser (sync server token and device credential, WebDAV password, remembered sync keys, the AI key,
   pull-request tokens) are sealed in the secrets vault under a non-extractable IndexedDB device key (in the apps the sync
@@ -1865,7 +2014,9 @@ informational issues. All are fixed with regression tests, except the residuals 
   kills the process group and a removed temporary directory.
 - A published page is public to anyone who has its link (the link is the only credential; it can be rotated or expire). The
   copy on the server is readable by the server operator even when the library is end-to-end encrypted. Form answers from an
-  encrypted library wait unencrypted on the server until the device fetches them.
+  encrypted library wait on the server sealed to a key that only the library's devices can open (server/src/form-seal.js).
+  The running server still sees each answer as it arrives, and a form published before this, or while the sync key was
+  locked, keeps its answers readable until a device that holds the key next looks for answers and publishes it again.
 - Embeds (`app/js/notes/docs-embeds.js`) load third-party players only after a click, in sandboxed frames without
   `allow-same-origin`; once loaded, the provider sees the viewer's address like any web page would.
 - The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but
@@ -1973,7 +2124,7 @@ informational issues. All are fixed with regression tests, except the residuals 
   503 while App Lock is locked or the window isn't ready; the shell waits at most 5 s for the app's answer and passes only
   a fixed list of response headers. Requests run through the app's own functions (undo, recurrence, sync stamps as for a
   click). The token and port live in `desktop.json` (device only).
-- **Opening local files (N8).** `bookmark_open_path` and `attachment_open_path` resolve symlinks and look at the actual file:
+- **Opening local files (N8).** `bookmark_open` and `attachment_open_path` resolve symlinks and look at the actual file:
   documents, media and folders open with the default app after the native confirmation; programs, scripts, shortcut and
   link files, bundles, installers, HTML / SVG / XML and unknown types are shown in their folder instead (on Unix also any
   file with an executable bit); UNC, `smb:`, `nfs:` and device paths are refused. In the page, `W13D.safeHref` refuses
@@ -2083,7 +2234,7 @@ informational issues. All are fixed with regression tests, except the residuals 
 - **Custom CSS escapes.** The CSS snippet cleaner (and the "Make it real" style cleaner) decodes every escape before it
   matches, hex escapes and `\x` alike (only escaped quotes, braces, backslashes and line breaks stay, which can't spell a
   function name), so `image\-set("https://…" 1x)` and `-webkit-image\-set(` are removed like their plain spelling and an
-  attribute-selector exfiltration can't load a remote image (CSP `img-src` allows any https image). `app/js/notes/zettel-more-ui.js`
+  attribute-selector exfiltration can't load a remote image (in a browser CSP `img-src` allows any https image; the desktop app loads none, §5j). `app/js/notes/zettel-more-ui.js`
   `clean`, `app/js/ai/ai-canvas.js` `cssClean`, ZKX-12, AIB-05.
 - **Web clipper opener.** Any site can open `?clip=1`, so the bookmarklet makes a random nonce on the page, passes it in the
   URL fragment and in its message; the app takes only the first message from its opener carrying that nonce (another site

@@ -37,7 +37,7 @@ describe("R12 before-write hook: purges, per-request bound, fail closed", () => 
   let h, hk, api, mcpPath;
   before(async () => {
     hk = await hookServer(); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
-    api = (await h.api("POST", "/v1/api-tokens", { body: { label: "integration", scopes: ["read", "write"] } })).json.token;
+    api = (await h.api("POST", "/v1/api-tokens", { body: { label: "integration", scopes: ["read", "write", "library"] } })).json.token;
     mcpPath = (await h.api("POST", "/v1/mcp-url")).json.mcp.path;
     const s = await h.api("PUT", "/v1/hooks/before", { body: { url: hk.base + "/before" } }); assert.equal(s.status, 200, s.text);
   });

@@ -32,8 +32,8 @@ const Search = (() => {
     let s = String(md || "");
     const ix = ZKon() && ZK.index ? ZK.index() : null;
     s = s.replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1");
-    s = s.replace(/\[\[([^\]\n]+)\]\]/g, (m, inner) => { if (ix && ZK.core && ZK.core.parseLinks) { const l = ZK.core.parseLinks(m)[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (q) return l.alias || l.rest || AFP.titleOf(q); } const bar = inner.indexOf("|"); return bar >= 0 ? inner.slice(bar + 1) : inner; });
-    s = s.replace(/```[^\n]*\n?/g, " ").replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/gm, "").replace(/\s\^[a-z0-9]{4,12}$/gm, "").replace(/(\*\*|__|~~|==|`)/g, "").replace(/(^|\s)[*_](\S)/g, "$1$2").replace(/(\S)[*_](?=\s|$|[.,;:!?])/g, "$1");
+    s = s.replace(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, (m, inner) => { if (ix && ZK.core && ZK.core.parseLinks) { const l = ZK.core.parseLinks(m)[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (q) return l.alias || l.rest || AFP.titleOf(q); } const bar = inner.indexOf("|"); return bar >= 0 ? inner.slice(bar + 1) : inner; });
+    s = s.replace(/```[^\n]*\n?/g, " ").replace(/!?\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "$1").replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?)/gm, "").replace(/\s\^[a-z0-9]{4,12}$/gm, "").replace(/(\*\*|__|~~|==|`)/g, "").replace(/(^|\s)[*_](\S)/g, "$1$2").replace(/(\S)[*_](?=\s|$|[.,;:!?])/g, "$1");
     return s;
   }
   const tagRe = /(^|[\s(,;])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)/gu;

@@ -1,5 +1,5 @@
 //! The guarded native HTTP of the desktop shell (clean code audit TOOL-09: moved out of src/lib.rs unchanged): the
-//! `http_request` and `fetch_ics` commands, the address checks behind them (no link-local, metadata or reserved
+//! `http_request`, `fetch_ics` and `image_fetch` commands, the address checks behind them (no link-local, metadata or reserved
 //! addresses; private and loopback ones only for an approved host; the connection pinned to the checked addresses),
 //! the native approval prompt and the redirect and size limits. Loaded by src/lib.rs (`mod net_fetch`); tested by the
 //! crate's unit tests in src/lib.rs (`cargo test --lib`) and app/test/redteam-client.smoke.js RTC-05.
@@ -22,10 +22,14 @@ use super::*;
 //    may then redirect to another public https host without a new prompt (each hop is still checked).
 //  - Redirects are followed here (at most 5), each hop checked again; Authorization / cookies are dropped when the origin changes.
 //  - The response is capped while it streams (25 MB; calendars 10 MB).
-// Approvals are remembered in desktop.json ("trustedHosts", "trustedFeedHosts"). Only the main window may call these commands (capabilities/).
+//  - Pictures from other sites come through here too (image_fetch: GET only, the body must be a picture), because an image's
+//    address can carry data out as well as any request: the page's own policy (tauri.conf.json img-src) loads none. Their
+//    hosts are approved on their own ("trustedImageHosts"), every redirect hop included.
+// Approvals are remembered in desktop.json ("trustedHosts", "trustedFeedHosts", "trustedImageHosts"). Only the main window may call these commands (capabilities/).
 
 pub(crate) const HTTP_MAX: usize = 25 * 1024 * 1024;
 pub(crate) const ICS_MAX: usize = 10 * 1024 * 1024;
+pub(crate) const IMAGE_MAX: usize = 20 * 1024 * 1024;
 pub(crate) const MAX_REDIRECTS: usize = 5;
 /// Hosts approved together, so one prompt covers a service that spans several (Google sign-in and Drive sync).
 pub(crate) const HOST_GROUPS: &[&[&str]] = &[&["oauth2.googleapis.com", "www.googleapis.com"]];
@@ -41,12 +45,34 @@ pub(crate) fn host_group(host: &str) -> Vec<String> {
 }
 
 /// What a request is for: any `http_request` call, or a calendar feed whose body is checked to be an iCalendar document
-/// (FeedHop: a redirect hop of a feed whose first address the person approved).
+/// (FeedHop: a redirect hop of a feed whose first address the person approved), or a picture whose body is checked to be one
+/// (Image: asks for the host; ImageQuiet: refused instead of asking, for pictures nobody clicked).
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub(crate) enum Purpose {
     Any,
     Feed,
     FeedHop,
+    Image,
+    ImageQuiet,
+}
+
+impl Purpose {
+    fn picture(self) -> bool {
+        matches!(self, Purpose::Image | Purpose::ImageQuiet)
+    }
+}
+
+/// Whether `bytes` are a picture a page can show: PNG, JPEG, GIF, WebP, BMP, AVIF, or an SVG served as one. The answer of any
+/// other address never reaches the page through image_fetch.
+pub(crate) fn is_picture(bytes: &[u8], content_type: &str) -> bool {
+    let at = |i: usize, magic: &[u8]| bytes.get(i..i + magic.len()) == Some(magic);
+    at(0, b"\x89PNG\r\n\x1a\n")
+        || at(0, b"\xff\xd8\xff")
+        || at(0, b"GIF8")
+        || (at(0, b"RIFF") && at(8, b"WEBP"))
+        || at(0, b"BM")
+        || at(4, b"ftypavif")
+        || (content_type.to_ascii_lowercase().starts_with("image/svg+xml") && at(0, b"<"))
 }
 
 /// Addresses never reached, approved or not. The special-purpose ranges are kept in step with the app's
@@ -174,7 +200,9 @@ pub(crate) fn check_target(u: &url::Url, reads: bool, purpose: Purpose, approved
     if need == Need::Go && !approved {
         let builtin = reads && (purpose == Purpose::FeedHop || BUILTIN_READ_URLS.contains(&u.as_str()));
         if !builtin {
-            need = Need::Approve(if purpose != Purpose::Any {
+            need = Need::Approve(if purpose.picture() {
+                format!("Trellis wants to show pictures from {host}. That site then sees when they are shown.")
+            } else if purpose != Purpose::Any {
                 format!("Trellis wants to read a calendar feed from {host}.")
             } else if reads {
                 format!("Trellis wants to fetch data from {host}.")
@@ -219,24 +247,30 @@ pub(crate) async fn resolve(u: &url::Url) -> Result<Vec<std::net::SocketAddr>, S
         .map_err(|e| format!("DNS: {e}"))
 }
 
-/// Whether the person approved `host` (for a feed: as a general host or as a calendar source).
+/// Whether the person approved `host` (for a feed or a picture: as a general host, or for that purpose).
 pub(crate) fn host_approved(app: &AppHandle, host: &str, purpose: Purpose) -> bool {
     let st = app.state::<AppState>();
     let cfg = st.config.locked();
     let has = |l: &Option<Vec<String>>| l.as_ref().is_some_and(|v| v.iter().any(|h| h == host));
-    has(&cfg.trusted_hosts) || (purpose != Purpose::Any && has(&cfg.trusted_feed_hosts))
+    has(&cfg.trusted_hosts)
+        || match purpose {
+            Purpose::Any => false,
+            Purpose::Feed | Purpose::FeedHop => has(&cfg.trusted_feed_hosts),
+            Purpose::Image | Purpose::ImageQuiet => has(&cfg.trusted_image_hosts),
+        }
 }
 
 /// Native dialog: only the person can approve a host; a script can't click it.
 pub(crate) async fn approve_host(app: &AppHandle, host: &str, reason: &str, purpose: Purpose) -> Result<bool, String> {
     let st = app.state::<AppState>();
-    if st.net_denied.locked().contains(host) {
+    if purpose == Purpose::ImageQuiet || st.net_denied.locked().contains(host) {
         return Ok(false);
     }
     let a = app.clone();
-    let feed = purpose != Purpose::Any;
-    let names = if feed { vec![host.to_string()] } else { host_group(host) };
-    let msg = if feed {
+    let names = if purpose != Purpose::Any { vec![host.to_string()] } else { host_group(host) };
+    let msg = if purpose.picture() {
+        format!("{reason}\n\nAllow pictures from {host}?")
+    } else if purpose != Purpose::Any {
         format!("{reason}\n\nAllow Trellis to read calendar feeds from {host}? Only allow calendars you subscribed to yourself.")
     } else {
         format!("{reason}\n\nAllow Trellis to use {}? Only allow addresses you set up yourself (your sync server, WebDAV folder, Google Drive, AI endpoint, calendar or issue tracker).", names.join(", "))
@@ -257,11 +291,12 @@ pub(crate) async fn approve_host(app: &AppHandle, host: &str, reason: &str, purp
     if ok {
         let cfg = {
             let mut c = st.config.locked();
-            let list = if feed {
-                c.trusted_feed_hosts.get_or_insert_with(Vec::new)
-            } else {
-                c.trusted_hosts.get_or_insert_with(Vec::new)
-            };
+            let list = match purpose {
+                Purpose::Any => &mut c.trusted_hosts,
+                Purpose::Feed | Purpose::FeedHop => &mut c.trusted_feed_hosts,
+                Purpose::Image | Purpose::ImageQuiet => &mut c.trusted_image_hosts,
+            }
+            .get_or_insert_with(Vec::new);
             for h in names {
                 if !list.contains(&h) {
                     list.push(h);
@@ -438,8 +473,15 @@ pub(crate) async fn http_request(
     url: String,
     headers: Option<HashMap<String, String>>,
     body: Option<String>,
+    secret: Option<crate::held_secrets::SecretUse>,
 ) -> Result<HttpResponse, String> {
-    let f = guarded_fetch(&app, &method, &url, headers.unwrap_or_default(), body, 45, HTTP_MAX, Purpose::Any).await?;
+    let mut headers = headers.unwrap_or_default();
+    if let Some(s) = &secret {
+        let (name, value) = crate::held_secrets::header(&app, &url, s).await?;
+        headers.retain(|k, _| !k.eq_ignore_ascii_case(&name));
+        headers.insert(name, value);
+    }
+    let f = guarded_fetch(&app, &method, &url, headers, body, 45, HTTP_MAX, Purpose::Any).await?;
     Ok(HttpResponse {
         status: f.status,
         headers: f.headers,
@@ -469,4 +511,21 @@ pub(crate) async fn fetch_ics(app: AppHandle, url: String) -> Result<String, Str
         return Err("That address did not return a calendar (.ics).".into());
     }
     Ok(text)
+}
+
+/// A picture from another site, for app/js/platform/desktop-images.js. `ask`: the person clicked it, so an unapproved host
+/// is asked for; otherwise it is refused and the page shows the picture as not loaded.
+#[tauri::command]
+pub(crate) async fn image_fetch(app: AppHandle, url: String, ask: bool) -> Result<tauri::ipc::Response, String> {
+    let mut h = HashMap::new();
+    h.insert("Accept".to_string(), "image/*".to_string());
+    let purpose = if ask { Purpose::Image } else { Purpose::ImageQuiet };
+    let f = guarded_fetch(&app, "GET", &url, h, None, 30, IMAGE_MAX, purpose).await?;
+    if !(200..300).contains(&f.status) {
+        return Err(format!("HTTP {}", f.status));
+    }
+    if !is_picture(&f.bytes, f.headers.get("content-type").map_or("", String::as_str)) {
+        return Err("That address did not return a picture.".into());
+    }
+    Ok(tauri::ipc::Response::new(f.bytes))
 }

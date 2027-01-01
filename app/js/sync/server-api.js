@@ -18,7 +18,7 @@
   async function api(path, o = {}) {
     const srv = await server(); if (!srv) throw Object.assign(new Error(IT("noServer", "Connect a Trellis Sync server first (Settings → Sync).")), { code: "no_server" });
     const r = await F()(srv.base + path, { method: o.method || "GET", headers: Object.assign({ Authorization: "Bearer " + srv.token }, o.body ? { "Content-Type": "application/json" } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
-    let j = null; try { j = await r.json(); } catch (e) {}
+    const j = await TrellisInbound.answer("server.api", r);
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "HTTP " + r.status), { status: r.status });
     return j || {};
   }
@@ -32,8 +32,8 @@
      API TOKENS (Settings → Sync): create, list, revoke
      ====================================================================== */
   const TK = { list: null, err: "", busy: false, made: null, loadedFor: null };
-  /** The token scopes offered (read, write, capture) with their labels and explanations. */
-  const SCOPES = () => [["read", IT("scRead", "Read"), IT("scReadSub", "List and read tasks, projects, pages and attachments")], ["write", IT("scWrite", "Write"), IT("scWriteSub", "Create, change, complete and delete")], ["capture", IT("scCapture", "Capture"), IT("scCaptureSub", "Only add to the Inbox (POST /v1/capture)")]];
+  /** The token scopes offered (read, write, capture, library) with their labels and explanations. */
+  const SCOPES = () => [["read", IT("scRead", "Read"), IT("scReadSub", "List and read tasks, projects, pages and attachments")], ["write", IT("scWrite", "Write"), IT("scWriteSub", "Create, change, complete and delete")], ["capture", IT("scCapture", "Capture"), IT("scCaptureSub", "Only add to the Inbox (POST /v1/capture)")], ["library", IT("scLibrary", "Whole library"), IT("scLibrarySub", "With Read: copy everything at once, as the trellis command does for an encrypted library")]];
   /** Load the account's API tokens from the server (once per server unless force). */
   async function loadTokens(force) {
     const srv = await server(); if (!srv) { TK.list = null; TK.loadedFor = null; refreshSet(); return; }

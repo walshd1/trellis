@@ -33,15 +33,15 @@ const TrellisPow = (() => {
   }
   /** Ask the server for a challenge of kind (signup, reset, …). */
   async function fetchChallenge(server, kind) {
-    const r = await fetch(String(server).replace(/\/+$/, "") + "/v1/abuse/challenge?kind=" + encodeURIComponent(kind), { cache: "no-store" });
+    const r = await fetch(String(server).replace(/(?<!\/)\/+$/, "") + "/v1/abuse/challenge?kind=" + encodeURIComponent(kind), { cache: "no-store" });
     if (!r.ok) throw new Error(LX("pow.unavailable", "The server did not send a check ({status}).", { status: r.status }));
-    return r.json();
+    return TrellisInbound.answer("server.api", r, null, { must: true });
   }
   /** Send once; on a proof-of-work answer solve it and send again with the solution (see the header). */
   async function withPow(send, o = {}) {
     const r = await send({});
     if (r.status !== 401) return r;
-    let j = null; try { j = await r.clone().json(); } catch (e) { return r; }
+    const j = await TrellisInbound.answer("server.api", r.clone());
     if (!j || !j.challenge || (j.code !== "pow_required" && j.code !== "pow_invalid")) return r;
     const sol = await solve(j.challenge.challenge, j.challenge.bits, o);
     return send({ "X-Trellis-Pow": sol });

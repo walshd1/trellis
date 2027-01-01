@@ -1,19 +1,21 @@
 //! Opening local files and running bookmark commands (TOOL-09, step 3, moved from lib.rs unchanged): a bookmark's or an
 //! attachment's path is classified by the file itself (native13::classify) and opened, shown in its folder or refused,
 //! always behind a native confirmation; a bookmark command runs only after the same confirmation. Loaded by lib.rs
-//! (`mod local_open`); its commands are listed there as `local_open::…`. Tests: native13's classify tests,
-//! app/test/wave5-big.smoke.js (bookmark_run), app/test/redteam-client.smoke.js RTC-05.
+//! (`mod local_open`); its commands are listed there as `local_open::…`. What the question shows is checked first
+//! (native13::shown_as_is, command_line). Bookmarks come through src/signed_marks.rs (bookmark_open). Tests: native13's
+//! classify tests and what_a_question_shows, app/test/wave5-big.smoke.js W5B-S08, app/test/redteam-client.smoke.js RTC-05.
 
 use super::*;
 
-// Super Productivity-style bookmarks (js/wave5-big.js). The web app asks once per bookmark; this shell also shows a native
-// confirmation every time, so nothing opens or runs without the person seeing the exact target here.
+// Super Productivity-style bookmarks (js/projects/bookmarks.js). src/signed_marks.rs first checks which computer signed a
+// bookmark; then a native confirmation every time, so nothing opens or runs without the person seeing the exact target.
 
 /// Round 10 (N8): open a local file or folder after checking the actual file, not its label (native13::classify):
 /// documents, media and folders open with the default app; programs, scripts, shortcuts, bundles, installers and unknown
 /// types are shown in their folder instead; network and device paths are refused. Always behind a native confirmation.
+/// `from`: for a bookmark, which computer it was added on.
 #[cfg(desktop)]
-pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str) -> Result<bool, String> {
+pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str, from: &str) -> Result<bool, String> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let raw = path.trim().to_string();
     if native13::classify_str(&raw) == OpenKind::Refuse {
@@ -37,6 +39,9 @@ pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str) -> Resu
         return Err("Network and device paths can't be opened from Trellis. Copy the file to this computer first.".into());
     }
     let shown = std::fs::canonicalize(&expanded).unwrap_or(expanded);
+    if !native13::shown_as_is(&shown.to_string_lossy(), 4096) {
+        return Err("This path has hidden characters or line breaks, so Trellis can't show you what it would open".into());
+    }
     let msg = if kind == OpenKind::Reveal {
         format!(
             "This kind of file can run programs or is of an unknown type, so Trellis will show it in its folder instead of opening it.\n\n{}",
@@ -45,6 +50,7 @@ pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str) -> Resu
     } else {
         format!("Open this file or folder?\n\n{}", shown.display())
     };
+    let msg = if from.is_empty() { msg } else { format!("{msg}\n\n{from}") };
     let ok = app
         .dialog()
         .message(msg)
@@ -63,17 +69,11 @@ pub(crate) async fn open_local(app: &AppHandle, path: &str, title: &str) -> Resu
     Ok(true)
 }
 
-#[cfg(desktop)]
-#[tauri::command]
-pub(crate) async fn bookmark_open_path(app: AppHandle, path: String) -> Result<bool, String> {
-    open_local(&app, &path, "Trellis bookmark").await
-}
-
 /// Round 10 (N8): a task's file link or local attachment path; the same checks as bookmarks.
 #[cfg(desktop)]
 #[tauri::command]
 pub(crate) async fn attachment_open_path(app: AppHandle, path: String) -> Result<bool, String> {
-    open_local(&app, &path, "Trellis attachment").await
+    open_local(&app, &path, "Trellis attachment", "").await
 }
 
 /// Round 10 (N8): what opening this path would do ("open", "reveal" or "refuse"), for the web app's notice.
@@ -82,18 +82,20 @@ pub(crate) fn path_open_kind(path: String) -> OpenKind {
     native13::classify(Path::new(path.trim()))
 }
 
+/// Run a bookmark's command (its words) after a question; `from` says which computer it was added on. Called only by
+/// signed_marks::bookmark_open, once the signature is checked.
 #[cfg(desktop)]
-#[tauri::command]
-pub(crate) async fn bookmark_run(app: AppHandle, program: String, args: Vec<String>) -> Result<bool, String> {
+pub(crate) fn run_command(app: &AppHandle, words: &[String], from: &str) -> Result<bool, String> {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-    let program = program.trim().to_string();
-    if program.is_empty() || args.len() > 64 {
+    let Some((program, args)) = words.split_first().filter(|(p, a)| !p.trim().is_empty() && a.len() <= 64) else {
         return Err("Enter a command".into());
-    }
-    let shown = std::iter::once(program.clone()).chain(args.iter().cloned()).collect::<Vec<_>>().join(" ");
+    };
+    let Some(shown) = native13::command_line(program, args) else {
+        return Err("This command is too long or has hidden characters, so Trellis can't show you what it would run".into());
+    };
     let ok = app
         .dialog()
-        .message(format!("Run this command?\n\n{}\n\nIt runs with your account's permissions.", shown))
+        .message(format!("Run this command?\n\n{shown}\n\n{from} It runs with your account's permissions."))
         .title("Trellis bookmark")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::OkCancel)
@@ -101,8 +103,8 @@ pub(crate) async fn bookmark_run(app: AppHandle, program: String, args: Vec<Stri
     if !ok {
         return Ok(false);
     }
-    std::process::Command::new(&program)
-        .args(&args)
+    std::process::Command::new(program)
+        .args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
@@ -113,18 +115,6 @@ pub(crate) async fn bookmark_run(app: AppHandle, program: String, args: Vec<Stri
 
 #[cfg(not(desktop))]
 #[tauri::command]
-pub(crate) fn bookmark_open_path(_path: String) -> Result<bool, String> {
-    Err("Not available on this device".into())
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
 pub(crate) fn attachment_open_path(_path: String) -> Result<bool, String> {
-    Err("Not available on this device".into())
-}
-
-#[cfg(not(desktop))]
-#[tauri::command]
-pub(crate) fn bookmark_run(_program: String, _args: Vec<String>) -> Result<bool, String> {
     Err("Not available on this device".into())
 }

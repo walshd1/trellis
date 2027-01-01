@@ -471,7 +471,7 @@ const ParseCore = (() => {
   /** A list of weekday names ("mon, wed and fri", plurals allowed) as sorted unique day numbers; null when any part is
    * not a weekday. */
   const parseWdl = s => {
-    const parts = s.split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean);
+    const parts = s.split(/(?:(?<!\s)\s+)?(?:,|&|\band\b)\s*/i).filter(Boolean);
     const out = [];
     for (const p of parts) { const i = wdi(p.replace(/s$/i, "")); if (i < 0) return null; if (!out.includes(i)) out.push(i); }
     return out.length ? out.sort((a, b) => a - b) : null;
@@ -596,77 +596,75 @@ const ParseCore = (() => {
   const spCycle = u => u.startsWith("day") ? "day" : u.startsWith("week") ? "week" : u.startsWith("month") ? "month" : "year";
   // Leading time phrase of a remainder ("3pm", "19:00"), returns {time, len} or null
   const spLeadTime = (rest, C) => { const lead = rest.match(/^\s*/)[0].length; const t = matchStart(TPof(C), rest.slice(lead), C); return t ? { time: t.val, len: lead + t.len } : null; };
-  /** Parse the content after "@". Returns {due, rule, len} or null. */
-  function spDue(content, C) {
-    const nowHm = hm(C.now);
-    const rep = SP_REPEAT.exec(content);
-    if (rep) {
-      const R = (freq, interval, extra) => Object.assign({ freq, interval: interval || 1 }, extra || {}, { strategy: "strict", ends: { type: "never" } });
-      let rule, first = C.today;
-      const bare = rep[1] && rep[1].toLowerCase(), unit = rep[2] && rep[2].toLowerCase(), n = rep[3] ? +rep[3] : 1, iunit = rep[4] && rep[4].toLowerCase();
-      const nextWdDate = wd => nextWd(C.today, wd, false);
-      if (iunit) {
-        const wd = spWd(iunit);
-        if (wd >= 0 && !/^(days?|weeks?|months?|years?)$/.test(iunit)) { rule = R("week", n, { byDay: [wd] }); first = nextWdDate(wd); }
-        else rule = R(spCycle(iunit), n, spCycle(iunit) === "week" ? { byDay: [C.today.getDay()] } : null);
-      } else if (bare) rule = R(bare === "daily" ? "day" : bare === "weekly" ? "week" : bare === "monthly" ? "month" : "year", 1, bare === "weekly" ? { byDay: [C.today.getDay()] } : null);
-      else if (/^(weekday|workday)s?$/.test(unit)) { rule = R("week", 1, { byDay: [1, 2, 3, 4, 5] }); first = firstOcc(rule, C.today); }
-      else if (/^\d/.test(unit)) {
-        const dom = parseInt(unit, 10); if (dom < 1 || dom > 31) return null;
-        rule = R("month", 1, { byMonthDay: [dom] });
-        for (let i = 0; i < 24; i++) { const c = new Date(C.today.getFullYear(), C.today.getMonth() + i, dom); if (c.getDate() === dom && c >= C.today) { first = c; break; } }
-      } else if (/^(days?|weeks?|months?|years?)$/.test(unit)) rule = R(spCycle(unit), 1, spCycle(unit) === "week" ? { byDay: [C.today.getDay()] } : null);
-      else { const wd = spWd(unit); if (wd < 0) return null; rule = R("week", 1, { byDay: [wd] }); first = nextWdDate(wd); }
-      let len = rep[0].length, time = null;
-      const lt = spLeadTime(content.slice(len), C);
-      if (lt) { time = lt.time; len += lt.len; }
-      // A start time that has already passed today moves the first occurrence a period ahead (SP):
-      // daily → tomorrow, weekly/weekday rules → the next matching day, monthly/yearly → next month/year.
-      if (time && ymd(first) === ymd(C.today) && time <= nowHm) {
-        if (rule.freq === "day") first = addD(first, 1);
-        else if (rule.byDay || rule.byMonthDay) first = firstOcc(rule, addD(C.today, 1));
-        else if (rule.freq === "week") first = addD(first, 7 * (rule.interval || 1));
-        else if (rule.freq === "month") first = addM(first, rule.interval || 1);
-        else if (rule.freq === "year") first = addM(first, 12 * (rule.interval || 1));
-      }
-      return { rule, due: ymd(first) + (time ? "T" + time : ""), len };
-    }
-    const nth = SP_NTH.exec(content);
-    if (nth && !(nth[2] && !/^[1-5]$/.test(nth[1]))) {
-      const wd = spWd(nth[3]); if (wd < 0) return null;
-      let len = nth[0].length, time = null;
-      const lt = spLeadTime(content.slice(len), C);
-      if (lt) { time = lt.time; len += lt.len; }
-      const k = +nth[1]; if (k < 1 || k > 5) return { due: null, len };
-      let d = nextWd(C.today, wd, false);
-      // Today counts as the 1st occurrence until noon (SP), or until the given time has passed.
-      if (ymd(d) === ymd(C.today) && (time ? time <= nowHm : nowHm >= "12:00")) d = addD(d, 7);
-      d = addD(d, 7 * (k - 1));
-      return { due: ymd(d) + (time ? "T" + time : ""), len };
-    }
-    const ht = SP_HTIME.exec(content);
-    if (ht) {
-      const h = +ht[1], m = +(ht[2] || 0); if (h > 23 || m > 59) return null;
-      const time = `${pad(h)}:${pad(m)}`;
-      let len = ht[0].length, day = time > nowHm ? C.today : addD(C.today, 1);
-      const rest = content.slice(len), lead = rest.match(/^\s*/)[0].length;
-      const dd = matchStart(DPof(C), rest.slice(lead), C);
-      if (dd && !dd.val.time) { day = dd.val.date; len += lead + dd.len; }
-      return { due: ymd(day) + "T" + time, len };
-    }
-    // Plain date phrase: longest leading run of words that reads as a date/time
+  /* Each reader below takes the match of its pattern at the start of the content after "@" and returns {due, rule?, len}
+     (len: how much of the content it used), or null. */
+  const spWhen = (day, time) => ymd(day) + (time ? "T" + time : "");
+  /** The first day on or after today with this day of the month, within two years (today when there is none). */
+  function spMonthDay(dom, C) {
+    for (let i = 0; i < 24; i++) { const c = new Date(C.today.getFullYear(), C.today.getMonth() + i, dom); if (c.getDate() === dom && c >= C.today) return c; }
+    return C.today;
+  }
+  /** The rule of a repeat token (rep: SP_REPEAT's match) and its first day, or null. */
+  function spRule(rep, C) {
+    const R = (freq, interval, extra) => Object.assign({ freq, interval: interval || 1 }, extra || {}, { strategy: "strict", ends: { type: "never" } });
+    const cycle = (freq, n) => ({ rule: R(freq, n, freq === "week" ? { byDay: [C.today.getDay()] } : null), first: C.today });
+    const weekday = (wd, n) => ({ rule: R("week", n, { byDay: [wd] }), first: nextWd(C.today, wd, false) });
+    const [bare, unit, , counted] = rep.slice(1).map(x => x && x.toLowerCase()), isCycle = u => /^(days?|weeks?|months?|years?)$/.test(u);
+    if (counted) { const wd = spWd(counted), n = +rep[3]; return wd >= 0 && !isCycle(counted) ? weekday(wd, n) : cycle(spCycle(counted), n); }
+    if (bare) return cycle(bare === "daily" ? "day" : spCycle(bare), 1);
+    if (/^(weekday|workday)s?$/.test(unit)) { const rule = R("week", 1, { byDay: [1, 2, 3, 4, 5] }); return { rule, first: firstOcc(rule, C.today) }; }
+    if (/^\d/.test(unit)) { const dom = parseInt(unit, 10); return dom < 1 || dom > 31 ? null : { rule: R("month", 1, { byMonthDay: [dom] }), first: spMonthDay(dom, C) }; }
+    if (isCycle(unit)) return cycle(spCycle(unit), 1);
+    const wd = spWd(unit); return wd < 0 ? null : weekday(wd, 1);
+  }
+  /** The first day of a rule when its start time has already passed today: a period ahead (SP): daily → tomorrow,
+   *  weekly / weekday rules → the next matching day, monthly / yearly → next month / year. */
+  function spAfterToday(first, rule, C) {
+    if (rule.freq === "day") return addD(first, 1);
+    if (rule.byDay || rule.byMonthDay) return firstOcc(rule, addD(C.today, 1));
+    return rule.freq === "week" ? addD(first, 7 * rule.interval) : addM(first, (rule.freq === "year" ? 12 : 1) * rule.interval);
+  }
+  /** "daily", "every 2 weeks", "every 15th", "every friday", each with a time after it or not. */
+  function spRepeat(rep, content, C) {
+    const r = spRule(rep, C); if (!r) return null;
+    const { time, len } = spLeadTime(content.slice(rep[0].length), C) || { time: null, len: 0 };
+    const day = time && ymd(r.first) === ymd(C.today) && time <= hm(C.now) ? spAfterToday(r.first, r.rule, C) : r.first;
+    return { rule: r.rule, due: spWhen(day, time), len: rep[0].length + len };
+  }
+  /** "2monday": the second Monday from today; today counts as the first one until noon (SP), or until the given time has passed. */
+  function spNth(nth, content, C) {
+    const wd = spWd(nth[3]), k = +nth[1]; if (wd < 0) return null;
+    const lead = spLeadTime(content.slice(nth[0].length), C) || { time: null, len: 0 }, time = lead.time, len = nth[0].length + lead.len;
+    if (k < 1 || k > 5) return { due: null, len };
+    let d = nextWd(C.today, wd, false);
+    if (ymd(d) === ymd(C.today) && (time ? time <= hm(C.now) : hm(C.now) >= "12:00")) d = addD(d, 7);
+    return { due: spWhen(addD(d, 7 * (k - 1)), time), len };
+  }
+  /** "14h30", with a date after it or not. */
+  function spClock(ht, content, C) {
+    const h = +ht[1], m = +(ht[2] || 0); if (h > 23 || m > 59) return null;
+    const time = `${pad(h)}:${pad(m)}`, len = ht[0].length, rest = content.slice(len), lead = rest.match(/^\s*/)[0].length, dd = matchStart(DPof(C), rest.slice(lead), C);
+    return dd && !dd.val.time ? { due: spWhen(dd.val.date, time), len: len + lead + dd.len } : { due: spWhen(resolveTimeOnly(time, C), time), len };
+  }
+  /** A plain date phrase: the longest leading run of words (six at most) that reads as a date or time. */
+  function spPhrase(content, C) {
     const words = [...content.matchAll(/\S+/g)];
     for (let k = Math.min(words.length, 6); k >= 1; k--) {
-      const end = words[k - 1].index + words[k - 1][0].length;
-      const v = parseDatePhrase(content.slice(0, end), C);
-      if (v) return { due: ymd(v.date || resolveTimeOnly(v.time, C)) + (v.time ? "T" + v.time : ""), len: end };
-    }
-    const num = /^(\d+)(?=\s|$)/.exec(content);
-    if (num && +num[1] <= 24) {
-      const h = +num[1] % 24; const time = `${pad(h)}:00`;
-      return { due: ymd(time > nowHm ? C.today : addD(C.today, 1)) + "T" + time, len: num[0].length };
+      const end = words[k - 1].index + words[k - 1][0].length, v = parseDatePhrase(content.slice(0, end), C);
+      if (v) return { due: spWhen(v.date || resolveTimeOnly(v.time, C), v.time), len: end };
     }
     return null;
+  }
+  /** A bare number up to 24: that hour. */
+  function spHour(content, C) {
+    const num = /^(\d+)(?=\s|$)/.exec(content); if (!num || +num[1] > 24) return null;
+    const time = `${pad(+num[1] % 24)}:00`; return { due: spWhen(resolveTimeOnly(time, C), time), len: num[0].length };
+  }
+  /** Parse the content after "@". Returns {due, rule, len} or null. */
+  function spDue(content, C) {
+    const rep = SP_REPEAT.exec(content); if (rep) return spRepeat(rep, content, C);
+    const nth = SP_NTH.exec(content); if (nth && !(nth[2] && !/^[1-5]$/.test(nth[1]))) return spNth(nth, content, C);
+    const ht = SP_HTIME.exec(content); return ht ? spClock(ht, content, C) : spPhrase(content, C) || spHour(content, C);
   }
 
 

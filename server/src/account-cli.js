@@ -18,7 +18,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { loadConfig } = require("./config");
 const { Store } = require("./store");
-const { createAudit, requestContext } = require("./security");
+const { requestContext } = require("./security");
+const { createAudit } = require("./audit-log");
 const BK = require("./backup");
 
 const USAGE = "usage: trellis-sync-server account list | export <email> [--out FILE] | delete <email> [--now] [--force] | cancel-delete <email>  [--data-dir DIR]";

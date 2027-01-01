@@ -56,7 +56,7 @@ const TrellisSyncHttp = (() => {
    * baseUrl or a fetch. */
   function createSelfHostedProvider({ baseUrl, token, fetch: fetchImpl, timeoutMs = 30000, maxBytes = DEFAULT_MAX, trusted = false } = {}) {
     if (!baseUrl) throw new Error("baseUrl is required");
-    const base = String(baseUrl).replace(/\/+$/, "").replace(/\/v1$/, "");
+    const base = String(baseUrl).replace(/(?<!\/)\/+$/, "").replace(/\/v1$/, "");
     const doFetch0 = fetchImpl || (typeof fetch !== "undefined" ? fetch.bind(globalThis) : null);
     if (!doFetch0) throw new Error("no fetch implementation available");
     const doFetch = trusted || !API.trustFor ? doFetch0 : API.trustFor(base, doFetch0); // pin + signed answers + device proofs (5h)
@@ -179,7 +179,7 @@ const TrellisSyncHttp = (() => {
     const st = opts.state || memoryState();
     const now = opts.now || (() => Date.now());
     const minStay = opts.minStayMs == null ? 5 * 60000 : opts.minStayMs, backoff0 = opts.backoffMs == null ? 60000 : opts.backoffMs;
-    const urls = { main: String(opts.mainUrl || "").replace(/\/+$/, ""), backup: String(opts.backupUrl || "").replace(/\/+$/, "") };
+    const urls = { main: String(opts.mainUrl || "").replace(/(?<!\/)\/+$/, ""), backup: String(opts.backupUrl || "").replace(/(?<!\/)\/+$/, "") };
     if (!urls.main) throw new Error("baseUrl is required");
     // per address: the server identity checks (5h) under the epoch check, so the epoch's own 409 answer is never mistaken for an unsigned one
     const tf = w => (API.trustFor ? API.trustFor(urls[w], raw) : raw);
@@ -244,7 +244,7 @@ const TrellisSyncHttp = (() => {
   if (typeof window !== "undefined" && typeof window.fetch === "function") {
     const PINS = "trellis-server-pins";
     /** A server address as the pins record keys it: trimmed, no trailing slash (js/sync/server-trust.js keys them the same way). */
-    API.normBase = b => String(b || "").trim().replace(/\/+$/, "");
+    API.normBase = b => String(b || "").trim().replace(/(?<!\/)\/+$/, "");
     /** Pinned server addresses and the configured ones. */
     const known = () => {
       let pins = {}; try { pins = SJ.or(localStorage.getItem(PINS) || "{}", {}, { maxDepth: 4 }) || {}; } catch (e) { /* none */ }

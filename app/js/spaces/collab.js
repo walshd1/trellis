@@ -335,7 +335,7 @@
   }
 
   /* ---------- Web Push: this device's subscription, registered with each space (private previews under the app lock) ---------- */
-  const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const lockedNow = () => { try { return !!localStorage.getItem("trellis-lock-v1"); } catch (e) { return false; } };
   /** Register this device's Web Push subscription with space wsId (with private previews while the app lock is on) when
    * it subscribed with the same server key; skipped when unchanged within a day. Resolves to whether pushes are set up. */

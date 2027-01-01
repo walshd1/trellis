@@ -7,6 +7,74 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- **You are told who reads your library.** When a token, MCP secret or secret address is made, is used from a new network, copies
+  the whole library or reads far more than usual, your devices show it, with a button to pause it. Settings → Sync → Devices
+  lists them all with what each one read. One that reads too much in an hour is paused until you say it was you.
+- **Cut everything off:** one button revokes every token and address, signs out your other devices if you want, and stops what
+  the server sends out.
+- **Tokens do less by default:** a new token can't copy the whole library unless you tick "Whole library", and new tokens and
+  MCP secrets made without an end date last 90 days. A token used by the `trellis` command with an encrypted library needs
+  "Whole library".
+- **Desktop app: pictures from other sites** load only from sites you allowed, so a picture's address can't be used to send your
+  data out.
+- **Only contact the places I use** (Settings → General, off by default): Trellis then sends nothing to, and loads no picture
+  from, any host that is not set up in your settings or on your own list.
+- **Decoys:** make a token that opens nothing and leave it where only a thief would look (Settings → Sync → Devices). If anyone
+  tries it you are told at once and that address can use no token for a day. The server keeps one of its own in its data
+  directory and backups.
+- **Server operators** can list the only hosts the server may contact (`TRELLIS_SYNC_OUTGOING_HOSTS`) and turn on an egress
+  policy in the Helm chart (`networkPolicy.egress`).
+- **Turning on sync encryption now covers what was there before:** large files, page versions and voice notes that the server
+  held readable are sealed and the old copies deleted three days later; webhook events still waiting are dropped; and answers
+  to your public forms wait on the server sealed.
+- **Desktop app: your WebDAV password and AI key are out of the page's reach.** The app sends them itself, only to the address you
+  saved them for, and asks you in a system dialog before it uses another one. Enter both once more after this update.
+- **Server operators: a stolen disk or backup opens less.** Backups can be sealed to a key the server does not have (`backup
+  --seal`), the key of stored integration passwords can live outside the data directory (`TRELLIS_SYNC_SEAL_KEY_FILE`), and
+  the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).
+
+### Fixed
+- Text the sync server sends without naming its type is now labelled plain text, so a browser never reads it as a web page.
+  Test HEC-05.
+- A published page drops a comment that ends in `--!>`, as browsers do. A long text in a dialog no longer slows down adding the
+  Calendar view type.
+- **After a passphrase change**, a large file or page version sealed under the old key could not be opened on a device without its
+  own copy of it.
+- **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the
+  server and the reader. The renderer now reads each part once; what it finds is the same.
+- **Note editor:** a long run of spaces inside a line froze saving for seconds; "turn into" failed on text a browser had left without
+  a paragraph.
+- **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
+- **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
+- **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Bookmarks for files and commands are signed (desktop app):** one opens only on the computer where you added it and on
+  computers you linked to it by comparing a six-digit code; anything else that arrives through sync is refused. Bookmarks
+  added before this, in a browser or on a phone have to be added again on a computer. "Linked computers" is next to
+  "Add file or command" in a project's bookmarks.
+- **Nothing you type, import or sync can run as code:** in browsers with Trusted Types the browser itself now refuses to turn
+  text into a script, whichever part of Trellis shows it; exported HTML pages carry the same ban.
+- **Every message channel knows its senders:** the app, its service worker, the desktop windows and the server's message bus each
+  refuse a message from anyone who is not on the channel's list. Servers that share a message bus must all run this version: a
+  message without a sender is refused.
+- **Long or hostile text no longer freezes the app or the server:** about 370 places that search text took time that grew with the square of
+  its length (notes, imports, e-mail, PDFs). All are fast now, and a test times every pattern.
+- **Search with a /regex/:** the time limit also holds inside one long note; `/\s*\s*\s*\s*x/` took minutes on a note with 400 spaces.
+- **Answers from servers and services** are all checked for size, depth and unsafe keys, and a list that arrives broken is an error
+  instead of looking empty.
+- **Desktop bookmarks:** the question before a command runs shows each argument apart; text with hidden characters is refused.
+- **Signing out of Google and deleting saved keys:** when the system's keychain refuses, the app says so; it used to show "signed out" with the
+  key still there.
+- **App Lock:** if the list for the phone's "Get tasks" action can't be removed, it is emptied.
+- **Sandbox:** it stays closed when an edit can't be saved, and one failed edit no longer stops the others from being saved.
+- **Task rows:** a task with links but no list of attachments (or the reverse) no longer stops its list from drawing.
+
+### Changed
+- **Long functions split.** The 80 functions with more than 50 ways through them (server routers, cluster, merge and sync,
+  CalDAV and MCP, parsers, the editor, the task list and drawer) are now tables of routes and short named steps of at most 20
+  each. Nothing they do was meant to change: old and new were run side by side on generated input. New tests write down who
+  may use each server route (`server/test/router-rows.test.js`, `router-access.test.js`).
+
+### Added
 - **Check-ins** (Settings → Focus; off by default): now and then one short question that keeps the list up to date, answered
   with one press. In the desktop app, also after work outside Trellis: an e-mail you answered, a document, a call. Was it an
   update to a task (which one), a new task, or a two-minute task? Window titles are read only for the kinds you allow in a system

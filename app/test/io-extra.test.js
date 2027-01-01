@@ -52,6 +52,8 @@ function planToData(p) {
     eq(byTitle(p, "Rake leaves").recurrence.freq + "/" + byTitle(p, "Rake leaves").recurrence.strategy, "month/exact", "monthly repeat mode");
     eq(byTitle(p, "Water the plants").due, "2026-11-18", "midnight due → date-only");
     ok(p.warnings.some(w => /attachment/.test(w)) && p.warnings.some(w => /filters/i.test(w)), "attachments and saved filters reported");
+    const emo = IOX.vikunja([{ name: "data.json", text: JSON.stringify([{ id: 1, title: "P", tasks: [{ id: 2, title: "T", description: "<p>a &#128512; &#x1F600; &#0; &#xD800; &#x110000; b</p>" }] }]) }], { now });
+    eq(emo.tasks[0].notes, "a \u{1F600} \u{1F600} &#0; &#xD800; &#x110000; b", "numbered characters: an emoji is one, what is no character stays as written");
     ok(IOX.vikunja('{"tasks":[]}').error, "non-Vikunja JSON rejected with a message");
   });
 

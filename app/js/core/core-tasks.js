@@ -12,6 +12,12 @@ function saveTaskBase(t) { clearTimeout(debTimers[t.id]); delete debTimers[t.id]
 /* (a sync that replaced the record in the meantime wins: the stale copy is not written over it, round-3 audit fix; an open
    notes editor saves its own unsaved text again through js/sync/edit-merge.js) */
 function saveTaskSoon(t) { return RenderPass.write(() => { clearTimeout(debTimers[t.id]); Store.place("tasks", t); debTimers[t.id] = setTimeout(() => { delete debTimers[t.id]; if (Store.get("tasks", t.id) !== t) return; saveTask(t); }, 450); }); }
+/** Save every task whose debounced save is still waiting. One that fails goes to bad(error) and does not hold up the others → how many failed. */
+function savePending(bad) {
+  let failed = 0;
+  Object.keys(debTimers).forEach(id => { clearTimeout(debTimers[id]); delete debTimers[id]; const t = S.tasks[id]; if (t) try { saveTask(t); } catch (e) { failed++; bad(e); } });
+  return failed;
+}
 function saveProject(p) { Store.put("projects", p); }
 function saveSettings() { Store.put("settings", S.settings); Hooks.emit("settings:saved"); }
 /** Set one top-level setting and save (the usual pair "S.settings[key] = value; saveSettings()"; ARCH-9). */

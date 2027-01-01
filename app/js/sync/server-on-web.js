@@ -45,12 +45,12 @@
   /** The self-hosted sync provider for the web page from the saved server address and token; throws selection_required
    * when the address, token or HTTPS check fails. */
   function webClient() {
-    const c = srvCfg(); const base = String(c.url || "").trim().replace(/\/+$/, "");
+    const c = srvCfg(); const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, "");
     if (!base) throw { code: "selection_required", message: W5("needUrl", "Enter your sync server address first.") };
     const bad = checkSyncUrl(base, !!c.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     if (!c.token) throw { code: "selection_required", message: W5("needToken", "Enter the access token first.") };
     if (typeof TrellisSyncHttp === "undefined") throw { code: "tool_error", message: "sync client missing" };
-    const backup = String(c.backupUrl || "").trim().replace(/\/+$/, "");
+    const backup = String(c.backupUrl || "").trim().replace(/(?<!\/)\/+$/, "");
     const badB = backup ? checkSyncUrl(backup, !!c.allowInsecure) : "";
     if (badB) throw { code: "selection_required", message: badB };
     return TrellisSyncHttp.createFailoverProvider({ mainUrl: base, backupUrl: backup, token: c.token, fetch: W.fetch || undefined, state: haState(base), onSwitch: () => { refresh(); scheduleRender(); } });
@@ -62,9 +62,9 @@
     return { get, set: p => META().set("syncHa", Object.assign({}, get(), p, { lib: base })) };
   }
   /** Whether syncs currently go through the backup address. */
-  const viaBackup = () => { const c = srvCfg(); const h = META().get("syncHa", null); return !!(c.backupUrl && h && h.active === "backup" && h.lib === String(c.url || "").trim().replace(/\/+$/, "")); };
+  const viaBackup = () => { const c = srvCfg(); const h = META().get("syncHa", null); return !!(c.backupUrl && h && h.active === "backup" && h.lib === String(c.url || "").trim().replace(/(?<!\/)\/+$/, "")); };
   /** The server address requests should use now: the backup while syncs fail over to it, else the main address. */
-  W.activeBase = base => (viaBackup() ? String(srvCfg().backupUrl).trim().replace(/\/+$/, "") : base);
+  W.activeBase = base => (viaBackup() ? String(srvCfg().backupUrl).trim().replace(/(?<!\/)\/+$/, "") : base);
   W.viaBackup = viaBackup;
   /** Settings → Sync: the backup address field and, while it is in use, the notice with "Use the main server again". */
   function backupHTML() {

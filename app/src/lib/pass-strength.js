@@ -58,8 +58,8 @@ function estimate(pw, ctx = {}) {
 }
 /** pw without case, swaps and digits or symbols at its ends → whether it is a common password (or one repeated). @param {string} pw */
 function common(pw) {
-  const R = list(), raw = pw.toLowerCase(), base = unleet(raw.replace(/^[^a-z]+|[^a-z]+$/g, ""));
-  if (R.has(raw) || R.has(unleet(raw)) || R.has(base) || R.has(raw.replace(/[^a-z0-9]+$/g, ""))) return true;
+  const R = list(), raw = pw.toLowerCase(), base = unleet(raw.replace(/^[^a-z]+|(?<![^a-z])[^a-z]+$/g, ""));
+  if (R.has(raw) || R.has(unleet(raw)) || R.has(base) || R.has(raw.replace(/(?<![^a-z0-9])[^a-z0-9]+$/g, ""))) return true;
   for (let L = 3; L <= base.length / 2; L++) if (base.length % L === 0 && base.slice(0, L).repeat(base.length / L) === base && R.has(base.slice(0, L))) return true;
   return false;
 }
@@ -73,7 +73,7 @@ function hasName(pw, names) {
 function check(pw, ctx = {}) {
   pw = String(pw || ""); const bits = estimate(pw, ctx);
   const score = bits < 28 ? 0 : bits < BLOCK_BITS ? 1 : bits < 60 ? 2 : bits < 80 ? 3 : 4;
-  const code = pw.length < MIN ? "short" : /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(pw) ? "email" : hasName(pw, (ctx.names || []).map(String)) ? "name" : common(pw) ? "common" : bits < BLOCK_BITS ? "weak" : "";
+  const code = pw.length < MIN ? "short" : /(?<![^\s@])[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(pw) ? "email" : hasName(pw, (ctx.names || []).map(String)) ? "name" : common(pw) ? "common" : bits < BLOCK_BITS ? "weak" : "";
   return { ok: !code, code, bits, score: code ? Math.min(score, 1) : score };
 }
 /** n (at least 5) random words from words, joined by "-". accept(phrase) → whether the page takes it: a phrase it refuses

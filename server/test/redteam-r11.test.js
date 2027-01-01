@@ -47,7 +47,7 @@ describe("R11 before-write hook coverage", () => {
   before(async () => {
     hk = await hookServer(); h = await startApp({ TRELLIS_SYNC_WEB_DIR: "off", TRELLIS_SYNC_HOOK_ALLOW_HOSTS: "127.0.0.1" });
     const s = await h.api("PUT", "/v1/hooks/before", { body: { url: hk.base + "/before" } }); assert.equal(s.status, 200, s.text);
-    api = (await h.api("POST", "/v1/api-tokens", { body: { label: "integration", scopes: ["read", "write"] } })).json.token;
+    api = (await h.api("POST", "/v1/api-tokens", { body: { label: "integration", scopes: ["read", "write", "library"] } })).json.token;
   });
   after(async () => { await h.close(); await hk.close(); });
   const titles = async q => (await h.api("GET", "/v1/tasks?limit=1000&query=" + encodeURIComponent(q))).json.tasks.map(t => t.title);

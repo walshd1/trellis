@@ -365,8 +365,9 @@ const TrellisSync = (() => {
       hasKey(salt = cfg.salt) { return !!salt && (keys.has(salt) || (salt === cfg.salt && keys.has(writeId()))); },
       salts() { return [...keys.keys()]; },
       setKey(salt, key) { keys.set(salt, key); },
-      /** The key of id (the current salt alone: the write key). */
-      getKey(salt) { return keys.get(salt) || (salt && salt === cfg.salt ? keys.get(writeId()) : null) || null; },
+      /** The key of id. A salt alone means the write key when it is the current one, else the older key made with it, whatever
+          its settings: records that a key sealed (large files, page versions, form answers) name only its salt. */
+      getKey(salt) { return keys.get(salt) || (salt && salt === cfg.salt ? keys.get(writeId()) : null) || (salt ? keys.get([...keys.keys()].find(id => id.startsWith(salt + "#"))) : null) || null; },
       forget(salt) { if (salt) keys.delete(salt); else keys.clear(); },
       /** Make this device write under key (settings k) of a new salt from now on (SyncEnc.rotate): the next generation, the old
           write salt retired. Keys of older salts stay, read-only, until forgetOld(). */
@@ -592,7 +593,7 @@ const TrellisSync = (() => {
     const x = (a && a[k]) || {}, y = (b && b[k]) || {}; const kx = Object.keys(x); if (kx.length !== Object.keys(y).length) return false;
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
-  const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   /** One snapshot exchange with a server client through the codec (plain or end-to-end): pull, decode and merge the
    * remote copy (a plain copy is replaced when plaintext is refused), and push the merged snapshot with the version
    * vector and If-Match when it differs; a 412 retries up to retries times. Returns {merged, wrote, etag, vector,
@@ -1026,7 +1027,7 @@ const SyncE2E = (() => {
     if (!URLS.includes(id)) return none;
     let u; try { u = new URL(String(url || "").trim()); } catch (e) { return none; }
     if (u.protocol !== "https:" && u.protocol !== "http:") return none;
-    return { remote: !loopback(u.hostname), key: id + "|" + (u.origin + u.pathname).replace(/\/+$/, ""), where: u.host };
+    return { remote: !loopback(u.hostname), key: id + "|" + (u.origin + u.pathname).replace(/(?<!\/)\/+$/, ""), where: u.host };
   }
   /** The address provider id syncs with on this device ("" when none): device meta, or the apps' configuration. */
   function address(id) {

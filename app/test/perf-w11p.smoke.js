@@ -93,8 +93,9 @@ const many = (p, count, extra) => p.ev(([count, extra]) => { const ids = []; for
     await setKind("kanban"); await p.waitForTimeout(300);
     const kb = await p.ev(() => ({ cards: document.querySelectorAll("#viewBody .kb-card[data-id]").length, light: document.querySelectorAll("#viewBody .kb-card.w11p-ph").length }));
     ok(kb.cards === 300 && kb.light > 100, "board column: 300 cards, the later ones light: " + J(kb));
-    await p.ev(() => { const b = document.querySelector("#viewBody .kb-card.w11p-ph"); b.scrollIntoView(); });
-    ok(await require("./wait-lib.js").until(p, n => document.querySelectorAll("#viewBody .kb-card.w11p-ph").length < n, kb.light), "cards scrolled into view became full cards");
+    // the same card is scrolled to until it fills in: a render that lands in between may put the column back at the top
+    const lit = await p.ev(() => document.querySelector("#viewBody .kb-card.w11p-ph").dataset.id);
+    ok(await require("./wait-lib.js").until(p, id => { const c = document.querySelector(`#viewBody .kb-card[data-id="${id}"]`); if (c.classList.contains("w11p-ph")) { c.scrollIntoView(); return false; } return true; }, lit), "cards scrolled into view became full cards");
     await setKind("table"); await p.waitForTimeout(300);
     const tb = await p.ev(() => ({ rows: document.querySelectorAll("#viewBody tbody tr[data-id]").length, light: document.querySelectorAll("#viewBody tbody tr.w11p-ph").length, cols: document.querySelectorAll("#viewBody thead th").length, span: (document.querySelector("#viewBody tr.w11p-ph td") || {}).colSpan }));
     ok(tb.rows === 300 && tb.light > 100 && tb.span === tb.cols, "table: 300 rows, later ones light rows spanning every column: " + J(tb));

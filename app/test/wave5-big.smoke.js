@@ -4,7 +4,7 @@
    Runs in any engine (TRELLIS_BROWSER, test/browser-lib.js); W5B-S04's voice-note comment needs Chromium's fake
    microphone, so other engines stop that test before it (a "skip - W5B-S04: needs Chromium" line). */
 "use strict";
-const { browserType, isChromium, launchOptions, skipChromiumOnly, settle } = require("./browser-lib.js");
+const { browserType, isChromium, launchOptions, skipChromiumOnly, settle, until } = require("./browser-lib.js");
 const { lazyIdle } = require("./wait-lib");
 const path = require("path");
 const APP = "file://" + path.resolve(__dirname, "../index.html");
@@ -323,19 +323,22 @@ const T = async (id, fn, o = {}) => {
     ok(await p.waitForFunction(() => [...document.querySelectorAll("#toasts .toast")].some(n => /open only in the Trellis desktop app/.test(n.textContent)), null, { timeout: 5000 }).then(() => true, () => false), "clicking one explains why");
     await p.click('[data-act="ox-bookmarks"]'); await settle(p);
     ok(await p.locator("#viewBody .w5b-bmform select[disabled]").count() === 1, "the add-file-or-command form is disabled here, with the reason");
-    // desktop app (Tauri bridge stub): confirmation per bookmark, then the native command
-    await ev(() => { window.__calls = []; window.__TAURI__ = { core: { invoke: async (c, a) => { window.__calls.push([c, a]); return true; } } }; W5BUI.test.tauri = true; renderBody(); }); await settle(p);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
-    ok(/Run this command\?/.test(await p.locator("#modalWrap").innerText()) && /npm run build/.test(await p.locator("#modalWrap").innerText()), "first run asks with the exact command");
-    await p.click('#modalWrap [data-act="w5b-bm-confirm"]'); await settle(p);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
-    ok(JSON.stringify(await ev(() => window.__calls)) === JSON.stringify([["bookmark_run", { program: "npm", args: ["run", "build"] }], ["bookmark_run", { program: "npm", args: ["run", "build"] }]]), "runs through the desktop command; the second click needs no new confirmation");
+    // desktop app (Tauri bridge stub): the shell checks who signed a bookmark and asks; the page passes it on as it is
+    const SIG = { k: "ab", s: "cd" };
+    await ev(SIG => { window.__calls = []; window.__TAURI__ = { core: { invoke: async (c, a) => { window.__calls.push([c, a]); if (c === "bookmark_sign") return window.__no ? null : SIG; if (!a.sig) throw "bookmark:unsigned"; if (a.target !== "npm run build" && a.target !== "/Users/me/Notes.md") throw "bookmark:changed"; return true; } } }; W5BUI.test.tauri = true; renderBody(); }, SIG); await settle(p);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await until(p, () => !!document.querySelector("#modalWrap .w5b-code"));
+    ok(/wasn't added in the desktop app/.test(await p.locator("#modalWrap").innerText()) && await p.locator("#modalWrap button").count() === 1, "a bookmark nobody signed is refused, with the reason and no way round it");
+    await ev(([pid, SIG]) => { closeModal(); const pr = S.projects[pid]; pr.bookmarks[2].sig = SIG; saveProject(pr); window.__calls = []; }, [pid, SIG]); await settle(p);
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await until(p, () => window.__calls.length === 1);
+    ok(JSON.stringify(await ev(() => window.__calls)) === JSON.stringify([["bookmark_open", { id: "b3", kind: "command", target: "npm run build", sig: SIG }]]), "a signed one goes to the shell as it is stored: " + JSON.stringify(await ev(() => window.__calls)));
     await ev(pid => { const pr = S.projects[pid]; pr.bookmarks[2].target = "rm -rf /tmp/x"; saveProject(pr); }, pid); await settle(p);
-    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await settle(p);
-    ok(/rm -rf \/tmp\/x/.test(await p.locator("#modalWrap").innerText()) && (await ev(() => window.__calls.length)) === 2, "a changed target asks again");
-    await ev(() => closeModal());
-    await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Notes.md"); await p.click("#viewBody .w5b-bmform button"); await settle(p);
-    ok(await ev(pid => S.projects[pid].bookmarks.some(b => b.kind === "file" && b.title === "Notes.md"), pid), "a file bookmark can be added in the desktop app");
+    await p.click('#viewBody .w5b-bm[data-v="b3"]'); await until(p, () => !!document.querySelector("#modalWrap .w5b-code"));
+    ok(/changed after you added it/.test(await p.locator("#modalWrap").innerText()) && /rm -rf \/tmp\/x/.test(await p.locator("#modalWrap").innerText()), "a changed target is refused");
+    await ev(() => { closeModal(); window.__no = true; });
+    const add = async () => { const n = await ev(() => window.__calls.length); await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Notes.md"); await p.click("#viewBody .w5b-bmform button:not([type=button])"); await until(p, n => window.__calls.length > n, n); await settle(p); };
+    await add(); ok(await ev(pid => S.projects[pid].bookmarks.length === 3, pid), "saying no in the shell's question adds nothing");
+    await ev(() => { window.__no = false; }); await add();
+    ok(await ev(pid => { const b = S.projects[pid].bookmarks[3], c = window.__calls.at(-1); return b && b.kind === "file" && b.title === "Notes.md" && b.sig.k === "ab" && c[0] === "bookmark_sign" && c[1].id === b.id && c[1].target === b.target; }, pid), "a file bookmark is added with the shell's signature");
     // issue sources
     await go("settings/integrations"); await lazyIdle(p); // a section draws again when its lazy file arrives
     ok(await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="gitea"]').count() === 1 && await p.locator('form[data-form="gx-src-add"] select[name="type"] option[value="redmine"]').count() === 1, "Gitea and Redmine appear as issue sources");

@@ -36,7 +36,7 @@
         : await (W.test.fetch || fetch)(`https://api.unsplash.com/search/photos?query=${encodeURIComponent(q)}&per_page=12&orientation=landscape&content_filter=high`, { headers: { Authorization: "Client-ID " + key, "Accept-Version": "v1" } });
       if (r.status === 401 || r.status === 403) throw new Error(IT("unsBadKey", "Unsplash refused the access key."));
       if (!r.ok) throw new Error("HTTP " + r.status);
-      const j = await r.json();
+      const j = await TrellisInbound.answer("unsplash", r, null, { must: true });
       W.uns.results = ((j && j.results) || []).filter(p => p && p.id && p.urls && IMG_OK(p.urls.regular) && IMG_OK(p.urls.thumb || p.urls.small)).map(p => ({ id: p.id, thumb: p.urls.small || p.urls.thumb, url: p.urls.regular, alt: p.alt_description || p.description || "", author: (p.user && p.user.name) || "Unsplash", authorUrl: (p.user && p.user.links && p.user.links.html) || "https://unsplash.com", dl: p.links && p.links.download_location }));
       W.msg.uns = W.uns.results.length ? null : { msg: IT("unsNone", "No photos found. Try another word."), kind: "" };
     } catch (e) { W.uns.results = []; W.msg.uns = { msg: IT("unsErr", "Unsplash search didn't work: {msg}", { msg: (e && e.message) || String(e) }), kind: "err" }; }

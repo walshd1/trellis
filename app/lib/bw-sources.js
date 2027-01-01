@@ -3,7 +3,7 @@
 "use strict";
 const msOf = ( v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v < 1e11 ? v * 1000 : v; if (/^\d{9,10}$/.test(String(v))) return +v * 1000; if (/^\d{12,}$/.test(String(v))) return +v; const n = Date.parse(String(v)); return Number.isFinite(n) ? n : 0; };
 const trim = ( s, n = 4000) => String(s == null ? "" : s).slice(0, n);
-const base = ( p, def = "") => (String((p && p.baseUrl) || "").trim() || def).replace(/\/+$/, "");
+const base = ( p, def = "") => (String((p && p.baseUrl) || "").trim() || def).replace(/(?<!\/)\/+$/, "");
 const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };
 const b64 = ( s) => ( (globalThis).Buffer ? (globalThis).Buffer.from(String(s), "utf8").toString("base64") : btoa(unescape(encodeURIComponent(String(s)))));
 const pad = ( n) => String(n).padStart(2, "0");

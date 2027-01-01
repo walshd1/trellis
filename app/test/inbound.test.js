@@ -110,9 +110,9 @@ T("IN-07 accept / must / guard / message: rejection is counted (family, code, pa
   IN.onReject((f, c, p) => seen.push([f, c, p]));
   assert.equal(IN.accept("fam", { x: 1 }, { type: "object", keys: {} }), undefined);
   assert.throws(() => IN.must("fam2", 5, "text"), e => e.code === "bad_input" && /fam2/.test(e.message));
-  let ran = 0; const L = IN.guard("fam3", { type: "literal", value: "go" }, () => ran++);
+  let ran = 0; const L = IN.guard("native.capture", { type: "literal", value: "go" }, () => ran++); // a channel of SENDERS: known-senders.test.js
   L({ data: "stop" }); L({ data: { secret: "s3cr3t" } }); assert.equal(ran, 0); L({ data: "go" }); assert.equal(ran, 1);
-  assert.deepEqual(IN.stats(), { fam: 1, fam2: 1, fam3: 2 });
+  assert.deepEqual(IN.stats(), { fam: 1, fam2: 1, "native.capture": 2 });
   assert.ok(!JSON.stringify(IN.recent()).includes("s3cr3t"), "values are not kept");
   assert.equal(seen.length, 4);
   IN.onReject(null);
@@ -287,6 +287,17 @@ T("IN-19 every entry file loads the validator the same way (page global, else re
   const html = fs.readFileSync(path.join(APP, "index.html"), "utf8");
   assert.ok(html.indexOf('src="lib/sync-merge.js"') < html.indexOf('src="lib/inbound.js"'), "lib/inbound.js loads after its JSON parser");
   assert.ok(!/src="lib\/inbound-schemas\.js"/.test(html), "the heavy shapes are not start-up code");
+});
+
+T("IN-20 answer: a fetched answer's JSON within the limits, null or a throw (opts.must) for anything else", async () => {
+  const r = text => ({ text: async () => { if (text instanceof Error) throw text; return text; } });
+  assert.deepStrictEqual(await IN.answer("t", r('{"a":[1,"x"]}')), { a: [1, "x"] });
+  for (const bad of ["", "<html>", '{"a":', '{"__proto__":{"x":1}}', "[".repeat(80) + "]".repeat(80), new Error("connection reset")]) {
+    assert.strictEqual(await IN.answer("t", r(bad)), null);
+    await assert.rejects(IN.answer("t", r(bad), null, { must: true }), { code: "bad_reply" });
+  }
+  assert.strictEqual(await IN.answer("t", r('"' + "x".repeat(50) + '"'), null, { maxBytes: 20 }), null, "too large");
+  assert.strictEqual(await IN.answer("t", r('{"a":1}'), { type: "object", keys: { a: { type: "text", max: 5 } } }), null, "a shape is checked too");
 });
 
 (async () => {

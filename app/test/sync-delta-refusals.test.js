@@ -278,6 +278,12 @@ ok("DR-20 a read-only codec seals nothing and only pulls; an idle device seals a
   assert.strictEqual(F.sealed.length, 0, "no heartbeat when none is due");
 });
 
+ok("DR-20b a member made read-only while a sealed batch waited, and the codec no longer holds it: the sync still pulls", async () => {
+  const D = device({ codec: { readOnly: true }, state: { pend: { iv: "iv-gone", cover: { opTo: 1, keys: [], settings: {} } } }, answer: answerOk({ batches: [batch(X, 1, "from X")] }) });
+  await D.engine.sync();
+  assert.ok(D.requests.every(r => !r.batch), "nothing sent"); assert.ok(D.titles().includes("from X"), "it pulls");
+});
+
 ok("DR-21 a held batch (defer) is offered again after the rest of the answer and applied then; one still held is not applied and the next ask starts past it", async () => {
   let offers = 0;
   const D = device({ codec: { openBatch: async (envB, auth, upTo, o) => { D.opened.push({ node: envB.node, seq: envB.seq }); if (envB.node === X && offers++ === 0) return { defer: true }; return { text: envB.text, meta: { vector: {} } }; } },

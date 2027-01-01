@@ -36,7 +36,7 @@
         const srv = W.ServerFeatures && ServerFeatures.server ? await ServerFeatures.server().catch(() => null) : null;
         if (srv) {
           const r = await tfetch(srv.base + "/v1/link-preview?url=" + encodeURIComponent(url), { headers: { Authorization: "Bearer " + srv.token } });
-          if (r.ok) { const j = await r.json().catch(() => ({})); return j && j.title ? { title: clean(j.title) } : { fail: true }; }
+          if (r.ok) { const j = await TrellisInbound.answer("server.api", r); return j && j.title ? { title: clean(j.title) } : { fail: true }; }
           if (r.status === 403 || r.status === 400) return { refused: true };
           if (r.status !== 404) return { fail: true }; // 404: previews are off on the server; ask the site directly
         }

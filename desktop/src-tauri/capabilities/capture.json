@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "capture",
-  "description": "The quick capture window can only send text to the main window and hide itself (no native HTTP, secrets or files).",
+  "description": "The quick capture window can only hand its text to the main window (capture_forward; it may emit no event) and hide itself (no native HTTP, secrets or files).",
   "windows": [
     "capture"
   ],
@@ -11,8 +11,6 @@
     "windows"
   ],
   "permissions": [
-    "core:event:allow-emit-to",
-    "core:event:allow-emit",
     "core:window:allow-hide",
     "allow-capture-forward"
   ]

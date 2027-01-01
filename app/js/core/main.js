@@ -223,35 +223,63 @@ let seq = "", seqTimer = null;
 const visibleRows = () => $$("#viewBody .row[data-id]");
 function kbMove(d) { return RenderPass.outer("kb", () => { const rows = visibleRows(); if (!rows.length) return; S.kb = Math.max(0, Math.min(rows.length - 1, (S.kb ?? -1) + d)); rows.forEach((r, i) => r.classList.toggle("kb", i === S.kb)); rows[S.kb].scrollIntoView({ block: "nearest" }); }); } // js/core/render-perf.js: a light row landed on becomes full
 const kbTask = () => { const r = visibleRows()[S.kb]; return r ? S.tasks[r.dataset.id] : (S.openId ? S.tasks[S.openId] : null); };
+function undoLast() { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } }
+/** The command palette (Ctrl+K, M-x), else the search box. */
+function openCommands() { if (typeof openPalette === "function") openPalette(); else $("#search").focus(); }
+const focusQuickAdd = () => $("#qa") && $("#qa").focus();
+/** Escape: close what is on top (a sheet, the dialog, the selection, the drawer, focus mode), else leave the field. */
+function escapeKey(e, tag) {
+  if (typeof closeSheets === "function" && closeSheets()) return;
+  if (!mw.hidden) { if (!modalLocked()) closeModal(); }
+  else if (S.sel.size) { S.sel.clear(); render(); }
+  else if (S.openId) closeDrawer();
+  else if (document.body.classList.contains("zen")) document.body.classList.remove("zen");
+  else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur();
+}
+/** The shortcuts that work everywhere (Ctrl / Cmd) and the Emacs preset. Returns true when it handled the key. */
+function comboKey(e, tag) {
+  const mod = e.ctrlKey || e.metaKey, is = k => mod && e.key.toLowerCase() === k, run = fn => { e.preventDefault(); fn(); return true; };
+  if (e.ctrlKey && e.altKey && !e.metaKey && e.code === "KeyS") return run(manualSync); // Mindwtr: Ctrl+Alt+S runs a manual sync
+  if (S.settings.keyPreset === "emacs" && emacsKey(e, tag)) return true;
+  if (is("k")) return run(openCommands);
+  if (is("\\")) return run(() => document.body.classList.toggle("zen"));
+  return is("z") && !/INPUT|TEXTAREA/.test(tag) && run(undoLast);
+}
+/** Copy a task's text (Vim yy / yi) and say so. */
+const yank = (text, done) => navigator.clipboard && navigator.clipboard.writeText(text).then(() => toast(done), () => {});
+/* Keys typed one after the other (within 700 ms) and single keys: each gets t, the highlighted or open task (or null). */
+const CHORDS = { gi: () => go("inbox"), gn: () => go("next"), gf: () => go("focus") };
+Object.entries({ i: "inbox", n: "next", w: "waiting", s: "someday", d: "done", a: "archived" }).forEach(([k, st]) => { CHORDS["s" + k] = t => t && chordStatus(t, st); });
+const VIM_CHORDS = { dd: t => t && trashTask(t.id), yy: t => t && yank(t.title, "Title copied"), yi: t => t && yank(t.title + "\n\n" + (t.notes || ""), "Copied") };
+const PLAIN_KEYS = {
+  "/": () => $("#search").focus(), "?": () => helpModal(), a: focusQuickAdd, o: focusQuickAdd, q: focusQuickAdd, Insert: focusQuickAdd,
+  j: () => kbMove(1), k: () => kbMove(-1), ArrowDown: () => kbMove(1), ArrowUp: () => kbMove(-1),
+  Enter: t => t && openDrawer(t.id), e: (t, vim) => t && (vim ? openDrawer : toggleDone)(t.id), x: (t, vim) => t && (vim ? toggleDone : togglePick)(t.id), S: t => t && toggleFocus(t.id),
+  "#": t => t && trashTask(t.id), F2: t => { if (t) { openDrawer(t.id); setTimeout(() => $("#d-title") && $("#d-title").focus(), 0); } }, z: undoLast,
+  "0": () => { S.ui.areaFilter = {}; render(); },
+};
+/** What the last two keys do in a preset (Emacs uses C-c i / n / f instead of g i / n / f), or undefined. */
+const chordOf = (keys, preset) => (preset === "vim" && VIM_CHORDS[keys]) || (preset === "emacs" && keys[0] === "g" ? undefined : CHORDS[keys]);
+/** A key pressed outside fields and dialogs, without Ctrl / Cmd / Alt: the end of a chord, its start, or a key of its own. */
+function plainKey(e) {
+  const k = e.key, preset = S.settings.keyPreset, vim = preset === "vim";
+  seq += k; clearTimeout(seqTimer); seqTimer = setTimeout(() => { seq = ""; }, 700);
+  const t = kbTask(), chord = seq.length >= 2 && chordOf(seq.slice(-2), preset);
+  const run = fn => { e.preventDefault(); seq = ""; fn(t, vim); };
+  if (chord) return run(chord);
+  if (k === "g" || (k === "s" && t) || (vim && (k === "d" || k === "y"))) return e.preventDefault(); // waits for the second key
+  const area = /^[1-9]$/.test(k) && visibleAreas()[+k - 1];
+  if (area) return run(() => { S.ui.areaFilter = { [area.id]: "in" }; render(); });
+  if (k === "A") return e.preventDefault(); // Shift+A starts the area chord: Shift+A then 1–9 / 0
+  if (PLAIN_KEYS[k]) run(PLAIN_KEYS[k]);
+}
 document.addEventListener("keydown", e => {
   const tag = e.target.tagName || "";
-  if (e.key === "Escape") { if (typeof closeSheets === "function" && closeSheets()) return; if (!mw.hidden) { if (!modalLocked()) closeModal(); } else if (S.sel.size) { S.sel.clear(); render(); } else if (S.openId) closeDrawer(); else if (document.body.classList.contains("zen")) document.body.classList.remove("zen"); else if (/INPUT|TEXTAREA/.test(tag)) e.target.blur(); return; }
-  if (e.ctrlKey && e.altKey && !e.metaKey && e.code === "KeyS") { e.preventDefault(); manualSync(); return; } // Mindwtr: Ctrl+Alt+S runs a manual sync
-  if (S.settings.keyPreset === "emacs" && emacsKey(e, tag)) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); if (typeof openPalette === "function") openPalette(); else $("#search").focus(); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); document.body.classList.toggle("zen"); return; }
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(tag)) { e.preventDefault(); if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } return; }
+  if (e.key === "Escape") return escapeKey(e, tag);
+  if (comboKey(e, tag)) return;
   if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || !mw.hidden) return;
   if ((e.key === "Enter" || e.key === " ") && /^(BUTTON|A|SUMMARY)$/.test(tag)) return; // let focused controls activate
-  const vim = S.settings.keyPreset === "vim";
-  const k = e.key; seq += k; clearTimeout(seqTimer); seqTimer = setTimeout(() => { seq = ""; }, 700);
-  const t = kbTask();
-  const run = fn => { e.preventDefault(); seq = ""; fn(); };
-  const two = { gi: () => go("inbox"), gn: () => go("next"), gf: () => go("focus"), si: () => t && chordStatus(t, "inbox"), sn: () => t && chordStatus(t, "next"), sw: () => t && chordStatus(t, "waiting"), ss: () => t && chordStatus(t, "someday"), sd: () => t && chordStatus(t, "done"), sa: () => t && chordStatus(t, "archived") };
-  if (S.settings.keyPreset === "emacs") { delete two.gi; delete two.gn; delete two.gf; } // Emacs uses C-c i / n / f
-  if (vim) Object.assign(two, { dd: () => t && trashTask(t.id), yy: () => t && navigator.clipboard && navigator.clipboard.writeText(t.title).then(() => toast("Title copied"), () => {}), yi: () => t && navigator.clipboard && navigator.clipboard.writeText(t.title + "\n\n" + (t.notes || "")).then(() => toast("Copied"), () => {}) });
-  if (seq.length >= 2 && two[seq.slice(-2)]) return run(two[seq.slice(-2)]);
-  if (["g", "s", "d", "y"].includes(k) && (k !== "s" || t) && (k !== "d" && k !== "y" || vim)) { e.preventDefault(); return; }
-  const one = {
-    "/": () => $("#search").focus(), "?": () => helpModal(), a: () => $("#qa") && $("#qa").focus(), o: () => $("#qa") && $("#qa").focus(), q: () => $("#qa") && $("#qa").focus(), Insert: () => $("#qa") && $("#qa").focus(),
-    j: () => kbMove(1), k: () => kbMove(-1), ArrowDown: () => kbMove(1), ArrowUp: () => kbMove(-1),
-    Enter: () => t && openDrawer(t.id), e: () => t && (vim ? openDrawer(t.id) : toggleDone(t.id)), x: () => t && (vim ? toggleDone(t.id) : togglePick(t.id)), S: () => t && toggleFocus(t.id),
-    "#": () => t && trashTask(t.id), F2: () => { if (t) { openDrawer(t.id); setTimeout(() => $("#d-title") && $("#d-title").focus(), 0); } }, z: () => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } },
-    "0": () => { S.ui.areaFilter = {}; render(); },
-  };
-  if (/^[1-9]$/.test(k)) { const a = visibleAreas()[+k - 1]; if (a) return run(() => { S.ui.areaFilter = { [a.id]: "in" }; render(); }); }
-  if (k === "A") { e.preventDefault(); return; } // Shift+A starts the area chord: Shift+A then 1–9 / 0
-  if (one[k]) return run(one[k]);
+  plainKey(e);
 });
 /* s-chords (every preset): set status with an undo toast (Mindwtr). */
 function chordStatus(t, st) {
@@ -287,13 +315,13 @@ function emacsKey(e, tag) {
   if (ctrl && code === "KeyC") { emacsPrefix = Date.now(); e.preventDefault(); return true; }
   if (meta && code === "KeyN") return stop(() => kbMove(1));
   if (meta && code === "KeyP") return stop(() => kbMove(-1));
-  if (meta && code === "KeyX") return stop(() => { if (typeof openPalette === "function") openPalette(); else $("#search").focus(); });
-  if (meta && code === "KeyA") return stop(() => { const q = $("#qa"); if (q) q.focus(); });
+  if (meta && code === "KeyX") return stop(openCommands);
+  if (meta && code === "KeyA") return stop(focusQuickAdd);
   if (meta && code === "KeyS") return stop(() => t && toggleFocus(t.id));
   if (ctrl && code === "KeyS") return stop(() => $("#search").focus());
   if (ctrl && code === "KeyD") return stop(() => t && toggleDone(t.id));
   if (ctrl && code === "KeyK") { if (!t) return false; return stop(() => trashTask(t.id)); }
-  if (ctrl && (code === "Slash" || e.key === "_")) return stop(() => { if (S.lastUndo) { S.lastUndo(); S.lastUndo = null; } });
+  if (ctrl && (code === "Slash" || e.key === "_")) return stop(undoLast);
   return false;
 }
 function helpModal() { helpSheet(); HELP_SECTIONS.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }

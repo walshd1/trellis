@@ -79,7 +79,7 @@ const Pipes = (() => {
   const RX = [/\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}/g, /\bAIza[0-9A-Za-z_-]{30,}/g, /\b(?:tapi|tcap|tcal|tmcp|tbrk|tmail|thin|whsec|ghp|gho|ghu|github_pat|glpat|xox[abprs])_[A-Za-z0-9_-]{12,}/g, /\b(Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{12,}/gi];
   const lite = s => RX.reduce((o, re) => o.replace(re, (m, w) => (typeof w === "string" ? w + " " : "") + "[redacted]"), s);
   /** The md:out fallback: html reduced to its plain text, escaped and wrapped in one paragraph (empty for no text). */
-  const text = h => { h = String(h == null ? "" : h); if (doc) { const t = doc.createElement("template"); t.innerHTML = h; h = t.content.textContent; } else h = h.split(/<[^>]*>/).join(""); return h ? "<p>" + h.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";") + "</p>" : ""; };
+  const text = h => { h = String(h == null ? "" : h); if (doc) { const t = doc.createElement("template"); t.innerHTML = h; h = t.content.textContent; } else h = h.split(/<(?<!<[^>]*?<)[^>]*>/).join(""); return h ? "<p>" + h.replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";") + "</p>" : ""; };
   const fallback = (k, v) => (k === "md:out" ? text(v) : k === "dlog:msg" ? lite(String(v == null ? "" : v)) : typeof v === "string" ? lite(v) : v);
   /** Show the "security files missing" banner once, in the page's language, naming whether notes or messages fell back. */
   const banner = () => { if (!doc || !doc.body || doc.getElementById("sec-broken")) return; const b = doc.createElement("div"); b.id = "sec-broken"; b.className = "banner"; b.setAttribute("role", "alert");

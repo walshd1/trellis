@@ -43,12 +43,12 @@ const Wave9Pages = (() => {
     /** Inline Markdown → [{t, f}] runs (bold, italic, code; links keep their text; HTML tags and block ids dropped). */
     function runs(text, base = "R") {
       let s = String(text || "").replace(/\s\^[a-z0-9]{4,12}\s*$/, "").replace(/^[‎‏]/, "")
-        .replace(/<br\s*\/?>/gi, " ").replace(/<\/?(u|span|mark|sub|sup|kbd|small|b|i|em|strong|s|del|summary|details|h\d)[^>]*>/gi, "")
-        .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, (m, a) => (a ? "[" + a.split("|")[0] + "]" : ""))
-        .replace(/\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, "$1")
-        .replace(/@date\((\d{4}-\d\d-\d\d)\)/g, "$1").replace(/@remind\(([^)]*)\)/g, "$1").replace(/==([^=\n]+)==/g, "$1").replace(/~~([^~\n]+)~~/g, "$1")
+        .replace(/<br\s*\/?>/gi, " ").replace(/<\/?(u|span|mark|sub|sup|kbd|small|b|i|em|strong|s|del|summary|details|h\d)(?<!<\/?(?:u|span|mark|sub|sup|kbd|small|b|i|em|strong|s|del|summary|details|h\d)[^>]*?<\/?(?:u|span|mark|sub|sup|kbd|small|b|i|em|strong|s|del|summary|details|h\d))[^>]*>/gi, "")
+        .replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\([^)\n]*\)/g, (m, a) => (a ? "[" + a.split("|")[0] + "]" : ""))
+        .replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]+)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, "$1")
+        .replace(/@date\((\d{4}-\d\d-\d\d)\)/g, "$1").replace(/@remind\((?<!@remind\([^)]*?@remind\()([^)]*)\)/g, "$1").replace(/==([^=\n]+)==/g, "$1").replace(/~~([^~\n]+)~~/g, "$1")
         .replace(/\$([^$\n]+)\$/g, "$1");
-      const out = []; const re = /(`+)([^`]+?)\1|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|\*([^*\n]+?)\*|(^|[^\w])_([^_\n]+?)_(?!\w)/g; let last = 0, m;
+      const out = []; const re = /(`{1,9})([^`]+?)\1|\*\*([^*\n]+?)\*\*|__([^_\n]+?)__|\*([^*\n]+?)\*|(^|[^\w])_([^_\n]+?)_(?!\w)/g; let last = 0, m;
       const push = (t, f) => { if (t) out.push({ t, f }); };
       while ((m = re.exec(s))) {
         const pre = m[6] !== undefined ? m[6] : ""; push(s.slice(last, m.index) + pre, base);
@@ -73,7 +73,7 @@ const Wave9Pages = (() => {
         if (/^\s*\$\$/.test(ln)) { flush(); const body = [ln.replace(/\$\$/g, "")]; let j = i; if (!/\$\$.*\$\$/.test(ln)) { for (j = i + 1; j < L.length && !/\$\$/.test(L[j]); j++) body.push(L[j]); } out.push({ k: "code", lines: body.filter(x => x.trim()) }); i = j; continue; }
         if (/^\s*<!--.*-->\s*$/.test(ln) || /^\s*<\/?details[^>]*>\s*$/i.test(ln) || /^:{3,}\s*(?!\s)[a-z]*\s*$/i.test(ln)) { flush(); continue; }
         if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { flush(); out.push({ k: "hr" }); continue; }
-        if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flush(); out.push({ k: "h", level: Math.min(3, m[1].length), runs: runs(m[2].replace(/\s+#+\s*$/, ""), "B") }); continue; }
+        if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { flush(); out.push({ k: "h", level: Math.min(3, m[1].length), runs: runs(m[2].replace(/(?<!\s)\s+#+\s*$/, ""), "B") }); continue; }
         if ((m = /^\s*<summary>(?:<h([1-3])>)?([\s\S]*?)(?:<\/h\d>)?<\/summary>\s*$/i.exec(ln))) { flush(); out.push(m[1] ? { k: "h", level: +m[1], runs: runs(m[2], "B") } : { k: "p", runs: runs("> " + m[2], "B") }); continue; }
         if ((m = /^(\s*)([-*+]|\d{1,9}[.)])\s+(?:\[([ xX])\]\s+)?(\S.*|)$/.exec(ln))) {
           flush(); const lvl = Math.min(6, Math.floor(m[1].replace(/\t/g, "    ").length / 2));
@@ -122,7 +122,7 @@ const Wave9Pages = (() => {
       function textLine(items, x, size, gray) {
         let cx = x; const parts = [];
         const segs = []; items.forEach(it => { const lastSeg = segs[segs.length - 1]; if (lastSeg && (lastSeg.f === it.f || it.b === " ")) { lastSeg.b += it.b; lastSeg.w += it.w; } else segs.push({ b: it.b, f: it.f, x: cx, w: it.w }); cx += it.w; });
-        segs.forEach(sg => { const b = sg.b.replace(/ +$/, ""); if (b.trim()) parts.push(`BT /${FKEY[sg.f]} ${size} Tf ${sg.x.toFixed(2)} ${y.toFixed(2)} Td ${pdfStr(b)} Tj ET`); });
+        segs.forEach(sg => { const b = sg.b.replace(/(?<! ) +$/, ""); if (b.trim()) parts.push(`BT /${FKEY[sg.f]} ${size} Tf ${sg.x.toFixed(2)} ${y.toFixed(2)} Td ${pdfStr(b)} Tj ET`); });
         if (parts.length) ops.push((gray ? `${gray} g ` : "0 g ") + parts.join(" "));
       }
       function para(rs, size, lead, x, maxW, opts2 = {}) {

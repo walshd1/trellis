@@ -12,7 +12,7 @@ const LEVELS = { debug: 10, info: 20, warn: 30, error: 40, silent: 99 };
 const PREFIXED = /\bt(?:api|pat|cap|cal|mcp|brk|mail|hin|hk|slk|omni|ws|con|mem|dv|sk|rp|ads)_[A-Za-z0-9_-]{8,}/g;
 const AUTH_SCHEME = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const CRED_PARAM = /([?&;](?:access_token|refresh_token|id_token|token|key|api_key|apikey|secret|client_secret|password|pass|sig|signature|code|auth)=)[^&\s"'#]+/gi;
-const URL_USERINFO = /(\b[a-z][a-z0-9+.-]*:\/\/)[^/\s:@"']+:[^/\s@"']+@/gi;
+const URL_USERINFO = /((?<![a-z0-9+.-])[a-z][a-z0-9+.-]*:\/\/)[^/\s:@"']+:[^/\s@"']+@/gi;
 /* Routes whose next path segment is a credential (the path secret authenticates the request). One list for the logger's scrub
    (any field of any record) and redactPath (the request line). */
 const SECRET_ROUTES = "mcp|broker|v1\\/email-in|slack\\/in|hooks\\/in|push\\/action|calendar|omni\\/in|hooks\\/ws\\/[A-Za-z0-9_-]{1,40}";

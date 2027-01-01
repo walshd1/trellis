@@ -10,7 +10,8 @@
  * (src/bus/outbox.js) and come back through the adapters; the HTTP control plane (the node map's long poll, the secret
  * index feed) stays the source of truth, and the bus only shortens the time until everybody knows.
  *
- * API: createBus(config.bus, {logger, adapters?, dataDir?, nodeId?, role?, clock?}) → Bus
+ * API: createBus(config.bus, {logger, adapters?, dataDir?, nodeId?, role?, also?, clock?}) → Bus (role: what this process is,
+ *   "server", "control" or "proxy"; also: the roles of other parts it runs; only a topic's own roles may publish it)
  *   start() → Promise                   load the outbox, connect the adapters (a broker that is down is retried in the
  *                                       background: start never fails because of it)
  *   stop({drainMs}) → Promise           stop taking messages, let handlers finish, send what the outbox holds for up to
@@ -43,12 +44,12 @@
  *       the bus publishes "<topic>.dlq" itself. This module names no adapter kind; src/bus/config.js adapterKinds says
  *       which adapters a TRELLIS_BUS value runs.
  *
- * Envelope (broker modes): the bytes JSON {v: 1, id, topic, key, at (ms), payload} — or, for a sealed topic, {…, sealed:
+ * Envelope (broker modes): the bytes JSON {v: 1, id, from (the publishing role), topic, key, at (ms), payload} — or, for a sealed topic, {…, sealed:
  * base64url(iv | AES-256-GCM(payload JSON) | tag)} with the topic and id as additional data — and the header
  * x-trellis-sig: "v1=" + HMAC-SHA256(those bytes). Keys come from TRELLIS_BUS_KEY through HKDF (one for the MAC, one for
  * sealing); TRELLIS_BUS_KEY_PREVIOUS is still accepted while keys rotate. On receipt, in this order, before any handler:
  * size cap, signature (constant time; nothing is parsed before it passes), the gate's JSON parser (src/inbound.js
- * parseJson: depth, prototype keys, control characters), the envelope's shape, topic = the subscribed topic, age (queue
+ * parseJson: depth, prototype keys, control characters), the envelope's shape, topic = the subscribed topic, from = a role that may publish it (src/bus/topics.js), age (queue
  * and broadcast: at most TRELLIS_BUS_MAX_AGE_MS old; any mode: at most 5 minutes in the future), unseal, the topic's
  * payload schema (src/inbound.js check), then the id against the subscription's recent ids (a redelivery is acknowledged
  * and dropped). A refusal is acknowledged (a forged or broken message would come back for ever), logged with the topic and
@@ -78,12 +79,13 @@ const S = I.S;
 const ENVELOPE = S.obj({
   v: S.int({ min: 1, max: 1 }),
   id: S.id(ID_RE),
+  from: S.str({ max: 20, re: /^[a-z]{1,20}$/ }),
   topic: S.str({ max: 120, re: /^[a-z0-9.-]{1,120}$/ }),
   key: S.maybe(S.str({ max: 256 })),
   at: S.int({ min: 0 }),
   payload: S.any("checked against the topic's schema after the envelope"),
   sealed: S.str({ max: 32 * 1024 * 1024, re: /^[A-Za-z0-9_-]+$/ }),
-}, { req: ["v", "id", "topic", "at"] });
+}, { req: ["v", "id", "from", "topic", "at"] });
 
 /** Error with a code and no value in its message. */
 const busError = (code, msg, extra) => Object.assign(new Error(msg), { code }, extra || {});
@@ -131,7 +133,8 @@ function healthDetail(d, keys) {
   return parts.join(", ").slice(0, 160);
 }
 
-function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId = null, role = "server", clock = () => Date.now() } = {}) {
+function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId = null, role = "server", also = [], clock = () => Date.now() } = {}) {
+  const roles = [role, ...also]; // the parts this process runs
   cfg = Object.assign({ kind: "memory", maxMessageBytes: 256 * 1024, maxAgeMs: 24 * 3600 * 1000, retryAttempts: 5, retryBaseMs: 1000, retryMaxMs: 60000, concurrency: 4, dedupSize: 10000, outboxMaxEntries: 50000, outboxMaxBytes: 64 * 1024 * 1024 }, cfg || {});
   const kind = cfg.kind;
   const brokered = kind !== "memory";
@@ -246,10 +249,18 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
   }
   /** Build the signed message of a checked payload → {value: Buffer, headers}. */
   function envelope(t, payload, key, id) {
-    const env = { v: 1, id, topic: t.name, key, at: clock() };
+    const env = { v: 1, id, from: t.from.find(r => roles.includes(r)), topic: t.name, key, at: clock() };
     if (t.sealed) env.sealed = seal(t, id, payload); else env.payload = payload;
     const value = Buffer.from(JSON.stringify(env), "utf8");
     return { value, headers: { [SIG_HEADER]: "v1=" + sign(value).toString("hex") } };
+  }
+  /** Why a correctly signed envelope does not belong here and now: another topic, a sender that may not publish it, its time. */
+  function misplaced(t, env) {
+    if (env.topic !== t.name) return "topic";
+    if (!t.from.includes(env.from)) return "sender";
+    const now = clock();
+    if (env.at > now + FUTURE_MS) return "future";
+    return t.mode !== "log" && now - env.at > cfg.maxAgeMs ? "stale" : null;
   }
   /** A received message → {ok: true, env, payload} or {ok: false, reason} (see the header for the order of checks). */
   function verify(t, value, headers) {
@@ -264,10 +275,7 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     let env, parsed;
     try { parsed = I.parseJson(value.toString("utf8"), { maxDepth: 32 }); } catch (e) { return { ok: false, reason: "json" }; }
     try { env = I.check(ENVELOPE, parsed, []); } catch (e) { return { ok: false, reason: "envelope" }; }
-    if (env.topic !== t.name) return { ok: false, reason: "topic" };
-    const now = clock();
-    if (env.at > now + FUTURE_MS) return { ok: false, reason: "future" };
-    if (t.mode !== "log" && now - env.at > cfg.maxAgeMs) return { ok: false, reason: "stale" };
+    const wrong = misplaced(t, env); if (wrong) return { ok: false, reason: wrong };
     let raw = env.payload;
     if (t.sealed) {
       if (typeof env.sealed !== "string" || "payload" in env) return { ok: false, reason: "seal" };
@@ -334,8 +342,10 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
   }
 
   /* ---------- the API ---------- */
+  /** Refuse a topic that this process's roles may not publish (src/bus/topics.js `from`). */
+  function mayPublish(t) { if (!t.from.some(r => roles.includes(r))) throw busError("bus_wrong_sender", `a ${role} process does not publish ${t.name}`); }
   async function publish(name, payload, { key = null, id } = {}) {
-    const t = topicEntry(name);
+    const t = topicEntry(name); mayPublish(t);
     const p = checkPayload(t, payload);
     const mid = idOf(id), mkey = keyOf(key);
     if (!brokered) return publishMemory(t, p, mkey, mid);
@@ -351,13 +361,13 @@ function createBus(cfg, { logger = null, adapters = null, dataDir = null, nodeId
     catch (e) {
       inc(counters.dropped, name);
       const now = Date.now();
-      if (!lastDropLog[name] || now - lastDropLog[name] > 60000) { lastDropLog[name] = now; log(e.code === "bus_payload_invalid" || e.code === "bus_unknown_topic" ? "error" : "warn", "bus message not published", { topic: String(name).slice(0, 120), error: errClass(e), reason: e.reason, field: e.field }); }
+      if (!lastDropLog[name] || now - lastDropLog[name] > 60000) { lastDropLog[name] = now; log(["bus_payload_invalid", "bus_unknown_topic", "bus_wrong_sender"].includes(e.code) ? "error" : "warn", "bus message not published", { topic: String(name).slice(0, 120), error: errClass(e), reason: e.reason, field: e.field }); }
       return false;
     }
   }
   async function job(name, payload, opts = {}) {
     if (brokered) { const r = await publish(name, payload, opts); return { queued: true, ok: true, id: r.id }; }
-    const t = topicEntry(name);
+    const t = topicEntry(name); mayPublish(t);
     const p = checkPayload(t, payload);
     const list = (subs.get(t.name) || []).filter(s => s.open);
     if (!list.length) throw busError("bus_no_handler", "no handler for this bus topic");

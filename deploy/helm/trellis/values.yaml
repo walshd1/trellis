@@ -229,3 +229,11 @@ networkPolicy:
   # -- namespaces allowed to scrape metrics: matched by this label
   metricsNamespaceSelector:
     kubernetes.io/metadata.name: monitoring
+  egress:
+    # -- restrict egress too: pods reach DNS, each other and public addresses on `ports`, never the cluster, the local
+    # network or the cloud's metadata address. To limit it to named hosts, also set TRELLIS_SYNC_OUTGOING_HOSTS
+    enabled: false
+    # -- the public TCP ports that may be reached (https, mail submission, IMAP)
+    ports: [443, 465, 587, 993]
+    # -- more egress rules (NetworkPolicy egress entries): a message bus, a mail relay or a tracker on your network
+    extra: []

@@ -29,7 +29,7 @@ function mk(env, t = { now: Date.UTC(2026, 11, 4, 12) }, extra = {}) {
 /** The app helper in a VM with the browser globals it uses (SubtleCrypto from Node's webcrypto). */
 function appHelper(fetchImpl = null) {
   const src = fs.readFileSync(path.join(__dirname, "../../app/js/security/pow-solve.js"), "utf8");
-  const ctx = vm.createContext({ crypto: crypto.webcrypto, TextEncoder, setTimeout, Response, fetch: fetchImpl, LX: (k, fb, v) => String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)), Math, Number, String, Uint8Array, Promise, Error, encodeURIComponent });
+  const ctx = vm.createContext({ TrellisInbound: require("../../app/lib/inbound.js"), crypto: crypto.webcrypto, TextEncoder, setTimeout, Response, fetch: fetchImpl, LX: (k, fb, v) => String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && n in v ? v[n] : m)), Math, Number, String, Uint8Array, Promise, Error, encodeURIComponent });
   vm.runInContext(src + "\nthis.TrellisPow = TrellisPow;", ctx);
   return ctx.TrellisPow;
 }

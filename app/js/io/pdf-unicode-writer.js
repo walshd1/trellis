@@ -87,7 +87,7 @@
     return {
       kind: "standard",
       width: (t, f, size) => P.width(P.enc(t), f, size),
-      show: (t, f, size, x, y) => { const b = P.enc(t).replace(/ +$/, ""); return b.trim() ? `BT /${FK[f]} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${lit(b)} Tj ET` : ""; },
+      show: (t, f, size, x, y) => { const b = P.enc(t).replace(/(?<! ) +$/, ""); return b.trim() ? `BT /${FK[f]} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td ${lit(b)} Tj ET` : ""; },
       objects: add => { const ids = {}; Object.keys(NAMES).forEach(k => { ids[k] = add(`<< /Type /Font /Subtype /Type1 /BaseFont /${NAMES[k]} /Encoding /WinAnsiEncoding >>`); }); return `/Font << ${Object.keys(NAMES).map(k => `/${FK[k]} ${ids[k]} 0 R`).join(" ")} >>`; },
     };
   }
@@ -99,7 +99,7 @@
       kind: "embedded",
       width: (t, f, size) => { const { out, font } = gids(t, f); let w = 0; out.forEach(g => { w += font.adv[g] || 0; }); return (w * size) / font.upm; },
       show: (t, f, size, x, y) => {
-        const s = String(t).replace(/ +$/, ""); if (!s.trim()) return ""; const { k, out } = gids(s, f); const hex = out.map(hex4).join(""); const fn = k === "B" ? "U2" : "U1";
+        const s = String(t).replace(/(?<! ) +$/, ""); if (!s.trim()) return ""; const { k, out } = gids(s, f); const hex = out.map(hex4).join(""); const fn = k === "B" ? "U2" : "U1";
         if (f === "I") return `BT /${fn} ${size} Tf 1 0 0.2 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm <${hex}> Tj ET`;
         if (f === "B" && !fB) return `BT 2 Tr 0.3 w /${fn} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td <${hex}> Tj 0 Tr ET`;
         return `BT /${fn} ${size} Tf ${x.toFixed(2)} ${y.toFixed(2)} Td <${hex}> Tj ET`;

@@ -126,7 +126,7 @@ function pxSuggestBox() {
 }
 ACT["px-sugg"] = (el, e, c) => {
   const inp = $("#qa"); if (!inp) return;
-  inp.value = inp.value.replace(/\s*$/, " ") + c.v + " "; PX.ai.used[c.v] = true;
+  inp.value = inp.value.replace(/(?<!\s)\s*$/, " ") + c.v + " "; PX.ai.used[c.v] = true;
   inp.dispatchEvent(new Event("input", { bubbles: true, cancelable: true })); inp.focus();
   pxSuggestRender();
 };

@@ -330,7 +330,7 @@ const PWAX = { launched: [], shared: [], applied: [], notified: [], ran: [], per
     const win = popup ? G.open("", "trellis-float", `popup,width=${w},height=${h}`) : await G.documentPictureInPicture.requestWindow({ width: w, height: h });
     if (!win) return null;
     if (popup) { win.document.title = (o && o.title) || "Trellis"; win.document.head.replaceChildren(); win.document.body.replaceChildren(); }
-    W.pip = win;
+    W.pip = win; NoCode.install(win); // the same rule for text that becomes HTML there
     document.querySelectorAll('style, link[rel="stylesheet"]').forEach(n => win.document.head.appendChild(n.cloneNode(true)));
     win.document.documentElement.className = document.documentElement.className;
     [...document.documentElement.attributes].filter(a => a.name.startsWith("data-")).forEach(a => win.document.documentElement.setAttribute(a.name, a.value));

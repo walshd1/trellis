@@ -14,9 +14,9 @@
   /** Filter query autocomplete at the caret: field names, operators, or values (labels, projects, assignees) matching the typed part. → {list, from, kind} or null */
   function acSuggest(text, caret) {
     const before = text.slice(0, caret);
-    const m = /("[^"]*|[\w./-]*)$/.exec(before); const part = m ? m[1] : ""; const head = before.slice(0, before.length - part.length);
+    const m = /("(?<!"[^"]*?")[^"]*|"[^"]*|(?<![\w./-])[\w./-]*)$/.exec(before); const part = m ? m[1] : ""; const head = before.slice(0, before.length - part.length);
     const p = part.replace(/^"/, "").toLowerCase();
-    const val = /(labels|project|assignees)\s*(not in|in|\?=|!=|=)(?:[^&|()]*,)?\s*$/i.exec(head);
+    const val = /(labels|project|assignees)\s*(not in|in|\?=|!=|=)(?:[^&|()]*,)?\s*$/i.exec(head.slice(-2000)); // (the part at the caret: a long query stays fast)
     let pool = [], kind = "";
     if (val) {
       const f = val[1].toLowerCase(); kind = "value";

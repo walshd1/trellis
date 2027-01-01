@@ -1277,8 +1277,8 @@ spec:
                   name: http
 ---
 # Source: trellis/templates/networkpolicy.yaml
-# Ingress only (egress stays open: integrations, mail and web push reach the internet). Each policy selects one
-# component; traffic not listed is dropped.
+# Ingress, and egress with networkPolicy.egress.enabled (off: integrations, mail and web push reach anything). Each policy
+# selects one component; traffic not listed is dropped.
 ---
 # Source: trellis/templates/monitoring.yaml
 # The alert and SLO rules of deploy/observability/rules (copied into the chart's files/rules; a test keeps them equal).

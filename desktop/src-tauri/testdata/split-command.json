@@ -1,0 +1,17 @@
+[
+  ["npm run build", ["npm", "run", "build"]],
+  ["  code   -n  ", ["code", "-n"]],
+  ["code \"/home/me/my notes\"", ["code", "/home/me/my notes"]],
+  ["code '/home/me/my notes' x", ["code", "/home/me/my notes", "x"]],
+  ["say \"it's\" '\"q\"'", ["say", "it's", "\"q\""]],
+  ["run \"\" ''", ["run", "", ""]],
+  ["a\"b c\"d", ["a\"b", "c\"d"]],
+  ["--x=\"a b\"", ["--x=\"a", "b\""]],
+  ["\"open", ["\"open"]],
+  ["\"open me", ["\"open", "me"]],
+  ["\"a\"b", ["a", "b"]],
+  ["a && rm -rf ~; echo $HOME | x", ["a", "&&", "rm", "-rf", "~;", "echo", "$HOME", "|", "x"]],
+  ["é\u00a0ü 日本", ["é", "ü", "日本"]],
+  ["", []],
+  ["   ", []]
+]

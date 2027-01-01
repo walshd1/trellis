@@ -67,7 +67,8 @@ if `/tmp` is small.
 | Area | Files |
 |---|---|
 | Sign-in, tokens, scopes, throttling | `server/src/security.js`, `server/src/devices.js` (pairing steps in `server/src/pair-steps.js`), `server/src/transport-sec.js`, `server/src/accounts.js`, `server/src/account-routes.js` (who may use each route) and `server/src/account-challenge.js`, `server/src/admin.js` and `server/src/admin/` (who may use each route: `routes.js`), `server/src/oidc.js` and `server/src/oidc-core.js`, `server/src/webauthn.js`, `server/src/auth.js` (`authenticate`, `checkScope`), `server/src/request-stages.js` and `server/src/v1.js` (the order of the checks in `route` and `v1`), `server/src/request-pipeline.js`, `server/src/handlers/secrets.js` (API tokens, phrase sign-in, secret URLs), `server/src/handlers/services.js` (the device routes and their key proof) |
-| Request gate (every route declared) | `server/src/inbound.js`, `server/src/inbound-routes.js`, `server/src/route-handlers.js` (the handler of each gate entry) |
+| Request gate (every route declared) | `server/src/inbound.js`, `server/src/inbound-routes.js`, `server/src/route-handlers.js` (the handler of each gate entry), `server/src/cluster/control-api.js` (the cluster's control routes) |
+| Who reads a library, and cutting it off | `server/src/access-watch.js`, `server/src/decoy.js`, `server/src/handlers/access.js`, `app/js/sync/access-ui.js`, `app/js/platform/desktop-images.js`, `app/js/security/host-lock.js` |
 | Shared spaces and roles | `server/src/space-authz.js`, `server/src/space-e2e.js`, `server/src/spaces.js` |
 | MCP connector (scopes per tool, audit) | `server/src/mcp.js`; the local helper `server/src/mcp-stdio.js` |
 | Outgoing requests (SSRF) | `server/src/safe-fetch.js`, `server/src/fetch-profiles.js` (every allow-list and limit) |
@@ -75,6 +76,7 @@ if `/tmp` is small.
 | State files and audit log | `server/src/store.js`, `server/src/durable-file.js`, `server/src/ns-state.js` (integration state files), `server/src/audit-log.js`, `server/src/backup.js` |
 | Merge and sync | `app/src/lib/sync-merge.js`, `app/src/lib/sync-delta.js`, `app/src/lib/crdt-fields.js`, `server/src/merge.js`, `server/src/delta.js`, `server/src/handlers/sync.js` (the /v1 sync routes) |
 | App cryptography | `app/src/lib/atrest.js`, `app/src/lib/applock.js`, `app/src/lib/kdf.js`, `app/src/lib/device-auth.js`, `app/src/lib/roster.js`, `app/js/security/`, `app/js/sync/e2e-setup.js` |
+| Signed file and command bookmarks (desktop) | `desktop/src-tauri/src/signed_marks.rs`, `desktop/src-tauri/src/local_open.rs` |
 | Rendering untrusted text | `app/js/security/sanitizer.js` and the DOMPurify pin in `scripts/build-web.js` |
 
 The threat model and the guarantees a change must keep are in [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md).

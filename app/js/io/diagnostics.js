@@ -55,9 +55,9 @@ const Diagnostics = (function () {
     const known = new Set(Object.keys(st).concat(Lazy.list().map(g => g.id), def.contexts || [], Object.keys(def.tagColors || {})).map(x => String(x).toLowerCase()));
     return [...set].filter(x => !known.has(x.toLowerCase())).sort((a, b) => b.length - a.length);
   }
-  const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+  const EMAIL = /(?<![A-Z0-9._%+-])[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
   const URL_RE = /\b(?:https?|wss?|ftp|file):\/\/[^\s"'<>)]+/gi;
-  const HOSTISH = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b|\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|io|dev|app|local|lan|home|cloud|me|co|uk|de|fr)\b(?::\d+)?/gi;
+  const HOSTISH = /\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b|\b[a-z0-9-]{1,253}(?:\.[a-z0-9-]{1,253}){0,126}\.(?:com|net|org|io|dev|app|local|lan|home|cloud|me|co|uk|de|fr)\b(?::\d+)?/gi;
   /** The last pass over the report text: secrets (Redaction), then every library text, email address, URL and host name. */
   function scrub(text, texts) {
     let s = Redaction.redact(String(text));

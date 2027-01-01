@@ -41,6 +41,7 @@ const { createSpaceCollab } = require("./space-collab"); // round "collab": the 
 const { createSpaceShare, RID_RE } = require("./space-share"); // round 10: pages shared with chosen members and guests, project roles
 const { createSpaceConvert } = require("./space-convert"); // WS4 G9/G10: turning on end-to-end encryption, device keys, re-joining
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
+const { createRouteTable } = require("./route-table");
 let PeerProto = null; try { PeerProto = require("../vendor/peer-proto.js"); } catch { PeerProto = null; } // (R17-01: a HAVE's signature; node scripts/vendor.js ../app)
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/; // a space id: 128 random bits, base64url
@@ -55,6 +56,29 @@ const own = (o, k) => !!o && typeof o === "object" && Object.prototype.hasOwnPro
 const cleanName = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, "").trim().slice(0, max) : "");
 const forbidden = (msg, code = "space_forbidden") => new HttpError(403, msg, { code });
 const notFound = () => new HttpError(404, "space not found");
+
+/** /v1/spaces… with a server token (any other path of a space needs the member token). h: the handlers of createSpaces. */
+const libraryRoutes = h => [
+  { on: "POST spaces", run: h.create },
+  { on: "GET|HEAD spaces", run: h.list },
+  { on: "POST spaces/:id/link", run: h.link },
+  { on: "POST spaces/:id/rejoin", run: h.rejoin },
+];
+/** /v1/spaces/:id… with a member token ("space": the one the token is for). Which role may use each route is in
+ *  src/space-authz.js POLICY, checked before this; role: the lowest one, repeated here to be read next to its handler and
+ *  compared with POLICY by test/router-rows.test.js. The handlers named in the comments check who may act on whom. */
+const memberRoutes = h => [
+  { on: "GET|HEAD space", role: "pending", run: h.showSpace },
+  { on: "PATCH space", role: "admin", run: h.patch },
+  { on: "DELETE space", role: "owner", run: h.destroy },
+  { on: "* space/invites", role: "admin", run: h.invites }, // createInvite: no role above the inviter's reach
+  { on: "DELETE space/invites/:iid", role: "admin", run: h.revokeInvite },
+  { on: "POST space/members/:mid", role: "admin", run: h.memberPost }, // memberPost: only members below one's own rank
+  { on: "DELETE space/members/:mid", role: "viewer", run: h.memberDelete }, // memberDelete: oneself, or as memberPost
+  { on: "POST space/transfer", role: "owner", run: h.transfer },
+  { on: "* space/audit", role: "admin", run: h.readAudit },
+  { on: "POST space/comments", role: "commenter", run: h.comments }, // comments: one's own, and the record's own rule
+];
 
 function createSpaces({ store, config, clock = () => new Date(), audit = () => {}, nsSet, quota = null, service = null, logger = null }) {
   const file = ns => path.join(store.nsDir(ns), "space.json");
@@ -793,40 +817,60 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
     return send(res, op === "add" ? 201 : 200, Object.assign({ ok: true, op }, out));
   }
 
+  const NO_STORE = { "Cache-Control": "no-store" };
+  /** GET /v1/spaces/:id: the space as this member sees it. */
+  const showSpace = ({ res, auth, sp, send }) => send(res, 200, view(sp, auth), NO_STORE);
+  /** /v1/spaces/:id/invites: POST makes one; any other method the gates let through reads the list. */
+  function invites({ req, res, M, auth, sp, readJson, send }) {
+    if (M === "POST") return createInvite(req, res, auth, readJson, send);
+    const t = now(); return send(res, 200, { invites: Object.values(sp.invites).map(i => inviteView(i, t)) }, NO_STORE);
+  }
+  /** GET /v1/spaces/:id/audit, with the names of everyone the log names: current, pending and removed members (round-3
+   *  audit fix: removed members showed as ids). */
+  function readAudit({ res, sp, send }) {
+    const names = {}; for (const k of ["members", "pending"]) for (const [id, m] of Object.entries(sp[k] || {})) if (m && typeof m.name === "string") names[id] = m.name;
+    return send(res, 200, { audit: sp.audit, names }, NO_STORE);
+  }
+  const libraryTable = createRouteTable(libraryRoutes({
+    create: ({ req, res, auth, readJson, send }) => create(req, res, auth, readJson, send),
+    list: ({ res, auth, send }) => list(res, auth, send),
+    link: ({ req, res, auth, params, readJson, send }) => linkLibrary(req, res, auth, params.id, readJson, send),
+    rejoin: ({ req, res, auth, params, readJson, send }) => CV.rejoinWithLibrary(req, res, auth, params.id, readJson, send), // WS4 G10
+  }));
+  const memberTable = createRouteTable(memberRoutes({
+    showSpace, invites, readAudit,
+    destroy: ({ res, auth, send }) => destroy(res, auth, send),
+    patch: ({ req, res, auth, readJson, send }) => patch(req, res, auth, readJson, send),
+    revokeInvite: ({ res, auth, params, send }) => revokeInvite(res, auth, params.iid, send),
+    memberPost: ({ req, res, auth, params, readJson, send }) => memberPost(req, res, auth, params.mid, readJson, send),
+    memberDelete: ({ res, auth, params, send }) => memberDelete(res, auth, params.mid, send),
+    transfer: ({ req, res, auth, readJson, send }) => transfer(req, res, auth, readJson, send),
+    comments: ({ req, res, auth, readJson, send }) => comments(req, res, auth, readJson, send), // (e2e: sealed, src/space-e2e.js)
+  }));
+  /** /v1/spaces… with a server token: create, list, and the two ways a library takes back a membership. */
+  function libraryRoute(c) {
+    const { seg, M } = c, hit = libraryTable.find(M, seg);
+    if (hit) return hit.route.run(Object.assign(c, { params: hit.params }));
+    if (seg.length === 1) throw new HttpError(405, "method not allowed");
+    throw new HttpError(403, "use the member token you got for this space", { code: "member_token_needed" });
+  }
+  /** /v1/spaces/:id… with a member token: the files that own a part of it are asked first, then the rows here. */
+  async function memberRoute(req, res, c) {
+    const sp = await load(c.auth.ns); if (!sp) throw notFound();
+    const sub = c.seg.slice(2), d = Object.assign({}, c, { sub, sp });
+    // end-to-end encryption (step S8), converting to it (WS4), chat, notices and push, shared pages and project roles (round 10)
+    for (const part of [E2E, CV, COL, SH]) { const answered = part.route(req, res, d); if (answered) return answered; }
+    const hit = memberTable.find(c.M, ["space", ...sub]);
+    if (!hit) throw new HttpError(404, "not found");
+    return hit.route.run(Object.assign(d, { req, res, params: hit.params }));
+  }
   /** /v1/spaces… (src/app.js). Server tokens: POST (create) and GET (list) on /v1/spaces. Member tokens: what the gate let
       through (src/space-authz.js); the finer rules (who may manage whom) are checked here. */
-  async function route(req, res, { seg, M, auth, readJson, send, q: query }) {
-    if (auth.kind === "full") {
-      if (seg.length === 1 && M === "POST") return create(req, res, auth, readJson, send);
-      if (seg.length === 1 && (M === "GET" || M === "HEAD")) return list(res, auth, send);
-      if (seg.length === 1) throw new HttpError(405, "method not allowed");
-      if (seg.length === 3 && seg[2] === "link" && M === "POST") return linkLibrary(req, res, auth, seg[1], readJson, send);
-      if (seg.length === 3 && seg[2] === "rejoin" && M === "POST") return CV.rejoinWithLibrary(req, res, auth, seg[1], readJson, send); // WS4 G10
-      throw new HttpError(403, "use the member token you got for this space", { code: "member_token_needed" });
-    }
+  async function route(req, res, { seg, M, auth, readJson, send, q }) {
+    const c = { seg, M, auth, readJson, send, q };
+    if (auth.kind === "full") return libraryRoute(Object.assign(c, { req, res }));
     if (auth.kind !== "member") throw new HttpError(403, "shared spaces need a server token or a member token");
-    const sp = await load(auth.ns); if (!sp) throw notFound();
-    const sub = seg.slice(2);
-    const e2e = E2E.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (e2e) return e2e; // step S8
-    const cv = CV.route(req, res, { sub, M, auth, readJson, send }); if (cv) return cv; // WS4: convert, keys, rejoin
-    const col = COL.route(req, res, { sub, M, auth, sp, readJson, send, q: query }); if (col) return col; // chat, notices, push
-    const shr = SH.route(req, res, { sub, M, auth, sp, readJson, send }); if (shr) return shr; // round 10: shared pages, project roles
-    if (!sub.length && (M === "GET" || M === "HEAD")) return send(res, 200, view(sp, auth), { "Cache-Control": "no-store" });
-    if (!sub.length && M === "DELETE") return destroy(res, auth, send);
-    if (!sub.length && M === "PATCH") return patch(req, res, auth, readJson, send);
-    if (sub[0] === "invites" && sub.length === 1 && M === "POST") return createInvite(req, res, auth, readJson, send);
-    if (sub[0] === "invites" && sub.length === 1) { const t = now(); return send(res, 200, { invites: Object.values(sp.invites).map(i => inviteView(i, t)) }, { "Cache-Control": "no-store" }); }
-    if (sub[0] === "invites" && sub.length === 2 && M === "DELETE") return revokeInvite(res, auth, sub[1], send);
-    if (sub[0] === "members" && sub.length === 2 && M === "POST") return memberPost(req, res, auth, sub[1], readJson, send);
-    if (sub[0] === "members" && sub.length === 2 && M === "DELETE") return memberDelete(res, auth, sub[1], send);
-    if (sub[0] === "transfer" && sub.length === 1 && M === "POST") return transfer(req, res, auth, readJson, send);
-    if (sub[0] === "audit" && sub.length === 1) {
-      // names of everyone the log names: current, pending and removed members (round-3 audit fix: removed members showed as ids)
-      const names = {}; for (const k of ["members", "pending"]) for (const [id, m] of Object.entries(sp[k] || {})) if (m && typeof m.name === "string") names[id] = m.name;
-      return send(res, 200, { audit: sp.audit, names }, { "Cache-Control": "no-store" });
-    }
-    if (sub[0] === "comments" && sub.length === 1 && M === "POST") return comments(req, res, auth, readJson, send); // (e2e: sealed, above)
-    throw new HttpError(404, "not found");
+    return memberRoute(req, res, c);
   }
 
   /** src/app.js hands in the live channel (src/live.js) when it is on. */
@@ -894,4 +938,4 @@ function createSpaces({ store, config, clock = () => new Date(), audit = () => {
   return { enabled: true, forget, creatorOf, ownerLibOf, blindTo, hiddenOf, setLive, setPush, setNsLimits, limitsOf, checkSync, holdsRecord, refStats, spaceNs, load, authMember, authorize, canWrite, checkNode, route, join, addMember, revokeMemberTokens, removeLibraryMembers, lookup };
 }
 
-module.exports = { createSpaces, spaceNs, ID_RE, MID_RE, NODE_RE };
+module.exports = { createSpaces, libraryRoutes, memberRoutes, spaceNs, ID_RE, MID_RE, NODE_RE };

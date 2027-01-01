@@ -336,6 +336,7 @@ function loadCanvas(file, st) {
   ctx.AIB = { gate: () => {}, test: { prompts: [] }, errMsg: e => String(e && e.message) };
   vm.createContext(ctx);
   vm.runInContext(read("js/core/html-tag.js"), ctx, { filename: "js/core/html-tag.js" });
+  ctx.NoCode = { frame: (el, h) => { el.srcdoc = h; } }; // the page's own checks the sandbox (no-code.smoke.js)
   vm.runInContext(read(file), ctx, { filename: file });
   return { AIB: ctx.AIB, frame };
 }

@@ -126,11 +126,12 @@ const Sanitizer = (function () {
   /* ======================================================================
      DOM SAFETY NET
      ====================================================================== */
-  const EVENTS = ("abort afterprint animationend animationiteration animationstart auxclick beforecopy beforecut beforeinput beforepaste beforeprint beforeunload begin blur cancel canplay canplaythrough change click close contextmenu copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied end ended error focus focusin focusout formdata fullscreenchange gotpointercapture hashchange input invalid keydown keypress keyup load loadeddata loadedmetadata loadend loadstart lostpointercapture message mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange repeat reset resize scroll scrollend search securitypolicyviolation seeked seeking select selectionchange selectstart show slotchange stalled storage submit suspend timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend transitionrun transitionstart unload volumechange waiting webkitanimationend webkitanimationiteration webkitanimationstart webkittransitionend wheel").split(" ").map(e => "on" + e);
+  // every on… attribute this browser knows, and the few it does not list
+  const EVENTS = new Set("onbegin onend onrepeat onfocusin onfocusout ontouchstart ontouchmove ontouchend ontouchcancel".split(" ")); for (const k in document.createElement("body")) if (/^on[a-z]+$/.test(k)) EVENTS.add(k);
   const URL_ATTRS = ["href", "xlink:href", "src", "action", "formaction", "data", "poster", "background", "srcdoc"];
   // zero-click remote loads the app's own markup never uses: removed wherever they appear (quietMedia does the same in rendered Markdown)
   const QUIET = ["srcset", "background", "ping", "lowsrc", "dynsrc"];
-  const SEL = EVENTS.map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]", "input[type=image i]"], QUIET.map(a => `[${a}]`)).join(",");
+  const SEL = [...EVENTS].map(e => `[${e}]`).concat(["[*|href]", "[src]", "[action]", "[formaction]", "[data]", "[poster]", "[srcdoc]", "iframe", "frame", "object", "embed", "base", "meta[http-equiv]", "link[rel~=import]", "input[type=image i]"], QUIET.map(a => `[${a}]`)).join(",");
   /* The plug-in panel host (js/integrations/plugin-runner.js) is recognised by the element it made and registered here
      (W.pluginHost), never by its id: markup elsewhere that copies the id gets no exemption (CU-02). */
   const hosts = new WeakSet();
@@ -147,7 +148,7 @@ const Sanitizer = (function () {
   // The one script URL the app makes on purpose: the "add to Trellis" bookmarklet in Settings (js/tasks/bookmarklet.js), recognised by
   // its class and its exact prefix for this page's address.
   /** @param {Element} el */
-  const ownBookmarklet = el => { try { return el.tagName === "A" && el.classList.contains("spv-bm-link") && String(el.getAttribute("href") || "").startsWith("javascript:(function(){var u=" + JSON.stringify(String(location.href).split(/[?#]/)[0]).replace(/%/g, "%25") + ";"); } catch (e) { return false; } };
+  const ownBookmarklet = el => el.tagName === "A" && el.classList.contains("spv-bm-link") && NoCode.bookmarklet(el.getAttribute("href") || "");
   /** DOM safety net for one element outside the plug-in host: removes frames (unless a registered checker vouches for
    * the iframe), base, meta refresh, link imports, <input type=image> and object / embed with a dangerous URL; strips on*
    * handlers, srcdoc, QUIET attributes and dangerous URLs (the app's own bookmarklet link keeps its href). @param {Element} el */

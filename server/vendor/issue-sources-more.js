@@ -16,7 +16,7 @@ const IssueSourcesMore = (() => {
   /** A date (ms, seconds text or ISO) as epoch ms; 0 when empty or unreadable. */
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; if (/^\d{10,}$/.test(String(v))) return +v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
-  const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "");
+  const base = p => String((p && p.baseUrl) || "").trim().replace(/(?<!\/)\/+$/, "");
   const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };
   const b64 = s => (globalThis.Buffer ? Buffer.from(String(s), "utf8").toString("base64") : btoa(unescape(encodeURIComponent(String(s)))));
   const pad = n => String(n).padStart(2, "0");

@@ -171,136 +171,189 @@ const PUNCT = "\\`*_{}[]()#+-.!~=|<>$@^\"'";
 const isWord = c => !!c && /[\p{L}\p{N}_]/u.test(c);
 /** @type {Record<string, string>} */
 const HTML_MARK = { b: "b", strong: "b", i: "i", em: "i", u: "u", s: "s", del: "s", strike: "s", sup: "sup", sub: "sub", mark: "mark", code: "code" };
-/** Inline Markdown → runs. f: the marks in force (internal). @param {any} src @param {Run} [f] @param {number} [depth] @returns {Run[]} */
-function inline(src, f = {}, depth = 0) {
-  const s = String(src == null ? "" : src); const out = /** @type {Run[]} */ ([]); let buf = "";
-  const flush = () => { if (buf) { out.push(Object.assign({}, f, { text: decodeEnt(buf) })); buf = ""; } };
-  /** @param {Run} marks */
-  const run = marks => { flush(); out.push(Object.assign({}, f, marks)); }; // one run with the marks in force plus these
-  /** @param {string} inner @param {Run} extra */
-  const add = (inner, extra) => { flush(); if (depth > 12) { out.push(Object.assign({}, f, extra, { text: inner })); return; } out.push(...inline(inner, Object.assign({}, f, extra), depth + 1)); };
-  let i = 0;
-  // Is there a closing pattern (re, global) at or after i? Remembered per key: i only grows, so the first match found stays the
-  // first one after i until i passes it. Without this every unclosed "<b>" or "<!--" scanned to the end (fuzzing: quadratic).
-  const after = /** @type {Record<string, number>} */ ({});
-  /** @param {string} key @param {RegExp} re */
-  const ahead = (key, re) => { const a = after[key]; if (a !== undefined && (a < 0 || a >= i)) return a >= 0; re.lastIndex = i; const r = re.exec(s); after[key] = r ? r.index : -1; return !!r; };
-  // The index of the first match of re at or after from (-1: none), remembered the same way (from only grows per key).
-  const at = /** @type {Record<string, number>} */ ({});
-  /** @param {string} key @param {RegExp} re @param {number} from */
-  const nextAt = (key, re, from) => { const a = at[key]; if (a !== undefined && (a < 0 || a >= from)) return a; re.lastIndex = from; const r = re.exec(s); return (at[key] = r ? r.index : -1); };
-  // Where the comment open at from ends (the index of its "-->"; -1: never), remembered the same way.
-  /** @param {number} from */
-  const commentEnd = from => { const a = at.comment; if (a !== undefined && (a < 0 || a >= from)) return a; return (at.comment = s.indexOf("-->", from)); };
-  // [text](url): the text ends at the first "]" that is followed by a working "(url)"; every "]" before it must close a
-  // "[...]" inside the text. Scanning that from each "[" was quadratic on runs of "[" (fuzzing), so the brackets are indexed
-  // once and the outcome from each "]" is remembered. Same result as the single pattern this replaced.
-  // null until linkAt first builds it; tailAt and linkFrom only run after that, so they read it as built
-  let LK = /** @type {ReturnType<typeof linkTables>} */ (/** @type {unknown} */ (null));
-  const linkTables = () => {
-    // last*[p]: the last unescaped "[", unescaped "]" and escaped "]" before p; next*[p]: the first unescaped "]" / newline at or after p
-    const n = s.length, lastOpen = new Int32Array(n + 1), lastClose = new Int32Array(n + 1), lastEscClose = new Int32Array(n + 1), nextClose = new Int32Array(n + 2), nextNL = new Int32Array(n + 2), close = new Uint8Array(n);
-    let bs = 0, lo = -1, lc = -1, lec = -1;
-    for (let p = 0; p < n; p++) {
-      lastOpen[p] = lo; lastClose[p] = lc; lastEscClose[p] = lec;
-      const ch = s[p], esc = bs % 2 === 1;
-      if (ch === "\\") { bs++; continue; }
-      bs = 0;
-      if (ch === "[" && !esc) lo = p; else if (ch === "]") { if (esc) lec = p; else { lc = p; close[p] = 1; } }
-    }
-    lastOpen[n] = lo; lastClose[n] = lc; lastEscClose[n] = lec;
-    nextClose[n] = nextClose[n + 1] = n; nextNL[n] = nextNL[n + 1] = n;
-    for (let p = n - 1; p >= 0; p--) { nextClose[p] = close[p] ? p : nextClose[p + 1]; nextNL[p] = s[p] === "\n" ? p : nextNL[p + 1]; }
-    return { n, lastOpen, lastClose, lastEscClose, nextClose, nextNL, tail: /** @type {Map<number, RegExpExecArray | null>} */ (new Map()), from: /** @type {Map<number, {E: number, t: RegExpExecArray} | null | undefined>} */ (new Map()) };
-  };
+/** Looks ahead in s for a pattern or a comment's end, remembering what it found: the position asked about only grows, so the
+ * first match found stays the first one until that position passes it. Without this every unclosed "<b>" or "<!--" scanned to
+ * the end (fuzzing: quadratic). @param {string} s */
+function lookahead(s) {
+  const found = /** @type {Record<string, number>} */ ({});
+  /** The index of the first match of re (global) at or after from (-1: none), remembered per key. @param {string} key @param {RegExp} re @param {number} from */
+  const nextAt = (key, re, from) => { const a = found[key]; if (a !== undefined && (a < 0 || a >= from)) return a; re.lastIndex = from; const r = re.exec(s); return (found[key] = r ? r.index : -1); };
+  /** Where the comment open at from ends (the index of its "-->"; -1: never). @param {number} from */
+  const commentEnd = from => { const a = found["-->"]; if (a !== undefined && (a < 0 || a >= from)) return a; return (found["-->"] = s.indexOf("-->", from)); };
+  return { nextAt, commentEnd };
+}
+/** The brackets of s, indexed once for linkFinder. last*[p]: the last unescaped "[", unescaped "]" and escaped "]" before p;
+ * next*[p]: the first unescaped "]" / newline at or after p. @param {string} s */
+function linkTables(s) {
+  const n = s.length, lastOpen = new Int32Array(n + 1), lastClose = new Int32Array(n + 1), lastEscClose = new Int32Array(n + 1), nextClose = new Int32Array(n + 2), nextNL = new Int32Array(n + 2), close = new Uint8Array(n);
+  let bs = 0, lo = -1, lc = -1, lec = -1;
+  for (let p = 0; p < n; p++) {
+    lastOpen[p] = lo; lastClose[p] = lc; lastEscClose[p] = lec;
+    const ch = s[p], esc = bs % 2 === 1;
+    if (ch === "\\") { bs++; continue; }
+    bs = 0;
+    if (ch === "[" && !esc) lo = p; else if (ch === "]") { if (esc) lec = p; else { lc = p; close[p] = 1; } }
+  }
+  lastOpen[n] = lo; lastClose[n] = lc; lastEscClose[n] = lec;
+  nextClose[n] = nextClose[n + 1] = n; nextNL[n] = nextNL[n + 1] = n;
+  for (let p = n - 1; p >= 0; p--) { nextClose[p] = close[p] ? p : nextClose[p + 1]; nextNL[p] = s[p] === "\n" ? p : nextNL[p + 1]; }
+  return { n, lastOpen, lastClose, lastEscClose, nextClose, nextNL };
+}
+/** @typedef {{E: number, t: RegExpExecArray}} LinkEnd the "]" that ends a link's text and the match of its "(url)" */
+/** Finds [text](url) links in s: the text ends at the first "]" that is followed by a working "(url)"; every "]" before it
+ * must close a "[...]" inside the text. Scanning that from each "[" was quadratic on runs of "[" (fuzzing), so the brackets
+ * are indexed once and the outcome from each "]" is remembered. Same result as the single pattern this replaced. @param {string} s */
+function linkFinder(s) {
+  const LK = linkTables(s), tails = /** @type {Map<number, RegExpExecArray | null>} */ (new Map()), ends = /** @type {Map<number, LinkEnd | null>} */ (new Map());
   const TAIL = /\]\((?:\s*(?=[<>(]|[^\s()<>]))?<?((?:[^\s()<>]|\([^\s()<>]{0,256}\)){0,2048})>?(?:\s+(?:"([^"]*)"\s*)?)?\)/y;
   /** @param {number} E */
-  const tailAt = E => { if (s[E + 1] !== "(") return null; if (LK.tail.has(E)) return LK.tail.get(E); TAIL.lastIndex = E; const r = TAIL.exec(s); LK.tail.set(E, r); return r; };
+  const tailAt = E => { if (s[E + 1] !== "(") return null; if (tails.has(E)) return tails.get(E); TAIL.lastIndex = E; const r = TAIL.exec(s); tails.set(E, r); return r; };
+  /** The next "]" after E on the same line, or -1. @param {number} E */
+  const closeAfter = E => { const nx = LK.nextClose[E]; return nx >= LK.n || LK.nextNL[E] < nx ? -1 : nx; };
   /** From a "]" at E reached inside link text: the "]" that ends the text and its "(url)" match, or null. @param {number} E */
   const linkFrom = E => {
-    const seen = []; let r = null;
+    const seen = []; let r = /** @type {LinkEnd | null | undefined} */ (null);
     for (;;) {
-      if (LK.from.has(E)) { r = LK.from.get(E); break; }
+      if (ends.has(E)) { r = ends.get(E); break; }
       seen.push(E);
       const t = tailAt(E); if (t) { r = { E, t }; break; }
       const L = LK.lastOpen[E]; // this "]" closes a "[...]": its "[" comes after the previous "]", with no "\]" between
       if (!(L > LK.lastClose[E] && LK.lastEscClose[E] < L)) break;
-      const nx = LK.nextClose[E + 1];
-      if (nx >= LK.n || LK.nextNL[E + 1] < nx) break;
+      const nx = closeAfter(E + 1); if (nx < 0) break;
       E = nx;
     }
-    for (const p of seen) LK.from.set(p, r);
+    for (const p of seen) ends.set(p, r || null);
     return r;
   };
   /** The link that starts with the "[" at i: [whole length, text, url, title] like the old pattern's match, or null. @param {number} i */
-  const linkAt = i => {
-    if (!LK) LK = linkTables();
-    const E = LK.nextClose[i + 1];
-    if (E >= LK.n || LK.nextNL[i + 1] < E) return null;
-    let r = /** @type {{E: number, t: RegExpExecArray} | null | undefined} */ (tailAt(E) ? { E, t: tailAt(E) } : null);
+  return i => {
+    const E = closeAfter(i + 1); if (E < 0) return null;
+    const t = tailAt(E); let r = /** @type {LinkEnd | null | undefined} */ (t ? { E, t } : null);
     if (!r) {
-      const L = LK.lastOpen[E];
-      if (!(L > i && LK.lastEscClose[E] < L)) return null;
-      const nx = LK.nextClose[E + 1];
-      if (nx >= LK.n || LK.nextNL[E + 1] < nx) return null;
+      const L = LK.lastOpen[E]; if (!(L > i && LK.lastEscClose[E] < L)) return null;
+      const nx = closeAfter(E + 1); if (nx < 0) return null;
       r = linkFrom(nx);
     }
     return r && [s.slice(i, r.E + r.t[0].length), s.slice(i + 1, r.E), r.t[1], r.t[2]];
   };
-  const IMG = /\]\(\s*<?([^\s)>]{1,2048})>?(?:\s+"[^"]*")?\s*\)/y, imgs = new Map();
-  while (i < s.length) {
-    const c = s[i], rest = s.slice(i);
-    let m;
-    if (c === "\\" && i + 1 < s.length && PUNCT.includes(s[i + 1])) { buf += s[i + 1]; i += 2; continue; }
-    if (c === "`") { // a run opens a span only with a closing run of the same length (CommonMark); else it stays text
-      if ((m = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest))) { run({ text: m[2].replace(/^ (.*) $/, "$1"), code: true }); i += m[0].length; continue; }
-      m = /** @type {RegExpExecArray} */ (/^`+/.exec(rest))[0]; buf += m; i += m.length; continue;
-    }
-    if (c === "$" && !f.code && s[i + 1] !== "$" && !isWord(s[i - 1]) && s[i - 1] !== "\\" && (m = /^\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/.exec(rest))) { run({ text: m[1], math: true }); i += m[0].length; continue; }
-    if ((c === "*" || c === "_") && s[i + 1] === c && (m = (c === "*" ? /^\*\*(?!\s)([\s\S]+?)(?<!\s)\*\*/ : /^__(?!\s)([\s\S]+?)(?<!\s)__(?![\p{L}\p{N}_])/u).exec(rest)) && (c === "*" || !isWord(s[i - 1]))) { add(m[1], { b: true }); i += m[0].length; continue; }
-    if (c === "~" && s[i + 1] === "~" && (m = /^~~(?!\s)([\s\S]+?)(?<!\s)~~/.exec(rest))) { add(m[1], { s: true }); i += m[0].length; continue; }
-    if (c === "=" && s[i + 1] === "=" && (m = /^==(?!\s)([^=\n][\s\S]*?)(?<!\s)==/.exec(rest))) { add(m[1], { mark: true }); i += m[0].length; continue; }
-    if ((c === "*" || c === "_") && (m = (c === "*" ? /^\*(?![\s*])([\s\S]*?[^\s*])\*(?!\*)/ : /^_(?![\s_])([\s\S]*?[^\s_])_(?![\p{L}\p{N}_])/u).exec(rest)) && (c === "*" || !isWord(s[i - 1]))) { add(m[1], { i: true }); i += m[0].length; continue; }
-    if (c === "!" && s[i + 1] === "[") { // ![alt](url "title"): the alt text runs to the first "]" or line end
-      const p = nextAt("]nl", /[\]\n]/g, i + 2);
-      if (p >= 0 && s[p] === "]" && s[p + 1] === "(") {
-        // the address runs to the next space, ")" or ">": skip the pattern when that is past its 2048-character cap
-        const e = nextAt("imgEnd", /[\s)>]/g, p + 2);
-        if (!imgs.has(p)) { IMG.lastIndex = p; imgs.set(p, e < 0 || e - p > 2060 ? null : IMG.exec(s)); }
-        const t = imgs.get(p);
-        if (t) { flush(); out.push({ img: t[1], alt: s.slice(i + 2, p).split("|")[0] }); i = p + t[0].length; continue; }
-      }
-    }
-    if (c === "[" && s[i + 1] === "^" && (m = /^\[\^([^\]\s]{1,64})\]/.exec(rest))) { run({ note: m[1] }); i += m[0].length; continue; }
-    let wl;
-    if (c === "[" && s[i + 1] === "[" && (wl = nextAt("]nl", /[\]\n]/g, i + 2)) > i + 2 && s[wl] === "]" && s[wl + 1] === "]") {
-      const inner = s.slice(i + 2, wl); i = wl + 2;
-      if (/^(toc|view:)/.test(inner)) continue;
-      const bar = inner.indexOf("|"); buf += bar >= 0 ? inner.slice(bar + 1) : inner.replace(/^page:[^|]*$/, "").replace(/[#^].*$/, "");
-      continue;
-    }
-    if (c === "[" && ahead("](", /\]\(/g) && (m = linkAt(i))) {
-      const href = safeHref(m[2]);
-      if (m[3] === "mention" || !href) add(m[1], {}); else add(m[1], { href });
-      i += m[0].length; continue;
-    }
-    if (c === "<") {
-      if (s.startsWith("<!--", i) && commentEnd(i + 4) >= 0) { i = commentEnd(i + 4) + 3; continue; }
-      if ((m = /^<br\s*\/?>/i.exec(rest))) { flush(); out.push({ br: true }); i += m[0].length; continue; }
-      if ((m = /^<(https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)>/i.exec(rest))) { add(m[1], { href: safeHref(m[1]) }); i += m[0].length; continue; }
-      const tag = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)[\s>]/i.exec(rest.slice(0, 9));
-      if (tag && ahead("/" + tag[1].toLowerCase(), new RegExp("</" + tag[1] + "\\s*>", "gi")) && (m = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)(?:\s[^<>]*)?>([\s\S]*?)<\/\1\s*>/i.exec(rest))) { const k = HTML_MARK[m[1].toLowerCase()]; add(m[2], k ? { [k]: true } : {}); i += m[0].length; continue; }
-      if ((m = /^<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i.exec(rest))) { i += m[0].length; continue; } // other HTML tags: dropped, text kept
-    }
-    if (c === "@" && (m = /^@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/.exec(rest))) { buf += m[1] + (m[2] ? " " + m[2] : ""); i += m[0].length; continue; }
-    if ((c === "h" || c === "H") && !f.href && !isWord(s[i - 1]) && (m = /^https?:\/\/[^\s<>"]+/i.exec(rest))) {
-      let u = m[0]; while (/[.,;:!?)\]'"]$/.test(u) && !(u.endsWith(")") && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1);
-      run({ text: u, href: safeHref(u) || undefined }); i += u.length; continue;
-    }
-    buf += c; i++;
+}
+/** One pass over inline Markdown: i is where it is, f the marks in force, out the runs so far and buf the text not yet in one;
+ * links and images are only made when the text has one.
+ * @typedef {{s: string, i: number, f: Run, depth: number, out: Run[], buf: string, look: ReturnType<typeof lookahead>, links: ReturnType<typeof linkFinder> | null, images: Map<number, RegExpExecArray | null>}} Scan */
+/** Reads what starts at p.i: true when it took something (p.i moved), false when the character is plain text. @typedef {(p: Scan) => boolean} InlineReader */
+/** @param {Scan} p */
+const flush = p => { if (p.buf) { p.out.push(Object.assign({}, p.f, { text: decodeEnt(p.buf) })); p.buf = ""; } };
+/** Add one run with the marks in force plus these and go on after len characters. @param {Scan} p @param {number} len @param {Run} marks */
+const addRun = (p, len, marks) => { flush(p); p.out.push(Object.assign({}, p.f, marks)); p.i += len; return true; };
+/** Add the runs of a marked span's inner text, with the marks in force plus these, and go on after len characters. @param {Scan} p @param {number} len @param {string} inner @param {Run} extra */
+function addSpan(p, len, inner, extra) {
+  flush(p); const f = Object.assign({}, p.f, extra);
+  if (p.depth > 12) p.out.push(Object.assign(f, { text: inner })); else p.out.push(...inline(inner, f, p.depth + 1));
+  p.i += len; return true;
+}
+/** Add plain text for the next len characters. @param {Scan} p @param {number} len @param {string} text */
+const addText = (p, len, text) => { p.buf += text; p.i += len; return true; };
+/** @type {InlineReader} */
+const readEscape = p => { const next = p.s[p.i + 1]; return next !== undefined && PUNCT.includes(next) && addText(p, 2, next); };
+/** A run of backticks opens a span only with a closing run of the same length (CommonMark); else it stays text. @type {InlineReader} */
+function readCode(p) {
+  const rest = p.s.slice(p.i), m = /^(`+)(?!`)([\s\S]*?[^`])\1(?!`)/.exec(rest);
+  if (m) return addRun(p, m[0].length, { text: m[2].replace(/^ (.*) $/, "$1"), code: true });
+  const ticks = /** @type {RegExpExecArray} */ (/^`+/.exec(rest))[0]; return addText(p, ticks.length, ticks);
+}
+/** @type {InlineReader} */
+function readMath(p) {
+  const { s, i } = p; if (p.f.code || s[i + 1] === "$" || isWord(s[i - 1]) || s[i - 1] === "\\") return false;
+  const m = /^\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/.exec(s.slice(i));
+  return !!m && addRun(p, m[0].length, { text: m[1], math: true });
+}
+/** A span between a pair of marks. @param {RegExp} re @param {Run} marks @returns {InlineReader} */
+const readPair = (re, marks) => p => { const m = re.exec(p.s.slice(p.i)); return !!m && addSpan(p, m[0].length, m[1], marks); };
+const readStrongStars = readPair(/^\*\*(?!\s)([\s\S]+?)(?<!\s)\*\*/, { b: true }), readItalicStar = readPair(/^\*(?![\s*])([\s\S]*?[^\s*])\*(?!\*)/, { i: true });
+const readStrongLines = readPair(/^__(?!\s)([\s\S]+?)(?<!\s)__(?![\p{L}\p{N}_])/u, { b: true }), readItalicLine = readPair(/^_(?![\s_])([\s\S]*?[^\s_])_(?![\p{L}\p{N}_])/u, { i: true });
+/** @type {InlineReader} */
+const readUnderscores = p => !isWord(p.s[p.i - 1]) && (readStrongLines(p) || readItalicLine(p)); // never inside a word: snake_case_name
+const IMG = /\]\(\s*<?([^\s)>]{1,2048})>?(?:\s+"[^"]*")?\s*\)/y;
+/** ![alt](url "title"): the alt text runs to the first "]" or line end. @type {InlineReader} */
+function readImage(p) {
+  const { s, i } = p; if (s[i + 1] !== "[") return false;
+  const q = p.look.nextAt("]nl", /[\]\n]/g, i + 2);
+  if (!(q >= 0 && s[q] === "]" && s[q + 1] === "(")) return false;
+  // the address runs to the next space, ")" or ">": skip the pattern when that is past its 2048-character cap
+  const e = p.look.nextAt("imgEnd", /[\s)>]/g, q + 2);
+  if (!p.images.has(q)) { IMG.lastIndex = q; p.images.set(q, e < 0 || e - q > 2060 ? null : IMG.exec(s)); }
+  const t = p.images.get(q); if (!t) return false;
+  flush(p); p.out.push({ img: t[1], alt: s.slice(i + 2, q).split("|")[0] }); p.i = q + t[0].length; return true;
+}
+/** @type {InlineReader} */
+const readNote = p => { const m = p.s[p.i + 1] === "^" && /^\[\^([^\]\s]{1,64})\]/.exec(p.s.slice(p.i)); return !!m && addRun(p, m[0].length, { note: m[1] }); };
+/** [[Page]] and [[Page|label]]: the label or the name; the outline and linked views leave nothing. @type {InlineReader} */
+function readWikiLink(p) {
+  const { s, i } = p; if (s[i + 1] !== "[") return false;
+  const end = p.look.nextAt("]nl", /[\]\n]/g, i + 2);
+  if (!(end > i + 2 && s[end] === "]" && s[end + 1] === "]")) return false;
+  const inner = s.slice(i + 2, end), bar = inner.indexOf("|"), len = end + 2 - i;
+  if (/^(toc|view:)/.test(inner)) return addText(p, len, "");
+  return addText(p, len, bar >= 0 ? inner.slice(bar + 1) : inner.replace(/^page:[^|]*$/, "").replace(/[#^](?<![#^].*?[#^]).*$/, ""));
+}
+/** @type {InlineReader} */
+function readLink(p) {
+  if (p.look.nextAt("](", /\]\(/g, p.i) < 0) return false;
+  if (!p.links) p.links = linkFinder(p.s);
+  const m = p.links(p.i); if (!m) return false;
+  const href = safeHref(m[2]);
+  return addSpan(p, m[0].length, m[1], m[3] === "mention" || !href ? {} : { href });
+}
+/** @type {InlineReader} */
+function readComment(p) {
+  if (!p.s.startsWith("<!--", p.i)) return false;
+  const end = p.look.commentEnd(p.i + 4); if (end < 0) return false;
+  p.i = end + 3; return true;
+}
+/** <br>, or <https://…> and <mailto:…>. @type {InlineReader} */
+function readBreakOrAddress(p) {
+  const rest = p.s.slice(p.i); let m = /^<br\s*\/?>/i.exec(rest);
+  if (m) { flush(p); p.out.push({ br: true }); p.i += m[0].length; return true; }
+  m = /^<(https?:\/\/[^\s<>"]+|mailto:[^\s<>"]+)>/i.exec(rest);
+  return !!m && addSpan(p, m[0].length, m[1], { href: safeHref(m[1]) });
+}
+/** The HTML marks a note may hold (<b>, <sup>, <mark> …) as marks; any other HTML tag is dropped and its text kept. @type {InlineReader} */
+function readHtmlTag(p) {
+  const rest = p.s.slice(p.i), tag = /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)[\s>]/i.exec(rest.slice(0, 9));
+  const closed = tag && p.look.nextAt("/" + tag[1].toLowerCase(), new RegExp("</" + tag[1] + "\\s*>", "gi"), p.i) >= 0;
+  const pair = closed && /^<(b|strong|i|em|u|s|del|strike|sup|sub|mark|code|span)(?:\s[^<>]*)?>([\s\S]*?)<\/\1\s*>/i.exec(rest);
+  if (pair) { const k = HTML_MARK[pair[1].toLowerCase()]; return addSpan(p, pair[0].length, pair[2], k ? { [k]: true } : {}); }
+  const other = /^<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i.exec(rest); return !!other && addText(p, other[0].length, "");
+}
+/** @type {InlineReader} */
+function readDate(p) {
+  const m = /^@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/.exec(p.s.slice(p.i));
+  return !!m && addText(p, m[0].length, m[1] + (m[2] ? " " + m[2] : ""));
+}
+/** A web address in the text, without the punctuation after it (a ")" stays when the address opened it). @type {InlineReader} */
+function readWebAddress(p) {
+  const m = !p.f.href && !isWord(p.s[p.i - 1]) && /^https?:\/\/[^\s<>"]+/i.exec(p.s.slice(p.i)); if (!m) return false;
+  let u = m[0]; while (/[.,;:!?)\]'"]$/.test(u) && !(u.endsWith(")") && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length)) u = u.slice(0, -1);
+  return addRun(p, u.length, { text: u, href: safeHref(u) || undefined });
+}
+/** The readers of each character that can start something, in the order they are tried. @type {Map<string, InlineReader[]>} */
+const INLINE_READERS = new Map([
+  ["\\", [readEscape]], ["`", [readCode]], ["$", [readMath]],
+  ["*", [readStrongStars, readItalicStar]], ["_", [readUnderscores]],
+  ["~", [readPair(/^~~(?!\s)([\s\S]+?)(?<!\s)~~/, { s: true })]], ["=", [readPair(/^==(?!\s)([^=\n][\s\S]*?)(?<!\s)==/, { mark: true })]],
+  ["!", [readImage]], ["[", [readNote, readWikiLink, readLink]], ["<", [readComment, readBreakOrAddress, readHtmlTag]],
+  ["@", [readDate]], ["h", [readWebAddress]], ["H", [readWebAddress]],
+]);
+/** Inline Markdown → runs. f: the marks in force (internal). @param {any} src @param {Run} [f] @param {number} [depth] @returns {Run[]} */
+function inline(src, f = {}, depth = 0) {
+  const s = String(src == null ? "" : src);
+  const p = /** @type {Scan} */ ({ s, i: 0, f, depth, out: [], buf: "", look: lookahead(s), links: null, images: new Map() });
+  while (p.i < s.length) {
+    const readers = INLINE_READERS.get(s[p.i]);
+    if (!readers || !readers.some(read => read(p))) { p.buf += s[p.i]; p.i++; }
   }
-  flush();
-  return depth ? out : tidy(out.map(r => { const o = /** @type {Run} */ ({}); for (const k in r) if (r[k] !== undefined && r[k] !== false) o[k] = r[k]; return o; }));
+  flush(p);
+  return depth ? p.out : tidy(p.out.map(r => { const o = /** @type {Run} */ ({}); for (const k in r) if (r[k] !== undefined && r[k] !== false) o[k] = r[k]; return o; }));
 }
 /** Plain text of runs (footnote marks and images left out). @param {Run[] | null | undefined} runs */
 const plain = runs => (runs || []).map((/** @type {Run} */ r) => (r.br ? "\n" : r.text || "")).join("");
@@ -375,127 +428,155 @@ function cellRuns(text) {
   });
   return tidy(out);
 }
+/** The state of one parseBlocks run: i is the line it is at, para the paragraph being gathered (paraAlign: its alignment),
+ * widths the column widths a line before the next table gave.
+ * @typedef {{lines: string[], i: number, ctx: Ctx, depth: number, out: Block[], para: string[], paraAlign: string, widths: number[] | null}} BlockScan */
+/** Reads the block that starts at line raw (p.lines[p.i]): true when it did (p.i moved), false when the line starts another kind. @typedef {(p: BlockScan, raw: string) => boolean} BlockReader */
+/** End the paragraph being gathered, if any: its lines joined by spaces, or by a break after two spaces or a backslash. @param {BlockScan} p */
+function flushPara(p) {
+  const para = p.para; if (!para.length) return;
+  const runs = /** @type {Run[]} */ ([]);
+  para.forEach((ln, k) => {
+    const hard = (ln.endsWith("  ") || ln.endsWith("\\")) && k < para.length - 1; // not / {2,}$/: quadratic on long runs (fuzzing)
+    const t = (ln.endsWith("\\") ? ln.slice(0, -1) : ln).trim();
+    if (k && !(runs.length && runs[runs.length - 1].br)) runs.push({ text: " " });
+    runs.push(...inline(t));
+    if (hard) runs.push({ br: true });
+  });
+  const r = tidy(runs);
+  if (r.length) p.out.push({ t: "para", runs: r, align: p.paraAlign });
+  p.para = []; p.paraAlign = "";
+}
+/** End the paragraph, add a block that is one line long and go on after it. @param {BlockScan} p @param {Block} [block] none: the line leaves nothing */
+function oneLine(p, block) { flushPara(p); if (block) p.out.push(block); p.i++; return true; }
+/** The lines from the next one up to the one that matches end, which is passed too. @param {BlockScan} p @param {RegExp} end */
+function linesUntil(p, end) {
+  const body = []; p.i++;
+  while (p.i < p.lines.length && !end.test(p.lines[p.i])) { body.push(p.lines[p.i]); p.i++; }
+  p.i++; return body;
+}
+/** @type {BlockReader} */
+function readFence(p, raw) {
+  const m = RE.fence.exec(raw); if (!m) return false;
+  flushPara(p); const mark = m[2], lang = (m[3] || "").toLowerCase();
+  const text = linesUntil(p, new RegExp("^\\s*" + mark[0] + "{" + mark.length + ",}\\s*$")).map(ln => dedent(ln, m[1].length)).join("\n");
+  p.out.push(lang === "math" || lang === "latex" || lang === "tex" ? { t: "math", tex: text } : { t: "code", lang, text });
+  return true;
+}
+/** Display math, $$ … $$ on one line or several. @type {BlockReader} */
+function readMathBlock(p, raw) {
+  const m = RE.mathOpen.exec(raw); if (!m || p.depth >= 20) return false;
+  const first = m[1]; if (/\$\$\s*$/.test(first) && first.trim() !== "") return oneLine(p, { t: "math", tex: first.replace(/\$\$\s*$/, "").trim() });
+  flushPara(p); const body = (first.trim() ? [first] : []).concat(linesUntil(p, /\$\$\s*$/)), end = p.lines[p.i - 1];
+  if (p.i <= p.lines.length) { const last = end.replace(/\$\$\s*$/, ""); if (last.trim()) body.push(last); }
+  p.out.push({ t: "math", tex: body.join("\n").trim() });
+  return true;
+}
+/** A toggle: <details> … </details>, with the first <summary> line of its own as the title. @type {BlockReader} */
+function readToggle(p, raw) {
+  if (!RE.details.test(raw)) return false;
+  flushPara(p); p.i++; let title = "", level = 0, open = 1; const body = [];
+  for (; p.i < p.lines.length; p.i++) {
+    const ln = p.lines[p.i]; let m;
+    if (RE.details.test(ln)) open++;
+    else if (/^\s*<\/details>\s*$/i.test(ln) && !--open) { p.i++; break; }
+    if (open === 1 && !title && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(ln))) {
+      const h = /^<h([1-3])>([\s\S]*)<\/h\1>$/i.exec(m[1].trim()); title = h ? h[2] : m[1]; level = h ? +h[1] : 0; continue;
+    }
+    body.push(ln);
+  }
+  p.out.push({ t: "toggle", runs: inline(blockText(title).text), level, blocks: parseBlocks(body, p.ctx, p.depth + 1) });
+  return true;
+}
+/** The lines of each "::: column" of a columns block. @param {string[]} body */
+function columnsOf(body) {
+  const cols = /** @type {string[][]} */ ([]); let cur = /** @type {string[] | null} */ (null);
+  body.forEach(l => { if (/^\s*:::\s*column\s*$/.test(l)) { cur = []; cols.push(cur); } else if (/^\s*:::\s*$/.test(l)) cur = null; else if (cur) cur.push(l); });
+  return cols;
+}
+/** ::: gallery, :::: columns and ::: column. @type {BlockReader} */
+function readColons(p, raw) {
+  const m = /^\s*(:{3,})\s*(?:(gallery|columns|column)\s*)?$/.exec(raw); if (!m || !m[2]) return false;
+  flushPara(p); const body = linesUntil(p, new RegExp("^\\s*" + m[1] + "\\s*$"));
+  if (m[2] === "gallery") body.filter(l => !isBlank(l)).forEach(l => { const g = RE.image.exec(l); if (g) p.out.push(imageBlock(g)); });
+  else if (m[2] === "columns") p.out.push({ t: "columns", cols: columnsOf(body).map(c => parseBlocks(c, p.ctx, p.depth + 1)) });
+  else p.out.push(...parseBlocks(body, p.ctx, p.depth + 1));
+  return true;
+}
+/** Lines that show nothing: the widths of the table below, comments, the outline, linked views, buttons and news. @type {BlockReader} */
+function readHidden(p, raw) {
+  const m = RE.widths.exec(raw); if (m) p.widths = m[1].split(",").map(x => Math.max(0, parseInt(x, 10) || 0));
+  return !!(m || RE.comment.test(raw) || /^\s*\[\[(toc|view:[^\]]*|button:[^\]]*|news(?::[^\]]*)?)\]\]\s*$/.test(raw)) && oneLine(p);
+}
+/** A footnote's text, with its indented continuation lines. @type {BlockReader} */
+function readFootnote(p, raw) {
+  const m = RE.fnDef.exec(raw); if (!m || p.depth !== 0) return false;
+  flushPara(p); const parts = [m[2]]; p.i++;
+  while (p.i < p.lines.length && !isBlank(p.lines[p.i]) && indentOf(p.lines[p.i]) >= 2) { parts.push(p.lines[p.i].trim()); p.i++; }
+  p.ctx.notes[m[1]] = inline(parts.join(" "));
+  return true;
+}
+/** @type {BlockReader} */
+function readHeading(p, raw) {
+  const m = RE.heading.exec(raw); if (!m) return false;
+  const bt = blockText(headText(m[2])); return oneLine(p, { t: "heading", level: m[1].length, runs: inline(bt.text), align: bt.align });
+}
+/** @type {BlockReader} */
+const readRule = (p, raw) => RE.hr.test(raw) && oneLine(p, { t: "hr" });
+/** A picture or a file (video, audio, PDF, card) on a line of its own. @type {BlockReader} */
+function readMedia(p, raw) {
+  let m = RE.image.exec(raw); if (m) return oneLine(p, imageBlock(m));
+  m = RE.file.exec(raw); if (!m) return false;
+  return oneLine(p, m[3] === "card" ? { t: "para", runs: inline(`[${m[1] || m[2]}](${m[2]})`) } : { t: "file", name: m[1] || m[2], src: m[2], kind: m[3] });
+}
+/** > lines: a quote, or a callout when they start with [!kind]. @type {BlockReader} */
+function readQuote(p, raw) {
+  if (!RE.quote.test(raw)) return false;
+  flushPara(p); const body = []; let m;
+  while (p.i < p.lines.length && (m = RE.quote.exec(p.lines[p.i]))) { body.push(m[1]); p.i++; }
+  const c = /^\[!(note|tip|important|warning|caution)\][ \t]*(?![ \t])(\S*)(?!\S)[ \t]*(?![ \t])(.*)$/i.exec(body[0] || "");
+  if (!c) { p.out.push({ t: "quote", blocks: parseBlocks(body, p.ctx, p.depth + 1) }); return true; }
+  const kind = c[1].toLowerCase(); let icon = c[2], title = c[3];
+  if (icon && /[\p{L}\p{N}]/u.test(icon)) { title = (icon + " " + title).trim(); icon = ""; }
+  p.out.push({ t: "callout", kind, icon: icon || CALLOUT_ICON[kind], title: title ? inline(title) : [], blocks: parseBlocks(body.slice(1), p.ctx, p.depth + 1) });
+  return true;
+}
+/** @type {BlockReader} */
+function readTable(p, raw) {
+  const { lines } = p, sep = lines[p.i + 1];
+  if (!(raw.includes("|") && p.i + 1 < lines.length && RE.tableSep.test(sep) && sep.includes("-"))) return false;
+  flushPara(p); const head = splitRow(raw); const align = splitRow(sep).map(c => (/^:-+:$/.test(c) ? "c" : /(?<!-)-+:$/.test(c) ? "r" : /^:-+/.test(c) ? "l" : ""));
+  const rows = [head.map(c => ({ runs: cellRuns(c) }))]; p.i += 2;
+  while (p.i < lines.length && !isBlank(lines[p.i]) && lines[p.i].includes("|")) { const r = splitRow(lines[p.i]); rows.push(head.map((_, k) => ({ runs: cellRuns(r[k] || "") }))); p.i++; }
+  p.out.push({ t: "table", rows, header: true, align, widths: p.widths && p.widths.length ? p.widths.slice(0, head.length) : null }); p.widths = null;
+  return true;
+}
+/** @type {BlockReader} */
+function readList(p, raw) {
+  if (!RE.item.test(raw) && !RE.itemEmpty.test(raw)) return false;
+  flushPara(p); const r = parseList(p.lines, p.i, p.ctx, p.depth); p.out.push(r.block); p.i = r.next;
+  return true;
+}
+/** Any other line: text of the paragraph being gathered. @param {BlockScan} p @param {string} raw */
+function readText(p, raw) {
+  const bt = blockText(raw);
+  if (!p.para.length) p.paraAlign = bt.align;
+  p.para.push(bt.text.replace(/^\s+/, ""));
+  p.i++;
+}
+/** The readers in the order they are tried. @type {BlockReader[]} */
+const BLOCK_READERS = [readFence, readMathBlock, readToggle, readColons, readHidden, readFootnote, readHeading, readRule, readMedia, readQuote, readTable, readList];
 /** Parse Markdown lines into DocModel blocks (headings, paragraphs, lists, quotes, callouts, code, math, tables, images, files, toggles, columns, rules, references); containers recurse with depth + 1. @param {string[]} lines @param {Ctx} ctx footnotes and options @param {number} [depth] @returns {Block[]} */
 function parseBlocks(lines, ctx, depth = 0) {
-  const out = /** @type {Block[]} */ ([]); let i = 0; const n = lines.length;
-  const para = /** @type {string[]} */ ([]); let paraAlign = "";
-  const flushPara = () => {
-    if (!para.length) return;
-    const runs = /** @type {Run[]} */ ([]);
-    para.forEach((ln, k) => {
-      const hard = (ln.endsWith("  ") || ln.endsWith("\\")) && k < para.length - 1; // not / {2,}$/: quadratic on long runs (fuzzing)
-      const t = (ln.endsWith("\\") ? ln.slice(0, -1) : ln).trim();
-      if (k && !(runs.length && runs[runs.length - 1].br)) runs.push({ text: " " });
-      runs.push(...inline(t));
-      if (hard) runs.push({ br: true });
-    });
-    const r = tidy(runs);
-    if (r.length) out.push({ t: "para", runs: r, align: paraAlign });
-    para.length = 0; paraAlign = "";
-  };
-  let widths = null;
-  while (i < n) {
-    const raw = lines[i];
-    if (isBlank(raw)) { flushPara(); i++; continue; }
-    let m;
-    // fenced code
-    if ((m = RE.fence.exec(raw))) {
-      flushPara(); const ind = m[1].length, mark = m[2], lang = (m[3] || "").toLowerCase(); const body = []; i++;
-      while (i < n && !new RegExp("^\\s*" + mark[0] + "{" + mark.length + ",}\\s*$").test(lines[i])) { body.push(dedent(lines[i], ind)); i++; }
-      i++;
-      if (lang === "math" || lang === "latex" || lang === "tex") out.push({ t: "math", tex: body.join("\n") });
-      else out.push({ t: "code", lang, text: body.join("\n") });
-      continue;
-    }
-    // display math
-    if ((m = RE.mathOpen.exec(raw)) && depth < 20) {
-      flushPara(); const first = m[1];
-      if (/\$\$\s*$/.test(first) && first.trim() !== "") { out.push({ t: "math", tex: first.replace(/\$\$\s*$/, "").trim() }); i++; continue; }
-      const body = first.trim() ? [first] : []; i++;
-      while (i < n && !/\$\$\s*$/.test(lines[i])) { body.push(lines[i]); i++; }
-      if (i < n) { const last = lines[i].replace(/\$\$\s*$/, ""); if (last.trim()) body.push(last); i++; }
-      out.push({ t: "math", tex: body.join("\n").trim() });
-      continue;
-    }
-    // toggles: <details> … </details>
-    if (RE.details.test(raw)) {
-      flushPara(); i++; let title = "", level = 0; const body = []; let d = 1;
-      while (i < n) {
-        const ln = lines[i];
-        if (RE.details.test(ln)) d++;
-        else if (/^\s*<\/details>\s*$/i.test(ln)) { d--; if (!d) { i++; break; } }
-        if (d === 1 && !title && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(ln))) {
-          const h = /^<h([1-3])>([\s\S]*)<\/h\1>$/i.exec(m[1].trim()); title = h ? h[2] : m[1]; level = h ? +h[1] : 0; i++; continue;
-        }
-        body.push(ln); i++;
-      }
-      out.push({ t: "toggle", runs: inline(blockText(title).text), level, blocks: parseBlocks(body, ctx, depth + 1) });
-      continue;
-    }
-    // ::: gallery / :::: columns
-    if ((m = /^\s*(:{3,})\s*(?:(gallery|columns|column)\s*)?$/.exec(raw)) && m[2]) {
-      flushPara(); const fence = m[1]; const kind = m[2]; i++; const body = [];
-      while (i < n && !new RegExp("^\\s*" + fence + "\\s*$").test(lines[i])) { body.push(lines[i]); i++; }
-      i++;
-      if (kind === "gallery") body.filter(l => !isBlank(l)).forEach(l => { const g = RE.image.exec(l); if (g) out.push(imageBlock(g)); });
-      else if (kind === "columns") {
-        const cols = /** @type {string[][]} */ ([]); let cur = /** @type {string[] | null} */ (null);
-        body.forEach(l => { if (/^\s*:::\s*column\s*$/.test(l)) { cur = []; cols.push(cur); } else if (/^\s*:::\s*$/.test(l)) cur = null; else if (cur) cur.push(l); });
-        out.push({ t: "columns", cols: cols.map(c => parseBlocks(c, ctx, depth + 1)) });
-      } else out.push(...parseBlocks(body, ctx, depth + 1));
-      continue;
-    }
-    if ((m = RE.widths.exec(raw))) { flushPara(); widths = m[1].split(",").map(x => Math.max(0, parseInt(x, 10) || 0)); i++; continue; }
-    if (RE.comment.test(raw) || /^\s*\[\[(toc|view:[^\]]*|button:[^\]]*|news(?::[^\]]*)?)\]\]\s*$/.test(raw)) { flushPara(); i++; continue; }
-    // footnote definition (with indented continuation lines)
-    if ((m = RE.fnDef.exec(raw)) && depth === 0) {
-      flushPara(); const parts = [m[2]]; i++;
-      while (i < n && !isBlank(lines[i]) && indentOf(lines[i]) >= 2) { parts.push(lines[i].trim()); i++; }
-      ctx.notes[m[1]] = inline(parts.join(" "));
-      continue;
-    }
-    // heading
-    if ((m = RE.heading.exec(raw))) { flushPara(); const bt = blockText(headText(m[2])); out.push({ t: "heading", level: m[1].length, runs: inline(bt.text), align: bt.align }); i++; continue; }
-    // rule
-    if (RE.hr.test(raw)) { flushPara(); out.push({ t: "hr" }); i++; continue; }
-    // image / file blocks on their own line
-    if ((m = RE.image.exec(raw))) { flushPara(); out.push(imageBlock(m)); i++; continue; }
-    if ((m = RE.file.exec(raw))) {
-      flushPara();
-      if (m[3] === "card") out.push({ t: "para", runs: inline(`[${m[1] || m[2]}](${m[2]})`) });
-      else out.push({ t: "file", name: m[1] || m[2], src: m[2], kind: m[3] });
-      i++; continue;
-    }
-    // quote / callout
-    if (RE.quote.test(raw)) {
-      flushPara(); const body = [];
-      while (i < n && (m = RE.quote.exec(lines[i]))) { body.push(m[1]); i++; }
-      const c = /^\[!(note|tip|important|warning|caution)\][ \t]*(?![ \t])(\S*)(?!\S)[ \t]*(?![ \t])(.*)$/i.exec(body[0] || "");
-      if (c) {
-        const kind = c[1].toLowerCase(); let icon = c[2], title = c[3];
-        if (icon && /[\p{L}\p{N}]/u.test(icon)) { title = (icon + " " + title).trim(); icon = ""; }
-        out.push({ t: "callout", kind, icon: icon || CALLOUT_ICON[kind], title: title ? inline(title) : [], blocks: parseBlocks(body.slice(1), ctx, depth + 1) });
-      } else out.push({ t: "quote", blocks: parseBlocks(body, ctx, depth + 1) });
-      continue;
-    }
-    // table
-    if (raw.includes("|") && i + 1 < n && RE.tableSep.test(lines[i + 1]) && lines[i + 1].includes("-")) {
-      flushPara(); const head = splitRow(raw); const align = splitRow(lines[i + 1]).map(c => (/^:-+:$/.test(c) ? "c" : /-+:$/.test(c) ? "r" : /^:-+/.test(c) ? "l" : ""));
-      const rows = [head.map(c => ({ runs: cellRuns(c) }))]; i += 2;
-      while (i < n && !isBlank(lines[i]) && lines[i].includes("|")) { const r = splitRow(lines[i]); rows.push(head.map((_, k) => ({ runs: cellRuns(r[k] || "") }))); i++; }
-      out.push({ t: "table", rows, header: true, align, widths: widths && widths.length ? widths.slice(0, head.length) : null }); widths = null;
-      continue;
-    }
-    // list
-    if (RE.item.test(raw) || RE.itemEmpty.test(raw)) { flushPara(); const r = parseList(lines, i, ctx, depth); out.push(r.block); i = r.next; continue; }
-    // paragraph text
-    const bt = blockText(raw);
-    if (!para.length) paraAlign = bt.align;
-    para.push(bt.text.replace(/^\s+/, ""));
-    i++;
+  const p = /** @type {BlockScan} */ ({ lines, i: 0, ctx, depth, out: [], para: [], paraAlign: "", widths: null });
+  while (p.i < lines.length) {
+    const raw = lines[p.i];
+    if (isBlank(raw)) { oneLine(p); continue; }
+    let taken = false; for (const read of BLOCK_READERS) { taken = read(p, raw); if (taken) break; } // a loop, not some(): quotes in quotes recurse, and this keeps the stack low
+    if (!taken) readText(p, raw);
   }
-  flushPara();
-  return out;
+  flushPara(p);
+  return p.out;
 }
 /** An image block from a ![alt|width|align](src) match. @param {string[]} m */
 function imageBlock(m) {
@@ -587,7 +668,7 @@ function cell(v, type = "auto") {
 function sheetNames(list) {
   const used = new Set();
   return list.map((/** @type {any} */ x, /** @type {number} */ k) => {
-    let s = String(x || "").replace(/[[\]*?:/\\\u0000-\u001f]/g, " ").replace(/^'+|'+$/g, "").replace(/\s+/g, " ").trim().slice(0, 31) || "Sheet" + (k + 1);
+    let s = String(x || "").replace(/[[\]*?:/\\\u0000-\u001f]/g, " ").replace(/^'+|(?<!')'+$/g, "").replace(/\s+/g, " ").trim().slice(0, 31) || "Sheet" + (k + 1);
     let t = s, j = 2; while (used.has(t.toLowerCase())) { const suf = " (" + j++ + ")"; t = s.slice(0, 31 - suf.length) + suf; }
     used.add(t.toLowerCase()); return t;
   });

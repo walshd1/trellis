@@ -8,15 +8,15 @@
   const { IT, esc } = DocsEmbeds._h;
   /* ---------- Graphviz DOT (subset) ---------- */
   function dotParse(src) {
-    const s = String(src || "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\n)\s*(\/\/|#)[^\n]*/g, "$1");
+    const s = String(src || "").replace(/\/\*(?<!(?<!\*)\/\*(?!\/)(?:(?!\*\/)[\s\S])*?(?<!\*)\/\*(?!\/))[\s\S]*?\*\//g, "").replace(/(^|\n(?<!\n\s*?\n))\s*(\/\/|#)[^\n]*/g, "$1");
     const g = { directed: /^\s*(strict\s+)?digraph\b/i.test(s), lr: /rankdir\s*=\s*"?(LR|RL)"?/i.test(s), nodes: new Map(), edges: [] };
-    const body = (/\{([\s\S]*)\}/.exec(s) || [null, s])[1];
-    const attrs = a => { const o = {}; String(a || "").replace(/([A-Za-z_]+)\s*=\s*("([^"\\]|\\.)*"|[^,\];\s]+)/g, (m, k, v) => { o[k.toLowerCase()] = v.replace(/^"|"$/g, "").replace(/\\n/g, "\n").replace(/\\"/g, '"'); return m; }); return o; };
+    const body = (/\{(?<!\{[\s\S]*?\{)([\s\S]*)\}/.exec(s) || [null, s])[1];
+    const attrs = a => { const o = {}; String(a || "").replace(/(?<![A-Za-z_])([A-Za-z_]+)\s*=\s*("([^"\\]|\\.)*"|[^,\];\s]+)/g, (m, k, v) => { o[k.toLowerCase()] = v.replace(/^"|"$/g, "").replace(/\\n/g, "\n").replace(/\\"/g, '"'); return m; }); return o; };
     const node = (n, a) => { n = n.replace(/^"|"$/g, ""); if (!n || /^(graph|node|edge|subgraph|digraph|strict)$/i.test(n)) return null; const cur = g.nodes.get(n) || { id: n, label: n, shape: "box" }; if (a) { if (a.label != null) cur.label = a.label; if (a.shape) cur.shape = a.shape.toLowerCase(); } g.nodes.set(n, cur); return cur; };
     body.split(/;|\n/).forEach(st => {
       st = st.trim(); if (!st || /^(rankdir|graph|node|edge|label|size|ratio|splines|bgcolor|fontname|fontsize|compound)\b/i.test(st) || /^subgraph\b/i.test(st) || /^[{}]$/.test(st)) return;
-      const am = /\[([\s\S]*)\]\s*$/.exec(st); const a = am ? attrs(am[1]) : null; const core = am ? st.slice(0, am.index).trim() : st;
-      const parts = core.split(/\s*(->|--)\s*/).filter((x, i) => i % 2 === 0).map(x => x.trim().replace(/^\{|\}$/g, "").trim()).filter(Boolean);
+      const am = /\[(?<!\[[\s\S]*?\[)([\s\S]*)\]\s*$/.exec(st); const a = am ? attrs(am[1]) : null; const core = am ? st.slice(0, am.index).trim() : st;
+      const parts = core.split(/(?:(?<!\s)\s+)?(->|--)\s*/).filter((x, i) => i % 2 === 0).map(x => x.trim().replace(/^\{|\}$/g, "").trim()).filter(Boolean);
       if (parts.length > 1) { for (let i = 0; i < parts.length - 1; i++) { const A = parts[i].split(/\s+/), B = parts[i + 1].split(/\s+/); A.forEach(x => B.forEach(y => { const na = node(x), nb = node(y); if (na && nb) g.edges.push({ from: na.id, to: nb.id, label: a && a.label ? a.label : "" }); })); } }
       else if (parts.length === 1 && /^("[^"]+"|[\w.-]+)$/.test(parts[0])) node(parts[0], a);
     });

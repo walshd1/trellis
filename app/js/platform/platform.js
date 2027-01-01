@@ -91,8 +91,21 @@ const TrellisPlatform = (() => {
   /** The mobile apps' secret store: AES-GCM under the Android Keystore on Android (platform-pure.js androidSecrets), the system
    *  Keychain on iPhone and iPad. Null elsewhere, or in an app build without its plugin. */
   const secureStore = () => { const N = env().kind === "android" && capPlugin("SecureStorage"); return N ? PP.androidSecrets(N) : capPlugin("SecureStoragePlugin"); };
+  /* On the desktop the shell keeps these two for itself (desktop/src-tauri/src/held_secrets.rs): the page hands one over with
+     the address it is for, and asks for requests with it; `get` answers null. */
+  const HELD = k => env().tauri && /^(?:webdav-pass|ai-key)$/.test(k);
+  const heldUrl = k => (k === "ai-key" ? cfg.ai.baseUrl || (AI_DEFAULTS[cfg.ai.provider] || AI_DEFAULTS.openai).baseUrl : webdavCfg().url) || "";
   const secrets = {
+    /** Whether a secret is saved. @param {string} k */
+    async has(k) { return HELD(k) ? !!(await invoke("secret_held", { key: WS_NS + k }).catch(() => false)) : !!(await this.get(k)); },
+    /** What to add to http's options to send secret k: as the password of user ("basic"), a "bearer" token or the header named. */
+    async use(k, form, user = "") {
+      if (HELD(k)) return (await this.has(k)) ? { secret: { key: WS_NS + k, form, user } } : {};
+      const v = await this.get(k); if (!v) return {};
+      return { headers: form === "basic" ? { Authorization: "Basic " + b64(`${user}:${v}`) } : form === "bearer" ? { Authorization: `Bearer ${v}` } : { [form]: v } };
+    },
     async get(k) {
+      if (HELD(k)) return null;
       k = WS_NS + k;
       const e = env();
       try {
@@ -106,6 +119,7 @@ const TrellisPlatform = (() => {
     },
     async set(k, v) {
       if (v == null || v === "") return this.del(k);
+      if (HELD(k)) return invoke("secret_hold", { key: WS_NS + k, value: v, url: heldUrl(k) });
       k = WS_NS + k;
       const e = env();
       if (e.tauri) return invoke("secret_set", { key: k, value: v });
@@ -113,14 +127,15 @@ const TrellisPlatform = (() => {
       const P = capPlugin("Preferences"); if (P) return P.set({ key: "secret:" + k, value: v });
       if (W.TrellisVault) return W.TrellisVault.set("pf:" + k, v);
     },
-    async del(k) {
-      k = WS_NS + k;
-      const e = env();
-      try {
-        if (e.tauri) return await invoke("secret_delete", { key: k });
-        const SS = secureStore(); if (SS) return await SS.remove({ key: k });
-        const P = capPlugin("Preferences"); if (P) return await P.remove({ key: "secret:" + k });
-      } catch (x) {}
+    /** Delete a secret. Throws when it is still there afterwards: nobody may be told it is gone. */
+    async del(key) {
+      const k = WS_NS + key, e = env();
+      if (e.tauri) return invoke("secret_delete", { key: k }); // (one that does not exist is no error there)
+      const SS = secureStore(), P = SS ? null : capPlugin("Preferences");
+      if (SS || P) {
+        try { return await (SS ? SS.remove({ key: k }) : P.remove({ key: "secret:" + k })); }
+        catch (x) { if (await this.get(key)) throw x; return undefined; } // the phone plug-ins also refuse a key they do not hold
+      }
       try { W.localStorage.removeItem("trellis-secret:" + k); } catch (x) {} // a plain copy from before the vault
       if (W.TrellisVault) return W.TrellisVault.del("pf:" + k);
     },
@@ -167,16 +182,29 @@ const TrellisPlatform = (() => {
 
   /* ---------- native HTTP (no CORS in the apps) ---------- */
   const lowerKeys = h => Object.fromEntries(Object.entries(h || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  /** One request of the phone app. While "Only contact the places I use" is on (js/security/host-lock.js), every hop's host is
+   * checked first; a redirect is followed here (GET and HEAD, at most 5), without the credentials when the host changes. */
+  async function capRequest(CH, q, noRedirect) {
+    const locked = typeof S !== "undefined" && S.settings && S.settings.hostLock === true;
+    if (!locked) return CH.request(Object.assign(q, noRedirect ? { disableRedirects: true } : {}));
+    await Lazy.load("hostlock"); // eslint-disable-line no-undef
+    for (let hop = 0; ; hop++) {
+      HostLock.check(q.url); // eslint-disable-line no-undef
+      const r = await CH.request(Object.assign({}, q, { disableRedirects: true })), loc = r.status >= 300 && r.status < 400 && lowerKeys(r.headers).location;
+      if (!loc || noRedirect || hop >= 5 || !/^(GET|HEAD)$/.test(q.method)) return Object.assign(r, { url: q.url });
+      const next = new URL(loc, q.url); q = Object.assign({}, q, { url: next.href }, next.origin === new URL(q.url).origin ? {} : { headers: { Accept: lowerKeys(q.headers).accept || "*/*" } });
+    }
+  }
   /** An HTTP request that works in every build: the desktop app's http_request command, Capacitor's native HTTP, else
    * fetch. Resolves {status, headers (lower-case), text, url?}; credentials sent this way are taught to the redaction. */
   async function http(url, o = {}) {
     const method = (o.method || "GET").toUpperCase(), headers = o.headers || {}, body = o.body == null ? null : o.body;
     const e = env();
     try { W.W11X.learn(url, o); } catch (x) { /* redaction learns credentials sent this way too (js/security/redaction.js) */ }
-    if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
+    if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body, ...(o.secret ? { secret: o.secret } : {}) }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {
-      const r = await CH.request(Object.assign({ url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect ? { disableRedirects: true } : {}));
+      const r = await capRequest(CH, { url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect);
       return { status: r.status, headers: lowerKeys(r.headers), text: typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data), url: r.url || url }; // url: after redirects (NET-05)
     }
     const r = await fetch(url, { method, headers, body: body == null ? undefined : body });
@@ -208,7 +236,7 @@ const TrellisPlatform = (() => {
     const P = netPlugin();
     if (P) {
       let a; try { a = ((await P.resolve({ host })) || {}).addresses; } catch (x) { return false; }
-      return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%.*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
+      return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%(?<!%.*?%).*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
     }
     if (netOk(host)) return true;
     if (netNo.has(host)) return false;
@@ -229,7 +257,7 @@ const TrellisPlatform = (() => {
   async function httpPublic(url, o, ok) {
     if (!env().cap) return http(url, o);
     for (let hop = 0; hop <= 5; hop++) {
-      let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (x) { return null; }
+      let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/(?<!\.)\.+$/, ""); } catch (x) { return null; }
       const a = ok(url) && (await addrsOk(host, ok, o && o.ask));
       if (a === "ask") return { ask: true };
       if (!a) return null;
@@ -262,7 +290,7 @@ const TrellisPlatform = (() => {
     }));
   }
   const b64 = s => { const bytes = new TextEncoder().encode(s); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
-  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   /** n random characters from the URL-safe set (crypto.getRandomValues). */
   const randomStr = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"[x % 66]).join(""); };
 
@@ -380,12 +408,12 @@ const TrellisPlatform = (() => {
 
   // WebDAV / Nextcloud over native HTTP; the password lives in secure storage.
   async function webdavTransport() {
-    const c = webdavCfg(); const base = c.url.trim().replace(/\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
+    const c = webdavCfg(); const base = c.url.trim().replace(/(?<!\/)\/+$/, ""); const user = c.username; const saved = await secrets.use("webdav-pass", "basic", user);
     if (!base) throw { code: "selection_required", message: "Enter your WebDAV address first." };
     const bad = checkUrl(base, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const dir = /\/Trellis(%20| )Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
-    const H = user || pass ? { Authorization: "Basic " + b64(`${user}:${pass || ""}`) } : {};
-    const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body });
+    const H = saved.headers || (!saved.secret && (user || c.password) ? { Authorization: "Basic " + b64(`${user}:${c.password || ""}`) } : {});
+    const req = (method, url, extra = {}, body) => http(url, { method, headers: Object.assign({}, H, extra), body, secret: saved.secret });
     const fail = (r, what) => { if (r.status === 401 || r.status === 403) throw { code: "needs_reauth", message: "The WebDAV server rejected the username or app password." }; throw { code: r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${what} failed (HTTP ${r.status}).` }; };
     let ensured = false;
     const ensureDir = async () => { if (ensured) return; const r = await req("MKCOL", dir + "/"); if (r.status === 401 || r.status === 403) fail(r, "folder"); ensured = true; };
@@ -522,12 +550,12 @@ const TrellisPlatform = (() => {
 
   // Self-hosted Trellis Sync Server (server merges; we push, then pull the merged copy).
   async function selfHostedClient() {
-    const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
+    const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/(?<!\/)\/+$/, ""); const token = await secrets.get("selfhosted-token");
     if (!baseUrl) throw { code: "selection_required", message: "Enter your sync server address first." };
     const bad = checkUrl(baseUrl, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const NSH = typeof TrellisSyncHttp !== "undefined" ? TrellisSyncHttp : null; // eslint-disable-line no-undef
     // package n-ha: the optional backup server address (same checks), failover with the highest server epoch remembered
-    const backupUrl = (cfg.sync.selfhosted.backupUrl || "").trim().replace(/\/+$/, "");
+    const backupUrl = (cfg.sync.selfhosted.backupUrl || "").trim().replace(/(?<!\/)\/+$/, "");
     const badB = backupUrl ? checkUrl(backupUrl, !!cfg.sync.allowInsecure) : ""; if (badB) throw { code: "selection_required", message: badB };
     if (NSH && NSH.createFailoverProvider && !W.createSelfHostedProvider) return NSH.createFailoverProvider({ mainUrl: baseUrl, backupUrl, token, fetch: env().app ? nativeFetch : undefined, state: haState(baseUrl), onSwitch: () => refreshSettingsUI() });
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (NSH && NSH.createSelfHostedProvider) || null;
@@ -542,7 +570,7 @@ const TrellisPlatform = (() => {
     return { get, set: p => { cfg.sync.selfhosted.ha = Object.assign({}, get(), p, { lib: base }); saveCfg(); } };
   }
   /** Whether syncs go through the backup server now (package n-ha). */
-  const viaBackupNative = () => { const h = cfg.sync.selfhosted.ha; return !!(cfg.sync.selfhosted.backupUrl && h && h.active === "backup" && h.lib === (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "")); };
+  const viaBackupNative = () => { const h = cfg.sync.selfhosted.ha; return !!(cfg.sync.selfhosted.backupUrl && h && h.active === "backup" && h.lib === (cfg.sync.selfhosted.url || "").trim().replace(/(?<!\/)\/+$/, "")); };
   const HAT = (k, f) => LX("ha." + k, f); // eslint-disable-line no-undef
   /** Mindwtr "Allow insecure connections (HTTP)": per device, off by default, with a warning while on. */
   const insecureHTML = () => `<label class="switch"><input type="checkbox" ${cfg.sync.allowInsecure ? "checked" : ""} data-act-change="pf-set" data-k="sync.allowInsecure" data-type="bool"><span>Allow insecure connections (HTTP)<div class="sub">Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted: use it only on a network you trust. Local addresses work without it.</div></span></label>${cfg.sync.allowInsecure ? `<p class="px-msg err pf-note" role="alert">Insecure connections are allowed: anyone on the network path can read your tasks and token.</p>` : ""}`;
@@ -710,7 +738,7 @@ const TrellisPlatform = (() => {
   const S_SET = new Set(); // which secrets are saved (names only)
   const UI = { open: false, autostart: null, shortcut: "", capture: null, captureToken: null };
   /** Note which secrets are set (S_SET), without keeping their values, so the settings can show "saved". */
-  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.get(k)) S_SET.add(k); else S_SET.delete(k); } }
+  async function loadSecretFlags() { for (const k of ["webdav-pass", "gdrive-refresh", "gcal-refresh", "gdrive-client-secret", "selfhosted-token", "ai-key", "capture-token"]) { if (await secrets.has(k)) S_SET.add(k); else S_SET.delete(k); } }
   const getPath = (o, k) => k.split(".").reduce((a, p) => a == null ? a : a[p], o);
   const setPath = (o, k, v) => { const ps = k.split("."); const last = ps.pop(); const t = ps.reduce((a, p) => (a[p] = a[p] || {}), o); t[last] = v; };
   /** The native Settings section: notifications, sync provider and its settings, quick capture, calendar feeds and AI
@@ -776,11 +804,16 @@ const TrellisPlatform = (() => {
   /** Redraw the native section in place, keeping whether it was open. */
   function refreshSection() { const root = settingsRoot(); const cur = root && root.querySelector('[data-sec="native"]'); if (cur) { UI.open = cur.open; cur.remove(); } injectSection(); }
 
+  /** Delete secret k and what is remembered of it → false when the system's store refused; the person is told. */
+  async function forgetSecret(k) {
+    try { await secrets.del(k); } catch (e) { toastSafe(errText(e)); return false; }
+    S_SET.delete(k); return true;
+  }
   const DO = {
     "sync-now": () => runSync("manual").then(refreshSettingsUI),
     "folder-pick": () => { const pick = async () => { const pth = await invoke("sync_folder_pick"); if (pth) { folderState.path = pth; refreshSettingsUI(); runSync("manual"); } }; return folderState.path ? syncMove({ provider: "folder:" + folderState.path }, pick) : pick(); }, // Wave 13 E4: a new folder holds none of the files
     "gdrive-signin": async () => { try { await gSignIn(); toastSafe("Signed in to Google Drive"); refreshSettingsUI(); runSync("manual"); } catch (e) { toastSafe(errText(e)); } },
-    "gdrive-signout": async () => { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
+    "gdrive-signout": async () => { if (!await forgetSecret("gdrive-refresh")) return; G.access = null; cfg.sync.gdrive.folderId = ""; saveCfg(); refreshSettingsUI(); },
     "selfhosted-main": async () => { try { const r = await (await selfHostedClient()).failover.goMain(); toastSafe(r.ok ? HAT("goMainOk", "Back on the main server.") : HAT("goMainNo", "The main server address isn't answering as the main server yet, so Trellis stays on the backup.")); } catch (e) { toastSafe(errText(e)); } refreshSettingsUI(); }, // package n-ha
     "selfhosted-test": async () => { try { const c = await selfHostedClient(); if (c.health) await c.health(); await c.pull(); toastSafe("Connected to the sync server"); } catch (e) { toastSafe(errText(e)); } },
     "test-notify": () => nativeNotify("Trellis notifications are on", "Reminders will appear like this."),
@@ -798,14 +831,15 @@ const TrellisPlatform = (() => {
     if (k.startsWith("ai.")) applyAI();
     if (k === "notify.enabled") reschedule();
     if (k === "capture.http") await applyCaptureServer();
-    if (k === "sync.gdrive.fullDrive") { await secrets.del("gdrive-refresh"); S_SET.delete("gdrive-refresh"); G.access = null; }
+    if (k === "sync.gdrive.fullDrive") { if (await forgetSecret("gdrive-refresh")) G.access = null; }
     if (k.startsWith("sync.")) refreshSettingsUI(); else refreshSection();
   }
   /** ACT pf-secret: store a secret from a password field in the secret store (empty deletes it), clear the field and
    * drop an old plain WebDAV password from device meta. */
   async function onSecret(el) {
     const k = el.dataset.key; const v = el.value; if (v && W && W.W11X && W11X.addSecret) W11X.addSecret(v); // redacted from logs and toasts from here on (the load-time ACT wrap misses this late handler)
-    await secrets.set(k, v); if (v) S_SET.add(k); else S_SET.delete(k); el.value = "";
+    if (v) { await secrets.set(k, v); S_SET.add(k); } else if (!await forgetSecret(k)) return;
+    el.value = "";
     if (k === "webdav-pass" && meta()) { const c = Object.assign({}, meta().get("webdav", {})); if (c.password) { delete c.password; meta().set("webdav", c); } }
     if (k === "ai-key") applyAI(); refreshSettingsUI();
   }
@@ -925,6 +959,7 @@ const TrellisPlatform = (() => {
     const e = env();
     if (e.tauri) {
       invoke("cal_supported").then(ok => { if (ok) pub.cal = tauriCal(); }, () => {}).finally(loadW13D);
+      lzJS("platform/desktop-images"); // pictures from other sites come through the shell
       // built-in window frame (301): the app draws its own title bar when the window started frameless
       invoke("window_prefs_get").then(p => { if (!p || p.activeFrame !== "builtin") return; const add = () => { if (!W.W13D || !W.W13D.titlebarHTML) return setTimeout(add, 200); if (document.querySelector(".w13-tb")) return;
         document.body.insertAdjacentHTML("afterbegin", W.W13D.titlebarHTML()); document.body.classList.add("w13-frameless");
@@ -944,7 +979,8 @@ const TrellisPlatform = (() => {
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
-    google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { await secrets.del(key); S_SET.delete(key); GK.delete(key); } }, // other Google services (js/calendar/google-calendar.js)
+    image: (url, ask) => (env().tauri ? invoke("image_fetch", { url, ask }) : Promise.reject(new Error("desktop only"))), // js/platform/desktop-images.js
+    google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { const gone = await forgetSecret(key); if (gone) GK.delete(key); return gone; } }, // other Google services (js/calendar/google-calendar.js)
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI,
   });
   return pub;

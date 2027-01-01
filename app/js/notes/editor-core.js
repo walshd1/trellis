@@ -86,9 +86,9 @@
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
     // A value bound for an attribute (href, src, title, alt) carries no placeholder: one restored inside a quoted attribute
     // closed it and gave the tag attributes of the writer's choosing (data-act, style). Its kept fragment goes back as text.
-    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").split(/<[^>]*>/).join("").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
+    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").split(/<(?<!<[^>]*?<)[^>]*>/).join("").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
     s = s.replace(/\\([\\`*_{}[\]()#+\-.!$|=~<>])/g, (m, c) => K(E(c)));
-    s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
+    s = s.replace(/(`{1,9})([^`\n]|[^`\n][\s\S]{0,4000}?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
     INL_EXT.forEach(x => { s = s.replace(x.re, (...a) => K(mode === "edit" ? atom(a[0], x.cls, x.html(a, E), x.extra) : `<span class="${x.cls}">${x.html(a, E)}</span>`)); }); // registerInline
@@ -98,8 +98,8 @@
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));
       return K(kind.toLowerCase() === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${E(id)}">${E(lbl)}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${E(id)}">${E(lbl)}</a>`);
     });
-    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
-    s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
+    s = s.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
+    s = s.replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
       // the link's text stays in the line (formatted with the rest, its placeholders restored at the end): a second inl() on it
       // read this call's placeholder numbers against its own empty list and drew code in a link as "undefined"
       href = unK(href); title = unK(title);
@@ -112,7 +112,7 @@
     let h = E(s);
     /* the few inline HTML tags Trellis writes */
     for (let i = 0; i < 3; i++) {
-      h = h.replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
+      h = h.replace(/&lt;u&gt;(?<!&lt;u&gt;(?:(?!&lt;\/u&gt;)[\s\S])*?&lt;u&gt;)([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
       h = h.replace(/&lt;span class=&quot;afe-c-([a-z]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, (m, c, x) => (COLORS.includes(c) ? `<span class="afe-c-${c}">${x}</span>` : m));
       h = h.replace(/&lt;mark class=&quot;afe-bg-([a-z]+)&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, (m, c, x) => (COLORS.includes(c) ? `<mark class="afe-bg-${c}">${x}</mark>` : m));
       h = h.replace(/&lt;(sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>");
@@ -120,7 +120,7 @@
     h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w_])__(?=\S)([\s\S]*?\S)__(?![\w])/g, "$1<strong>$2</strong>");
     h = h.replace(/(^|[^\\*])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?!\*)/g, "$1<em>$2</em>").replace(/(^|[^\\*])\*([^\s*])\*(?!\*)/g, "$1<em>$2</em>");
     h = h.replace(/(^|[^\w_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])/g, "$1<em>$2</em>");
-    h = h.replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
+    h = h.replace(/~~(?=\S)([\s\S]{0,4000}?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
     h = h.replace(/\n/g, "<br>");
     for (let i = 0; i < 4 && /\u0002\d+\u0003/.test(h); i++) h = h.replace(/\u0002(\d+)\u0003/g, (m, n) => keep[+n]);
     return h;
@@ -147,7 +147,7 @@
     });
     return loaders[key];
   }
-  const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, "");
+  const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|(?<!\$)\$+$/g, "");
   /** Load KaTeX on first use (not with AFE.noCdn) and re-render the math already on screen with it. */
   function wantKatex() {
     if (window.katex || AFE.noCdn) return;
@@ -316,72 +316,93 @@
     return o;
   }
   function parse(src) { const L = String(src || "").replace(/\r\n?/g, "\n").split("\n"); return parseLines(L, 0, L.length); }
+  /* One reader per kind of block: (lines, i, b) → [block, the line after it], or null when line i starts another kind. */
+  /** The lines from j up to the first that matches end → {body, j: where that is (b: nowhere)}. */
+  function until(L, j, b, end) { const body = []; while (j < b && !end.test(L[j])) body.push(L[j++]); return { body, j }; }
+  /** A code fence, or the block of the extension that owns its language. */
+  function readCode(L, i, b) {
+    const m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(L[i]); if (!m) return null;
+    const f = m[1], lang = (m[2] || "").toLowerCase(), { body, j } = until(L, i + 1, b, new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"));
+    const next = Math.min(j + 1, b), fx = extFence(lang);
+    return [fx ? { t: "ext", id: fx.id, md: L.slice(i, next).join("\n") } : { t: "code", lang, text: body.join("\n") }, next];
+  }
+  /** $$ … $$ on one line or several; without its end it is text. */
+  function readMath(L, i, b) {
+    const ln = L[i], m = /^\s*\$\$(.*?)\$\$\s*$/.exec(ln);
+    if (m && m[1].trim()) return [{ t: "math", tex: m[1].trim() }, i + 1];
+    if (!/^\s*\$\$\s*$/.test(ln) && !/^\s*\$\$[^$]/.test(ln)) return null;
+    const { body, j } = until(L, i + 1, b, /\$\$\s*$/); if (j >= b) return null;
+    const first = ln.replace(/^\s*\$\$/, ""), last = L[j].replace(/\$\$\s*$/, ""); if (first.trim()) body.unshift(first); if (last.trim()) body.push(last);
+    return [{ t: "math", tex: body.join("\n").trim() }, j + 1];
+  }
+  /** Where the ::: block opened at i with n colons ends (b: it does not). */
+  function colonsEnd(L, i, b, n) {
+    let j = i + 1, depth = 0;
+    for (; j < b; j++) { const m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[j]); if (!m || m[1].length !== n) continue; if (m[2]) depth++; else if (depth) depth--; else break; }
+    return j;
+  }
+  /** :::: columns, ::: column and ::: gallery. */
+  function readColons(L, i, b) {
+    const m = /^(:{3,})\s*(columns?|gallery)\s*$/i.exec(L[i]); if (!m) return null;
+    const kind = m[2].toLowerCase(), j = colonsEnd(L, i, b, m[1].length), next = Math.min(j + 1, b);
+    if (kind === "gallery") { const imgs = []; for (let k = i + 1; k < j; k++) L[k].replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(([^)\s]+)\)/g, (x, alt, src) => { imgs.push({ alt, src }); return x; }); return [{ t: "gallery", imgs }, next]; }
+    const blocks = parseLines(L, i + 1, j); if (kind === "column") return [{ t: "column", blocks }, next];
+    const cols = blocks.filter(x => x.t === "column").map(x => x.blocks); return [{ t: "cols", cols: cols.length ? cols : [blocks] }, next];
+  }
+  /** A toggle, <details>, on one line or several. */
+  function readToggle(L, i, b) {
+    const ln = L[i]; if (!/^\s*<details\b/i.test(ln)) return null;
+    const one = /^\s*<details(\s+open)?\s*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>\s*$/i.exec(ln); if (one) return [toggleBlk(!!one[1], one[2], parse(one[3])), i + 1];
+    let j = i + 1, depth = 0, m = /<summary>(?<!<summary>(?:(?!<\/summary>)[\s\S])*?<summary>)([\s\S]*?)<\/summary>/i.exec(ln);
+    if (!m && j < b && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]))) j++;
+    const start = j;
+    for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depth++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else break; } }
+    return [toggleBlk(/\bopen\b/i.test(ln), m ? m[1] : "", parseLines(L, start, j)), Math.min(j + 1, b)];
+  }
+  /** A rule: "* * *" (dots), or three or more -, * or _. */
+  function readRule(L, i) {
+    if (/^\s{0,3}\*\s\*\s\*\s*$/.test(L[i])) return [{ t: "hr", dots: true }, i + 1];
+    return /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(L[i]) ? [{ t: "hr" }, i + 1] : null;
+  }
+  /** "# …" to "###### …", with the block's own settings after it and closing # signs dropped. */
+  function readHeading(L, i) { const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); return m && [{ t: "h", level: m[1].length, ...stripMeta(m[2].replace(/(?<!\s)\s+#+\s*$/, "")) }, i + 1]; }
+  /** A pipe table, with its extras line (TMETA_RE) above it or not. */
+  function readTable(L, i, b) {
+    const tmeta = TMETA_RE.exec(L[i]), h = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
+    if (!(L[h].includes("|") && h + 1 < b && SEP_RE.test(L[h + 1]))) return null;
+    const head = splitRow(L[h]), meta = h > i && TBL() ? TBL().meta(tmeta[1]) : null, align = splitRow(L[h + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
+    let j = h + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(splitRow(L[j++]));
+    const noHead = head.every(c => !c) && rows.length > 0;
+    return [{ t: "table", head: noHead ? rows[0].map(() => "") : head, rows, align, noHead, meta }, j];
+  }
+  /** > lines: a quote, or a callout when they start with [!kind] (an emoji after it is the callout's own). */
+  function readQuote(L, i, b) {
+    let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
+    if (j === i) return null;
+    const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || ""); if (!cm) return [{ t: "quote", blocks: parse(body.join("\n")) }, j];
+    const kind0 = cm[1].toLowerCase(), kind = { info: "note", success: "tip", danger: "caution", question: "important" }[kind0] || kind0;
+    let rest = cm[2].trim(), emoji = CALLOUTS[kind]; const em = /^(\p{Extended_Pictographic}(?:️|\u200d\p{Extended_Pictographic})*)(?!️|\u200d\p{Extended_Pictographic})\s*(?!\s)(.*)$/u.exec(rest);
+    if (em) { emoji = em[1]; rest = em[2]; }
+    return [{ t: "callout", kind, emoji, blocks: parse((rest ? [rest] : []).concat(body.slice(1)).join("\n")) }, j];
+  }
+  const readList = (L, i, b) => (LIST_RE.test(L[i]) ? parseList(L, i, b) : null);
+  /** A line an extension, a file embed or an image with options takes for itself. */
+  function readLine(L, i) {
+    const ln = L[i], xl = extLine(ln); if (xl) return [{ t: "ext", id: xl.x.id, md: ln.trim(), m: xl.m }, i + 1];
+    let m = EMBED_RE.exec(ln); if (m) return [{ t: "embed", kind: m[3], name: m[1], src: m[2] }, i + 1];
+    m = IMGLINE_RE.exec(ln); if (!m || !(m[1].includes("|") || m[3])) return null;
+    const im = parseImgAlt(m[1]); return [{ t: "img", cap: im.cap || m[3] || "", w: im.w, align: im.align, src: m[2] }, i + 1];
+  }
+  /** Anything else: the lines up to a blank one or the start of another block. */
+  function readText(L, i, b) { const para = [L[i]]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]); return [{ t: "p", ...stripMeta(para.join("\n")) }, j]; }
+  const READERS = [readCode, readMath, readColons, readToggle, readRule, readHeading, readTable, readQuote, readList, readLine, readText]; // in the order they are tried
   /** Markdown lines [a, b) → top-level blocks [{t, a, b, …}] (paragraphs, headings, lists, code, math, quotes, callouts, toggles, columns, tables, media, extensions); the block editor's parser (AFE.parse). */
   function parseLines(L, a, b) {
     const out = []; let i = a;
     while (i < b) {
-      const ln = L[i]; let m; const s0 = i;
-      if (!ln.trim()) { i++; continue; }
-      const push = (blk, next) => { blk.a = s0; blk.b = next; out.push(blk); i = next; };
-      if ((m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(ln))) {
-        const f = m[1]; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$"); let j = i + 1; const body = [];
-        while (j < b && !close.test(L[j])) body.push(L[j++]);
-        const fx = extFence((m[2] || "").toLowerCase()); if (fx) { push({ t: "ext", id: fx.id, md: L.slice(i, Math.min(j + 1, b)).join("\n") }, Math.min(j + 1, b)); continue; }
-        push({ t: "code", lang: (m[2] || "").toLowerCase(), text: body.join("\n") }, Math.min(j + 1, b)); continue;
-      }
-      if ((m = /^\s*\$\$(.*?)\$\$\s*$/.exec(ln)) && m[1].trim()) { push({ t: "math", tex: m[1].trim() }, i + 1); continue; }
-      if (/^\s*\$\$\s*$/.test(ln) || /^\s*\$\$[^$]/.test(ln)) {
-        const first = ln.replace(/^\s*\$\$/, ""); let j = i + 1; const body = first.trim() ? [first] : [];
-        while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]);
-        if (j < b) { const last = L[j].replace(/\$\$\s*$/, ""); if (last.trim()) body.push(last); push({ t: "math", tex: body.join("\n").trim() }, j + 1); continue; }
-      }
-      if ((m = /^(:{3,})\s*([a-z]+)\s*$/i.exec(ln))) {
-        const n = m[1].length, kind = m[2].toLowerCase(); let j = i + 1, depth = 0;
-        for (; j < b; j++) { const mm = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[j]); if (!mm || mm[1].length !== n) continue; if (mm[2]) depth++; else if (depth) depth--; else break; }
-        if (j < b || kind === "gallery" || kind === "columns" || kind === "column") {
-          if (kind === "columns") { const inner = parseLines(L, i + 1, Math.min(j, b)); const cols = inner.filter(x => x.t === "column").map(x => x.blocks); push({ t: "cols", cols: cols.length ? cols : [inner] }, Math.min(j + 1, b)); continue; }
-          if (kind === "column") { push({ t: "column", blocks: parseLines(L, i + 1, Math.min(j, b)) }, Math.min(j + 1, b)); continue; }
-          if (kind === "gallery") { const imgs = []; for (let k = i + 1; k < Math.min(j, b); k++) L[k].replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (x, alt, src) => { imgs.push({ alt, src }); return x; }); push({ t: "gallery", imgs }, Math.min(j + 1, b)); continue; }
-        }
-      }
-      if (/^\s*<details\b/i.test(ln)) {
-        const one = /^\s*<details(\s+open)?\s*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>\s*$/i.exec(ln);
-        if (one) { push(toggleBlk(!!one[1], one[2], parse(one[3])), i + 1); continue; }
-        const open = /\bopen\b/i.test(ln); let j = i + 1, depth = 0, summary = "";
-        const sm = /<summary>([\s\S]*?)<\/summary>/i.exec(ln); if (sm) summary = sm[1];
-        else if (j < b && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]))) { summary = m[1]; j++; }
-        const start = j;
-        for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depth++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else break; } }
-        push(toggleBlk(open, summary, parseLines(L, start, Math.min(j, b))), Math.min(j + 1, b)); continue;
-      }
-      if (/^\s{0,3}\*\s\*\s\*\s*$/.test(ln)) { push({ t: "hr", dots: true }, i + 1); continue; }
-      if (/^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(ln)) { push({ t: "hr" }, i + 1); continue; }
-      if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); push({ t: "h", level: m[1].length, text: x.text, bid: x.bid, dir: x.dir, align: x.align }, i + 1); continue; }
-      const tmeta = TMETA_RE.exec(ln); const h0 = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
-      if (L[h0].includes("|") && h0 + 1 < b && SEP_RE.test(L[h0 + 1])) {
-        const head = splitRow(L[h0]); const meta = h0 > i && TBL() ? TBL().meta(tmeta[1]) : null; const align = splitRow(L[h0 + 1]).map(c => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : /^:-/.test(c) ? "left" : ""));
-        let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(splitRow(L[j++]));
-        const noHead = head.every(c => !c) && rows.length > 0;
-        push({ t: "table", head: noHead ? rows[0].map(() => "") : head, rows, align, noHead, meta }, j); continue;
-      }
-      if (/^\s{0,3}>/.test(ln)) {
-        let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
-        const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
-        if (cm) {
-          const kind0 = cm[1].toLowerCase(); const kind = { info: "note", success: "tip", danger: "caution", question: "important" }[kind0] || kind0;
-          let rest = cm[2].trim(), emoji = CALLOUTS[kind]; const em = /^(\p{Extended_Pictographic}(?:️|\u200d\p{Extended_Pictographic})*)(?!️|\u200d\p{Extended_Pictographic})\s*(?!\s)(.*)$/u.exec(rest);
-          if (em) { emoji = em[1]; rest = em[2]; }
-          const inner = (rest ? [rest] : []).concat(body.slice(1));
-          push({ t: "callout", kind, emoji, blocks: parse(inner.join("\n")) }, j); continue;
-        }
-        push({ t: "quote", blocks: parse(body.join("\n")) }, j); continue;
-      }
-      if (LIST_RE.test(ln)) { const r = parseList(L, i, b); push(r.block, r.next); continue; }
-      { const xl = extLine(ln); if (xl) { push({ t: "ext", id: xl.x.id, md: ln.trim(), m: xl.m }, i + 1); continue; } }
-      if ((m = EMBED_RE.exec(ln))) { push({ t: "embed", kind: m[3], name: m[1], src: m[2] }, i + 1); continue; }
-      if ((m = IMGLINE_RE.exec(ln)) && (m[1].includes("|") || m[3])) { const im = parseImgAlt(m[1]); push({ t: "img", cap: im.cap || m[3] || "", w: im.w, align: im.align, src: m[2] }, i + 1); continue; }
-      const para = [ln]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
-      const x = stripMeta(para.join("\n")); push({ t: "p", text: x.text, bid: x.bid, dir: x.dir, align: x.align }, j);
+      if (!L[i].trim()) { i++; continue; }
+      let r; for (const read of READERS) if ((r = read(L, i, b))) break;
+      const [blk, next] = r; blk.a = i; blk.b = next; out.push(blk); i = next;
     }
     return out;
   }
@@ -390,7 +411,7 @@
     let level = 0; let text = String(summary || "").trim(); const hm = /^<h([1-3])>([\s\S]*?)<\/h\1>$/i.exec(text); if (hm) { level = +hm[1]; text = hm[2]; }
     return { t: "toggle", open, level, summary: text, blocks };
   }
-  /** Parse a (nested) list starting at line i → {items, end}: bullets, numbers and to-dos with their indentation and child lists. */
+  /** Parse a (nested) list starting at line i → [block, next line]: bullets, numbers and to-dos with their indentation and child lists. */
   function parseList(L, i, b) {
     const items = []; let j = i;
     while (j < b) {
@@ -402,7 +423,7 @@
     }
     const root = { children: [] }; const stack = [{ ind: -1, node: root }];
     for (const it of items) { while (stack.length > 1 && it.ind <= stack[stack.length - 1].ind) stack.pop(); stack[stack.length - 1].node.children.push(it); stack.push({ ind: it.ind, node: it }); }
-    return { block: { t: "list", items: root.children }, next: j };
+    return [{ t: "list", items: root.children }, j];
   }
 
   /* ======================================================================
@@ -460,41 +481,57 @@
     const md = ":::gallery\n" + b.imgs.map(x => `![${x.alt}](${x.src})`).join("\n") + "\n:::";
     return `<div class="afe-gallery"${mode === "edit" ? ` contenteditable="false" data-md="${E(md)}"` : ""}>${b.imgs.map((x, k) => { const r = srcOf(x.src); return `<div class="afe-gal-i">${r ? `<img src="${E(r)}" alt="${E(x.alt)}">` : `<span class="afe-img-missing">${E(x.alt || IT("imgMissing", "Image not available"))}</span>`}${mode === "edit" ? `<button type="button" class="afe-gal-x" data-afe-cmd="gal-del" data-v="${k}" aria-label="${E(IT("remove", "Remove"))}">×</button>` : ""}</div>`; }).join("")}${mode === "edit" ? `<button type="button" class="afe-gal-add" data-afe-cmd="gal-add">${E(IT("galAdd", "+ Add image"))}</button>` : ""}</div>`;
   }
-  /** Parsed blocks → HTML for the editor (mode "edit") or for reading ("view"); every block kind, extension blocks and block metadata (id, direction, alignment). */
-  function blocksHTML(blocks, mode) {
-    return blocks.map(b => {
-      switch (b.t) {
-        case "p": return `<p${dirAttr(b.dir, mode === "edit")}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode) || (mode === "edit" ? "<br>" : "")}</p>`;
-        case "h": return `<h${b.level}${dirAttr(b.dir)}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode)}</h${b.level}>`;
-        case "hr": return b.dots ? '<hr class="afe-dots">' : "<hr>";
-        case "list": return itemsHTML(b.items, mode);
-        case "quote": return `<blockquote>${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</blockquote>`;
-        case "callout": return `<div class="afe-callout" data-kind="${E(b.kind)}" data-emoji="${E(b.emoji)}"><span class="afe-co-ic"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="co-menu" role="button" tabindex="-1" aria-label="${E(IT("calloutIcon", "Callout icon and colour"))}"` : ""}>${E(b.emoji)}</span><div class="afe-co-body">${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</div></div>`;
-        case "toggle": return `<details class="afe-toggle"${b.level ? ` data-h="${b.level}"` : ""}${b.open || mode === "edit" && !b.blocks.length ? " open" : ""}><summary>${mode === "edit" ? `<span class="afe-tw" contenteditable="false" data-afe-cmd="tg-flip" role="button" tabindex="-1" aria-label="${E(IT("toggleOpen", "Show or hide"))}"></span>` : ""}<span class="afe-sum">${inl(b.summary, mode) || (mode === "edit" ? "<br>" : "")}</span></summary><div class="afe-tg-body">${blocksHTML(b.blocks, mode) || (mode === "edit" ? emptyP() : "")}</div></details>`;
-        case "code": {
-          const lang = LANG_ALIAS[b.lang] || b.lang;
-          const pre = `<pre spellcheck="false"><code${lang ? ` class="language-${E(lang)}"` : ""}>${highlight(b.text, lang)}${mode === "edit" && !b.text ? "<br>" : ""}</code></pre>`;
-          return `<div class="afe-code" data-lang="${E(b.lang)}">${mode === "edit" ? codeBar(lang) : `<div class="afe-code-bar"><span class="afe-code-l">${E(b.lang || IT("plainText", "Plain text"))}</span><button type="button" class="afe-code-copy">${E(IT("copy", "Copy"))}</button></div>`}${pre}${lang === "mermaid" ? `<div class="afe-mermaid"${mode === "edit" ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>` : PREVIEWS[lang] ? `<div class="afe-pv afe-ui-pv" data-pv="${E(lang)}"${mode === "edit" ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>` : ""}</div>`;
-        }
-        case "math": return `<div class="afe-math" data-tex="${E(b.tex)}"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="math-edit" tabindex="-1" title="${E(IT("mathEdit", "Click to edit the formula"))}"` : ""}>${mathHTML(b.tex, true)}</div>`;
-        case "table": {
-          const wd = (b.meta && b.meta.widths) || []; const al = (k, first) => { const st = (b.align && b.align[k] ? `text-align:${b.align[k]};` : "") + (first && wd[k] > 0 ? `width:${wd[k]}px;min-width:${wd[k]}px;` : ""); return st ? ` style="${st}"` : ""; };
-          const cell = (tag, c, k, first) => { const g = /^<!-- bg:([a-z]+) -->\s*/.exec(c); if (g) c = c.slice(g[0].length); // a cell's colour
-            const s = /^<!-- span:(\d)x(\d) -->\s*/.exec(c); if (s) c = c.slice(s[0].length); // a merged cell (columns x rows); 0x0: a cell it covers (js/notes/editor-tables.js)
-            return `<${tag}${g && COLORS.includes(g[1]) ? ` class="afe-bg-${g[1]}"` : ""}${s ? +s[1] ? ` colspan="${s[1]}" rowspan="${s[2]}"` : " hidden" : ""}${al(k, first)}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`; };
-          const body = b.rows.map((r, ri) => `<tr>${b.head.map((_, k) => cell("td", r[k] || "", k, b.noHead && !ri)).join("")}</tr>`).join("");
-          return `<table class="ux-table${b.noHead ? " afe-nohead" : ""}"${b.meta && b.meta.opts ? ` data-opts="${b.meta.opts}"` : ""}${b.align && b.align.some(Boolean) ? ` data-align="${E(b.align.join(","))}"` : ""}>${b.noHead ? "" : `<thead><tr>${b.head.map((c, k) => cell("th", c, k, true)).join("")}</tr></thead>`}<tbody>${body}</tbody></table>`;
-        }
-        case "img": return figHTML(b, mode);
-        case "gallery": return galleryHTML(b, mode);
-        case "embed": return embedHTML(b, mode);
-        case "ext": return extHTML(b, mode);
-        case "cols": return `<div class="afe-cols" data-n="${b.cols.length}">${b.cols.map(c => `<div class="afe-col">${blocksHTML(c, mode) || (mode === "edit" ? emptyP() : "")}</div>`).join("")}</div>`;
-        case "column": return blocksHTML(b.blocks, mode);
-        default: return "";
-      }
-    }).join("");
+  /** The blocks inside a container block; while editing an empty one holds an empty paragraph. */
+  const bodyHTML = (blocks, mode) => blocksHTML(blocks, mode) || (mode === "edit" ? emptyP() : "");
+  /** An inline text; while editing an empty one holds a <br>. */
+  const inlOrBr = (text, mode) => inl(text, mode) || (mode === "edit" ? "<br>" : "");
+  /** A callout: its icon (the button of the icon menu in the editor) and its blocks. */
+  function calloutHTML(b, mode) {
+    const menu = mode === "edit" ? ` contenteditable="false" data-afe-cmd="co-menu" role="button" tabindex="-1" aria-label="${E(IT("calloutIcon", "Callout icon and colour"))}"` : "";
+    return `<div class="afe-callout" data-kind="${E(b.kind)}" data-emoji="${E(b.emoji)}"><span class="afe-co-ic"${menu}>${E(b.emoji)}</span><div class="afe-co-body">${bodyHTML(b.blocks, mode)}</div></div>`;
   }
+  /** A toggle: its summary line and the blocks it folds away. */
+  function toggleHTML(b, mode) {
+    const flip = mode === "edit" ? `<span class="afe-tw" contenteditable="false" data-afe-cmd="tg-flip" role="button" tabindex="-1" aria-label="${E(IT("toggleOpen", "Show or hide"))}"></span>` : "";
+    return `<details class="afe-toggle"${b.level ? ` data-h="${b.level}"` : ""}${b.open || mode === "edit" && !b.blocks.length ? " open" : ""}><summary>${flip}<span class="afe-sum">${inlOrBr(b.summary, mode)}</span></summary><div class="afe-tg-body">${bodyHTML(b.blocks, mode)}</div></details>`;
+  }
+  /** A code block: its toolbar, the highlighted code and, for Mermaid and the preview languages, a box for the picture. */
+  function codeHTML(b, mode) {
+    const lang = LANG_ALIAS[b.lang] || b.lang, edit = mode === "edit";
+    const pre = `<pre spellcheck="false"><code${lang ? ` class="language-${E(lang)}"` : ""}>${highlight(b.text, lang)}${edit && !b.text ? "<br>" : ""}</code></pre>`;
+    const toolbar = edit ? codeBar(lang) : `<div class="afe-code-bar"><span class="afe-code-l">${E(b.lang || IT("plainText", "Plain text"))}</span><button type="button" class="afe-code-copy">${E(IT("copy", "Copy"))}</button></div>`;
+    const box = lang === "mermaid" ? 'class="afe-mermaid"' : PREVIEWS[lang] ? `class="afe-pv afe-ui-pv" data-pv="${E(lang)}"` : "";
+    return `<div class="afe-code" data-lang="${E(b.lang)}">${toolbar}${pre}${box && `<div ${box}${edit ? ' contenteditable="false"' : ""} data-src="${E(b.text)}"></div>`}</div>`;
+  }
+  /** One table cell: its text after the comments for its colour and its span (columns x rows; 0x0: a cell another one covers, js/notes/editor-tables.js). */
+  function cellHTML(tag, c, style, mode) {
+    const g = /^<!-- bg:([a-z]+) -->\s*/.exec(c); if (g) c = c.slice(g[0].length);
+    const s = /^<!-- span:(\d)x(\d) -->\s*/.exec(c); if (s) c = c.slice(s[0].length);
+    const span = s ? +s[1] ? ` colspan="${s[1]}" rowspan="${s[2]}"` : " hidden" : "";
+    return `<${tag}${g && COLORS.includes(g[1]) ? ` class="afe-bg-${g[1]}"` : ""}${span}${style ? ` style="${style}"` : ""}>${(TBL() ? TBL().cellHTML(c, mode, inl) : inl(c, mode)) || (mode === "edit" ? "<br>" : "")}</${tag}>`;
+  }
+  /** A table: each column's alignment on its cells, its width on the cells of the first row. */
+  function tableHTML(b, mode) {
+    const wd = (b.meta && b.meta.widths) || [], al = b.align || [];
+    const style = (k, first) => (al[k] ? `text-align:${al[k]};` : "") + (first && wd[k] > 0 ? `width:${wd[k]}px;min-width:${wd[k]}px;` : "");
+    const row = (tag, cells, first) => `<tr>${b.head.map((_, k) => cellHTML(tag, cells[k] || "", style(k, first), mode)).join("")}</tr>`;
+    const attrs = (b.noHead ? " afe-nohead" : "") + '"' + (b.meta && b.meta.opts ? ` data-opts="${b.meta.opts}"` : "") + (al.some(Boolean) ? ` data-align="${E(al.join(","))}"` : "");
+    return `<table class="ux-table${attrs}>${b.noHead ? "" : `<thead>${row("th", b.head, true)}</thead>`}<tbody>${b.rows.map((r, ri) => row("td", r, b.noHead && !ri)).join("")}</tbody></table>`;
+  }
+  /** The HTML of each kind of block. */
+  const BLOCK_HTML = {
+    p: (b, mode) => `<p${dirAttr(b.dir, mode === "edit")}${alAttr(b.align)}${bidAttr(b.bid)}>${inlOrBr(b.text, mode)}</p>`,
+    h: (b, mode) => `<h${b.level}${dirAttr(b.dir)}${alAttr(b.align)}${bidAttr(b.bid)}>${inl(b.text, mode)}</h${b.level}>`,
+    hr: b => (b.dots ? '<hr class="afe-dots">' : "<hr>"),
+    list: (b, mode) => itemsHTML(b.items, mode),
+    quote: (b, mode) => `<blockquote>${bodyHTML(b.blocks, mode)}</blockquote>`,
+    callout: calloutHTML, toggle: toggleHTML, code: codeHTML, table: tableHTML, img: figHTML, gallery: galleryHTML, embed: embedHTML, ext: extHTML,
+    math: (b, mode) => `<div class="afe-math" data-tex="${E(b.tex)}"${mode === "edit" ? ` contenteditable="false" data-afe-cmd="math-edit" tabindex="-1" title="${E(IT("mathEdit", "Click to edit the formula"))}"` : ""}>${mathHTML(b.tex, true)}</div>`,
+    cols: (b, mode) => `<div class="afe-cols" data-n="${b.cols.length}">${b.cols.map(c => `<div class="afe-col">${bodyHTML(c, mode)}</div>`).join("")}</div>`,
+    column: (b, mode) => blocksHTML(b.blocks, mode),
+  };
+  /** Parsed blocks → HTML for the editor (mode "edit") or for reading ("view"); every block kind, extension blocks and block metadata (id, direction, alignment). */
+  function blocksHTML(blocks, mode) { return blocks.map(b => (BLOCK_HTML[b.t] ? BLOCK_HTML[b.t](b, mode) : "")).join(""); }
   // every render holds remote images where the user's content rules say so (a space workspace: js/security/client-hardening.js
   // RTC.holdHTML) and loads the rest without a referrer, so no caller (transclusion, whiteboard, history, export) can skip it
   const hold = h => window.RTC ? RTC.holdHTML(0, h) : h;
@@ -506,43 +543,53 @@
      EDITOR DOM → MARKDOWN
      ====================================================================== */
   const colorOf = (el, pre) => { const m = new RegExp("\\b" + pre + "(" + COLORS.join("|") + ")\\b").exec(el.className || ""); return m ? m[1] : ""; };
-  /** Inline DOM → Markdown (the inverse of inl): marks, links, mentions, date chips, math, colours and atoms; text is escaped where Markdown would read it. */
-  function inlMd(node) {
-    let s = "";
-    node.childNodes.forEach(n => {
-      if (n.nodeType === 3) { s += n.nodeValue.replace(ZW, "").replace(/\u00a0/g, " "); return; }
-      if (n.nodeType !== 1) return;
-      const tag = n.tagName;
-      if (n.dataset && n.dataset.md != null && n.classList.contains("afe-atom")) { s += n.dataset.md; return; }
-      if (tag === "BR") { s += "\n"; return; }
-      if (tag === "INPUT" || tag === "BUTTON" || tag === "SELECT" || tag === "SCRIPT" || tag === "STYLE") return;
-      if (n.classList && (n.classList.contains("afe-tw") || n.classList.contains("afe-ui"))) return;
-      if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || n.dataset.src || "", alt = imgAlt(n.getAttribute(n.dataset.src ? "data-alt" : "alt") || "", n.dataset.w || ""); s += id ? `![${alt}](attachment:${id})` : /^https?:\/\//i.test(src) || /^data:image\//i.test(src) ? `![${alt}](${src})` : ""; return; }
-      if (tag === "UL" || tag === "OL") { s += "\n" + listMd(n, 0) + "\n"; return; }
-      const inner = inlMd(n);
-      const wrap = (a, z) => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; return lead + a + inner.trim() + (z == null ? a : z) + trail; };
-      if (tag === "STRONG" || tag === "B") s += wrap("**");
-      else if (tag === "EM" || tag === "I") s += wrap("*");
-      else if (tag === "U" || tag === "INS") s += wrap("<u>", "</u>");
-      else if (tag === "S" || tag === "DEL" || tag === "STRIKE") s += wrap("~~");
-      else if (tag === "CODE") { const t = n.textContent.replace(ZW, ""); s += t ? (t.includes("`") ? "`` " + t + " ``" : "`" + t + "`") : ""; }
-      else if (tag === "MARK") { const c = colorOf(n, "afe-bg-"); s += c ? wrap(`<mark class="afe-bg-${c}">`, "</mark>") : wrap("=="); }
-      else if (tag === "SPAN" && colorOf(n, "afe-c-")) { const c = colorOf(n, "afe-c-"); s += wrap(`<span class="afe-c-${c}">`, "</span>"); }
-      else if (tag === "SPAN" && colorOf(n, "afe-bg-")) { const c = colorOf(n, "afe-bg-"); s += wrap(`<mark class="afe-bg-${c}">`, "</mark>"); }
-      else if (tag === "SUB" || tag === "SUP" || tag === "KBD") s += wrap(`<${tag.toLowerCase()}>`, `</${tag.toLowerCase()}>`);
-      else if (tag === "A") {
-        const href = n.getAttribute("data-href") || n.getAttribute("href") || ""; const title = n.getAttribute("title") || "";
-        const txt = (n.classList.contains("afe-mention") ? inlMd(Object.assign(n.cloneNode(true), {})).replace(/^\S\s*/, "") : inner).trim();
-        if (!safeHref(href)) s += inner;
-        else if (title === "mention") { const tx = [...n.childNodes].filter(c => !(c.classList && c.classList.contains("afe-fav"))).map(c => (c.nodeType === 3 ? c.nodeValue : inlMd(c))).join("").trim(); s += `[${tx || hostOf(href)}](${href} "mention")`; }
-        else s += !txt || txt === href ? href : `[${txt}](${href}${title && /^(card|file|video|audio|pdf)$/.test(title) ? ` "${title}"` : ""})`;
-      }
-      else if (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|SECTION|ARTICLE|HEADER|FOOTER|TR)$/.test(tag)) s += "\n" + inner + "\n";
-      else if (tag === "TD" || tag === "TH") s += inner + " ";
-      else s += inner;
-    });
-    return s;
+  /** Put marks around an inner text, outside the spaces at its ends; an empty one gets none. */
+  function wrapMd(inner, open, close = open) { const t = inner.trim(); return t ? inner.match(/^\s*/)[0] + open + t + close + inner.match(/(?<!\s)\s*$/)[0] : inner; }
+  const markMd = open => (n, inner) => wrapMd(inner, open);
+  const tagMd = (n, inner) => { const t = n.tagName.toLowerCase(); return wrapMd(inner, `<${t}>`, `</${t}>`); };
+  const highlightMd = (c, inner) => wrapMd(inner, `<mark class="afe-bg-${c}">`, "</mark>");
+  /** A coloured or highlighted span; any other span is its text. */
+  function spanMd(n, inner) {
+    const c = colorOf(n, "afe-c-"), g = colorOf(n, "afe-bg-");
+    return c ? wrapMd(inner, `<span class="afe-c-${c}">`, "</span>") : g ? highlightMd(g, inner) : inner;
   }
+  /** An attachment or a web / data: image as Markdown; "" for any other address. */
+  function imgMd(n) {
+    const id = n.getAttribute("data-att"), src = n.getAttribute("src") || n.dataset.src || "", alt = imgAlt(n.getAttribute(n.dataset.src ? "data-alt" : "alt") || "", n.dataset.w || "");
+    return id ? `![${alt}](attachment:${id})` : /^https?:\/\//i.test(src) || /^data:image\//i.test(src) ? `![${alt}](${src})` : "";
+  }
+  /** A link: mentions without their icon, file cards with their kind, a bare address when that is the text, the text alone when the address is not safe. */
+  function linkMd(n, inner) {
+    const href = n.getAttribute("data-href") || n.getAttribute("href") || "", title = n.getAttribute("title") || "";
+    if (!safeHref(href)) return inner;
+    if (title === "mention") { const tx = [...n.childNodes].filter(c => !(c.classList && c.classList.contains("afe-fav"))).map(c => (c.nodeType === 3 ? c.nodeValue : inlMd(c))).join("").trim(); return `[${tx || hostOf(href)}](${href} "mention")`; }
+    const txt = (n.classList.contains("afe-mention") ? inner.replace(/^\S\s*/, "") : inner).trim();
+    return !txt || txt === href ? href : `[${txt}](${href}${/^(card|file|video|audio|pdf)$/.test(title) ? ` "${title}"` : ""})`;
+  }
+  /** What a line-level element in the text leaves: its text on a line of its own, a cell's with a space after it. */
+  const boxMd = (tag, inner) => (/^(P|DIV|H[1-6]|LI|BLOCKQUOTE|SECTION|ARTICLE|HEADER|FOOTER|TR)$/.test(tag) ? "\n" + inner + "\n" : tag === "TD" || tag === "TH" ? inner + " " : inner);
+  /** Inline elements by tag: (element, the Markdown of what is in it) → Markdown. */
+  const INLINE_MD = {
+    __proto__: null, STRONG: markMd("**"), B: markMd("**"), EM: markMd("*"), I: markMd("*"), S: markMd("~~"), DEL: markMd("~~"), STRIKE: markMd("~~"),
+    U: (n, inner) => wrapMd(inner, "<u>", "</u>"), INS: (n, inner) => wrapMd(inner, "<u>", "</u>"), SUB: tagMd, SUP: tagMd, KBD: tagMd,
+    CODE: n => { const t = n.textContent.replace(ZW, ""); return t ? (t.includes("`") ? "`` " + t + " ``" : "`" + t + "`") : ""; },
+    MARK: (n, inner) => { const c = colorOf(n, "afe-bg-"); return c ? highlightMd(c, inner) : wrapMd(inner, "=="); },
+    SPAN: spanMd, A: linkMd,
+  };
+  /** The Markdown of one node in a text; controls and the editor's own parts leave nothing. */
+  function nodeMd(n) {
+    if (n.nodeType === 3) return n.nodeValue.replace(ZW, "").replace(/\u00a0/g, " ");
+    if (n.nodeType !== 1) return "";
+    const tag = n.tagName, cl = n.classList;
+    if (n.dataset && n.dataset.md != null && cl.contains("afe-atom")) return n.dataset.md;
+    if (tag === "BR") return "\n";
+    if (/^(INPUT|BUTTON|SELECT|SCRIPT|STYLE)$/.test(tag) || (cl && (cl.contains("afe-tw") || cl.contains("afe-ui")))) return "";
+    if (tag === "IMG") return imgMd(n);
+    if (tag === "UL" || tag === "OL") return "\n" + listMd(n, 0) + "\n";
+    const inner = inlMd(n); return INLINE_MD[tag] ? INLINE_MD[tag](n, inner) : boxMd(tag, inner);
+  }
+  /** Inline DOM → Markdown (the inverse of inl): marks, links, mentions, date chips, math, colours and atoms; text is escaped where Markdown would read it. */
+  function inlMd(node) { let s = ""; node.childNodes.forEach(n => { s += nodeMd(n); }); return s; }
   /** A line's direction mark, text and alignment comment as stored in Markdown. */
   const lineMeta = (el, text) => (el.getAttribute && el.getAttribute("dir") === "rtl" ? "\u200f" : el.getAttribute && el.getAttribute("dir") === "ltr" ? "\u200e" : "") + text + (el.dataset && /^(P|H[1-6])$/.test(el.tagName) && /^(left|center|right)$/.test(el.dataset.align || "") ? " <!-- align:" + el.dataset.align + " -->" : "") + (el.dataset && el.dataset.bid ? " ^" + el.dataset.bid : "");
   const inlOf = nodes => { const d = document.createElement("span"); nodes.forEach(n => d.appendChild(n.cloneNode(true))); return inlMd(d); };
@@ -557,7 +604,7 @@
       const own = [], subs = [];
       li.childNodes.forEach(n => { if (n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)) subs.push(n); else if (n.nodeType === 1 && /^(P|DIV)$/.test(n.tagName)) own.push(...n.childNodes); else own.push(n); });
       const marker = ordered ? `${i++}.` : "-";
-      const text = inlOf(own).replace(/^\s*\n|\n\s*$/g, "").replace(/\n\s*/g, "\n" + " ".repeat(indent + marker.length + 1)).trim();
+      const text = inlOf(own).replace(/^\s*\n|\n(?<!\n\s*?\n)\s*$/g, "").replace(/\n\s*/g, "\n" + " ".repeat(indent + marker.length + 1)).trim();
       lines.push(" ".repeat(indent) + marker + " " + (isTask ? (cb && cb.checked ? "[x] " : "[ ] ") : "") + lineMeta(li, text));
       subs.forEach(sub => lines.push(listMd(sub, indent + (ordered ? 3 : 2))));
     });
@@ -565,64 +612,79 @@
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
   /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") and its span comment ("<!-- span:2x1 --> ") when it has them, then its text with pipes escaped. */
-  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).split("|").join("\\|")).trim();
+  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim()).split("|").join("\\|")).trim();
   /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
     walk(el); return s.replace(ZW, "").replace(/\u00a0/g, " ");
   }
+  /* One function per kind of block element → its Markdown, a list of blocks, or null when it leaves nothing. */
+  const quoted = md => md.split("\n").map(l => (l ? "> " + l : ">")).join("\n");
+  const oneLine = el => inlMd(el).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
+  /** Whether an element carries its own Markdown (a media or extension block; inline atoms are read with the text). */
+  const hasMd = n => n.dataset && n.dataset.md != null && !n.classList.contains("afe-atom");
+  /** A callout as a "> [!TYPE]" quote. */
+  function calloutMd(n) {
+    const body = blocksMd($1(":scope > .afe-co-body", n) || n).join("\n\n"), kind = (n.dataset.kind || "note").toUpperCase(), em = n.dataset.emoji || "";
+    return `> [!${kind}]${em && em !== CALLOUTS[kind.toLowerCase()] ? " " + em : ""}` + (body.trim() ? "\n" + quoted(body) : "");
+  }
+  /** A code block between fences. */
+  function codeMd(n) {
+    const pre = $1(":scope > pre", n), txt = pre ? textOf(pre).replace(/\n$/, "") : "", fence = /```/.test(txt) ? "````" : "```";
+    return fence + (n.dataset.lang || "") + "\n" + txt + "\n" + fence;
+  }
+  const colsMd = n => ":::: columns\n" + $all(":scope > .afe-col", n).map(c => "::: column\n" + blocksMd(c).join("\n\n") + "\n:::").join("\n") + "\n::::";
+  /** A toggle; without the editor's body element, everything but the summary is the body. */
+  function toggleMd(n) {
+    const sum = $1(":scope > summary", n), st = sum ? oneLine($1(".afe-sum", sum) || sum) : "", lvl = n.dataset.h;
+    let box = $1(":scope > .afe-tg-body", n); if (!box) { box = document.createElement("div"); n.childNodes.forEach(c => { if (c !== sum) box.appendChild(c.cloneNode(true)); }); }
+    const body = blocksMd(box).join("\n\n");
+    return `<details${n.open ? " open" : ""}>\n<summary>${lvl ? `<h${lvl}>${st}</h${lvl}>` : st}</summary>\n\n${body}${body ? "\n\n" : ""}</details>`;
+  }
+  /** A paragraph, or a plain box: the blocks in it when it has some. */
+  function paraMd(n) {
+    if ([...n.children].some(c => BLOCK_TAGS.test(c.tagName))) return blocksMd(n);
+    const t = inlMd(n).replace(/^\n+|(?<!\n)\n+$/g, "").replace(/(?<![ \t])[ \t]+$/gm, ""); return t.trim() ? lineMeta(n, t) : null;
+  }
+  const headingMd = n => { const t = oneLine(n); return t ? "#".repeat(+n.tagName[1]) + " " + lineMeta(n, t) : null; };
+  const listBlockMd = n => { const t = listMd(n, 0); return t.trim() ? t : null; };
+  const quoteMd = n => { const inner = blocksMd(n).join("\n\n"); return inner.trim() ? quoted(inner) : null; };
+  const SEP = { __proto__: null, center: ":---:", right: "---:", left: ":---" };
+  /** A table as a pipe table, every row as wide as the widest, its extras line (js/notes/editor-tables.js) above it. */
+  function tableMd(n) {
+    const trs = $all("tr", n); if (!trs.length) return null;
+    const rows = trs.map(r => [...r.children].map(cellMd)), w = Math.max(...rows.map(r => r.length)), al = (n.dataset.align || "").split(",");
+    const line = at => "| " + Array.from({ length: w }, (_, k) => at(k)).join(" | ") + " |", rowMd = r => line(k => r[k] || "");
+    const head = n.querySelector("thead th, tr:first-child th") && !n.classList.contains("afe-nohead") ? rows.shift() : [];
+    const meta = TBL() ? TBL().metaLine(n) : ""; return (meta ? meta + "\n" : "") + [rowMd(head), line(k => SEP[al[k]] || "---")].concat(rows.map(rowMd)).join("\n");
+  }
+  /** The editor's own blocks by class, then the others by tag. */
+  /** @type {[string, (n: any) => any][]} */ const CLASS_MD = [["afe-callout", calloutMd], ["afe-code", codeMd], ["afe-math", n => "$$\n" + (n.dataset.tex || "") + "\n$$"], ["afe-cols", colsMd]];
+  const TAG_MD = {
+    __proto__: null,
+    DETAILS: toggleMd, P: paraMd, DIV: paraMd, SECTION: paraMd, ARTICLE: paraMd, H1: headingMd, H2: headingMd, H3: headingMd, H4: headingMd, H5: headingMd, H6: headingMd,
+    UL: listBlockMd, OL: listBlockMd, BLOCKQUOTE: quoteMd, PRE: n => "```\n" + textOf(n).replace(/\n$/, "") + "\n```", HR: n => (n.classList.contains("afe-dots") ? "* * *" : "---"),
+    TABLE: tableMd, FIGURE: n => ($1("img", n) ? inlMd(n).trim() : null),
+  };
+  /** The Markdown of one block element (see above). */
+  function blockMdOf(n) {
+    const cl = n.classList; if (cl.contains("afe-ui")) return null;
+    if (hasMd(n)) return n.dataset.md.trim() ? n.dataset.md : null;
+    const own = CLASS_MD.find(([c]) => cl.contains(c)); return own ? own[1](n) : TAG_MD[n.tagName] ? TAG_MD[n.tagName](n) : inlMd(n).trim() || null;
+  }
   /** The editor's DOM → Markdown blocks (htmlToMd): each block element written back in its Markdown form, joined by blank lines. */
   function blocksMd(root) {
-    const out = []; let run = [];
-    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t.replace(/[ \t]+$/gm, "")); run = []; } };
+    const out = []; let run = []; // run: the text and inline elements between blocks
+    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|(?<!\n)\n+$/g, ""); if (t.trim()) out.push(t.replace(/(?<![ \t])[ \t]+$/gm, "")); run = []; } };
     root.childNodes.forEach(n => {
-      if (n.nodeType !== 1 || !(BLOCK_TAGS.test(n.tagName) || (n.dataset && n.dataset.md != null && !n.classList.contains("afe-atom")))) { if (!(n.nodeType === 1 && n.classList.contains("afe-ui"))) run.push(n); return; }
-      flush(); const tag = n.tagName; const cl = n.classList;
-      if (cl.contains("afe-ui")) return;
-      if (n.dataset.md != null && !cl.contains("afe-atom")) { if (n.dataset.md.trim()) out.push(n.dataset.md); return; }
-      if (cl.contains("afe-callout")) {
-        const body = blocksMd($1(":scope > .afe-co-body", n) || n).join("\n\n"); const kind = (n.dataset.kind || "note").toUpperCase(); const em = n.dataset.emoji || "";
-        out.push(`> [!${kind}]${em && em !== CALLOUTS[kind.toLowerCase()] ? " " + em : ""}` + (body.trim() ? "\n" + body.split("\n").map(l => (l ? "> " + l : ">")).join("\n") : ""));
-        return;
-      }
-      if (cl.contains("afe-code")) {
-        const pre = $1(":scope > pre", n); const txt = pre ? textOf(pre).replace(/\n$/, "") : ""; const fence = /```/.test(txt) ? "````" : "```";
-        out.push(fence + (n.dataset.lang || "") + "\n" + txt + "\n" + fence); return;
-      }
-      if (cl.contains("afe-math")) { out.push("$$\n" + (n.dataset.tex || "") + "\n$$"); return; }
-      if (cl.contains("afe-cols")) {
-        const cols = $all(":scope > .afe-col", n).map(c => "::: column\n" + blocksMd(c).join("\n\n") + "\n:::");
-        out.push(":::: columns\n" + cols.join("\n") + "\n::::"); return;
-      }
-      if (tag === "DETAILS") {
-        const sum = $1(":scope > summary", n); const sumEl = sum ? ($1(".afe-sum", sum) || sum) : null; const st = sumEl ? inlMd(sumEl).replace(/\s*\n\s*/g, " ").trim() : "";
-        const lvl = n.dataset.h; const body = blocksMd($1(":scope > .afe-tg-body", n) || (() => { const d = document.createElement("div"); [...n.childNodes].filter(c => c !== sum).forEach(c => d.appendChild(c.cloneNode(true))); return d; })()).join("\n\n");
-        out.push(`<details${n.open ? " open" : ""}>\n<summary>${lvl ? `<h${lvl}>${st}</h${lvl}>` : st}</summary>\n\n${body}${body ? "\n\n" : ""}</details>`); return;
-      }
-      if (tag === "P" || tag === "DIV" || tag === "SECTION" || tag === "ARTICLE") {
-        if ([...n.children].some(c => BLOCK_TAGS.test(c.tagName))) out.push(...blocksMd(n));
-        else { const t = inlMd(n).replace(/^\n+|\n+$/g, "").replace(/[ \t]+$/gm, ""); if (t.trim()) out.push(lineMeta(n, t)); }
-      }
-      else if (/^H[1-6]$/.test(tag)) { const t = inlMd(n).replace(/\s*\n\s*/g, " ").trim(); if (t) out.push("#".repeat(+tag[1]) + " " + lineMeta(n, t)); }
-      else if (tag === "UL" || tag === "OL") { const t = listMd(n, 0); if (t.trim()) out.push(t); }
-      else if (tag === "BLOCKQUOTE") { const inner = blocksMd(n).join("\n\n"); if (inner.trim()) out.push(inner.split("\n").map(l => (l ? "> " + l : ">")).join("\n")); }
-      else if (tag === "PRE") { const txt = textOf(n).replace(/\n$/, ""); out.push("```\n" + txt + "\n```"); }
-      else if (tag === "HR") out.push(n.classList.contains("afe-dots") ? "* * *" : "---");
-      else if (tag === "TABLE") {
-        const trs = $all("tr", n); if (!trs.length) return; const hasHead = !!n.querySelector("thead th, tr:first-child th") && !n.classList.contains("afe-nohead");
-        const rows = trs.map(r => [...r.children].map(cellMd)); const w = Math.max(...rows.map(r => r.length));
-        const al = (n.dataset.align || "").split(","); const sep = Array.from({ length: w }, (_, k) => (al[k] === "center" ? ":---:" : al[k] === "right" ? "---:" : al[k] === "left" ? ":---" : "---"));
-        const line = r => "| " + Array.from({ length: w }, (_, k) => r[k] || "").join(" | ") + " |";
-        const head = hasHead ? rows.shift() : Array(w).fill("");
-        const meta = TBL() ? TBL().metaLine(n) : ""; out.push((meta ? meta + "\n" : "") + [line(head), "| " + sep.join(" | ") + " |"].concat(rows.map(line)).join("\n"));
-      }
-      else if (tag === "FIGURE") { const img = $1("img", n); if (img) out.push(inlMd(n).trim()); }
-      else { const t = inlMd(n).trim(); if (t) out.push(t); }
+      const el = n.nodeType === 1;
+      if (el && (BLOCK_TAGS.test(n.tagName) || hasMd(n))) { flush(); [].concat(blockMdOf(n)).forEach(md => { if (md !== null) out.push(md); }); }
+      else if (!(el && n.classList.contains("afe-ui"))) run.push(n);
     });
     flush();
     return out;
   }
-  const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "").trim();
+  const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/(?<![ \t])[ \t]+$/gm, "").trim();
 
   /* ======================================================================
      MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
@@ -636,7 +698,7 @@
       const text = String(src || "");
       let html;
       try {
-        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text) || hasExt(text)) {
+        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|(?<!\|[^\n]*?\|)[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[(?<!!\[[^\]]*?!\[)[^\]]*\|/i.test(text) || hasExt(text)) {
           const L = text.replace(/\r\n?/g, "\n").split("\n"); const blocks = parseLines(L, 0, L.length); let parts = [], buf = [], last = 0;
           const flushBuf = () => { if (buf.length) { parts.push(orig.call(this, buf.join("\n"))); buf = []; } };
           blocks.forEach(b => {
@@ -698,7 +760,7 @@
     h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), false)}</span>`));
     h = h.replace(DATE_RE, (m, kind, d, tm) => K(`<span class="afe-date${kind === "remind" ? " afe-remind" : ""}">${kind === "remind" ? "⏰ " : "📅 "}${E(dateLabel(d, tm))}</span>`));
     INL_EXT.forEach(x => { h = h.replace(x.re, (...a) => K(`<span class="${x.cls}">${x.html(a, String)}</span>`)); }); // the text is escaped already
-    h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
+    h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;(?<!&lt;u&gt;(?:(?!&lt;\/u&gt;)[\s\S])*?&lt;u&gt;)([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
     return h.replace(/\u0002(\d+)\u0003/g, (m, i) => keep[+i]);
   }
   /** Offline renderer (marked/DOMPurify blocked): the full block parser in read-only mode — dividers, images, nested lists, tables, quotes. */
@@ -714,7 +776,7 @@
   /** Small date phrase parser for "@…": today, tomorrow, yesterday, next week, weekday names, in N days, YYYY-MM-DD; optional time. */
   function parseWhen(q) {
     let s = String(q || "").trim().toLowerCase(); if (!s) return null; let tm = "";
-    const tmm = /\s*(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
+    const tmm = /(?:(?<!\s)\s+)?(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
     if (tmm && (tmm[3] || tmm[2]) && tmm.index > 0) { let h = +tmm[1]; if (tmm[3] === "pm" && h < 12) h += 12; if (tmm[3] === "am" && h === 12) h = 0; if (h < 24) { tm = String(h).padStart(2, "0") + ":" + (tmm[2] || "00"); s = s.slice(0, tmm.index).trim(); } }
     const T = todayStr(); let d = null, m;
     if (/^(today|tod)$/.test(s)) d = T; else if (/^(tomorrow|tmr|tom)$/.test(s)) d = addDays(T, 1); else if (s === "yesterday") d = addDays(T, -1);
@@ -768,7 +830,7 @@
     return text.split(/\s+/).filter(Boolean).length;
   }
   /** Word, character and reading-time counts of Markdown (markup stripped). */
-  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).split(/<[^>]+>/).join("").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; }
+  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).split(/<(?<!<[^>]*?<)[^>]+>/).join("").replace(/!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "").replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "$1").replace(/(?:^(?<!^\s*?\n)\s*|^[^\S\n]*)(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; } // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
   /* block links: <app>?afeblock=<blockId>#task-<id> — the app's own #task-<id> deep link opens the item; AFE scrolls to the block */
   let pendingBlock = null;
   (function takeBlockParam() {
@@ -822,7 +884,7 @@
     },
     cellMd(cell, inlOf) {
       const lines = []; let run = [], afterBlock = false;
-      const md = nodes => inlOf(nodes).replace(/\s*\n\s*/g, " ").trim();
+      const md = nodes => inlOf(nodes).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
       const flush = () => { lines.push({ t: md(run) }); run = []; };
       cell.childNodes.forEach(n => {
         if (n.nodeType === 1 && n.classList.contains("afe-ui")) return;

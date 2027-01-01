@@ -211,6 +211,7 @@ test("LCR-08 complete rotation: B follows the newest generation, writes only the
   assert.strictEqual(JSON.parse(eb).salt, S1); await A.decode(eb);
   // A changes the passphrase (SyncEnc.rotate → Keyring.rotateWith): generation 1, S1 retired
   const S2 = await A.rotateWith(NEWPASS);
+  assert.ok(A.getKey(S1) && A.getKey(S2) && A.getKey(S1) !== A.getKey(S2), "the older key is found by its salt alone, as large files name it"); assert.strictEqual(A.getKey(S1.slice(0, 8)), null, "not by a part of it");
   assert.notStrictEqual(S2, S1); assert.strictEqual(A.gen, 1); assert.strictEqual(A.sw.length, 0, "rotate: the caller re-registers");
   const e1 = JSON.parse(await A.encode(snap("devA", "v1"), { deviceId: "devA" }));
   assert.strictEqual(e1.salt, S2);

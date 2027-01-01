@@ -4,7 +4,7 @@
 const WEB_NAME = "OmniProject";
 const MAX_PROJECTS = 50;
 const enc = encodeURIComponent;
-const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "").replace(/\/api$/i, "");
+const base = p => String((p && p.baseUrl) || "").trim().replace(/(?<!\/)\/+$/, "").replace(/\/api$/i, "");
 const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };
 const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(String(v)); return Number.isFinite(n) ? n : 0; };
 const dayOf = v => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);

@@ -91,7 +91,7 @@ const BUILTIN_DISPOSABLE = ["10minutemail.com", "20minutemail.com", "33mail.com"
 /* ---------- addresses ---------- */
 /** An IPv6 address → its 8 hextets as numbers, or null (accepts "::" shortening and a trailing IPv4 part). */
 function expandIPv6(s) {
-  s = String(s || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  s = String(s || "").toLowerCase().replace(/^\[|\]$/g, "").replace(/%(?<!%.*?%).*$/, "");
   if (!s.includes(":") || s.length > 45) return null;
   const lastColon = s.lastIndexOf(":");
   const last = s.slice(lastColon + 1);
@@ -215,7 +215,7 @@ function readDomainFile(file, logger) {
   let n = 0;
   for (const raw of text.split("\n")) {
     if (++n > DISPOSABLE_MAX_LINES) break;
-    const d = raw.replace(/#.*$/, "").trim().toLowerCase();
+    const d = raw.replace(/#(?<!#.*?#).*$/, "").trim().toLowerCase();
     if (d && d.length <= 253 && parseEmail("x@" + d)) out.add(d);
   }
   return out;

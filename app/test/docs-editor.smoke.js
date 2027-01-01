@@ -3,7 +3,7 @@
    Run: node app/test/docs-editor.smoke.js */
 "use strict";
 const { harness, typeIn, body, newPage, APP } = require("./docs-lib");
-const { settle, until } = require("./wait-lib.js");
+const { settle, until, timeLimit } = require("./wait-lib.js");
 const H = harness("docs-editor.smoke.js");
 const { T } = H;
 
@@ -95,5 +95,16 @@ H.run(async () => {
     await p.click("#viewBody .dxk-links summary"); await settle(p);
     const t = await ev(() => document.querySelector("#viewBody .dxk-links").innerText);
     ok(/Links to[\s\S]*Target[\s\S]*Proj[\s\S]*example\.org\/x[\s\S]*Links from[\s\S]*Other/.test(t), "the panel lists links to the page, the project and the web address, and links from Other: " + t.replace(/\n/g, " | "));
+  });
+
+  /* DXK-07: text that stands in the editor without a paragraph (a browser can leave it after a large delete) can be turned into
+     another kind; a long run of spaces inside a line is saved at once, and spaces at a line's end still go. */
+  await T("DXK-07", async ({ p, ev, ok }) => {
+    const pid = await newPage(p, "Bare text", "Intro");
+    await ev(() => { const ed = document.querySelector("#viewBody .afe-ed[contenteditable=true]"); ed.focus(); ed.replaceChildren("Bare words"); getSelection().collapse(ed.firstChild, 4); });
+    await p.keyboard.press("Control+Alt+4"); await p.keyboard.type("ly"); await settle(p);
+    ok(await until(p, pid => AFP.get(pid).body.trim() === "> Barely words", pid), "a quote, the caret where it was: " + JSON.stringify(await body(p, pid)));
+    const r = await ev(() => { const d = document.createElement("div"), a = document.createElement("p"); a.textContent = "a" + " ".repeat(60000) + "b  "; d.append(a); const t = performance.now(), md = AFE.htmlToMd(d); return { ms: performance.now() - t, n: md.length, end: md.slice(-2) }; });
+    ok(r.n === 60002 && r.end === " b", "the line's end is trimmed, the spaces inside stay: " + JSON.stringify(r)); ok(r.ms < timeLimit(1500), "60,000 spaces at once: " + Math.round(r.ms) + " ms");
   });
 });

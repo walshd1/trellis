@@ -32,7 +32,7 @@ const PlaneUpdates = (() => {
     const evs = EVENTS().map(x => x[0]).filter(k => pref(k, "mail"));
     try {
       const srv = await DX.server(); if (!srv) { H.mailMsg = T("mailNoServer", "E-mail needs your Trellis Sync server (Settings → Sync)."); }
-      else { const r = await fetch(srv.base + "/v1/integrations", { method: "PATCH", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/json" }, body: JSON.stringify({ email: { follow: evs.length > 0, followEvents: evs.length ? evs : ["state"] } }) }); const j = await r.json().catch(() => ({})); H.mailMsg = r.ok ? (evs.length ? T("mailOn", "The server e-mails you about these changes.") : T("mailOff", "No e-mail about followed items.")) : String(j.error || "HTTP " + r.status); }
+      else { const r = await fetch(srv.base + "/v1/integrations", { method: "PATCH", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/json" }, body: JSON.stringify({ email: { follow: evs.length > 0, followEvents: evs.length ? evs : ["state"] } }) }); const j = (await TrellisInbound.answer("server.api", r)) || {}; H.mailMsg = r.ok ? (evs.length ? T("mailOn", "The server e-mails you about these changes.") : T("mailOff", "No e-mail about followed items.")) : String(j.error || "HTTP " + r.status); }
     } catch (e) { H.mailMsg = String(e.message || e); }
     const st = document.querySelector("#viewBody .plr-npst"); if (st) st.textContent = H.mailMsg;
   };

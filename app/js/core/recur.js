@@ -518,7 +518,7 @@ const Recur = (() => {
     }
     m = /^every (.+)$/.exec(t);
     if (m) {
-      const words = m[1].split(/\s*(?:,|\band\b|&)\s*|\s+/).filter(Boolean);
+      const words = m[1].split(/(?:(?<!\s)\s+)?(?:,|\band\b|&)\s*|(?<!\s)\s+/).filter(Boolean);
       const wds = words.map(wdFrom);
       if (wds.length && wds.every((w) => w >= 0)) return mk("week", 1, { byDay: sortMonFirst(wds) });
     }

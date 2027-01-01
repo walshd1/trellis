@@ -47,7 +47,7 @@ const TrellisSpacesE2E = (() => {
   const te = new TextEncoder(), td = new TextDecoder();
   // lib/bytes.js: a page global, loaded first by js/spaces/spaces.js E2E_LIBS; required in Node
   const { toB64, fromB64, cat, hex } = (typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js");
-  const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   const rand = n => { const b = new Uint8Array(n); G.crypto.getRandomValues(b); return b; };
   const sha = async b => new Uint8Array(await subtle().digest("SHA-256", b));
@@ -410,47 +410,72 @@ const TrellisSpacesE2E = (() => {
       const list = Object.values(invites()); MS("invites", {});
       for (const r of list) if (r && typeof r.id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(r.id)) { try { await env.api("DELETE", "/v1/spaces/" + encodeURIComponent(spaceId) + "/invites/" + encodeURIComponent(r.id)); } catch (e) { /* gone already */ } }
     }
+    /** Link-invite records made before the proof key was kept alone: k_inv is replaced by it (so every record has pk). */
+    async function upgradeInvites() {
+      const old = invites(); if (!Object.values(old).some(r => plain(r) && typeof r.kinv === "string")) return;
+      const nu = {}; for (const [t, r] of Object.entries(old)) { nu[t] = r; if (plain(r) && typeof r.kinv === "string") { nu[t] = Object.assign({}, r, { pk: await proofKey(r.kinv) }); delete nu[t].kinv; } }
+      MS("invites", nu);
+    }
+    /** May this device's key with `role` let in or take out a member with role r? */
+    const manages = (role, r) => (role === "owner" ? r !== "owner" : r === "editor" || r === "commenter" || r === "viewer");
+    /** The record of the link invite that member m proves it opened, and its tag; null without such a proof. Only a member
+        that opened this device's invite's key of the current epoch can make one (a server cannot, nor can anyone holding
+        only an older epoch's key); the invite must be within its expiry and uses, for a role this device may give. */
+    async function provenInvite(m, s, role) {
+      const pm = PROOF_RE.exec(String(m.proof || "")); if (!pm) return null;
+      const ep = Number(pm[1]), tag = pm[2], all = invites(), rec = own(all, tag) && plain(all[tag]) ? all[tag] : null;
+      if (ep !== s.epoch || !raws.has(ep) || !rec || rec.epoch !== ep || typeof rec.pk !== "string" || !manages(role, rec.role)) return null;
+      if (now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) return null;
+      return (await joinProof(spaceId, ep, rec.pk, m.kid, tag, rec.role)) === m.proof ? { rec, tag } : null;
+    }
+    /** maintain, step 1: the signed add of each member that joined by one of this device's link invites. The add comes first,
+        then the use is counted and the member listed: a failed add uses nothing up. */
+    async function admitInvited(members, s, role, done) {
+      for (const m of members) {
+        if (!m || !KID_RE.test(String(m.kid)) || s.members.has(m.kid)) continue;
+        const p = await provenInvite(m, s, role); if (!p) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
+        try {
+          await add(m, p.rec.role); done.push({ add: m.kid, role: p.rec.role });
+          const cur = invites(); if (own(cur, p.tag)) MS("invites", Object.assign({}, cur, { [p.tag]: Object.assign({}, cur[p.tag], { used: (Number(cur[p.tag].used) || 0) + 1 }) }));
+          // shown on the members screen (R13-02): who this device let in by link, with the key's fingerprint
+          const auto = (M("autoAdded", []) || []).slice(-19); auto.push({ kid: m.kid, name: String(m.name || "").slice(0, 80), role: p.rec.role, at: now() }); MS("autoAdded", auto);
+        } catch (e) { done.push({ fail: m.kid, code: e && e.code }); }
+      }
+    }
+    /** maintain, step 2: members a hosted organisation took out (the server revoked their tokens; view.rekey,
+        server/src/space-e2e.js): the signed removal and a new key, now (the server holds no key, so only a device can); one
+        this device's role can't remove (an admin) waits for the owner's device. */
+    async function removeRekeyed(kids, s, role, done) {
+      for (const kid of kids.slice(0, 50)) {
+        if (!KID_RE.test(String(kid)) || !s.isActive(kid) || !manages(role, s.role(kid))) continue;
+        try { await remove(kid); done.push({ remove: kid }, { rotate: roster.epoch }); } catch (e) { done.push({ fail: kid, code: e && e.code }); }
+      }
+    }
+    /** Is a new key due in roster s: a removal after the last rotation (the order), or an active member without a wrap of
+        the current epoch (let in concurrently with the rotation, R13-01)? */
+    function rotationDue(s) {
+      let lastRm = -1, lastRot = -1;
+      const opOf = new Map((env.rosterOps ? env.rosterOps.ops() : []).map(o => [o.id, o])); // read once: ops() sorts the whole roster
+      s.order.forEach((id, i) => { if (!s.applied.has(id)) return; const op = opOf.get(id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
+      const unwrapped = [...s.members.values()].some(m => m.status === "active" && m.dhPub && !s.wrapFor(m.kid, s.epoch));
+      return lastRm > lastRot || unwrapped;
+    }
+    /** R15-03: should the owner compact the roster: it holds half of what it may, or a signer neared its limit? */
+    const checkpointDue = () => !!env.rosterOps && (env.rosterOps.size >= CP_AT || [...roster.members.keys()].some(k => env.rosterOps.countOf(k) >= R.LIMITS.MAX_PER_MEMBER - 8 && roster.role(k) !== "owner" && roster.role(k) !== "admin"));
     /** Admin upkeep after reading the space (view: GET /v1/spaces/:id): a member who joined by one of this device's link
         invites and is not in the roster yet gets its signed add (the link was the admin's decision) with the invite's role;
         a removal not followed by a rotation (someone left) gets one. Never lets in an approve-mode member, nor one with a
-        proof for an old epoch or an invite this device did not make: a person does that. → what it did. */
+        proof for an old epoch or an invite this device did not make: a person does that. → what it did.
+        The steps keep this order: who is let in and out first, then one rotation for all of it, then the compaction of the
+        roster that results; `roster` is read again after each, since every signed op refreshes it. */
     async function maintain(view) {
       const s = await refresh(); const mine = await ident(); const role = s.role(mine.kid); const done = [];
       if (role !== "owner" && role !== "admin") return done;
-      // records made before the proof key was kept alone: k_inv is replaced by it (so every record below has pk)
-      const old = invites(); if (Object.values(old).some(r => plain(r) && typeof r.kinv === "string")) { const nu = {}; for (const [t, r] of Object.entries(old)) { nu[t] = r; if (plain(r) && typeof r.kinv === "string") { nu[t] = Object.assign({}, r, { pk: await proofKey(r.kinv) }); delete nu[t].kinv; } } MS("invites", nu); }
-      const can = r => (role === "owner" ? r !== "owner" : r === "editor" || r === "commenter" || r === "viewer");
-      for (const m of (view && Array.isArray(view.members) ? view.members : [])) {
-        if (!m || !KID_RE.test(String(m.kid)) || s.members.has(m.kid)) continue;
-        // only a member that proves it opened this device's invite's key of the current epoch (a server cannot make that
-        // proof, nor can anyone holding only an older epoch's key)
-        const pm = PROOF_RE.exec(String(m.proof || "")); const pe = pm ? Number(pm[1]) : 0;
-        const all = invites(); const rec = pm && own(all, pm[2]) && plain(all[pm[2]]) ? all[pm[2]] : null;
-        if (!pm || pe !== s.epoch || !raws.has(pe) || !rec || rec.epoch !== pe || typeof rec.pk !== "string" || !can(rec.role) || now() > Number(rec.exp) || (Number(rec.used) || 0) >= (Number(rec.max) || 1)) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
-        if ((await joinProof(spaceId, pe, rec.pk, m.kid, pm[2], rec.role)) !== m.proof) { done.push({ skip: m.kid, code: "no_proof" }); continue; }
-        try {
-          await add(m, rec.role); done.push({ add: m.kid, role: rec.role });
-          const cur = invites(); if (own(cur, pm[2])) MS("invites", Object.assign({}, cur, { [pm[2]]: Object.assign({}, cur[pm[2]], { used: (Number(cur[pm[2]].used) || 0) + 1 }) }));
-          // shown on the members screen (R13-02): who this device let in by link, with the key's fingerprint
-          const auto = (M("autoAdded", []) || []).slice(-19); auto.push({ kid: m.kid, name: String(m.name || "").slice(0, 80), role: rec.role, at: now() }); MS("autoAdded", auto);
-        } catch (e) { done.push({ fail: m.kid, code: e && e.code }); }
-      }
-      // members a hosted organisation took out (the server revoked their tokens; view.rekey, server/src/space-e2e.js): the
-      // signed removal and a new key, now (the server holds no key, so only a device can); one this device's role can't
-      // remove (an admin) waits for the owner's device
-      for (const kid of (view && view.rekey && Array.isArray(view.rekey.kids) ? view.rekey.kids : []).slice(0, 50)) {
-        if (!KID_RE.test(String(kid)) || !s.isActive(kid) || !can(s.role(kid))) continue;
-        try { await remove(kid); done.push({ remove: kid }, { rotate: roster.epoch }); } catch (e) { done.push({ fail: kid, code: e && e.code }); }
-      }
-      // a removal after the last rotation (the order): rotate
-      const s2 = roster; let lastRm = -1, lastRot = -1;
-      const opOf = new Map((env.rosterOps ? env.rosterOps.ops() : []).map(o => [o.id, o])); // read once: ops() sorts the whole roster
-      s2.order.forEach((id, i) => { if (!s2.applied.has(id)) return; const op = opOf.get(id); if (!op) return; if (op.op.type === "remove") lastRm = i; if (op.op.type === "rotate") lastRot = i; });
-      // an active member without a wrap of the current epoch (let in concurrently with the rotation, R13-01): rotate too
-      const unwrapped = [...s2.members.values()].some(m => m.status === "active" && m.dhPub && !s2.wrapFor(m.kid, s2.epoch));
-      if (lastRm > lastRot || unwrapped) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
-      // R15-03: the owner compacts the roster once it holds half of what it may (or a signer neared its limit)
-      if (role === "owner" && env.rosterOps && (env.rosterOps.size >= CP_AT || [...roster.members.keys()].some(k => env.rosterOps.countOf(k) >= R.LIMITS.MAX_PER_MEMBER - 8 && roster.role(k) !== "owner" && roster.role(k) !== "admin"))) {
+      await upgradeInvites();
+      await admitInvited(view && Array.isArray(view.members) ? view.members : [], s, role, done);
+      await removeRekeyed(view && view.rekey && Array.isArray(view.rekey.kids) ? view.rekey.kids : [], s, role, done);
+      if (rotationDue(roster)) { try { await rotate(); done.push({ rotate: roster.epoch }); } catch (e) { done.push({ fail: "rotate", code: e && e.code }); } }
+      if (role === "owner" && checkpointDue()) {
         try { await checkpoint(); done.push({ checkpoint: roster.rootN }); } catch (e) { done.push({ fail: "checkpoint", code: e && (e.code || (e.body && e.body.code)) }); }
       }
       return done;
@@ -890,35 +915,57 @@ const TrellisSpacesE2E = (() => {
       return e;
     }
     async function postComment(o) { const e = await sealComment(o); await env.api("POST", "/v1/spaces/" + encodeURIComponent(spaceId) + "/comments", { sealed: e }); return e; }
-    /** Open one sealed comment op from the log ({n, member, env}) → {coll, id, op, item, kid} or null (refused: reason in .why). */
+    /** A sealed comment envelope of this space with well-formed fields (nothing of it is authentic yet). */
+    const cmtEnvelope = e => plain(e) && e.format === "trellis-space-cmt" && e.v === 1 && e.ch === ch && KID_RE.test(String(e.kid)) && IV_RE.test(String(e.iv)) && SIG_RE.test(String(e.sig)) && typeof e.data === "string" && e.data.length <= 16384 && Number.isSafeInteger(e.ctr);
+    /** The operation a comment envelope seals is well formed: {v: 1, coll, id, op: "put" | "del", item}. */
+    const cmtOp = p => plain(p) && p.v === 1 && /^(tasks|projects|pages)$/.test(p.coll) && typeof p.id === "string" && !!p.id && p.id.length <= 80 && (p.op === "put" || p.op === "del") && plain(p.item);
+    /** Decrypt a comment envelope whose signature was checked → {p: the operation as sealed} or {why}. */
+    async function unsealComment(e) {
+      try {
+        const key = await derive("cmt", e.epoch);
+        const p = SJ.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, fromB64(e.data))), { maxBytes: 1048576, maxDepth: 32 });
+        return p.ok ? { p: p.value } : { why: "tampered" };
+      } catch (x) { return { why: x && x.code === "needs_key" ? "needs_key" : "tampered" }; }
+    }
+    /** Is the item the signer's own: its kid, a well-formed id, and the member id the space lists for this key (the one
+        shown with the comment)? */
+    function ownItem(it, kid, memberOfKid) {
+      if (it.kid !== kid || typeof it.id !== "string" || !CID_RE.test(it.id)) return false;
+      const mid = memberOfKid ? memberOfKid(kid) : null;
+      return MID_RE.test(String(it.by)) && !(mid && it.by !== mid);
+    }
+    /** Raise the version this device has seen of an opened op's item (R14-05) → false when the item is older than that
+        version (or tombstone). A deletion's signed tombstone is kept (an op from before R14 deletes without one: kept as
+        a deletion at the version seen). */
+    async function seeVersion(p, clean, kid, s) {
+      const it = p.item, map = Object.assign({}, vers()), vk = vkey(p.coll, p.id, kid, it.id);
+      if (p.op === "put") { if (stale(map, p.coll, p.id, clean)) return false; if (!own(map, vk) || map[vk][0] < (Number(clean.ver) || 0)) setVer(map, vk, [Number(clean.ver) || 0, 0]); }
+      else {
+        const t = { id: it.id, kid, ver: it.ver, sig: it.sig };
+        if (await tombOk(p.coll, p.id, t, s)) { if (!own(map, vk) || map[vk][0] <= t.ver) setVer(map, vk, [t.ver, 1, t.sig]); }
+        else setVer(map, vk, [own(map, vk) ? map[vk][0] : 0, 1]);
+      }
+      saveVer(map); return true;
+    }
+    /** Open one sealed comment op from the log ({n, member, env}) → {coll, id, op, item, kid} or {refused: the reason}.
+        The checks, in order: shape, the signer's role, its counter (a replay), its signature, the seal; only then is the
+        counter taken; then what was sealed: its shape, that the item is the signer's own, the item's own signature, and its
+        version. */
     async function openComment(entry, memberOfKid) {
       const e = entry && entry.env; const why = w => ({ refused: w });
-      if (!plain(e) || e.format !== "trellis-space-cmt" || e.v !== 1 || e.ch !== ch || !KID_RE.test(String(e.kid)) || !IV_RE.test(String(e.iv)) || !SIG_RE.test(String(e.sig)) || typeof e.data !== "string" || e.data.length > 16384 || !Number.isSafeInteger(e.ctr)) return why("shape");
+      if (!cmtEnvelope(e)) return why("shape");
       const s = await refresh(); const mem = s.member(e.kid);
       if (!mem || mem.status !== "active" || !roleOk(mem, COMMENT)) return why("role");
       const seen = Object.assign({}, M("cmtSeen", {}) || {}); if (own(seen, e.kid) && e.ctr <= seen[e.kid]) return why("replay");
       if (!(await TS.verifySig(mem.signPub, cat(cmtAad(e), await sha(te.encode(e.data))), e.sig))) return why("signature");
-      let p; try { const key = await derive("cmt", e.epoch); p = SJ.parse(td.decode(await subtle().decrypt({ name: "AES-GCM", iv: fromB64(e.iv), additionalData: cmtAad(e) }, key, fromB64(e.data))), { maxBytes: 1048576, maxDepth: 32 }); if (!p.ok) throw 0; p = p.value; } catch (x) { return why(x && x.code === "needs_key" ? "needs_key" : "tampered"); }
+      const o = await unsealComment(e); if (o.why) return why(o.why);
       seen[e.kid] = e.ctr; MS("cmtSeen", seen);
-      if (!plain(p) || p.v !== 1 || !/^(tasks|projects|pages)$/.test(p.coll) || typeof p.id !== "string" || !p.id || p.id.length > 80 || (p.op !== "put" && p.op !== "del") || !plain(p.item)) return why("shape");
-      const it = p.item;
-      if (it.kid !== e.kid || typeof it.id !== "string" || !CID_RE.test(it.id)) return why("not_own");
-      // the member id shown with the comment must be the one the space lists for this key
-      const mid = memberOfKid ? memberOfKid(e.kid) : null;
-      if (!MID_RE.test(String(it.by)) || (mid && it.by !== mid)) return why("not_own");
-      const clean = cleanItem(it, e.kid);
+      const p = o.p; if (!cmtOp(p)) return why("shape");
+      if (!ownItem(p.item, e.kid, memberOfKid)) return why("not_own");
+      const clean = cleanItem(p.item, e.kid);
       // R13-04: the item itself is signed (it travels on in batches and snapshots, where every item is checked)
-      if (p.op === "put") { if (typeof it.sig !== "string") return why("signature"); clean.sig = it.sig; if (!(await itemOk(p.coll, p.id, clean, s))) return why("signature"); }
-      // R14-05: an item older than the version (or tombstone) this device has seen is refused; a deletion's signed tombstone
-      // is kept (an op from before R14 deletes without one: kept as a deletion at the version seen)
-      const map = Object.assign({}, vers()); const vk = vkey(p.coll, p.id, e.kid, it.id);
-      if (p.op === "put") { if (stale(map, p.coll, p.id, clean)) return why("stale"); if (!own(map, vk) || map[vk][0] < (Number(clean.ver) || 0)) setVer(map, vk, [Number(clean.ver) || 0, 0]); }
-      else {
-        const t = { id: it.id, kid: e.kid, ver: it.ver, sig: it.sig };
-        if (await tombOk(p.coll, p.id, t, s)) { if (!own(map, vk) || map[vk][0] <= t.ver) setVer(map, vk, [t.ver, 1, t.sig]); }
-        else setVer(map, vk, [own(map, vk) ? map[vk][0] : 0, 1]);
-      }
-      saveVer(map);
+      if (p.op === "put") { if (typeof p.item.sig !== "string") return why("signature"); clean.sig = p.item.sig; if (!(await itemOk(p.coll, p.id, clean, s))) return why("signature"); }
+      if (!(await seeVersion(p, clean, e.kid, s))) return why("stale");
       return { coll: p.coll, id: p.id, op: p.op, item: clean, kid: e.kid };
     }
     /** A record's comments after one opened op: only the signer's own items change; anything else → null (ignored). */

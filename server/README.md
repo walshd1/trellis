@@ -111,6 +111,13 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_MAX_DATA_BYTES` | 100 MB | Size budget per namespace for the synced library (`data.json`), checked on every write (snapshot uploads, encrypted envelopes and all server-side changes). A write that would grow it past the budget gets `507 {maxDataBytes}` and nothing is written; writes that shrink it still work. `0` turns the budget off. Keep it near what devices can open (the app reads up to 50 MB of sync data by default). |
 | `TRELLIS_SYNC_AUTH_FAILURE_MAX` | 30 | Failed authentications (bad bearer token or unknown path secret) allowed per IP per window before `429`. |
 | `TRELLIS_SYNC_RATE_MAX` / `TRELLIS_SYNC_RATE_WINDOW_MS` | 600 / 60000 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). The web app's static files are exempt, so several devices installing the PWA behind one NAT don't hit `429`. |
+| `TRELLIS_SYNC_READ_NOTICE_MB` | 10 | A secret that reads more than this in an hour, and more than five times its busiest hour of the last 30 days, gives the library's devices a notice (`0` turns that notice off). See [Access secrets](#access-secrets). |
+| `TRELLIS_SYNC_READ_BUDGET_MB` | 100 | A secret that reads more than this in an hour, or ten times its busiest hour of the last 30 days if that is more, is paused until the owner resumes it (`0`: never). Devices and the library's own key are never paused. |
+| `TRELLIS_SYNC_TOKEN_DAYS` | 90 | How many days a new API token or MCP secret lasts when its maker does not say (`0`: for good). `expiresInDays: null` asks for one without an end. |
+| `TRELLIS_SYNC_DECOY` | on | The server keeps `_admin-token.txt` in its data directory. **It is a decoy and opens nothing**: no one should ever use it, so its use means that someone is reading the data directory or a backup. You are told, and that address can use no token for a day. `0`: no such file. See [Access secrets](#access-secrets). |
+| `TRELLIS_SYNC_SEAL_KEY_FILE` | `DATA_DIR/_imap.key` | The key that seals stored integration credentials, in a file outside the data directory (32 bytes, 64 hex digits or base64; made there when it is missing). Stored values are sealed again once and the old key is deleted. A standby and every cluster node need the same file. See docs/OPERATIONS.md "Sealed integration credentials". |
+| `TRELLIS_SYNC_BACKUP_KEY` | none | A public key from `trellis-sync-server backup-key new`: `backup` then writes sealed backups, which this server cannot open again. |
+| `TRELLIS_SYNC_AUDIT_HEAD_URL` / `TRELLIS_SYNC_AUDIT_HEAD_TOKEN` | none | Where the audit log's newest hash is sent at start and every hour the log grew: `POST {v: 1, seq, h, at}`, with the token as a bearer token. Check a log against a hash noted there with `trellis-sync-server audit verify --head <seq>:<h>`. |
 | `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
@@ -289,6 +296,7 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_API_RATE_MAX` | `600` | Public API requests per token per rate window (`0` = only the general per-token limit). |
 | `TRELLIS_SYNC_API_CORS_ORIGINS` | none | Browser origins allowed to call `/api/v1`, comma-separated, exact matches (`*` is ignored). |
 | `TRELLIS_SYNC_HOOK_DISABLE_AFTER` | `3` | Outgoing webhooks are turned off after this many deliveries in a row gave up (`0` = never). |
+| `TRELLIS_SYNC_OUTGOING_HOSTS` | (any public host) | The only hosts this server may contact for a library, separated by commas: `api.github.com`, `*.googleapis.com`. It covers webhooks, integrations, calendar feeds, link previews, mail folders, Web Push and sign-in providers, so list the push services too (`fcm.googleapis.com`, `updates.push.services.mozilla.com`, `web.push.apple.com`, `*.notify.windows.com`). A private host needs its own allow list as well. The mail relay, message bus and standby named in this table are not limited by it. |
 | `TRELLIS_SYNC_HOOK_ALLOW_HOSTS` | (none) | Host names or addresses that outgoing webhooks, the Slack digest and Web Push endpoints may use even when private or plain `http://` (a receiver on your LAN). Every other address must resolve only to public addresses: the server resolves the name when the address is saved and again on every delivery, connects only to the address it checked, and never follows redirects. See [docs/automation.md](../docs/automation.md). |
 | `TRELLIS_SYNC_GOOGLE_CLIENT_ID`, `TRELLIS_SYNC_GOOGLE_CLIENT_SECRET` | (none) | A Google OAuth *Web application* client for the web page's Google Calendar and Google Tasks two-way sync. With both set, `POST /v1/oauth/google/token` (full sync tokens only) exchanges the page's authorization code + PKCE verifier, and later its refresh token, adding the secret, which never leaves the server; the server stores no Google token. `TRELLIS_SYNC_GOOGLE_TOKEN_URL` overrides Google's token endpoint (tests). See [docs/google-calendar.md](../docs/google-calendar.md) and [docs/google-tasks.md](../docs/google-tasks.md); the relay passes whatever scopes the page's sign-in asked for (Calendar, and Tasks once the user allows it) and keeps no token. |
 | `TRELLIS_SYNC_MS_CLIENT_ID`, `TRELLIS_SYNC_MS_CLIENT_SECRET` | (none) | An Entra ID app registration (Web) for the Microsoft 365 connection the server holds (Outlook calendar, OneDrive / SharePoint links, To Do push); off until both are set. See [docs/integrations/microsoft-365.md](../docs/integrations/microsoft-365.md). |
@@ -389,7 +397,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/search?query=` | `{tasks, projects, taskTotal, projectTotal}`. Takes `limit`/`offset` and independent `taskLimit`/`taskOffset`/`projectLimit`/`projectOffset`. |
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`; with the full token or an API token that may read that task the body also holds the task, otherwise only `{replayed:true, id}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
 | `POST/GET /v1/capture-tokens`, `DELETE /v1/capture-tokens/:id` | Capture-only tokens (`tcap_…`, shown once, at most 20). They work only on `POST /v1/capture` and get `403` everywhere else. |
-| `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
+| `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"\|"library"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
 | `GET/PUT/DELETE /v1/recovery` | Recovery-phrase sign-in (wave G; docs/SECURITY-MODEL.md "Recovery phrase as the account"). `PUT {token}` registers the sign-in token the app derives from the 12-word recovery phrase (`trp_` + 43 base64url characters, HKDF of the phrase's 128 bits; stored only as its SHA-256, one per library, replacing an older one); that token then acts as the library's own token while the server-config token it was registered under stays configured. `GET` → `{set, createdAt, via, devices}` (`via`: `token` or `recovery`; `devices`: `[{id, name}]`, the devices the words added, other than the asking one); `PUT` → `201 {ok, createdAt, replaced, dropped}` (or `200` when that token is already registered); `DELETE` → `{ok, removed, dropped, devices}`: turning phrase sign-in off also removes the devices the words added (`how: "recovery"`, reason `phrase-off`, erased per "Erase removed devices"), not the asking device nor devices added by approval or the setup key. Revoking or replacing takes effect on the next request on every route (401), closes the `/v1/events` streams opened with the old token and revokes every secret created through it (API and capture tokens, secret addresses, webhook URLs, member tokens: tagged `viaRecovery` when made; `dropped` counts them). Who: server-config tokens manage it; a request signed in with the recovery token may `GET` and `DELETE` (revoke itself) but gets `403 {code: "recovery_self"}` on `PUT`, so it can't register or re-register words; API and member tokens get `403`. The app never registers one unless the person turns phrase sign-in on. |
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
 | `GET /v1/link-preview?url=` (limit) | At most 60 previews a minute per token (`TRELLIS_SYNC_PREVIEW_RATE_MAX`, 0 = off): `429` with `Retry-After` past it. |
@@ -674,6 +682,32 @@ bearer-only. A device that lost its key is removed and paired again.
 
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
+
+## Access secrets
+
+What opens a library without being one of its devices: API and capture tokens, MCP secrets, and the calendar, contacts,
+webhook and e-mail addresses (`src/access-watch.js`; docs/SECURITY-MODEL.md "5j. Assumed breach"). All routes need a full
+sign-in of the library (a device, the setup key or the configured token); tokens are refused.
+
+- `GET /v1/access` → `{secrets: [{kind, id, name, createdAt, expiresAt, pausedAt, reads, last, n, b, f, nets}], days: 30,
+  outgoingPaused}`: `n` requests, `b` bytes read, `f` whole copies and `nets` coarse networks in that time. The counts are in
+  `DATA_DIR/<library>/access.json`.
+- `POST /v1/access/:kind/:id` `{action: "pause" | "resume" | "revoke"}`. A paused secret is answered `403 {code:
+  "secret_paused"}` everywhere. Resuming one that was paused for reading too much lets it read twice as much from then on.
+- `POST /v1/access/cut-off` `{devices?: true}` → `{revoked: {<kind>: n}, devices: n}`: revokes them all and stops what the
+  server sends out for the library (webhooks, before-write hooks, integrations). With `devices`, every other device is
+  signed out as well; none is erased.
+- `POST /v1/access/outgoing` `{}`: lets it send out again.
+- `POST /v1/access/decoys` `{label}` → `{secret, id, label}`: a decoy (`src/decoy.js`), shown once. It looks like an API token
+  and opens nothing. Leave it where only a thief would find and try it; `label` says where. It is listed with `decoy: true` and
+  removed with `{action: "revoke"}`. Whoever tries one gets the answer of any wrong token; the devices are told
+  (`secret-decoy`), and tokens and secret addresses from that address (IPv6: its /64) are refused for a day. Devices and the
+  library's own key go on working from there. `POST /v1/access/decoys/release` `{}` ends the refusal early.
+
+The devices hear of a new secret, a new network, a whole copy, far more read than usual, a pause and a cut-off in the
+activity log (`GET /v1/devices/activity`, kinds `secret-made`, `secret-net`, `secret-copy`, `secret-heavy`, `secret-paused`,
+`secret-cut`, `secret-decoy`), the event stream and Web Push. Taking the whole library with an API token (`GET /v1/data`, `POST /v1/delta`) needs
+the `library` scope with `read`; the command line with an encrypted library uses those routes, so give its token both.
 
 ## Hosted accounts
 
@@ -1528,6 +1562,20 @@ until a pass finds nothing new (it warns if the server kept writing for 6 passes
 below, but for an exact one stop the server or run it again). Keep backups as private as the data directory: they hold
 the server keys and the token hashes; encrypted libraries and their attachments stay sealed.
 
+**Sealed backups.** A backup that is stolen gives away whatever it holds. Seal it to a public key and only the private key,
+which this server never has, opens it:
+
+```bash
+trellis-sync-server backup-key new ./trellis-backup.key     # on another machine; prints the public key (tbk_…)
+trellis-sync-server backup /backups --seal tbk_…            # or TRELLIS_SYNC_BACKUP_KEY=tbk_…
+trellis-sync-server verify /backups/trellis-backup-… --key ./trellis-backup.key
+trellis-sync-server restore /backups/trellis-backup-… --key ./trellis-backup.key --data-dir /data
+```
+
+File names are hidden; the number and sizes of files are not. `verify` and `restore` open it into a private temporary folder
+(`verify`: the system's; `restore`: beside the data directory) and remove that again. **Without the private key a sealed
+backup is lost**, so keep two copies of it. Anyone with the public key can make a sealed backup: it is secret, not signed.
+
 A plain copy of a stopped server's folder (`tar czf … -C /data .`) is a valid backup too; it just has no checksums.
 
 ### Restore
@@ -1579,7 +1627,7 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 - The calendar feed uses floating local times, because Trellis stores no time zone.
 - The MCP endpoint does not offer SSE streams or server-initiated messages, and does not support OAuth.
 - CalDAV covers tasks (VTODO) only; scheduling (iTIP), free-busy and shared calendars are not offered. Clients that need `VEVENT` calendars should use the read-only calendar feed.
-- Task-source tokens are stored in the data directory in plain text (like the data itself); protect the volume.
+- Task-source tokens are stored sealed, but the key lies in the data directory unless `TRELLIS_SYNC_SEAL_KEY_FILE` names another place; protect the volume.
 
 ## Security
 

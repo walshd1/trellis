@@ -167,7 +167,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
       if (a.kind !== "nextcloud") throw new HttpError(400, "backups go to a Nextcloud account");
       const k = Object.assign({ on: false, folder: "Trellis backups", keep: 7, last: null }, a.backup);
       if ("on" in b.backup) k.on = !!b.backup.on;
-      if ("folder" in b.backup) { filePath(b.backup.folder); k.folder = String(b.backup.folder).trim().replace(/^\/+|\/+$/g, "").slice(0, 200) || "Trellis backups"; }
+      if ("folder" in b.backup) { filePath(b.backup.folder); k.folder = String(b.backup.folder).trim().replace(/^\/+|(?<!\/)\/+$/g, "").slice(0, 200) || "Trellis backups"; }
       if ("keep" in b.backup) { const n = Number(b.backup.keep); if (!Number.isInteger(n) || n < 1 || n > 365) throw new HttpError(400, "backup.keep is between 1 and 365"); k.keep = n; }
       a.backup = k;
     }

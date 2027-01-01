@@ -66,78 +66,125 @@ function createM365(ctx) {
     if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return null;
     return ev.isAllDay ? s.slice(0, 10) : s.slice(0, 16);
   };
+  /* One calendar run is {ns, tz, headers, snapshot, map (task → {eventId, h}), detached, out (the counts), writes}; the
+     steps below share it. map and detached are copies: they are saved at the end of a run without a failure. */
+  const shortTitle = t => String(t.title).slice(0, 255);
+  async function readLibrary(ns) {
+    try { return (await service.getPlain(ns)).snapshot; }
+    catch (e) { if (e && e.status === 409) throw new HttpError(409, "this library is end-to-end encrypted, so the server can't read its tasks for the calendar"); throw e; }
+  }
+  /** What changed in Outlook since the stored delta link (without one: a window around today) → {events, deltaLink}. */
+  async function readEvents(run, storedLink) {
+    const now = clock();
+    const from = new Date(now.getTime() - 30 * 864e5).toISOString(), to = new Date(now.getTime() + 365 * 864e5).toISOString();
+    const first = G(`/me/calendarView/delta?startDateTime=${encodeURIComponent(from)}&endDateTime=${encodeURIComponent(to)}`);
+    let url = storedLink || first, deltaLink = "", events = [], restarted = false;
+    for (let page = 0; page < 100 && url; page++) {
+      const r = await graph(run.ns, "GET", url, { headers: run.headers });
+      if (r.status === 410 && !restarted) { restarted = true; url = first; events = []; continue; } // the delta token expired: start over
+      if (r.status !== 200) throw new HttpError(502, `Outlook answered ${r.status} to the calendar read`);
+      events = events.concat(Array.isArray(r.json.value) ? r.json.value : []);
+      url = typeof r.json["@odata.nextLink"] === "string" ? r.json["@odata.nextLink"] : "";
+      if (typeof r.json["@odata.deltaLink"] === "string") deltaLink = r.json["@odata.deltaLink"];
+    }
+    return { events, deltaLink };
+  }
+  /** The change an Outlook event makes to its task → {tid, due, title, h}, or null when it says what the task says. */
+  function patchFrom(run, tid, ev) {
+    const due = dueOf(ev), title = typeof ev.subject === "string" && ev.subject.trim() ? ev.subject.slice(0, 500) : null;
+    const t = run.snapshot.tasks[tid];
+    if (!due || !openTask(t)) return null;
+    const h = hashOf(title || shortTitle(t), due);
+    return h === run.map[tid].h ? null : { tid, due, title, h };
+  }
+  /** The changes the events make to linked tasks; a deleted event unlinks its task. */
+  function patchesFrom(run, events) {
+    const byEvent = new Map(Object.entries(run.map).map(([tid, m]) => [m.eventId, tid]));
+    const patches = [];
+    for (const ev of events) {
+      const tid = ev && byEvent.get(ev.id); if (!tid) continue;
+      if (ev["@removed"]) { const t = run.snapshot.tasks[tid]; delete run.map[tid]; run.detached[tid] = (t && t.due) || true; run.out.unlinked++; continue; }
+      const p = patchFrom(run, tid, ev);
+      if (p) patches.push(p);
+    }
+    return patches;
+  }
+  /** Write the patches to the tasks that are still open → how many. */
+  function patchTasks(s, patches, now) {
+    let k = 0;
+    for (const p of patches) {
+      const t = s.tasks[p.tid]; if (!openTask(t)) continue;
+      const f = { due: p.due }; if (p.title && p.title !== shortTitle(t)) f.title = p.title;
+      T.patchTask(s, p.tid, f, now); k++;
+    }
+    return k;
+  }
+  async function applyPatches(run, patches) {
+    if (!patches.length) return;
+    const r = await service.mutate(run.ns, (s, now) => patchTasks(s, patches, now));
+    run.out.updatedTasks = typeof r === "number" ? r : patches.length;
+    for (const p of patches) run.map[p.tid] = Object.assign({}, run.map[p.tid], { h: p.h });
+    run.snapshot = (await service.getPlain(run.ns)).snapshot;
+  }
+  /** One counted write of an event: eventId null makes a new one. */
+  function writeEvent(run, method, eventId, body) {
+    run.writes++;
+    return graph(run.ns, method, G(eventId === null ? "/me/events" : `/me/events/${encodeURIComponent(eventId)}`), body ? { body } : undefined);
+  }
+  /** Delete the events of linked tasks that are no longer in want (done, deleted or without a due date). */
+  async function deleteEvents(run, want) {
+    for (const [tid, m] of Object.entries(run.map)) {
+      if (want.has(tid) || run.writes >= MAX_WRITES) continue;
+      const r = await writeEvent(run, "DELETE", m.eventId);
+      if (r.status === 204 || r.status === 404 || r.status === 200) { delete run.map[tid]; run.out.deleted++; }
+    }
+  }
+  /** Change the event of a linked task, or make one; an event that is gone in Outlook is made again. */
+  async function pushTask(run, t) {
+    const h = hashOf(String(t.title || "(untitled)").slice(0, 255), t.due.length <= 10 ? t.due.slice(0, 10) : t.due.slice(0, 16));
+    const m = run.map[t.id];
+    if (m && m.h === h) return;
+    const ev = eventFor(t, run.tz, run.ns);
+    if (m) {
+      const r = await writeEvent(run, "PATCH", m.eventId, ev);
+      if (r.status === 200) { run.map[t.id] = { eventId: m.eventId, h }; run.out.updated++; return; }
+      if (r.status !== 404) return;
+    }
+    const r = await writeEvent(run, "POST", null, ev);
+    if ((r.status === 201 || r.status === 200) && typeof r.json.id === "string") { run.map[t.id] = { eventId: r.json.id, h }; run.out.created++; }
+  }
+  /** Write the tasks that changed here to Outlook, at most MAX_WRITES of them. */
+  async function pushTasks(run) {
+    const want = new Map();
+    for (const t of Object.values(run.snapshot.tasks || {})) if (openTask(t) && typeof t.due === "string" && t.due.length >= 10) want.set(t.id, t);
+    await deleteEvents(run, want);
+    for (const [tid, d] of Object.entries(run.detached)) { const t = want.get(tid); if (!t || (d !== true && d !== t.due)) delete run.detached[tid]; } // a new due date links again
+    for (const t of want.values()) {
+      if (run.writes >= MAX_WRITES) break;
+      if (!run.detached[t.id]) await pushTask(run, t);
+    }
+  }
+  const nowIso = () => new Date(clock().getTime()).toISOString();
+  /** One run of the Outlook calendar sync: read Outlook, write the tasks, write Outlook, save the links → the counts and
+   *  the error, if any. */
   async function calendarSync(ns) {
-    const c = await load(ns); const ms = c.microsoft;
+    const ms = (await load(ns)).microsoft;
     if (!ms) throw new HttpError(409, "connect Microsoft 365 first");
     if (!ms.calendar.on) throw new HttpError(409, "turn on the Outlook calendar first");
     const tz = ms.calendar.tz || serverTz();
-    const headers = { Prefer: `outlook.timezone="${tz}", odata.maxpagesize=100` };
     const out = { pulled: 0, updatedTasks: 0, unlinked: 0, created: 0, updated: 0, deleted: 0, error: null };
     try {
-      let snapshot; try { ({ snapshot } = await service.getPlain(ns)); } catch (e) { if (e && e.status === 409) throw new HttpError(409, "this library is end-to-end encrypted, so the server can't read its tasks for the calendar"); throw e; }
-      const map = Object.assign({}, ms.calendar.map), detached = Object.assign({}, ms.calendar.detached);
-      /* 1. pull: what changed in Outlook since the last run */
-      const now = clock();
-      const from = new Date(now.getTime() - 30 * 864e5).toISOString(), to = new Date(now.getTime() + 365 * 864e5).toISOString();
-      const first = G(`/me/calendarView/delta?startDateTime=${encodeURIComponent(from)}&endDateTime=${encodeURIComponent(to)}`);
-      let url = ms.calendar.deltaLink || first, deltaLink = "", events = [], restarted = false;
-      for (let page = 0; page < 100 && url; page++) {
-        const r = await graph(ns, "GET", url, { headers });
-        if (r.status === 410 && !restarted) { restarted = true; url = first; events = []; continue; } // the delta token expired: start over
-        if (r.status !== 200) throw new HttpError(502, `Outlook answered ${r.status} to the calendar read`);
-        events = events.concat(Array.isArray(r.json.value) ? r.json.value : []);
-        url = typeof r.json["@odata.nextLink"] === "string" ? r.json["@odata.nextLink"] : "";
-        if (typeof r.json["@odata.deltaLink"] === "string") deltaLink = r.json["@odata.deltaLink"];
-      }
+      const run = { ns, tz, headers: { Prefer: `outlook.timezone="${tz}", odata.maxpagesize=100` }, snapshot: await readLibrary(ns), map: Object.assign({}, ms.calendar.map), detached: Object.assign({}, ms.calendar.detached), out, writes: 0 };
+      const { events, deltaLink } = await readEvents(run, ms.calendar.deltaLink);
       out.pulled = events.length;
-      const byEvent = new Map(Object.entries(map).map(([tid, m]) => [m.eventId, tid]));
-      const patches = [];
-      for (const ev of events) {
-        const tid = ev && byEvent.get(ev.id); if (!tid) continue;
-        if (ev["@removed"]) { delete map[tid]; detached[tid] = (snapshot.tasks[tid] && snapshot.tasks[tid].due) || true; out.unlinked++; continue; }
-        const due = dueOf(ev); const title = typeof ev.subject === "string" && ev.subject.trim() ? ev.subject.slice(0, 500) : null;
-        if (!due) continue;
-        const t = snapshot.tasks[tid]; if (!openTask(t)) continue;
-        const h = hashOf(title || String(t.title).slice(0, 255), due);
-        if (h === map[tid].h) continue;
-        patches.push({ tid, due, title, h });
-      }
-      if (patches.length) {
-        const r = await service.mutate(ns, (s, n) => { let k = 0; for (const p of patches) { const t = s.tasks[p.tid]; if (!openTask(t)) continue; const f = { due: p.due }; if (p.title && p.title !== String(t.title).slice(0, 255)) f.title = p.title; T.patchTask(s, p.tid, f, n); k++; } return k; });
-        out.updatedTasks = typeof r === "number" ? r : patches.length;
-        for (const p of patches) map[p.tid] = Object.assign({}, map[p.tid], { h: p.h });
-        ({ snapshot } = await service.getPlain(ns));
-      }
-      /* 2. push: tasks that changed here */
-      let writes = 0;
-      const want = new Map();
-      for (const t of Object.values(snapshot.tasks || {})) if (openTask(t) && typeof t.due === "string" && t.due.length >= 10) want.set(t.id, t);
-      for (const [tid, m] of Object.entries(map)) {
-        if (want.has(tid) || writes >= MAX_WRITES) continue;
-        const r = await graph(ns, "DELETE", G(`/me/events/${encodeURIComponent(m.eventId)}`)); writes++;
-        if (r.status === 204 || r.status === 404 || r.status === 200) { delete map[tid]; out.deleted++; }
-      }
-      for (const [tid, d] of Object.entries(detached)) { const t = want.get(tid); if (!t || (d !== true && d !== t.due)) delete detached[tid]; } // a new due date links again
-      for (const t of want.values()) {
-        if (writes >= MAX_WRITES) break;
-        if (detached[t.id]) continue;
-        const h = hashOf(String(t.title || "(untitled)").slice(0, 255), t.due.length <= 10 ? t.due.slice(0, 10) : t.due.slice(0, 16));
-        const m = map[t.id];
-        if (m && m.h === h) continue;
-        const ev = eventFor(t, tz, ns);
-        if (m) {
-          const r = await graph(ns, "PATCH", G(`/me/events/${encodeURIComponent(m.eventId)}`), { body: ev }); writes++;
-          if (r.status === 200) { map[t.id] = { eventId: m.eventId, h }; out.updated++; continue; }
-          if (r.status !== 404) continue;
-        }
-        const r = await graph(ns, "POST", G("/me/events"), { body: ev }); writes++;
-        if ((r.status === 201 || r.status === 200) && typeof r.json.id === "string") { map[t.id] = { eventId: r.json.id, h }; out.created++; }
-      }
-      await update(ns, cc => { if (!cc.microsoft) return; Object.assign(cc.microsoft.calendar, { map, detached, deltaLink: deltaLink || cc.microsoft.calendar.deltaLink, lastSync: new Date(clock().getTime()).toISOString(), lastError: null }); });
+      await applyPatches(run, patchesFrom(run, events));
+      await pushTasks(run);
+      const { map, detached } = run;
+      await update(ns, cc => { if (!cc.microsoft) return; Object.assign(cc.microsoft.calendar, { map, detached, deltaLink: deltaLink || cc.microsoft.calendar.deltaLink, lastSync: nowIso(), lastError: null }); });
     } catch (e) {
       out.error = reasonFor(e);
       if (ctx.logger && out.error !== e.message) ctx.logger.error("Outlook calendar sync failed", { err: String(e && e.message).slice(0, 300) }); // the operator sees what the reply leaves out
-      await update(ns, cc => { if (cc.microsoft) Object.assign(cc.microsoft.calendar, { lastSync: new Date(clock().getTime()).toISOString(), lastError: out.error }); });
+      await update(ns, cc => { if (cc.microsoft) Object.assign(cc.microsoft.calendar, { lastSync: nowIso(), lastError: out.error }); });
       if (e.status === 409) throw e;
     }
     return out;

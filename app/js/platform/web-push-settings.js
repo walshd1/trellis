@@ -28,7 +28,7 @@
     try { return window.W6D && typeof W6D.syncServer === "function" ? await W6D.syncServer() : null; } catch (e) { return null; }
   }
   /** Call the sync server's REST API (method, path, JSON body; s0: a server to use). Throws {code: no_server} or the server's error. → Promise of the JSON */
-  const api = (method, path, body, s0) => W6D.serverJSON({ server, fetch: () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null), none: "no_server", json: true,
+  const api = (method, path, body, s0) => W6D.serverJSON({ server, fetch: () => W.fetch || (typeof fetch === "function" ? fetch.bind(window) : null), none: "no_server",
     down: IT("srvDown", "Your Trellis Sync server couldn't be reached."), old: IT("srvOld", "Your Trellis Sync server doesn't support this yet; update it.") }, method, path, body, s0); // js/calendar/ics-fetch.js
 
   /* ---------------- Notifications with Trellis closed (Web Push) ---------------- */

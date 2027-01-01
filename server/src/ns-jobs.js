@@ -30,7 +30,10 @@ function nsLibraries(config) {
 /** @param {{name: string, config: any, logger?: any, clock?: () => Date, pass: (each: (fn: (ns: string) => Promise<void>) => Promise<void>, now: Date) => Promise<any>, enabled?: () => boolean}} o */
 function createNsJob({ name, config, logger = null, clock = () => new Date(), pass, enabled = () => true }) {
   const runner = createNsRunner({ concurrency: SCHEDULER_CONCURRENCY, budgetMs: SCHEDULER_BUDGET_MS, logger, name });
-  const each = fn => runner.run(nsLibraries(config), fn);
+  // a library whose owner cut everything off (src/access-watch.js cutOff) sends nothing out until they resume it; w10i (push
+  // reminders to the owner's own devices) goes on and holds back its webhooks itself
+  const skip = async ns => name !== "w10i" && !!config.outPaused && await config.outPaused(ns);
+  const each = fn => runner.run(nsLibraries(config), async ns => { if (!(await skip(ns))) await fn(ns); });
   async function tick(now = clock()) { return enabled() ? pass(each, now) : { skipped: true }; }
   let timer = null;
   const failed = e => { if (logger && logger.warn) logger.warn(name + " scheduler pass failed", { err: String((e && e.message) || e).slice(0, 300) }); };

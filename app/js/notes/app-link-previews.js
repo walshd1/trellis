@@ -46,7 +46,7 @@
   const v4Bad = (a, b, c) => a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 192 && b === 88 && c === 99) || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) || (a === 203 && b === 0 && c === 113);
   /** Whether a link preview may be fetched for an address: http(s) only, no local, private or link-local hosts (IPv4 and IPv6 forms). */
   function hostOk(u) {
-    let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; h = x.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (e) { return false; }
+    let h; try { const x = new URL(u); if (!/^https?:$/.test(x.protocol)) return false; h = x.hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/(?<!\.)\.+$/, ""); } catch (e) { return false; }
     if (!h || h === "localhost" || /\.(localhost|local|internal|lan|home|home\.arpa)$/.test(h) || !h.includes(".") && !h.includes(":")) return false;
     const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(h);
     if (m) return !v4Bad(+m[1], +m[2], +m[3]);

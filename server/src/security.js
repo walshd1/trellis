@@ -128,12 +128,14 @@ function webAppCsp(nonce) {
     "base-uri 'none'", // nothing uses <base>
     "form-action 'self'",
     "frame-ancestors 'self'",
+    "require-trusted-types-for 'script'", // text never becomes code: app/js/security/no-code.js
+    "trusted-types default dompurify 'allow-duplicates'",
   ].join("; ");
 }
 const newNonce = () => crypto.randomBytes(18).toString("base64");
 /** Add nonce="…" to every <script> tag of an HTML page (inline scripts need it; external ones don't mind). */
 function injectNonce(html, nonce) {
-  return String(html).replace(/<script(?![^>]*\bnonce=)(?=[\s>])/gi, `<script nonce="${nonce}"`);
+  return String(html).replace(/<script(?![^<>]*\bnonce=)(?=[\s>])/gi, `<script nonce="${nonce}"`);
 }
 
 /* ---------- rate limits ---------- */
@@ -184,7 +186,7 @@ function forwardedIp(xff, peer, hops) {
 /** The key rate limits count an address under: IPv4 as it is, IPv6 by its /64 (one subscriber's whole prefix; a host can rotate
     through 2^64 addresses), IPv4-mapped IPv6 as the IPv4 address. Ports and brackets dropped. */
 function ipKey(ip) {
-  let s = String(ip || "unknown").trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/%.*$/, "");
+  let s = String(ip || "unknown").trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/%(?<!%.*?%).*$/, "");
   if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(s)) s = s.replace(/:\d+$/, "");
   const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(s); if (m) return m[1];
   if (!s.includes(":") || !/^[0-9a-f:.]+$/i.test(s)) return s;
@@ -199,8 +201,6 @@ const requestContext = new AsyncLocalStorage(); // {ip, ua, guard?} of the reque
     member was removed or lost the role the request needs. Store.update calls it under the namespace lock, so a request that
     passed the role gate before a removal and waits for the lock (an in-flight delta) is refused, not applied. */
 async function requestGuard(ns) { const c = requestContext.getStore(); if (c && typeof c.guard === "function") await c.guard(ns); }
-/** The hash-chained audit writer (src/audit-log.js; required lazily: it needs this module's requestContext). */
-function createAudit(config, logger, opts) { return require("./audit-log").createAudit(config, logger, opts); }
 /** The address kept in device lists and the audit log: IPv4 to its /24, IPv6 to its /48 (no geolocation, no full address). */
 function coarseIp(ip) {
   const s = String(ip || "").replace(/^::ffff:/, "");
@@ -226,4 +226,4 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(x, y) && String(a).length === String(b).length;
 }
 
-module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, createAudit, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };
+module.exports = { UNSAFE_KEYS, isUnsafeKey, safeJsonParse, stripProtoKeys, applyBaseHeaders, overTls, forwardedProto, secureRequest, requestHost, foreignOrigin, hostCookie, setCookie, loopbackRequest, pinnedOrigin, webAppCsp, newNonce, injectNonce, createLimiter, forwardedIp, ipKey, coarseIp, auditSecrets, requestContext, requestGuard, safeEqual, API_CSP, HSTS, HSTS_PRELOAD };

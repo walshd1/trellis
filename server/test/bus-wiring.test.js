@@ -156,7 +156,7 @@ test("BW-04 broker mode: a webhook job crosses the broker sealed and is delivere
 
 test("BW-05 cluster: control emits map-changed; the proxy hints its map client and forgets revoked namespaces", async () => {
   const TOKEN = "n".repeat(40);
-  const bus = createBus({ kind: "memory" }, {}); await bus.start();
+  const bus = createBus({ kind: "memory" }, { also: ["control"] }); await bus.start();
   const changes = [];
   await bus.subscribe("trellis.cluster.map-changed", { group: "test", handler: m => { changes.push(m.payload); } });
   const { createControl, controlConfig } = require("../src/cluster/control");

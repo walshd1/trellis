@@ -44,7 +44,7 @@
   ACT["edg-po-page"] = () => {
     R.closeMenus(); const s = st(); if (!s || R.ro()) return; const own = ordered().filter(n => !n.doc && String(n.md || "").trim());
     if (!own.length) { toast(IT("poNone", "No note of its own to add.")); return; }
-    const p = AFP.get(s.pid); AFP.update(s.pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + own.map(n => n.md.trim()).join("\n\n") });
+    const p = AFP.get(s.pid); AFP.update(s.pid, { body: String(p.body || "").replace(/(?<!\s)\s*$/, "") + "\n\n" + own.map(n => n.md.trim()).join("\n\n") });
     toast(IT("poAdded", "Added {n} notes to the page, in page order.", { n: own.length }));
   };
   // Page mode reading flow (FULL-AFFINE 59, js/notes/pages-extras.js); note.ph hides a note there

@@ -54,13 +54,13 @@
   }
   /** A PDF literal string's bytes (escapes resolved). @param {string} s the text between the outer brackets */
   const litBytes = s => s.replace(/\\([nrtbf()\\]|[0-7]{1,3}|\r?\n)/g, (x, c) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f", "(": "(", ")": ")", "\\": "\\" })[c] ?? (/^[0-7]/.test(c) ? String.fromCharCode(parseInt(c, 8) & 255) : ""));
-  /** Read ToUnicode maps into map (code as hex → text); returns the code length in hex digits seen. */
+  /** Read ToUnicode maps into map (code as hex → text), at most 262,144 codes given as ranges; returns the code length in hex digits seen. */
   function readCmap(src, map) {
-    let w = 0; const hexTxt = h => { let t = ""; for (let i = 0; i + 3 < h.length + 1; i += 4) t += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return t; };
-    src.replace(/beginbfchar([\s\S]*?)endbfchar/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g, (y, c, u) => { map.set(c.toLowerCase(), hexTxt(u)); w = Math.max(w, c.length); return y; }); return x; });
-    src.replace(/beginbfrange([\s\S]*?)endbfrange/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<([0-9a-fA-F]+)>|\[([^\]]*)\])/g, (y, a, z, all, u, arr) => {
-      const lo = parseInt(a, 16), hi = Math.min(parseInt(z, 16), lo + 4096); const list = arr ? (arr.match(/<([0-9a-fA-F]+)>/g) || []).map(h => h.slice(1, -1)) : null;
-      for (let c = lo; c <= hi; c++) { const key = c.toString(16).padStart(a.length, "0"); map.set(key, list ? (list[c - lo] ? hexTxt(list[c - lo]) : "") : String.fromCharCode(parseInt(u, 16) + c - lo)); }
+    let w = 0, left = 262144; const hexTxt = h => { let t = ""; for (let i = 0; i + 3 < h.length + 1; i += 4) t += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return t; };
+    src.replace(/beginbfchar(?<!beginbfchar(?:(?!endbfchar)[\s\S])*?beginbfchar)([\s\S]*?)endbfchar/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>/g, (y, c, u) => { map.set(c.toLowerCase(), hexTxt(u)); w = Math.max(w, c.length); return y; }); return x; });
+    src.replace(/beginbfrange(?<!beginbfrange(?:(?!endbfrange)[\s\S])*?beginbfrange)([\s\S]*?)endbfrange/g, (x, b) => { b.replace(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(<([0-9a-fA-F]+)>|\[([^\]]*)\])/g, (y, a, z, all, u, arr) => {
+      const lo = parseInt(a, 16), hi = Math.min(parseInt(z, 16), lo + 4096, lo + left); left -= Math.max(0, hi - lo) + 1; const list = arr ? (arr.match(/<([0-9a-fA-F]+)>/g) || []).map(h => h.slice(1, -1)) : null;
+      for (let c = lo; c <= hi; c++) { const key = c.toString(16).padStart(a.length, "0"); map.set(key, list ? (list[c - lo] ? hexTxt(list[c - lo]) : "") : hexTxt(u.slice(0, -4)) + String.fromCharCode(parseInt(u.slice(-4), 16) + c - lo)); }
       w = Math.max(w, a.length); return y; }); return x; });
     return w;
   }
@@ -70,21 +70,25 @@
     for (let i = 0; i < bytes.length; i += step) { const key = [...bytes.slice(i, i + step)].map(c => c.charCodeAt(0).toString(16).padStart(2, "0")).join(""); t += map.has(key) ? map.get(key) : step === 1 ? bytes[i] : ""; }
     return t || bytes;
   }
+  /** What a text operator puts on the page: the text it shows, a line break or a gap. @param {string} x @param {any[]} nums its operands */
+  function operatorText(x, nums) {
+    if (x === "T*" || x === "ET" || x === "Tm") return "\n";
+    if (x === "Td" || x === "TD") { const ty = nums[nums.length - 1]; return typeof ty === "number" && Math.abs(ty) > 0.5 ? "\n" : " "; }
+    if (!/^(?:T[jJ]|['"])$/.test(x)) return "";
+    const v = nums.pop(); return (x[0] === "T" ? "" : "\n") + (typeof v === "string" ? v : "");
+  }
   /** The text of one content stream. */
   function contentText(src, map, w) {
-    let out = ""; const tok = /\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*\)|<[0-9a-fA-F\s]*>|\[|\]|-?\d*\.?\d+|\/[^\s/<>[\]()]+|[A-Za-z'"*]+/g; let m; let arr = null; const nums = [];
+    let out = ""; const tok = /\((?:\\[\s\S]|[^\\()]|\((?:\\[\s\S]|[^\\()])*\))*(?:\)|$)|<[0-9a-fA-F\s]*>|\[|\]|-?\d*\.?\d+|\/[^\s/<>[\]()]+|[A-Za-z'"*]+/g; let m; let arr = null; const nums = []; // eslint-disable-line regexp/no-super-linear-move -- a string or name is read once: to its end, or to the end of the stream
     const str = x => (x[0] === "(" ? litBytes(x.slice(1, -1)) : x.slice(1, -1).replace(/\s+/g, "").replace(/(..)/g, (y, h) => String.fromCharCode(parseInt(h, 16))));
     while ((m = tok.exec(src))) {
       const x = m[0];
+      if (x[0] === "(" && !x.endsWith(")")) break; // a string that is never closed: the rest of the stream belongs to it
       if (x === "[") { arr = ""; continue; }
       if (x === "]") { nums.push(arr); continue; }
       if (x[0] === "(" || x[0] === "<") { const t = decodeStr(str(x), map, w); if (arr !== null) arr += t; else nums.push(t); continue; }
       if (/^-?(?:\d*\.)?\d+$/.test(x)) { if (arr !== null && +x < -180) arr += " "; else if (arr === null) nums.push(+x); continue; }
-      if (x === "Tj" || x === "TJ") { const v = nums.pop(); if (typeof v === "string") out += v; arr = null; }
-      else if (x === "'" || x === '"') { const v = nums.pop(); out += "\n" + (typeof v === "string" ? v : ""); }
-      else if (x === "T*" || x === "ET") out += "\n";
-      else if (x === "Td" || x === "TD") { const ty = nums[nums.length - 1]; if (typeof ty === "number" && Math.abs(ty) > 0.5) out += "\n"; else out += " "; }
-      else if (x === "Tm") out += "\n";
+      out += operatorText(x, nums); if (x === "Tj" || x === "TJ") arr = null;
       if (/^[A-Za-z'"*]+$/.test(x)) nums.length = 0;
     }
     return out;
@@ -94,7 +98,7 @@
     const streams = await pdfStreams(new Uint8Array(buf)); const map = new Map(); let w = 0;
     streams.forEach(s => { if (/begincmap/.test(s)) w = Math.max(w, readCmap(s, map)); });
     return streams.filter(s => /\bBT\b/.test(s) && /T[jJ]|'|"/.test(s)).map(s => contentText(s, map, w)).join("\n")
-      .replace(/[^\S\n]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[\u0000-\u0008\u000e-\u001f]/g, "").trim();
+      .replace(/[^\S\n]+/g, " ").replace(/(?:(?<! ) +)?\n */g, "\n").replace(/\n{3,}/g, "\n\n").replace(/[\u0000-\u0008\u000e-\u001f]/g, "").trim();
   }
   /** Read a local or stored file as context text: text as text, a PDF through its text layer. Toasts and returns null when it cannot. */
   async function fileText(blob, name, type) {
@@ -137,7 +141,7 @@
     const ts = Object.values(S.tasks).filter(open), out = [`# Workspace "${name || "Trellis"}" (summary)`];
     Object.values(S.projects).filter(p => !p.deletedAt && inWs(p) && p.status !== "archived").sort((a, b) => String(a.name).localeCompare(b.name)).forEach(p => { const mine = ts.filter(t => t.projectId === p.id); out.push(`\n## Project: ${p.name} (${p.status || "active"}, ${mine.length} open)${p.notes ? "\n" + String(p.notes).replace(/\s+/g, " ").slice(0, 160) : ""}`); mine.slice(0, 8).forEach(t => out.push(tl(t))); });
     const loose = ts.filter(t => !t.projectId); if (loose.length) { out.push(`\n## Tasks without a project (${loose.length})`); loose.slice(0, 30).forEach(t => out.push(tl(t))); }
-    const pages = W.AFP ? AFP.pages().filter(p => !p.deletedAt && inWs(p)) : []; if (pages.length) { out.push(`\n## Pages (${pages.length})`); pages.slice(0, 120).forEach(p => out.push(`- ${p.title || "Untitled"}: ${String(p.body || "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[\[[^\]]*\]\]/g, "").replace(/[#>*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 140)}`)); }
+    const pages = W.AFP ? AFP.pages().filter(p => !p.deletedAt && inWs(p)) : []; if (pages.length) { out.push(`\n## Pages (${pages.length})`); pages.slice(0, 120).forEach(p => out.push(`- ${p.title || "Untitled"}: ${String(p.body || "").replace(/!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "").replace(/\[\[(?<!\[\[[^\]]*?\[\[)[^\]]*\]\]/g, "").replace(/[#>*_`]/g, "").replace(/\s+/g, " ").trim().slice(0, 140)}`)); }
     const tg = allTags(); if (tg.length) out.push(`\n## Tags: ${tg.slice(0, 60).map(t => "#" + t).join(" ")}`);
     return { name, text: out.join("\n").slice(0, WS_MAX) };
   }

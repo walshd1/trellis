@@ -35,7 +35,7 @@
     const a = msAcct(); if (!a.accessToken && !a.refreshToken) { say("imp", IT("msNeed", "Sign in to Microsoft first."), "err"); return; }
     say("imp", IT("msLoading", "Reading your Microsoft To Do lists…"));
     try {
-      const f = net(); const base = (a.graphBase || "https://graph.microsoft.com/v1.0").replace(/\/+$/, "");
+      const f = net(); const base = (a.graphBase || "https://graph.microsoft.com/v1.0").replace(/(?<!\/)\/+$/, "");
       const auth = Sources.makeAuth(a, /** @type {any} */ ({ fetch: f, provider: "microsoft", onUpdate: c => META().set("gxMs", Object.assign(msAcct(), c)) }));
       const lists = await auth.with(async tok => {
         const H = { Authorization: "Bearer " + tok, Accept: "application/json" }; const get = async u => { const out = []; let url = u, n = 0; while (url && n++ < 20) { const r = await Sources.http(f, url, { headers: H }); out.push(...((r.json && r.json.value) || [])); url = r.json && r.json["@odata.nextLink"]; } return out; };

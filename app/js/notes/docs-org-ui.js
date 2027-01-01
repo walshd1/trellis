@@ -38,7 +38,7 @@
   /** One doc in All docs as a list row or grid card: select box, icon, title, excerpt, tags, collections and dates. */
   function rowHTML(p, grid) {
     const on = sel().has(p.id); const cs = collsOf(p.id);
-    const ex = String(p.body || "").replace(/\[\[[^\]]*\]\]|[#>*_`~]|!\[[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+    const ex = String(p.body || "").replace(/\[\[(?<!\[\[[^\]]*?\[\[)[^\]]*\]\]|[#>*_`~]|!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\([^)]*\)/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
     const box = html`<input type="checkbox" class="dxo-cb" data-act="dxo-pick" data-v="${p.id}" ${on ? "checked" : ""} aria-label="${IT("org.select", "Select {title}", { title: DX.titleOf(p) })}">`;
     if (grid) return html`<div class="dxo-card ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${p.id}"><b>${p.icon && !String(p.icon).startsWith("img:") ? html`${p.icon} ` : ""}${DX.titleOf(p)}</b><span class="muted">${ex}</span></button><span class="muted afp-small">${DX.ago(p.updatedAt)}</span></div>`;
     return html`<div class="dxo-row ${on ? "on" : ""}">${box}<button type="button" class="dxo-open" data-act="nav" data-route="page-${p.id}">${p.favorite ? icH("star", "i mini") : ""}<span class="dxo-t">${DX.titleOf(p)}</span></button><span class="dxo-chips">${tagsOf(p).slice(0, 3).map(rawOf(tagChip))}${cs.slice(0, 2).map(c => html`<span class="chip">${c.title}</span>`)}</span><span class="muted afp-small dxo-when" title="${IT("org.created", "Created {when}", { when: DX.fmtWhenTs(p.createdAt) })}">${DX.ago(p.updatedAt)}</span></div>`;

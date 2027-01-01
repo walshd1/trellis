@@ -14,7 +14,7 @@
      - no device still lacks a batch some sealed vector named (withheld), and no verification failed.
    P2C-02: a store compacted on every peer (tiny batch caps): a late device catches up by SNAP. P2C-03: a forwarder that
    withholds one node's batches is caught (withheld) and the gap closes through another peer. P2C-04: a peer whose batches
-   fail verification ends the session and is quarantined after 5 failures. Seeded: a failing seed replays exactly. */
+   fail verification ends the session and is quarantined after 5 failures. P2C-06: the small messages of an open session (WANT, PING, SIG, BYE). Seeded: a failing seed replays exactly. */
 const assert = require("node:assert");
 const CC = require("./fixtures/crdt-world.js");
 const PW = require("./fixtures/p2p-world.js");
@@ -152,6 +152,27 @@ async function runP2p(seed, o = {}) {
       const envs = A.ps.batches.seqs(A.crdt.node).map(s => A.ps.batches.get(A.crdt.node, s)); assert.ok(envs.length >= 1);
       envs.forEach(e => st.put(e)); assert.ok(log.filter(l => l.startsWith("put")).length === envs.length && (envs.length <= 2 || log.some(l => l.startsWith("del"))), log.join());
       const st2 = PS.memoryBatches({ onPut: () => { throw new Error("load must not write"); } }); st2.load(envs); assert.strictEqual(st2.size, envs.length);
+    } finally { Date.now = realNow; }
+  });
+
+  await okA("P2C-06 an open session answers WANT with the stored batches asked for, PING with PONG, hands SIG to the app with its sender, and ends on BYE with the peer's reason", async () => {
+    const W = World(26000, ["new", "new"]); const [A, B] = await PW.setup(W, W.devices);
+    Date.now = () => W.T;
+    try {
+      for (let i = 0; i < 3; i++) { W.T += 1000; W.edit(A); await A.ps.produce(); }
+      const L = P.loopback({ rng: W.R }); const ca = A.ps.connect(L.a, { role: "I", hooks: A.hooks }), cb = B.ps.connect(L.b, { role: "R", hooks: B.hooks });
+      await Promise.all([ca.started, cb.started]); await L.drain();
+      const got = [], receive = cb.session.receive; cb.session.receive = async bytes => { const r = await receive(bytes); got.push(...r.msgs); return r; };
+      const ask = async m => { got.length = 0; for (const f of await cb.session.send(m)) L.b.send(f); await L.drain(); return got.slice(); };
+      const node = A.crdt.node, held = A.ps.batches.seqs(node), last = Math.max(...held); assert.ok(held.length >= 2, "A holds its batches: " + held);
+      const sent = await ask({ t: "WANT", node, from: last - 1, to: last + 5 });
+      assert.deepStrictEqual(sent.map(m => [m.t, m.env.node, m.env.seq]), held.filter(x => x >= last - 1).map(x => ["BATCH", node, x]), "only what A holds of the range");
+      assert.deepStrictEqual(await ask({ t: "WANT", node: "zz9", from: 1, to: 3 }), [], "nothing for a node A does not know");
+      assert.deepStrictEqual(await ask({ t: "PING", n: 7 }), [{ t: "PONG", n: 7 }]);
+      await cb.sig(A.id.kid, "c2VhbGVk"); await L.drain();
+      assert.deepStrictEqual(A.sigs, [[A.id.kid, "c2VhbGVk", B.id.kid]], "the sender is the session's peer, not a field of the message");
+      await ask({ t: "BYE", code: "busy" });
+      const ra = await ca.done; assert.strictEqual(ra.code, "peer_busy"); assert.strictEqual(ra.ok, false); assert.ok(ca.closed);
     } finally { Date.now = realNow; }
   });
 

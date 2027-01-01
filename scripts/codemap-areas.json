@@ -1445,6 +1445,9 @@
    "area": "security",
    "note": "From js/wave11-sec.js (step 3). Redaction. Loads before sanitizer.js (wave11-sec.js had it third): the safety net started at the end of that file reads its state; it creates window.W11X, the merged test hook."
   },
+  "js/security/no-code.js": {
+   "area": "security"
+  },
   "js/security/sanitizer.js": {
    "area": "security",
    "note": "From js/wave11-sec.js (step 3). Sanitizer; TrellisSanitize stays. Adds the first Pipes \"md:out\" stage (SECURITY, before js/security/client-hardening.js's, by load order; step 5, batch 7) and starts the DOM safety net at its end, as wave11-sec.js did at its end."
@@ -1532,6 +1535,10 @@
    "area": "sync",
    "note": "From js/wave13-e.js (step 3). Lazy, loaded by js/core/ui-base.js w13eJS (by W13E function name). MoveGuard, merged into W13E."
   },
+  "js/platform/desktop-images.js": {
+   "area": "platform",
+   "note": "lazy (platform.js nativeBoot, desktop only): pictures from other sites come through the shell, approved sites only"
+  },
   "js/platform/native-shell.js": {
    "area": "platform",
    "note": "lazy (the index.html inline W13D stub and platform.js); one lazy unit: local REST API, tray, window options, device calendar, iOS App Group, IMAP card"
@@ -1575,6 +1582,12 @@
   "js/tasks/rich-notes.js": {
    "area": "tasks",
    "note": "From js/wave5-big.js (step 3), at its slot in section order. The background photo sync (VK-P06) goes with section 7 here; js/settings/list-backgrounds.js (wave7-data.js's photos) loads later."
+  },
+  "js/projects/bookmark-link.js": {
+   "area": "projects"
+  },
+  "js/projects/bookmark-run.js": {
+   "area": "projects"
   },
   "js/projects/bookmarks.js": {
    "area": "projects",
@@ -1627,6 +1640,10 @@
   "js/sync/server-trust-ui.js": {
    "area": "sync",
    "note": "5h: the screen of the trust Lazy group: the hard-stop warning, the fingerprint line and Settings → Sync → Server identity (after js/sync/server-trust.js)."
+  },
+  "js/sync/access-ui.js": {
+   "area": "sync",
+   "note": "lazy (the \"devices\" group): what opens the library from outside, its notices, pause / resume / revoke, and \"Cut everything off\""
   },
   "js/sync/devices-ui.js": {
    "area": "sync",
@@ -2099,6 +2116,10 @@
   "lib/urgency.js": {
    "area": "taskwarrior"
   },
+  "js/notes/form-seal.js": {
+   "area": "notes",
+   "note": "Lazy, loaded by js/notes/docs-publish.js: the key pair of a form published from an encrypted library, and the waiting answers opened and made into tasks (server/src/form-seal.js)."
+  },
   "js/notes/docs-publish-talk.js": {
    "area": "notes",
    "note": "Lazy, loaded by js/notes/docs-publish.js when the Share dialog shows a view: public layout, visitor votes and comments, moderation (FULL-PLANE 48)."
@@ -2278,6 +2299,10 @@
   "js/taskwarrior/tw-format.js": {
    "area": "taskwarrior",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
+  },
+  "js/security/host-lock.js": {
+   "area": "security",
+   "note": "New: the optional list of the only hosts the page may contact (HostLock), the \"hostlock\" Lazy group of js/review/flows.js."
   },
   "js/review/cue-card.js": {
    "area": "review",

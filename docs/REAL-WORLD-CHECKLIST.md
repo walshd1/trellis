@@ -706,6 +706,30 @@ Make, IFTTT, Slack)*.
   Trellis. *Expect:* "You answered an e-mail" with its subject, once. Open a private browser window on Gmail. *Expect:*
   nothing. (Automated tests cover the rules and a real X11 window; Windows and macOS are only compiled in CI.)
 
+### D-07 The page's rule for text in the desktop windows
+- [ ] **D-07** On Windows, macOS and Linux, in the packaged app: start it, open a task, a page with a diagram and a PDF
+  attachment, and quick capture. Everything draws, and the developer console (a debug build) shows no "requires 'Trusted…'"
+  message (`app/js/security/no-code.js`; the browsers' engines are tested, the shells' own start-up scripts are not).
+
+### D-08 Signed bookmarks on two computers
+- [ ] **D-08** On Windows, macOS and Linux, with two computers that sync one library: add a file and a command bookmark on
+  the first. Both open there after a question; on the second they are refused. Link the two (project → bookmarks → Linked
+  computers on both): both show the same six digits at the same time, and then the bookmarks open on the second, named after
+  the first. Say "Cancel" once and nothing is linked. Remove the first on the second: refused again. Restart both apps: the
+  links are kept. On Linux without a secret service, adding says why it can't (`desktop/src-tauri/src/signed_marks.rs`).
+
+### D-09 Pictures from other sites
+- [ ] **D-09** On Windows, macOS and Linux: open a note with two pictures from one https site. Both are boxes that name the
+  site; a click asks once in a native dialog, then both show, at their own size. Restart: they show without asking. Say "Cancel"
+  for another site: its box stays and it does not ask again until the next start. Set an Unsplash cover and a list background
+  from Unsplash: both show. Copy the note as Markdown: the real addresses are in it (`js/platform/desktop-images.js`).
+
+### D-10 Passwords the page never sees
+- [ ] **D-10** On Windows, macOS and Linux: save a WebDAV address and app password, and an AI key; a sync and an AI request
+  work, also after a restart. Change the WebDAV address to another site: a system dialog names both addresses. "Cancel": the
+  password is not sent and it does not ask again until the next start. Restart, sync, "OK": it is used there from then on.
+  Clear both fields: the keychain (service `app.trellis.held`) no longer lists them (`desktop/src-tauri/src/held_secrets.rs`).
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -914,6 +938,10 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-04  |        |                 |                          |
 | D-05  |        |                 |                          |
 | D-06  |        |                 |                          |
+| D-07  |        |                 |                          |
+| D-08  |        |                 |                          |
+| D-09  |        |                 |                          |
+| D-10  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |

@@ -118,6 +118,13 @@ test("ST-05 incident and maintenance lifecycle", async () => {
     assert.equal(v.incidents.length, 1); assert.equal(v.incidents[0].open, true);
     const p = await h.adm("PATCH", "status/incidents/" + inc.json.id, { body: { components: { api: "major_outage" } }, session: s });
     assert.equal(p.status, 200); assert.equal(JSON.parse((await get(h, "/status.json")).text).status.state, "major_outage");
+    // a refused edit changes nothing, and a name every object inherits is no impact
+    for (const more of [{ impact: "huge" }, { impact: "constructor" }, { startsAt: "never" }, { components: "api" }, { startsAt: "2026-12-02T00:00:00Z", endsAt: "2026-12-01T00:00:00Z" }]) {
+      assert.equal((await h.adm("PATCH", "status/incidents/" + inc.json.id, { body: { title: "Half an edit", ...more }, session: s })).status, 400, JSON.stringify(more));
+      const now = (await h.adm("GET", "status/incidents", { session: s })).json.incidents.find(x => x.id === inc.json.id);
+      assert.equal(now.title, "Sync errors", JSON.stringify(more)); assert.equal(now.impact, "major"); assert.equal(now.startsAt, null);
+    }
+    assert.equal((await mk({ title: "x", impact: "constructor" })).status, 400);
     const u = await h.adm("POST", "status/incidents/" + inc.json.id + "/updates", { body: { status: "resolved", message: "Fixed" }, session: s });
     assert.equal(u.status, 200); assert.equal(u.json.open, false); assert.ok(u.json.resolvedAt);
     v = JSON.parse((await get(h, "/status.json")).text);

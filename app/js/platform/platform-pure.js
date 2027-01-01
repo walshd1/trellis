@@ -102,7 +102,7 @@ const TrellisPlatformPure = (() => {
   /** File names from a WebDAV PROPFIND multistatus body. */
   function parsePropfind(xml) {
     const out = []; const re = /<(?:[a-z0-9]+:)?href>([^<]*)<\/(?:[a-z0-9]+:)?href>/gi; let m;
-    while ((m = re.exec(String(xml || "")))) { let h = m[1].trim().replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/\/+$/, "").split("/").pop(); if (name) out.push(name); }
+    while ((m = re.exec(String(xml || "")))) { let h = m[1].trim().replace(/&amp;/g, "&"); try { h = decodeURIComponent(h); } catch (e) {} const name = h.replace(/(?<!\/)\/+$/, "").split("/").pop(); if (name) out.push(name); }
     return out;
   }
   const SYNC_FILE_RE = /^trellis-sync-[A-Za-z0-9_-][A-Za-z0-9_.-]{0,79}\.json$/;

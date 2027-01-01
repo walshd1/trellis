@@ -9,14 +9,14 @@ const Csl = (() => {
   });
   /** Minimal XML reader for CSL files: elements, attributes, text. Returns the <style> element (or the tag asked for, e.g. "locale") {name, attrs, kids} or null. */
   function parseXml(src, tag) {
-    const s = String(src || "").replace(/^﻿/, "").replace(/<\?[\s\S]*?\?>/g, "").split(/<!--[\s\S]*?-->/).join("").replace(/<!DOCTYPE[^>]*>/gi, "");
+    const s = String(src || "").replace(/^﻿/, "").replace(/<\?(?<!<\?(?!>)(?:(?!\?>)[\s\S])*?<\?(?!>))[\s\S]*?\?>/g, "").split(/<!--(?<!<!--(?:(?!-->)[\s\S])*?<!--)[\s\S]*?-->/).join("").replace(/<!DOCTYPE(?<!<!DOCTYPE[^>]*?<!DOCTYPE)[^>]*>/gi, "");
     const root = { name: "#root", attrs: {}, kids: [] }; const stack = [root];
     const re = /<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/g; let m;
     while ((m = re.exec(s))) {
       if (m[5] != null) { if (m[5].trim()) stack[stack.length - 1].kids.push({ name: "#text", text: ent(m[5]) }); continue; }
       if (m[1]) { if (stack.length > 1) stack.pop(); continue; }
       const el = { name: m[2].replace(/^\w+:/, ""), attrs: {}, kids: [] };
-      m[3].replace(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (x, k, a, b) => { el.attrs[k] = ent(a != null ? a : b); return x; });
+      m[3].replace(/(?<![\w:.-])([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g, (x, k, a, b) => { el.attrs[k] = ent(a != null ? a : b); return x; });
       stack[stack.length - 1].kids.push(el); if (!m[4] && stack.push(el) > 200) return null; // no style is nested this deep (reading it overflowed the stack)
     }
     const want = tag || "style"; const find = n => { if (n.name === want) return n; for (const k of n.kids || []) { const r = k.name !== "#text" && find(k); if (r) return r; } return null; };
@@ -192,7 +192,7 @@ const Csl = (() => {
         if (t) out.push(...fmt(plainRun(t), a));
       });
       // affixes of parts that came out empty would dangle: trim a leading / trailing delimiter
-      if (out.length) { out[0] = Object.assign({}, out[0], { t: out[0].t.replace(/^[-,\s]+(?=\S)/, "") }); const L = out.length - 1; out[L] = Object.assign({}, out[L], { t: out[L].t.replace(/[-,\s]+$/, "") }); }
+      if (out.length) { out[0] = Object.assign({}, out[0], { t: out[0].t.replace(/^[-,\s]+(?=\S)/, "") }); const L = out.length - 1; out[L] = Object.assign({}, out[L], { t: out[L].t.replace(/(?<![-,\s])[-,\s]+$/, "") }); }
       return fmt(out, Object.assign({}, el.attrs, { "font-style": el.attrs["font-style"] }));
     }
     /* ---- conditions ---- */

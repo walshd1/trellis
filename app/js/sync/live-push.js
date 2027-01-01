@@ -78,7 +78,7 @@
   let ctl = null, retryMs = 5000, retryTimer = null, connecting = false;
   // the inbound boundary (lib/inbound.js): an event name and a JSON object whose known fields have their types
   const EV_NAME = { type: "text", max: 32, pattern: /^[a-z][a-z0-9_-]*$/ };
-  const DEV = { type: "text", max: 256, optional: true };
+  const DEV = { type: "text", max: 256, optional: true, nullable: true }; // null: nobody in particular (a device notice made with the setup key, wrong pairing codes)
   const LIVE = { type: "object", extra: "allow", keys: { device: DEV, by: DEV, presence: { type: "array", max: 1000, optional: true, items: { type: "object", extra: "allow", keys: { device: DEV } } } } };
   /** Feed Server-Sent Events text into state.buf and dispatch every complete event (event:, data:, retry: lines; data
    * parsed with SafeJSON limits). */

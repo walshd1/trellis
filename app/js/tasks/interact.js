@@ -355,57 +355,73 @@
   function setStatus(t, v) { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
   const CM_SAFE = new Set(["panel", "back", "full-menu", "open", "to-checklist", "dup", "copy-title", "copy-link", "copy-id", "rename", "copy-desc", "copy-details"]); // change no task
   const bulkGate = (n, run) => (globalThis.TwTimers && TwTimers.confirmBulk ? TwTimers.confirmBulk(n, run) : (run(), true)); // round 3 (bug 2): js/taskwarrior/virtual-tags-and-timers.js
+  /** The date a menu item gives field f of task t: d, or for "+N" (OmniFocus "Defer by a week") N days after the task's own
+   *  date, or after today when it has none or that is past; the time of day stays, but not on a review date. "" → null. */
+  function menuDate(t, f, d) {
+    if (!d) return null;
+    const own = t[f], rel = /^\+(\d+)$/.exec(d);
+    const day = rel ? addDays(own && dateOf(own) > today() ? dateOf(own) : today(), +rel[1]) : d;
+    return f !== "reviewAt" && own && own.length > 10 ? day + own.slice(10) : day;
+  }
+  /** Put a context or tag on every task, or take it off when all have it; the menu stays open. */
+  const toggleLabel = f => (ts, v) => {
+    const has = ts.every(t => (t[f] || []).includes(v));
+    ts.forEach(t => updateTask(t.id, { [f]: has ? (t[f] || []).filter(x => x !== v) : [...new Set([...(t[f] || []), v])] })); return "keep";
+  };
+  /* The menu's commands: each f(ts: the tasks, v: the item's value). "keep" leaves the menu open (redrawn), "done" means the
+     command closed it itself and nothing more is drawn; anything else closes it. */
+  const CM_RUN = {
+    panel(ts, v) { CM.panel = v; return "keep"; },
+    back() { CM.panel = null; return "keep"; },
+    "full-menu": () => CM_RUN.back(),
+    open([t]) { closeMenu(); openDrawer(t.id); return "done"; },
+    done(ts) { const allDone = ts.every(isDoneStatus); ts.forEach(t => { if (allDone) reopenTask(t.id); else if (!isDoneStatus(t)) completeTask(t.id); }); },
+    focus(ts) { const all1 = ts.every(t => VS(t, "focused")); ts.forEach(t => { if (all1 ? VS(t, "focused") : !VS(t, "focused")) toggleFocus(t.id); }); },
+    status(ts, v) { ts.forEach(t => setStatus(t, v)); if (ts.length > 1) toast(IT("interact.movedTo", 0, { count: ts.length, where: STATUS[v] })); },
+    project(ts, v) { ts.forEach(t => updateTask(t.id, { projectId: v || null })); toast(v ? IT("interact.movedTo", 0, { count: ts.length, where: S.projects[v].name }) : IT("interact.removedProject")); },
+    prio(ts, v) { ts.forEach(t => updateTask(t.id, { priority: +v })); },
+    unschedule(ts) { // clear the scheduled block (timed start and end); a date-only start stays as a defer date
+      const prev = ts.map(t => [t.id, t.start ?? null, t.end ?? null]);
+      ts.forEach(t => updateTask(t.id, { start: t.start && t.start.length > 10 ? null : t.start || null, end: null }));
+      toast(IT("interact.unscheduled"), () => prev.forEach(([id, a, b]) => { if (S.tasks[id]) updateTask(id, { start: a, end: b }); }));
+    },
+    date(ts, v) {
+      const [f, d] = v.split(":"), prev = ts.map(t => [t.id, t[f] ?? null, t.status]);
+      ts.forEach(t => updateTask(t.id, { [f]: menuDate(t, f, d) }));
+      toast(d ? IT("interact.dateSet") : IT("interact.dateCleared"), () => prev.forEach(([id, x, st]) => { if (S.tasks[id]) updateTask(id, { [f]: x, status: st }); }));
+    },
+    ctx: toggleLabel("contexts"), tag: toggleLabel("tags"),
+    "to-checklist": ([t]) => { closeMenu(); checklistPicker(t.id); return "done"; },
+    dup([t]) { const c = duplicateTaskAction(t.id); closeMenu(); if (c && S.openId) openDrawer(c.id); return "done"; },
+    "copy-title": ts => { copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle")); },
+    "copy-link": ([t]) => { copy(linkFor(t.id), IT("drawer.copiedLink")); },
+    "copy-id": ([t]) => { copy(t.id, LX("r10t.copiedId", "Task ID copied")); }, // Mindwtr: the id for [[task:id]] links, the CLI and the API
+    "copy-desc": ([t]) => { copy(t.notes, L("w13a.notesCopied")); }, // as stored
+    "copy-details": ([t]) => { copy(taskDetailsText(t), L("drawer.copiedDetails")); }, // the drawer's text (js/tasks/drawer.js)
+    rename([t]) { closeMenu(); InlineRename.rename(t.id); return "done"; },
+    archive(ts) { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); },
+    cancel(ts) { ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); },
+    trash(ts) { const ids = ts.map(t => t.id); ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", 0, { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); },
+  };
+  /** A command another file added to the menu (js/tasks/task-menu.js). → "done" when it was one */
+  function runExtra(cm, v, ids) {
+    if (typeof runTaskMenuExtra !== "function" || !runTaskMenuExtra(cm, v, ids)) return "";
+    closeMenu(); scheduleRender(); return "done";
+  }
+  /** Draw the open menu again and focus the item that was used (a label), else its first one. */
+  function redrawMenu(cm, v) {
+    drawMenu();
+    const f = menu.querySelector(cm === "ctx" || cm === "tag" ? `[data-cm="${cm}"][data-v="${CSS.escape ? CSS.escape(v) : v}"]` : "button:not([disabled])"); if (f) f.focus({ preventScroll: true });
+  }
   /** Run a context menu command on its targets (several tasks ask for confirmation first where Taskwarrior's bulk limit says so), then close the menu or redraw it for a submenu. */
   function runMenu(cm, v) {
     const ts = targets(); if (!ts.length) return closeMenu();
     if (ts.length > 1 && !CM_SAFE.has(cm) && globalThis.TwTimers && TwTimers.needsConfirm && TwTimers.needsConfirm(ts.length)) {
       const saved = CM.ids.slice(); closeMenu(); bulkGate(saved.length, () => { CM.ids = saved; CM.gated = true; try { runMenu(cm, v); } finally { CM.gated = false; CM.ids = []; } }); return;
     }
-    const ids = ts.map(t => t.id); let keep = false;
-    switch (cm) {
-      case "panel": CM.panel = v; keep = true; break;
-      case "back": CM.panel = null; keep = true; break;
-      case "full-menu": CM.panel = null; keep = true; break;
-      case "open": closeMenu(); openDrawer(ids[0]); return;
-      case "done": { const allDone = ts.every(isDoneStatus); ts.forEach(t => { if (allDone) reopenTask(t.id); else if (!isDoneStatus(t)) completeTask(t.id); }); break; }
-      case "focus": { const all1 = ts.every(t => VS(t, "focused")); ts.forEach(t => { if (all1 ? VS(t, "focused") : !VS(t, "focused")) toggleFocus(t.id); }); break; }
-      case "status": ts.forEach(t => setStatus(t, v)); if (ts.length > 1) toast(IT("interact.movedTo", 0, { count: ts.length, where: STATUS[v] })); break;
-      case "project": ts.forEach(t => updateTask(t.id, { projectId: v || null })); toast(v ? IT("interact.movedTo", 0, { count: ts.length, where: S.projects[v].name }) : IT("interact.removedProject")); break;
-      case "prio": ts.forEach(t => updateTask(t.id, { priority: +v })); break;
-      case "unschedule": { // clear the scheduled block (timed start and end); a date-only start stays as a defer date
-        const prev = ts.map(t => [t.id, t.start ?? null, t.end ?? null]);
-        ts.forEach(t => updateTask(t.id, { start: t.start && t.start.length > 10 ? null : t.start || null, end: null }));
-        toast(IT("interact.unscheduled"), () => prev.forEach(([id, a, b]) => { if (S.tasks[id]) updateTask(id, { start: a, end: b }); }));
-        break;
-      }
-      case "date": {
-        const [f, d0] = v.split(":"); const prev = ts.map(t => [t.id, t[f] ?? null, t.status]);
-        // "+N" (OmniFocus "Defer by a week"): N days after the task's own date, or after today when it has none
-        const rel = /^\+(\d+)$/.exec(d0 || ""); const dFor = t => rel ? addDays(t[f] && dateOf(t[f]) > today() ? dateOf(t[f]) : today(), +rel[1]) : d0; const d = d0;
-        ts.forEach(t => updateTask(t.id, { [f]: d ? (f !== "reviewAt" && t[f] && t[f].length > 10 ? dFor(t) + t[f].slice(10) : dFor(t)) : null }));
-        toast(d ? IT("interact.dateSet") : IT("interact.dateCleared"), () => prev.forEach(([id, x, st]) => { if (S.tasks[id]) updateTask(id, { [f]: x, status: st }); }));
-        break;
-      }
-      case "ctx": case "tag": {
-        const f = cm === "ctx" ? "contexts" : "tags"; const has = ts.every(t => (t[f] || []).includes(v));
-        ts.forEach(t => updateTask(t.id, { [f]: has ? (t[f] || []).filter(x => x !== v) : [...new Set([...(t[f] || []), v])] })); keep = true; break;
-      }
-      case "to-checklist": closeMenu(); checklistPicker(ids[0]); return;
-      case "dup": { const c = duplicateTaskAction(ids[0]); closeMenu(); if (c && S.openId) openDrawer(c.id); return; }
-      case "copy-title": copy(ts.map(t => t.title).join("\n"), ts.length > 1 ? IT("interact.copiedTitles", 0, { count: ts.length }) : IT("drawer.copiedTitle")); break;
-      case "copy-link": copy(linkFor(ids[0]), IT("drawer.copiedLink")); break;
-      case "copy-id": copy(ids[0], LX("r10t.copiedId", "Task ID copied")); break; // Mindwtr: the id for [[task:id]] links, the CLI and the API
-      case "copy-desc": copy(ts[0].notes, L("w13a.notesCopied")); break; // as stored
-      case "copy-details": copy(taskDetailsText(ts[0]), L("drawer.copiedDetails")); break; // the drawer's text (js/tasks/drawer.js)
-      case "rename": closeMenu(); InlineRename.rename(ids[0]); return;
-      case "archive": { const prev = ts.map(t => clone(t)); ts.forEach(t => archiveTask(t.id)); toast(IT("interact.archived", 0, { count: ts.length }), () => prev.forEach(p => { Object.assign(S.tasks[p.id], p); saveTask(S.tasks[p.id]); remindersChanged(S.tasks[p.id]); })); break; }
-      case "cancel": ts.forEach(t => { if (!t.cancelled) cancelTask(t.id); }); break;
-      default: if (typeof runTaskMenuExtra === "function" && runTaskMenuExtra(cm, v, ids)) { closeMenu(); scheduleRender(); return; } break;
-      case "trash": ids.forEach(id => trashTask(id, { silent: true })); ids.forEach(id => S.sel.delete(id)); toast(IT("interact.trashed", 0, { count: ids.length }), () => ids.forEach(restoreTask)); if (S.openId && ids.includes(S.openId)) closeDrawer(); break;
-    }
-    if (CM.gated) keep = false; // a confirmed bulk change closes the menu
-    if (keep) { drawMenu(); const f = menu.querySelector(cm === "ctx" || cm === "tag" ? `[data-cm="${cm}"][data-v="${CSS.escape ? CSS.escape(v) : v}"]` : "button:not([disabled])"); if (f) f.focus({ preventScroll: true }); }
-    else closeMenu();
+    const next = CM_RUN[cm] ? CM_RUN[cm](ts, v) : runExtra(cm, v, ts.map(t => t.id));
+    if (next === "done") return;
+    if (next === "keep" && !CM.gated) redrawMenu(cm, v); else closeMenu(); // a confirmed bulk change closes the menu
     if (S.openId && typeof renderDrawer === "function" && S.tasks[S.openId]) renderDrawer();
     scheduleRender();
   }

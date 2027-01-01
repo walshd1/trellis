@@ -63,6 +63,7 @@ const nodeNet = require("node:net");
 const { atomicWrite, sha256, onWrite } = require("../store");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
 const HAF = require("../ha-feed");
+const { sealerFor } = require("../sealed-secrets");
 const net = require("./net");
 const { createMapClient } = require("./map-client");
 const { createNsPuller } = require("./move-pull");
@@ -494,81 +495,117 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   const send = (res, status, obj, headers = {}) => { const b = Buffer.from(JSON.stringify(obj)); res.writeHead(status, Object.assign({ "Content-Type": "application/json; charset=utf-8", "Content-Length": String(b.length), "Cache-Control": "no-store" }, headers)); res.end(b); };
   const groupOf = b => { if (!MOVE_RE.test(String(b.move || ""))) throw clusterError(400, "bad_move", "move must be a move id"); const g = Array.isArray(b.ns) ? b.ns : null; if (!g || !g.length || g.length > 200 || !g.every(x => NS_RE.test(String(x)))) throw clusterError(400, "bad_ns", "ns must list namespaces"); return [...new Set(g)]; };
 
+  /** GET status: this node's role, readiness and counts. */
+  async function nodeStatus({ res }) {
+    return send(res, 200, { node: me, role: ha ? ha.role() : "primary", epoch: ha ? ha.epoch() : 0, ready: ha ? (await ha.readyAnswer()).ready : true, libraries: counters.libraries, away: Object.keys(state.away).length, incoming: Object.keys(state.incoming).length, frozen: frozen.size, index: index.size(), mapVersion: mapc ? mapc.map.version : null, pauseMs: C.pauseMs });
+  }
+  /** GET lookup?h=<sha256>: what this node knows a secret's or library token's hash as. */
+  async function lookup({ res, q }) {
+    const h = String(q.get("h") || "");
+    if (!NS_RE.test(h)) return send(res, 400, { error: "h must be a sha256 (64 hex)" });
+    await index.start();
+    const ns = index.lookup(h.slice(0, 32));
+    if (ns) return send(res, 200, { kind: "secret", ns, here: !state.away[ns] });
+    if (nsSet.has(h)) return send(res, 200, { kind: "library", ns: h, here: fs.existsSync(path.join(dir, h)) && !state.away[h], away: state.away[h] ? state.away[h].to : null });
+    return send(res, 200, { kind: null });
+  }
+  /** GET index: the whole secret index as NDJSON, ended by a line with the count (a cut-short answer has none). */
+  async function dumpIndex({ res }) {
+    await index.start();
+    res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
+    res.write(JSON.stringify({ node: me, instance: index.instance, seq: index.seq(), count: index.size() }) + "\n");
+    let n = 0, batch = [];
+    for (const e of index.entries()) {
+      batch.push(JSON.stringify(e)); n++;
+      if (batch.length >= 500) { if (!res.write(batch.join("\n") + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); }); batch = []; if (res.destroyed) return; }
+    }
+    if (batch.length) res.write(batch.join("\n") + "\n");
+    return res.end(JSON.stringify({ end: true, count: n }) + "\n");
+  }
+  /** GET index/changes?since=&instance=&wait=: the index entries after a sequence number (a long poll of up to 25 s). */
+  async function indexChanges({ req, res, q }) {
+    await index.start();
+    const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
+    const wait = Math.min(25000, Math.max(0, Number(q.get("wait")) * 1000 || 0));
+    let out = index.since(since, inst);
+    if (!out.resync && !out.changes.length && wait > 0) {
+      let closed = false; req.on("close", () => { closed = true; });
+      await index.wait(since, wait);
+      if (closed) { res.destroy(); return; }
+      out = index.since(since, inst);
+    }
+    return send(res, 200, Object.assign({ node: me }, out));
+  }
+  /** GET companions?ns=: the namespaces that travel with a library. */
+  async function companionsOf({ res, q }) {
+    const ns = String(q.get("ns") || ""); if (!NS_RE.test(ns)) return send(res, 400, { error: "ns" });
+    return send(res, 200, Object.assign(await companions(ns), { here: fs.existsSync(path.join(dir, ns)) && !state.away[ns] }));
+  }
+  /** GET keys: the hash of every key file the nodes must share (null: no such file here). */
+  async function keyHashes({ res }) {
+    const out = {};
+    for (const f of KEY_FILES) { try { out[f] = f === "_imap.key" && config.sealKeyFile ? sha256(sealerFor(dir).key()) : sha256(await fsp.readFile(path.join(dir, f))); } catch (e) { out[f] = null; } }
+    return send(res, 200, { node: me, keys: out });
+  }
+  /** GET libraries?after=&limit=: the namespaces held here, in pages. */
+  async function listLibraries({ res, q }) {
+    let names = []; try { names = await fsp.readdir(dir); } catch (e) { names = []; }
+    const after = String(q.get("after") || ""); const limit = Math.min(5000, Math.max(1, Number(q.get("limit")) || 500));
+    const list = names.filter(n => NS_RE.test(n) && !state.away[n] && n > after).sort().slice(0, limit);
+    return send(res, 200, { node: me, libraries: list.map(ns => ({ ns, library: nsSet.has(ns) })), more: list.length === limit });
+  }
+  /** POST pair/export: take a pairing request off this node (the proxy hands it to the library's node). */
+  async function pairExport({ req, res }) {
+    const b = await body(req); if (!devices) return send(res, 404, { error: "no devices" });
+    const r = devices.exportPair({ id: typeof b.id === "string" ? b.id : null, code: typeof b.code === "string" && /^\d{8}$/.test(b.code) ? b.code : "-" });
+    return send(res, r ? 200 : 404, r ? { record: r } : { error: "no such pairing request" });
+  }
+
+  /**
+   * The steps of a move between two nodes (see the header), named by the last part of POST move/<step>; the control node
+   * sends them in this order. group: the checked namespaces of the body, which travel together.
+   */
+  const MOVE_STEPS = {
+    in: async (res, b, group) => send(res, 200, await moveIn(Object.assign({}, b, { ns: group }))),
+    freeze: async (res, b, group) => send(res, 200, await freeze(Object.assign({}, b, { ns: group }))),
+    async final(res, b) { if (!Number.isSafeInteger(b.seq) || b.seq < 0) return send(res, 400, { error: "seq" }); return send(res, 200, await final(b)); },
+    check: async (res, b, group) => send(res, 200, await check(Object.assign({}, b, { ns: group }))),
+    activate(res, b, group) { const v = Number(b.version); for (const ns of group) owned.set(ns, Number.isSafeInteger(v) ? v : 0); return send(res, 200, { ok: true }); },
+    async release(res, b, group) {
+      for (const ns of group) if (!mv0(ns, b.move)) throw clusterError(409, "not_frozen", "the group is not paused for this move");
+      await markAway(group, String(b.to || "").slice(0, 32), b.move); return send(res, 200, { ok: true });
+    },
+  };
+  /** POST move/<step>: abort and cleanup work on whatever is left of a move; every other step needs the whole group named. */
+  async function moveStep(req, res, step) {
+    const b = await body(req);
+    if (step === "abort") { if (!MOVE_RE.test(String(b.move || ""))) return send(res, 400, { error: "move" }); return send(res, 200, await abortMove(b.move)); }
+    if (step === "cleanup") { const g = Array.isArray(b.ns) ? b.ns.filter(x => NS_RE.test(String(x))) : []; return send(res, 200, { deleted: await cleanup(g) }); }
+    const group = groupOf(b);
+    return Object.hasOwn(MOVE_STEPS, step) ? MOVE_STEPS[step](res, b, group) : send(res, 404, { error: "not found" });
+  }
+
+  const PEER = "/_cluster/peer/", MOVE = "/_cluster/move/";
+  /** The internal API, by method and path; POST peer/<name> and move/<step> are looked up below. */
+  const INTERNAL = {
+    "GET /_cluster/status": nodeStatus,
+    "GET /_cluster/lookup": lookup,
+    "GET /_cluster/index": dumpIndex,
+    "GET /_cluster/index/changes": indexChanges,
+    "GET /_cluster/companions": companionsOf,
+    "GET /_cluster/keys": keyHashes,
+    "GET /_cluster/libraries": listLibraries,
+    "POST /_cluster/pair/export": pairExport,
+    "POST /_cluster/pair/import": async ({ req, res }) => { const b = await body(req); return send(res, devices && devices.importPair(b.record) ? 200 : 409, { ok: true }); },
+    "GET /_cluster/pair/has": ({ res, q }) => send(res, 200, { here: !!(devices && devices._pairs.has(String(q.get("id") || ""))) }),
+    "GET /_cluster/move/status": ({ res, q }) => send(res, 200, moveStatus(String(q.get("move") || ""))),
+  };
+  /** Answer one /_cluster/… request. Only preRoute calls it, after it has checked the node token. */
   async function internal(req, res, url) {
-    const p = url.pathname; const M = req.method; const q = url.searchParams;
-    if (p === "/_cluster/status" && M === "GET") {
-      return send(res, 200, { node: me, role: ha ? ha.role() : "primary", epoch: ha ? ha.epoch() : 0, ready: ha ? (await ha.readyAnswer()).ready : true, libraries: counters.libraries, away: Object.keys(state.away).length, incoming: Object.keys(state.incoming).length, frozen: frozen.size, index: index.size(), mapVersion: mapc ? mapc.map.version : null, pauseMs: C.pauseMs });
-    }
-    if (p === "/_cluster/lookup" && M === "GET") {
-      const h = String(q.get("h") || "");
-      if (!NS_RE.test(h)) return send(res, 400, { error: "h must be a sha256 (64 hex)" });
-      await index.start();
-      const ns = index.lookup(h.slice(0, 32));
-      if (ns) return send(res, 200, { kind: "secret", ns, here: !state.away[ns] });
-      if (nsSet.has(h)) return send(res, 200, { kind: "library", ns: h, here: fs.existsSync(path.join(dir, h)) && !state.away[h], away: state.away[h] ? state.away[h].to : null });
-      return send(res, 200, { kind: null });
-    }
-    if (p === "/_cluster/index" && M === "GET") {
-      await index.start();
-      res.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8", "Cache-Control": "no-store" });
-      res.write(JSON.stringify({ node: me, instance: index.instance, seq: index.seq(), count: index.size() }) + "\n");
-      let n = 0, batch = [];
-      for (const e of index.entries()) {
-        batch.push(JSON.stringify(e)); n++;
-        if (batch.length >= 500) { if (!res.write(batch.join("\n") + "\n")) await new Promise(r => { res.once("drain", r); res.once("close", r); }); batch = []; if (res.destroyed) return; }
-      }
-      if (batch.length) res.write(batch.join("\n") + "\n");
-      return res.end(JSON.stringify({ end: true, count: n }) + "\n");
-    }
-    if (p === "/_cluster/index/changes" && M === "GET") {
-      await index.start();
-      const since = Number(q.get("since")); const inst = String(q.get("instance") || "");
-      const wait = Math.min(25000, Math.max(0, Number(q.get("wait")) * 1000 || 0));
-      let out = index.since(since, inst);
-      if (!out.resync && !out.changes.length && wait > 0) {
-        let closed = false; req.on("close", () => { closed = true; });
-        await index.wait(since, wait);
-        if (closed) { res.destroy(); return; }
-        out = index.since(since, inst);
-      }
-      return send(res, 200, Object.assign({ node: me }, out));
-    }
-    if (p === "/_cluster/companions" && M === "GET") { const ns = String(q.get("ns") || ""); if (!NS_RE.test(ns)) return send(res, 400, { error: "ns" }); return send(res, 200, Object.assign(await companions(ns), { here: fs.existsSync(path.join(dir, ns)) && !state.away[ns] })); }
-    if (p === "/_cluster/keys" && M === "GET") {
-      const out = {};
-      for (const f of KEY_FILES) { try { out[f] = sha256(await fsp.readFile(path.join(dir, f))); } catch (e) { out[f] = null; } }
-      return send(res, 200, { node: me, keys: out });
-    }
-    if (p === "/_cluster/libraries" && M === "GET") {
-      let names = []; try { names = await fsp.readdir(dir); } catch (e) { names = []; }
-      const after = String(q.get("after") || ""); const limit = Math.min(5000, Math.max(1, Number(q.get("limit")) || 500));
-      const list = names.filter(n => NS_RE.test(n) && !state.away[n] && n > after).sort().slice(0, limit);
-      return send(res, 200, { node: me, libraries: list.map(ns => ({ ns, library: nsSet.has(ns) })), more: list.length === limit });
-    }
-    if (p === "/_cluster/pair/export" && M === "POST") {
-      const b = await body(req); if (!devices) return send(res, 404, { error: "no devices" });
-      const r = devices.exportPair({ id: typeof b.id === "string" ? b.id : null, code: typeof b.code === "string" && /^\d{8}$/.test(b.code) ? b.code : "-" });
-      return send(res, r ? 200 : 404, r ? { record: r } : { error: "no such pairing request" });
-    }
-    if (M === "POST" && p.startsWith("/_cluster/peer/")) return send(res, 200, await peer.handle(p.slice("/_cluster/peer/".length), await body(req)));
-    if (p === "/_cluster/pair/import" && M === "POST") { const b = await body(req); return send(res, devices && devices.importPair(b.record) ? 200 : 409, { ok: true }); }
-    if (p === "/_cluster/pair/has" && M === "GET") { return send(res, 200, { here: !!(devices && devices._pairs.has(String(q.get("id") || ""))) }); }
-    if (M === "POST" && p.startsWith("/_cluster/move/")) {
-      const b = await body(req); const sub = p.slice("/_cluster/move/".length);
-      if (sub === "abort") { if (!MOVE_RE.test(String(b.move || ""))) return send(res, 400, { error: "move" }); return send(res, 200, await abortMove(b.move)); }
-      if (sub === "cleanup") { const g = Array.isArray(b.ns) ? b.ns.filter(x => NS_RE.test(String(x))) : []; return send(res, 200, { deleted: await cleanup(g) }); }
-      const group = groupOf(b);
-      if (sub === "in") return send(res, 200, await moveIn(Object.assign({}, b, { ns: group })));
-      if (sub === "freeze") return send(res, 200, await freeze(Object.assign({}, b, { ns: group })));
-      if (sub === "final") { if (!Number.isSafeInteger(b.seq) || b.seq < 0) return send(res, 400, { error: "seq" }); return send(res, 200, await final(b)); }
-      if (sub === "check") return send(res, 200, await check(Object.assign({}, b, { ns: group })));
-      if (sub === "activate") { const v = Number(b.version); for (const ns of group) owned.set(ns, Number.isSafeInteger(v) ? v : 0); return send(res, 200, { ok: true }); }
-      if (sub === "release") {
-        for (const ns of group) if (!mv0(ns, b.move)) throw clusterError(409, "not_frozen", "the group is not paused for this move");
-        await markAway(group, String(b.to || "").slice(0, 32), b.move); return send(res, 200, { ok: true });
-      }
-    }
-    if (p === "/_cluster/move/status" && M === "GET") return send(res, 200, moveStatus(String(q.get("move") || "")));
+    const p = url.pathname; const key = req.method + " " + p;
+    if (Object.hasOwn(INTERNAL, key)) return INTERNAL[key]({ req, res, q: url.searchParams });
+    if (req.method === "POST" && p.startsWith(PEER)) return send(res, 200, await peer.handle(p.slice(PEER.length), await body(req)));
+    if (req.method === "POST" && p.startsWith(MOVE)) return moveStep(req, res, p.slice(MOVE.length));
     return send(res, 404, { error: "not found" });
   }
 

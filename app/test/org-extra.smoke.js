@@ -323,7 +323,7 @@ const titles = ev => ev(() => Object.values(S.tasks).filter(t => !t.deletedAt).m
     await p.click('form[data-form="ox-plg-add"] button.primary'); await settle(p);
     ok(await ev(() => { const f = document.querySelector("#oxPluginHost iframe"); return f && f.getAttribute("sandbox") === "allow-scripts"; }), "runs in a sandboxed iframe (scripts only, no same-origin)");
     await p.waitForSelector('[data-act="ox-plg-run"][data-v="probe"]', { timeout: 5000 });
-    await p.click('[data-act="ox-plg-run"][data-v="probe"]'); await settle(p);
+    await p.click('[data-act="ox-plg-run"][data-v="probe"]'); await until(p, () => /unk=/.test(document.querySelector("#toasts").textContent)); // the plug-in's own message, its last step
     const toast = await p.locator("#toasts").innerText();
     ok(/blocked=true/.test(toast) && /ls=blocked/.test(toast) && /err=title must be text/.test(toast) && /unk=unsupported field: deletedAt/.test(toast), "plugin cannot reach the page or storage; bad input refused: " + toast.replace(/\s+/g, " "));
     const t = await ev(() => Object.values(S.tasks).find(x => x.title === "From plugin"));

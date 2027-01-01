@@ -47,7 +47,7 @@ function closeAgents() { for (const a of agents.values()) a.destroy(); agents.cl
 
 /** Whether ip is loopback or private (see the header). */
 function isPrivateIp(ip) {
-  let s = String(ip || "").trim().replace(/^\[|\]$/g, "").replace(/%.*$/, "").toLowerCase();
+  let s = String(ip || "").trim().replace(/^\[|\]$/g, "").replace(/%(?<!%.*?%).*$/, "").toLowerCase();
   const m4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s); if (m4) s = m4[1];
   const p = s.split(".").map(Number);
   if (p.length === 4 && p.every(n => Number.isInteger(n) && n >= 0 && n <= 255)) {

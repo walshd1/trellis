@@ -132,7 +132,7 @@ test("SF-08 _transport.json and _untied-tokens.json: damaged → refused; a new 
   assert.throws(() => createUntiedTokens({ store, config: { dataDir: dir } }), isDamaged(path.join(dir, "_untied-tokens.json")));
 });
 
-test("SF-09 a leftover temporary entry at the old fixed names neither deletes a delta log nor loses the backup status", () => {
+test("SF-09 a leftover temporary entry at the old fixed names neither deletes a delta log nor loses the backup status", async () => {
   const { markDeltaLogs } = require("../src/ha");
   const BK = require("../src/backup");
   const dir = tmp(), ns = path.join(dir, "a".repeat(64)), log = path.join(ns, "delta.json");
@@ -141,7 +141,7 @@ test("SF-09 a leftover temporary entry at the old fixed names neither deletes a 
   assert.equal(markDeltaLogs(dir), 1);
   assert.equal(JSON.parse(fs.readFileSync(log, "utf8")).etag, "restored:e1", "the delta log is marked, not deleted");
   fs.mkdirSync(path.join(dir, BK.STATUS_FILE + ".tmp"));
-  BK.backup(dir, path.join(tmp(), "bk"));
+  (await BK.backup(dir, path.join(tmp(), "bk")));
   assert.ok(BK.lastBackupAt(dir), "the backup status is recorded");
   assert.deepEqual(fs.readdirSync(ns).filter(n => n.endsWith(".tmp") && n !== "delta.json.promote.tmp"), []);
 });

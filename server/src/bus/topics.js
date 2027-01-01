@@ -5,7 +5,9 @@
  * allow-list rule as the inbound gate, src/inbound.js), and every payload is checked against its topic's schema with the
  * gate's validator before it is sent and again before a handler sees it.
  *
- * Each entry: {name, mode, schema, sealed, adapter, keyed, why}
+ * Each entry: {name, from, mode, schema, sealed, adapter, keyed, why}
+ *   from     the roles whose processes may publish it ("server": a sync server or cluster node; "control": the control
+ *            node). Checked before a message is sent and again, from the signed envelope, before a handler sees it.
  *   mode     "queue" (competing consumers: one delivery per group), "broadcast" (every running instance gets every
  *            message), "log" (ordered per key, durable, replayable).
  *   schema   an src/inbound.js schema (S.*): unknown keys refused, lengths and patterns bounded.
@@ -14,7 +16,7 @@
  *            ids, kinds and sequence numbers only and stay readable for operators' own consumers.
  *   adapter  the adapter that carries the topic when TRELLIS_BUS=hybrid: queue and broadcast → amqp, log → kafka.
  *   keyed    what the message key is (log topics: the partition / ordering key).
- * The dead-letter topic of each queue and log topic, "<name>.dlq", is derived (dlqOf): mode queue, sealed like its topic,
+ * The dead-letter topic of each queue and log topic, "<name>.dlq", is derived (dlqOf): from the same roles (they are the consumers too), mode queue, sealed like its topic,
  * payload {topic, id, attempts, error, failedAt, payload} with the original topic's payload schema.
  *
  * API: TOPICS (frozen list), topic(name) → entry | null, dlqOf(entry) → entry, MODES, adapterFor(entry, kind).
@@ -33,7 +35,7 @@ const MODES = ["queue", "broadcast", "log"];
 /** The catalogue (see the header). */
 const TOPICS = Object.freeze([
   {
-    name: "trellis.job.webhook", mode: "queue", sealed: true, keyed: "the hook id",
+    name: "trellis.job.webhook", from: ["server"], mode: "queue", sealed: true, keyed: "the hook id",
     why: "an outgoing webhook delivery (src/push-hooks.js deliver); the consumer signs each attempt with the hook's secret",
     schema: S.obj({
       url: S.str({ max: 2048, re: /^https?:\/\/[^\s]+$/ }),
@@ -46,7 +48,7 @@ const TOPICS = Object.freeze([
     }, { req: ["url", "secret", "event", "deliveryId", "body"] }),
   },
   {
-    name: "trellis.job.push", mode: "queue", sealed: true, keyed: "the push endpoint's host",
+    name: "trellis.job.push", from: ["server"], mode: "queue", sealed: true, keyed: "the push endpoint's host",
     why: "one Web Push request, encrypted and VAPID-signed by the producing node (src/webpush.js preparePush)",
     schema: S.obj({
       endpoint: S.str({ max: 2048, re: /^https?:\/\/[^\s]+$/ }), // https is enforced when a subscription is saved
@@ -56,7 +58,7 @@ const TOPICS = Object.freeze([
     }, { req: ["endpoint", "headers", "body"] }),
   },
   {
-    name: "trellis.job.email", mode: "queue", sealed: true, keyed: "none",
+    name: "trellis.job.email", from: ["server"], mode: "queue", sealed: true, keyed: "none",
     why: "one e-mail (reminders, digests, follow notices, account mail): SMTP or GOV.UK Notify on the consumer",
     schema: S.obj({
       to: S.str({ min: 3, max: 320, re: /^[^\s@]+@[^\s@]+$/ }),
@@ -66,12 +68,12 @@ const TOPICS = Object.freeze([
     }, { req: ["to", "subject", "text"] }),
   },
   {
-    name: "trellis.cluster.map-changed", mode: "broadcast", sealed: false, keyed: "none",
+    name: "trellis.cluster.map-changed", from: ["control"], mode: "broadcast", sealed: false, keyed: "none",
     why: "the control node committed a node-map version; proxies and nodes refresh their copy at once (the long poll stays the source of truth)",
     schema: S.obj({ version: S.int({ min: 0 }), op: opt(S.str({ max: 40, re: /^[a-z.-]{1,40}$/ })) }, { req: ["version"] }),
   },
   {
-    name: "trellis.cluster.revoke", mode: "broadcast", sealed: false, keyed: "the namespace",
+    name: "trellis.cluster.revoke", from: ["server"], mode: "broadcast", sealed: false, keyed: "the namespace",
     why: "a token, device credential or administrator session was revoked; holders of cached lookups drop them",
     schema: S.obj({
       scope: S.enumOf("secret", "device", "admin-session"),
@@ -81,12 +83,12 @@ const TOPICS = Object.freeze([
     }, { req: ["scope"] }),
   },
   {
-    name: "trellis.cluster.cache-invalidate", mode: "broadcast", sealed: true, keyed: "none",
+    name: "trellis.cluster.cache-invalidate", from: ["server"], mode: "broadcast", sealed: true, keyed: "none",
     why: "a secret was created (proxies drop a cached 'unknown' answer for its hash) or a cache must be rebuilt",
     schema: S.obj({ scope: S.enumOf("lookup", "index", "map"), h: opt(S.id(HEX64, { max: 64 })), ns: opt(ns()) }, { req: ["scope"] }),
   },
   {
-    name: "trellis.event.library-changed", mode: "log", sealed: false, keyed: "the namespace (sha256 of the library token; not secret)",
+    name: "trellis.event.library-changed", from: ["server"], mode: "log", sealed: false, keyed: "the namespace (sha256 of the library token; not secret)",
     why: "a library's stored data changed; ids, kinds and a sequence number only, never library content",
     schema: S.obj({
       ns: ns(),
@@ -98,7 +100,7 @@ const TOPICS = Object.freeze([
     }, { req: ["ns", "seq", "kind", "at"] }),
   },
   {
-    name: "trellis.event.audit", mode: "log", sealed: false, keyed: "the node id",
+    name: "trellis.event.audit", from: ["server"], mode: "log", sealed: false, keyed: "the node id",
     why: "a line was appended to the hash-chained audit log (src/audit-log.js): its seq, hash, event, actor and result",
     schema: S.obj({
       seq: S.int({ min: 0 }),
@@ -112,7 +114,7 @@ const TOPICS = Object.freeze([
     }, { req: ["seq", "event", "actor", "result", "at"] }),
   },
   {
-    name: "trellis.event.connect", mode: "log", sealed: false, keyed: "the namespace",
+    name: "trellis.event.connect", from: ["server"], mode: "log", sealed: false, keyed: "the namespace",
     why: "a connect-endpoint call or connection change (src/connect.js audit events), without bodies or secrets",
     schema: S.obj({
       event: S.str({ max: 64, re: /^connect\.[a-z.-]{1,56}$/ }),
@@ -134,7 +136,7 @@ const DLQ = new Map();
 function dlqOf(t) {
   if (!DLQ.has(t.name)) {
     DLQ.set(t.name, Object.freeze({
-      name: t.name + ".dlq", mode: "queue", sealed: t.sealed, adapter: t.adapter, keyed: t.keyed, dlqOf: t.name,
+      name: t.name + ".dlq", from: t.from, mode: "queue", sealed: t.sealed, adapter: t.adapter, keyed: t.keyed, dlqOf: t.name,
       why: "messages of " + t.name + " whose handler failed every attempt",
       schema: S.obj({ topic: S.str({ max: 120 }), id: S.id(ID), attempts: S.int({ min: 1, max: 1000 }), error: S.str({ max: 200 }), failedAt: S.int({ min: 0 }), payload: t.schema }, { req: ["topic", "id", "attempts", "error", "failedAt", "payload"] }),
     }));

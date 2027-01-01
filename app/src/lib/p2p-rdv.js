@@ -38,7 +38,7 @@ const err = (/** @type {string} */ code, /** @type {string} */ message) => ({ co
 /** @param {any} c */
 const wc = c => c || /** @type {any} */ (globalThis).crypto;
 /** base64url without padding. @param {Uint8Array} u @returns {string} */
-const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
 /** Bytes of base64url text; {code: "bad_blob"} for anything else. @param {string} s @returns {Uint8Array} */
 const fromB64u = s => { if (typeof s !== "string" || !B64U_RE.test(s) || s.length % 4 === 1) throw err("bad_blob", "Not base64url."); const t = s.replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
 /** Canonical JSON (sorted keys). @param {any} x @returns {string} */

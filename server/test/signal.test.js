@@ -138,7 +138,8 @@ describe("signalling relay", () => {
       await h.api("GET", "/v1/data"); const before = listing(h.dataDir);
       for (let i = 0; i < 20; i++) await h.api("POST", "/v1/signal", { body: { room: room(i % 3), blob: blob(2000) } });
       await h.api("GET", "/v1/signal?rooms=" + room(1));
-      assert.deepEqual(listing(h.dataDir).filter(f => !/_audit\.log/.test(f)), before.filter(f => !/_audit\.log/.test(f)), "DATA_DIR unchanged");
+      const kept = l => l.filter(f => !/_audit\.|devices\.json/.test(f)); // devices.json: the notice of the full copy above (src/access-watch.js)
+      assert.deepEqual(kept(listing(h.dataDir)), kept(before), "DATA_DIR unchanged");
     } finally { await h.close(); }
   });
 

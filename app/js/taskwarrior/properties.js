@@ -78,7 +78,7 @@ const TWP = (() => {
   }, Store.PRIO.INTERCEPT + 1);
 
   /* urgency per property reads global values on any task */
-  Layers.add("twu:propsOf", (args, inner) => { const t = args[0]; const o = inner([t]); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/\s*,\s*/) : v; }); return o; });
+  Layers.add("twu:propsOf", (args, inner) => { const t = args[0]; const o = inner([t]); globals().forEach(f => { const v = textOf(t, f); if (v) o[f.name] = f.type === "multi" ? v.split(/(?:(?<!\s)\s+)?,\s*/) : v; }); return o; });
 
   /* ---------------------------------------------------------------- filters: name:value, name: and comparisons */
   const nameRe = () => { const ns = globals().map(f => f.name).filter(n => /^[\p{L}\p{N}_-]+$/u.test(n)).sort((a, b) => b.length - a.length); return ns.length ? new RegExp(`(?<![\\w.#@+-])(${ns.join("|")})\\s*(:|!=|>=|<=|=|>|<)\\s*("[^"]*"|[^\\s&|)]*)`, "giu") : /(?!)/g; };
@@ -104,7 +104,7 @@ const TWP = (() => {
      first, then a property of that name in the task's project. */
   const MODS = { is: "=", equals: "=", not: "!=", isnt: "!=", before: "<", under: "<", below: "<", after: ">", over: ">", above: ">", by: "<=", any: "any", none: "none", has: "has", contains: "has", hasnt: "hasnt", startswith: "sw", left: "sw", endswith: "ew", right: "ew", word: "word", noword: "noword" };
   const BUILTIN = new Set(["description", "desc", "title", "notes", "project", "proj", "tags", "tag", "priority", "pri", "status", "uuid", "id", "due", "scheduled", "sched", "planned", "wait", "start", "until", "expires", "entry", "created", "modified", "updated", "end", "completed", "review", "urgency"]);
-  const modRe = /(?<![\w.#@+-])([\p{L}_][\p{L}\p{N}_-]*)\.([a-z]+):("[^"]*"|[^\s&|)]*)/giu;
+  const modRe = /(?<![\p{L}\p{N}\w.#@+-])([\p{L}_][\p{L}\p{N}_-]*)\.([a-z]+):("[^"]*"|[^\s&|)]*)/giu;
   /** A filter test for a Taskwarrior attribute modifier on property f: any, none, = and != (and the other modifiers it knows). */
   function modCond(f, mod, raw) {
     const val = String(raw || "").replace(/^"(.*)"$/, "$1").trim(), lv = lc(val);

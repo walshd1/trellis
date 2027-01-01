@@ -53,7 +53,7 @@ function send(res, status, body, headers = {}) {
   if (res.headersSent) return;
   const isBuf = Buffer.isBuffer(body) || typeof body === "string";
   const payload = body === undefined || body === null ? "" : isBuf ? body : JSON.stringify(body);
-  const h = Object.assign({}, isBuf || payload === "" ? {} : { "Content-Type": "application/json; charset=utf-8" }, headers);
+  const h = Object.assign({}, payload === "" ? {} : { "Content-Type": isBuf ? "text/plain; charset=utf-8" : "application/json; charset=utf-8" }, headers); // text is a web page only where the caller says so
   res.writeHead(status, h);
   res.end(res.req && res.req.method === "HEAD" ? undefined : payload);
 }
@@ -165,7 +165,7 @@ function createSelfHostCheck(config, { osImpl = require("node:os"), now = Date.n
       try {
         const name = strip(osImpl.hostname());
         if (name) { local.add(name); local.add(name.split(".")[0] + ".local"); }
-        if (wildcard) for (const list of Object.values(osImpl.networkInterfaces() || {})) for (const a of list || []) if (a && a.address) local.add(strip(a.address).replace(/%.*$/, ""));
+        if (wildcard) for (const list of Object.values(osImpl.networkInterfaces() || {})) for (const a of list || []) if (a && a.address) local.add(strip(a.address).replace(/%(?<!%.*?%).*$/, ""));
       } catch (e) { /* nothing readable: loopback, the listen host and the allow-list still count */ }
     }
     return local;

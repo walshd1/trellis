@@ -8,6 +8,7 @@ const { createPipeline } = require("./request-pipeline"); // route: named stages
 const { buildContext } = require("./compose"); // every part of the server, built in a fixed order (SRV-02 step 1)
 const { createAttachments } = require("./handlers/attachments"); // /v1/attachments (SRV-02 step 4)
 const { createSync } = require("./handlers/sync"); // /v1/data, /delta, /live, /spaces (SRV-01)
+const { createAccess } = require("./handlers/access"); // /v1/access (docs/ASSUMED-BREACH.md)
 const { createServices } = require("./handlers/services"); // /v1/devices, /connectors, /models, /workspace, /oauth (SRV-01)
 const { createCapture } = require("./handlers/capture"); // POST /v1/capture (SRV-01)
 const { createIntegrations } = require("./handlers/integrations"); // /v1/webdav, /nextcloud, /integrations, /push, /hooks (SRV-01)
@@ -43,7 +44,7 @@ function createApp(config, opts = {}) {
   }
 
   // sign-in: credentials, the device proof rule, API token scopes, the audit actor, path secrets (src/auth.js)
-  const auth = createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, authFails });
+  const auth = createAuth({ accessWatch: parts.accessWatch, store, nsSet, devices, tsec, clock, publicApi, spaces, authFails });
   const { noteCredential, authenticateProven, API_SCOPES } = auth;
   // the /v1 handler families (src/handlers/; SRV-02 step 4)
   const families = {
@@ -51,6 +52,7 @@ function createApp(config, opts = {}) {
     records: createRecords({ config, service }),
     sync: createSync({ config, service, spaces, live }),
     services: createServices({ connect: parts.connect, models: parts.models, devices, ws, oauthGoogle: parts.oauthGoogle, clientIp, tsec, bearerOf: auth.bearerOf, publicBase }),
+    access: createAccess({ accessWatch: parts.accessWatch, decoys: parts.decoys, devices, config }),
     capture: createCapture({ config, store, service, quota }),
     integrations: createIntegrations({ config, webdav: parts.webdav, nextcloud, prsync: parts.prsync, govNotify: parts.govNotify, imap, omni, integrations, pushHooks, audit, publicBase }),
     tools: createTools({ config, store, spaces, previewRate: parts.previewRate, tokenKey: parts.tokenKey, linkPreview: parts.linkPreview, unsplash: parts.unsplash, converter, convertRate: parts.convertRate, abuseGate: parts.abuseGate, refRecord: parts.refRecord, publish, icsFetcher: parts.icsFetcher, publicBase }),
@@ -59,7 +61,7 @@ function createApp(config, opts = {}) {
   // the /v1 handler registry (src/route-handlers.js; SRV-01): each handler under the id of the gate entry it serves; a
   // handler for an id that is not an authenticated /v1 entry, or a second one for an id, stops the server here at start
   const routes = createHandlerRegistry(gate.table);
-  for (const family of [eventStream, families.attachments, families.records, families.secrets, families.sync, families.services, families.capture, families.integrations, families.tools]) {
+  for (const family of [eventStream, families.attachments, families.records, families.secrets, families.sync, families.services, families.access, families.capture, families.integrations, families.tools]) {
     for (const [id, fn] of Object.entries(family.handlers)) routes.add(id, fn);
     for (const [prefix, fn] of Object.entries(family.trees || {})) for (const id of routes.under(prefix)) routes.add(id, fn);
   }
@@ -107,7 +109,9 @@ function createApp(config, opts = {}) {
       const ms = Date.now() - t0;
       if (config.logRequests || res.statusCode >= 500 || ms > 2000) logger[res.statusCode >= 500 ? "error" : "info"]("request", { method: req.method, path: redactPath(req.url), status: res.statusCode, ms, rid, upstream_rid: urid });
     });
-    requestContext.run({ ip: clientIp(req), ua: req.headers["user-agent"] || "", rid, urid }, () => route(req, res)).catch(err => {
+    const context = { ip: clientIp(req), ua: req.headers["user-agent"] || "", rid, urid };
+    { const sock = req.socket, before = sock.bytesWritten; res.on("close", () => { parts.accessWatch.done(context, sock.bytesWritten - before, res.statusCode); }); } // the reading ledger
+    requestContext.run(context, () => route(req, res)).catch(err => {
       if (!err.status || err.status >= 500) logger.error("handler error", { path: redactPath(req.url), err: String(err && err.stack || err).slice(0, 2000) });
       if (res.headersSent) { res.destroy(); return; }
       sendError(res, err);
@@ -121,6 +125,7 @@ function createApp(config, opts = {}) {
   onClose(() => eventStream.closeAll()); // open event streams
   if (live) onClose(() => live.closeAll()); // and live streams
   if (signal) onClose(() => signal.close()); // and waiting signalling reads
+  onClose(() => parts.accessWatch.stop()); // the reading ledger's last counts
   onClose(() => imap.stop()); // IMAP watchers end with the server
   if (cluster) onClose(() => cluster.stop());
   if (edge.enabled) onClose(() => edge.stop()); // package p-edge: samples and bans saved
@@ -128,8 +133,11 @@ function createApp(config, opts = {}) {
   if (billing) onClose(() => billing.stop());
   if (!opts.bus) onClose(() => { bus.stop().catch(() => {}); }); // the bus drains (its outbox keeps the rest)
   const closeServer = server.close.bind(server);
-  server.close = function (cb) { for (const fn of closers.slice().reverse()) fn(); return closeServer(cb); };
-  return { stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, pushHooks, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
+  server.close = function (cb) {
+    const left = closers.slice().reverse().map(fn => fn()); // what a closer still writes is waited for: nothing touches the data directory after cb
+    return closeServer(err => { Promise.allSettled(left).then(() => { if (cb) cb(err); }); });
+  };
+  return { accessWatch: parts.accessWatch, decoys: parts.decoys, stages: pipeline.names, routes, server, serverKey, tsec, store, service, broker, bus, busReady, mcp, caldav, integrations, omni, ws, nextcloud, webapp, pushHooks, eventStream, quota, converter, spaces, live, publish, signal, imap, devices, admin, oidc, ha, cluster, audit, edge, accounts, billing,
     // package o-ops: the limiters the metrics count (src/node-metrics.js), the request observer, draining (src/drain.js)
     limiters: { authFails, requests, perToken }, httpObs, setDraining: v => { draining = !!v; if (draining) for (const r of open) if (!r.headersSent) r.setHeader("Connection", "close"); }, draining: () => draining };
 }

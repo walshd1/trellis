@@ -359,7 +359,7 @@ const Importers = (() => {
   /** A Todoist export file name as its project name ("Errands [123].csv" → "Errands"). */
   function todoistProjectName(fileName) {
     let n = String(fileName || "").split(/[\\/]/).pop().replace(/\.csv$/i, "");
-    n = n.replace(/\s*\[\d+\]\s*$/, "").replace(/_/g, " ").trim();
+    n = n.replace(/(?<!\s)\s*\[\d+\]\s*$/, "").replace(/_/g, " ").trim();
     return n || "Todoist";
   }
 
@@ -731,6 +731,92 @@ const Importers = (() => {
   const MW_STATUSES = ["inbox", "next", "waiting", "someday", "reference", "done", "archived"];
   const MW_PRIORITY = { high: 3, medium: 2, low: 1, 1: 3, 2: 2, 3: 1, urgent: 4 };
 
+  /** The value of a column of one row by its name: trimmed, "" when the file has no such column or it says null. */
+  const mwColumn = (idx, row) => k => {
+    if (!(k in idx)) return "";
+    const v = String(row[idx[k]] == null ? "" : row[idx[k]]).trim();
+    return /^null$/i.test(v) ? "" : v;
+  };
+  /** The header's column names Mindwtr does not write → a warning. */
+  function mwUnknownColumns(header, p) {
+    const unknown = [];
+    header.forEach((h, i) => { const k = String(h).trim().toLowerCase(); if (k && !MW_COLUMNS.includes(k)) unknown.push(`column ${i + 1} (${String(h).trim()})`); });
+    if (unknown.length) p.warnings.push(`${plural(unknown.length, "unknown column")} ignored: ${locList(unknown)}.`);
+  }
+  /** The import id of a row: its ID, or a fingerprint of the file and the row. Null (and counted) for a repeated ID or a
+   *  row that was imported before. */
+  function mwIdentity(st, col, rowNo) {
+    const id = "id" in st.idx && col("id");
+    if (!id) {
+      const fp = `fp:${st.docHash}:${rowNo}`; if (!st.existingFps.has(fp)) return { importId: fp, importIdKind: "fingerprint" };
+      st.skippedExisting++; return null;
+    }
+    if (st.seenIds.has(id)) { st.dupIds++; return null; }
+    st.seenIds.add(id);
+    if (!st.existingIds.has(id)) return { importId: id, importIdKind: "id" };
+    st.skippedExisting++; return null;
+  }
+  /** Project, section and area; a section without a project is counted and dropped. */
+  function mwPlace(st, t, col) {
+    const projectName = col("project"), areaName = col("area"), sectionName = col("section");
+    const areaKey = areaName ? ensureArea(st.p, areaName) : undefined;
+    if (!projectName) { if (areaKey) t.areaKey = areaKey; if (sectionName) st.orphanSection++; return; }
+    const pr = ensureProject(st.p, projectName, areaKey);
+    t.projectKey = pr.key; if (sectionName) t.sectionKey = ensureSection(pr, sectionName);
+  }
+  const mwNames = (text, sigil) => uniqLower(text.split(/[,;]/).map((x) => x.trim().replace(sigil, "")));
+  /** Dates and status; without a status it follows from the completion dates and the project. */
+  function mwStatus(st, t, col, rowNo) {
+    const date = (k, instant) => {
+      const raw = col(k); if (!raw) return null;
+      const d = parseDate(raw, "YMD"); if (!d) { st.badDates.push(`row ${rowNo} column ${st.idx[k] + 1}`); return null; }
+      return instant ? d.ms : d.value;
+    };
+    t.start = date("start date"); t.due = date("due date"); t.reviewAt = date("review date");
+    const completedAt = date("completed at", true), cancelledAt = date("cancelled at", true), createdAt = date("created at", true);
+    if (createdAt != null) t.createdAt = createdAt;
+    const s = col("status").toLowerCase();
+    if (!s) t.status = cancelledAt != null ? "archived" : completedAt != null ? "done" : col("project") ? "next" : "inbox";
+    else if (MW_STATUSES.includes(s)) t.status = s;
+    else { t.status = "inbox"; st.badStatus++; }
+    if (cancelledAt != null && t.status === "archived") { t.cancelled = true; t.archivedAt = cancelledAt; t.completedAt = null; }
+    else if (completedAt != null && (t.status === "done" || t.status === "archived")) t.completedAt = completedAt;
+  }
+  /** Checklist lines ("[x] item", one per line or split by |) as steps. */
+  function mwSteps(t, checklist) {
+    for (let item of checklist.split(/\r\n|\n|\r|\|/)) {
+      item = item.trim(); if (!item) continue;
+      const m = /^\[([ xX]?)\]\s*/.exec(item);
+      addStep(t, m ? item.slice(m[0].length) : item, !!(m && /x/i.test(m[1])));
+    }
+    if (checklist && t.steps.length) t.taskMode = "list";
+  }
+  /** One row of the file → a task in the plan, or a count of why not. */
+  function mwRow(st, row, rowNo) {
+    const col = mwColumn(st.idx, row), title = col("title"); if (!title) { st.noTitle++; return; }
+    const id = mwIdentity(st, col, rowNo); if (!id) return;
+    const t = Object.assign(baseTask(st.p, title), id); t.notes = col("description");
+    mwPlace(st, t, col);
+    t.contexts = mwNames(col("contexts"), /^@/); t.tags = mwNames(col("tags"), /^#/); t.assignee = col("assigned to");
+    t.priority = MW_PRIORITY[col("priority").toLowerCase()] || 0;
+    const energy = col("energy").toLowerCase(); t.energy = ["low", "medium", "high"].includes(energy) ? energy : null;
+    mwStatus(st, t, col, rowNo); mwSteps(t, col("checklist"));
+    t.location = col("location"); const order = parseFloat(col("order")); t.order = Number.isFinite(order) ? order : null;
+    const rule = col("recurrence"), res = rule && rruleToRule(rule);
+    if (res && res.rule) t.recurrence = res.rule; else if (res) st.badRecur.push(rowNo);
+    st.p.tasks.push(t);
+  }
+  /** What could not be taken over as it was. */
+  function mwWarnings({ p, badStatus, orphanSection, badRecur, badDates, dupIds, noTitle, skippedExisting }) {
+    const warn = (n, text) => { if (n) p.warnings.push(text()); };
+    warn(badStatus, () => `${plural(badStatus, "status", "statuses")} could not be mapped and were imported to Inbox.`);
+    warn(orphanSection, () => `${plural(orphanSection, "Section value")} ignored because the row had no Project.`);
+    warn(badRecur.length, () => `${plural(badRecur.length, "Recurrence rule")} could not be understood; those tasks arrived without a repeat (rows ${badRecur.slice(0, 3).join(", ")}${badRecur.length > 3 ? ", …" : ""}).`);
+    warn(badDates.length, () => `${plural(badDates.length, "date value")} could not be parsed and ${badDates.length === 1 ? "was" : "were"} skipped: ${locList(badDates)}.`);
+    warn(dupIds, () => `${plural(dupIds, "row")} dropped because the ID repeated an earlier row.`);
+    warn(noTitle, () => `${plural(noTitle, "row")} with an empty title skipped.`);
+    warn(skippedExisting, () => `${plural(skippedExisting, "row")} skipped because ${skippedExisting === 1 ? "it was" : "they were"} already imported.`);
+  }
   /**
    * Mindwtr CSV import.
    * ctx: { existingIds:Set, existingFingerprints:Set, fileName? }
@@ -738,124 +824,18 @@ const Importers = (() => {
    * the app stores these to make re-imports idempotent.
    */
   function mindwtrCSV(text, ctx = {}) {
-    const existingIds = ctx.existingIds || new Set();
-    const existingFps = ctx.existingFingerprints || new Set();
     text = stripBOM(String(text || ""));
-    const rows = parseCSV(text);
-    const hi = rows.findIndex((r) => !isBlankRow(r));
-    if (hi < 0) return { error: "The CSV file is empty." };
-    const idx = headerIndex(rows[hi]);
-    if (!("title" in idx)) return { error: "The CSV has no Title column." };
-    const p = newPlan();
-    if (rows.unclosed) p.warnings.push("The CSV ended with an unclosed quoted field and was imported best-effort.");
-    const unknown = [];
-    rows[hi].forEach((h, i) => { const k = String(h).trim().toLowerCase(); if (k && !MW_COLUMNS.includes(k)) unknown.push(`column ${i + 1} (${String(h).trim()})`); });
-    if (unknown.length) p.warnings.push(`${plural(unknown.length, "unknown column")} ignored: ${locList(unknown)}.`);
-
-    const docHash = fnv1a((ctx.fileName ? ctx.fileName + "\n" : "") + text);
-    const hasIdCol = "id" in idx;
-    const seenIds = new Set();
-    let badStatus = 0, orphanSection = 0, noTitle = 0, dupIds = 0, skippedExisting = 0;
-    const badDates = [], badRecur = [];
-
-    for (let ri = hi + 1; ri < rows.length; ri++) {
-      const r = rows[ri];
-      if (isBlankRow(r)) continue;
-      const rowNo = ri + 1;
-      const col = (k) => {
-        if (!(k in idx)) return "";
-        const v = String(r[idx[k]] == null ? "" : r[idx[k]]).trim();
-        return /^null$/i.test(v) ? "" : v;
-      };
-      const title = col("title");
-      if (!title) { noTitle++; continue; }
-      let importId, kind;
-      if (hasIdCol && col("id")) {
-        importId = col("id"); kind = "id";
-        if (seenIds.has(importId)) { dupIds++; continue; }
-        seenIds.add(importId);
-        if (existingIds.has(importId)) { skippedExisting++; continue; }
-      } else {
-        importId = `fp:${docHash}:${rowNo}`; kind = "fingerprint";
-        if (existingFps.has(importId)) { skippedExisting++; continue; }
-      }
-      const t = baseTask(p, title);
-      t.importId = importId;
-      t.importIdKind = kind;
-      t.notes = col("description");
-
-      const date = (k, instant) => {
-        const raw = col(k);
-        if (!raw) return null;
-        const d = parseDate(raw, "YMD");
-        if (!d) { badDates.push(`row ${rowNo} column ${idx[k] + 1}`); return null; }
-        return instant ? d.ms : d.value;
-      };
-
-      const projectName = col("project"), areaName = col("area"), sectionName = col("section");
-      const areaKey = areaName ? ensureArea(p, areaName) : undefined;
-      if (projectName) {
-        const pr = ensureProject(p, projectName, areaKey);
-        t.projectKey = pr.key;
-        if (sectionName) t.sectionKey = ensureSection(pr, sectionName);
-      } else {
-        if (areaKey) t.areaKey = areaKey;
-        if (sectionName) orphanSection++;
-      }
-
-      t.contexts = uniqLower(col("contexts").split(/[,;]/).map((x) => x.trim().replace(/^@/, "")));
-      t.tags = uniqLower(col("tags").split(/[,;]/).map((x) => x.trim().replace(/^#/, "")));
-      t.assignee = col("assigned to");
-      t.priority = MW_PRIORITY[col("priority").toLowerCase()] || 0;
-      const en = col("energy").toLowerCase();
-      t.energy = ["low", "medium", "high"].includes(en) ? en : null;
-      t.start = date("start date");
-      t.due = date("due date");
-      t.reviewAt = date("review date");
-      const completedAt = date("completed at", true);
-      const cancelledAt = date("cancelled at", true);
-      const createdAt = date("created at", true);
-      if (createdAt != null) t.createdAt = createdAt;
-
-      const st = col("status").toLowerCase();
-      if (!st) t.status = cancelledAt != null ? "archived" : completedAt != null ? "done" : projectName ? "next" : "inbox";
-      else if (MW_STATUSES.includes(st)) t.status = st;
-      else { t.status = "inbox"; badStatus++; }
-      if (cancelledAt != null && t.status === "archived") {
-        t.cancelled = true; t.archivedAt = cancelledAt; t.completedAt = null;
-      } else if (completedAt != null && (t.status === "done" || t.status === "archived")) {
-        t.completedAt = completedAt;
-      }
-
-      const cl = col("checklist");
-      if (cl) {
-        for (let item of cl.split(/\r\n|\n|\r|\|/)) {
-          item = item.trim();
-          if (!item) continue;
-          const m = /^\[([ xX]?)\]\s*/.exec(item);
-          addStep(t, m ? item.slice(m[0].length) : item, !!(m && /x/i.test(m[1])));
-        }
-        if (t.steps.length) t.taskMode = "list";
-      }
-      t.location = col("location");
-      const order = parseFloat(col("order"));
-      t.order = Number.isFinite(order) ? order : null;
-
-      const rec = col("recurrence");
-      if (rec) {
-        const res = rruleToRule(rec);
-        if (res.rule) t.recurrence = res.rule;
-        else badRecur.push(rowNo);
-      }
-      p.tasks.push(t);
-    }
-    if (badStatus) p.warnings.push(`${plural(badStatus, "status", "statuses")} could not be mapped and were imported to Inbox.`);
-    if (orphanSection) p.warnings.push(`${plural(orphanSection, "Section value")} ignored because the row had no Project.`);
-    if (badRecur.length) p.warnings.push(`${plural(badRecur.length, "Recurrence rule")} could not be understood; those tasks arrived without a repeat (rows ${badRecur.slice(0, 3).join(", ")}${badRecur.length > 3 ? ", …" : ""}).`);
-    if (badDates.length) p.warnings.push(`${plural(badDates.length, "date value")} could not be parsed and ${badDates.length === 1 ? "was" : "were"} skipped: ${locList(badDates)}.`);
-    if (dupIds) p.warnings.push(`${plural(dupIds, "row")} dropped because the ID repeated an earlier row.`);
-    if (noTitle) p.warnings.push(`${plural(noTitle, "row")} with an empty title skipped.`);
-    if (skippedExisting) p.warnings.push(`${plural(skippedExisting, "row")} skipped because ${skippedExisting === 1 ? "it was" : "they were"} already imported.`);
+    const rows = parseCSV(text), hi = rows.findIndex((r) => !isBlankRow(r)); if (hi < 0) return { error: "The CSV file is empty." };
+    const idx = headerIndex(rows[hi]); if (!("title" in idx)) return { error: "The CSV has no Title column." };
+    const p = newPlan(); if (rows.unclosed) p.warnings.push("The CSV ended with an unclosed quoted field and was imported best-effort.");
+    mwUnknownColumns(rows[hi], p);
+    const st = {
+      p, idx, docHash: fnv1a((ctx.fileName ? ctx.fileName + "\n" : "") + text), seenIds: new Set(),
+      existingIds: ctx.existingIds || new Set(), existingFps: ctx.existingFingerprints || new Set(),
+      badStatus: 0, orphanSection: 0, noTitle: 0, dupIds: 0, skippedExisting: 0, badDates: [], badRecur: [],
+    };
+    for (let ri = hi + 1; ri < rows.length; ri++) if (!isBlankRow(rows[ri])) mwRow(st, rows[ri], ri + 1);
+    mwWarnings(st);
     return finish(p);
   }
 
@@ -1027,7 +1007,7 @@ const Importers = (() => {
         t.status = "done"; t.completedAt = x ? new Date(x.value.length > 10 ? x.value : x.value + "T12:00").getTime() : now.getTime();
       }
       const av = get(r, "assignee");
-      if (av) t.assignee = av.split(/\s*[,;]\s*/)[0];
+      if (av) t.assignee = av.split(/(?:(?<!\s)\s+)?[,;]\s*/)[0];
       const rem = get(r, "reminder");
       if (rem) {
         const x = d(rem);

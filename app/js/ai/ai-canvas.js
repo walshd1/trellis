@@ -57,7 +57,7 @@
   /* ---------- make it real ---------- */
   const OUT = /^(#|data:image\/(png|jpe?g|gif|webp);)/i;
   // escapes decoded first (u\72l(, image\-set(; security review v80), then image-set() and friends go like in CSS snippets
-  const cssClean = s => String(s || "").replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|-moz-binding|behavior\s*:/gi, "x-blocked(").replace(/@import[^;]*;?/gi, "").replace(/url\((?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
+  const cssClean = s => String(s || "").replace(/\\([0-9a-fA-F]{1,6})[ \t\r\n\f]?/g, (m, h) => { const c = String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff) || 0xfffd); return /["'\\{}\n\r\f]/.test(c) ? m : c; }).replace(/\\([^0-9a-fA-F\n\r\f"'\\])/g, "$1").replace(/(-webkit-)?image-set\(|\bimage\(|cross-fade\(|element\(|-moz-binding|behavior\s*:/gi, "x-blocked(").replace(/@import[^;]*;?/gi, "").replace(/url\((?!data:image\/(?:png|jpe?g|gif|webp);)(?<!url\((?!data:image\/(?:png|jpe?g|gif|webp);)[^)]*?url\()[^)]*\)/gi, "none").replace(/expression\s*\(/gi, "(");
   /** A model's HTML → a document with no script, frame, form, outside address or event handler, and a CSP that blocks every load. */
   function cleanHTML(raw) {
     const d = new DOMParser().parseFromString(String(raw || "").replace(/^\s*```(?:html)?\s*\n?|\n?```\s*$/g, ""), "text/html");
@@ -77,7 +77,7 @@
     const doc = cleanHTML(out); real = { html: doc, pid: R.st && R.st.pid, at: besideSel() }; B.test.real = doc;
     openModal(String(html`<h2>${L("wbReal", "Make it real (AI)")}</h2><p class="sub">${L("realSub", "Preview: scripts and outside content are blocked.")}</p><iframe class="aib-real" sandbox="" referrerpolicy="no-referrer" title="${LX("ux.notesPreview", "Preview")}"></iframe>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("afa.close", "Close")}</button><button type="button" class="btn" data-act="aib-real-dl">${LX("vx.download", "Download")}</button><button type="button" class="btn primary" data-act="aib-real-note">${L("asNote", "Add as a note")}</button></div>`));
-    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) fr.srcdoc = doc;
+    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) NoCode.frame(fr, doc);
   }
   /* the DOM safety net (js/security/sanitizer.js) removes every iframe it is not told about: this one has no src, an empty
      sandbox (no scripts, no same origin) and exactly the cleaned document as srcdoc */
@@ -154,7 +154,7 @@
     try {
       B.test.prompts.push(qs);
       const out = String(await a.ask([{ role: "user", content: "I will send a picture." }, { role: "assistant", content: "Send it." }, { role: "user", content: blk }], { system: "Reply with only valid JSON, no prose and no code fences." }));
-      const m = /\{[\s\S]*\}/.exec(out); const j = m ? SafeJSON.or(m[0], {}, { maxBytes: 4194304, maxDepth: 64 }) || {} : {}; const n = (v, lo, hi, d) => (typeof v === "number" && isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
+      const m = /\{(?<!\{[\s\S]*?\{)[\s\S]*\}/.exec(out); const j = m ? SafeJSON.or(m[0], {}, { maxBytes: 4194304, maxDepth: 64 }) || {} : {}; const n = (v, lo, hi, d) => (typeof v === "number" && isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v))) : d);
       TU.o = { b: n(j.brightness, 50, 150, 100), c: n(j.contrast, 50, 150, 100), s: n(j.saturation, 0, 200, 100), w: n(j.warmth, -50, 50, 0), sh: n(j.sharpen, 0, 100, 0), style: STYLES.some(x => x[0] === j.style) ? j.style : "none" };
       drawTU(B.line(j.why, 300));
     } catch (e) { if (why) why.textContent = B.errMsg(e); el.disabled = false; }

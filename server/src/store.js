@@ -83,6 +83,7 @@ class Store {
        being the entries the changes replaced (src/accounts.js: the libraries of accounts). A hook that throws fails the
        call. Register with the methods of the same names. */
     this.secretHooks = { options: [], created: [], revoked: [], filters: [], changed: [] };
+    this.planted = new Map(); // sha256 → entry: known to this process only, never written (src/decoy.js)
     /* onUpdated(ns, result) runs, in order of registration, after each update() that resolves (src/push-hooks.js: the
        outgoing webhooks of every write path); a hook that throws fails the call */
     this.updateHooks = [];
@@ -303,7 +304,7 @@ class Store {
   async lookupSecret(plain) {
     if (typeof plain !== "string" || plain.length < 16 || plain.length > 256) return null;
     const all = await this.loadSecrets();
-    const hit = all[sha256(plain)];
+    const hit = all[sha256(plain)] || this.planted.get(sha256(plain));
     let e = hit ? Object.assign({}, hit) : null;
     for (const f of this.secretHooks.filters) { if (!e) break; e = await f(e); }
     return e || null;

@@ -69,7 +69,7 @@
   ACT["edg-ai-list"] = async () => {
     R.closeMenus(); const sts = sel().filter(e => e.type === "sticky").sort((a, b) => a.y - b.y || a.x - b.x); const items = sts.map(e => String(e.text || "").replace(/\s+/g, " ").trim()).filter(Boolean); if (!items.length) return;
     let md = items.map(t => "- " + t).join("\n");
-    if (aiOk()) { const out = await askOrNull(`Turn these sticky notes into one tidy Markdown bulleted list, grouping duplicates. Reply with only the list.\n\n${md}`); if (out && /^\s*[-*]/m.test(out)) md = out; }
+    if (aiOk()) { const out = await askOrNull(`Turn these sticky notes into one tidy Markdown bulleted list, grouping duplicates. Reply with only the list.\n\n${md}`); if (out && /^(?<!^\s*?\n)\s*[-*]/m.test(out)) md = out; } // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
     if (!st()) return; const b = besideSel(360, 40 + 26 * md.split("\n").length);
     R.add([{ id: R.newId(), type: "note", x: b.x, y: b.y, w: 360, h: b.h, md: md.slice(0, 20000) }], { label: "list" });
     Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(md)).catch(() => {});

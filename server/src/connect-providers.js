@@ -85,47 +85,76 @@ function checkConst(v, type, where) {
   if (type === "string-array" && Array.isArray(v) && v.length <= LIMITS.itemsMax && v.every(x => text(x) && x.length <= LIMITS.itemMax)) return v.slice();
   throw new ManifestError(where, `must be a plain ${type} literal (templates and expressions are not supported)`);
 }
+/** The input fields an operation declares → {name: its checked declaration}. */
+function checkInput(input, where) {
+  const fields = {};
+  if (input === undefined) return fields;
+  only(input, ["fields"], where);
+  if (!isObj(input.fields)) throw new ManifestError(where + ".fields", "must be an object");
+  const names = Object.keys(input.fields);
+  if (names.length > LIMITS.fields) throw new ManifestError(where + ".fields", `at most ${LIMITS.fields} fields`);
+  for (const k of names) { if (!FIELD_RE.test(k)) throw new ManifestError(where + ".fields", `"${k.slice(0, 40)}" is not a field name (letters, digits, _)`); fields[k] = checkField(input.fields[k], `${where}.fields.${k}`); }
+  return fields;
+}
+/* What some targets need beyond their type. literal(v): whether a {const} may be v; field(f): whether an input field
+   declared as f may fill it; each with what the manifest's author is told otherwise. */
+const TARGET_RULES = {
+  status: {
+    literal: v => STATUSES.includes(v), literalNo: "a connector may set status to " + STATUSES.join(", "),
+    field: f => !!f.enum && f.enum.every(x => STATUSES.includes(x)), fieldNo: "a status field needs an enum of " + STATUSES.join(", "),
+  },
+  priority: {
+    literal: v => v >= 0 && v <= 5, literalNo: "priority is 0 to 5",
+    field: f => f.min >= 0 && f.max <= 5, fieldNo: "a priority field needs min 0 and max 5",
+  },
+};
+/** One entry of a map: target k (of type) filled from v → {from} or {const}, checked. fields: the declared input. */
+function checkMapping(k, v, type, fields, w) {
+  if (!isObj(v) || Object.keys(v).length !== 1 || !(Object.hasOwn(v, "from") || Object.hasOwn(v, "const"))) throw new ManifestError(w, 'must be exactly {"from": "<input field>"} or {"const": <literal>}');
+  const rule = Object.hasOwn(TARGET_RULES, k) ? TARGET_RULES[k] : null;
+  if (!Object.hasOwn(v, "from")) {
+    const literal = checkConst(v.const, type, w + ".const");
+    if (rule && !rule.literal(literal)) throw new ManifestError(w + ".const", rule.literalNo);
+    return { const: literal };
+  }
+  const src = v.from;
+  if (typeof src !== "string" || !Object.hasOwn(fields, src)) throw new ManifestError(w + ".from", "must name a declared input field (no paths or expressions)");
+  if (fields[src].type !== type) throw new ManifestError(w + ".from", `a ${fields[src].type} field cannot fill ${k} (${type})`);
+  if (rule && !rule.field(fields[src])) throw new ManifestError(w + ".from", rule.fieldNo);
+  return { from: src };
+}
+const MUST_MAP = { "task.create": "title", "comment.create": "text" };
+/** An operation's map → {target: {from} | {const}}, checked. */
+function checkMap(name, def, fields, where) {
+  const targets = TARGETS[name], map = {};
+  if (!isObj(def) || !Object.keys(def).length) throw new ManifestError(where, "must map at least one field");
+  if (Object.keys(def).length > LIMITS.map) throw new ManifestError(where, `at most ${LIMITS.map} entries`);
+  for (const [k, v] of Object.entries(def)) {
+    const w = `${where}.${k.slice(0, 40)}`;
+    if (!Object.hasOwn(targets, k)) throw new ManifestError(w, "not a field a connector may set (" + Object.keys(targets).join(", ") + ")");
+    map[k] = checkMapping(k, v, targets[k], fields, w);
+  }
+  const must = MUST_MAP[name];
+  if (must && !map[must]) throw new ManifestError(where, `${name} must map ${must}`);
+  return map;
+}
+/** The input field that holds the id of the task to change, for the operations that change one; null for the others. */
+function checkTarget(name, target, fields, map, where) {
+  if (name !== "task.update-own" && name !== "comment.create") {
+    if (target !== undefined) throw new ManifestError(where, "only task.update-own and comment.create take a target");
+    return null;
+  }
+  if (typeof target !== "string" || !Object.hasOwn(fields, target) || fields[target].type !== "string" || !fields[target].required) throw new ManifestError(where, "must name a required string input field holding the task id");
+  if (Object.values(map).some(m => m.from === target)) throw new ManifestError(where, "the task id field is not mapped onto the task");
+  return target;
+}
 /** One operation's definition → its checked, frozen form {input:{fields}, map, target, records, schema}. */
 function checkOperation(name, def, where) {
   only(def, ["input", "map", "target", "records"], where);
-  const targets = TARGETS[name];
-  const fields = {};
-  if (def.input !== undefined) {
-    only(def.input, ["fields"], where + ".input");
-    if (!isObj(def.input.fields)) throw new ManifestError(where + ".input.fields", "must be an object");
-    const names = Object.keys(def.input.fields);
-    if (names.length > LIMITS.fields) throw new ManifestError(where + ".input.fields", `at most ${LIMITS.fields} fields`);
-    for (const k of names) { if (!FIELD_RE.test(k)) throw new ManifestError(where + ".input.fields", `"${k.slice(0, 40)}" is not a field name (letters, digits, _)`); fields[k] = checkField(def.input.fields[k], `${where}.input.fields.${k}`); }
-  }
-  const map = {};
-  if (name === "ping") { if (def.map !== undefined || def.target !== undefined || def.records !== undefined || Object.keys(fields).length) throw new ManifestError(where, "ping takes no input, map or target"); }
-  else {
-    if (!isObj(def.map) || !Object.keys(def.map).length) throw new ManifestError(where + ".map", "must map at least one field");
-    if (Object.keys(def.map).length > LIMITS.map) throw new ManifestError(where + ".map", `at most ${LIMITS.map} entries`);
-    for (const [k, v] of Object.entries(def.map)) {
-      const w = `${where}.map.${k.slice(0, 40)}`;
-      if (!Object.hasOwn(targets, k)) throw new ManifestError(w, "not a field a connector may set (" + Object.keys(targets).join(", ") + ")");
-      if (!isObj(v) || Object.keys(v).length !== 1 || !(Object.hasOwn(v, "from") || Object.hasOwn(v, "const"))) throw new ManifestError(w, 'must be exactly {"from": "<input field>"} or {"const": <literal>}');
-      if (Object.hasOwn(v, "from")) {
-        const src = v.from;
-        if (typeof src !== "string" || !Object.hasOwn(fields, src)) throw new ManifestError(w + ".from", "must name a declared input field (no paths or expressions)");
-        if (fields[src].type !== targets[k] && !(targets[k] === "integer" && fields[src].type === "integer")) throw new ManifestError(w + ".from", `a ${fields[src].type} field cannot fill ${k} (${targets[k]})`);
-        map[k] = { from: src };
-      } else map[k] = { const: checkConst(v.const, targets[k], w + ".const") };
-      if (k === "status" && map[k].const !== undefined && !STATUSES.includes(map[k].const)) throw new ManifestError(w + ".const", "a connector may set status to " + STATUSES.join(", "));
-      if (k === "status" && map[k].from && !(fields[map[k].from].enum && fields[map[k].from].enum.every(x => STATUSES.includes(x)))) throw new ManifestError(w + ".from", "a status field needs an enum of " + STATUSES.join(", "));
-      if (k === "priority" && map[k].const !== undefined && !(map[k].const >= 0 && map[k].const <= 5)) throw new ManifestError(w + ".const", "priority is 0 to 5");
-      if (k === "priority" && map[k].from && !(fields[map[k].from].min >= 0 && fields[map[k].from].max <= 5)) throw new ManifestError(w + ".from", "a priority field needs min 0 and max 5");
-    }
-    if (name === "task.create" && !map.title) throw new ManifestError(where + ".map", "task.create must map title");
-    if (name === "comment.create" && !map.text) throw new ManifestError(where + ".map", "comment.create must map text");
-  }
-  let target = null;
-  if (name === "task.update-own" || name === "comment.create") {
-    if (typeof def.target !== "string" || !Object.hasOwn(fields, def.target) || fields[def.target].type !== "string" || !fields[def.target].required) throw new ManifestError(where + ".target", "must name a required string input field holding the task id");
-    if (Object.values(map).some(m => m.from === def.target)) throw new ManifestError(where + ".target", "the task id field is not mapped onto the task");
-    target = def.target;
-  } else if (def.target !== undefined) throw new ManifestError(where + ".target", "only task.update-own and comment.create take a target");
+  const fields = checkInput(def.input, where + ".input");
+  if (name === "ping" && (def.map !== undefined || def.target !== undefined || def.records !== undefined || Object.keys(fields).length)) throw new ManifestError(where, "ping takes no input, map or target");
+  const map = name === "ping" ? {} : checkMap(name, def.map, fields, where + ".map");
+  const target = checkTarget(name, def.target, fields, map, where + ".target");
   const records = def.records === undefined ? "own" : def.records;
   if (!["own", "project"].includes(records) || (records !== "own" && !target)) throw new ManifestError(where + ".records", 'must be "own" (records this connection created) or "project" (an update or comment within the connection\'s projects)');
   return Object.freeze({ input: { fields }, map, target, records, schema: compileInput(fields) });

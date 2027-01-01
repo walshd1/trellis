@@ -55,7 +55,7 @@ const built = {
   govOidc: P.PROFILES.govOidc(config), oidc: P.PROFILES.oidc(config), googleOAuth: P.PROFILES.googleOAuth("oauth2.googleapis.com"), workspaceProvider: P.PROFILES.workspaceProvider(["graph.lan"]),
   workspaceChat: P.PROFILES.workspaceChat(config), webdav: P.PROFILES.webdav(config, ["dav.lan"], lookup), prs: P.PROFILES.prs(["git.lan"], lookup),
   unsplash: P.PROFILES.unsplash(lookup), ics: P.PROFILES.ics(config, lookup), imap: P.PROFILES.imap(lookup),
-  stripe: P.PROFILES.stripe("api.stripe.com", 20000),
+  stripe: P.PROFILES.stripe("api.stripe.com", 20000), auditHead: P.PROFILES.auditHead("log.lan"),
 };
 
 test("FP-02 every profile names its allow-list and its limits", () => {
@@ -71,12 +71,14 @@ test("FP-02 every profile names its allow-list and its limits", () => {
   assert.deepEqual(built.govOidc.allowHosts, ["idp.lan"]); assert.deepEqual(built.oidc.allowHosts, ["idp.lan"]); assert.equal(built.oidc.redirect, "error"); assert.deepEqual(built.ics.allowHosts, ["ics.lan"]);
   assert.deepEqual(built.googleOAuth.allowHosts, ["oauth2.googleapis.com"]); assert.deepEqual(P.PROFILES.googleOAuth("").allowHosts, []);
   assert.deepEqual(P.PROFILES.hook({}, null).allowHosts, []);
-  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", oidc: "oidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch", stripe: "stripeFetch" };
+  const ctor = { hook: "hookFetch", hookBefore: "hookBeforeFetch", sources: "sourceFetch", nextcloud: "nextcloudFetch", omniproject: "omniprojectFetch", notify: "notifyFetch", govOidc: "govOidcFetch", oidc: "oidcFetch", googleOAuth: "googleOAuthFetch", workspaceProvider: "workspaceProviderFetch", workspaceChat: "workspaceChatFetch", webdav: "webdavFetch", prs: "prsFetch", unsplash: "unsplashFetch", ics: "icsFetch", imap: "imapFetch", stripe: "stripeFetch", auditHead: "auditHeadFetch" };
   for (const name of Object.keys(P.PROFILES)) assert.equal(typeof P[ctor[name]], "function", name);
   assert.equal(typeof P.hookFetch(config, lookup).fetch, "function");
 });
 
 test("FP-03 the limits the modules used before", () => {
+  // the one profile TRELLIS_SYNC_OUTGOING_HOSTS leaves alone: the operator's own address for the audit log's hash
+  assert.deepEqual(Object.keys(built).filter(n => built[n].own), ["auditHead"]); assert.equal(built.auditHead.redirect, "error");
   const pick = o => ({ redirect: o.redirect, timeoutMs: o.timeoutMs, maxBytes: o.maxBytes, agent: o.agent, allowEnv: o.allowEnv, httpsOnly: o.httpsOnly });
   assert.deepEqual(pick(built.hook), { redirect: "manual", timeoutMs: 10000, maxBytes: 256 * 1024, agent: "TrellisSync-Webhooks/1", allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", httpsOnly: undefined });
   assert.deepEqual(pick(built.hookBefore), { redirect: "manual", timeoutMs: 3000, maxBytes: 64 * 1024, agent: "TrellisSync-Webhooks/1", allowEnv: "TRELLIS_SYNC_HOOK_ALLOW_HOSTS", httpsOnly: undefined });

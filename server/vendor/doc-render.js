@@ -16,33 +16,92 @@ function safeSvg(u, max) {
 }
 const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"><img alt="${esc(alt || "")}" src="${esc(s)}"></div>` : ""; };
 const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
-const slug = t => String(t || "").toLowerCase().split(/<[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
+const slug = t => String(t || "").toLowerCase().split(/<(?<!<[^>]*?<)[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|(?<!-)-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
+
+function ahead(s, re) { let at = -1; return ( from) => { if (at < from) { re.lastIndex = from; const m = re.exec(s); at = m ? m.index : s.length; } return at; }; }
+function between(s, open, close, fn, min = 0) {
+  let out = "", done = 0, m; const gone = new Set();
+  while ((m = open.exec(s))) {
+    const re = close(m), from = m.index + m[0].length;
+    re.lastIndex = from + min; const e = gone.has(re.source) ? null : re.exec(s);
+    if (!e) { gone.add(re.source); open.lastIndex = m.index + 1; continue; }
+    out += s.slice(done, m.index) + fn(s.slice(from, e.index), m); done = open.lastIndex = e.index + e[0].length;
+  }
+  return out + s.slice(done);
+}
+function codeSpans(s, fn) {
+  const runs = [...s.matchAll(/`+/g)].map(m => ({ at: m.index, n: m[0].length })); if (runs.length < 2) return s;
+  const ends = new Map();
+  for (let i = runs.length - 1; i > 0; i--) if (s[runs[i].at - 1] !== "\n") { const l = ends.get(runs[i].n); if (l) l.push(i); else ends.set(runs[i].n, [i]); }
+  let out = "", done = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const from = runs[i].at + runs[i].n; if (s[from] === "\n") continue;
+    for (let n = runs[i].n; n > 0; n--) {
+      const l = ends.get(n); while (l && l.length && l[l.length - 1] <= i) l.pop();
+      if (!l || !l.length) continue;
+      const end = l[l.length - 1]; out += s.slice(done, from - n) + fn(s.slice(from, runs[end].at)); done = runs[end].at + n; i = end; break;
+    }
+  }
+  return out + s.slice(done);
+}
+function tokens(s, fn) {
+  const stop = ahead(s, /[\]\n]/g), bar = ahead(s, /\|/g); let out = "", done = 0;
+  for (let i = s.indexOf("[["); i >= 0;) {
+    const from = i + 2, end = stop(from);
+    if (!s.startsWith("]]", end)) { i = s.indexOf("[[", Math.max(end, i + 1)); continue; }
+    const p = bar(from), r = fn(s.slice(from, end), p < end ? p - from : -1);
+    if (r === null) { i = s.indexOf("[[", i + 1); continue; }
+    out += s.slice(done, i) + r; done = end + 2; i = s.indexOf("[[", done);
+  }
+  return out + s.slice(done);
+}
+function dropLinks(s) {
+  const stop = ahead(s, /\]/g), close = ahead(s, /\)/g); let out = "", done = 0;
+  for (let i = s.indexOf("["); i >= 0;) {
+    const end = stop(i + 1), to = s[end + 1] === "(" ? close(end + 2) : s.length;
+    if (to >= s.length) { i = s.indexOf("[", Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i > done && s[i - 1] === "!" ? i - 1 : i); done = to + 1; i = s.indexOf("[", done);
+  }
+  return out + s.slice(done);
+}
+function links(s, open, fn) {
+  const stop = ahead(s, /[\]\n]/g), gap = ahead(s, /[)\s]/g), title = /\s+"[^"\n]*"\)/y; let out = "", done = 0, tried = -1, to = 0;
+  for (let i = s.indexOf(open); i >= 0;) {
+    const from = i + open.length, end = stop(from), at = end + 2, e = s.startsWith("](", end) ? gap(at) : at;
+    if (e !== tried) { tried = e; title.lastIndex = e; to = s[e] === ")" ? e + 1 : title.test(s) ? title.lastIndex : 0; }
+    if (e === at || !to) { i = s.indexOf(open, Math.max(end, i + 1)); continue; }
+    out += s.slice(done, i) + fn(s.slice(from, end), s.slice(at, e)); done = to; i = s.indexOf(open, done);
+  }
+  return out + s.slice(done);
+}
 
 function inline(src, o) {
   let s = String(src || "");
   const keep = ([]); const K = ( h) => { keep.push(h); return "\u0001" + (keep.length - 1) + "\u0002"; };
-  s = s.split(/<!--[\s\S]*?-->/).join("").replace(/\u0001|\u0002/g, "");
-  s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
+  s = between(s, /<!--/g, () => /--!?>/g, () => "").replace(/\u0001|\u0002/g, "");
+  s = codeSpans(s, c => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
   s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));
-  s = s.replace(/\[\[page:[A-Za-z0-9_-]+(?:#[^|\]\n]*)?\|([^\]\n]*)\]\]/g, (m, l) => K(`<span class="mention">${esc(l)}</span>`)).replace(/\[\[page:[A-Za-z0-9_-][^\]\n]*\]\]/g, "").replace(/\[\[(?:view|prop):[^\]\n]*\]\]/g, "");
-  s = s.replace(/\[\[([^\]|\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => K(`<span class="mention">${esc(l || t)}</span>`));
+  const mention = ( c, pipe) => K(`<span class="mention">${esc(c.slice(pipe + 1))}</span>`);
+  s = tokens(s, (c, pipe) => { const m = pipe < 0 ? null : /^page:[A-Za-z0-9_-]+/.exec(c); return m && (pipe === m[0].length || c[m[0].length] === "#") ? mention(c, pipe) : null; });
+  s = tokens(s, c => (/^page:[A-Za-z0-9_-]/.test(c) ? "" : null)); s = tokens(s, c => (/^(?:view|prop):/.test(c) ? "" : null));
+  s = tokens(s, (c, pipe) => (c && pipe !== 0 && pipe !== c.length - 1 ? mention(c, pipe) : null));
   s = s.replace(/@(?:date|remind)\((\d{4}-\d{2}-\d{2})(?:[ T](\d{1,2}:\d{2}))?\)/g, (m, d, t) => K(`<span class="date">${esc(d + (t ? " " + t : ""))}</span>`));
-  s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
-  s = s.replace(/\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"[^"\n]*")?\)/g, (m, t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
+  s = links(s, "![", (alt, u) => { const cap = alt.split("|")[0]; const src = imgSrc(u, o); return K(src ? `<img src="${esc(src)}" alt="${esc(cap)}">` : `<span class="img-missing">${esc(cap || "image")}</span>`); });
+  s = links(s, "[", (t, u) => { const h = safeHref(u); return K(h ? `<a href="${esc(h)}" rel="nofollow noopener noreferrer ugc" target="_blank">${inlineText(t || h, o)}</a>` : esc(t)); });
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<>()"'`]+[^\s<>()"'`.,;:!?])/g, (m, p, u) => p + K(`<a href="${esc(u)}" rel="nofollow noopener noreferrer ugc" target="_blank">${esc(u)}</a>`));
   let h = esc(s);
-  h = h.replace(/&lt;(u|sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>")
-    .replace(/&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, "$1")
-    .replace(/&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, "<mark>$1</mark>")
+  h = between(h, /&lt;(u|sub|sup|kbd)&gt;/g, m => new RegExp(`&lt;/${m[1]}&gt;`, "g"), (t, m) => `<${m[1]}>${t}</${m[1]}>`);
+  h = between(h, /&lt;span class=&quot;afe-c-[a-z]+&quot;&gt;/g, () => /&lt;\/span&gt;/g, t => t);
+  h = between(h, /&lt;mark class=&quot;afe-bg-[a-z]+&quot;&gt;/g, () => /&lt;\/mark&gt;/g, t => `<mark>${t}</mark>`)
     .replace(/@status\([a-z]+\|([^()|\n]{1,60})\)/g, "<mark>$1</mark>")
     .replace(/&lt;br\s*\/?&gt;/g, "<br>");
-  h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/__(?=\S)([\s\S]*?\S)__/g, "<strong>$1</strong>")
-    .replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
+  h = between(h, /\*\*(?=\S)/g, () => /(?<=\S)\*\*/g, t => `<strong>${t}</strong>`, 1); h = between(h, /__(?=\S)/g, () => /(?<=\S)__/g, t => `<strong>${t}</strong>`, 1);
+  h = h.replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\w)/g, "$1<em>$2</em>").replace(/(^|[^\w])_(?=[^\s_])([^_\n]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>");
+  h = between(h, /~~(?=\S)/g, () => /(?<=\S)~~/g, t => `<del>${t}</del>`, 1).replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
   h = h.replace(/\n/g, "<br>");
   return h.replace(/\u0001(\d+)\u0002/g, (m, i) => keep[+i]);
 }
-const inlineText = (t, o) => inline(String(t).replace(/!?\[[^\]]*\]\([^)]*\)/g, ""), o);
+const inlineText = (t, o) => inline(dropLinks(String(t)), o);
 function imgSrc(u, o) {
   if (o && o.images && Object.prototype.hasOwnProperty.call(o.images, u)) return safeImg(o.images[u], o.maxImageBytes);
   return safeImg(u, o && o.maxImageBytes);
@@ -55,62 +114,106 @@ const cells = r => { let x = r.trim(); if (x.startsWith("|")) x = x.slice(1); if
 const stripMeta = t => { const m = /\s\^([a-z0-9]{4,12})\s*$/.exec(t); const id = m ? m[1] : ""; if (m) t = t.slice(0, m.index); return { t: t.replace(/(?<!\s)\s*<!-- align:(left|center|right) -->\s*$/, "").replace(/^[‎‏]/, ""), id }; };
 const idAttr = id => (id ? ` id="b-${esc(id.replace(/[^a-z0-9]/g, ""))}"` : "");
 function isStart(L, i) { const l = L[i]; return /^\s*(`{3,}|~{3,})/.test(l) || /^\s*\$\$/.test(l) || /^#{1,6}\s/.test(l) || HR.test(l) || /^\s{0,3}>/.test(l) || LIST.test(l) || /^\s*<\/?details\b/i.test(l) || /^:{3,}/.test(l) || (l.includes("|") && i + 1 < L.length && SEP.test(L[i + 1])); }
+function codeBlock(L, i, b) {
+  const m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(L[i]); if (!m) return null;
+  const f = m[1]; let j = i + 1; const body = []; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$");
+  while (j < b && !close.test(L[j])) body.push(L[j++]);
+  return { html: `<pre${m[2] ? ` data-lang="${esc(m[2].toLowerCase())}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`, next: Math.min(j + 1, b) };
+}
+function mathBlock(L, i, b) {
+  if (!/^\s*\$\$/.test(L[i])) return null;
+  let j = i; const body = [L[i].replace(/^\s*\$\$/, "")];
+  if (!/\$\$\s*$/.test(body[0]) || body[0].trim() === "") { j++; while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]); if (j < b) body.push(L[j].replace(/\$\$\s*$/, "")); }
+  return { html: `<pre class="math"><code>${esc(body.join("\n").replace(/\$\$\s*$/, "").trim())}</code></pre>`, next: j + 1 };
+}
+function headingBlock(L, i, b, o) {
+  const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); if (!m) return null;
+  const x = stripMeta(m[2].replace(/(?<!\s)\s+#+\s*$/, "")); const lv = m[1].length;
+  const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : "";
+  return { html: `<h${lv}${id}>${inline(x.t, o)}</h${lv}>`, next: i + 1 };
+}
+const ruleBlock = (L, i) => (HR.test(L[i]) ? { html: /^\s*\*\s+\*\s+\*\s*$/.test(L[i]) ? '<hr class="dots">' : "<hr>", next: i + 1 } : null);
+function detailsLines(L, j, b, found) {
+  const inner = []; let depth = 0;
+  const m = found === null && j < b ? /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]) : null; if (m) j++;
+  for (; j < b; j++) {
+    if (/^\s*<details\b/i.test(L[j])) depth++;
+    else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else { j++; break; } }
+    inner.push(L[j]);
+  }
+  return { summary: m ? m[1] : found || "", inner, next: j };
+}
+function detailsBlock(L, i, b, o, depth) {
+  const ln = L[i]; if (!/^\s*<details\b/i.test(ln)) return null;
+  const sm = /<summary>(?<!<summary>(?:(?!<\/summary>)[\s\S])*?<summary>)([\s\S]*?)<\/summary>/i.exec(ln);
+  const d = /<\/details>\s*$/i.test(ln) && sm
+    ? { summary: sm[1], inner: [ln.replace(/^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>/i, "").replace(/<\/details>\s*$/i, "")], next: i + 1 }
+    : detailsLines(L, i + 1, b, sm && sm[1]);
+  const hm = /^\s*<h([1-6])>([\s\S]*?)<\/h\1>\s*$/i.exec(d.summary);
+  const summary = hm ? `<span class="h${hm[1]}">${inline(hm[2], o)}</span>` : inline(d.summary, o);
+  return { html: `<details open><summary>${summary}</summary>${blocks(d.inner, 0, d.inner.length, o, depth + 1)}</details>`, next: d.next };
+}
+const strayDetailsEnd = (L, i) => (/^\s*<\/details>\s*$/i.test(L[i]) ? { html: null, next: i + 1 } : null);
+function colonFence(L, i, b, o) {
+  const m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(L[i]); if (!m) return null;
+  if (m[2].toLowerCase() !== "gallery") return { html: null, next: i + 1 };
+  let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; }
+  return { html: `<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`, next: j + 1 };
+}
+const tableMeta = ln => /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
+function tableClass(tm) {
+  const opts = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(",");
+  const cls = (opts.includes("hcol") ? " hc" : "") + (opts.includes("num") ? " nm" : "");
+  return cls ? ` class="${cls.trim()}"` : "";
+}
+function tableCell(tag, c, align, o) {
+  const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); if (s && !+s[1]) return "";
+  return `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${align ? ` style="text-align:${align}"` : ""}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`;
+}
+function tableBlock(L, i, b, o) {
+  const tm = tableMeta(L[i]), h0 = tm ? i + 1 : i;
+  if (!(h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1]))) return null;
+  const head = cells(L[h0]); const al = cells(L[h0 + 1]).map(( c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
+  let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
+  const noHead = head.every(( c) => !c);
+  const thead = noHead ? "" : `<thead><tr>${head.map((c, k) => tableCell("th", c, al[k], o)).join("")}</tr></thead>`;
+  const tbody = rows.map(r => `<tr>${head.map((_, k) => tableCell("td", r[k] || "", al[k], o)).join("")}</tr>`).join("");
+  return { html: `<div class="tw"><table${tableClass(tm)}>${thead}<tbody>${tbody}</tbody></table></div>`, next: j };
+}
+const strayTableMeta = (L, i) => (tableMeta(L[i]) ? { html: null, next: i + 1 } : null);
+function quoteBlock(L, i, b, o, depth) {
+  if (!/^\s{0,3}>/.test(L[i])) return null;
+  let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
+  const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
+  if (!cm) return { html: `<blockquote>${blocks(body, 0, body.length, o, depth + 1)}</blockquote>`, next: j };
+  const rest = [cm[2]].concat(body.slice(1));
+  return { html: `<aside class="callout c-${esc(cm[1].toLowerCase())}">${blocks(rest, 0, rest.length, o, depth + 1)}</aside>`, next: j };
+}
+const listBlock = (L, i, b, o) => (LIST.test(L[i]) ? list(L, i, b, o) : null);
+function imageBlock(L, i, b, o) {
+  const m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/.exec(L[i]); if (!m) return null;
+  const cap = esc(m[1].split("|")[0]), src = imgSrc(m[2], o);
+  return { html: src ? `<figure><img src="${esc(src)}" alt="${cap}">${cap ? `<figcaption>${cap}</figcaption>` : ""}</figure>` : `<p class="img-missing">${cap || "image"}</p>`, next: i + 1 };
+}
+const tocBlock = (L, i) => (/^\s*\[\[toc\]\]\s*$/.test(L[i]) ? { html: "\u0003TOC\u0003", next: i + 1 } : null);
+function paragraphBlock(L, i, b, o) {
+  const para = [L[i]]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
+  const x = stripMeta(para.join("\n"));
+  return { html: x.t.trim() ? `<p${idAttr(x.id)}>${inline(x.t, o)}</p>` : null, next: j };
+}
+const BLOCK_READERS = [codeBlock, mathBlock, headingBlock, ruleBlock, detailsBlock, strayDetailsEnd, colonFence, tableBlock, strayTableMeta, quoteBlock, listBlock, imageBlock, tocBlock];
+function readBlock(L, i, b, o, depth) {
+  for (const read of BLOCK_READERS) { const block = read(L, i, b, o, depth); if (block) return block; }
+  return paragraphBlock(L, i, b, o);
+}
 function blocks(L, a, b, o, depth) {
   const out = []; let i = a;
   if (depth > 12) return `<p>${esc(L.slice(a, b).join(" "))}</p>`;
   while (i < b) {
-    const ln = L[i]; let m;
-    if (!ln.trim()) { i++; continue; }
-    if ((m = /^\s*(`{3,}|~{3,})\s*(?!\s)([\w+#.-]*)\s*$/.exec(ln))) {
-      const f = m[1]; let j = i + 1; const body = []; const close = new RegExp("^\\s*" + (f[0] === "`" ? "`" : "~") + "{" + f.length + ",}\\s*$");
-      while (j < b && !close.test(L[j])) body.push(L[j++]);
-      out.push(`<pre${m[2] ? ` data-lang="${esc(m[2].toLowerCase())}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`); i = Math.min(j + 1, b); continue;
-    }
-    if (/^\s*\$\$/.test(ln)) {
-      let j = i; const body = [ln.replace(/^\s*\$\$/, "")]; if (!/\$\$\s*$/.test(body[0]) || body[0].trim() === "") { j++; while (j < b && !/\$\$\s*$/.test(L[j])) body.push(L[j++]); if (j < b) body.push(L[j].replace(/\$\$\s*$/, "")); }
-      out.push(`<pre class="math"><code>${esc(body.join("\n").replace(/\$\$\s*$/, "").trim())}</code></pre>`); i = j + 1; continue;
-    }
-    if ((m = /^(#{1,6})\s+(\S.*|)$/.exec(ln))) { const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length; const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : ""; out.push(`<h${lv}${id}>${inline(x.t, o)}</h${lv}>`); i++; continue; }
-    if (HR.test(ln)) { out.push(/^\s*\*\s+\*\s+\*\s*$/.test(ln) ? '<hr class="dots">' : "<hr>"); i++; continue; }
-    if (/^\s*<details\b/i.test(ln)) {
-      let j = i, depthD = 0, summary = ""; const inner = [];
-      const sm = /<summary>([\s\S]*?)<\/summary>/i.exec(ln); if (sm) summary = sm[1];
-      const one = /<\/details>\s*$/i.test(ln) && sm; if (one) { const rest = ln.replace(/^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>/i, "").replace(/<\/details>\s*$/i, ""); inner.push(rest); j = i + 1; }
-      else { j = i + 1; if (!sm && j < b && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]))) { summary = m[1]; j++; } for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depthD++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depthD) depthD--; else { j++; break; } } inner.push(L[j]); } }
-      const hm = /^\s*<h([1-6])>([\s\S]*?)<\/h\1>\s*$/i.exec(summary); const st = hm ? hm[2] : summary;
-      out.push(`<details open><summary>${hm ? `<span class="h${hm[1]}">${inline(st, o)}</span>` : inline(st, o)}</summary>${blocks(inner, 0, inner.length, o, depth + 1)}</details>`); i = j; continue;
-    }
-    if (/^\s*<\/details>\s*$/i.test(ln)) { i++; continue; }
-    if ((m = /^(:{3,})\s*(?!\s)([a-z]*)\s*$/i.exec(ln))) {
-      if (m[2].toLowerCase() === "gallery") { let j = i + 1; const imgs = []; while (j < b && !/^:{3,}\s*$/.test(L[j])) { imgs.push(L[j]); j++; } out.push(`<div class="gallery">${imgs.map(x => inline(x, o)).join("")}</div>`); i = j + 1; continue; }
-      i++; continue;
-    }
-    const tm = /^\s*<!--\s*trellis:table\b([^>]*)-->\s*$/.exec(ln);
-    const topt = ((tm && /\bopts=([a-z,]+)/.exec(tm[1])) || ["", ""])[1].split(",");
-    const tcls = (topt.includes("hcol") ? " hc" : "") + (topt.includes("num") ? " nm" : "");
-    const h0 = tm ? i + 1 : i;
-    if (h0 + 1 < b && L[h0].includes("|") && SEP.test(L[h0 + 1])) {
-      const head = cells(L[h0]); const al = cells(L[h0 + 1]).map(( c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
-      let j = h0 + 2; const rows = []; while (j < b && L[j].includes("|") && L[j].trim()) rows.push(cells(L[j++]));
-      const st = k => (al[k] ? ` style="text-align:${al[k]}"` : "");
-      const noHead = head.every(( c) => !c);
-      const tc = (tag, c, k) => { const s = /^(?:<!-- bg:[a-z]+ -->\s*)?<!-- span:(\d)x(\d) -->/.exec(c); return s && !+s[1] ? "" : `<${tag}${s ? ` colspan="${s[1]}" rowspan="${s[2]}"` : ""}${st(k)}>${inline(s ? c.slice(s[0].length).trim() : c, o)}</${tag}>`; };
-      out.push(`<div class="tw"><table${tcls ? ` class="${tcls.trim()}"` : ""}>${noHead ? "" : `<thead><tr>${head.map((c, k) => tc("th", c, k)).join("")}</tr></thead>`}<tbody>${rows.map(r => `<tr>${head.map((_, k) => tc("td", r[k] || "", k)).join("")}</tr>`).join("")}</tbody></table></div>`);
-      i = j; continue;
-    }
-    if (tm) { i++; continue; }
-    if (/^\s{0,3}>/.test(ln)) {
-      let j = i; const body = []; while (j < b && /^\s{0,3}>/.test(L[j])) body.push(L[j++].replace(/^\s{0,3}> ?/, ""));
-      const cm = /^\[!(note|tip|important|warning|caution|info|success|danger|question)\][+-]?\s*(\S.*|)$/i.exec(body[0] || "");
-      if (cm) { const rest = [cm[2]].concat(body.slice(1)); out.push(`<aside class="callout c-${esc(cm[1].toLowerCase())}">${blocks(rest, 0, rest.length, o, depth + 1)}</aside>`); }
-      else out.push(`<blockquote>${blocks(body, 0, body.length, o, depth + 1)}</blockquote>`);
-      i = j; continue;
-    }
-    if (LIST.test(ln)) { const r = list(L, i, b, o); out.push(r.html); i = r.next; continue; }
-    if ((m = /^\s*!\[([^\]\n]*)\]\(([^)\s]+)\)\s*$/.exec(ln))) { const parts = m[1].split("|"); const src = imgSrc(m[2], o); out.push(src ? `<figure><img src="${esc(src)}" alt="${esc(parts[0])}">${parts[0] ? `<figcaption>${esc(parts[0])}</figcaption>` : ""}</figure>` : `<p class="img-missing">${esc(parts[0] || "image")}</p>`); i++; continue; }
-    if (/^\s*\[\[toc\]\]\s*$/.test(ln)) { out.push("\u0003TOC\u0003"); i++; continue; }
-    const para = [ln]; let j = i + 1; while (j < b && L[j].trim() && !isStart(L, j)) para.push(L[j++]);
-    const x = stripMeta(para.join("\n")); if (x.t.trim()) out.push(`<p${idAttr(x.id)}>${inline(x.t, o)}</p>`); i = j;
+    if (!L[i].trim()) { i++; continue; }
+    const block = readBlock(L, i, b, o, depth);
+    if (block.html !== null) out.push(block.html);
+    i = block.next;
   }
   return out.join("\n");
 }
@@ -135,7 +238,7 @@ function render(md, o = {}) {
   let h = blocks(L, 0, L.length, opts, 0);
   if (h.includes("\u0003TOC\u0003")) {
     const hs = [...h.matchAll(/<h([1-6]) id="([a-z0-9-]+)">([\s\S]*?)<\/h\1>/g)];
-    const toc = hs.length ? `<nav class="toc"><ol>${hs.map(x => `<li class="l${x[1]}"><a href="#${x[2]}">${x[3].replace(/<a\b[^>]*>|<\/a>/g, "")}</a></li>`).join("")}</ol></nav>` : "";
+    const toc = hs.length ? `<nav class="toc"><ol>${hs.map(x => `<li class="l${x[1]}"><a href="#${x[2]}">${x[3].replace(/<a\b(?<!<a\b[^>]*?<a\b)[^>]*>|<\/a>/g, "")}</a></li>`).join("")}</ol></nav>` : "";
     h = h.split("\u0003TOC\u0003").join(toc);
   }
   return h;
@@ -177,7 +280,7 @@ input,textarea,select{font:inherit;padding:8px 10px;border:1px solid var(--line)
 .board{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;margin:1em 0}.board img{display:block;max-width:none;border-radius:0}`;
 function page(o) {
   const n = o.nonce ? ` nonce="${esc(o.nonce)}"` : "";
-  return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;
+  return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;
 }
 
 return { render, page, table, form, board, esc, safeHref, safeImg, safeSvg, slug, CSS, FIELD_TYPES, MAX_IMG };

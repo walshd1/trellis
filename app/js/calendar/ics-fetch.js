@@ -16,10 +16,10 @@
   const tauriInvoke = () => { const t = window.__TAURI__; const inv = t && ((t.core && t.core.invoke) || t.invoke || (t.tauri && t.tauri.invoke)); return typeof inv === "function" ? inv.bind(t.core || t.tauri || t) : null; };
   /** The user's Trellis Sync server {base, token}: the web page's direct provider, else the apps' self-hosted provider. */
   async function syncServer() {
-    try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/\/+$/, ""); if (base && c.token && /^https?:\/\//i.test(base)) return { base, token: c.token }; } catch (e) {}
+    try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, ""); if (base && c.token && /^https?:\/\//i.test(base)) return { base, token: c.token }; } catch (e) {}
     try {
       if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.config) {
-        const base = String(((TrellisPlatform.config().sync || {}).selfhosted || {}).url || "").trim().replace(/\/+$/, "");
+        const base = String(((TrellisPlatform.config().sync || {}).selfhosted || {}).url || "").trim().replace(/(?<!\/)\/+$/, "");
         const token = base && TrellisPlatform.secrets ? await TrellisPlatform.secrets.get("selfhosted-token") : null;
         if (base && token) return { base, token };
       }
@@ -30,8 +30,7 @@
   /** One JSON call to the user's sync server with its token (W6D.serverJSON), for the callers that each had a copy of it
    *  (js/platform/web-push-settings.js, js/integrations/issue-providers.js). o: {server() → Promise of {base, token} or null,
    *  fetch() → the fetch to use, none: the code thrown without a server, down / old: the messages for an unreachable server
-   *  and for a 404 without an error, json: read the answer with Response.json() (web-push-settings.js, as before; else
-   *  through lib/inbound.js, 16 MiB and depth 64)}; s0: a server to use. The token goes to the server's own origin only: a
+   *  and for a 404 without an error}; s0: a server to use. The token goes to the server's own origin only: a
    *  path that would leave it ("x", "@host", ".host") is refused as an unreachable server, before any request. Throws
    *  {code: none}, {code: "server_unavailable", message} or {status, message}. → Promise of the JSON (null when unreadable).
    *  Tests: app/test/server-json.test.js. */
@@ -42,7 +41,7 @@
     if (!own) throw down;
     let r; try { r = await f(url, { method, headers: Object.assign({ Authorization: "Bearer " + s.token, Accept: "application/json" }, body !== undefined ? { "Content-Type": "application/json" } : {}), body: body !== undefined ? JSON.stringify(body) : undefined }); }
     catch (e) { throw down; }
-    let j = null; try { j = o.json ? await r.json() : TrellisInbound.json("server.api", await r.text(), { type: "any" }, { maxBytes: 16777216, maxDepth: 64 }) ?? null; } catch (e) { j = null; } // inbound boundary (lib/inbound.js)
+    const j = await TrellisInbound.answer("server.api", r); // inbound boundary (lib/inbound.js)
     if (!r.ok) throw { status: r.status, message: r.status === 404 && !(j && j.error) ? o.old : (j && j.error) || "HTTP " + r.status };
     return j;
   };

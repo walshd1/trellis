@@ -211,6 +211,20 @@ test("OOPS-K11 the committed manifests are a fresh render of the chart", { skip:
   for (const l of render.lint(run)) assert.ok(l.ok, `helm lint ${l.mode}: ${l.out}`);
 });
 
+test("OOPS-K14 egress is off by default; on, every pod reaches DNS, its release and public addresses on the listed ports only", { skip: helmSkip }, () => {
+  for (const m of MODES) {
+    assert.ok(manifests[m].filter(o => o.kind === "NetworkPolicy").every(o => o.spec.policyTypes.join() === "Ingress"), `${m}: egress is not limited unless asked`);
+    const nps = YAML.parseAllDocuments(render.render(run, m, ["--set", "networkPolicy.egress.enabled=true", "--set-json", 'networkPolicy.egress.extra=[{"to":[{"ipBlock":{"cidr":"10.1.2.3/32"}}]}]'])).map(d => d.toJSON()).filter(o => o && o.kind === "NetworkPolicy");
+    assert.ok(nps.length);
+    for (const np of nps) {
+      assert.deepEqual(np.spec.policyTypes, ["Ingress", "Egress"]); const [dns, peers, net, extra] = np.spec.egress;
+      assert.deepEqual(dns.ports.map(p => p.port), [53, 53]); assert.equal(peers.to[0].podSelector.matchLabels["app.kubernetes.io/instance"], "trellis");
+      assert.ok(["10.0.0.0/8", "169.254.0.0/16", "192.168.0.0/16"].every(c => net.to[0].ipBlock.except.includes(c)), "no local network, no metadata address");
+      assert.deepEqual(net.ports.map(p => p.port), [443, 465, 587, 993]); assert.equal(extra.to[0].ipBlock.cidr, "10.1.2.3/32"); assert.equal(np.spec.egress.length, 4);
+    }
+  }
+});
+
 test("OOPS-K12 the chart refuses unsafe values: no Secret, image :latest, a secret in config, an unknown mode, a weakened securityContext", { skip: helmSkip }, () => {
   const tryRender = sets => { try { render.render(run, "single", sets.flatMap(s => ["--set", s])); return ""; } catch (e) { return e.message; } };
   assert.match(tryRender(["existingSecret="]), /set existingSecret/);

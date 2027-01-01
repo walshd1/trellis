@@ -75,11 +75,11 @@
     if (kind === "inline") {
       if (!alone) { lines[li] = before + tok + after; return lines.join("\n"); }
       let j = li - 1; while (j >= 0 && !lines[j].trim()) j--;
-      if (j >= 0 && !/^\s*(#{1,6}\s|```|>|\||!?\[\[(page|view):)/.test(lines[j])) { lines[j] = lines[j].replace(/\s*$/, "") + " " + tok; lines.splice(j + 1, li - j); return lines.join("\n"); }
+      if (j >= 0 && !/^\s*(#{1,6}\s|```|>|\||!?\[\[(page|view):)/.test(lines[j])) { lines[j] = lines[j].replace(/(?<!\s)\s*$/, "") + " " + tok; lines.splice(j + 1, li - j); return lines.join("\n"); }
       lines[li] = tok + " "; return lines.join("\n"); // nothing to join: a line of its own that reads as a mention
     }
     // an embed is the live transclusion ![[Title]] (js/notes/wikilinks.js); a card is the mention alone on its line
-    const lab = (/\|([^\]]*)\]\]$/.exec(tok) || [])[1]; const pm = /^\[\[page:([A-Za-z0-9_-]+)/.exec(tok); const title = lab || (pm && DX.page(pm[1]) ? DX.titleOf(DX.page(pm[1])) : "");
+    const lab = (/\|(?<!\|[^\]]*?\|)([^\]]*)\]\]$/.exec(tok) || [])[1]; const pm = /^\[\[page:([A-Za-z0-9_-]+)/.exec(tok); const title = lab || (pm && DX.page(pm[1]) ? DX.titleOf(DX.page(pm[1])) : "");
     const block = kind === "embed" && title ? "![[" + title.replace(/[\]|#^]/g, " ").trim() + "]]" : tok;
     if (alone) { lines[li] = block; return lines.join("\n"); }
     lines[li] = (before + after).replace(/\s{2,}/g, " ").trimEnd(); lines.splice(li + 1, 0, "", block, ""); return lines.join("\n");
@@ -96,7 +96,7 @@
   };
 
   /* ---------- info and journal activity under the title ---------- */
-  const words = p => (String(p.body || "").replace(/\[\[[^\]]*\]\]|```[\s\S]*?```/g, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+  const words = p => (String(p.body || "").replace(/\[\[(?<!\[\[[^\]]*?\[\[)[^\]]*\]\]|```[\s\S]*?```/g, " ").match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
   const outgoing = p => new Set((String(p.body || "").match(/\[\[page:([A-Za-z0-9_-]+)/g) || []).map(x => x.slice(7))).size;
   /* The header holds stable placeholders (its HTML must not change with every edit, or the page re-renders under the
      caret); the numbers are filled in after each render and when Info opens. */

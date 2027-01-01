@@ -34,7 +34,7 @@
   function eventToPatch(ev, t, field) {
     const patch = {}; field = field || (t && t.gxCal && t.gxCal.field) || "start";
     if (ev.title && ev.title !== t.title) patch.title = ev.title;
-    const notes = String(ev.description || "").replace(/\n*Trellis task: trellis:task\/[A-Za-z0-9_-]+\s*$/, "").replace(MARKER, "").trim();
+    const notes = String(ev.description || "").replace(/(?<!\n)\n*Trellis task: trellis:task\/[A-Za-z0-9_-]+\s*$/, "").replace(MARKER, "").trim();
     if (ev.description != null && notes !== String(t.notes || "").trim()) patch.notes = notes;
     if (ev.allDay) {
       const d = ev.start.slice(0, 10);
@@ -50,6 +50,46 @@
     }
     return patch;
   }
+  /** The listed events by their id, and by the task their marker names. */
+  function indexEvents(events) {
+    const byId = new Map(), byTask = new Map();
+    (events || []).forEach(e => { byId.set(e.id, e); const m = MARKER.exec(e.description || ""); if (m) byTask.set(m[1], e); });
+    return { byId, byTask };
+  }
+  /** An eligible task without an event in the listed window → its ops. m: the stored mapping (t.gxCal) or null. */
+  function planWithoutEvent(t, m, body, lo, hi) {
+    const inWindow = m && m.start && m.start.slice(0, 10) >= lo && m.start.slice(0, 10) <= hi;
+    if (m && m.id && inWindow && taskSig(t) === m.sig) return [{ type: "unschedule", taskId: t.id, field: m.field || body.field }]; // deleted in the calendar
+    if (m && m.id && !inWindow) return []; // outside the listed window: nothing to compare
+    return [{ type: "create", taskId: t.id, body }];
+  }
+  /** An eligible task and its event → its ops: the side that changed wins, the newer one when both did. */
+  function planWithEvent(t, ev, m, body) {
+    const taskChanged = !m || taskSig(t) !== m.sig, eventChanged = !m || evSig(ev) !== m.esig;
+    if (!taskChanged && !eventChanged) return m.id !== ev.id ? [{ type: "link", taskId: t.id, event: ev }] : [];
+    const evNewer = (ev.updated || 0) > (t.updatedAt || 0), ops = [];
+    if (taskChanged && eventChanged && m) ops.push({ type: "conflict", taskId: t.id, winner: evNewer ? "calendar" : "trellis" });
+    const field = (m && m.field) || body.field;
+    if (eventChanged && (!taskChanged || evNewer)) ops.push({ type: "update-local", taskId: t.id, patch: eventToPatch(ev, t, field), event: ev, field });
+    else ops.push({ type: "update-remote", taskId: t.id, eventId: ev.id, body });
+    return ops;
+  }
+  /** One task and its event (or null) → its ops. */
+  function planTask(t, ev, { projects, cfg, lo, hi }) {
+    const m = t.gxCal || null;
+    if (!eligible(t, cfg, projects)) {
+      if (ev) return [{ type: "delete-remote", eventId: ev.id, taskId: t.id }];
+      return m ? [{ type: "unlink", taskId: t.id }] : [];
+    }
+    const body = taskToEvent(t);
+    return ev ? planWithEvent(t, ev, m, body) : planWithoutEvent(t, m, body, lo, hi);
+  }
+  /** An event no task uses → its ops: removed when its task was purged, imported when cfg.importNew and it is not ours. */
+  function planUnusedEvent(e, taskIds, cfg) {
+    const marker = MARKER.exec(e.description || "");
+    if (marker) return taskIds.has(marker[1]) ? [] : [{ type: "delete-remote", eventId: e.id, taskId: null, orphan: true }];
+    return cfg.importNew ? [{ type: "import", event: e }] : [];
+  }
   /**
    * Plan one calendar sync run. tasks: array; events: normalized events in [lo, hi]; returns ops:
    *   {type:"create", taskId, body} {type:"update-remote", taskId, eventId, body} {type:"update-local", taskId, patch, event}
@@ -57,34 +97,13 @@
    *   {type:"import", event} (importNew: an event in the calendar without a Trellis marker)
    */
   function planCal({ tasks, projects, events, cfg = {}, lo, hi }) {
-    const ops = []; const byId = new Map(), byTask = new Map(); const taskIds = new Set((tasks || []).map(t => t.id));
-    (events || []).forEach(e => { byId.set(e.id, e); const m = MARKER.exec(e.description || ""); if (m) byTask.set(m[1], e); });
-    const used = new Set();
+    const ops = [], used = new Set(), taskIds = new Set((tasks || []).map(t => t.id)), { byId, byTask } = indexEvents(events);
     for (const t of tasks || []) {
-      const m = t.gxCal || null; const elig = eligible(t, cfg, projects);
-      const ev = (m && m.id && byId.get(m.id)) || byTask.get(t.id) || null;
+      const ev = (t.gxCal && t.gxCal.id && byId.get(t.gxCal.id)) || byTask.get(t.id) || null;
       if (ev) used.add(ev.id);
-      if (!elig) { if (ev) ops.push({ type: "delete-remote", eventId: ev.id, taskId: t.id }); else if (m) ops.push({ type: "unlink", taskId: t.id }); continue; }
-      const body = taskToEvent(t);
-      if (!ev) {
-        const inWin = m && m.start && m.start.slice(0, 10) >= lo && m.start.slice(0, 10) <= hi;
-        if (m && m.id && inWin && taskSig(t) === m.sig) { ops.push({ type: "unschedule", taskId: t.id, field: m.field || body.field }); continue; } // deleted in the calendar
-        if (m && m.id && !inWin) continue; // outside the listed window: nothing to compare
-        ops.push({ type: "create", taskId: t.id, body }); continue;
-      }
-      const lc = !m || taskSig(t) !== m.sig, rc = !m || evSig(ev) !== m.esig;
-      if (!lc && !rc) { if (!m || m.id !== ev.id) ops.push({ type: "link", taskId: t.id, event: ev }); continue; }
-      const evNewer = (ev.updated || 0) > (t.updatedAt || 0);
-      if (lc && rc && m) ops.push({ type: "conflict", taskId: t.id, winner: evNewer ? "calendar" : "trellis" });
-      if (rc && (!lc || evNewer)) ops.push({ type: "update-local", taskId: t.id, patch: eventToPatch(ev, t, (m && m.field) || body.field), event: ev, field: (m && m.field) || body.field });
-      else ops.push({ type: "update-remote", taskId: t.id, eventId: ev.id, body });
+      ops.push(...planTask(t, ev, { projects, cfg, lo, hi }));
     }
-    for (const e of events || []) {
-      if (used.has(e.id)) continue;
-      const mk = MARKER.exec(e.description || "");
-      if (mk && !taskIds.has(mk[1])) ops.push({ type: "delete-remote", eventId: e.id, taskId: null, orphan: true }); // its task was purged
-      else if (!mk && cfg.importNew) ops.push({ type: "import", event: e });
-    }
+    for (const e of events || []) if (!used.has(e.id)) ops.push(...planUnusedEvent(e, taskIds, cfg));
     return ops;
   }
   /** A calendar event as new task fields: all-day → due, else start and an estimate from its length; into cfg.importProjectId. */
@@ -190,7 +209,7 @@
   /** Outlook / Microsoft 365 calendar through Microsoft Graph (apps and the sync server; the claude.ai page can't reach Graph). */
   function graphAdapter({ fetch: f, auth, base = "https://graph.microsoft.com/v1.0", calendarId = "", timeZone }) {
     const tz = timeZone || (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
-    const root = `${base.replace(/\/+$/, "")}/me${calendarId ? `/calendars/${encodeURIComponent(calendarId)}` : ""}`;
+    const root = `${base.replace(/(?<!\/)\/+$/, "")}/me${calendarId ? `/calendars/${encodeURIComponent(calendarId)}` : ""}`;
     const norm = e => {
       if (!e || e.isCancelled) return null;
       const allDay = !!e.isAllDay; const st = e.start && e.start.dateTime ? String(e.start.dateTime).slice(0, 16) : null; if (!st) return null;
@@ -208,8 +227,8 @@
     return {
       async list(lo, hi) { return auth.with(async tok => (await pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), VAL, 20)).map(norm).filter(Boolean)); },
       async create(b) { return auth.with(async tok => { const r = await http(f, `${root}/events`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id: r.json.id, updated: msOf(r.json.lastModifiedDateTime) }; }); },
-      async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
-      async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
+      async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
+      async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
     };
   }
 

@@ -10,8 +10,8 @@
   const msOf = v => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const n = Date.parse(v); return Number.isFinite(n) ? n : 0; };
   const trim = (s, n = 4000) => String(s == null ? "" : s).slice(0, n);
   /** Plain text of an HTML description (line breaks kept, tags dropped, common entities decoded). */
-  const strip = s => String(s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").split(/<[^>]+>/).join("").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\n{3,}/g, "\n\n").trim();
-  const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "");
+  const strip = s => String(s || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").split(/<(?<!<[^>]*?<)[^>]+>/).join("").replace(/&nbsp;/g, " ").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\n{3,}/g, "\n\n").trim();
+  const base = p => String((p && p.baseUrl) || "").trim().replace(/(?<!\/)\/+$/, "");
   const b64 = s => { const bytes = new TextEncoder().encode(String(s)); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
   const jsonH = (h, ct) => Object.assign({ "Content-Type": ct || "application/json" }, h);
   const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };
@@ -259,7 +259,7 @@
   function tplVars(it) {
     const ref = (it && it.ref) || {}; const full = String((it && it.title) || "");
     const m = /^([\s\S]*\S) \(([^()]+)\)$/.exec(full); const ident = m ? m[2] : "";
-    const num = ref.number != null ? ref.number : ref.iid != null ? ref.iid : (/(\d+)$/.exec(ident) || /(\d+)$/.exec(String(it.key || "")) || [])[1] || "";
+    const num = ref.number != null ? ref.number : ref.iid != null ? ref.iid : (/(?<!\d)(\d+)$/.exec(ident) || /(?<!\d)(\d+)$/.exec(String(it.key || "")) || [])[1] || "";
     return { title: m ? m[1] : full, repo: String(it.list || ""), number: String(num), id: ident || String(it.key || ""), state: it.state || "", labels: (it.labels || []).join(", "), url: it.url || "" };
   }
   /** A template filled from vars; an unknown placeholder stays as typed. */

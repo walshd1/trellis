@@ -84,7 +84,7 @@ const TrellisSpaceAccounts = (() => {
   /** POST …/rejoin on entry e's server with credential cred → {status, json}. */
   async function send(e, cred, body) {
     const r = await fetch(e.h + "/v1/spaces/" + encodeURIComponent(e.s) + "/rejoin", { method: "POST", headers: { Authorization: "Bearer " + cred, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    let j = null; try { j = await r.json(); } catch (err) { j = null; }
+    const j = await TrellisInbound.answer("server.api", r);
     return { status: r.status, json: j };
   }
   /** This device's own library credential when its library lives on server h (W6D.syncServer, as js/spaces/collab.js

@@ -114,7 +114,7 @@ function localBackend({ folder, file }) {
   };
 }
 function cloudBackend({ url, token, fetchImpl = fetch }) {
-  const base = url.replace(/\/+$/, "");
+  const base = url.replace(/(?<!\/)\/+$/, "");
   async function api(method, p, body, extra) {
     const r = await fetchImpl(base + p, { method, headers: Object.assign({ Authorization: `Bearer ${token}` }, body ? { "Content-Type": "application/json" } : {}, extra || {}), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));

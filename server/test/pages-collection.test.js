@@ -58,25 +58,25 @@ describe("W9P-S02 in-app API tokens", () => {
   const mk = async body => { const r = await h.api("POST", "/v1/api-tokens", { body }); assert.equal(r.status, 201, r.text); assert.match(r.json.token, /^tapi_/); return r.json; };
   test("create (validated), list and revoke; only the server's own token manages tokens", async () => {
     assert.equal((await h.api("POST", "/v1/api-tokens", { body: { label: "x", scopes: ["admin"] } })).status, 400);
-    assert.equal((await h.api("POST", "/v1/api-tokens", { body: { scopes: ["read"] } })).status, 400);
-    assert.equal((await h.api("POST", "/v1/api-tokens", { body: { label: "x", scopes: ["read"], expiresAt: "2020-01-01" } })).status, 400);
-    const t = await mk({ label: "Dashboard", scopes: ["read"], expiresInDays: 30 });
+    assert.equal((await h.api("POST", "/v1/api-tokens", { body: { scopes: ["read", "library"] } })).status, 400);
+    assert.equal((await h.api("POST", "/v1/api-tokens", { body: { label: "x", scopes: ["read", "library"], expiresAt: "2020-01-01" } })).status, 400);
+    const t = await mk({ label: "Dashboard", scopes: ["read", "library"], expiresInDays: 30 });
     assert.equal(t.expiresAt, new Date(now + 30 * 864e5).toISOString());
     const list = await h.api("GET", "/v1/api-tokens"); const e = list.json.tokens.find(x => x.id === t.id);
-    assert.ok(e && e.label === "Dashboard" && e.scopes.join() === "read" && e.kind === "api" && !("token" in e));
+    assert.ok(e && e.label === "Dashboard" && e.scopes.join() === "read,library" && e.kind === "api" && !("token" in e));
     assert.equal((await h.api("GET", "/v1/api-tokens", { token: t.token })).status, 403, "an API token can't list tokens");
     assert.equal((await h.api("POST", "/v1/capture-tokens", { token: t.token, body: {} })).status, 403);
     assert.equal((await h.api("DELETE", "/v1/api-tokens/" + t.id)).status, 200);
     assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 401, "revoked token is refused");
   });
   test("read-only token reads but can't write; write token writes; capture token only captures", async () => {
-    const ro = await mk({ label: "RO", scopes: ["read"] });
+    const ro = await mk({ label: "RO", scopes: ["read", "library"] });
     assert.equal((await h.api("GET", "/v1/tasks", { token: ro.token })).status, 200);
     assert.equal((await h.api("GET", "/v1/data", { token: ro.token })).status, 200);
     assert.equal((await h.api("POST", "/v1/tasks", { token: ro.token, body: { title: "nope" } })).status, 403);
     assert.equal((await h.api("POST", "/v1/capture", { token: ro.token, body: { text: "nope" } })).status, 403);
     assert.equal((await h.api("PUT", "/v1/data", { token: ro.token, body: snap("X") })).status, 403);
-    const rw = await mk({ label: "RW", scopes: ["read", "write"] });
+    const rw = await mk({ label: "RW", scopes: ["read", "write", "library"] });
     const c = await h.api("POST", "/v1/tasks", { token: rw.token, body: { title: "Made by a token" } }); assert.equal(c.status, 201);
     assert.equal((await h.api("POST", `/v1/tasks/${c.json.id}/complete`, { token: rw.token })).status, 200);
     const wo = await mk({ label: "WO", scopes: ["write"] });
@@ -102,7 +102,7 @@ describe("W9P-S02 in-app API tokens", () => {
     assert.equal((await h.api("GET", "/v1/pages", { token: t.token })).status, 403);
   });
   test("an expired token stops working", async () => {
-    const t = await mk({ label: "Short", scopes: ["read"], expiresInDays: 1 });
+    const t = await mk({ label: "Short", scopes: ["read", "library"], expiresInDays: 1 });
     assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 200);
     now += 2 * 864e5;
     assert.equal((await h.api("GET", "/v1/tasks", { token: t.token })).status, 401);

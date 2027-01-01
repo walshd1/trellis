@@ -111,7 +111,7 @@ const BAD_SCHEMES = new Set(["file", "data", "javascript", "blob", "about", "ws"
 function appOrigins(raw) {
   const out = [];
   for (const part of String(raw || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean)) {
-    const o = part.toLowerCase().replace(/\/+$/, "");
+    const o = part.toLowerCase().replace(/(?<!\/)\/+$/, "");
     const m = /^([a-z][a-z0-9+.-]{0,30}):\/\/([a-z0-9.-]{1,253}|\[[0-9a-f:.]{2,45}\])(:\d{1,5})?$/.exec(o);
     if (!m || BAD_SCHEMES.has(m[1])) throw new Error(`TRELLIS_SYNC_SAAS_APP_ORIGINS: "${part.slice(0, 60)}" is not an origin like https://app.example.com (no "*", path or file:/data: scheme)`);
     const loop = /^(localhost|[a-z0-9-]+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(m[2]);

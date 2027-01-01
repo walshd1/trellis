@@ -22,7 +22,7 @@
   const STT_LANGS = ["en", "es", "fr", "de", "it", "pt", "nl", "pl", "ru", "uk", "tr", "ar", "fa", "he", "hi", "ja", "ko", "zh", "sv", "da", "fi", "no", "cs", "hu", "ro", "el", "bg", "th", "vi", "id"];
   const langName = (code, ui) => { try { return new Intl.DisplayNames([ui || "en"], { type: "language" }).of(code) || code; } catch (e) { return code; } };
   const STT_DEF = { openai: { base: "https://api.openai.com/v1", model: "whisper-1" }, gemini: { base: "https://generativelanguage.googleapis.com/v1beta", model: "gemini-2.5-flash" } };
-  const sttBase = c => (c.baseUrl || (STT_DEF[c.provider] || STT_DEF.openai).base).trim().replace(/\/+$/, "");
+  const sttBase = c => (c.baseUrl || (STT_DEF[c.provider] || STT_DEF.openai).base).trim().replace(/(?<!\/)\/+$/, "");
   const verr = (code, message) => Object.assign(new Error(message), { code });
   const tfetch = (url, init) => W.AFA.timedFetch(url, init); // fetch with the AI settings' timeout (js/ai/ai-writer.js)
   /** The error for a failed provider response: the provider's own message, else the generic HTTP one. */

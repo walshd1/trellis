@@ -46,7 +46,7 @@ function createWebdavProxy({ store, config, fetchImpl = null, lookup = null }) {
   function folderUrl(raw) {
     let u; try { u = sf.checkSyntax(String(raw || ""), { what: "WebDAV address" }); } catch (e) { throw new HttpError(400, e.message); }
     if (u.search || u.hash) throw new HttpError(400, "the WebDAV address can't have a query or a fragment");
-    u.pathname = u.pathname.replace(/\/*$/, "/");
+    u.pathname = u.pathname.replace(/(?<!\/)\/*$/, "/");
     return u.href;
   }
   /** Whether target (an absolute URL) lies inside folder base. */

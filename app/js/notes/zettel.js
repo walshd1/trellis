@@ -52,7 +52,7 @@ const ZettelCore = (() => {
     const out = []; let code = false;
     String(body || "").split("\n").forEach(ln => {
       if (/^\s*```/.test(ln)) { code = !code; return; } if (code) return;
-      const s = ln.replace(/`[^`\n]*`/g, m => " ".repeat(m.length)); const re = /\[\[([^\]\n]+)\]\]/g; let m;
+      const s = ln.replace(/`[^`\n]*`/g, m => " ".repeat(m.length)); const re = /\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g; let m;
       while ((m = re.exec(s))) {
         const inner = m[1].trim(); const pm = /^page:([A-Za-z0-9_-]+)/.exec(inner);
         if (pm) { out.push({ kind: "page", ref: pm[1] }); continue; }
@@ -70,8 +70,8 @@ const ZettelCore = (() => {
     const set = new Set(); let code = false;
     String(body || "").split("\n").forEach(ln => {
       if (/^\s*```/.test(ln)) { code = !code; return; } if (code) return;
-      const s = ln.replace(/`[^`\n]*`|\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g, " "); let m; TAG_RE.lastIndex = 0;
-      while ((m = TAG_RE.exec(s))) { const t = m[2].replace(/\/+$/, "").toLowerCase(); if (t && !/^\d+$/.test(t) && !/^[0-9a-f]{3,8}$/.test(t)) set.add(t); }
+      const s = ln.replace(/`[^`\n]*`|\[\[[^\]\n]{0,1000}\]\]|\]\([^)\n\]]*(?:\](?!\()[^)\n\]]*)*\)/g, " "); let m; TAG_RE.lastIndex = 0;
+      while ((m = TAG_RE.exec(s))) { const t = m[2].replace(/(?<!\/)\/+$/, "").toLowerCase(); if (t && !/^\d+$/.test(t) && !/^[0-9a-f]{3,8}$/.test(t)) set.add(t); }
     });
     return [...set];
   }
@@ -101,7 +101,7 @@ const ZettelCore = (() => {
   }
   /** A 14-digit timestamp id written in a note's text (outside code, wiki links and link targets), or "". */
   function bodyId(text) {
-    const s = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`|\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g, " ");
+    const s = String(text || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`|\[\[[^\]\n]{0,1000}\]\]|\]\([^)\n\]]*(?:\](?!\()[^)\n\]]*)*\)/g, " ");
     const m = /(?<![\p{L}\p{N}_])(\d{14})(?!\p{N})/u.exec(s); return m ? m[1] : "";
   }
   /** Apply fn(inner) to every [[inner]] / ![[inner]] outside code; fn returns the new inner text, or null to keep the link. */
@@ -109,7 +109,7 @@ const ZettelCore = (() => {
     let code = false;
     return String(body || "").split("\n").map(ln => {
       if (/^\s*```/.test(ln)) { code = !code; return ln; } if (code) return ln;
-      return ln.split(/(`[^`\n]*`)/).map((seg, i) => (i % 2 ? seg : seg.replace(/(!?)\[\[([^\]\n]+)\]\]/g, (all0, bang, inner) => { const r = fn(inner, bang); return r == null ? all0 : bang + "[[" + r + "]]"; }))).join("");
+      return ln.split(/(`[^`\n]*`)/).map((seg, i) => (i % 2 ? seg : seg.replace(/(!?)\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, (all0, bang, inner) => { const r = fn(inner, bang); return r == null ? all0 : bang + "[[" + r + "]]"; }))).join("");
     }).join("\n");
   }
   /** Tag counts per path for nested tags: "a/b" counts for "a" and "a/b". tagsOfNote: string[][] → {path: count}. */
@@ -210,9 +210,9 @@ const Zettel = (() => {
   const takenIds = () => new Set(allRecords().filter(p => p && p.zk && p.zk.id).map(p => String(p.zk.id)));
   const titleOf = p => AFP.titleOf(p);
   /** Markdown → plain text for excerpts and search (comments, link syntax, code and markup removed). */
-  const plain = md => String(md || "").split(/<!--[\s\S]*?-->/).join("").replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
+  const plain = md => String(md || "").split(/<!--(?<!<!--(?:(?!-->)[\s\S])*?<!--)[\s\S]*?-->/).join("").replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, "$1").replace(/```[\s\S]*?```/g, " ").replace(/[#>*_`~=]|\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)]*\)/g, (m, t) => t || "").replace(/\s\^[a-z0-9]{4,12}$/gm, "");
   /** Plain text for previews, with [[ID]] links shown as the linked note's title. */
-  const plainR = md => plain(String(md || "").replace(/\[\[([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
+  const plainR = md => plain(String(md || "").replace(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, m => { const l = C.parseLinks(m)[0]; const q = l && l.kind === "wiki" && IX ? IX.resolve(l) : null; return q ? (l.alias || (String(q.zk.id) === l.first ? l.rest : "") || titleOf(q)) : m; })); // [[Title with spaces]]: the title, not its last words (w11s)
   const words = md => (window.AFE && AFE.stats ? AFE.stats(md).words : (plain(md).match(/\S+/g) || []).length);
   let IX = null, IXK = "", IXhot = false;
   /** Index of the open workspace's notes: by note ID / page id / title, links out and in, tags. Rebuilt when a note changes. */
@@ -313,7 +313,7 @@ const Zettel = (() => {
   }
   /** The notes that link to a note, each with the sentence around the link. */
   function backlinks(pid) { const ix = index(); const t = ix.byPid.get(pid); if (!t) return []; return [...(ix.inn.get(pid) || [])].map(id => ix.byPid.get(id)).filter(Boolean).map(p => ({ p, ctx: contextOf(p, t) })); }
-  const PROT = /```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|<[^>\n]+>|^#{1,6} .*$/gm;
+  const PROT = /```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]{0,1000}\]\]|!?\[[^\]\n]{0,1000}\]\([^)\n]*\)|<[^<>\n]+>|^#{1,6} .*$/gm;
   /** Split a body into [text, protected] runs so replacements never touch code, links or tags. */
   function runs(body) { const out = []; let last = 0; const s = String(body || ""); PROT.lastIndex = 0; let m; while ((m = PROT.exec(s))) { if (m.index > last) out.push([s.slice(last, m.index), false]); out.push([m[0], true]); last = m.index + m[0].length; } if (last < s.length) out.push([s.slice(last), false]); return out; }
   const mentionRe = title => new RegExp(`(?<![\\p{L}\\p{N}_])${reEsc(title)}(?![\\p{L}\\p{N}_])`, "iu");
@@ -462,7 +462,7 @@ const Zettel = (() => {
       const h = /^#\s+(.+)\n?/.exec(body); if (h) { if (!title) title = h[1].trim(); if (h[1].trim() === title) body = body.slice(h[0].length).replace(/^\n+/, ""); }
       if (!title) title = fn.title || base;
       const rx = cfg().idRegex ? SearchQuery.safeRegex(cfg().idRegex).re : null; const rf = t => { const x = rx && rx.exec(t); return x ? x[1] || x[0] : ""; };
-      let old = String(meta.id || meta.zettel || fn.id || rf(base) || rf(body.replace(/```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]/g, " ")) || C.bodyId(body) || "").trim(); let id = old;
+      let old = String(meta.id || meta.zettel || fn.id || rf(base) || rf(body.replace(/```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]{0,1000}\]\]/g, " ")) || C.bodyId(body) || "").trim(); let id = old;
       if (!id || taken.has(id) || batch.has(id)) id = newId({}, new Set([...taken, ...batch]));
       batch.add(id);
       const tagv = [].concat(meta.tags || [], meta.keywords || [], meta.tag || []).flatMap(t => String(t).split(/[,\s]+/)).map(t => t.replace(/^#/, "").toLowerCase()).filter(Boolean);
@@ -502,18 +502,18 @@ const Zettel = (() => {
         const embed = (a, label, bang) => { const u = urlOf(a); if (!u) return null; if (a.att) (m.big || (m.big = new Set())).add(a); const k = kindOf(a); const nm = clean(label || a.name); // label null: ![[file]] without alt text
           if (bang && k === "image") return `![${clean(label != null ? label : a.name.replace(/\.[^.]+$/, ""))}](${u})`;
           return alone && bang ? `[${nm}](${u} "${k}")` : `[${nm}](${u})`; };
-        return ln.replace(/(!?)\[\[([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : null; return embed(a, lab, !!bang) || all0; })
-          .replace(/(!?)\[([^\]\n]*)\]\(([^)\s]+|<[^>\n]+>)(?:\s+"[^"\n]*")?\)/g, (all0, bang, t, u) => { if (/^data:/i.test(u)) return all0; const a = findAtt(m.path, u); if (!a) return all0; return embed(a, t, !!bang) || all0; });
+        return ln.replace(/(!?)\[\[(?<!\[\[[^\]\n|#]*?\[\[)([^\]\n|#]+)(?:#[^\]\n|]*)?(?:\|([^\]\n]*))?\]\]/g, (all0, bang, inner, alias) => { const a = findAtt(m.path, inner); if (!a) return all0; const lab = alias && !/^\d+(x\d+)?$/.test(alias.trim()) ? alias : null; return embed(a, lab, !!bang) || all0; })
+          .replace(/(!?)\[(?<!\[[^\]\n]*?\[)([^\]\n]*)\]\(([^)\s]+|<[^>\n]+>)(?:\s+"[^"\n]*")?\)/g, (all0, bang, t, u) => { if (/^data:/i.test(u)) return all0; const a = findAtt(m.path, u); if (!a) return all0; return embed(a, t, !!bang) || all0; });
       }).join("\n");
     });
     stats.attachments = used.size; stats.skipped = big.size;
     made.forEach(m => {
-      m.body = m.body.replace(/\[\[([^\]\n|#]+)(#[^\]\n|]*)?(?:\|([^\]\n]+))?\]\]/g, (all0, inner, frag, alias) => { frag = frag && frag.length > 1 ? frag.replace(/[[\]|\n]/g, "") : ""; // the #heading / #^block part is kept (wave 11)
+      m.body = m.body.replace(/\[\[(?<!\[\[[^\]\n|#]*?\[\[)([^\]\n|#]+)(#[^\]\n|]*)?(?:\|([^\]\n]+))?\]\]/g, (all0, inner, frag, alias) => { frag = frag && frag.length > 1 ? frag.replace(/[[\]|\n]/g, "") : ""; // the #heading / #^block part is kept (wave 11)
         const s = inner.trim(); if (/^(page|view|task|project):/i.test(s)) return all0; const first = s.split(/\s+/)[0];
         const viaAlias = !byOld.get(s) && !byOld.get(first) && !byName.get(s.toLowerCase()) && !byTitle.get(s.toLowerCase()) ? byAlias.get(s.toLowerCase()) : null;
         const q = byOld.get(s) || byOld.get(first) || byName.get(s.toLowerCase()) || byTitle.get(s.toLowerCase()) || viaAlias || null;
         if (!q) return all0; const byId = q.old && (s === q.old || s.startsWith(q.old + " ")); const label = String(alias || (byId ? s.slice(q.old.length).trim() : viaAlias ? s : q.title)).replace(/[[\]|\n]/g, "").trim(); return label ? `[[${q.id} ${label}${frag}]]` : `[[${q.id}${frag}]]`;
-      }).replace(/(?<!!)\[([^\]\n]+)\]\(([^)\s]+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) {} const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
+      }).replace(/(?<!!)\[(?<!(?<!!)\[[^\]\n]*?\[)([^\]\n]+)\]\(((?:[^)\s\]]|\](?!\())+\.md)\)/gi, (all0, t, u) => { if (/^[a-z]+:/i.test(u)) return all0; let k = u; try { k = decodeURIComponent(u); } catch (e) {} const q = byName.get(k.split("/").pop().replace(/\.md$/i, "").toLowerCase()); return q ? `[[${q.id} ${t.replace(/[[\]|\n]/g, "")}]]` : all0; });
     });
     // Folgezettel origin: branch-of / follows name an ID of this batch (possibly renumbered) or a note already in the box
     made.forEach(m => { if (!m.up) return; const q = byOld.get(m.up); m.upId = q ? q.id : taken.has(m.up) ? m.up : ""; if (m.upId === m.id) m.upId = ""; });

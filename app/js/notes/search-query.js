@@ -22,6 +22,26 @@ const SearchQuery = (() => {
   const ALT_Q = new RegExp(`\\(((?:[^()\\\\|]|\\\\.)*\\|${GROUP_BODY})\\)${QUANT}`);
   /** Alternatives that are plain literals starting with different characters cannot backtrack into each other. */
   const safeAlt = body => { const alts = body.replace(/^\?:/, "").split("|"); if (alts.some(a => !a || /[\\[\].*+?{}()^$]/.test(a))) return false; const f = alts.map(a => a[0].toLowerCase()); return new Set(f).size === f.length; };
+  /** How many repeats with no end, or one past nine, a pattern has: each can multiply the time by the length of the text. */
+  const repeatsOf = src => (src.replace(/\\./g, "").match(/[*+]|\{\d+,(?:\d{2,})?\}/g) || []).length;
+  /* How far a match may reach by the number of repeats, so that no single start takes more than about a tenth of a second. */
+  const REACH = [Infinity, 60000, 10000, 700, 190];
+  /** re → find(text, from, late): the first match at or after from as [start, end], or null. A pattern with repeats is tried one start
+   * at a time and given up (null) as soon as late() says that the time is over: one long line must not freeze the page. */
+  function finder(re) {
+    const n = repeatsOf(re.source), reach = REACH[Math.min(n, 4)], flags = re.flags.replace(/[gy]/g, "");
+    if (!n) { const g = new RegExp(re.source, flags + "g"); return (text, from) => { g.lastIndex = from; const m = g.exec(text); return m && [m.index, m.index + m[0].length]; }; }
+    const at = new RegExp(re.source, flags + "y");
+    return (text, from, late) => {
+      for (let i = from; i <= text.length; i++) {
+        if (late()) return null;
+        const cut = i + reach < text.length, part = cut ? text.slice(0, i + reach) : text;
+        at.lastIndex = i; const m = at.exec(part);
+        if (m && !(cut && i + m[0].length === part.length)) return [i, i + m[0].length]; // (at the cut, "$" would be wrong)
+      }
+      return null;
+    };
+  }
   /** A user /regex/ compiled only when it looks safe to run: at most 200 characters, no back-references, no nested or alternated quantifiers that can backtrack, at most four open repeats; always case-insensitive. @returns {{re: RegExp}|{error: object}} */
   function safeRegex(src, flags) {
     src = String(src || "");
@@ -30,7 +50,7 @@ const SearchQuery = (() => {
     if (/\\[1-9]|\\k</.test(src)) return { error: err("unsafe") };
     if (NESTED.test(src)) return { error: err("unsafe") };
     const am = ALT_Q.exec(src); if (am && !safeAlt(am[1])) return { error: err("unsafe") };
-    if ((src.replace(/\\./g, "").match(/[*+]|\{\d+,\}/g) || []).length > 4) return { error: err("unsafe") };
+    if (repeatsOf(src) > 4) return { error: err("unsafe") };
     const f = "i" + String(flags || "").replace(/[^msu]/g, "").split("").filter((c, i, a) => a.indexOf(c) === i).join("");
     try { return { re: new RegExp(src, f) }; } catch (e) { return { error: err("regex", e.message.replace(/^Invalid regular expression: /, "")) }; }
   }
@@ -79,7 +99,7 @@ const SearchQuery = (() => {
 
   /* ---------- tokenizer and parser ---------- */
   function atomOf(w) {
-    if (w.length > 1 && w[0] === "#") return { k: "tag", v: lc(w.slice(1)).replace(/\/+$/, "") };
+    if (w.length > 1 && w[0] === "#") return { k: "tag", v: lc(w.slice(1)).replace(/(?<!\/)\/+$/, "") };
     const fm = /^([A-Za-z]+):(.*)$/.exec(w);
     if (fm) {
       const key = fm[1].toLowerCase();
@@ -93,7 +113,7 @@ const SearchQuery = (() => {
   }
   /** A field term (tag:, type:, title:, in:, created: / modified: / updated:, id:, or a task-only key) as a query node, or an error. @param {string} key @param {string} val @param {boolean} quoted */
   function field(key, val, quoted) {
-    if (key === "tag") return { k: "tag", v: lc(val).replace(/^#/, "").replace(/\/+$/, "") };
+    if (key === "tag") return { k: "tag", v: lc(val).replace(/^#/, "").replace(/(?<!\/)\/+$/, "") };
     if (key === "type") return { k: "type", v: lc(val) };
     if (key === "title") { if (!quoted && val[0] === "/") { const r = readRegex(val + " ", 0); if (r && r.end === val.length) return { k: "titleRe", src: r.src, flags: r.flags }; } return { k: "title", v: lc(val) }; }
     if (key === "in") { const v = lc(val); const sc = { notes: "notes", note: "notes", docs: "notes", pages: "pages", page: "pages", zk: "zk", slipbox: "zk", box: "zk", zettel: "zk", tasks: "tasks", task: "tasks" }[v]; return sc ? { k: "in", v: sc } : { k: "bad", e: err("scope", val) }; }
@@ -135,6 +155,7 @@ const SearchQuery = (() => {
   function parse(q) {
     const toks = tokenize(q); let i = 0; const errors = [];
     const has = { paren: toks.some(t => t.t === "(") };
+    if (toks.filter(t => t.t === "(" || t.t === "-").length > 500) return { ast: { k: "bad", e: err("paren") }, errors, has }; // each may be one level of calls deeper
     const unary = () => {
       const tk = toks[i];
       if (tk.t === "-") { i++; if (!toks[i] || toks[i].t === "OR" || toks[i].t === ")") return null; const u = unary(); return u ? { k: "not", c: u } : null; }
@@ -182,7 +203,8 @@ const SearchQuery = (() => {
     const P = parse(q); const errors = P.errors.slice(); const now = o.now || new Date(); const clock = o.clock || (() => Date.now());
     const st = { deadline: Infinity, timedOut: false, budget: o.budget == null ? 250 : o.budget };
     const hl = []; let adv = P.has.paren;
-    const runRe = (re, s) => { if (clock() > st.deadline) { st.timedOut = true; return false; } re.lastIndex = 0; return re.test(s.length > 60000 ? s.slice(0, 60000) : s); };
+    const late = () => (clock() > st.deadline ? (st.timedOut = true) : false);
+    const runRe = (find, s) => !late() && !!find(s.length > 60000 ? s.slice(0, 60000) : s, 0, late);
     const build = (n, neg) => {
       switch (n.k) {
         case "and": { const fs = n.c.map(x => build(x, neg)); return d => fs.every(f => f(d)); }
@@ -192,8 +214,8 @@ const SearchQuery = (() => {
         case "phrase": { const v = lc(n.v).replace(/\s+/g, " ").trim(); if (!v) return () => true; if (!neg) hl.push({ k: "word", v }); return neg ? d => hayN(d).replace(/\s+/g, " ").includes(v) : d => hayP(d).includes(v); }
         case "regex": case "titleRe": {
           adv = true; const r = safeRegex(n.src, n.flags); if (r.error) { errors.push(r.error); return () => false; }
-          if (!neg) hl.push({ k: "re", re: r.re });
-          return n.k === "regex" ? d => runRe(r.re, (d.title || "") + "\n" + (d.text || "")) : d => runRe(r.re, d.title || "");
+          const find = finder(r.re); if (!neg) hl.push({ k: "re", find });
+          return n.k === "regex" ? d => runRe(find, (d.title || "") + "\n" + (d.text || "")) : d => runRe(find, d.title || "");
         }
         case "tag": if (!n.v) return () => true; if (!neg) hl.push({ k: "word", v: "#" + n.v }); return d => hier(d.tags, n.v);
         case "type": { adv = true; const v = TYPE_ALIAS[n.v] || n.v; return d => (/^notes?$|^zettel$/.test(v) ? d.kind === "note" : /^pages?$/.test(v) ? d.kind === "page" : /^tasks?$/.test(v) ? d.kind === "task" : d.type === v); }
@@ -230,7 +252,10 @@ const SearchQuery = (() => {
     const low = lc(s.replace(/İ/g, "i")); const out = []; // İ in lower case is two characters: every later mark was one off
     hl.forEach(h => {
       if (h.k === "word") { if (!h.v) return; let i = 0, n = 0; while ((i = low.indexOf(h.v, i)) >= 0 && n++ < 60) { out.push([i, i + h.v.length]); i += h.v.length; } }
-      else if (h.k === "re") { const re = new RegExp(h.re.source, h.re.flags.replace(/g/g, "") + "g"); let m, n = 0; const t = s.length > 60000 ? s.slice(0, 60000) : s; while ((m = re.exec(t)) && n++ < 60) { if (!m[0].length) { re.lastIndex++; continue; } out.push([m.index, m.index + m[0].length]); } }
+      else if (h.k === "re") {
+        const t = s.slice(0, 60000), end = Date.now() + 100, late = () => Date.now() > end; let n = 0, r = h.find(t, 0, late);
+        while (r && n++ < 60) { if (r[1] > r[0]) out.push(r); r = h.find(t, Math.max(r[1], r[0] + 1), late); }
+      }
     });
     out.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
     const merged = []; out.forEach(r => { const l = merged[merged.length - 1]; if (l && r[0] <= l[1]) l[1] = Math.max(l[1], r[1]); else merged.push(r.slice()); });

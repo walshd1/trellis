@@ -208,7 +208,7 @@ describe("POST /v1/delta: validation, caps, scopes", () => {
     assert.equal((await A.post(A.req(), { token: null })).status, 401);
     const cap = (await h.api("POST", "/v1/capture-tokens", { body: { label: "c" } })).json.token;
     assert.equal((await A.post(A.req(), { token: cap })).status, 403);
-    const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+    const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read", "library"] } })).json.token;
     assert.equal((await A.post(A.req(), { token: ro })).json.ok, true, "a read-only token pulls");
     A.write("projects", { id: "r1", name: "Project", createdAt: 1, updatedAt: 1 }); // (tasks are at this server's ceiling of 5)
     const pr = await A.post(A.req({ entries: A.log }), { token: ro }); assert.equal(pr.status, 403);
@@ -216,7 +216,7 @@ describe("POST /v1/delta: validation, caps, scopes", () => {
     assert.equal((await A.post(A.req(), { token: wo })).status, 403, "write without read cannot sync");
     const lim = (await h.api("POST", "/v1/api-tokens", { body: { label: "lim", scopes: ["read", "write"], projects: ["p1"] } })).json.token;
     assert.equal((await A.post(A.req({ entries: A.log }), { token: lim })).status, 403, "a project-limited token cannot read or write other data through deltas");
-    const rw = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write"] } })).json.token;
+    const rw = (await h.api("POST", "/v1/api-tokens", { body: { label: "rw", scopes: ["read", "write", "library"] } })).json.token;
     assert.equal((await A.post(A.req({ entries: A.log }), { token: rw })).json.applied, 1);
   });
 });
@@ -363,7 +363,7 @@ describe("POST /v1/delta: red team round 6", () => {
       const A = device(h, "aaaa21"); await A.snapshot(); A.write("tasks", t1()); assert.equal((await A.sync()).json.applied, 1);
       const before = logOf(h);
       // a read-only token pulls from many node ids with 1000-key acks: it gets the entries, the log does not change
-      const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read"] } })).json.token;
+      const ro = (await h.api("POST", "/v1/api-tokens", { body: { label: "ro", scopes: ["read", "library"] } })).json.token;
       for (let i = 0; i < 40; i++) {
         const r = await h.api("POST", "/v1/delta", { token: ro, body: { v: 1, node: "ro" + i, epoch: A.epoch, vector: {}, ack: bigAck() } });
         assert.equal(r.json.ok, true, "a read-only device pulls");

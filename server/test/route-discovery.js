@@ -11,8 +11,8 @@ const path = require("node:path");
 const SRC = path.join(__dirname, "..", "src");
 /** The source without block comments and line comments (a `//` inside a string stays when it follows a word character). */
 const strip = src => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[\s;{}(),])\/\/.*$/gm, "$1");
-/** src/*.js, src/handlers/*.js and src/admin/*.js, as paths relative to src/, minus the names in `exclude`. */
-const srcFiles = (exclude = []) => ["", "handlers/", "admin/"].flatMap(d => fs.readdirSync(path.join(SRC, d)).filter(f => f.endsWith(".js")).map(f => d + f)).filter(f => !exclude.includes(f));
+/** src/*.js and the .js files of src/handlers, src/admin and src/cluster, as paths relative to src/, minus the names in `exclude`. */
+const srcFiles = (exclude = []) => ["", "handlers/", "admin/", "cluster/"].flatMap(d => fs.readdirSync(path.join(SRC, d)).filter(f => f.endsWith(".js")).map(f => d + f)).filter(f => !exclude.includes(f));
 /** A file of src/, comments stripped. */
 const read = f => strip(fs.readFileSync(path.join(SRC, f), "utf8"));
 

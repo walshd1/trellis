@@ -3,7 +3,7 @@
  * Package o-ops: the node's metrics (src/node-metrics.js) on a real app: RED per route group, the sync SLO metrics,
  * auth failures and lock-outs, rate limits, admin sign-in failures, jobs, backup age, audit chain, quota, HA gauges, and
  * label safety of the whole exposition (no library ids, tokens or addresses).
- * Ids: OOPS-N01 … OOPS-N08.
+ * Ids: OOPS-N01 … OOPS-N09.
  */
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -127,7 +127,7 @@ test("OOPS-N05 backup age from _backup-status.json (written by `backup`), audit 
     assert.equal(val(p, "trellis_backup_last_success_timestamp_seconds"), 0, "no backup recorded yet");
     assert.equal(val(p, "trellis_audit_chain_ok"), 1);
     const dest = fs.mkdtempSync(path.join(os.tmpdir(), "oops-n-bk-"));
-    const r = BK.backup(s.dataDir, dest);
+    const r = await BK.backup(s.dataDir, dest);
     assert.ok(!fs.existsSync(path.join(r.dir, "data", BK.STATUS_FILE)), "the status file is not part of the backup");
     p = await s.scrape();
     assert.ok(Math.abs(val(p, "trellis_backup_last_success_timestamp_seconds") - Date.now() / 1000) < 10);
@@ -188,4 +188,33 @@ test("OOPS-N08 label safety of the whole exposition: no library id, token, clien
     const series = new Map(); for (const smp of p.samples) series.set(smp.name, (series.get(smp.name) || 0) + 1);
     for (const [n, c] of series) assert.ok(c <= 21 * 6 * 1 + 21 * 14, `${n} has ${c} series`);
   } finally { await s.close(); }
+});
+
+test("OOPS-N09 the gauges read each part's own numbers: a part that is missing or fails keeps the rest, alerts have bounded codes", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "oops-n9-"));
+  const nm = createNodeMetrics({ config: loadConfig({ TRELLIS_SYNC_TOKENS: TOKEN, TRELLIS_SYNC_DATA_DIR: dataDir, TRELLIS_SYNC_WEB_DIR: "off" }), version: "test" });
+  const scrape = async () => parseExposition(await nm.registry.metricsText());
+  const fail = { stats() { throw new Error("no numbers"); } };
+  try {
+    assert.equal(val(await scrape(), "trellis_ha_epoch"), undefined, "no app yet: only the host's gauges");
+    const view = { alerts: [{ code: "two_primaries" }, { code: "something_new" }], replica: { alert: "primary_unavailable", lagSeconds: 4, lagChanges: 9, lastOk: "2026-01-01T00:00:00Z" }, peer: { lastCheck: 1, error: null } };
+    const app = {
+      eventStream: { stats: () => ({ streams: 2, max: 50 }) }, live: fail, service: { stats: () => ({ clockSkewWarnings: 3 }) },
+      pushHooks: { stats: () => ({ ok: 5, queued: 1 }) }, quota: { stats: () => ({ maxUsedRatio: 0.5, nearLimit: 1 }) },
+      ha: { role: () => "standby", epoch: () => 7, readyAnswer: async () => ({ ready: true }), view: () => view }, draining: () => false,
+    };
+    nm.bindApp(app, null);
+    let p = await scrape();
+    const ha = codes => assert.deepEqual(p.samples.filter(x => x.name === "trellis_ha_alert").map(x => x.labels.code).sort(), codes);
+    const one = name => p.samples.filter(x => x.name === name).map(x => x.value);
+    ha(["other", "primary_unavailable", "two_primaries"]);
+    assert.deepEqual(["trellis_ha_epoch", "trellis_ha_replication_last_ok_timestamp_seconds"].map(one), [[7], [Date.parse(view.replica.lastOk) / 1000]]);
+    const all = p.samples.map(x => x.value); for (const v of [50, 3, 5, 0.5, 4, 9]) assert.ok(all.includes(v), "a sample of " + v);
+    // fenced, never in touch with a primary, the peer failing, the readiness check failing, the parts gone
+    Object.assign(app, { eventStream: null, live: null, service: fail, pushHooks: null, quota: null });
+    Object.assign(app.ha, { role: () => "fenced", readyAnswer: async () => { throw new Error("no"); }, view: () => ({ replica: { lagSeconds: null, lastOk: null }, peer: { lastCheck: 1, error: "down" } }) });
+    p = await scrape(); ha(["fenced"]);
+    assert.equal(val(p, "trellis_ha_epoch"), 7); assert.ok(p.samples.some(x => x.value === 3), "a part that fails keeps its last value");
+    app.ha = null; p = await scrape(); ha(["fenced"]);
+  } finally { nm.stop(); fs.rmSync(dataDir, { recursive: true, force: true }); }
 });

@@ -23,7 +23,7 @@
    "<p id=\"toasts\" class=\"toast afe-c-red\">id</p><a href=\"https://ok.test/\" target=\"_blank\" rel=\"noopener noreferrer\">ok</a><a>rel</a><a href=\"mailto:a@b.test\" rel=\"noopener noreferrer\">m</a>",
    "<div data-act=\"nav\" data-route=\"settings\">click</div><button data-act=\"x\">b</button>",
    "<!-- c --><picture><img src=\"https://t.test/y.png\" referrerpolicy=\"no-referrer\" loading=\"lazy\"></picture>",
-   "<a href=\"https://t.test/y\" rel=\"noopener noreferrer\">ping</a><x-foo>xf</x-foo><template><img src=\"x\" onerror=\"1\"></template>",
+   "<a href=\"https://t.test/y\" rel=\"noopener noreferrer\">ping</a><x-foo>xf</x-foo><template><img src=\"x\"></template>",
    "<a>v</a><a href=\"attachment:att1\" rel=\"noopener noreferrer\">att</a><a href=\"blob:https://x.test/1\" rel=\"noopener noreferrer\">b</a><img referrerpolicy=\"no-referrer\" loading=\"lazy\">",
    "after",
    "<img src=\"x\" referrerpolicy=\"no-referrer\" loading=\"lazy\">",

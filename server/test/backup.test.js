@@ -35,8 +35,8 @@ const batch = (node, seq, data = "c2VhbGVk") => ({ format: "trellis-sync-enc", v
 const silent = () => { const o = { lines: [], log: s => o.lines.push(s), error: s => o.lines.push(s) }; return o; };
 
 /** Back up h's data directory and restore it into a new folder → {dir (the restored data directory), bk (the backup folder)}. */
-function roundTrip(h) {
-  const r = BK.backup(h.dataDir, tmp("dest"));
+async function roundTrip(h) {
+  const r = await BK.backup(h.dataDir, tmp("dest"));
   const dir = tmp("restored");
   BK.restore(r.dir, dir);
   return { dir, bk: r.dir };
@@ -55,7 +55,7 @@ describe("backup and restore of the data directory", () => {
       const lost = { id: newId(), credential: newCred(), name: "Old phone", platform: "test" };
       for (const d of [keep, lost]) assert.equal((await h.api("POST", "/v1/devices", { body: d })).status, 201);
       assert.equal((await h.api("DELETE", "/v1/devices/" + lost.id, { token: keep.credential })).status, 200);
-      const api = await h.api("POST", "/v1/api-tokens", { body: { label: "Script", scopes: ["read"] } }); assert.equal(api.status, 201, api.text);
+      const api = await h.api("POST", "/v1/api-tokens", { body: { label: "Script", scopes: ["read", "library"] } }); assert.equal(api.status, 201, api.text);
       const cap = await h.api("POST", "/v1/capture-tokens", { body: { label: "Ring" } }); assert.equal(cap.status, 201);
       const blob = crypto.randomBytes(5000);
       assert.equal((await h.api("PUT", "/v1/attachments/tasks/t1/scan.bin", { raw: blob, headers: { "Content-Type": "application/octet-stream" } })).status < 300, true);
@@ -66,7 +66,7 @@ describe("backup and restore of the data directory", () => {
       const sp = await h.mkSpace("Team");
       const m = await h.member(sp.spaceId, "editor");
 
-      const bk = BK.backup(h.dataDir, tmp("dest"));
+      const bk = await BK.backup(h.dataDir, tmp("dest"));
       assert.ok(bk.settled && bk.files > 5, JSON.stringify(bk));
       const man = JSON.parse(fs.readFileSync(path.join(bk.dir, "backup.json"), "utf8"));
       const paths = man.files.map(f => f.path);
@@ -106,7 +106,7 @@ describe("backup and restore of the data directory", () => {
     const h = await startApp();
     try {
       await h.api("PUT", "/v1/data", { body: snap("dev-a", { t1: task("t1", "One") }) });
-      const bk = BK.backup(h.dataDir, tmp("dest")).dir;
+      const bk = (await BK.backup(h.dataDir, tmp("dest"))).dir;
       const man = JSON.parse(fs.readFileSync(path.join(bk, "backup.json"), "utf8"));
       const f0 = path.join(bk, "data", man.files.find(f => /data\.json$/.test(f.path)).path);
       const good = fs.readFileSync(f0);
@@ -162,7 +162,7 @@ describe("backup and restore of the data directory", () => {
       write(A, task("t2", "Delta before", { createdAt: 1, updatedAt: Date.now() }));
       let r = await push(A); assert.equal(r.json.applied, 1); A.vector = r.json.vector;
       const oldEpoch = A.epoch;
-      const bk = BK.backup(h.dataDir, tmp("dest")).dir;
+      const bk = (await BK.backup(h.dataDir, tmp("dest"))).dir;
       write(A, task("t3", "Delta after the backup", { createdAt: 1, updatedAt: Date.now() }));
       r = await push(A); assert.equal(r.json.applied, 1); A.vector = r.json.vector;
       const dir = tmp("restored"); const res = BK.restore(bk, dir); assert.equal(res.logsReset, 1);
@@ -187,7 +187,7 @@ describe("backup and restore of the data directory", () => {
       const epoch = put.json.delta.epoch;
       const post = (hh, body) => hh.api("POST", "/v1/delta", { body: Object.assign({ v: 1, enc: true, epoch }, body) });
       assert.equal((await post(h, { node: "aaaa1", batch: batch("aaaa1", 1) })).json.applied, 1);
-      const bk = BK.backup(h.dataDir, tmp("dest")).dir;
+      const bk = (await BK.backup(h.dataDir, tmp("dest"))).dir;
       assert.equal((await post(h, { node: "aaaa1", vector: { aaaa1: 1 }, batch: batch("aaaa1", 2) })).json.applied, 1);
       const dir = tmp("restored"); BK.restore(bk, dir);
       const dir2 = tmp("restored"); BK.restore(bk, dir2);
@@ -213,12 +213,12 @@ describe("backup and restore of the data directory", () => {
       await h.api("PUT", "/v1/data", { body: snap("dev-a", { t1: task("t1", "One") }) });
       const dest = tmp("dest");
       let o = silent();
-      assert.equal(BK.main(["backup", dest, "--data-dir", h.dataDir], {}, o), 0, o.lines.join("\n"));
+      assert.equal(await BK.main(["backup", dest, "--data-dir", h.dataDir], {}, o), 0, o.lines.join("\n"));
       const bk = path.join(dest, fs.readdirSync(dest)[0]);
-      assert.equal(BK.main(["verify", bk], {}, (o = silent())), 0); assert.match(o.lines[0], /backup OK/);
-      assert.equal(BK.main(["restore", bk, "--data-dir", h.dataDir], {}, (o = silent())), 1, "a data directory with files"); assert.match(o.lines.join(" "), /not empty/);
-      assert.equal(BK.main([], {}, (o = silent())), 2); assert.match(o.lines[0], /usage/);
-      assert.equal(BK.main(["restore", bk], { TRELLIS_SYNC_DATA_DIR: tmp("viaenv") }, (o = silent())), 0, "TRELLIS_SYNC_DATA_DIR names the data directory");
+      assert.equal(await BK.main(["verify", bk], {}, (o = silent())), 0); assert.match(o.lines[0], /backup OK/);
+      assert.equal(await BK.main(["restore", bk, "--data-dir", h.dataDir], {}, (o = silent())), 1, "a data directory with files"); assert.match(o.lines.join(" "), /not empty/);
+      assert.equal(await BK.main([], {}, (o = silent())), 2); assert.match(o.lines[0], /usage/);
+      assert.equal(await BK.main(["restore", bk], { TRELLIS_SYNC_DATA_DIR: tmp("viaenv") }, (o = silent())), 0, "TRELLIS_SYNC_DATA_DIR names the data directory");
       const out = execFileSync(process.execPath, [path.join(__dirname, "..", "src", "server.js"), "verify", bk], { encoding: "utf8", timeout: 20000 });
       assert.match(out, /backup OK/);
     } finally { await h.close(); }

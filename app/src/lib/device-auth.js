@@ -20,7 +20,7 @@ import { safeJSON } from "./sync-merge.js";
 const C = globalThis.crypto; const S = () => C.subtle;
 const TE = new TextEncoder(); const enc = (/** @type {unknown} */ s) => TE.encode(String(s));
 /** Bytes → base64url without padding. @param {Uint8Array | ArrayBuffer} u */
-function b64u(u) { const a = u instanceof Uint8Array ? u : new Uint8Array(u); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function b64u(u) { const a = u instanceof Uint8Array ? u : new Uint8Array(u); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, ""); }
 /** base64url → bytes (throws on characters outside the alphabet). @param {unknown} v */
 function unb64u(v) {
   const s = String(v); if (!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) throw new Error("not base64url"); // 4n+1 characters: atob's DOMException (fuzzing)

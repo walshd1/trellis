@@ -59,10 +59,10 @@
    *  one), a line naming any other attachment, to-do boxes as ☐ / ☑ (todoMd makes them to-dos), encrypted text as a notice. */
   function enmlHtml(enml, res) {
     const used = new Set(), pick = hash => { const r = res.find(x => x.hash === hash && !used.has(x)) || res.find(x => x.hash === hash) || res.find(x => !used.has(x)); if (r) used.add(r); return r; };
-    return String(enml || "").replace(/<\?xml[^>]*\?>|<!DOCTYPE[^>]*>/gi, "").replace(/<(\/?)en-note\b/gi, "<$1div")
-      .replace(/<en-media\b([^>]*?)\/?>(\s*<\/en-media>)?/gi, (m, a) => { const r = pick(((/\bhash="([0-9a-f]{32})"/i.exec(a) || [])[1] || "").toLowerCase()); return !r ? "" : r.url ? `<img src="${r.url}" alt="${esc(r.name)}">` : `<p>📎 ${esc(r.name || r.mime)}</p>`; })
-      .replace(/<en-todo\b([^>]*?)\/?>(\s*<\/en-todo>)?/gi, (m, a) => (/checked="true"/i.test(a) ? "☑ " : "☐ "))
-      .replace(/<en-crypt\b[\s\S]*?<\/en-crypt>/gi, `<p><em>${esc(T("crypt", "(Encrypted text: decrypt it in Evernote and export again.)"))}</em></p>`);
+    return String(enml || "").replace(/<\?xml(?<!<\?xml[^>]*?<\?xml)[^>]*\?>|<!DOCTYPE(?<!<!DOCTYPE[^>]*?<!DOCTYPE)[^>]*>/gi, "").replace(/<(\/?)en-note\b/gi, "<$1div")
+      .replace(/<en-media\b(?<!<en-media\b[^>]*?<en-media\b)([^>]*?)\/?>(\s*<\/en-media>)?/gi, (m, a) => { const r = pick(((/\bhash="([0-9a-f]{32})"/i.exec(a) || [])[1] || "").toLowerCase()); return !r ? "" : r.url ? `<img src="${r.url}" alt="${esc(r.name)}">` : `<p>📎 ${esc(r.name || r.mime)}</p>`; })
+      .replace(/<en-todo\b(?<!<en-todo\b[^>]*?<en-todo\b)([^>]*?)\/?>(\s*<\/en-todo>)?/gi, (m, a) => (/checked="true"/i.test(a) ? "☑ " : "☐ "))
+      .replace(/<en-crypt\b(?<!<en-crypt\b(?:(?!<\/en-crypt>)[\s\S])*?<en-crypt\b)[\s\S]*?<\/en-crypt>/gi, `<p><em>${esc(T("crypt", "(Encrypted text: decrypt it in Evernote and export again.)"))}</em></p>`);
   }
   /** The notes of an .enex file: [{title, enml, created, tags, source, res: [{mime, name, bytes, hash, url: ""}]}] (url: filled in for a picture on import). Throws when the text is not an Evernote export. */
   function enexNotes(text) {
@@ -99,7 +99,7 @@
   function keepNote(j) {
     if (!isKeepNote(j) || j.isTrashed) return null;
     const text = str(j.textContent, 200000).replace(/\r\n?/g, "\n").trim();
-    const list = arr(j.listContent, 2000).map(i => `- [${i && i.isChecked ? "x" : " "}] ${str(i && i.text, 2000).replace(/\s*\n\s*/g, " ").trim()}`);
+    const list = arr(j.listContent, 2000).map(i => `- [${i && i.isChecked ? "x" : " "}] ${str(i && i.text, 2000).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim()}`);
     const links = arr(j.annotations, 100).map(a => [webUrl(a && a.url), str(a && a.title, 200).replace(/[[\]\n]/g, " ").trim()]).filter(a => a[0]).map(a => `- [${a[1] || a[0]}](${a[0]})`);
     const files = arr(j.attachments, 50).map(a => str(a && a.filePath, 300)).filter(Boolean);
     const title = str(j.title, 300).trim() || text.split("\n")[0].slice(0, 80) || (list[0] || "").slice(6, 86);
@@ -167,7 +167,7 @@
     };
     recs.forEach(r => make(r, new Set()));
     recs.forEach(r => { const p = AFP.get(r.id); // links between the pages of the export become page links
-      const body = p.body.replace(/\[([^\]\n]*)\]\(https:\/\/trellis-import\.invalid\/([^)\s]+)\)/g, (m, label, file) => { const t = byFile.get(H.dec(file)); return t && t.id ? `[[page:${t.id}|${label.replace(/[\]|\\]/g, " ").trim() || t.title}]]` : label; });
+      const body = p.body.replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]*)\]\(https:\/\/trellis-import\.invalid\/([^)\s]+)\)/g, (m, label, file) => { const t = byFile.get(H.dec(file)); return t && t.id ? `[[page:${t.id}|${label.replace(/[\]|\\]/g, " ").trim() || t.title}]]` : label; });
       if (body !== p.body) AFP.update(p.id, { body }, true); });
     return made;
   }

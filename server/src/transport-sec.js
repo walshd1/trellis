@@ -54,7 +54,7 @@ const sha = b => crypto.createHash("sha256").update(b).digest("base64url");
 
 /** Whether an address is loopback or private (RFC 1918, CGNAT 100.64/10, link-local, IPv6 loopback, ULA, link-local). */
 function isPrivateAddr(ip) {
-  let s = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%.*$/, "");
+  let s = String(ip || "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/%(?<!%.*?%).*$/, "");
   const m = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(s); if (m) s = m[1];
   const v4 = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
   if (v4) { const a = +v4[1], b = +v4[2]; return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127); }

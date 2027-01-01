@@ -45,8 +45,8 @@
     if (btn) btn.setAttribute("aria-pressed", String(!!on));
     if (!on) { if (f) f.remove(); return null; }
     const pre = box.querySelector("pre"); const src = PV_HEAD + String(pre ? pre.textContent : "");
-    if (!f) { f = document.createElement("iframe"); MINE.add(f); f.className = "dxr-pv afe-ui"; f.setAttribute("sandbox", ""); f.setAttribute("referrerpolicy", "no-referrer"); f.setAttribute("contenteditable", "false"); f.title = IT("code.pv", "Preview"); f.srcdoc = src; box.appendChild(f); }
-    else if (f.srcdoc !== src) f.srcdoc = src;
+    if (!f) { f = document.createElement("iframe"); MINE.add(f); f.className = "dxr-pv afe-ui"; f.setAttribute("sandbox", ""); f.setAttribute("referrerpolicy", "no-referrer"); f.setAttribute("contenteditable", "false"); f.title = IT("code.pv", "Preview"); NoCode.frame(f, src); box.appendChild(f); }
+    else if (f.srcdoc !== src) NoCode.frame(f, src);
     return f;
   }
   ACT["dxr-code-pv"] = el => { const box = el.closest(".afe-code"); if (!box) return; const k = pvKey(box); const u = (S.ui.dxrPv = S.ui.dxrPv || {}); u[k] = !u[k]; htmlPreview(box, u[k]); };

@@ -50,6 +50,7 @@
 /server/src/admin.js                      @walshd1
 /server/src/admin/                        @walshd1
 /server/src/route-table.js                @walshd1
+/server/src/cluster/control-api.js        @walshd1
 /server/src/oidc.js                       @walshd1
 /server/src/oidc-core.js                  @walshd1
 /server/src/int-gov-oidc.js               @walshd1

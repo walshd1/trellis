@@ -54,7 +54,7 @@ const fakeAI = (handler) => async p => {
   });
 };
 const setupWeb = async (ev, wait, provider, extra = {}) => {
-  await ev(async ([provider, extra]) => { await AFA.keyStore.set("sk-w9a-secret"); AFA.setCfg(Object.assign({ enabled: true, provider, baseUrl: "https://ai.test" + (provider === "openai" ? "/v1" : ""), model: provider === "gemini" ? "" : "m-1" }, extra)); }, [provider, extra]);
+  await ev(async ([provider, extra]) => { await Lazy.load("ai"); await AFA.keyStore.set("sk-w9a-secret"); AFA.setCfg(Object.assign({ enabled: true, provider, baseUrl: "https://ai.test" + (provider === "openai" ? "/v1" : ""), model: provider === "gemini" ? "" : "m-1" }, extra)); }, [provider, extra]);
   await wait(200);
 };
 

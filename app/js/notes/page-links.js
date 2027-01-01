@@ -18,7 +18,7 @@
  */
 (function () {
   const T = LXP("pgl."), E = esc;
-  const SKIP = /```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]*\]\]|!?\[[^\]\n]*\]\([^)\n]*\)|<[^>\n]+>|^#{1,6} .*$/gm;
+  const SKIP = /```[\s\S]*?```|`[^`\n]*`|\[\[[^\]\n]{0,1000}\]\]|!?\[[^\]\n]{0,1000}\]\([^)\n]*\)|<[^<>\n]+>|^#{1,6} .*$/gm;
   /** A body with fn applied to each run of plain text: fenced and inline code, wiki and Markdown links, HTML tags and heading lines pass through unchanged. */
   function mapPlain(body, fn) {
     const s = String(body || ""); let out = "", last = 0;
@@ -33,7 +33,7 @@
   /** Matches one of the names as whole words, any case (null: no name to search for). */
   const mentionRe = names => (names.length ? new RegExp("(?<![\\p{L}\\p{N}_])(?:" + names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")(?![\\p{L}\\p{N}_])", "iu") : null);
   /** Whether page q's text holds a wiki link that leads to page p (by id, title or alias). */
-  const linksTo = (q, p) => [...String(q.body || "").matchAll(/\[\[([^\]\n]+)\]\]/g)].some(m => NoteTemplates.resolve(m[1], q.id).p === p);
+  const linksTo = (q, p) => [...String(q.body || "").matchAll(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g)].some(m => NoteTemplates.resolve(m[1], q.id).p === p);
   /** The ordinary pages that name a page in plain text without linking to it. @returns {{p: object, ctx: string}[]} at most 50 */
   function unlinked(pid) {
     const t = AFP.get(pid); if (!usable(t)) return []; const names = namesOf(t), re = mentionRe(names); if (!re) return [];
@@ -53,7 +53,7 @@
     if (done) AFP.update(srcId, { body }); return done;
   }
   /** A text with every wiki link that leads to page s (seen from page id `from`) pointed at page t; the label or the name written stays as the label. */
-  const repoint = (text, from, s, t) => String(text || "").replace(/\[\[([^\]\n]+)\]\]/g, (all, inner) => {
+  const repoint = (text, from, s, t) => String(text || "").replace(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, (all, inner) => {
     if (NoteTemplates.resolve(inner, from).p !== s) return all;
     const bar = inner.indexOf("|"), tgt = bar < 0 ? inner : inner.slice(0, bar), hash = tgt.indexOf("#"), base = hash < 0 ? tgt : tgt.slice(0, hash), label = bar < 0 ? (/^page:/.test(base.trim()) ? "" : base.trim()) : inner.slice(bar + 1);
     return `[[page:${t.id}${hash < 0 ? "" : tgt.slice(hash)}${label ? "|" + label : ""}]]`;

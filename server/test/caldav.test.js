@@ -1,11 +1,14 @@
 "use strict";
 /* CalDAV endpoint (src/caldav.js): discovery, PROPFIND, REPORT (calendar-query, calendar-multiget, sync-collection),
    GET / PUT / DELETE with ETags and preconditions, MKCALENDAR / PROPPATCH, Basic and Bearer auth.
-   Request bodies are modelled on what Apple Reminders, Thunderbird and DAVx5 / Tasks.org send. Test ids CD-xx. */
+   Request bodies are modelled on what Apple Reminders, Thunderbird and DAVx5 / Tasks.org send. Test ids CD-xx.
+   CD-12 to CD-14 run the handler on a library in memory: every address with every method, what is read before the answer,
+   the reports, and the order of the checks of a PUT. */
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const { startApp, TOKEN_A, TOKEN_B } = require("./helpers");
-const { taskToIcs, icsToFields } = require("../src/caldav");
+const { Readable } = require("node:stream");
+const { createCalDav, taskToIcs, icsToFields } = require("../src/caldav");
 
 const FIXED = new Date(2026, 10, 16, 9, 0, 0);
 const clock = () => new Date(FIXED);
@@ -198,6 +201,97 @@ describe("CalDAV", () => {
     assert.equal((await dav("GET", "/dav/calendars/%2E%2E/x.ics")).status, 404);
     await h.api("PUT", "/v1/data", { token: TOKEN_B, body: { format: "trellis-sync-enc", v: 1, kdf: { name: "PBKDF2" }, salt: "c2FsdA==", iv: "aXY=", data: "ZGF0YQ==" } });
     assert.equal((await dav("PROPFIND", "/dav/calendars/", { auth: basic("x", TOKEN_B), headers: { Depth: "1" } })).status, 409);
+  });
+});
+
+describe("CalDAV methods, one by one, on a library in memory", () => {
+  const NOW = new Date(2026, 10, 16, 9, 0, 0).getTime(), DAY = 864e5, now = () => new Date(NOW);
+  const PROPS = '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/><c:calendar-data/><d:nothing/></d:prop></d:propfind>';
+  const report = (type, inner = "") => `<c:${type} xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><d:getetag/></d:prop>${inner}</c:${type}>`;
+  const vtodo = (uid, lines = []) => ["BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VTODO", `UID:${uid}`, "SUMMARY:Sent", ...lines, "END:VTODO", "END:VCALENDAR", ""].join("\r\n");
+  /** One request → {status, text, headers, trace: what was read and written, s: the library after it}. */
+  async function ask(method, p, { body = "", headers = {}, sealed = false } = {}) {
+    const trace = [];
+    const task = (id, rest) => Object.assign({ id, title: id, status: "next", projectId: "p1", createdAt: NOW - 9 * DAY, updatedAt: NOW - 9 * DAY }, rest);
+    let s = { projects: { p1: { id: "p1", name: "Home", createdAt: 1, updatedAt: 1 }, old: { id: "old", name: "Old", status: "archived", createdAt: 1, updatedAt: 1 } }, settings: {}, tombstones: {},
+      tasks: { open: task("open"), done: task("done", { status: "done", completedAt: NOW - DAY }), long: task("long", { status: "done", completedAt: NOW - 61 * DAY }), loose: task("loose", { projectId: null, ext: { caldav: { name: "named", uid: "u-1" } } }), cut: task("cut", { deletedAt: NOW - DAY }) } };
+    const locked = () => { if (sealed) throw Object.assign(new Error("encrypted"), { status: 409 }); };
+    const service = { getPlain: async () => { trace.push("read"); locked(); return { snapshot: structuredClone(s) }; },
+      mutate: async (ns, fn) => { trace.push("write"); locked(); const c = structuredClone(s); const r = fn(c, now()); if (r && r.__noWrite) { trace.push("nothing stored"); return r.value; } s = c; return r; } };
+    const res = { writeHead(status, h) { this.status = status; this.h = h; }, end(t) { this.text = String(t ?? ""); } };
+    try { await createCalDav(service, { maxJsonBody: 1e6 }, now).handle(Object.assign(Readable.from(body ? [Buffer.from(body)] : []), { method, headers }), res, "n", new URL("http://x" + p)); }
+    catch (e) { if (!e.status) throw e; res.status = e.status; res.text = e.message; }
+    return { status: res.status, text: res.text, headers: res.h || {}, trace, s };
+  }
+
+  test("CD-12 what each address answers to each method, and what it reads first", async () => {
+    const odd = "method not allowed", C = "/dav/calendars/", P1 = C + "p1/", OPEN = P1 + "open.ics";
+    for (const [method, p, status, text, trace] of [
+      ["OPTIONS", "/dav/anything/at/all", 200, "", []], ["GET", "/dav/%E0%A4%A", 400, "bad path", []],
+      ["GET", "/dav/", 200, /^Trellis CalDAV/, []], ["HEAD", "/dav/principal/", 200, /^Trellis CalDAV/, []], ["REPORT", C, 207, /<d:multistatus[^>]*><\/d:multistatus>$/, []], ["PUT", "/dav/", 405, odd, []], ["DELETE", C, 405, odd, []],
+      ["PROPFIND", "/dav/principal/", 207, /<d:principal\/>/, []], ["PROPFIND", C, 207, /displayname>Home</, ["read"]],
+      ["GET", "/dav/other/", 404, "not found", []], ["GET", "/dav/principal/x/", 404, "not found", []], ["GET", C + "-bad/", 404, "not found", []],
+      ["GET", P1, 200, /^BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:[^\r]*\r\nX-WR-CALNAME:Home\r\nBEGIN:VTODO\r\n[^]*END:VTODO\r\nBEGIN:VTODO\r\n[^]*END:VTODO\r\nEND:VCALENDAR\r\n$/, ["read"]],
+      ["GET", C + "old/", 404, "calendar not found", ["read"]], ["POST", C + "old/", 404, "calendar not found", ["read"]], ["POST", P1, 405, odd, ["read"]], ["PUT", P1, 405, odd, ["read"]],
+      ["DELETE", C + "inbox/", 403, "the Trellis calendar can't be deleted", ["read"]], ["DELETE", P1, 204, "", ["read", "write"]], ["MKCOL", C + "inbox/", 405, /resource-must-be-null/, ["write", "nothing stored"]], ["MKCOL", C + "new/", 201, "", ["write"]],
+      ["GET", P1 + "open.txt", 404, "not found", []], ["GET", P1 + "open.ics/x", 404, "not found", []], ["GET", P1 + "-bad.ics", 400, "unsupported resource name", []],
+      ["GET", OPEN, 200, /SUMMARY:open/, ["read"]], ["GET", P1 + "named.ics", 404, "not found", ["read"]], ["GET", C + "inbox/named.ics", 200, /UID:u-1/, ["read"]], ["GET", P1 + "long.ics", 404, "not found", ["read"]], ["GET", P1 + "cut.ics", 404, "not found", ["read"]],
+      ["DELETE", OPEN, 204, "", ["write"]], ["DELETE", P1 + "missing.ics", 404, "not found", ["write"]], ["POST", OPEN, 405, odd, []], ["REPORT", OPEN, 405, odd, []], ["PROPPATCH", OPEN, 405, odd, []], ["PROPFIND", P1 + "missing.ics", 404, "not found", ["read"]],
+    ]) {
+      const r = await ask(method, p), what = `${method} ${p}`;
+      assert.equal(r.status, status, what); assert.deepEqual(r.trace, trace, what);
+      if (text instanceof RegExp) assert.match(r.text, text, what); else assert.equal(r.text, text, what);
+      if (r.trace.length) assert.equal((await ask(method, p, { sealed: true })).status, 409, what + " of an encrypted library");
+    }
+  });
+
+  test("CD-13 an item's properties; If-None-Match; the reports of a collection", async () => {
+    const item = await ask("PROPFIND", "/dav/calendars/p1/open.ics", { body: PROPS });
+    assert.equal(item.status, 207); assert.match(item.text, /<c:calendar-data>BEGIN:VCALENDAR/); assert.match(item.text, /<d:nothing\/><\/d:prop><d:status>HTTP\/1.1 404/);
+    const all = await ask("PROPFIND", "/dav/calendars/p1/open.ics");
+    assert.match(all.text, /<d:getcontentlength>\d+</); assert.doesNotMatch(all.text, /calendar-data/, "the data only when asked for");
+    const etag = (await ask("GET", "/dav/calendars/p1/open.ics")).headers.ETag;
+    const same = await ask("GET", "/dav/calendars/p1/open.ics", { headers: { "if-none-match": `"x", W/${etag}` } });
+    assert.equal(same.status, 304); assert.equal(same.text, ""); assert.equal(same.headers.ETag, etag);
+    const rep = async (type, inner) => { const r = await ask("REPORT", "/dav/calendars/p1/", { body: report(type, inner) }); return [r.status, [...r.text.matchAll(/([a-z]+)\.ics/g)].map(m => m[1]), r.text]; };
+    assert.deepEqual((await rep("calendar-query")).slice(0, 2), [207, ["open", "done"]]);
+    assert.deepEqual((await rep("calendar-query", '<c:comp-filter name="VEVENT"/>')).slice(0, 2), [207, []]);
+    assert.deepEqual((await rep("calendar-query", '<c:comp-filter name="VTODO"/><c:prop-filter name="COMPLETED"><c:is-not-defined/></c:prop-filter>')).slice(0, 2), [207, ["open"]]);
+    const multi = await rep("calendar-multiget", "<d:href>/dav/calendars/p1/open.ics</d:href><d:href>/x/%E0%A4%A.ics</d:href><d:href>http://[</d:href>");
+    assert.equal(multi[0], 207); assert.equal(multi[2].split("404 Not Found").length, 3, "an address that can't be read is not found");
+    const since = t => rep("sync-collection", `<d:sync-token>https://trellis.invalid/sync/${t}</d:sync-token>`);
+    assert.deepEqual((await since(NOW - 2 * DAY)).slice(0, 2), [207, ["cut"]]); assert.deepEqual((await since(NOW - 20 * DAY)).slice(0, 2), [207, ["open", "done", "long", "cut"]], "done long ago or deleted: reported gone");
+    assert.equal((await since(NOW + 400 * DAY))[0], 403); assert.match((await since("x"))[2], /valid-sync-token/);
+    const odd = await ask("REPORT", "/dav/calendars/p1/", { body: report("free-busy-query") });
+    assert.equal(odd.status, 403); assert.equal(odd.text, "unsupported report");
+  });
+
+  test("CD-14 PUT: the order of its checks, what it matches and what it leaves alone; PROPPATCH refusals", async () => {
+    const put = (p, body, headers = {}) => ask("PUT", "/dav/calendars/" + p, { body, headers });
+    const etag = (await ask("GET", "/dav/calendars/p1/open.ics")).headers.ETag;
+    for (const [p, body, headers, status, text] of [
+      ["p1/open.ics", "x", { "content-type": "image/png", "if-match": '"no"' }, 415, "send text/calendar"],
+      ["gone/a.ics", "x", {}, 400, "body is not an iCalendar object"], ["gone/a.ics", vtodo("a"), { "if-match": '"no"' }, 409, "calendar not found"],
+      ["p1/open.ics", vtodo("a"), { "if-none-match": "*", "if-match": '"no"' }, 412, "resource exists"], ["p1/open.ics", vtodo("a"), { "if-match": '"no"' }, 412, "precondition failed"],
+      ["p1/new.ics", vtodo("a"), { "if-match": "*" }, 412, "precondition failed"], ["p1/new.ics", vtodo("a"), { "if-match": etag }, 412, "precondition failed"],
+    ]) { const r = await put(p, body, headers); assert.deepEqual([r.status, r.text], [status, text], `${p} ${JSON.stringify(headers)}`); assert.equal(Object.keys(r.s.tasks).length, 5); }
+    const made = await put("p1/new.ics", vtodo("u-9", ["STATUS:COMPLETED", "COMPLETED:20261101T100000Z", "X-KEEP:1"]), { "if-none-match": "*" });
+    const t = Object.values(made.s.tasks).find(x => x.title === "Sent");
+    assert.equal(made.status, 201); assert.equal(made.headers.Location, "/dav/calendars/p1/new.ics"); assert.equal(t.status, "done"); assert.equal(t.completedAt, Date.UTC(2026, 10, 1, 10)); assert.deepEqual(t.ext.caldav, { name: "new", uid: "u-9", extra: ["X-KEEP:1"] });
+    assert.deepEqual(t.activity[t.activity.length - 1], { at: NOW, field: "created", from: null, to: null, by: "caldav" });
+    for (const headers of [{ "if-match": "*" }, { "if-match": `"x", W/${etag}` }, {}]) {
+      const r = await put("p1/open.ics", vtodo("open@trellis"), headers);
+      assert.equal(r.status, 204); assert.equal(r.s.tasks.open.title, "Sent"); assert.deepEqual(r.s.tasks.open.ext.caldav, { extra: [] }, "its own name and UID are not stored"); assert.equal(r.s.tasks.open.updatedAt, NOW);
+    }
+    const byUid = await put("inbox/other.ics", vtodo("u-1"));
+    assert.equal(byUid.status, 204); assert.equal(byUid.headers.Location, "/dav/calendars/inbox/other.ics"); assert.equal(byUid.s.tasks.loose.ext.caldav.uid, "u-1");
+    const reopened = await put("p1/done.ics", vtodo("done@trellis", ["STATUS:NEEDS-ACTION"]));
+    assert.equal(reopened.s.tasks.done.status, "next");
+    const patch = async (p, inner) => { const r = await ask("PROPPATCH", "/dav/calendars/" + p, { body: `<d:x xmlns:d="DAV:" xmlns:i="http://apple.com/ns/ical/">${inner}</d:x>` }); return [r.status, r.text.replace(/^[^]*<d:href>|<\/d:response>[^]*$/g, ""), r.trace]; };
+    const ok = x => `<d:propstat><d:prop>${x}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>`, no = x => ok(x).replace("200 OK", "403 Forbidden");
+    assert.deepEqual(await patch("p1/", "<d:displayname>New</d:displayname><i:calendar-color>red</i:calendar-color>"), [207, "/dav/calendars/p1/</d:href>" + ok("<d:displayname/>") + no("<ic:calendar-color/>"), ["write"]]);
+    assert.deepEqual(await patch("inbox/", "<d:displayname>New</d:displayname><i:calendar-color>#112233</i:calendar-color>"), [207, "/dav/calendars/inbox/</d:href>" + no("<d:displayname/><ic:calendar-color/>"), ["write", "nothing stored"]]);
+    assert.deepEqual(await patch("old/", "<d:displayname>New</d:displayname>"), [404, "calendar not found", ["write"]]);
   });
 });
 

@@ -16,7 +16,7 @@ const Citations = (() => {
     s = s.replace(/\\([`'^"~=.])\s*\{?\\?([A-Za-z])\}?/g, (m, a, ch) => ch + ACC[a]);
     s = s.replace(/\\([uvHckrdb])\s*\{\\?([A-Za-z])\}/g, (m, a, ch) => ch + ACC[a]).replace(/\\([uvHckrdb]) ([A-Za-z])/g, (m, a, ch) => ch + ACC[a]);
     s = s.replace(/\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i|j)(?![A-Za-z])\s?/g, (m, k) => SPECIAL[k]);
-    s = s.replace(/\\url\{([^}]*)\}/g, "$1").replace(/\\(?:textit|emph|textbf|textsc|textrm|textup|textsf|texttt|mkbibquote|enquote|mbox|text)\s*\{/g, "{");
+    s = s.replace(/\\url\{(?<!\\url\{[^}]*?\\url\{)([^}]*)\}/g, "$1").replace(/\\(?:textit|emph|textbf|textsc|textrm|textup|textsf|texttt|mkbibquote|enquote|mbox|text)\s*\{/g, "{");
     s = s.replace(/\\([&%$#_{}])/g, "$1").replace(/---/g, "—").replace(/--/g, "–").replace(/~/g, " ").replace(/``|''/g, "\"");
     s = s.replace(/\\[A-Za-z]+\s*/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
     try { s = s.normalize("NFC"); } catch (e) { /* old engines */ }
@@ -99,7 +99,7 @@ const Citations = (() => {
     const pub = d("publisher") || d("institution") || d("school") || d("organization"); if (pub) it.publisher = pub;
     const place = d("address") || d("location"); if (place) it["publisher-place"] = place;
     if (f.volume) it.volume = d("volume"); if (f.number || f.issue) it.issue = d("number") || d("issue");
-    if (f.pages) it.page = d("pages").replace(/\s*[-–]+\s*/g, "–");
+    if (f.pages) it.page = d("pages").replace(/(?:(?<!\s)\s+)?[-–]+\s*/g, "–");
     if (f.doi) it.DOI = d("doi").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
     const url = d("url") || (/\\url\{/.test(f.howpublished || "") ? d("howpublished") : ""); if (url) it.URL = url;
     if (f.isbn) it.ISBN = d("isbn"); if (f.edition) it.edition = d("edition"); if (f.abstract) it.abstract = d("abstract");
@@ -175,46 +175,88 @@ const Citations = (() => {
     const parts = items.map(one); const text = parts.map(p => p.text).join("; ");
     return { text: narrative ? text : "(" + text + ")", miss: parts.some(p => p.miss), missing: items.filter(c => !own(lib, c.key)).map(c => c.key) };
   }
-  /** Bibliography entry as segments [[text, italic?], …] → {md, html, text}. */
+  /* A bibliography entry is built as segments [[text, italic?], …]: seg(text, italic?) adds one (nothing for an empty text). */
+  const dot = s => (/[.?!]$/.test(s) ? s : s + ".");
+  const eds = (list, one, many) => (list.length > 1 ? many : one);
+  const isArticle = it => /^article/.test(it.type);
+  const isChapter = it => it.type === "chapter" || it.type === "paper-conference";
+  /** "Family, G." (reversed) or "G. Family", with the given names as given() writes them. */
+  const personName = (n, reversed, given) => (n.literal ? n.literal : reversed ? n.family + (n.given ? ", " + given(n.given) : "") : (n.given ? given(n.given) + " " : "") + n.family);
+  const asGiven = g => g;
+  /** Who an APA entry starts with: up to 20 authors, or the editors. */
+  function apaWho(as, ed) {
+    const names = xs => xs.map(n => personName(n, true, initials));
+    if (as.length > 20) return names(as.slice(0, 19)).join(", ") + ", … " + names(as.slice(-1))[0];
+    if (as.length) return andList(names(as), ", ", ", & ");
+    return ed.length ? andList(names(ed), ", ", ", & ") + eds(ed, " (Ed.)", " (Eds.)") : "";
+  }
+  /** Where an APA article appeared: the journal, volume(issue), pages. */
+  function apaJournal(seg, it, journal) {
+    seg(journal, true); if (it.volume) { seg(", "); seg(it.volume, true); }
+    if (it.issue) seg(`(${it.issue})`); if (it.page) seg(", " + it.page); seg(". ");
+  }
+  /** The book an APA chapter is in, with its editors unless the entry starts with them. */
+  function apaBook(seg, it, book, as, ed) {
+    seg("In "); if (ed.length && as.length) seg(andList(ed.map(n => personName(n, false, initials)), ", ", " & ") + eds(ed, " (Ed.), ", " (Eds.), "));
+    seg(book, true); seg(it.page ? ` (pp. ${it.page}). ` : ". ");
+  }
+  /** An entry in APA style. */
+  function apaEntry(seg, it, { as, ed, y, title, cont, doi }) {
+    const who = apaWho(as, ed), part = isArticle(it) || isChapter(it);
+    if (who) { seg(dot(who) + " "); seg(`(${y}). `); }
+    if (part) seg(dot(title) + " "); else { seg(title, true); seg(who && it.edition ? ` (${it.edition} ed.). ` : ". "); }
+    if (!who) seg(`(${y}). `);
+    if (isArticle(it)) { if (cont) apaJournal(seg, it, cont); }
+    else {
+      if (isChapter(it) && cont) apaBook(seg, it, cont, as, ed);
+      if (it.publisher) seg(dot(it.publisher) + " "); else if (!part && cont) { seg(cont, true); seg(". "); }
+    }
+    seg(doi);
+  }
+  /** Who a Chicago entry starts with: the authors (seven and "et al." when more than ten), or the editors. */
+  function chicagoWho(as, ed) {
+    const names = xs => xs.map((n, k) => personName(n, k === 0, asGiven));
+    const list = xs => (xs.length > 10 ? names(xs.slice(0, 7)).join(", ") + ", et al." : andList(names(xs), ", ", ", and ", ", and "));
+    return as.length ? list(as) : ed.length ? list(ed) + eds(ed, ", ed", ", eds") : "";
+  }
+  /** Where a Chicago article appeared: the journal, volume (issue): pages. */
+  function chicagoJournal(seg, it, journal) {
+    seg(journal, true); if (it.volume) seg(" " + it.volume); if (it.issue) seg(` (${it.issue})`); if (it.page) seg(": " + it.page); seg(". ");
+  }
+  /** The book a Chicago chapter is in, with its editors unless the entry starts with them. */
+  function chicagoBook(seg, it, book, as, ed) {
+    seg("In "); seg(book, true); if (ed.length && as.length) seg(", edited by " + andList(ed.map(n => personName(n, false, asGiven)), ", ", " and ", ", and "));
+    seg(it.page ? ", " + it.page + ". " : ". ");
+  }
+  /** An entry in Chicago author-date style. */
+  function chicagoEntry(seg, it, { as, ed, y, title, cont, doi }) {
+    const who = chicagoWho(as, ed), isBook = /^(book|thesis|report|manuscript|pamphlet)$/.test(it.type);
+    const publisher = () => { if (it.publisher) seg(dot((it["publisher-place"] ? it["publisher-place"] + ": " : "") + it.publisher) + " "); };
+    if (who) { seg(dot(who) + " "); seg(y + ". "); }
+    if (isArticle(it) || isChapter(it)) seg("“" + dot(title) + "” "); else { seg(title, true); seg(". "); }
+    if (!who) seg(y + ". "); // the title comes first
+    if (isArticle(it)) { if (cont) chicagoJournal(seg, it, cont); }
+    else if (isChapter(it)) { if (cont) chicagoBook(seg, it, cont, as, ed); publisher(); }
+    else if (isBook || it.publisher) { if (it.edition) seg(it.edition + " ed. "); publisher(); }
+    else if (cont) { seg(cont, true); seg(". "); }
+    if (doi) seg(doi + ".");
+  }
+  /** Bibliography entry → {md, html, text}. */
   function entry(it, style, ctx) {
     if (EXT[style]) return EXT[style].entry(it, ctx);
-    style = style === "apa" ? "apa" : "chicago"; const seg = []; const add = (t, i) => { if (t) seg.push([t, !!i]); };
-    const as = it.author && it.author.length ? it.author : [];
-    const eds = it.editor && it.editor.length ? it.editor : [];
-    const y = (yearOf(it) || "n.d.") + ((ctx && ctx.order && ctx.lib ? suffixMap(ctx.order, ctx.lib).get(it.id) : "") || ""); const title = it.title || it.id; const cont = it["container-title"] || "";
-    const doi = it.DOI ? "https://doi.org/" + it.DOI : it.URL || "";
-    const dot = s => (/[.?!]$/.test(s) ? s : s + ".");
-    const isArticle = /^article/.test(it.type), isChapter = it.type === "chapter" || it.type === "paper-conference", isBook = /^(book|thesis|report|manuscript|pamphlet)$/.test(it.type);
-    if (style === "apa") {
-      const nm = n => (n.literal ? n.literal : n.family + (n.given ? ", " + initials(n.given) : ""));
-      const who = as.length ? as.length > 20 ? as.slice(0, 19).map(nm).join(", ") + ", … " + nm(as[as.length - 1]) : andList(as.map(nm), ", ", ", & ") : eds.length ? andList(eds.map(nm), ", ", ", & ") + (eds.length > 1 ? " (Eds.)" : " (Ed.)") : "";
-      if (who) { add(dot(who) + " "); add(`(${y}). `); if (isArticle || isChapter) add(dot(title) + " "); else { add(title, true); add(it.edition ? ` (${it.edition} ed.). ` : ". "); } }
-      else { if (isArticle || isChapter) add(dot(title) + " "); else { add(title, true); add(". "); } add(`(${y}). `); }
-      if (isArticle) { if (cont) { add(cont, true); if (it.volume) { add(", "); add(it.volume, true); } if (it.issue) add(`(${it.issue})`); if (it.page) add(", " + it.page); add(". "); } }
-      else if (isChapter) { if (cont) { add("In "); if (eds.length && as.length) add(andList(eds.map(n => (n.literal ? n.literal : (n.given ? initials(n.given) + " " : "") + n.family)), ", ", " & ") + (eds.length > 1 ? " (Eds.), " : " (Ed.), ")); add(cont, true); add(it.page ? ` (pp. ${it.page}). ` : ". "); } if (it.publisher) add(dot(it.publisher) + " "); }
-      else if (it.publisher) add(dot(it.publisher) + " ");
-      else if (cont) { add(cont, true); add(". "); }
-      if (doi) add(doi);
-    } else {
-      const nm = (n, k) => (n.literal ? n.literal : k === 0 ? n.family + (n.given ? ", " + n.given : "") : (n.given ? n.given + " " : "") + n.family);
-      const list = xs => (xs.length > 10 ? xs.slice(0, 7).map(nm).join(", ") + ", et al." : andList(xs.map(nm), ", ", ", and ", ", and "));
-      const who = as.length ? list(as) : eds.length ? list(eds) + (eds.length > 1 ? ", eds" : ", ed") : "";
-      if (who) { add(dot(who) + " "); add(y + ". "); } else { /* title first */ }
-      if (isArticle || isChapter) add("“" + dot(title) + "” "); else { add(title, true); add(". "); }
-      if (!who) add(y + ". ");
-      if (isArticle) { if (cont) { add(cont, true); if (it.volume) add(" " + it.volume); if (it.issue) add(` (${it.issue})`); if (it.page) add(": " + it.page); add(". "); } }
-      else if (isChapter) { if (cont) { add("In "); add(cont, true); if (eds.length && as.length) add(", edited by " + andList(eds.map(n => (n.literal ? n.literal : (n.given ? n.given + " " : "") + n.family)), ", ", " and ", ", and ")); add(it.page ? ", " + it.page + ". " : ". "); } if (it.publisher) add(dot((it["publisher-place"] ? it["publisher-place"] + ": " : "") + it.publisher) + " "); }
-      else if (isBook || it.publisher) { if (it.edition) add(it.edition + " ed. "); if (it.publisher) add(dot((it["publisher-place"] ? it["publisher-place"] + ": " : "") + it.publisher) + " "); }
-      else if (cont) { add(cont, true); add(". "); }
-      if (doi) add(doi + ".");
-    }
+    const segs = [], seg = (t, i) => { if (t) segs.push([t, !!i]); };
+    const suffix = (ctx && ctx.order && ctx.lib ? suffixMap(ctx.order, ctx.lib).get(it.id) : "") || "";
+    (style === "apa" ? apaEntry : chicagoEntry)(seg, it, {
+      as: it.author && it.author.length ? it.author : [], ed: it.editor && it.editor.length ? it.editor : [],
+      y: (yearOf(it) || "n.d.") + suffix, title: it.title || it.id, cont: it["container-title"] || "", doi: it.DOI ? "https://doi.org/" + it.DOI : it.URL || "",
+    });
     const escH = Q.escH;
     const mdEsc = s => String(s).replace(/[\\*_`[\]]/g, "\\$&");
     const trim = s => s.trimEnd();
     return {
-      md: trim(seg.map(([t, i]) => (i ? "*" + mdEsc(t) + "*" : mdEsc(t))).join("")),
-      html: trim(seg.map(([t, i]) => (i ? "<i>" + escH(t) + "</i>" : escH(t))).join("")),
-      text: trim(seg.map(([t]) => t).join("")),
+      md: trim(segs.map(([t, i]) => (i ? "*" + mdEsc(t) + "*" : mdEsc(t))).join("")),
+      html: trim(segs.map(([t, i]) => (i ? "<i>" + escH(t) + "</i>" : escH(t))).join("")),
+      text: trim(segs.map(([t]) => t).join("")),
     };
   }
   const sortKey = it => { const a = (it.author && it.author[0]) || (it.editor && it.editor[0]); return ((a ? fam(a) : it.title || it.id) + " " + yearOf(it)).toLowerCase(); };

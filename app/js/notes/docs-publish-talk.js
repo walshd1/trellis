@@ -17,7 +17,7 @@
   /** The project or saved filter a published view reference ("view:project:<id>" / "view:filter:<id>") points at, or null. */
   const objOf = ref => { const [, kind, id] = String(ref).split(":"); return kind === "project" ? S.projects[id] : kind === "filter" ? (S.settings.filters || []).find(f => f.id === id) : null; };
   const talk = {}; // ref → {comments, votes, map} | "loading" | {error}
-  const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const salt = () => b64u(crypto.getRandomValues(new Uint8Array(18)));
   /** Row keys for a published view: HMAC-SHA-256 of each task id with the publication's salt, base64url (the public page never shows task ids). @param {string[]} ids @param {string} s @returns {Promise<string[]>} */
   async function keys(ids, s) {

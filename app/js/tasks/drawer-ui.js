@@ -110,19 +110,18 @@ function notesPreview(t) {
   if (!links.length) return "";
   return html`<div class="hstack" style="margin-top:6px">${links.map(m => { const kind = m[1].toLowerCase(); const o = kind === "task" ? S.tasks[m[2]] : S.projects[m[2]]; const gone = !o || o.deletedAt; return html`<button class="chip btnchip" ${gone ? "disabled" : kind === "task" ? html`data-act="open" data-id="${m[2]}"` : html`data-act="nav" data-route="project-${m[2]}"`} style="${gone ? "text-decoration:line-through" : ""}">${icH(kind === "task" ? "link" : "folder")}${m[3] || (o && (o.title || o.name)) || "Missing"}</button>`; })}</div>`;
 }
-/** Draw the open task t into the drawer element dr (js/tasks/drawer.js drawRender runs DRAWER_BEFORE and the empty case first). */
-function drawTask(t, dr) {
-  const T = today(); const p = S.projects[t.projectId]; const st = S.settings;
-  const ro = p && p.status === "archived" && !p.cancelled && !p.completedAt && p.archivedAt ? true : false;
-  const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => html`<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${x.name}</option>`);
-  const done = isDoneStatus(t);
+/** The drawer's top bar: status, identifier and the Focus, Important, menu and close buttons. */
+function drawerTopHTML(t, p) {
   const ident = p && p.identifier && t.num ? `${p.identifier}-${t.num}` : "";
-  dr.innerHTML = String(html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button><button class="chip btnchip" data-act="copy-branch" title="${LX("plx.copyBranch", "Copy a git branch name")}" aria-label="${LX("plx.copyBranch", "Copy a git branch name")}">${icH("link", "i mini")}</button>` : ""}<span class="sp"></span>
+  return html`<div class="d-top"><span class="chip">${t.deletedAt ? I7s("In Trash") : STATUS[t.status]}${t.cancelled ? " · " + I7("cancelledLc", "cancelled") : ""}</span>${ident ? html`<button class="chip btnchip mono" data-act="copy-ident" title="${I7s("Copy identifier")}">${ident}</button><button class="chip btnchip" data-act="copy-branch" title="${LX("plx.copyBranch", "Copy a git branch name")}" aria-label="${LX("plx.copyBranch", "Copy a git branch name")}">${icH("link", "i mini")}</button>` : ""}<span class="sp"></span>
       <button class="icon-btn tog focus ${VS(t, "focused") ? "on" : ""}" data-act="focus" data-id="${t.id}" aria-label="Today's Focus" title="Today's Focus">${icH("focus")}</button>
       <button class="icon-btn tog star ${t.starred ? "on" : ""}" data-act="star" data-id="${t.id}" aria-label="Important">${icH("star")}</button>
       <button class="icon-btn" data-act="d-menu" aria-label="More actions">${icH("dots")}</button>
-      <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${icH("x")}</button></div>
-    ${S.ui.drawerMenu ? html`<div class="menu" style="right:12px;top:52px">
+      <button class="icon-btn" data-act="close-drawer" aria-label="Close details">${icH("x")}</button></div>`;
+}
+/** The drawer's More actions menu. */
+function drawerMenuHTML(t) {
+  return html`<div class="menu" style="right:12px;top:52px">
       <button data-act="d-copy-title">${icH("copy")}${DT("drawer.copyTitle")}</button>
       <button data-act="d-copy-details">${icH("note")}${DT("drawer.copyDetails")}</button>
       <button data-act="d-copy-link">${icH("link")}${DT("drawer.copyLink")}</button>
@@ -134,18 +133,25 @@ function drawTask(t, dr) {
       ${!t.cancelled ? html`<button data-act="d-cancel">${icH("x")}Cancel task</button>` : ""}
       <button data-act="d-checklist-reset">${icH("steps")}${I7s("Reset checklist")}</button>
       <button data-act="d-to-project">${icH("folder")}Create project from task</button>
-      <hr>${t.deletedAt ? html`<button data-act="d-restore">${icH("review")}${I7s("Restore from Trash")}</button>` : html`<button class="danger" data-act="d-trash">${icH("trash")}Move to Trash</button>`}</div>` : ""}
-    ${S.ui.doneEdit === t.id && t.completedAt ? html`<div class="banner" style="margin:10px 16px 0">${DT("drawer.completedAt")} <input type="datetime-local" id="d-done-at" class="ctl" value="${stamp(new Date(t.completedAt))}" max="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-done-save">${DT("drawer.save")}</button> <button class="btn sm" data-act="d-done-x">${DT("drawer.cancel")}</button></div>` : ""}
+      <hr>${t.deletedAt ? html`<button data-act="d-restore">${icH("review")}${I7s("Restore from Trash")}</button>` : html`<button class="danger" data-act="d-trash">${icH("trash")}Move to Trash</button>`}</div>`;
+}
+/** The drawer's banners: changing the completion time, completing at an earlier time, and why a task is read-only (ro: its project is archived). */
+function drawerBannersHTML(t, ro) {
+  return html`${S.ui.doneEdit === t.id && t.completedAt ? html`<div class="banner" style="margin:10px 16px 0">${DT("drawer.completedAt")} <input type="datetime-local" id="d-done-at" class="ctl" value="${stamp(new Date(t.completedAt))}" max="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-done-save">${DT("drawer.save")}</button> <button class="btn sm" data-act="d-done-x">${DT("drawer.cancel")}</button></div>` : ""}
     ${S.ui.backdate ? html`<div class="banner" style="margin:10px 16px 0">Completed at <input type="datetime-local" id="d-backdate" class="ctl" value="${nowStr()}" style="width:auto"> <button class="btn sm primary" data-act="d-backdate-ok">Complete</button> <button class="btn sm" data-act="d-backdate-x">Cancel</button></div>` : ""}
     ${ro ? html`<div class="banner" style="margin:10px 16px 0">${I7s("This project is archived, so its tasks are read-only.")}</div>` : ""}
-    ${!ro && t.status === "archived" && !t.deletedAt ? html`<div class="banner d-archived" style="margin:10px 16px 0">${icH("archive")}<span>${t.cancelled ? DT("drawer.archivedCancelled") : DT("drawer.archivedRo")}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${DT("drawer.restoreInbox")}</button></div>` : ""}
-    <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
-      <div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${icH("check")}</button><textarea id="d-title" data-f="title" data-qa-suggest="apply" rows="1" aria-label="Task title" autocomplete="off">${t.title}</textarea></div>
-      <button class="myday-btn ${VS(t, "myDay") === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${icH("sun")}${VS(t, "myDay") === T ? "Added to My Day" : "Add to My Day"}</button>
-      ${(() => {
-        const people = html`<datalist id="peopleList">${(st.people || []).map(x => html`<option value="${x.name}">`)}</datalist>`;
-        const kanbanCols = p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length) : [];
-        const basic = html`<div class="fields">
+    ${!ro && t.status === "archived" && !t.deletedAt ? html`<div class="banner d-archived" style="margin:10px 16px 0">${icH("archive")}<span>${t.cancelled ? DT("drawer.archivedCancelled") : DT("drawer.archivedRo")}</span><button class="btn sm" data-act="hist-restore" data-id="${t.id}">${DT("drawer.restoreInbox")}</button></div>` : ""}`;
+}
+/** The title with the done button. */
+function drawerTitleHTML(t) {
+  const done = isDoneStatus(t);
+  return html`<div class="d-title"><button class="check ${prioClass(t.priority)}" data-act="toggle" data-id="${t.id}" aria-label="Complete" style="${done ? `background:var(--${prioClass(t.priority)});color:var(--surface)` : ""}">${icH("check")}</button><textarea id="d-title" data-f="title" data-qa-suggest="apply" rows="1" aria-label="Task title" autocomplete="off">${t.title}</textarea></div>`;
+}
+/** Basic: status, project, section or area, contexts, tags and priority. */
+function drawerBasicHTML(t, p) {
+  const st = S.settings;
+  const projOpts = activeProjects().concat(p && !activeProjects().includes(p) ? [p] : []).sort((a, b) => a.name.localeCompare(b.name)).map(x => html`<option value="${x.id}" ${x.id === t.projectId ? "selected" : ""}>${x.name}</option>`);
+  return html`<div class="fields">
         <label for="d-status">Status</label><select id="d-status" class="ctl" data-f="status">${Object.entries(STATUS).map(([k, v]) => html`<option value="${k}" ${t.status === k ? "selected" : ""}>${v}</option>`)}</select>
         <label for="d-proj">Project</label><select id="d-proj" class="ctl" data-f="projectId"><option value="">No project</option>${projOpts}</select>
         ${p && (p.sections || []).length ? html`<label for="d-sec">Section</label><select id="d-sec" class="ctl" data-f="sectionId"><option value="">No section</option>${p.sections.map(s => html`<option value="${s.id}" ${t.sectionId === s.id ? "selected" : ""}>${s.title || s.name || "Untitled section"}</option>`)}</select>` : ""}
@@ -154,20 +160,35 @@ function drawTask(t, dr) {
         <label>Tags</label><div class="hstack">${taskLabelChoices(t).map(l => html`<button class="chip btnchip ${(t.tags || []).includes(l) ? "on" : ""}" data-act="d-tag" data-v="${l}" style="color:${tagInk(l)}">#${l}</button>`)}<input class="ctl" id="d-newtag" placeholder="+ tag" style="flex:0 1 110px;min-width:90px;padding:2px 8px;border-radius:999px" aria-label="New tag"></div>
         ${st.priorities ? html`<label>Priority</label><div class="seg">${prioChoices().map(([v, l]) => html`<button class="${(t.priority || 0) === v || (st.priorityStyle === "todoist" && v === 0 && t.priority === 1) ? "on" : ""} prio ${prioClass(v)}" data-act="d-prio" data-v="${v}">${l}</button>`)}</div>` : ""}
         </div>`;
-        const sched = html`<div class="fields">
+}
+/** The choices of "Start lead": how long before the due date a task starts, [amount, unit, label]. */
+const START_LEADS = () => [[0, "day", I7s("On the due date")], [-1, "day", I7s("1 day before due")], [-2, "day", I7s("2 days before due")], [-3, "day", I7s("3 days before due")], [-1, "week", I7s("1 week before due")], [-2, "week", I7s("2 weeks before due")], [-1, "hour", I7s("1 hour before due")], [-3, "hour", I7s("3 hours before due")]];
+/** Scheduling: due, planned, start, review and end dates, repeat and reminders. */
+function drawerSchedulingHTML(t) {
+  return html`<div class="fields">
         ${dateField("Due", "due", t, null, true)}
         ${dateField(DT("drawer.planned"), "planned", t, DT("drawer.plannedHint"), true)}
         ${dateField("Start / defer", "start", t, I7s("Hidden from Focus and Next Actions until this date"), true)}
-        <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="${I7s("Start relative to due")}"><option value="">${I7s("Set start by hand")}</option>${[[0, "day", I7s("On the due date")], [-1, "day", I7s("1 day before due")], [-2, "day", I7s("2 days before due")], [-3, "day", I7s("3 days before due")], [-1, "week", I7s("1 week before due")], [-2, "week", I7s("2 weeks before due")], [-1, "hour", I7s("1 hour before due")], [-3, "hour", I7s("3 hours before due")]].map(([a, u, l]) => html`<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`)}</select></div>
+        <label>Start lead</label><div class="hstack"><select class="ctl" data-f="relStart" aria-label="${I7s("Start relative to due")}"><option value="">${I7s("Set start by hand")}</option>${START_LEADS().map(([a, u, l]) => html`<option value="${a}:${u}" ${t.relStart && t.relStart.amount === a && t.relStart.unit === u ? "selected" : ""}>${l}</option>`)}</select></div>
         ${dateField("Review", "reviewAt", t, I7s("Tickler: shows in Review Due on this date"), true)}
         ${dateField("End", "end", t, I7s("Planned end of work (Gantt)"))}
         <label>Repeat</label>${recurEditor(t)}
         <label>Reminders</label>${remindersEditor(t)}
         </div>`;
-        const org = html`<div class="fields">
+}
+/** The select of a task's time estimate, with a field for another number of minutes. */
+function drawerEstimateHTML(t) {
+  return html`<label for="d-est">Time estimate</label><div class="hstack"><select id="d-est" class="ctl" data-f="estimate"><option value="">None</option>${ESTIMATES.map(m => html`<option value="${m}" ${t.estimate === m ? "selected" : ""}>${m === 300 ? "4hr+" : fmtEst(m)}</option>`)}${t.estimate && !ESTIMATES.includes(t.estimate) ? html`<option value="${t.estimate}" selected>${fmtEst(t.estimate)} (custom)</option>` : ""}</select><input type="number" min="1" class="ctl" style="flex:0 0 90px;min-width:0" data-f="estimateCustom" placeholder="min" aria-label="Custom minutes"></div>`;
+}
+/** Organization: person, energy, estimate, place, colour, progress, Someday section and board columns. */
+function drawerOrganizationHTML(t, p) {
+  const st = S.settings;
+  const people = html`<datalist id="peopleList">${(st.people || []).map(x => html`<option value="${x.name}">`)}</datalist>`;
+  const kanbanCols = p ? (p.views || []).filter(v => v.kind === "kanban" && v.buckets && v.buckets.length) : [];
+  return html`<div class="fields">
         <label for="d-assignee">${t.status === "waiting" ? I7s("Waiting on") : I7s("Assigned to")}</label><input id="d-assignee" class="ctl" data-f="assignee" list="peopleList" value="${t.assignee || ""}" placeholder="Person">${people}
         <label>Energy</label><div class="seg">${["low", "medium", "high"].map(e => html`<button class="${t.energy === e ? "on" : ""}" data-act="d-energy" data-v="${e}">${e}</button>`)}</div>
-        ${S.settings.estimates === false ? "" : html`<label for="d-est">Time estimate</label><div class="hstack"><select id="d-est" class="ctl" data-f="estimate"><option value="">None</option>${ESTIMATES.map(m => html`<option value="${m}" ${t.estimate === m ? "selected" : ""}>${m === 300 ? "4hr+" : fmtEst(m)}</option>`)}${t.estimate && !ESTIMATES.includes(t.estimate) ? html`<option value="${t.estimate}" selected>${fmtEst(t.estimate)} (custom)</option>` : ""}</select><input type="number" min="1" class="ctl" style="flex:0 0 90px;min-width:0" data-f="estimateCustom" placeholder="min" aria-label="Custom minutes"></div>`}
+        ${S.settings.estimates === false ? "" : drawerEstimateHTML(t)}
         <label for="d-loc">Location</label><input id="d-loc" class="ctl" data-f="location" value="${t.location || ""}" placeholder="Where">
         <label>Colour</label><div class="swatches"><button class="swatch ${!t.color ? "on" : ""}" style="background:var(--surface-2)" data-act="d-color" data-v="" aria-label="${I7s("No colour")}"></button>${PALETTE.map(c => html`<button class="swatch ${t.color === c ? "on" : ""}" style="background:${c}" data-act="d-color" data-v="${c}" aria-label="${I7("colourHex", "Colour {hex}", { hex: c })}"></button>`)}</div>
         <label for="d-pct">Progress</label><div class="hstack"><input id="d-pct" type="range" min="0" max="100" step="10" data-f="percent" value="${+t.percent || 0}" style="flex:1;accent-color:var(--accent)"><span class="mono" id="d-pctv" style="width:40px;text-align:right">${+t.percent || 0}%</span></div>
@@ -175,31 +196,79 @@ function drawTask(t, dr) {
         ${kanbanCols.map(v => html`<label>${v.title} column</label><select class="ctl" data-f="bucket" data-view="${v.id}" aria-label="${v.title} column">${v.buckets.map(b => html`<option value="${b.id}" ${(t.buckets || {})[v.id] === b.id ? "selected" : ""}>${b.name}${b.id === v.doneBucket ? " (done)" : ""}</option>`)}</select>`)}
         ${t.timeSpent ? html`<label>${I7s("Time spent")}</label><span>${fmtEst(t.timeSpent)}</span>` : ""}
         </div>`;
-        const steps = html`<div><div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Checklist${(t.steps || []).length ? html` <span class="mono">${t.steps.filter(s => s.done).length}/${t.steps.length}</span>` : ""}</span><span class="hstack"><label class="switch" style="font-size:12px;text-transform:none;letter-spacing:0"><input type="checkbox" data-f="taskMode" ${t.taskMode === "list" ? "checked" : ""}>List mode</label>${CAP.sample && aiOn() ? html`<button class="btn sm ai-btn" data-act="ai-steps" style="text-transform:none;letter-spacing:0">${icH("spark")}${I7s("Suggest steps")}</button>` : ""}</span></div><div class="steps">${(t.steps || []).map(s => html`<div class="step ${s.done ? "done" : ""}"><input type="checkbox" data-f="stepDone" data-sid="${s.id}" ${s.done ? "checked" : ""} aria-label="${I7s("Step done")}"><input type="text" data-f="stepText" data-sid="${s.id}" value="${s.text}" aria-label="${I7s("Step")}">${ACT["step-promote"] ? html`<button class="icon-btn sm" data-act="step-promote" data-v="${s.id}" aria-label="${I7s("Promote to task")}" title="Promote to task">${icH("arrowr")}</button>` : ""}<button class="icon-btn sm" data-act="del-step" data-v="${s.id}" aria-label="${I7s("Remove step")}">${icH("x")}</button></div>`)}
+}
+/** One checklist step. */
+function drawerStepHTML(s) {
+  return html`<div class="step ${s.done ? "done" : ""}"><input type="checkbox" data-f="stepDone" data-sid="${s.id}" ${s.done ? "checked" : ""} aria-label="${I7s("Step done")}"><input type="text" data-f="stepText" data-sid="${s.id}" value="${s.text}" aria-label="${I7s("Step")}">${ACT["step-promote"] ? html`<button class="icon-btn sm" data-act="step-promote" data-v="${s.id}" aria-label="${I7s("Promote to task")}" title="Promote to task">${icH("arrowr")}</button>` : ""}<button class="icon-btn sm" data-act="del-step" data-v="${s.id}" aria-label="${I7s("Remove step")}">${icH("x")}</button></div>`;
+}
+/** The checklist, with List mode and the AI's Suggest steps. */
+function drawerStepsHTML(t) {
+  return html`<div><div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>Checklist${(t.steps || []).length ? html` <span class="mono">${t.steps.filter(s => s.done).length}/${t.steps.length}</span>` : ""}</span><span class="hstack"><label class="switch" style="font-size:12px;text-transform:none;letter-spacing:0"><input type="checkbox" data-f="taskMode" ${t.taskMode === "list" ? "checked" : ""}>List mode</label>${CAP.sample && aiOn() ? html`<button class="btn sm ai-btn" data-act="ai-steps" style="text-transform:none;letter-spacing:0">${icH("spark")}${I7s("Suggest steps")}</button>` : ""}</span></div><div class="steps">${(t.steps || []).map(drawerStepHTML)}
         <div class="step"><span style="width:16px;color:var(--accent)">${icH("plus")}</span><input type="text" id="d-newstep" placeholder="Add a step" aria-label="Add a step"></div></div></div>`;
-        const notes = html`<div>${(() => { const md = typeof notesMarkdownHTML === "function"; const nm = S.ui.notesMode || (S.ui.notesMode = {}); const preview = md && (t.notes || "").trim() && nm[t.id] !== "edit";
-        return [html`<div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Notes</span><span class="hstack" style="text-transform:none;letter-spacing:0">${md && (t.notes || "").trim() ? html`<span class="seg sm" role="group" aria-label="${I7s("Notes view")}"><button class="${preview ? "" : "on"}" data-act="d-notes-mode" data-v="edit" aria-pressed="${!preview}">Edit</button><button class="${preview ? "on" : ""}" data-act="d-notes-mode" data-v="preview" aria-pressed="${!!preview}">Preview</button></span>` : ""}${typeof dictationBtnHTML === "function" ? raw(dictationBtnHTML("notes")) : ""}<button class="btn sm" data-act="d-link-task">${icH("link")}Link a task</button></span></div>`,
-          preview ? html`<div class="md-notes" id="d-notes-preview">${raw(window.RTC ? RTC.hold(t, () => notesMarkdownHTML(t.notes)) : notesMarkdownHTML(t.notes))}</div>` : html`<textarea class="notes" data-f="notes" id="d-notes" aria-label="Notes" placeholder="Add notes, links, details… Markdown works. Type [[ to link a task.">${t.notes}</textarea>${notesPreview(t)}`]; })()}</div>`;
-        const files = html`<div><div class="section-t">Links & files</div><div class="files">${(t.links || []).map((l, i) => { const h = linkHref(l.url); return html`<div class="link-row">${icH("link")}<a ${h ? html`href="${h}"` : ""} target="_blank" rel="noopener">${l.title || l.url}</a><button class="icon-btn sm" data-act="link-del" data-v="${i}" aria-label="Remove link">${icH("x")}</button></div>`; })}
-        ${(t.attachments || []).map(a => { const src = typeof attSrc === "function" ? attSrc(a, t) : "/_blob/" + a.id; return html`<div class="file">${/^image\//.test(a.type) ? html`<img src="${src}" alt="">` : /^audio\//.test(a.type || "") && typeof attSrc === "function" ? html`<audio controls preload="none" src="${src}"></audio>` : icH("clip")}${raw(attA(a, src))}${a.name}</a><span class="sz">${fmtSize(a.size)}</span>${/^image\//.test(a.type) ? html`<button class="chip btnchip ${t.coverId === a.id ? "on" : ""}" data-act="d-cover" data-v="${a.id}">${I7s("Cover")}</button>` : ""}<button class="icon-btn sm" data-act="del-file" data-v="${a.id}" aria-label="Remove file">${icH("x")}</button></div>`; })}
+}
+/** The notes: written text or, for notes with text, the rendered preview. */
+function drawerNotesHTML(t) {
+  const md = typeof notesMarkdownHTML === "function";
+  const nm = S.ui.notesMode || (S.ui.notesMode = {});
+  const preview = md && (t.notes || "").trim() && nm[t.id] !== "edit";
+  const head = html`<div class="section-t" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><span>Notes</span><span class="hstack" style="text-transform:none;letter-spacing:0">${md && (t.notes || "").trim() ? html`<span class="seg sm" role="group" aria-label="${I7s("Notes view")}"><button class="${preview ? "" : "on"}" data-act="d-notes-mode" data-v="edit" aria-pressed="${!preview}">Edit</button><button class="${preview ? "on" : ""}" data-act="d-notes-mode" data-v="preview" aria-pressed="${!!preview}">Preview</button></span>` : ""}${typeof dictationBtnHTML === "function" ? raw(dictationBtnHTML("notes")) : ""}<button class="btn sm" data-act="d-link-task">${icH("link")}Link a task</button></span></div>`;
+  const body = preview ? html`<div class="md-notes" id="d-notes-preview">${raw(window.RTC ? RTC.hold(t, () => notesMarkdownHTML(t.notes)) : notesMarkdownHTML(t.notes))}</div>` : html`<textarea class="notes" data-f="notes" id="d-notes" aria-label="Notes" placeholder="Add notes, links, details… Markdown works. Type [[ to link a task.">${t.notes}</textarea>${notesPreview(t)}`;
+  return html`<div>${head}${body}</div>`;
+}
+/** One attached file: picture or player, name, size, Cover (pictures) and remove. */
+function drawerFileHTML(t, a) {
+  const src = typeof attSrc === "function" ? attSrc(a, t) : "/_blob/" + a.id;
+  return html`<div class="file">${/^image\//.test(a.type) ? html`<img src="${src}" alt="">` : /^audio\//.test(a.type || "") && typeof attSrc === "function" ? html`<audio controls preload="none" src="${src}"></audio>` : icH("clip")}${raw(attA(a, src))}${a.name}</a><span class="sz">${fmtSize(a.size)}</span>${/^image\//.test(a.type) ? html`<button class="chip btnchip ${t.coverId === a.id ? "on" : ""}" data-act="d-cover" data-v="${a.id}">${I7s("Cover")}</button>` : ""}<button class="icon-btn sm" data-act="del-file" data-v="${a.id}" aria-label="Remove file">${icH("x")}</button></div>`;
+}
+/** The links and files, and the box that adds them. */
+function drawerFilesHTML(t) {
+  return html`<div><div class="section-t">Links & files</div><div class="files">${(t.links || []).map((l, i) => { const h = linkHref(l.url); return html`<div class="link-row">${icH("link")}<a ${h ? html`href="${h}"` : ""} target="_blank" rel="noopener">${l.title || l.url}</a><button class="icon-btn sm" data-act="link-del" data-v="${i}" aria-label="Remove link">${icH("x")}</button></div>`; })}
+        ${(t.attachments || []).map(a => drawerFileHTML(t, a))}
         <div class="hstack"><input class="ctl" id="d-linkurl" placeholder="Paste a link and press Enter" aria-label="Add link">${CAP.assets || typeof localAttach === "function" ? html`<label class="btn sm" style="cursor:pointer">${icH("clip")}<span id="d-file-l">Attach</span><input type="file" id="d-file" multiple hidden></label>` : ""}</div></div></div>`;
-        const rels = html`<div><div class="section-t">Relations</div>${relationsEditor(t)}</div>`;
-        const cmts = html`<div><div class="section-t" style="display:flex;justify-content:space-between"><span>Comments${(t.comments || []).length ? ` (${t.comments.length})` : ""}</span>${(t.comments || []).length > 1 ? html`<button class="btn sm" data-act="cmt-order" style="text-transform:none;letter-spacing:0">${S.ui.cmtNewest ? I7s("Newest first") : I7s("Oldest first")}</button>` : ""}</div>
-        <div class="stack" style="gap:8px">${(S.ui.cmtNewest ? (t.comments || []).slice().reverse() : (t.comments || [])).map(c => S.ui.cmtEdit === c.id ? html`<div class="cmt cmt-editing"><span class="when">${new Date(c.at).toLocaleString()}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${icH("x")}</button></span><textarea id="d-cmt-edit" class="ctl" rows="3" data-v="${c.id}" aria-label="${LX("plx.editComment", "Edit comment")}">${c.text}</textarea><div class="hstack"><button class="btn sm primary" data-act="cmt-save" data-v="${c.id}">${LX("plx.save", "Save")}</button><button class="btn sm" data-act="cmt-cancel">${LX("plx.cancel", "Cancel")}</button></div></div>`
-          : html`<div class="cmt"><span class="when">${new Date(c.at).toLocaleString()}${c.editedAt ? html` · <span class="cmt-edited">${LX("plx.edited", "edited")}</span>` : ""}${c.voice ? "" : html`<button class="icon-btn sm" data-act="cmt-edit" data-v="${c.id}" aria-label="${LX("plx.editComment", "Edit comment")}" style="display:inline-flex;margin-left:6px">${icH("edit")}</button>`}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${icH("x")}</button></span><span class="cmt-body">${raw(mdFallback(c.text || ""))}</span></div>`)}
+}
+/** A comment that is being edited. */
+function drawerCommentEditHTML(c) {
+  return html`<div class="cmt cmt-editing"><span class="when">${new Date(c.at).toLocaleString()}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${icH("x")}</button></span><textarea id="d-cmt-edit" class="ctl" rows="3" data-v="${c.id}" aria-label="${LX("plx.editComment", "Edit comment")}">${c.text}</textarea><div class="hstack"><button class="btn sm primary" data-act="cmt-save" data-v="${c.id}">${LX("plx.save", "Save")}</button><button class="btn sm" data-act="cmt-cancel">${LX("plx.cancel", "Cancel")}</button></div></div>`;
+}
+/** A comment; a voice note has no Edit. */
+function drawerCommentHTML(c) {
+  return html`<div class="cmt"><span class="when">${new Date(c.at).toLocaleString()}${c.editedAt ? html` · <span class="cmt-edited">${LX("plx.edited", "edited")}</span>` : ""}${c.voice ? "" : html`<button class="icon-btn sm" data-act="cmt-edit" data-v="${c.id}" aria-label="${LX("plx.editComment", "Edit comment")}" style="display:inline-flex;margin-left:6px">${icH("edit")}</button>`}<button class="icon-btn sm" data-act="cmt-del" data-v="${c.id}" aria-label="Delete comment" style="display:inline-flex;margin-left:6px">${icH("x")}</button></span><span class="cmt-body">${raw(mdFallback(c.text || ""))}</span></div>`;
+}
+/** The comments in the chosen order, the activity and the box that adds one. */
+function drawerCommentsHTML(t) {
+  return html`<div><div class="section-t" style="display:flex;justify-content:space-between"><span>Comments${(t.comments || []).length ? ` (${t.comments.length})` : ""}</span>${(t.comments || []).length > 1 ? html`<button class="btn sm" data-act="cmt-order" style="text-transform:none;letter-spacing:0">${S.ui.cmtNewest ? I7s("Newest first") : I7s("Oldest first")}</button>` : ""}</div>
+        <div class="stack" style="gap:8px">${(S.ui.cmtNewest ? (t.comments || []).slice().reverse() : (t.comments || [])).map(c => S.ui.cmtEdit === c.id ? drawerCommentEditHTML(c) : drawerCommentHTML(c))}
         ${activityFeed(t)}
         <textarea class="notes" id="d-cmt" style="min-height:56px" placeholder="Add a comment (Ctrl+Enter to post)" aria-label="Add a comment"></textarea></div></div>`;
-        const filled = {
-          scheduling: !!(t.due || t.planned || t.start || t.reviewAt || t.end || t.recurrence || (t.reminders || []).length || t.relStart),
-          organization: !!(t.assignee || t.energy || t.estimate || t.location || t.color || t.percent || t.timeSpent || (t.status === "someday" && t.somedaySection)),
-          details: true,
-        };
-        return html`<div class="dsecs">${dsec("basic", DT("drawer.sec.basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling"), filled.scheduling, sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization"), filled.organization, org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details"), filled.details, [steps, notes, files, rels, cmts], dsecSummary("details", t))}</div>
+}
+/** Whether a task has something in the Scheduling / Organization section (an empty one starts closed). */
+const hasScheduling = t => !!(t.due || t.planned || t.start || t.reviewAt || t.end || t.recurrence || (t.reminders || []).length || t.relStart);
+const hasOrganization = t => !!(t.assignee || t.energy || t.estimate || t.location || t.color || t.percent || t.timeSpent || (t.status === "someday" && t.somedaySection));
+/** The four sections, the integrations' part and the sections other files add. */
+function drawerSectionsHTML(t, p) {
+  const basic = drawerBasicHTML(t, p), sched = drawerSchedulingHTML(t), org = drawerOrganizationHTML(t, p);
+  const details = [drawerStepsHTML(t), drawerNotesHTML(t), drawerFilesHTML(t), html`<div><div class="section-t">Relations</div>${relationsEditor(t)}</div>`, drawerCommentsHTML(t)];
+  return html`<div class="dsecs">${dsec("basic", DT("drawer.sec.basic"), true, basic)}${dsec("scheduling", DT("drawer.sec.scheduling"), hasScheduling(t), sched, dsecSummary("scheduling", t))}${dsec("organization", DT("drawer.sec.organization"), hasOrganization(t), org, dsecSummary("organization", t))}${dsec("details", DT("drawer.sec.details"), true, details, dsecSummary("details", t))}</div>
         ${raw(integrationDrawerHTML(t))}
         ${raw(DRAWER_SECTIONS.map(fn => { try { return fn(t) || ""; } catch (e) { console.error(e); return ""; } }).join(""))}`;
-      })()}
+}
+/** The drawer's foot: when the task was made, completed and postponed, and Delete / Restore. */
+function drawerFootHTML(t) {
+  return html`<div class="d-foot"><span>${I7("drCreatedOn", "Created {date}", { date: calLong(ymd(new Date(t.createdAt)), {}) })}${t.completedAt ? html` · <button class="d-done-at" data-act="d-done-edit" title="${DT("drawer.editCompleted")}">${DT("drawer.doneAt", 0, { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) })}</button>` : ""}${t.pushCount ? ` · ${I7("drPostponed", "postponed {n}×", { n: t.pushCount })}` : ""}</span>${t.deletedAt ? html`<button class="btn sm" data-act="d-restore">${icH("review")}${I7s("Restore")}</button>` : html`<button class="btn sm danger" data-act="d-trash">${icH("trash")}${I7s("Delete")}</button>`}</div>`;
+}
+/** Draw the open task t into the drawer element dr (js/tasks/drawer.js drawRender runs DRAWER_BEFORE and the empty case first). */
+function drawTask(t, dr) {
+  const T = today(); const p = S.projects[t.projectId];
+  const ro = p && p.status === "archived" && !p.cancelled && !p.completedAt && p.archivedAt ? true : false;
+  dr.innerHTML = String(html`${drawerTopHTML(t, p)}
+    ${S.ui.drawerMenu ? drawerMenuHTML(t) : ""}
+    ${drawerBannersHTML(t, ro)}
+    <div class="d-body" ${ro || (t.status === "archived" && !t.deletedAt) ? "inert" : ""}>
+      ${drawerTitleHTML(t)}
+      <button class="myday-btn ${VS(t, "myDay") === T ? "on" : ""}" data-act="myday-toggle" data-id="${t.id}">${icH("sun")}${VS(t, "myDay") === T ? "Added to My Day" : "Add to My Day"}</button>
+      ${drawerSectionsHTML(t, p)}
     </div>
-    <div class="d-foot"><span>${I7("drCreatedOn", "Created {date}", { date: calLong(ymd(new Date(t.createdAt)), {}) })}${t.completedAt ? html` · <button class="d-done-at" data-act="d-done-edit" title="${DT("drawer.editCompleted")}">${DT("drawer.doneAt", 0, { when: new Date(t.completedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) })}</button>` : ""}${t.pushCount ? ` · ${I7("drPostponed", "postponed {n}×", { n: t.pushCount })}` : ""}</span>${t.deletedAt ? html`<button class="btn sm" data-act="d-restore">${icH("review")}${I7s("Restore")}</button>` : html`<button class="btn sm danger" data-act="d-trash">${icH("trash")}${I7s("Delete")}</button>`}</div>`);
+    ${drawerFootHTML(t)}`);
   autosize($("#d-title"));
   DRAWER_AFTER.forEach(f => { try { f(t, dr); } catch (e) { console.error(e); } });
 }
@@ -212,6 +281,60 @@ function setDatePart(t, f, part, v) {
 }
 /** Change the open task's repeat rule with fn (starting from the weekly defaults when it has none), save and redraw the drawer. */
 function recPatch(fn) { const t = cur(); const r = clone(t.recurrence || QuickAdd.repeatDefaults({ freq: "week", interval: 1, strategy: "strict", ends: { type: "never" } }, S.settings)); fn(r); updateTask(t.id, { recurrence: r }); renderDrawer(); }
+/** Give the task the status picked in the drawer: done completes it, a done one going elsewhere is reopened first. */
+function pickStatus(t, v) {
+  if (v === "done") { completeTask(t.id); return; }
+  if (isDoneStatus(t) && v !== "archived") reopenTask(t.id);
+  updateTask(t.id, { status: v });
+}
+/** Start the repeat picked in the drawer (a frequency, weekday or custom); a task without dates becomes due today. */
+function startRepeat(t, v) {
+  const rule = v === "custom" ? { freq: "week", interval: 2, strategy: "strict" } : v === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict" } : { freq: v, interval: 1, strategy: "strict" };
+  rule.ends = { type: "never" }; rule.resetChecklist = true; rule.occurrence = 1;
+  const patch = { recurrence: QuickAdd.repeatDefaults(rule, S.settings) };
+  if (!t.due && !t.start) patch.due = today();
+  updateTask(t.id, patch);
+}
+const setOrNull = f => (t, v) => { updateTask(t.id, { [f]: v || null }); };
+/** What a changed field of the drawer (data-f) does: f(task, its value, the element); false: nothing changed, don't draw again. */
+const FIELD_EDITS = {
+  status: pickStatus,
+  assignee(t, v) { updateTask(t.id, { assignee: ensurePerson(v) }); },
+  projectId: setOrNull("projectId"), sectionId: setOrNull("sectionId"), areaId: setOrNull("areaId"), somedaySection: setOrNull("somedaySection"),
+  bucket(t, v, el) { moveToBucket(t, el.dataset.view, v); },
+  relStart(t, v) {
+    if (!v) { updateTask(t.id, { relStart: null }); return; }
+    const [a, u] = v.split(":");
+    if (!t.due) toast("Set a due date first. The start is counted back from it."); else updateTask(t.id, { relStart: { amount: +a, unit: u } });
+  },
+  estimate(t, v) { updateTask(t.id, { estimate: v ? +v : null }); },
+  estimateCustom(t, v) { updateTask(t.id, { estimate: v ? Math.max(1, +v) : null }); },
+  remindMode(t, v) { updateTask(t.id, { remindMode: v }); },
+  nagMin(t, v) { updateTask(t.id, { nagMin: +v || 0 }); },
+  taskMode(t, v, el) { updateTask(t.id, { taskMode: el.checked ? "list" : "task" }); },
+  stepDone(t, v, el) { const s = t.steps.find(x => x.id === el.dataset.sid); if (s) { s.done = el.checked; saveTask(t); } },
+  "rec-preset": (t, v) => (v ? startRepeat(t, v) : false),
+};
+/** The same for the fields of the repeat editor: each changes the rule r (recPatch saves it). */
+const REPEAT_EDITS = {
+  "rec-interval": (r, v) => { r.interval = Math.max(1, +v || 1); },
+  "rec-freq": (r, v) => { r.freq = v; delete r.byDay; delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; },
+  "rec-mmode": (r, v, t) => { // how a monthly repeat picks its day, starting from the task's own date
+    delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth;
+    const d = parseYmd(t.due || t.start || today());
+    if (v === "days") r.byMonthDay = [d.getDate()];
+    if (v === "nth") r.nthWeekday = { n: Math.min(4, Math.ceil(d.getDate() / 7)), wd: d.getDay() };
+    if (v === "lastwd") r.lastWeekdayOfMonth = true;
+  },
+  "rec-mdays": (r, v) => { r.byMonthDay = v.split(/[,\s]+/).map(x => x.toLowerCase() === "last" ? -1 : parseInt(x, 10)).filter(x => x === -1 || (x >= 1 && x <= 31)); if (!r.byMonthDay.length) delete r.byMonthDay; },
+  "rec-nth-n": (r, v) => { r.nthWeekday.n = +v; },
+  "rec-nth-wd": (r, v) => { r.nthWeekday.wd = +v; },
+  "rec-strategy": (r, v) => { r.strategy = v; },
+  "rec-ends": (r, v) => { r.ends = v === "on" ? { type: "on", date: addMonths(today(), 3) } : v === "after" ? { type: "after", count: 5 } : { type: "never" }; },
+  "rec-until": (r, v) => { r.ends = { type: "on", date: v }; },
+  "rec-count": (r, v) => { r.ends = { type: "after", count: Math.max(1, +v || 1) }; },
+  "rec-reset": (r, v, t, el) => { r.resetChecklist = el.checked; },
+};
 /* The drawer's input, change and keydown listeners, in the order js/tasks/drawer.js registers them on #drawer. */
 const DRAWER_ON = [
   e => {
@@ -222,37 +345,12 @@ const DRAWER_ON = [
     if (e.target.id === "d-notes" && /\[\[$/.test(e.target.value.slice(0, e.target.selectionStart))) linkTaskPicker(e.target);
   },
   e => {
-    const t = cur(); if (!t) return;
-    if (e.target.id === "d-file") { uploadFiles(t, e.target.files); return; }
-    const f = e.target.dataset.f; if (!f || ["title", "notes", "location", "stepText", "percent"].includes(f)) return;
-    const v = e.target.value;
-    if (e.target.dataset.part) { updateTask(t.id, { [f]: setDatePart(t, f, e.target.dataset.part, v) }, { explicitStatus: false }); }
-    else if (f === "status") { if (v === "done") completeTask(t.id); else if (isDoneStatus(t) && v !== "archived") { reopenTask(t.id); updateTask(t.id, { status: v }); } else updateTask(t.id, { status: v }); }
-    else if (f === "assignee") updateTask(t.id, { assignee: ensurePerson(v) });
-    else if (f === "projectId") updateTask(t.id, { projectId: v || null });
-    else if (f === "sectionId") updateTask(t.id, { sectionId: v || null });
-    else if (f === "areaId") updateTask(t.id, { areaId: v || null });
-    else if (f === "somedaySection") updateTask(t.id, { somedaySection: v || null });
-    else if (f === "bucket") moveToBucket(t, e.target.dataset.view, v);
-    else if (f === "relStart") { if (!v) updateTask(t.id, { relStart: null }); else { const [a, u] = v.split(":"); if (!t.due) { toast("Set a due date first. The start is counted back from it."); } else updateTask(t.id, { relStart: { amount: +a, unit: u } }); } }
-    else if (f === "estimate") updateTask(t.id, { estimate: v ? +v : null });
-    else if (f === "estimateCustom") updateTask(t.id, { estimate: v ? Math.max(1, +v) : null });
-    else if (f === "remindMode") updateTask(t.id, { remindMode: v });
-    else if (f === "nagMin") updateTask(t.id, { nagMin: +v || 0 });
-    else if (f === "taskMode") updateTask(t.id, { taskMode: e.target.checked ? "list" : "task" });
-    else if (f === "stepDone") { const s = t.steps.find(x => x.id === e.target.dataset.sid); if (s) { s.done = e.target.checked; saveTask(t); } }
-    else if (f === "rec-preset") { if (!v) return; const rule = v === "custom" ? { freq: "week", interval: 2, strategy: "strict" } : v === "weekday" ? { freq: "week", interval: 1, byDay: [1, 2, 3, 4, 5], strategy: "strict" } : { freq: v, interval: 1, strategy: "strict" }; rule.ends = { type: "never" }; rule.resetChecklist = true; rule.occurrence = 1; const patch = { recurrence: QuickAdd.repeatDefaults(rule, S.settings) }; if (!t.due && !t.start) patch.due = today(); updateTask(t.id, patch); }
-    else if (f === "rec-interval") recPatch(r => { r.interval = Math.max(1, +v || 1); });
-    else if (f === "rec-freq") recPatch(r => { r.freq = v; delete r.byDay; delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; });
-    else if (f === "rec-mmode") recPatch(r => { delete r.byMonthDay; delete r.nthWeekday; delete r.lastWeekdayOfMonth; const a = t.due || t.start || today(); if (v === "days") r.byMonthDay = [parseYmd(a).getDate()]; if (v === "nth") { const d = parseYmd(a); r.nthWeekday = { n: Math.min(4, Math.ceil(d.getDate() / 7)), wd: d.getDay() }; } if (v === "lastwd") r.lastWeekdayOfMonth = true; });
-    else if (f === "rec-mdays") recPatch(r => { r.byMonthDay = v.split(/[,\s]+/).map(x => x.toLowerCase() === "last" ? -1 : parseInt(x, 10)).filter(x => x === -1 || (x >= 1 && x <= 31)); if (!r.byMonthDay.length) delete r.byMonthDay; });
-    else if (f === "rec-nth-n") recPatch(r => { r.nthWeekday.n = +v; });
-    else if (f === "rec-nth-wd") recPatch(r => { r.nthWeekday.wd = +v; });
-    else if (f === "rec-strategy") recPatch(r => { r.strategy = v; });
-    else if (f === "rec-ends") recPatch(r => { r.ends = v === "on" ? { type: "on", date: addMonths(today(), 3) } : v === "after" ? { type: "after", count: 5 } : { type: "never" }; });
-    else if (f === "rec-until") recPatch(r => { r.ends = { type: "on", date: v }; });
-    else if (f === "rec-count") recPatch(r => { r.ends = { type: "after", count: Math.max(1, +v || 1) }; });
-    else if (f === "rec-reset") recPatch(r => { r.resetChecklist = e.target.checked; });
+    const t = cur(), el = e.target; if (!t) return;
+    if (el.id === "d-file") { uploadFiles(t, el.files); return; }
+    const f = el.dataset.f; if (!f || ["title", "notes", "location", "stepText", "percent"].includes(f)) return; // those save while typing
+    if (el.dataset.part) updateTask(t.id, { [f]: setDatePart(t, f, el.dataset.part, el.value) }, { explicitStatus: false });
+    else if (REPEAT_EDITS[f]) recPatch(r => REPEAT_EDITS[f](r, el.value, t, el));
+    else if (FIELD_EDITS[f] && FIELD_EDITS[f](t, el.value, el) === false) return;
     renderDrawer();
   },
   e => {

@@ -545,7 +545,7 @@ const TrellisPeerSync = (() => {
       async function staleCheck() {
         const h = conn.peerHave; if (!h || !h.gc || plain(load().stale) || load().join) return; // (R16-09: a joiner's snapshot is its own case)
         const g = await iAmStale(h, conn.pre); if (!g) return;
-        await goStale(g); if (!conn.snapAsked) { conn.snapAsked = true; await send({ t: "SNAPW" }); }
+        await goStale(g); if (!conn.snapAsked) await askSnap();
       }
       async function checkGaps() {
         const pv = conn.peerHave ? conn.peerHave.vector : {}; let ask = false;
@@ -566,67 +566,77 @@ const TrellisPeerSync = (() => {
         if (have) { conn.result.dup++; if (have.iv !== b.iv) { conn.result.failures.push("fork"); } return; }
         if (b.seq <= vec(b.node)) { conn.result.dup++; return; } // applied already (and compacted away here)
         store.put(b);
-        const r = await applyReady(conn); conn.result.applied += r.applied;
-        for (const f of r.failures) await failed({ code: f });
+        await applyAndCount();
       }
-      async function onMsg(m) {
-        if (conn.closed) return;
-        const peer = s.peer;
-        switch (m.t) {
-          case "HELLO": case "HAVE": {
-            const h = m.have;
-            if (m.t === "HELLO" && (m.gid !== gid || m.devId !== peer.kid)) { await send({ t: "BYE", code: "wrong_group" }); return finish("wrong_group", false); }
-            if (h.devId !== peer.kid || (h.ch !== undefined && h.ch !== ch) || !(await P.verifyHave(h, peer.signPub, crypto))) return failed({ code: "bad_have" }); // (a statement of another group or space: R16 info)
-            const prev = st.peers && st.peers[peer.kid]; if (prev && prev.have && prev.have.ctr > h.ctr) return failed({ code: "old_have" });
-            const pre = h.gc ? await mark() : null; // (the watermark before this statement counts its device again)
-            conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now(), hist: histOf(prev, h) } }); save();
-            if (m.t === "HELLO" && m.rosterHead !== rosterHead()) await send({ t: "ROSTER", ops: env.roster.ops() });
-            // step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale)
-            if (!conn.snapAsked && load().join) { conn.snapAsked = true; await send({ t: "SNAPW" }); } // R16-09: a joiner takes a snapshot first
-            conn.pre = pre;
-            if (!conn.snapAsked && plain(load().stale)) { conn.snapAsked = true; await send({ t: "SNAPW" }); }
-            await staleCheck();
-            await pushMissing();
-            if (m.t === "HAVE") await checkGaps();
-            await sendHave(m.t === "HELLO");
-            await sweep();
-            return;
-          }
-          case "HAVES": { // step P5: other devices' signed statements, forwarded
-            const R = await roster();
-            for (const h of m.haves) {
-              const mem = R.member(h.devId); if (!mem || mem.status !== "active" || h.devId === me.kid || h.devId === peer.kid) continue;
-              const prev = load().peers[h.devId]; if (prev && prev.have && prev.have.ctr >= h.ctr) continue;
-              if (!(await P.verifyHave(h, mem.signPub, crypto)) || (h.ch !== undefined && h.ch !== ch)) { await failed({ code: "bad_have" }); continue; } // (an older client's carries no ch)
-              st = load(); const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(h.at, now())); // its own clock, never past ours
-              st.peers = Object.assign({}, st.peers, { [h.devId]: { have: h, seen, hist: histOf(prev, h) } }); save();
-            }
-            await staleCheck(); // PEER-01: the owners' statements just taken may vouch for the peer's watermark now
-            await sendHave(false); await sweep();
-            return;
-          }
-          case "ROSTER": {
-            if (m.ops && m.ops.length) { const r = await (env.roster.addSettled ? env.roster.addSettled(m.ops) : env.roster.add(m.ops)); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); await dropCut(); } } // step P4: the app takes new key wraps and persists the ops; R14-03: ops that would not settle are taken back; R15-04: a removal purges
-            if (m.want) await send({ t: "ROSTER", ops: env.roster.ops() });
-            return;
-          }
-          case "BATCH": await onBatch(m.env); return; // answered once the peer's HAVE closes its run of batches
-          case "WANT": { for (let x = m.from; x <= m.to; x++) { const b = store.get(m.node, x); if (b) { conn.result.sent++; await send({ t: "BATCH", env: b }); } } return; }
-          case "SNAPW": { if (conn.snapSent || hooks.noSnap) return; /* hooks.noSnap: tests (a peer that withholds) */ conn.snapSent = true; await send({ t: "SNAP", env: await makeSnap() }); return; }
-          case "SNAP": {
-            // red team R13-05: only the one snapshot this session asked for (SNAPW)
-            if (!conn.snapAsked || conn.snapTaken) return failed({ code: "unsolicited_snap" });
-            conn.snapTaken = true;
-            try { conn.result.snap += 1; await takeSnap(m.env, conn); } catch (e) { return failed(e); }
-            const r = await applyReady(conn); conn.result.applied += r.applied; for (const f of r.failures) await failed({ code: f });
-            await sendHave(false); await sweep(); return;
-          }
-          case "SIG": if (env.onSig) await env.onSig(m, s.peer ? s.peer.kid : null); return; // step P6: relayed signalling (js/spaces/p2p-signal.js)
-          case "PING": await send({ t: "PONG", n: m.n }); return;
-          case "PONG": return;
-          case "BYE": return finish(m.code === "done" ? "done" : "peer_" + m.code, m.code === "done");
+      /* ---------- what each message does (ON below; the chain runs one message at a time, in the order received) ---------- */
+      /** Ask for the one snapshot of this session. */
+      async function askSnap() { conn.snapAsked = true; await send({ t: "SNAPW" }); }
+      /** Apply what the store now has in order; what failed is counted against the peer. */
+      async function applyAndCount() { const r = await applyReady(conn); conn.result.applied += r.applied; for (const f of r.failures) await failed({ code: f }); }
+      /** Is h signed by the peer, and for this channel? (a statement of another group or space: R16 info) */
+      const peersOwn = async (h, peer) => h.devId === peer.kid && (h.ch === undefined || h.ch === ch) && !!(await P.verifyHave(h, peer.signPub, crypto));
+      /** HELLO and HAVE: the peer's statement is checked and kept, then answered: a snapshot asked for first when this
+          device joins or is stale, the batches the peer lacks, then this device's own HAVE (which names them). */
+      async function onHave(m) {
+        const peer = s.peer, h = m.have;
+        if (m.t === "HELLO" && (m.gid !== gid || m.devId !== peer.kid)) { await send({ t: "BYE", code: "wrong_group" }); return finish("wrong_group", false); }
+        if (!(await peersOwn(h, peer))) return failed({ code: "bad_have" });
+        const prev = st.peers && st.peers[peer.kid]; if (prev && prev.have && prev.have.ctr > h.ctr) return failed({ code: "old_have" });
+        const pre = h.gc ? await mark() : null; // (the watermark before this statement counts its device again)
+        conn.peerHave = h; st = load(); st.peers = Object.assign({}, st.peers, { [peer.kid]: { have: h, seen: now(), hist: histOf(prev, h) } }); save();
+        if (m.t === "HELLO" && m.rosterHead !== rosterHead()) await send({ t: "ROSTER", ops: env.roster.ops() });
+        // step P5: a peer collecting below a watermark this device was not counted in: a snapshot first (backFromStale)
+        if (!conn.snapAsked && load().join) await askSnap(); // R16-09: a joiner takes a snapshot first
+        conn.pre = pre;
+        if (!conn.snapAsked && plain(load().stale)) await askSnap();
+        await staleCheck();
+        await pushMissing();
+        if (m.t === "HAVE") await checkGaps();
+        await sendHave(m.t === "HELLO");
+        await sweep();
+      }
+      /** HAVES (step P5): other devices' signed statements, forwarded: each one is taken from its own signature, never on the
+          peer's word. */
+      async function onHaves(m) {
+        const R = await roster();
+        for (const h of m.haves) {
+          const mem = R.member(h.devId); if (!mem || mem.status !== "active" || h.devId === me.kid || h.devId === s.peer.kid) continue;
+          const prev = load().peers[h.devId]; if (prev && prev.have && prev.have.ctr >= h.ctr) continue;
+          if (!(await P.verifyHave(h, mem.signPub, crypto)) || (h.ch !== undefined && h.ch !== ch)) { await failed({ code: "bad_have" }); continue; } // (an older client's carries no ch)
+          st = load(); const seen = Math.max(prev ? Number(prev.seen) || 0 : 0, Math.min(h.at, now())); // its own clock, never past ours
+          st.peers = Object.assign({}, st.peers, { [h.devId]: { have: h, seen, hist: histOf(prev, h) } }); save();
         }
+        await staleCheck(); // PEER-01: the owners' statements just taken may vouch for the peer's watermark now
+        await sendHave(false); await sweep();
       }
+      /** ROSTER: the peer's roster ops (verified by the roster itself); want: it asks for this device's. */
+      async function onRoster(m) {
+        if (m.ops && m.ops.length) { const r = await (env.roster.addSettled ? env.roster.addSettled(m.ops) : env.roster.add(m.ops)); if (r.added.length) { rosterSt = null; if (env.onRoster) await env.onRoster(r.added); await dropCut(); } } // step P4: the app takes new key wraps and persists the ops; R14-03: ops that would not settle are taken back; R15-04: a removal purges
+        if (m.want) await send({ t: "ROSTER", ops: env.roster.ops() });
+      }
+      /** WANT: the stored batches of a node in a range of sequence numbers. */
+      async function onWant(m) { for (let x = m.from; x <= m.to; x++) { const b = store.get(m.node, x); if (b) { conn.result.sent++; await send({ t: "BATCH", env: b }); } } }
+      /** SNAPW: one snapshot a session. */
+      async function onSnapAsked() { if (conn.snapSent || hooks.noSnap) return; /* hooks.noSnap: tests (a peer that withholds) */ conn.snapSent = true; await send({ t: "SNAP", env: await makeSnap() }); }
+      /** SNAP: the snapshot is taken in first, then the batches that now follow it. */
+      async function onSnap(m) {
+        // red team R13-05: only the one snapshot this session asked for (SNAPW)
+        if (!conn.snapAsked || conn.snapTaken) return failed({ code: "unsolicited_snap" });
+        conn.snapTaken = true;
+        try { conn.result.snap += 1; await takeSnap(m.env, conn); } catch (e) { return failed(e); }
+        await applyAndCount();
+        await sendHave(false); await sweep();
+      }
+      /** Message type → its handler (lib/peer-proto.js checks the type and shape of every message; another type does nothing). */
+      const ON = {
+        HELLO: onHave, HAVE: onHave, HAVES: onHaves, ROSTER: onRoster,
+        BATCH: m => onBatch(m.env), // answered once the peer's HAVE closes its run of batches
+        WANT: onWant, SNAPW: onSnapAsked, SNAP: onSnap,
+        SIG: m => (env.onSig ? env.onSig(m, s.peer ? s.peer.kid : null) : undefined), // step P6: relayed signalling (js/spaces/p2p-signal.js)
+        PING: m => send({ t: "PONG", n: m.n }),
+        BYE: m => finish(m.code === "done" ? "done" : "peer_" + m.code, m.code === "done"),
+      };
+      async function onMsg(m) { if (!conn.closed && ownKey(ON, m.t)) await ON[m.t](m); }
       let chain = Promise.resolve();
       end.onmessage = bytes => (chain = chain.then(async () => {
         if (conn.closed) return;

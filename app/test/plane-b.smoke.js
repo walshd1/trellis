@@ -246,7 +246,7 @@ const openTask = async (p, ev, wait, id) => { await ev(id => openDrawer(id), id)
   await T("PLB-94", async ({ p, ev, ok, go }) => { // GitHub PR linking with state mapping (network faked)
     const s = await ev(SEED);
     await ev(() => Lazy.load("planeimport")); // PLI (js/plane/importers.js) loads on first use since the start-up split (js/plane/pr-links.js)
-    await ev(() => { PLI.fetchImpl = async url => ({ ok: true, json: async () => [{ id: 1, number: 7, title: "WEB-1 signup", body: "", head: { ref: "a" }, state: "closed", merged_at: "2026-11-15T10:00:00Z", html_url: "https://github.com/acme/web/pull/7" }, { id: 2, number: 8, title: "Login polish", body: "Closes WEB-2", head: { ref: "b" }, state: "open", merged_at: null, html_url: "https://github.com/acme/web/pull/8" }] }); });
+    await ev(() => { PLI.fetchImpl = async url => ({ ok: true, text: async () => JSON.stringify([{ id: 1, number: 7, title: "WEB-1 signup", body: "", head: { ref: "a" }, state: "closed", merged_at: "2026-11-15T10:00:00Z", html_url: "https://github.com/acme/web/pull/7" }, { id: 2, number: 8, title: "Login polish", body: "Closes WEB-2", head: { ref: "b" }, state: "open", merged_at: null, html_url: "https://github.com/acme/web/pull/8" }] )}); });
     await ev(pid => { const pj = S.projects[pid]; pj.identifier = "WEB"; saveProject(pj); go("project-" + pid); }, s.pid); await settle(p);
     const nums = await ev(ids => ids.map(id => S.tasks[id].num), [s.a, s.b]);
     await p.click('#view [data-act="pl-ps"]'); await settle(p);

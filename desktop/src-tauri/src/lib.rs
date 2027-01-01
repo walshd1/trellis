@@ -27,12 +27,15 @@ use tauri_plugin_notification::NotificationExt;
 mod activity; // check-ins for work in other windows: which titles count, and the watcher
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
 mod front_window; // the window in front, read from the system (for activity)
+mod held_secrets; // the WebDAV password and the AI key: used by the shell, never read by the page
 mod local_open; // opening local files and bookmark commands, behind a native confirmation (TOOL-09)
 mod loopback; // the loopback servers: OAuth sign-in, the capture endpoint, the local REST API (TOOL-09)
 mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
 mod net_fetch; // the guarded native HTTP: http_request, fetch_ics and their address checks (TOOL-09)
 mod office; // local LibreOffice conversion (office_status, office_convert)
 mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
+#[cfg(desktop)]
+mod signed_marks; // bookmarks open only if this computer or a linked one signed them
 mod sync_folder; // the chosen sync folder and its trellis-sync-*.json files (TOOL-09)
 use loopback::*; // local_api_apply and the servers' state, used at start-up
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
@@ -82,6 +85,9 @@ struct DesktopConfig {
     /// one does not open http_request to it.
     #[serde(default)]
     trusted_feed_hosts: Option<Vec<String>>,
+    /// Hosts the person approved for pictures: image_fetch shows them (GET, picture bodies only) and nothing else uses it.
+    #[serde(default)]
+    trusted_image_hosts: Option<Vec<String>>,
     /// Round 10 (301): close button, tray icon and window frame (read through native13::parse_window_prefs).
     #[serde(default)]
     window: Option<serde_json::Value>,
@@ -270,6 +276,9 @@ fn scheduler(app: AppHandle) {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_set(key: String, value: String) -> Result<(), String> {
+    if held_secrets::is_held(&key) {
+        return Err("The app keeps this one for itself (secret_hold).".into());
+    }
     keyring::Entry::new(KEYCHAIN_SERVICE, &key)
         .and_then(|e| e.set_password(&value))
         .map_err(|e| e.to_string())
@@ -278,6 +287,9 @@ fn secret_set(key: String, value: String) -> Result<(), String> {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_get(key: String) -> Result<Option<String>, String> {
+    if held_secrets::is_held(&key) {
+        return Err("The app uses this one itself and never shows it.".into());
+    }
     match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|e| e.get_password()) {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -288,6 +300,9 @@ fn secret_get(key: String) -> Result<Option<String>, String> {
 #[cfg(desktop)]
 #[tauri::command]
 fn secret_delete(key: String) -> Result<(), String> {
+    if held_secrets::is_held(&key) {
+        return held_secrets::delete(&key);
+    }
     match keyring::Entry::new(KEYCHAIN_SERVICE, &key).and_then(|e| e.delete_credential()) {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.to_string()),
@@ -762,6 +777,8 @@ pub fn run() {
             secret_set,
             secret_get,
             secret_delete,
+            held_secrets::secret_hold,
+            held_secrets::secret_held,
             sync_folder::sync_folder_pick,
             sync_folder::sync_folder_get,
             sync_folder::sync_folder_clear,
@@ -771,10 +788,17 @@ pub fn run() {
             sync_folder::sync_folder_write,
             net_fetch::http_request,
             net_fetch::fetch_ics,
+            net_fetch::image_fetch,
             loopback::oauth_loopback,
             loopback::open_url,
-            local_open::bookmark_open_path,
-            local_open::bookmark_run,
+            signed_marks::bookmark_sign,
+            signed_marks::bookmark_open,
+            signed_marks::bookmark_links,
+            signed_marks::bookmark_link_remove,
+            signed_marks::bookmark_link_start,
+            signed_marks::bookmark_link_answer,
+            signed_marks::bookmark_link_reveal,
+            signed_marks::bookmark_link_confirm,
             loopback::capture_server_start,
             loopback::capture_server_stop,
             loopback::capture_server_status,
@@ -1100,6 +1124,14 @@ mod tests {
             check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false),
             Ok(Need::Approve(_))
         ));
+        // a picture's address can carry data out too: every host needs approval, each redirect hop as well
+        for p in [Purpose::Image, Purpose::ImageQuiet] {
+            assert!(matches!(check_target(&u("https://attacker.example/p.png?d=secret"), r, p, false), Ok(Need::Approve(m)) if m.contains("pictures")));
+            assert_eq!(check_target(&u("https://images.example/p.png"), r, p, true), Ok(Need::Go));
+            assert!(check_target(&u("https://169.254.169.254/p.png"), r, p, true).is_err());
+        }
+        assert!(is_picture(b"\x89PNG\r\n\x1a\n....", "") && is_picture(b"RIFF....WEBPVP8 ", "") && is_picture(b"<svg/>", "image/svg+xml"));
+        assert!(!is_picture(b"<html>secret</html>", "text/html") && !is_picture(b"{\"token\":1}", "image/png") && !is_picture(b"", "image/png"));
         // one approval covers Google sign-in and Drive; other hosts stand alone
         assert_eq!(
             host_group("oauth2.googleapis.com"),

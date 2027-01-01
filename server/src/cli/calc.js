@@ -27,7 +27,7 @@ function durationSeconds(expr, QuickAdd) {
   if (whole) return real(whole.reduce((a, [n, k]) => a + n * (UNIT_SEC[k] || 0), 0));
   const parts = s.split("+"); let total = 0;
   for (const part of parts) {
-    const toks = part.match(/\d+(?:\.\d+)?[a-z]+/gi);
+    const toks = part.match(/(?<!\d)\d+(?:\.\d+)?[a-z]+/gi);
     if (!toks || toks.join("") !== part) return null;
     for (const tok of toks) {
       const m = /^(\d+(?:\.\d+)?)([a-z]+)$/i.exec(tok);

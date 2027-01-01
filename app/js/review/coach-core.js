@@ -164,7 +164,7 @@ const CoachCore = (() => {
   }
   /** The text an if-then plan adds to a task's notes: "If <when>, then I will <what>." (both trimmed; "" when one is empty). */
   function ifThen(when, what, words = ["If", "then I will"]) {
-    const a = String(when || "").trim().replace(/[.,;]+$/, ""), b = String(what || "").trim().replace(/\.+$/, "");
+    const a = String(when || "").trim().replace(/(?<![.,;])[.,;]+$/, ""), b = String(what || "").trim().replace(/(?<!\.)\.+$/, "");
     return a && b ? `${words[0]} ${a}, ${words[1]} ${b}.` : "";
   }
 
@@ -334,7 +334,7 @@ const CoachCore = (() => {
   /** The lines mental contrasting (WOOP) adds to a task's notes: the best outcome, the obstacle inside, and the plan as
    *  an if-then line. words: [outcome label, obstacle label, if, then]. → "" when nothing was filled in. */
   function woop(outcome, obstacle, plan, words = ["Best outcome:", "What could get in the way:", "If", "then I will"]) {
-    const v = x => String(x || "").trim(); const o = v(obstacle).replace(/[.,;]+$/, "");
+    const v = x => String(x || "").trim(); const o = v(obstacle).replace(/(?<![.,;])[.,;]+$/, "");
     return [v(outcome) ? words[0] + " " + v(outcome) : "", o && !v(plan) ? words[1] + " " + o : "", ifThen(o, plan, [words[2], words[3]])].filter(Boolean).join("\n");
   }
   /** Where a slow-breathing minute is after elapsed seconds: in for 4, out for 6, six times. → {phase: "in" | "out" |

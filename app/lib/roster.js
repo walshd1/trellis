@@ -64,21 +64,23 @@ function entries(o, keyRe, ok, max) {
   return out;
 }
 const cutVal = v => (Number.isSafeInteger(v) && v >= 0) || (!!v && typeof v === "object" && !Array.isArray(v) && onlyKeys(v, ["seq", "iv", "h"]) && Number.isSafeInteger(v.seq) && v.seq >= 0 && typeof v.iv === "string" && IV_RE.test(v.iv) && (v.h === undefined || (typeof v.h === "string" && H_RE.test(v.h))));
-function validInner(o) {
-  if (!o || typeof o !== "object" || Array.isArray(o) || !TYPES.includes(o.type)) return false;
-  switch (o.type) {
-    case "genesis": return onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes", "wrap"]) && KID_RE.test(String(o.admin)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && str(o.name, LIMITS.MAX_NAME) && (o.kind === "p2p" || o.kind === "space") && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
-    case "add": return onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && KID_RE.test(String(o.kid)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && anyRole(o.role) && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.name === undefined || str(o.name, LIMITS.MAX_NAME)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
-    case "role": return onlyKeys(o, ["type", "kid", "role"]) && KID_RE.test(String(o.kid)) && anyRole(o.role);
-    case "nodes": return onlyKeys(o, ["type", "kid", "add"]) && KID_RE.test(String(o.kid)) && nodeList(o.add, true);
-    case "remove": return onlyKeys(o, ["type", "kid", "cutoff"]) && KID_RE.test(String(o.kid)) && !!entries(o.cutoff, NODE_RE, cutVal, LIMITS.MAX_NODES);
-    case "rotate": return onlyKeys(o, ["type", "epoch", "wraps"]) && Number.isSafeInteger(o.epoch) && o.epoch >= 2 && !!entries(o.wraps, KID_RE, v => str(v, LIMITS.MAX_WRAP) && WRAP_RE.test(v), LIMITS.MAX_MEMBERS);
-    case "transfer": return onlyKeys(o, ["type", "to"]) && KID_RE.test(String(o.to));
-    case "checkpoint": return onlyKeys(o, ["type", "n", "prev", "state", "owners"]) && Number.isSafeInteger(o.n) && o.n >= 1 && typeof o.prev === "string" && ID_RE.test(o.prev) && cpState(o.state) &&
-      Array.isArray(o.owners) && o.owners.length <= LIMITS.MAX_CP_OWNERS && o.owners.every(( t) => !!t && typeof t === "object" && !Array.isArray(t));
-  }
-  return false;
-}
+const optional = (v, ok) => v === undefined || ok(v);
+const kidText = ( v) => KID_RE.test(String(v));
+const wrapText = ( v) => str(v, LIMITS.MAX_WRAP) && WRAP_RE.test(v);
+const nameText = ( v) => str(v, LIMITS.MAX_NAME);
+const anyNodes = ( v) => nodeList(v, false);
+const INNER = {
+  genesis: o => onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes", "wrap"]) && kidText(o.admin) && pub(o.signPub) && optional(o.dhPub, pub) && nameText(o.name) && (o.kind === "p2p" || o.kind === "space") && optional(o.nodes, anyNodes) && optional(o.wrap, wrapText),
+  add: o => onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && kidText(o.kid) && pub(o.signPub) && optional(o.dhPub, pub) && anyRole(o.role) && optional(o.nodes, anyNodes) && optional(o.name, nameText) && optional(o.wrap, wrapText),
+  role: o => onlyKeys(o, ["type", "kid", "role"]) && kidText(o.kid) && anyRole(o.role),
+  nodes: o => onlyKeys(o, ["type", "kid", "add"]) && kidText(o.kid) && nodeList(o.add, true),
+  remove: o => onlyKeys(o, ["type", "kid", "cutoff"]) && kidText(o.kid) && !!entries(o.cutoff, NODE_RE, cutVal, LIMITS.MAX_NODES),
+  rotate: o => onlyKeys(o, ["type", "epoch", "wraps"]) && Number.isSafeInteger(o.epoch) && o.epoch >= 2 && !!entries(o.wraps, KID_RE, wrapText, LIMITS.MAX_MEMBERS),
+  transfer: o => onlyKeys(o, ["type", "to"]) && kidText(o.to),
+  checkpoint: o => onlyKeys(o, ["type", "n", "prev", "state", "owners"]) && Number.isSafeInteger(o.n) && o.n >= 1 && typeof o.prev === "string" && ID_RE.test(o.prev) && cpState(o.state) &&
+    Array.isArray(o.owners) && o.owners.length <= LIMITS.MAX_CP_OWNERS && o.owners.every(( t) => !!t && typeof t === "object" && !Array.isArray(t)),
+};
+const validInner = o => !!o && typeof o === "object" && !Array.isArray(o) && TYPES.includes(o.type) && INNER[o.type](o);
 function cpState(x) {
   if (!x || typeof x !== "object" || Array.isArray(x) || !onlyKeys(x, ["epoch", "owner", "members", "wraps", "epochOps"])) return false;
   if (!Number.isSafeInteger(x.epoch) || x.epoch < 1 || !KID_RE.test(String(x.owner)) || !Array.isArray(x.members) || x.members.length > LIMITS.MAX_MEMBERS) return false;
@@ -203,86 +205,98 @@ function causal(st, kid, id) {
 }
 function restrict( st, t, e) { t.hist.push(e); if (!st.fx.has(e.op)) st.fx.set(e.op, []); st.fx.get(e.op).push([t.kid, e]); }
 const cutOf = ( v) => (typeof v === "number" ? [v, null] : [v.seq, v.h ? { seq: v.seq, iv: v.iv, h: v.h } : { seq: v.seq, iv: v.iv }]);
+const guarded = ( st, op) => st.kind === "p2p" && op.op.kid === st.genesisAdmin && op.op.kid !== op.by;
+function addAgain( st, op) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (t.status !== "active" || st.isAncestor(t.addOp, op.id)) return "target";
+  t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
+}
+function applyAdd( st, op, by) {
+  const o = op.op;
+  if (!ROLES[st.kind].includes(o.role) || o.role === "owner") return "role";
+  if (!manages(st.kind, by.role, o.role)) return "permission";
+  if (st.members.has(o.kid)) return addAgain(st, op);
+  if (st.members.size >= LIMITS.MAX_MEMBERS) return "members";
+  const m = newMember({ kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", addedBy: op.by, addedAt: op.at, addOp: op.id, hist: [{ op: op.id, role: o.role, status: "active" }] });
+  if (o.nodes) { for (const n of o.nodes) if (st.nodes.has(n)) return "node_taken"; }
+  st.members.set(o.kid, m); if (o.nodes) claim(st, m, o.nodes);
+  if (o.wrap) { if (!st.wraps.has(st.epoch)) st.wraps.set(st.epoch, new Map()); st.wraps.get(st.epoch).set(o.kid, o.wrap); }
+  return null;
+}
+function applyRole( st, op, by) {
+  const o = op.op, kind = st.kind, t = st.members.get(o.kid);
+  if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target";
+  if (guarded(st, op)) return "permission";
+  if (!ROLES[kind].includes(o.role) || o.role === "owner") return "role";
+  if (!manages(kind, by.role, t.role) || !manages(kind, by.role, o.role)) return "permission";
+  const down = power(kind, o.role) < power(kind, t.role);
+  if (down) st.revoke.push({ kid: t.kid, op: op.id, all: false });
+  t.role = o.role; if (down) restrict(st, t, { op: op.id, role: o.role, status: "active" }); else t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
+}
+function applyNodes( st, op, by) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (!t || t.status !== "active") return "target";
+  if (o.kid !== op.by && !manages(st.kind, by.role, t.role)) return "permission";
+  return claim(st, t, o.add);
+}
+function mayRemove( st, op, by, t) {
+  const tPast = causal(st, t.kid, op.id);
+  if (t.role === "owner" || (tPast && tPast.role === "owner")) return false;
+  if (guarded(st, op)) return false;
+  return t.kid === op.by || manages(st.kind, by.role, t.role);
+}
+function lowerCutoffs( t, list) {
+ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
+  for (const n of t.nodes) {
+    const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
+    if (seq < cur) { t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); else t.cutoffPt.delete(n); }
+    else if (seq === cur && pt && (!t.cutoffPt.has(n) || canon(pt) < canon(t.cutoffPt.get(n)))) { t.cutoff.set(n, seq); t.cutoffPt.set(n, pt); }
+  }
+}
+function applyRemove( st, op, by) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (!t) return "target";
+  if (!mayRemove(st, op, by, t)) return "permission";
+  const list = entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || [];
+  if (t.status !== "active") {
+    if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
+    restrict(st, t, { op: op.id, role: t.role, status: "removed" });
+    lowerCutoffs(t, list);
+  } else {
+    t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; restrict(st, t, { op: op.id, role: t.role, status: "removed" });
+    for (const [n, s] of list) { if (!t.nodes.has(n)) continue; const [seq, pt] = cutOf(s); t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); }
+  }
+  if (o.kid !== op.by) st.revoke.push({ kid: t.kid, op: op.id, all: true });
+  return null;
+}
+function applyRotate( st, op, by) {
+  const o = op.op;
+  if (st.kind === "p2p" ? by.role !== "admin" : by.role !== "owner" && by.role !== "admin") return "permission";
+  if (o.epoch !== st.epoch + 1) return "epoch";
+ const w = new Map();
+  for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active" && st.isAncestor(t.addOp, op.id)) w.set(k, v); }
+  st.epoch = o.epoch; st.wraps.set(o.epoch, w); st.epochOps.set(o.epoch, op.id); return null;
+}
+function applyTransfer( st, op, by) {
+  const o = op.op, signer = by.member;
+  if (st.kind !== "space" || by.role !== "owner") return "permission";
+  const t = st.members.get(o.to);
+  if (!t || t.status !== "active" || o.to === op.by || !causal(st, o.to, op.id)) return "target";
+  t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); restrict(st, signer, { op: op.id, role: "admin", status: "active" });
+  st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
+}
+const APPLY = {
+  add: applyAdd, role: applyRole, nodes: applyNodes, remove: applyRemove, rotate: applyRotate, transfer: applyTransfer,
+};
 function apply( st, op) {
-  const o = op.op, kind = st.kind, roles = ROLES[kind];
+  const o = op.op;
   if (o.type === "genesis") return "genesis";
   if (o.type === "checkpoint") return "checkpoint";
   const signer = st.members.get(op.by);
   const h = causal(st, op.by, op.id); if (!h || h.status !== "active") return "signer";
-  let sRole = h.role; st.authBy.set(op.id, h.op);
-  if (o.type !== "remove" && o.type !== "role") { if (!signer || signer.status !== "active") return "signer"; sRole = signer.role; }
-  switch (o.type) {
-    case "add": {
-      if (!roles.includes(o.role) || o.role === "owner") return "role";
-      if (!manages(kind, sRole, o.role)) return "permission";
-      if (st.members.has(o.kid)) {
-        const t = st.members.get(o.kid);
-        if (t.status !== "active" || st.isAncestor(t.addOp, op.id)) return "target";
-        t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
-      }
-      if (st.members.size >= LIMITS.MAX_MEMBERS) return "members";
-      const m = newMember({ kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", addedBy: op.by, addedAt: op.at, addOp: op.id, hist: [{ op: op.id, role: o.role, status: "active" }] });
-      if (o.nodes) { for (const n of o.nodes) if (st.nodes.has(n)) return "node_taken"; }
-      st.members.set(o.kid, m); if (o.nodes) claim(st, m, o.nodes);
-      if (o.wrap) { if (!st.wraps.has(st.epoch)) st.wraps.set(st.epoch, new Map()); st.wraps.get(st.epoch).set(o.kid, o.wrap); }
-      return null;
-    }
-    case "role": {
-      const t = st.members.get(o.kid);
-      if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target";
-      if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission";
-      if (!roles.includes(o.role) || o.role === "owner") return "role";
-      if (!manages(kind, sRole, t.role) || !manages(kind, sRole, o.role)) return "permission";
-      const down = power(kind, o.role) < power(kind, t.role);
-      if (down) st.revoke.push({ kid: t.kid, op: op.id, all: false });
-      t.role = o.role; if (down) restrict(st, t, { op: op.id, role: o.role, status: "active" }); else t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
-    }
-    case "nodes": {
-      const t = st.members.get(o.kid);
-      if (!t || t.status !== "active") return "target";
-      if (o.kid !== op.by && !manages(kind, sRole, t.role)) return "permission";
-      return claim(st, t, o.add);
-    }
-    case "remove": {
-      const t = st.members.get(o.kid);
-      if (!t) return "target";
-      const tPast = causal(st, o.kid, op.id);
-      if (t.role === "owner" || (tPast && tPast.role === "owner")) return "permission";
-      if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission";
-      if (o.kid !== op.by && !manages(kind, sRole, t.role)) return "permission";
-      const list = entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || [];
-      if (t.status !== "active") {
-        if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
-        restrict(st, t, { op: op.id, role: t.role, status: "removed" });
- const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
-        for (const n of t.nodes) {
-          const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
-          if (seq < cur) { t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); else t.cutoffPt.delete(n); }
-          else if (seq === cur && pt && (!t.cutoffPt.has(n) || canon(pt) < canon(t.cutoffPt.get(n)))) { t.cutoff.set(n, seq); t.cutoffPt.set(n, pt); }
-        }
-      } else {
-        t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; restrict(st, t, { op: op.id, role: t.role, status: "removed" });
-        for (const [n, s] of list) { if (!t.nodes.has(n)) continue; const [seq, pt] = cutOf(s); t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); }
-      }
-      if (o.kid !== op.by) st.revoke.push({ kid: t.kid, op: op.id, all: true });
-      return null;
-    }
-    case "rotate": {
-      if (kind === "p2p" ? sRole !== "admin" : sRole !== "owner" && sRole !== "admin") return "permission";
-      if (o.epoch !== st.epoch + 1) return "epoch";
- const w = new Map();
-      for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active" && st.isAncestor(t.addOp, op.id)) w.set(k, v); }
-      st.epoch = o.epoch; st.wraps.set(o.epoch, w); st.epochOps.set(o.epoch, op.id); return null;
-    }
-    case "transfer": {
-      if (kind !== "space" || sRole !== "owner") return "permission";
-      const t = st.members.get(o.to);
-      if (!t || t.status !== "active" || o.to === op.by || !causal(st, o.to, op.id)) return "target";
-      t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); restrict(st, signer, { op: op.id, role: "admin", status: "active" });
-      st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
-    }
-  }
-  return "bad_op";
+  let role = h.role; st.authBy.set(op.id, h.op);
+  if (o.type !== "remove" && o.type !== "role") { if (!signer || signer.status !== "active") return "signer"; role = signer.role; }
+  const act = APPLY[o.type]; return act ? act(st, op, { role, member: signer }) : "bad_op";
 }
 function snapshotOf(st) {
   const members = [...st.members.keys()].sort().map(k => {
@@ -311,52 +325,73 @@ function restore( st, cp) {
   for (const [e, w] of entries(s.wraps, EP_RE, () => true, LIMITS.MAX_CP_EPOCHS) || []) st.wraps.set(Number(e), new Map( (entries(w, KID_RE, () => true, LIMITS.MAX_MEMBERS) || [])));
   for (const [e, id] of entries(s.epochOps, EP_RE, () => true, LIMITS.MAX_CP_EPOCHS) || []) { st.epochOps.set(Number(e), id); st.before.add(id); }
 }
+function pastOf( cp, ops, gen) {
+ const anc = new Set(); let whole = true, base = false; const q = [...cp.parents];
+  while (q.length) {
+    const id = (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id);
+    if (op.op.type === "checkpoint" && op.op.n < cp.op.n) { base = true; continue; }
+    for (const p of op.parents) q.push(p);
+  }
+  return { anc, whole: whole && (anc.has(gen.id) || base) };
+}
+function signedByOwner(cp, gen, chainEnd) {
+  const g = gen.op, s = cp.op.state, kind = g.kind;
+  const signerOk = kind === "p2p" ? cp.by === g.admin && s.owner === g.admin && cp.op.owners.length === 0 : s.owner === cp.by && chainEnd === cp.by;
+  const self = s.members.find(( a) => a[0] === cp.by);
+  return signerOk && !!self && self[4] === "active" && self[3] === (kind === "p2p" ? "admin" : "owner");
+}
+function followsPrev( cp, prev, anc) {
+  if (prev.op.type === "genesis") return cp.op.n === 1;
+  return prev.op.type === "checkpoint" && prev.op.n === cp.op.n - 1 && anc.has(prev.id);
+}
+function checkPartial( cp, ops, gen, anc) {
+  if (gen.op.kind === "space" && [...anc].some(id => id !== gen.id)) return "checkpoint_past";
+  return ops.has(cp.op.prev) && !followsPrev(cp, ops.get(cp.op.prev), anc) ? "checkpoint_prev" : null;
+}
+function checkRestated( cp, pre, gen) {
+  if (pre.diverged || pre.orphans.length) return "checkpoint_past";
+  if (cp.op.prev !== pre.root || cp.op.n !== pre.rootN + 1) return "checkpoint_prev";
+  if (gen.op.kind === "p2p" ? !pre.isActive(cp.by) || pre.role(cp.by) !== "admin" || cp.by !== gen.op.admin : pre.role(cp.by) !== "owner") return "checkpoint_signer";
+  return canon(snapshotOf(pre)) !== canon(cp.op.state) ? "checkpoint_state" : null;
+}
+const subset = ( ops, gen, ids) => { const sub = new Map([[gen.id, gen]]); for (const id of ids) sub.set(id, ops.get(id)); return sub; };
+function childrenOf( ops) {
+ const kids = new Map();
+  for (const [id, op] of ops) for (const p of op.parents) { if (!kids.has(p)) kids.set(p, []); (kids.get(p)).push(id); }
+  return kids;
+}
+function descendants( cp, ops, kids) {
+ const desc = new Set([cp.id]); const dq = [cp.id];
+  while (dq.length) for (const c of kids.get( (dq.pop())) || []) if (!desc.has(c) && ops.has(c)) { desc.add(c); dq.push(c); }
+  return desc;
+}
+function rosterFrom( ch, ops, gen, cp, { anc, pre, bad }) {
+  const desc = descendants(cp, ops, childrenOf(ops)), sub = subset(ops, gen, desc);
+  const st = lin(ch, sub, gen, cp, anc); st.past = anc; st.rootChecked = !!pre;
+  for (const [id, why] of bad) if (desc.has(id)) st.ignored.set(id, why);
+  if (pre) { for (const id of pre.applied) st.applied.add(id); for (const [id, w] of pre.ignored) st.ignored.set(id, w); st.order = pre.order.concat(st.order.slice(1)); }
+  for (const id of ops.keys()) {
+    if (sub.has(id) || (pre && (pre.applied.has(id) || pre.ignored.has(id)))) continue;
+    if (anc.has(id)) st.ignored.set(id, "checkpointed");
+    else if (ops.get(id).parents.every(( p) => ops.has(p))) st.ignored.set(id, "fenced");
+    else st.orphans.push(id);
+  }
+  st.orphans.sort();
+  return st;
+}
 function linearise(ch, ops, genesisId, ctx) {
   const gen = genesisId ? ops.get(genesisId) : null;
   if (!gen || gen.op.type !== "genesis") { const st = emptyState(ch, null); st.orphans = [...ops.keys()].sort(); return st; }
   const cps = [...ops.values()].filter(o => o.op.type === "checkpoint").sort((a, b) => b.op.n - a.op.n || (a.id < b.id ? -1 : 1));
-  if (!cps.length) return lin(ch, ops, gen, null);
- const kids = new Map(); for (const [id, op] of ops) for (const p of op.parents) { if (!kids.has(p)) kids.set(p, []); (kids.get(p)).push(id); }
  const bad = new Map();
   for (const cp of cps) {
- const anc = new Set(); let whole = true, base = false; const q = [...cp.parents];
-    while (q.length) {
-      const id = (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id);
-      if (op.op.type === "checkpoint" && op.op.n < cp.op.n) { base = true; continue; }
-      for (const p of op.parents) q.push(p);
-    }
-    whole = whole && (anc.has(gen.id) || base);
-    const chainEnd = ctx && ctx.cpOwner ? ctx.cpOwner.get(cp.id) : null;
-    const g = gen.op; const s = cp.op.state; const kind = g.kind;
-    const signerOk = kind === "p2p" ? cp.by === g.admin && s.owner === g.admin && cp.op.owners.length === 0 : s.owner === cp.by && chainEnd === cp.by;
-    const self = s.members.find(( a) => a[0] === cp.by);
-    let why = !signerOk || !self || self[4] !== "active" || self[3] !== (kind === "p2p" ? "admin" : "owner") ? "checkpoint_signer" : null;
- let pre = null;
-    if (!why && !whole && kind === "space" && [...anc].some(id => id !== gen.id)) why = "checkpoint_past";
-    if (!why && !whole && ops.has(cp.op.prev)) { const pv = ops.get(cp.op.prev); if (pv.op.type === "genesis" ? cp.op.n !== 1 : pv.op.type !== "checkpoint" || pv.op.n !== cp.op.n - 1 || !anc.has(pv.id)) why = "checkpoint_prev"; }
-    if (!why && whole) {
- const sub = new Map([[gen.id, gen]]); for (const id of anc) sub.set(id, ops.get(id));
-      pre = linearise(ch, sub, genesisId, ctx);
-      if (pre.diverged || pre.orphans.length) why = "checkpoint_past";
-      else if (cp.op.prev !== pre.root || cp.op.n !== pre.rootN + 1) why = "checkpoint_prev";
-      else if (kind === "p2p" ? !pre.isActive(cp.by) || pre.role(cp.by) !== "admin" || cp.by !== g.admin : pre.role(cp.by) !== "owner") why = "checkpoint_signer";
-      else if (canon(snapshotOf(pre)) !== canon(s)) why = "checkpoint_state";
-    }
-    if (why) { bad.set(cp.id, why); continue; }
- const desc = new Set([cp.id]); const dq = [cp.id];
-    while (dq.length) for (const c of kids.get( (dq.pop())) || []) if (!desc.has(c) && ops.has(c)) { desc.add(c); dq.push(c); }
- const sub = new Map([[gen.id, gen]]); for (const id of desc) sub.set(id, ops.get(id));
-    const st = lin(ch, sub, gen, cp, anc); st.past = anc; st.rootChecked = !!pre;
-    for (const [id, why2] of bad) if (desc.has(id)) st.ignored.set(id, why2);
-    if (pre) { for (const id of pre.applied) st.applied.add(id); for (const [id, w] of pre.ignored) st.ignored.set(id, w); st.order = pre.order.concat(st.order.slice(1)); }
-    for (const id of ops.keys()) {
-      if (sub.has(id) || (pre && (pre.applied.has(id) || pre.ignored.has(id)))) continue;
-      if (anc.has(id)) st.ignored.set(id, "checkpointed");
-      else if (ops.get(id).parents.every(( p) => ops.has(p))) st.ignored.set(id, "fenced");
-      else st.orphans.push(id);
-    }
-    st.orphans.sort();
-    return st;
+    const { anc, whole } = pastOf(cp, ops, gen);
+ let pre = null; let why = null;
+    if (!signedByOwner(cp, gen, ctx && ctx.cpOwner ? ctx.cpOwner.get(cp.id) : null)) why = "checkpoint_signer";
+    else if (!whole) why = checkPartial(cp, ops, gen, anc);
+    else { pre = linearise(ch, subset(ops, gen, anc), genesisId, ctx); why = checkRestated(cp, pre, gen); }
+    if (!why) return rosterFrom(ch, ops, gen, cp, { anc, pre, bad });
+    bad.set(cp.id, why);
   }
   const st = lin(ch, ops, gen, null);
   for (const [id, why] of bad) st.ignored.set(id, why);
