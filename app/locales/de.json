@@ -8362,7 +8362,6 @@
   "atrest.title": "Daten dieses Geräts verschlüsseln",
   "atrest.intro": "Verschlüssle die Daten dieses Geräts mit der Passphrase der App-Sperre: Aufgaben, Projekte, Seiten, Einstellungen, das Änderungsprotokoll, Seitenversionen, große Dateien auf diesem Gerät und automatische Sicherungen werden verschlüsselt gespeichert, sodass jemand, der den Speicher dieses Geräts kopiert, sie nicht lesen kann.",
   "atrest.locked": "Solange Trellis gesperrt ist, kann nichts sie lesen: Synchronisierung und Sicherungen warten, bis du entsperrst, und das Sperren schließt die Daten (die Seite wird neu geladen). Beim System geplante Erinnerungen sagen nur „Du hast eine Erinnerung.“",
-  "atrest.plain": "Wiederherstellungs-Schnappschüsse und der Rückgängig-Verlauf werden nur aufbewahrt, bis Trellis geschlossen wird. Nicht abgedeckt: Sicherungen, die du in einem Ordner speicherst oder herunterlädst, ein Live-Markdown-Ordner, der KI-Chatverlauf und Geräteeinstellungen wie die Sync-Einrichtung (deren Geheimnisse sind bereits separat versiegelt).",
   "atrest.forget": "Wenn du die Passphrase vergisst, kommst du nur wieder hinein, indem du dieses Gerät löschst. Kopien auf deinem Sync-Server, in deinem Sync-Ordner oder auf anderen Geräten bleiben erhalten; richte die Synchronisierung neu ein, um sie zurückzubekommen.",
   "atrest.ack": "Ich habe verstanden: Eine vergessene Passphrase bedeutet, die Daten dieses Geräts zu löschen.",
   "atrest.ackNeeded": "Setze das Häkchen, um zu bestätigen, dass du verstehst, was eine vergessene Passphrase bedeutet.",

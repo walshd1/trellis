@@ -8362,7 +8362,6 @@
   "atrest.title": "Cifra i dati di questo dispositivo",
   "atrest.intro": "Cifra i dati di questo dispositivo con la passphrase del blocco: attività, progetti, pagine, impostazioni, il registro delle modifiche, le versioni delle pagine, i file grandi conservati su questo dispositivo e i backup automatici vengono archiviati cifrati, così chi copia la memoria di questo dispositivo non può leggerli.",
   "atrest.locked": "Mentre Trellis è bloccato nulla può leggerli: sincronizzazione e backup attendono che tu sblocchi, e il blocco chiude i dati (la pagina si ricarica). I promemoria pianificati nel sistema dicono solo “Hai un promemoria.”",
-  "atrest.plain": "Le istantanee di ripristino e la cronologia degli annullamenti vengono conservate solo fino alla chiusura di Trellis. Non coperti: i backup che salvi in una cartella o scarichi, una cartella Markdown sincronizzata dal vivo, la cronologia della chat IA e le impostazioni del dispositivo come la configurazione della sincronizzazione (i loro segreti sono già sigillati separatamente).",
   "atrest.forget": "Se dimentichi la passphrase, l’unico modo per rientrare è cancellare questo dispositivo. Le copie sul tuo server di sincronizzazione, nella cartella di sincronizzazione o su altri dispositivi restano; configura di nuovo la sincronizzazione per recuperarle.",
   "atrest.ack": "Ho capito: dimenticare la passphrase significa cancellare i dati di questo dispositivo.",
   "atrest.ackNeeded": "Spunta la casella per confermare che hai capito cosa comporta dimenticare la passphrase.",

@@ -403,10 +403,12 @@ Tests: `app/test/known-senders.test.js`, `server/test/bus-core.test.js` BC-04 an
 ### App lock (PIN or passphrase)
 
 `app/js/security/applock.js`, `app/lib/applock.js`; formats in app/CONTRACT.md "App lock"; tests LK-01…13, LKU-01…04, W13N-03b,
-W10I-U01b, server PRE-03. Opt-in encryption at rest: `app/js/security/atrest.js`, `app/lib/atrest.js`; app/CONTRACT.md "Encryption
-at rest"; tests AR5-01…12, ARU-01…08 (below, "Encrypted at rest").
+W10I-U01b, server PRE-03. Encryption at rest, asked for at the first start: `app/js/security/atrest-setup.js`, `atrest.js`,
+`atrest-side.js`, `app/lib/atrest.js`; app/CONTRACT.md "Encryption at rest"; tests ARD-01…07, AR5-01…15, ARU-01…08, ARS-01…07
+(below, "Encrypted at rest").
 
-What it is: a **privacy screen** by default (owner decision). While the page is locked nothing of the library is
+What it is: a **privacy screen**, and, with a passphrase and encryption at rest (the default the first start offers), the way
+to the encrypted data as well. While the page is locked nothing of the library is
 drawn or left in the DOM, the window title is neutral, notifications carry no task text, and the app's shortcuts do nothing; it
 opens locked, locks after the chosen idle time and (by default) when the page is hidden. The App lock section in Settings says
 so in one line: the lock hides Trellis on this device but doesn't encrypt data on disk, and sync and backups keep running while
@@ -418,7 +420,7 @@ it is locked.
 | Shoulder-surfing of the window title, the screen or a notification while the app is locked | Developer tools, extensions or other scripts on the same origin: they can read the data or simply delete the lock record from localStorage |
 | Guessing the PIN through the lock screen: three free attempts, then 15 s doubling per attempt up to one hour, and the counter survives a reload | Offline guessing: a 4–6 digit PIN is a tiny search space; the PBKDF2-SHA256 hash (600,000 iterations, 16-byte salt) only slows each guess. A passphrase is much stronger |
 | Notification previews: in-page notifications, reminders the native shells schedule, and Web Push from the sync server (private previews, and the service worker's own check of the lock) | OS reminders scheduled before the lock was set until they are rescheduled; a push sent by a sync server that ignores the private-previews preference to a browser whose service worker could not read the lock flag (no IndexedDB in the worker) |
-| **Encrypted at rest** (opt-in, passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps (or the lock's passkey, through its WebAuthn PRF output, once the passphrase has enrolled it) | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
+| **Encrypted at rest** (asked for at the first start; passphrase locks only): a copy of the browser profile or disk, a stolen powered-off device, a backup of the profile folder: tasks, projects, pages, settings, the op log, automatic backups, page history and large attachments are AES-256-GCM ciphertext under a data key that only the passphrase unwraps (or the lock's passkey, through its WebAuthn PRF output, once the passphrase has enrolled it) | Script running in the unlocked page (it sees the plaintext); a weak passphrase (offline guessing costs one PBKDF2-SHA256 run of 600,000 iterations per guess); what stays plain (record ids and counts, sizes, device meta outside the vault, the AI chat history, folder backups; see below); a device taken while unlocked |
 
 Decisions:
 - **The PIN does not gate decryption.** The existing at-rest encryption protects other things: the sync passphrase (section 5)
@@ -448,13 +450,25 @@ Decisions:
   the keyboard presets' own window listener); a locked tab never opens because its lock record vanished (erased or removed in
   another tab: it reloads, writing nothing back after an erase); Lock now locks every tab; the desktop tray tooltip shows no task
   titles while locked.
-- **Encrypted at rest** (wave L, opt-in: Settings → App lock → "Encrypt this device's data with the lock passphrase"). Only a
+- **Encrypted by default** (owner decision). At the first start, before the quick tour, a dialog asks for a passphrase (12
+  characters or more, the strength rules of section 5, a box to tick that it was saved), sets it as the app lock (after 15
+  minutes without use; not each time the page is hidden, which would ask for it at every switch of window) and encrypts. Going
+  without is possible but has to be confirmed on a page that says who can then read the data. Escape is no answer: the
+  question returns at the next start. The answer stays on this device (`trellis-atrest-ask-v1`). Settings → App lock shows
+  "Not encrypted" with a button until encryption is on. A device with a passphrase lock but plain data is asked for that
+  passphrase; one with a PIN lock is not asked (Settings explains). If encrypting fails the new lock is taken away again and
+  the data stays as it was. Residual: what was written before the answer was plain on the disk for that time, and deleted
+  storage can sometimes be recovered from a disk. The dialog does not open under browser automation (`navigator.webdriver`),
+  like the quick tour; that only leaves the question unasked, it never turns encryption off.
+- **Encrypted at rest** (also Settings → App lock → "Encrypt this device's data with the lock passphrase"). Only a
   passphrase lock can turn it on: a PIN of 4–12 digits has at most 10^12 values and an attacker holding the disk tries each
   offline at the cost of one PBKDF2 run, so the section explains that and refuses. A random 256-bit AES-GCM data key is wrapped
   by a key derived from the passphrase (PBKDF2-SHA256, 600,000 iterations, 16-byte salt; the record names its KDF, so a
   memory-hard KDF such as Argon2id can be added as `AtRestCore.KDFS.argon2id` without a format change). The library moves to
   the IndexedDB database `trellis-atrest` as sealed records bound to their collection and id (AES-GCM associated data), the
-  plain copies are erased, and the side stores are sealed (automatic backups, page history, large attachment chunks) or kept
+  plain copies are erased, and the side stores are sealed (automatic backups, page history, large attachment chunks; and, in
+  `app/js/security/atrest-side.js`, AI chats, the notifications inbox, calendar feeds kept for offline use, link previews,
+  recent items, mentions seen and the debug log) or kept
   in memory only (recovery snapshots, the Taskwarrior undo journal). The storage seam is the backend choice
   (`TrellisStorage.choose`): nothing loads before unlock, so before unlock sync is refused (`locked`), no reminder fires from
   the page and no backup runs; OS-scheduled reminders and Web Push already carry generic text while a lock is set, and push
@@ -467,7 +481,10 @@ Decisions:
   **What stays plain, and why:** record ids, record counts and sizes (IndexedDB keys; hiding them would need padding and an
   index of its own); device meta (sync settings, op-log and delta bookkeeping, tombstones: read synchronously at start, before
   unlock; its credentials are sealed by the secrets vault); the lock record's hash and the wrap record (they must be read to
-  unlock); the AI chat history, slip-box and Obsidian-watch databases (not yet routed through the seam); a folder backup and
+  unlock); display settings and pictures set as list backgrounds; files shared to the installed web app until they are added
+  (its service worker stores them and has no key; for the same reason it is given no calendars to fetch while encryption is
+  on); the slip-box and Obsidian links (their databases hold only a handle to the folder; the notes are the files in the
+  folder the user chose, which Trellis does not encrypt); a folder backup and
   downloaded backups or exports (the user chose where they go); a live Markdown folder; the names (never values) in
   `trellis-vault-native`. In the desktop and mobile apps the same applies to their local IndexedDB backend.
   **Passkey unlock with encryption at rest** (tests ARU-07, ARU-08, AR5-11, AR5-12): the lock's passkey can open the sealed
@@ -1909,10 +1926,11 @@ informational issues. All are fixed with regression tests, except the residuals 
   `Secure`): only on a network you trust. (7) The admin page is English only (the app's Settings → Sync → Devices links to
   it with translated text).
 
-- **App lock is not encryption unless encryption at rest is on.** By default a lock hides the app's screens; the local library
-  stays readable to anyone with access to the browser profile, and a short PIN can be guessed offline from its hash. With the
-  opt-in encryption at rest (passphrase locks only) the library, backups, page history and large attachments are sealed, but
-  ids, counts, sizes, device meta outside the vault and the AI chat history stay plain, and a weak passphrase can be guessed
+- **App lock is not encryption unless encryption at rest is on.** The first start asks for it, and a person may decline. Then a
+  lock only hides the app's screens; the local library
+  stays readable to anyone with access to the browser profile, and a short PIN can be guessed offline from its hash. With
+  encryption at rest (passphrase locks only) the library, backups, page history, large attachments and AI chats are sealed, but
+  ids, counts, sizes, device meta outside the vault and the rest of the list in section 4 stay plain, and a weak passphrase can be guessed
   offline (one PBKDF2-SHA256 run of 600,000 iterations per guess; Argon2id is a planned hook). See "App lock" in section 4.
 - **Remote images in imported text are held until clicked** (owner decision, round 20). Outlook flagged-mail previews, issue
   tracker bodies and other text from an external source (a task with `ext`, `importId`, `importBatch` or `formSource`, or made

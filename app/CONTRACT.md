@@ -5086,11 +5086,22 @@ norm(rec), afterFail(rec, now), afterOk(rec), waitLeft(rec, now)}`. Tests: test/
 
 #### Encryption at rest
 
-Opt-in (Settings → App lock → "Encrypt this device's data with the lock passphrase"); passphrase locks only: a 4–12 digit PIN
+Asked for at the first start (below), and in Settings → App lock → "Encrypt this device's data with the lock passphrase"; passphrase locks only: a 4–12 digit PIN
 has at most 10^12 values and an offline guess of each costs one PBKDF2 run, so the section explains why it is refused
 (`atrest.pin`). Web, PWA and the desktop / mobile apps' local backends; not the claude.ai host database (`kind "db"`) or the
 sandbox.
 
+- **First start.** js/core/ui-render.js `atRestAsk()` → Promise of the answer, called once by js/settings/quick-tour.js when the
+  app is ready (the tour waits for it); loads js/security/atrest-setup.js (lazy, `AtRestSetup.ask()` / `open()`) unless
+  localStorage `"trellis-atrest-ask-v1"` holds an answer (`"on"` | `"skip"`, this device only). Under `navigator.webdriver` only
+  with `window.ATREST_ASK_AUTO`. It uses `AppLock.setLock(kind, secret, {idle, hide})` (false when a lock is set), `addPasskey(pass)`
+  → `{ok, msg}` and `clearLock()`. ACT: `ars-view`, `ars-skip-go`, `ars-pk`, `ars-done`, `ars-open` (Settings), `form:ars-on`,
+  `form:ars-have`. Strings `ars.*`. Tests ARD-01…07.
+- **Side values.** js/security/atrest-side.js (`AtRestSide`, loaded with atrest.js): while encryption is on, `getItem` / `setItem` /
+  `removeItem` of `localStorage` for the keys in its `KEYS` and `PREFIXES` work on a copy in memory and store `"tra1.…"` (AAD
+  `side|<key>`) under the same key. Before the unlock they read as missing, so a module that reads such a key at load reads it
+  again in `whenReady` (js/calendar/subscriptions.js, js/plane/work-items.js). A new store that keeps what the person wrote, or
+  content from elsewhere, in localStorage adds its key there. Use `getItem`, not `localStorage[key]`. Tests ARS-01…07, AR5-15.
 - **Keys.** A random 256-bit AES-GCM data key, wrapped (`wrapKey`, AAD `trellis-atrest-v1|data-key`) by a KEK from
   `PBKDF2-SHA256(passphrase, 16-byte salt, 600,000)`. localStorage `"trellis-atrest-v1"` = `{v: 1, kdf: {name: "PBKDF2", hash:
   "SHA-256", iter, salt}, wrap: {iv, ct}, state: "enabling" | "on" | "disabling", at}` (lib/atrest.js `norm` refuses fewer than

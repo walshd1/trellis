@@ -8362,7 +8362,6 @@
   "atrest.title": "Šifrovat data tohoto zařízení",
   "atrest.intro": "Šifrujte data tohoto zařízení heslovou frází zámku: úkoly, projekty, stránky, nastavení, protokol změn, verze stránek, velké soubory uložené na tomto zařízení a automatické zálohy se ukládají zašifrované, takže kdo zkopíruje úložiště tohoto zařízení, nemůže je přečíst.",
   "atrest.locked": "Dokud je Trellis zamčený, nic je nemůže přečíst: synchronizace a zálohy čekají, dokud neodemknete, a zamčení data uzavře (stránka se znovu načte). Připomenutí naplánovaná v systému říkají jen „Máte připomenutí.“",
-  "atrest.plain": "Snímky pro obnovení a historie zpět se uchovávají jen do zavření Trellis. Nevztahuje se na: zálohy, které uložíte do složky nebo stáhnete, živou složku Markdown, historii chatu s AI a nastavení zařízení, jako je nastavení synchronizace (jejich tajné údaje jsou už zapečetěny zvlášť).",
   "atrest.forget": "Pokud heslovou frázi zapomenete, jediná cesta zpět je vymazat toto zařízení. Kopie na vašem synchronizačním serveru, ve složce synchronizace nebo na jiných zařízeních zůstanou; nastavte synchronizaci znovu a získáte je zpět.",
   "atrest.ack": "Rozumím: zapomenutá heslová fráze znamená vymazání dat tohoto zařízení.",
   "atrest.ackNeeded": "Zaškrtněte políčko a potvrďte, že rozumíte, co znamená zapomenutá heslová fráze.",

@@ -8362,7 +8362,6 @@
   "atrest.title": "Kryptera den här enhetens data",
   "atrest.intro": "Kryptera den här enhetens data med låsets lösenfras: uppgifter, projekt, sidor, inställningar, ändringsloggen, sidversioner, stora filer på den här enheten och automatiska säkerhetskopior lagras krypterade, så att den som kopierar enhetens lagring inte kan läsa dem.",
   "atrest.locked": "Medan Trellis är låst kan inget läsa dem: synkning och säkerhetskopior väntar tills du låser upp, och låsningen stänger data (sidan laddas om). Påminnelser som schemalagts i systemet säger bara ”Du har en påminnelse.”",
-  "atrest.plain": "Återställningsögonblicksbilder och ångrahistoriken sparas bara tills Trellis stängs. Omfattas inte: säkerhetskopior som du sparar i en mapp eller laddar ner, en live-Markdown-mapp, historiken för AI-chatten och enhetsinställningar som synkkonfigurationen (deras hemligheter är redan förseglade separat).",
   "atrest.forget": "Om du glömmer lösenfrasen är det enda sättet att komma in igen att radera den här enheten. Kopior på din synkserver, i din synkmapp eller på andra enheter finns kvar; konfigurera synkningen igen för att få tillbaka dem.",
   "atrest.ack": "Jag förstår: en glömd lösenfras innebär att den här enhetens data måste raderas.",
   "atrest.ackNeeded": "Markera rutan för att bekräfta att du förstår vad en glömd lösenfras innebär.",

@@ -8362,7 +8362,6 @@
   "atrest.title": "Bu cihazın verilerini şifrele",
   "atrest.intro": "Bu cihazın verilerini kilit parolasıyla şifreleyin: görevler, projeler, sayfalar, ayarlar, değişiklik günlüğü, sayfa sürümleri, bu cihazda tutulan büyük dosyalar ve otomatik yedekler şifreli olarak saklanır; böylece bu cihazın depolamasını kopyalayan biri onları okuyamaz.",
   "atrest.locked": "Trellis kilitliyken hiçbir şey onları okuyamaz: eşitleme ve yedekler siz kilidi açana kadar bekler, kilitlemek de verileri kapatır (sayfa yeniden yüklenir). Sistemde zamanlanan hatırlatıcılar yalnızca “Bir hatırlatıcınız var.” der.",
-  "atrest.plain": "Kurtarma anlık görüntüleri ve geri alma geçmişi yalnızca Trellis kapanana kadar tutulur. Kapsam dışı: bir klasöre kaydettiğiniz veya indirdiğiniz yedekler, canlı bir Markdown klasörü, yapay zekâ sohbet geçmişi ve eşitleme kurulumu gibi cihaz ayarları (bunların gizli bilgileri zaten ayrıca mühürlüdür).",
   "atrest.forget": "Parolayı unutursanız yeniden girmenin tek yolu bu cihazı silmektir. Eşitleme sunucunuzdaki, eşitleme klasörünüzdeki veya diğer cihazlardaki kopyalar kalır; onları geri almak için eşitlemeyi yeniden kurun.",
   "atrest.ack": "Anlıyorum: unutulan bir parola, bu cihazın verilerinin silinmesi demektir.",
   "atrest.ackNeeded": "Unutulan bir parolanın ne anlama geldiğini anladığınızı onaylamak için kutuyu işaretleyin.",

@@ -11,6 +11,7 @@
     "hl.*",
     "w9p.scLibrary",
     "w9p.scLibrarySub",
-    "rwd.*"
+    "rwd.*",
+    "ars.*"
   ]
 }

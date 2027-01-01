@@ -8362,7 +8362,6 @@
   "atrest.title": "Enkripsi data perangkat ini",
   "atrest.intro": "Enkripsi data perangkat ini dengan frasa sandi kunci: tugas, proyek, halaman, pengaturan, log perubahan, versi halaman, file besar yang disimpan di perangkat ini, dan cadangan otomatis disimpan terenkripsi, sehingga tidak dapat dibaca meskipun seseorang menyalin penyimpanan perangkat ini.",
   "atrest.locked": "Selama Trellis terkunci, tidak ada yang dapat membacanya: sinkronisasi dan pencadangan menunggu sampai Anda membuka kunci, dan mengunci akan menutup data (halaman dimuat ulang). Pengingat yang dijadwalkan di sistem hanya menampilkan “Anda punya pengingat.”",
-  "atrest.plain": "Snapshot pemulihan dan riwayat urungkan hanya bertahan sampai Trellis ditutup. Tidak dilindungi: cadangan yang Anda simpan ke folder atau unduh, folder Markdown langsung, obrolan AI, dan pengaturan perangkat seperti penyiapan sinkronisasi (rahasianya disegel terpisah).",
   "atrest.forget": "Jika Anda lupa frasa sandi, satu-satunya cara adalah menghapus perangkat ini. Salinan Anda di server sinkronisasi, folder sinkronisasi, atau perangkat lain tetap ada; siapkan sinkronisasi lagi untuk mendapatkannya kembali.",
   "atrest.ack": "Saya mengerti: lupa frasa sandi berarti menghapus data perangkat ini.",
   "atrest.ackNeeded": "Centang kotak untuk mengonfirmasi bahwa Anda tahu apa yang terjadi jika lupa frasa sandi.",

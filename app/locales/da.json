@@ -8362,7 +8362,6 @@
   "atrest.title": "Kryptér denne enheds data",
   "atrest.intro": "Kryptér denne enheds data med låsens adgangssætning: opgaver, projekter, sider, indstillinger, ændringsloggen, sideversioner, store filer på denne enhed og automatiske sikkerhedskopier gemmes krypteret, så den, der kopierer enhedens lager, ikke kan læse dem.",
   "atrest.locked": "Mens Trellis er låst, kan intet læse dem: synkronisering og sikkerhedskopier venter, til du låser op, og låsning lukker dataene (siden genindlæses). Påmindelser planlagt i systemet siger kun “Du har en påmindelse.”",
-  "atrest.plain": "Gendannelsesøjebliksbilleder og fortrydhistorikken gemmes kun, indtil Trellis lukkes. Ikke omfattet: sikkerhedskopier, du gemmer i en mappe eller downloader, en live Markdown-mappe, historikken for AI-chatten og enhedsindstillinger som synkroniseringsopsætningen (deres hemmeligheder er allerede forseglet separat).",
   "atrest.forget": "Hvis du glemmer adgangssætningen, er den eneste vej ind igen at slette denne enhed. Kopier på din synkroniseringsserver, i din synkroniseringsmappe eller på andre enheder bliver; sæt synkronisering op igen for at få dem tilbage.",
   "atrest.ack": "Jeg forstår: en glemt adgangssætning betyder, at denne enheds data skal slettes.",
   "atrest.ackNeeded": "Sæt flueben i feltet for at bekræfte, at du forstår, hvad en glemt adgangssætning betyder.",

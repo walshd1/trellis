@@ -8362,7 +8362,6 @@
   "atrest.title": "Criptografar os dados deste dispositivo",
   "atrest.intro": "Criptografe os dados deste dispositivo com a frase secreta do bloqueio: tarefas, projetos, páginas, configurações, o registro de alterações, versões de páginas, arquivos grandes guardados neste dispositivo e backups automáticos ficam armazenados criptografados, então quem copiar o armazenamento deste dispositivo não consegue lê-los.",
   "atrest.locked": "Enquanto o Trellis estiver bloqueado, nada consegue lê-los: a sincronização e os backups esperam até você desbloquear, e bloquear fecha os dados (a página é recarregada). Lembretes agendados no sistema dizem apenas “Você tem um lembrete.”",
-  "atrest.plain": "Os instantâneos de recuperação e o histórico de desfazer são mantidos só até o Trellis fechar. Não cobertos: backups que você salva em uma pasta ou baixa, uma pasta Markdown ao vivo, o histórico do chat de IA e configurações do dispositivo, como a configuração da sincronização (os segredos delas já são selados separadamente).",
   "atrest.forget": "Se você esquecer a frase secreta, o único jeito de voltar a entrar é apagar este dispositivo. As cópias no seu servidor de sincronização, na sua pasta de sincronização ou em outros dispositivos continuam lá; configure a sincronização de novo para recuperá-las.",
   "atrest.ack": "Entendi: esquecer a frase secreta significa apagar os dados deste dispositivo.",
   "atrest.ackNeeded": "Marque a caixa para confirmar que você entende o que significa esquecer a frase secreta.",
