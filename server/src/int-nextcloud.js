@@ -121,13 +121,19 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   function serverBaseSafe(raw) { try { return serverBase(raw); } catch { return null; } }
 
   /** Discover the account's calendars; keeps modes and projects of calendars it already knew. */
+  /** Give the list cal another project (or null: one by its name); the one before is kept until its tasks went along. */
+  function chooseProject(cal, id) {
+    if (id !== null && !(typeof id === "string" && ID_RE.test(id))) throw new HttpError(400, "projectId is a project id or null");
+    if (cal.projectId && cal.projectId !== id && !cal.movedFrom) cal.movedFrom = cal.projectId;
+    cal.projectId = id; cal.syncToken = null;
+  }
   async function discoverInto(a) {
     let d;
     if (a.kind === "nextcloud") { // /.well-known/caldav first (RFC 6764); a Nextcloud in a sub-folder answers at <server>/remote.php/dav/
       try { d = await dav(a).discover(new URL(a.server).origin + "/"); } catch (e) { if (e && e.code === "needs_reauth") throw e; d = await dav(a).discover(a.server + "/remote.php/dav/"); }
     } else d = await dav(a).discover(a.server);
     const old = new Map((a.calendars || []).map(c => [c.url, c]));
-    const calendars = d.calendars.map(c => Object.assign({ mode: "off", projectId: null, syncToken: null }, old.get(c.url) ? { mode: old.get(c.url).mode, projectId: old.get(c.url).projectId, syncToken: old.get(c.url).syncToken } : {}, { url: c.url, name: c.name, comps: c.comps, color: c.color }));
+    const calendars = d.calendars.map(c => Object.assign({ mode: "off", projectId: null, syncToken: null }, old.get(c.url) ? { mode: old.get(c.url).mode, projectId: old.get(c.url).projectId, syncToken: old.get(c.url).syncToken, movedFrom: old.get(c.url).movedFrom || null, missing: old.get(c.url).missing || 0 } : {}, { url: c.url, name: c.name, comps: c.comps, color: c.color }));
     const uid = d.principal ? decodeURIComponent(dropTrailingSlash(new URL(d.principal).pathname).split("/").pop() || "") : "";
     return { calendars, home: d.home, principal: d.principal, uid: uid || a.user, lastError: null };
   }
@@ -152,7 +158,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
       for (const x of b.calendars) {
         const c = (a.calendars || []).find(k => k.url === (x && x.url)); if (!c) throw new HttpError(400, "unknown calendar");
         if ("mode" in x) { if (!MODES.includes(x.mode)) throw new HttpError(400, `mode must be ${MODES.join(", ")}`); if (x.mode !== "off" && !c.comps.includes(x.mode === "tasks" ? "VTODO" : "VEVENT")) throw new HttpError(400, `that calendar holds no ${x.mode}`); if (x.mode !== c.mode) c.syncToken = null; c.mode = x.mode; }
-        if ("projectId" in x) { if (x.projectId !== null && !(typeof x.projectId === "string" && ID_RE.test(x.projectId))) throw new HttpError(400, "projectId is a project id or null"); c.projectId = x.projectId; c.syncToken = null; }
+        if ("projectId" in x) chooseProject(c, x.projectId);
       }
       if (a.calendars.filter(c => c.mode === "events").length > 1) throw new HttpError(400, "one calendar at a time can hold events");
     }
@@ -201,6 +207,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
   /* ---------- sync ---------- */
   async function syncAccount(ns, a) {
     const client = dav(a); const res = { tasks: [], events: null, error: null };
+    const chosen = new Map((a.calendars || []).map(c => [c.url, c.projectId || null])); // as read: a run fills in a list's own project
     try {
       for (const cal of (a.calendars || []).filter(c => c.mode === "tasks")) {
         try { res.tasks.push(Object.assign({ calendar: cal.name }, await syncTaskList({ dav: client, service, ns, acct: a, cal, clock }))); }
@@ -210,7 +217,7 @@ function createNextcloud({ store, service, config, clock = () => new Date(), log
       if (ev) { try { res.events = await syncEvents({ Sources, dav: client, service, ns, cal: ev, events: a.events || {}, clock }); } catch (e) { if (e && (e.code === "needs_reauth" || e.status === 409)) throw e; res.events = { error: failMsg(e) }; } }
     } catch (e) { res.error = failMsg(e); }
     const now = clock().getTime();
-    await update(ns, c => { const x = c.accounts.find(y => y.id === a.id); if (!x) return; for (const cal of a.calendars || []) { const k = (x.calendars || []).find(y => y.url === cal.url); if (k) { k.syncToken = cal.syncToken || null; k.projectId = cal.projectId || k.projectId || null; } } x.lastSync = now; x.lastResult = res; x.lastError = res.error; });
+    await update(ns, c => { const x = c.accounts.find(y => y.id === a.id); if (!x) return; for (const cal of a.calendars || []) { const k = (x.calendars || []).find(y => y.url === cal.url); if (k) { if ((k.projectId || null) !== (chosen.get(cal.url) || null)) continue; /* given another project while this ran */ k.syncToken = cal.syncToken || null; k.projectId = cal.projectId || k.projectId || null; k.movedFrom = cal.movedFrom || null; k.missing = cal.missing || 0; } } x.lastSync = now; x.lastResult = res; x.lastError = res.error; });
     return res;
   }
   async function syncNow(ns, ids) {
