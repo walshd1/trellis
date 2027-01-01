@@ -46,7 +46,7 @@ ring = "0.17"
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]
 # check-ins for work in other windows (src/front_window.rs): the title of the window in front. All were already in the tree.
-x11rb = "0.13"
+x11rb = "0.14"
 zbus = "6.10" # 6 has no blocking API, so src/devcal.rs runs each call with zbus::block_on
 
 [target.'cfg(target_os = "windows")'.dependencies]
