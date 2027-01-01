@@ -380,7 +380,7 @@ Task lists for a keyboard, a switch or a voice
 
 - Loads: lazy, loaded by `js/core/ui-layout.js Lazy.group("a11y")`
 - Defines (main: `A11yRows`): `A11yRows`
-- Tests: accessibility.smoke.js
+- Tests: accessibility.smoke.js, features.smoke.js
 
 <a id="f-js-core-a11y-js"></a>
 ### js/core/a11y.js
@@ -5235,7 +5235,7 @@ Settings → Accessibility, and what it switches on (audit AX-03 … AX-16, docs
 
 - Loads: lazy, loaded by `js/settings/theme-files.js Lazy.group("ax")`
 - Defines (main: `AX`): `AX`
-- Tests: accessibility.smoke.js, accessibility.test.js
+- Tests: accessibility.smoke.js, accessibility.test.js, features.smoke.js
 
 <a id="f-js-settings-add-and-reminder-options-section-js"></a>
 ### js/settings/add-and-reminder-options-section.js

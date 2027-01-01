@@ -46,6 +46,8 @@ run(async () => {
     await p.keyboard.press("ArrowUp"); ok(await focus() === second.replace(order[1], order[0]), "Up keeps the button");
     await p.keyboard.press("ArrowLeft"); await p.keyboard.press("ArrowLeft"); ok(await focus() === "row:" + order[0], "Left of the first button: the task itself");
     await p.keyboard.press("ArrowRight"); ok(await focus() === "toggle:" + order[0], "…and back");
+    await p.keyboard.press("ArrowLeft"); await p.keyboard.press("ArrowLeft"); ok(await ev(() => !!document.activeElement.closest("#side")), "Left of the task: the sidebar");
+    await p.keyboard.press("ArrowRight"); await p.keyboard.press("ArrowRight"); ok(await focus() === "toggle:" + order[0], "…and back to the first task");
     await p.keyboard.press("ArrowDown"); await p.keyboard.press("ArrowLeft"); await p.keyboard.press("Tab");
     ok(await ev(() => Object.values(S.tasks).every(t => !(t.relations || []).length)), "Tab on a task reached with the arrows does not indent it");
     await ev(() => document.querySelector('#viewBody .row [tabindex="0"]').focus()); await p.keyboard.press("Tab");

@@ -1,6 +1,6 @@
 /* Task lists for a keyboard, a switch or a voice: each list is one Tab stop, arrows move inside it, and every button of a
  * row is named with its task (docs/ACCESSIBILITY.md; audit AX-05, AX-06). Up / Down go to the same button of the next
- * task, Left / Right to the buttons of this one, Left of the first one to the row itself (Enter opens the task); Tab
+ * task, Left / Right to the buttons of this one, Left of the first one to the row itself (Enter opens the task), and Left again to the sidebar (js/views/view-options.js); Tab
  * leaves the list. "Skip to tasks" follows "Skip to content". A11yRows = {refresh}. Per device: layout ax.tabs "all"
  * makes every button a Tab stop again (js/settings/accessibility.js). Part of the Lazy group "a11y"
  * (js/core/ui-layout.js), after js/core/a11y.js. Registers: AFTER, Hooks: key:down. ACT ax-skip.
@@ -69,9 +69,9 @@ const A11yRows = (() => {
   Hooks.on("key:down", e => {
     const row = rowOf(e.target); if (!row || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
     if (e.key === "Tab" && e.target === row && byArrow) { e.stopImmediatePropagation(); return; } // not js/tasks/outline.js's indent
-    const a = ARROWS[e.key], onRow = e.target === row; if (!a || everyStop() || (onRow && a[0] === moveRow) || (!onRow && !e.target.matches(CONTROL)) || e.target.matches("select")) return;
+    const a = ARROWS[e.key], onRow = e.target === row, d = a && a[0] === moveAlong && rtl() ? -a[1] : a && a[1]; if (!a || everyStop() || (onRow && (a[0] === moveRow || d < 0)) || (!onRow && !e.target.matches(CONTROL)) || e.target.matches("select")) return;
     e.preventDefault(); e.stopImmediatePropagation();
-    a[0](row, e.target, a[0] === moveAlong && rtl() ? -a[1] : a[1]);
+    a[0](row, e.target, d);
   });
 
   /* ---------- the focus stays in the list when a task leaves it ---------- */
