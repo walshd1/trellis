@@ -11,7 +11,7 @@ const a = src.indexOf("const regOrdered"), b = src.indexOf("\n})();\n", src.inde
 assert.ok(a > 0 && b > a, "ui-base.js holds regOrdered, Hooks and Pipes");
 const PART = src.slice(a, b);
 const logged = [];
-const load = (extra = {}) => { const c = vm.createContext(Object.assign({ console: { error: e => logged.push(String(e && e.message || e)) } }, extra)); vm.runInContext(PART + "\nthis.out = { regOrdered, Hooks, Pipes, Layers };", c); return c; };
+const load = (extra = {}) => { const c = vm.createContext(Object.assign({ addEventListener: () => {} /* "key:down" */, console: { error: e => logged.push(String(e && e.message || e)) } }, extra)); vm.runInContext(PART + "\nthis.out = { regOrdered, Hooks, Pipes, Layers };", c); return c; };
 const ctx = load();
 const { regOrdered, Hooks, Pipes, Layers } = ctx.out;
 

@@ -37,7 +37,7 @@
   }
   applyLook();
   Object.assign(AFA, { applyLook, look: { TOKENS, COLOR_RE, FONTS, fontClean } });
-  Lazy.group("ax", { files: ["js/settings/accessibility.js"], eagerWhen: () => lpGet("ax") || AFA.zoom !== 100 || matchMedia("(prefers-contrast: more)").matches, kb: 14, area: "settings" });
+  Lazy.group("ax", { files: ["js/settings/accessibility.js"], eagerWhen: () => lpGet("ax") || AFA.zoom !== 100 || matchMedia("(prefers-contrast: more)").matches, kb: 11, area: "settings" });
   Lazy.settings("ax", { id: "ax", title: () => LX("settings.cat.access", "Accessibility") }); settingsCategory("ax", "access");
   Lazy.group("theme-files", { files: ["js/settings/theme-files-ui.js"], kb: 9, area: "settings" });
   Lazy.act("theme-files", "afa-cc", "afa-cc-reset", "afa-font", "afa-font-name", "afa-scale", "afa-theme-export", "afa-theme-import", "afa-theme-clear");

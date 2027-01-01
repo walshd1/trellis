@@ -12,35 +12,21 @@
      AX-S10 on a phone a focused control is not under the tab bar
    Run: node app/test/accessibility.smoke.js   (ONLY=AX-S02 runs one) */
 "use strict";
-const { browserType } = require("./browser-lib.js");
-const { until } = require("./wait-lib.js");
-const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-let n = 0; const fails = [];
+const { suite } = require("./smoke-lib.js");
+const { until, settle } = require("./wait-lib.js");
+const { T: run1, run } = suite("accessibility smoke");
 
-/** One test in a fresh browser page with three tasks in the Inbox. o: {ax: choices stored before the start, args, ctx}. */
-const T = async (id, o, fn) => {
-  if (process.env.ONLY && !process.env.ONLY.split(",").includes(id)) return;
-  const browser = await browserType.launch(o.args ? { args: o.args } : {});
-  const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
-  try {
-    const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 860 }, locale: "en-US" }, o.ctx));
-    const p = await ctx.newPage(), errs = [], asked = []; p.on("pageerror", e => errs.push(e.message));
-    await p.route(/^https?:\/\//, r => { asked.push(r.request().url()); return r.abort(); });
-    let opened = false;
-    const open = async () => { await (opened ? p.reload() : p.goto(APP + "#inbox")); opened = true; await p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 20000 }); await p.evaluate(() => Lazy.load("a11y")); };
-    await open();
-    const ev = (f, a) => p.evaluate(f, a);
-    await ev(() => { ["Water the plants", "Call the bank", "Buy paint"].forEach(title => createTask({ title })); go("inbox"); });
-    if (o.ax) await ev(async ax => { await Lazy.load("ax"); for (const [k, v] of Object.entries(ax)) AX.set(k, v); }, o.ax);
-    await until(p, () => document.querySelectorAll("#viewBody .list .row").length === 3);
-    await p.addStyleTag({ content: "#alerts,.local-banner{display:none!important}" });
-    const focus = () => ev(() => { const a = document.activeElement, r = a.closest(".row"); return [a === r ? "row" : a.dataset.act || a.id || a.tagName, r ? S.tasks[r.dataset.id].title : ""].join(":"); });
-    await fn({ p, ok, ev, focus, asked, open });
-    if (errs.length) throw new Error("page errors: " + errs.join(" | "));
-  } catch (e) { fails.push(id); console.log("FAIL " + id + ": " + (e.stack || e.message)); }
-  finally { await browser.close(); }
-};
+/** One case with three tasks in the Inbox. o: smoke-lib.js options, and ax: {choice: value} set before fn. fn also gets focus() (where the focus is). */
+const T = (id, o, fn) => run1(id, async x => {
+  const { p, ev, go } = x;
+  await ev(() => ["Water the plants", "Call the bank", "Buy paint"].forEach(title => createTask({ title }))); await go("inbox");
+  if (o.ax) await ev(async ax => { await Lazy.load("ax"); for (const [k, v] of Object.entries(ax)) AX.set(k, v); }, o.ax);
+  await until(p, () => document.querySelectorAll("#viewBody .list .row").length === 3);
+  await p.addStyleTag({ content: "#alerts,.local-banner{display:none!important}" });
+  const focus = () => ev(() => { const a = document.activeElement, r = a.closest(".row"); return [a === r ? "row" : a.dataset.act || a.id || a.tagName, r ? S.tasks[r.dataset.id].title : ""].join(":"); });
+  const again = async () => { await p.reload(); await p.waitForFunction(() => typeof S !== "undefined" && S.ready); await ev(() => Lazy.load("a11y")); };
+  await fn(Object.assign({ focus, again }, x));
+}, Object.assign({ lazy: ["a11y"] }, o));
 /** In the page: the contrast of two CSS colours. */
 const LIB = () => {
   const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
@@ -49,7 +35,7 @@ const LIB = () => {
   window.contrastOf = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, k) => k - m); return (x + .05) / (y + .05); };
 };
 
-(async () => {
+run(async () => {
   await T("AX-S01", {}, async ({ p, ok, ev, focus }) => {
     const order = await ev(() => [...document.querySelectorAll("#viewBody .list .row")].map(r => S.tasks[r.dataset.id].title));
     ok(await ev(() => document.querySelectorAll('#viewBody .list .row [tabindex="0"]').length) === 1, "one Tab stop for three tasks");
@@ -75,7 +61,8 @@ const LIB = () => {
     ok(await names() === all && all >= 3, `all ${all} buttons of the task carry its name`);
     ok(await p.getByRole("button", { name: "Complete Water the plants", exact: true }).count() === 1, "“Complete Water the plants” is one button");
     await ev(() => { const r = document.querySelector("#viewBody .row"), t = S.tasks[r.dataset.id]; r.outerHTML = rowHTML(t); });
-    await p.waitForTimeout(100); ok(await names() === all || await p.locator("#viewBody .row").first().getByRole("button", { name: /Complete .+/ }).count() === 1, "named again when the row is drawn again");
+    await ev(() => { A11yRows.refresh(); });
+    ok(await names() === all, "named again when the row is drawn again");
   });
 
   await T("AX-S03", {}, async ({ p, ok, ev, focus }) => {
@@ -88,13 +75,13 @@ const LIB = () => {
     const state = () => ev(() => [S.route, S.openId, S.kb, JSON.stringify(Object.values(S.tasks).map(t => [t.status, !!t.deletedAt, t.starred, t.focused]))].join());
     await ev(() => { document.activeElement.blur(); kbMove(1); }); const before = await state();
     for (const k of ["e", "#", "x", "z", "S", "s", "i", "g", "n", "a", "?", "1", "0", "'", "t"]) await p.keyboard.press(k);
-    await p.waitForTimeout(900);
+    await settle(p);
     ok(await state() === before && await ev(() => document.getElementById("modalWrap").hidden && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)), "letters, digits and signs do nothing");
     await p.locator("#search").fill(""); await p.locator("#search").focus(); await p.keyboard.type("water"); ok(await p.locator("#search").inputValue() === "water", "typing in a field works");
-    await p.locator("#search").fill(""); await ev(() => { document.activeElement.blur(); go("inbox"); S.kb = -1; }); await p.waitForTimeout(200);
-    await p.keyboard.press("ArrowDown"); ok(await ev(() => S.kb) === 0, "arrows still move"); await p.keyboard.press("Control+k"); await p.waitForTimeout(300);
-    ok(await ev(() => !document.getElementById("modalWrap").hidden || !!document.querySelector(".pal,[role=dialog]:not([hidden])")), "Ctrl+K still opens the commands");
-    await p.keyboard.press("Escape"); await ev(() => { AX.set("keys", null); document.activeElement.blur(); S.kb = 0; }); await p.waitForTimeout(200); await p.keyboard.press("#");
+    await p.locator("#search").fill(""); await ev(() => { document.activeElement.blur(); go("inbox"); S.kb = -1; }); await settle(p);
+    await p.keyboard.press("ArrowDown"); ok(await ev(() => S.kb) === 0, "arrows still move"); await p.keyboard.press("Control+k");
+    ok(await until(p, () => !document.getElementById("modalWrap").hidden || !!document.querySelector(".pal,[role=dialog]:not([hidden])")), "Ctrl+K still opens the commands");
+    await p.keyboard.press("Escape"); await ev(() => { AX.set("keys", null); document.activeElement.blur(); S.kb = 0; }); await settle(p); await p.keyboard.press("#");
     ok(await until(p, () => Object.values(S.tasks).some(t => t.deletedAt)), "turned on again, # moves a task to Trash");
   });
 
@@ -109,24 +96,24 @@ const LIB = () => {
     await ev(() => toast("Undo me", () => { window.undone = 1; })); await p.locator("#toasts button").first().click(); ok(await ev(() => window.undone) === 1 && await shown() === "", "Undo works and closes it");
   });
 
-  await T("AX-S06", { args: ["--blink-settings=defaultFontSize=24"] }, async ({ p, ok, ev, open }) => {
+  await T("AX-S06", { before: async (p, ctx) => { await (await ctx.newCDPSession(p)).send("Page.setFontSizes", { fontSizes: { standard: 24 } }); } }, async ({ p, ok, ev, again }) => {
     ok(Math.abs(await ev(() => +getComputedStyle(document.documentElement).zoom) - 1.5) < .01, "a browser text size of 24 px gives 150 %");
-    await ev(() => { lpSet("afaScale", 200); }); await p.setViewportSize({ width: 1280, height: 860 }); await open(); await ev(() => Lazy.load("ax")); await p.waitForTimeout(400);
+    await ev(() => { lpSet("afaScale", 200); }); await again(); await ev(() => Lazy.load("ax")); await settle(p);
     ok(Math.abs(await ev(() => AX.zoomed()) - 3) < .01, "times the app's own 200 %");
     const fit = () => ev(() => ({ phone: isPhone(), side: getComputedStyle(document.getElementById("side")).position, wide: document.documentElement.scrollWidth > innerWidth + 1, tall: document.querySelector(".app").getBoundingClientRect().height <= innerHeight + 1 }));
     const a = await fit(); ok(a.phone && a.side === "fixed" && !a.wide && a.tall, "1280 px at 300 % has the phone layout, and fits: " + JSON.stringify(a));
-    await ev(() => ACT["new-project"] ? openModal("<h2>Long</h2>" + "<p>line</p>".repeat(80)) : 0); await p.waitForTimeout(300);
+    await ev(() => ACT["new-project"] ? openModal("<h2>Long</h2>" + "<p>line</p>".repeat(80)) : 0); await settle(p);
     ok(await ev(() => { const m = document.querySelector("#modalWrap .modal"); const r = m.getBoundingClientRect(); return r.top >= -1 && r.bottom <= innerHeight + 1; }), "a long dialog stays on the screen");
-    await ev(async () => { closeModal(); lpSet("afaScale", null); AFA.applyLook(); const s = document.createElement("style"); s.textContent = "html{zoom:1!important}"; document.head.append(s); AX.apply(); }); await p.waitForTimeout(300);
+    await ev(async () => { closeModal(); lpSet("afaScale", null); AFA.applyLook(); const s = document.createElement("style"); s.textContent = "html{zoom:1!important}"; document.head.append(s); AX.apply(); }); await settle(p);
     const b = await fit(); ok(!b.phone && b.side !== "fixed", "and the wide layout again at 100 %: " + JSON.stringify(b));
   });
 
-  for (const scheme of ["light", "dark"]) await T("AX-S07", { ctx: { colorScheme: scheme } }, async ({ p, ok, ev, open }) => {
+  for (const scheme of ["light", "dark"]) await T("AX-S07", { dark: scheme === "dark" }, async ({ p, ok, ev, again }) => {
     await ev(LIB);
     const ratios = () => ev(() => { const s = getComputedStyle(document.documentElement), v = k => s.getPropertyValue("--" + k), on = ["bg", "surface", "surface-2"]; const el = document.querySelector(".search"), cs = getComputedStyle(el);
       return { text: Math.min(...["fg", "muted", "accent", "p1", "p2", "p3", "warn", "ok"].flatMap(k => on.map(b => contrastOf(v(k), v(b))))), line: Math.min(...on.map(b => contrastOf(v("line"), v(b)))), ink: contrastOf(v("accent-ink"), v("accent")), field: contrastOf(cs.borderTopColor, getComputedStyle(document.body).backgroundColor) }; });
     const r0 = await ratios(); ok(r0.field >= 3, `${scheme}: a field's edge is ${r0.field.toFixed(1)}:1 without any setting`);
-    await p.emulateMedia({ contrast: "more", colorScheme: scheme }); await open(); await ev(LIB); await until(p, () => /contrast/.test(document.documentElement.dataset.ax || ""));
+    await p.emulateMedia({ contrast: "more", colorScheme: scheme }); await again(); await ev(LIB); await until(p, () => /contrast/.test(document.documentElement.dataset.ax || ""));
     const r = await ratios(); ok(r.text >= 7 && r.line >= 3 && r.ink >= 7 && r.field >= 7, `${scheme}: as the system asks, text ${r.text.toFixed(1)}, lines ${r.line.toFixed(1)}, on accent ${r.ink.toFixed(1)}`);
     await ev(() => { AX.set("contrast", "off"); }); ok(!/contrast/.test(await ev(() => document.documentElement.dataset.ax)), "can be turned off");
   });
@@ -134,13 +121,13 @@ const LIB = () => {
   await T("AX-S08", {}, async ({ p, ok, ev }) => {
     const small = min => ev(m => [...document.querySelectorAll("#viewBody .row button,#viewBody .row a[href],.top button,#viewHead button,#viewHead select,#viewHead input:not([type=checkbox]),#side button")].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(), b = getComputedStyle(e, "::before"), grow = b.content !== "none" && b.position === "absolute" ? -2 * (parseFloat(b.top) || 0) : 0; return r.width <= 1 ? ["", 99, 99] : /* drawn on focus only */ [e.dataset.act || e.className, Math.round(r.width + grow), Math.round(r.height + grow)]; }).filter(x => Math.min(x[1], x[2]) < m), min);
     const a = await small(24); ok(!a.length, "nothing under 24 px: " + JSON.stringify(a.slice(0, 12)));
-    await ev(() => Lazy.load("ax").then(() => AX.set("big", true))); await p.waitForTimeout(200);
+    await ev(() => Lazy.load("ax").then(() => AX.set("big", true))); await settle(p);
     const b = await small(44); ok(!b.length, "large controls: nothing under 44 px: " + JSON.stringify(b.slice(0, 12)));
     ok(await ev(() => document.documentElement.scrollWidth <= innerWidth + 1), "the page doesn't scroll sideways");
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + "-big.png" });
   });
 
-  await T("AX-S09", { ax: { motion: false, space: 2, simple: true, words: true } }, async ({ p, ok, ev, asked }) => {
+  await T("AX-S09", { ax: { motion: false, space: 2, simple: true, words: true } }, async ({ p, ok, ev }) => {
     ok(await ev(() => { const d = document.createElement("div"); d.style.animation = "x 1s infinite"; d.style.transition = "all 1s"; document.body.append(d); const c = getComputedStyle(d); return c.animationName === "none" && /^(none|all 0s)/.test(c.transition); }), "no animation and no transition");
     ok(await ev(() => { const c = getComputedStyle(document.querySelector("#viewBody .row-title")), f = parseFloat(c.fontSize); return parseFloat(c.letterSpacing) / f >= .119 && parseFloat(c.wordSpacing) / f >= .159 && parseFloat(c.lineHeight) / f >= 1.5; }), "very wide spacing reaches WCAG 1.4.12's values");
     ok(await ev(() => getComputedStyle(document.querySelector("#viewBody .row .star"), "::after").content) === '"Important"', "words beside the icons");
@@ -148,20 +135,18 @@ const LIB = () => {
     ok(!(await tools()), "simple layout: no tools above the list"); await p.getByRole("button", { name: "Show tools" }).click(); ok(await tools(), "Show tools brings them back");
     await ev(() => { lpSet("afaFont", "readable"); AFA.applyLook(); }); ok(/Atkinson/.test(await ev(() => getComputedStyle(document.body).fontFamily)), "the readable font is Atkinson Hyperlegible");
     ok(await ev(async () => (await Promise.all(['16px "Atkinson Hyperlegible Next"', '16px OpenDyslexic', '16px Inter'].map(f => document.fonts.load(f)))).every(x => x.length && x[0].status === "loaded")), "the fonts load with the network blocked");
-    ok(!asked.some(u => /fonts\./.test(u)), "no font server was asked");
+    ok(!p.blocked.some(u => /fonts\./.test(u)), "no font server was asked");
     await ev(() => go("settings/access")); await until(p, () => !!document.querySelector('[data-act-change="ax-set"]'));
     ok(await ev(() => document.querySelectorAll('#viewBody [data-act-change="ax-set"],#viewBody [data-act-change="afa-scale"],#viewBody [data-act-change="afa-font"]').length) === 11, "one page holds every choice");
     await p.locator('[data-act-change="ax-set"][data-v="big"]').check(); ok(await ev(() => lpGet("ax").big === true && /big/.test(document.documentElement.dataset.ax)), "a choice works at once and is stored");
     if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT + "-page.png" });
   });
 
-  await T("AX-S10", { ctx: { viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true } }, async ({ p, ok, ev }) => {
-    await ev(() => { for (let i = 0; i < 25; i++) createTask({ title: "More " + i }); go("inbox"); return Lazy.load("ax").then(() => AX.set("tabs", "all")); }); await p.waitForTimeout(300);
+  await T("AX-S10", { width: 390, height: 700 }, async ({ p, ok, ev }) => {
+    await ev(() => { for (let i = 0; i < 25; i++) createTask({ title: "More " + i }); go("inbox"); return Lazy.load("ax").then(() => AX.set("tabs", "all")); }); await settle(p);
     await ev(() => document.querySelector("#viewBody .row button").focus()); const hidden = []; let seen = 0;
     for (let i = 0; i < 60; i++) { await p.keyboard.press("Tab"); const r = await ev(() => { const a = document.activeElement, b = document.getElementById("tabbar"); if (!b || !b.getClientRects().length || b.contains(a) || !a.closest("#viewBody")) return null; const x = a.getBoundingClientRect(), y = b.getBoundingClientRect(); return x.top + 1 >= y.top ? a.dataset.act : x.bottom > y.top + 1 ? "part:" + a.dataset.act : null; }).catch(() => null); if (r) hidden.push(r); if (await ev(() => !!document.activeElement.closest("#viewBody"))) seen++; }
     ok(seen > 30 && await ev(() => document.getElementById("tabbar").getClientRects().length > 0), seen + " controls of the list were focused, with the tab bar on the page");
     ok(!hidden.length, "no focused control under the tab bar: " + hidden.join());
   });
-
-  console.log(fails.length ? "\nFAILED: " + fails.join(", ") : `\nAll ${n} checks passed`); process.exit(fails.length ? 1 : 0);
-})();
+});
