@@ -1,6 +1,7 @@
 # Assumed breach: limiting what a break-in can take
 
-Status: **design, nothing here is built yet** (January 2027). [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
+Status: **stages 1 to 3 and the desktop part of stage 4 are built**, the rest is design (January 2027). Section 1 describes
+the state before them. [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
 keeps people out. This page starts from the opposite question: someone is already in. How much can they take, how far can
 they get, and how soon does the owner know?
 
@@ -31,8 +32,8 @@ Read from the code in January 2027. "Limits it" is what exists already.
 
 ### Stage 1: notice
 
-- **A reading ledger.** For each secret and device the server counts, per hour: records and bytes read, full copies taken,
-  and the coarse network (/24 or /48) they came from. Counts only, never titles or content; kept 30 days.
+- **A reading ledger.** For each secret the server counts, per day and for the busiest hour: requests and bytes read, full
+  copies taken, and the coarse network (/24 or /48) they came from. Counts only, never titles or content; kept 30 days.
 - **Notices on the owner's devices**, through the existing device activity log and push: a new API, MCP, calendar or
   capture secret was made; a secret was used from a network it has not used before; a secret took a full copy of the
   library; a secret read far more than its usual.
@@ -44,7 +45,8 @@ Read from the code in January 2027. "Limits it" is what exists already.
 
 - **A reading budget for narrow secrets** (API, MCP, calendar). Past the budget the secret is paused, the owner is asked
   "Was this you?", and one tap resumes it or revokes it. Devices are never paused. The budget is set from the ledger's real
-  numbers, so this stage follows stage 1. Each secret's budget can be changed, for a backup script that does read all.
+  numbers: 100 MB an hour, or ten times the secret's busiest hour if that is more. Resuming a paused secret lets it read twice
+  what it had read, so a backup script that does read all asks once.
 - **New secrets expire** after 90 days unless the person picks another time or "never".
 - **"Whole library" becomes its own permission.** Today only a project list takes it away. A new read token can list and search what it covers; `GET /v1/data` and a
   full delta need the extra permission, asked for in plain words when the secret is made.

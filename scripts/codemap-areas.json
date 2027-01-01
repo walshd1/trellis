@@ -1535,6 +1535,10 @@
    "area": "sync",
    "note": "From js/wave13-e.js (step 3). Lazy, loaded by js/core/ui-base.js w13eJS (by W13E function name). MoveGuard, merged into W13E."
   },
+  "js/platform/desktop-images.js": {
+   "area": "platform",
+   "note": "lazy (platform.js nativeBoot, desktop only): pictures from other sites come through the shell, approved sites only"
+  },
   "js/platform/native-shell.js": {
    "area": "platform",
    "note": "lazy (the index.html inline W13D stub and platform.js); one lazy unit: local REST API, tray, window options, device calendar, iOS App Group, IMAP card"
@@ -1636,6 +1640,10 @@
   "js/sync/server-trust-ui.js": {
    "area": "sync",
    "note": "5h: the screen of the trust Lazy group: the hard-stop warning, the fingerprint line and Settings → Sync → Server identity (after js/sync/server-trust.js)."
+  },
+  "js/sync/access-ui.js": {
+   "area": "sync",
+   "note": "lazy (the \"devices\" group): what opens the library from outside, its notices, pause / resume / revoke, and \"Cut everything off\""
   },
   "js/sync/devices-ui.js": {
    "area": "sync",

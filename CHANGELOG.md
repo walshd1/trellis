@@ -6,6 +6,18 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Added
+- **You are told who reads your library.** When a token, MCP secret or secret address is made, is used from a new network, copies
+  the whole library or reads far more than usual, your devices show it, with a button to pause it. Settings → Sync → Devices
+  lists them all with what each one read. One that reads too much in an hour is paused until you say it was you.
+- **Cut everything off:** one button revokes every token and address, signs out your other devices if you want, and stops what
+  the server sends out.
+- **Tokens do less by default:** a new token can't copy the whole library unless you tick "Whole library", and new tokens and
+  MCP secrets made without an end date last 90 days. A token used by the `trellis` command with an encrypted library needs
+  "Whole library".
+- **Desktop app: pictures from other sites** load only from sites you allowed, so a picture's address can't be used to send your
+  data out.
+
 ### Fixed
 - **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the
   server and the reader. The renderer now reads each part once; what it finds is the same.

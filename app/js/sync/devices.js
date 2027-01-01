@@ -72,7 +72,7 @@ const TrellisDevices = (() => {
   // in (rekeyKeep; js/sync/sync.js Hooks "syncEnc:switched"). A pending full rekey (rotation) is never downgraded.
   Hooks.on("syncEnc:switched", sw => { const c = cfg(); if (active() && !(c.rekey && !c.rekeyKeep)) M().set("w5dServer", Object.assign({}, c, { rekey: String((sw && sw.salt) || 1), rekeyKeep: true })); });
 
-  Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/devices-ui.js"], area: "sync", kb: 44 });
+  Lazy.group("devices", { files: ["lib/device-auth.js", "js/sync/access-ui.js", "js/sync/devices-ui.js"], area: "sync", kb: 44 });
   Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], area: "sync", kb: 30 });
   /** The pinned fingerprint line for a server address ("" when none is set): from the pins, without loading anything. */
   function fpLine(url) {
@@ -92,7 +92,7 @@ const TrellisDevices = (() => {
   // hosted accounts (package p-accounts): an account e-mail's link (#trellis-verify= / -reset= / -invite=, and the billing return #trellis-billing=) is kept here, before
   // the router reads the address, and loads the group at once
   { const h = /^#trellis-[vrib]/.test(location.hash) && location.hash; Lazy.group("acct", { files: ["js/sync/account.js"], eager: h ? "boot" : "idle", h, area: "sync", kb: 28 }); }
-  Lazy.act("devices", "dv-pair-start", "form:dv-pair-start", "dv-add", "form:dv-claim", "dv-approve", "form:dv-approve", "dv-deny", "dv-words", "form:dv-words", "dv-lockset", "dv-rename", "form:dv-rename", "dv-remove", "dv-remove-go", "dv-wipe", "dv-notice-x", "dv-again", "dv-refresh", "dv-pk");
+  Lazy.act("devices", "dv-pair-start", "form:dv-pair-start", "dv-add", "form:dv-claim", "dv-approve", "form:dv-approve", "dv-deny", "dv-words", "form:dv-words", "dv-lockset", "dv-rename", "form:dv-rename", "dv-remove", "dv-remove-go", "dv-wipe", "dv-notice-x", "dv-again", "dv-refresh", "dv-pk", "acs-act", "acs-show", "acs-out", "acs-cut", "form:acs-cut");
   /** Settings → Sync → Devices: the group's list once it is loaded (loaded on first view). */
   function sectionHTML() {
     if (provider() !== "selfhosted-web") return `<p class="muted dv-small">${esc(T("onlyServer", "Devices appear here when this device syncs with a Trellis Sync server."))}</p>`;

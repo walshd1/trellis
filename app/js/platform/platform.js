@@ -932,6 +932,7 @@ const TrellisPlatform = (() => {
     const e = env();
     if (e.tauri) {
       invoke("cal_supported").then(ok => { if (ok) pub.cal = tauriCal(); }, () => {}).finally(loadW13D);
+      lzJS("platform/desktop-images"); // pictures from other sites come through the shell
       // built-in window frame (301): the app draws its own title bar when the window started frameless
       invoke("window_prefs_get").then(p => { if (!p || p.activeFrame !== "builtin") return; const add = () => { if (!W.W13D || !W.W13D.titlebarHTML) return setTimeout(add, 200); if (document.querySelector(".w13-tb")) return;
         document.body.insertAdjacentHTML("afterbegin", W.W13D.titlebarHTML()); document.body.classList.add("w13-frameless");
@@ -951,6 +952,7 @@ const TrellisPlatform = (() => {
     onResume: fn => { resumeFns.push(fn); }, confirm: async msg => (env().tauri ? !!(await invoke("plugin:dialog|confirm", { message: String(msg), title: "Trellis", kind: "warning" }).catch(() => W.confirm(msg))) : W.confirm(msg)),
     openLocal: path => invoke("attachment_open_path", { path }), loadW13D,
     env, config: () => cfg, saveConfig: saveCfg, secrets, http, httpPublic, netForget, nativeFetch, selfHostedClient, checkForUpdates, reschedule, upcoming, runSync, setSyncProvider, syncConfig: syncCfg, deviceId, providers: PROVIDERS, providerById, runFiles, webdavTransport, folderBridge,
+    image: (url, ask) => (env().tauri ? invoke("image_fetch", { url, ask }) : Promise.reject(new Error("desktop only"))), // js/platform/desktop-images.js
     google: { signIn: gSignIn, token: gToken, signedIn: key => S_SET.has(key), signOut: async key => { const gone = await forgetSecret(key); if (gone) GK.delete(key); return gone; } }, // other Google services (js/calendar/google-calendar.js)
     handleDeepLink, externalCalendarEvents, refreshIcs, ai: aiAdapter, applyAI,
   });

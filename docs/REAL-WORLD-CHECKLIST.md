@@ -718,6 +718,12 @@ Make, IFTTT, Slack)*.
   the first. Say "Cancel" once and nothing is linked. Remove the first on the second: refused again. Restart both apps: the
   links are kept. On Linux without a secret service, adding says why it can't (`desktop/src-tauri/src/signed_marks.rs`).
 
+### D-09 Pictures from other sites
+- [ ] **D-09** On Windows, macOS and Linux: open a note with two pictures from one https site. Both are boxes that name the
+  site; a click asks once in a native dialog, then both show, at their own size. Restart: they show without asking. Say "Cancel"
+  for another site: its box stays and it does not ask again until the next start. Set an Unsplash cover and a list background
+  from Unsplash: both show. Copy the note as Markdown: the real addresses are in it (`js/platform/desktop-images.js`).
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -928,6 +934,7 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-06  |        |                 |                          |
 | D-07  |        |                 |                          |
 | D-08  |        |                 |                          |
+| D-09  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |

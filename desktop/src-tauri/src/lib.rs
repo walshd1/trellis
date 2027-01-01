@@ -84,6 +84,9 @@ struct DesktopConfig {
     /// one does not open http_request to it.
     #[serde(default)]
     trusted_feed_hosts: Option<Vec<String>>,
+    /// Hosts the person approved for pictures: image_fetch shows them (GET, picture bodies only) and nothing else uses it.
+    #[serde(default)]
+    trusted_image_hosts: Option<Vec<String>>,
     /// Round 10 (301): close button, tray icon and window frame (read through native13::parse_window_prefs).
     #[serde(default)]
     window: Option<serde_json::Value>,
@@ -773,6 +776,7 @@ pub fn run() {
             sync_folder::sync_folder_write,
             net_fetch::http_request,
             net_fetch::fetch_ics,
+            net_fetch::image_fetch,
             loopback::oauth_loopback,
             loopback::open_url,
             signed_marks::bookmark_sign,
@@ -1108,6 +1112,14 @@ mod tests {
             check_target(&u("https://cdn.calendar.example/feed.ics"), w, Purpose::FeedHop, false),
             Ok(Need::Approve(_))
         ));
+        // a picture's address can carry data out too: every host needs approval, each redirect hop as well
+        for p in [Purpose::Image, Purpose::ImageQuiet] {
+            assert!(matches!(check_target(&u("https://attacker.example/p.png?d=secret"), r, p, false), Ok(Need::Approve(m)) if m.contains("pictures")));
+            assert_eq!(check_target(&u("https://images.example/p.png"), r, p, true), Ok(Need::Go));
+            assert!(check_target(&u("https://169.254.169.254/p.png"), r, p, true).is_err());
+        }
+        assert!(is_picture(b"\x89PNG\r\n\x1a\n....", "") && is_picture(b"RIFF....WEBPVP8 ", "") && is_picture(b"<svg/>", "image/svg+xml"));
+        assert!(!is_picture(b"<html>secret</html>", "text/html") && !is_picture(b"{\"token\":1}", "image/png") && !is_picture(b"", "image/png"));
         // one approval covers Google sign-in and Drive; other hosts stand alone
         assert_eq!(
             host_group("oauth2.googleapis.com"),

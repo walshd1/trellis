@@ -15,6 +15,7 @@ const COMMANDS: &[&str] = &[
     "sync_folder_write",
     "http_request",
     "fetch_ics",
+    "image_fetch",
     "oauth_loopback",
     "open_url",
     "bookmark_sign",

@@ -197,7 +197,7 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
     for (const s of c.push.subs) { const priv = !!(s.prefs && s.prefs.private); const k = priv ? "p" : "o"; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(s); }
     const out = { sent: 0, failed: 0, removed: 0 };
     for (const [k, subs] of groups) {
-      const payload = k === "p" ? { title: "Trellis", body: "A device change in your library. Open Trellis to see it.", private: true, tag: "trellis-devices" } : { title: "Trellis", body: String(notice.text || "").slice(0, 200), tag: "trellis-devices" };
+      const payload = k === "p" ? { title: "Trellis", body: "Access to your library changed. Open Trellis to see it.", private: true, tag: "trellis-devices" } : { title: "Trellis", body: String(notice.text || "").slice(0, 200), tag: "trellis-devices" };
       const r = await pushTo(ns, subs, payload, clock()); out.sent += r.sent; out.failed += r.failed; out.removed += r.removed;
     }
     return out;

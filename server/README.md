@@ -112,6 +112,8 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_AUTH_FAILURE_MAX` | 30 | Failed authentications (bad bearer token or unknown path secret) allowed per IP per window before `429`. |
 | `TRELLIS_SYNC_RATE_MAX` / `TRELLIS_SYNC_RATE_WINDOW_MS` | 600 / 60000 | Request limit per IP for the API routes (`/v1`, `/dav`, `/mcp`, `/broker`, `/calendar`, `/push`, `/hooks`; `0` disables it). The web app's static files are exempt, so several devices installing the PWA behind one NAT don't hit `429`. |
 | `TRELLIS_SYNC_READ_NOTICE_MB` | 10 | A secret that reads more than this in an hour, and more than five times its busiest hour of the last 30 days, gives the library's devices a notice (`0` turns that notice off). See [Access secrets](#access-secrets). |
+| `TRELLIS_SYNC_READ_BUDGET_MB` | 100 | A secret that reads more than this in an hour, or ten times its busiest hour of the last 30 days if that is more, is paused until the owner resumes it (`0`: never). Devices and the library's own key are never paused. |
+| `TRELLIS_SYNC_TOKEN_DAYS` | 90 | How many days a new API token or MCP secret lasts when its maker does not say (`0`: for good). `expiresInDays: null` asks for one without an end. |
 | `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
@@ -390,7 +392,7 @@ All `/v1/*` routes require `Authorization: Bearer <token>`. Errors are JSON, `{ 
 | `GET /v1/search?query=` | `{tasks, projects, taskTotal, projectTotal}`. Takes `limit`/`offset` and independent `taskLimit`/`taskOffset`/`projectLimit`/`projectOffset`. |
 | `POST /v1/capture` | JSON `{text}` (`transcription` and `title` also work), `text/plain`, or multipart with a `text` field. Creates an Inbox task: the first line becomes the title and the full text the notes. Optional `captureId` (a retry returns `200 {replayed:true}`; with the full token or an API token that may read that task the body also holds the task, otherwise only `{replayed:true, id}`) and `recordedAt`. A multipart `audio` part (m4a, mp4, aac, mp3, wav, ogg or webm, up to the attachment limit) is stored under `/v1/attachments/capture/…` and attached to the new task (no transcription; with no text the title is “Voice note”). Other audio types return `415`. |
 | `POST/GET /v1/capture-tokens`, `DELETE /v1/capture-tokens/:id` | Capture-only tokens (`tcap_…`, shown once, at most 20). They work only on `POST /v1/capture` and get `403` everywhere else. |
-| `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
+| `POST/GET /v1/api-tokens`, `DELETE /v1/api-tokens/:id` | Named API tokens (`tapi_…`, shown once, at most 50; the app's Settings → Sync → API tokens). `POST {label, scopes:["read"\|"write"\|"capture"\|"library"…], projects?:[projectId…], expiresAt? \| expiresInDays?}`. **read**: `GET`/`HEAD` on tasks, projects, areas, sections, search, pages, attachments, `/v1/data`, link previews and Unsplash search; **write**: the other methods on those (`PUT /v1/data` also needs read); **capture**: `POST /v1/capture` (write includes it). A token with `projects` sees and changes only those projects and their tasks (`/v1/tasks`, `/v1/projects`, `/v1/search`, `/v1/capture` only; new tasks default to its first project). Expired or revoked tokens get `401`; tokens, secret URLs, capture tokens, integrations and `fetch-ics` stay with the server-config tokens (`403`). `GET` lists API and capture tokens (without secrets); `DELETE` revokes either kind. |
 | `GET/PUT/DELETE /v1/recovery` | Recovery-phrase sign-in (wave G; docs/SECURITY-MODEL.md "Recovery phrase as the account"). `PUT {token}` registers the sign-in token the app derives from the 12-word recovery phrase (`trp_` + 43 base64url characters, HKDF of the phrase's 128 bits; stored only as its SHA-256, one per library, replacing an older one); that token then acts as the library's own token while the server-config token it was registered under stays configured. `GET` → `{set, createdAt, via, devices}` (`via`: `token` or `recovery`; `devices`: `[{id, name}]`, the devices the words added, other than the asking one); `PUT` → `201 {ok, createdAt, replaced, dropped}` (or `200` when that token is already registered); `DELETE` → `{ok, removed, dropped, devices}`: turning phrase sign-in off also removes the devices the words added (`how: "recovery"`, reason `phrase-off`, erased per "Erase removed devices"), not the asking device nor devices added by approval or the setup key. Revoking or replacing takes effect on the next request on every route (401), closes the `/v1/events` streams opened with the old token and revokes every secret created through it (API and capture tokens, secret addresses, webhook URLs, member tokens: tagged `viaRecovery` when made; `dropped` counts them). Who: server-config tokens manage it; a request signed in with the recovery token may `GET` and `DELETE` (revoke itself) but gets `403 {code: "recovery_self"}` on `PUT`, so it can't register or re-register words; API and member tokens get `403`. The app never registers one unless the person turns phrase sign-in on. |
 | `GET /v1/pages`, `GET /v1/pages/:id` | Document pages (read-only). The list takes `workspace`, `query`, `deleted=1`, `body=1` (include the Markdown), `limit`, `offset`; pages saved by older apps in `settings.pages` are included. |
 | `GET /v1/link-preview?url=` (limit) | At most 60 previews a minute per token (`TRELLIS_SYNC_PREVIEW_RATE_MAX`, 0 = off): `429` with `Retry-After` past it. |
@@ -675,6 +677,27 @@ bearer-only. A device that lost its key is removed and paired again.
 
 **Command line.** `trellis devices [--json]` lists the devices. `trellis setup-key rotate [--yes]` makes a new setup key,
 prints it once and saves it as the client's token (not when the token came from `TRELLIS_TOKEN`).
+
+## Access secrets
+
+What opens a library without being one of its devices: API and capture tokens, MCP secrets, and the calendar, contacts,
+webhook and e-mail addresses (`src/access-watch.js`; docs/SECURITY-MODEL.md "5j. Assumed breach"). All routes need a full
+sign-in of the library (a device, the setup key or the configured token); tokens are refused.
+
+- `GET /v1/access` → `{secrets: [{kind, id, name, createdAt, expiresAt, pausedAt, reads, last, n, b, f, nets}], days: 30,
+  outgoingPaused}`: `n` requests, `b` bytes read, `f` whole copies and `nets` coarse networks in that time. The counts are in
+  `DATA_DIR/<library>/access.json`.
+- `POST /v1/access/:kind/:id` `{action: "pause" | "resume" | "revoke"}`. A paused secret is answered `403 {code:
+  "secret_paused"}` everywhere. Resuming one that was paused for reading too much lets it read twice as much from then on.
+- `POST /v1/access/cut-off` `{devices?: true}` → `{revoked: {<kind>: n}, devices: n}`: revokes them all and stops what the
+  server sends out for the library (webhooks, before-write hooks, integrations). With `devices`, every other device is
+  signed out as well; none is erased.
+- `POST /v1/access/outgoing` `{}`: lets it send out again.
+
+The devices hear of a new secret, a new network, a whole copy, far more read than usual, a pause and a cut-off in the
+activity log (`GET /v1/devices/activity`, kinds `secret-made`, `secret-net`, `secret-copy`, `secret-heavy`, `secret-paused`,
+`secret-cut`), the event stream and Web Push. Taking the whole library with an API token (`GET /v1/data`, `POST /v1/delta`) needs
+the `library` scope with `read`; the command line with an encrypted library uses those routes, so give its token both.
 
 ## Hosted accounts
 

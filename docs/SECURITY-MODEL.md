@@ -28,6 +28,7 @@ in several places. By topic:
 | Direct sync between devices | [§5c](#5c-direct-sync-between-devices-steps-p4p7a), [§5d](#5d-devices-per-device-credentials-remote-removal-and-pairing-package-j-devices) |
 | The app: untrusted text, CSP, tabs | [App (`app/`)](#app-app), [Client inbound boundary](#client-inbound-boundary), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("App: records and rendering", "Content Security Policy and third-party code") |
 | Data on the device and the app lock | [Data safety](#data-safety), [App lock (PIN or passphrase)](#app-lock-pin-or-passphrase), [Places on tags and the Nearby list (G14)](#places-on-tags-and-the-nearby-list-g14) |
+| What a break-in can take | [§5j](#5j-assumed-breach-what-a-break-in-can-take) |
 | Plug-ins | [§6](#6-plug-in-sandbox), [Taskwarrior waves A and B (red team round 11)](#taskwarrior-waves-a-and-b-red-team-round-11), [Taskwarrior round 3, sliced import, hook limits (red team round 12)](#taskwarrior-round-3-sliced-import-hook-limits-red-team-round-12), [Taskwarrior round 4: plug-in attributes, user shortcuts, more issue trackers](#taskwarrior-round-4-plug-in-attributes-user-shortcuts-more-issue-trackers) |
 | AI and the MCP connector | [Server, MCP and project features (December 2026)](#server-mcp-and-project-features-december-2026), [Page security, storage and AI (December 2026)](#page-security-storage-and-ai-december-2026) ("AI session rule") |
 | Desktop and mobile shells | [Round 10 clean-room build, wave D (server and native shells)](#round-10-clean-room-build-wave-d-server-and-native-shells), [Round 10 clean-room wave A: installed fonts, rename in the row, copy actions](#round-10-clean-room-wave-a-installed-fonts-rename-in-the-row-copy-actions), [Wave H: the offline speech engine](#wave-h-the-offline-speech-engine); fixes in [Security audit fixes (December 2026)](#security-audit-fixes-december-2026) ("Desktop", "Android") |
@@ -1539,6 +1540,42 @@ message to a dead-letter queue after `TRELLIS_BUS_RETRY_ATTEMPTS` (RabbitMQ: the
 Residual: the outbox is per process and is not copied to an HA standby (§5e), so a primary lost with its disk loses what
 was still queued in it.
 
+### 5j. Assumed breach: what a break-in can take
+
+The sections above keep people out. This one limits what someone who is already in can take, and tells the owner. The design,
+its order and what it does not stop are in [ASSUMED-BREACH.md](ASSUMED-BREACH.md).
+
+**Notices and the reading ledger** (`server/src/access-watch.js`, `GET /v1/access`, app `js/sync/access-ui.js`). For every
+secret that opens a library from outside (API, capture, MCP, calendar, contacts, webhook and e-mail secrets) the server keeps
+counts per day for 30 days: requests, bytes read, whole copies, the busiest hour, and coarse networks (/24 or /48), never a
+title, a path or a full address. The owner's devices are told when a secret is made, is used from a new network (a secret
+that moves between networks by nature goes quiet after five), copies the whole library, or reads far more than usual; at
+most ten notices an hour per library. The same goes to the audit log (`access.*`) and `trellis_access_notices_total`. A
+device's own reading is not reported: a phone changes networks all day, and a first sync is a full copy.
+
+**Limits.** A reading secret that passes its budget is paused and refused with `403 secret_paused` on every route until the
+owner resumes or revokes it; the answer under way when it passes is still finished. An API token needs the `library`
+permission, which the token form leaves unticked, to take the library at once (`/v1/data`, `/v1/delta`). A token or MCP secret
+made without an expiry ends after 90 days. Devices and the library's own key are never paused, so a limit never stops the
+owner from saving.
+
+**Cut everything off** (`POST /v1/access/cut-off`, Settings → Sync → Devices) revokes every such secret at once, signs the
+other devices out if asked (they keep their data), and stops what the server sends out for the library: webhooks, before-write
+hooks and integrations wait until the owner lets them run again. Push reminders to the owner's own devices and reading a
+mailbox go on. Only a full sign-in may do this, never a token.
+
+**Pictures from other sites, desktop app.** An image's address can carry data out as well as a request, so the desktop
+page's policy lets it load none (`img-src 'self' data: blob:`). `js/platform/desktop-images.js` asks the shell instead, which
+fetches only from a host the person approved for pictures in a native dialog (`image_fetch`, `trustedImageHosts` in
+`desktop.json`; every redirect hop too; the answer must be a picture). An approval for pictures opens nothing else. A
+picture nobody approved stays a box that names its site and asks when clicked. The note keeps the real address.
+
+**Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
+stays copied; an approved picture host sees what is asked of it. In a browser the page may still load images from any https
+host (stage 4).
+
+Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`.
+
 ## 6. Plug-in sandbox
 
 A plug-in runs in `<iframe sandbox="allow-scripts">` without `allow-same-origin`, so it has an opaque origin: no access to the
@@ -2158,7 +2195,7 @@ informational issues. All are fixed with regression tests, except the residuals 
 - **Custom CSS escapes.** The CSS snippet cleaner (and the "Make it real" style cleaner) decodes every escape before it
   matches, hex escapes and `\x` alike (only escaped quotes, braces, backslashes and line breaks stay, which can't spell a
   function name), so `image\-set("https://…" 1x)` and `-webkit-image\-set(` are removed like their plain spelling and an
-  attribute-selector exfiltration can't load a remote image (CSP `img-src` allows any https image). `app/js/notes/zettel-more-ui.js`
+  attribute-selector exfiltration can't load a remote image (in a browser CSP `img-src` allows any https image; the desktop app loads none, §5j). `app/js/notes/zettel-more-ui.js`
   `clean`, `app/js/ai/ai-canvas.js` `cssClean`, ZKX-12, AIB-05.
 - **Web clipper opener.** Any site can open `?clip=1`, so the bookmarklet makes a random nonce on the page, passes it in the
   URL fragment and in its message; the app takes only the first message from its opener carrying that nonce (another site

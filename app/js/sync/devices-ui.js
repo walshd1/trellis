@@ -21,12 +21,12 @@
  *    TrellisVault.wipeNative, caches) and reloads to a notice; without, it forgets its credential, stops syncing and says so.
  *    Both notices offer "Ask to be added again" (a fresh pairing with a new id; "previously removed: <name>" is a hint only).
  *  - Notices of device activity (live events, the activity log, push): added / re-added ("Not you? Remove it"), removed,
- *    renamed, key changed, pairing paused after wrong codes.
+ *    renamed, key changed, pairing paused after wrong codes; what opens the library from outside (js/sync/access-ui.js).
  *  - Pairing limits (server/src/devices.js pairLimits): status reads every 2 s per side, longer when a 429 says so; a
  *    refusal says how long to wait ("Try again in N minutes", from Retry-After).
  * Markup is built with the html tag (js/core/html-tag.js), which escapes every value; html-tag.smoke.js HT-19 checks it
  * gives the same markup as the hand-escaped version before it.
- * API: DevicesUI = {ensure(), removed(r), afterWipe(state), notices(list, live), settingsHTML(), test}. */
+ * API: DevicesUI = {ensure(), removed(r), afterWipe(state), notices(list, live), request(path, options), settingsHTML(), test}. */
 "use strict";
 const DevicesUI = (() => {
   const DA = TrellisDeviceAuth;
@@ -164,7 +164,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       case "renamed": return T("evRenamed", "A device was renamed to {name} by {by}.", v);
       case "rekeyed": return T("evRekeyed", "{name} changed the encryption key; the other devices were signed out.", v);
       case "pair-locked": return (e.minutes || 1) === 1 ? T("evPairLocked1", "Several wrong pairing codes were entered. Adding devices is paused for 1 minute.") : T("evPairLocked", "Several wrong pairing codes were entered. Adding devices is paused for {n} minutes.", { n: e.minutes });
-      default: return v.name;
+      default: return AccessUI.sentence(e) || v.name; // js/sync/access-ui.js
     }
   }
   const D = { list: null, removedList: [], untied: [], settings: { wipe: true }, you: null, act: [], err: "", at: 0, busy: false };
@@ -176,7 +176,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
       if (!e || typeof e !== "object" || D.act.some(x => x.id === e.id)) continue;
       D.act.unshift(e); if (D.act.length > 50) D.act.length = 50;
       if (e.by === "device:" + me || (e.device === me && e.kind !== "readded") || (e.kind === "added" && e.how === "token") || e.kind === "renamed") continue;
-      if (!["removed", "signed-out", "added", "readded", "rekeyed", "pair-locked"].includes(e.kind)) continue;
+      if (!["removed", "signed-out", "added", "readded", "rekeyed", "pair-locked", ...AccessUI.kinds].includes(e.kind)) continue;
       showNotice(e);
     }
     test.notices = (test.notices || 0) + list.length; test.live = live;
@@ -187,8 +187,8 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     let box = document.getElementById("dvNotices");
     if (!box) { box = document.createElement("div"); box.id = "dvNotices"; box.className = "dv-notices"; document.body.appendChild(box); }
     const el = document.createElement("div"); el.className = "dv-notice"; el.setAttribute("role", "status"); el.dataset.kind = e.kind; el.dataset.dev = String(e.device || "");
-    el.innerHTML = String(html`<span>${sentence(e)}</span>${e.kind === "added" || e.kind === "readded" ? html` <button type="button" class="btn sm" data-act="dv-remove" data-v="${e.device || ""}" data-n="${e.name || ""}">${T("notYou", "Not you? Remove it")}</button>` : ""}<button type="button" class="btn sm ghost" data-act="dv-notice-x" aria-label="${LX("common.close", "Close")}">×</button>`);
-    box.appendChild(el);
+    el.innerHTML = String(html`<span>${sentence(e)}</span>${e.kind === "added" || e.kind === "readded" ? html` <button type="button" class="btn sm" data-act="dv-remove" data-v="${e.device || ""}" data-n="${e.name || ""}">${T("notYou", "Not you? Remove it")}</button>` : AccessUI.button(e)}<button type="button" class="btn sm ghost" data-act="dv-notice-x" aria-label="${LX("common.close", "Close")}">×</button>`);
+    box.appendChild(el); while (box.children.length > 4) box.firstElementChild.remove(); // the rest are in Recent activity; the box lies under an open dialog
   }
   ACT["dv-notice-x"] = el => { const n = el.closest(".dv-notice"); if (n) n.remove(); };
 
@@ -226,7 +226,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
     const acts = D.act.slice(0, 10).map(e => html`<li data-kind="${e.kind}"><span class="muted dv-small">${day(e.at)}</span> ${sentence(e)}</li>`);
     return String(html`<p class="muted dv-small">${T("intro", "Each device signs in with its own key. Remove a lost device here: it stops syncing at once.")}</p>
       <div class="dv-list">${D.list ? rows.length ? rows : html`<p class="muted">${T("none", "No devices.")}</p>` : html`<p class="muted">${T("loading", "Loading…")}</p>`}</div>${D.err ? html`<p class="fl-err dv-small" role="alert">${D.err}</p>` : ""}
-      ${untiedHTML()}
+      ${untiedHTML()}${AccessUI.section(api, redraw)}
       <label class="switch"><input type="checkbox" data-act-change="dv-wipe" ${D.settings.wipe !== false ? "checked" : ""}><span>${T("wipeSw", "Erase removed devices")}<div class="sub">${T("wipeSub", "A removed device erases its Trellis data, keys and caches the next time it connects. Turn off to let it keep its data and only stop syncing.")}</div></span></label>
       <div class="fl-inline"><button type="button" class="btn sm primary" data-act="dv-add">${T("add", "Add a device…")}</button><button type="button" class="btn sm" data-act="dv-refresh">${T("refresh", "Refresh")}</button></div>
       ${acts.length ? html`<div class="lbl">${T("recent", "Recent activity")}</div><ul class="dv-act">${acts}</ul>` : ""}
@@ -467,7 +467,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
 
   addStyle(`.dv-small{font-size:12px}.dv-list{display:flex;flex-direction:column;gap:6px;margin:8px 0}.dv-row{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.dv-main{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 6px;align-items:center}.dv-main .muted{flex-basis:100%}
   .dv-code{font-size:28px;letter-spacing:.12em;text-align:center;margin:10px 0}.dv-in{font-size:20px;letter-spacing:.1em}.dv-prev{font-weight:600}.dv-act{margin:4px 0 8px;padding-left:18px;font-size:13px}
-  .dv-notices{position:fixed;inset-inline-end:16px;bottom:16px;z-index:60;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px))}.dv-notice{display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#fff);box-shadow:0 4px 16px rgba(0,0,0,.15)}.dv-notice span{flex:1}`);
-  return { ensure, removed, afterWipe, notices, settingsHTML, startPair, test, _P: P, _A: A, _D: D };
+  .dv-notices{position:fixed;inset-inline-end:16px;bottom:16px;z-index:37;display:flex;flex-direction:column;gap:8px;max-width:min(420px,calc(100vw - 32px))}.dv-notice{display:flex;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg,#fff);box-shadow:0 4px 16px rgba(0,0,0,.15)}.dv-notice span{flex:1}`);
+  return { request: api, ensure, removed, afterWipe, notices, settingsHTML, startPair, test, _P: P, _A: A, _D: D };
 })();
 globalThis.DevicesUI = DevicesUI;

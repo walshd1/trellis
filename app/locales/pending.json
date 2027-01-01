@@ -6,6 +6,10 @@
     "ckn.*",
     "ckw.*",
     "cue.*",
+    "dim.*",
+    "acs.*",
+    "w9p.scLibrary",
+    "w9p.scLibrarySub",
     "rwd.*"
   ]
 }

@@ -321,6 +321,7 @@ const SNAP_DEVICES = () => {
   const wrap = () => document.getElementById("modalWrap").innerHTML.replace(/a11yDlgT\d+/g, "a11yDlgT#"); // the dialog title's id is a counter
   const modal = (k, f) => { closeModal(); f(); out[k] = wrap(); closeModal(); };
   const set = c => meta.set("w5dServer", c), D = U._D, P = U._P, A = U._A, tt = globalThis.TrellisTrust;
+  if (typeof AccessUI === "object") AccessUI._A.at = Date.now(); // js/sync/access-ui.js (test/access-ui.smoke.js) asks the server for nothing here: the request would load the real TrellisTrust
   set({ url: "https://s.example", removed: { at: 1, reason: "removed", prev: bad } }); out["no device removed"] = U.settingsHTML();
   set({ url: "https://s.example", token: "t" }); out["no device legacy"] = U.settingsHTML();
   set({}); out["no device none"] = U.settingsHTML();
@@ -330,7 +331,7 @@ const SNAP_DEVICES = () => {
   set({ url: "https://s.example/sync", token: "t", deviceId: "d1" });
   Object.assign(D, { at: Date.now(), busy: false, err: "", renaming: null, list: [], untied: [], act: [], settings: { wipe: true } });
   out["list empty"] = U.settingsHTML();
-  U.notices(act.concat({ id: "e9", kind: "pair-locked", at: when }), false); const box = document.getElementById("dvNotices"); out.notices = box.innerHTML; box.remove();
+  out.notices = act.concat({ id: "e9", kind: "pair-locked", at: when }).map(e => { U.notices([e], false); const box = document.getElementById("dvNotices"), one = box ? box.innerHTML : ""; if (box) box.remove(); return one; }).join(""); // one at a time: the corner keeps the newest four
   Object.assign(D, { at: Date.now(), err: bad, settings: { wipe: false }, act,
     list: [{ id: "d1", name: bad, current: true, platform: bad, how: "paired", createdAt: when, lastSeenAt: when, lastIp: bad }, { id: "d2", name: "", how: bad }, { id: "d3", name: bad, how: "token", createdAt: "not a date" }],
     untied: [{ id: "u1", label: bad, kind: "api", createdAt: when, legacy: true, endsAt: when }, { id: "u2", kind: bad }] });
