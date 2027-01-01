@@ -86,7 +86,7 @@ Trellis engine: pure GTD rules (availability, Focus sections, sequential project
 
 - Loads: start-up
 - Defines (main: `Engine`): `Engine`
-- Tests: bench-engine.smoke.js*, bench-engine.test.js, benchmark-regressions.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, final.smoke.js*, fixes-data.test.js, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, industry-gaps.smoke.js*, industry-gaps.test.js, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, planning.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, ui-sp.smoke.js*, upgrade-paths.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
+- Tests: bench-engine.smoke.js*, bench-engine.test.js, benchmark-regressions.smoke.js*, choices.smoke.js*, engine.test.js, extension-order.smoke.js*, final.smoke.js*, fixes-data.test.js, globals.smoke.js*, google-tasks.smoke.js*, helpers.test.js, i18n-extra.smoke.js*, industry-gaps.smoke.js*, industry-gaps.test.js, parity2.smoke.js*, plan-engine.test.js, plane-a.smoke.js*, plane-b.smoke.js*, planning.smoke.js*, r10-presets.smoke.js*, r10-tasks.smoke.js*, sp-vik.smoke.js*, space-view-state.smoke.js*, sync-props.test.js, task-list-polish.test.js*, taskwarrior-b.smoke.js*, taskwarrior.smoke.js*, taskwarrior.test.js, ui-flows.smoke.js, ui-sp.smoke.js*, upgrade-paths.smoke.js*, wave5-data.smoke.js*, wave9-data.smoke.js
 
 <a id="f-js-core-recur-js"></a>
 ### js/core/recur.js
@@ -256,7 +256,7 @@ Trellis UI shell, part 5 of 9, the area filter (areaFiltered
 Trellis UI shell, part 6 of 9, task rows (rowHTML, rowMeta, the compact meta and the Details line
 
 - Loads: start-up; Part 6 of the UI shell (split out of js/core/ui-base.js, CORE-03): task rows and list semantics.
-- Defines: `fmtExact`, `dueCountdown`, `rowMeta`, `rowHTML`, `notesLineHTML`, `compactMeta`, `groupHTML`, `doneToggle`, `emptyHTML`, `curView`, `detailsOn`, `liA`, `liLevels`, `nameOf`, `listOpen`, `rowsList`, `flatList`, `listHTML`, `p`, `at`
+- Defines: `fmtExact`, `dueCountdown`, `rowMeta`, `rowHTML`, `notesLineHTML`, `compactMeta`, `groupHTML`, `doneToggle`, `emptyHTML`, `ROW_CHIPS`, `curView`, `detailsOn`, `liA`, `liLevels`, `nameOf`, `listOpen`, `rowsList`, `flatList`, `listHTML`, `p`, `at`
 - Tests: r10-views.smoke.js, task-list-polish.test.js, ui-flows.smoke.js
 
 <a id="f-js-core-ui-quickadd-js"></a>
@@ -301,7 +301,7 @@ Trellis layout shell: phone tab bar + capture sheet, navigation sheet, theme (Sy
 Trellis shell: modal, routing, event delegation, keyboard shortcuts, bulk actions, boot. Loaded by a classic script tag in index.html after core.js, ui-base.js and the …
 
 - Loads: start-up
-- Defines: `openModal`, `closeModal`, `go`, `setNavOpen`, `filtersChanged`, `togglePick`, `renderBulkBar`, `bulkBarFill`, `bulkSetDate`, `submitQuickAdd`, `qaSubmitNow`, `kbMove`, `chordStatus`, `manualSync`, `emacsKey`, `helpModal`, `helpSheet`, `qaHelpTable`, `mw`, `modalLocked`, `scopeOf`, `fscope`, `BULK_EXTRA`, `BULK_AFTER`, `BULK_DATE_FIELDS`, `ARMED`, `qaSubmitting`, `refTimer`, `seq`, `visibleRows`, `kbTask`, `emacsPrefix`, `seqTimer`
+- Defines: `openModal`, `closeModal`, `go`, `setNavOpen`, `filtersChanged`, `togglePick`, `renderBulkBar`, `bulkBarFill`, `bulkSetDate`, `submitQuickAdd`, `qaSubmitNow`, `kbMove`, `undoLast`, `openCommands`, `escapeKey`, `comboKey`, `plainKey`, `chordStatus`, `manualSync`, `emacsKey`, `helpModal`, `helpSheet`, `qaHelpTable`, `mw`, `modalLocked`, `scopeOf`, `fscope`, `BULK_EXTRA`, `BULK_AFTER`, `BULK_DATE_FIELDS`, `ARMED`, `qaSubmitting`, `refTimer`, `seq`, `visibleRows`, `kbTask`, `focusQuickAdd`, `yank`, `CHORDS`, `VIM_CHORDS`, `PLAIN_KEYS`, `chordOf`, `emacsPrefix`, `seqTimer`
 - Tests: extension-order.smoke.js, inbound-coverage.test.js, r10-views.smoke.js, r12.smoke.js, render-injection.smoke.js
 
 <a id="f-js-core-flush-pending-writes-js"></a>
@@ -524,7 +524,7 @@ Trellis hybrid logical clock (docs/REFACTOR-PLAN.md section 5, "Where the CRDT s
 
 - Loads: start-up
 - Defines: `TrellisHLC`
-- Tests: contract.test.js, crdt-fields.test.js, crdt.test.js, envelope4.test.js, hlc.test.js, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, sync-props.test.js
+- Tests: contract.test.js, crdt-fields.test.js, crdt.test.js, envelope4.test.js, hlc.test.js, oplog.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster-histories.test.js, roster.test.js, sync-channels.test.js, sync-delta-client.test.js, sync-delta-enc.test.js, sync-delta-refusals.test.js, sync-delta.test.js, sync-freshness.test.js, sync-props.test.js
 
 <a id="f-js-sync-crdt-js"></a>
 ### js/sync/crdt.js
@@ -1625,7 +1625,7 @@ Settings → Reminders → Date-only reminders
 The task drawer's body (js/tasks/drawer.js)
 
 - Loads: lazy, loaded by `js/tasks/drawer.js Lazy.group("drawer")`; The drawer's body, editors and ACT handlers split out of js/tasks/drawer.js (start-up weight wave), the Lazy group "drawer" (no switch; idle or first open). Opening and closing, renderDrawer and its hook lists, attachments and the copy helpers stay at start-up with an ACT forwarder per handler.
-- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `DRAWER_ON`, `taskBranchName`, `tPart`
+- Defines: `linkAdd`, `dateField`, `qdateValue`, `qdateChips`, `dsecState`, `dsecOpen`, `dsecSummary`, `dsec`, `recurEditor`, `remindersEditor`, `relationsEditor`, `notesPreview`, `drawerTopHTML`, `drawerMenuHTML`, `drawerBannersHTML`, `drawerTitleHTML`, `drawerBasicHTML`, `drawerSchedulingHTML`, `drawerEstimateHTML`, `drawerOrganizationHTML`, `drawerStepHTML`, `drawerStepsHTML`, `drawerNotesHTML`, `drawerFileHTML`, `drawerFilesHTML`, `drawerCommentEditHTML`, `drawerCommentHTML`, `drawerCommentsHTML`, `drawerSectionsHTML`, `drawerFootHTML`, `drawTask`, `autosize`, `setDatePart`, `recPatch`, `pickStatus`, `startRepeat`, `moveToBucket`, `linkTaskPicker`, `aiError`, `actValue`, `actChangedHTML`, `activityFeed`, `pipeLink`, `dPart`, `DT`, `QDATES`, `DSEC_KEY`, `nextWeekdayStr`, `START_LEADS`, `hasScheduling`, `hasOrganization`, `setOrNull`, `FIELD_EDITS`, `REPEAT_EDITS`, `DRAWER_ON`, `taskBranchName`, `tPart`
 - Tests: extension-order.smoke.js, features.smoke.js, html-tag.smoke.js, net-sec.smoke.js, startup-lazy.smoke.js
 
 <a id="f-js-tasks-due-soon-section-js"></a>
@@ -6015,7 +6015,7 @@ Trellis signed roster (docs/P2P-MULTIUSER-PLAN.md "F-C"
 
 - Loads: lazy, loaded by `js/spaces/p2p.js`, `js/spaces/spaces.js`
 - Defines: `TrellisRoster`
-- Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster.test.js, spaces-e2e.test.js
+- Tests: bytes.test.js, envelope4.test.js, identity.test.js, p2p-converge.test.js, p2p-gc.test.js, p2p-lan.test.js, peer-proto.test.js, r14.test.js, r15.test.js, r16.test.js, roster-histories.test.js, roster.test.js, spaces-e2e.test.js
 
 <a id="f-lib-yjs-js"></a>
 ### lib/yjs.js
@@ -6569,6 +6569,8 @@ Every global name, with the file that defines it (several when more than one fil
 | `chime` | `js/tasks/reminders.js` |
 | `Choices` | `js/settings/choices.js` |
 | `CHOICES` | `js/core/ui-base.js` |
+| `chordOf` | `js/core/main.js` |
+| `CHORDS` | `js/core/main.js` |
 | `chordStatus` | `js/core/main.js` |
 | `Citations` | `js/notes/citations-core.js` |
 | `clearBoardPos` | `js/core/core-tasks.js` |
@@ -6580,6 +6582,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `closeSheets` | `js/core/ui-layout.js` |
 | `cls` | `js/core/core.js`, `js/integrations/google-connectors.js`, `js/sync/sync-settings.js` |
 | `CoachCore` | `js/review/coach-core.js` |
+| `comboKey` | `js/core/main.js` |
 | `compactMeta` | `js/core/ui-rows.js` |
 | `compileFilter` | `js/core/ui-sidebar.js` |
 | `compileSearchQuery` | `js/tasks/cross-tool-extras.js` |
@@ -6643,7 +6646,25 @@ Every global name, with the file that defines it (several when more than one fil
 | `DRAWER_ON` | `js/tasks/drawer-ui.js` |
 | `DRAWER_SECTIONS` | `js/core/ui-base.js` |
 | `drawerAct` | `js/tasks/drawer.js` |
+| `drawerBannersHTML` | `js/tasks/drawer-ui.js` |
+| `drawerBasicHTML` | `js/tasks/drawer-ui.js` |
+| `drawerCommentEditHTML` | `js/tasks/drawer-ui.js` |
+| `drawerCommentHTML` | `js/tasks/drawer-ui.js` |
+| `drawerCommentsHTML` | `js/tasks/drawer-ui.js` |
 | `drawerDepth` | `js/tasks/drawer.js` |
+| `drawerEstimateHTML` | `js/tasks/drawer-ui.js` |
+| `drawerFileHTML` | `js/tasks/drawer-ui.js` |
+| `drawerFilesHTML` | `js/tasks/drawer-ui.js` |
+| `drawerFootHTML` | `js/tasks/drawer-ui.js` |
+| `drawerMenuHTML` | `js/tasks/drawer-ui.js` |
+| `drawerNotesHTML` | `js/tasks/drawer-ui.js` |
+| `drawerOrganizationHTML` | `js/tasks/drawer-ui.js` |
+| `drawerSchedulingHTML` | `js/tasks/drawer-ui.js` |
+| `drawerSectionsHTML` | `js/tasks/drawer-ui.js` |
+| `drawerStepHTML` | `js/tasks/drawer-ui.js` |
+| `drawerStepsHTML` | `js/tasks/drawer-ui.js` |
+| `drawerTitleHTML` | `js/tasks/drawer-ui.js` |
+| `drawerTopHTML` | `js/tasks/drawer-ui.js` |
 | `drawerUI` | `js/tasks/drawer.js` |
 | `drawerWait` | `js/tasks/drawer.js` |
 | `drawerWaiting` | `js/tasks/drawer.js` |
@@ -6691,6 +6712,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `entryLayers` | `js/core/ui-base.js` |
 | `errText` | `js/ai/stt-whisper-worker.js` |
 | `esc` | `js/core/core.js` |
+| `escapeKey` | `js/core/main.js` |
 | `ESTIMATES` | `js/core/core.js` |
 | `eveningList` | `js/tasks/planning.js` |
 | `eventToTask` | `js/views/view-options.js` |
@@ -6704,6 +6726,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `fetch` | `js/security/redaction.js` |
 | `ffClear` | `js/views/views.js` |
 | `ffCopy` | `js/views/views.js` |
+| `FIELD_EDITS` | `js/tasks/drawer-ui.js` |
 | `fieldsFromParsed` | `js/core/ui-quickadd.js` |
 | `FileObj` | `lib/fileobj.js` |
 | `FilesUI` | `js/objects/files.js` |
@@ -6738,6 +6761,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `focusBody` | `js/views/views.js` |
 | `focusHeadKey` | `js/views/views.js` |
 | `focusNames` | `js/tasks/planning.js` |
+| `focusQuickAdd` | `js/core/main.js` |
 | `focusScoped` | `js/tasks/planning.js` |
 | `focusSessionCount` | `js/views/view-options.js` |
 | `FolderFSA` | `js/sync/folder-fsa.js` |
@@ -6762,7 +6786,9 @@ Every global name, with the file that defines it (several when more than one fil
 | `GROUPS` | `js/core/ui-filters.js` |
 | `groupSelect` | `js/core/ui-filters.js` |
 | `GTasks` | `js/integrations/google-tasks.js` |
+| `hasOrganization` | `js/tasks/drawer-ui.js` |
 | `hasOwn` | `js/core/core.js` |
+| `hasScheduling` | `js/tasks/drawer-ui.js` |
 | `headKeyOf` | `js/core/ui-quickadd.js` |
 | `heldOut` | `js/core/ui-views.js` |
 | `HELP_SECTIONS` | `js/core/ui-base.js` |
@@ -6944,6 +6970,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `onboarding` | `js/core/ui-views.js` |
 | `onModalClose` | `js/tasks/time-tracking.js` |
 | `openCapture` | `js/core/ui-layout.js` |
+| `openCommands` | `js/core/main.js` |
 | `openDrawer` | `js/tasks/drawer.js` |
 | `openFocusPicker` | `js/tasks/planning.js` |
 | `openModal` | `js/core/main.js` |
@@ -6984,12 +7011,15 @@ Every global name, with the file that defines it (several when more than one fil
 | `persistSettings` | `js/core/core-persist.js` |
 | `persistTask` | `js/core/core-persist.js` |
 | `pfocus` | `js/tasks/planning.js` |
+| `pickStatus` | `js/tasks/drawer-ui.js` |
 | `pipeLink` | `js/tasks/drawer-ui.js` |
 | `Pipes` | `js/core/ui-base.js` |
 | `placeInBuckets` | `js/core/core-tasks.js` |
 | `placeRecord` | `js/core/core-persist.js` |
 | `Places` | `js/projects/places.js` |
+| `PLAIN_KEYS` | `js/core/main.js` |
 | `plainDateField` | `js/core/ui-base.js` |
+| `plainKey` | `js/core/main.js` |
 | `Plane` | `js/plane/plane.js` |
 | `PlaneDash` | `js/plane/dashboards.js` |
 | `planeGroupOf` | `js/plane/plane.js` |
@@ -7174,6 +7204,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `renderSync` | `js/core/ui-render.js` |
 | `renderTabbar` | `js/core/ui-layout.js` |
 | `reopenTask` | `js/core/core-tasks.js` |
+| `REPEAT_EDITS` | `js/tasks/drawer-ui.js` |
 | `repeatControlsHTML` | `js/tasks/outline.js` |
 | `repeatProject` | `js/tasks/planning.js` |
 | `reportSaveError` | `js/core/core-persist.js` |
@@ -7188,6 +7219,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `routeMeta` | `js/core/ui-quickadd.js` |
 | `routeMetaBase` | `js/core/ui-quickadd.js` |
 | `ROUTES` | `js/core/ui-base.js` |
+| `ROW_CHIPS` | `js/core/ui-rows.js` |
 | `ROW_META` | `js/core/ui-base.js` |
 | `rowHTML` | `js/core/ui-rows.js` |
 | `rowMeta` | `js/core/ui-rows.js` |
@@ -7238,6 +7270,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `setFocusOnly` | `js/views/views.js` |
 | `setIcon` | `js/tasks/cross-tool-extras.js` |
 | `setNavOpen` | `js/core/main.js` |
+| `setOrNull` | `js/tasks/drawer-ui.js` |
 | `setSetting` | `js/core/core-tasks.js` |
 | `setTagBar` | `js/tasks/planning.js` |
 | `SETTINGS_CATEGORY_OF` | `js/review/flows.js` |
@@ -7302,7 +7335,9 @@ Every global name, with the file that defines it (several when more than one fil
 | `SPX` | `js/tasks/time-tracking.js` |
 | `srSay` | `js/core/ui-helpers.js` |
 | `stamp` | `js/core/core.js` |
+| `START_LEADS` | `js/tasks/drawer-ui.js` |
 | `startQuickTour` | `js/settings/quick-tour.js` |
+| `startRepeat` | `js/tasks/drawer-ui.js` |
 | `STATUS` | `js/core/core.js` |
 | `STATUS_DROP` | `js/projects/project-menu.js` |
 | `store` | `js/core/core-persist.js` |
@@ -7486,6 +7521,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `tzWallNow` | `js/i18n/languages.js` |
 | `UNDO_JOIN` | `js/core/core-projects.js` |
 | `UNDO_WRAP` | `js/core/core-projects.js` |
+| `undoLast` | `js/core/main.js` |
 | `UNIT_L` | `js/tasks/outline.js` |
 | `unrelateTasks` | `js/core/core-tasks.js` |
 | `upcomingDay` | `js/tasks/outline.js` |
@@ -7504,6 +7540,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `viewRows` | `js/tasks/outline.js` |
 | `viewSort` | `js/core/ui-filters.js` |
 | `ViewSubs` | `js/views/view-subs.js` |
+| `VIM_CHORDS` | `js/core/main.js` |
 | `visibleAreas` | `js/core/core-state.js` |
 | `visibleRows` | `js/core/main.js` |
 | `VS` | `js/core/core-projects.js` |
@@ -7561,6 +7598,7 @@ Every global name, with the file that defines it (several when more than one fil
 | `wsSearchAll` | `js/projects/workspaces.js` |
 | `wsSearchTasks` | `js/projects/workspaces.js` |
 | `wsTaskHint` | `js/projects/workspaces.js` |
+| `yank` | `js/core/main.js` |
 | `ymd` | `js/core/core.js` |
 | `Zettel` | `js/notes/zettel.js` |
 | `ZettelCore` | `js/notes/zettel.js` |

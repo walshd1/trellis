@@ -6,6 +6,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 
 ## [Unreleased]
 
+### Changed
+- **Long functions split.** The 80 functions with more than 50 ways through them (server routers, cluster, merge and sync,
+  CalDAV and MCP, parsers, the editor, the task list and drawer) are now tables of routes and short named steps of at most 20
+  each. Nothing they do was meant to change: old and new were run side by side on generated input. New tests write down who
+  may use each server route (`server/test/router-rows.test.js`, `router-access.test.js`).
+
 ### Added
 - **Found by fuzzing.** Seven new fuzz targets cover formulas, citations and CSL styles, the search language, the command
   line's filters and dates, slip-box and agenda texts, JSON Canvas boards and several small readers. They and new seeds for

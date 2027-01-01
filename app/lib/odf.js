@@ -450,84 +450,104 @@ function safeUri(v, kept, link) {
     && PIC_RE.test(t.replace(/^\.\//, "")) && kept.has(t.replace(/^\.\//, ""));
   return internal || (link && (/^(https?:\/\/|mailto:)/i.test(squashed) || (t.startsWith("#") && !/[\s]/.test(t))));
 }
+function resolveName(qn, scope) {
+  const parts = qn.split(":");
+  if (parts.length > 2 || parts.some(x => !x)) throw invalid("malformed XML in the document");
+  if (parts.length === 1) return { uri: "", local: qn, cn: qn };
+  const uri = scope[parts[0]];
+  if (uri == null) throw invalid(`the document uses an undeclared namespace prefix (“${parts[0]}”)`);
+  return { uri, local: parts[1], cn: (PREFIX_OF[uri] || "?") + ":" + parts[1] };
+}
+function readAttributes(source) {
+  const attrs = ([]), here = (new Map());
+  let a; ATTR.lastIndex = 0;
+  while ((a = ATTR.exec(source))) {
+    const an = a[1], av = attrValue(a[3] != null ? a[3] : a[4]);
+    const decl = an === "xmlns" ? "" : an.startsWith("xmlns:") ? an.slice(6) : null;
+    if (decl != null) { if (here.has(decl)) throw invalid("malformed XML in the document (a repeated declaration)"); here.set(decl, av); }
+    attrs.push({ an, av, raw: a[0], decl });
+  }
+  return { attrs, here };
+}
+const isActiveAttr = at => at.local === "formula" || at.local === "expression" || at.local.startsWith("dde-") || at.cn === "office:target-frame-name" || at.cn === "draw:engine";
+const leavesPackage = v => /^[a-z][a-z0-9+.-]*:/i.test(v.replace(/[\s\u0000-\u001f]/g, "")) || v.startsWith("/") || v.includes("..") || v.includes("\\") || v.includes("%");
+const isExternalRange = v => v.includes("'#") || v.includes("://") || v.includes("#$");
+const isTextual = loc => loc === "name" || loc.endsWith("-name") || ["title", "description", "label", "string-value"].includes(loc);
+function attrVerdict(el, at, av, kept) {
+  if (at.uri === XML_NS) return ["id", "lang", "space"].includes(at.local) ? "keep" : "strip";
+  if (!KEEP_NS.has(at.uri)) return "strip";
+  if (isActiveAttr(at)) return "strip";
+  const loc = at.local;
+  if (loc === "condition") return SAFE_CONDITION.test(av.trim()) ? "keep" : el.cn === "style:map" ? "drop" : "strip";
+  if (loc === "href") { const link = LINK_EL.has(el.cn); return safeUri(av, kept, link) ? "keep" : link ? "strip" : "drop"; }
+  if (at.cn === "text:url") return /^(https?:\/\/|mailto:)/i.test(av.trim()) && !/[\u0000-\u001f]/.test(av) ? "keep" : "strip";
+  if (/(^|-)(url|uri|src|source|location)$/.test(loc) && leavesPackage(av.trim())) return "strip";
+  if (/(address|addresses|range|ranges)$/.test(loc) && isExternalRange(av)) return "strip";
+  return !isTextual(loc) && OFFICE_SCHEME.test(av) ? "strip" : "keep";
+}
+function filterAttributes(scan, el, tag, scope, keepDecl) {
+  let text = "", drop = false; const seen = new Set();
+  for (const { an, av, raw, decl } of tag.attrs) {
+    if (decl != null) { if (keepDecl.get(decl)) text += " " + raw; else if (decl || av) scan.stripped++; continue; }
+    const at = resolveName(an, scope), key = at.uri + " " + at.local;
+    if (seen.has(key)) throw invalid("malformed XML in the document (a repeated attribute)");
+    seen.add(key);
+    const verdict = attrVerdict(el, at, av, scan.kept);
+    if (verdict === "keep") text += " " + raw; else scan.stripped++;
+    if (verdict === "drop") drop = true;
+  }
+  return { text, drop };
+}
+function onInstruction(scan, tok, at) {
+  if (!/^<\?xml[\s?]/i.test(tok)) { scan.stripped++; return; }
+  if (at !== 0) throw invalid("malformed XML in the document (a misplaced XML declaration)");
+  if (!XML_DECL.test(tok)) throw invalid("the document is not UTF-8 XML", "odf_unsafe");
+  scan.out += tok;
+}
+function onText(scan, tok) {
+  if (!scan.open.length && !tok.startsWith("<!--") && /\S/.test(tok)) throw invalid("malformed XML in the document (text outside the root element)");
+  if (tok.includes("&") && !tok.startsWith("<")) attrValue(tok);
+  if (scan.skipAt < 0) scan.out += tok;
+}
+function onEndTag(scan, tok, name) {
+  if (scan.open.pop() !== name) throw invalid("malformed XML in the document");
+  scan.scopes.pop();
+  if (scan.skipAt < 0) scan.out += tok;
+  else if (scan.open.length === scan.skipAt) scan.skipAt = -1;
+}
+function onStartTag(scan, name, source, self) {
+  const { open, scopes } = scan, parent = scopes[scopes.length - 1];
+  if (!open.length && ++scan.roots > 1) throw invalid("malformed XML in the document (a second root element)");
+  if (!self) open.push(name);
+  if (scan.skipAt >= 0) { if (!self) scopes.push(parent); return; }
+  const remove = () => { scan.stripped++; if (!self) scan.skipAt = open.length - 1; };
+  const tag = readAttributes(source);
+  const scope = tag.here.size ? Object.assign(Object.create(null), parent) : parent;
+  for (const [prefix, uri] of tag.here) if (prefix) scope[prefix] = uri;
+  if (!self) scopes.push(scope);
+  const keepDecl = new Map(); for (const [prefix, uri] of tag.here) keepDecl.set(prefix, declare(prefix, uri));
+  const el = resolveName(name, scope);
+  if (!KEEP_NS.has(el.uri) || DROP.has(el.cn)) { remove(); return; }
+  const attrs = filterAttributes(scan, el, tag, scope, keepDecl);
+  if (attrs.drop) { remove(); return; }
+  scan.out += `<${name}${attrs.text}${self ? "/" : ""}>`;
+}
 function filterXml(text, kept) {
   if (/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(text)) throw invalid("malformed XML in the document (a character XML forbids)");
-  let out = "", pos = 0, skipAt = -1, stripped = 0, roots = 0; const open = []; const scopes = [Object.assign(Object.create(null), { xml: XML_NS })]; TOK.lastIndex = 0; let m;
+  const scan = ({ kept, out: "", stripped: 0, roots: 0, skipAt: -1, open: [], scopes: [Object.assign(Object.create(null), { xml: XML_NS })] });
+  let pos = 0, m; TOK.lastIndex = 0;
   while ((m = TOK.exec(text))) {
     if (m.index !== pos) throw invalid("malformed XML in the document");
     pos = TOK.lastIndex;
-    const tok = m[0];
+    const tok = m[0], name = m[3];
     if (m[1] != null && !tok.startsWith("<!--") && !tok.startsWith("<![CDATA[")) throw invalid("the document declares a DTD or entities", "odf_unsafe");
-    if (tok.startsWith("<?")) {
-      if (/^<\?xml[\s?]/i.test(tok)) {
-        if (m.index !== 0) throw invalid("malformed XML in the document (a misplaced XML declaration)");
-        if (!XML_DECL.test(tok)) throw invalid("the document is not UTF-8 XML", "odf_unsafe");
-        out += tok; continue;
-      }
-      stripped++; continue;
-    }
-    if (!m[3]) { if (!open.length && !tok.startsWith("<!--") && /\S/.test(tok)) throw invalid("malformed XML in the document (text outside the root element)"); if (tok.includes("&") && !tok.startsWith("<")) attrValue(tok); if (skipAt < 0) out += tok; continue; }
-    const close = m[2] === "/", self = m[5] === "/", name = m[3];
-    if (!close && !open.length && ++roots > 1) throw invalid("malformed XML in the document (a second root element)");
-    if (close) {
-      if (open.pop() !== name) throw invalid("malformed XML in the document");
-      scopes.pop();
-      if (skipAt >= 0) { if (open.length === skipAt) skipAt = -1; continue; }
-      out += tok; continue;
-    }
-    if (!self) open.push(name);
-    const startSkip = () => { stripped++; if (!self) skipAt = open.length - 1; };
-    if (skipAt >= 0) { if (!self) scopes.push(scopes[scopes.length - 1]); continue; }
-    const attrs = []; const here = new Map(); ATTR.lastIndex = 0; let a;
-    while ((a = ATTR.exec(m[4] || ""))) {
-      const an = a[1], av = attrValue(a[3] != null ? a[3] : a[4]);
-      const decl = an === "xmlns" ? "" : an.startsWith("xmlns:") ? an.slice(6) : null;
-      if (decl != null) { if (here.has(decl)) throw invalid("malformed XML in the document (a repeated declaration)"); here.set(decl, av); }
-      attrs.push({ an, av, raw: a[0], decl });
-    }
-    const parent = scopes[scopes.length - 1];
-    const scope = here.size ? Object.assign(Object.create(null), parent) : parent;
-    for (const [prefix, uri] of here) if (prefix) scope[prefix] = uri;
-    if (!self) scopes.push(scope);
-    const keepDecl = new Map(); for (const [prefix, uri] of here) keepDecl.set(prefix, declare(prefix, uri));
-    const resolve = qn => {
-      const parts = qn.split(":");
-      if (parts.length > 2 || parts.some(( x) => !x)) throw invalid("malformed XML in the document");
-      if (parts.length === 1) return { uri: "", local: qn, cn: qn };
-      const uri = scope[parts[0]];
-      if (uri == null) throw invalid(`the document uses an undeclared namespace prefix (“${parts[0]}”)`);
-      return { uri, local: parts[1], cn: (PREFIX_OF[uri] || "?") + ":" + parts[1] };
-    };
-    const el = resolve(name);
-    if (!KEEP_NS.has(el.uri) || DROP.has(el.cn)) { startSkip(); continue; }
-    let kept_ = "", drop = false; const seen = new Set();
-    for (const { an, av, raw, decl } of attrs) {
-      const keep = () => { kept_ += " " + raw; }, strip = () => { stripped++; };
-      if (decl != null) { if (keepDecl.get(decl)) keep(); else if (decl || av) strip(); continue; }
-      const at = resolve(an);
-      if (seen.has(at.uri + " " + at.local)) throw invalid("malformed XML in the document (a repeated attribute)");
-      seen.add(at.uri + " " + at.local);
-      if (at.uri === XML_NS) { if (["id", "lang", "space"].includes(at.local)) keep(); else strip(); continue; }
-      if (!KEEP_NS.has(at.uri)) { strip(); continue; }
-      const loc = at.local;
-      if (loc === "formula" || loc === "expression" || loc.startsWith("dde-") || at.cn === "office:target-frame-name" || at.cn === "draw:engine") { strip(); continue; }
-      if (loc === "condition") { if (SAFE_CONDITION.test(av.trim())) keep(); else { strip(); if (el.cn === "style:map") drop = true; } continue; }
-      if (loc === "href") { if (safeUri(av, kept, LINK_EL.has(el.cn))) keep(); else { strip(); if (!LINK_EL.has(el.cn)) drop = true; } continue; }
-      if (at.cn === "text:url") { if (/^(https?:\/\/|mailto:)/i.test(av.trim()) && !/[\u0000-\u001f]/.test(av)) keep(); else strip(); continue; }
-      if (/(^|-)(url|uri|src|source|location)$/.test(loc)) {
-        const v = av.trim();
-        if (/^[a-z][a-z0-9+.-]*:/i.test(v.replace(/[\s\u0000-\u001f]/g, "")) || v.startsWith("/") || v.includes("..") || v.includes("\\") || v.includes("%")) { strip(); continue; }
-      }
-      if (/(address|addresses|range|ranges)$/.test(loc) && (av.includes("'#") || av.includes("://") || av.includes("#$"))) { strip(); continue; }
-      const textual = loc === "name" || loc.endsWith("-name") || ["title", "description", "label", "string-value"].includes(loc);
-      if (!textual && OFFICE_SCHEME.test(av)) { strip(); continue; }
-      keep();
-    }
-    if (drop) { startSkip(); continue; }
-    out += `<${name}${kept_}${self ? "/" : ""}>`;
+    if (tok.startsWith("<?")) onInstruction(scan, tok, m.index);
+    else if (!name) onText(scan, tok);
+    else if (m[2] === "/") onEndTag(scan, tok, name);
+    else onStartTag(scan, name, m[4] || "", m[5] === "/");
   }
-  if (pos !== text.length || open.length || roots !== 1) throw invalid("malformed XML in the document");
-  return { xml: out, stripped };
+  if (pos !== text.length || scan.open.length || scan.roots !== 1) throw invalid("malformed XML in the document");
+  return { xml: scan.out, stripped: scan.stripped };
 }
 const dec = b => (typeof TextDecoder !== "undefined" ? new TextDecoder("utf-8", { fatal: true }).decode(b) : Buffer.from(b).toString("utf8"));
 function clean(entries) {

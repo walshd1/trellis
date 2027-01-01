@@ -84,11 +84,6 @@ const QuickAdd = (() => {
     take(/(?<=\s)[#+]([A-Z]{2,})(?=\s)/g, mm => { if (!TW_VT.includes(mm[1])) return false; warn(`+${mm[1]} is a virtual tag; it is computed, not set`); });
     let explicitDue = false, dueVal = null, repeatRule = null, pendingRem = [];
     const setDue = v => { dueVal = v; explicitDue = true; };
-    const valStr = (v, withDefault) => {
-      const date = v.date || resolveTimeOnly(v.time, C);
-      const time = v.time || (withDefault && C.settings.defaultDueTime) || null;
-      return ymd(date) + (time ? "T" + time : "");
-    };
 
     // Greedy sigil names: "+Multi Word Project" matches the longest existing name.
     const takeGreedy = (sigil, names, onMatch, onSingle) => {
@@ -212,8 +207,8 @@ const QuickAdd = (() => {
           const got = readDate(after); // as /planned: reads it, so "/due:friday, then" works too
           if (!got.v) { warn(`Couldn't read the ${key} date "${got.first}"`); keyRe.lastIndex = vStart; continue; }
           if (key === "due") setDue(got.v);
-          else if (key === "start") r.start = valStr(got.v, false);
-          else r.reviewAt = valStr(got.v, false);
+          else if (key === "start") r.start = valStr(got.v, false, C);
+          else r.reviewAt = valStr(got.v, false, C);
           splice(start, vStart + got.end); keyRe.lastIndex = start; continue;
         }
         const val = (after.match(/^\S+/) || [""])[0];
@@ -470,55 +465,15 @@ const QuickAdd = (() => {
     };
     DIALECT[mode]();
 
-    // ---- resolve due + repeat ----
+    // ---- what the tokens say together ----
     if (repeatRule) r.recurrence = repeatRule;
     if (r.recurrence) r.recurrence = repeatDefaults(r.recurrence, opts);
-    if (dueVal) r.due = valStr(dueVal, true);
-    else if (repeatRule && repMods.start) {
-      // "every monday starting dec 1": first occurrence on or after the start date
-      const sd = repMods.start.date || resolveTimeOnly(repMods.start.time, C);
-      const d = repeatRule.freq === "hour" ? sd : firstOcc(repeatRule, sd);
-      r.due = valStr({ date: d, time: repMods.start.time || null }, true);
-    } else if (repeatRule) {
-      let d = firstOcc(repeatRule, C.today), time = null;
-      if (repeatRule.freq === "hour") { const h = C.now.getHours() + 1; if (h > 23) d = addD(C.today, 1); time = `${pad(h % 24)}:00`; }
-      r.due = valStr({ date: d, time }, true);
-    }
-    if (dueVal && repeatRule && !dueVal.date && dueVal.time) {
-      // time-only + repeat: first occurrence at that time that is still ahead
-      let d = firstOcc(repeatRule, C.today);
-      if (ymd(d) === ymd(C.today) && dueVal.time <= hm(C.now)) d = firstOcc(repeatRule, addD(C.today, 1));
-      r.due = ymd(d) + "T" + dueVal.time;
-    }
-    if (repeatRule && (repMods.until || repMods.count || repMods.period)) {
-      const rr = r.recurrence = Object.assign({}, r.recurrence);
-      if (repMods.count) { rr.ends = { type: "after", count: repMods.count }; rr.occurrence = 1; }
-      else if (repMods.until) rr.ends = { type: "on", date: repMods.until };
-      else {
-        const base = toDate((r.due || ymd(C.today)).slice(0, 10)); const n = repMods.period.n, u = repMods.period.unit;
-        const end = u === "day" ? addD(base, n) : u === "week" ? addD(base, 7 * n) : u === "month" ? addM(base, n) : addM(base, 12 * n);
-        rr.ends = { type: "on", date: ymd(addD(end, -1)) };
-      }
-    }
-    // Deadline ({date} in every mode, !date in superprod): the deadline is the due date; an ordinary date then becomes the planned date.
-    if (deadlineVal) {
-      if (r.due && !plannedVal) plannedVal = toDate(r.due) && { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
-      r.due = valStr(deadlineVal, true);
-    }
-    // Todoist's ordinary date and Super Productivity's @date are "do dates": they become the planned date, and only a
-    // deadline token sets due. Repeating tasks keep the date as due, because repeats advance the due date.
-    if ((opts.plainDate === "due" || opts.plainDate === "planned" ? opts.plainDate === "planned" : mode === "todoist" || mode === "superprod") && !deadlineVal && !plannedVal && r.due && !r.recurrence) {
-      plannedVal = mode === "todoist" && dueVal ? dueVal : { date: sod(toDate(r.due)), time: r.due.length > 10 ? r.due.slice(11, 16) : null };
-      delete r.due;
-    }
-    if (plannedVal) r.planned = valStr(plannedVal, mode === "todoist");
+    const dates = { dueVal, repeatRule, repMods, deadlineVal, plannedVal };
+    setDueDate(r, dates, C);
+    if (repeatRule) setRepeatEnd(r, repMods, C);
+    setPlannedDate(r, dates, mode, opts, C);
     if (sectionReq) resolveSection(r, sectionReq, projects);
-    // TickTick time range: start and end on the typed day (today if none); the task is due that day.
-    if (r.__range) {
-      const [a, b] = r.__range; delete r.__range;
-      const day = r.due ? r.due.slice(0, 10) : ymd(C.today), hhmm = m => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
-      r.start = `${day}T${hhmm(a)}`; r.end = `${day}T${hhmm(b)}`; r.estimate = b - a; r.due = day;
-    }
+    if (r.__range) blockTime(r, C);
     const putBack = remindersOf(r, pendingRem, C);
     if (r.__putBack) { putBack.push(...r.__putBack); delete r.__putBack; }
     r.title = restore((s + " " + putBack.join(" ")).replace(/\s+/g, " ").trim());
@@ -529,6 +484,56 @@ const QuickAdd = (() => {
 
     r.chips = chipsOf(r, projects, areas, deadlineVal, C).concat(r.chips);
     return r;
+  }
+
+  /** A typed date and time ({date, time}) as a field value; withDefault: with the default due time when it has none. */
+  function valStr(v, withDefault, C) {
+    const date = v.date || resolveTimeOnly(v.time, C), time = v.time || (withDefault && C.settings.defaultDueTime) || null;
+    return ymd(date) + (time ? "T" + time : "");
+  }
+  /** A field value as {date, time}. */
+  const whenOf = s => ({ date: sod(toDate(s)), time: s.length > 10 ? s.slice(11, 16) : null });
+  /** The due date: the typed one, or the first day of the repeat. */
+  function setDueDate(r, { dueVal, repeatRule: rule, repMods: { start } }, C) {
+    if (dueVal && rule && !dueVal.date && dueVal.time) { // a time only: the first occurrence at that time that is still ahead
+      let d = firstOcc(rule, C.today);
+      if (ymd(d) === ymd(C.today) && dueVal.time <= hm(C.now)) d = firstOcc(rule, addD(C.today, 1));
+      r.due = ymd(d) + "T" + dueVal.time;
+    } else if (dueVal) r.due = valStr(dueVal, true, C);
+    else if (rule && start) { // "every monday starting dec 1": the first occurrence on or after the start date
+      const sd = start.date || resolveTimeOnly(start.time, C);
+      r.due = valStr({ date: rule.freq === "hour" ? sd : firstOcc(rule, sd), time: start.time || null }, true, C);
+    } else if (rule) {
+      let d = firstOcc(rule, C.today), time = null;
+      if (rule.freq === "hour") { const h = C.now.getHours() + 1; if (h > 23) d = addD(C.today, 1); time = `${pad(h % 24)}:00`; }
+      r.due = valStr({ date: d, time }, true, C);
+    }
+  }
+  /** When a repeat ends: "for 5 times", "until mar 1" or "for 2 weeks" (counted from the due date). */
+  function setRepeatEnd(r, { until, count, period }, C) {
+    if (!until && !count && !period) return;
+    const rr = r.recurrence = Object.assign({}, r.recurrence);
+    if (count) { rr.ends = { type: "after", count }; rr.occurrence = 1; return; }
+    if (until) { rr.ends = { type: "on", date: until }; return; }
+    const base = toDate((r.due || ymd(C.today)).slice(0, 10)), { n, unit } = period;
+    const end = unit === "day" ? addD(base, n) : unit === "week" ? addD(base, 7 * n) : addM(base, unit === "month" ? n : 12 * n);
+    rr.ends = { type: "on", date: ymd(addD(end, -1)) };
+  }
+  /** The planned date. A deadline token ({date} in every mode, !date in superprod) is the due date, and an ordinary date then
+   *  becomes the planned one. Todoist's ordinary date and Super Productivity's @date are "do dates" (or as opts.plainDate
+   *  says): planned too, unless the task repeats, because repeats advance the due date. */
+  function setPlannedDate(r, { dueVal, deadlineVal, plannedVal }, mode, opts, C) {
+    const todoist = mode === "todoist", isDoDate = /^(due|planned)$/.test(opts.plainDate) ? opts.plainDate === "planned" : todoist || mode === "superprod";
+    if (deadlineVal) {
+      if (r.due && !plannedVal) plannedVal = toDate(r.due) && whenOf(r.due);
+      r.due = valStr(deadlineVal, true, C);
+    } else if (isDoDate && !plannedVal && r.due && !r.recurrence) { plannedVal = todoist && dueVal ? dueVal : whenOf(r.due); delete r.due; }
+    if (plannedVal) r.planned = valStr(plannedVal, todoist, C);
+  }
+  /** TickTick's time range (r.__range: minutes of the day): start and end on the typed day (today if none); the task is due that day. */
+  function blockTime(r, C) {
+    const [a, b] = r.__range, day = r.due ? r.due.slice(0, 10) : ymd(C.today), at = m => `${day}T${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+    delete r.__range; r.start = at(a); r.end = at(b); r.estimate = b - a; r.due = day;
   }
 
   /** The section a /section: token names (req {name, raw}): within r's project, or the one project that has a section of

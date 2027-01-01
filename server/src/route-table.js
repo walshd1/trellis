@@ -5,7 +5,7 @@
  * look at a path: the inbound gate (src/inbound-routes.js) has already refused what no surface declares.
  *
  * Loaded by: src/admin/routes.js, src/account-routes.js, src/account-orgs.js, src/devices.js, src/connect.js,
- * src/push-hooks.js, src/spaces.js, src/space-e2e.js. Tests: test/route-table.test.js, test/router-rows.test.js.
+ * src/push-hooks.js, src/spaces.js, src/space-e2e.js, src/cluster/control-api.js, src/edge-status.js. Tests: test/route-table.test.js, test/router-rows.test.js.
  */
 
 /** rows: [{on: "GET sessions/:id" ("*" for any method, "PUT|POST" for several), params: {id: /^…$/} (what a ":name" part

@@ -360,7 +360,7 @@ jobs to `--shard-by-time`, align the `all-tiers` action pins, and decide when cr
 
 **Checked** (2027-01-01): every function in `app/js`, `app/src`, `server/src` and the scripts, with `node scripts/complexity.js`: the
 number of ways through each one. Files are split by feature already; what is hard to follow is a small number of functions
-that do many jobs. 687 of about 42,000 have more than 20 paths and 80 more than 50. `scripts/complexity.test.js` holds new functions
+that do many jobs. 687 of about 42,000 had more than 20 paths and 80 more than 50; after FN-02 to FN-05 it is 599 and none. `scripts/complexity.test.js` holds new functions
 to 20 and lets the others only shrink.
 
 **How to split one:** first check that tests reach its branches (add the missing ones in a commit before), then move the text
@@ -369,10 +369,10 @@ without rewording it, so the change can be reviewed as a move. Persisted names, 
 | Id | What | Shape to give it | State |
 |---|---|---|---|
 | FN-01 | `/admin/api` (247 paths) and `/account/api` (99) | A table of routes (`server/src/route-table.js`) that says who may use each, one handler per row, handlers grouped by topic | **Done:** `server/src/admin/`, `server/src/account-routes.js`; ADR-01…04, ACR-01…04, RTB-01…03 |
-| FN-02 | The other server routers: `devices.js` `route`, `account-orgs.js` `route`, `space-e2e.js`, `handlers/records.js` `records`, `connect.js` `manage`, `cluster/proxy.js`, `cluster/node.js`, `cluster/control.js` | As FN-01; the /v1 families keep `route-handlers.js` and get one handler per gate entry | Open |
-| FN-03 | `mcp.js` `callTool`, `caldav.js` `handle`, `native-shell.js` `route` | A map from the tool, method or link to its handler | Open |
-| FN-04 | Merge and sync: `delta.js`, `sync-delta.js` `encSync`, `roster.js` `apply` and `linearise` | Named steps of one pass; needs the fuzz and convergence suites green at every step | Open |
-| FN-05 | Parsers and validators: `edgeless-model.js` `validateElement`, `odf.js` `filterXml`, `docmodel.js` `inline` and `parseBlocks`, `editor-core.js` `parseLines`, `google-tasks.js` `runList`, `sources.js` `planSource`, `integrations.js` `applyPatch` | One function per element or block type, looked up by type | Open |
+| FN-02 | The other server routers: `devices.js` `route`, `account-orgs.js` `route`, `space-e2e.js`, `handlers/records.js` `records`, `connect.js` `manage`, `cluster/proxy.js`, `cluster/node.js`, `cluster/control.js` | As FN-01; the /v1 families keep `route-handlers.js` and get one handler per gate entry | **Done:** each router is a table or named steps; `server/test/router-rows.test.js` and `router-access.test.js` hold who may do what |
+| FN-03 | `mcp.js` `callTool`, `caldav.js` `handle`, `native-shell.js` `route` | A map from the tool, method or link to its handler | **Done:** a map from the name to its handler |
+| FN-04 | Merge and sync: `delta.js`, `sync-delta.js` `encSync`, `roster.js` `apply` and `linearise` | Named steps of one pass; needs the fuzz and convergence suites green at every step | **Done:** named steps of one pass; old and new compared on generated input |
+| FN-05 | Parsers and validators: `edgeless-model.js` `validateElement`, `odf.js` `filterXml`, `docmodel.js` `inline` and `parseBlocks`, `editor-core.js` `parseLines`, `google-tasks.js` `runList`, `sources.js` `planSource`, `integrations.js` `applyPatch` | One function per element or block type, looked up by type | **Done:** one function per element, block or rule; old and new compared on generated input |
 
 ## Start-up minimum
 
