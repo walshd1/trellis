@@ -8,7 +8,7 @@
  * loopback / private address unless TRELLIS_CLUSTER_ALLOW_HTTP=1: net.plainHttpOk) came from a routing proxy or the control
  * node: its X-Trellis-Client-IP (validated) becomes the client address for rate limits and the audit log, its
  * X-Request-Id is echoed, its X-Forwarded-Proto / -Host are believed, and the control node's X-Trellis-Admin-Actor opens
- * the library, device, space, audit, hosted-account, billing and feature routes of the admin API (src/admin.js current). A wrong token is refused (403
+ * the library, device, space, audit, hosted-account, billing and feature routes of the admin API (src/admin/sessions.js current). A wrong token is refused (403
  * bad_node_token) and counted; without the header those client headers are removed before anything reads them.
  *
  * Ownership and moves. DATA_DIR/_cluster.json (replicated to the node's standby) keeps {away: {ns: {to, move, at,

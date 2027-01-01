@@ -1,5 +1,5 @@
 "use strict";
-/* Single sign-on for the server administrator (package l-auth; src/oidc.js, src/admin.js oidcRoute). Against a local fake
+/* Single sign-on for the server administrator (package l-auth; src/oidc.js, src/admin/single-sign-on.js oidcRoute). Against a local fake
    identity provider (discovery, JWKS, token endpoint with a PKCE check); never a real provider or real credentials.
 
    LO-01  good flow (RS256): start → the provider's URL with state, nonce, S256 challenge; callback → the token exchange with

@@ -66,8 +66,8 @@ describe("inbound gate: route coverage", () => {
     const scan = (file, re, set, label) => { for (const m of read(file).matchAll(re)) if (!set.has(m[1])) missing.push(`${label} "${m[1]}" (${file})`); };
     const V1_FILES = ["app.js", "v1.js", "handlers/attachments.js", "handlers/records.js", "handlers/secrets.js", "devices.js", "spaces.js", "space-e2e.js", "space-collab.js", "space-share.js", "integrations.js", "push-hooks.js", "event-stream.js", "blob-store.js", "int-nextcloud.js", "int-chat-notify.js", "int-ws.js", "int-omniproject.js", "imap-watch.js", "int-gov-notify.js", "webdav-proxy.js", "oauth-google.js", "publish.js", "models.js", "areas-sections.js", "int-suites.js", "signal.js", "live.js"];
     for (const f of V1_FILES) scan(f, /\b(?:seg|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, v1, "/v1 segment");
-    for (const f of ["admin.js", "edge.js", "edge-status.js", "edge-reports.js", "billing.js"]) scan(f, /\bpart\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, new Set([...adm, ...acc]), "/admin/api segment");
-    for (const f of ["accounts.js", "account-orgs.js"]) scan(f, /\b(?:part|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, acc, "/account/api segment");
+    for (const f of ["edge.js", "edge-status.js", "edge-reports.js", "billing.js"]) scan(f, /\bpart\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, new Set([...adm, ...acc]), "/admin/api segment"); // src/admin/routes.js is a table: admin-routes.test.js ADR-03
+    for (const f of ["accounts.js", "account-routes.js", "account-orgs.js"]) scan(f, /\b(?:part|sub)\[\d\]\s*[!=]==?\s*["']([a-z0-9][a-z0-9_.-]*)["']/g, acc, "/account/api segment");
     // literal paths compared in the request entry and the public routes
     const all = new Set(TABLE.map(e => e.pattern));
     assert.ok((read("request-stages.js").match(/\bp === "\//g) || []).length > 10 && (read("request-stages.js").match(/\bp\.startsWith\("\//g) || []).length > 3, "the request stages compare literal paths (src/request-stages.js)");

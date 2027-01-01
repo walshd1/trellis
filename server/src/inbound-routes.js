@@ -100,7 +100,7 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
 
   /* ---------------- server administration (same origin; a session and CSRF token) ---------------- */
   add("GET", "/admin"); add("GET", "/admin/app.js"); add("GET", "/admin/app.css");
-  add("GET", "/admin/oidc/start", { q: "*", why: "OIDC sign-in start (src/admin.js oidcRoute)" });
+  add("GET", "/admin/oidc/start", { q: "*", why: "OIDC sign-in start (src/admin/single-sign-on.js oidcRoute)" });
   add("GET POST", "/admin/oidc/callback", { q: "*", body: raw({ ct: ["application/x-www-form-urlencoded", "none"], max: 64 * 1024 }), why: "the identity provider's redirect (code, state, error …): state, nonce and PKCE are checked by src/oidc.js" });
   add("GET", "/admin/oidc/jwks.json");
   add("POST", "/admin/oidc/backchannel-logout", { body: raw({ ct: ["application/x-www-form-urlencoded"], max: 64 * 1024 }), why: "a signed logout token (src/int-gov-oidc.js verifies it)" });
@@ -116,10 +116,10 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", A + "/passkeys"); add("PATCH", A + "/passkeys/:id", { body: J(S.obj({ name: S.str({ max: 200, nfc: true }) }), 16 * 1024) });
   add("DELETE", A + "/passkeys/:id", { body: ADMIN_PASS("step-up fields (a current second factor: code or assertion)", "code") });
   add("POST", A + "/logout", { body: EMPTY });
-  add("POST", A + "/totp/:step", { params: { step: /^(?:new|confirm)$/ }, body: J(S.obj({ code: S.str({ max: 32 }), password: S.str({ max: 1024 }), assertion: S.any("a passkey assertion for the step-up (src/admin.js stepUp; src/webauthn.js checks it)") }), 16 * 1024) });
+  add("POST", A + "/totp/:step", { params: { step: /^(?:new|confirm)$/ }, body: J(S.obj({ code: S.str({ max: 32 }), password: S.str({ max: 1024 }), assertion: S.any("a passkey assertion for the step-up (src/admin/second-factor.js stepUp; src/webauthn.js checks it)") }), 16 * 1024) });
   add("POST", A + "/recovery-codes", { body: ADMIN_PASS("step-up fields (password or a second factor)", "code") });
   add("GET", A + "/sessions"); add("DELETE", A + "/sessions/:id", { body: EMPTY });
-  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin.js checks each)", "name", "password") });
+  add("GET POST", A + "/admins", { body: ADMIN_PASS("a new administrator (name, password; src/admin/operators.js checks each)", "name", "password") });
   add("DELETE", A + "/admins/:id", { body: EMPTY });
   add("POST", A + "/admins/:id/policy", { body: J(S.obj({ requirePhishingResistant: S.bool() }), 16 * 1024) });
   add("GET PUT POST", A + "/settings", { body: ADMIN_PASS("the server-wide sign-in policy", "requirePhishingResistant") });

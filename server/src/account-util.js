@@ -80,7 +80,7 @@ const mac = (key, ...parts) => crypto.createHmac("sha256", key).update(parts.joi
 
 /* ---------- passphrases ---------- */
 const scryptAsync = (pw, salt, len, opts) => new Promise((resolve, reject) => crypto.scrypt(pw, salt, len, opts, (e, k) => (e ? reject(e) : resolve(k))));
-/** A passphrase → "scrypt$N$r$p$salt$hash" (base64url), the format of src/admin.js hashPassword. */
+/** A passphrase → "scrypt$N$r$p$salt$hash" (base64url), the format of src/admin/account-file.js hashPassword. */
 async function hashPassphrase(pw) {
   const salt = crypto.randomBytes(16);
   const h = await scryptAsync(String(pw).normalize("NFC"), salt, 32, SCRYPT);

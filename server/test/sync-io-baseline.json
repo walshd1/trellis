@@ -3,7 +3,7 @@
   "files": {
     "account-orgs.js": 2,
     "accounts.js": 2,
-    "admin.js": 2,
+    "admin/account-store.js": 1,
     "audit-log.js": 21,
     "backup.js": 30,
     "billing-config.js": 1,
