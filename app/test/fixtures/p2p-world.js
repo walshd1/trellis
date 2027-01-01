@@ -60,8 +60,8 @@ async function attach(D, ops) {
   D.meta.all = D.meta.all || (() => Object.assign({}, D.m));
   D.ring = TSY.Keyring({}); await D.ring.channel(CH).setKey(1, raw);
   D.roster = R.create(CH); await D.roster.add(ops);
-  D.hooks = {};
-  D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, crypto: wc, clock: D.crdt.clock,
+  D.hooks = {}; D.sigs = [];
+  D.ps = PS.create({ ch: CH, gid: GID, batches: opts.storeCap && opts.storeCap(D) ? PS.memoryBatches({ perNode: opts.storeCap(D) }) : undefined, store: D.Store, oplog: D.crdt.oplog, meta: D.meta, node: D.crdt.node, identity: D.id, ring: D.ring, key: async () => key, roster: D.roster, onSig: (m, from) => D.sigs.push([m.to, m.blob, from]), crypto: wc, clock: D.crdt.clock,
     buildSnapshot: () => build(D), mergeSnapshot: snap => { const local = build(D); const merged = SM.mergeSnapshots(local, Object.assign({ format: "trellis-sync", version: 1 }, snap), { now: D.now() }).snapshot; apply(D, merged, local); },
     applyRemote: o => D.Store.applyRemote(o), settings: () => D.S.settings, now: D.now, onApplied: keys => { if (opts.onApplied) opts.onApplied(D, keys); },
     // step P5 (app/test/p2p-gc.test.js): this device collects tombstones under the watermark; staleness; legacy participants
