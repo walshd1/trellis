@@ -5,10 +5,14 @@
      A11YG-02 the calendar month view is an ARIA grid: column headers, aria-selected, aria-current="date", one Tab stop
               (roving tabindex) and arrows / Home / End / PageUp / PageDown between days (js/calendar/calendar-page.js);
      A11YG-03 whiteboard shapes move (arrows, Shift: 10) and resize (Alt + arrows, Shift: 10) from the keyboard, Tab reaches
-              them, and the live region says the new position or size (js/whiteboard/edgeless.js).
+              them, and the live region says the new position or size (js/whiteboard/edgeless.js);
+     A11YG-04 forced colours (Windows high contrast): only a finished task shows a tick, in its row's round check button;
+     A11YG-05 phone and tablet width: the closed menu is out of the Tab order (keyboard, switch and voice control), opens
+              with focus inside, and is out again once closed.
    Run: NODE_PATH=/path/to/node_modules node app/test/a11y-gaps.smoke.js   (ONLY=A11YG-02 runs one) */
 "use strict";
 const { browserType } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { until } = require("./wait-lib.js");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
 let n = 0; const fails = []; let browser;
@@ -138,6 +142,43 @@ const T = async (id, fn) => {
     await key("Alt+Shift+ArrowLeft"); await key("Alt+ArrowUp"); e = await el("s1"); ok(Math.round(e.w) === 111 && Math.round(e.h) === 89, "Alt+Left / Alt+Up shrink it");
     await key("Control+z"); e = await el("s1"); ok(Math.round(e.h) === 90, "a keyboard resize is one undo step");
     ok(await ev(() => document.activeElement && document.activeElement.closest(".edg") !== null), "focus stays on the board");
+  });
+
+  /* The tick is hidden by a transparent colour, which forced colours replace: a task not done would look done. */
+  await T("A11YG-04", async ({ p, ok, ev }) => {
+    const ids = await ev(() => { const a = createTask({ title: "Still open" }).id, b = createTask({ title: "Finished" }).id; go("inbox"); return { a, b }; });
+    await until(p, ids => document.querySelectorAll(`#viewBody .row[data-id="${ids.a}"], #viewBody .row[data-id="${ids.b}"]`).length === 2, ids);
+    /** Both ticks' visibility. The second row gets the class every done row carries in the same step, so a redraw cannot take it off in between. */
+    const ticks = () => ev(ids => { const row = id => document.querySelector(`#viewBody .row[data-id="${id}"]`); row(ids.b).classList.add("is-done"); return [ids.a, ids.b].map(id => getComputedStyle(row(id).querySelector(".check svg")).visibility); }, ids);
+    await p.emulateMedia({ forcedColors: "active" });
+    ok(await ev(() => matchMedia("(forced-colors: active)").matches), "forced colours are on");
+    const on = await ticks();
+    ok(on[0] === "hidden", "an open task shows no tick: " + on[0]);
+    ok(on[1] === "visible", "a finished task shows its tick: " + on[1]);
+    await p.emulateMedia({ forcedColors: "none" });
+    ok((await ticks()).every(v => v === "visible"), "the tick is drawn as before without forced colours (the hover tick still works)");
+  });
+
+  await T("A11YG-05", async ({ p, ok, ev }) => {
+    const inMenu = () => ev(() => !!document.activeElement.closest("#side"));
+    /** Waits until the slide has ended and the menu is "visible" or "hidden". */
+    const menuIs = v => until(p, v => { const m = document.getElementById("side"); return getComputedStyle(m).visibility === v && !m.getAnimations().length; }, v);
+    /** Press Tab n times from the top of the page; returns how many of the stops were inside the menu. */
+    const stopsInMenu = async n => { await ev(() => { document.body.tabIndex = -1; document.body.focus(); document.body.removeAttribute("tabindex"); }); let c = 0; for (let i = 0; i < n; i++) { await p.keyboard.press("Tab"); if (await inMenu()) c++; } return c; };
+    for (const [name, width] of [["phone", 390], ["tablet", 800]]) {
+      await p.setViewportSize({ width, height: 844 }); await ev(() => { setNavOpen(false); go("inbox"); }); await menuIs("hidden");
+      const closed = await stopsInMenu(12);
+      ok(closed === 0, name + ": no Tab stop inside the closed menu: " + closed);
+      // a busy computer can reach the focus call before it has drawn a frame: the menu must take the focus from the first moment
+      ok(await ev(() => { const m = document.getElementById("side"); m.classList.add("open"); m.querySelector(".nav").focus(); const got = m.contains(document.activeElement); document.activeElement.blur(); m.classList.remove("open"); return got; }), name + ": the menu can take the focus the moment it opens"); await menuIs("hidden");
+      await ev(() => setNavOpen(true)); await until(p, () => !!document.activeElement.closest("#side"));
+      ok(await inMenu(), name + ": opening the menu moves focus into it");
+      await p.keyboard.press("Tab"); ok(await inMenu(), name + ": Tab moves on inside the open menu");
+      await p.keyboard.press("Escape"); await menuIs("hidden");
+      ok(!await inMenu() && await stopsInMenu(12) === 0, name + ": Esc closes it and it leaves the Tab order again");
+    }
+    await p.setViewportSize({ width: 1280, height: 860 }); await menuIs("visible");
+    ok(await stopsInMenu(6) > 0, "desktop: the sidebar stays in the Tab order");
   });
 
   await browser.close();

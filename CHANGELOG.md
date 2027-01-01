@@ -163,6 +163,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- **Accessibility:** in Windows high contrast every unfinished task showed a tick, as if it were done; on phones and
+  tablets the closed menu could still be reached with Tab, a switch or voice control, about 100 invisible stops. Tests:
+  A11YG-04, A11YG-05. Everything else found is in `docs/ACCESSIBILITY-AUDIT-2027-01.md`.
 - Server: watching a mail folder no longer logs an unhandled error when the mail server closes the connection as the wait for new mail
   starts. Test: W13I-15.
 - A click was lost when the page redrew between press and release (a sync, a part of the app that had just loaded). Redraws now wait for

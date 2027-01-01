@@ -46,6 +46,8 @@ axe runs on:
 | A11YG-01 | Task lists are ARIA lists named after their group or page heading. Every task row is a listitem; subtasks carry `aria-level`, and `aria-posinset` / `aria-setsize` count the siblings at each level. The roles are there again after a re-render (they are part of the rendered markup). |
 | A11YG-02 | The calendar month view is an ARIA grid: 7 column headers, 42 gridcells, one `aria-selected` day, `aria-current="date"` on today and a single Tab stop. Arrows, Home / End, Ctrl+Home / End, PageUp / PageDown and Shift+PageUp / PageDown move between days, and Enter keeps the focus on the day. |
 | A11YG-03 | Tab reaches whiteboard shapes. Arrow keys move the selected shape (Shift: 10 units), and Alt + arrow keys resize it (Shift: 10 units). The live region announces the new position or size, and a keyboard resize is one undo step. |
+| A11YG-04 | With forced colours (Windows high contrast), only a finished task shows a tick in its round button. |
+| A11YG-05 | At phone and tablet width the closed menu is out of the Tab order; it opens with focus inside, and Esc takes it out again. |
 
 **List markup** (`node app/test/list-markup.smoke.js`)
 

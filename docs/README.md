@@ -36,6 +36,7 @@ hand. `scripts/docs-index.test.js` checks that every file under `docs/` has a ro
 | `MOTIVATION.md` | Living | The evidence behind check-ins, rewards and the coach, what is a guess, and what check-ins look at |
 | `ACCESSIBILITY.md` | Living | What is tested for accessibility and the known gaps |
 | `ACCESSIBILITY-CONFORMANCE.md` | Living | WCAG 2.2 AA self-assessment |
+| `ACCESSIBILITY-AUDIT-2027-01.md` | Record | Measurements for keyboard, switch, voice, low vision and neurodivergent users, and the plan for the fixes |
 
 ## Guides for contributors
 

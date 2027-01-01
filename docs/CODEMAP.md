@@ -2531,7 +2531,7 @@ Trellis calendar page
 
 - Loads: lazy, loaded by `js/calendar/calendar.js Lazy.group("calendar")`; The calendar page split out of js/calendar/calendar.js (deferred-items wave): grids, toolbar, Plan panel, drag on the grid and styles, the Lazy group "calendar" (no switch; idle or first draw). State, items, mutations, the route and the tc-mode / tc-day / tc-nav handlers stay at start-up.
 - Defines: `calByDay`, `calTitle`, `calToolbar`, `calChip`, `calUniq`, `calMonthHTML`, `calDayList`, `calFlowSlices`, `calShadeHTML`, `calFlowBlockHTML`, `calCapHTML`, `calCapBase`, `calLayout`, `calBlockHTML`, `calDueHTML`, `calWeekHTML`, `calPlanList`, `calPlanHTML`, `calScheduleHTML`, `calColAt`, `calMinAt`, `calBindPointer`, `calBindDnD`, `calBindKeys`, `calGridKey`, `calBindGridKeys`, `calPageAfter`, `calPrio`, `calSort`, `calKindLabel`, `calHM`, `calSpentMin`, `CAL_PLAN_CAP`, `calDragInfo`, `calLastNarrow`, `calSwallowClick`, `calResizeT`
-- Tests: a11y-gaps.smoke.js, calendar-lazy.smoke.js, features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js
+- Tests: a11y-gaps.smoke.js, calendar-lazy.smoke.js, features.smoke.js, html-tag.smoke.js, inbound-coverage.test.js, ui-calendar.smoke.js
 
 <a id="f-js-calendar-external-calendars-ui-js"></a>
 ### js/calendar/external-calendars-ui.js
