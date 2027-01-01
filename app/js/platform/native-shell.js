@@ -535,7 +535,7 @@ const W13D_NATIVE = (() => {
   /** After a save: write the snapshot, or remove it while App Lock is on (no data leaves the app then). */
   async function writeSnapshot({ appGroup, lockOn, lists }) {
     // "locked" tells the Get tasks intent to answer "Unlock Trellis first" (it holds no data)
-    if (lockOn) { try { await appGroup.remove("snapshot"); } catch (e) { /* none yet */ } await appGroup.write("locked", "1").catch(() => {}); return false; }
+    if (lockOn) { try { await appGroup.remove("snapshot"); } catch (e) { await appGroup.write("snapshot", JSON.stringify(snapshotOf(null))); } await appGroup.write("locked", "1").catch(() => {}); return false; }
     await appGroup.write("snapshot", JSON.stringify(snapshotOf(lists)));
     await appGroup.remove("locked").catch(() => {});
     return true;

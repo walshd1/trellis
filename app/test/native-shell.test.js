@@ -272,6 +272,9 @@ function api(over = {}, locked = () => false, step = 100) {
     lock = true; w.snap(); await tick(60);
     assert.strictEqual(writes.filter(w => w[0] === "snapshot").length, 1, "App Lock on: no snapshot"); assert.ok(removes.includes("snapshot"), "and the old one is removed");
     assert.deepStrictEqual(writes.slice(1).map(w => w[0]), ["locked"], "only the lock marker (no data) for the Get tasks intent");
+    // a store that refuses to remove the old one: it is overwritten with an empty one, so no title stays readable
+    appGroup.remove = async () => { throw new Error("refused"); }; writes.length = 0; w.snap(); await tick(60);
+    assert.deepStrictEqual(writes.map(w => w[0]), ["snapshot", "locked"]); assert.strictEqual(Object.values(writes[0][1].lists).flat().length, 0, "emptied");
   });
 
   await ok("W13N-11 SP-FD08 desktop close warning: a finished day quits at once; an unfinished one waits, asks, then quits or stays; stale ids are ignored", async () => {
