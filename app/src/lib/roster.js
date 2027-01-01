@@ -378,7 +378,7 @@ function mayRemove(/** @type {any} */ st, /** @type {any} */ op, /** @type {any}
 }
 /** A second, concurrent removal of t: for each of its nodes the lower cutoff of the two stands, and for equal ones the
     chain point that sorts first, so the result does not depend on which was placed first (R14-01). */
-function lowerCutoffs(/** @type {any} */ t, /** @type {[string, any][]} */ list) {
+function lowerCutoffs(/** @type {any} */ t, /** @type {any[][]} */ list) {
   /** @type {Map<string, any>} */ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
   for (const n of t.nodes) {
     const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
