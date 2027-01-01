@@ -3,9 +3,10 @@
  * LZ-11: js/core/html-tag.js loads before a group's files. Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
 "use strict";
 const { browserType: chromium, appPath } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const fs = require("fs");
 const path = require("path");
 const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
-const FIX = ["test/fixtures/lazy-a.js", "test/fixtures/lazy-b.js"];
+const FIX = ["js/test-fixtures/lazy-a.js", "js/test-fixtures/lazy-b.js"];
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
 
@@ -17,6 +18,8 @@ const T = async (id, fn, o = {}) => {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
     p.loaded = []; p.on("request", r => { const f = appPath(r.url()); if (f) p.loaded.push(f); });
     await p.route(/^https?:\/\//, r => r.abort());
+    // the page loads scripts from the app's own folders only (js/security/no-code.js), so the fixtures answer under js/
+    await p.route(/\/js\/test-fixtures\//, r => { const f = path.join(__dirname, "fixtures", path.basename(new URL(r.request().url()).pathname)); return fs.existsSync(f) ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.abort(); });
     if (o.init) await p.addInitScript(o.init);
     await p.goto(APP + "#inbox"); await ready(p);
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
@@ -88,12 +91,12 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
   });
 
   await T("LZ-06", async ({ ok, ev, wait }) => {
-    await ev(() => { Lazy.group("lzbad", { files: ["test/fixtures/lazy-missing.js"] }); Lazy.act("lzbad", "lz-bad"); });
+    await ev(() => { Lazy.group("lzbad", { files: ["js/test-fixtures/lazy-missing.js"] }); Lazy.act("lzbad", "lz-bad"); });
     ok(await ev(() => Lazy.load("lzbad").then(() => false, () => true)), "a missing file rejects");
-    ok(!(await ev(() => Lazy.loaded("lzbad"))) && (await ev(() => !document.querySelector(`link[data-lz][href="test/fixtures/lazy-missing.js"]`))), "the group is not marked loaded and its download hint is gone");
+    ok(!(await ev(() => Lazy.loaded("lzbad"))) && (await ev(() => !document.querySelector(`link[data-lz][href="js/test-fixtures/lazy-missing.js"]`))), "the group is not marked loaded and its download hint is gone");
     await ev(() => ACT["lz-bad"]()); await wait(300);
     ok(/didn't load/.test(await ev(() => document.body.innerText)), "an action stub that fails says so (om.loadFail)");
-    await ev(() => { Lazy.list().find(g => g.id === "lzbad").files = ["test/fixtures/lazy-a.js"]; });
+    await ev(() => { Lazy.list().find(g => g.id === "lzbad").files = ["js/test-fixtures/lazy-a.js"]; });
     ok(await ev(() => Lazy.load("lzbad").then(() => true, () => false)), "a failed load can be retried");
   });
 
@@ -141,10 +144,10 @@ const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).
     await ev(f => { Lazy.group("lzdep", { files: [f[0]] }); Lazy.group("lzneed", { files: [f[1]], needs: ["lzdep"] }); }, FIX);
     await ev(() => Lazy.load("lzneed"));
     ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b"]' && (await ev(() => Lazy.loaded("lzdep") && Lazy.loaded("lzneed"))), "a group's needs load first, then its own files");
-    await ev(f => { Lazy.group("lzpar", { files: [f[1], f[0]] }); }, ["test/fixtures/lazy-c.js", "test/fixtures/lazy-d.js"]);
-    const hinted = await ev(() => { const p = Lazy.load("lzpar"); const h = [...document.querySelectorAll(`link[data-lz][href^="test/"]`)].map(l => l.getAttribute("href")); return p.then(() => h); });
-    ok(JSON.stringify(hinted) === '["test/fixtures/lazy-d.js","test/fixtures/lazy-c.js"]', "every file of the group is asked for up front (download hints, in order): " + JSON.stringify(hinted));
-    ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b","d","c"]' && (await ev(() => !document.querySelector(`link[data-lz][href^="test/"]`))), "then they run in the listed order and the hints go");
+    await ev(f => { Lazy.group("lzpar", { files: [f[1], f[0]] }); }, ["js/test-fixtures/lazy-c.js", "js/test-fixtures/lazy-d.js"]);
+    const hinted = await ev(() => { const p = Lazy.load("lzpar"); const h = [...document.querySelectorAll(`link[data-lz][href^="js/test-fixtures/"]`)].map(l => l.getAttribute("href")); return p.then(() => h); });
+    ok(JSON.stringify(hinted) === '["js/test-fixtures/lazy-d.js","js/test-fixtures/lazy-c.js"]', "every file of the group is asked for up front (download hints, in order): " + JSON.stringify(hinted));
+    ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b","d","c"]' && (await ev(() => !document.querySelector(`link[data-lz][href^="js/test-fixtures/"]`))), "then they run in the listed order and the hints go");
   });
 
   await T("LZ-11", async ({ ok, ev }) => { // js/core/html-tag.js before any group's files, so they can use the html tag

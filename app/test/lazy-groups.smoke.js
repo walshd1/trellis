@@ -26,7 +26,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; ch
 let n = 0; const fails = []; let browser;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** A static server for root with control over delays: GET /__ctl?delay=ms&match=file,file&fail=a,b sets them; /__lz/<name>.js?d=ms
+/** A static server for root with control over delays: GET /__ctl?delay=ms&match=file,file&fail=a,b sets them; /js/__lz/<name>.js?d=ms
  *  answers a generated fixture that records its name in window.__elz (after d ms; 404 while <name> is in fail). hits counts
  *  requests per path + query. */
 function serve(root) {
@@ -39,7 +39,7 @@ function serve(root) {
       res.end("ok"); return;
     }
     st.hits[key] = (st.hits[key] || 0) + 1;
-    const lz = /^\/__lz\/([\w-]+)\.js$/.exec(u.pathname);
+    const lz = /^\/js\/__lz\/([\w-]+)\.js$/.exec(u.pathname);
     if (lz) {
       await sleep(+u.searchParams.get("d") || 0);
       if (st.fail.has(lz[1])) { res.writeHead(404); res.end("missing"); return; }
@@ -67,6 +67,8 @@ const T = async (id, base, fn, o = {}) => {
     p.on("pageerror", e => p.errs.push(e.message));
     p.on("console", m => { if (m.type() === "warning" || m.type() === "error") p.warns.push(m.text()); });
     if (!o.ctx || !o.ctx.serviceWorkers) await p.route(u => !String(u).startsWith(base.replace(/[^/]*$/, "")) && !String(u).startsWith("file:"), r => r.abort());
+    // on file:// the fixtures answer under js/: the page loads scripts from the app's own folders only (js/security/no-code.js)
+    if (base.startsWith("file:")) await p.route(/\/js\/test-fixtures\//, r => r.fulfill({ path: path.join(__dirname, "fixtures", path.basename(new URL(r.request().url()).pathname)), contentType: "text/javascript" }));
     if (o.init) await p.addInitScript(o.init);
     await p.goto(base + "#inbox", { waitUntil: "domcontentloaded" }); await ready(p);
     const ev = (f, a) => p.evaluate(f, a);
@@ -88,7 +90,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
 
   await T("ELZ-01", H.url, async ({ ok, ev }) => {
     // file i answers after (7 - i) * 60 ms: the first file arrives last
-    const files = [0, 1, 2, 3, 4, 5, 6].map(i => `__lz/r${i}.js?d=${(7 - i) * 60}`);
+    const files = [0, 1, 2, 3, 4, 5, 6].map(i => `js/__lz/r${i}.js?d=${(7 - i) * 60}`);
     await ev(f => Lazy.group("elz1", { files: f }), files);
     const r = await timed(ev, "elz1"); timings.reverse7 = r.ms;
     ok(JSON.stringify(await ev(() => window.__elz)) === JSON.stringify(["r0", "r1", "r2", "r3", "r4", "r5", "r6"]), "files run in the listed order although they arrive in reverse: " + JSON.stringify(await ev(() => window.__elz)));
@@ -99,7 +101,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
   });
 
   await T("ELZ-02", H.url, async ({ ok, ev }) => {
-    const dep = [0, 1, 2].map(i => `__lz/d${i}.js?d=150`), own = [0, 1, 2].map(i => `__lz/o${i}.js?d=150`);
+    const dep = [0, 1, 2].map(i => `js/__lz/d${i}.js?d=150`), own = [0, 1, 2].map(i => `js/__lz/o${i}.js?d=150`);
     await ev(([d, o]) => { Lazy.group("elz2d", { files: d }); Lazy.group("elz2", { files: o, needs: ["elz2d"] }); }, [dep, own]);
     const r = await timed(ev, "elz2"); timings.needs3plus3 = r.ms;
     ok(JSON.stringify(await ev(() => window.__elz)) === '["d0","d1","d2","o0","o1","o2"]', "the needed group's files run first, then the group's own, in order");
@@ -110,7 +112,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
 
   await T("ELZ-03", H.url, async ({ ok, ev }) => {
     await ctl("fail=f2");
-    const files = [0, 1, 2, 3].map(i => `__lz/f${i}.js?d=${i === 2 ? 50 : 120}`);
+    const files = [0, 1, 2, 3].map(i => `js/__lz/f${i}.js?d=${i === 2 ? 50 : 120}`);
     await ev(f => { Lazy.group("elz3", { files: f }); Lazy.act("elz3", "elz3-act"); }, files);
     const r = await timed(ev, "elz3");
     ok(r.err && /f2/.test(r.err), "the load rejects with the failing file: " + r.err);
@@ -126,7 +128,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
 
   await T("ELZ-04", H.url, async ({ ok, ev }) => {
     await ctl("reset=1");
-    const files = [0, 1, 2, 3, 4].map(i => `__lz/c${i}.js?d=100`);
+    const files = [0, 1, 2, 3, 4].map(i => `js/__lz/c${i}.js?d=100`);
     await ev(f => Lazy.group("elz4", { files: f }), files);
     const same = await ev(() => Lazy.load("elz4") === Lazy.load("elz4"));
     await ev(() => Promise.all([Lazy.load("elz4"), Lazy.load("elz4"), Lazy.loadAll()]));
@@ -154,7 +156,7 @@ const timed = (ev, id) => ev(id => { const t0 = performance.now(); return Lazy.l
   }
 
   await T("ELZ-06", FILE_APP, async ({ p, ok, ev }) => {
-    const FIX = ["test/fixtures/lazy-a.js", "test/fixtures/lazy-b.js"];
+    const FIX = ["js/test-fixtures/lazy-a.js", "js/test-fixtures/lazy-b.js"];
     await ev(f => Lazy.group("elz6", { files: f }), FIX);
     await ev(() => Promise.all([Lazy.load("elz6"), Lazy.load("elz6")]));
     ok(JSON.stringify(await ev(() => window.__lzOrder)) === '["a","b"]' && (await ev(() => window.__lzRuns)) === 1, "file://: the files run in order, once");
