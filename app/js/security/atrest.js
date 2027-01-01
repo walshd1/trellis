@@ -7,7 +7,8 @@
  *
  * When on, the library (tasks, projects, pages, settings, the op log) lives in IndexedDB "trellis-atrest" as sealed records
  * {id, s} (AES-256-GCM under the data key, associated data "<collection>|<id>"); automatic backups on the device are sealed
- * (js/io/backups.js); recovery snapshots stay in memory for the session (js/io/recovery-snapshots.js). The data key is
+ * (js/io/backups.js), and so are AI chats, the notifications inbox and other small stores (js/security/atrest-side.js);
+ * recovery snapshots stay in memory for the session (js/io/recovery-snapshots.js). The data key is
  * wrapped by a key derived from the lock passphrase (lib/atrest.js), and optionally also by a key derived from the lock
  * passkey's WebAuthn PRF output (addPrf / unlockPrf; the passphrase wrap stays the fallback). At start nothing is read
  * until the passphrase or that passkey opens the key (the lock screen: js/security/applock.js); S.ready stays false, so sync, reminders and backups wait.
@@ -53,7 +54,7 @@
   /* ---------------------------------------------------------------- the sealed store */
   /** A storage backend over `inner` (an IndexedDbStorage without tombstones) that seals every record with the data key
    * (resolved from kp) before it is written and opens them at init. Writes are chained so they land in order; flush()
-   * resolves once every queued write has reached IndexedDB. o: onWriteError, kind, afterInit(data) (runs after a
+   * resolves once every queued write has reached IndexedDB. o: onWriteError, kind, afterInit(data) (awaited after a
    * successful init). */
   /** @param {any} inner @param {Promise<any>} kp @param {any} [o] */
   function Sealed(inner, kp, o = {}) {
@@ -83,7 +84,7 @@
         for (const c of COLLS) await openAll(c, Object.values(d[c] || {}), out[c]);
         if (d.settings && typeof d.settings.s === "string") { try { out.settings = parse(await C.open(key, "settings|s", d.settings.s)); } catch (e) { stats.dropped++; } }
         stats.unlockMs = Date.now() - t0;
-        if (o.afterInit) o.afterInit(out);
+        if (o.afterInit) await o.afterInit(out);
         return out;
       },
       putSettings: /** @param {any} s */ s => { const json = JSON.stringify(s); return run(async () => inner.putSettings({ s: await C.seal(await K(), "settings|s", json) })); },
@@ -115,7 +116,7 @@
     return st;
   }
   /** The sealed database's backend. */
-  const sealedOver = /** @param {any} o @param {Promise<any>} kp @param {(d: any) => void} [after] */ (o, kp, after) => Sealed(TS.IndexedDbStorage({ name: C.DB, indexedDB: o.indexedDB, noMeta: !o.platform, adoptLocal: false, noTombstones: true, onWriteError: o.onWriteError }), kp, { kind: o.platform ? "indexeddb" : "local", onWriteError: o.onWriteError, afterInit: after });
+  const sealedOver = /** @param {any} o @param {Promise<any>} kp @param {(d: any) => any} [after] */ (o, kp, after) => Sealed(TS.IndexedDbStorage({ name: C.DB, indexedDB: o.indexedDB, noMeta: !o.platform, adoptLocal: false, noTombstones: true, onWriteError: o.onWriteError }), kp, { kind: o.platform ? "indexeddb" : "local", onWriteError: o.onWriteError, afterInit: after });
   /** The plain backend js/core/storage.js would choose without encryption. */
   const plainOf = /** @param {any} o */ o => TS.choose(Object.assign({}, o, { atrest: false }));
   /** Writes go to a and b; reads and the result are a's (moving the library: a is the copy that counts until the commit). */
@@ -219,8 +220,9 @@
       if (plan === "interrupted") { await dropDb(C.DB); lsSet(C.KEY, null); live.notice = "interrupted"; }
       return plainOf(o);
     }
-    live.waiting = true; hookSync();
-    return sealedOver(o, keyP, () => {
+    live.waiting = true; hookSync(); AtRestSide.start(on); // js/security/atrest-side.js
+    return sealedOver(o, keyP, async () => {
+      await AtRestSide.open(live.key);
       live.waiting = false;
       const next = C.afterUnlock(readRec()); if (next) lsSet(C.KEY, JSON.stringify(next)); // turning it off was interrupted: the sealed copy stayed whole
       erasePlain(live.key).catch(() => {});
@@ -238,7 +240,7 @@
   /** The page holds the key: flush every write, then reload so the key and the plaintext leave memory (lock). */
   async function drop() {
     if (!live.key) return false;
-    try { const s = curStore(); if (s && s.flush) await s.flush(); } catch (e) { /* reload anyway */ }
+    try { const s = curStore(); if (s && s.flush) await s.flush(); await AtRestSide.flush(); } catch (e) { /* reload anyway */ }
     try { await (W.TrellisVault && W.TrellisVault.flush && W.TrellisVault.flush()); } catch (e) { /* */ }
     live.key = null;
     if (!test.noReload) location.reload();
@@ -298,6 +300,7 @@
     live.key = key; useStore(TS.withTombstones(sealed));
     await pause("committed");
     if (plain.flush) await plain.flush();
+    AtRestSide.start(on); await AtRestSide.open(key);
     await erasePlain(key);
     return true;
   }
@@ -321,7 +324,7 @@
       if (!(await sameAs(plainOf(o), Store.state()))) throw code("verify");
       lsSet(C.KEY, null); try { bc && bc.postMessage("moved"); } catch (e) { /* */ } // commit
     } catch (e) { useStore(sealed); lsSet(C.KEY, JSON.stringify(Object.assign({}, r, { state: "on" }))); throw e; }
-    useStore(plain); live.key = null;
+    useStore(plain); live.key = null; await AtRestSide.stop();
     try { await sealed.flush(); if (sealed.clear) await sealed.clear(); if (sealed.close) await sealed.close(); } catch (e) { /* removed below */ }
     await backupsTo(false, key); await filesTo(false, key); await historyTo(false, key);
     await dropDb(C.DB);

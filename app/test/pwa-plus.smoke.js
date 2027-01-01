@@ -196,6 +196,8 @@ async function main() {
     ok("PWA-06", badge && typeof badge.n === "number", "the badge count is kept for the worker: " + JSON.stringify(badge));
     const ing = await page.evaluate(async () => { S.settings.vxIcs = (S.settings.vxIcs || []).concat([{ id: "feedT", name: "Team", url: "https://cal.example/team.ics" }]); saveSettings(); await PWASW.kv.put(window, "ics:feedT", { text: "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:e1\r\nSUMMARY:Standup\r\nDTSTART:20261202T090000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n", at: Date.now() + 1000 }); await VX.icsReady(); const n = await PWAX.ingest(); const feeds = await PWASW.kv.get(window, "feeds"); return { n, feeds }; });
     ok("PWA-06", ing.n === 1 && ing.feeds.some(f => f.id === "feedT"), "calendars the worker fetched are used, and the subscribed feeds are listed for it");
+    const none = await page.evaluate(async () => { const was = TrellisStorage.atRest; TrellisStorage.atRest = () => ({}); try { saveSettings(); await PWAX.ingest(); await PWAX.saveFeeds(); return await PWASW.kv.get(window, "feeds"); } finally { TrellisStorage.atRest = was; } });
+    ok("PWA-06", Array.isArray(none) && !none.length, "while this device's data is encrypted the worker gets no calendars to fetch");
 
     /* PWA-07 */
     await page.evaluate(() => go("settings/about"));

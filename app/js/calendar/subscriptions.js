@@ -14,7 +14,7 @@
      Calendar subscriptions by iCal URL / .ics file (SP-P11, Things 6)
      ====================================================================== */
   const ICS_KEY = "trellis-vx-ics-v1", ICS_V = 2; // entries cached before v2 (no RECURRENCE-ID overrides) are fetched again
-  let icsCache = lsGet(ICS_KEY, {});
+  const icsCache = {}, readCache = () => Object.assign(icsCache, lsGet(ICS_KEY, {})); readCache(); whenReady(readCache); // ready: with encryption at rest it opens only then
   const feeds = () => (S.settings.vxIcs = S.settings.vxIcs || []);
   /* Parsing and recurrence expansion: lib/ics-expand.js (wave 13 C, FULL-MINDWTR N2), loaded on first use. Text that
      arrives before it has loaded waits in pend and is parsed when it has. */
