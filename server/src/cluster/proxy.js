@@ -408,94 +408,161 @@ function createProxy({ cfg, logger = null, bus = null }) {
     });
   }
 
-  /** Route one client request (see the header). */
-  async function route(req, res) {
-    const rawUrl = String(req.url || "/");
-    const url = new URL("http://proxy" + (rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl));
-    const p = url.pathname;
-    const ip = clientIpOf(req);
-    // the proxy's own id always; the id of the proxy in front only as the separate upstream id, under the operator's opt-in
-    const ridIn = String(req.headers["x-request-id"] || "");
-    const ctx = { ip, ipk: ipKey(ip), rid: crypto.randomBytes(12).toString("base64url"), urid: cfg.upstreamIds && UPSTREAM_RE.test(ridIn) ? ridIn : null, ns: null, authRoute: false, secretRoute: false };
-    if (p === "/health") return send(res, 200, { ok: true, component: "proxy", mapVersion: mapc.map.version, indexEntries: index.size(), lookupMisses: counters.misses });
+  /** The proxy's own answers: /health, /ready, and 404 for the paths only the members of the cluster may use → whether it answered. */
+  function ownAnswer(res, p) {
+    if (p === "/health") { send(res, 200, { ok: true, component: "proxy", mapVersion: mapc.map.version, indexEntries: index.size(), lookupMisses: counters.misses }); return true; }
     if (p === "/ready") {
       const nodesReady = mapc.map.nodes().filter(n => health.ready(n.id)).length;
       const ok = !stopping && mapc.ready() && nodesReady > 0;
-      return send(res, ok ? 200 : 503, { ready: ok, map: mapc.ready(), mapVersion: mapc.map.version, nodesReady, stopping }, ok ? {} : { "Retry-After": "2" });
+      send(res, ok ? 200 : 503, { ready: ok, map: mapc.ready(), mapVersion: mapc.map.version, nodesReady, stopping }, ok ? {} : { "Retry-After": "2" }); return true;
     }
-    if (p === "/_cluster" || p.startsWith("/_cluster/") || p.startsWith("/cluster/") || p.startsWith("/v1/replica")) return send(res, 404, { error: "not found" });
+    if (p === "/_cluster" || p.startsWith("/_cluster/") || p.startsWith("/cluster/") || p.startsWith("/v1/replica")) { send(res, 404, { error: "not found" }); return true; }
+    return false;
+  }
+  /**
+   * The body of a request, read into memory only when something needs it and it is short enough to send twice (len: its
+   * Content-Length, 0 without one). read() → the Buffer, or null (longer: it is streamed). toForward() → what goes to the node.
+   */
+  function requestBody(req, len) {
+    const bodyless = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS" || req.method === "DELETE";
+    let body = null;
+    const read = async () => { if (body !== null) return body; body = bodyless && !len ? Buffer.alloc(0) : len <= REPLAY_MAX ? await bufferBody(req, REPLAY_MAX) : null; return body; };
+    return {
+      read,
+      async toForward() {
+        if (body === null && !bodyless && len <= REPLAY_MAX && len > 0) await read();
+        return bodyless && body === null ? Buffer.alloc(0) : body;
+      },
+    };
+  }
+
+  /* Which node a request goes to. Each finder takes r = {req, res, ctx, p (the path), m (its pattern's match), body} and
+     gives {ns, node} | {node}, null (any node will do: the node says what is wrong), or ANSWERED after it refused or
+     answered the request itself. */
+  const ANSWERED = Symbol("answered");
+  const busy = res => { send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" }); return ANSWERED; };
+  const overLimit = (res, reason, lim, ctx) => { limited(res, reason, lim, ctx); return ANSWERED; };
+
+  /** A push button's address: the namespace is in the signed token's payload (the node checks the signature). */
+  async function pushActionTarget({ ctx, m }) {
+    let v = null; try { v = safeJsonParse(Buffer.from(m[1], "base64url").toString("utf8"), { maxDepth: 2 }); } catch (e) { v = null; }
+    const target = Array.isArray(v) && NS_RE.test(String(v[0])) ? { ns: v[0], node: await nodeOfNs(v[0]) } : null;
+    ctx.authRoute = ctx.secretRoute = true;
+    return target;
+  }
+  /** A published page: by its slug's hash, like a secret. */
+  async function publishedPageTarget({ m }) {
+    const slug = decodeURIComponentSafe(m[1]);
+    const ns = index.lookup(sha(slug).slice(0, 32));
+    if (ns) return { ns, node: await nodeOfNs(ns) };
+    const a = await resolveSecret(slug);
+    return a.ns ? a : null;
+  }
+  /** Joining a shared space: by the space id in the body. */
+  async function joinTarget({ ctx, body }) {
+    const b = await body.read(); let sid = null;
+    if (b) { try { const j = safeJsonParse(b.toString("utf8"), { maxDepth: 6 }); sid = j && typeof j.spaceId === "string" && /^[A-Za-z0-9_-]{22}$/.test(j.spaceId) ? j.spaceId : null; } catch (e) { sid = null; } }
+    const ns = sid ? sha("space:" + sid) : null;
+    const target = ns ? { ns, node: await nodeOfNs(ns) } : null;
+    ctx.authRoute = true;
+    return target;
+  }
+  /** A new device's pairing request: started on a node picked by address, then followed to the node that holds it. */
+  async function pairingTarget({ req, res, ctx, m, body }) {
+    ctx.authRoute = true;
+    if (!m[1]) { await pairStart(req, res, ctx, await body.read()); return ANSWERED; }
+    let node = pairIds.get(m[1]);
+    if (!node && unknown.over(ctx.ipk)) return overLimit(res, "unknown_token", unknown, ctx);
+    if (!node) node = await findPair(m[1]);
+    if (node) return { node };
+    unknown.hit(ctx.ipk); return null;
+  }
+  /**
+   * Hosted accounts (src/accounts.js): the organisation in the path, a link token in the body, the session cookie, a
+   * passkey's user handle, else the e-mail address's lookup key; an address no node knows yet (a sign-up) goes to the node
+   * the ring picks for its key, so one address always lands on one node (accountTarget).
+   */
+  async function accountApiTarget({ req, res, ctx, p, body }) {
+    ctx.authRoute = true;
+    if (authFails.over(ctx.ipk)) return overLimit(res, "auth_fail", authFails, ctx);
+    const r = await accountTarget(req, p, await body.read());
+    if (r && r.busy) return busy(res);
+    return r && r.node ? r : null;
+  }
+  /** A Stripe webhook: by the customer its body names. */
+  async function stripeTarget({ res, body }) {
+    const cus = stripeCustomer(await body.read());
+    if (!cus) return null;
+    const a = await resolveSecret("tbc_" + cus); if (a.busy) return busy(res);
+    return a.unknown ? null : a;
+  }
+  /** A secret address (calendar feed, MCP, incoming mail and webhooks …): by the secret in the path. */
+  async function secretPathTarget({ res, ctx, m }) {
+    ctx.authRoute = ctx.secretRoute = true;
+    if (authFails.over(ctx.ipk)) return overLimit(res, "auth_fail", authFails, ctx);
+    const a = await resolveSecret(m[1]);
+    if (a.busy) return busy(res);
+    if (!a.unknown) return a;
+    return unknown.exceeded(ctx.ipk) ? overLimit(res, "unknown_token", unknown, ctx) : null;
+  }
+  /** Every other request: by the bearer or Basic credential it presents; one without goes to any node. */
+  async function credentialTarget({ req, res, ctx, p, body }) {
+    const secrets = presentedSecrets(req);
+    if (!secrets.length) return null;
+    ctx.authRoute = true;
+    if (authFails.over(ctx.ipk)) return overLimit(res, "auth_fail", authFails, ctx);
+    let target = null;
+    for (const s of secrets) {
+      const a = await resolveSecret(s);
+      if (a.busy) return busy(res);
+      if (!a.unknown) { target = a; break; }
+    }
+    if (!target) return unknown.exceeded(ctx.ipk) ? overLimit(res, "unknown_token", unknown, ctx) : null;
+    if ((p === "/v1/devices/pair/claim" || p === "/v1/devices/pair/claim/") && req.method === "POST") await pairHandOver(target, await body.read());
+    return target;
+  }
+  /** The finders with the requests they are for; the first match is asked, credentialTarget when none matches. */
+  const TARGETS = [
+    { match: p => /^\/push\/action\/([A-Za-z0-9_-]{20,400})\.[A-Za-z0-9_-]{16,40}\/?$/.exec(p), find: pushActionTarget },
+    { match: p => /^\/p\/([^/]{1,128})\/?$/.exec(p), find: publishedPageTarget },
+    { match: p => p === "/v1/join" || p === "/v1/join/", find: joinTarget },
+    { match: p => /^\/v1\/devices\/pair-request(?:\/([A-Za-z0-9_-]{22}))?\/?$/.exec(p), find: pairingTarget },
+    { match: p => p === "/account/api" || p.startsWith("/account/api/"), find: accountApiTarget },
+    { match: (p, req) => (p === "/billing/stripe/webhook" || p === "/billing/stripe/webhook/") && req.method === "POST", find: stripeTarget },
+    ...SECRET_PATH.map(re => ({ match: p => re.exec(p), find: secretPathTarget })),
+  ];
+  /** The node for a request (see the finders above). */
+  function targetOf(r) {
+    for (const { match, find } of TARGETS) { const m = match(r.p, r.req); if (m) return find(Object.assign({ m }, r)); }
+    return credentialTarget(r);
+  }
+
+  /** What is known of a request from its headers: the client address and its limit key, the ids it is logged under. */
+  function contextOf(req) {
+    const ip = clientIpOf(req);
+    // the proxy's own id always; the id of the proxy in front only as the separate upstream id, under the operator's opt-in
+    const ridIn = String(req.headers["x-request-id"] || "");
+    return { ip, ipk: ipKey(ip), rid: crypto.randomBytes(12).toString("base64url"), urid: cfg.upstreamIds && UPSTREAM_RE.test(ridIn) ? ridIn : null, ns: null, authRoute: false, secretRoute: false };
+  }
+  /** Route one client request (see the header). */
+  async function route(req, res) {
+    const rawUrl = String(req.url || "/");
+    const p = new URL("http://proxy" + (rawUrl.startsWith("/") ? rawUrl : "/" + rawUrl)).pathname;
+    const ctx = contextOf(req);
+    if (ownAnswer(res, p)) return;
     const len = Number(req.headers["content-length"] || 0);
     if (len > cfg.maxBody) { counters.limited.body_too_large++; return send(res, 413, { error: "request body too large" }, { Connection: "close" }); }
-
-    // the control node: administrators
-    if (p === "/admin" || p.startsWith("/admin/")) {
+    if (p === "/admin" || p.startsWith("/admin/")) { // the control node: administrators
       if (!cfg.controlUrls.length) return send(res, 404, { error: "not found" });
       return forwardTo(req, res, ctx, "control", cfg.controlUrls[0], len <= REPLAY_MAX ? await bufferBody(req, REPLAY_MAX) : null);
     }
-
-    let target = null; // {ns, node} | {node}
-    let body = null; const bodyless = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS" || req.method === "DELETE";
-    const buffered = async () => { if (body !== null) return body; body = bodyless && !len ? Buffer.alloc(0) : len <= REPLAY_MAX ? await bufferBody(req, REPLAY_MAX) : null; return body; };
-    let m;
-    if ((m = /^\/push\/action\/([A-Za-z0-9_-]{20,400})\.[A-Za-z0-9_-]{16,40}\/?$/.exec(p))) {
-      let v = null; try { v = safeJsonParse(Buffer.from(m[1], "base64url").toString("utf8"), { maxDepth: 2 }); } catch (e) { v = null; }
-      if (Array.isArray(v) && NS_RE.test(String(v[0]))) target = { ns: v[0], node: await nodeOfNs(v[0]) };
-      ctx.authRoute = ctx.secretRoute = true;
-    } else if ((m = /^\/p\/([^/]{1,128})\/?$/.exec(p))) {
-      const ns = index.lookup(sha(decodeURIComponentSafe(m[1])).slice(0, 32));
-      if (ns) target = { ns, node: await nodeOfNs(ns) };
-      else { const a = await resolveSecret(decodeURIComponentSafe(m[1])); if (a.ns) target = a; }
-    } else if (p === "/v1/join" || p === "/v1/join/") {
-      const b = await buffered(); let sid = null;
-      if (b) { try { const j = safeJsonParse(b.toString("utf8"), { maxDepth: 6 }); sid = j && typeof j.spaceId === "string" && /^[A-Za-z0-9_-]{22}$/.test(j.spaceId) ? j.spaceId : null; } catch (e) { sid = null; } }
-      if (sid) { const ns = sha("space:" + sid); target = { ns, node: await nodeOfNs(ns) }; }
-      ctx.authRoute = true;
-    } else if ((m = /^\/v1\/devices\/pair-request(?:\/([A-Za-z0-9_-]{22}))?\/?$/.exec(p))) {
-      ctx.authRoute = true;
-      if (!m[1]) return pairStart(req, res, ctx, await buffered());
-      let node = pairIds.get(m[1]);
-      if (!node && unknown.over(ctx.ipk)) return limited(res, "unknown_token", unknown, ctx);
-      if (!node) node = await findPair(m[1]);
-      if (node) target = { node }; else unknown.hit(ctx.ipk);
-    } else if (p === "/account/api" || p.startsWith("/account/api/")) {
-      // hosted accounts (src/accounts.js): the organisation in the path, a link token in the body, the session cookie, a
-      // passkey's user handle, else the e-mail address's lookup key; an address no node knows yet (a sign-up) goes to the
-      // node the ring picks for its key, so one address always lands on one node
-      ctx.authRoute = true;
-      if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
-      const r = await accountTarget(req, p, await buffered());
-      if (r && r.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" });
-      if (r && r.node) target = r;
-    } else if ((p === "/billing/stripe/webhook" || p === "/billing/stripe/webhook/") && req.method === "POST") {
-      const cus = stripeCustomer(await buffered());
-      if (cus) { const a = await resolveSecret("tbc_" + cus); if (a.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" }); if (!a.unknown) target = a; }
-    } else if (SECRET_PATH.some(re => (m = re.exec(p)))) {
-      ctx.authRoute = ctx.secretRoute = true;
-      if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
-      const a = await resolveSecret(m[1]);
-      if (a.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" });
-      if (a.unknown) { if (unknown.exceeded(ctx.ipk)) return limited(res, "unknown_token", unknown, ctx); } else target = a;
-    } else {
-      const secrets = presentedSecrets(req);
-      if (secrets.length) {
-        ctx.authRoute = true;
-        if (authFails.over(ctx.ipk)) return limited(res, "auth_fail", authFails, ctx);
-        let unknownAll = true;
-        for (const s of secrets) {
-          const a = await resolveSecret(s);
-          if (a.busy) return send(res, 503, { error: "busy; try again" }, { "Retry-After": "1" });
-          if (!a.unknown) { target = a; unknownAll = false; break; }
-        }
-        if (unknownAll && unknown.exceeded(ctx.ipk)) return limited(res, "unknown_token", unknown, ctx);
-        if (target && (p === "/v1/devices/pair/claim" || p === "/v1/devices/pair/claim/") && req.method === "POST") await pairHandOver(target, await buffered());
-      }
-    }
+    const body = requestBody(req, len);
+    const target = await targetOf({ req, res, ctx, p, body });
+    if (target === ANSWERED) return;
     if (target && target.ns) ctx.ns = target.ns;
     const node = target && target.node ? target.node : anyNode(ctx.ipk);
     if (!node) return send(res, 503, { error: "no node is ready", code: "no_node" }, { "Retry-After": "2" });
-    if (body === null && !bodyless && len <= REPLAY_MAX && len > 0) await buffered();
-    if (bodyless && body === null) body = Buffer.alloc(0);
-    return forwardNode(req, res, ctx, node, body);
+    return forwardNode(req, res, ctx, node, await body.toForward());
   }
   const decodeURIComponentSafe = s => { try { return decodeURIComponent(s); } catch (e) { return s; } };
   /** The Stripe customer id a webhook's (buffered) body names → "cus_…" | null (src/billing.js routes by it). */
