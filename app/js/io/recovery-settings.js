@@ -41,7 +41,7 @@
       if (srv) {
         const token = srv.P.secrets && srv.P.secrets.get ? await srv.P.secrets.get("selfhosted-token") : null;
         const f = srv.P.nativeFetch || fetch; const h = { Authorization: "Bearer " + token };
-        const dry = await (await f(srv.url + "/v1/attachments/orphans", { method: "POST", headers: h })).json();
+        const dry = await TrellisInbound.answer("server.api", await f(srv.url + "/v1/attachments/orphans", { method: "POST", headers: h }), null, { must: true });
         const n = (dry.orphans || []).length;
         if (n) await f(srv.url + "/v1/attachments/orphans", { method: "DELETE", headers: h });
         MG.orphMsg = n ? MGX("orphDone", "Removed {count} unused attachment files from your server.", { count: n }) : MGX("orphNone", "No unused attachments found.");

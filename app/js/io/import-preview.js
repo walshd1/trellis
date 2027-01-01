@@ -176,7 +176,7 @@
 
   /* Planka server (desktop / mobile apps, or any build that may reach the server): API key or username + password, not stored. */
   ACT["form:io-planka"] = async f => {
-    const base = String(f.url.value || "").trim().replace(/\/+$/, ""); const key = f.key.value.trim(), user = f.user.value.trim(), pass = f.pass.value;
+    const base = String(f.url.value || "").trim().replace(/(?<!\/)\/+$/, ""); const key = f.key.value.trim(), user = f.user.value.trim(), pass = f.pass.value;
     if (!/^https?:\/\//i.test(base)) { W.msg = IT("plUrl", "Enter your Planka address, starting with https://"); return refresh(); }
     const P = typeof TrellisPlatform !== "undefined" ? TrellisPlatform : null;
     const fx = P && P.env && P.env().app && P.nativeFetch ? P.nativeFetch : (u, i) => fetch(u, i);
@@ -184,11 +184,11 @@
     try {
       const headers = { Accept: "application/json" };
       if (key) headers["X-Api-Key"] = key;
-      else { const r = await fx(base + "/api/access-tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emailOrUsername: user, password: pass }) }); if (!r.ok) throw new Error(IT("plAuth", "Planka didn't accept the username or password (HTTP {s}).", { s: r.status })); headers.Authorization = "Bearer " + (await r.json()).item; }
+      else { const r = await fx(base + "/api/access-tokens", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ emailOrUsername: user, password: pass }) }); if (!r.ok) throw new Error(IT("plAuth", "Planka didn't accept the username or password (HTTP {s}).", { s: r.status })); headers.Authorization = "Bearer " + (await TrellisInbound.answer("import.planka", r, null, { must: true })).item; }
       const pr = await fx(base + "/api/projects", { headers }); if (!pr.ok) throw new Error("HTTP " + pr.status);
-      const pj = await pr.json(); const boards = ((pj.included && pj.included.boards) || []);
+      const pj = await TrellisInbound.answer("import.planka", pr, null, { must: true }); const boards = ((pj.included && pj.included.boards) || []);
       const out = [];
-      for (const b of boards) { const r = await fx(base + "/api/boards/" + encodeURIComponent(b.id), { headers }); if (!r.ok) continue; const j = await r.json(); j.included = Object.assign({ projects: pj.items || [] }, j.included || {}); out.push(j); }
+      for (const b of boards) { const r = await fx(base + "/api/boards/" + encodeURIComponent(b.id), { headers }); if (!r.ok) continue; const j = await TrellisInbound.answer("import.planka", r, null, { must: true }); j.included = Object.assign({ projects: pj.items || [] }, j.included || {}); out.push(j); }
       if (!out.length) throw new Error(IT("plNone", "No boards found for this account."));
       W.msg = ""; W.pending = { kind: "planka", name: base, files: [], opts: {}, update: false, plan: ImportFormats.planka(out, { now: new Date() }) }; refresh(); preview();
     } catch (e) {

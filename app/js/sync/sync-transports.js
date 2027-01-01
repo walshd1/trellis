@@ -91,22 +91,22 @@ const TrellisSyncTransports = (() => {
      */
     function WebDavRelay(proxy, folder) {
       const pf = proxy.fetch || ((u, o) => globalThis.fetch(u, o));
-      const api = (p, o) => pf(String(proxy.base || "").replace(/\/+$/, "") + p, Object.assign({}, o, { headers: { Authorization: "Bearer " + proxy.token, "Content-Type": "application/json" } }));
-      let want = String(folder || ""); try { const u = new URL(want); u.pathname = u.pathname.replace(/\/*$/, "/"); want = u.href; } catch (e) { /* the server refuses it */ }
+      const api = (p, o) => pf(String(proxy.base || "").replace(/(?<!\/)\/+$/, "") + p, Object.assign({}, o, { headers: { Authorization: "Bearer " + proxy.token, "Content-Type": "application/json" } }));
+      let want = String(folder || ""); try { const u = new URL(want); u.pathname = u.pathname.replace(/(?<!\/)\/*$/, "/"); want = u.href; } catch (e) { /* the server refuses it */ }
       let ready = null;
       const ensure = () => ready || (ready = (async () => {
         const r = await api("/v1/webdav", { method: "GET" });
         if (!r.ok) throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : "server_unavailable", message: r.status === 404 ? "Your sync server can't relay WebDAV (update it, or ask its admin to allow it)." : `The sync server's WebDAV relay answered HTTP ${r.status}.` };
-        const j = await r.json().catch(() => null);
+        const j = await TrellisInbound.answer("server.api", r);
         if (!j || j.url !== want) {
           const put = await api("/v1/webdav", { method: "PUT", body: JSON.stringify({ url: want }) });
-          if (!put.ok) { const e = await put.json().catch(() => null); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
+          if (!put.ok) { const e = await TrellisInbound.answer("server.api", put); throw { code: "tool_error", message: "The sync server won't relay to this WebDAV address: " + ((e && (e.message || e.error)) || "HTTP " + put.status) }; }
         }
       })().catch(e => { ready = null; throw e; }));
       return async (url, init = {}) => {
         await ensure();
         const r = await api("/v1/webdav/request", { method: "POST", body: JSON.stringify({ method: init.method || "GET", url, headers: init.headers || {}, body: init.body == null ? undefined : String(init.body) }) });
-        const j = await r.json().catch(() => null);
+        const j = await TrellisInbound.answer("server.api", r, null, { maxBytes: 67108864, maxChars: 67108864 });
         if (!r.ok || !j) return { ok: false, status: r.status === 403 ? 403 : 502, headers: { get: () => null }, text: async () => String((j && (j.message || j.error)) || "") };
         const h = j.headers || {};
         return { ok: j.status >= 200 && j.status < 300, status: j.status, headers: { get: k => h[String(k).toLowerCase()] || null }, text: async () => String(j.body || "") };
@@ -126,7 +126,7 @@ const TrellisSyncTransports = (() => {
         }
         return relay(url, init);
       };
-      let base = String(opts.url || "").replace(/\/+$/, "") + "/" + encodeURIComponent(opts.folder || FOLDER) + "/";
+      let base = String(opts.url || "").replace(/(?<!\/)\/+$/, "") + "/" + encodeURIComponent(opts.folder || FOLDER) + "/";
       const headers = extra => Object.assign({}, opts.username || opts.password ? { Authorization: "Basic " + (typeof btoa === "function" ? btoa(unescape(encodeURIComponent(`${opts.username || ""}:${opts.password || ""}`))) : Buffer.from(`${opts.username || ""}:${opts.password || ""}`).toString("base64")) } : {}, extra || {});
       const fail = r => { throw { code: r.status === 401 || r.status === 403 ? "needs_reauth" : r.status >= 500 ? "server_unavailable" : "tool_error", message: `WebDAV ${r.status}` }; };
       let ready = false;
@@ -142,7 +142,7 @@ const TrellisSyncTransports = (() => {
           const xml = await r.text(); const out = [];
           xml.split(/<(?:[a-zA-Z]+:)?response[\s>]/).slice(1).forEach(chunk => {
             const href = (/<(?:[a-zA-Z]+:)?href>([^<]+)</.exec(chunk) || [])[1]; if (!href) return;
-            const name = decodeURIComponent(href.replace(/\/+$/, "").split("/").pop());
+            const name = decodeURIComponent(href.replace(/(?<!\/)\/+$/, "").split("/").pop());
             const mod = (/<(?:[a-zA-Z]+:)?getlastmodified>([^<]+)</.exec(chunk) || [])[1];
             if (isSyncFile(name)) out.push({ id: new URL(href, base).href, name, modifiedTime: mod ? new Date(mod).toISOString() : "" });
           });

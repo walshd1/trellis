@@ -33,7 +33,7 @@ const TrellisP2PSignal = (() => {
     const seen = RV.replayCache(), tries = new Map(), replied = new Map(), fwd = new Map();
     let ctl = null, polling = false, cursor = 0, roomsKey = "", lastHello = 0, lastPeers = new Set(), timer = null;
     const on = () => x.conf().auto === true && !!x.group();
-    const server = () => { try { const c = TrellisStorage.meta.get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/\/+$/, ""); return /^https?:\/\//i.test(base) && c.token ? { url: base + "/v1/signal", token: String(c.token), host: base.replace(/^https?:\/\//i, "") } : null; } catch (e) { return null; } };
+    const server = () => { try { const c = TrellisStorage.meta.get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, ""); return /^https?:\/\//i.test(base) && c.token ? { url: base + "/v1/signal", token: String(c.token), host: base.replace(/^https?:\/\//i, "") } : null; } catch (e) { return null; } };
     const refuse = code => { st.refused[code] = (st.refused[code] || 0) + 1; };
     /** This device's keys for now: the newest epoch it holds, its rooms (today's first), the roster to check senders. */
     async function keys() {
@@ -114,7 +114,7 @@ const TrellisP2PSignal = (() => {
             if (r.status === 404) { st.state = "unsupported"; x.emit(); await sleep(60000); continue; }
             if (r.status === 401 || r.status === 403) { st.state = "denied"; x.emit(); await sleep(60000); continue; }
             if (!r.ok) throw new Error(String(r.status));
-            const j = await r.json(); if (st.state !== "listening") { st.state = "listening"; x.emit(); }
+            const j = await TrellisInbound.answer("server.signal", r, null, { must: true }); if (st.state !== "listening") { st.state = "listening"; x.emit(); }
             back = 2000; cursor = Number(j.cursor) || cursor;
             for (const m of Array.isArray(j.msgs) ? j.msgs : []) await inbound(String(m && m.blob));
           } catch (e) {

@@ -289,6 +289,17 @@ T("IN-19 every entry file loads the validator the same way (page global, else re
   assert.ok(!/src="lib\/inbound-schemas\.js"/.test(html), "the heavy shapes are not start-up code");
 });
 
+T("IN-20 answer: a fetched answer's JSON within the limits, null or a throw (opts.must) for anything else", async () => {
+  const r = text => ({ text: async () => { if (text instanceof Error) throw text; return text; } });
+  assert.deepStrictEqual(await IN.answer("t", r('{"a":[1,"x"]}')), { a: [1, "x"] });
+  for (const bad of ["", "<html>", '{"a":', '{"__proto__":{"x":1}}', "[".repeat(80) + "]".repeat(80), new Error("connection reset")]) {
+    assert.strictEqual(await IN.answer("t", r(bad)), null);
+    await assert.rejects(IN.answer("t", r(bad), null, { must: true }), { code: "bad_reply" });
+  }
+  assert.strictEqual(await IN.answer("t", r('"' + "x".repeat(50) + '"'), null, { maxBytes: 20 }), null, "too large");
+  assert.strictEqual(await IN.answer("t", r('{"a":1}'), { type: "object", keys: { a: { type: "text", max: 5 } } }), null, "a shape is checked too");
+});
+
 (async () => {
   for (const [name, fn] of tests) { await fn(); n++; console.log("  ok - " + name); }
   console.log(`inbound.test.js: ${n} checks passed`);

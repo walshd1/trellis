@@ -142,13 +142,13 @@ const PLI = (() => {
     for (let page = 1; page <= PR_PAGES; page++) {
       let r, list;
       if (cfg.provider === "gitlab") {
-        const base = String(cfg.base || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
+        const base = String(cfg.base || "https://gitlab.com").replace(/(?<!\/)\/+$/, "").replace(/\/api\/v4$/, "");
         r = await f(`${base}/api/v4/projects/${enc(cfg.repo)}/merge_requests?state=all&per_page=100&order_by=updated_at&page=${page}`, { headers: { Authorization: "Bearer " + token } });
-        if (!r.ok) throw new Error("GitLab answered " + r.status); list = await r.json(); out.push(...normGitlabMRs(list));
+        if (!r.ok) throw new Error("GitLab answered " + r.status); list = await TrellisInbound.answer("gitlab", r, null, { must: true }); out.push(...normGitlabMRs(list));
       } else {
-        const base = String(cfg.base || "https://api.github.com").replace(/\/+$/, "");
+        const base = String(cfg.base || "https://api.github.com").replace(/(?<!\/)\/+$/, "");
         r = await f(`${base}/repos/${String(cfg.repo).split("/").map(enc).join("/")}/pulls?state=all&per_page=100&sort=updated&direction=desc&page=${page}`, { headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
-        if (!r.ok) throw new Error("GitHub answered " + r.status); list = await r.json(); out.push(...normGithubPRs(list));
+        if (!r.ok) throw new Error("GitHub answered " + r.status); list = await TrellisInbound.answer("github", r, null, { must: true }); out.push(...normGithubPRs(list));
       }
       if (!Array.isArray(list) || list.length < 100) break;
     }
@@ -162,11 +162,11 @@ const PLI = (() => {
   /** The newest commits of a repository's default branch (one page, at most 100). */
   async function fetchCommits(cfg, token, fetchImpl) {
     const enc = encodeURIComponent, gl = cfg.provider === "gitlab";
-    const base = gl ? String(cfg.base || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "") : String(cfg.base || "https://api.github.com").replace(/\/+$/, "");
+    const base = gl ? String(cfg.base || "https://gitlab.com").replace(/(?<!\/)\/+$/, "").replace(/\/api\/v4$/, "") : String(cfg.base || "https://api.github.com").replace(/(?<!\/)\/+$/, "");
     const r = await fetchImpl(gl ? `${base}/api/v4/projects/${enc(cfg.repo)}/repository/commits?per_page=100` : `${base}/repos/${String(cfg.repo).split("/").map(enc).join("/")}/commits?per_page=100`,
       { headers: gl ? { Authorization: "Bearer " + token } : { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + token } });
     if (!r.ok) throw new Error((gl ? "GitLab" : "GitHub") + " answered " + r.status);
-    return (gl ? normGitlabCommits : normGithubCommits)(await r.json());
+    return (gl ? normGitlabCommits : normGithubCommits)(await TrellisInbound.answer(gl ? "gitlab" : "github", r, null, { must: true }));
   }
   const COMMITS_KEPT = 30;
   /** A task's commit list after adding one (the newest COMMITS_KEPT are kept), or null when it is already there or has no id. */
@@ -245,7 +245,7 @@ const PLI = (() => {
   async function runLinks(pid) {
     const p = S.projects[pid]; if (!p || !p.prLink || !p.prLink.repo) throw new Error(T("needRepo", "Set the repository first."));
     const srv = H.viaServer ? await H.viaServer() : null; // the user's sync server fetches it (SSRF-safe, no CORS limits) when there is one
-    const got = srv ? await (await srv.post("/v1/integrations/prs", { provider: p.prLink.provider, repo: p.prLink.repo, base: p.prLink.base || "", token: getTok(pid), commits: true })).json() : { items: await fetchPRs(p.prLink, getTok(pid), H.fetchImpl), commits: await fetchCommits(p.prLink, getTok(pid), H.fetchImpl).catch(() => []) };
+    const got = srv ? await TrellisInbound.answer("server.api", await srv.post("/v1/integrations/prs", { provider: p.prLink.provider, repo: p.prLink.repo, base: p.prLink.base || "", token: getTok(pid), commits: true }), null, { must: true }) : { items: await fetchPRs(p.prLink, getTok(pid), H.fetchImpl), commits: await fetchCommits(p.prLink, getTok(pid), H.fetchImpl).catch(() => []) };
     const prs = got.items || [], mine = all().filter(t => t.projectId === pid);
     const links = planLinks(prs, mine, S.projects), named = planLinks(LST(got.commits), mine, S.projects);
     let linked = 0, moved = 0, commits = 0;
@@ -282,4 +282,4 @@ const PLI = (() => {
 })();
 try { module.exports = PLI; } catch (e) { /* browser */ }
 // Pull requests through the sync server, when there is one (browser only)
-if (globalThis.document) PLI.viaServer = async () => { const srv = await DX.server(); return srv ? { post: (path, body) => fetch(srv.base + path, { method: "POST", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => { if (!r.ok) return r.json().catch(() => ({})).then(j => { throw new Error(j.error || "HTTP " + r.status); }); return r; }) } : null; };
+if (globalThis.document) PLI.viaServer = async () => { const srv = await DX.server(); return srv ? { post: (path, body) => fetch(srv.base + path, { method: "POST", headers: { Authorization: "Bearer " + srv.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }).then(r => { if (!r.ok) return TrellisInbound.answer("server.api", r).then(j => { throw new Error((j && j.error) || "HTTP " + r.status); }); return r; }) } : null; };

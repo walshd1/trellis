@@ -18,7 +18,7 @@
   async function api(path, o = {}) {
     const srv = await server(); if (!srv) throw Object.assign(new Error(IT("noServer", "Connect a Trellis Sync server first (Settings → Sync).")), { code: "no_server" });
     const r = await F()(srv.base + path, { method: o.method || "GET", headers: Object.assign({ Authorization: "Bearer " + srv.token }, o.body ? { "Content-Type": "application/json" } : {}), body: o.body ? JSON.stringify(o.body) : undefined });
-    let j = null; try { j = await r.json(); } catch (e) {}
+    const j = await TrellisInbound.answer("server.api", r);
     if (!r.ok) throw Object.assign(new Error((j && j.error) || "HTTP " + r.status), { status: r.status });
     return j || {};
   }

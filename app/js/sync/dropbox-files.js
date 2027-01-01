@@ -19,7 +19,7 @@
   /** d: {fetch, auth, acct} (SourcesUI.dbxDeps in the browser) → the call context. */
   function dbxCtx(d) {
     const a = d.acct || {};
-    return { api: String(a.apiBase || "https://api.dropboxapi.com").replace(/\/+$/, ""), content: String(a.contentBase || "https://content.dropboxapi.com").replace(/\/+$/, ""), f: patient(d.fetch), auth: d.auth, folder: "/Trellis Sync" };
+    return { api: String(a.apiBase || "https://api.dropboxapi.com").replace(/(?<!\/)\/+$/, ""), content: String(a.contentBase || "https://content.dropboxapi.com").replace(/(?<!\/)\/+$/, ""), f: patient(d.fetch), auth: d.auth, folder: "/Trellis Sync" };
   }
   /** One authenticated call, raw (bodies may be binary). A 401 is needs_reauth: makeAuth refreshes once and retries. */
   function dcall(c, url, o = {}) {
@@ -43,7 +43,7 @@
     const path = attPath(c, id); const commit = { path, mode: "overwrite", mute: true };
     if (body.size <= D.single) return need(await dcall(c, c.content + "/2/files/upload", { headers: arg(commit), body }));
     const start = await need(await dcall(c, c.content + "/2/files/upload_session/start", { headers: arg({ close: false }), body: body.slice(0, D.chunk) }));
-    const sid = (await start.json()).session_id; let off = D.chunk;
+    const sid = (await TrellisInbound.answer("dropbox", start, null, { must: true })).session_id; let off = D.chunk;
     for (; off + D.chunk < body.size; off += D.chunk) await need(await dcall(c, c.content + "/2/files/upload_session/append_v2", { headers: arg({ cursor: { session_id: sid, offset: off }, close: false }), body: body.slice(off, off + D.chunk) }));
     return need(await dcall(c, c.content + "/2/files/upload_session/finish", { headers: arg({ cursor: { session_id: sid, offset: off }, commit }), body: body.slice(off) }));
   }
@@ -54,7 +54,7 @@
   async function listAtt(c) {
     const out = []; let r = await rpc(c, "/2/files/list_folder", { path: c.folder + "/attachments", limit: 2000 });
     for (let page = 0; page < 20; page++) {
-      if (r.status === 409) return out; const j = await (await need(r)).json();
+      if (r.status === 409) return out; const j = await TrellisInbound.answer("dropbox", await need(r), null, { must: true });
       (j.entries || []).forEach(x => { if (x[".tag"] === "file") out.push({ name: x.name, at: Date.parse(x.server_modified || "") || 0 }); });
       if (!j.has_more) break; r = await rpc(c, "/2/files/list_folder/continue", { cursor: j.cursor });
     }

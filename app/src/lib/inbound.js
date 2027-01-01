@@ -15,6 +15,7 @@
  *   guard(family, spec, fn, pick?) → listener (event) => fn(clean, event) when pick(event) (default event.data) passes
  *   json(family, text, spec, opts?) → safe-parsed JSON (size / depth capped; any __proto__ / constructor / prototype key
  *     rejects the whole text) checked against spec, or undefined
+ *   answer(family, response, spec?, opts?) → promise of a fetched answer's JSON, checked the same way, or null
  *   url(u, opts?) → normalised href or "" (opts: schemes [default https:], origins, hosts, base, loopbackHttp, max, credentials)
  *   text(s, opts?) / id(s, opts?) → the clean string, or null; origin(u) → "scheme://host[:port]" or ""
  *   message(e, {origins?, source?}) → e.data when the event comes from an allowed origin / window, else undefined
@@ -242,6 +243,18 @@ function json(family, t, spec, opts) {
   return accept(family, r.value, spec, opts);
 }
 
+/** The JSON body of a fetched answer: read as text, then json() (16 MiB, depth 64, no prototype keys; spec: by default any plain
+ *  JSON, for callers that check each field they use) → the value, or null when it is none of that (also when the connection broke).
+ *  opts.must: throw {code: "bad_reply"} instead, where an unreadable answer must not pass for an empty one (a list of files).
+ *  Every answer from a server or service goes through this; r.json() would take any size, depth and key.
+ *  @param {string} family @param {any} r the Response @param {any} [spec] @param {any} [opts] @returns {Promise<any>} */
+async function answer(family, r, spec, opts) {
+  let t; try { t = await r.text(); } catch (e) { t = ""; }
+  const v = json(family, t, spec || { type: "any" }, Object.assign({ maxDepth: 64, maxNodes: 1e6 }, opts)) ?? null;
+  if (v === null && opts && opts.must) throw Object.assign(new Error("The answer could not be read."), { code: "bad_reply" });
+  return v;
+}
+
 /* ---------- files the user imports, drops or pastes in ---------- */
 const FILE_MAX = 64 * 1048576;
 /** A file's metadata as {name, size, type} when it is within limits (name ≤ 1024 characters of text, size ≤ opts.max,
@@ -343,8 +356,8 @@ const onReject = (/** @type {any} */ fn) => { hook = typeof fn === "function" ? 
 const reset = () => { Object.keys(counts).forEach(k => delete counts[k]); ring.length = 0; };
 
 const API = {
-  check, accept, must, guard, json, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
+  check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
   stats, recent, onReject, reset,
 };
-export { check, accept, must, guard, json, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText, stats, recent, onReject, reset };
+export { check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText, stats, recent, onReject, reset };
 export default Object.freeze(API);

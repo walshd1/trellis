@@ -6,7 +6,7 @@
  * call: guard, accept, must, json, check, text, id, route, deepLink, dragId, pasteText, fileText, fileMeta, url, message)
  * or the place is in ALLOW below with the reason it needs none. It also checks the named external-entry functions
  * (ENTRY) call the validator, and that every ALLOW entry still matches something that does not call it (no stale
- * entries). Ids: IBC-01 … IBC-04. Run: node app/test/inbound-coverage.test.js */
+ * entries). Ids: IBC-01 … IBC-05. IBC-05: the JSON of every fetched answer is read with TrellisInbound.answer. Run: node app/test/inbound-coverage.test.js */
 "use strict";
 const assert = require("node:assert");
 const fs = require("node:fs");
@@ -159,6 +159,18 @@ ok("IBC-04 the external-entry functions (deep links, launch parameters, native q
     const fn = brace > 0 && brace - m.index < 400 ? src.slice(m.index, j + 1) : body;
     assert.ok(VALIDATED.test(fn), `${file} ${head}: calls no TrellisInbound / IN validator`);
   }
+});
+
+/* Places that read JSON from a Response without it: the app's own files and caches, and two that check the value right after. */
+const OWN_JSON = {
+  "js/ai/stt-local.js": [2, "what this file wrote to its own cache"], "js/i18n/languages.js": [1, "the app's own locale file"],
+  "js/platform/pwa-sw.js": [1, "a widget's input, at most 64 KB, checked on the next lines"], "js/platform/web-push.js": [1, "a push payload, checked by pushData on the next line"],
+};
+ok("IBC-05 the JSON of a fetched answer is read with TrellisInbound.answer, never with r.json()", () => {
+  const files = ["js", "src/lib"].flatMap(d => fs.readdirSync(path.join(APP, d), { recursive: true }).filter(f => f.endsWith(".js")).map(f => path.posix.join(d, f.split(path.sep).join("/"))));
+  const count = f => (fs.readFileSync(path.join(APP, f), "utf8").replace(/^\s*(?:\/?\*|\/\/).*$/gm, "").match(/\.json\(\)/g) || []).length;
+  const got = Object.fromEntries(files.map(f => [f, count(f)]).filter(x => x[1]));
+  assert.deepStrictEqual(got, Object.fromEntries(Object.entries(OWN_JSON).map(([f, x]) => [f, x[0]])), "use TrellisInbound.answer(family, response), or say here why not");
 });
 
 console.log(`inbound-coverage.test.js: ${n} checks passed (${found.length} places, ${found.filter(f => f.ok).length} through the validator, ${Object.keys(ALLOW).length} allowed with a reason)`);

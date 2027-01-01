@@ -78,16 +78,16 @@ const RecoveryPhrase = (() => {
   async function signInToken(text) {
     const base = await subtle().importKey("raw", await wordsToBytes(text), "HKDF", false, ["deriveBits"]);
     const bits = await subtle().deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: new TextEncoder().encode("trellis-recovery-signin-v1") }, base, 256);
-    return "trp_" + btoa(String.fromCharCode(...new Uint8Array(bits))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); // base64url
+    return "trp_" + btoa(String.fromCharCode(...new Uint8Array(bits))).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, ""); // base64url
   }
   /** A pasted text → {url, words}: a "join line" holds the server address and the 12 words; plain words give url "". */
-  const splitJoin = text => { const m = String(text || "").match(/https?:\/\/[^\s]+/i); return { url: m ? m[0].replace(/\/+$/, "") : "", words: m ? String(text).replace(m[0], " ") : String(text || "") }; };
+  const splitJoin = text => { const m = String(text || "").match(/https?:\/\/[^\s]+/i); return { url: m ? m[0].replace(/(?<!\/)\/+$/, "") : "", words: m ? String(text).replace(m[0], " ") : String(text || "") }; };
   const meta = () => TrellisStorage.meta;
   /** The web page's Trellis Sync server when it is the sync provider with an address and a token, else null. */
-  const webServer = () => { const c = meta().get("sync", {}) || {}; const w = meta().get("w5dServer", {}) || {}; return c.provider === "selfhosted-web" && w.url && w.token ? { url: String(w.url).replace(/\/+$/, ""), token: w.token } : null; };
+  const webServer = () => { const c = meta().get("sync", {}) || {}; const w = meta().get("w5dServer", {}) || {}; return c.provider === "selfhosted-web" && w.url && w.token ? { url: String(w.url).replace(/(?<!\/)\/+$/, ""), token: w.token } : null; };
   /** Fetch path on server url with bearer token → {status, json} (status 0 when unreachable). */
   async function call(url, token, method, path, body) {
-    try { const r = await fetch(url + path, { method, headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); let j = null; try { j = await r.json(); } catch (e) { j = null; } return { status: r.status, json: j }; } catch (e) { return { status: 0, json: null }; }
+    try { const r = await fetch(url + path, { method, headers: Object.assign({ Authorization: "Bearer " + token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined }); const j = await TrellisInbound.answer("server.api", r); return { status: r.status, json: j }; } catch (e) { return { status: 0, json: null }; }
   }
   const refresh = () => pxRefresh(); // js/sync/sync-settings.js (start-up), like pxEncRun, pxRunSync and SyncEnc below
   /* The server's phrase sign-in state for Settings → Sync (GET /v1/recovery): st {set, createdAt, via} or {err: status}. */
@@ -223,7 +223,7 @@ const RecoveryPhrase = (() => {
   /* A new device: address + words → the sign-in token, checked with the server; then the web provider is set up with it
      and the phrase opens the sealed library (the same path as a restore). */
   ACT["form:rp-signin"] = async f => {
-    const j = splitJoin(f.words.value); const url = String(j.url || f.url.value || "").trim().replace(/\/+$/, ""); const rem = f.remember.checked; let p, tok;
+    const j = splitJoin(f.words.value); const url = String(j.url || f.url.value || "").trim().replace(/(?<!\/)\/+$/, ""); const rem = f.remember.checked; let p, tok;
     D.url = url;
     try { await wordsToBytes(j.words); p = normalise(j.words); tok = await signInToken(p); } catch (e) { D.err = e.message; draw(); return; }
     const bad = !url ? LX("w5d.needUrl", "Enter your sync server address first.") : typeof W5D === "object" && W5D.checkSyncUrl ? W5D.checkSyncUrl(url, !!(meta().get("w5dServer", {}) || {}).allowInsecure) : "";

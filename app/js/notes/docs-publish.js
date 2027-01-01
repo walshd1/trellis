@@ -49,13 +49,13 @@ const DocsPublish = (() => {
   function pageDoc(pid, body) {
     const p = DX.page(pid); if (!p) return null;
     const images = {}; let n = 0, total = 0;
-    let md = String(body || p.body || "").replace(/!\[([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
+    let md = String(body || p.body || "").replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(attachment:([A-Za-z0-9_-]+)\)/g, (m, alt, id) => {
       const d = attData(id); if (!d || !TrellisDocRender.safeImg(d, MAX_IMG_TOTAL) || total + d.length > MAX_IMG_TOTAL * 1.37) return alt ? `*${alt.split("|")[0]}*` : "";
       const k = "img:" + (++n); images[k] = d; total += d.length; return `![${alt}](${k})`;
     });
-    md = md.replace(/!\[([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
-      .replace(/\[([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
-      .replace(/^\s*\[\[(?:view:[^\]]+|prop:[^\]]+|button:[^\]]+|news(?::[^\]]+)?)\]\]\s*$/gm, "");
+    md = md.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((https?:[^)\s]+)\)/g, (m, alt) => (alt ? `*${alt.split("|")[0]}*` : "")) // nothing loads from elsewhere
+      .replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]*)\]\(attachment:[^)\s]+(?:\s+"[^"]*")?\)/g, "$1")
+      .replace(/^(?<!^\s*?\n)\s*\[\[(?:view:[^\]\n]+|prop:[^\]\n]+|button:[^\]\n]+|news(?::[^\]\n]+)?)\]\]\s*$/gm, ""); // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
     return { md, images };
   }
   const STATUS_L = s => { try { return (STATUS && STATUS[s]) || s; } catch (e) { return s; } };
@@ -154,7 +154,7 @@ const DocsPublish = (() => {
     if (ws) { const sp = SPX(); if (!sp || !sp.get(ws)) throw denied(ws); return sp.api(ws, method, path, body); }
     const srv = await DX.server(); if (!srv) throw Object.assign(new Error(IT("pub.noServer", "Publishing needs your own Trellis Sync server.")), { noServer: true });
     const r = await fetch(srv.base + path, { method, headers: Object.assign({ Authorization: "Bearer " + srv.token }, body ? { "Content-Type": "application/json" } : {}), body: body ? JSON.stringify(body) : undefined });
-    const j = await r.json().catch(() => ({}));
+    const j = (await TrellisInbound.answer("server.api", r)) || {};
     if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { status: r.status });
     return j;
   }

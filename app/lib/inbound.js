@@ -168,6 +168,13 @@ function json(family, t, spec, opts) {
   return accept(family, r.value, spec, opts);
 }
 
+async function answer(family, r, spec, opts) {
+  let t; try { t = await r.text(); } catch (e) { t = ""; }
+  const v = json(family, t, spec || { type: "any" }, Object.assign({ maxDepth: 64, maxNodes: 1e6 }, opts)) ?? null;
+  if (v === null && opts && opts.must) throw Object.assign(new Error("The answer could not be read."), { code: "bad_reply" });
+  return v;
+}
+
 const FILE_MAX = 64 * 1048576;
 function fileMeta(family, f, opts) {
   opts = opts || {};
@@ -244,7 +251,7 @@ const onReject = ( fn) => { hook = typeof fn === "function" ? fn : null; };
 const reset = () => { Object.keys(counts).forEach(k => delete counts[k]); ring.length = 0; };
 
 const API = {
-  check, accept, must, guard, json, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
+  check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
   stats, recent, onReject, reset,
 };
 
