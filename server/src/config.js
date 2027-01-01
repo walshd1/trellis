@@ -33,10 +33,6 @@ function proxyHops(env) {
 }
 function list(v) { return String(v || "").split(/[,\n]/).map(s => s.trim()).filter(Boolean); }
 
-/**
- * Build the runtime config from an env object (process.env by default).
- * Throws with a readable message on a fatal misconfiguration.
- */
 /** TRELLIS_SYNC_SECURITY_CONTACT → null (the project's contact), "off", or a checked https: / mailto: address. */
 function securityContactOf(v) {
   const s = String(v || "").trim();
@@ -47,7 +43,9 @@ function securityContactOf(v) {
   return ok;
 }
 
-function loadConfig(env = process.env) {
+const MB = 1024 * 1024;
+/** Who may use the server: the configured tokens and token hashes, the development token, hosted accounts. */
+function accessConfig(env) {
   const tokens = list(env.TRELLIS_SYNC_TOKENS);
   if (env.TRELLIS_SYNC_TOKENS_FILE) {
     const raw = fs.readFileSync(env.TRELLIS_SYNC_TOKENS_FILE, "utf8");
@@ -68,12 +66,18 @@ function loadConfig(env = process.env) {
     throw new Error("No tokens configured. Set TRELLIS_SYNC_TOKENS (comma-separated) or TRELLIS_SYNC_TOKENS_FILE. For local development only, TRELLIS_SYNC_ALLOW_INSECURE_DEV=1 starts with a fixed dev token.");
   }
   if (!tokens.length && !tokenHashes.length && allowInsecureDev) tokens.push("dev-insecure-token-change-me-0000");
-  const MB = 1024 * 1024;
-  return applyOidcPreset(env, {
+  return {
     tokens: [...new Set(tokens)],
     // every accepted token as its sha256 hex (= its namespace): plain tokens hashed here, plus TRELLIS_SYNC_TOKEN_HASHES
     tokenHashes: [...new Set(tokens.map(t => crypto.createHash("sha256").update(t).digest("hex")).concat(tokenHashes))],
     allowInsecureDev,
+    saas, saasSecret,
+  };
+}
+
+/** Where the server listens, keeps its data and is reached: address, data directory, public address, contact, other origins. */
+function listenConfig(env) {
+  return {
     port: int(env.PORT || env.TRELLIS_SYNC_PORT, 8787),
     host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
     dataDir: path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"),
@@ -83,6 +87,12 @@ function loadConfig(env = process.env) {
     // machine's own names and addresses (src/http-util.js createSelfHostCheck); "*.example.com" covers subdomains
     allowedHosts: list(env.TRELLIS_SYNC_ALLOWED_HOSTS).map(h => h.toLowerCase()),
     corsOrigins: list(env.TRELLIS_SYNC_CORS_ORIGINS),
+  };
+}
+
+/** Body sizes and the sync library: what one upload may cost, delta sync's log, the encrypted relay, the library's size. */
+function syncConfig(env) {
+  return {
     maxBody: int(env.TRELLIS_SYNC_MAX_BODY, 50 * MB),
     maxJsonBody: int(env.TRELLIS_SYNC_MAX_JSON_BODY, 2 * MB),
     maxAttachment: int(env.TRELLIS_SYNC_MAX_ATTACHMENT_BYTES, 50 * MB),
@@ -124,6 +134,12 @@ function loadConfig(env = process.env) {
     relayMaxBytes: int(env.TRELLIS_SYNC_RELAY_MAX_BYTES, 32 * MB),
     // size budget of one namespace's synced library (data.json), checked on every write (507 past it); 0 = no budget
     maxDataBytes: int(env.TRELLIS_SYNC_MAX_DATA_BYTES, 100 * MB),
+  };
+}
+
+/** Rate limits, device pairing and the devices of a library. */
+function limitsConfig(env) {
+  return {
     authFailMax: int(env.TRELLIS_SYNC_AUTH_FAILURE_MAX, 30),
     rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
     rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
@@ -145,6 +161,12 @@ function loadConfig(env = process.env) {
     pairLockSteps: list(env.TRELLIS_SYNC_PAIR_LOCK_STEPS).map(Number).filter(n => Number.isFinite(n) && n > 0).concat(env.TRELLIS_SYNC_PAIR_LOCK_STEPS ? [] : [60, 300, 900, 3600]),
     pairLimiterKeys: int(env.TRELLIS_SYNC_PAIR_LIMITER_KEYS, 10000) || 10000,
     pairTtlMs: int(env.TRELLIS_SYNC_PAIR_TTL_MS, 10 * 60 * 1000), maxDevices: int(env.TRELLIS_SYNC_MAX_DEVICES, 100),
+  };
+}
+
+/** Transport security, the proxies in front, the storage budget and the service's own set-up: log, mail, web app, models. */
+function serviceConfig(env) {
+  return {
     maxMcpBody: int(env.TRELLIS_SYNC_MAX_MCP_BODY, 4 * MB), // MCP connector and broker requests
     hsts: flag(env, "TRELLIS_SYNC_HSTS"), // force Strict-Transport-Security (it is sent anyway on TLS / a trusted https proxy)
     // transport security (src/transport-sec.js, src/server-key.js; docs/SECURITY-MODEL.md 5h): HSTS includeSubDomains + preload
@@ -174,6 +196,12 @@ function loadConfig(env = process.env) {
     webDir: findWebDir(env),
     // wave H (src/models.js): speech models served at /v1/models; "off" (or 0) turns the routes off
     modelsDir: (v => (v === "off" || v === "0" ? null : path.resolve(v || path.join(path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"), "models"))))(String(env.TRELLIS_SYNC_MODELS_DIR || "").trim()),
+  };
+}
+
+/** Content fetched for or published by a library: calendar feeds, link previews, public pages and forms, Unsplash. */
+function contentConfig(env) {
+  return {
     icsFetch: flag(env, "TRELLIS_SYNC_ICS_FETCH", true), // GET /v1/fetch-ics (src/fetch-ics.js)
     icsFetchAllowHosts: list(env.TRELLIS_SYNC_ICS_FETCH_ALLOW_HOSTS),
     icsFetchMaxBytes: int(env.TRELLIS_SYNC_ICS_FETCH_MAX_BYTES, 5 * MB),
@@ -192,6 +220,12 @@ function loadConfig(env = process.env) {
     voteMax: int(env.TRELLIS_SYNC_VOTE_MAX, 30), // visitor votes on a published view per IP per view per 10 minutes
     voteViewMax: int(env.TRELLIS_SYNC_VOTE_VIEW_MAX, 300), // visitor votes per published view per hour, from every address (security review v80)
     unsplashKey: (env.TRELLIS_SYNC_UNSPLASH_KEY || "").trim(), // operator's Unsplash access key for /v1/unsplash (src/unsplash.js)
+  };
+}
+
+/** Document conversion (src/convert.js) and its sandbox. */
+function convertConfig(env) {
+  return {
     // document conversion with LibreOffice (src/convert.js, POST /v1/convert): off unless this names a soffice binary (an
     // absolute path) or is "auto" (the admin opts in to finding soffice on PATH and in the usual install places)
     libreoffice: (env.TRELLIS_SYNC_LIBREOFFICE || "").trim(),
@@ -208,6 +242,12 @@ function loadConfig(env = process.env) {
     convertSandbox: (env.TRELLIS_SYNC_CONVERT_SANDBOX || "auto").trim().toLowerCase(),
     convertSandboxRequired: flag(env, "TRELLIS_SYNC_CONVERT_SANDBOX_REQUIRED"),
     convertSandboxBind: String(env.TRELLIS_SYNC_CONVERT_SANDBOX_BIND || "").split(path.delimiter).map(s => s.trim()).filter(s => s && path.isAbsolute(s)),
+  };
+}
+
+/** The audit log, administrators' sign-in and their single sign-on. */
+function adminConfig(env) {
+  return {
     // DATA_DIR/_audit.log (src/security.js): rotated past this size, keeping this many older files (_audit.log.1 … .N)
     auditMaxBytes: int(env.TRELLIS_SYNC_AUDIT_MAX_BYTES, 10 * MB),
     auditKeep: int(env.TRELLIS_SYNC_AUDIT_KEEP, 5),
@@ -240,6 +280,12 @@ function loadConfig(env = process.env) {
     // include hwk, swk, phr or phrh); a configured ACR list is also sent as acr_values
     oidcRequireAmr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_AMR),
     oidcRequireAcr: list(env.TRELLIS_SYNC_OIDC_REQUIRE_ACR),
+  };
+}
+
+/** Outgoing requests to addresses users name: the hosts that may be private, WebDAV, Nextcloud. */
+function outgoingConfig(env) {
+  return {
     // wave 10 (src/push-hooks.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
@@ -250,6 +296,12 @@ function loadConfig(env = process.env) {
     webdavAllowHosts: list(env.TRELLIS_SYNC_WEBDAV_ALLOW_HOSTS),
     // wave Q (src/int-nextcloud.js): Nextcloud / CalDAV accounts, Talk and Matrix notices, /v1/suites; 0 turns every route off
     nextcloud: flag(env, "TRELLIS_SYNC_NEXTCLOUD", true),
+  };
+}
+
+/** Google and Microsoft 365 connections, the organisations allowed to sign in, and Web Push keys. */
+function suitesConfig(env) {
+  return {
     // Google sign-in for the web page's two-way calendar sync (src/oauth-google.js, POST /v1/oauth/google/token): this server keeps
     // the OAuth client's secret and does the code exchange and refreshes; the token URL is overridable for local fakes in tests
     googleClientId: (env.TRELLIS_SYNC_GOOGLE_CLIENT_ID || "").trim(),
@@ -276,17 +328,17 @@ function loadConfig(env = process.env) {
     vapidSubject: (env.TRELLIS_SYNC_VAPID_SUBJECT || "").trim(),
     vapidPublicKey: (env.TRELLIS_SYNC_VAPID_PUBLIC_KEY || "").trim(),
     vapidPrivateKey: (env.TRELLIS_SYNC_VAPID_PRIVATE_KEY || "").trim(),
-    // shared spaces (src/spaces.js, docs/P2P-MULTIUSER-PLAN.md Feature 2): off unless TRELLIS_SYNC_SPACES=1 (then every
-    // /v1/spaces route, POST /v1/join and member tokens answer as if they did not exist). Creators: sha256 hex of the server
-    // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
-    // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
-    spaces: flag(env, "TRELLIS_SYNC_SPACES"),
+  };
+}
+
+/** Hosted accounts (src/accounts.js) beyond the switch and the key, which accessConfig reads. */
+function hostedConfig(env) {
+  return {
     // hosted accounts (src/accounts.js, docs/saas.md): off unless TRELLIS_SYNC_SAAS=1. The key that signs account links,
     // CSRF values and passkey challenges (unset: DATA_DIR/_saas.key; a cluster's nodes need the same one), sign-up open,
     // the service's name in mails, plain http on a non-loopback host, per-address limits per hour (sign-ups, resets) or
     // 15 minutes (failed sign-ins), invites per account per day, the deletion grace period, organisations per account,
     // seats per organisation (0 = no limit), and the passkey relying party, page origins and user verification
-    saas, saasSecret,
     saasSignup: flag(env, "TRELLIS_SYNC_SAAS_SIGNUP", true),
     saasName: (env.TRELLIS_SYNC_SAAS_NAME || "").replace(/[\r\n]/g, " ").slice(0, 60),
     saasAllowHttp: flag(env, "TRELLIS_SYNC_SAAS_ALLOW_HTTP"),
@@ -301,6 +353,12 @@ function loadConfig(env = process.env) {
     saasOrigins: list(env.TRELLIS_SYNC_SAAS_ORIGIN),
     saasAppOrigins: require("./account-util").appOrigins(env.TRELLIS_SYNC_SAAS_APP_ORIGINS), // the app on other origins (bearer sessions)
     saasPasskeyUv: env.TRELLIS_SYNC_SAAS_PASSKEY_UV === "preferred" ? "preferred" : "required",
+  };
+}
+
+/** Shared spaces beyond their switch (see loadConfig): members and invites, the live channel, chat, signalling. */
+function spacesConfig(env) {
+  return {
     spaceCreators: list(env.TRELLIS_SYNC_SPACE_CREATORS).map(h => h.toLowerCase()).filter(h => /^[a-f0-9]{64}$/.test(h)),
     spacesMax: int(env.TRELLIS_SYNC_SPACES_MAX, 20),
     spaceMaxMembers: int(env.TRELLIS_SYNC_SPACE_MAX_MEMBERS, 50),
@@ -325,6 +383,33 @@ function loadConfig(env = process.env) {
     signal: flag(env, "TRELLIS_SYNC_SIGNAL") || flag(env, "TRELLIS_SYNC_SIGNAL_ONLY"),
     signalOnly: flag(env, "TRELLIS_SYNC_SIGNAL_ONLY"),
     signalRate: int(env.TRELLIS_SYNC_SIGNAL_RATE, 30),
+  };
+}
+
+/**
+ * Build the runtime config from an env object (process.env by default).
+ * Throws with a readable message on a fatal misconfiguration.
+ */
+function loadConfig(env = process.env) {
+  // the sections are read in this order, so of two wrong values the same one is always reported
+  return applyOidcPreset(env, {
+    ...accessConfig(env),
+    ...listenConfig(env),
+    ...syncConfig(env),
+    ...limitsConfig(env),
+    ...serviceConfig(env),
+    ...contentConfig(env),
+    ...convertConfig(env),
+    ...adminConfig(env),
+    ...outgoingConfig(env),
+    ...suitesConfig(env),
+    // shared spaces (src/spaces.js, docs/P2P-MULTIUSER-PLAN.md Feature 2): off unless TRELLIS_SYNC_SPACES=1 (then every
+    // /v1/spaces route, POST /v1/join and member tokens answer as if they did not exist). Creators: sha256 hex of the server
+    // tokens that may create spaces (default every server token); spaces per creator; members (active + pending) per space;
+    // invite lifetime (seconds: the longest allowed, and the default); failed joins per client IP and per space per window
+    spaces: flag(env, "TRELLIS_SYNC_SPACES"),
+    ...hostedConfig(env),
+    ...spacesConfig(env),
     ...haConfig(env),
     ...clusterConfig(env),
     // _secrets.json: from this many entries, changes go to an append-only journal instead of rewriting the file (src/store.js)
