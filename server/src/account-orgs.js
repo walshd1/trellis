@@ -249,7 +249,7 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     }
   }
 
-  /* ---------- /account/api/orgs…: one handler per route (orgRoutes below says which role may use each) ---------- */
+  /* ---------- /account/api/orgs…: one handler per route (orgRoutes above says which role may use each) ---------- */
   /** GET orgs: the account's organisations, asking the other nodes of a cluster about theirs. */
   async function listMine({ res, send, sess }) {
     const aid = sess.account.id;
