@@ -14,6 +14,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
 - **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
 - **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Signing out of Google and deleting saved keys:** when the system's keychain refuses, the app says so; it used to show "signed out" with the
+  key still there.
+- **App Lock:** if the list for the phone's "Get tasks" action can't be removed, it is emptied.
+- **Sandbox:** it stays closed when an edit can't be saved, and one failed edit no longer stops the others from being saved.
 - **Task rows:** a task with links but no list of attachments (or the reverse) no longer stops its list from drawing.
 
 ### Changed

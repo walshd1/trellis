@@ -23,6 +23,7 @@ code weight stays under its limit, and `.github/workflows/` changes need the mai
 | [Tooling and documents](#tooling-and-documents) | TOOL-04, TOOL-05 step 2, TOOL-09, TOOL-10 |
 | [Tests and CI](#tests-and-ci) | TST-01, TST-11 |
 | [Long functions](#long-functions) | FN-01 to FN-05 |
+| [Review after the split](#review-after-the-split) | UB-01 to UB-09 |
 | [Start-up minimum](#start-up-minimum) | What start-up still loads that only Settings or a click needs |
 | [Waiting on the owner](#waiting-on-the-owner) | EXT-10, Q9, the release tag, the macOS job |
 
@@ -373,6 +374,29 @@ without rewording it, so the change can be reviewed as a move. Persisted names, 
 | FN-03 | `mcp.js` `callTool`, `caldav.js` `handle`, `native-shell.js` `route` | A map from the tool, method or link to its handler | **Done:** a map from the name to its handler |
 | FN-04 | Merge and sync: `delta.js`, `sync-delta.js` `encSync`, `roster.js` `apply` and `linearise` | Named steps of one pass; needs the fuzz and convergence suites green at every step | **Done:** named steps of one pass; old and new compared on generated input |
 | FN-05 | Parsers and validators: `edgeless-model.js` `validateElement`, `odf.js` `filterXml`, `docmodel.js` `inline` and `parseBlocks`, `editor-core.js` `parseLines`, `google-tasks.js` `runList`, `sources.js` `planSource`, `integrations.js` `applyPatch` | One function per element or block type, looked up by type | **Done:** one function per element, block or rule; old and new compared on generated input |
+
+## Review after the split
+
+**Checked** (2027-01-01), after FN-02 to FN-05, against Robert C. Martin's rules in *Clean Code* and *Clean Architecture*: the names and
+parameters of all 688 functions the split made, the widest of them by reading, and by measurement over `app/js`, `app/src` and `server/src`:
+parameters, switch arguments, length, nesting, circles of `require`, and handlers that drop an error without a word.
+
+**What holds:** the new functions have names that say what they do (none of one letter), one level of detail each, and a comment
+where the reason is not plain. Errors are thrown with a code, not returned.
+
+| Id | What | Why it matters | State |
+|---|---|---|---|
+| UB-01 | Two circles on the server: `security.js` and `audit-log.js`, `cli.js` and `cli/tui.js` | Neither file of a pair could be read or tested without the other | **Done:** the callers take the audit log from its own file, the text screen is handed its client; CYC-01 refuses a new circle |
+| UB-02 | `platform.js` `secrets.del` dropped every error | The app showed "signed out" while the key was still in the system's keychain | **Done:** `forgetSecret` tells the person and changes nothing; `platform.smoke.js` |
+| UB-03 | `native-shell.js` `writeSnapshot` dropped a failed removal | Task titles could stay readable outside the app while App Lock was on | **Done:** overwritten with an empty list; W13N-10 |
+| UB-04 | `sandbox.js` saved waiting edits in one `try`, and so did `flush-pending-writes.js` | One failure skipped the other edits, and the sandbox opened over them | **Done:** one `savePending` for both; W6U-04b |
+| UB-05 | 139 other handlers in a `try` that drop an error with no reason given | Most are right (a missing browser feature, a redraw), but a reader can't tell | Open: say why in a comment, or report it; add a ratchet on the count |
+| UB-06 | 294 functions with more than four parameters; the widest are `roster.js` `run` (10), `sync-merge.js` `familySide` (9) and `crdt-fields.js` (8) | Arguments of the same kind are easy to swap, here in the merge | Open: one named object where they travel together, with the convergence and fuzz suites green; not in loops that run per field without measuring |
+| UB-07 | `cluster/control-api.js` `createClusterApi` is handed more than 20 parts of its parent | It is a file of its own but not a part of its own | Open: group them as the map, the counters and the moves |
+| UB-08 | Closures of 700 to 1,400 lines: `editor.js`, `spaces-e2e.js`, `jira-omni.js`, `importers.js`, `delta.js` `createDelta`, `spaces.js` `createSpaces` | Everything inside can see and change the same variables | Open: move out what touches none of them first, one topic per commit |
+| UB-09 | 599 functions with more than 20 paths (none above 50) | | Open: the ratchet lets them only shrink; split one when it is changed |
+
+UB-05 to UB-09 do not change what the app does, so none of them should hold up a release.
 
 ## Start-up minimum
 
