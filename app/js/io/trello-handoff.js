@@ -30,8 +30,10 @@
     refresh();
   }
   // another tab's hand-off (inbound boundary, lib/inbound.js): {type: "token", token} with a Trello token's shape only
+  // only in the tab that asked for it (js/io/sign-in-import-settings.js "w5b-tr-signin" sets the mark in its sessionStorage)
+  const waiting = () => { try { return !!sessionStorage.getItem("w5bTrelloPending"); } catch (e) { return false; } };
   const TOKEN = { type: "text", min: 32, max: 256, pattern: /^[A-Za-z0-9]+$/ };
-  try { const bc = new BroadcastChannel("trellis-trello"); bc.onmessage = TrellisInbound.guard("bc.trello", { type: "object", extra: "drop", keys: { type: { type: "literal", value: "token" }, token: TOKEN } }, d => adoptTrello(d.token)); W.trelloChannel = bc; } catch (e) {}
+  try { const bc = new BroadcastChannel("trellis-trello"); bc.onmessage = TrellisInbound.guard("bc.trello", { type: "object", extra: "drop", keys: { type: { type: "literal", value: "token" }, token: TOKEN } }, d => { if (waiting()) adoptTrello(d.token); }); W.trelloChannel = bc; } catch (e) {}
   /* rtc (SUP-05): the hand-off entry is a signal ({at}); the token is read from the encrypted vault that the other tab wrote
      (it can arrive a moment after the signal), and the entry is removed right after use. Older entries with a token still work. */
   const fromVault = (t0, tries) => {
@@ -39,7 +41,7 @@
     go().catch(() => {});
   };
   const HANDOFF = { type: "object", extra: "drop", keys: { at: { type: "integer", min: 0, max: 864e13 }, token: Object.assign({ optional: true }, TOKEN) } };
-  window.addEventListener("storage", e => { if (e.key !== "w5bTrelloHandoff" || !e.newValue) return; try { const d = TrellisInbound.json("storage.trello", e.newValue, HANDOFF, { maxBytes: 4096, maxDepth: 4 }); if (d && Date.now() - d.at < 15 * 60000) { if (d.token) { adoptTrello(d.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(d.at, 20); } } catch (x) {} });
+  window.addEventListener("storage", e => { if (e.key !== "w5bTrelloHandoff" || !e.newValue) return; try { const d = TrellisInbound.json("storage.trello", e.newValue, HANDOFF, { maxBytes: 4096, maxDepth: 4 }); if (d && Date.now() - d.at < 15 * 60000) { if (d.token) { if (waiting()) adoptTrello(d.token); localStorage.removeItem("w5bTrelloHandoff"); } else fromVault(d.at, 20); } } catch (x) {} });
   if (window.__w7dTrelloReturned) {
     // This tab was opened for the sign-in: the token is saved (shared with the original tab). Clean up and say so.
     setTimeout(() => { try { localStorage.removeItem("w5bTrelloHandoff"); } catch (e) {} }, 3000);

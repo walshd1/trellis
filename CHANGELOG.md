@@ -14,6 +14,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
 - **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
 - **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Every message channel knows its senders:** the app, its service worker, the desktop windows and the server's message bus each
+  refuse a message from anyone who is not on the channel's list. Servers that share a message bus must all run this version: a
+  message without a sender is refused.
 - **Long or hostile text no longer freezes the app or the server:** about 370 places that search text took time that grew with the square of
   its length (notes, imports, e-mail, PDFs). All are fast now, and a test times every pattern.
 - **Search with a /regex/:** the time limit also holds inside one long note; `/\s*\s*\s*\s*x/` took minutes on a note with 400 spaces.

@@ -217,9 +217,25 @@ function must(family, v, spec, opts) {
   rejected(family, r.code || "", r.path || "");
   throw { code: "bad_input", message: "Trellis refused data it received (" + family + (r.path ? ": " + r.path : "") + ").", path: r.path, reason: r.code };
 }
-/** A listener that hands fn only the validated value. @param {string} family @param {any} spec @param {(v: any, e: any) => any} fn @param {(e: any) => any} [pick] */
+/* Who may send on each channel. "page": a page of this app, to its service worker; "worker": this app's service worker, to
+   its pages (other apps can share the origin on a shared host, so the folder counts too); "tab": a page of this origin (a
+   BroadcastChannel reaches no other, and names no sender: what it says is acted on only as far as its listener explains);
+   "shell": the desktop or phone shell (desktop/src-tauri/capabilities says which window may emit). A channel that is not
+   listed takes nothing. Every channel and its senders: docs/SECURITY-MODEL.md "Known senders". */
+/** @type {Record<string, string>} */
+const SENDERS = { "sw.message": "page", "sw.control": "page", "sw.pwa": "worker", "sw.openTask": "worker", "bc.changes": "tab", "bc.lock": "tab", "bc.atrest": "tab", "bc.trello": "tab",
+  "native.capture": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
+/** Whether the event e of a channel comes from its known sender. @param {string} family @param {any} e */
+function known(family, e) {
+  const G = /** @type {any} */ (globalThis), who = Object.hasOwn(SENDERS, family) ? SENDERS[family] : "";
+  if (who === "shell") return true;
+  if (who === "tab") return !!e && (e.origin === G.location.origin || (G.location.protocol === "file:" && /^(?:null|file:\/\/)$/.test(e.origin)));
+  const s = who && e && e.source, u = s && (who === "page" ? s.url : s.scriptURL);
+  return typeof u === "string" && u.startsWith(new URL(".", G.registration ? G.registration.scope : G.document.baseURI).href);
+}
+/** A listener that hands fn only the validated value, and only from the channel's known sender (SENDERS). @param {string} family @param {any} spec @param {(v: any, e: any) => any} fn @param {(e: any) => any} [pick] */
 function guard(family, spec, fn, pick) {
-  return (/** @type {any} */ e) => { let raw; try { raw = pick ? pick(e) : e && e.data; } catch (x) { rejected(family, "error", ""); return undefined; } const v = accept(family, raw, spec); return v === undefined ? undefined : fn(v, e); };
+  return (/** @type {any} */ e) => { let raw; try { if (!known(family, e)) { rejected(family, "sender", ""); return undefined; } raw = pick ? pick(e) : e && e.data; } catch (x) { rejected(family, "error", ""); return undefined; } const v = accept(family, raw, spec); return v === undefined ? undefined : fn(v, e); };
 }
 /** e.data when e comes from an allowed origin (opts.origins) and window (opts.source), else undefined. @param {any} e @param {any} [opts] */
 function message(e, opts) {
@@ -356,8 +372,8 @@ const onReject = (/** @type {any} */ fn) => { hook = typeof fn === "function" ? 
 const reset = () => { Object.keys(counts).forEach(k => delete counts[k]); ring.length = 0; };
 
 const API = {
-  check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
+  check, accept, must, guard, SENDERS, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
   stats, recent, onReject, reset,
 };
-export { check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText, stats, recent, onReject, reset };
+export { check, accept, must, guard, SENDERS, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText, stats, recent, onReject, reset };
 export default Object.freeze(API);

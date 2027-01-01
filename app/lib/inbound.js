@@ -147,8 +147,17 @@ function must(family, v, spec, opts) {
   rejected(family, r.code || "", r.path || "");
   throw { code: "bad_input", message: "Trellis refused data it received (" + family + (r.path ? ": " + r.path : "") + ").", path: r.path, reason: r.code };
 }
+const SENDERS = { "sw.message": "page", "sw.control": "page", "sw.pwa": "worker", "sw.openTask": "worker", "bc.changes": "tab", "bc.lock": "tab", "bc.atrest": "tab", "bc.trello": "tab",
+  "native.capture": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
+function known(family, e) {
+  const G = (globalThis), who = Object.hasOwn(SENDERS, family) ? SENDERS[family] : "";
+  if (who === "shell") return true;
+  if (who === "tab") return !!e && (e.origin === G.location.origin || (G.location.protocol === "file:" && /^(?:null|file:\/\/)$/.test(e.origin)));
+  const s = who && e && e.source, u = s && (who === "page" ? s.url : s.scriptURL);
+  return typeof u === "string" && u.startsWith(new URL(".", G.registration ? G.registration.scope : G.document.baseURI).href);
+}
 function guard(family, spec, fn, pick) {
-  return ( e) => { let raw; try { raw = pick ? pick(e) : e && e.data; } catch (x) { rejected(family, "error", ""); return undefined; } const v = accept(family, raw, spec); return v === undefined ? undefined : fn(v, e); };
+  return ( e) => { let raw; try { if (!known(family, e)) { rejected(family, "sender", ""); return undefined; } raw = pick ? pick(e) : e && e.data; } catch (x) { rejected(family, "error", ""); return undefined; } const v = accept(family, raw, spec); return v === undefined ? undefined : fn(v, e); };
 }
 function message(e, opts) {
   opts = opts || {};
@@ -251,7 +260,7 @@ const onReject = ( fn) => { hook = typeof fn === "function" ? fn : null; };
 const reset = () => { Object.keys(counts).forEach(k => delete counts[k]); ring.length = 0; };
 
 const API = {
-  check, accept, must, guard, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
+  check, accept, must, guard, SENDERS, json, answer, url, text, id, origin, message, route, deepLink, fileMeta, fileText, dragId, pasteText, define, spec, load, UNSAFE, UNSAFE_KEYS, optText,
   stats, recent, onReject, reset,
 };
 

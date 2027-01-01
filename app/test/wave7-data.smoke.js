@@ -133,6 +133,16 @@ const until = async (p, fn, arg, ms = 5000) => { try { await p.waitForFunction(f
       ok(/1 boards found|Roadmap/.test(await p.textContent("#viewBody")), "boards load in the original tab with the handed-back token");
       await pop.close(); await p.reload(); await ready(p);
       ok(await ev(t => (TrellisStorage.meta.get("w5bTrello", {}) || {}).token === t && !localStorage.getItem("w5bTrelloPendingAt"), TOKEN), "token survives a reload; the marker is cleared");
+      // a token posted on the channel is taken only while this tab waits for one (js/io/trello-handoff.js)
+      const other = await ctx.newPage(); await other.goto(base + "/index.html"); await ready(other);
+      const post = t => other.evaluate(x => { const c = new BroadcastChannel("trellis-trello"); c.postMessage({ type: "token", token: x }); setTimeout(() => c.close(), 100); }, t);
+      const planted = "ATTA" + "bad0".repeat(16), asked = "ATTA" + "c0de".repeat(16), tok = () => ev(() => (TrellisStorage.meta.get("w5bTrello", {}) || {}).token);
+      await ev(() => { window.__heard = 0; const c = new BroadcastChannel("trellis-trello"); c.onmessage = () => { window.__heard++; }; });
+      await post(planted); await until(p, () => window.__heard === 1);
+      ok(await tok() === TOKEN, "a token nobody asked for is not taken");
+      await ev(() => sessionStorage.setItem("w5bTrelloPending", "1")); await post(asked); await until(p, () => window.__heard === 2);
+      ok(await tok() === asked && await ev(() => !sessionStorage.getItem("w5bTrelloPending")), "the tab that waits for its sign-in takes it, once");
+      await other.close();
     }, { url: base + "/index.html", hash: "settings/data", clock: false, allowLocal: true, routes: trRoutes, init: "window.TRELLIS_PLATFORM = 'pwa';" });
     stat.close();
   }

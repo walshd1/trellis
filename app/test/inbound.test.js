@@ -110,9 +110,9 @@ T("IN-07 accept / must / guard / message: rejection is counted (family, code, pa
   IN.onReject((f, c, p) => seen.push([f, c, p]));
   assert.equal(IN.accept("fam", { x: 1 }, { type: "object", keys: {} }), undefined);
   assert.throws(() => IN.must("fam2", 5, "text"), e => e.code === "bad_input" && /fam2/.test(e.message));
-  let ran = 0; const L = IN.guard("fam3", { type: "literal", value: "go" }, () => ran++);
+  let ran = 0; const L = IN.guard("native.capture", { type: "literal", value: "go" }, () => ran++); // a channel of SENDERS: known-senders.test.js
   L({ data: "stop" }); L({ data: { secret: "s3cr3t" } }); assert.equal(ran, 0); L({ data: "go" }); assert.equal(ran, 1);
-  assert.deepEqual(IN.stats(), { fam: 1, fam2: 1, fam3: 2 });
+  assert.deepEqual(IN.stats(), { fam: 1, fam2: 1, "native.capture": 2 });
   assert.ok(!JSON.stringify(IN.recent()).includes("s3cr3t"), "values are not kept");
   assert.equal(seen.length, 4);
   IN.onReject(null);

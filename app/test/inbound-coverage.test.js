@@ -49,7 +49,6 @@ const ALLOW = {
   "js/core/storage.js#storage#1": "keyed on the at-rest key changing in another tab: freezes and reloads; the value is not read",
   "js/security/secrets-and-allowlists.js#storage#1": "keyed on the vault key: Vault.reload() reads it again through its own sealed format",
   "js/security/applock.js#storage#1": "another tab erased the device or removed the lock: neuter / reload; the value is not read",
-  "js/security/atrest.js#onmessage#1": "the same BroadcastChannel handler: freeze and reload, payload not read",
   // ---- #hash listeners that only compare or that hand the address to a function that checks it ----
   "js/calendar/bookmark-hash.js#hashchange#1": "only compares the hash with the start-up hash (no value is used)",
   "js/spaces/spaces.js#hashchange#1": "takeJoin (above it in the file) checks the address with TrellisInbound.text and parseJoin's exact pattern",

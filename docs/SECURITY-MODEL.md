@@ -325,6 +325,26 @@ first-party services Trellis calls (accounts, attachments, docs publishing, sign
 SafeJSON's limits and per-field checks, not declared shapes. Integration answers get the generic shape, not one per
 provider. Pasted HTML relies on DOMPurify and the sanitiser above, not on a shape.
 
+#### Known senders
+
+A message's shape says nothing about who sent it, so each channel also names its senders, in code, and refuses anyone else
+before it reads the message. A channel that is not in the list takes nothing.
+
+| Channel | Who may send | Enforced by |
+| --- | --- | --- |
+| Service worker, `message` | a page inside the app's own folder (a shared host can serve other apps from the same origin) | `app/src/lib/inbound.js` `SENDERS`, "page" |
+| Page, service-worker messages | this app's service worker | `SENDERS`, "worker" |
+| BroadcastChannel (changed records, lock, encryption switched, Trello sign-in) | a page of this origin; the browser names no sender, so a message only makes the tab read its own storage again, lock or reload, and a Trello token is taken only by the tab that started the sign-in | `SENDERS`, "tab"; `trello-handoff.js` `waiting` |
+| Plug-in calls; the web clipper | the running plug-in's own frame; the window that opened the clipper, with its nonce | `plugin-runner.js`, `export-zip.js` |
+| Workers | the page that started them (the browser gives nobody else the port) | the browser |
+| Desktop events | the shell, to the main window by name; the capture window may emit nothing and hands over its text with one command | `desktop/src-tauri/capabilities/`, `SENDERS`, "shell" |
+| Message bus between server processes | the roles named for the topic (`from` in `server/src/bus/topics.js`): only the control node announces a new map, only a server queues mail, webhooks and pushes, a proxy publishes nothing | `server/src/bus/index.js`, when sending and, from the signed envelope, when receiving |
+| The app's data store and security stages | the named origins; the named files | `app/js/core/store.js`, `Pipes.claimSecurity` |
+
+What this does not do: another page of the same origin can post on a BroadcastChannel (it can also read the app's storage, so
+host the app on an origin of its own), and a server process that holds `TRELLIS_BUS_KEY` can name any role in its envelopes.
+Tests: `app/test/known-senders.test.js`, `server/test/bus-core.test.js` BC-04 and BC-13, `scripts/build-web.test.js`.
+
 ### Data safety
 
 | Problem | Fix | Where |

@@ -325,8 +325,9 @@ function workerRun(fn, n, edges, o) {
       const self = { location: new URL("https://app.example/"), addEventListener: (k, f) => { H[k] = f; }, skipWaiting: async () => {}, clients: { claim: async () => {} }, navigator: { languages: ["en"] } };
       const ctx = vm.createContext({ self, caches: { open: async n => open(n), keys: async () => [...caches.keys()], delete: async n => caches.delete(n) }, fetch: async req => { const u = typeof req === "string" ? req : req.url; fetched.push(u); const res = new Response("x", { status: 200, headers: { "content-type": "text/javascript" } }); Object.defineProperty(res, "type", { value: "basic" }); return res; },
         Request, Response, Headers, URL, Promise, Set, Map, Object, JSON, console, importScripts: () => {}, setTimeout, crypto: globalThis.crypto });
+      ctx.registration = { scope: "https://app.example/" }; ctx.importScripts = f => vm.runInContext(fs.readFileSync(path.join(pwa, f), "utf8"), ctx); // the checker of messages, as the browser loads it: in its place in sw.js
       vm.runInContext(sw, ctx);
-      const fire = async (k, data) => { let p = Promise.resolve(); await H[k]({ data, waitUntil: x => { p = x; } }); await p; };
+      const fire = async (k, data, from = "https://app.example/index.html") => { let p = Promise.resolve(); await H[k]({ data, source: { url: from }, waitUntil: x => { p = x; } }); await p; };
       await fire("install"); await fire("activate");
       const rt = [...caches.keys()].find(k => k.startsWith("trellis-rt-"));
       for (let i = 0; i < 200 && open(rt).m.size < want.length; i++) await new Promise(r => setTimeout(r, 5));
@@ -334,6 +335,8 @@ function workerRun(fn, n, edges, o) {
       assert.deepEqual(want.filter(f => !got.has(f)), [], "every js/ and lib/ LAZY file is in the runtime cache after activate");
       assert.equal(open(rt).m.get("https://app.example/" + office).headers.get("x-trellis-hash"), lazy[office], "tagged with this build's hash");
       const n0 = fetched.length; await fire("message", "warm-lazy"); assert.equal(fetched.length, n0, "warming again fetches nothing already warm");
+      open(rt).m.clear(); await fire("message", "warm-lazy", "https://app.example.evil/"); await fire("message", "warm-lazy", null); assert.equal(fetched.length, n0, "asked by another page: nothing happens");
+      await fire("message", "warm-lazy"); assert.ok(fetched.length > n0, "asked by its own page: it fetches again");
       const html = fs.readFileSync(path.join(pwa, "index.html"), "utf8"); assert.ok(html.includes('postMessage("warm-lazy")'), "the page asks the worker to warm when idle");
     });
     await ta("service worker: share target POST, notification actions, periodic and background sync (js/platform/pwa-sw.js in sw.js)", async () => {
@@ -419,7 +422,7 @@ function workerRun(fn, n, edges, o) {
     t("desktop build", () => {
       assert.ok(fs.existsSync(path.join(desk, "capture.html")));
       assert.ok(!fs.existsSync(path.join(desk, "sw.js")) && !fs.existsSync(path.join(desk, "manifest.webmanifest")));
-      assert.ok(fs.readFileSync(path.join(desk, "capture.html"), "utf8").includes('emitTo("main", "trellis://capture"'));
+      assert.ok(fs.readFileSync(path.join(desk, "capture.html"), "utf8").includes('invoke("capture_forward"'));
     });
     { // Quick Entry with Autofill: the capture window fills in a copied link once when it opens (the script run in a stub)
       const capScript = fs.readFileSync(path.join(desk, "capture.html"), "utf8").match(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i)[1];

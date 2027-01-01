@@ -48,7 +48,7 @@
   /** @type {{ key: any, waiting: boolean, notice: string, busy: string, msg?: string, err?: boolean }} */
   const live = { key: null, waiting: false, notice: "", busy: "" };
   /** @type {BroadcastChannel | null} */
-  let bc = null; try { bc = new BroadcastChannel("trellis-atrest"); bc.onmessage = () => { TS.freeze(); if (!test.noReload) location.reload(); }; } catch (e) { /* the storage event does it too (js/core/storage.js) */ }
+  let bc = null; try { bc = new BroadcastChannel("trellis-atrest"); bc.onmessage = TrellisInbound.guard("bc.atrest", { type: "literal", value: "moved" }, () => { TS.freeze(); if (!test.noReload) location.reload(); }); } catch (e) { /* the storage event does it too (js/core/storage.js) */ }
 
   /* ---------------------------------------------------------------- the sealed store */
   /** A storage backend over `inner` (an IndexedDbStorage without tombstones) that seals every record with the data key
