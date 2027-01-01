@@ -128,7 +128,11 @@ const META_VOLATILE = new Set([]);
         const att = await api(srv.base, "GET", "/v1/attachments/upgrade/notes.txt");
         ok(att.status === 200 && (await att.text()) === before[path.join(ns, "attachments", "upgrade", "notes.txt")], pt.id + ": the attachment file the old server stored");
         await srv.stop(); srv = await startServer(dataDir);
-        ok(same(filesOf(dataDir), before), pt.id + ": reading and restarting the server rewrote nothing in the data directory");
+        // What a whole copy by a token of no known device adds: the access record, the notice for the person's devices and the audit
+        // entry (server/src/access-watch.js), and the decoy planted at start (server/src/decoy.js). Nothing else; an audit log only grows.
+        const after = filesOf(dataDir), NEW = [path.join(ns, "access.json"), path.join(ns, "devices.json"), "_admin-token.txt", "_audit.head", "_audit.log"];
+        const added = Object.keys(after).filter(f => !(f in before) && !NEW.includes(f)), changed = Object.keys(before).filter(f => after[f] !== before[f] && !(f === "_audit.log" && String(after[f]).startsWith(before[f])));
+        ok(!added.length && !changed.length, pt.id + ": reading and restarting the server rewrote nothing of the old server's files: " + added.concat(changed).join(", "));
         const cap = fx.extras && fx.extras.captureToken;
         if (cap) {
           const c = await api(srv.base, "POST", "/v1/capture", { text: "Captured after the upgrade" }, cap); const cj = await c.json().catch(() => ({}));
