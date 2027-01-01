@@ -236,7 +236,7 @@ function spread(n) {
     // i / (n + 1) as L base-62 digits (exact in doubles while 62^L < 2^53: L <= 8 covers any board)
     let v = Math.floor((i * Math.pow(62, L)) / (n + 1)); let s = "";
     for (let d = 0; d < L; d++) { s = DIG[v % 62] + s; v = Math.floor(v / 62); }
-    out.push(s.replace(/0+$/, "") || "V");
+    out.push(s.replace(/(?<!0)0+$/, "") || "V");
   }
   return out;
 }
@@ -283,7 +283,7 @@ function subtree(kids, id) { const out = [id]; for (let i = 0; i < out.length &&
 function toOutline(list, mapId) {
   const root = list.find(e => e && e.id === mapId); if (!root) return "";
   const kids = mindChildren(list, mapId); const lines = [];
-  const one = (/** @type {string} */ s) => String(s || "").replace(/\s*\n\s*/g, " ").trim();
+  const one = (/** @type {string} */ s) => String(s || "").replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
   const walk = (/** @type {string} */ id, /** @type {number} */ d) => { (kids.get(id) || []).forEach(n => { if (lines.length < MAX_ELEMENTS) { lines.push("  ".repeat(d) + "- " + one(n.text)); if (d < 60) walk(n.id, d + 1); } }); };
   lines.push("- " + one(root.text)); walk(mapId, 1);
   return lines.join("\n");

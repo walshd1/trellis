@@ -11,7 +11,7 @@
   /* ======================================================================
      NOTES PREVIEW: PIPE TABLES AND ATTACHMENT IMAGES (Vikunja VK-T04 / SP notes)
      ====================================================================== */
-  const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
+  const IMG_RE = /!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   const safeSrc = s => /^data:image\/(png|jpe?g|gif|webp|bmp|avif);base64,[A-Za-z0-9+/=\s]+$/i.test(s) || /^blob:/i.test(s) || /^https:\/\/[^\s"'<>]+$/i.test(s);
   /** An image in the notes preview: an attachment: source resolved to its data, unsafe or missing sources shown as a "missing image" label. */
   function imgTag(alt, src) {

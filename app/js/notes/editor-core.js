@@ -86,9 +86,9 @@
     const keep = []; const K = h => { keep.push(h); return "\u0002" + (keep.length - 1) + "\u0003"; };
     // A value bound for an attribute (href, src, title, alt) carries no placeholder: one restored inside a quoted attribute
     // closed it and gave the tag attributes of the writer's choosing (data-act, style). Its kept fragment goes back as text.
-    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").split(/<[^>]*>/).join("").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
+    const unK = v => (v == null ? v : String(v).replace(/\u0002(\d+)\u0003/g, (m, n) => String(keep[+n] || "").split(/<(?<!<[^>]*?<)[^>]*>/).join("").replace(/&(lt|gt|quot|#39|amp);/g, (e, k) => ({ lt: "<", gt: ">", quot: '"', "#39": "'", amp: "&" })[k])).replace(/[\u0002\u0003]/g, ""));
     s = s.replace(/\\([\\`*_{}[\]()#+\-.!$|=~<>])/g, (m, c) => K(E(c)));
-    s = s.replace(/(`+)([^`\n]|[^`\n][\s\S]*?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
+    s = s.replace(/(`{1,9})([^`\n]|[^`\n][\s\S]{0,4000}?[^`\n])\1(?!`)/g, (m, f, c) => K(`<code>${E(c)}</code>`));
     s = s.replace(MATH_INL, (m, p, tex) => p + K(atom("$" + tex + "$", "afe-imath", mathHTML(tex, false))));
     s = s.replace(DATE_RE, (m, kind, d, tm) => K(atom(m, "afe-date" + (kind === "remind" ? " afe-remind" : ""), (kind === "remind" ? "⏰ " : "📅 ") + E(dateLabel(d, tm)), ` data-date="${d}"${tm ? ` data-time="${tm}"` : ""}`)));
     INL_EXT.forEach(x => { s = s.replace(x.re, (...a) => K(mode === "edit" ? atom(a[0], x.cls, x.html(a, E), x.extra) : `<span class="${x.cls}">${x.html(a, E)}</span>`)); }); // registerInline
@@ -98,8 +98,8 @@
       if (mode === "edit") return K(atom(m, "afe-tlink", E(lbl)));
       return K(kind.toLowerCase() === "task" ? `<a href="#" class="md-link" data-act="open" data-id="${E(id)}">${E(lbl)}</a>` : `<a href="#" class="md-link" data-act="nav" data-route="project-${E(id)}">${E(lbl)}</a>`);
     });
-    s = s.replace(/!\[([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
-    s = s.replace(/\[([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
+    s = s.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, alt, src, title) => { alt = unK(alt); src = unK(src); title = unK(title); const r = srcOf(src); if (!r) return m; const im = parseImgAlt(alt); return K(`<img src="${E(r)}" alt="${E(im.cap)}"${src.startsWith("attachment:") ? ` data-att="${E(src.slice(11))}"` : ""}${im.w ? ` data-w="${E(im.w)}" style="width:${E(cssW(im.w))}"` : ""}>`); });
+    s = s.replace(/\[(?<!\[[^\]\n]*?\[)([^\]\n]+)\]\(([^)\s]+)(?:\s+"([^"\n]*)")?\)/g, (m, txt, href, title) => {
       // the link's text stays in the line (formatted with the rest, its placeholders restored at the end): a second inl() on it
       // read this call's placeholder numbers against its own empty list and drew code in a link as "undefined"
       href = unK(href); title = unK(title);
@@ -112,7 +112,7 @@
     let h = E(s);
     /* the few inline HTML tags Trellis writes */
     for (let i = 0; i < 3; i++) {
-      h = h.replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
+      h = h.replace(/&lt;u&gt;(?<!&lt;u&gt;(?:(?!&lt;\/u&gt;)[\s\S])*?&lt;u&gt;)([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
       h = h.replace(/&lt;span class=&quot;afe-c-([a-z]+)&quot;&gt;([\s\S]*?)&lt;\/span&gt;/g, (m, c, x) => (COLORS.includes(c) ? `<span class="afe-c-${c}">${x}</span>` : m));
       h = h.replace(/&lt;mark class=&quot;afe-bg-([a-z]+)&quot;&gt;([\s\S]*?)&lt;\/mark&gt;/g, (m, c, x) => (COLORS.includes(c) ? `<mark class="afe-bg-${c}">${x}</mark>` : m));
       h = h.replace(/&lt;(sub|sup|kbd)&gt;([\s\S]*?)&lt;\/\1&gt;/g, "<$1>$2</$1>");
@@ -120,7 +120,7 @@
     h = h.replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>").replace(/(^|[^\w_])__(?=\S)([\s\S]*?\S)__(?![\w])/g, "$1<strong>$2</strong>");
     h = h.replace(/(^|[^\\*])\*(?=[^\s*])([^*\n]*?[^\s*\\])\*(?!\*)/g, "$1<em>$2</em>").replace(/(^|[^\\*])\*([^\s*])\*(?!\*)/g, "$1<em>$2</em>");
     h = h.replace(/(^|[^\w_])_(?=[^\s_])([^_\n]*?[^\s_])_(?![\w])/g, "$1<em>$2</em>");
-    h = h.replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
+    h = h.replace(/~~(?=\S)([\s\S]{0,4000}?\S)~~/g, "<del>$1</del>").replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>");
     h = h.replace(/\n/g, "<br>");
     for (let i = 0; i < 4 && /\u0002\d+\u0003/.test(h); i++) h = h.replace(/\u0002(\d+)\u0003/g, (m, n) => keep[+n]);
     return h;
@@ -147,7 +147,7 @@
     });
     return loaders[key];
   }
-  const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|\$+$/g, "");
+  const texOf = el => el.dataset.tex || (el.dataset.md || "").replace(/^\$+|(?<!\$)\$+$/g, "");
   /** Load KaTeX on first use (not with AFE.noCdn) and re-render the math already on screen with it. */
   function wantKatex() {
     if (window.katex || AFE.noCdn) return;
@@ -345,7 +345,7 @@
   function readColons(L, i, b) {
     const m = /^(:{3,})\s*(columns?|gallery)\s*$/i.exec(L[i]); if (!m) return null;
     const kind = m[2].toLowerCase(), j = colonsEnd(L, i, b, m[1].length), next = Math.min(j + 1, b);
-    if (kind === "gallery") { const imgs = []; for (let k = i + 1; k < j; k++) L[k].replace(/!\[([^\]\n]*)\]\(([^)\s]+)\)/g, (x, alt, src) => { imgs.push({ alt, src }); return x; }); return [{ t: "gallery", imgs }, next]; }
+    if (kind === "gallery") { const imgs = []; for (let k = i + 1; k < j; k++) L[k].replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(([^)\s]+)\)/g, (x, alt, src) => { imgs.push({ alt, src }); return x; }); return [{ t: "gallery", imgs }, next]; }
     const blocks = parseLines(L, i + 1, j); if (kind === "column") return [{ t: "column", blocks }, next];
     const cols = blocks.filter(x => x.t === "column").map(x => x.blocks); return [{ t: "cols", cols: cols.length ? cols : [blocks] }, next];
   }
@@ -353,7 +353,7 @@
   function readToggle(L, i, b) {
     const ln = L[i]; if (!/^\s*<details\b/i.test(ln)) return null;
     const one = /^\s*<details(\s+open)?\s*>\s*<summary>([\s\S]*?)<\/summary>([\s\S]*?)<\/details>\s*$/i.exec(ln); if (one) return [toggleBlk(!!one[1], one[2], parse(one[3])), i + 1];
-    let j = i + 1, depth = 0, m = /<summary>([\s\S]*?)<\/summary>/i.exec(ln);
+    let j = i + 1, depth = 0, m = /<summary>(?<!<summary>(?:(?!<\/summary>)[\s\S])*?<summary>)([\s\S]*?)<\/summary>/i.exec(ln);
     if (!m && j < b && (m = /^\s*<summary>([\s\S]*?)<\/summary>\s*$/i.exec(L[j]))) j++;
     const start = j;
     for (; j < b; j++) { if (/^\s*<details\b/i.test(L[j])) depth++; else if (/^\s*<\/details>\s*$/i.test(L[j])) { if (depth) depth--; else break; } }
@@ -365,7 +365,7 @@
     return /^\s{0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/.test(L[i]) ? [{ t: "hr" }, i + 1] : null;
   }
   /** "# …" to "###### …", with the block's own settings after it and closing # signs dropped. */
-  function readHeading(L, i) { const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); return m && [{ t: "h", level: m[1].length, ...stripMeta(m[2].replace(/\s+#+\s*$/, "")) }, i + 1]; }
+  function readHeading(L, i) { const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); return m && [{ t: "h", level: m[1].length, ...stripMeta(m[2].replace(/(?<!\s)\s+#+\s*$/, "")) }, i + 1]; }
   /** A pipe table, with its extras line (TMETA_RE) above it or not. */
   function readTable(L, i, b) {
     const tmeta = TMETA_RE.exec(L[i]), h = tmeta && i + 2 < b && L[i + 1].includes("|") && SEP_RE.test(L[i + 2]) ? i + 1 : i;
@@ -544,7 +544,7 @@
      ====================================================================== */
   const colorOf = (el, pre) => { const m = new RegExp("\\b" + pre + "(" + COLORS.join("|") + ")\\b").exec(el.className || ""); return m ? m[1] : ""; };
   /** Put marks around an inner text, outside the spaces at its ends; an empty one gets none. */
-  function wrapMd(inner, open, close = open) { const t = inner.trim(); return t ? inner.match(/^\s*/)[0] + open + t + close + inner.match(/\s*$/)[0] : inner; }
+  function wrapMd(inner, open, close = open) { const t = inner.trim(); return t ? inner.match(/^\s*/)[0] + open + t + close + inner.match(/(?<!\s)\s*$/)[0] : inner; }
   const markMd = open => (n, inner) => wrapMd(inner, open);
   const tagMd = (n, inner) => { const t = n.tagName.toLowerCase(); return wrapMd(inner, `<${t}>`, `</${t}>`); };
   const highlightMd = (c, inner) => wrapMd(inner, `<mark class="afe-bg-${c}">`, "</mark>");
@@ -604,7 +604,7 @@
       const own = [], subs = [];
       li.childNodes.forEach(n => { if (n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)) subs.push(n); else if (n.nodeType === 1 && /^(P|DIV)$/.test(n.tagName)) own.push(...n.childNodes); else own.push(n); });
       const marker = ordered ? `${i++}.` : "-";
-      const text = inlOf(own).replace(/^\s*\n|\n\s*$/g, "").replace(/\n\s*/g, "\n" + " ".repeat(indent + marker.length + 1)).trim();
+      const text = inlOf(own).replace(/^\s*\n|\n(?<!\n\s*?\n)\s*$/g, "").replace(/\n\s*/g, "\n" + " ".repeat(indent + marker.length + 1)).trim();
       lines.push(" ".repeat(indent) + marker + " " + (isTask ? (cb && cb.checked ? "[x] " : "[ ] ") : "") + lineMeta(li, text));
       subs.forEach(sub => lines.push(listMd(sub, indent + (ordered ? 3 : 2))));
     });
@@ -612,7 +612,7 @@
   }
   const BLOCK_TAGS = /^(P|DIV|H[1-6]|UL|OL|BLOCKQUOTE|PRE|HR|TABLE|DETAILS|FIGURE|SECTION|ARTICLE)$/;
   /** A table cell's Markdown: its colour comment ("<!-- bg:yellow --> ") and its span comment ("<!-- span:2x1 --> ") when it has them, then its text with pipes escaped. */
-  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/\s*\n\s*/g, " ").trim()).split("|").join("\\|")).trim();
+  const cellMd = c => ((colorOf(c, "afe-bg-") && `<!-- bg:${colorOf(c, "afe-bg-")} --> `) + (c.hidden ? "<!-- span:0x0 --> " : c.colSpan * c.rowSpan > 1 ? `<!-- span:${c.colSpan}x${c.rowSpan} --> ` : "") + (TBL() ? TBL().cellMd(c, inlOf) : inlMd(c).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim()).split("|").join("\\|")).trim();
   /** The text of a <pre> with <br> and <div> line breaks turned into newlines. */
   function textOf(el) { // pre contents with <br>/<div> line breaks
     let s = ""; const walk = n => { n.childNodes.forEach(c => { if (c.nodeType === 3) s += c.nodeValue; else if (c.nodeName === "BR") s += "\n"; else if (c.nodeType === 1) { if (c.nodeName === "DIV" && s && !s.endsWith("\n")) s += "\n"; walk(c); } }); };
@@ -620,7 +620,7 @@
   }
   /* One function per kind of block element → its Markdown, a list of blocks, or null when it leaves nothing. */
   const quoted = md => md.split("\n").map(l => (l ? "> " + l : ">")).join("\n");
-  const oneLine = el => inlMd(el).replace(/\s*\n\s*/g, " ").trim();
+  const oneLine = el => inlMd(el).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
   /** Whether an element carries its own Markdown (a media or extension block; inline atoms are read with the text). */
   const hasMd = n => n.dataset && n.dataset.md != null && !n.classList.contains("afe-atom");
   /** A callout as a "> [!TYPE]" quote. */
@@ -698,7 +698,7 @@
       const text = String(src || "");
       let html;
       try {
-        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[[^\]]*\|/i.test(text) || hasExt(text)) {
+        if (/\[!|<details|\$\$|:::|<!--\s*trellis:table|\|(?<!\|[^\n]*?\|)[^\n]*<br|"(?:file|video|audio|pdf|card)"\)|```mermaid|!\[(?<!!\[[^\]]*?!\[)[^\]]*\|/i.test(text) || hasExt(text)) {
           const L = text.replace(/\r\n?/g, "\n").split("\n"); const blocks = parseLines(L, 0, L.length); let parts = [], buf = [], last = 0;
           const flushBuf = () => { if (buf.length) { parts.push(orig.call(this, buf.join("\n"))); buf = []; } };
           blocks.forEach(b => {
@@ -760,7 +760,7 @@
     h = h.replace(MATH_INL, (m, p, tex) => p + K(`<span class="afe-imath" data-tex="${E(tex)}">${mathHTML(tex.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"), false)}</span>`));
     h = h.replace(DATE_RE, (m, kind, d, tm) => K(`<span class="afe-date${kind === "remind" ? " afe-remind" : ""}">${kind === "remind" ? "⏰ " : "📅 "}${E(dateLabel(d, tm))}</span>`));
     INL_EXT.forEach(x => { h = h.replace(x.re, (...a) => K(`<span class="${x.cls}">${x.html(a, String)}</span>`)); }); // the text is escaped already
-    h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
+    h = h.replace(/==(?=[^\s=])([^=\n]*?[^\s=])==/g, "<mark>$1</mark>").replace(/&lt;u&gt;(?<!&lt;u&gt;(?:(?!&lt;\/u&gt;)[\s\S])*?&lt;u&gt;)([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>");
     return h.replace(/\u0002(\d+)\u0003/g, (m, i) => keep[+i]);
   }
   /** Offline renderer (marked/DOMPurify blocked): the full block parser in read-only mode — dividers, images, nested lists, tables, quotes. */
@@ -776,7 +776,7 @@
   /** Small date phrase parser for "@…": today, tomorrow, yesterday, next week, weekday names, in N days, YYYY-MM-DD; optional time. */
   function parseWhen(q) {
     let s = String(q || "").trim().toLowerCase(); if (!s) return null; let tm = "";
-    const tmm = /\s*(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
+    const tmm = /(?:(?<!\s)\s+)?(?:at\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/.exec(s);
     if (tmm && (tmm[3] || tmm[2]) && tmm.index > 0) { let h = +tmm[1]; if (tmm[3] === "pm" && h < 12) h += 12; if (tmm[3] === "am" && h === 12) h = 0; if (h < 24) { tm = String(h).padStart(2, "0") + ":" + (tmm[2] || "00"); s = s.slice(0, tmm.index).trim(); } }
     const T = todayStr(); let d = null, m;
     if (/^(today|tod)$/.test(s)) d = T; else if (/^(tomorrow|tmr|tom)$/.test(s)) d = addDays(T, 1); else if (s === "yesterday") d = addDays(T, -1);
@@ -830,7 +830,7 @@
     return text.split(/\s+/).filter(Boolean).length;
   }
   /** Word, character and reading-time counts of Markdown (markup stripped). */
-  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).split(/<[^>]+>/).join("").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s*(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; }
+  function stats(md) { const plain = String(md || "").replace(/```[\s\S]*?```/g, m => m.replace(/```\w*/g, "")).split(/<(?<!<[^>]*?<)[^>]+>/).join("").replace(/!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "").replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)\]]*(?:\](?!\()[^)\]]*)*\)/g, "$1").replace(/(?:^(?<!^\s*?\n)\s*|^[^\S\n]*)(#{1,6}|[-*+]|\d+[.)]|>|\[[ xX]\])\s+/gm, "").replace(/[*_~`=#>|]/g, "").replace(/@(date|remind)\(([^)]*)\)/g, "$2").replace(/\s\^[a-z0-9]{4,12}$/gm, ""); return { words: countWords(plain), chars: plain.replace(/\s+/g, " ").trim().length }; } // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
   /* block links: <app>?afeblock=<blockId>#task-<id> — the app's own #task-<id> deep link opens the item; AFE scrolls to the block */
   let pendingBlock = null;
   (function takeBlockParam() {
@@ -884,7 +884,7 @@
     },
     cellMd(cell, inlOf) {
       const lines = []; let run = [], afterBlock = false;
-      const md = nodes => inlOf(nodes).replace(/\s*\n\s*/g, " ").trim();
+      const md = nodes => inlOf(nodes).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
       const flush = () => { lines.push({ t: md(run) }); run = []; };
       cell.childNodes.forEach(n => {
         if (n.nodeType === 1 && n.classList.contains("afe-ui")) return;

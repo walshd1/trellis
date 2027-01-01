@@ -138,7 +138,7 @@ const PUSH = {
   async create({ dav, acct, cal, r }, { t, old }, s) {
     const ics = taskToIcs(t, s);
     if (old && old.acct === acct.id && old.href && !old.gone) { try { await dav.remove(old.href, null); } catch (e) { /* the old list's copy */ } }
-    const href = new URL(encodeURIComponent(t.id) + ".ics", cal.url.replace(/\/*$/, "/")).href;
+    const href = new URL(encodeURIComponent(t.id) + ".ics", cal.url.replace(/(?<!\/)\/*$/, "/")).href;
     let w; try { w = await dav.put(href, ics, { create: true }); } catch (e) { if (isCode(e, "conflict")) w = await dav.put(href, ics, {}); else throw e; }
     const etag = w.etag || (await dav.get(href)).etag;
     r.createdRemote++;
@@ -272,7 +272,7 @@ function normEvent(href, data) {
 /** A Sources.cal adapter over one CalDAV calendar: {list(lo, hi), create(b), update(id, b), remove(id)}. */
 function eventAdapter({ dav, calUrl, clock = () => new Date() }) {
   const cache = new Map(); // href → {etag, data}
-  const base = calUrl.replace(/\/*$/, "/");
+  const base = calUrl.replace(/(?<!\/)\/*$/, "/");
   return {
     async list(lo, hi) {
       const items = await dav.query(calUrl, "VEVENT", { range: { start: `${ymdCompact(lo)}T000000Z`, end: `${ymdCompact(hi)}T235959Z` } });

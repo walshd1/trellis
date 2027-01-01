@@ -88,7 +88,7 @@ function derToRaw(der) {
   const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
   const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
 }
-const b64u = (/** @type {Uint8Array} */ u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64u = (/** @type {Uint8Array} */ u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
 /**
  * Check a WebAuthn assertion `a` (rawId, response: {clientDataJSON, authenticatorData, signature}) against the lock's
  * stored passkey pk ({id, spki, alg}) for want = {challenge (base64url), origin, rpId} → "" when it opens the lock, else

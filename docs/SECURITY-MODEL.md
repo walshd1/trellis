@@ -287,6 +287,15 @@ loaded on first use; API in CONTRACT.md "Inbound boundary"). The rule is **allow
 - A refused value is counted under its family (`TrellisInbound.stats()` / `recent()`: family, code, path, time; never the
   value, which may be private or hostile). The caller then does nothing (listeners), shows its generic fallback (a push shows
   the generic reminder text; a refused share field is empty) or reports a plain error (`bad_input`, `bad_file`, `bad_reply`).
+- The JSON of every fetched answer (the sync server, GitHub, GitLab, Dropbox, Planka, photo search) is read with
+  `TrellisInbound.answer`: 16 MiB (64 MiB for a file through the WebDAV relay), depth 64, no prototype keys. A list that can't be
+  read is an error, never an empty list. `app/test/inbound-coverage.test.js` IBC-05 refuses `r.json()`.
+- No pattern may take time that grows with the square of the text: `npm run lint:regex` refuses the shapes it knows and
+  `app/test/regex-speed.test.js` times every pattern of the app and the server on texts made from its own parts. A /regex/ typed in
+  a search is tried one start at a time against the clock (`app/test/search-regex.test.js`), because a saved search can come from
+  someone else.
+- The desktop app asks before it opens a bookmark's file or runs its command, and shows each argument apart. Text with line
+  breaks or invisible characters, which could hide what is approved, is refused (`native13::shown_as_is`).
 - If the validator is missing where it should be loaded, the code that needs it does not use the input (the push handler
   shows the generic reminder; the share target keeps no fields). The only optional use is the server's vendored copy of
   `app/js/integrations/sources.js`, which falls back to SafeJSON's limits.

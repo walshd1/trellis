@@ -102,7 +102,7 @@ const PROP_TYPES = {};
     render: (t, f) => { const o = optOf(f, getV(t, f)); return o ? chip(o) : ""; } });
   /** multi: [option id] */
   def("multi", { label: () => IT("t.multi", "Multi-select"), icon: "☰", group: true, options: true,
-    parse: (s, f) => [...new Set(String(s == null ? "" : s).split(/\s*[,;\n]\s*/).map(x => f && optByName(f, x)).filter(Boolean).map(o => o.id))],
+    parse: (s, f) => [...new Set(String(s == null ? "" : s).split(/(?:(?<!\s)[^\S\n]+)?[,;\n]\s*/).map(x => f && optByName(f, x)).filter(Boolean).map(o => o.id))],
     text: (v, f) => (Array.isArray(v) ? v.map(id => (optOf(f, id) || {}).name).filter(Boolean).join(", ") : ""),
     compare: (a, b, f) => { const os = (f && f.options) || []; const i = x => (Array.isArray(x) && x.length ? os.findIndex(o => o.id === x[0]) : 1e9); return i(a) - i(b); },
     render: (t, f) => (getV(t, f) || []).map(id => optOf(f, id)).filter(Boolean).map(chip).join(" ") });
@@ -110,7 +110,7 @@ const PROP_TYPES = {};
   def("date", { label: () => IT("t.date", "Date"), icon: "▦", inline: "date", calc: "date", group: true, parse: parseDate, text: v => v || "", render: (t, f) => esc(fmtD(getV(t, f))) });
   /** daterange: {start, end} */
   def("daterange", { label: () => IT("t.daterange", "Date range"), icon: "↔", calc: "date", group: true,
-    parse: s => { const p = String(s == null ? "" : s).split(/\s*(?:→|->|–|—|\bto\b|\s-\s)\s*/); const a = parseDate(p[0]), b = parseDate(p[1] || ""); return a || b ? { start: a || b, end: b || a } : null; },
+    parse: s => { const p = String(s == null ? "" : s).split(/(?:(?<!\s)\s+)?(?:→|->|–|—|\bto\b|\s-\s)\s*/); const a = parseDate(p[0]), b = parseDate(p[1] || ""); return a || b ? { start: a || b, end: b || a } : null; },
     text: v => (v && (v.start || v.end) ? `${v.start || ""} → ${v.end || ""}` : ""), compare: (a, b) => String((a && a.start) || "").localeCompare(String((b && b.start) || "")),
     render: (t, f) => { const v = getV(t, f); return v && (v.start || v.end) ? esc(`${fmtD(v.start)} → ${fmtD(v.end)}`) : ""; } });
   /** checkbox: true (unchecked = no value) */
@@ -123,7 +123,7 @@ const PROP_TYPES = {};
     render: (t, f) => { const v = getV(t, f); const u = safeUrl(v); return u ? `<a class="afd-link" href="${esc(u)}" target="_blank" rel="noopener" data-act="afd-link">${esc(String(v).replace(/^https?:\/\//, ""))}</a>` : esc(v || ""); } });
   /** checklist: [{id, text, done}] */
   def("checklist", { label: () => IT("t.checklist", "Checklist"), icon: "☷", calc: "text",
-    parse: s => { const items = String(s == null ? "" : s).split(/\s*[;\n]\s*|,\s+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^\[([ xX✓])\]\s*(?!\s)(.*)$/); return { id: nid(), text: m ? m[2] : x, done: !!m && m[1] !== " " }; }); return items.length ? items : null; },
+    parse: s => { const items = String(s == null ? "" : s).split(/(?:(?<!\s)\s+)?[;\n]\s*|,\s+/).map(x => x.trim()).filter(Boolean).map(x => { const m = x.match(/^\[([ xX✓])\]\s*(?!\s)(.*)$/); return { id: nid(), text: m ? m[2] : x, done: !!m && m[1] !== " " }; }); return items.length ? items : null; },
     text: v => (Array.isArray(v) ? v.map(i => `[${i.done ? "x" : " "}] ${i.text}`).join("; ") : ""), compare: (a, b) => { const r = x => (Array.isArray(x) && x.length ? x.filter(i => i.done).length / x.length : -1); return r(a) - r(b); },
     render: (t, f) => { const v = getV(t, f); if (!Array.isArray(v) || !v.length) return ""; const d = v.filter(i => i.done).length; const pc = Math.round((d / v.length) * 100); return `<span class="afd-clp"><span class="tb-pc"><i style="width:${pc}%"></i></span>${d}/${v.length}</span>`; } });
   /** person: a person's name (People list), or a shared space's member id (shown by name) */
@@ -131,13 +131,13 @@ const PROP_TYPES = {};
   def("person", { label: () => IT("t.person", "Person"), icon: "@", inline: "person", group: true, text: v => (v ? String(pl(v)) : ""), render: (t, f) => { const v = getV(t, f); return v ? `<span class="afd-person${v !== pl(v) ? " afd-member" : ""}">${ic("person")}${esc(pl(v))}</span>` : ""; } });
   /** relation: [task id] (rows anywhere, or in the project named by prop.relation.projectId) */
   def("relation", { label: () => IT("t.relation", "Relation"), icon: "⇄",
-    parse: s => { const names = String(s == null ? "" : s).split(/\s*[,;\n]\s*/).filter(Boolean); const ids = names.map(n => all().find(x => lc(x.title) === lc(n))).filter(Boolean).map(x => x.id); return ids.length ? [...new Set(ids)] : null; },
+    parse: s => { const names = String(s == null ? "" : s).split(/(?:(?<!\s)[^\S\n]+)?[,;\n]\s*/).filter(Boolean); const ids = names.map(n => all().find(x => lc(x.title) === lc(n))).filter(Boolean).map(x => x.id); return ids.length ? [...new Set(ids)] : null; },
     text: v => (Array.isArray(v) ? v.map(taskTitle).filter(Boolean).join(", ") : ""), compare: (a, b) => ((a || []).length - (b || []).length),
     render: (t, f) => (getV(t, f) || []).filter(id => taskTitle(id)).map(id => `<button class="afd-relchip" data-act="open" data-id="${esc(id)}">${ic("link")}${esc(taskTitle(id))}</button>`).join(" ") });
   /** files: [{id, name, url}] (url: a web link, or "att:<attachment id>" for one of the task's attachments) */
   const fileHref = (t, x) => { if (/^att:/.test(x.url || "")) { const a = ((t && t.attachments) || []).find(a => a.id === x.url.slice(4)); return a ? (typeof attSrc === "function" ? attSrc(a) : "/_blob/" + a.id) : ""; } return safeUrl(x.url); };
   def("files", { label: () => IT("t.files", "Files & media"), icon: "📎",
-    parse: s => { const items = String(s == null ? "" : s).split(/\s*[,;\n]\s*/).filter(Boolean).map(u => ({ id: nid(), name: u.replace(/^.*\//, "") || u, url: safeUrl(u) || u })); return items.length ? items : null; },
+    parse: s => { const items = String(s == null ? "" : s).split(/(?:(?<!\s)[^\S\n]+)?[,;\n]\s*/).filter(Boolean).map(u => ({ id: nid(), name: u.replace(/^.*\//, "") || u, url: safeUrl(u) || u })); return items.length ? items : null; },
     text: v => (Array.isArray(v) ? v.map(x => (/^att:/.test(x.url || "") ? x.name : x.url || x.name)).join(", ") : ""), compare: (a, b) => ((a || []).length - (b || []).length),
     render: (t, f) => (getV(t, f) || []).map(x => { const h = fileHref(t, x); return h ? `<a class="afd-file" href="${esc(h)}" target="_blank" rel="noopener" data-act="afd-link">${ic("clip")}${esc(x.name || x.url)}</a>` : `<span class="afd-file">${ic("clip")}${esc(x.name || "")}</span>`; }).join(" ") });
   /** created / modified time: computed from the task */
@@ -336,7 +336,7 @@ const PROP_TYPES = {};
     const nf = Object.assign({}, f, { type: newType });
     if (to.options) {
       nf.options = (f.options || []).slice();
-      const names = []; texts.forEach(s => String(s).split(newType === "multi" ? /\s*[,;\n]\s*/ : /\n/).map(x => x.trim()).filter(Boolean).forEach(x => names.push(x)));
+      const names = []; texts.forEach(s => String(s).split(newType === "multi" ? /(?:(?<!\s)[^\S\n]+)?[,;\n]\s*/ : /\n/).map(x => x.trim()).filter(Boolean).forEach(x => names.push(x)));
       names.forEach(x => { if (!optByName(nf, x)) nf.options.push({ id: nid(), name: x.slice(0, 80), color: OPT_COLORS[(nf.options.length + 1) % OPT_COLORS.length] }); });
       if (nf.options.length > 200) nf.options = nf.options.slice(0, 200);
     }
@@ -639,7 +639,7 @@ const PROP_TYPES = {};
       if (f.type === "checkbox") { const want = /^(true|yes|1|checked)$/i.test(val); return (op === "!=") !== (!!v === want); }
       if (d.calc === "number" && typeof v !== "string") { const b = parseNum(val); if (b == null || v == null || v === "") return op === "!="; return cmp(+v, b); }
       if (d.calc === "date") { const b = toDay(val); const a = typeof v === "number" ? msDay(v) : v && typeof v === "object" ? (v.start || "").slice(0, 10) : String(v || "").slice(0, 10); if (!a || !b) return op === "!="; return cmp(a, b); }
-      if (Array.isArray(v) || f.type === "multi") { const items = String(textOf(t, f)).split(/\s*,\s*|;\s*/).map(lc).filter(Boolean); const hit = op === "like" ? items.some(x => like(val).test(x)) : items.includes(lc(val)); return op === "!=" ? !hit : op === "like" || op === "=" ? hit : false; }
+      if (Array.isArray(v) || f.type === "multi") { const items = String(textOf(t, f)).split(/(?:(?<!\s)\s+)?,\s*|;\s*/).map(lc).filter(Boolean); const hit = op === "like" ? items.some(x => like(val).test(x)) : items.includes(lc(val)); return op === "!=" ? !hit : op === "like" || op === "=" ? hit : false; }
       const a = lc(textOf(t, f));
       if (op === "like") return like(val.includes("%") ? val : "%" + val + "%").test(a);
       return cmp(a, lc(val));

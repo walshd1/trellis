@@ -55,12 +55,12 @@
   function section(body, k) {
     const L = String(body || "").split("\n"), hs = WikiLinks.headingsOf(body), h = hs[k]; if (!h) return null;
     const nx = hs.slice(k + 1).find(x => x.level <= h.level), b = nx ? nx.line : L.length;
-    return { a: h.line, b, text: L.slice(h.line, b).join("\n").replace(/\n+$/, "") };
+    return { a: h.line, b, text: L.slice(h.line, b).join("\n").replace(/(?<!\n)\n+$/, "") };
   }
   /** Put text in place of section k, only while that section still reads `was`. @returns {boolean} whether it was saved */
   function putSection(pid, k, was, text) {
     PagesStore.flush(); const p = AFP.get(pid), s = p && !p.locked && !p.deletedAt ? section(p.body, k) : null; if (!s || s.text !== was) return false;
-    const L = String(p.body || "").split("\n"), tail = L.slice(s.b), mid = String(text).replace(/\r\n?/g, "\n").replace(/\n+$/, "");
+    const L = String(p.body || "").split("\n"), tail = L.slice(s.b), mid = String(text).replace(/\r\n?/g, "\n").replace(/(?<!\n)\n+$/, "");
     AFP.update(pid, { body: L.slice(0, s.a).concat(mid ? [mid] : [], tail.length ? [""] : [], tail).join("\n").replace(/\n{3,}/g, "\n\n") }); PagesStore.flush();
     return true;
   }
@@ -110,7 +110,7 @@
     const col = names => head.findIndex(h => names.includes(h.toLowerCase())), ti = Math.max(0, col(["title", "name", "page"])), bi = col(["body", "content", "text"]);
     const top = AFP.create({ title: String(name).replace(/\.csv$/i, ""), parentId: parentId || null, soon: true }), out = [top];
     rows.slice(0, MAX_ROWS).forEach(r => {
-      const props = head.map((h, i) => (i === ti || i === bi || !h || !String(r[i] || "").trim() ? "" : `**${h.replace(/[*_\\]/g, "\\$&")}:** ${String(r[i]).replace(/\s*\n\s*/g, " ").trim()}`)).filter(Boolean);
+      const props = head.map((h, i) => (i === ti || i === bi || !h || !String(r[i] || "").trim() ? "" : `**${h.replace(/[*_\\]/g, "\\$&")}:** ${String(r[i]).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim()}`)).filter(Boolean);
       out.push(AFP.create({ title: String(r[ti] || "").trim().slice(0, 300), body: props.join("\n\n") + (bi >= 0 && String(r[bi] || "").trim() ? (props.length ? "\n\n" : "") + String(r[bi]).trim() : ""), parentId: top.id, soon: true }));
     });
     return out;

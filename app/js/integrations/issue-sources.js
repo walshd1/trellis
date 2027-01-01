@@ -19,7 +19,7 @@
     return (Array.isArray(list) ? list : []).filter(i => i && i.id != null).map(i => {
       const closed = i.status && (i.status.is_closed === true || (i.status.is_closed === undefined && RM_CLOSED.test(i.status.name || "")));
       const proj = (i.project && i.project.name) || "Redmine";
-      return { key: String(i.id), title: `${i.subject || "Issue"} (#${i.id})`, notes: trimNotes(i.description), url: base ? `${base.replace(/\/+$/, "")}/issues/${i.id}` : "", state: closed ? "closed" : "open", updatedAt: msOf(i.updated_on),
+      return { key: String(i.id), title: `${i.subject || "Issue"} (#${i.id})`, notes: trimNotes(i.description), url: base ? `${base.replace(/(?<!\/)\/+$/, "")}/issues/${i.id}` : "", state: closed ? "closed" : "open", updatedAt: msOf(i.updated_on),
         due: i.due_date || null, labels: [i.tracker && i.tracker.name].filter(Boolean), priority: i.priority && /urgent|immediate/i.test(i.priority.name || "") ? 4 : i.priority && /high/i.test(i.priority.name || "") ? 3 : 0, list: proj, ref: { id: i.id } };
     });
   }
@@ -41,7 +41,7 @@
   const { IT, META, directNet, everyTask, net, say, sbGuard } = W._h;
   /* Gitea and Redmine issue sources: same contract as GitHub / GitLab in js/integrations/sources.js (Sources.SOURCES). */
   if (typeof Sources !== "undefined" && Sources.SOURCES && Sources.http) {
-    const base = p => String(p.baseUrl || "").replace(/\/+$/, "");
+    const base = p => String(p.baseUrl || "").replace(/(?<!\/)\/+$/, "");
     const gtH = tok => ({ Accept: "application/json", Authorization: "token " + tok });
     const rmH = tok => ({ Accept: "application/json", "X-Redmine-API-Key": tok });
     const json = (h, extra) => Object.assign({ "Content-Type": "application/json" }, h, extra || {});
@@ -61,8 +61,8 @@
       async reopen(p, item, o) { const st = (await rmStatuses(p, o)).find(s => !s.is_closed); if (!st) throw { code: "tool_error", message: "Redmine has no open status" }; await Sources.http(o.fetch, `${base(p)}/issues/${item.ref.id}.json`, { method: "PUT", headers: json(rmH(p.token)), body: JSON.stringify({ issue: { status_id: st.id } }) }); },
       async timeEntry(p, ref, day, seconds, comment, o) { await Sources.http(o.fetch, `${base(p)}/time_entries.json`, { method: "POST", headers: json(rmH(p.token)), body: JSON.stringify({ time_entry: { issue_id: ref.id, spent_on: day, hours: Math.round(seconds / 36) / 100, comments: String(comment || "").slice(0, 255) } }) }); },
     };
-    const ghBase = p => (p.baseUrl || "https://api.github.com").replace(/\/+$/, "");
-    const glBase = p => (p.baseUrl || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
+    const ghBase = p => (p.baseUrl || "https://api.github.com").replace(/(?<!\/)\/+$/, "");
+    const glBase = p => (p.baseUrl || "https://gitlab.com").replace(/(?<!\/)\/+$/, "").replace(/\/api\/v4$/, "");
     if (Sources.SOURCES.github && !Sources.SOURCES.github.comment) Sources.SOURCES.github.comment = async (p, ref, body, o) => { await Sources.http(o.fetch, `${ghBase(p)}/repos/${ref.repo}/issues/${ref.number}/comments`, { method: "POST", headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + p.token, "Content-Type": "application/json" }, body: JSON.stringify({ body }) }); };
     if (Sources.SOURCES.gitlab && !Sources.SOURCES.gitlab.comment) Sources.SOURCES.gitlab.comment = async (p, ref, body, o) => { await Sources.http(o.fetch, `${glBase(p)}/api/v4/projects/${encodeURIComponent(ref.projectId)}/issues/${ref.iid}/notes`, { method: "POST", headers: { "PRIVATE-TOKEN": p.token, "Content-Type": "application/json" }, body: JSON.stringify({ body }) }); };
     if (sbGuard) ["gitea", "redmine"].forEach(k => { const d = Sources.SOURCES[k]; ["fetch", "close", "reopen"].forEach(m => { d[m] = sbGuard(d[m]); }); });

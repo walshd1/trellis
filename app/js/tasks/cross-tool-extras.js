@@ -100,10 +100,10 @@ const ICALFEED = { busy: false, url: "", msg: "", kind: "" };
 function emailInServer() {
   const P = typeof TrellisPlatform === "object" ? TrellisPlatform : null;
   const cfg = P && P.config ? P.config() : null;
-  const url = cfg && cfg.sync && cfg.sync.selfhosted && (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "");
+  const url = cfg && cfg.sync && cfg.sync.selfhosted && (cfg.sync.selfhosted.url || "").trim().replace(/(?<!\/)\/+$/, "");
   if (url) return { P, url };
   let w = null; try { w = TrellisStorage.meta.get("w5dServer", {}) || {}; } catch (e) { w = null; }
-  const base = w && String(w.url || "").trim().replace(/\/+$/, "");
+  const base = w && String(w.url || "").trim().replace(/(?<!\/)\/+$/, "");
   return base && w.token && /^https?:\/\//i.test(base) ? { url: base, token: String(w.token) } : null;
 }
 /** A client for the sync server's secret-URL endpoints (/v1/email-in, /v1/calendar-feed), signed with the stored server

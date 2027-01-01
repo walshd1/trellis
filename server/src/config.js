@@ -81,7 +81,7 @@ function listenConfig(env) {
     port: int(env.PORT || env.TRELLIS_SYNC_PORT, 8787),
     host: env.TRELLIS_SYNC_HOST || "0.0.0.0",
     dataDir: path.resolve(env.TRELLIS_SYNC_DATA_DIR || "./data"),
-    publicUrl: (env.TRELLIS_SYNC_PUBLIC_URL || "").replace(/\/+$/, ""),
+    publicUrl: (env.TRELLIS_SYNC_PUBLIC_URL || "").replace(/(?<!\/)\/+$/, ""),
     securityContact: securityContactOf(env.TRELLIS_SYNC_SECURITY_CONTACT), // Contact of /.well-known/security.txt (https: or mailto:; off: no file; unset: the project's advisory form)
     // without a public URL: the host names (Host header) links may be built from besides loopback, the listen host and this
     // machine's own names and addresses (src/http-util.js createSelfHostCheck); "*.example.com" covers subdomains
@@ -260,7 +260,7 @@ function adminConfig(env) {
     // public URL and the request's own origin), whether user verification is required (default) or only preferred, and the
     // server-wide "phishing-resistant MFA required" policy (TOTP refused once an administrator has a passkey)
     adminRpId: (env.TRELLIS_SYNC_ADMIN_RP_ID || "").trim().toLowerCase(),
-    adminOrigins: list(env.TRELLIS_SYNC_ADMIN_ORIGIN).map(s => s.replace(/\/+$/, "")),
+    adminOrigins: list(env.TRELLIS_SYNC_ADMIN_ORIGIN).map(s => s.replace(/(?<!\/)\/+$/, "")),
     adminPasskeyUv: /^preferred$/i.test(String(env.TRELLIS_SYNC_ADMIN_PASSKEY_UV || "").trim()) ? "preferred" : "required",
     adminRequirePhishingResistant: flag(env, "TRELLIS_SYNC_ADMIN_REQUIRE_PHISHING_RESISTANT"),
     // optional single sign-on for administrators (src/oidc.js): the provider's issuer URL (https; discovery at
@@ -317,10 +317,10 @@ function suitesConfig(env) {
     msClientSecret: (env.TRELLIS_SYNC_MS_CLIENT_SECRET || "").trim(),
     msTenant: (env.TRELLIS_SYNC_MS_TENANT || "organizations").trim(),
     msTenants: list(env.TRELLIS_SYNC_MS_TENANTS).map(s => s.toLowerCase()),
-    msAuthority: (env.TRELLIS_SYNC_MS_AUTHORITY || "https://login.microsoftonline.com").trim().replace(/\/+$/, ""),
-    msGraphUrl: (env.TRELLIS_SYNC_MS_GRAPH_URL || "https://graph.microsoft.com/v1.0").trim().replace(/\/+$/, ""),
+    msAuthority: (env.TRELLIS_SYNC_MS_AUTHORITY || "https://login.microsoftonline.com").trim().replace(/(?<!\/)\/+$/, ""),
+    msGraphUrl: (env.TRELLIS_SYNC_MS_GRAPH_URL || "https://graph.microsoft.com/v1.0").trim().replace(/(?<!\/)\/+$/, ""),
     googleAuthUrl: (env.TRELLIS_SYNC_GOOGLE_AUTH_URL || "https://accounts.google.com/o/oauth2/v2/auth").trim(),
-    googleApiUrl: (env.TRELLIS_SYNC_GOOGLE_API_URL || "https://www.googleapis.com").trim().replace(/\/+$/, ""),
+    googleApiUrl: (env.TRELLIS_SYNC_GOOGLE_API_URL || "https://www.googleapis.com").trim().replace(/(?<!\/)\/+$/, ""),
     googleGmailScope: /^readonly$/i.test(String(env.TRELLIS_SYNC_GOOGLE_GMAIL_SCOPE || "").trim()) ? "https://www.googleapis.com/auth/gmail.readonly" : "https://www.googleapis.com/auth/gmail.metadata",
     googleHostedDomain: (env.TRELLIS_SYNC_GOOGLE_HOSTED_DOMAIN || "").trim().toLowerCase(),
     oidcTenants: list(env.TRELLIS_SYNC_OIDC_TENANTS).map(s => s.toLowerCase()),
@@ -445,7 +445,7 @@ function transportConfig(env) {
   };
 }
 function haUrl(value, name, allowHttp) {
-  const v = String(value || "").trim().replace(/\/+$/, "");
+  const v = String(value || "").trim().replace(/(?<!\/)\/+$/, "");
   if (!v) return "";
   let u; try { u = new URL(v); } catch (e) { throw new Error(`${name} is not a valid address`); }
   if (u.username || u.password || u.search || u.hash) throw new Error(`${name} must be a plain address (no user name, query or fragment)`);
@@ -512,7 +512,7 @@ function clusterConfig(env) {
   if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(nodeId)) throw new Error("TRELLIS_NODE_ID must be 1 to 32 lower-case letters, digits or -");
   if (nodeToken.length < 32 || nodeToken.length > 512 || /\s/.test(nodeToken)) throw new Error("a node in a cluster needs TRELLIS_PROXY_NODE_TOKEN: 32 to 512 characters without spaces");
   if (!String(env.TRELLIS_SYNC_SERVER_KEY_FILE || "").trim()) throw new Error("a node in a cluster needs TRELLIS_SYNC_SERVER_KEY_FILE: the same server identity key file on every node (make it once with `trellis-sync-server key init --file FILE`)");
-  const controlUrl = String(env.TRELLIS_NODE_CONTROL_URL || "").trim().replace(/\/+$/, "");
+  const controlUrl = String(env.TRELLIS_NODE_CONTROL_URL || "").trim().replace(/(?<!\/)\/+$/, "");
   if (controlUrl) { let u; try { u = new URL(controlUrl); } catch (e) { throw new Error("TRELLIS_NODE_CONTROL_URL is not a valid address"); } if (!/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("TRELLIS_NODE_CONTROL_URL must be a plain http(s) address"); }
   return {
     cluster: {

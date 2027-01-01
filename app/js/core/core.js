@@ -48,7 +48,7 @@ const lsSetJSON = (k, v, keepNull) => { try { if (v == null && !keepNull) localS
 /** Base64 of bytes (Uint8Array, ArrayBuffer or array), in chunks so large files don't overflow the call stack. */
 const b64FromBytes = b => { const u = b instanceof Uint8Array ? b : new Uint8Array(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
 /** Bytes of base64 or base64url text (padding optional). Throws on text that is not base64. */
-const bytesFromB64 = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/").replace(/=+$/, ""); return Uint8Array.from(atob(p + "===".slice((p.length + 3) % 4)), c => c.charCodeAt(0)); };
+const bytesFromB64 = s => { const p = String(s).replace(/-/g, "+").replace(/_/g, "/").replace(/(?<!=)=+$/, ""); return Uint8Array.from(atob(p + "===".slice((p.length + 3) % 4)), c => c.charCodeAt(0)); };
 /** Base64 of text as UTF-8, and back. */
 const b64FromText = s => b64FromBytes(new TextEncoder().encode(String(s)));
 const textFromB64 = s => new TextDecoder().decode(bytesFromB64(s));

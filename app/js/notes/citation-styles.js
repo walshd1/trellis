@@ -74,13 +74,13 @@
   /* ---------- export with citations ---------- */
   const REFS_RE = /(^|\n)#{2,3} (References|Bibliography)\n[\s\S]*?(?=\n#{1,3} |$)/;
   /** Light HTML → Markdown for formatted references (bold, italic, entities). */
-  const htmlToMdLite = h => String(h || "").replace(/<b>([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>([\s\S]*?)<\/i>/g, "*$1*").split(/<[^>]+>/).join("").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
+  const htmlToMdLite = h => String(h || "").replace(/<b>(?<!<b>(?:(?!<\/b>)[\s\S])*?<b>)([\s\S]*?)<\/b>/g, "**$1**").replace(/<i>(?<!<i>(?:(?!<\/i>)[\s\S])*?<i>)([\s\S]*?)<\/i>/g, "*$1*").split(/<(?<!<[^>]*?<)[^>]+>/).join("").replace(/&(amp|lt|gt|quot|#39);/g, (m, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" }[e]));
   /** {title, body (citations as text), refs: [{md, text}], heading} for page pid in the current citation style. */
   function citedDoc(pid) {
     const p = AFP.get(pid); const b = B(); if (!p || !b) return null; const lib = S.settings.w11sBib && typeof S.settings.w11sBib === "object" ? S.settings.w11sBib : {};
     const style = S.settings.w11sStyle === "apa" || (b.ext && b.ext[S.settings.w11sStyle]) ? S.settings.w11sStyle : "chicago";
     const md = String(p.body || "").replace(REFS_RE, "$1").trimEnd(); const keys = b.keysIn(md, k => Object.hasOwn(lib, k));
-    const body = b.renderText(md, lib, style).replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[([^\]\n]+)\]\]/g, (m, inner) => { const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const ix = zkOn() ? ZK.index() : null; const l = ZK.core.parseLinks(m)[0]; const q = ix && l ? ix.resolve(l) : null; return q ? (l.rest || titleOf(q)) : inner; });
+    const body = b.renderText(md, lib, style).replace(/\[\[page:[^|\]]*(?:\|([^\]]*))?\]\]/g, "$1").replace(/\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g, (m, inner) => { const bar = inner.indexOf("|"); if (bar >= 0) return inner.slice(bar + 1); const ix = zkOn() ? ZK.index() : null; const l = ZK.core.parseLinks(m)[0]; const q = ix && l ? ix.resolve(l) : null; return q ? (l.rest || titleOf(q)) : inner; });
     const refs = b.bibliography(keys, lib, style).map(e => ({ md: htmlToMdLite(e.html), text: e.text }));
     return { title: titleOf(p), body, refs, heading: IT("refs", "References") };
   }

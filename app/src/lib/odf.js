@@ -503,11 +503,11 @@ const DROP = new Set(["office:scripts", "office:script", "office:event-listeners
 /** Elements whose href is a link the reader follows (never loaded on open). */
 const LINK_EL = new Set(["text:a", "draw:a"]);
 const SAFE_CONDITION = /^(value|list-level|outline-level|table-header|table|text-box|section|footnote|endnote|header|footer)\(\)(\s*(<|>|<=|>=|=|!=)\s*-?\d+(\.\d+)?)?$/;
-const OFFICE_SCHEME = /(^|[\s'"(,;])(file|vnd\.sun\.star\.[\w.-]+|vnd\.libreoffice\.[\w.-]+|private|macro|\.uno|slot|service|smb|ftps?|sftp|webdavs?|davs?|cmis|jar|data|ldap|ssh|telnet|gopher|news|nntp)\s*:|[a-z][a-z0-9+.-]*:\/\//i;
+const OFFICE_SCHEME = /(^|[\s'"(,;])(file|vnd\.sun\.star\.[\w.-]+|vnd\.libreoffice\.[\w.-]+|private|macro|\.uno|slot|service|smb|ftps?|sftp|webdavs?|davs?|cmis|jar|data|ldap|ssh|telnet|gopher|news|nntp)\s*:|:\/\/(?<=[a-z][a-z0-9+.-]*:\/\/)/i;
 const PIC_RE = /^Pictures\/[A-Za-z0-9._-]{1,120}\.(png|jpe?g|gif|webp|bmp)$/i;
 // a name has at most one colon and neither part starts with a digit, as LibreOffice's strict parser requires (fuzzing)
-const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)((?:\s+[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/g;
-const ATTR = /([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)\s*=\s*("([^"]*)"|'([^']*)')/g;
+const TOK = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<!([^>]*)>|<(\/?)([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)((?:\s+[A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>|[^<]+/y;
+const ATTR = /\s*([A-Za-z_][\w.-]*(?::[A-Za-z_][\w.-]*)?)\s*=\s*("([^"]*)"|'([^']*)')/y;
 // case-sensitive (XML is: "<?XML" or "Version=" is not a declaration, fuzzing); only the encoding name is not
 const XML_DECL = /^<\?xml\s+version\s*=\s*(["'])1\.[01]\1(\s+encoding\s*=\s*(["'])[uU][tT][fF]-8\3)?(\s+standalone\s*=\s*(["'])(yes|no)\5)?\s*\?>$/;
 /** @param {string} msg @param {string} [code] */
@@ -569,7 +569,7 @@ function readAttributes(source) {
     const an = a[1], av = attrValue(a[3] != null ? a[3] : a[4]);
     const decl = an === "xmlns" ? "" : an.startsWith("xmlns:") ? an.slice(6) : null;
     if (decl != null) { if (here.has(decl)) throw invalid("malformed XML in the document (a repeated declaration)"); here.set(decl, av); }
-    attrs.push({ an, av, raw: a[0], decl });
+    attrs.push({ an, av, raw: a[0].trim(), decl });
   }
   return { attrs, here };
 }

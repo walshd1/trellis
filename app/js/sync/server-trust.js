@@ -31,7 +31,7 @@ const TrellisTrust = (() => {
   const TE = new TextEncoder();
   const T = (k, fb, v) => (typeof LX === "function" ? LX("trust." + k, fb, v) : String(fb).replace(/\{(\w+)\}/g, (m, n) => (v && v[n] != null ? v[n] : m)));
   const PINS = "trellis-server-pins", BOUND = "trellis-server-bound";
-  const norm = b => String(b || "").trim().replace(/\/+$/, "");
+  const norm = b => String(b || "").trim().replace(/(?<!\/)\/+$/, "");
   const test = { stores: null, now: null, verified: 0, refused: 0, proofs: 0, enrolled: 0, stale: 0 };
   const now = () => (test.now ? test.now() : Date.now());
   /* ---------- device-local records (localStorage; tests replace them) ---------- */
@@ -229,7 +229,7 @@ const TrellisTrust = (() => {
    *  cookie session named, and the credential remembered (remember) → what the later phases check the answer against. */
   async function prepare(base, url, i) {
     const method = String(i.method || "GET").toUpperCase();
-    const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/\/+$/, "").length) + u.search;
+    const u = new URL(url, G.location ? G.location.href : undefined); const target = u.pathname.slice(new URL(base).pathname.replace(/(?<!\/)\/+$/, "").length) + u.search;
     const h = new Headers(i.headers || {});
     const { bytes, type } = await bodyOf(i.body);
     if (i.body != null) { i.body = bytes; if (type && !h.has("content-type")) h.set("content-type", type); }

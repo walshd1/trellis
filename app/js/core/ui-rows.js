@@ -87,7 +87,7 @@ function notesLineHTML(notes) {
   const links = [];
   const txt = line.replace(/^#{1,6}\s+/, "").replace(/^[-*+]\s+(\[[ xX]\]\s+)?/, "").replace(/^\[[ xX]\]\s+/, "").replace(/^\d+[.)]\s+/, "").replace(/^>\s?/, "")
     .replace(/\[\[(task|project):([A-Za-z0-9_-]+)(?:\|([^\]]+))?\]\]/gi, (m, kind, id, label) => { links.push({ kind: kind.toLowerCase(), id, label }); return `\u0002${links.length - 1}\u0002`; });
-  let html = typeof mdInline === "function" ? mdInline(txt).replace(/<a\b[^>]*>(.*?)<\/a>/g, "$1") : esc(txt);
+  let html = typeof mdInline === "function" ? mdInline(txt).replace(/<a\b(?<!<a\b(?:(?!<\/a>)[\s\S])*?<a\b)[^>]*>(.*?)<\/a>/g, "$1") : esc(txt);
   html = html.replace(/\u0002(\d+)\u0002/g, (m, i) => {
     const l = links[+i]; const o = l.kind === "task" ? S.tasks[l.id] : S.projects[l.id]; const label = esc(l.label || (o && (o.title || o.name)) || l.id);
     if (!o || o.deletedAt) return label;
@@ -114,7 +114,7 @@ const liA = (d, i, n) => n ? ` role="listitem" aria-level="${(d || 0) + 1}" aria
 const liLevels = (a, dep, p = []) => a.map(x => { const d = Math.min(+dep(x) || 0, 6); p.length = d + 1; const s = p[d] ||= []; return [d, s.push(x), s]; });
 /** A task list's accessible name from its heading's html, for an attribute: its text (tags dropped) without the count
  * badge (.n), on one line. */
-const nameOf = h => String(h).replace(/<span class="n">[^<]*<\/span>|<[^>]*>/g, " ").replace(/\s+/g, " ").trim().replace(/"/g, "&quot;");
+const nameOf = h => String(h).replace(/<span class="n">[^<]*<\/span>|<(?<!<[^>]*?<)[^>]*>/g, " ").replace(/\s+/g, " ").trim().replace(/"/g, "&quot;");
 /** A task list's opening tag (.list plus cls, then attributes at). name: its heading's html (role list named after it);
  * 0, "" or left out: role list named after the page's title (its h1); false: a plain .list (no task rows in it). */
 const listOpen = (name, cls, at = "") => { const n = nameOf(name || viewTitle); return `<div class="list${cls ? " " + cls : ""}"${at}${name === false ? "" : ` role="list"${n ? ` aria-label="${n}"` : ""}`}>`; };

@@ -49,7 +49,7 @@
   /** Answer text with [t:id] / [p:id] citations turned into page links (pages) or titles (plain text). */
   const citeTitle = (k, id) => { if (k === "t") { const t = S.tasks[id]; return t ? t.title : ""; } const p = W.AFP && W.AFP.get && W.AFP.get(id); return p ? (W.AFP.titleOf ? W.AFP.titleOf(p) : p.title) || "" : ""; };
   /** Answer text with [t:id] / [p:id] citations turned into quoted titles (for copying). */
-  const toPlain = md => String(md || "").replace(/\[([tp]):([\w-]+)\]/g, (m, k, id) => { const t = citeTitle(k, id); return t ? "“" + t + "”" : ""; }).replace(/[ \t]+\n/g, "\n").trim();
+  const toPlain = md => String(md || "").replace(/\[([tp]):([\w-]+)\]/g, (m, k, id) => { const t = citeTitle(k, id); return t ? "“" + t + "”" : ""; }).replace(/(?<![ \t])[ \t]+\n/g, "\n").trim();
   /** Answer text with citations turned into [[task:…]] / [[page:…]] links (for adding to a page). */
   const toPageMd = md => String(md || "").replace(/\[([tp]):([\w-]+)\]/g, (m, k, id) => { const t = citeTitle(k, id); return t ? `[[${k === "t" ? "task" : "page"}:${id}|${t.replace(/[\]|\n]/g, " ")}]]` : ""; }).trim();
   const msgAt = i => { const A = chA(); const m = A && A.st.msgs[+i]; return m && m.role === "assistant" ? m : null; };

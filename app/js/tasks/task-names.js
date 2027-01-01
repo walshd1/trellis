@@ -12,7 +12,7 @@
   /* ======================================================================
      MARKDOWN IN TASK NAMES (Todoist #145)
      ====================================================================== */
-  const MD_HINT = /\*\*?[^*\s]|__[^_]|(^|[\s(])_[^_\s]|`[^`]+`|~~[^~]|\[[^\]]+\]\((?:https?:|mailto:)/;
+  const MD_HINT = /\*\*?[^*\s]|__[^_]|(^|[\s(])_[^_\s]|`[^`]+`|~~[^~]|\[(?<!\[[^\]]*?\[)[^\]]+\]\((?:https?:|mailto:)/;
   /** Inline Markdown → safe HTML (mdInline escapes first). Links get their own action so a click doesn't open the task. */
   function titleHTML(title) {
     const s = String(title || "");

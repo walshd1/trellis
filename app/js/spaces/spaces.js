@@ -103,7 +103,7 @@ const TrellisSpaces = (() => {
   const tokenOf = wsId => (W && W.TrellisVault ? W.TrellisVault.peek(vaultKey(wsId)) : null);
   /** "https://h" or "http://127.0.0.1:8080" (plain http only for this machine) → the base URL, or "". */
   function cleanBase(h) {
-    let s = String(h || "").trim().replace(/\/+$/, "").replace(/\/v1$/, "");
+    let s = String(h || "").trim().replace(/(?<!\/)\/+$/, "").replace(/\/v1$/, "");
     if (!s) return "";
     if (!/^https?:\/\//i.test(s)) s = "https://" + s;
     let u; try { u = new URL(s); } catch (e) { return ""; }
@@ -124,7 +124,7 @@ const TrellisSpaces = (() => {
     if (!host || !m) return null;
     return Object.assign({ host, spaceId: m[1], secret: m[2] }, m[3] ? { genesis: b64uHex(m[3]) } : {}, m[4] ? { kinv: m[4] } : {});
   }
-  const hexB64u = h => btoa(String(h).match(/../g).map(x => String.fromCharCode(parseInt(x, 16))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const hexB64u = h => btoa(String(h).match(/../g).map(x => String.fromCharCode(parseInt(x, 16))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   /** Hex of a base64url string. */
   function b64uHex(s) { const t = s.replace(/-/g, "+").replace(/_/g, "/"); const b = atob(t + "===".slice((t.length + 3) % 4)); let o = ""; for (let i = 0; i < b.length; i++) o += b.charCodeAt(i).toString(16).padStart(2, "0"); return o; }
   const hostLabel = base => String(base || "").replace(/^https:\/\//, "");

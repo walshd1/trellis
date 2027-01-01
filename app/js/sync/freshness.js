@@ -172,7 +172,7 @@ const SyncFresh = (() => {
     if (ok && prov === "selfhosted-web" && c.url && c.token && c.deviceId && Date.now() - Math.max(listAt, (st.srv && st.srv.at) || 0) >= Math.min(6 * HOUR, T() / 3)) {
       listAt = Date.now();
       try {
-        const r = await fetch(String(c.url).replace(/\/+$/, "") + "/v1/devices", { headers: { Authorization: "Bearer " + c.token }, cache: "no-store" });
+        const r = await fetch(String(c.url).replace(/(?<!\/)\/+$/, "") + "/v1/devices", { headers: { Authorization: "Bearer " + c.token }, cache: "no-store" });
         if (r.ok) { const j = SafeJSON.or(await r.text(), null, { maxBytes: 1048576, maxDepth: 8 }); if (j && Array.isArray(j.devices)) { server(st, j.devices, Date.now()); save(); } }
       } catch (e) { /* offline: next time */ }
     }

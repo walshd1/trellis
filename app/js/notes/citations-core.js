@@ -16,7 +16,7 @@ const Citations = (() => {
     s = s.replace(/\\([`'^"~=.])\s*\{?\\?([A-Za-z])\}?/g, (m, a, ch) => ch + ACC[a]);
     s = s.replace(/\\([uvHckrdb])\s*\{\\?([A-Za-z])\}/g, (m, a, ch) => ch + ACC[a]).replace(/\\([uvHckrdb]) ([A-Za-z])/g, (m, a, ch) => ch + ACC[a]);
     s = s.replace(/\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i|j)(?![A-Za-z])\s?/g, (m, k) => SPECIAL[k]);
-    s = s.replace(/\\url\{([^}]*)\}/g, "$1").replace(/\\(?:textit|emph|textbf|textsc|textrm|textup|textsf|texttt|mkbibquote|enquote|mbox|text)\s*\{/g, "{");
+    s = s.replace(/\\url\{(?<!\\url\{[^}]*?\\url\{)([^}]*)\}/g, "$1").replace(/\\(?:textit|emph|textbf|textsc|textrm|textup|textsf|texttt|mkbibquote|enquote|mbox|text)\s*\{/g, "{");
     s = s.replace(/\\([&%$#_{}])/g, "$1").replace(/---/g, "—").replace(/--/g, "–").replace(/~/g, " ").replace(/``|''/g, "\"");
     s = s.replace(/\\[A-Za-z]+\s*/g, "").replace(/[{}]/g, "").replace(/\s+/g, " ").trim();
     try { s = s.normalize("NFC"); } catch (e) { /* old engines */ }
@@ -99,7 +99,7 @@ const Citations = (() => {
     const pub = d("publisher") || d("institution") || d("school") || d("organization"); if (pub) it.publisher = pub;
     const place = d("address") || d("location"); if (place) it["publisher-place"] = place;
     if (f.volume) it.volume = d("volume"); if (f.number || f.issue) it.issue = d("number") || d("issue");
-    if (f.pages) it.page = d("pages").replace(/\s*[-–]+\s*/g, "–");
+    if (f.pages) it.page = d("pages").replace(/(?:(?<!\s)\s+)?[-–]+\s*/g, "–");
     if (f.doi) it.DOI = d("doi").replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
     const url = d("url") || (/\\url\{/.test(f.howpublished || "") ? d("howpublished") : ""); if (url) it.URL = url;
     if (f.isbn) it.ISBN = d("isbn"); if (f.edition) it.edition = d("edition"); if (f.abstract) it.abstract = d("abstract");

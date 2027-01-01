@@ -592,7 +592,7 @@ const TrellisSync = (() => {
     const x = (a && a[k]) || {}, y = (b && b[k]) || {}; const kx = Object.keys(x); if (kx.length !== Object.keys(y).length) return false;
     return kx.every(id => Object.prototype.hasOwnProperty.call(y, id) && JSON.stringify(x[id]) === JSON.stringify(y[id]));
   });
-  const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64url = s => toB64(new TextEncoder().encode(s)).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   /** One snapshot exchange with a server client through the codec (plain or end-to-end): pull, decode and merge the
    * remote copy (a plain copy is replaced when plaintext is refused), and push the merged snapshot with the version
    * vector and If-Match when it differs; a 412 retries up to retries times. Returns {merged, wrote, etag, vector,
@@ -1026,7 +1026,7 @@ const SyncE2E = (() => {
     if (!URLS.includes(id)) return none;
     let u; try { u = new URL(String(url || "").trim()); } catch (e) { return none; }
     if (u.protocol !== "https:" && u.protocol !== "http:") return none;
-    return { remote: !loopback(u.hostname), key: id + "|" + (u.origin + u.pathname).replace(/\/+$/, ""), where: u.host };
+    return { remote: !loopback(u.hostname), key: id + "|" + (u.origin + u.pathname).replace(/(?<!\/)\/+$/, ""), where: u.host };
   }
   /** The address provider id syncs with on this device ("" when none): device meta, or the apps' configuration. */
   function address(id) {

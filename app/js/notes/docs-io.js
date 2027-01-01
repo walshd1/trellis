@@ -42,7 +42,7 @@ const DocsIO = (() => {
     for (const e of entries) {
       if (!/\.md$/i.test(e.name)) { out.push(e); continue; }
       let text = e.text != null ? e.text : utf8(e.data); const here = dirOf(norm(e.name));
-      const refs = [...text.matchAll(/!\[([^\]\n]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)];
+      const refs = [...text.matchAll(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g)];
       for (const m of refs) {
         const u = m[2]; if (/^[a-z]+:/i.test(u)) continue;
         const p = norm((here ? here + "/" : "") + dec(u)).toLowerCase(); const img = byPath.get(p); const mime = IMG_EXT[extOf(p)];
@@ -59,7 +59,7 @@ const DocsIO = (() => {
   /* ---------- HTML files ---------- */
   function cleanHTML(html) {
     if (window.DOMPurify) return DOMPurify.sanitize(html, { WHOLE_DOCUMENT: false, FORBID_TAGS: ["style", "form", "input", "button", "select", "textarea", "iframe", "object", "embed", "svg", "math"], FORBID_ATTR: ["style", "class", "id"] });
-    try { return TrellisSanitize.html(html); } catch (e) { return String(html).replace(/<[^>]*>/g, " "); }
+    try { return TrellisSanitize.html(html); } catch (e) { return String(html).replace(/<(?<!<[^>]*?<)[^>]*>/g, " "); }
   }
   /** Import an HTML file as a page: its title (or first heading, else the file name) and its body, cleaned (cleanHTML), as Markdown. @param {string} text @param {string} name @param {string|null} parentId */
   function htmlToPage(text, name, parentId) {
@@ -85,7 +85,7 @@ const DocsIO = (() => {
   AFP.importers.push({ match: f => /\.odt$/i.test(f.name), run: async (f, parentId) => ({ pages: [await (await readers()).importOdt(f, parentId)] }) }); // OpenDocument text (docs-io-readers.js)
 
   /* ---------- Obsidian vault → ordinary pages ---------- */
-  const isVault = ents => ents.some(e => /(^|\/)\.obsidian\//.test(e.name)) || (!ents.some(e => /\.csv$/i.test(e.name)) && !ents.some(e => /\s[0-9a-f]{32}\.md$/i.test(e.name)) && ents.some(e => /\.md$/i.test(e.name) && /\[\[[^\]]+\]\]/.test(utf8(e.data).slice(0, 200000))));
+  const isVault = ents => ents.some(e => /(^|\/)\.obsidian\//.test(e.name)) || (!ents.some(e => /\.csv$/i.test(e.name)) && !ents.some(e => /\s[0-9a-f]{32}\.md$/i.test(e.name)) && ents.some(e => /\.md$/i.test(e.name) && /\[\[(?<!\[\[[^\]]*?\[\[)[^\]]+\]\]/.test(utf8(e.data).slice(0, 200000))));
   async function obsidian(ents, parentId) { return (await readers()).obsidian(ents, parentId); }
   W.obsidian = obsidian;
   AFP.importers.push({ match: async f => { if (!/\.zip$/i.test(f.name)) return false; const ents = await Zip.read(f); W.zipCache = { f, ents }; return isVault(ents); }, run: async (f, parentId) => obsidian(W.zipCache && W.zipCache.f === f ? W.zipCache.ents : await Zip.read(f), parentId) });

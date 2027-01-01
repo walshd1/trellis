@@ -21,7 +21,7 @@ const ImportFormats = (() => {
   /** Plain text of an HTML fragment (tags dropped, entities and line breaks kept), for card descriptions. */
   function htmlText(s) {
     s = String(s || ""); if (!/[<&]/.test(s)) return s.trim();
-    return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").split(/<[^>]+>/).join("")
+    return s.replace(/<br\s*\/?>/gi, "\n").replace(/<li(?<!<li[^>]*?<li)[^>]*>/gi, "- ").replace(/<\/(p|div|li|h\d|tr|blockquote)>/gi, "\n").split(/<(?<!<[^>]*?<)[^>]+>/).join("")
       .replace(/&(#\d+|#x[0-9a-f]+|\w+);/gi, (m, e) => e[0] === "#" ? String.fromCharCode(e[1] === "x" || e[1] === "X" ? parseInt(e.slice(2), 16) : +e.slice(1)) : (ENT[e.toLowerCase()] ?? m))
       .replace(/\n{3,}/g, "\n\n").trim();
   }
@@ -417,7 +417,7 @@ const ImportFormats = (() => {
   /** A TaskPaper / OmniFocus estimate ("30m", "1h30m", "2d" = 8 h, "1w" = 40 h, or plain minutes) in minutes, or null. */
   function estimateMin(v) {
     const s = String(v || "").trim().toLowerCase(); if (!s) return null; if (/^\d+$/.test(s)) return Number.isFinite(+s) ? +s : null; // fuzzing: 400 digits are Infinity
-    let m = 0, ok = false; s.replace(/(\d+(?:\.\d+)?)\s*(d|h|m|w)/g, (x, n, u) => { ok = true; m += +n * ({ w: 2400, d: 480, h: 60, m: 1 }[u]); return x; });
+    let m = 0, ok = false; s.replace(/(?<!\d)(\d+(?:\.\d+)?)\s*(d|h|m|w)/g, (x, n, u) => { ok = true; m += +n * ({ w: 2400, d: 480, h: 60, m: 1 }[u]); return x; });
     return ok && Number.isFinite(m) ? Math.round(m) : null;
   }
   /** TaskPaper / OmniFocus text: projects end with ":", tasks start with "- ", @due / @defer / @flagged / @tags / @estimate / @repeat read;
@@ -483,7 +483,7 @@ const ImportFormats = (() => {
     if (unknown) p.warnings.push(`${plural(unknown, "tag value")} with no Trellis field kept as plain tags (the value is dropped).`);
     return finish(p);
   }
-  const tpTag = s => String(s || "").replace(/[\s()@]+/g, "-").replace(/^-+|-+$/g, "");
+  const tpTag = s => String(s || "").replace(/[\s()@]+/g, "-").replace(/^-+|(?<!-)-+$/g, "");
   const tpVal = s => String(s || "").replace(/[()]/g, "");
   const tpDate = v => String(v || "").replace("T", " ");
   /** Trellis data → TaskPaper text. data: {tasks, projects}; opts.includeDone. Steps become nested items, subtasks nest. */

@@ -82,7 +82,7 @@
   const sttTxHTML = () => (!ST.tx ? "" : `<div class="fl-inline w13c-tx"><progress class="io-prog" max="1000" value="${Math.round(1000 * ST.tx.done)}"></progress><button type="button" class="btn sm" data-act="w13c" data-op="sttTxCancel">${esc(LX("common.cancel", "Cancel"))}</button></div>` + privacy());
   /** Spoken text → [{title, due}] with the quick-add rules: one task per sentence or line ("and then" splits too). */
   function splitSpoken(text) {
-    return String(text || "").split(/[\n.!?;]+|,?\s+(?:and then|then)\s+/i).map(s => s.trim()).filter(Boolean).slice(0, 30).map(s => {
+    return String(text || "").split(/[\n.!?;]+/).flatMap(s => s.split(/,?(?<!\s)\s+(?:and then|then)\s+/i)).map(s => s.trim()).filter(Boolean).slice(0, 30).map(s => {
       let p = null; try { p = parseQuick(s); } catch (e) { p = null; }
       return { title: String((p && p.title) || s).trim().slice(0, 200), due: p && /^\d{4}-\d{2}-\d{2}/.test(p.due || "") ? p.due.slice(0, 10) : null };
     }).filter(x => x.title);

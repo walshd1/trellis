@@ -34,12 +34,12 @@ const DevicesUI = (() => {
   const { html } = HtmlTag; // js/core/html-tag.js, which js/core/ui-lazy.js loads before any Lazy group's files
   const save = patch => M().set("w5dServer", Object.assign({}, cfg(), patch));
   const test = { migrated: 0, approved: 0, sent: [], factor: null };
-  const base = () => String(cfg().url || "").trim().replace(/\/+$/, "");
+  const base = () => String(cfg().url || "").trim().replace(/(?<!\/)\/+$/, "");
   const redraw = () => { try { if (window.refreshSettings) refreshSettings(); } catch (e) { /* no settings page */ } };
   /** One request to the sync server at url (default: this device's) with token (default: its credential) → {status, json,
    * wait}; status 0 when it could not be reached; wait: the seconds a 429 / 503 asks to wait (Retry-After), else 0. */
   async function api(path, o = {}) {
-    const url = (o.url || base()).replace(/\/+$/, ""); const tok = o.token === undefined ? cfg().token : o.token;
+    const url = (o.url || base()).replace(/(?<!\/)\/+$/, ""); const tok = o.token === undefined ? cfg().token : o.token;
     const h = Object.assign({}, tok ? { Authorization: "Bearer " + tok } : {}, o.body ? { "Content-Type": "application/json" } : {}, o.headers || {});
     try {
       const r = await fetch(url + path, { method: o.method || "GET", headers: h, body: o.body ? JSON.stringify(o.body) : undefined, cache: "no-store" });
@@ -298,7 +298,7 @@ T("rekeyed", "The encryption key changed: your other devices were signed out. Ad
   function startPair(o = {}) { stopP(); Object.assign(P, { step: "form", err: "", prev: o.prev || null, url: base() || (/^https?:$/.test(location.protocol) ? location.origin : ""), name: o.prev || devName() }); drawP(); }
   ACT["dv-pair-start"] = () => startPair({});
   ACT["form:dv-pair-start"] = async f => {
-    const url = String(f.url.value || "").trim().replace(/\/+$/, ""); P.url = url; P.name = f.name.value.trim();
+    const url = String(f.url.value || "").trim().replace(/(?<!\/)\/+$/, ""); P.url = url; P.name = f.name.value.trim();
     const bad = typeof W5D === "object" && W5D.checkSyncUrl ? W5D.checkSyncUrl(url, !!cfg().allowInsecure) : (/^https?:\/\//.test(url) ? "" : "bad address");
     if (bad) { P.err = bad; drawP(); return; }
     // pin the server on first use before anything is sent (5h): a key-document failure (tampering) stops here

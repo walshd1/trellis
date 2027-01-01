@@ -261,7 +261,7 @@
     if (!root || !/\[\^/.test(md || "")) return 0; const defs = footDefs(md); const order = []; let n = 0;
     String(md).replace(/```[\s\S]*?```/g, "").replace(FN_REF, (m, id) => { if (!order.includes(id)) order.push(id); return m; });
     const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
-    while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,a,textarea,.afe-ui,.w11n-embed")) continue; if (/\[\^[^\]]+\](?!:)/.test(nd.nodeValue)) nodes.push(nd); }
+    while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,a,textarea,.afe-ui,.w11n-embed")) continue; if (/\[\^(?<!\[\^[^\]]*?\[\^)[^\]]+\](?!:)/.test(nd.nodeValue)) nodes.push(nd); }
     nodes.forEach(t => {
       const v = t.nodeValue; let h = "", last = 0, hit = false; FN_REF.lastIndex = 0; let m;
       while ((m = FN_REF.exec(v))) { const id = m[1]; const num = order.indexOf(id) + 1 || order.push(id); const def = defs.get(id); hit = true; n++; h += esc(v.slice(last, m.index)) + `<sup class="afe-atom w12n-fn${def ? "" : " w12n-fn-miss"}" contenteditable="false" data-md="${esc(m[0])}" data-fn="${esc(id)}" data-act="w12n-fn" title="${esc(def || IT("fnMissing", "No footnote text yet: add a line “[^{id}]: …”", { id }))}">${num}</sup>`; last = m.index + m[0].length; }

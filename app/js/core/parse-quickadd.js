@@ -71,8 +71,8 @@ const QuickAdd = (() => {
     const splice = (a, b) => { s = s.slice(0, a) + (C.cjk && CJK.test(s[a - 1] || "") && CJK.test(s[b] || "") ? "" : " ") + s.slice(b); };
     const warn = w => r.warnings.push(w);
     const take = (re, fn) => { s = s.replace(re, (...m) => (fn(m) === false ? m[0] : " ")); };
-    const addCtx = c => { c = c.toLowerCase().replace(/^@/, "").replace(/[./]+$/, ""); if (c && !r.contexts.includes(c)) r.contexts.push(c); };
-    const addTag = c => { if (TW_VT.includes(String(c).replace(/^[#+]/, ""))) { warn(`+${String(c).replace(/^[#+]/, "")} is a virtual tag; it is computed, not set`); return; } c = c.toLowerCase().replace(/^#/, "").replace(/[./]+$/, ""); if (c && !r.tags.includes(c)) r.tags.push(c); };
+    const addCtx = c => { c = c.toLowerCase().replace(/^@/, "").replace(/(?<![./])[./]+$/, ""); if (c && !r.contexts.includes(c)) r.contexts.push(c); };
+    const addTag = c => { if (TW_VT.includes(String(c).replace(/^[#+]/, ""))) { warn(`+${String(c).replace(/^[#+]/, "")} is a virtual tag; it is computed, not set`); return; } c = c.toLowerCase().replace(/^#/, "").replace(/(?<![./])[./]+$/, ""); if (c && !r.tags.includes(c)) r.tags.push(c); };
     const findBy = (list, name) => {
       const n = norm(name); if (!n) return null;
       return list.find(x => norm(x.name) === n) || null;
@@ -92,7 +92,7 @@ const QuickAdd = (() => {
         const at = m.index, rest = s.slice(at + 1), low = rest.toLowerCase();
         let best = null;
         names.forEach(n => { const nl = n.toLowerCase(); if (low.startsWith(nl) && /^(?:$|[\s,;:!?)]|\.(?:\s|$))/.test(rest.slice(nl.length)) && (!best || n.length > best.length)) best = n; });
-        const word = (rest.match(/^\S+/) || [""])[0].replace(/[,;:!?.)]+$/, "");
+        const word = (rest.match(/^\S+/) || [""])[0].replace(/(?<![,;:!?.)])[,;:!?.)]+$/, "");
         let len = best ? best.length : 0;
         if (!best) { best = names.find(n => norm(n) === norm(word)) || null; len = word.length; }
         if (best) { onMatch(best); splice(at, at + 1 + len); re.lastIndex = at; continue; }
@@ -456,7 +456,7 @@ const QuickAdd = (() => {
         take(/(?<=\s)!(\d+)\s*(m|mins?|minutes?|h|hrs?|hours?|d|days?)(\s+before)?(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1] + mm[2][0].toLowerCase(), raw: mm[0], before: true }); });
         take(/(?<=\s)!(\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2})(?=[\s,.;]|$)/gi, mm => { pendingRem.push({ kind: "r", val: mm[1].replace(/\s+/g, "").toLowerCase(), raw: mm[0] }); });
         // Duration: "for 45 min", "for 1h", "for 1h 30m" (sets the estimate)
-        take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
+        take(/(?<=\s)for\s+(\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|m|mins?|minutes?)(?:\s*\d+\s*(?:m|mins?|minutes?))?)(?=[\s,.;]|$)/gi, mm => { const d = parseDur(mm[1].replace(/(?<!\s)\s+(?=[a-z])/gi, ""), false); if (!d) return false; r.estimate = d; });
         scanRepeat();
         repeatModifiers();
         scanDates();

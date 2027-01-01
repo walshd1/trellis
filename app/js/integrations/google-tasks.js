@@ -51,7 +51,7 @@ const GTasks = (() => {
    * base (another API root, such as a local fake)}. Listings follow nextPageToken (100 per page, at most 50 pages).
    */
   function restAdapter({ fetch: f, auth, base = API } = {}) {
-    const root = String(base || API).replace(/\/+$/, "");
+    const root = String(base || API).replace(/(?<!\/)\/+$/, "");
     const J = tok => Object.assign({ "Content-Type": "application/json" }, G.bearer(tok));
     const L = id => `${root}/lists/${encodeURIComponent(id)}/tasks`;
     const qs = o => { const s = new URLSearchParams(); Object.entries(o || {}).forEach(([k, v]) => { if (v != null && v !== "") s.set(k, String(v)); }); const t = String(s); return t ? "?" + t : ""; };

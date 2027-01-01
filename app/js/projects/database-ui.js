@@ -67,7 +67,7 @@
   ACT["afd-rel-del"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).filter(id => id !== el.dataset.v)));
   ACT["afd-rel-add"] = withTF((t, f, el) => { if (el.dataset.v === t.id) return; setV(t, f, [...new Set((getV(t, f) || []).concat([el.dataset.v]))]); });
   ACT["afd-file-del"] = withTF((t, f, el) => setV(t, f, (getV(t, f) || []).filter(x => x.id !== el.dataset.v)));
-  ACT["form:afd-file-add"] = withTF((t, f, form) => { const u = form.u.value.trim(); if (!u) return; const url = safeUrl(u); if (!url) { toast(IT("badUrl", "That doesn't look like a web address.")); return; } setV(t, f, (getV(t, f) || []).concat([{ id: nid(), name: decodeURIComponent(url.replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/^.*\//, "")) || url, url }])); form.u.value = ""; });
+  ACT["form:afd-file-add"] = withTF((t, f, form) => { const u = form.u.value.trim(); if (!u) return; const url = safeUrl(u); if (!url) { toast(IT("badUrl", "That doesn't look like a web address.")); return; } setV(t, f, (getV(t, f) || []).concat([{ id: nid(), name: decodeURIComponent(url.replace(/[?#](?<![?#].*?[?#]).*$/, "").replace(/(?<!\/)\/+$/, "").replace(/^.*\//, "")) || url, url }])); form.u.value = ""; });
   ACT["afd-file-att"] = withTF((t, f, el) => { const a = (t.attachments || []).find(x => x.id === el.value); if (!a) return; setV(t, f, (getV(t, f) || []).concat([{ id: nid(), name: a.name, url: "att:" + a.id }])); });
   // links in cells carry data-act="afd-link" with no handler, so the cell's own action doesn't fire and the browser follows them
   EV.relq = e => { // the relation editor: matching tasks as you type

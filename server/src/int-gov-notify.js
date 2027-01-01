@@ -56,7 +56,7 @@ function createGovNotify({ store, service, config, clock = () => new Date(), log
   for (const [n, v] of Object.entries({ EMAIL: config.notifyEmailTemplate, SMS: config.notifySmsTemplate, DIGEST_EMAIL: config.notifyDigestEmailTemplate, DIGEST_SMS: config.notifyDigestSmsTemplate }))
     if (v && !TEMPLATE_RE.test(v)) throw new Error(`TRELLIS_SYNC_NOTIFY_${n}_TEMPLATE_ID must be a template id (a UUID from Notify's Templates page)`);
   const enabled = !!key;
-  const baseUrl = String(config.notifyBaseUrl || "https://api.notifications.service.gov.uk").replace(/\/+$/, "");
+  const baseUrl = String(config.notifyBaseUrl || "https://api.notifications.service.gov.uk").replace(/(?<!\/)\/+$/, "");
   const safe = notifyFetch(config, lookup);
   const doFetch = fetchImpl || safe.fetch;
   const emailOn = () => enabled && !!config.notifyEmailTemplate;

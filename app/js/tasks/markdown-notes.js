@@ -13,7 +13,7 @@ function mdInline(s) {
   // [text](url) links are held out as placeholders while bare addresses are linked: the autolink step would otherwise find
   // "(https://…" inside the href it just wrote and nest a second <a> in the attribute (an attribute break-out from a title)
   const links = []; const hold = html => { links.push(html); return `\uE001${links.length - 1}\uE001`; };
-  h = h.replace(/\[([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => hold(`<a href="${u}">${t}</a>`));
+  h = h.replace(/\[(?<!\[[^\]]*?\[)([^\]]+)\]\(((?:https?:|mailto:)[^)\s]+)\)/g, (m, t, u) => hold(`<a href="${u}">${t}</a>`));
   h = h.replace(/(^|[\s(])((?:https?:\/\/)[^\s<)\uE001]+)/g, (m, p, u) => `${p}${hold(`<a href="${u}">${u}</a>`)}`);
   h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>");
   h = h.replace(/(^|[^*\w])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>").replace(/(^|[^_\w])_([^_\s][^_]*)_(?!\w)/g, "$1<em>$2</em>");

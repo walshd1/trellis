@@ -77,10 +77,10 @@ const TrellisAccount = (() => {
   /** The sync server set in Settings (META w5dServer.url) when it can be another origin's account server: https, or http
    * on a loopback host; not this page's own origin → its address without a trailing slash, else "". */
   const remote = () => {
-    const u = String((M().get("w5dServer", {}) || {}).url || "").trim().replace(/\/+$/, "");
+    const u = String((M().get("w5dServer", {}) || {}).url || "").trim().replace(/(?<!\/)\/+$/, "");
     let x; try { x = new URL(u); } catch (e) { return ""; }
     const ok = x.protocol === "https:" || (x.protocol === "http:" && /^(localhost|[a-z0-9-]+\.localhost|127(\.\d{1,3}){3}|\[::1\])$/.test(x.hostname));
-    return ok && !x.pathname.replace(/\/+$/, "") && x.origin !== location.origin ? x.origin : "";
+    return ok && !x.pathname.replace(/(?<!\/)\/+$/, "") && x.origin !== location.origin ? x.origin : "";
   };
   let shown = false;
   /** probe() once: GET /account/api/info on this page's origin, else on the configured sync server (bearer sessions); in
@@ -183,7 +183,7 @@ const TrellisAccount = (() => {
   };
 
   /* ---------- passkeys (WebAuthn) ---------- */
-  const b64u = buf => { const a = new Uint8Array(buf); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const b64u = buf => { const a = new Uint8Array(buf); let s = ""; for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, ""); };
   const unb64u = s => Uint8Array.from(atob(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4)), c => c.charCodeAt(0));
   const pkOk = () => !!(window.PublicKeyCredential && navigator.credentials) && !(st.info && st.info.passkeys === false);
   ACT["acct-pk-signin"] = async () => {
@@ -213,7 +213,7 @@ const TrellisAccount = (() => {
 
   /* ---------- this device, the account's devices ---------- */
   /** Whether this device already syncs with this server through a credential of its own. */
-  const syncing = () => { const c = M().get("w5dServer", {}) || {}; return !!(c.deviceId && c.token && String(c.url || "").replace(/\/+$/, "") === (st.base || location.origin) && (M().get("sync", {}) || {}).provider === "selfhosted-web"); };
+  const syncing = () => { const c = M().get("w5dServer", {}) || {}; return !!(c.deviceId && c.token && String(c.url || "").replace(/(?<!\/)\/+$/, "") === (st.base || location.origin) && (M().get("sync", {}) || {}).provider === "selfhosted-web"); };
   ACT["acct-use"] = async () => {
     if (st.busy) return; st.busy = true; say(T("adding", "Adding this device…"));
     try {

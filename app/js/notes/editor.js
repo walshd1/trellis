@@ -246,7 +246,7 @@
     if (pre) { // code block: newline; Enter on a trailing empty line twice leaves the block
       if (e.shiftKey || e.ctrlKey) { exitAfter(st, pre.closest(".afe-code") || pre); return true; }
       const before = textBefore(pre, r), all = textOf(pre).replace(/\n$/, "");
-      if (before.length >= all.length && /\n\n$/.test(before + "\n") && before.endsWith("\n") && all.endsWith("\n")) { const c = pre.querySelector("code") || pre; c.textContent = all.replace(/\n+$/, ""); exitAfter(st, pre.closest(".afe-code") || pre); return true; }
+      if (before.length >= all.length && /\n\n$/.test(before + "\n") && before.endsWith("\n") && all.endsWith("\n")) { const c = pre.querySelector("code") || pre; c.textContent = all.replace(/(?<!\n)\n+$/, ""); exitAfter(st, pre.closest(".afe-code") || pre); return true; }
       if (!r.collapsed) r.deleteContents();
       const tn = document.createTextNode("\n" + (before.length >= all.length && !all.endsWith("\n") ? "\n" : "")); r.insertNode(tn);
       const nr = document.createRange(); nr.setStart(tn, 1); nr.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(nr);
@@ -721,7 +721,7 @@
     const m = openMenu(st, "emoji", items, { label: IT("slash.emoji", "Emoji"), onPick: it => insertText(st, it.e) }); m.el.classList.add("afe-emoji-grid"); renderMenu(st);
   }
 
-  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(t);
+  const looksMd = t => /^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```|\$\$|:::|<details)|\*\*(?<!\*\*[^*]*?\*\*)[^*]+\*\*|\[(?<!\[[^\]]*?\[)[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(t); // eslint-disable-line regexp/no-super-linear-move -- each line is read once
   /** Paste: files and images become attachments, a bare link offers link / mention / card / embed, HTML and Markdown become blocks; plain text otherwise. */
   function onPaste(st, e) {
     if (st.opts.readOnly || !e.clipboardData) return;

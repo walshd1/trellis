@@ -52,7 +52,7 @@ function derToRaw(der) {
   const part = () => { if (d[i] !== 2) throw new Error("bad sig"); const len = d[i + 1]; let v = d.slice(i + 2, i + 2 + len); i += 2 + len; while (v.length > 32 && v[0] === 0) v = v.slice(1); const o = new Uint8Array(32); o.set(v, 32 - v.length); return o; };
   const r = part(), s = part(); const out = new Uint8Array(64); out.set(r, 0); out.set(s, 32); return out;
 }
-const b64u = ( u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64u = ( u) => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
 async function checkAssertion(pk, a, want) {
   const u8 = ( x) => (x instanceof Uint8Array ? x : new Uint8Array(x));
   if (!a || !a.response || b64u(u8(a.rawId)) !== pk.id) return "id";

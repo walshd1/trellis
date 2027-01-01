@@ -63,7 +63,7 @@ const DocsEditor = (() => {
   /** The text of a property for a property block: page facts (created, updated, words, links …) or task fields (status, dates, priority, project, tags, custom fields). @param {string} key @param {{page?, task?}} ctx */
   function valueOf(key, ctx) {
     if (ctx.page) {
-      const p = ctx.page; const plain = String(p.body || "").replace(/\[\[[^\]]*\]\]/g, " ");
+      const p = ctx.page; const plain = String(p.body || "").replace(/\[\[(?<!\[\[[^\]]*?\[\[)[^\]]*\]\]/g, " ");
       if (key === "created") return DX.fmtWhenTs(p.createdAt); if (key === "updated") return DX.fmtWhenTs(p.updatedAt);
       if (key === "words") return String((plain.match(/\S+/g) || []).length); if (key === "favorite") return p.favorite ? "★" : "—";
       if (key === "backlinks") { try { return String(AFP.backlinks(p.id).length); } catch (e) { return "0"; } }
@@ -144,9 +144,9 @@ const DocsEditor = (() => {
     body.replace(/\[\[page:([A-Za-z0-9_-]+)(?![A-Za-z0-9_-])[^\]]*\]\]/g, (m, id) => { const q = DX.page(id); if (q && q.id !== p.id && !q.deletedAt) add("page-" + q.id, DX.titleOf(q), ic("afpage")); return m; });
     body.replace(/\[\[view:(project|filter):([A-Za-z0-9_-]+):[^\]]*\]\]/g, (m, k, id) => { const o = k === "project" ? S.projects[id] : (S.settings.filters || []).find(f => f.id === id); if (o) add((k === "project" ? "project-" : "filter-") + id, o.name || "", ic(k === "project" ? "folder" : "filter")); return m; });
     // [[Title]] links and ![[Title]] embeds alike (AFFiNE counts an embedded doc as a reference: FULL-AFFINE B3)
-    body.replace(/\[\[([^\]|:#\n][^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g, (m, t) => { try { const r = window.NoteTemplates && NoteTemplates.resolve ? NoteTemplates.resolve(t.trim(), p.id) : null; const q = r && (r.p !== undefined ? r.p : r); if (q && q.id && q.id !== p.id) add("page-" + q.id, DX.titleOf(q), ic("afpage")); } catch (e) { /* no resolver */ } return m; });
+    body.replace(/\[\[(?<!\[\[[^\]|:#\n][^\]\n]*?\[\[)([^\]|:#\n][^\]|#\n]*)(?:#[^\]|\n]*)?(?:\|[^\]\n]*)?\]\]/g, (m, t) => { try { const r = window.NoteTemplates && NoteTemplates.resolve ? NoteTemplates.resolve(t.trim(), p.id) : null; const q = r && (r.p !== undefined ? r.p : r); if (q && q.id && q.id !== p.id) add("page-" + q.id, DX.titleOf(q), ic("afpage")); } catch (e) { /* no resolver */ } return m; });
     body.replace(/#task-([A-Za-z0-9_-]+)/g, (m, id) => { const t = S.tasks[id]; if (t) add("taskpage-" + t.id, t.title, ic("done")); return m; });
-    const web = [...new Set((body.match(/https?:\/\/[^\s)<>"']+/g) || []).map(u => u.replace(/[.,;:!?]+$/, "")))].slice(0, 50);
+    const web = [...new Set((body.match(/https?:\/\/[^\s)<>"']+/g) || []).map(u => u.replace(/(?<![.,;:!?])[.,;:!?]+$/, "")))].slice(0, 50);
     return { objs: out, web };
   }
   W.outgoing = outgoing;

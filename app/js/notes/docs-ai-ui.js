@@ -27,7 +27,7 @@
   /** The "AI is not available" notice with the reason AFA.status() gives. */
   const unavailable = () => { const a = A(); const st = a && a.status ? a.status() : { why: "" }; return html`<p class="afa-err" role="alert">${IT("ai.off", "AI is not available: {why}", { why: st.why || "" })}</p>`; };
   /** A page's text for a prompt: link labels kept, view / property / outline blocks dropped, inline images replaced by [image]. */
-  const pageText = p => String(p.body || "").replace(/\[\[page:[^|\]]*\|([^\]]*)\]\]/g, "$1").replace(/\[\[(view|prop|toc)[^\]]*\]\]/g, "").replace(/!\[[^\]]*\]\(data:[^)]*\)/g, "[image]");
+  const pageText = p => String(p.body || "").replace(/\[\[page:[^|\]]*\|([^\]]*)\]\]/g, "$1").replace(/\[\[(view|prop|toc)[^\]]*\]\]/g, "").replace(/!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\(data:[^)\]]*\)/g, "[image]");
 
   /* ---------- result dialog ---------- */
   function resultModal(title, md, o = {}) {
@@ -60,7 +60,7 @@
     const imgBlock = st0.kind === "web" && c.provider === "openai" ? [{ type: "text", text: q }, { type: "image_url", image_url: { url: parts.url } }] : [{ type: "image", source: { type: "base64", media_type: parts.mime, data: parts.b64 } }, { type: "text", text: q }];
     try {
       const out = await ask([{ role: "user", content: "I will send an image to describe." }, { role: "assistant", content: "Send it." }, { role: "user", content: imgBlock }]);
-      resultModal(IT("ai.describe", "Describe image (AI)"), out, { insert: md => insertAfter(st, blk, "*" + md.split("\n")[0].replace(/^[*_\s]+|[*_\s]+$/g, "") + "*" + (md.includes("\n") ? "\n\n" + md.split("\n").slice(1).join("\n").trim() : "")), insertLabel: IT("ai.insCaption", "Insert under the image") });
+      resultModal(IT("ai.describe", "Describe image (AI)"), out, { insert: md => insertAfter(st, blk, "*" + md.split("\n")[0].replace(/^[*_\s]+|(?<![*_\s])[*_\s]+$/g, "") + "*" + (md.includes("\n") ? "\n\n" + md.split("\n").slice(1).join("\n").trim() : "")), insertLabel: IT("ai.insCaption", "Insert under the image") });
     } catch (e) { resultModal(IT("ai.describe", "Describe image (AI)"), IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); }
   }
   /** Explain the code of a code block, or find its errors (kind "check"), with AI, inserting the answer after it. @param {string} kind */
@@ -96,7 +96,7 @@
       if (kind === "board") { closeModal(); const k = await onBoard(IT("ai.mindOf", "Mind map: {title}", { title: DX.titleOf(p) }), p.id, () => { const R = Edgeless._; const t = R.M.fromOutline(out); if (!t.length) return; R.mindCreate(R.viewCentre(), t.length === 1 ? t[0] : { text: DX.titleOf(p), children: t }); R.fitAll && R.fitAll(); }); W.lastMind = out; return k; }
       const md = kind === "outline" ? out.split("\n").filter(l => l.trim()).join("\n") : "```mermaid\n" + (toMindmap(out, DX.titleOf(p)) || "mindmap\n  root((" + DX.titleOf(p).replace(/[()]/g, "") + "))") + "\n```";
       closeModal();
-      if (st && st.ed && st.ed.isConnected) AFE.insertHTML(st, AFE.mdToHtml(md)); else AFP.update(pid, { body: String(DX.page(pid).body || "").replace(/\s*$/, "") + "\n\n" + md });
+      if (st && st.ed && st.ed.isConnected) AFE.insertHTML(st, AFE.mdToHtml(md)); else AFP.update(pid, { body: String(DX.page(pid).body || "").replace(/(?<!\s)\s*$/, "") + "\n\n" + md });
       W.lastMind = md; return md;
     } catch (e) { resultModal(IT("ai.mind", "Mind map (AI)"), IT("ai.err", "Couldn't get an AI answer: {msg}", { msg: e.message || e })); return null; }
   }
@@ -108,7 +108,7 @@
   /** Slides as frames on a whiteboard: one 960 × 540 frame per slide (its title) with the bullets as text, left to right,
    * so the board's presentation mode plays them in order. */
   function slidesToBoard(md, R) {
-    const parts = String(md || "").split(/\n\s*---\s*\n/).map(s => s.trim()).filter(Boolean).slice(0, 40); const els = [];
+    const parts = String(md || "").split(/\n(?<!\n\s*?\n)\s*---\s*\n/).map(s => s.trim()).filter(Boolean).slice(0, 40); const els = [];
     parts.forEach((s, i) => {
       const lines = s.split("\n"); const h = lines.find(l => /^#\s/.test(l)); const title = (h ? h.replace(/^#\s+/, "") : IT("ai.slideN", "Slide {n}", { n: i + 1 })).slice(0, 120);
       const rest = lines.filter(l => l !== h && l.trim()).map(l => l.replace(/^\s*[-*+]\s+/, "• ")).join("\n").slice(0, 2000);
@@ -138,7 +138,7 @@
   /** A slides page → one self-contained HTML deck: one slide per screen (scroll snap), print = one slide per page; no scripts. */
   function deckHTML(pid) {
     const p = DX.page(pid); if (!p) return "";
-    const R = TrellisDocRender; const parts = String(p.body || "").split(/\n\s*---\s*\n/);
+    const R = TrellisDocRender; const parts = String(p.body || "").split(/\n(?<!\n\s*?\n)\s*---\s*\n/);
     const css = `html,body{margin:0;height:100%}body{background:#111;color:#f4f4f4;font:22px/1.5 system-ui,sans-serif;scroll-snap-type:y mandatory;overflow-y:scroll}section{box-sizing:border-box;min-height:100vh;scroll-snap-align:start;padding:8vh 10vw;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid #333}h1{font-size:2.1em;margin:0 0 .6em}li{margin:.3em 0}img{max-width:100%}.n{position:absolute;right:2vw;margin-top:-5vh;color:#888;font-size:14px}@media print{body{background:#fff;color:#000;overflow:visible}section{page-break-after:always;min-height:auto;height:100vh;border:0}}`;
     const body = parts.map((s, i) => html`<section aria-label="${i + 1}">${raw(R.render(s))}<span class="n">${i + 1} / ${parts.length}</span></section>`);
     return String(html`<!doctype html><html lang="${document.documentElement.lang || "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${DX.titleOf(p)}</title><style>${raw(css)}</style></head><body>${body}</body></html>`);
@@ -214,7 +214,7 @@
   ACT["dxa-open"] = () => { const pid = DX.pageIdNow(); if (S.ui.dxaOpen === pid) { S.ui.dxaOpen = null; draw(); } else open(pid); };
   ACT["dxa-close"] = () => { S.ui.dxaOpen = null; draw(); };
   ACT["dxa-ctx-del"] = (e0, e, c) => { const ch = chatOf(DX.pageIdNow()); ch.ctx.splice(+c.v, 1); draw(); };
-  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; if (m.outside && A() && A().toReview) { A().toReview([{ k: "page.update", id: pid, f: {}, append: m.content }]); return; } AFP.update(pid, { body: String(p.body || "").replace(/\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
+  ACT["dxa-m-ins"] = (e0, e, c) => { const pid = DX.pageIdNow(); const m = chatOf(pid).msgs[+c.v]; const p = DX.page(pid); if (!m || !p || p.locked) return; if (m.outside && A() && A().toReview) { A().toReview([{ k: "page.update", id: pid, f: {}, append: m.content }]); return; } AFP.update(pid, { body: String(p.body || "").replace(/(?<!\s)\s*$/, "") + "\n\n" + m.content }); toast(IT("ai.inserted", "Added to the page.")); };
   ACT["dxa-m-copy"] = (e0, e, c) => { const m = chatOf(DX.pageIdNow()).msgs[+c.v]; if (m) DX.copy(m.content, IT("ai.copied", "Copied")); };
   ACT["form:dxa-ask"] = f => { const q = f.q.value; f.q.value = ""; send(DX.pageIdNow(), q); };
   document.addEventListener("click", e => { const t = e.target.closest && e.target.closest("#dxa-panel [data-act]"); if (!t || !ACT[t.dataset.act]) return; e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t, e, { v: t.dataset.v }); }, true);

@@ -54,7 +54,7 @@ const Sources = (() => {
     google: { auth: () => "https://accounts.google.com/o/oauth2/v2/auth", token: () => "https://oauth2.googleapis.com/token", scope: "https://www.googleapis.com/auth/calendar.events", extra: { access_type: "offline", prompt: "consent", include_granted_scopes: "true" } }, // two-way calendar sync and Google Tasks sync outside claude.ai (js/calendar/google-calendar.js, js/integrations/google-tasks.js): a sign-in keeps the scopes granted before
   };
   /** Base64url (no padding) of bytes: PKCE challenges and state values. */
-  const b64url = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return (typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+  const b64url = bytes => { let s = ""; const a = new Uint8Array(bytes); for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]); return (typeof btoa === "function" ? btoa(s) : Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, ""); };
   const cryptoObj = () => (typeof crypto !== "undefined" && crypto.subtle ? crypto : (typeof require === "function" ? require("node:crypto").webcrypto : null));
   /** {verifier, challenge, state}: S256 PKCE pair (RFC 7636). */
   async function pkcePair() {
@@ -107,8 +107,8 @@ const Sources = (() => {
   const dbxArg = o => JSON.stringify(o).replace(/[\u007f-￿]/g, ch => "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0"));
   /** The Dropbox sync transport: list, read and write trellis-sync-*.json files in the app folder (default "Trellis Sync") over the Dropbox API, with opts.auth tokens and opts.fetch. */
   function DropboxTransport(opts = {}) {
-    const f = opts.fetch, auth = opts.auth; const folder = "/" + String(opts.folder || "Trellis Sync").replace(/^\/+|\/+$/g, "");
-    const api = (opts.apiBase || "https://api.dropboxapi.com").replace(/\/+$/, ""), content = (opts.contentBase || "https://content.dropboxapi.com").replace(/\/+$/, "");
+    const f = opts.fetch, auth = opts.auth; const folder = "/" + String(opts.folder || "Trellis Sync").replace(/^\/+|(?<!\/)\/+$/g, "");
+    const api = (opts.apiBase || "https://api.dropboxapi.com").replace(/(?<!\/)\/+$/, ""), content = (opts.contentBase || "https://content.dropboxapi.com").replace(/(?<!\/)\/+$/, "");
     const isSync = n => /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
     return {
       kind: "dropbox",
@@ -138,8 +138,8 @@ const Sources = (() => {
 
   /* ---------------- OneDrive (Microsoft Graph, app folder) file transport ---------------- */
   function OneDriveTransport(opts = {}) {
-    const f = opts.fetch, auth = opts.auth; const folder = String(opts.folder || "Trellis Sync").replace(/^\/+|\/+$/g, "");
-    const base = (opts.base || "https://graph.microsoft.com/v1.0").replace(/\/+$/, "");
+    const f = opts.fetch, auth = opts.auth; const folder = String(opts.folder || "Trellis Sync").replace(/^\/+|(?<!\/)\/+$/g, "");
+    const base = (opts.base || "https://graph.microsoft.com/v1.0").replace(/(?<!\/)\/+$/, "");
     const encPath = p => p.split("/").map(encodeURIComponent).join("/");
     const isSync = n => /^trellis-sync-[A-Za-z0-9_.-]+\.json$/.test(n);
     return {
@@ -188,7 +188,7 @@ const Sources = (() => {
       const r = await http(f, url, { headers });
       const list = pick(r.json); out.push(...list);
       const link = r.headers && typeof r.headers.get === "function" ? r.headers.get("link") : null;
-      const next = (r.json && r.json["@odata.nextLink"]) || (link && (/<([^>]+)>;\s*rel="next"/.exec(link) || [])[1]) || null;
+      const next = (r.json && r.json["@odata.nextLink"]) || (link && (/<(?<!<[^>]*?<)([^>]+)>;\s*rel="next"/.exec(link) || [])[1]) || null;
       // a next link is followed only on the same origin: the token goes with it (a hostile or compromised self-hosted server
       // could otherwise send it to any host it names)
       const sameOrigin = u => { try { return new URL(u, url).origin === new URL(url).origin; } catch (e) { return false; } };
@@ -196,9 +196,9 @@ const Sources = (() => {
     }
     return out;
   }
-  const GH = p => (p.baseUrl || "https://api.github.com").replace(/\/+$/, "");
-  const GL = p => (p.baseUrl || "https://gitlab.com").replace(/\/+$/, "").replace(/\/api\/v4$/, "");
-  const GRAPH = p => (p.graphBase || p.baseUrl || "https://graph.microsoft.com/v1.0").replace(/\/+$/, "");
+  const GH = p => (p.baseUrl || "https://api.github.com").replace(/(?<!\/)\/+$/, "");
+  const GL = p => (p.baseUrl || "https://gitlab.com").replace(/(?<!\/)\/+$/, "").replace(/\/api\/v4$/, "");
+  const GRAPH = p => (p.graphBase || p.baseUrl || "https://graph.microsoft.com/v1.0").replace(/(?<!\/)\/+$/, "");
   const VAL = j => (j && j.value) || []; // a Graph list's items
   const TT = (p, item) => `${GRAPH(p)}/me/todo/lists/${encodeURIComponent(item.ref.listId)}/tasks/${encodeURIComponent(item.ref.id)}`; // a To Do task
   const ghHeaders = tok => ({ Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", Authorization: "Bearer " + tok });
@@ -223,7 +223,7 @@ const Sources = (() => {
   /** Microsoft To Do tasks of one list as source items: importance as priority, body text as notes, due date, completion. */
   function normalizeTodo(list, listName, listId, isDefault) {
     return (Array.isArray(list) ? list : []).filter(t => t && t.id).map(t => ({ defaultList: !!isDefault,
-      key: t.id, title: t.title || "Task", notes: t.body && t.body.content && t.body.contentType !== "html" ? trimNotes(t.body.content) : t.body && t.body.content ? trimNotes(String(t.body.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")) : "",
+      key: t.id, title: t.title || "Task", notes: t.body && t.body.content && t.body.contentType !== "html" ? trimNotes(t.body.content) : t.body && t.body.content ? trimNotes(String(t.body.content).replace(/<(?<!<[^>]*?<)[^>]+>/g, " ").replace(/\s+/g, " ")) : "",
       url: "", state: t.status === "completed" ? "closed" : "open", updatedAt: msOf(t.lastModifiedDateTime), due: t.dueDateTime ? wall(t.dueDateTime.dateTime, true) : null,
       labels: (t.categories || []).map(String), priority: IMPORTANCE[t.importance] || 0, list: listName || "", ref: { listId, id: t.id },
       steps: (t.checklistItems || []).map(c => ({ text: c.displayName || "", done: !!c.isChecked })),

@@ -165,7 +165,7 @@ function createSelfHostCheck(config, { osImpl = require("node:os"), now = Date.n
       try {
         const name = strip(osImpl.hostname());
         if (name) { local.add(name); local.add(name.split(".")[0] + ".local"); }
-        if (wildcard) for (const list of Object.values(osImpl.networkInterfaces() || {})) for (const a of list || []) if (a && a.address) local.add(strip(a.address).replace(/%.*$/, ""));
+        if (wildcard) for (const list of Object.values(osImpl.networkInterfaces() || {})) for (const a of list || []) if (a && a.address) local.add(strip(a.address).replace(/%(?<!%.*?%).*$/, ""));
       } catch (e) { /* nothing readable: loopback, the listen host and the allow-list still count */ }
     }
     return local;

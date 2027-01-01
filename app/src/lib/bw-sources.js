@@ -31,7 +31,7 @@
 const msOf = (/** @type {any} */ v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v < 1e11 ? v * 1000 : v; if (/^\d{9,10}$/.test(String(v))) return +v * 1000; if (/^\d{12,}$/.test(String(v))) return +v; const n = Date.parse(String(v)); return Number.isFinite(n) ? n : 0; };
 // dup-ok: lib/ module, self-contained (required by the server and the CLI without js/)
 const trim = (/** @type {any} */ s, n = 4000) => String(s == null ? "" : s).slice(0, n);
-const base = (/** @type {any} */ p, /** @type {string} */ def = "") => (String((p && p.baseUrl) || "").trim() || def).replace(/\/+$/, "");
+const base = (/** @type {any} */ p, /** @type {string} */ def = "") => (String((p && p.baseUrl) || "").trim() || def).replace(/(?<!\/)\/+$/, "");
 /** @type {(cond: any, msg: string) => asserts cond} */
 // dup-ok: lib/ module, self-contained (required by the server and the CLI without js/)
 const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };

@@ -5,7 +5,7 @@ const G = (globalThis);
 const TE = new TextEncoder();
 const enc = s => (s instanceof Uint8Array ? s : ArrayBuffer.isView(s) ? new Uint8Array(s.buffer, s.byteOffset, s.byteLength) : s instanceof ArrayBuffer ? new Uint8Array(s) : TE.encode(String(s == null ? "" : s)));
 const subtle = () => { if (!G.crypto || !G.crypto.subtle) throw Object.assign(new Error("WebCrypto is unavailable"), { code: "no_crypto" }); return G.crypto.subtle; };
-function b64u(b) { const u = enc(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return (G.btoa ? G.btoa(s) : G.Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function b64u(b) { const u = enc(b); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(u.subarray(i, i + 0x8000))); return (G.btoa ? G.btoa(s) : G.Buffer.from(s, "binary").toString("base64")).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, ""); }
 function unb64u(v) {
   const s = String(v); if (!/^[A-Za-z0-9_-]*$/.test(s) || s.length % 4 === 1) throw new Error("not base64url");
   const t = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);

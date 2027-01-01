@@ -75,7 +75,7 @@
     kindCache.set(key, k); return k;
   }
   const SIGIL = /^(?:[@#+!%/*~^{$]|p[1-4]$)/i;
-  const normW = w => w.replace(/^\\(?=[@#+!%/*~^{])/, "").replace(/^["'(]+|[,.;:!?"')]+$/g, "").toLowerCase();
+  const normW = w => w.replace(/^\\(?=[@#+!%/*~^{])/, "").replace(/^["'(]+/, "").replace(/(?<![,.;:!?"')])[,.;:!?"')]+$/, "").toLowerCase();
   /** Recognised token groups in `text`: input words that are not in the parsed title (LCS alignment), split at sigils. */
   function tokenGroups(text, p, masked) {
     const words = []; const re = /\S+/g; let m;
@@ -138,7 +138,7 @@
   const hlAll = () => QA_IDS.forEach(id => { const el = document.getElementById(id); if (el) renderHL(el); });
   /** Redraw the chips preview of the quick-add box (single-line text only) or of the capture dialog. */
   function refreshPreview(el) {
-    if (el.id === "qa") { const pv = $1("#qaPreview"); const v = el.value; if (pv && v.trim() && !/\n\s*\S/.test(v.trim())) pv.innerHTML = previewChips(parseQuick(v)); }
+    if (el.id === "qa") { const pv = $1("#qaPreview"); const v = el.value; if (pv && v.trim() && !/\n(?<!\n\s*?\n)\s*\S/.test(v.trim())) pv.innerHTML = previewChips(parseQuick(v)); }
     else if (el.id === "capText") capturePreview();
   }
   document.addEventListener("input", e => { const el = e.target; if (el && QA_IDS.includes(el.id)) { trackEdit(el); requestAnimationFrame(() => renderHL(el)); } }, true);

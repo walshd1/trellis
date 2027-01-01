@@ -8,10 +8,10 @@ const MoveGuard = (() => {
   /** What kind of destination a sync provider id is: "server" (Trellis server or connector providers), "dropbox", or
    * "files" (folder-style providers), which decides whether an attachment's file can follow. */
   const kindOf = id => { const p = SYNC_PROVIDERS.find(x => x.id === id); return p && p.kind === "server" || /selfhosted|server|connector/.test(id || "") ? "server" : id === "dropbox" ? "dropbox" : "files"; };
-  const srvBase = () => String(((TrellisStorage.meta.get("w5dServer", {}) || {}).url) || "").trim().replace(/\/+$/, "");
+  const srvBase = () => String(((TrellisStorage.meta.get("w5dServer", {}) || {}).url) || "").trim().replace(/(?<!\/)\/+$/, "");
   /** Is the destination changing at all? */
   function moving(to) {
-    if (to.server !== undefined) { const old = srvBase(), nu = String(to.server || "").trim().replace(/\/+$/, ""); return !!old && !!nu && old !== nu; }
+    if (to.server !== undefined) { const old = srvBase(), nu = String(to.server || "").trim().replace(/(?<!\/)\/+$/, ""); return !!old && !!nu && old !== nu; }
     const cur = (TrellisStorage.meta.get("sync", {}) || {}).provider || null; return !!to.provider && to.provider !== cur;
   }
   /** Would the new destination hold this file? Dropbox holds files it has (dbx), a server the files on that same server. */

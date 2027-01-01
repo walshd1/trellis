@@ -52,7 +52,7 @@ function v4Blocked(ip) {
 }
 function expand6(ip) {
   let s = ip.toLowerCase().split("%")[0];
-  const v4 = /(\d+\.\d+\.\d+\.\d+)$/.exec(s);
+  const v4 = /(?<!\d)(\d+\.\d+\.\d+\.\d+)$/.exec(s);
   if (v4) { const p = v4[1].split(".").map(Number); s = s.slice(0, -v4[1].length) + ((p[0] << 8) | p[1]).toString(16) + ":" + ((p[2] << 8) | p[3]).toString(16); }
   const [h, t] = s.split("::"); const hp = h ? h.split(":") : [], tp = t !== undefined && t ? t.split(":") : [];
   const fill = t !== undefined ? Array(8 - hp.length - tp.length).fill("0") : [];

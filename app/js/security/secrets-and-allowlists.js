@@ -144,7 +144,7 @@
       const i = d.indexOf(":"); if (i < 0) return;
       const prop = d.slice(0, i).trim().toLowerCase(), val = d.slice(i + 1).trim();
       if (!(CSS_PROP.test(prop) || (prop === "position" && /^(relative|static)$/i.test(val))) || !CSS_VAL.test(val)) return;
-      if ((val.match(/[\w-]*\(/g) || []).some(f => !/^(calc|rgba?|hsla?)\($/i.test(f))) return;
+      if ((val.match(/(?:(?<![\w-])[\w-]+)?\(/g) || []).some(f => !/^(calc|rgba?|hsla?)\($/i.test(f))) return;
       out.push(prop + ":" + val);
     });
     return out.join(";");
@@ -206,9 +206,9 @@
       if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) return false;
       const h = hostOf(u); if (h) out.add(h); return !!h;
     };
-    s.replace(/!\[[^\]]*\]\(\s*<?([^)\s>]+)/g, (m, u) => { add(u); return m; });
-    s.replace(/\[[^\]]*\]\(\s*<?([^)\s>]+)>?\s+"(?:pdf|video|audio)"\s*\)/gi, (m, u) => { add(u); return m; });
-    s.replace(/<[a-z][^>]*>/gi, tag => {
+    s.replace(/!\[(?<!!\[[^\]]*?!\[)[^\]]*\]\(\s*<?([^)\s>]+)/g, (m, u) => { add(u); return m; });
+    s.replace(/\[(?<!\[[^\]]*?\[)[^\]]*\]\(\s*<?((?![)\s>])(?:[^)\s>\]]|\](?!\())+)>?\s+"(?:pdf|video|audio)"\s*\)/gi, (m, u) => { add(u); return m; });
+    s.replace(/<[a-z](?<!<[a-z][^>]*?<[a-z])[^>]*>/gi, tag => {
       const link = /^<a\b/i.test(tag);
       tag.replace(/\s(?:src|data|poster|background|lowsrc|dynsrc|href|xlink:href)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, u) => { if (!link) add(u); return m; });
       tag.replace(/\ssrcset\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, v) => { unq(v).split(",").forEach(c => add(c.trim().split(/\s+/)[0])); return m; });
@@ -217,7 +217,7 @@
     });
     const css = [];
     s.replace(/\sstyle\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, (m, v) => { css.push(unq(v)); return m; });
-    s.replace(/<style\b[^>]*>([\s\S]*?)(?:<\/style>|$)/gi, (m, v) => { css.push(v); return m; });
+    s.replace(/<style\b(?<!<style\b[^>]*?<style\b)[^>]*>([\s\S]*?)(?:<\/style>|$)/gi, (m, v) => { css.push(v); return m; });
     css.forEach(c => {
       const d = cssUnescape(c.replace(/&quot;|&#0*34;/gi, '"').replace(/&#0*39;|&apos;/gi, "'").replace(/&amp;/g, "&"));
       d.replace(/(?:url|image-set|image|cross-fade|src)\(\s*(["']?)([^"')\s]*)|@import\s*(["'])([^"']*)/gi, (m, q, u, q2, u2) => {
@@ -230,7 +230,7 @@
   }
   /** Sanitised HTML of an AI answer → the same with remote images held back and links labelled. */
   function aiHTML(html) {
-    if (typeof document === "undefined") return String(html || "").replace(/<img\b[^>]*>/gi, "");
+    if (typeof document === "undefined") return String(html || "").replace(/<img\b(?<!<img\b[^>]*?<img\b)[^>]*>/gi, "");
     const tpl = document.createElement("template"); tpl.innerHTML = String(html == null ? "" : html);
     const root = tpl.content;
     root.querySelectorAll("img, image, picture source, video, audio, source, track, input[type=image], iframe, object, embed, link, meta, base, style").forEach(el => {

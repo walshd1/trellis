@@ -133,7 +133,7 @@ function webAppCsp(nonce) {
 const newNonce = () => crypto.randomBytes(18).toString("base64");
 /** Add nonce="…" to every <script> tag of an HTML page (inline scripts need it; external ones don't mind). */
 function injectNonce(html, nonce) {
-  return String(html).replace(/<script(?![^>]*\bnonce=)(?=[\s>])/gi, `<script nonce="${nonce}"`);
+  return String(html).replace(/<script(?![^<>]*\bnonce=)(?=[\s>])/gi, `<script nonce="${nonce}"`);
 }
 
 /* ---------- rate limits ---------- */
@@ -184,7 +184,7 @@ function forwardedIp(xff, peer, hops) {
 /** The key rate limits count an address under: IPv4 as it is, IPv6 by its /64 (one subscriber's whole prefix; a host can rotate
     through 2^64 addresses), IPv4-mapped IPv6 as the IPv4 address. Ports and brackets dropped. */
 function ipKey(ip) {
-  let s = String(ip || "unknown").trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/%.*$/, "");
+  let s = String(ip || "unknown").trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/%(?<!%.*?%).*$/, "");
   if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(s)) s = s.replace(/:\d+$/, "");
   const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(s); if (m) return m[1];
   if (!s.includes(":") || !/^[0-9a-f:.]+$/i.test(s)) return s;

@@ -109,7 +109,7 @@ async function main(argv, env = process.env, out = s => console.log(s), err = s 
   if (token.length < 32) { err("trellis-sync: set TRELLIS_PROXY_NODE_TOKEN (the cluster's node token) to talk to the control node"); return 2; }
   const command = commandFor(cmd, pos, opt);
   if (!command) { err(USAGE); return 2; }
-  const base = String(opt.control || env.TRELLIS_CLUSTER_CONTROL_URL || "http://127.0.0.1:8788").replace(/\/+$/, "");
+  const base = String(opt.control || env.TRELLIS_CLUSTER_CONTROL_URL || "http://127.0.0.1:8788").replace(/(?<!\/)\/+$/, "");
   let r;
   try { r = await command.run({ call: controlCaller(base, token), pos, opt, out }); }
   catch (e) { err("trellis-sync: " + e.message); return 1; }

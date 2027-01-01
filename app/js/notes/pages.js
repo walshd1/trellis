@@ -168,7 +168,7 @@ const AppflowyPages = (() => {
   /** Body → [{t: "text", md} | {t: "page", id, label} | {t: "view", ok, oid, vid} | {t: "toc"}]; text segments wrap every block. */
   function segments(body) {
     const out = []; let buf = []; let code = false;
-    const flush = () => { out.push({ t: "text", md: buf.join("\n").replace(/^\n+|\n+$/g, "") }); buf = []; };
+    const flush = () => { out.push({ t: "text", md: buf.join("\n").replace(/^\n+|(?<!\n)\n+$/g, "") }); buf = []; };
     String(body || "").replace(/\r\n?/g, "\n").split("\n").forEach(ln => {
       if (/^\s*```/.test(ln)) code = !code;
       const m = !code && BLOCK_RE.exec(ln);
@@ -180,11 +180,11 @@ const AppflowyPages = (() => {
   }
   /** A page's segment back as its Markdown token (page link, linked view, table of contents) or text. */
   const blockToken = s => (s.t === "page" ? `[[page:${s.id}${s.label ? "|" + cleanLabel(s.label) : ""}]]` : s.t === "view" ? `[[view:${s.ok}:${s.oid}:${s.vid}]]` : s.t === "toc" ? "[[toc]]" : s.md);
-  const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
+  const joinSegs = segs => segs.map(s => (s.t === "text" ? String(s.md || "").replace(/^\n+|(?<!\n)\n+$/g, "") : blockToken(s))).filter(x => x && x.trim()).join("\n\n");
   /** The headings of a page's text segments (outside code fences) → [{level, text, slug}]. */
   const headingsOf = body => segments(body).filter(s => s.t === "text").flatMap(s => { let code = false; return s.md.split("\n").filter(l => { if (/^\s*```/.test(l)) code = !code; return !code; }).map(l => /^(#{1,6})(?:\s+(?!\s)|\s+(?=\s$))(.+)$/.exec(l)).filter(Boolean).map(m => ({ level: m[1].length, text: m[2].replace(/[*_`~]|\[\[page:[^|\]]*\|?|\]\]/g, "").trim() })); });
   /** A page body as plain text (mentions as their labels, views and markup removed) for excerpts and search. */
-  const plain = md => String(md || "").split(/<!--[\s\S]*?-->/).join("").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
+  const plain = md => String(md || "").split(/<!--(?<!<!--(?:(?!-->)[\s\S])*?<!--)[\s\S]*?-->/).join("").replace(MENTION_RE, (m, id, l) => l || (get(id) ? titleOf(get(id)) : "")).replace(/\[\[(view:[^\]]+|toc)\]\]/g, "").replace(/[#>*_`~]|\[(?<!\[[^\]]*?\[)([^\]]*)\]\([^)]*\)/g, (m, t) => t || "");
 
   /* ======================================================================
      DOCUMENTS: a page, or a task opened as a full page (same editor and blocks)

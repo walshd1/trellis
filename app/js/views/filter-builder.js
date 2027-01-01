@@ -86,7 +86,7 @@
    *  offer). props: the properties offered ([{name, type, options}]). → {join, rows, props} */
   function fbParse(q, props) {
     const st = { join: /\|\|/.test(q) ? "||" : "&&", rows: [], props: props || [] }; if (!String(q || "").trim()) return st;
-    if (/\(|&&.*\|\||\|\|.*&&/.test(q)) return null;
+    if (/\(|&&(?<!&&.*?&&).*\|\||\|\|(?<!\|\|.*?\|\|).*&&/.test(q)) return null;
     for (const part of q.split(/&&|\|\|/)) {
       const pm = PROP_RE.exec(part);
       if (pm) {

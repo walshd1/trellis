@@ -39,14 +39,14 @@
             if (c.localName === "t") t += mdEsc(c.textContent); else if (c.localName === "tab") t += " "; else if (c.localName === "br") t += "<br>";
             else if (c.localName === "drawing" || c.localName === "pict") { const b = first(c, "blip"); const rid = b ? b.getAttribute("r:embed") || b.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "embed") : ""; const u = rid ? await picture(rid) : ""; if (u) t += `![image](${u})`; }
           }
-          if (t.trim() && !/^!\[/.test(t)) { const lead = t.match(/^\s*/)[0], trail = t.match(/\s*$/)[0]; let core0 = t.trim(); if (on("strike")) core0 = `~~${core0}~~`; if (on("u")) core0 = `<u>${core0}</u>`; if (on("i")) core0 = `*${core0}*`; if (on("b")) core0 = `**${core0}**`; t = lead + core0 + trail; }
+          if (t.trim() && !/^!\[/.test(t)) { const lead = t.match(/^\s*/)[0], trail = t.match(/(?<!\s)\s*$/)[0]; let core0 = t.trim(); if (on("strike")) core0 = `~~${core0}~~`; if (on("u")) core0 = `<u>${core0}</u>`; if (on("i")) core0 = `*${core0}*`; if (on("b")) core0 = `**${core0}**`; t = lead + core0 + trail; }
           out += t;
         } else if (n.localName === "hyperlink") {
           const rid = n.getAttribute("r:id") || n.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"); const href = rid && rels[rid] ? rels[rid].target : "";
           const inner = await runs(n); out += /^(https?:|mailto:)/i.test(href) ? `[${inner.replace(/[[\]]/g, "")}](${href.replace(/[()\s]/g, encodeURIComponent)})` : inner;
         } else if (n.localName === "ins" || n.localName === "smartTag" || n.localName === "sdt" || n.localName === "sdtContent") out += await runs(n);
       }
-      return out.replace(/(<br>)+$/, "");
+      return out.replace(/(?<!<br>)(<br>)+$/, "");
     }
     const lines = []; let listRun = false;
     const body = first(xml(utf8(docE.data)), "body");
@@ -109,7 +109,7 @@
         if (n.nodeType === 3) { out += n.nodeValue; continue; }
         if (n.nodeType !== 1) continue;
         const k = n.localName;
-        if (k === "span") { const st = txt[oa(n, "text", "style-name")] || {}; const t = await inline(n); if (!t.trim()) { out += t; continue; } const lead = t.match(/^\s*/)[0], trail = t.match(/\s*$/)[0]; let c = t.trim(); if (st.s) c = `~~${c}~~`; if (st.u) c = `<u>${c}</u>`; if (st.i) c = `*${c}*`; if (st.b) c = `**${c}**`; out += lead + c + trail; }
+        if (k === "span") { const st = txt[oa(n, "text", "style-name")] || {}; const t = await inline(n); if (!t.trim()) { out += t; continue; } const lead = t.match(/^\s*/)[0], trail = t.match(/(?<!\s)\s*$/)[0]; let c = t.trim(); if (st.s) c = `~~${c}~~`; if (st.u) c = `<u>${c}</u>`; if (st.i) c = `*${c}*`; if (st.b) c = `**${c}**`; out += lead + c + trail; }
         else if (k === "a") { const href = oa(n, "xlink", "href"); const t = await inline(n); out += /^(https?:|mailto:)/i.test(href) ? `[${t.replace(/[[\]]/g, "")}](${href.replace(/[()\s]/g, encodeURIComponent)})` : t; }
         else if (k === "line-break") out += "<br>";
         else if (k === "tab") out += " ";
@@ -118,7 +118,7 @@
         else if (k === "note" || k === "tracked-changes" || k === "change" || k === "change-start" || k === "change-end" || k === "bookmark" || k === "bookmark-start" || k === "bookmark-end" || k === "soft-page-break") continue;
         else out += await inline(n); // other wrappers (text:meta, text:ruby-base, fields) keep their text
       }
-      return out.replace(/(<br>)+$/, "");
+      return out.replace(/(?<!<br>)(<br>)+$/, "");
     }
     const lines = [];
     const gap = () => { if (lines.length && lines[lines.length - 1] !== "") lines.push(""); };
@@ -171,7 +171,7 @@
     for (const e of md) {
       const rel = e.name.slice(root.length); let text = utf8(e.data); let title = rel.split("/").pop().replace(/\.md$/i, ""); const tags = [];
       const fm = /^---\n([\s\S]*?)\n---\n?/.exec(text);
-      if (fm) { text = text.slice(fm[0].length); const tm = /^title:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/m.exec(fm[1]); if (tm) { let v = tm[1]; if (v.length > 1 && /^["']/.test(v)) v = v.slice(1); v = v.trimEnd(); title = (v.length > 1 && /["']$/.test(v) ? v.slice(0, -1) : v).trim(); } const tg = /^tags?:[ \t]*(?:\[(.*)\]|(\S.*))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags?:[ \t]*\n((?:[ \t]*-.+(?:\n|$))+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
+      if (fm) { text = text.slice(fm[0].length); const tm = /^title:(?:\s*(?!\s)|\s*(?=\s$))(.+)$/m.exec(fm[1]); if (tm) { let v = tm[1]; if (v.length > 1 && /^["']/.test(v)) v = v.slice(1); v = v.trimEnd(); title = (v.length > 1 && /["']$/.test(v) ? v.slice(0, -1) : v).trim(); } const tg = /^tags?:[ \t]*(?:\[(.*)\]|(\S.*))$/m.exec(fm[1]); if (tg) (tg[1] || tg[2]).split(/[,\s]+/).map(x => x.replace(/^["'#]+|(?<!["'])["']+$/g, "")).filter(Boolean).forEach(x => tags.push(x)); const list = /^tags?:[ \t]*\n((?:[ \t]*-.+(?:\n|$))+)/m.exec(fm[1] + "\n"); if (list) list[1].split("\n").map(x => x.replace(/^\s*-\s*/, "").replace(/^["'#]+|(?<!["'])["']+$/g, "").trim()).filter(Boolean).forEach(x => tags.push(x)); }
       const pg = AFP.create({ title, body: "", parentId: folderPage(dirOf(rel)), soon: true }); made.push(pg);
       notes.push({ pg, text, tags, dir: dirOf(e.name), key: title.toLowerCase(), file: rel.replace(/\.md$/i, "").toLowerCase() });
     }
@@ -180,8 +180,8 @@
     for (const x of notes) {
       let t = x.text;
       for (const m of [...t.matchAll(/!\[\[([^\]|#\n]+\.(?:png|jpe?g|gif|webp))(?:\|([^\]\n]*))?\]\]/gi)]) { const u = await imgUrl(m[1], x.dir); t = t.split(m[0]).join(u ? `![${(m[2] || "").replace(/^\d+$/, "")}](${u})` : `*${m[1]}*`); }
-      for (const m of [...t.matchAll(/!\[([^\]\n]*)\]\(<?([^)\s>]+\.(?:png|jpe?g|gif|webp))>?\)/gi)]) { if (/^[a-z]+:/i.test(m[2])) continue; const u = await imgUrl(m[2], x.dir); if (u) t = t.split(m[0]).join(`![${m[1]}](${u})`); }
-      t = t.replace(/(^|[^!])\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g, (m, a, name, frag, alias) => { const q = find(name); if (!q) return m; return `${a}[[page:${q.pg.id}${frag || ""}|${String(alias || q.pg.title).replace(/[\]|\n]/g, "")}]]`; });
+      for (const m of [...t.matchAll(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(<?([^)\s>]+\.(?:png|jpe?g|gif|webp))>?\)/gi)]) { if (/^[a-z]+:/i.test(m[2])) continue; const u = await imgUrl(m[2], x.dir); if (u) t = t.split(m[0]).join(`![${m[1]}](${u})`); }
+      t = t.replace(/(^|[^!])\[\[(?<![^!]\[\[[^\]|#\n]*?\[\[)([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g, (m, a, name, frag, alias) => { const q = find(name); if (!q) return m; return `${a}[[page:${q.pg.id}${frag || ""}|${String(alias || q.pg.title).replace(/[\]|\n]/g, "")}]]`; });
       if (x.tags.length) x.pg.tags = [...new Set(x.tags)]; // front-matter tags (tags: [a, b] / a YAML list / tag:) are doc tags (docs-org.js page.tags; FULL-AFFINE N2, test/g-notes.smoke.js GN-06)
       x.pg.body = t.trim();
     }

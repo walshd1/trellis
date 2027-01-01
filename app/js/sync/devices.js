@@ -57,7 +57,7 @@ const TrellisDevices = (() => {
   async function activity() {
     const c = cfg(); const since = c.actSince || new Date(Date.now() - 864e5).toISOString();
     try {
-      const r = await fetch(String(c.url).replace(/\/+$/, "") + "/v1/devices/activity?since=" + encodeURIComponent(since), { headers: { Authorization: "Bearer " + c.token }, cache: "no-store" });
+      const r = await fetch(String(c.url).replace(/(?<!\/)\/+$/, "") + "/v1/devices/activity?since=" + encodeURIComponent(since), { headers: { Authorization: "Bearer " + c.token }, cache: "no-store" });
       if (!r.ok) return; const j = SafeJSON.or(await r.text(), {}, { maxBytes: 262144, maxDepth: 8 }) || {};
       const list = Array.isArray(j.activity) ? j.activity : []; if (!list.length) return;
       M().set("w5dServer", Object.assign({}, cfg(), { actSince: list[list.length - 1].at }));
@@ -76,7 +76,7 @@ const TrellisDevices = (() => {
   Lazy.group("trust", { files: ["lib/transport-sig.js", "js/sync/server-trust.js", "js/sync/server-trust-ui.js"], area: "sync", kb: 30 });
   /** The pinned fingerprint line for a server address ("" when none is set): from the pins, without loading anything. */
   function fpLine(url) {
-    const b = String(url || "").trim().replace(/\/+$/, ""); if (!b) return "";
+    const b = String(url || "").trim().replace(/(?<!\/)\/+$/, ""); if (!b) return "";
     let p = null; try { p = (SafeJSON.or(localStorage.getItem("trellis-server-pins") || "{}", {}, { maxDepth: 4 }) || {})[b] || null; } catch (e) { p = null; }
     return p && p.fp ? `<p class="muted dv-small" data-tt-pinned="${esc(p.fp)}">${esc(LX("trust.fpLine", "Server fingerprint: {fp}", { fp: p.fp }))}</p>` : "";
   }

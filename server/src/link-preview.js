@@ -24,7 +24,7 @@ function parsePreview(html, baseUrl) {
   const tagRe = /<meta\b[^<>]*>/gi; let m;
   while ((m = tagRe.exec(head))) {
     if (m[0].length > 4096) continue; // no real meta tag is this long; the attribute scan below stays cheap
-    const attrs = {}; const aRe = /([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g; let a;
+    const attrs = {}; const aRe = /(?<![a-zA-Z:-])([a-zA-Z:-]+)\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+))/g; let a;
     while ((a = aRe.exec(m[0]))) attrs[a[1].toLowerCase()] = a[3] ?? a[4] ?? a[5] ?? "";
     const key = (attrs.property || attrs.name || attrs.itemprop || "").toLowerCase();
     if (key && attrs.content !== undefined && !(key in metas)) metas[key] = attrs.content;

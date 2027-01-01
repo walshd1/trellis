@@ -30,7 +30,7 @@ function num(v, def, lo, hi) { const n = Number(v); return v !== undefined && v 
 
 /** The status page's path ("/status" by default); throws on a path the server already uses or a malformed one. */
 function statusPath(v) {
-  const p = String(v || "/status").trim().replace(/\/+$/, "");
+  const p = String(v || "/status").trim().replace(/(?<!\/)\/+$/, "");
   const segs = p.split("/");
   if (segs[0] !== "" || segs.length < 2 || segs.length > 4 || !segs.slice(1).every(s => SEG_RE.test(s))) throw new Error("TRELLIS_SYNC_STATUS_PATH must be like /status: 1 to 3 segments of lower-case letters, digits, _ and -");
   if (RESERVED.has(segs[1])) throw new Error(`TRELLIS_SYNC_STATUS_PATH must not start with /${segs[1]} (the server uses it)`);

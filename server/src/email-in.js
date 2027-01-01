@@ -34,7 +34,7 @@ const WORD = /=\?([^?\s]+)\?([BbQq])\?([^?\s]*)\?=/g;
 function decodeWords(s) {
   s = String(s || "");
   const out = []; let last = 0, run = null;
-  const flush = () => { if (run) { out.push(decodeText(Buffer.concat(run.bufs), run.cs.replace(/\*.*$/, ""))); run = null; } };
+  const flush = () => { if (run) { out.push(decodeText(Buffer.concat(run.bufs), run.cs.replace(/\*(?<!\*.*?\*).*$/, ""))); run = null; } };
   for (const m of s.matchAll(WORD)) {
     const gap = s.slice(last, m.index);
     if (!(run && /^\s*$/.test(gap))) { flush(); if (gap) out.push(decodeText(bytesOf(gap), "")); }
@@ -168,7 +168,7 @@ function readInbound(contentType, buf, opts = {}) {
  *   its title stops at the next quote, so it stays linear as well. */
 const TAGS_RE = /(?<!\\)\\*!\[|<(?=\/?(?:img|image|video|audio|source|picture|object|embed|iframe|link)\b)/gi; // "![" and the media-tag openers
 const LINE_EMBED = /^([^\S\n\r]*\[[^\]\n\r]*\]\((?:[^\n\r]*?\S)?)[^\S\n\r]+"[^"\n\r]*"\)(?=[^\S\n\r]*$)/;
-const INERT_RE = new RegExp(TAGS_RE.source + "|" + LINE_EMBED.source + /|(\]\([^\s\]"]{1,2048}?)[^\S\n\r]+"[^"\n\r]{0,512}"\)/.source, "gim");
+const INERT_RE = new RegExp(TAGS_RE.source + "|" + LINE_EMBED.source + /|(\]\([^\s\]"]{1,2048}?)[^\S\n\r]+"[^"\n\r]{0,512}"\)/.source, "gim"); // eslint-disable-line regexp/no-super-linear-move -- every part has a length limit or stays on its line
 /** The inert spelling of one TAGS_RE match: "&lt;" for a tag opener; for "![" its run of backslashes, then "\\!\\[" when the run is even
  * (the "!" is not escaped yet) or "!\\[" when it is odd (its last backslash already escapes the "!"). */
 const inertTag = m => (m[0] === "<" ? "&lt;" : m.slice(0, -2) + ((m.length - 2) % 2 ? "!\\[" : "\\!\\["));

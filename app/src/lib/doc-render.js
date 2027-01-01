@@ -42,7 +42,7 @@ const board = (u, alt) => { const s = safeSvg(u); return s ? `<div class="board"
 /** u when it is a base64 PNG / JPEG / GIF / WebP data URL within max bytes, else "" (the only images a published page carries). @param {string} u @param {number} [max] */
 const safeImg = (u, max) => { u = String(u || "").trim(); return /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(u) && u.length <= (max || MAX_IMG) * 1.37 + 64 ? u : ""; };
 /** A heading's anchor id: lower-case letters, digits and dashes, at most 60 characters ("h" when nothing is left). @param {any} t */
-const slug = t => String(t || "").toLowerCase().split(/<[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
+const slug = t => String(t || "").toLowerCase().split(/<(?<!<[^>]*?<)[^>]*>/).join("").replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|(?<!-)-+$/g, "").replace(/[^a-z0-9-]/g, "").slice(0, 60) || "h";
 
 /* ---------- pairs of marks, found in one pass ----------
    Published pages are other people's text. A pattern such as /\[([^\]]*)\]/ reads on to the end of the line from every "["
@@ -189,7 +189,7 @@ function mathBlock(L, i, b) {
 /** # to ######, with its own block id or one made from its text. @type {BlockReader} */
 function headingBlock(L, i, b, o) {
   const m = /^(#{1,6})\s+(\S.*|)$/.exec(L[i]); if (!m) return null;
-  const x = stripMeta(m[2].replace(/\s+#+\s*$/, "")); const lv = m[1].length;
+  const x = stripMeta(m[2].replace(/(?<!\s)\s+#+\s*$/, "")); const lv = m[1].length;
   const id = x.id ? idAttr(x.id) : o.headingIds ? ` id="${esc(o.headingIds(slug(x.t)))}"` : "";
   return { html: `<h${lv}${id}>${inline(x.t, o)}</h${lv}>`, next: i + 1 };
 }
@@ -210,7 +210,7 @@ function detailsLines(L, j, b, found) {
 /** A toggle: <details> on one line or several; a summary written as a heading keeps its size. @type {BlockReader} */
 function detailsBlock(L, i, b, o, depth) {
   const ln = L[i]; if (!/^\s*<details\b/i.test(ln)) return null;
-  const sm = /<summary>([\s\S]*?)<\/summary>/i.exec(ln);
+  const sm = /<summary>(?<!<summary>(?:(?!<\/summary>)[\s\S])*?<summary>)([\s\S]*?)<\/summary>/i.exec(ln);
   const d = /<\/details>\s*$/i.test(ln) && sm
     ? { summary: sm[1], inner: [ln.replace(/^\s*<details[^>]*>\s*<summary>[\s\S]*?<\/summary>/i, "").replace(/<\/details>\s*$/i, "")], next: i + 1 }
     : detailsLines(L, i + 1, b, sm && sm[1]);
@@ -321,7 +321,7 @@ function render(md, o = {}) {
   let h = blocks(L, 0, L.length, opts, 0);
   if (h.includes("\u0003TOC\u0003")) {
     const hs = [...h.matchAll(/<h([1-6]) id="([a-z0-9-]+)">([\s\S]*?)<\/h\1>/g)];
-    const toc = hs.length ? `<nav class="toc"><ol>${hs.map(x => `<li class="l${x[1]}"><a href="#${x[2]}">${x[3].replace(/<a\b[^>]*>|<\/a>/g, "")}</a></li>`).join("")}</ol></nav>` : "";
+    const toc = hs.length ? `<nav class="toc"><ol>${hs.map(x => `<li class="l${x[1]}"><a href="#${x[2]}">${x[3].replace(/<a\b(?<!<a\b[^>]*?<a\b)[^>]*>|<\/a>/g, "")}</a></li>`).join("")}</ol></nav>` : "";
     h = h.split("\u0003TOC\u0003").join(toc);
   }
   return h;

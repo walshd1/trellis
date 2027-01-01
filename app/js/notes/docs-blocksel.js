@@ -39,7 +39,7 @@
     // a bar at the bottom of the window: it never covers the text being selected or clicked
     const w = Math.min(640, innerWidth - 16); el.style.maxWidth = w + "px"; el.style.left = Math.max(8, Math.round((innerWidth - el.offsetWidth) / 2)) + "px"; el.style.top = ""; el.style.bottom = "16px";
   }
-  const textOf = el => AFE.blockMd(el).replace(/^\s*(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim();
+  const textOf = el => AFE.blockMd(el).replace(/(?:^(?<!^\s*?\n)\s*|^[^\S\n]*)(#{1,6}\s+|>\s*(\[![A-Za-z]+\]\s*)?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)/gm, "").trim(); // eslint-disable-line regexp/no-super-linear-move -- a later line start is refused at once (look-back)
   /** The Markdown of a block's text turned into another kind (h1–h3, bullets, numbers, to-dos, quote, callout, code, text). @param {string} kind @param {string} txt */
   function turnMd(kind, txt) {
     const lines = txt.split("\n").filter(x => x.trim());

@@ -40,7 +40,7 @@ const IOP = (() => {
   /** Bear #tags in a note (nested ones as #a/b), skipping code, headings and links. */
   function bearTags(md) {
     const out = []; let fence = false;
-    md.split("\n").forEach(l => { if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence || /^\s{0,3}#{1,6}\s/.test(l)) return; l.replace(/`[^`]*`/g, "").replace(/\]\([^)]*\)|https?:\/\/\S+/g, "").replace(TAG_RE, (m, a, multi, b, one) => { const t = (multi || one || "").trim(); if (t && !/^\d+$/.test(t)) out.push(t); return m; }); });
+    md.split("\n").forEach(l => { if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; } if (fence || /^\s{0,3}#{1,6}\s/.test(l)) return; l.replace(/`[^`]*`/g, "").replace(/\]\((?<!\]\([^)]*?\]\()[^)]*\)|https?:\/\/\S+/g, "").replace(TAG_RE, (m, a, multi, b, one) => { const t = (multi || one || "").trim(); if (t && !/^\d+$/.test(t)) out.push(t); return m; }); });
     return [...new Set(out)];
   }
   /** One note → {title, body, tags, created, trashed} with images resolved by asset(name) → data URL | "". */
@@ -49,7 +49,7 @@ const IOP = (() => {
     const h = /^\s*#\s+(.+)\n?/.exec(md); if (h) { title = h[1].trim(); md = md.slice(h[0].length); } else { const first = md.split("\n").find(l => l.trim()); title = first ? first.trim().slice(0, 120) : ""; }
     title = title || String(name).replace(/\.(md|markdown|txt)$/i, "") || LX("sub.untitled", "Untitled");
     const tags = bearTags(md);
-    for (const m of [...md.matchAll(/!\[([^\]\n]*)\]\(<?([^)\s>]+)>?\)/g)]) { if (/^[a-z]+:/i.test(m[2])) continue; const u = await asset(dec(m[2])); md = md.split(m[0]).join(u ? `![${m[1]}](${u})` : `*${m[1] || base(dec(m[2]))}*`); }
+    for (const m of [...md.matchAll(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\(<?([^)\s>]+)>?\)/g)]) { if (/^[a-z]+:/i.test(m[2])) continue; const u = await asset(dec(m[2])); md = md.split(m[0]).join(u ? `![${m[1]}](${u})` : `*${m[1] || base(dec(m[2]))}*`); }
     for (const m of [...md.matchAll(/\[(image|file):([^\]\n]+)\]/g)]) { const u = m[1] === "image" ? await asset(m[2]) : ""; md = md.split(m[0]).join(u ? `![](${u})` : `*${base(m[2])}*`); }
     const bi = (info && (info["net.shinyfrog.bear"] || info)) || {};
     const ts = v => { const t = Date.parse(v); return Number.isFinite(t) ? t : null; };
@@ -178,9 +178,9 @@ const IOP = (() => {
       if (props.length) y += "properties:\n" + props.map(([k, v]) => `  ${yq(k)}: ${yq(v)}`).join("\n") + "\n";
       y += "---\n\n";
       let body = r.coll === "pages" && !rec.otype ? AFP.pageMd(rec, q => (path[q.id] ? "@@iop/" + q.id : "")) : `# ${(r.coll === "projects" ? rec.name : rec.title) || ""}\n\n${rec.notes || rec.body || ""}\n`;
-      body = body.replace(/\[([^\]]*)\]\(@@iop\/([^)]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
+      body = body.replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]\(@@iop\/([^)\]]+)\)/g, (m, t, id) => link(me, id, t)).replace(/\[\[page:([^\]|]+)(?:\|([^\]]*))?\]\]/g, (m, id, l) => link(me, id, l) || l || "");
       const fdir = "files/" + fname(r.id);
-      body = body.replace(/!\[([^\]\n]*)\]\((data:image\/(png|jpe?g|gif|webp);base64,[^)\s]+)\)/g, (m, alt, u, e2) => { const b = z.dataUrlBytes(u); if (!b) return m; const p = `${fdir}/image-${++nImg}.${e2.replace("jpeg", "jpg")}`; out.push({ name: p, data: b }); return `![${alt}](${rel(me, p)})`; });
+      body = body.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((data:image\/(png|jpe?g|gif|webp);base64,[^)\s]+)\)/g, (m, alt, u, e2) => { const b = z.dataUrlBytes(u); if (!b) return m; const p = `${fdir}/image-${++nImg}.${e2.replace("jpeg", "jpg")}`; out.push({ name: p, data: b }); return `![${alt}](${rel(me, p)})`; });
       if (rec.otype === "collection" || rec.otype === "set") { const ids = rec.otype === "collection" ? DocsOrg.memberIds(rec) : OM.setRows(rec).map(x => x.id); body += "\n" + ids.map(id => "- " + (link(me, id) || titleOf(id))).filter(x => x !== "- ").join("\n") + "\n"; }
       if (r.coll === "projects") { const ts = rows.filter(x => x.coll === "tasks" && x.rec.projectId === rec.id); if (ts.length) body += "\n" + ts.map(x => `- [${x.rec.done || x.rec.completedAt ? "x" : " "}] ${link(me, x.id)}`).join("\n") + "\n"; }
       const atts = (rec.attachments || []).filter(a => a && a.id && a.kind !== "link"); const lines = [];
@@ -212,7 +212,7 @@ const IOP = (() => {
   function csvGuess(vals) {
     const v = vals.map(x => String(x == null ? "" : x).trim()).filter(Boolean); if (!v.length) return "text";
     for (const k of ["checkbox", "date", "number", "url", "email"]) if (v.every(x => CK[k].test(x)) && (k !== "checkbox" || new Set(v.map(x => x.toLowerCase())).size <= 2)) return k === "email" && !PROP_TYPES.email ? "text" : k;
-    const parts = v.flatMap(x => x.split(/\s*[,;]\s*/).filter(Boolean)); const dist = new Set(parts.map(x => x.toLowerCase()));
+    const parts = v.flatMap(x => x.split(/(?:(?<!\s)\s+)?[,;]\s*/).filter(Boolean)); const dist = new Set(parts.map(x => x.toLowerCase()));
     if (v.some(x => /[,;]/.test(x)) && dist.size <= Math.max(3, parts.length / 3) && dist.size <= 40) return "multi";
     const d1 = new Set(v.map(x => x.toLowerCase())); if (v.length >= 3 && d1.size <= Math.min(20, Math.ceil(v.length / 2))) return "select";
     return "text";
@@ -285,7 +285,7 @@ const IOP = (() => {
     const cols = s.cols.map((c, i) => Object.assign({ i }, c)).filter(c => c.i !== s.title && c.on);
     const props = cols.map(c => {
       const vals = t.data.map(r => String(r[c.i] == null ? "" : r[c.i]).trim()).filter(Boolean); let options;
-      if (c.ptype === "select" || c.ptype === "multi") { const names = []; const seen = new Set(); vals.flatMap(v => (c.ptype === "multi" ? v.split(/\s*[,;]\s*/) : [v])).forEach(n => { const k = n.toLowerCase(); if (n && !seen.has(k) && names.length < 200) { seen.add(k); names.push(n.slice(0, 80)); } }); options = names.map((n, k) => ({ id: "o" + hash(n + k) + k, name: n, color: ["#4a78c2", "#3d8a5f", "#d9822b", "#8b5fbf", "#c8463d", "#2b8a8a", "#d0629b", "#5b6b7a"][k % 8] })); }
+      if (c.ptype === "select" || c.ptype === "multi") { const names = []; const seen = new Set(); vals.flatMap(v => (c.ptype === "multi" ? v.split(/(?:(?<!\s)\s+)?[,;]\s*/) : [v])).forEach(n => { const k = n.toLowerCase(); if (n && !seen.has(k) && names.length < 200) { seen.add(k); names.push(n.slice(0, 80)); } }); options = names.map((n, k) => ({ id: "o" + hash(n + k) + k, name: n, color: ["#4a78c2", "#3d8a5f", "#d9822b", "#8b5fbf", "#c8463d", "#2b8a8a", "#d0629b", "#5b6b7a"][k % 8] })); }
       const f = OM.createProp({ name: c.name, ptype: c.ptype, options }); return { c, f: OM.prop(f.id) || f, toDate: c.ptype === "date" ? isoDates(vals) : c.ptype === "number" ? nums(vals) : null };
     });
     const objects = [];

@@ -2227,7 +2227,7 @@ Filter query autocomplete (spv)
 
 - Loads: start-up; From js/tasks/sp-vikunja-extras.js (A11 step 8), at its slot, in its order; shares helpers through spvChecklist._h.
 - Defines: `spvFilterSuggest`
-- Tests: startup-split.test.js
+- Tests: regex-speed.test.js, startup-split.test.js
 
 <a id="f-js-views-palette-scopes-js"></a>
 ### js/views/palette-scopes.js
@@ -2922,7 +2922,7 @@ Search query language, pure
 
 - Loads: start-up; From js/wave11-search.js (step 3), at its slot in section order. Pure SearchQuery, module.exports { SearchQuery } for test/search-citations.test.js.
 - Defines (main: `SearchQuery`): `SearchQuery`
-- Tests: csl-citations.smoke.js, fuzz-finds.test.js, industry-gaps.smoke.js*, industry-gaps.test.js, search-citations.smoke.js, search-citations.test.js, search-rank.test.js
+- Tests: csl-citations.smoke.js, fuzz-finds.test.js, industry-gaps.smoke.js*, industry-gaps.test.js, search-citations.smoke.js, search-citations.test.js, search-rank.test.js, search-regex.test.js
 
 <a id="f-js-notes-search-js"></a>
 ### js/notes/search.js
@@ -4833,7 +4833,7 @@ Trellis i18n extras (languages.js)
 
 - Loads: start-up
 - Defines (main: `Languages`): `tzWallNow`, `ixLangPickerHTML`, `Languages`
-- Tests: i18n-extra.build.test.js, i18n-extra.smoke.js, i18n-extra.test.js, list-markup.smoke.js, perf-w11p.smoke.js, startup-split.test.js
+- Tests: i18n-extra.build.test.js, i18n-extra.smoke.js, i18n-extra.test.js, inbound-coverage.test.js, list-markup.smoke.js, perf-w11p.smoke.js, startup-split.test.js
 
 <a id="f-js-i18n-leftovers-js"></a>
 ### js/i18n/leftovers.js

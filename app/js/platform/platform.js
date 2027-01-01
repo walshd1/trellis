@@ -209,7 +209,7 @@ const TrellisPlatform = (() => {
     const P = netPlugin();
     if (P) {
       let a; try { a = ((await P.resolve({ host })) || {}).addresses; } catch (x) { return false; }
-      return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%.*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
+      return Array.isArray(a) && a.length > 0 && a.every(ip => { ip = String(ip).replace(/%(?<!%.*?%).*$/, ""); return ok("https://" + (ip.includes(":") ? "[" + ip + "]" : ip) + "/"); });
     }
     if (netOk(host)) return true;
     if (netNo.has(host)) return false;
@@ -230,7 +230,7 @@ const TrellisPlatform = (() => {
   async function httpPublic(url, o, ok) {
     if (!env().cap) return http(url, o);
     for (let hop = 0; hop <= 5; hop++) {
-      let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.+$/, ""); } catch (x) { return null; }
+      let host; try { host = new URL(url).hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/(?<!\.)\.+$/, ""); } catch (x) { return null; }
       const a = ok(url) && (await addrsOk(host, ok, o && o.ask));
       if (a === "ask") return { ask: true };
       if (!a) return null;
@@ -263,7 +263,7 @@ const TrellisPlatform = (() => {
     }));
   }
   const b64 = s => { const bytes = new TextEncoder().encode(s); let bin = ""; bytes.forEach(b => { bin += String.fromCharCode(b); }); return btoa(bin); };
-  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   /** n random characters from the URL-safe set (crypto.getRandomValues). */
   const randomStr = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"[x % 66]).join(""); };
 
@@ -381,7 +381,7 @@ const TrellisPlatform = (() => {
 
   // WebDAV / Nextcloud over native HTTP; the password lives in secure storage.
   async function webdavTransport() {
-    const c = webdavCfg(); const base = c.url.trim().replace(/\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
+    const c = webdavCfg(); const base = c.url.trim().replace(/(?<!\/)\/+$/, ""); const user = c.username; const pass = (await secrets.get("webdav-pass")) || c.password;
     if (!base) throw { code: "selection_required", message: "Enter your WebDAV address first." };
     const bad = checkUrl(base, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const dir = /\/Trellis(%20| )Sync$/i.test(base) ? base.replace(/ /g, "%20") : `${base}/Trellis%20Sync`;
@@ -523,12 +523,12 @@ const TrellisPlatform = (() => {
 
   // Self-hosted Trellis Sync Server (server merges; we push, then pull the merged copy).
   async function selfHostedClient() {
-    const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, ""); const token = await secrets.get("selfhosted-token");
+    const baseUrl = (cfg.sync.selfhosted.url || "").trim().replace(/(?<!\/)\/+$/, ""); const token = await secrets.get("selfhosted-token");
     if (!baseUrl) throw { code: "selection_required", message: "Enter your sync server address first." };
     const bad = checkUrl(baseUrl, !!cfg.sync.allowInsecure); if (bad) throw { code: "selection_required", message: bad };
     const NSH = typeof TrellisSyncHttp !== "undefined" ? TrellisSyncHttp : null; // eslint-disable-line no-undef
     // package n-ha: the optional backup server address (same checks), failover with the highest server epoch remembered
-    const backupUrl = (cfg.sync.selfhosted.backupUrl || "").trim().replace(/\/+$/, "");
+    const backupUrl = (cfg.sync.selfhosted.backupUrl || "").trim().replace(/(?<!\/)\/+$/, "");
     const badB = backupUrl ? checkUrl(backupUrl, !!cfg.sync.allowInsecure) : ""; if (badB) throw { code: "selection_required", message: badB };
     if (NSH && NSH.createFailoverProvider && !W.createSelfHostedProvider) return NSH.createFailoverProvider({ mainUrl: baseUrl, backupUrl, token, fetch: env().app ? nativeFetch : undefined, state: haState(baseUrl), onSwitch: () => refreshSettingsUI() });
     const factory = typeof W.createSelfHostedProvider === "function" ? W.createSelfHostedProvider : (NSH && NSH.createSelfHostedProvider) || null;
@@ -543,7 +543,7 @@ const TrellisPlatform = (() => {
     return { get, set: p => { cfg.sync.selfhosted.ha = Object.assign({}, get(), p, { lib: base }); saveCfg(); } };
   }
   /** Whether syncs go through the backup server now (package n-ha). */
-  const viaBackupNative = () => { const h = cfg.sync.selfhosted.ha; return !!(cfg.sync.selfhosted.backupUrl && h && h.active === "backup" && h.lib === (cfg.sync.selfhosted.url || "").trim().replace(/\/+$/, "")); };
+  const viaBackupNative = () => { const h = cfg.sync.selfhosted.ha; return !!(cfg.sync.selfhosted.backupUrl && h && h.active === "backup" && h.lib === (cfg.sync.selfhosted.url || "").trim().replace(/(?<!\/)\/+$/, "")); };
   const HAT = (k, f) => LX("ha." + k, f); // eslint-disable-line no-undef
   /** Mindwtr "Allow insecure connections (HTTP)": per device, off by default, with a warning while on. */
   const insecureHTML = () => `<label class="switch"><input type="checkbox" ${cfg.sync.allowInsecure ? "checked" : ""} data-act-change="pf-set" data-k="sync.allowInsecure" data-type="bool"><span>Allow insecure connections (HTTP)<div class="sub">Lets this device use a plain http:// sync address on any host, such as a VPN or Tailscale name. Your tasks and access token then travel unencrypted: use it only on a network you trust. Local addresses work without it.</div></span></label>${cfg.sync.allowInsecure ? `<p class="px-msg err pf-note" role="alert">Insecure connections are allowed: anyone on the network path can read your tasks and token.</p>` : ""}`;

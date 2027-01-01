@@ -374,7 +374,7 @@
   // Remember which task the menu belongs to (ui-interact keeps its targets private).
   if (typeof Interact !== "undefined" && Interact.openMenu) Layers.add("interact:openMenu", (args, inner) => { S.ui.cmTarget = args[0]; return inner(args); });
   /* Markdown task checkboxes in notes ([ ] / [x] lines; notes only, never the checklist). */
-  Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n)(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
+  Pipes.add("md:html", html => String(html).replace(/(^|>|<br>|\n(?<!\n\s*?\n))(\s*)\[( |x|X)\]\s+/g, (m, pre, sp, x) => `${pre}${sp}<input type="checkbox" class="md-task" disabled ${x.trim() ? "checked" : ""} aria-label="${x.trim() ? "Done" : "Not done"}"> `));
   /* Bulk bar: Done ↔ Archived moves (keep the completion time) and inline New project / New area destinations. */
   BULK_AFTER.push(() => {
     const st = $1('#bulkbar [data-act-change="bulk-status"]');

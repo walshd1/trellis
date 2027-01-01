@@ -374,7 +374,7 @@ const W13D_NATIVE = (() => {
   /** Answer one checked request (see createApi) with the app o.app. Throws ApiError for a refusal. */
   async function route(A, { method, full, H, body, cfg, out }) {
     const [path, qs] = full.split("?"), q = {}; new URLSearchParams(qs || "").forEach((v, k) => { q[k] = v; });
-    const seg = path.replace(/\/+$/, "").split("/").filter(Boolean).map(s => decodeURIComponent(s));
+    const seg = path.replace(/(?<!\/)\/+$/, "").split("/").filter(Boolean).map(s => decodeURIComponent(s));
     return routeOf(method, seg)({ A, cfg, H, method, full, q, seg, id: seg[1], body, out });
   }
 

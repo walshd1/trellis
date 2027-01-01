@@ -47,7 +47,7 @@ const TrellisSpacesE2E = (() => {
   const te = new TextEncoder(), td = new TextDecoder();
   // lib/bytes.js: a page global, loaded first by js/spaces/spaces.js E2E_LIBS; required in Node
   const { toB64, fromB64, cat, hex } = (typeof TrellisBytes === "object" && TrellisBytes) || require("../../lib/bytes.js");
-  const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const fromB64u = s => { const t = String(s).replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
   const rand = n => { const b = new Uint8Array(n); G.crypto.getRandomValues(b); return b; };
   const sha = async b => new Uint8Array(await subtle().digest("SHA-256", b));

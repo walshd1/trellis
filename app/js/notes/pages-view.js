@@ -62,7 +62,7 @@
     return fallbackMount(host, o);
   }
   /* Editors survive body re-renders: each slot gets its previous host node back while the text is unchanged. */
-  const norm = s => String(s || "").replace(/^\n+|\n+$/g, "");
+  const norm = s => String(s || "").replace(/^\n+|(?<!\n)\n+$/g, "");
   /** Mount an editor in every text slot of a doc on screen (reusing the ones already mounted for the same segment and lock state) and destroy the rest. */
   function mountSlots(key) {
     const d = docOf(key); const used = new Set();
@@ -447,7 +447,7 @@
   ACT["afp-cover-pos-ok"] = (el, e, c) => { const p = get(c.v); const r = $q("#afp-cy"); if (p && p.cover && r) update(p.id, { cover: Object.assign({}, p.cover, { y: +r.value }) }); closeModal(); };
   /* ---------- import (Markdown files, a Notion export ZIP) ---------- */
   const utf8 = b => new TextDecoder("utf-8").decode(b).replace(/^﻿/, "");
-  const stripHex = s => String(s).replace(/\s+[0-9a-f]{32}$/i, "").trim();
+  const stripHex = s => String(s).replace(/(?<!\s)\s+[0-9a-f]{32}$/i, "").trim();
   const { decodePath, normPath } = Zip; // js/io/zip.js
   /** Title from a leading "# " heading (removed from the body), else from the file name. */
   function splitTitle(text, fallback) {
@@ -460,7 +460,7 @@
     const made = [];
     files.forEach(f => { const base = stripHex(f.name.split("/").pop().replace(/\.(md|markdown|txt)$/i, "")); const st = splitTitle(f.text, base); made.push(create({ title: st.title, body: st.body, parentId: parentId || null, soon: true })); });
     const byTitle = {}; made.forEach(p => { byTitle[titleOf(p).toLowerCase()] = p; });
-    made.forEach(p => { p.body = String(p.body).replace(/\[\[([^\]|:\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => { const q = byTitle[t.trim().toLowerCase()]; return q ? `[[page:${q.id}|${cleanLabel(l || titleOf(q))}]]` : m; }); });
+    made.forEach(p => { p.body = String(p.body).replace(/\[\[(?<!\[\[[^\]|:\n]*?\[\[)([^\]|:\n]+)(?:\|([^\]\n]+))?\]\]/g, (m, t, l) => { const q = byTitle[t.trim().toLowerCase()]; return q ? `[[page:${q.id}|${cleanLabel(l || titleOf(q))}]]` : m; }); });
     persistNow(); return made;
   }
   /** Notion "Markdown & CSV" export: nested pages (folders named like their page), links between pages, CSV databases as projects. */
@@ -496,9 +496,9 @@
     // links between exported files
     made.forEach(p => {
       const here = dirOf(p._src); delete p._src;
-      p.body = String(p.body).replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (m, alt, u) => (/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);)/.test(u) ? m : alt ? `*${alt}*` : "")) // images inlined from the ZIP (docs-io.js) stay
-        .replace(/^[ \t]*\[([^\]]*)\]\(([^)\s]+\.csv)\)[ \t]*$/gim, (m, t, u) => { const k = csvBase(normPath((here ? here + "/" : "") + decodePath(u))); return pathToView[k] || m; })
-        .replace(/\[([^\]]*)\]\(([^)\s]+\.md)\)/gi, (m, t, u) => { if (/^[a-z]+:/i.test(u)) return m; const k = normPath((here ? here + "/" : "") + decodePath(u)).replace(/\.md$/i, ""); const q = pathToPage[k]; return q ? `[[page:${q.id}|${cleanLabel(t || titleOf(q))}]]` : t; });
+      p.body = String(p.body).replace(/!\[(?<!!\[[^\]]*?!\[)([^\]]*)\]\(((?![)\s])[^)\s\]]*(?:\](?!\()[^)\s\]]*)*)\)/g, (m, alt, u) => (/^(https:\/\/|data:image\/(png|jpe?g|gif|webp);)/.test(u) ? m : alt ? `*${alt}*` : "")) // images inlined from the ZIP (docs-io.js) stay
+        .replace(/^[ \t]*\[([^\]\n]*)\]\(([^)\s]+\.csv)\)[ \t]*$/gim, (m, t, u) => { const k = csvBase(normPath((here ? here + "/" : "") + decodePath(u))); return pathToView[k] || m; })
+        .replace(/\[(?<!\[[^\]]*?\[)([^\]]*)\]\(((?![)\s])[^)\s\]]*(?:\](?!\()[^)\s\]]*)*\.md)\)/gi, (m, t, u) => { if (/^[a-z]+:/i.test(u)) return m; const k = normPath((here ? here + "/" : "") + decodePath(u)).replace(/\.md$/i, ""); const q = pathToPage[k]; return q ? `[[page:${q.id}|${cleanLabel(t || titleOf(q))}]]` : t; });
     });
     persistNow(); return { pages: made, projects };
   }

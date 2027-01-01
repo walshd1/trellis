@@ -30,7 +30,7 @@ const GCalDirect = (() => {
    */
   function restAdapter({ fetch: f, auth, base = API, calendarId = "", timeZone } = {}) {
     const tz = timeZone || (globalThis.Intl ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
-    const root = `${String(base || API).replace(/\/+$/, "")}/calendars/${encodeURIComponent(calendarId || "primary")}/events`;
+    const root = `${String(base || API).replace(/(?<!\/)\/+$/, "")}/calendars/${encodeURIComponent(calendarId || "primary")}/events`;
     const J = tok => Object.assign({ "Content-Type": "application/json" }, bearer(tok));
     const when = (d, allDay) => (allDay ? { date: d.slice(0, 10) } : { dateTime: `${d}:00`, timeZone: tz });
     const payload = b => {

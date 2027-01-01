@@ -31,7 +31,7 @@ const WEB_NAME = "OmniProject";
 const MAX_PROJECTS = 50;
 const enc = encodeURIComponent;
 /** @param {any} p */
-const base = p => String((p && p.baseUrl) || "").trim().replace(/\/+$/, "").replace(/\/api$/i, "");
+const base = p => String((p && p.baseUrl) || "").trim().replace(/(?<!\/)\/+$/, "").replace(/\/api$/i, "");
 /** @type {(cond: any, msg: string) => asserts cond} */
 // dup-ok: lib/ module, self-contained (required by the server and the CLI without js/)
 const need = (cond, msg) => { if (!cond) throw { code: "tool_error", message: msg }; };

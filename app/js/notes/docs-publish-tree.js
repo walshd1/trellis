@@ -38,7 +38,7 @@
   W.kinds.tree = id => {
     const parts = treeParts(id); if (!parts.length) return null; const images = {}; let size = 0, imgBytes = 0, n = 0; const kept = [];
     for (const part of parts) { const d = W.pageDoc(part.id); if (!d) continue; if (size + d.md.length > MAX_MD) break;
-      const md = d.md.replace(/!\[([^\]\n]*)\]\((img:\d+)\)/g, (m, alt, k) => { const v = d.images[k];
+      const md = d.md.replace(/!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((img:\d+)\)/g, (m, alt, k) => { const v = d.images[k];
         if (!v || n >= MAX_IMGS || imgBytes + v.length > MAX_IMG) return alt ? `*${alt.split("|")[0]}*` : "";
         const key = "img:t" + (++n); images[key] = v; imgBytes += v.length; return `![${alt}](${key})`; });
       size += md.length; kept.push({ title: part.title, depth: part.depth, md }); }

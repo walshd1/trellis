@@ -12,7 +12,7 @@
 // ESC-introduced sequences: CSI (ESC [ … final), OSC / DCS / SOS / PM / APC (… BEL or ST), two-character ESC forms
 const ESC_SEQ = /\x1b(?:\[[0-?]*[ -/]*[@-~]?|[\]PX^_][\s\S]*?(?:\x07|\x1b\\|$)|[ -/]*[0-~]?)/g;
 // 8-bit forms: CSI (0x9b), OSC / DCS / SOS / PM / APC (0x9d 0x90 0x98 0x9e 0x9f) up to ST (0x9c) or BEL
-const C1_SEQ = /\u009b[0-?]*[ -/]*[@-~]?|[\u009d\u0090\u0098\u009e\u009f][\s\S]*?(?:\u0007|\u009c|$)/g;
+const C1_SEQ = /\u009b[0-?]*[ -/]*[@-~]?|[\u009d\u0090\u0098\u009e\u009f][\s\S]*?(?:\u0007|\u009c|$)/g; // eslint-disable-line regexp/no-super-linear-move -- always matches: to its end or the end of the text
 // every remaining control character (C0 except tab / newline, DEL, C1), bidi embeddings / overrides / isolates, line separators
 const CTRL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u2028\u2029\ufeff]/g;
 

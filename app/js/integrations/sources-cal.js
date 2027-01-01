@@ -34,7 +34,7 @@
   function eventToPatch(ev, t, field) {
     const patch = {}; field = field || (t && t.gxCal && t.gxCal.field) || "start";
     if (ev.title && ev.title !== t.title) patch.title = ev.title;
-    const notes = String(ev.description || "").replace(/\n*Trellis task: trellis:task\/[A-Za-z0-9_-]+\s*$/, "").replace(MARKER, "").trim();
+    const notes = String(ev.description || "").replace(/(?<!\n)\n*Trellis task: trellis:task\/[A-Za-z0-9_-]+\s*$/, "").replace(MARKER, "").trim();
     if (ev.description != null && notes !== String(t.notes || "").trim()) patch.notes = notes;
     if (ev.allDay) {
       const d = ev.start.slice(0, 10);
@@ -209,7 +209,7 @@
   /** Outlook / Microsoft 365 calendar through Microsoft Graph (apps and the sync server; the claude.ai page can't reach Graph). */
   function graphAdapter({ fetch: f, auth, base = "https://graph.microsoft.com/v1.0", calendarId = "", timeZone }) {
     const tz = timeZone || (typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC") || "UTC";
-    const root = `${base.replace(/\/+$/, "")}/me${calendarId ? `/calendars/${encodeURIComponent(calendarId)}` : ""}`;
+    const root = `${base.replace(/(?<!\/)\/+$/, "")}/me${calendarId ? `/calendars/${encodeURIComponent(calendarId)}` : ""}`;
     const norm = e => {
       if (!e || e.isCancelled) return null;
       const allDay = !!e.isAllDay; const st = e.start && e.start.dateTime ? String(e.start.dateTime).slice(0, 16) : null; if (!st) return null;
@@ -227,8 +227,8 @@
     return {
       async list(lo, hi) { return auth.with(async tok => (await pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), VAL, 20)).map(norm).filter(Boolean)); },
       async create(b) { return auth.with(async tok => { const r = await http(f, `${root}/events`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id: r.json.id, updated: msOf(r.json.lastModifiedDateTime) }; }); },
-      async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
-      async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
+      async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
+      async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
     };
   }
 

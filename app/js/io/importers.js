@@ -359,7 +359,7 @@ const Importers = (() => {
   /** A Todoist export file name as its project name ("Errands [123].csv" → "Errands"). */
   function todoistProjectName(fileName) {
     let n = String(fileName || "").split(/[\\/]/).pop().replace(/\.csv$/i, "");
-    n = n.replace(/\s*\[\d+\]\s*$/, "").replace(/_/g, " ").trim();
+    n = n.replace(/(?<!\s)\s*\[\d+\]\s*$/, "").replace(/_/g, " ").trim();
     return n || "Todoist";
   }
 
@@ -1007,7 +1007,7 @@ const Importers = (() => {
         t.status = "done"; t.completedAt = x ? new Date(x.value.length > 10 ? x.value : x.value + "T12:00").getTime() : now.getTime();
       }
       const av = get(r, "assignee");
-      if (av) t.assignee = av.split(/\s*[,;]\s*/)[0];
+      if (av) t.assignee = av.split(/(?:(?<!\s)\s+)?[,;]\s*/)[0];
       const rem = get(r, "reminder");
       if (rem) {
         const x = d(rem);

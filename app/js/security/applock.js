@@ -158,7 +158,7 @@ const AppLock = (() => {
   }
   /* ---------------------------------------------------------------- passkey (WebAuthn, platform authenticator) */
   const b64 = /** @param {any} u */ u => C.b64(new Uint8Array(u)); // lib/applock.js
-  const b64u = /** @param {any} u */ u => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const b64u = /** @param {any} u */ u => b64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
   const unb64u = /** @param {string} s */ s => C.unb64(String(s).replace(/-/g, "+").replace(/_/g, "/") + "===".slice((String(s).length + 3) % 4));
   const rnd = /** @param {number} n */ n => { const u = new Uint8Array(n); W.crypto.getRandomValues(u); return u; };
   /** A platform authenticator that verifies the user is there (a secure page: https or localhost). */

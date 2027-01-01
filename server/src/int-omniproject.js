@@ -156,7 +156,7 @@ function createOmniProject({ store, service, config, clock = () => new Date(), l
     const body = { notification: { id: n.id, kind: c.notify.kind || "mention", title: n.title.slice(0, 500), body: n.body ? n.body.slice(0, 2000) : null, projectId: n.projectId || null, issueId: n.issueId || null } };
     if (c.notify.target) body.target = { email: c.notify.target };
     try {
-      const r = await omniFetch(`${src.baseUrl.replace(/\/+$/, "")}/api/notifications/ingest`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + c.notify.secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+      const r = await omniFetch(`${src.baseUrl.replace(/(?<!\/)\/+$/, "")}/api/notifications/ingest`, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: "Bearer " + c.notify.secret }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
       const text = await r.text(); const j = (() => { try { return safeJsonParse(text); } catch { return null; } })();
       if (r.status < 200 || r.status >= 300) return { ok: false, chat: false, dispatch: [], error: `HTTP ${r.status}${j && j.error ? ": " + String(j.error).slice(0, 120) : ""}` };
       const dispatch = (j && Array.isArray(j.dispatch) ? j.dispatch : []).filter(d => d && typeof d.channel === "string").slice(0, 20).map(d => ({ route: String(d.route || "").slice(0, 80), channel: d.channel.slice(0, 40) }));

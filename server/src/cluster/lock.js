@@ -74,7 +74,7 @@ function createFileLock({ file, id, url = null, ttlMs = 15000, now = Date.now })
 function createLeaseLock({ name, id, url = null, ttlMs = 15000, env = process.env }) {
   if (!/^[a-z0-9]([-a-z0-9.]{0,251}[a-z0-9])?$/.test(String(name || ""))) throw new Error("TRELLIS_CONTROL_LEASE_NAME must be a Kubernetes object name");
   const SA = "/var/run/secrets/kubernetes.io/serviceaccount/";
-  const api = String(env.TRELLIS_K8S_API || (env.KUBERNETES_SERVICE_HOST ? `https://${env.KUBERNETES_SERVICE_HOST.includes(":") ? "[" + env.KUBERNETES_SERVICE_HOST + "]" : env.KUBERNETES_SERVICE_HOST}:${env.KUBERNETES_SERVICE_PORT || 443}` : "https://kubernetes.default.svc")).replace(/\/+$/, "");
+  const api = String(env.TRELLIS_K8S_API || (env.KUBERNETES_SERVICE_HOST ? `https://${env.KUBERNETES_SERVICE_HOST.includes(":") ? "[" + env.KUBERNETES_SERVICE_HOST + "]" : env.KUBERNETES_SERVICE_HOST}:${env.KUBERNETES_SERVICE_PORT || 443}` : "https://kubernetes.default.svc")).replace(/(?<!\/)\/+$/, "");
   const tokenFile = env.TRELLIS_K8S_TOKEN_FILE || SA + "token";
   const caFile = env.TRELLIS_K8S_CA_FILE || SA + "ca.crt";
   const nsFile = env.TRELLIS_K8S_NAMESPACE_FILE || SA + "namespace";

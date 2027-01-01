@@ -19,8 +19,8 @@
   function mermaidSize(code) {
     const src = String(code || ""); let edges = 0, lines = 0; const nodes = new Set();
     src.split(/\n|;/).forEach(raw => {
-      const ln = raw.replace(/%%.*$/, ""); if (!ln.trim()) return; lines++;
-      const bare = ln.replace(/"[^"\n]*"|\[[^\]\n]*\]|\([^)\n]*\)|\{[^}\n]*\}|\|[^|\n]*\|/g, " ").replace(/:.*$/, ""); // labels and message text are not nodes
+      const ln = raw.replace(/%%(?<!%%.*?%%).*$/, ""); if (!ln.trim()) return; lines++;
+      const bare = ln.replace(/"[^"\n]{0,500}"|\[[^\]\n]{0,500}\]|\([^)\n]{0,500}\)|\{[^}\n]{0,500}\}|\|[^|\n]{0,500}\|/g, " ").replace(/:(?<!:.*?:).*$/, ""); // labels and message text are not nodes
       const parts = bare.split(MMD_ARROW);
       for (let i = 0; i + 1 < parts.length; i++) edges += ((parts[i].match(/&/g) || []).length + 1) * ((parts[i + 1].match(/&/g) || []).length + 1);
       (bare.match(/[A-Za-z_][\w-]*/g) || []).forEach(w => nodes.add(w));

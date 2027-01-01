@@ -24,7 +24,7 @@
   }
   W.mdPlain = mdPlain;
   /** Inline formatting for places inside buttons (chips, bars): links become plain styled text. */
-  const mdInlineNoLink = s => { const h = mdHTML(s); return h ? h.replace(/<a\b[^>]*>([\s\S]*?)<\/a>/g, '<span class="w7u-ln">$1</span>') : null; };
+  const mdInlineNoLink = s => { const h = mdHTML(s); return h ? h.replace(/<a\b(?<!<a\b(?:(?!<\/a>)[\s\S])*?<a\b)[^>]*>([\s\S]*?)<\/a>/g, '<span class="w7u-ln">$1</span>') : null; };
   W.mdInlineNoLink = mdInlineNoLink;
   const MD_SPOTS = [
     [".tc-chip[data-id] .tc-cn", "data-id"], [".tc-block[data-id] .tc-bt", "data-id"], [".tc-ag[data-id] .tc-ag-n", "data-id"], [".tc-pt[data-id]", "data-id"],

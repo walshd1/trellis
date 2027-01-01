@@ -8,7 +8,7 @@ const KID_RE = /^[a-z2-7]{26}$/, N_RE = /^[A-Za-z0-9_-]{22}$/, B64U_RE = /^[A-Za
 const te = new TextEncoder(), td = new TextDecoder("utf-8", { fatal: true });
 const err = ( code, message) => ({ code, message });
 const wc = c => c || (globalThis).crypto;
-const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const b64u = u => toB64(u).replace(/\+/g, "-").replace(/\//g, "_").replace(/(?<!=)=+$/, "");
 const fromB64u = s => { if (typeof s !== "string" || !B64U_RE.test(s) || s.length % 4 === 1) throw err("bad_blob", "Not base64url."); const t = s.replace(/-/g, "+").replace(/_/g, "/"); return fromB64(t + "===".slice((t.length + 3) % 4)); };
 const canon = x => (Array.isArray(x) ? "[" + x.map(canon).join(",") + "]" : x && typeof x === "object" ? "{" + Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => JSON.stringify(k) + ":" + canon(x[k])).join(",") + "}" : JSON.stringify(x));
 const slotOf = ( now) => Math.floor(now / SLOT_MS);

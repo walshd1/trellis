@@ -44,7 +44,7 @@ function checkUrl(raw, { insecureHttp = false } = {}) {
     if (!insecureHttp) throw new CliError(`refusing plain http to ${clean(u.hostname)}: the token would cross the network unencrypted. Use https://, or pass --insecure-http if you really mean it.`, 2);
     warning = `warning: plain http to ${clean(u.hostname)}; your token and tasks travel unencrypted`;
   }
-  const base = (u.origin + u.pathname).replace(/\/+$/, "");
+  const base = (u.origin + u.pathname).replace(/(?<!\/)\/+$/, "");
   return { base, warning };
 }
 
@@ -80,7 +80,7 @@ function createClient({ url, token, insecureHttp = false, fetchImpl = globalThis
   const { base, warning } = checkUrl(url, { insecureHttp });
   if (warning) warn(warning);
   if (!token) throw new CliError("no token: run `trellis login`, or set TRELLIS_TOKEN", 2);
-  const basePath = new URL(base).pathname.replace(/\/+$/, "");
+  const basePath = new URL(base).pathname.replace(/(?<!\/)\/+$/, "");
   const reach = e => new CliError(`can't reach the server at ${clean(base)}: ${clean((e && e.cause && e.cause.code) || (e && e.name === "TimeoutError" ? "timed out" : e && e.message) || "network error")}`);
   const stop = msg => new CliError(`${msg}\nThe answer was not used. Someone may be intercepting the connection to ${clean(base)}.`, 3);
   /** The server's key document, checked against its own signature → {kid, publicKey, rotation} or null (no document). */

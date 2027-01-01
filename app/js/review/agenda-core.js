@@ -168,8 +168,8 @@ const AgendaCore = (() => {
       const lines = block.split("\n"); const ti = lines.findIndex(l => timing.test(l)); if (ti < 0) return; // headers, NOTE and STYLE blocks
       let who = ""; const words = [];
       lines.slice(ti + 1).forEach(l => {
-        const v = /<v(?:\.[\w.-]+)?[ \t]([^>]+)>/.exec(l); if (v) who = v[1].trim();
-        let t = ent(l.split(/<[^>]*>/).join("")).trim(); if (!t) return;
+        const v = /<v(?:\.[\w.-]+)?[ \t](?<!<v(?:\.[\w.-]+)?[ \t][^>]+?<v(?:\.[\w.-]+)?[ \t])([^>]+)>/.exec(l); if (v) who = v[1].trim();
+        let t = ent(l.split(/<(?<!<[^>]*?<)[^>]*>/).join("")).trim(); if (!t) return;
         const sp = !who && /^([\p{L}][\p{L}\p{N} .'-]{0,40}):\s(.*)$/u.exec(t); if (sp) { who = sp[1].trim(); t = sp[2].trim(); }
         words.push(t);
       });

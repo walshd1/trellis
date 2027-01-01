@@ -15,7 +15,7 @@
   const { RT_BTNS, notesMode } = W._h; // js/tasks/rich-text-editor.js
   const inl1 = s => mdInline(s);
   /* Images (js/tasks/rich-notes.js): ![alt](attachment:<id>) shows the task's attached image; ![alt](https://…) a web image. */
-  const IMG_RE = /!\[([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
+  const IMG_RE = /!\[(?<!!\[[^\]\n]*?!\[)([^\]\n]*)\]\((attachment:[A-Za-z0-9_-]+|https:\/\/[^\s)]+)\)/g;
   /** An escaped <img> for Markdown image alt / src: an attachment: source becomes the attachment's data (with data-att to write it back). */
   const imgHTML = (alt, src) => { if (src.startsWith("attachment:")) { const id = src.slice(11); const d = window.W5BRich ? W5BRich.attData(id) : ""; return `<img src="${esc(d)}" alt="${esc(alt)}" data-att="${esc(id)}">`; } return `<img src="${esc(src)}" alt="${esc(alt)}">`; };
   /** Inline Markdown to escaped editor HTML, with images handled by imgHTML and the rest by the inline renderer. */
@@ -73,7 +73,7 @@
       if (tag === "INPUT") return;
       if (tag === "IMG") { const id = n.getAttribute("data-att"), src = n.getAttribute("src") || n.getAttribute("data-src") || "", alt = (n.getAttribute(n.hasAttribute("data-src") ? "data-alt" : "alt") || "").replace(/[[\]\n]/g, ""); s += id ? `![${alt}](attachment:${id})` : /^https:\/\//i.test(src) ? `![${alt}](${src})` : ""; return; }
       const inner = inlMd(n);
-      const wrap = mk => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/\s*$/)[0]; return lead + mk + inner.trim() + mk + trail; };
+      const wrap = mk => { if (!inner.trim()) return inner; const lead = inner.match(/^\s*/)[0], trail = inner.match(/(?<!\s)\s*$/)[0]; return lead + mk + inner.trim() + mk + trail; };
       if (tag === "STRONG" || tag === "B") s += wrap("**");
       else if (tag === "EM" || tag === "I") s += wrap("*");
       else if (tag === "S" || tag === "DEL" || tag === "STRIKE") s += wrap("~~");
@@ -96,7 +96,7 @@
       const own = [], subs = [];
       li.childNodes.forEach(n => { if (n.nodeType === 1 && /^(UL|OL)$/.test(n.tagName)) subs.push(n); else if (n.nodeType === 1 && /^(P|DIV)$/.test(n.tagName)) own.push(...n.childNodes); else own.push(n); });
       const marker = ordered ? `${i++}.` : "-";
-      const text = inlOf(own).replace(/\s*\n\s*/g, " ").trim();
+      const text = inlOf(own).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim();
       lines.push(" ".repeat(indent) + marker + " " + (cb ? (cb.checked ? "[x] " : "[ ] ") : "") + text);
       subs.forEach(sub => lines.push(listMd(sub, indent + (ordered ? 3 : 2))));
     });
@@ -110,12 +110,12 @@
       if (n.nodeType === 1 && BLOCK.test(n.tagName)) {
         flush(); const tag = n.tagName;
         if (tag === "P" || tag === "DIV") { if ([...n.children].some(c => BLOCK.test(c.tagName))) out.push(...blocksMd(n)); else { const t = inlMd(n).replace(/^\n+|(?<!\n)\n+$/g, ""); if (t.trim()) out.push(t); } }
-        else if (/^H[1-6]$/.test(tag)) { const t = inlMd(n).replace(/\s*\n\s*/g, " ").trim(); if (t) out.push("#".repeat(+tag[1]) + " " + t); }
+        else if (/^H[1-6]$/.test(tag)) { const t = inlMd(n).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim(); if (t) out.push("#".repeat(+tag[1]) + " " + t); }
         else if (tag === "UL" || tag === "OL") { const t = listMd(n, 0); if (t.trim()) out.push(t); }
         else if (tag === "BLOCKQUOTE") { const inner = blocksMd(n).join("\n\n"); if (inner.trim()) out.push(inner.split("\n").map(l => "> " + l).join("\n")); }
         else if (tag === "PRE") out.push("```\n" + n.textContent.replace(/\n$/, "") + "\n```");
         else if (tag === "HR") out.push("---");
-        else if (tag === "TABLE") { const rows = [...n.querySelectorAll("tr")].map(r => [...r.children].map(c => inlMd(c).replace(/\s*\n\s*/g, " ").trim())); const t = typeof W5B !== "undefined" && W5B.tableToMd ? W5B.tableToMd(rows) : rows.map(r => r.join(" | ")).join("\n"); if (t.trim()) out.push(t); }
+        else if (tag === "TABLE") { const rows = [...n.querySelectorAll("tr")].map(r => [...r.children].map(c => inlMd(c).replace(/(?<!\s)[^\S\n]*\n\s*/g, " ").trim())); const t = typeof W5B !== "undefined" && W5B.tableToMd ? W5B.tableToMd(rows) : rows.map(r => r.join(" | ")).join("\n"); if (t.trim()) out.push(t); }
         else { const t = inlMd(n).trim(); if (t) out.push(t); }
       } else run.push(n);
     });
@@ -236,7 +236,7 @@
     e.preventDefault();
     const clean = html ? purify(html) : null; // pasted HTML only with DOMPurify; otherwise its plain text
     if (clean != null && clean.trim()) document.execCommand("insertHTML", false, clean);
-    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // wave 6: pipe tables too
+    else if (/^\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>\s|```)|\*\*(?<!\*\*[^*]*?\*\*)[^*]+\*\*|\[(?<!\[[^\]]*?\[)[^\]]+\]\(https?:|^[^\n|]*\|[^\n]*\n\s*(?:\|\s*)?:?-{3,}/m.test(text)) document.execCommand("insertHTML", false, editorHTML(text)); // eslint-disable-line regexp/no-super-linear-move -- each line is read once (wave 6: pipe tables too)
     else document.execCommand("insertText", false, text);
     saveRich(ed);
   }, true);

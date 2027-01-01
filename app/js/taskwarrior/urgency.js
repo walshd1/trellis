@@ -29,7 +29,7 @@ const TWU = (() => {
   /** Property values by name (project properties; properties.js adds global ones). */
   H.propsOf = t => {
     const o = {}; const A = AFDB; if (!A.fieldsOf) return o;
-    A.fieldsOf(S.projects[t.projectId]).forEach(f => { const v = A.textOf(t, f); if (v !== "" && v != null) o[f.name] = f.type === "multi" ? String(v).split(/\s*,\s*/) : v; });
+    A.fieldsOf(S.projects[t.projectId]).forEach(f => { const v = A.textOf(t, f); if (v !== "" && v != null) o[f.name] = f.type === "multi" ? String(v).split(/(?:(?<!\s)\s+)?,\s*/) : v; });
     return o;
   };
   entryLayers(H, "twu:")("propsOf");

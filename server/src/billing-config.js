@@ -43,7 +43,7 @@ function billingConfig(env) {
   if (!/^(sk|rk)_(test|live)_[A-Za-z0-9]{8,}$/.test(stripeKey)) throw new Error("TRELLIS_SYNC_BILLING_STRIPE_KEY (or _FILE) must be a Stripe secret key (sk_test_…, sk_live_… or a restricted rk_…)");
   const webhookSecrets = secretOf(env, "TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET").split(",").map(s => s.trim()).filter(Boolean);
   if (!webhookSecrets.length || webhookSecrets.some(s => !/^whsec_[A-Za-z0-9+/=_-]{8,}$/.test(s))) throw new Error("TRELLIS_SYNC_BILLING_STRIPE_WEBHOOK_SECRET (or _FILE) must be the endpoint's signing secret (whsec_…; comma-separated while rotating)");
-  const api = String(env.TRELLIS_SYNC_BILLING_STRIPE_API || "https://api.stripe.com").trim().replace(/\/+$/, "");
+  const api = String(env.TRELLIS_SYNC_BILLING_STRIPE_API || "https://api.stripe.com").trim().replace(/(?<!\/)\/+$/, "");
   let u; try { u = new URL(api); } catch (e) { throw new Error("TRELLIS_SYNC_BILLING_STRIPE_API is not a valid address"); }
   const loop = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(u.hostname);
   if (u.username || u.password || u.search || u.hash || u.pathname !== "/" || !(u.protocol === "https:" || (u.protocol === "http:" && loop))) throw new Error("TRELLIS_SYNC_BILLING_STRIPE_API must be a plain https:// address (http only to a loopback test server)");

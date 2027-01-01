@@ -324,10 +324,10 @@
   /* Links inside the editor: [[ID]] / [[ID Title]] / [[Title]] text becomes a non-editable link chip that keeps its Markdown. */
   function atomize(root) {
     if (!root) return 0; const ix = index(); const nodes = []; const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let nd;
-    while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,textarea,a")) continue; if (/\[\[[^\]\n]+\]\]/.test(nd.nodeValue)) nodes.push(nd); }
+    while ((nd = w.nextNode())) { if (nd.parentElement && nd.parentElement.closest("code,pre,.afe-atom,textarea,a")) continue; if (/\[\[(?<!\[\[[^\]\n]*?\[\[)[^\]\n]+\]\]/.test(nd.nodeValue)) nodes.push(nd); }
     let n = 0;
     nodes.forEach(t => {
-      const v = t.nodeValue; let h = "", last = 0, hit = false; const re = /\[\[([^\]\n]+)\]\]/g; let m;
+      const v = t.nodeValue; let h = "", last = 0, hit = false; const re = /\[\[(?<!\[\[[^\]\n]*?\[\[)([^\]\n]+)\]\]/g; let m;
       while ((m = re.exec(v))) { if (v[m.index - 1] === "!" || /#/.test(m[1].split("|")[0])) continue; /* embeds and heading / block links: js/notes/wikilinks.js */ const l = C.parseLinks(m[0])[0]; const q = l && l.kind === "wiki" ? ix.resolve(l) : null; if (!q) continue; hit = true; n++; h += esc(v.slice(last, m.index)) + `<span class="afe-atom zk-atom" contenteditable="false" data-md="${esc(m[0])}" data-act="nav" data-route="page-${esc(q.id)}" data-zk-prev="${esc(q.id)}" title="${esc(q.zk.id + (l.alias ? " " + titleOf(q) : ""))}">${esc(l.alias || titleOf(q))}</span>`; last = m.index + m[0].length; }
       if (!hit) return; h += esc(v.slice(last)); const tpl = document.createElement("template"); tpl.innerHTML = h; t.replaceWith(tpl.content);
     });

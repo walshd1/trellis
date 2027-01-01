@@ -14,6 +14,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
 - **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
 - **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Long or hostile text no longer freezes the app or the server:** about 370 places that search text took time that grew with the square of
+  its length (notes, imports, e-mail, PDFs). All are fast now, and a test times every pattern.
+- **Search with a /regex/:** the time limit also holds inside one long note; `/\s*\s*\s*\s*x/` took minutes on a note with 400 spaces.
+- **Answers from servers and services** are all checked for size, depth and unsafe keys, and a list that arrives broken is an error
+  instead of looking empty.
+- **Desktop bookmarks:** the question before a command runs shows each argument apart; text with hidden characters is refused.
 - **Signing out of Google and deleting saved keys:** when the system's keychain refuses, the app says so; it used to show "signed out" with the
   key still there.
 - **App Lock:** if the list for the phone's "Get tasks" action can't be removed, it is emptied.

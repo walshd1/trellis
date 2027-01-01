@@ -203,7 +203,7 @@ function readWikiLink(p) {
   if (!(end > i + 2 && s[end] === "]" && s[end + 1] === "]")) return false;
   const inner = s.slice(i + 2, end), bar = inner.indexOf("|"), len = end + 2 - i;
   if (/^(toc|view:)/.test(inner)) return addText(p, len, "");
-  return addText(p, len, bar >= 0 ? inner.slice(bar + 1) : inner.replace(/^page:[^|]*$/, "").replace(/[#^].*$/, ""));
+  return addText(p, len, bar >= 0 ? inner.slice(bar + 1) : inner.replace(/^page:[^|]*$/, "").replace(/[#^](?<![#^].*?[#^]).*$/, ""));
 }
 function readLink(p) {
   if (p.look.nextAt("](", /\]\(/g, p.i) < 0) return false;
@@ -416,7 +416,7 @@ function readQuote(p, raw) {
 function readTable(p, raw) {
   const { lines } = p, sep = lines[p.i + 1];
   if (!(raw.includes("|") && p.i + 1 < lines.length && RE.tableSep.test(sep) && sep.includes("-"))) return false;
-  flushPara(p); const head = splitRow(raw); const align = splitRow(sep).map(c => (/^:-+:$/.test(c) ? "c" : /-+:$/.test(c) ? "r" : /^:-+/.test(c) ? "l" : ""));
+  flushPara(p); const head = splitRow(raw); const align = splitRow(sep).map(c => (/^:-+:$/.test(c) ? "c" : /(?<!-)-+:$/.test(c) ? "r" : /^:-+/.test(c) ? "l" : ""));
   const rows = [head.map(c => ({ runs: cellRuns(c) }))]; p.i += 2;
   while (p.i < lines.length && !isBlank(lines[p.i]) && lines[p.i].includes("|")) { const r = splitRow(lines[p.i]); rows.push(head.map((_, k) => ({ runs: cellRuns(r[k] || "") }))); p.i++; }
   p.out.push({ t: "table", rows, header: true, align, widths: p.widths && p.widths.length ? p.widths.slice(0, head.length) : null }); p.widths = null;
@@ -522,7 +522,7 @@ function cell(v, type = "auto") {
 function sheetNames(list) {
   const used = new Set();
   return list.map(( x, k) => {
-    let s = String(x || "").replace(/[[\]*?:/\\\u0000-\u001f]/g, " ").replace(/^'+|'+$/g, "").replace(/\s+/g, " ").trim().slice(0, 31) || "Sheet" + (k + 1);
+    let s = String(x || "").replace(/[[\]*?:/\\\u0000-\u001f]/g, " ").replace(/^'+|(?<!')'+$/g, "").replace(/\s+/g, " ").trim().slice(0, 31) || "Sheet" + (k + 1);
     let t = s, j = 2; while (used.has(t.toLowerCase())) { const suf = " (" + j++ + ")"; t = s.slice(0, 31 - suf.length) + suf; }
     used.add(t.toLowerCase()); return t;
   });

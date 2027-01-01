@@ -311,7 +311,7 @@ function createImapWatch({ store, service, config, clock = () => new Date(), log
       const arg = s => (/^[\x20-\x7e]*$/.test(s) ? quote(s) : { literal: s });
       const r = await conn.cmd(["LOGIN ", arg(c.user), " ", arg(password)], { redact: true });
       if (r.status !== "OK") throw new ImapError("auth", "sign-in failed: check the user name and the app password (" + String(r.text || "").replace(/^\[[^\]]*\]\s*/, "").slice(0, 120) + ")");
-      const after = r.text.match(/\[CAPABILITY ([^\]]*)\]/i); if (after) conn.caps = new Set(after[1].toUpperCase().split(/\s+/)); else await conn.ok("CAPABILITY", "protocol", "CAPABILITY failed");
+      const after = r.text.match(/\[CAPABILITY (?<!\[CAPABILITY [^\]]*?\[CAPABILITY )([^\]]*)\]/i); if (after) conn.caps = new Set(after[1].toUpperCase().split(/\s+/)); else await conn.ok("CAPABILITY", "protocol", "CAPABILITY failed");
       return conn;
     } catch (e) { conn.socket.destroy(); throw e; }
   }

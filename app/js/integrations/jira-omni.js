@@ -69,7 +69,7 @@ const Integrations = (() => {
       const u = opts.bareUnit || "h";
       return minutes(u === "m" ? n : u === "d" ? n * hpd * 60 : n * 60);
     }
-    const re = /(\d+(?:[.,]\d+)?)\s*(e?)(weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g;
+    const re = /(?<!\d)(\d+(?:[.,]\d+)?)\s*(e?)(weeks?|wks?|w|days?|d|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)(?![a-z])/g;
     let total = 0, any = false, rest = s;
     while ((m = re.exec(s))) {
       any = true; const n = +m[1].replace(",", "."); const el = !!m[2]; const u = m[3][0];
@@ -82,7 +82,7 @@ const Integrations = (() => {
   /** A percentage cell ("40", "40%", "0,4") → 0..100, or null when empty or not a number. */
   function parsePercent(raw) {
     if (raw == null || String(raw).trim() === "") return null;
-    const s = String(raw).trim().replace(/^%\s*|\s*%$/g, "").replace(/,/, ".");
+    const s = String(raw).trim().replace(/^%\s*|(?:(?<!\s)\s+)?%$/g, "").replace(/,/, ".");
     if (!/^\d+(\.\d+)?$/.test(s)) return null;
     let n = +s; if (n > 0 && n <= 1 && /\./.test(s) && !/%/.test(String(raw))) n = n * 100;
     return Math.max(0, Math.min(100, Math.round(n)));
@@ -186,7 +186,7 @@ const Integrations = (() => {
     let q = String(jql || "").trim() || JQL_DEFAULT;
     const keys = LST(projectKeys).filter(Boolean);
     if (!keys.length) return q;
-    const m = /\s*\border\s+by\b[\s\S]*$/i.exec(q);
+    const m = /(?<!\s)\s*\border\s+by\b[\s\S]*$/i.exec(q);
     const order = m ? m[0].trim() : ""; const where = (m ? q.slice(0, m.index) : q).trim();
     const pk = `project in (${keys.map(k => /^[A-Z][A-Z0-9_]*$/.test(k) ? k : JSON.stringify(k)).join(", ")})`;
     return (where ? `${pk} AND (${where})` : pk) + (order ? " " + order : "");
@@ -271,7 +271,7 @@ const Integrations = (() => {
     const pr = f.priority || raw.priority; const priorityName = pr ? (typeof pr === "string" ? pr : txt(pr.name)) : "";
     const proj = f.project || raw.project;
     const projectKey = (proj && (proj.key || (typeof proj === "string" ? proj : ""))) || String(key).split("-")[0];
-    const base = String(siteUrl || "").replace(/\/+$/, "") || originOf(raw.self);
+    const base = String(siteUrl || "").replace(/(?<!\/)\/+$/, "") || originOf(raw.self);
     const url = raw.url || raw.browseUrl || raw.webUrl || (base ? `${base}/browse/${key}` : "");
     const it = f.issuetype || f.issueType;
     return { key: String(key), id: raw.id ? String(raw.id) : "", summary: String(f.summary || raw.summary || raw.title || key), status: statusName, statusCategory: cat, due, priorityName, priority: jiraPriority(priorityName),
@@ -403,7 +403,7 @@ const Integrations = (() => {
     if (!h) return { error: "Couldn't find the Subject column. Export work packages from OpenProject as CSV and choose that file." };
     const body = rows.slice(h.hi + 1).filter(r => !blankRow(r)); const idx = h.idx;
     const order = detectOrder([...colValues(body, idx, "start"), ...colValues(body, idx, "due")], "MDY");
-    const base = String(opts.baseUrl || "").trim().replace(/\/+$/, "");
+    const base = String(opts.baseUrl || "").trim().replace(/(?<!\/)\/+$/, "");
     const byId = new Map(); let skipped = 0, badDur = 0, badDate = 0, dup = 0;
     for (const r of body) {
       const title = cell(r, idx, "subject"); if (!title) { skipped++; continue; }
@@ -897,9 +897,9 @@ const Integrations = (() => {
         alt: schema => matchArgs(schema, { cloudId: c.cloudId, fields: Object.assign({ project: { key: projectKey }, issuetype: { name: issueType || "Task" }, summary: t.title || "Untitled" }, desc ? { description: desc } : {}) }, ["fields"]),
       });
       const r = payload && typeof payload === "object" ? (payload.issue || payload) : {};
-      const key = r.key || (typeof payload === "string" ? (/[A-Z][A-Z0-9_]+-\d+/.exec(payload) || [])[0] : null);
+      const key = r.key || (typeof payload === "string" ? (/[A-Z](?<![A-Z][A-Z0-9_]*?[A-Z])[A-Z0-9_]+-\d+/.exec(payload) || [])[0] : null);
       if (!key) { UI().dmsg[id] = { msg: I7s("Jira created the issue but didn't return its key. Check Jira and run Sync now to link it."), kind: "err" }; return; }
-      const base = (c.siteUrl || originOf(r.self)).replace(/\/+$/, "");
+      const base = (c.siteUrl || originOf(r.self)).replace(/(?<!\/)\/+$/, "");
       if (!S.projects[t.projectId] && !LST(c.projects).some(p => p.key === projectKey)) { /* keep unmapped */ }
       stampExt(S.tasks[id], { system: "jira", key, url: r.url || (base ? `${base}/browse/${key}` : ""), status: "", statusCategory: "new", updated: "", projectKey });
       closeModal(); UI().dmsg[id] = { msg: `Created ${key}.`, kind: "ok" }; toast(I7("t.CreatedinJira", "Created {key} in Jira", { key: key }));
@@ -1170,8 +1170,8 @@ const Integrations = (() => {
     "jira-new-proj": el => { const sel = el.form && el.form.type; if (!sel || !S.ui.jiraTypes) return; const tl = S.ui.jiraTypes(el.value); sel.innerHTML = String(html`${tl.map(x => html`<option ${x === "Task" ? "selected" : ""}>${x}</option>`)}`); },
     "form:jira-create": f => createIssue(f.dataset.id, f.project.value, f.type.value),
     integrations: () => openModal(String(html`<h2>${I7s("Import & export")}</h2><p class="sub">${I7s("Jira, OpenProject, OmniFocus and OmniPlan.")}</p>${raw(settingsHTML())}<div class="row-btns"><button class="btn" data-act="close-modal">${I7s("Close")}</button></div>`)),
-    "op-base": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/\/+$/, "") }); },
-    "op-base-preview": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/\/+$/, "") }); const pd = S.ui.intPending; if (pd) { pd.plan = parseKind(pd.kind, pd.text, pd.name); previewModal(); } },
+    "op-base": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/(?<!\/)\/+$/, "") }); },
+    "op-base-preview": el => { setSetting("openproject", { baseUrl: el.value.trim().replace(/(?<!\/)\/+$/, "") }); const pd = S.ui.intPending; if (pd) { pd.plan = parseKind(pd.kind, pd.text, pd.name); previewModal(); } },
     "op-export": (el, e, c) => exportOP(c.v),
     "int-file": async el => {
       const file = el.files && el.files[0]; const kind = el.dataset.kind; if (!file) return;

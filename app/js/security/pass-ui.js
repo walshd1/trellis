@@ -20,7 +20,7 @@ const PassUI = (() => {
     const st = (typeof S === "object" && S && S.settings) || {}; const meta = typeof TrellisStorage === "object" ? TrellisStorage.meta : null;
     (Array.isArray(st.workspaces) ? st.workspaces : []).forEach(w => add(w && w.name));
     if (meta) { add(meta.get("deviceName", "")); [(meta.get("w5dServer", {}) || {}).url, (meta.get("webdav", {}) || {}).url].forEach(u => { const h = host(u); add(h); add(h.split(".")[0]); }); }
-    const mail = /[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/gi;
+    const mail = /(?<![^\s@"'<>])[^\s@"'<>]+@[^\s@"'<>]+\.[a-z]{2,}/gi;
     const scan = (v, d) => { if (typeof v === "string") (v.match(mail) || []).forEach(m => { add(m); add(m.split("@")[0]); }); else if (v && typeof v === "object" && d < 3) Object.values(v).slice(0, 500).forEach(x => scan(x, d + 1)); };
     scan(st, 0);
     return { names: [...out].slice(0, 200), words: globalThis.RecoveryPhrase ? RecoveryPhrase.WORDS : null };

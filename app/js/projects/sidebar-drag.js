@@ -92,7 +92,7 @@
     const room = q.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) - 4;
     if (window.innerWidth > 600 || c.measureText(full).width <= room) { if (q.placeholder !== full) q.placeholder = full; return; }
     // the leading clause first ("Add next action, e.g. …" → "Add next action…"), then a generic short text
-    const lead = full.split(/,\s|\s[—–-]\s|[;:(]|\s(?:e\.g\.|z\. B\.|p\. ex\.|p\. ej\.)/)[0].replace(/[\s.…]+$/, "") + "…";
+    const lead = full.split(/,\s|\s[—–-]\s|[;:(]|\s(?:e\.g\.|z\. B\.|p\. ex\.|p\. ej\.)/)[0].replace(/(?<![\s.…])[\s.…]+$/, "") + "…";
     const short = lead.length < full.length && c.measureText(lead).width <= room ? lead : IT("qaShort", "Add a task…");
     q.dataset.w6uPh = full; q.dataset.w6uShort = short; q.placeholder = short; q.title = full;
   }

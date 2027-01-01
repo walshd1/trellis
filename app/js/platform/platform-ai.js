@@ -29,7 +29,7 @@ function TrellisPlatformAi(ctx) {
   async function aiText(prompt, o = {}) {
     const a = ctx.cfg().ai; if (!a.enabled) throw new Error("Turn on your AI provider in Settings first.");
     const key = await secrets.get("ai-key"); const def = AI_DEFAULTS[a.provider] || AI_DEFAULTS.openai;
-    const base = (a.baseUrl || def.baseUrl).replace(/\/+$/, ""); const model = a.model || def.model;
+    const base = (a.baseUrl || def.baseUrl).replace(/(?<!\/)\/+$/, ""); const model = a.model || def.model;
     if (!model) throw new Error("Enter a model name in Settings → AI.");
     const bad = checkUrl(base); if (bad) throw new Error(bad);
     const system = o.system || "Reply with only the requested output.";

@@ -470,7 +470,7 @@ const ParseCore = (() => {
   /** A list of weekday names ("mon, wed and fri", plurals allowed) as sorted unique day numbers; null when any part is
    * not a weekday. */
   const parseWdl = s => {
-    const parts = s.split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean);
+    const parts = s.split(/(?:(?<!\s)\s+)?(?:,|&|\band\b)\s*/i).filter(Boolean);
     const out = [];
     for (const p of parts) { const i = wdi(p.replace(/s$/i, "")); if (i < 0) return null; if (!out.includes(i)) out.push(i); }
     return out.length ? out.sort((a, b) => a - b) : null;
