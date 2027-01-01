@@ -74,6 +74,9 @@ function page(list, q) {
   return { items, next: after.length > raw ? encCursor(items[items.length - 1]) : null };
 }
 
+/** A request refused before its handler runs: the problem answer, with its headers (route sends it). */
+class Refusal extends Error { constructor(status, code, detail, headers = {}) { super(detail); Object.assign(this, { status, code, headers }); } }
+
 function createPublicApi({ store, service, config, clock = () => new Date(), audit = () => {}, authenticate, perToken = null, pushHooks = null }) {
   const enabled = !!config.publicApi;
   const apiRate = createLimiter(config.rateWindowMs || 60000, config.apiRateMax == null ? 600 : config.apiRateMax, () => clock().getTime());
@@ -392,63 +395,88 @@ function createPublicApi({ store, service, config, clock = () => new Date(), aud
   }
 
   /* ---------- entry ---------- */
-  async function route(req, res, url, { authFailed = null, throttled = null } = {}) {
-    for (const [k, v] of Object.entries(cors(req))) res.setHeader(k, v);
-    if (!enabled) return problem(res, req, 404, "not_found", "the public API is not turned on on this server (TRELLIS_SYNC_PUBLIC_API=1)");
-    if (req.method === "OPTIONS") return send(res, 204, null);
+  const windowSec = () => String(Math.ceil((config.rateWindowMs || 60000) / 1000));
+  /** The route a request names → {route, params}; refused with 404, or 405 and Allow. */
+  function routeOf(req, url) {
     const sub = dropTrailingSlash(url.pathname.slice("/api/v1".length));
-    if (!url.pathname.startsWith("/api/v1") || (sub && !sub.startsWith("/"))) return problem(res, req, 404, "not_found", "this API lives under /api/v1");
+    if (!url.pathname.startsWith("/api/v1") || (sub && !sub.startsWith("/"))) throw new Refusal(404, "not_found", "this API lives under /api/v1");
     const m = match(req.method, sub);
-    if (!m) return problem(res, req, 404, "not_found", "no such endpoint");
-    if (m.allowed) return problem(res, req, 405, "method_not_allowed", "use " + [...new Set(m.allowed)].join(", "), null, { Allow: [...new Set(m.allowed)].join(", ") });
-    const r = m.route;
-    let caller = null;
-    if (!r.open) {
-      if (throttled && throttled()) return problem(res, req, 429, "rate_limited", "too many failed sign-in attempts from this address; try again later", null, { "Retry-After": String(Math.ceil((config.rateWindowMs || 60000) / 1000)) });
-      caller = await who(req);
-      if (!caller) { if (authFailed) authFailed(); return problem(res, req, 401, "unauthorized", "send a valid token: Authorization: Bearer <token>", null, { "WWW-Authenticate": 'Bearer realm="trellis-api"' }); }
-      if (caller.refused) return problem(res, req, 403, "token_not_accepted", "this kind of token cannot use the public API; use a personal access token");
-      const c = requestContext.getStore(); if (c) c.actor = caller.id ? "api:" + caller.id : "token:" + caller.ns.slice(0, 12);
-      // per-token limits: the server's per-token budget, then the public API's own (TRELLIS_SYNC_API_RATE_MAX per window; 0 = off)
-      const over = (perToken && perToken.exceeded(caller.key)) || apiRate.exceeded(caller.key);
-      const max = config.apiRateMax == null ? 600 : config.apiRateMax;
-      if (max) { res.setHeader("RateLimit-Limit", String(max)); res.setHeader("RateLimit-Remaining", String(Math.max(0, max - apiRate.count(caller.key)))); res.setHeader("RateLimit-Reset", String(Math.ceil((config.rateWindowMs || 60000) / 1000))); }
-      if (over) return problem(res, req, 429, "rate_limited", "too many requests for this token; slow down", null, { "Retry-After": String(Math.ceil((config.rateWindowMs || 60000) / 1000)) });
-    }
-    const write = req.method === "POST" || req.method === "PATCH" || req.method === "DELETE";
-    const q = Object.fromEntries(url.searchParams);
-    let raw = Buffer.alloc(0);
-    if (write) { try { raw = await readBody(req, config.maxJsonBody || 2 * 1024 * 1024); } catch (e) { return e && e.status === 413 ? problem(res, req, 413, "payload_too_large", "the request body is too large") : fail(res, req, e); } }
-    const ctx = { req, raw, who: caller, params: m.params, q, url, ifMatch: req.headers["if-match"] };
-    // Idempotency-Key: the first answer for (token, key) is stored and replayed; the same key with another request is 422
-    let ik = null;
-    if (write && caller && req.headers["idempotency-key"] !== undefined) {
-      const key = String(req.headers["idempotency-key"]);
-      if (!IDEM_RE.test(key)) return problem(res, req, 400, "invalid_idempotency_key", "Idempotency-Key must be 1 to 255 visible ASCII characters");
-      const fp = crypto.createHash("sha256").update(req.method + " " + url.pathname + url.search + "\n").update(raw).digest("hex");
-      ik = caller.key + "|" + key;
-      const t = clock().getTime(); idemSweep(t);
-      const had = idem.get(ik);
-      if (had && had.pending) return problem(res, req, 409, "idempotency_in_progress", "a request with this Idempotency-Key is still running");
-      if (had && had.fp !== fp) return problem(res, req, 422, "idempotency_key_reused", "this Idempotency-Key was used for a different request");
-      if (had) return send(res, had.status, had.body, Object.assign({}, had.headers, { "Idempotent-Replayed": "true" }));
-      idem.set(ik, { pending: true, fp, at: t });
-    }
+    if (!m) throw new Refusal(404, "not_found", "no such endpoint");
+    if (m.allowed) { const allow = [...new Set(m.allowed)].join(", "); throw new Refusal(405, "method_not_allowed", "use " + allow, { Allow: allow }); }
+    return m;
+  }
+  /** The caller of a route that is not open (see who), within its limits: 401 without a valid token, 403 for a kind of
+   *  token this API does not take, 429 past a limit. Every handler then checks the scope it needs (need). */
+  async function callerOf(req, res, { authFailed, throttled }) {
+    if (throttled && throttled()) throw new Refusal(429, "rate_limited", "too many failed sign-in attempts from this address; try again later", { "Retry-After": windowSec() });
+    const caller = await who(req);
+    if (!caller) { if (authFailed) authFailed(); throw new Refusal(401, "unauthorized", "send a valid token: Authorization: Bearer <token>", { "WWW-Authenticate": 'Bearer realm="trellis-api"' }); }
+    if (caller.refused) throw new Refusal(403, "token_not_accepted", "this kind of token cannot use the public API; use a personal access token");
+    const c = requestContext.getStore(); if (c) c.actor = caller.id ? "api:" + caller.id : "token:" + caller.ns.slice(0, 12);
+    checkRate(res, caller);
+    return caller;
+  }
+  /** Per-token limits: the server's per-token budget, then the public API's own (TRELLIS_SYNC_API_RATE_MAX per window; 0 = off). */
+  function checkRate(res, caller) {
+    const over = (perToken && perToken.exceeded(caller.key)) || apiRate.exceeded(caller.key);
+    const max = config.apiRateMax == null ? 600 : config.apiRateMax;
+    if (max) { res.setHeader("RateLimit-Limit", String(max)); res.setHeader("RateLimit-Remaining", String(Math.max(0, max - apiRate.count(caller.key)))); res.setHeader("RateLimit-Reset", windowSec()); }
+    if (over) throw new Refusal(429, "rate_limited", "too many requests for this token; slow down", { "Retry-After": windowSec() });
+  }
+  /** Idempotency-Key: the first answer for (token, key) is stored and replayed; the same key with another request is 422.
+   *  → {ik: null} without one, {ik} for a new request (now marked as running), or {had}: the stored answer. */
+  function claimKey(req, url, caller, raw) {
+    if (!caller || req.headers["idempotency-key"] === undefined) return { ik: null };
+    const key = String(req.headers["idempotency-key"]);
+    if (!IDEM_RE.test(key)) throw new Refusal(400, "invalid_idempotency_key", "Idempotency-Key must be 1 to 255 visible ASCII characters");
+    const fp = crypto.createHash("sha256").update(req.method + " " + url.pathname + url.search + "\n").update(raw).digest("hex");
+    const ik = caller.key + "|" + key;
+    const t = clock().getTime(); idemSweep(t);
+    const had = idem.get(ik);
+    if (had && had.pending) throw new Refusal(409, "idempotency_in_progress", "a request with this Idempotency-Key is still running");
+    if (had && had.fp !== fp) throw new Refusal(422, "idempotency_key_reused", "this Idempotency-Key was used for a different request");
+    if (had) return { had };
+    idem.set(ik, { pending: true, fp, at: t });
+    return { ik };
+  }
+  /** Whether If-None-Match names the answer's ETag (a conditional GET on a single resource). */
+  const unchanged = (req, etag) => req.method === "GET" && !!etag && !!req.headers["if-none-match"] && String(req.headers["if-none-match"]).split(",").map(x => x.trim().replace(/^W\//, "")).includes(etag);
+  /** Run a route's handler and send its answer; a write by a token is audited either way, and its answer kept under ik. */
+  async function run(req, res, r, ctx, ik) {
+    const caller = ctx.who, written = (status, result) => { if (isWrite(req) && caller) audit("api.write", { ns: caller.ns, method: req.method, route: r.path, status, result }); };
     let out;
     try { out = await H[r.op](ctx); }
     catch (e) {
       if (ik) idem.delete(ik);
-      if (write && caller) audit("api.write", { ns: caller.ns, method: req.method, route: r.path, status: e && e.status || 500, result: "fail" });
+      written(e && e.status || 500, "fail");
       return fail(res, req, e);
     }
-    const isText = out.body === null || out.body === undefined;
-    const payload = isText ? null : JSON.stringify(out.body);
+    const payload = out.body === null || out.body === undefined ? null : JSON.stringify(out.body);
     const headers = Object.assign({ "Cache-Control": "no-store" }, payload !== null ? { "Content-Type": "application/json; charset=utf-8" } : {}, out.headers || {});
     if (ik) idem.set(ik, { fp: idem.get(ik).fp, at: clock().getTime(), status: out.status, body: payload, headers });
-    if (write && caller) audit("api.write", { ns: caller.ns, method: req.method, route: r.path, status: out.status, result: "ok" });
-    // conditional GET on single resources
-    if (req.method === "GET" && headers.ETag && req.headers["if-none-match"] && String(req.headers["if-none-match"]).split(",").map(x => x.trim().replace(/^W\//, "")).includes(headers.ETag)) return send(res, 304, null, { ETag: headers.ETag, "Cache-Control": "no-store" });
+    written(out.status, "ok");
+    if (unchanged(req, headers.ETag)) return send(res, 304, null, { ETag: headers.ETag, "Cache-Control": "no-store" });
     return send(res, out.status, payload, headers);
+  }
+  const isWrite = req => req.method === "POST" || req.method === "PATCH" || req.method === "DELETE";
+  /** One request, in order: its route, its caller, its body, its idempotency key, its handler. A step refuses by throwing. */
+  async function answer(req, res, url, limits) {
+    const { route: r, params } = routeOf(req, url);
+    const caller = r.open ? null : await callerOf(req, res, limits);
+    let raw = Buffer.alloc(0);
+    if (isWrite(req)) { try { raw = await readBody(req, config.maxJsonBody || 2 * 1024 * 1024); } catch (e) { return e && e.status === 413 ? problem(res, req, 413, "payload_too_large", "the request body is too large") : fail(res, req, e); } }
+    const { ik, had } = isWrite(req) ? claimKey(req, url, caller, raw) : { ik: null };
+    if (had) return send(res, had.status, had.body, Object.assign({}, had.headers, { "Idempotent-Replayed": "true" }));
+    return run(req, res, r, { req, raw, who: caller, params, q: Object.fromEntries(url.searchParams), url, ifMatch: req.headers["if-match"] }, ik);
+  }
+  async function route(req, res, url, { authFailed = null, throttled = null } = {}) {
+    for (const [k, v] of Object.entries(cors(req))) res.setHeader(k, v);
+    if (!enabled) return problem(res, req, 404, "not_found", "the public API is not turned on on this server (TRELLIS_SYNC_PUBLIC_API=1)");
+    if (req.method === "OPTIONS") return send(res, 204, null);
+    try { return await answer(req, res, url, { authFailed, throttled }); } catch (e) {
+      if (e instanceof Refusal) return problem(res, req, e.status, e.code, e.message, null, e.headers);
+      throw e;
+    }
   }
   return { enabled, route, touch, ROUTES, SCOPES, fail };
 }
