@@ -99,8 +99,9 @@ const within = (lo, hi) => v => fin(v, lo, hi);
 const wholeWithin = (lo, hi) => v => Number.isInteger(v) && v >= lo && v <= hi;
 /** @type {(max: number) => (v: any) => boolean} */
 const textUpTo = max => v => str(v, max);
-const isId = (/** @type {any} */ v) => typeof v === "string" && ID_RE.test(v);
-const isOrderKey = (/** @type {any} */ v) => typeof v === "string" && KEY_RE.test(v);
+const textLike = (/** @type {RegExp} */ re) => (/** @type {any} */ v) => typeof v === "string" && re.test(v);
+const isId = textLike(ID_RE);
+const isOrderKey = textLike(KEY_RE);
 const isBool = (/** @type {any} */ v) => typeof v === "boolean";
 const isWebAddress = (/** @type {any} */ v) => typeof v === "string" && v.length <= 2000 && /^https:\/\/[^\s"'<>]+$/.test(v);
 /** The points of a stroke: pairs of finite numbers, at most MAX_POINTS of them. @type {Rule} */
