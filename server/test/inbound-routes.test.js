@@ -7,7 +7,7 @@
           register, and every /v1 entry's family still exists in the source.
    IG-02  every literal path segment a route handler compares against (seg[i] / sub[i] in the /v1 modules, part[i] in the
           administration and account modules, p === "/…" and startsWith("/…") in src/app.js and src/request-stages.js) appears in an entry of its
-          surface: a handler branch with no declared route would be unreachable, and the builder notices here.
+          surface (the rows of the route tables: router-rows.test.js RRW-01): a handler branch with no declared route would be unreachable, and the builder notices here.
    IG-03  every entry declares what it takes: a write method has a body declaration (NONE, json, raw, message, alt), a
           query of "*" and every raw body carry a reason (spec.why), every passthrough schema names its reason.
    IG-04  every entry is reachable: a sample path built from its pattern matches that entry (no earlier entry shadows it
