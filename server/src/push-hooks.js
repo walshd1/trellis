@@ -30,7 +30,8 @@
  * incoming) first passes the hosted-service abuse check when src/app.js set one (setAbuseGate; TRELLIS_SYNC_ABUSE=1).
  * Public: POST /push/action/<token>, POST /hooks/in/<secret>, POST /slack/in/<secret>.
  * Loaded by: src/compose.js (createPushHooks). Tests: server/test/d-integrations.test.js, push-reminders-e2e.test.js,
- * redteam-r11.test.js, redteam-r12.test.js, inert-capture.test.js, abuse-publish.test.js, bus-wiring.test.js.
+ * redteam-r11.test.js, redteam-r12.test.js, inert-capture.test.js, abuse-publish.test.js, bus-wiring.test.js, router-rows.test.js
+ * (the rows of pushHookRoutes).
  */
 const fs = require("node:fs");
 const { safeJsonParse, requestContext } = require("./security"); // safe JSON (app/lib/sync-merge.js safeJSON); the request context (the subscribing device)
@@ -51,6 +52,7 @@ const { digestOf, reminderTimes, openTask } = require("./integrations");
 const { cleanPrefs, pushReminderTimes } = require("./push-reminders");
 const { inertImages } = require("./email-in");
 const { CTRL_TEXT } = require("./inbound");
+const { createRouteTable } = require("./route-table");
 
 const { pad, ymd: localDay, stamp: localIso } = T.Engine; // local wall-clock "YYYY-MM-DD" and "YYYY-MM-DDTHH:MM", as the app writes them
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -61,6 +63,31 @@ const { isDone } = T;
 const DEFAULT = () => ({ push: { subs: [], sent: {} }, hooks: { out: [], queue: [], index: null, log: [], before: null }, slack: { url: "", digest: false, time: "08:00", lastDigest: null, lastError: null, reminders: false, sent: {}, signingSecret: "" } });
 const BEFORE_DEADLINE_MS = 3000; // round 3: every batch of one write must be answered within this, or the write is refused (503)
 const BEFORE_BATCH = 50, BEFORE_MAX = 500; // changes per hook call; changes per client request (more: refused, 413; server producers split, src/integrations.js)
+
+/** The rows of /v1/push, /v1/hooks and /v1/plugins/fetch. Members and API tokens never get here (src/space-authz.js POLICY,
+ *  src/auth.js checkScope). h: the handlers of createPushHooks. */
+const pushHookRoutes = h => [
+  { on: "GET push", run: h.showPush },
+  { on: "POST push/subscriptions", run: h.subscribe },
+  { on: "DELETE push/subscriptions", run: h.unsubscribeEndpoint },
+  { on: "DELETE push/subscriptions/:id", run: h.unsubscribeId },
+  { on: "POST push/test", run: h.testPush },
+  { on: "GET hooks", run: h.showHooks },
+  { on: "PATCH|PUT hooks", run: h.changeHooks },
+  { on: "POST hooks/test", run: h.testOutgoing },
+  { on: "GET hooks/before", run: h.showBefore },
+  { on: "PUT|PATCH hooks/before", run: h.setBefore },
+  { on: "DELETE hooks/before", run: h.removeBefore },
+  { on: "POST hooks/incoming", run: h.newIncoming },
+  { on: "DELETE hooks/incoming/:id", run: h.revokeIncoming },
+  { on: "POST hooks/slack/test", run: h.sendDigest },
+  { on: "POST hooks/slack/send", run: h.sendToSlack },
+  { on: "GET hooks/slack/capture", run: h.showSlackCapture },
+  { on: "POST hooks/slack/capture", run: h.newSlackCapture },
+  { on: "DELETE hooks/slack/capture", run: h.revokeSlackCapture },
+  { on: "POST hooks/flush", run: h.flushNow },
+  { on: "POST plugins/fetch", run: h.downloadPlugin },
+];
 
 function createPushHooks({ store, service, config, clock = () => new Date(), logger = null, fetchImpl = null, icsFetcher = null, lookup = null, bus = null }) {
   const nsSet = () => new Set(config.tokenHashes || config.tokens.map(sha256));
@@ -380,46 +407,68 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
       queued: c.hooks.queue.length, incoming, slack: { configured: !!c.slack.url, digest: !!c.slack.digest, time: c.slack.time, lastDigest: c.slack.lastDigest || null, lastError: c.slack.lastError || null, reminders: !!c.slack.reminders, capture: !!c.slack.signingSecret }, deliveries: c.hooks.log.slice(0, 20) }, extra);
   }
   let abuseGate = null; // async fn(ns), rejects with the refusal: set by src/app.js (setAbuseGate) when the abuse controls exist
+  /** A webhook's signing secret: the one sent (16 characters or more), else the one it has, else (or when rotated) a new one. */
+  function secretFor(h, prev) {
+    const secret = typeof h.secret === "string" && h.secret.length >= 16 ? h.secret.slice(0, 200) : prev ? prev.secret : null;
+    return !secret || h.rotateSecret ? "whsec_" + crypto.randomBytes(24).toString("base64url") : secret;
+  }
+  /** What a webhook keeps of its record (prev: null when it is new). One that is turned on again starts with no failures. */
+  function historyOf(prev, active) {
+    if (!prev) return { kept: {}, failStreak: 0, last: { lastAt: null, lastStatus: null, lastError: null } };
+    return { kept: !active && prev.disabledAt ? { disabledAt: prev.disabledAt, disabledReason: prev.disabledReason } : {},
+      failStreak: active && prev.active === false ? 0 : prev.failStreak || 0, last: { lastAt: prev.lastAt, lastStatus: prev.lastStatus, lastError: prev.lastError } };
+  }
+  /** One entry of `outgoing` as it is stored: prev (the webhook with its id, or null) changed by what h says. A new secret
+   *  goes into secrets ({id: secret}), to be shown once. */
+  async function outgoingHook(ns, h, prev, secrets) {
+    if (!prev && abuseGate) await abuseGate(ns); // a new webhook: the hosted-service abuse check (src/app.js, TRELLIS_SYNC_ABUSE)
+    const url = h && h.url ? await checkTarget(h.url) : prev && prev.url;
+    if (!url) throw new HttpError(400, "each webhook needs a url");
+    const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
+    if (!events.length) throw new HttpError(400, `events must list some of ${EVENTS.join(", ")}`);
+    const secret = secretFor(h, prev);
+    const id = prev ? prev.id : crypto.randomUUID();
+    if (!prev || secret !== prev.secret) secrets[id] = secret;
+    const active = h.active === undefined && prev ? prev.active !== false : h.active !== false; // wave Q: an id-only entry keeps its state
+    const { kept, failStreak, last } = historyOf(prev, active);
+    return { id, url, events, active, ...kept, failStreak, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, ...last };
+  }
+  /** Replace the webhooks of cc by the list sent → whether any of them is on. */
+  async function setOutgoing(ns, cc, list, secrets) {
+    if (list.length > 10) throw new HttpError(400, "at most 10 outgoing webhooks");
+    const next = [];
+    for (const h of list) next.push(await outgoingHook(ns, h, cc.hooks.out.find(x => h && x.id === h.id) || null, secrets));
+    cc.hooks.out = next;
+    cc.hooks.queue = cc.hooks.queue.filter(q => next.some(h => h.id === q.hookId));
+    const any = next.some(h => h.active !== false);
+    if (!any) cc.hooks.index = null;
+    return any;
+  }
+  /** Slack's signing secret as typed ("": none), or 400. */
+  function signingSecretOf(v0) {
+    const v = String(v0 || "").trim();
+    if (v && !/^[A-Za-z0-9]{16,128}$/.test(v)) throw new HttpError(400, "slack.signingSecret must be the app's signing secret (Slack app → Basic Information → App Credentials)");
+    return v;
+  }
+  /** Change the Slack settings that s names. */
+  async function setSlack(cc, s) {
+    if ("url" in s) cc.slack.url = s.url ? await checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
+    if ("url" in s && !s.url) cc.slack.reminders = false;
+    if ("digest" in s) cc.slack.digest = !!s.digest;
+    if ("reminders" in s) cc.slack.reminders = !!s.reminders;
+    if ("signingSecret" in s) cc.slack.signingSecret = signingSecretOf(s.signingSecret);
+    if (cc.slack.reminders && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on Slack reminders");
+    if ("time" in s) { if (!TIME_RE.test(String(s.time))) throw new HttpError(400, "slack.time must be HH:MM"); cc.slack.time = s.time; }
+    if (cc.slack.digest && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on the Slack digest");
+  }
+  /** PATCH /v1/hooks {outgoing?, slack?} → {c: the stored state, secrets: the new signing secrets by webhook id}. */
   async function patchHooks(ns, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
     const secrets = {};
     let seed = false;
-    const c = await update(ns, async cc => {
-      if (Array.isArray(body.outgoing)) {
-        if (body.outgoing.length > 10) throw new HttpError(400, "at most 10 outgoing webhooks");
-        const next = [];
-        for (const h of body.outgoing) {
-          const prev = cc.hooks.out.find(x => h && x.id === h.id) || null;
-          if (!prev && abuseGate) await abuseGate(ns); // a new webhook: the hosted-service abuse check (src/app.js, TRELLIS_SYNC_ABUSE)
-          const url = h && h.url ? await checkTarget(h.url) : prev && prev.url;
-          if (!url) throw new HttpError(400, "each webhook needs a url");
-          const events = Array.isArray(h.events) ? h.events.filter(e => EVENTS.includes(e)) : prev ? prev.events : EVENTS;
-          if (!events.length) throw new HttpError(400, `events must list some of ${EVENTS.join(", ")}`);
-          let secret = prev ? prev.secret : null;
-          if (typeof h.secret === "string" && h.secret.length >= 16) secret = h.secret.slice(0, 200);
-          if (!secret || h.rotateSecret) secret = "whsec_" + crypto.randomBytes(24).toString("base64url");
-          const id = prev ? prev.id : crypto.randomUUID();
-          if (!prev || secret !== prev.secret) secrets[id] = secret;
-          const active = h.active === undefined && prev ? prev.active !== false : h.active !== false; // wave Q: an id-only entry keeps its state
-          const kept = prev && !active && prev.disabledAt ? { disabledAt: prev.disabledAt, disabledReason: prev.disabledReason } : {};
-          next.push({ id, url, events, active, ...kept, failStreak: prev && !(active && prev.active === false) ? prev.failStreak || 0 : 0, label: h.label ? String(h.label).slice(0, 80) : prev ? prev.label || null : null, secret, lastAt: prev ? prev.lastAt : null, lastStatus: prev ? prev.lastStatus : null, lastError: prev ? prev.lastError : null });
-        }
-        cc.hooks.out = next;
-        cc.hooks.queue = cc.hooks.queue.filter(q => next.some(h => h.id === q.hookId));
-        seed = next.some(h => h.active !== false);
-        if (!seed) cc.hooks.index = null;
-      }
-      if (body.slack && typeof body.slack === "object") {
-        const s = body.slack;
-        if ("url" in s) cc.slack.url = s.url ? await checkTarget(s.url, { httpsOnly: true, what: "Slack webhook" }) : "";
-        if ("url" in s && !s.url) cc.slack.reminders = false;
-        if ("digest" in s) cc.slack.digest = !!s.digest;
-        if ("reminders" in s) cc.slack.reminders = !!s.reminders;
-        if ("signingSecret" in s) { const v = String(s.signingSecret || "").trim(); if (v && !/^[A-Za-z0-9]{16,128}$/.test(v)) throw new HttpError(400, "slack.signingSecret must be the app's signing secret (Slack app → Basic Information → App Credentials)"); cc.slack.signingSecret = v; }
-        if (cc.slack.reminders && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on Slack reminders");
-        if ("time" in s) { if (!TIME_RE.test(String(s.time))) throw new HttpError(400, "slack.time must be HH:MM"); cc.slack.time = s.time; }
-        if (cc.slack.digest && !cc.slack.url) throw new HttpError(400, "set slack.url before turning on the Slack digest");
-      }
+    await update(ns, async cc => {
+      if (Array.isArray(body.outgoing)) seed = await setOutgoing(ns, cc, body.outgoing, secrets);
+      if (body.slack && typeof body.slack === "object") await setSlack(cc, body.slack);
     });
     if (seed) { // start the event index from the current tasks, so turning hooks on doesn't replay the whole library
       let snap = null; try { snap = (await service.getPlain(ns)).snapshot; } catch { snap = null; }
@@ -667,58 +716,69 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   }
 
   /* ---------- REST ---------- */
+  const bodyOf = ({ req, readJson }) => readJson(req, config.maxJsonBody);
+  const incoming = async ns => store.listSecrets(ns, "hookin");
+  /** POST push/subscriptions: this device's push subscription, added or renewed. */
+  async function subscribe(x) {
+    const { res, ns, base } = x;
+    const sub = await cleanSub(await bodyOf(x), base);
+    const c = await update(ns, cc => {
+      const ex = cc.push.subs.find(s => s.endpoint === sub.endpoint);
+      const rc = requestContext.getStore(); const dev = rc && rc.deviceId ? rc.deviceId : null; // the device credential that subscribed (src/devices.js): its pushes end with it
+      if (ex) Object.assign(ex, sub, dev ? { dev } : {}); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub, dev ? { dev } : {})); }
+    });
+    return send(res, 201, Object.assign(pushView(c), { id: c.push.subs.find(s => s.endpoint === sub.endpoint).id }));
+  }
+  /** Remove the subscriptions that gone(sub) picks → the push view with how many went. */
+  async function unsubscribe({ res, ns }, gone) {
+    let n = 0;
+    const c = await update(ns, cc => { const before = cc.push.subs.length; cc.push.subs = cc.push.subs.filter(s => !gone(s)); n = before - cc.push.subs.length; });
+    return send(res, 200, Object.assign(pushView(c), { removed: n }));
+  }
+  /** POST push/test. */
+  async function testPush({ res, ns }) {
+    const c = await load(ns); if (!c.push.subs.length) throw new HttpError(400, "no device is subscribed");
+    const L = c.push.subs[0].labels || {};
+    return send(res, 200, await pushTo(ns, c.push.subs, { title: "Trellis", body: L.reminder ? `${L.reminder}: test` : "Test notification from your Trellis Sync server", tag: "trellis-test" }, clock()));
+  }
+  /** PATCH / PUT hooks. */
+  async function changeHooks(x) {
+    const { res, ns } = x, { c, secrets } = await patchHooks(ns, await bodyOf(x));
+    return send(res, 200, hooksView(c, await incoming(ns), { secrets }));
+  }
+  /** POST hooks/incoming: a new incoming webhook; its address is shown once. */
+  async function newIncoming(x) {
+    const { res, ns, base } = x, b = await bodyOf(x);
+    if (abuseGate) await abuseGate(ns); // a new incoming webhook: the same abuse check as a new outgoing one
+    const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });
+    return send(res, 201, { id: entry.id, label: entry.label, url: `${base}/hooks/in/${secret}`, createdAt: entry.createdAt });
+  }
+  /* hooks/slack/capture: the secret address Slack posts commands and message actions to. */
+  async function showSlackCapture({ res, ns }) { const l = await store.listSecrets(ns, "slackin"); return send(res, 200, { capture: l.length ? { createdAt: l[0].createdAt } : null }); }
+  async function newSlackCapture({ res, ns, base }) { const { secret, entry } = await store.createSecret(ns, "slackin", { replace: true, prefix: "tslk_" }); return send(res, 201, { url: `${base}/slack/in/${secret}`, createdAt: entry.createdAt }); }
+
+  const table = createRouteTable(pushHookRoutes({
+    subscribe, testPush, changeHooks, newIncoming, showSlackCapture, newSlackCapture,
+    showPush: async ({ res, ns }) => send(res, 200, pushView(await load(ns))),
+    unsubscribeEndpoint: async x => { const { endpoint } = await bodyOf(x); return unsubscribe(x, s => !!endpoint && s.endpoint === endpoint); },
+    unsubscribeId: x => unsubscribe(x, s => s.id === x.params.id),
+    showHooks: async ({ res, ns }) => send(res, 200, hooksView(await load(ns), await incoming(ns))),
+    testOutgoing: async x => send(x.res, 200, await testHook(x.ns, (await bodyOf(x)).id)),
+    showBefore: async ({ res, ns }) => send(res, 200, { before: beforeView(await beforeOf(ns)) }),
+    setBefore: async x => send(x.res, 200, await patchBefore(x.ns, await bodyOf(x))),
+    removeBefore: async ({ res, ns }) => send(res, 200, await patchBefore(ns, { url: null })),
+    revokeIncoming: async ({ res, ns, params }) => send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "hookin", params.id) }),
+    sendDigest: async ({ res, ns }) => send(res, 200, await slackDigest(ns)),
+    sendToSlack: async x => send(x.res, 200, await slackSend(x.ns, await bodyOf(x))),
+    revokeSlackCapture: async ({ res, ns }) => send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "slackin") }),
+    flushNow: async ({ res, ns }) => send(res, 200, { attempted: await flush(ns) }),
+    downloadPlugin: async x => send(x.res, 200, await fetchPlugin((await bodyOf(x)).url)),
+  }));
+  /** /v1/push…, /v1/hooks… and /v1/plugins/fetch for the library (src/handlers/integrations.js). */
   async function route(req, res, { seg, M, ns, readJson, base }) {
-    if (seg[0] === "push") {
-      if (seg.length === 1 && M === "GET") return send(res, 200, pushView(await load(ns)));
-      if (seg[1] === "subscriptions" && seg.length === 2 && M === "POST") {
-        const sub = await cleanSub(await readJson(req, config.maxJsonBody), base);
-        const c = await update(ns, cc => {
-          const ex = cc.push.subs.find(s => s.endpoint === sub.endpoint);
-          const rc = requestContext.getStore(); const dev = rc && rc.deviceId ? rc.deviceId : null; // the device credential that subscribed (src/devices.js): its pushes end with it
-          if (ex) Object.assign(ex, sub, dev ? { dev } : {}); else { if (cc.push.subs.length >= 20) throw new HttpError(409, "at most 20 devices"); cc.push.subs.push(Object.assign({ id: crypto.randomUUID(), createdAt: clock().toISOString() }, sub, dev ? { dev } : {})); }
-        });
-        return send(res, 201, Object.assign(pushView(c), { id: c.push.subs.find(s => s.endpoint === sub.endpoint).id }));
-      }
-      if (seg[1] === "subscriptions" && M === "DELETE") {
-        const body = seg.length === 2 ? await readJson(req, config.maxJsonBody) : {};
-        let n = 0;
-        const c = await update(ns, cc => { const before = cc.push.subs.length; cc.push.subs = cc.push.subs.filter(s => !(s.id === seg[2] || (body.endpoint && s.endpoint === body.endpoint))); n = before - cc.push.subs.length; });
-        return send(res, 200, Object.assign(pushView(c), { removed: n }));
-      }
-      if (seg[1] === "test" && M === "POST") {
-        const c = await load(ns); if (!c.push.subs.length) throw new HttpError(400, "no device is subscribed");
-        const L = c.push.subs[0].labels || {};
-        return send(res, 200, await pushTo(ns, c.push.subs, { title: "Trellis", body: L.reminder ? `${L.reminder}: test` : "Test notification from your Trellis Sync server", tag: "trellis-test" }, clock()));
-      }
-      throw new HttpError(404, "not found");
-    }
-    if (seg[0] === "hooks") {
-      const incoming = async () => store.listSecrets(ns, "hookin");
-      if (seg.length === 1 && M === "GET") return send(res, 200, hooksView(await load(ns), await incoming()));
-      if (seg.length === 1 && (M === "PATCH" || M === "PUT")) { const { c, secrets } = await patchHooks(ns, await readJson(req, config.maxJsonBody)); return send(res, 200, hooksView(c, await incoming(), { secrets })); }
-      if (seg[1] === "test" && M === "POST") { const b = await readJson(req, config.maxJsonBody); return send(res, 200, await testHook(ns, b.id)); }
-      if (seg[1] === "before" && seg.length === 2 && M === "GET") return send(res, 200, { before: beforeView(await beforeOf(ns)) });
-      if (seg[1] === "before" && seg.length === 2 && (M === "PUT" || M === "PATCH")) return send(res, 200, await patchBefore(ns, await readJson(req, config.maxJsonBody)));
-      if (seg[1] === "before" && seg.length === 2 && M === "DELETE") return send(res, 200, await patchBefore(ns, { url: null }));
-      if (seg[1] === "incoming" && seg.length === 2 && M === "POST") {
-        const b = await readJson(req, config.maxJsonBody);
-        if (abuseGate) await abuseGate(ns); // a new incoming webhook: the same abuse check as a new outgoing one
-        const { secret, entry } = await store.createSecret(ns, "hookin", { label: b.label || null, prefix: "thin_", max: 10 }).catch(e => { if (e.status === 409) throw new HttpError(409, "at most 10 incoming webhooks"); throw e; });
-        return send(res, 201, { id: entry.id, label: entry.label, url: `${base}/hooks/in/${secret}`, createdAt: entry.createdAt });
-      }
-      if (seg[1] === "incoming" && seg.length === 3 && M === "DELETE") return send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "hookin", seg[2]) });
-      if (seg[1] === "slack" && seg[2] === "test" && M === "POST") return send(res, 200, await slackDigest(ns));
-      if (seg[1] === "slack" && seg[2] === "send" && M === "POST") return send(res, 200, await slackSend(ns, await readJson(req, config.maxJsonBody)));
-      if (seg[1] === "slack" && seg[2] === "capture" && seg.length === 3) { // the secret address Slack posts commands and message actions to
-        if (M === "GET") { const l = await store.listSecrets(ns, "slackin"); return send(res, 200, { capture: l.length ? { createdAt: l[0].createdAt } : null }); }
-        if (M === "POST") { const { secret, entry } = await store.createSecret(ns, "slackin", { replace: true, prefix: "tslk_" }); return send(res, 201, { url: `${base}/slack/in/${secret}`, createdAt: entry.createdAt }); }
-        if (M === "DELETE") return send(res, 200, { ok: true, revoked: await store.revokeSecret(ns, "slackin") });
-      }
-      if (seg[1] === "flush" && M === "POST") return send(res, 200, { attempted: await flush(ns) });
-      throw new HttpError(404, "not found");
-    }
-    if (seg[0] === "plugins" && seg[1] === "fetch" && M === "POST") { const b = await readJson(req, config.maxJsonBody); return send(res, 200, await fetchPlugin(b.url)); }
-    throw new HttpError(404, "not found");
+    const hit = table.find(M, seg);
+    if (!hit) throw new HttpError(404, "not found");
+    return hit.route.run({ req, res, ns, readJson, base, params: hit.params });
   }
 
   /** Public endpoints (no bearer token): push actions and incoming webhooks. → true when handled. */
@@ -796,4 +856,4 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   return { stats, setAbuseGate: fn => { abuseGate = typeof fn === "function" ? fn : null; }, patchHooks, testHook, resetFailures, route, publicRoute, tick, start, stop, load, flush, idle, keys, cleanSub, sendRaw, pushNotice, actionToken, pushAction, diffEvents, sign, slackText, slackVerify, slackPlain, EVENTS };
 }
 
-module.exports = { createPushHooks, EVENTS, dropTrailingSlash };
+module.exports = { createPushHooks, pushHookRoutes, EVENTS, dropTrailingSlash };

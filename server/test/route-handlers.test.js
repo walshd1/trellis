@@ -5,12 +5,12 @@
  * only an authenticated /v1 entry can have one, and only one; v1 looks it up after every check, so 401, 403 and the gate's
  * refusals still answer first. The routes moved so far answer as before, HEAD included: contexts, people and search here, events, presence and attachments (RH-06, with the blob PUT order), sync, live and spaces (RH-07), devices, connectors, models, workspace and oauth (RH-08), areas, capture, the web tools and the integrations (RH-09),
  * records and secrets in rest.test.js, recovery-signin.test.js, mcp-keys.test.js and the rest of the suite.
- * Ids: RH-01 to RH-09.
+ * Ids: RH-01 to RH-10.
  */
 const test = require("node:test");
 const assert = require("node:assert");
 const I = require("../src/inbound");
-const { createHandlerRegistry } = require("../src/route-handlers");
+const { createHandlerRegistry, byMethod } = require("../src/route-handlers");
 const { buildRoutes, MESSAGES } = require("../src/inbound-routes");
 const { startApp, startSpaces, TOKEN_A } = require("./helpers");
 
@@ -197,4 +197,11 @@ test("RH-09 areas and sections, capture, the web tools and the integrations answ
     const plain = await h.api("POST", "/v1/capture", { raw: "call Sam", headers: { "Content-Type": "text/plain" } });
     assert.strictEqual(plain.status, 201, plain.text);
   } finally { await h.close(); }
+});
+
+test("RH-10 byMethod gives each method its own handler and refuses every other, HEAD included", async () => {
+  const h = byMethod({ GET: async (req, res, c) => "read " + c.ns, POST: async () => "made" }, 405, "method not allowed");
+  assert.strictEqual(await h({}, {}, { M: "GET", ns: "n" }), "read n");
+  assert.strictEqual(await h({}, {}, { M: "POST" }), "made");
+  for (const M of ["HEAD", "DELETE", "constructor", "toString"]) assert.throws(() => h({}, {}, { M }), e => e.status === 405 && e.message === "method not allowed", M);
 });

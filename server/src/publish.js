@@ -324,14 +324,19 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
 .kb{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;padding-bottom:8px}.kc{flex:0 0 260px;background:var(--soft);border-radius:8px;padding:8px}.kc h2{font-size:15px;margin:0 0 8px}.kc .it{background:var(--bg)}
 .ia{display:flex;flex-direction:column;gap:6px;margin-top:6px}.vote button{padding:4px 10px;font-size:13px}.talk summary{font-weight:400;font-size:13px;color:var(--accent)}.cm{border-top:1px solid var(--line);padding-top:6px;margin-top:6px;font-size:14px}.cm p{margin:2px 0 0}.cmf{gap:8px;margin-top:8px}.cmf button{padding:6px 12px}
 @media (max-width:480px){.kc{flex-basis:80vw}}`;
+  const isForm = req => /^application\/x-www-form-urlencoded\b/i.test(String(req.headers["content-type"] || ""));
+  /** The fields of a posted form, or null when it is larger than FORM_MAX_BODY. */
+  async function readForm(req) {
+    let raw = ""; let size = 0; let big = false;
+    await new Promise((resolve, reject) => { req.on("data", c => { size += c.length; if (size > FORM_MAX_BODY) { big = true; req.resume(); } else raw += c.toString("utf8"); }); req.on("end", resolve); req.on("error", reject); });
+    return big ? null : new URLSearchParams(raw);
+  }
   /** A visitor's vote or comment on an interactive view (POST /p/<slug>). */
   async function visitorPost(req, res, it, ent, slugv, nonce, ip, answer) {
     if (!talkOn(it)) return answer(403, "Not open", "This page does not take votes or comments.");
-    if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers["content-type"] || ""))) return answer(415, "Not accepted", "Send it from the page.");
-    let raw = ""; let size = 0; let big = false;
-    await new Promise((resolve, reject) => { req.on("data", c => { size += c.length; if (size > FORM_MAX_BODY) { big = true; req.resume(); } else raw += c.toString("utf8"); }); req.on("end", resolve); req.on("error", reject); });
-    if (big) return answer(413, "Too long", "That is too long.");
-    const q = new URLSearchParams(raw); const a = q.get("a"); const k = String(q.get("k") || ""); const ia = it.doc.interact;
+    if (!isForm(req)) return answer(415, "Not accepted", "Send it from the page.");
+    const q = await readForm(req); if (!q) return answer(413, "Too long", "That is too long.");
+    const a = q.get("a"); const k = String(q.get("k") || ""); const ia = it.doc.interact;
     const back = sent => { res.writeHead(303, { Location: `/p/${slugv}${sent ? "?sent=" + sent : ""}#r-${k}`, "Cache-Control": "no-store", "Content-Length": "0" }); res.end(); return true; };
     const again = async (status, msg) => { const body = Buffer.from(htmlOf(it, nonce, slugv, msg, await loadTalk(ent.ns, it.id), ip)); res.writeHead(status, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; };
     if (!KEY_RE.test(k) || !(it.doc.keys || []).includes(k)) return answer(400, "Not found", "That item is not on this page.");
@@ -365,60 +370,81 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     if (full) return answer(507, "Full", "This page can't take more comments right now.");
     return back(ia.approve ? "held" : ""); // the page then thanks the visitor and says the comment waits for approval (FULL-PLANE bug 3)
   }
+  /** The stored item at a slug or custom address → {ent: its index entry, it: the item or null}, or null. */
+  async function storedAt(slugv) {
+    if (!SLUG_RE.test(slugv) && !ALIAS_RE.test(slugv)) return null;
+    const ent = (await loadIndex())[sha256(slugv)];
+    if (!ent || !/^[a-f0-9]{64}$/.test(ent.ns) || !ID_RE.test(ent.id)) return null;
+    return { ent, it: await readJsonFile(file(ent.ns, ent.id), null) };
+  }
+  const isCurrent = (it, slugv) => !!it && (it.slug === slugv || !!(it.alias && it.alias === slugv));
+  /** Whether slugv is an old custom address of a live item that has a new one (round 10). */
+  const isOldAlias = (it, slugv) => !!it && !!it.alias && !isCurrent(it, slugv) && Array.isArray(it.oldAliases) && it.oldAliases.includes(slugv);
+  /** A whole page; posts: whether it may post a form back to this server. */
+  function sendPage(req, res, status, html, nonce, posts) {
+    const body = Buffer.from(html);
+    res.writeHead(status, Object.assign(headers(nonce, posts), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
+    return true;
+  }
+  /** GET|HEAD of a live item: count the view and serve the page. */
+  async function servePage({ req, res, it, ent, slugv, nonce, ip }) {
+    const talks = talkOn(it);
+    const held = talks && it.doc.interact.approve && /[?&]sent=held(&|$)/.test(String(req.url || "")); // back from a comment that waits for approval
+    let html = htmlOf(it, nonce, slugv, held ? "Thanks, your comment was sent. It appears once the owner approves it." : "", talks ? await loadTalk(ent.ns, it.id) : null, ip);
+    if (config.abuseReports) html = html.replace("</footer>", ` · <a href="/p/${R.esc(slugv)}/report" rel="nofollow">Report abuse</a></footer>`); // package p-edge: src/edge-reports.js
+    // count the view before answering, so the owner's list never trails a view that has already been served
+    await store.withLock(lockKey("publish", ent.ns), async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
+    return sendPage(req, res, 200, html, nonce, it.kind === "form" || talks);
+  }
+  /** What is wrong with a form's answers (the first problem, as the visitor is told), or null. fields: one per doc field. */
+  function formProblem(doc, fields) {
+    const missing = doc.fields.find((f, k) => f.required && !fields[k].value);
+    if (missing) return `Fill in “${missing.label}”.`;
+    const badSel = doc.fields.find((f, k) => f.type === "select" && fields[k].value && !(f.options || []).includes(fields[k].value));
+    if (badSel) return `Pick one of the choices for “${badSel.label}”.`;
+    const badMail = doc.fields.find((f, k) => f.type === "email" && fields[k].value && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(fields[k].value));
+    return badMail ? `“${badMail.label}” is not an e-mail address.` : null;
+  }
+  /** Keep an answer: an Inbox task, or (the server cannot read an encrypted library) a waiting answer → false when full. */
+  async function keepAnswer(ent, it, sub) {
+    const { snapshot } = await store.read(ent.ns);
+    if (!(snapshot && snapshot.format === "trellis-sync-enc")) { await service.formIn(ent.ns, { form: it, sub }); return true; }
+    return store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return false; cur.push(sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return true; });
+  }
+  /** POST to a form: a visitor's answer. */
+  async function formPost({ req, res, it, ent, slugv, nonce, ip, answer }) {
+    if (postsPerIp.exceeded(ip + "|" + it.id) || postsPerForm.exceeded(it.id)) return answer(429, "Too many answers", "Too many answers were sent from here. Try again later.", { "Retry-After": "600" });
+    if (!isForm(req)) return answer(415, "Not accepted", "Send the form from its page.");
+    const q = await readForm(req); if (!q) return answer(413, "Too long", "The answer is too long.");
+    const again = msg => sendPage(req, res, 400, htmlOf(it, nonce, slugv, msg), nonce, true);
+    const done = () => sendPage(req, res, 200, shell(it.title, `<p class="notice" role="status">${R.esc(it.doc.done || "Thank you. Your answer was sent.")}</p>`, nonce), nonce, false);
+    if (q.get("website")) return done(); // honeypot: pretend it worked, keep nothing
+    const why = tokenOk(q.get("t"), slugv);
+    if (why) return again(why === "fast" ? "That was quick. Check your answer and send it again." : "This form was open too long. Send it again.");
+    const fields = it.doc.fields.map((f, k) => ({ label: f.label, type: f.type, role: f.role, value: str(q.get("f" + k), f.type === "textarea" ? 4000 : 1000).trim() }));
+    const problem = formProblem(it.doc, fields);
+    if (problem) return again(problem);
+    const sub = { id: crypto.randomBytes(9).toString("base64url"), at: now(), fields: fields.filter(f => f.value).map(({ label, value, role }) => (role ? { label, value, role } : { label, value })) };
+    if (!(await keepAnswer(ent, it, sub))) return answer(507, "Form is full", "This form can't take more answers right now.");
+    return done();
+  }
   /** GET|HEAD|POST /p/<slug>. Returns false when the path is not a publication path. */
   async function publicRoute(req, res, p, { ip, throttled, authFailed }) {
     const m = /^\/p\/([^/]+)\/?$/.exec(p); if (!m) return false;
-    const nonce = crypto.randomBytes(16).toString("base64");
+    const nonce = crypto.randomBytes(16).toString("base64"), slugv = m[1];
     const answer = (status, title, text, extra = {}) => { const body = Buffer.from(shell(title, `<p class="notice">${R.esc(text)}</p>`, nonce)); res.writeHead(status, Object.assign(headers(nonce, false), { "Content-Length": String(body.length) }, extra)); res.end(req.method === "HEAD" ? undefined : body); return true; };
     if (off) return answer(404, "Not found", "There is nothing here.");
     if (throttled()) return answer(429, "Too many requests", "Too many requests. Try again later.", { "Retry-After": "600" });
     if (viewsPerIp.exceeded(ip)) return answer(429, "Too many requests", "Too many requests. Try again later.", { "Retry-After": "60" });
-    const slugv = m[1];
-    if (!SLUG_RE.test(slugv) && !ALIAS_RE.test(slugv)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
-    const ent = (await loadIndex())[sha256(slugv)];
-    if (!ent || !/^[a-f0-9]{64}$/.test(ent.ns) || !ID_RE.test(ent.id)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
-    const it = await readJsonFile(file(ent.ns, ent.id), null);
-    // an old custom address of a live item: a permanent redirect to its current one (round 10)
-    if (it && it.alias && it.slug !== slugv && it.alias !== slugv && Array.isArray(it.oldAliases) && it.oldAliases.includes(slugv) && (req.method === "GET" || req.method === "HEAD")) { res.writeHead(301, { Location: "/p/" + it.alias, "Cache-Control": "no-store", "Content-Length": "0", "Referrer-Policy": "no-referrer" }); res.end(); return true; }
-    if (!it || (it.slug !== slugv && !(it.alias && it.alias === slugv))) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
+    const { ent, it } = (await storedAt(slugv)) || {}, reads = req.method === "GET" || req.method === "HEAD";
+    if (reads && isOldAlias(it, slugv)) { res.writeHead(301, { Location: "/p/" + it.alias, "Cache-Control": "no-store", "Content-Length": "0", "Referrer-Policy": "no-referrer" }); res.end(); return true; }
+    if (!isCurrent(it, slugv)) { authFailed(); return answer(404, "Not found", "There is nothing here."); }
     if (it.expiresAt && it.expiresAt <= now()) { await remove(ent.ns, it); return answer(410, "Link expired", "This link has expired."); }
-    if (req.method === "GET" || req.method === "HEAD") {
-      const held = talkOn(it) && it.doc.interact.approve && /[?&]sent=held(&|$)/.test(String(req.url || "")); // back from a comment that waits for approval
-      let html = htmlOf(it, nonce, slugv, held ? "Thanks, your comment was sent. It appears once the owner approves it." : "", talkOn(it) ? await loadTalk(ent.ns, it.id) : null, ip);
-      if (config.abuseReports) html = html.replace("</footer>", ` · <a href="/p/${R.esc(slugv)}/report" rel="nofollow">Report abuse</a></footer>`); // package p-edge: src/edge-reports.js
-      const body = Buffer.from(html);
-      // count the view before answering, so the owner's list never trails a view that has already been served
-      await store.withLock(lockKey("publish", ent.ns), async () => { const cur = await readJsonFile(file(ent.ns, it.id), null); if (cur && (cur.slug === slugv || cur.alias === slugv)) { cur.views = (cur.views || 0) + 1; await atomicWrite(file(ent.ns, it.id), JSON.stringify(cur)); } }).catch(() => {});
-      res.writeHead(200, Object.assign(headers(nonce, it.kind === "form" || talkOn(it)), { "Content-Length": String(body.length) })); res.end(req.method === "HEAD" ? undefined : body);
-      return true;
-    }
+    if (reads) return servePage({ req, res, it, ent, slugv, nonce, ip });
     if (req.method !== "POST") { res.writeHead(405, { Allow: "GET, HEAD, POST" }); res.end(); return true; }
     if (it.kind === "view") return visitorPost(req, res, it, ent, slugv, nonce, ip, answer);
     if (it.kind !== "form") return answer(405, "Not a form", "This page does not take answers.");
-    if (postsPerIp.exceeded(ip + "|" + it.id) || postsPerForm.exceeded(it.id)) return answer(429, "Too many answers", "Too many answers were sent from here. Try again later.", { "Retry-After": "600" });
-    if (!/^application\/x-www-form-urlencoded\b/i.test(String(req.headers["content-type"] || ""))) return answer(415, "Not accepted", "Send the form from its page.");
-    let raw = ""; let size = 0; let big = false;
-    await new Promise((resolve, reject) => { req.on("data", c => { size += c.length; if (size > FORM_MAX_BODY) { big = true; req.resume(); } else raw += c.toString("utf8"); }); req.on("end", resolve); req.on("error", reject); });
-    if (big) return answer(413, "Too long", "The answer is too long.");
-    const q = new URLSearchParams(raw);
-    const done = () => { const msg = it.doc.done || "Thank you. Your answer was sent."; const body = Buffer.from(shell(it.title, `<p class="notice" role="status">${R.esc(msg)}</p>`, nonce)); res.writeHead(200, Object.assign(headers(nonce, false), { "Content-Length": String(body.length) })); res.end(body); return true; };
-    if (q.get("website")) return done(); // honeypot: pretend it worked, keep nothing
-    const why = tokenOk(q.get("t"), slugv);
-    if (why) { const body = Buffer.from(htmlOf(it, nonce, slugv, why === "fast" ? "That was quick. Check your answer and send it again." : "This form was open too long. Send it again.")); res.writeHead(400, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; }
-    const fields = it.doc.fields.map((f, k) => ({ label: f.label, type: f.type, role: f.role, value: str(q.get("f" + k), f.type === "textarea" ? 4000 : 1000).trim() }));
-    const missing = it.doc.fields.find((f, k) => f.required && !fields[k].value);
-    const badSel = it.doc.fields.find((f, k) => f.type === "select" && fields[k].value && !(f.options || []).includes(fields[k].value));
-    const badMail = it.doc.fields.find((f, k) => f.type === "email" && fields[k].value && !/^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(fields[k].value));
-    if (missing || badSel || badMail) { const body = Buffer.from(htmlOf(it, nonce, slugv, missing ? `Fill in “${missing.label}”.` : badSel ? `Pick one of the choices for “${badSel.label}”.` : `“${badMail.label}” is not an e-mail address.`)); res.writeHead(400, Object.assign(headers(nonce, true), { "Content-Length": String(body.length) })); res.end(body); return true; }
-    const sub = { id: crypto.randomBytes(9).toString("base64url"), at: now(), fields: fields.filter(f => f.value).map(({ label, value, role }) => (role ? { label, value, role } : { label, value })) };
-    const { snapshot } = await store.read(ent.ns);
-    if (snapshot && snapshot.format === "trellis-sync-enc") {
-      const full = await store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return true; cur.push(sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return false; });
-      if (full) return answer(507, "Form is full", "This form can't take more answers right now.");
-    } else {
-      await service.formIn(ent.ns, { form: it, sub });
-    }
-    return done();
+    return formPost({ req, res, it, ent, slugv, nonce, ip, answer });
   }
 
   /* ---------- package p-edge (src/edge-reports.js): abuse reports name an item by its link; an administrator unpublishes ---------- */
