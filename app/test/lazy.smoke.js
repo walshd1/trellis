@@ -2,10 +2,10 @@
  * settings decide what loads at start-up, idle or on a settings change, stubs load on first use, failures can be retried.
  * LZ-11: js/core/html-tag.js loads before a group's files. Uses app/test/fixtures/lazy-a.js and lazy-b.js as a test group. Run: node app/test/lazy.smoke.js (ONLY=LZ-03 runs one) */
 "use strict";
-const { browserType: chromium, appPath } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
+const { browserType: chromium, appPath, appUrl, serveApp } = require("./browser-lib.js"); // TRELLIS_BROWSER picks the engine (default chromium)
 const fs = require("fs");
 const path = require("path");
-const APP = "file://" + path.join(path.resolve(__dirname, ".."), "index.html");
+let base = ""; // the app over http on 127.0.0.1: WebKit lets no test answer a script of a file:// page
 const FIX = ["js/test-fixtures/lazy-a.js", "js/test-fixtures/lazy-b.js"];
 let n = 0; const fails = []; let browser;
 const ready = p => p.waitForFunction(() => typeof S !== "undefined" && S.ready, null, { timeout: 30000 });
@@ -16,12 +16,12 @@ const T = async (id, fn, o = {}) => {
   const ok = (c, m) => { n++; if (!c) throw new Error("check failed: " + m); console.log("  ok - " + id + ": " + m); };
   try {
     const p = await ctx.newPage(); p.errs = []; p.on("pageerror", e => p.errs.push(e.message));
-    p.loaded = []; p.on("request", r => { const f = appPath(r.url()); if (f) p.loaded.push(f); });
-    await p.route(/^https?:\/\//, r => r.abort());
+    p.loaded = []; p.on("request", r => { const f = appPath(r.url(), base); if (f) p.loaded.push(f); });
+    await p.route(/^https?:\/\/(?!127\.0\.0\.1:)/, r => r.abort());
     // the page loads scripts from the app's own folders only (js/security/no-code.js), so the fixtures answer under js/
     await p.route(/\/js\/test-fixtures\//, r => { const f = path.join(__dirname, "fixtures", path.basename(new URL(r.request().url()).pathname)); return fs.existsSync(f) ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.abort(); });
     if (o.init) await p.addInitScript(o.init);
-    await p.goto(APP + "#inbox"); await ready(p);
+    await p.goto(base + "/index.html#inbox"); await ready(p);
     const ev = (f, a) => p.evaluate(f, a); const wait = (ms = 150) => p.waitForTimeout(ms);
     await fn({ p, ok, ev, wait });
     ok(p.errs.length === 0, "no page errors" + (p.errs.length ? ": " + p.errs.join("; ") : ""));
@@ -31,7 +31,7 @@ const T = async (id, fn, o = {}) => {
 const tags = (ev, f) => ev(f => document.querySelectorAll(`script[src="${f}"]`).length, f);
 
 (async () => {
-  browser = await chromium.launch();
+  browser = await chromium.launch(); base = appUrl() || "http://127.0.0.1:" + (await serveApp(path.resolve(__dirname, ".."))).address().port;
 
   await T("LZ-01", async ({ ok, ev }) => {
     await ev(f => Lazy.group("lzt", { files: f }), FIX);

@@ -48,6 +48,7 @@ run(async () => {
     ok(/pics\.example/.test(box.label) && box.role === "button" && box.tab === 0, "the box names its site and takes the keyboard");
     await p.focus("#dimNote img"); await p.keyboard.press("Enter");
     await until(p, () => !document.querySelector("#dimNote img.dim-held"));
+    await until(p, () => [...document.querySelectorAll("#dimNote img")].every(i => i.complete && i.naturalWidth)); // the box goes before the picture is decoded
     ok((await wide(p, "#dimNote img")).every(w => w === 10), "both pictures of the site show at their own size: " + await wide(p, "#dimNote img"));
     ok(await p.evaluate(() => window.__dim.calls.filter(c => c[1]).length) === 1, "one question for the site");
     const srcs = await p.evaluate(() => [...document.querySelectorAll("#dimNote img")].map(i => i.getAttribute("src"))); ok(srcs.join() === [A, B].join(), "the addresses are unchanged");

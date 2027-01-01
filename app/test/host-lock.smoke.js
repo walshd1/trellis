@@ -68,7 +68,7 @@ const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/cs
       createTask({ title: "https://in-a-title.example/x", notes: "![](https://in-a-note.example/x.png)", status: "next" }); setSetting("zTest", { feeds: [{ url: "webcal://cal.example/a.ics" }], label: "https://label.example/", baseUrl: "javascript:alert(1)", serverUrl: "https://user:pw@api.example:8443/v1" });
       const r = HostLock._A.configured(); const o = HostLock._A.originOf; return { r, o: ["api.example.com", "https://a.b/c?d", "*.a.b", "localhost:8080", "", "javascript:x", "https://a.b; img-src *", "'self'", "*", "https://*", "data:x"].map(o) };
     });
-    ok(c.r.includes("https://cal.example") && c.r.includes("https://api.example:8443") && !c.r.some(x => /in-a-|label|javascript|user/.test(x)), "addresses in settings only: " + c.r);
+    ok(["https://cal.example", "https://api.example:8443"].every(x => new Set(c.r).has(x)) && !c.r.some(x => /in-a-|label|javascript|user/.test(x)), "addresses in settings only: " + c.r);
     ok(JSON.stringify(c.o) === JSON.stringify(["https://api.example.com", "https://a.b", "https://*.a.b", "https://localhost:8080", "", "", "", "https://'self'", "", "", ""].map(x => (x.includes("'") ? "" : x))), "only a host can enter the policy: " + c.o);
 
     id = "HL-05"; const q = await (await browser.newContext({ locale: "en-US" })).newPage(); q.on("pageerror", e => errs.push(e.message));
