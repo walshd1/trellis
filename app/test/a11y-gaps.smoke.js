@@ -147,8 +147,8 @@ const T = async (id, fn) => {
   await T("A11YG-04", async ({ p, ok, ev, wait }) => {
     const ids = await ev(() => { const a = createTask({ title: "Still open" }).id, b = createTask({ title: "Finished" }).id; go("inbox"); return { a, b }; });
     await wait(300);
-    await ev(id => document.querySelector(`#viewBody .row[data-id="${id}"]`).classList.add("is-done"), ids.b); // the class every done row carries
-    const ticks = () => ev(ids => Object.values(ids).map(id => getComputedStyle(document.querySelector(`#viewBody .row[data-id="${id}"] .check svg`)).visibility), ids);
+    /** Both ticks' visibility. The second row gets the class every done row carries in the same step, so a redraw cannot take it off in between. */
+    const ticks = () => ev(ids => { const row = id => document.querySelector(`#viewBody .row[data-id="${id}"]`); row(ids.b).classList.add("is-done"); return [ids.a, ids.b].map(id => getComputedStyle(row(id).querySelector(".check svg")).visibility); }, ids);
     await p.emulateMedia({ forcedColors: "active" });
     ok(await ev(() => matchMedia("(forced-colors: active)").matches), "forced colours are on");
     const on = await ticks();
@@ -166,6 +166,8 @@ const T = async (id, fn) => {
       await p.setViewportSize({ width, height: 844 }); await ev(() => { setNavOpen(false); go("inbox"); }); await wait(400);
       const closed = await stopsInMenu(12);
       ok(closed === 0, name + ": no Tab stop inside the closed menu: " + closed);
+      // a busy computer can reach the focus call before it has drawn a frame: the menu must take the focus from the first moment
+      ok(await ev(() => { const m = document.getElementById("side"); m.classList.add("open"); m.querySelector(".nav").focus(); const got = m.contains(document.activeElement); document.activeElement.blur(); m.classList.remove("open"); return got; }), name + ": the menu can take the focus the moment it opens"); await wait(400);
       await ev(() => setNavOpen(true)); await wait(400);
       ok(await inMenu(), name + ": opening the menu moves focus into it");
       await p.keyboard.press("Tab"); ok(await inMenu(), name + ": Tab moves on inside the open menu");
