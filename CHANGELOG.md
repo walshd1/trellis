@@ -17,6 +17,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   "Whole library".
 - **Desktop app: pictures from other sites** load only from sites you allowed, so a picture's address can't be used to send your
   data out.
+- **Only contact the places I use** (Settings → General, off by default): Trellis then sends nothing to, and loads no picture
+  from, any host that is not set up in your settings or on your own list.
+- **Server operators** can list the only hosts the server may contact (`TRELLIS_SYNC_OUTGOING_HOSTS`) and turn on an egress
+  policy in the Helm chart (`networkPolicy.egress`).
 
 ### Fixed
 - **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the

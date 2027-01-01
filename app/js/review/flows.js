@@ -297,6 +297,9 @@ const Flows = (() => {
 
   /* Check-ins and rewards (js/review/checkins.js, js/review/rewards.js; both off by default): a short question now and then that keeps the
      list true, and a garden that grows with finished tasks. Start-up keeps the Settings section's stub and the page's route. */
+  /* Only contact the places I use (js/security/host-lock.js): at start while it is on. */
+  Lazy.group("hostlock", { files: ["js/security/host-lock.js"], eagerWhen: s => s.hostLock, kb: 7, area: "security" });
+  Lazy.settings("hostlock", { id: "hl", title: () => LX("hl.title", "Where Trellis may connect") });
   Lazy.group("cues", { files: ["js/review/cue-card.js"], kb: 3, area: "review" });
   Lazy.group("checkins", { needs: ["cues"], files: ["js/review/checkin-core.js", "js/review/checkins.js", "js/review/checkin-desktop.js"], eagerWhen: s => s.checkinMode, kb: 27, area: "review" });
   Lazy.settings("checkins", { id: "ckn", title: () => LX("ckn.title", "Check-ins and rewards") }); SEC_CAT.ckn = "focus";

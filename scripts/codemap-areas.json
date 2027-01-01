@@ -2296,6 +2296,10 @@
    "area": "taskwarrior",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
   },
+  "js/security/host-lock.js": {
+   "area": "security",
+   "note": "New: the optional list of the only hosts the page may contact (HostLock), the \"hostlock\" Lazy group of js/review/flows.js."
+  },
   "js/review/cue-card.js": {
    "area": "review",
    "note": "New: the small card that check-ins and rewards speak through (CueCard), the \"cues\" Lazy group."

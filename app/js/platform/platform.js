@@ -168,6 +168,19 @@ const TrellisPlatform = (() => {
 
   /* ---------- native HTTP (no CORS in the apps) ---------- */
   const lowerKeys = h => Object.fromEntries(Object.entries(h || {}).map(([k, v]) => [k.toLowerCase(), String(v)]));
+  /** One request of the phone app. While "Only contact the places I use" is on (js/security/host-lock.js), every hop's host is
+   * checked first; a redirect is followed here (GET and HEAD, at most 5), without the credentials when the host changes. */
+  async function capRequest(CH, q, noRedirect) {
+    const locked = typeof S !== "undefined" && S.settings && S.settings.hostLock === true;
+    if (!locked) return CH.request(Object.assign(q, noRedirect ? { disableRedirects: true } : {}));
+    await Lazy.load("hostlock"); // eslint-disable-line no-undef
+    for (let hop = 0; ; hop++) {
+      HostLock.check(q.url); // eslint-disable-line no-undef
+      const r = await CH.request(Object.assign({}, q, { disableRedirects: true })), loc = r.status >= 300 && r.status < 400 && lowerKeys(r.headers).location;
+      if (!loc || noRedirect || hop >= 5 || !/^(GET|HEAD)$/.test(q.method)) return Object.assign(r, { url: q.url });
+      const next = new URL(loc, q.url); q = Object.assign({}, q, { url: next.href }, next.origin === new URL(q.url).origin ? {} : { headers: { Accept: lowerKeys(q.headers).accept || "*/*" } });
+    }
+  }
   /** An HTTP request that works in every build: the desktop app's http_request command, Capacitor's native HTTP, else
    * fetch. Resolves {status, headers (lower-case), text, url?}; credentials sent this way are taught to the redaction. */
   async function http(url, o = {}) {
@@ -177,7 +190,7 @@ const TrellisPlatform = (() => {
     if (e.tauri) { const r = await invoke("http_request", { method, url, headers, body }); return { status: r.status, headers: lowerKeys(r.headers), text: r.body }; }
     const CH = e.cap && capPlugin("CapacitorHttp");
     if (CH) {
-      const r = await CH.request(Object.assign({ url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect ? { disableRedirects: true } : {}));
+      const r = await capRequest(CH, { url, method, headers, data: body == null ? undefined : body, responseType: "text" }, o.noRedirect);
       return { status: r.status, headers: lowerKeys(r.headers), text: typeof r.data === "string" ? r.data : r.data == null ? "" : JSON.stringify(r.data), url: r.url || url }; // url: after redirects (NET-05)
     }
     const r = await fetch(url, { method, headers, body: body == null ? undefined : body });

@@ -1570,11 +1570,23 @@ fetches only from a host the person approved for pictures in a native dialog (`i
 `desktop.json`; every redirect hop too; the answer must be a picture). An approval for pictures opens nothing else. A
 picture nobody approved stays a box that names its site and asks when clicked. The note keeps the real address.
 
-**Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
-stays copied; an approved picture host sees what is asked of it. In a browser the page may still load images from any https
-host (stage 4).
+**Only contact the places I use** (Settings → General, off by default; `js/security/host-lock.js`). A second content policy
+is added to the page with only the hosts set up in settings and those the person added. Browsers apply the strictest of all
+policies and never drop one while the page is open, so requests, beacons, sockets, pictures, sounds and documents to any other
+host are refused even for script that edits the list or the policy tag. The phone app's own requests ask the same list
+before every hop. Refused hosts are shown with an Add button; the list stays on the device and never syncs.
 
-Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`.
+**Hosts the server may contact.** `TRELLIS_SYNC_OUTGOING_HOSTS` is checked in `safe-fetch.js`, before a name is looked up, for
+every outgoing request of a library, and for mail folders. The Helm chart's `networkPolicy.egress` lets pods reach DNS, each
+other and public addresses on named ports only. Both are off by default.
+
+**Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
+stays copied; an approved picture host sees what is asked of it. With the switch off, a browser page may load images from any
+host. With it on, script in the page can still make the browser open an address (no policy stops that), use WebRTC, or edit
+the stored list for the next start; in the phone app, script in the page can call the native request itself.
+
+Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`, `host-lock.smoke.js` HL-01 to HL-05, `outgoing-hosts.test.js` OUT-01 to
+OUT-04, `k8s.test.js` OOPS-K14.
 
 ## 6. Plug-in sandbox
 

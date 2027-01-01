@@ -1,6 +1,6 @@
 # Assumed breach: limiting what a break-in can take
 
-Status: **stages 1 to 3 and the desktop part of stage 4 are built**, the rest is design (January 2027). Section 1 describes
+Status: **stages 1 to 4 are built**, stages 5 and 6 are design (January 2027). Section 1 describes
 the state before them. [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
 keeps people out. This page starts from the opposite question: someone is already in. How much can they take, how far can
 they get, and how soon does the owner know?
@@ -65,7 +65,8 @@ Read from the code in January 2027. "Limits it" is what exists already.
 - **Browser:** at start the page adds a second content policy that lists only the hosts this person set up (sync server, AI
   provider, calendar, task sources). A browser policy can only be tightened, so script that arrives later cannot widen it
   for that page. Setting up a new host needs a reload.
-- **Mobile:** the native request path gets the desktop's approved-host rule (its current state is checked first).
+- **Mobile:** the native request path asks the same list. As built, browser and phone share one switch, off by default,
+  because pictures from other web sites in notes stop showing until their host is added.
 - **Server:** an optional list of hosts it may contact, applied in the one outgoing fetch (`safe-fetch.js`), and an optional
   egress policy in the Helm chart.
 - **Honest limit:** no browser policy stops a page from navigating to an address with data in it, and hostile script could
