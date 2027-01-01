@@ -5,14 +5,15 @@
  * Run: node app/test/search-regex.test.js */
 "use strict";
 const assert = require("node:assert");
+const { timeLimit } = require("./wait-lib.js");
 const { SearchQuery } = require("../js/notes/search-query.js");
 const doc = text => ({ kind: "note", title: "", text, tags: [] });
 
 /* SRX-01 */
 for (const [q, text] of [["/\\s*\\s*\\s*\\s*x/", " ".repeat(400)], ["/a.*b.*c.*d/", "ab".repeat(30000)], ["/foo.*bar/", "foo".repeat(20000)], ["/\\w{0,99}\\w{0,99}\\w{0,99}-/", "a".repeat(60000)]]) {
   const c = SearchQuery.compile(q), t = Date.now(); const hit = c.test(doc(text)), took = Date.now() - t;
-  assert.strictEqual(hit, false, q); assert.ok(took < 2000, q + " stopped after " + took + " ms");
-  const s = Date.now(); SearchQuery.snippet && SearchQuery.snippet(text, c.hl); assert.ok(Date.now() - s < 2000, q + ": highlighting stops too");
+  assert.strictEqual(hit, false, q); assert.ok(took < timeLimit(2000), q + " stopped after " + took + " ms");
+  const s = Date.now(); SearchQuery.snippet && SearchQuery.snippet(text, c.hl); assert.ok(Date.now() - s < timeLimit(2000), q + ": highlighting stops too");
 }
 const long = SearchQuery.compile("/\\s*\\s*\\s*\\s*x/"); long.test(doc(" ".repeat(60000))); assert.strictEqual(long.timedOut, true, "the search says so");
 console.log("  ok - SRX-01 a hostile note cannot hold the page");
