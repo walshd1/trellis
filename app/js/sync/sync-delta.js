@@ -347,7 +347,7 @@
       if (!own.batch && !kr.readOnly) { // (a read-only codec, E2E spaces' viewers and commenters, js/spaces/spaces-e2e.js: pulls only)
         const todo = unsent(run, pending, round, hw0);
         if (todo) own = await sealOwn(run, todo, pending);
-      } else own.cover = st.pend && st.pend.iv === own.batch.iv ? st.pend.cover : null;
+      } else if (own.batch) own.cover = st.pend && st.pend.iv === own.batch.iv ? st.pend.cover : null; // (none: a member made read-only while a batch was waiting)
       if (!own.batch && !pending.length && !full.size && kr.have) st.hw = Math.max(n0(st.hw), hw0); // step P5: nothing unsealed
       return own;
     }
