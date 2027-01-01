@@ -156,46 +156,80 @@ const SWAP = { "<": "<=", "<=": "<", ">": ">=", ">=": ">", "===": "!==", "!==": 
 const OP_OF = { "<": "cmp", "<=": "cmp", ">": "cmp", ">=": "cmp", "===": "eq", "!==": "eq", "==": "eq", "!=": "eq", "&&": "logic", "||": "logic" };
 const VALUE_END = tk => tk && (tk.t === "w" || tk.t === "n" || tk.t === "s" || tk.t === "r" || (tk.t === "x" && tk.v.endsWith("`")) || (tk.t === "p" && (tk.v === ")" || tk.v === "]")));
 
+const isPunct = (tk, v) => !!tk && tk.t === "p" && tk.v === v;
+const isWord = (tk, v) => !!tk && tk.t === "w" && tk.v === v;
+/** Whether the word at tk[i] is a property name ("o.return"), not a keyword. */
+const isMember = (tk, i) => isPunct(tk[i - 1], ".");
+
+/* The operators: (tokens, index, source, add) look at one token and add(op, start, end, replacement) the faults it
+ * allows. ORDER is the order of two mutants that start at the same place. */
+const ORDER = ["cmp", "eq", "logic", "bound", "bool", "negate", "guard", "return", "body"];
+
+/** A comparison, equality or logical operator becomes its counterpart (SWAP). */
+function swapOperator(tk, i, src, add) {
+  const t = tk[i];
+  if (t.t === "p" && SWAP[t.v]) add(OP_OF[t.v], t.s, t.e, SWAP[t.v]);
+}
+/** true ↔ false. */
+function flipBoolean(tk, i, src, add) {
+  const t = tk[i];
+  if (!(isWord(t, "true") || isWord(t, "false")) || isMember(tk, i) || isPunct(tk[i - 1], "?.")) return;
+  add("bool", t.s, t.e, t.v === "true" ? "false" : "true");
+}
+/** A binary "+ 1" ↔ "- 1". */
+function shiftBound(tk, i, src, add) {
+  const t = tk[i], next = tk[i + 1];
+  if ((isPunct(t, "+") || isPunct(t, "-")) && next && next.t === "n" && next.v === "1" && VALUE_END(tk[i - 1])) add("bound", t.s, t.e, t.v === "+" ? "-" : "+");
+}
+/** An "if": its condition negated, and the whole of it removed when it is an early return. */
+function changeIf(tk, i, src, add) {
+  if (!isWord(tk[i], "if") || !tk[i + 1] || tk[i + 1].v !== "(") return;
+  const c = closing(tk, i + 1); if (c < 0) return;
+  const cond = [tk[i + 1].e, tk[c].s];
+  add("negate", ...cond, "!(" + src.slice(...cond) + ")");
+  const end = guardEnd(tk, c + 1, src);
+  if (end >= 0) add("guard", tk[i].s, tk[end].e, ";");
+}
+/** The last token of an early return that starts at tk[r]: "return …;" or "{ return …; }" without an else; -1 when it is
+ * something else. */
+function guardEnd(tk, r, src) {
+  const braced = isPunct(tk[r], "{"); if (braced) r++;
+  if (!isWord(tk[r], "return")) return -1;
+  let end = statementEnd(tk, r, src);
+  if (braced) { if (!tk[end + 1] || tk[end + 1].v !== "}") return -1; end++; }
+  return isWord(tk[end + 1], "else") ? -1 : end;
+}
+/** "return value" becomes "return". */
+function dropReturnValue(tk, i, src, add) {
+  if (!isWord(tk[i], "return") || isMember(tk, i)) return;
+  const end = statementEnd(tk, i, src), last = tk[end] && tk[end].v === ";" ? end - 1 : end;
+  if (last > i && src.slice(tk[i].e, tk[last].e).trim() !== "") add("return", tk[i].e, tk[last].e, "");
+}
+/** The body of a function declared with "function" becomes empty. */
+function emptyBody(tk, i, src, add) {
+  if (!isWord(tk[i], "function") || isMember(tk, i)) return;
+  let k = i + 1; while (tk[k] && tk[k].v !== "(") k++;
+  const open = closing(tk, k) + 1; if (open <= 0 || !tk[open] || tk[open].v !== "{") return;
+  const close = closing(tk, open); if (close < 0 || close === open + 1) return; // already empty
+  add("body", tk[open].e, tk[close].s, "");
+}
+const OPERATORS = [swapOperator, shiftBound, flipBoolean, changeIf, dropReturnValue, emptyBody];
+
+/** offset → its line and column in src, both from 1. */
+function positionIn(src) {
+  const starts = [0]; for (let i = 0; i < src.length; i++) if (src[i] === "\n") starts.push(i + 1);
+  return at => {
+    let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= at) lo = mid; else hi = mid - 1; }
+    return { line: lo + 1, col: at - starts[lo] + 1 };
+  };
+}
 /** src → every mutant, in file order (by offset, then operator): {id, op, line, col, s, e, from, to}; apply() makes it. */
 function generate(src) {
-  const tk = tokenize(src); const out = [];
+  const tk = tokenize(src), out = [], position = positionIn(src);
   const add = (op, s, e, to) => out.push({ op, s, e, from: src.slice(s, e), to });
-  for (let i = 0; i < tk.length; i++) {
-    const t = tk[i];
-    if (t.t === "p" && SWAP[t.v]) add(OP_OF[t.v], t.s, t.e, SWAP[t.v]);
-    if (t.t === "w" && (t.v === "true" || t.v === "false") && !(tk[i - 1] && tk[i - 1].t === "p" && (tk[i - 1].v === "." || tk[i - 1].v === "?."))) add("bool", t.s, t.e, t.v === "true" ? "false" : "true");
-    if (t.t === "p" && (t.v === "+" || t.v === "-") && tk[i + 1] && tk[i + 1].t === "n" && tk[i + 1].v === "1" && VALUE_END(tk[i - 1])) add("bound", t.s, t.e, t.v === "+" ? "-" : "+");
-    if (t.t === "w" && t.v === "if" && tk[i + 1] && tk[i + 1].v === "(") {
-      const c = closing(tk, i + 1); if (c < 0) continue;
-      add("negate", tk[i + 1].e, tk[c].s, "!(" + src.slice(tk[i + 1].e, tk[c].s) + ")");
-      // an early return: if (…) return …;  or  if (…) { return …; }
-      let r = c + 1, braced = false;
-      if (tk[r] && tk[r].v === "{" && tk[r].t === "p") { braced = true; r++; }
-      if (tk[r] && tk[r].t === "w" && tk[r].v === "return") {
-        let end = statementEnd(tk, r, src);
-        if (braced) { if (!(tk[end + 1] && tk[end + 1].v === "}")) continue; end++; }
-        if (tk[end + 1] && tk[end + 1].t === "w" && tk[end + 1].v === "else") continue; // not a plain guard
-        add("guard", t.s, tk[end].e, ";");
-      }
-    }
-    if (t.t === "w" && t.v === "return" && !(tk[i - 1] && tk[i - 1].t === "p" && tk[i - 1].v === ".")) {
-      const end = statementEnd(tk, i, src); const last = tk[end] && tk[end].v === ";" ? end - 1 : end;
-      if (last > i && src.slice(t.e, tk[last].e).trim() !== "") add("return", t.e, tk[last].e, "");
-    }
-    if (t.t === "w" && t.v === "function" && !(tk[i - 1] && tk[i - 1].t === "p" && tk[i - 1].v === ".")) {
-      let k = i + 1; while (tk[k] && tk[k].v !== "(") k++;
-      const pc = closing(tk, k); if (pc < 0 || !tk[pc + 1] || tk[pc + 1].v !== "{") continue;
-      const bc = closing(tk, pc + 1); if (bc < 0 || bc === pc + 2) continue; // already empty
-      add("body", tk[pc + 1].e, tk[bc].s, "");
-    }
-  }
-  const order = ["cmp", "eq", "logic", "bound", "bool", "negate", "guard", "return", "body"];
-  out.sort((a, b) => a.s - b.s || order.indexOf(a.op) - order.indexOf(b.op) || a.e - b.e);
-  const lineStarts = [0]; for (let i = 0; i < src.length; i++) if (src[i] === "\n") lineStarts.push(i + 1);
-  return out.map((m, k) => {
-    let lo = 0, hi = lineStarts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lineStarts[mid] <= m.s) lo = mid; else hi = mid - 1; }
-    return Object.assign({ id: k + 1, line: lo + 1, col: m.s - lineStarts[lo] + 1 }, m);
-  });
+  for (let i = 0; i < tk.length; i++) for (const look of OPERATORS) look(tk, i, src, add);
+  out.sort((a, b) => a.s - b.s || ORDER.indexOf(a.op) - ORDER.indexOf(b.op) || a.e - b.e);
+  return out.map((m, k) => Object.assign({ id: k + 1 }, position(m.s), m));
 }
 
 /** The mutated source. */
