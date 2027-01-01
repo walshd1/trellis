@@ -483,13 +483,6 @@ const Sources = (() => {
     if (it.steps && it.steps.length) f.steps = it.steps.map((s, i) => ({ id: "s" + i + fnv(s.text), text: s.text, done: s.done }));
     return f;
   }
-  /**
-   * Plan an import / status sync. Tasks are matched on ext {system, id}. Remote changes (updatedAt or content signature)
-   * update the task; a task completed or reopened in Trellis after the item's last change is written back (close / reopen)
-   * when opts.writeBack; when both sides changed, the newest change wins.
-   * ops: {type:"create", item, fields, ext} | {type:"update", id, patch, ext} | {type:"complete"|"reopen", id, ext}
-   *      | {type:"close-remote"|"reopen-remote", id, item, ext}
-   */
   /** The fields a two-way source compares and pushes: title, notes, due (date), priority (as the service's importance). */
   const pushFields = t => ({ title: String(t.title || "Untitled").slice(0, 500), notes: String(t.notes || "").replace(/\r\n/g, "\n").trim().slice(0, 4000), due: t.due ? String(t.due).slice(0, 10) : null, priority: t.priority || 0 });
   /** The fields of a Trellis task that differ from its source item (title, notes, due, done), as the patch to write back.
@@ -508,65 +501,96 @@ const Sources = (() => {
   /** The project name for a source item of its own remote list (Microsoft To Do: each list but the default "Tasks" list,
    *  when the source names no project of its own); null = the source's project. */
   const listProjectName = (src, item) => (src && src.type === "mstodo" && !src.projectName && item && item.list && !item.defaultList ? String(item.list) : null);
-  /** The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push, sigNotes (default: the source's own SOURCES[…].sigNotes)}. → {ops, unchanged, conflicts}
+  /** The task linked to each item of a system: {item key → task}; of two with the same key the later live one. */
+  function linkedTasks(tasks, system) {
+    const byKey = new Map();
+    (tasks || []).forEach(t => { if (t && t.ext && t.ext.system === system && t.ext.id != null && (!t.deletedAt || !byKey.has(String(t.ext.id)))) byKey.set(String(t.ext.id), t); });
+    return byKey;
+  }
+  /** Which side changed since the last sync: {remote, local, remoteWins: the remote change is the only or the newest one}. */
+  function changesOf(it, t, sig) {
+    const prev = t.ext, seen = it.updatedAt || 0, edited = t.updatedAt || 0;
+    const remote = seen > (prev.updatedAt || 0) || (prev.sig && prev.sig !== sig), local = edited > (prev.syncedAt || 0);
+    return { remote, local, remoteWins: remote && (!local || seen >= edited) };
+  }
+  /** What a task takes over from its item (title, due, notes): nothing unless the remote change wins. */
+  function patchFrom(it, t, P, { local, remoteWins }) {
+    const patch = {}, prev = t.ext;
+    if (!remoteWins) return patch;
+    const nf = sourceFields(it, P.system);
+    if (nf.title !== t.title) patch.title = nf.title;
+    if ((it.due || null) !== (t.due || null) && (it.due || prev.due)) patch.due = it.due || null;
+    if (it.notes && nf.notes !== t.notes && !local && !(firstNotesRead(P.sigNotes, prev) && t.notes)) patch.notes = nf.notes;
+    return patch;
+  }
+  /** How the done state of a pair becomes equal: "complete" | "reopen" the task, "close-remote" | "reopen-remote" the item, or null. */
+  function stateOpOf(it, t, writeBack, { remote, local, remoteWins }) {
+    const done = isDone(t), wasClosed = t.ext.state === "closed", localWins = local && !remoteWins;
+    if (it.state === "closed" && !done) {
+      // Seen closed before and reopened here since → write the reopen back; otherwise the item was closed remotely.
+      if (wasClosed && localWins) return writeBack ? "reopen-remote" : null;
+      return "complete";
+    }
+    if (it.state !== "open" || !done) return null;
+    if (wasClosed && remote) return "reopen"; // reopened remotely
+    if (localWins) return writeBack ? "close-remote" : null; // completed here
+    return remoteWins ? "reopen" : null;
+  }
+  /** Plan an item whose task was deleted in Trellis: never re-imported; a two-way source deletes it there too. */
+  function planDeleted(it, t, ext, P) {
+    if (P.push === true && !t.ext.removed) P.ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else P.unchanged++;
+  }
+  /** Plan an item and its live task: field changes first, then the done state. */
+  function planLinked(it, t, ext, P) {
+    const { ops, push, opts } = P, ch = changesOf(it, t, ext.sig);
+    if (ch.remote && ch.local) P.conflicts++;
+    const patch = patchFrom(it, t, P, ch), patched = Object.keys(patch).length;
+    const stateOp = stateOpOf(it, t, opts.writeBack, ch);
+    if (patched) ops.push({ type: "update", id: t.id, patch, ext });
+    // Edited in Trellis since the last sync and newer than the remote change → write the edit there.
+    const fields = push && ch.local && !ch.remoteWins ? pushDiff(t, it, push, opts.restore) : {}, pushed = Object.keys(fields).length;
+    if (pushed) ops.push({ type: "update-remote", id: t.id, item: it, fields, ext });
+    if (stateOp === "complete" || stateOp === "reopen") ops.push({ type: stateOp, id: t.id, ext });
+    else if (stateOp) ops.push({ type: stateOp, id: t.id, item: it, ext: Object.assign({}, ext, { state: stateOp === "close-remote" ? "closed" : "open" }) });
+    if (patched || stateOp || pushed) return;
+    P.unchanged++;
+    if (ch.remote) ops.push({ type: "update", id: t.id, patch: {}, ext });
+  }
+  /** Plan the new open tasks in the source's project (opts.projectId) that aren't linked yet: create them there. opts.listProjects
+   *  {projectId: {listId, list}}: a project made for one remote list (Microsoft To Do) creates its new tasks in that list. */
+  function planCreates(items, tasks, { ops, opts }) {
+    const lp = opts.listProjects || {};
+    if (!opts.projectId && !Object.keys(lp).length) return;
+    const inList = (items || []).filter(it => it.ref && it.ref.listId), home = inList.find(it => it.defaultList) || inList[0];
+    const hint = home ? { listId: home.ref.listId, list: home.list || "" } : {};
+    const isNew = t => t && !t.deletedAt && !t.ext && (t.projectId === opts.projectId || lp[t.projectId]) && !isDone(t) && !t.cancelled && String(t.title || "").trim();
+    for (const t of tasks || []) if (isNew(t)) ops.push({ type: "create-remote", id: t.id, fields: pushFields(t), hint: lp[t.projectId] || hint });
+  }
+  /**
+   * Plan an import / status sync. Tasks are matched on ext {system, id}. Remote changes (updatedAt or content signature)
+   * update the task; a task completed or reopened in Trellis after the item's last change is written back (close / reopen)
+   * when opts.writeBack; when both sides changed, the newest change wins.
+   * ops: {type:"create", item, fields, ext} | {type:"update", id, patch, ext} | {type:"complete"|"reopen", id, ext}
+   *      | {type:"close-remote"|"reopen-remote", id, item, ext}
+   * The sync plan between a source's items and the tasks linked to it (t.ext): create, update, close, reopen or push back, with conflicts counted; opts {system, now, writeBack, push, sigNotes (default: the source's own SOURCES[…].sigNotes)}. → {ops, unchanged, conflicts}
    *  Items may carry notes made inert by the caller and the remote's own text as raw, with opts.restore(raw, edited) (the
    *  sync server, src/integrations.js and src/email-in.js): notes are compared and written back as such (pushDiff), so an
    *  unchanged note is never written and an edited one keeps the remote's own image markup. */
   function planSource(items, tasks, opts = {}) {
-    const system = opts.system; const now = opts.now || Date.now(); const ops = []; let unchanged = 0, conflicts = 0;
-    // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
-    const push = opts.writeBack ? opts.push || false : false;
-    const sigNotes = opts.sigNotes != null ? !!opts.sigNotes : sigNotesOf(system); // notes in the signature (itemSig)
-    const byKey = new Map(); (tasks || []).forEach(t => { if (t && t.ext && t.ext.system === system && t.ext.id != null && (!t.deletedAt || !byKey.has(String(t.ext.id)))) byKey.set(String(t.ext.id), t); });
+    const { system } = opts, now = opts.now || Date.now();
+    const P = { ops: [], unchanged: 0, conflicts: 0, system, opts,
+      // opts.push: the source writes Trellis changes back (true = edits, new tasks and deletions; "edit" = edits only); needs writeBack.
+      push: opts.writeBack ? opts.push || false : false,
+      sigNotes: opts.sigNotes != null ? !!opts.sigNotes : sigNotesOf(system) }; // notes in the signature (itemSig)
+    const byKey = linkedTasks(tasks, system);
     for (const it of items || []) {
       const t = byKey.get(String(it.key));
-      const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it, sigNotes), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
-      if (!t) { if (it.state === "open" || opts.includeClosed) ops.push({ type: "create", item: it, fields: Object.assign(sourceFields(it, system), it.state === "closed" ? { status: "done" } : {}), ext }); continue; }
-      if (t.deletedAt) { // deleted in Trellis: never re-imported; a two-way source deletes it there too
-        if (push === true && !(t.ext && t.ext.removed)) ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else unchanged++;
-        continue;
-      }
-      const prev = t.ext || {};
-      const remoteChanged = (it.updatedAt || 0) > (prev.updatedAt || 0) || (prev.sig && prev.sig !== ext.sig);
-      const localChanged = (t.updatedAt || 0) > (prev.syncedAt || 0);
-      const remoteNewer = (it.updatedAt || 0) >= (t.updatedAt || 0);
-      if (remoteChanged && localChanged) conflicts++;
-      const patch = {};
-      if (remoteChanged && (!localChanged || remoteNewer)) {
-        const nf = sourceFields(it, system);
-        if (nf.title !== t.title) patch.title = nf.title;
-        if ((it.due || null) !== (t.due || null) && (it.due || prev.due)) patch.due = it.due || null;
-        if (it.notes && nf.notes !== t.notes && !localChanged && !(firstNotesRead(sigNotes, prev) && t.notes)) patch.notes = nf.notes;
-      }
-      const done = isDone(t);
-      let stateOp = null;
-      const remoteWins = remoteChanged && (!localChanged || remoteNewer);
-      if (it.state === "closed" && !done) {
-        // Seen closed before and reopened here since → write the reopen back; otherwise the item was closed remotely.
-        if (prev.state === "closed" && localChanged && !remoteWins) stateOp = opts.writeBack ? "reopen-remote" : null;
-        else stateOp = "complete";
-      } else if (it.state === "open" && done) {
-        if (prev.state === "closed" && remoteChanged) stateOp = "reopen"; // reopened remotely
-        else if (localChanged && !remoteWins) stateOp = opts.writeBack ? "close-remote" : null; // completed here
-        else if (remoteWins) stateOp = "reopen";
-      }
-      if (Object.keys(patch).length) ops.push({ type: "update", id: t.id, patch, ext });
-      // Edited in Trellis since the last sync and newer than the remote change → write the edit there.
-      const pushed = push && localChanged && !remoteWins ? pushDiff(t, it, push, opts.restore) : {};
-      if (Object.keys(pushed).length) ops.push({ type: "update-remote", id: t.id, item: it, fields: pushed, ext });
-      if (stateOp === "complete" || stateOp === "reopen") ops.push({ type: stateOp, id: t.id, ext });
-      if (stateOp === "close-remote" || stateOp === "reopen-remote") ops.push({ type: stateOp, id: t.id, item: it, ext: Object.assign({}, ext, { state: stateOp === "close-remote" ? "closed" : "open" }) });
-      if (!Object.keys(patch).length && !stateOp && !Object.keys(pushed).length) { unchanged++; if (remoteChanged) ops.push({ type: "update", id: t.id, patch: {}, ext }); }
+      const ext = { system, id: it.key, url: it.url || "", updatedAt: it.updatedAt || 0, sig: itemSig(it, P.sigNotes), state: it.state, syncedAt: now, ref: it.ref || null, source: opts.sourceId || null };
+      if (t) (t.deletedAt ? planDeleted : planLinked)(it, t, ext, P);
+      else if (it.state === "open" || opts.includeClosed) P.ops.push({ type: "create", item: it, fields: Object.assign(sourceFields(it, system), it.state === "closed" ? { status: "done" } : {}), ext });
     }
-    // New open tasks in the source's project (opts.projectId) that aren't linked yet → create them there. opts.listProjects
-    // {projectId: {listId, list}}: a project made for one remote list (Microsoft To Do) creates its new tasks in that list.
-    const lp = push === true && opts.listProjects ? opts.listProjects : {};
-    if (push === true && (opts.projectId || Object.keys(lp).length)) {
-      const hint = (items || []).find(it => it.ref && it.ref.listId && it.defaultList) || (items || []).find(it => it.ref && it.ref.listId) || null;
-      for (const t of tasks || []) if (t && !t.deletedAt && !t.ext && (t.projectId === opts.projectId || lp[t.projectId]) && !isDone(t) && !t.cancelled && String(t.title || "").trim())
-        ops.push({ type: "create-remote", id: t.id, fields: pushFields(t), hint: lp[t.projectId] || (hint ? { listId: hint.ref.listId, list: hint.list || "" } : {}) });
-    }
-    return { ops, unchanged, conflicts };
+    if (P.push === true) planCreates(items, tasks, P);
+    return { ops: P.ops, unchanged: P.unchanged, conflicts: P.conflicts };
   }
 
   /* ---------------- Two-way calendar sync ----------------
