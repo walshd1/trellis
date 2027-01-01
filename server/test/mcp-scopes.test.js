@@ -9,6 +9,7 @@
    MSC-03  the audit record of a call that works, fails, throws, is denied or names no tool: every field
    MSC-04  arguments a tool refuses: the message, the status and that the library is not touched
    MSC-05  the integrations tools: the order of their steps, and a failure in the middle
+   MSC-06  the four tools that change a task's state each make their own change; a task already in that state is not written
    Run: cd server && node --test test/mcp-scopes.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -147,4 +148,22 @@ test("MSC-05 the integrations tools: the order of their steps", async () => {
   const none = handlerWith({ service: {}, integrations: null });
   assert.deepEqual((await none.call("trellis_sync_sources", {}, g)).result.structuredContent, { error: "task sources aren't available on this server" });
   assert.deepEqual((await none.call("trellis_notifications", {}, g)).result.structuredContent, { error: "e-mail notifications aren't available on this server" });
+});
+
+test("MSC-06 complete, archive, reopen and restore", async () => {
+  const day = 864e5, now = new Date(Date.UTC(2026, 10, 16));
+  const run = async (name, task, args = {}) => {
+    const s = { tasks: { t1: Object.assign({ id: "t1", title: "x", status: "next", createdAt: 1, updatedAt: 1 }, task) }, projects: {}, settings: {} };
+    let wrote = true;
+    const service = { mutate: async (ns, fn) => { const r = fn(s, now); if (r && r.__noWrite) { wrote = false; return r.value; } return r; } };
+    const r = (await handlerWith({ service }).call(name, Object.assign({ id: "t1" }, args), grantOf(["write"]))).result.structuredContent;
+    assert.equal(r.ok, true, `${name} ${JSON.stringify(r)}`);
+    return [s.tasks.t1.status, s.tasks.t1.deletedAt || null, wrote];
+  };
+  assert.deepEqual(await run("trellis_complete_task", {}), ["done", null, true]);
+  assert.deepEqual(await run("trellis_archive_task", {}), ["archived", null, true]);
+  assert.deepEqual(await run("trellis_reopen_task", { status: "done", completedAt: 5 }, { status: "waiting" }), ["waiting", null, true]);
+  assert.deepEqual(await run("trellis_reopen_task", {}, { status: "next" }), ["next", null, false]);
+  assert.deepEqual(await run("trellis_restore_task", { deletedAt: now.getTime() - day }, { expectedVersion: "another" }), ["next", null, true], "a restore takes no version");
+  assert.deepEqual(await run("trellis_restore_task", {}), ["next", null, false]);
 });
