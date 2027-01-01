@@ -252,112 +252,157 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
   /** The next _srv entry for a server-side write. */
   const srvEntry = (log, ops, st, now) => { const s = (log.seq[SRV] || 0) + 1; return Object.assign({ node: SRV, seq: s, to: s, at: now, ops }, st && Object.keys(st).length ? { st } : {}); };
 
+  /** Is this the log of data.json as it is (etag), in this mode, and within its bound of nodes? */
+  const isCurrent = (log, mode, etag) => log.etag === etag && log.mode === mode && !tooManyNodes(log);
+  const resetNote = (log, ns) => { if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) }); };
+  /** onWrite, encrypted data: no plain change feed; the sealed snapshot is the encrypted relay's compaction base. */
+  async function onSealedWrite(ns, cur, out, etag, log) {
+    cache.delete(ns);
+    // a relay whose etag is not data.json's (a crash between the two writes, an edit by hand, a restored backup: k-data)
+    // starts a new epoch, as the plain log does, so devices past it run the snapshot exchange instead of continuing
+    if (!log || log.mode !== "enc" || (!out.deltaLog && log.etag !== cur.etag) || tooManyNodes(log)) log = newRelay(etag, log);
+    if (out.deltaVector) compactRelay(log, out.deltaVector);
+    if (out.deltaAck) for (const node of Object.keys(out.deltaAck)) claim(log, node, 0, out.deltaKey, clock().getTime());
+    fitNodes(log, clock().getTime());
+    log.etag = etag; log.snapAt = clock().getTime();
+    await writeLog(ns, log);
+    return { epoch: log.epoch, vector: Object.assign({}, log.seq), snap: Object.assign({}, log.snap) };
+  }
+  /** A compaction (PUT ?vector=): the snapshot carries every batch up to that vector (never past what the relay holds), so
+      those batches go; a device whose vector needs one reads the snapshot (fallback "truncated"). */
+  function compactRelay(log, vector) {
+    for (const [node, v] of Object.entries(vector)) { const c = Math.min(v, log.seq[node] || 0); if (c > (log.snap[node] || 0)) log.snap[node] = c; }
+    const keep = []; for (const b of log.batches) { if (b.seq <= (log.snap[b.node] || 0)) { log.bytes -= b.bytes || 0; log.floor[b.node] = Math.max(log.floor[b.node] || 0, b.seq); } else keep.push(b); }
+    log.batches = keep;
+  }
+  /** The device's claims of a snapshot exchange, the bound on known nodes, and the mark of an older client's snapshot
+      (devices without vectors hold collection back). */
+  function noteExchange(log, out, now) {
+    if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
+    fitNodes(log, now);
+    if (out.legacyUpload) log.legacyAt = now;
+  }
+  /** onWrite, a new log (the first delta device, or one reset): devices start from this snapshot, so nothing to diff; its
+      digest is the written snapshot's. */
+  async function startLog(ns, out, etag, info, old) {
+    const snap = out.snapshot, recs = info ? info.after : recsOf(snap); const now = clock().getTime();
+    resetNote(old, ns);
+    const log = newLog(etag, digestOf(recs), old);
+    noteExchange(log, out, now);
+    await writeLog(ns, log); if (info) cache.delete(ns); else remember(ns, etag, recs, setOf(snap));
+    return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
+  }
+  /** A copy of recs ("coll/id" → JSON) with the changed records in it (undefined: gone). */
+  const withChanges = (recs, changes) => { const m = new Map(recs); changes.forEach((j, k) => { if (j === undefined) m.delete(k); else m.set(k, j); }); return m; };
+  /** The change of a writer that did not log it itself: found by a diff with the stored records b and appended under node
+      _srv. keys: the records to look at (null: all). Returns the JSON of every record looked at. */
+  function logDiff(log, b, snap, keys, now) {
+    const r = opsFor(b.recs, snap, keys, log.digest || DL.DIGEST0); log.digest = r.digest;
+    const st = setOf(snap) === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
+    if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
+    return r.recs;
+  }
   /** store.update hook (src/store.js), called after a writer changed the namespace, before data.json is written. A delta
       push hands in its log (out.deltaLog, its entry appended) and the records it changed (out.deltaRecs); any other writer's
       change is found by a diff of every record and logged under node _srv. out.deltaInit (a snapshot PUT of a delta-capable
       device) creates the log; out.deltaAck notes which of a device's entries the snapshot carries. Writes delta.json and
-      returns {epoch, vector}, or null when the namespace has no log. */
+      returns {epoch, vector}, or null when the namespace has no log.
+      It runs under the namespace lock. What a shared space let go of is on disk before the log, and the log before
+      data.json: a crash in between leaves a log that is not data.json's (reset at the next request), never a change that
+      no device hears of. */
   async function onWrite(ns, cur, out, etag, info = null) {
     if (!enabled) return null;
-    const snap = out.snapshot; const enc = isObj(snap) && snap.format === "trellis-sync-enc";
-    let log = out.deltaLog || await readLog(ns);
+    const snap = out.snapshot, log = out.deltaLog || await readLog(ns);
     if (!log && !out.deltaInit && !out.deltaVector) { cache.delete(ns); return null; }
-    if (enc) { // encrypted data: no plain change feed; the sealed snapshot is the encrypted relay's compaction base
-      cache.delete(ns);
-      // a relay whose etag is not data.json's (a crash between the two writes, an edit by hand, a restored backup: k-data)
-      // starts a new epoch, as the plain log does, so devices past it run the snapshot exchange instead of continuing
-      if (!log || log.mode !== "enc" || (!out.deltaLog && log.etag !== cur.etag) || tooManyNodes(log)) log = newRelay(etag, log);
-      // a compaction (PUT ?vector=): the snapshot carries every batch up to that vector (never past what the relay holds), so
-      // those batches go; a device whose vector needs one reads the snapshot (fallback "truncated")
-      if (out.deltaVector) {
-        for (const [node, v] of Object.entries(out.deltaVector)) { const c = Math.min(v, log.seq[node] || 0); if (c > (log.snap[node] || 0)) log.snap[node] = c; }
-        const keep = []; for (const b of log.batches) { if (b.seq <= (log.snap[b.node] || 0)) { log.bytes -= b.bytes || 0; log.floor[b.node] = Math.max(log.floor[b.node] || 0, b.seq); } else keep.push(b); }
-        log.batches = keep;
-      }
-      if (out.deltaAck) for (const node of Object.keys(out.deltaAck)) claim(log, node, 0, out.deltaKey, clock().getTime());
-      fitNodes(log, clock().getTime());
-      log.etag = etag; log.snapAt = clock().getTime();
-      await writeLog(ns, log);
-      return { epoch: log.epoch, vector: Object.assign({}, log.seq), snap: Object.assign({}, log.snap) };
-    }
-    if (!log || (!out.deltaLog && (log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)))) {
-      // a new log (the first delta device, or one reset): devices start from this snapshot, so nothing to diff; its digest
-      // is the written snapshot's
-      const recs = info ? info.after : recsOf(snap); const now = clock().getTime();
-      if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
-      log = newLog(etag, digestOf(recs), log);
-      if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
-      fitNodes(log, now);
-      if (out.legacyUpload) log.legacyAt = now;
-      await writeLog(ns, log); if (info) cache.delete(ns); else remember(ns, etag, recs, setOf(snap));
-      return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
-    }
+    if (isObj(snap) && snap.format === "trellis-sync-enc") return onSealedWrite(ns, cur, out, etag, log);
+    if (!log || (!out.deltaLog && !isCurrent(log, "plain", cur.etag))) return startLog(ns, out, etag, info, log);
     // with the store's copy (b.store, info: src/lib-cache.js) only the records the write changed are diffed, and the store
     // keeps the records for the next write (no copy here)
     const b = before(ns, cur); const now = clock().getTime(); const kept = !!(b.store && info);
-    let recs = null, set, changed = null;
-    if (out.deltaLog) { if (!kept) { recs = new Map(b.recs); out.deltaRecs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); } set = setOf(snap); }
-    else {
-      if (!log || log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)) {
-        if (log && logger) logger.info("delta log reset (data.json changed without a log entry)", { ns: ns.slice(0, 8) });
-        log = newLog(cur.etag, digestOf(b.recs), log);
-      }
-      const r = opsFor(b.recs, snap, kept ? new Set(info.changes.keys()) : null, log.digest || DL.DIGEST0); log.digest = r.digest;
-      if (kept) { changed = new Map(); r.recs.forEach((j, k) => { if (b.recs.get(k) !== j) changed.set(k, j); }); }
-      else { recs = new Map(b.recs); r.recs.forEach((j, k) => { if (j === undefined) recs.delete(k); else recs.set(k, j); }); }
-      set = setOf(snap);
-      const st = set === b.set ? {} : settingsChanges(JSON.parse(b.set), snap);
-      if (r.ops.length || Object.keys(st).length) append(log, srvEntry(log, r.ops, st, now));
-    }
-    if (spaceNs(ns)) await grave.note(ns, b.recs, out.deltaLog ? out.deltaRecs : changed || changedOf(b.recs, recs), snap); // what a shared space let go of
-    if (out.deltaAck) for (const [node, seq] of Object.entries(out.deltaAck)) claim(log, node, seq, out.deltaKey, now);
-    fitNodes(log, now);
-    if (out.legacyUpload) log.legacyAt = now; // an older client's snapshot: devices without vectors hold collection back
+    const after = out.deltaLog ? out.deltaRecs : logDiff(log, b, snap, kept ? new Set(info.changes.keys()) : null, now);
+    const next = kept ? null : { recs: withChanges(b.recs, after), set: setOf(snap) };
+    if (spaceNs(ns)) await grave.note(ns, b.recs, out.deltaLog ? after : kept ? changedIn(b.recs, after) : changedOf(b.recs, next.recs), snap); // what a shared space let go of
+    noteExchange(log, out, now);
     log.etag = etag;
     await writeLog(ns, log);
-    if (kept) cache.delete(ns); else remember(ns, etag, recs, set);
+    if (kept) cache.delete(ns); else remember(ns, etag, next.recs, next.set);
     return { epoch: log.epoch, vector: claimVector(log, out.deltaAck) };
   }
   /** The records whose JSON differs between two maps ("coll/id" → JSON), with their JSON in the second (undefined: gone). */
   function changedOf(a, b) { const m = new Map(); for (const [k, j] of b) if (a.get(k) !== j) m.set(k, j); for (const k of a.keys()) if (!b.has(k)) m.set(k, undefined); return m; }
+  /** The records of after ("coll/id" → JSON, undefined: gone) whose JSON is not what recs has. */
+  const changedIn = (recs, after) => { const m = new Map(); after.forEach((j, k) => { if (recs.get(k) !== j) m.set(k, j); }); return m; };
   /** A write that changes only the log (a new log, a pull's acknowledgement). */
   async function writeOnly(ns, log, cur) { if (cur && log.etag !== cur.etag) return; await writeLog(ns, log); }
   /* ---------- POST /v1/delta ---------- */
-  function validate(body) {
-    if (!isObj(body)) throw bad("send a JSON object");
+  /* The fields of a request, one function each: the checked value, or a 400 / 413 that names the field. */
+  const isVector = v => isObj(v) && Object.keys(v).length <= 1000 && Object.entries(v).every(([k, x]) => NODE_RE.test(k) && Number.isInteger(x) && x >= 0);
+  /** What both modes of the request start with: the protocol version and the device's node id. */
+  function checkHead(body) {
     if (body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
     if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
-    const vector = body.vector === undefined ? {} : body.vector;
-    if (!isObj(vector) || Object.keys(vector).length > 1000) throw bad("vector must be an object of {node: seq}");
-    for (const [k, v] of Object.entries(vector)) if (!NODE_RE.test(k) || !Number.isInteger(v) || v < 0) throw bad("vector must be an object of {node: seq}");
-    const entries = body.entries === undefined ? [] : body.entries;
+  }
+  function vectorOf(vector) {
+    if (!isVector(vector)) throw bad("vector must be an object of {node: seq}");
+    return vector;
+  }
+  function checkEpoch(epoch) {
+    if (epoch !== undefined && epoch !== null && (typeof epoch !== "string" || !/^[0-9a-f]{16}$/.test(epoch))) throw bad("epoch must be the epoch the server named");
+  }
+  /** The device's own op-log entries, in sequence order, within the limits of a request. */
+  function entriesOf(entries, node) {
     if (!Array.isArray(entries) || entries.length > DL.MAX_REQ_ENTRIES) throw new HttpError(413, `send at most ${DL.MAX_REQ_ENTRIES} entries per request`, { code: "delta_too_large", maxEntries: DL.MAX_REQ_ENTRIES });
     let ops = 0, prev = 0;
     for (const e of entries) {
       const err = DL.checkEntry(e); if (err) throw bad(err);
-      if (e.node !== body.node) throw bad("entries must be this device's own (entry.node = node)");
+      if (e.node !== node) throw bad("entries must be this device's own (entry.node = node)");
       if (e.seq <= prev) throw bad("entries must be in sequence order"); prev = e.seq;
       ops += e.ops.length;
     }
     if (ops > DL.MAX_REQ_OPS) throw new HttpError(413, `send at most ${DL.MAX_REQ_OPS} ops per request`, { code: "delta_too_large", maxOps: DL.MAX_REQ_OPS });
-    const full = body.full === undefined ? [] : body.full;
+    return entries;
+  }
+  /** The records the device sends whole. */
+  function fullOf(full) {
     if (!Array.isArray(full) || full.length > DL.MAX_REQ_ENTRIES) throw bad("full must list at most 1000 records");
     for (const f of full) {
       if (!isObj(f) || !COLLS.includes(f.coll) || !DL.okId(f.id)) throw bad("full must list {coll, id, rec}");
       if (f.rec !== undefined && f.rec !== null && (!isObj(f.rec) || f.rec.id !== f.id)) throw bad("full.rec must be the record with that id");
     }
-    const settings = body.settings === undefined ? {} : body.settings;
+    return full;
+  }
+  const isStamps = t => isObj(t) && Object.keys(t).length <= 5000 && Object.values(t).every(x => typeof x === "number" && Number.isFinite(x));
+  /** The settings keys the device sends: {key: {v, m, t?}}, synced keys only. */
+  function settingsOf(settings) {
     if (!isObj(settings) || Object.keys(settings).length > SM.SYNC_KEYS.length) throw bad("settings must be {key: {v, m, t?}}");
     for (const [k, p] of Object.entries(settings)) {
       if (!SM.SYNC_KEYS.includes(k)) throw bad(`settings.${String(k).slice(0, 40)} is not a synced setting`);
       if (!isObj(p) || !("v" in p) || typeof p.m !== "number" || !Number.isFinite(p.m) || p.m < 0) throw bad(`settings.${k} must be {v, m, t?}`);
-      if (p.t !== undefined && (!isObj(p.t) || Object.keys(p.t).length > 5000 || Object.values(p.t).some(x => typeof x !== "number" || !Number.isFinite(x)))) throw bad(`settings.${k}.t must be {itemId: ms}`);
+      if (p.t !== undefined && !isStamps(p.t)) throw bad(`settings.${k}.t must be {itemId: ms}`);
     }
-    const ack = body.ack === undefined || body.ack === null ? {} : body.ack;
-    if (!isObj(ack) || Object.keys(ack).length > 1000 || Object.entries(ack).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("ack must be an object of {node: seq}");
-    const want = body.want === undefined ? [] : body.want;
+    return settings;
+  }
+  function ackOf(ack) {
+    if (!isVector(ack)) throw bad("ack must be an object of {node: seq}");
+    return ack;
+  }
+  /** The records the device asks for whole. */
+  function wantOf(want) {
     if (!Array.isArray(want) || want.length > 2000 || want.some(w => !isObj(w) || !COLLS.includes(w.coll) || !DL.okId(w.id))) throw bad("want must list at most 2000 {coll, id}");
-    if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
+    return want;
+  }
+  const orElse = (v, d) => (v === undefined ? d : v);
+  /** A plain request, checked field by field (the order decides which fault of several is named). */
+  function validate(body) {
+    if (!isObj(body)) throw bad("send a JSON object");
+    checkHead(body);
+    const vector = vectorOf(orElse(body.vector, {}));
+    const entries = entriesOf(orElse(body.entries, []), body.node);
+    const full = fullOf(orElse(body.full, []));
+    const settings = settingsOf(orElse(body.settings, {}));
+    const ack = ackOf(body.ack === null ? {} : orElse(body.ack, {}));
+    const want = wantOf(orElse(body.want, []));
+    checkEpoch(body.epoch);
     return { node: body.node, key: typeof body.key === "string" ? body.key : null, epoch: body.epoch || null, vector, ack, entries, full, settings, want, digest: body.digest === true };
   }
   /** Why a device cannot continue from its vector (a fallback code), or null. */
@@ -510,236 +555,340 @@ function createDelta({ store, config, clock = () => new Date(), merge, logger = 
     const ks = Object.keys(hs); if (ks.length > HAVES_MAX) ks.sort((a, b) => hs[a].at - hs[b].at).slice(0, ks.length - HAVES_MAX).forEach(k => delete hs[k]);
     return moved;
   }
-  async function handleEnc(ns, body, { canWrite, haves = false }) {
-    if (!isObj(body) || body.v !== 1) throw bad("unsupported delta protocol version (this server speaks v: 1)");
-    if (!okNode(body.node)) throw bad("node must be this device's HLC node id");
-    const vector = body.vector === undefined || body.vector === null ? {} : body.vector;
-    if (!isObj(vector) || Object.keys(vector).length > 1000 || Object.entries(vector).some(([k, v]) => !NODE_RE.test(k) || !Number.isInteger(v) || v < 0)) throw bad("vector must be an object of {node: seq}");
-    if (body.epoch !== undefined && body.epoch !== null && (typeof body.epoch !== "string" || !/^[0-9a-f]{16}$/.test(body.epoch))) throw bad("epoch must be the epoch the server named");
-    const batch = body.batch === undefined || body.batch === null ? null : body.batch;
-    if (batch) {
-      const err = checkBatch(batch); if (err) throw bad(err);
-      if (batch.node !== body.node) throw bad("a batch must be this device's own (batch.node = node)");
-      if (batch.data.length > (config.deltaMaxBody || 8 * 1024 * 1024)) throw new HttpError(413, "the sealed batch is too large", { code: "delta_too_large" });
-      if (!canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
+  /** The device's sealed batch of a request, or null. */
+  function batchOf(body, canWrite) {
+    const batch = body.batch === undefined || body.batch === null ? null : body.batch; if (!batch) return null;
+    const err = checkBatch(batch); if (err) throw bad(err);
+    if (batch.node !== body.node) throw bad("a batch must be this device's own (batch.node = node)");
+    if (batch.data.length > (config.deltaMaxBody || 8 * 1024 * 1024)) throw new HttpError(413, "the sealed batch is too large", { code: "delta_too_large" });
+    if (!canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
+    return batch;
+  }
+  /** What store.update gets when data.json stays as it is: the answer, and the log when `write` says it changed. */
+  const unwritten = (log, write, result) => Object.assign({ write: false, result }, write ? { deltaWrite: log } : {});
+  /** Does the relay lack something below the device's vector (a batch a compaction or a bound dropped)? */
+  const missesDropped = (log, vector) => Object.entries(log.floor || {}).some(([node, f]) => (vector[node] || 0) < f);
+  /** Store the next batch of a device → true when the relay took it, false for one it has. A seq is used once: the devices'
+      chain depends on no batch ever being replaced, so other content under a used seq, or a gap, is refused. */
+  function storeBatch(log, batch, now) {
+    const node = batch.node, last = log.seq[node] || 0;
+    if (batch.seq <= last) {
+      // resent (an answer was lost): the same envelope changes nothing; another one under a used seq is refused
+      const had = log.batches.find(b => b.node === node && b.seq === batch.seq);
+      // (a batch a compaction already dropped is carried by the sealed snapshot: nothing to store again)
+      if (had ? J(had.env) !== J(batch) : batch.seq > (log.floor[node] || 0)) throw new HttpError(409, `batch ${batch.seq} of this device was already stored with other content`, { code: "seq_conflict", have: last });
+      return false;
     }
+    if (last && batch.seq !== last + 1) throw new HttpError(409, `the next batch of this device must be ${last + 1}`, { code: "seq_conflict", have: last }); // a node new to this relay starts where its own count is (devices keep their seq across relays)
+    const bytes = Buffer.byteLength(J(batch));
+    if (log.batches.length >= relayMaxBatches || log.bytes + bytes > relayMaxBytes) throw new HttpError(507, "the encrypted relay is full: upload a fresh sealed snapshot (the devices do this on their own)", { code: "relay_full", maxBatches: relayMaxBatches, maxBytes: relayMaxBytes });
+    log.batches.push({ node, seq: batch.seq, at: now, env: batch, bytes }); log.bytes += bytes; log.seq[node] = batch.seq;
+    return true;
+  }
+  /** Note that a device of the relay was heard from → true when the log should be written for it (at most once an hour). */
+  function touchNode(log, name, now) {
+    let write = false;
+    const node = log.nodes[name] = Object.assign({}, log.nodes[name], { seen: now });
+    if (!node.wrote || now - node.wrote > 3600000) { node.wrote = now; write = true; }
+    return fitNodes(log, now, name) || write;
+  }
+  /** The HAVE statements of a relay request (see above havesOf): the request's own is taken, and those an older version kept
+      in the log move out of it (R16-04) → {mem: what the answer hands back (null: none asked for), moved: the log changed,
+      save: what haves.json should now hold (null: as it is)}. */
+  async function takeHaves(ns, log, have, asked, now) {
+    const mem = asked ? await havesOf(ns, log) : null;
+    let save = mem && have !== undefined && have !== null && takeHave(mem, have, now) ? mem : null;
+    const moved = isObj(log.haves); if (moved) { delete log.haves; save = save || mem || await havesOf(ns, null); }
+    return { mem, moved, save };
+  }
+  /** One request to the encrypted relay, on the log that was found to be data.json's: what keeps the device from going on
+      (dropped as stale, behind a floor, not its node), then its batch, then the batches it has not seen. Nothing is kept
+      of a request that is refused, except what prune and the node keys changed. hv: takeHaves' answer. */
+  function relayRound(log, req, canWrite, { hv, pruned, snap, now }) {
+    const { node, vector, batch } = req, stop = (code, write) => unwritten(log, write, { fallback: code, epoch: log.epoch, snap });
+    if (log.dropped && log.dropped[node]) return stop("stale", pruned);
+    if (missesDropped(log, vector)) return stop("truncated", false);
+    // R6-01: a batch under a node bound to another key is refused (the device falls back to the sealed snapshot exchange)
+    const own = canWrite ? owner(log, node, req.key, true, now) : { s: "open", ch: false };
+    if (batch && own.s === "bad") return stop("node_key", pruned || own.ch);
+    const applied = !!batch && storeBatch(log, batch, now);
+    const out = batchesSince(log, Object.assign({}, vector, { [node]: Math.max(vector[node] || 0, log.seq[node] || 0) }));
+    // a token that cannot write is no known node (R6-02: it changes nothing, so it cannot fill the node table)
+    const touched = canWrite && own.s !== "bad" && touchNode(log, node, now);
+    // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
+    const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
+    // have: the relay's newest seq per node (its HAVE; the answer's vector echoes the position asked from): a device drops
+    // a snapshot's claim on a node past it (red team R13-05)
+    const haves = hv.mem ? { haves: Object.values(hv.mem.hs).map(x => x.h) } : {};
+    return unwritten(log, applied || own.ch || hv.moved || touched || pruned, Object.assign({ ok: true, enc: true, changed: applied, epoch: log.epoch, applied: applied ? 1 : 0, snap, compact, have: Object.assign({}, log.seq) }, haves, out));
+  }
+  /** POST /v1/delta of an end-to-end encrypted library ({enc: true}). The whole exchange runs under the namespace lock; the
+      relay's log is written by store.update, and haves.json only after it (it is no part of the log: a write that fails
+      costs a statement, which the device sends again). */
+  async function handleEnc(ns, body, { canWrite, haves = false }) {
+    if (!isObj(body)) throw bad("unsupported delta protocol version (this server speaks v: 1)");
+    checkHead(body);
+    const vector = vectorOf(body.vector === null ? {} : orElse(body.vector, {}));
+    checkEpoch(body.epoch);
+    const req = { node: body.node, key: body.key, vector, batch: batchOf(body, canWrite) };
     let haveWrite = null;
     const r = await store.update(ns, async cur => {
       const now = clock().getTime();
-      if (!(isObj(cur.snapshot) && cur.snapshot.format === "trellis-sync-enc")) {
-        // a plain (or empty) sync space: the device's encrypted snapshot exchange replaces it with its sealed copy first
-        return { write: false, result: { fallback: "epoch", plain: cur.exists } };
-      }
+      // a plain (or empty) sync space: the device's encrypted snapshot exchange replaces it with its sealed copy first
+      if (!(isObj(cur.snapshot) && cur.snapshot.format === "trellis-sync-enc")) return { write: false, result: { fallback: "epoch", plain: cur.exists } };
       let log = await readLog(ns);
-      if (!log || log.mode !== "enc" || log.etag !== cur.etag || tooManyNodes(log)) { log = newRelay(cur.etag, log); return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch, snap: { etag: cur.etag, vector: {} } } }; }
-      const snapInfo = { etag: cur.etag, vector: Object.assign({}, log.snap) };
-      if (!body.epoch || body.epoch !== log.epoch) return { write: false, result: { fallback: "epoch", epoch: log.epoch, snap: snapInfo } };
+      if (!log || !isCurrent(log, "enc", cur.etag)) { log = newRelay(cur.etag, log); return unwritten(log, true, { fallback: "epoch", epoch: log.epoch, snap: { etag: cur.etag, vector: {} } }); }
+      const snap = { etag: cur.etag, vector: Object.assign({}, log.snap) };
+      if (!body.epoch || body.epoch !== log.epoch) return unwritten(log, false, { fallback: "epoch", epoch: log.epoch, snap });
       const pruned = prune(log, now);
-      const hm = haves ? await havesOf(ns, log) : null;
-      if (hm && body.have !== undefined && body.have !== null && takeHave(hm, body.have, now)) haveWrite = hm;
-      const moveHaves = isObj(log.haves); if (moveHaves) { delete log.haves; haveWrite = haveWrite || hm || await havesOf(ns, null); } // (R16-04: out of delta.json)
-      if (log.dropped && log.dropped[body.node]) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch, snap: snapInfo } }, pruned ? { deltaWrite: log } : {});
-      for (const [node, f] of Object.entries(log.floor || {})) if ((vector[node] || 0) < f) return { write: false, result: { fallback: "truncated", epoch: log.epoch, snap: snapInfo } };
-      // R6-01: a batch under a node bound to another key is refused (the device falls back to the sealed snapshot exchange)
-      const own = canWrite ? owner(log, body.node, body.key, true, now) : { s: "open", ch: false };
-      if (batch && own.s === "bad") return Object.assign({ write: false, result: { fallback: "node_key", epoch: log.epoch, snap: snapInfo } }, pruned || own.ch ? { deltaWrite: log } : {});
-      let applied = 0, changed = false;
-      if (batch) {
-        const last = log.seq[body.node] || 0;
-        if (batch.seq <= last) {
-          // resent (an answer was lost): the same envelope changes nothing; another one under a used seq is refused
-          const had = log.batches.find(b => b.node === body.node && b.seq === batch.seq);
-          // (a batch a compaction already dropped is carried by the sealed snapshot: nothing to store again)
-          if (had ? J(had.env) !== J(batch) : batch.seq > (log.floor[body.node] || 0)) throw new HttpError(409, `batch ${batch.seq} of this device was already stored with other content`, { code: "seq_conflict", have: last });
-        } else if (last && batch.seq !== last + 1) throw new HttpError(409, `the next batch of this device must be ${last + 1}`, { code: "seq_conflict", have: last }); // a node new to this relay starts where its own count is (devices keep their seq across relays)
-        else {
-          const bytes = Buffer.byteLength(J(batch));
-          if (log.batches.length >= relayMaxBatches || log.bytes + bytes > relayMaxBytes) throw new HttpError(507, "the encrypted relay is full: upload a fresh sealed snapshot (the devices do this on their own)", { code: "relay_full", maxBatches: relayMaxBatches, maxBytes: relayMaxBytes });
-          log.batches.push({ node: body.node, seq: batch.seq, at: now, env: batch, bytes }); log.bytes += bytes; log.seq[body.node] = batch.seq; applied = 1; changed = true;
-        }
-      }
-      const pos = Object.assign({}, vector, { [body.node]: Math.max(vector[body.node] || 0, log.seq[body.node] || 0) });
-      const out = batchesSince(log, pos);
-      // a token that cannot write is no known node (R6-02: it changes nothing, so it cannot fill the node table)
-      let write = changed || own.ch || moveHaves;
-      if (canWrite && own.s !== "bad") {
-        const node = log.nodes[body.node] = Object.assign({}, log.nodes[body.node], { seen: now });
-        if (!node.wrote || now - node.wrote > 3600000) { node.wrote = now; write = true; }
-        if (fitNodes(log, now, body.node)) write = true;
-      }
-      // past half the bounds the devices are asked to compact (a fresh sealed snapshot with the vector it covers)
-      const compact = log.batches.length > relayMaxBatches / 2 || log.bytes > relayMaxBytes / 2;
-      // have: the relay's newest seq per node (its HAVE; the answer's vector echoes the position asked from): a device drops
-      // a snapshot's claim on a node past it (red team R13-05)
-      const hv = hm ? { haves: Object.values(hm.hs).map(x => x.h) } : {};
-      return Object.assign({ write: false, result: Object.assign({ ok: true, enc: true, changed: applied > 0, epoch: log.epoch, applied, snap: snapInfo, compact, have: Object.assign({}, log.seq) }, hv, out) }, write || pruned ? { deltaWrite: log } : {});
+      const hv = await takeHaves(ns, log, body.have, haves, now); haveWrite = hv.save || haveWrite;
+      return relayRound(log, req, canWrite, { hv, pruned, snap, now });
     });
     if (haveWrite) { try { await atomicWrite(havesFile(ns), JSON.stringify({ v: 1, haves: haveWrite.hs })); } catch (e) { if (logger) logger.warn("haves not written", { err: String(e.message).slice(0, 200) }); } }
     return r.result;
   }
 
-  /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull). */
+  const splitKey = k => { const i = k.indexOf("/"); return { coll: k.slice(0, i), id: k.slice(i + 1) }; };
+  const SETTINGS_PARTS = ["settings", "settingsMeta", "settingsTombstones"];
+  /** May the device go on from where it says it is: {stop: the fallback answer} or {known: its node in the log (null for a
+      request that changes nothing), dirty: the log changed already, base, fresh: the entries that are new}. The
+      epoch comes first (nothing else in the request means anything against another log), then whose node it is, then
+      whether the log still knows it and still holds what it needs, then whether its entries follow on. */
+  function admit(log, req, { canWrite, pushing, pruned, now }) {
+    const stop = (code, write, more) => ({ stop: unwritten(log, write, Object.assign({ fallback: code, epoch: log.epoch }, more)) });
+    // a device becomes a known node through the snapshot exchange (PUT /v1/data?delta=...), never by a request here: one
+    // the log does not know (dropped as stale, evicted from the bounded node table, or never seen) takes the snapshot
+    // exchange (R6-02: a pull cannot add nodes). A token that cannot write is never a known node: it only pulls, so it
+    // cannot bring a collected tombstone back and does not hold collection back
+    const why = cannotContinue(log, req);
+    if (why === "epoch") return stop(why, pruned);
+    // R6-01: a node bound to another key cannot push as it (fallback "node_key": the device takes the snapshot exchange);
+    // its pulls are served like a read-only token's, changing nothing
+    const own = canWrite ? owner(log, req.node, req.key, true, now) : { s: "open", ch: false };
+    const dirty = pruned || own.ch;
+    if (own.s === "bad" && pushing) return stop("node_key", dirty);
+    const writer = canWrite && own.s !== "bad";
+    const known = writer ? log.nodes[req.node] : null;
+    if (writer && !known) return stop("stale", dirty);
+    if (why) return stop(why, dirty);
+    // the device's own entries: skip what was applied (resending a push changes nothing), the rest must follow on. base: the
+    // entries the log holds of this node (log.seq, only ever advanced by them), or those its snapshot exchange carried
+    // (node.base) as far as the device's own vector confirms them (R6-01: a claim by anyone else can never raise it)
+    const base = Math.max(log.seq[req.node] || 0, Math.min(Number(known && known.base) || 0, Number(req.vector[req.node]) || 0));
+    const fresh = req.entries.filter(e => e.seq > base);
+    if (fresh.length && fresh[0].seq !== base + 1) return stop("gap", dirty, { have: base });
+    return { known, dirty, base, fresh };
+  }
+  /** The records a device gets whole because it asked, or because it sent entries again that were applied already (the
+      answer that carried the server's merged copies may never have reached it): Map("coll/id" → {coll, id}). */
+  function askedWhole(req, base) {
+    const again = new Map(); req.entries.filter(e => e.seq <= base).forEach(e => e.ops.forEach(op => again.set(op.coll + "/" + op.id, { coll: op.coll, id: op.id })));
+    req.want.forEach(w => again.set(w.coll + "/" + w.id, { coll: w.coll, id: w.id }));
+    return again;
+  }
+  /** What a pull answers from the stored snapshot, as the member's view lets it see (hid: the hidden records' keys, null
+      without a view). again: askedWhole's map, grown by since() with records that came into sight; hide: the keys the
+      device must drop, grown by every step that meets a hidden record (here, and the push's). */
+  function answerOf(log, snap, hid, again, hide) {
+    if (hid) for (const k of [...again.keys()]) if (hid.has(k)) { again.delete(k); hide.add(k); }
+    /** since() as the member's view lets it see (and what to hide or send whole besides) */
+    const seen = (pos, skip) => {
+      const out = since(log, pos, skip); if (!hid) return out;
+      const v = viewEntries(out.entries, hid, unseenMoves(log, pos, snap)); out.entries = v.entries;
+      v.hide.forEach(k => hide.add(k));
+      if (hide.size) below(snap, hide, k => hid.has(k)).forEach(k => hide.add(k));
+      if (v.reveal.size) for (const k of new Set([...v.reveal, ...below(snap, v.reveal, k => !hid.has(k))])) { const x = splitKey(k); if (!again.has(k) && recOf(snap, x.coll, x.id)) again.set(k, x); }
+      return out;
+    };
+    const wanted = () => [...again.values()].map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
+    /** The whole answer; with a view its hide part, and no digest (the member's copy is not the library). */
+    const result = (head, pos, skip, digest) => {
+      const out = seen(pos, skip);
+      const res = Object.assign({ ok: true }, head, { wanted: wanted() }, out, digest && !out.more ? { digest: log.digest } : {});
+      if (!hid) return res;
+      delete res.digest; if (hide.size) res.hide = [...hide].map(splitKey);
+      return res;
+    };
+    return result;
+  }
+  /** What the member pushes of records hidden from it (by the server's copy) is taken out unmerged → true when some was. */
+  function stripHidden(per, hid, hide) {
+    let stripped = false;
+    for (const [k, x] of [...per]) if (hid.has(k)) { per.delete(k); hide.add(x.coll + "/" + x.id); stripped = true; }
+    return stripped;
+  }
+  /** Rebuild each record the device wrote from the server's copy → {built: Map(key → {coll, id, rec, tomb}), need: those it
+      must send whole}. */
+  function rebuild(snap, per) {
+    const need = [], built = new Map();
+    for (const [k, x] of per) {
+      if (x.full) { built.set(k, x); continue; }
+      const rr = DL.reconstruct(x.coll, recOf(snap, x.coll, x.id), x.ops);
+      if (!rr.ok) { need.push({ coll: x.coll, id: x.id, why: rr.why }); continue; }
+      built.set(k, { coll: x.coll, id: x.id, rec: rr.rec, tomb: rr.tomb });
+    }
+    return { need, built };
+  }
+  /** The two sides of the merge, holding only what the push touches: A from the stored snapshot, B from the device. */
+  function mergeSides(snap, built, settings, now) {
+    const A = empty(now), B = empty(now);
+    for (const [, b] of built) {
+      const S = recOf(snap, b.coll, b.id); if (S) A[b.coll][b.id] = S;
+      const t = isObj(snap.tombstones) ? snap.tombstones[b.id] : undefined; if (t) A.tombstones[b.id] = t;
+      if (b.rec) B[b.coll][b.id] = b.rec;
+      if (b.tomb) B.tombstones[b.id] = b.tomb;
+    }
+    for (const [k, p] of Object.entries(settings)) {
+      for (const f of SETTINGS_PARTS) if (isObj(snap[f]) && snap[f][k] !== undefined) A[f][k] = snap[f][k];
+      B.settings[k] = p.v; B.settingsMeta[k] = p.m; if (p.t) B.settingsTombstones[k] = p.t;
+    }
+    return { A, B };
+  }
+  /** Merge the device's side B into A with the same checks as a snapshot upload, before anything is changed: shape, clocks,
+      depth (R4-01), merge work (R5-02); for a shared space's member the content rules, before and after. */
+  async function checkedMerge(ns, { A, B }, req, check, now) {
+    // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js), against the server's copies
+    const cc = merge.content ? merge.content() : null; if (cc) cc.check(A, B, Object.keys(req.settings), { grave: spaceNs(ns) ? await grave.read(ns) : null, node: req.node });
+    const verr = merge.validateSnapshot(B, { maxItems: config.maxItems });
+    if (verr) throw bad("a pushed record is not valid: " + verr);
+    if (config.maxMergeItems) {
+      const work = merge.mergeWork(A, B);
+      if (work > config.maxMergeItems) throw new HttpError(413, `this push needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${config.maxMergeItems} per request)`, { code: "merge_budget", mergeItems: work, maxMergeItems: config.maxMergeItems });
+    }
+    // against the server's reference copies (a purged record as the server held it: src/space-content.js), then the
+    // content rules again on the result: nothing another member's clock names may win or land
+    const M = merge.mergeSnapshots(cc ? cc.reference(A) : A, B, { now }).snapshot;
+    if (cc) cc.verify(M);
+    if (check) await check(A, M, new Date(now)); // the before-write hook (an API token's push: src/service.js checkWrite); may change M, throws to refuse
+    if (merge.claim) merge.claim(ns, M); // a shared space's records carry its workspace (src/service.js)
+    return M;
+  }
+  /** The merged records go back into the stored snapshot. */
+  function putRecords(snap, M, built) {
+    for (const [, b] of built) {
+      if (!isObj(snap[b.coll])) snap[b.coll] = {};
+      if (M[b.coll][b.id]) snap[b.coll][b.id] = M[b.coll][b.id]; else delete snap[b.coll][b.id];
+      if (!isObj(snap.tombstones)) snap.tombstones = {};
+      if (M.tombstones[b.id]) snap.tombstones[b.id] = M.tombstones[b.id];
+    }
+  }
+  /** The merged settings keys go back into the stored snapshot. */
+  function putSettings(snap, M, keys) {
+    for (const k of keys) {
+      for (const f of SETTINGS_PARTS) if (!isObj(snap[f])) snap[f] = {};
+      if (M.settings[k] !== undefined) snap.settings[k] = M.settings[k];
+      if (M.settingsMeta[k] !== undefined) snap.settingsMeta[k] = M.settingsMeta[k];
+      if (M.settingsTombstones[k]) snap.settingsTombstones[k] = M.settingsTombstones[k]; else delete snap.settingsTombstones[k];
+    }
+  }
+  const countsOf = snap => COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));
+  /** The record ceiling: a push may not grow a collection past it (one over it already may shrink or stay). */
+  function checkCeiling(before, after) {
+    const max = config.maxItems || 50000;
+    COLLS.forEach((c, i) => { if (after[i] > max && after[i] > before[i]) throw new HttpError(507, `this library would hold more than the ${max} ${c} the server keeps`, { code: "max_items", maxItems: max }); });
+  }
+  /** Log what a push changed, and collect the tombstones every known node has seen → the JSON of the records changed.
+      The push is logged under the device's own sequence numbers; records sent whole with no new entry go under _srv (a
+      device that saw this device's entries up to its last must still see them). Collected tombstones are logged after it,
+      under _srv, so the pushing device gets them too. */
+  function logPush(log, snap, b0, { built, req, fresh, skip, now }) {
+    const ch = opsFor(b0.recs, snap, new Set(built.keys()), log.digest || DL.DIGEST0);
+    const st = settingsChanges(JSON.parse(b0.set), snap, new Set(Object.keys(req.settings)));
+    log.digest = ch.digest;
+    const after = { get: k => (ch.recs.has(k) ? ch.recs.get(k) : b0.recs.get(k)) }; // (only read by key below)
+    const gcKeys = collect(log, snap, now, skip); // skip: not a record a device is fetching to merge
+    if (ch.ops.length || Object.keys(st).length || fresh.length) {
+      const e = fresh.length ? Object.assign({ node: req.node, seq: fresh[0].seq, to: fresh[fresh.length - 1].seq, hlc: fresh[fresh.length - 1].id, at: now, ops: ch.ops }, Object.keys(st).length ? { st } : {}) : srvEntry(log, ch.ops, st, now);
+      if (e.ops.length || e.st) append(log, e); else log.seq[e.node] = Math.max(log.seq[e.node] || 0, e.to);
+    }
+    if (gcKeys.size) {
+      const g = opsFor(after, snap, gcKeys, log.digest || DL.DIGEST0); log.digest = g.digest;
+      if (g.ops.length) append(log, srvEntry(log, g.ops, null, now));
+      g.recs.forEach((j, k) => ch.recs.set(k, j));
+    }
+    return ch.recs;
+  }
+  /** The records (and settings keys) the device holds otherwise than the merged copy: they go back whole. */
+  function differences(snap, recs, built, settings) {
+    const merged = [];
+    for (const [k, b] of built) {
+      const nj = recs.get(k), yj = b.rec ? J(b.rec) : undefined;
+      if (nj !== yj) merged.push(nj === undefined ? { coll: b.coll, id: b.id, rec: null, tomb: snap.tombstones[b.id] || 0 } : { coll: b.coll, id: b.id, rec: JSON.parse(nj) });
+    }
+    const mergedSettings = {}; for (const k of Object.keys(settings)) { const p = part(snap, k); if (J(p) !== J(settings[k])) mergedSettings[k] = p; }
+    return { merged, mergedSettings };
+  }
+  /** A pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
+      (an acknowledgement that moved, or once an hour). */
+  function pullOnly(run, pos, node, ackMoved) {
+    const { log, req, known, dirty, now } = run;
+    const result = run.answer({ epoch: log.epoch, applied: 0, merged: [], mergedSettings: {} }, pos, null, req.digest);
+    const fit = !!known && fitNodes(log, now, req.node);
+    const write = !!known && (fit || ackMoved || !node.wrote || now - node.wrote > 3600000); if (write) node.wrote = now;
+    return unwritten(log, write || dirty, result);
+  }
+  /** A push: rebuild, check and merge, and only then change the stored snapshot and the log (both in memory: store.update
+      writes the log, then data.json, when this returns; a throw anywhere leaves the files as they are). */
+  async function pushInto(ns, cur, run, pos, node, per) {
+    const { log, snap, req, hid, now } = run;
+    const { need, built } = rebuild(snap, per);
+    // a new record (no server copy) the member pushes into a project hidden from it is taken out too
+    if (hid) for (const [k, b] of [...built]) if (!recOf(snap, b.coll, b.id) && b.rec && run.view.recHidden(b.coll, b.id, b.rec, hid)) { built.delete(k); run.hide.add(k); }
+    if (need.length) return unwritten(log, run.dirty, { ok: true, epoch: log.epoch, need, applied: 0 });
+    const M = await checkedMerge(ns, mergeSides(snap, built, req.settings, now), req, run.check, now);
+    const b0 = before(ns, cur), counts = countsOf(snap); // as stored, before the two lines below change it
+    putRecords(snap, M, built);
+    putSettings(snap, M, Object.keys(req.settings));
+    checkCeiling(counts, countsOf(snap));
+    snap.savedAt = now;
+    const deltaRecs = logPush(log, snap, b0, { built, req, fresh: run.fresh, skip: new Set(run.again.keys()), now });
+    const { merged, mergedSettings } = differences(snap, deltaRecs, built, req.settings);
+    const written = result => { node.wrote = now; return { snapshot: snap, deltaLog: log, deltaRecs, result }; };
+    // the bounds may have dropped entries this device had not seen yet (this push made the log longer): it was applied, but the
+    // device must now take the snapshot exchange (silently skipping them would lose them)
+    if (missesDropped(log, pos)) return written({ fallback: "truncated", epoch: log.epoch, changed: true });
+    return written(run.answer({ changed: true, epoch: log.epoch, applied: run.fresh.length, merged, mergedSettings }, pos, new Set(merged.map(m => m.coll + "/" + m.id)), req.digest));
+  }
+  /** One request against the log that was found to be data.json's (handle): may the device go on, what of its push is new,
+      then a pull or a push. */
+  async function plainRound(ns, cur, log, asked, { canWrite, pushing, check, view, now }) {
+    const snap = cur.snapshot, pruned = prune(log, now);
+    // a member with a view names the epoch it was told (view.epoch of the log's)
+    const req = view ? Object.assign({}, asked, { epoch: asked.epoch && asked.epoch === view.epoch(log.epoch) ? log.epoch : null }) : asked;
+    const hid = view ? view.hidden(snap) : null;
+    const go = admit(log, req, { canWrite, pushing, pruned, now }); if (go.stop) return go.stop;
+    const { known, dirty, base, fresh } = go, hide = new Set();
+    const per = perRecord(fresh, req.full), stripped = !!hid && stripHidden(per, hid, hide);
+    // ack: what the device confirms it has applied with nothing left to merge (it sends the vector of its last clean round),
+    // never the vector of an answer it may not have received or fully applied: tombstone collection goes by it
+    // (a read-only token: a scratch node the log never keeps)
+    const node = known ? (log.nodes[req.node] = Object.assign({}, known, { seen: now })) : { seen: now, wrote: now };
+    const ack = trimAck(log, req.ack); // R6-02: only nodes the log holds, at most its own positions
+    const ackMoved = !!known && J(node.ack || {}) !== J(ack); node.ack = ack;
+    const pos = Object.assign({}, req.vector, { [req.node]: fresh.length ? fresh[fresh.length - 1].seq : base });
+    const again = askedWhole(req, base), answer = answerOf(log, snap, hid, again, hide);
+    const run = { log, snap, req, known, dirty, fresh, hid, hide, view, check, again, answer, now };
+    if (!per.size && !Object.keys(req.settings).length && !stripped) return pullOnly(run, pos, node, ackMoved);
+    return pushInto(ns, cur, run, pos, node, per);
+  }
+  /** POST /v1/delta (see the header). opts.canWrite: the token may write (API tokens without the write scope may pull).
+      Everything from reading the log to writing it and data.json runs under the namespace lock (store.update), so requests
+      of a library are merged one after the other. */
   async function handle(ns, body, { canWrite = true, check = null, haves = false, view = null } = {}) {
     if (!enabled) throw new HttpError(404, "not found");
     if (isObj(body) && body.enc === true) return handleEnc(ns, body, { canWrite, haves: haves === true });
     const req = validate(body);
-    const asked = req.epoch; // a member with a view names the epoch it was told (view.epoch of the log's)
     const pushing = req.entries.length > 0 || req.full.length > 0 || Object.keys(req.settings).length > 0;
     if (pushing && !canWrite) throw new HttpError(403, "this API token has no write permission", { code: "forbidden" });
     const r = await store.update(ns, async cur => {
-      const snap = cur.snapshot;
-      if (isObj(snap) && snap.format === "trellis-sync-enc") throw new HttpError(409, "this sync space is end-to-end encrypted: send sealed batches", { code: "encrypted", encrypted: true });
+      if (isObj(cur.snapshot) && cur.snapshot.format === "trellis-sync-enc") throw new HttpError(409, "this sync space is end-to-end encrypted: send sealed batches", { code: "encrypted", encrypted: true });
       const now = clock().getTime();
       let log = await readLog(ns);
-      if (!log || log.etag !== cur.etag || log.mode !== "plain" || tooManyNodes(log)) { // a new log (or a reset one): devices start from a snapshot exchange
+      if (!log || !isCurrent(log, "plain", cur.etag)) { // a new log (or a reset one): devices start from a snapshot exchange
         log = newLog(cur.etag, digestOf(before(ns, cur).recs), log);
-        return { write: false, deltaWrite: log, result: { fallback: "epoch", epoch: log.epoch } };
+        return unwritten(log, true, { fallback: "epoch", epoch: log.epoch });
       }
-      const pruned = prune(log, now);
-      if (view) req.epoch = asked && asked === view.epoch(log.epoch) ? log.epoch : null;
-      const hid = view ? view.hidden(snap) : null; const hideOut = new Set();
-      // a device becomes a known node through the snapshot exchange (PUT /v1/data?delta=...), never by a request here: one
-      // the log does not know (dropped as stale, evicted from the bounded node table, or never seen) takes the snapshot
-      // exchange (R6-02: a pull cannot add nodes). A token that cannot write is never a known node: it only pulls, so it
-      // cannot bring a collected tombstone back and does not hold collection back
-      const why = cannotContinue(log, req);
-      if (why === "epoch") return Object.assign({ write: false, result: { fallback: why, epoch: log.epoch } }, pruned ? { deltaWrite: log } : {});
-      // R6-01: a node bound to another key cannot push as it (fallback "node_key": the device takes the snapshot exchange);
-      // its pulls are served like a read-only token's, changing nothing
-      const own = canWrite ? owner(log, req.node, req.key, true, now) : { s: "open", ch: false };
-      const dirty = pruned || own.ch;
-      if (own.s === "bad" && pushing) return Object.assign({ write: false, result: { fallback: "node_key", epoch: log.epoch } }, dirty ? { deltaWrite: log } : {});
-      const writer = canWrite && own.s !== "bad";
-      const known = writer ? log.nodes[req.node] : null;
-      if (writer && !known) return Object.assign({ write: false, result: { fallback: "stale", epoch: log.epoch } }, dirty ? { deltaWrite: log } : {});
-      if (why) return Object.assign({ write: false, result: { fallback: why, epoch: log.epoch } }, dirty ? { deltaWrite: log } : {});
-      // the device's own entries: skip what was applied (resending a push changes nothing), the rest must follow on. base: the
-      // entries the log holds of this node (log.seq, only ever advanced by them), or those its snapshot exchange carried
-      // (node.base) as far as the device's own vector confirms them (R6-01: a claim by anyone else can never raise it)
-      const last = log.seq[req.node] || 0;
-      const base = Math.max(last, Math.min(Number(known && known.base) || 0, Number(req.vector[req.node]) || 0));
-      const fresh = req.entries.filter(e => e.seq > base);
-      if (fresh.length && fresh[0].seq !== base + 1) return Object.assign({ write: false, result: { fallback: "gap", epoch: log.epoch, have: base } }, dirty ? { deltaWrite: log } : {});
-      const per = perRecord(fresh, req.full);
-      // restricted projects: what the member pushes of records hidden from it (by the server's copy) is taken out unmerged
-      let stripped = false;
-      if (hid) for (const [k, x] of [...per]) if (hid.has(k)) { per.delete(k); hideOut.add(x.coll + "/" + x.id); stripped = true; }
-      // ack: what the device confirms it has applied with nothing left to merge (it sends the vector of its last clean round),
-      // never the vector of an answer it may not have received or fully applied: tombstone collection goes by it
-      // (a read-only token: a scratch node the log never keeps)
-      const node = known ? (log.nodes[req.node] = Object.assign({}, known, { seen: now })) : { seen: now, wrote: now };
-      const ack = trimAck(log, req.ack); // R6-02: only nodes the log holds, at most its own positions
-      const ackMoved = !!known && J(node.ack || {}) !== J(ack); node.ack = ack;
-      const pos = Object.assign({}, req.vector, { [req.node]: fresh.length ? fresh[fresh.length - 1].seq : base });
-      // records the device asked for, and those of entries it sent again (already applied: the answer that carried the
-      // server's merged copies may never have reached it), whole
-      const again = new Map(); req.entries.filter(e => e.seq <= base).forEach(e => e.ops.forEach(op => again.set(op.coll + "/" + op.id, { coll: op.coll, id: op.id })));
-      req.want.forEach(w => again.set(w.coll + "/" + w.id, { coll: w.coll, id: w.id }));
-      if (hid) for (const k of [...again.keys()]) if (hid.has(k)) { again.delete(k); hideOut.add(k); }
-      const wanted = () => [...again.values()].map(w => ({ coll: w.coll, id: w.id, rec: recOf(snap, w.coll, w.id) || null, tomb: (isObj(snap.tombstones) && snap.tombstones[w.id]) || 0 }));
-      /** since() as the member's view lets it see (and what to hide or send whole besides) */
-      const seen = (p, skip) => {
-        const out = since(log, p, skip); if (!hid) return out;
-        const v = viewEntries(out.entries, hid, unseenMoves(log, p, snap)); out.entries = v.entries;
-        v.hide.forEach(k => hideOut.add(k));
-        if (hideOut.size) below(snap, hideOut, k => hid.has(k)).forEach(k => hideOut.add(k));
-        if (v.reveal.size) for (const k of new Set([...v.reveal, ...below(snap, v.reveal, k => !hid.has(k))])) { const i = k.indexOf("/"); if (!again.has(k) && recOf(snap, k.slice(0, i), k.slice(i + 1))) again.set(k, { coll: k.slice(0, i), id: k.slice(i + 1) }); }
-        return out;
-      };
-      /** the answer's view parts: hide (restricted projects), and no digest (the member's copy is not the library) */
-      const viewed = res => { if (!hid) return res; delete res.digest; if (hideOut.size) res.hide = [...hideOut].map(k => { const i = k.indexOf("/"); return { coll: k.slice(0, i), id: k.slice(i + 1) }; }); return res; };
-      if (!per.size && !Object.keys(req.settings).length && !stripped) {
-        // a pull (or a resend of what was applied): data.json is not written; the log notes the device's position now and then
-        const out = seen(pos, null);
-        const fit = !!known && fitNodes(log, now, req.node);
-        const write = !!known && (fit || ackMoved || !node.wrote || now - node.wrote > 3600000); if (write) node.wrote = now;
-        return Object.assign({ write: false, result: viewed(Object.assign({ ok: true, epoch: log.epoch, applied: 0, merged: [], mergedSettings: {}, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {})) }, write || dirty ? { deltaWrite: log } : {});
-      }
-      // rebuild each record the device wrote from the server's copy
-      const need = [], built = new Map();
-      for (const [k, x] of per) {
-        if (x.full) { built.set(k, x); continue; }
-        const rr = DL.reconstruct(x.coll, recOf(snap, x.coll, x.id), x.ops);
-        if (!rr.ok) { need.push({ coll: x.coll, id: x.id, why: rr.why }); continue; }
-        built.set(k, { coll: x.coll, id: x.id, rec: rr.rec, tomb: rr.tomb });
-      }
-      // a new record (no server copy) the member pushes into a project hidden from it is taken out too
-      if (hid) for (const [k, b] of [...built]) if (!recOf(snap, b.coll, b.id) && b.rec && view.recHidden(b.coll, b.id, b.rec, hid)) { built.delete(k); hideOut.add(k); }
-      if (need.length) return Object.assign({ write: false, result: { ok: true, epoch: log.epoch, need, applied: 0 } }, dirty ? { deltaWrite: log } : {});
-      // the same checks as a snapshot upload: shape, clocks, depth (R4-01), merge work (R5-02), record ceiling (below)
-      const A = empty(now), B = empty(now);
-      for (const [, b] of built) {
-        const S = recOf(snap, b.coll, b.id); if (S) A[b.coll][b.id] = S;
-        const t = isObj(snap.tombstones) ? snap.tombstones[b.id] : undefined; if (t) A.tombstones[b.id] = t;
-        if (b.rec) B[b.coll][b.id] = b.rec;
-        if (b.tomb) B.tombstones[b.id] = b.tomb;
-      }
-      for (const [k, p] of Object.entries(req.settings)) {
-        for (const f of ["settings", "settingsMeta", "settingsTombstones"]) if (isObj(snap[f]) && snap[f][k] !== undefined) A[f][k] = snap[f][k];
-        B.settings[k] = p.v; B.settingsMeta[k] = p.m; if (p.t) B.settingsTombstones[k] = p.t;
-      }
-      // a shared space's member: settings allow-list, createdBy, clock ownership (src/space-content.js), against the server's copies
-      const cc = merge.content ? merge.content() : null; if (cc) cc.check(A, B, Object.keys(req.settings), { grave: spaceNs(ns) ? await grave.read(ns) : null, node: req.node });
-      const verr = merge.validateSnapshot(B, { maxItems: config.maxItems });
-      if (verr) throw bad("a pushed record is not valid: " + verr);
-      if (config.maxMergeItems) {
-        const work = merge.mergeWork(A, B);
-        if (work > config.maxMergeItems) throw new HttpError(413, `this push needs too much merge work: ${work} checklist items and text lines in changed records (the server merges at most ${config.maxMergeItems} per request)`, { code: "merge_budget", mergeItems: work, maxMergeItems: config.maxMergeItems });
-      }
-      // against the server's reference copies (a purged record as the server held it: src/space-content.js), then the
-      // content rules again on the result: nothing another member's clock names may win or land
-      const M = merge.mergeSnapshots(cc ? cc.reference(A) : A, B, { now }).snapshot;
-      if (cc) cc.verify(M);
-      if (check) await check(A, M, new Date(now)); // the before-write hook (an API token's push: src/service.js checkWrite); may change M, throws to refuse
-      if (merge.claim) merge.claim(ns, M); // a shared space's records carry its workspace (src/service.js)
-      // the merged records and settings keys go back into the stored snapshot
-      const b0 = before(ns, cur); const counts = COLLS.map(c => (isObj(snap[c]) ? Object.keys(snap[c]).length : 0));
-      for (const [, b] of built) {
-        if (!isObj(snap[b.coll])) snap[b.coll] = {};
-        if (M[b.coll][b.id]) snap[b.coll][b.id] = M[b.coll][b.id]; else delete snap[b.coll][b.id];
-        if (!isObj(snap.tombstones)) snap.tombstones = {};
-        if (M.tombstones[b.id]) snap.tombstones[b.id] = M.tombstones[b.id];
-      }
-      const prevSet = JSON.parse(b0.set);
-      for (const k of Object.keys(req.settings)) {
-        for (const f of ["settings", "settingsMeta", "settingsTombstones"]) if (!isObj(snap[f])) snap[f] = {};
-        if (M.settings[k] !== undefined) snap.settings[k] = M.settings[k];
-        if (M.settingsMeta[k] !== undefined) snap.settingsMeta[k] = M.settingsMeta[k];
-        if (M.settingsTombstones[k]) snap.settingsTombstones[k] = M.settingsTombstones[k]; else delete snap.settingsTombstones[k];
-      }
-      const max = config.maxItems || 50000;
-      COLLS.forEach((c, i) => { const n = isObj(snap[c]) ? Object.keys(snap[c]).length : 0; if (n > max && n > counts[i]) throw new HttpError(507, `this library would hold more than the ${max} ${c} the server keeps`, { code: "max_items", maxItems: max }); });
-      snap.savedAt = now;
-      const ch = opsFor(b0.recs, snap, new Set(built.keys()), log.digest || DL.DIGEST0);
-      const st = settingsChanges(prevSet, snap, new Set(Object.keys(req.settings)));
-      log.digest = ch.digest;
-      // item / block tombstones every known node has seen go (logged under _srv below, so the pushing device gets it too)
-      const after = { get: k => (ch.recs.has(k) ? ch.recs.get(k) : b0.recs.get(k)) }; // (only read by key below)
-      const gcKeys = collect(log, snap, now, new Set(again.keys())); // not a record a device is fetching to merge
-      if (ch.ops.length || Object.keys(st).length || fresh.length) {
-        // logged under the device's own sequence numbers; records sent whole with no new entry go under _srv (a device that
-        // saw this device's entries up to `last` must still see them)
-        const e = fresh.length ? Object.assign({ node: req.node, seq: fresh[0].seq, to: fresh[fresh.length - 1].seq, hlc: fresh[fresh.length - 1].id, at: now, ops: ch.ops }, Object.keys(st).length ? { st } : {}) : srvEntry(log, ch.ops, st, now);
-        if (e.ops.length || e.st) append(log, e); else log.seq[e.node] = Math.max(log.seq[e.node] || 0, e.to);
-      }
-      if (gcKeys.size) {
-        const g = opsFor(after, snap, gcKeys, log.digest || DL.DIGEST0); log.digest = g.digest;
-        if (g.ops.length) append(log, srvEntry(log, g.ops, null, now));
-        g.recs.forEach((j, k) => ch.recs.set(k, j));
-      }
-      // records (and keys) the device holds otherwise than the merged copy go back whole
-      const merged = [];
-      for (const [k, b] of built) {
-        const nj = ch.recs.get(k), yj = b.rec ? J(b.rec) : undefined;
-        if (nj !== yj) merged.push(nj === undefined ? { coll: b.coll, id: b.id, rec: null, tomb: snap.tombstones[b.id] || 0 } : { coll: b.coll, id: b.id, rec: JSON.parse(nj) });
-      }
-      const mergedSettings = {}; for (const k of Object.keys(req.settings)) { const p = part(snap, k); if (J(p) !== J(req.settings[k])) mergedSettings[k] = p; }
-      // the bounds may have dropped entries this device had not seen yet (this push made the log longer): it was applied, but the
-      // device must now take the snapshot exchange (silently skipping them would lose them)
-      if (Object.entries(log.floor || {}).some(([n, f]) => (pos[n] || 0) < f)) { node.wrote = now; return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: { fallback: "truncated", epoch: log.epoch, changed: true } }; }
-      const out = seen(pos, new Set(merged.map(m => m.coll + "/" + m.id)));
-      node.wrote = now;
-      return { snapshot: snap, deltaLog: log, deltaRecs: ch.recs, result: viewed(Object.assign({ ok: true, changed: true, epoch: log.epoch, applied: fresh.length, merged, mergedSettings, wanted: wanted() }, out, req.digest && !out.more ? { digest: log.digest } : {})) };
+      return plainRound(ns, cur, log, req, { canWrite, pushing, check, view, now });
     });
     if (view && r.result && typeof r.result.epoch === "string") r.result.epoch = view.epoch(r.result.epoch);
     return r.result;

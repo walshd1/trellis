@@ -154,22 +154,26 @@ function entries(o, keyRe, ok, max) {
 /** A cutoff value: a seq (the first format), or a chain point {seq, iv, h?} (red team R13-06: the removed key's batch at
     seq must have exactly that IV and, with h, the SHA-256 of its signature, base64). @param {any} v */
 const cutVal = v => (Number.isSafeInteger(v) && v >= 0) || (!!v && typeof v === "object" && !Array.isArray(v) && onlyKeys(v, ["seq", "iv", "h"]) && Number.isSafeInteger(v.seq) && v.seq >= 0 && typeof v.iv === "string" && IV_RE.test(v.iv) && (v.h === undefined || (typeof v.h === "string" && H_RE.test(v.h))));
-/** The op's inner body is well formed. @param {any} o */
-function validInner(o) {
-  if (!o || typeof o !== "object" || Array.isArray(o) || !TYPES.includes(o.type)) return false;
-  switch (o.type) {
-    case "genesis": return onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes", "wrap"]) && KID_RE.test(String(o.admin)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && str(o.name, LIMITS.MAX_NAME) && (o.kind === "p2p" || o.kind === "space") && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
-    case "add": return onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && KID_RE.test(String(o.kid)) && pub(o.signPub) && (o.dhPub === undefined || pub(o.dhPub)) && anyRole(o.role) && (o.nodes === undefined || nodeList(o.nodes, false)) && (o.name === undefined || str(o.name, LIMITS.MAX_NAME)) && (o.wrap === undefined || (str(o.wrap, LIMITS.MAX_WRAP) && WRAP_RE.test(o.wrap)));
-    case "role": return onlyKeys(o, ["type", "kid", "role"]) && KID_RE.test(String(o.kid)) && anyRole(o.role);
-    case "nodes": return onlyKeys(o, ["type", "kid", "add"]) && KID_RE.test(String(o.kid)) && nodeList(o.add, true);
-    case "remove": return onlyKeys(o, ["type", "kid", "cutoff"]) && KID_RE.test(String(o.kid)) && !!entries(o.cutoff, NODE_RE, cutVal, LIMITS.MAX_NODES);
-    case "rotate": return onlyKeys(o, ["type", "epoch", "wraps"]) && Number.isSafeInteger(o.epoch) && o.epoch >= 2 && !!entries(o.wraps, KID_RE, v => str(v, LIMITS.MAX_WRAP) && WRAP_RE.test(v), LIMITS.MAX_MEMBERS);
-    case "transfer": return onlyKeys(o, ["type", "to"]) && KID_RE.test(String(o.to));
-    case "checkpoint": return onlyKeys(o, ["type", "n", "prev", "state", "owners"]) && Number.isSafeInteger(o.n) && o.n >= 1 && typeof o.prev === "string" && ID_RE.test(o.prev) && cpState(o.state) &&
-      Array.isArray(o.owners) && o.owners.length <= LIMITS.MAX_CP_OWNERS && o.owners.every((/** @type {any} */ t) => !!t && typeof t === "object" && !Array.isArray(t));
-  }
-  return false;
-}
+/** An optional field: absent, or ok. @param {any} v @param {(v: any) => boolean} ok */
+const optional = (v, ok) => v === undefined || ok(v);
+const kidText = (/** @type {any} */ v) => KID_RE.test(String(v));
+const wrapText = (/** @type {any} */ v) => str(v, LIMITS.MAX_WRAP) && WRAP_RE.test(v);
+const nameText = (/** @type {any} */ v) => str(v, LIMITS.MAX_NAME);
+const anyNodes = (/** @type {any} */ v) => nodeList(v, false);
+/** op.type → whether an inner body of that type has exactly its fields, each well formed (the header lists them). @type {Record<string, (o: any) => boolean>} */
+const INNER = {
+  genesis: o => onlyKeys(o, ["type", "admin", "signPub", "dhPub", "name", "kind", "nodes", "wrap"]) && kidText(o.admin) && pub(o.signPub) && optional(o.dhPub, pub) && nameText(o.name) && (o.kind === "p2p" || o.kind === "space") && optional(o.nodes, anyNodes) && optional(o.wrap, wrapText),
+  add: o => onlyKeys(o, ["type", "kid", "signPub", "dhPub", "role", "nodes", "name", "wrap"]) && kidText(o.kid) && pub(o.signPub) && optional(o.dhPub, pub) && anyRole(o.role) && optional(o.nodes, anyNodes) && optional(o.name, nameText) && optional(o.wrap, wrapText),
+  role: o => onlyKeys(o, ["type", "kid", "role"]) && kidText(o.kid) && anyRole(o.role),
+  nodes: o => onlyKeys(o, ["type", "kid", "add"]) && kidText(o.kid) && nodeList(o.add, true),
+  remove: o => onlyKeys(o, ["type", "kid", "cutoff"]) && kidText(o.kid) && !!entries(o.cutoff, NODE_RE, cutVal, LIMITS.MAX_NODES),
+  rotate: o => onlyKeys(o, ["type", "epoch", "wraps"]) && Number.isSafeInteger(o.epoch) && o.epoch >= 2 && !!entries(o.wraps, KID_RE, wrapText, LIMITS.MAX_MEMBERS),
+  transfer: o => onlyKeys(o, ["type", "to"]) && kidText(o.to),
+  checkpoint: o => onlyKeys(o, ["type", "n", "prev", "state", "owners"]) && Number.isSafeInteger(o.n) && o.n >= 1 && typeof o.prev === "string" && ID_RE.test(o.prev) && cpState(o.state) &&
+    Array.isArray(o.owners) && o.owners.length <= LIMITS.MAX_CP_OWNERS && o.owners.every((/** @type {any} */ t) => !!t && typeof t === "object" && !Array.isArray(t)),
+};
+/** The op's inner body is well formed (TYPES names the types, so no other key of INNER is ever read). @param {any} o */
+const validInner = o => !!o && typeof o === "object" && !Array.isArray(o) && TYPES.includes(o.type) && INNER[o.type](o);
 /** A checkpoint's state (R15-03): the roster at the checkpoint, flat (depth ≤ 6):
     {epoch, owner, members: [[kid, signPub, dhPub | "", role, "active" | "removed", name, [node…], ["node:seq[:iv[:h]]"…]]],
      wraps: {"<epoch>": {kid: wrap}}, epochOps: {"<epoch>": op id}} @param {any} x */
@@ -323,9 +327,107 @@ function causal(st, kid, id) {
 function restrict(/** @type {any} */ st, /** @type {any} */ t, /** @type {any} */ e) { t.hist.push(e); if (!st.fx.has(e.op)) st.fx.set(e.op, []); st.fx.get(e.op).push([t.kid, e]); }
 /** A removal's cutoff for node: [seq, point | null]. */
 const cutOf = (/** @type {any} */ v) => (typeof v === "number" ? [v, null] : [v.seq, v.h ? { seq: v.seq, iv: v.iv, h: v.h } : { seq: v.seq, iv: v.iv }]);
+/* ---------- what each op does to the roster ----------
+   One function per op.type, each (st, op, by) → null when applied, else the reason it is ignored. st: the roster so far;
+   by: {role, member}, the signer's role for this op (apply below) and its member record. Every check comes before the
+   first change of st, so a refused op leaves the roster as it was. */
+/** The group's (p2p) admin key, like a space's owner, is removed or re-roled by no other key (red team R15 info). */
+const guarded = (/** @type {any} */ st, /** @type {any} */ op) => st.kind === "p2p" && op.op.kid === st.genesisAdmin && op.op.kid !== op.by;
+/** An add of a key the roster holds: let in concurrently by another op, the first add stands (role, nodes, wrap), and this
+    one is kept so the ops that descend from it alone see the key in their causal past (R14-01); else the key is active
+    already, or removed for good. */
+function addAgain(/** @type {any} */ st, /** @type {any} */ op) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (t.status !== "active" || st.isAncestor(t.addOp, op.id)) return "target";
+  t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
+}
+function applyAdd(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op;
+  if (!ROLES[st.kind].includes(o.role) || o.role === "owner") return "role";
+  if (!manages(st.kind, by.role, o.role)) return "permission";
+  if (st.members.has(o.kid)) return addAgain(st, op);
+  if (st.members.size >= LIMITS.MAX_MEMBERS) return "members";
+  const m = newMember({ kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", addedBy: op.by, addedAt: op.at, addOp: op.id, hist: [{ op: op.id, role: o.role, status: "active" }] });
+  if (o.nodes) { for (const n of o.nodes) if (st.nodes.has(n)) return "node_taken"; }
+  st.members.set(o.kid, m); if (o.nodes) claim(st, m, o.nodes);
+  if (o.wrap) { if (!st.wraps.has(st.epoch)) st.wraps.set(st.epoch, new Map()); st.wraps.get(st.epoch).set(o.kid, o.wrap); }
+  return null;
+}
+function applyRole(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op, kind = st.kind, t = st.members.get(o.kid);
+  if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target"; // (a key it has seen: its role change is that key's authority for what descends from it)
+  if (guarded(st, op)) return "permission"; // (nor demoted: R15 info)
+  if (!ROLES[kind].includes(o.role) || o.role === "owner") return "role";
+  if (!manages(kind, by.role, t.role) || !manages(kind, by.role, o.role)) return "permission";
+  const down = power(kind, o.role) < power(kind, t.role);
+  if (down) st.revoke.push({ kid: t.kid, op: op.id, all: false });
+  t.role = o.role; if (down) restrict(st, t, { op: op.id, role: o.role, status: "active" }); else t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
+}
+function applyNodes(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (!t || t.status !== "active") return "target";
+  if (o.kid !== op.by && !manages(st.kind, by.role, t.role)) return "permission";
+  return claim(st, t, o.add);
+}
+/** May this removal take key t out? */
+function mayRemove(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by, /** @type {any} */ t) {
+  const tPast = causal(st, t.kid, op.id); // the owner (here, or in the op's causal past: a transfer it does not descend from) never goes
+  if (t.role === "owner" || (tPast && tPast.role === "owner")) return false;
+  if (guarded(st, op)) return false; // R15 (info)
+  return t.kid === op.by || manages(st.kind, by.role, t.role);
+}
+/** A second, concurrent removal of t: for each of its nodes the lower cutoff of the two stands, and for equal ones the
+    chain point that sorts first, so the result does not depend on which was placed first (R14-01). */
+function lowerCutoffs(/** @type {any} */ t, /** @type {any[][]} */ list) {
+  /** @type {Map<string, any>} */ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
+  for (const n of t.nodes) {
+    const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
+    if (seq < cur) { t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); else t.cutoffPt.delete(n); }
+    else if (seq === cur && pt && (!t.cutoffPt.has(n) || canon(pt) < canon(t.cutoffPt.get(n)))) { t.cutoff.set(n, seq); t.cutoffPt.set(n, pt); }
+  }
+}
+function applyRemove(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op, t = st.members.get(o.kid);
+  if (!t) return "target";
+  if (!mayRemove(st, op, by, t)) return "permission";
+  const list = entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || [];
+  if (t.status !== "active") {
+    // removed already: by an op this one descends from → nothing left to do; by a concurrent one → both stand (they
+    // may have been placed in either order), each node keeping the lower cutoff, and this one revokes too (R14-01)
+    if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
+    restrict(st, t, { op: op.id, role: t.role, status: "removed" });
+    lowerCutoffs(t, list);
+  } else {
+    t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; restrict(st, t, { op: op.id, role: t.role, status: "removed" });
+    for (const [n, s] of list) { if (!t.nodes.has(n)) continue; const [seq, pt] = cutOf(s); t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); }
+  }
+  if (o.kid !== op.by) st.revoke.push({ kid: t.kid, op: op.id, all: true }); // (leaving revokes nothing: its own concurrent ops are its own word)
+  return null;
+}
+function applyRotate(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op;
+  if (st.kind === "p2p" ? by.role !== "admin" : by.role !== "owner" && by.role !== "admin") return "permission";
+  if (o.epoch !== st.epoch + 1) return "epoch";
+  /** @type {Map<string, string>} */ const w = new Map();
+  // R13-01: a wrap goes only to a member whose add the rotation descends from (never one let in concurrently)
+  for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active" && st.isAncestor(t.addOp, op.id)) w.set(k, v); }
+  st.epoch = o.epoch; st.wraps.set(o.epoch, w); st.epochOps.set(o.epoch, op.id); return null;
+}
+function applyTransfer(/** @type {any} */ st, /** @type {any} */ op, /** @type {any} */ by) {
+  const o = op.op, signer = by.member;
+  if (st.kind !== "space" || by.role !== "owner") return "permission";
+  const t = st.members.get(o.to);
+  if (!t || t.status !== "active" || o.to === op.by || !causal(st, o.to, op.id)) return "target";
+  t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); restrict(st, signer, { op: op.id, role: "admin", status: "active" });
+  st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
+}
+/** op.type → its function. @type {Record<string, (st: any, op: any, by: any) => string | null>} */
+const APPLY = {
+  add: applyAdd, role: applyRole, nodes: applyNodes, remove: applyRemove, rotate: applyRotate, transfer: applyTransfer,
+};
 /** Apply one op at its place in the order → null when applied, else the reason it is ignored. */
 function apply(/** @type {any} */ st, /** @type {any} */ op) {
-  const o = op.op, kind = st.kind, roles = ROLES[kind];
+  const o = op.op;
   if (o.type === "genesis") return "genesis"; // only the pinned genesis, placed first
   if (o.type === "checkpoint") return "checkpoint"; // only a valid one, as the root (R15-03)
   const signer = st.members.get(op.by);
@@ -334,85 +436,9 @@ function apply(/** @type {any} */ st, /** @type {any} */ op) {
      revocation rule decides, so mutually concurrent removals both apply). Every other op needs its signer active here
      (one concurrent with its signer's removal is revoked by it either way). */
   const h = causal(st, op.by, op.id); if (!h || h.status !== "active") return "signer";
-  let sRole = h.role; st.authBy.set(op.id, h.op);
-  if (o.type !== "remove" && o.type !== "role") { if (!signer || signer.status !== "active") return "signer"; sRole = signer.role; }
-  switch (o.type) {
-    case "add": {
-      if (!roles.includes(o.role) || o.role === "owner") return "role";
-      if (!manages(kind, sRole, o.role)) return "permission";
-      if (st.members.has(o.kid)) {
-        // the same key let in concurrently by another op: the first add stands (role, nodes, wrap), and this one is kept so
-        // the ops that descend from it alone see the key in their causal past (R14-01); else active already, or removed for good
-        const t = st.members.get(o.kid);
-        if (t.status !== "active" || st.isAncestor(t.addOp, op.id)) return "target";
-        t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
-      }
-      if (st.members.size >= LIMITS.MAX_MEMBERS) return "members";
-      const m = newMember({ kid: o.kid, signPub: o.signPub, dhPub: o.dhPub || null, role: o.role, name: o.name || "", addedBy: op.by, addedAt: op.at, addOp: op.id, hist: [{ op: op.id, role: o.role, status: "active" }] });
-      if (o.nodes) { for (const n of o.nodes) if (st.nodes.has(n)) return "node_taken"; }
-      st.members.set(o.kid, m); if (o.nodes) claim(st, m, o.nodes);
-      if (o.wrap) { if (!st.wraps.has(st.epoch)) st.wraps.set(st.epoch, new Map()); st.wraps.get(st.epoch).set(o.kid, o.wrap); }
-      return null;
-    }
-    case "role": {
-      const t = st.members.get(o.kid);
-      if (!t || t.status !== "active" || !causal(st, o.kid, op.id)) return "target"; // (a key it has seen: its role change is that key's authority for what descends from it)
-      if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission"; // (nor demoted: R15 info)
-      if (!roles.includes(o.role) || o.role === "owner") return "role";
-      if (!manages(kind, sRole, t.role) || !manages(kind, sRole, o.role)) return "permission";
-      const down = power(kind, o.role) < power(kind, t.role);
-      if (down) st.revoke.push({ kid: t.kid, op: op.id, all: false });
-      t.role = o.role; if (down) restrict(st, t, { op: op.id, role: o.role, status: "active" }); else t.hist.push({ op: op.id, role: o.role, status: "active" }); return null;
-    }
-    case "nodes": {
-      const t = st.members.get(o.kid);
-      if (!t || t.status !== "active") return "target";
-      if (o.kid !== op.by && !manages(kind, sRole, t.role)) return "permission";
-      return claim(st, t, o.add);
-    }
-    case "remove": {
-      const t = st.members.get(o.kid);
-      if (!t) return "target";
-      const tPast = causal(st, o.kid, op.id); // the owner (here, or in the op's causal past: a transfer it does not descend from) never goes
-      if (t.role === "owner" || (tPast && tPast.role === "owner")) return "permission";
-      if (kind === "p2p" && o.kid === st.genesisAdmin && o.kid !== op.by) return "permission"; // R15 (info): the group's admin key, like a space's owner, is removed by no other key
-      if (o.kid !== op.by && !manages(kind, sRole, t.role)) return "permission";
-      const list = entries(o.cutoff, NODE_RE, () => true, LIMITS.MAX_NODES) || [];
-      if (t.status !== "active") {
-        // removed already: by an op this one descends from → nothing left to do; by a concurrent one → both stand (they
-        // may have been placed in either order), each node keeping the lower cutoff, and this one revokes too (R14-01)
-        if (!t.removedOp || st.isAncestor(t.removedOp, op.id)) return "target";
-        restrict(st, t, { op: op.id, role: t.role, status: "removed" });
-        /** @type {Map<string, any>} */ const given = new Map(); for (const [n, v] of list) if (t.nodes.has(n)) given.set(n, v);
-        for (const n of t.nodes) {
-          const [seq, pt] = given.has(n) ? cutOf(given.get(n)) : [0, null]; const cur = t.cutoff.has(n) ? t.cutoff.get(n) : 0;
-          if (seq < cur) { t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); else t.cutoffPt.delete(n); }
-          else if (seq === cur && pt && (!t.cutoffPt.has(n) || canon(pt) < canon(t.cutoffPt.get(n)))) { t.cutoff.set(n, seq); t.cutoffPt.set(n, pt); }
-        }
-      } else {
-        t.status = "removed"; t.removedAt = op.at; t.removedBy = op.by; t.removedOp = op.id; restrict(st, t, { op: op.id, role: t.role, status: "removed" });
-        for (const [n, s] of list) { if (!t.nodes.has(n)) continue; const [seq, pt] = cutOf(s); t.cutoff.set(n, seq); if (pt) t.cutoffPt.set(n, pt); }
-      }
-      if (o.kid !== op.by) st.revoke.push({ kid: t.kid, op: op.id, all: true }); // (leaving revokes nothing: its own concurrent ops are its own word)
-      return null;
-    }
-    case "rotate": {
-      if (kind === "p2p" ? sRole !== "admin" : sRole !== "owner" && sRole !== "admin") return "permission";
-      if (o.epoch !== st.epoch + 1) return "epoch";
-      /** @type {Map<string, string>} */ const w = new Map();
-      // R13-01: a wrap goes only to a member whose add the rotation descends from (never one let in concurrently)
-      for (const [k, v] of entries(o.wraps, KID_RE, () => true, LIMITS.MAX_MEMBERS) || []) { const t = st.members.get(k); if (t && t.status === "active" && st.isAncestor(t.addOp, op.id)) w.set(k, v); }
-      st.epoch = o.epoch; st.wraps.set(o.epoch, w); st.epochOps.set(o.epoch, op.id); return null;
-    }
-    case "transfer": {
-      if (kind !== "space" || sRole !== "owner") return "permission";
-      const t = st.members.get(o.to);
-      if (!t || t.status !== "active" || o.to === op.by || !causal(st, o.to, op.id)) return "target";
-      t.role = "owner"; signer.role = "admin"; t.hist.push({ op: op.id, role: "owner", status: "active" }); restrict(st, signer, { op: op.id, role: "admin", status: "active" });
-      st.revoke.push({ kid: op.by, op: op.id, all: false }); return null;
-    }
-  }
-  return "bad_op";
+  let role = h.role; st.authBy.set(op.id, h.op);
+  if (o.type !== "remove" && o.type !== "role") { if (!signer || signer.status !== "active") return "signer"; role = signer.role; }
+  const act = APPLY[o.type]; return act ? act(st, op, { role, member: signer }) : "bad_op";
 }
 /* ---------- checkpoints (red team R15-03) ----------
    A checkpoint {type: "checkpoint", n, prev, state, owners} is signed by the owner (space) or the genesis admin key (p2p)
@@ -457,61 +483,95 @@ function restore(/** @type {any} */ st, /** @type {any} */ cp) {
   for (const [e, w] of entries(s.wraps, EP_RE, () => true, LIMITS.MAX_CP_EPOCHS) || []) st.wraps.set(Number(e), new Map(/** @type {[string, string][]} */ (entries(w, KID_RE, () => true, LIMITS.MAX_MEMBERS) || [])));
   for (const [e, id] of entries(s.epochOps, EP_RE, () => true, LIMITS.MAX_CP_EPOCHS) || []) { st.epochOps.set(Number(e), id); st.before.add(id); }
 }
+/** Checkpoint cp's causal past, as held, and whether it is whole down to the genesis or to an earlier checkpoint (whose
+    own past may have been dropped: the walk stops there, and the computation starts from it). @returns {{anc: Set<string>, whole: boolean}} */
+function pastOf(/** @type {any} */ cp, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen) {
+  /** @type {Set<string>} */ const anc = new Set(); let whole = true, base = false; const q = [...cp.parents];
+  while (q.length) {
+    const id = /** @type {string} */ (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id);
+    if (op.op.type === "checkpoint" && op.op.n < cp.op.n) { base = true; continue; }
+    for (const p of op.parents) q.push(p);
+  }
+  return { anc, whole: whole && (anc.has(gen.id) || base) };
+}
+/** Is the checkpoint signed by the owner its state names, where its owner chain ends (p2p: by the genesis admin), and does
+    its state hold that key active in that role? @param {any} cp @param {any} gen @param {string | null | undefined} chainEnd */
+function signedByOwner(cp, gen, chainEnd) {
+  const g = gen.op, s = cp.op.state, kind = g.kind;
+  const signerOk = kind === "p2p" ? cp.by === g.admin && s.owner === g.admin && cp.op.owners.length === 0 : s.owner === cp.by && chainEnd === cp.by;
+  const self = s.members.find((/** @type {any} */ a) => a[0] === cp.by);
+  return signerOk && !!self && self[4] === "active" && self[3] === (kind === "p2p" ? "admin" : "owner");
+}
+/** Does prev (held) come right before checkpoint cp: the genesis for the first, else the checkpoint numbered one less in
+    its causal past? */
+function followsPrev(/** @type {any} */ cp, /** @type {any} */ prev, /** @type {Set<string>} */ anc) {
+  if (prev.op.type === "genesis") return cp.op.n === 1;
+  return prev.op.type === "checkpoint" && prev.op.n === cp.op.n - 1 && anc.has(prev.id);
+}
+/** What is wrong with a checkpoint whose past is held only in part, or null.
+    R16-01: a checkpoint whose past is held only in part (one dangling parent next to the real heads) is no pruned
+    history but a way around every check of a whole one (checkRestated): refused in a space (a P2P group's checkpoint is the
+    genesis admin's, a key nobody removes, and a device there may hold a part of a past its peers pruned); prev, when
+    held, is bound. */
+function checkPartial(/** @type {any} */ cp, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ anc) {
+  if (gen.op.kind === "space" && [...anc].some(id => id !== gen.id)) return "checkpoint_past";
+  return ops.has(cp.op.prev) && !followsPrev(cp, ops.get(cp.op.prev), anc) ? "checkpoint_prev" : null;
+}
+/** What is wrong with a checkpoint whose whole past is held, or null: pre, the roster that past gives, must be the one it
+    states, signed by that roster's owner (p2p: the genesis admin, still active). */
+function checkRestated(/** @type {any} */ cp, /** @type {any} */ pre, /** @type {any} */ gen) {
+  if (pre.diverged || pre.orphans.length) return "checkpoint_past";
+  if (cp.op.prev !== pre.root || cp.op.n !== pre.rootN + 1) return "checkpoint_prev";
+  if (gen.op.kind === "p2p" ? !pre.isActive(cp.by) || pre.role(cp.by) !== "admin" || cp.by !== gen.op.admin : pre.role(cp.by) !== "owner") return "checkpoint_signer";
+  return canon(snapshotOf(pre)) !== canon(cp.op.state) ? "checkpoint_state" : null;
+}
+/** The genesis and the ops named by ids, as a set of ops of its own. @returns {Map<string, any>} */
+const subset = (/** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {Set<string>} */ ids) => { /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of ids) sub.set(id, ops.get(id)); return sub; };
+/** Op id → the ids of the ops that name it as a parent. @returns {Map<string, string[]>} */
+function childrenOf(/** @type {Map<string, any>} */ ops) {
+  /** @type {Map<string, string[]>} */ const kids = new Map();
+  for (const [id, op] of ops) for (const p of op.parents) { if (!kids.has(p)) kids.set(p, []); /** @type {string[]} */ (kids.get(p)).push(id); }
+  return kids;
+}
+/** Checkpoint cp and every held op that descends from it. @returns {Set<string>} */
+function descendants(/** @type {any} */ cp, /** @type {Map<string, any>} */ ops, /** @type {Map<string, string[]>} */ kids) {
+  /** @type {Set<string>} */ const desc = new Set([cp.id]); const dq = [cp.id];
+  while (dq.length) for (const c of kids.get(/** @type {string} */ (dq.pop())) || []) if (!desc.has(c) && ops.has(c)) { desc.add(c); dq.push(c); }
+  return desc;
+}
+/** The roster with a valid checkpoint cp as its root: cp's state and the ops that descend from it; every other op is
+    accounted for (applied or ignored in cp's past, "checkpointed", "fenced", or an orphan).
+    found: {anc: cp's causal past, pre: the roster that past gives (null: not held whole), bad: newer checkpoints refused}. */
+function rosterFrom(/** @type {string} */ ch, /** @type {Map<string, any>} */ ops, /** @type {any} */ gen, /** @type {any} */ cp, /** @type {{anc: Set<string>, pre: any, bad: Map<string, string>}} */ { anc, pre, bad }) {
+  const desc = descendants(cp, ops, childrenOf(ops)), sub = subset(ops, gen, desc);
+  const st = lin(ch, sub, gen, cp, anc); st.past = anc; st.rootChecked = !!pre;
+  for (const [id, why] of bad) if (desc.has(id)) st.ignored.set(id, why);
+  if (pre) { for (const id of pre.applied) st.applied.add(id); for (const [id, w] of pre.ignored) st.ignored.set(id, w); st.order = pre.order.concat(st.order.slice(1)); }
+  for (const id of ops.keys()) {
+    if (sub.has(id) || (pre && (pre.applied.has(id) || pre.ignored.has(id)))) continue;
+    if (anc.has(id)) st.ignored.set(id, "checkpointed");
+    else if (ops.get(id).parents.every((/** @type {string} */ p) => ops.has(p))) st.ignored.set(id, "fenced");
+    else st.orphans.push(id);
+  }
+  st.orphans.sort();
+  return st;
+}
 /** Linearise verified ops from the pinned genesis, or from the newest valid checkpoint (R15-03), and compute the roster.
     ctx.cpOwner: checkpoint id → the key its owner chain ends at (verified in build(), the crypto being async).
-    @param {string} ch @param {Map<string, any>} ops id → op (verified) @param {string | null} genesisId @param {{cpOwner: Map<string, string | null>}} [ctx] */
+    @param {string} ch @param {Map<string, any>} ops id → op (verified) @param {string | null} genesisId @param {{cpOwner: Map<string, string | null>}} [ctx] @returns {any} */
 function linearise(ch, ops, genesisId, ctx) {
   const gen = genesisId ? ops.get(genesisId) : null;
   if (!gen || gen.op.type !== "genesis") { const st = emptyState(ch, null); st.orphans = [...ops.keys()].sort(); return st; }
   const cps = [...ops.values()].filter(o => o.op.type === "checkpoint").sort((a, b) => b.op.n - a.op.n || (a.id < b.id ? -1 : 1));
-  if (!cps.length) return lin(ch, ops, gen, null);
-  /** @type {Map<string, string[]>} */ const kids = new Map(); for (const [id, op] of ops) for (const p of op.parents) { if (!kids.has(p)) kids.set(p, []); /** @type {string[]} */ (kids.get(p)).push(id); }
   /** @type {Map<string, string>} */ const bad = new Map();
   for (const cp of cps) {
-    // its causal past (as held) and whether it is whole down to the genesis or to an earlier checkpoint (whose own past
-    // may have been dropped: the walk stops there, and the computation below starts from it)
-    /** @type {Set<string>} */ const anc = new Set(); let whole = true, base = false; const q = [...cp.parents];
-    while (q.length) {
-      const id = /** @type {string} */ (q.pop()); if (anc.has(id)) continue; const op = ops.get(id); if (!op) { whole = false; continue; } anc.add(id);
-      if (op.op.type === "checkpoint" && op.op.n < cp.op.n) { base = true; continue; }
-      for (const p of op.parents) q.push(p);
-    }
-    whole = whole && (anc.has(gen.id) || base);
-    const chainEnd = ctx && ctx.cpOwner ? ctx.cpOwner.get(cp.id) : null;
-    const g = gen.op; const s = cp.op.state; const kind = g.kind;
-    const signerOk = kind === "p2p" ? cp.by === g.admin && s.owner === g.admin && cp.op.owners.length === 0 : s.owner === cp.by && chainEnd === cp.by;
-    const self = s.members.find((/** @type {any} */ a) => a[0] === cp.by);
-    let why = !signerOk || !self || self[4] !== "active" || self[3] !== (kind === "p2p" ? "admin" : "owner") ? "checkpoint_signer" : null;
-    /** @type {any} */ let pre = null;
-    /* R16-01: a checkpoint whose past is held only in part (one dangling parent next to the real heads) is no pruned
-       history but a way around every check below: refused in a space (a P2P group's checkpoint is the genesis admin's,
-       a key nobody removes, and a device there may hold a part of a past its peers pruned); prev, when held, is bound */
-    if (!why && !whole && kind === "space" && [...anc].some(id => id !== gen.id)) why = "checkpoint_past";
-    if (!why && !whole && ops.has(cp.op.prev)) { const pv = ops.get(cp.op.prev); if (pv.op.type === "genesis" ? cp.op.n !== 1 : pv.op.type !== "checkpoint" || pv.op.n !== cp.op.n - 1 || !anc.has(pv.id)) why = "checkpoint_prev"; }
-    if (!why && whole) {
-      /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of anc) sub.set(id, ops.get(id));
-      pre = linearise(ch, sub, genesisId, ctx);
-      if (pre.diverged || pre.orphans.length) why = "checkpoint_past";
-      else if (cp.op.prev !== pre.root || cp.op.n !== pre.rootN + 1) why = "checkpoint_prev";
-      else if (kind === "p2p" ? !pre.isActive(cp.by) || pre.role(cp.by) !== "admin" || cp.by !== g.admin : pre.role(cp.by) !== "owner") why = "checkpoint_signer";
-      else if (canon(snapshotOf(pre)) !== canon(s)) why = "checkpoint_state";
-    }
-    if (why) { bad.set(cp.id, why); continue; }
-    // the root: the checkpoint and what descends from it
-    /** @type {Set<string>} */ const desc = new Set([cp.id]); const dq = [cp.id];
-    while (dq.length) for (const c of kids.get(/** @type {string} */ (dq.pop())) || []) if (!desc.has(c) && ops.has(c)) { desc.add(c); dq.push(c); }
-    /** @type {Map<string, any>} */ const sub = new Map([[gen.id, gen]]); for (const id of desc) sub.set(id, ops.get(id));
-    const st = lin(ch, sub, gen, cp, anc); st.past = anc; st.rootChecked = !!pre;
-    for (const [id, why2] of bad) if (desc.has(id)) st.ignored.set(id, why2);
-    if (pre) { for (const id of pre.applied) st.applied.add(id); for (const [id, w] of pre.ignored) st.ignored.set(id, w); st.order = pre.order.concat(st.order.slice(1)); }
-    for (const id of ops.keys()) {
-      if (sub.has(id) || (pre && (pre.applied.has(id) || pre.ignored.has(id)))) continue;
-      if (anc.has(id)) st.ignored.set(id, "checkpointed");
-      else if (ops.get(id).parents.every((/** @type {string} */ p) => ops.has(p))) st.ignored.set(id, "fenced");
-      else st.orphans.push(id);
-    }
-    st.orphans.sort();
-    return st;
+    const { anc, whole } = pastOf(cp, ops, gen);
+    /** @type {any} */ let pre = null; /** @type {string | null} */ let why = null;
+    if (!signedByOwner(cp, gen, ctx && ctx.cpOwner ? ctx.cpOwner.get(cp.id) : null)) why = "checkpoint_signer";
+    else if (!whole) why = checkPartial(cp, ops, gen, anc);
+    else { pre = linearise(ch, subset(ops, gen, anc), genesisId, ctx); why = checkRestated(cp, pre, gen); }
+    if (!why) return rosterFrom(ch, ops, gen, cp, { anc, pre, bad }); // the root: the checkpoint and what descends from it
+    bad.set(cp.id, why);
   }
   const st = lin(ch, ops, gen, null);
   for (const [id, why] of bad) st.ignored.set(id, why);
