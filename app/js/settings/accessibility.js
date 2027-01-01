@@ -50,7 +50,7 @@ const AX = (() => {
 
   /* ---------- zoom: a page at 200 % has half the width, so the phone layout must start at twice the pixels ---------- */
   const zoomed = () => +getComputedStyle(root).zoom || 1;
-  const PX = /(\d*\.?\d+)px/g, VIEW = /(\d*\.?\d+)([dsl]?v(?:h|w|min|max|b|i))\b/g;
+  const PX = /(?<![\d.])(\d+(?:\.\d+)?|\.\d+)px/g, VIEW = /(?<![\d.])(\d+(?:\.\d+)?|\.\d+)([dsl]?v(?:h|w|min|max|b|i))\b/g; // a number is read once, from its start
   const wide = new WeakMap(), sized = new WeakMap(); let z = 1;
   /** Set a media rule's pixels for zoom z (its own text is kept, so that a later zoom starts from it). */
   function fitMedia(rule) {
