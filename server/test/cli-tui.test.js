@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const { startApp, TOKEN_A } = require("./helpers");
 const { tmpConfig, fakeTty, until, settle } = require("./cli-helpers");
 const { main } = require("../src/cli");
-const { renderFrame, keysOf, KEYS, HELP_LINES } = require("../src/cli/tui");
+const { renderFrame, keysOf, KEYS, HELP_LINES, LIST_KEYS } = require("../src/cli/tui");
 const term = require("../src/cli/term");
 
 describe("CLI-T full-screen terminal UI", () => {
@@ -165,13 +165,12 @@ describe("CLI-T full-screen terminal UI", () => {
   });
 
   test("CLI-T-05 every key the list view handles is in the one key table, so the help overlay lists it", () => {
-    const src = require("node:fs").readFileSync(require.resolve("../src/cli/tui.js"), "utf8");
-    const body = src.slice(src.indexOf("    switch (k) {"), src.indexOf("    draw();\n  }"));
-    const handled = [...body.matchAll(/case "([^"]+)":/g)].map(m => m[1]);
+    const handled = Object.keys(LIST_KEYS);
     const aliases = new Set(["ctrl-c", "ctrl-d", "ctrl-l", "esc"]); // quit, refresh and close aliases named in the header
     const listed = new Set(KEYS.flatMap(e => e.keys));
-    assert.ok(handled.length > 15, "the switch was found");
+    assert.ok(handled.length > 15, "the key handlers were found");
     for (const k of handled) assert.ok(listed.has(k) || aliases.has(k), "key not in KEYS: " + k);
+    for (const k of listed) assert.equal(typeof LIST_KEYS[k], "function", "key in KEYS without a handler: " + k);
     assert.equal(HELP_LINES.length, KEYS.length);
     for (const e of KEYS) assert.ok(HELP_LINES.some(l => l.startsWith(e.show || e.keys[0])), e.keys[0]);
   });

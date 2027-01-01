@@ -122,6 +122,99 @@ function keysOf(data) {
   return out;
 }
 
+/* ---------- what the keys do ---------- */
+/* Every handler takes the running UI (ui, in runTui) and changes ui.st. It returns nothing when the screen is to be drawn
+   again, and something (the promise of a load or a command, or true) when that has been or will be done. */
+const selected = ({ st }) => st.rows[st.sel];
+/** One row further (the details pane starts at its top again). */
+const down = ({ st }) => { st.sel = Math.min(st.rows.length - 1, st.sel + 1); st.detailTop = 0; };
+const up = ({ st }) => { st.sel = Math.max(0, st.sel - 1); st.detailTop = 0; };
+const first = ({ st }) => { st.sel = 0; };
+const last = ({ st }) => { st.sel = Math.max(0, st.rows.length - 1); };
+/** Ask for a line of text; what it is for is the mode (PROMPTS, SUBMIT). */
+const prompt = (st, mode, input = "") => { st.mode = mode; st.input = input; };
+const promptForTask = mode => ui => { if (selected(ui)) prompt(ui.st, mode); };
+const quitKey = ui => { ui.quit(0); return true; };
+const refresh = ui => { ui.say(""); return ui.load(true); };
+function askDelete(ui) {
+  const t = selected(ui); if (!t) return;
+  ui.st.mode = "confirm"; ui.st.confirmText = `Delete '${term.truncate(term.clean(t.title || ""), 40)}'? (y/n) `;
+}
+function startStop(ui) {
+  const t = selected(ui); if (!t) return undefined;
+  return ui.act(Object.hasOwn(ui.cli.stateFor(ui.ctx).active, t.id) ? "stop" : "start");
+}
+/** The list view's keys (KEYS has their help; ctrl-c, ctrl-d, ctrl-l and esc are aliases it leaves out). */
+const LIST_KEYS = {
+  q: quitKey, "ctrl-c": quitKey, "ctrl-d": quitKey,
+  j: down, down, k: up, up,
+  g: first, home: first, G: last, end: last,
+  pgdn: ({ st, page }) => { st.sel = Math.min(st.rows.length - 1, st.sel + page()); },
+  pgup: ({ st, page }) => { st.sel = Math.max(0, st.sel - page()); },
+  J: ({ st }) => { st.detailTop = (st.detailTop || 0) + 1; },
+  K: ({ st }) => { st.detailTop = Math.max(0, (st.detailTop || 0) - 1); },
+  enter: ({ st }) => { st.detail = !st.detail; st.detailTop = 0; },
+  esc: ({ st }) => { st.detail = false; st.msg = ""; },
+  "?": ({ st }) => { st.mode = "help"; },
+  r: ({ st }) => { st.mode = "reports"; st.reportSel = Math.max(0, M.REPORT_NAMES.indexOf(st.report)); },
+  "/": ({ st }) => prompt(st, "filter", st.filter),
+  u: refresh, "ctrl-l": refresh,
+  a: ({ st }) => prompt(st, "add"),
+  m: promptForTask("modify"),
+  A: promptForTask("annotate"),
+  d: ui => ui.act("done"),
+  x: askDelete,
+  s: startStop,
+  e: ui => ui.edit(),
+  U: ui => ui.act("undo", [], { pick: false }),
+};
+/** A key in the list view; one that changes something is refused on a read-only library. */
+function listKey(ui, k, backend) {
+  if (ui.st.readOnly && WRITE_KEYS.has(k)) { ui.say("read-only (" + backend.describe + ")", true); return undefined; }
+  return Object.hasOwn(LIST_KEYS, k) ? LIST_KEYS[k](ui) : undefined;
+}
+/** A key in the report switcher: move, choose (Enter, or 1 to 9 at once), close. */
+function reportsKey({ st, load }, k) {
+  const end = M.REPORT_NAMES.length - 1, digit = /^[1-9]$/.test(k);
+  if (k === "j" || k === "down") st.reportSel = Math.min(end, st.reportSel + 1);
+  else if (k === "k" || k === "up") st.reportSel = Math.max(0, st.reportSel - 1);
+  else if (k === "enter" || digit) { if (digit) st.reportSel = Math.min(end, +k - 1); st.report = M.REPORT_NAMES[st.reportSel]; st.mode = null; return load(false); }
+  else if (k === "esc" || k === "q" || k === "r") st.mode = null;
+  return undefined;
+}
+/** The question before a delete: y does it, any other key does not. */
+function confirmKey({ st, act, say }, k) {
+  if (k === "esc" || k === "ctrl-c") { prompt(st, null); return undefined; }
+  st.mode = null;
+  if (k === "y" || k === "Y") return act("delete");
+  say("Not deleted."); return undefined;
+}
+/** What the text typed at a prompt does, by the prompt's mode. An empty line does nothing (an empty filter: every task). */
+const SUBMIT = {
+  add: (act, text) => act("add", wordsOf(text), { pick: false }),
+  modify: (act, text) => act("modify", wordsOf(text)),
+  annotate: (act, text) => act("annotate", [text]),
+};
+/** Words as a shell would split them: "a b" stays one. */
+const wordsOf = text => text.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
+function submit({ st, act, load }) {
+  const mode = st.mode, text = st.input.trim(); prompt(st, null);
+  if (mode === "filter") { st.filter = text; return load(false); }
+  return text && Object.hasOwn(SUBMIT, mode) ? SUBMIT[mode](act, text) : undefined;
+}
+/** A key while a line of text is typed. */
+function promptKey(ui, k) {
+  const { st } = ui;
+  if (k === "enter") return submit(ui);
+  if (k === "esc" || k === "ctrl-c") prompt(st, null);
+  else if (k === "backspace") st.input = Array.from(st.input).slice(0, -1).join("");
+  else if (k === "ctrl-u") st.input = "";
+  else if (k.length === 1 && st.input.length < 2000) st.input += k;
+  return undefined;
+}
+/** The modes with keys of their own; every other mode is a prompt (promptKey). */
+const MODES = { help: ({ st }) => { st.mode = null; }, reports: reportsKey, confirm: confirmKey };
+
 /* ---------- the running UI ---------- */
 function runTui({ backend, ctx, input, output, env = process.env, signals = true }) {
   const cli = require("../cli");
@@ -181,61 +274,11 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
   }
 
   let busy = Promise.resolve();
+  /* What the key handlers work with (LIST_KEYS, MODES above). page: how many rows PgUp / PgDn move. */
+  const ui = { st, ctx, cli, say, load, act, edit, quit, page: () => Math.max(1, (output.rows || 24) - 6) };
   async function onKey(k) {
-    if (st.mode === "help") { st.mode = null; return draw(); }
-    if (st.mode === "reports") {
-      if (k === "j" || k === "down") st.reportSel = Math.min(M.REPORT_NAMES.length - 1, st.reportSel + 1);
-      else if (k === "k" || k === "up") st.reportSel = Math.max(0, st.reportSel - 1);
-      else if (k === "enter" || /^[1-9]$/.test(k)) { if (/^[1-9]$/.test(k)) st.reportSel = Math.min(M.REPORT_NAMES.length - 1, +k - 1); st.report = M.REPORT_NAMES[st.reportSel]; st.mode = null; return load(false); }
-      else if (k === "esc" || k === "q" || k === "r") st.mode = null;
-      return draw();
-    }
-    if (st.mode) { // a line of input
-      if (k === "esc" || k === "ctrl-c") { st.mode = null; st.input = ""; return draw(); }
-      if (st.mode === "confirm") { const yes = k === "y" || k === "Y"; st.mode = null; if (yes) return act("delete"); say("Not deleted."); return draw(); }
-      if (k === "backspace") { st.input = Array.from(st.input).slice(0, -1).join(""); return draw(); }
-      if (k === "ctrl-u") { st.input = ""; return draw(); }
-      if (k === "enter") {
-        const mode = st.mode, text = st.input.trim(); st.mode = null; st.input = "";
-        if (mode === "filter") { st.filter = text; return load(false); }
-        if (!text) return draw();
-        const words = text.match(/(?:[^\s"]+|"[^"]*")+/g) || [];
-        if (mode === "add") return act("add", words, { pick: false });
-        if (mode === "modify") return act("modify", words);
-        if (mode === "annotate") return act("annotate", [text]);
-        return draw();
-      }
-      if (k.length === 1 && st.input.length < 2000) st.input += k;
-      return draw();
-    }
-    if (st.readOnly && WRITE_KEYS.has(k)) { say("read-only (" + backend.describe + ")", true); return draw(); }
-    const page = Math.max(1, (output.rows || 24) - 6);
-    switch (k) {
-      case "q": case "ctrl-c": case "ctrl-d": return quit(0);
-      case "j": case "down": st.sel = Math.min(st.rows.length - 1, st.sel + 1); st.detailTop = 0; break;
-      case "k": case "up": st.sel = Math.max(0, st.sel - 1); st.detailTop = 0; break;
-      case "g": case "home": st.sel = 0; break;
-      case "G": case "end": st.sel = Math.max(0, st.rows.length - 1); break;
-      case "pgdn": st.sel = Math.min(st.rows.length - 1, st.sel + page); break;
-      case "pgup": st.sel = Math.max(0, st.sel - page); break;
-      case "J": st.detailTop = (st.detailTop || 0) + 1; break;
-      case "K": st.detailTop = Math.max(0, (st.detailTop || 0) - 1); break;
-      case "enter": st.detail = !st.detail; st.detailTop = 0; break;
-      case "esc": st.detail = false; st.msg = ""; break;
-      case "?": st.mode = "help"; break;
-      case "r": st.mode = "reports"; st.reportSel = Math.max(0, M.REPORT_NAMES.indexOf(st.report)); break;
-      case "/": st.mode = "filter"; st.input = st.filter; break;
-      case "u": case "ctrl-l": say(""); return load(true);
-      case "a": st.mode = "add"; st.input = ""; break;
-      case "m": if (st.rows[st.sel]) { st.mode = "modify"; st.input = ""; } break;
-      case "A": if (st.rows[st.sel]) { st.mode = "annotate"; st.input = ""; } break;
-      case "d": return act("done");
-      case "x": if (st.rows[st.sel]) { st.mode = "confirm"; st.confirmText = `Delete '${term.truncate(term.clean(st.rows[st.sel].title || ""), 40)}'? (y/n) `; } break;
-      case "s": { const t = st.rows[st.sel]; if (!t) break; return act(Object.hasOwn(cli.stateFor(ctx).active, t.id) ? "stop" : "start"); }
-      case "e": return edit();
-      case "U": return act("undo", [], { pick: false });
-      default: break;
-    }
+    const drawn = st.mode ? (Object.hasOwn(MODES, st.mode) ? MODES[st.mode] : promptKey)(ui, k) : listKey(ui, k, backend);
+    if (drawn) return drawn;
     draw();
   }
 
@@ -259,4 +302,4 @@ function runTui({ backend, ctx, input, output, env = process.env, signals = true
   });
 }
 
-module.exports = { runTui, renderFrame, keysOf, HELP_LINES, KEYS };
+module.exports = { runTui, renderFrame, keysOf, HELP_LINES, KEYS, LIST_KEYS };
