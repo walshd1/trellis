@@ -121,7 +121,7 @@ function links(s, open, fn) {
 function inline(src, o) {
   let s = String(src || "");
   const keep = /** @type {string[]} */ ([]); const K = (/** @type {string} */ h) => { keep.push(h); return "\u0001" + (keep.length - 1) + "\u0002"; };
-  s = between(s, /<!--/g, () => /-->/g, () => "").replace(/\u0001|\u0002/g, "");
+  s = between(s, /<!--/g, () => /--!?>/g, () => "").replace(/\u0001|\u0002/g, "");
   // code spans first (their content is never formatted)
   s = codeSpans(s, c => K(`<code>${esc(c.replace(/^ (.*) $/, "$1"))}</code>`));
   s = s.replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?![\w$])/g, (m, t) => K(`<code class="math">${esc(t)}</code>`));
