@@ -21,15 +21,11 @@ const crypto = require("node:crypto");
 const I = require("./ical");
 const T = require("./trellis");
 const { dropTrailingSlash, reasonFor } = require("./http-util");
-const { taskToIcs, icsToFields } = require("./caldav");
+const { taskToIcs, icsToFields, fieldsToProps } = require("./caldav"); // the mapping of a PUT on the CalDAV endpoint
 
 const DONE_PUSH_WINDOW_MS = 30 * 864e5; // done tasks older than this are not written to a newly linked list
 const isDone = t => t.status === "done" || t.status === "archived";
 
-/** Remote task fields → a patch for Trellis (the same mapping as PUT on the CalDAV endpoint). */
-function fieldsToProps(f, projectId) {
-  return { title: f.title, notes: f.notes, location: f.location, start: f.start, due: f.due, cancelled: f.cancelled, percent: f.percent, priority: f.priority, tags: f.tags, contexts: f.contexts, recurrence: f.recurrence, reminders: f.reminders, projectId };
-}
 function applyRemote(s, t, f, projectId, now) {
   const props = fieldsToProps(f, projectId);
   const wasDone = isDone(t);
@@ -62,111 +58,162 @@ function projectFor(s, cal, now) {
   return (ex || T.createProject(s, { name }, now)).id;
 }
 
+/* ---------------- one task list ----------------
+   A run is {dav, acct, cal, nowMs, r (the counts)}: the steps below share it. */
+const isCode = (e, code) => !!e && e.code === code;
+/** Whether task t is linked to this run's list. */
+const isMine = (run, t) => { const m = mapOf(t); return !!m && m.acct === run.acct.id && sameUrl(m.cal, run.cal.url); };
+/** Whether task t changed here after its last sync (or was never synced). */
+const changedHere = t => { const m = mapOf(t); return !m || (t.updatedAt || 0) > (m.syncedAt || 0); };
+
+/** What the list says changed → {changed: [{href, etag}], removed: [href], token, full: it is everything there}. Without a
+ *  token it knows, or without sync-collection at all, the list is read in full. */
+async function readChanges({ dav, cal }) {
+  const since = async token => { const { changed, removed, token: next } = await dav.syncCollection(cal.url, token); return { changed, removed, token: next, full: !token }; };
+  try { return await since(cal.syncToken || ""); }
+  catch (e) {
+    if (isCode(e, "needs_reauth")) throw e;
+    if (isCode(e, "sync_token")) return since("");
+    const changed = (await dav.query(cal.url, "VTODO", { data: false })).map(x => ({ href: x.href, etag: x.etag })); // no sync-collection on this server
+    return { changed, removed: [], token: null, full: true };
+  }
+}
+/** Read the changes of the list and the changed items. known: href → etag of the linked tasks. → {items, removed, token}. */
+async function pull(run, known) {
+  const { changed, removed, token, full } = await readChanges(run);
+  const missing = () => { const seen = new Set(changed.map(x => x.href)); return [...known.keys()].filter(h => !seen.has(h)); };
+  const want = changed.filter(x => !(x.etag && known.get(x.href) === x.etag)).map(x => x.href);
+  const items = want.length ? await run.dav.multiget(run.cal.url, want) : [];
+  return { items, removed: full ? removed.concat(missing()) : removed, token };
+}
+
+/** Apply one changed item of the list to snapshot s; all: its tasks, a new one is added to it. */
+function applyItem(run, s, all, it, now) {
+  const { acct, cal, r } = run;
+  let f; try { f = icsToFields(it.data || "", run.nowMs); } catch (e) { return; } // not a VTODO (an event in a mixed calendar)
+  r.pulled++;
+  const link = t => setMap(t, { acct: acct.id, cal: cal.url, href: it.href, etag: it.etag, syncedAt: now.getTime() + 1 }, now);
+  const t = all.find(x => isMine(run, x) && mapOf(x).href === it.href) || (f._uid ? all.find(x => !x.deletedAt && uidOf(x) === f._uid) : null);
+  if (!t) { const made = createFromRemote(s, f, cal.projectId, now); all.push(made); r.created++; link(made); return; }
+  if (t.deletedAt) return; // deleted here: the push below deletes it remotely
+  const m = mapOf(t);
+  if (m && changedHere(t)) {
+    r.conflicts++;
+    const remoteNewer = (f._lastModified || 0) > (t.updatedAt || 0);
+    if (!remoteNewer) { setMap(t, Object.assign({}, m, { etag: it.etag, href: it.href }), now); t.updatedAt = Math.max(t.updatedAt, (m.syncedAt || 0) + 1); return; } // keep ours; the push writes it
+  }
+  applyRemote(s, t, f, t.projectId || cal.projectId, now); r.updated++;
+  link(t);
+}
+/** An item is gone from the list: delete its task, unless it changed here since (then it is written again by the push). */
+function applyRemoval(run, s, all, href, now) {
+  const t = all.find(x => isMine(run, x) && mapOf(x).href === href); if (!t || t.deletedAt) return;
+  const m = mapOf(t);
+  if (changedHere(t)) { setMap(t, null, now); return; }
+  T.deleteTask(s, t.id, now); setMap(t, Object.assign({}, m, { gone: true }), now); run.r.deleted++;
+}
+
+/** What task t needs on the list → {t, kind: "create" | "update" | "delete", …}, or null. */
+function pushFor(run, t) {
+  const m = mapOf(t);
+  if (isMine(run, t)) {
+    if (m.gone) return null;
+    if (t.deletedAt) return { t, kind: "delete" };
+    if (t.projectId !== run.cal.projectId) return { t, kind: "delete", keepTask: true };
+    return String(t.title || "").trim() && changedHere(t) ? { t, kind: "update" } : null;
+  }
+  if (t.deletedAt || t.projectId !== run.cal.projectId || !String(t.title || "").trim()) return null;
+  if (isDone(t) && (t.completedAt || t.updatedAt || 0) < run.nowMs - DONE_PUSH_WINDOW_MS) return null;
+  return m && m.acct !== run.acct.id ? null : { t, kind: "create", old: m };
+}
+/* One push each: (run, op, library) → what to save for the task: {id, map|null, remote: fields?}. Nothing is counted
+   before the list has answered. */
+const PUSH = {
+  async delete({ dav, r }, { t, keepTask }) {
+    const m = mapOf(t);
+    try { await dav.remove(m.href, m.etag); } catch (e) { if (isCode(e, "conflict")) await dav.remove(m.href, null); else throw e; } // a Trellis deletion wins
+    r.deletedRemote++;
+    return { id: t.id, map: keepTask ? null : Object.assign({}, m, { gone: true }) };
+  },
+  async create({ dav, acct, cal, r }, { t, old }, s) {
+    const ics = taskToIcs(t, s);
+    if (old && old.acct === acct.id && old.href && !old.gone) { try { await dav.remove(old.href, null); } catch (e) { /* the old list's copy */ } }
+    const href = new URL(encodeURIComponent(t.id) + ".ics", cal.url.replace(/\/*$/, "/")).href;
+    let w; try { w = await dav.put(href, ics, { create: true }); } catch (e) { if (isCode(e, "conflict")) w = await dav.put(href, ics, {}); else throw e; }
+    const etag = w.etag || (await dav.get(href)).etag;
+    r.createdRemote++;
+    return { id: t.id, map: { acct: acct.id, cal: cal.url, href, etag, syncedAt: 0 } };
+  },
+  async update(run, { t }, s) {
+    const { dav, r } = run, m = mapOf(t), ics = taskToIcs(t, s);
+    let w;
+    try { w = await dav.put(m.href, ics, { etag: m.etag }); }
+    catch (e) {
+      if (!isCode(e, "conflict")) throw e;
+      const settled = await settleConflict(run, t, ics);
+      if (settled.remote) return settled;
+      w = settled.written;
+    }
+    const etag = w.etag || (await dav.get(m.href)).etag;
+    r.pushed++;
+    return { id: t.id, map: Object.assign({}, m, { etag, syncedAt: 0 }) };
+  },
+};
+/** The item changed on the list since the pull (412): the newer side wins → {written} when ours was written again, else
+ *  what to save for the task, its remote fields included. */
+async function settleConflict({ dav, r, nowMs }, t, ics) {
+  const m = mapOf(t);
+  r.conflicts++;
+  const cur = await dav.get(m.href);
+  if (cur.status === 404) return { written: await dav.put(m.href, ics, { create: true }) };
+  let f = null; try { f = icsToFields(cur.data || "", nowMs); } catch (e) { f = null; }
+  if (!f || (f._lastModified || 0) <= (t.updatedAt || 0)) return { written: await dav.put(m.href, ics, { etag: cur.etag }) };
+  r.updated++;
+  return { id: t.id, remote: f, map: Object.assign({}, m, { etag: cur.etag, syncedAt: 0 }) };
+}
+/** Write the changed tasks of library s to the list, one after the other → what to save. One failed write is noted and the
+ *  others go on; refused credentials stop the run. */
+async function push(run, s) {
+  const ops = Object.values(s.tasks || {}).map(t => pushFor(run, t)).filter(Boolean), results = [];
+  for (const op of ops.slice(0, 2000)) {
+    try { results.push(await PUSH[op.kind](run, op, s)); }
+    catch (e) {
+      if (isCode(e, "needs_reauth")) throw e;
+      run.r.errors.push({ id: op.t.id, code: (e && e.code) || "error", message: reasonFor(e) });
+    }
+  }
+  return results;
+}
+/** Save what push() did: the new ETags, and the remote fields where the other side won. */
+function savePushed(run, s, results, now) {
+  for (const x of results) {
+    const t = s.tasks && s.tasks[x.id]; if (!t) continue;
+    if (x.remote) applyRemote(s, t, x.remote, run.cal.projectId, now);
+    setMap(t, x.map ? Object.assign({}, x.map, { syncedAt: now.getTime() + 1 }) : null, now);
+  }
+}
+
 /**
  * Sync one task list. dav: an int-dav client; service: the sync service; acct: {id}; cal: {url, name, projectId, syncToken}
- * (projectId and syncToken are updated in place). → counts.
+ * (projectId and syncToken are updated in place; the token at the end of a run that was not stopped). → counts.
  */
 async function syncTaskList({ dav, service, ns, acct, cal, clock = () => new Date() }) {
   const r = { pulled: 0, created: 0, updated: 0, deleted: 0, pushed: 0, createdRemote: 0, deletedRemote: 0, conflicts: 0, errors: [] };
-  const { snapshot: s0 } = await service.getPlain(ns);
-  const mine = t => { const m = mapOf(t); return m && m.acct === acct.id && sameUrl(m.cal, cal.url); };
-  const known = new Map(); for (const t of Object.values(s0.tasks || {})) if (mine(t)) known.set(mapOf(t).href, mapOf(t).etag);
-  /* ---- 1. what changed remotely ---- */
-  let changed = [], removed = [], token = null, full = false;
-  try { const sc = await dav.syncCollection(cal.url, cal.syncToken || ""); changed = sc.changed; removed = sc.removed; token = sc.token; full = !cal.syncToken; }
-  catch (e) {
-    if (e && e.code === "needs_reauth") throw e;
-    if (e && e.code === "sync_token") { const sc = await dav.syncCollection(cal.url, ""); changed = sc.changed; removed = sc.removed; token = sc.token; full = true; }
-    else { changed = (await dav.query(cal.url, "VTODO", { data: false })).map(x => ({ href: x.href, etag: x.etag })); full = true; } // no sync-collection on this server
-  }
-  if (full) { const seen = new Set(changed.map(x => x.href)); for (const h of known.keys()) if (!seen.has(h)) removed.push(h); }
-  const want = changed.filter(x => !(x.etag && known.get(x.href) === x.etag)).map(x => x.href);
-  const items = want.length ? await dav.multiget(cal.url, want) : [];
-  /* ---- 2. apply remote changes ---- */
-  const nowMs = clock().getTime();
+  const run = { dav, acct, cal, r, nowMs: 0 };
+  const { snapshot: before } = await service.getPlain(ns);
+  const known = new Map(); for (const t of Object.values(before.tasks || {})) if (isMine(run, t)) known.set(mapOf(t).href, mapOf(t).etag);
+  const { items, removed, token } = await pull(run, known);
+  run.nowMs = clock().getTime();
   await service.mutate(ns, (s, now) => {
     cal.projectId = projectFor(s, cal, now);
     const all = Object.values(s.tasks || {});
-    for (const it of items) {
-      let f; try { f = icsToFields(it.data || "", nowMs); } catch (e) { continue; } // not a VTODO (an event in a mixed calendar)
-      r.pulled++;
-      let t = all.find(x => mine(x) && mapOf(x).href === it.href) || (f._uid ? all.find(x => !x.deletedAt && uidOf(x) === f._uid) : null) || null;
-      const m = t && mapOf(t);
-      if (t && t.deletedAt) continue; // deleted here: the push below deletes it remotely
-      if (!t) { t = createFromRemote(s, f, cal.projectId, now); all.push(t); r.created++; setMap(t, { acct: acct.id, cal: cal.url, href: it.href, etag: it.etag, syncedAt: now.getTime() + 1 }, now); continue; }
-      const localChanged = !m || (t.updatedAt || 0) > (m.syncedAt || 0);
-      if (localChanged && m) {
-        r.conflicts++;
-        const remoteNewer = (f._lastModified || 0) > (t.updatedAt || 0);
-        if (!remoteNewer) { setMap(t, Object.assign({}, m, { etag: it.etag, href: it.href }), now); t.updatedAt = Math.max(t.updatedAt, (m.syncedAt || 0) + 1); continue; } // keep ours; the push writes it
-      }
-      applyRemote(s, t, f, t.projectId === cal.projectId || !t.projectId ? cal.projectId : t.projectId, now); r.updated++;
-      setMap(t, { acct: acct.id, cal: cal.url, href: it.href, etag: it.etag, syncedAt: now.getTime() + 1 }, now);
-    }
-    for (const h of removed) {
-      const t = all.find(x => mine(x) && mapOf(x).href === h); if (!t || t.deletedAt) continue;
-      const m = mapOf(t);
-      if ((t.updatedAt || 0) > (m.syncedAt || 0)) { setMap(t, null, now); continue; } // changed here since: written again below
-      T.deleteTask(s, t.id, now); setMap(t, Object.assign({}, m, { gone: true }), now); r.deleted++;
-    }
+    for (const it of items) applyItem(run, s, all, it, now);
+    for (const href of removed) applyRemoval(run, s, all, href, now);
     return {};
   });
-  /* ---- 3. push local changes ---- */
-  const { snapshot: s1 } = await service.getPlain(ns);
-  const ops = [];
-  for (const t of Object.values(s1.tasks || {})) {
-    const m = mapOf(t); const ours = mine(t);
-    if (ours && m.gone) continue;
-    if (t.deletedAt) { if (ours) ops.push({ t, kind: "delete" }); continue; }
-    if (t.projectId !== cal.projectId) { if (ours) ops.push({ t, kind: "delete", keepTask: true }); continue; }
-    if (!String(t.title || "").trim()) continue;
-    if (!ours) { if (isDone(t) && (t.completedAt || t.updatedAt || 0) < nowMs - DONE_PUSH_WINDOW_MS) continue; if (m && m.acct !== acct.id) continue; ops.push({ t, kind: "create", old: m }); continue; }
-    if ((t.updatedAt || 0) > (m.syncedAt || 0)) ops.push({ t, kind: "update" });
-  }
-  const results = []; // {id, map|null, remote: fields?}
-  for (const op of ops.slice(0, 2000)) {
-    const t = op.t, m = mapOf(t);
-    try {
-      if (op.kind === "delete") {
-        try { await dav.remove(m.href, m.etag); } catch (e) { if (e && e.code === "conflict") await dav.remove(m.href, null); else throw e; } // a Trellis deletion wins
-        results.push({ id: t.id, map: op.keepTask ? null : Object.assign({}, m, { gone: true }) }); r.deletedRemote++; continue;
-      }
-      const ics = taskToIcs(t, s1);
-      if (op.kind === "create") {
-        if (op.old && op.old.acct === acct.id && op.old.href && !op.old.gone) { try { await dav.remove(op.old.href, null); } catch (e) { /* the old list's copy */ } }
-        const href = new URL(encodeURIComponent(t.id) + ".ics", cal.url.replace(/\/*$/, "/")).href;
-        let w; try { w = await dav.put(href, ics, { create: true }); } catch (e) { if (e && e.code === "conflict") w = await dav.put(href, ics, {}); else throw e; }
-        const etag = w.etag || (await dav.get(href)).etag;
-        results.push({ id: t.id, map: { acct: acct.id, cal: cal.url, href, etag, syncedAt: 0 } }); r.createdRemote++; continue;
-      }
-      let w;
-      try { w = await dav.put(m.href, ics, { etag: m.etag }); }
-      catch (e) {
-        if (!(e && e.code === "conflict")) throw e;
-        r.conflicts++;
-        const cur = await dav.get(m.href);
-        if (cur.status === 404) { w = await dav.put(m.href, ics, { create: true }); }
-        else {
-          let f = null; try { f = icsToFields(cur.data || "", nowMs); } catch (e2) { f = null; }
-          if (f && (f._lastModified || 0) > (t.updatedAt || 0)) { results.push({ id: t.id, remote: f, map: Object.assign({}, m, { etag: cur.etag, syncedAt: 0 }) }); r.updated++; continue; }
-          w = await dav.put(m.href, ics, { etag: cur.etag });
-        }
-      }
-      const etag = w.etag || (await dav.get(m.href)).etag;
-      results.push({ id: t.id, map: Object.assign({}, m, { etag, syncedAt: 0 }) }); r.pushed++;
-    } catch (e) {
-      if (e && e.code === "needs_reauth") throw e;
-      r.errors.push({ id: t.id, code: (e && e.code) || "error", message: reasonFor(e) });
-    }
-  }
-  if (results.length) await service.mutate(ns, (s, now) => {
-    for (const x of results) {
-      const t = s.tasks && s.tasks[x.id]; if (!t) continue;
-      if (x.remote) applyRemote(s, t, x.remote, cal.projectId, now);
-      setMap(t, x.map ? Object.assign({}, x.map, { syncedAt: now.getTime() + 1 }) : null, now);
-    }
-    return {};
-  });
+  const { snapshot } = await service.getPlain(ns);
+  const results = await push(run, snapshot);
+  if (results.length) await service.mutate(ns, (s, now) => { savePushed(run, s, results, now); return {}; });
   if (token) cal.syncToken = token;
   return r;
 }
