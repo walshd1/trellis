@@ -53,6 +53,21 @@ const mkProject = (ev, name, nTasks, secNames = []) => ev(([name, nTasks, secNam
     ok(await ev(() => { const g = TrellisSync.SYNC_GROUPS.find(x => x.id === "gtd"); return g.keys.includes("projectDeleteTasks") && TrellisSync.SYNC_KEYS.includes("projectDeleteTasks"); }), "…in the gtd sync group");
   });
 
+  /* W13B-10 tasks that are also in another service: deleting their project asks, also with "trash" set, and can leave them there */
+  await T("W13B-10", async ({ p, ev, ok, go }) => {
+    const a = await mkProject(ev, "Linked", 3), b = await mkProject(ev, "Linked too", 2);
+    await ev(([x, y]) => { S.settings.projectDeleteTasks = "trash"; S.settings.gxTasks = { on: true, direction: "two" }; S.tasks[x[0]].gxTasks = { id: "g1", list: "L" }; S.tasks[x[1]].ext = { system: "mstodo", id: "m1" }; S.tasks[y[0]].gxTasks = { id: "g2", list: "L" }; }, [a.ids, b.ids]);
+    const del = async pid => { await go("projects"); await p.click(`#viewBody .pjl-row[data-pjl="${pid}"] [data-act="pjl-menu"]`); await settle(p); await p.click('#pjMenu [data-pm="trash"]'); await settle(p); };
+    await del(a.pid);
+    const t = await p.locator("#modalWrap").innerText();
+    ok(/Also in Google Tasks, Microsoft To Do: 2 tasks/.test(t) && await p.locator('#modalWrap [data-act="w13b-del"]').count() === 3, "it says where, and offers three choices: " + t.replace(/\s+/g, " "));
+    await p.click('#modalWrap [data-v="here"]'); await settle(p);
+    const r = await ev(([pid, ids]) => ids.map(id => { const x = S.tasks[id]; return !!x.deletedAt && x.trashedWith === pid && [x.ext, x.gxTasks].every(l => !l || l.keep === pid); }), [a.pid, a.ids]);
+    ok(r.every(Boolean), "here only: in Trash, the links marked to stay " + JSON.stringify(r));
+    await del(b.pid); await p.click('#modalWrap [data-v="trash"]'); await settle(p);
+    ok(await ev(id => !!S.tasks[id].deletedAt && !S.tasks[id].gxTasks.keep, b.ids[0]), "both: no mark, so the sync deletes it there");
+  });
+
   await T("W13B-01", async ({ p, ev, wait, ok, go }) => {
     const a = await mkProject(ev, "Alpha", 3);
     await go("projects");

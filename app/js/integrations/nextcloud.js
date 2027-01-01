@@ -40,7 +40,11 @@
     if (r.error) return L("syncErr", "Last sync failed: {e}", { e: r.error });
     const t = (r.tasks || []).reduce((n, x) => ({ in: n.in + (x.created || 0) + (x.updated || 0), out: n.out + (x.createdRemote || 0) + (x.pushed || 0), c: n.c + (x.conflicts || 0) }), { in: 0, out: 0, c: 0 });
     const e = r.events && !r.events.error ? (r.events.created || 0) + (r.events.updatedRemote || 0) + (r.events.updatedLocal || 0) : 0;
-    return L("syncRes", "Tasks: {in} in, {out} out, {c} conflicts (newest kept). Calendar events: {e} changed.", Object.assign(t, { e }));
+    const waits = (r.tasks || []).filter(x => x.paused).map(x => x.calendar).join(", "), held = (r.tasks || []).reduce((n, x) => n + (x.held || 0), 0), gone = (r.events && r.events.missing) || 0;
+    const notes = (waits ? " " + L("paused", "{names} waits: its project was deleted or archived. Nothing on the server was changed. Choose another project for it, or restore the old one.", { names: waits }) : "")
+      + (held ? " " + L("held", "{n} tasks are missing from the server at once. They are kept here until the next sync finds the same.", { n: held }) : "")
+      + (gone ? " " + L("evMissing", "{n} events are missing from the calendar at once. Their tasks keep their dates; untick their project, sync, and tick it again to add the events back.", { n: gone }) : "");
+    return L("syncRes", "Tasks: {in} in, {out} out, {c} conflicts (newest kept). Calendar events: {e} changed.", Object.assign(t, { e })) + notes;
   }
   /** One account: its calendars and their modes, events, sync, Deck, backups and disconnect. */
   function acctHTML(a) {

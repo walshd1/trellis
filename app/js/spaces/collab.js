@@ -162,7 +162,7 @@
       if (hasInbox(pid)) throw new Error(IT("inboxNo", "The Inbox project can't be shared. Move its tasks to another project and share that one."));
       const { ids } = treeOf(pid);
       const np = copyInto(pid, wsId);
-      if (!keep) trashProject(pid, true);
+      if (!keep) trashProject(pid, "here"); // moved, not deleted: copies in Google Tasks or Microsoft To Do stay
       const moved = !keep && !!(Store.get("projects", pid) || {}).deletedAt; // the toast says what happened
       const unpub = moved ? await unpublishTree(ids) : 0;
       closeModal(); V.busy = false;

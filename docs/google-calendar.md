@@ -72,3 +72,14 @@ Google Tasks two-way sync uses this same sign-in and OAuth client: see [google-t
 Google Tasks**); a calendar-only sign-in keeps working and is never asked for it otherwise. Every Google sign-in asks with
 `include_granted_scopes=true`, so signing in again from the calendar keeps a Tasks permission granted before. The claude.ai
 connector path doesn't cover Tasks.
+
+## What is never deleted
+
+- An event that was in the calendar before its task (Turn new events in this calendar into tasks) stays when you complete or
+  delete the task.
+- An event that belongs to a task Trellis does not know, for example another person's or another workspace's on a shared
+  calendar, is left alone. Only the event of a task you deleted for good on this library is cleaned up.
+- When three or more events, and more than half of them, are missing at once, or the calendar could not be read for certain,
+  your tasks keep their dates and Settings asks: add the events again, or remove the dates.
+- Choosing another calendar adds the events there. Those in the old calendar stay; delete them in the calendar app if you
+  don't want them.

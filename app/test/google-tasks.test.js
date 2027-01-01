@@ -6,6 +6,7 @@
    HGT-U02 initial import, push of create / edit / complete / delete, pull of remote edits, completion and deletes
    HGT-U03 subtasks both ways (one level in Google), order both ways
    HGT-U04 conflicts: newest wins, the losing version goes to the activity; delete vs later edit
+   HGT-U06 a cut-off listing is an error; tasks trashed with their project to stay in Google stay; a list without its project
    HGT-U05 import-only mode never writes to Google; incremental pulls use updatedMin with showDeleted / showHidden */
 const assert = require("node:assert");
 const GX = require("../js/integrations/sources.js");
@@ -168,6 +169,25 @@ test("HGT-U04 conflicts: newest wins, the loser goes to the activity; an edit af
     g.deleteTask(z.id); app.edit(B.id, { title: "Budget 2027" }); app.S[B.id].updatedAt = Date.now() + 7200e3;
     r = await run();
     assert.ok(!app.S[B.id].deletedAt && app.S[B.id].gxTasks.id !== z.id && g.state.tasks.get(app.S[B.id].gxTasks.id).title === "Budget 2027", JSON.stringify(r));
+  } finally { await g.close(); }
+});
+
+test("HGT-U06 a cut-off listing is an error; kept tasks stay in Google; a list whose project is gone takes and gives nothing new", async () => {
+  const more = { ok: true, status: 200, headers: new Headers(), text: async () => '{"items":[],"nextPageToken":"x"}', json: async () => ({ items: [], nextPageToken: "x" }) };
+  await assert.rejects(GTasks.restAdapter({ fetch: async () => more, auth: { with: fn => fn("t") } }).tasks("L"), e => e.code === "incomplete");
+  const { g, adapter } = await setup();
+  try {
+    const L = g.addList("Errands", "L1"); g.addTask(L, { title: "Stay" }); g.addTask(L, { title: "Go" });
+    const app = makeApp(), run = l => GTasks.run({ adapter, cfg: { lists: { [L]: Object.assign({ on: true, target: "P1" }, l) } }, apply: app.apply });
+    await run();
+    const stay = app.byTitle("Stay"), go = app.byTitle("Go");
+    app.edit(stay.id, { deletedAt: 1, trashedWith: "P1" }); stay.gxTasks.keep = "P1"; app.edit(go.id, { deletedAt: 1, trashedWith: "P1" });
+    g.addTask(L, { title: "New there" }); app.apply.create({ title: "New here", projectId: "P1" });
+    const r = await run({ noNew: true });
+    assert.deepStrictEqual([r.deletedRemote, r.imported, r.created], [1, 0, 0], JSON.stringify(r));
+    assert.ok(stay.gxTasks, "the kept task keeps its link, so it is not imported again");
+    const left = (await adapter.tasks(L)).filter(x => !x.deleted).map(x => x.title).sort();
+    assert.deepStrictEqual(left, ["New there", "Stay"]);
   } finally { await g.close(); }
 });
 

@@ -45,6 +45,17 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).
 
 ### Fixed
+- **Two-way syncs no longer delete what you did not delete.** Every sync that writes to another service was checked:
+  - CalDAV and Nextcloud lists: archiving or deleting the project of a list, or choosing another one, deleted every item of the
+    list on the server. The list now waits for another project, and its tasks go along to it. A listing that the server cuts
+    short is read to its end, and many items missing at once are kept until the next sync finds the same.
+  - Calendars (Google, Outlook, CalDAV): choosing another calendar, or a calendar that could not be read, removed the dates of
+    your tasks; a second library on the same calendar deleted the first one's events; completing a task made from a meeting
+    deleted the meeting. None of these happen now, and when many events vanish at once Settings asks what to do.
+  - Google Tasks, Microsoft To Do and Planner: deleting a project, or moving it into a shared space, deleted its tasks there
+    without a word. Deleting now says so and can leave them there; moving leaves them there.
+  - Obsidian: a note over 2 MB, or a vault folder that is not connected, no longer sends its tasks to Trash. Scan errors show
+    in Settings.
 - **Failures that used to pass without a word are shown.** A background photo that can't be deleted, an Obsidian folder that
   this device can't remember or forget, and a reminder that Google Calendar refuses to delete each say so. A full disk no longer
   leaves the app waiting when it stores a photo, a folder, a key or a pinned server.

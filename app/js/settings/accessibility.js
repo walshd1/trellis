@@ -113,8 +113,8 @@ const AX = (() => {
   ACT["ax-tools"] = () => { tools = !tools; apply(); toolsButton(); };
   /** Simple layout: the button under the page's title that shows the hidden tools. */
   function toolsButton() {
-    const head = document.querySelector("#viewHead .vh"); /** @type {HTMLButtonElement | null} */ const old = document.querySelector(".ax-tools"); if (!get().simple || !head || !document.querySelector("#viewHead .vh-actions,#viewHead .listbar,#viewBody>.filters")) { if (old) old.remove(); return; }
-    const b = old || document.createElement("button"); b.type = "button"; b.className = "btn sm ax-tools"; b.dataset.act = "ax-tools"; b.setAttribute("aria-expanded", String(tools));
+    const head = document.querySelector("#viewHead .vh"); const old = document.querySelector(".ax-tools"); if (!get().simple || !head || !document.querySelector("#viewHead .vh-actions,#viewHead .listbar,#viewBody>.filters")) { if (old) old.remove(); return; }
+    const b = /** @type {HTMLButtonElement} */ (old || document.createElement("button")); b.type = "button"; b.className = "btn sm ax-tools"; b.dataset.act = "ax-tools"; b.setAttribute("aria-expanded", String(tools));
     b.textContent = tools ? IT("hideTools", "Hide tools") : IT("showTools", "Show tools"); if (!old) head.append(b);
   }
   Hooks.on("render:end", toolsButton);

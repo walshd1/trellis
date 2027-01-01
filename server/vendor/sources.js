@@ -194,6 +194,7 @@ const Sources = (() => {
       const sameOrigin = u => { try { return new URL(u, url).origin === new URL(url).origin; } catch (e) { return false; } };
       url = (next && sameOrigin(next) ? new URL(next, url).href : null) || (!next && list.length >= 100 && /[?&]page=\d+/.test(url) ? url.replace(/([?&]page=)(\d+)/, (m, a, n) => a + (+n + 1)) : null);
     }
+    if (url) Object.assign(out, { more: true }); // stopped at max pages: the rest was not read
     return out;
   }
   const GH = p => (p.baseUrl || "https://api.github.com").replace(/(?<!\/)\/+$/, "");
@@ -537,9 +538,10 @@ const Sources = (() => {
     if (localWins) return writeBack ? "close-remote" : null; // completed here
     return remoteWins ? "reopen" : null;
   }
-  /** Plan an item whose task was deleted in Trellis: never re-imported; a two-way source deletes it there too. */
+  /** Plan an item whose task was deleted in Trellis: never re-imported; a two-way source deletes it there too, unless it was
+   *  trashed with its project to stay there (ext.keep, trashProject "here"). */
   function planDeleted(it, t, ext, P) {
-    if (P.push === true && !t.ext.removed) P.ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else P.unchanged++;
+    if (P.push === true && !t.ext.removed && !(t.ext.keep && t.ext.keep === t.trashedWith)) P.ops.push({ type: "delete-remote", id: t.id, item: it, ext: Object.assign({}, ext, { removed: true }) }); else P.unchanged++;
   }
   /** Plan an item and its live task: field changes first, then the done state. */
   function planLinked(it, t, ext, P) {
@@ -596,7 +598,7 @@ const Sources = (() => {
 
   /* ---------------- Two-way calendar sync ----------------
      Settings {provider, calendarId, inbox, importNew, importProjectId}; a project opts in with project.gxCalSync.
-     Task ↔ event mapping lives on the task (synced): t.gxCal = {id, field, sig, esig, upd, at, start}. */
+     Task ↔ event mapping lives on the task (synced): t.gxCal = {id, field, sig, esig, upd, at, start, cal, key (which calendar), own: false (the event was there first)}. */
   const MARKER = /trellis:task\/([A-Za-z0-9_-]+)/;
   const markerLine = id => `Trellis task: trellis:task/${id}`;
   /* The rest of two-way calendar sync (eligible, plan, run, the Google / Graph adapters …) is js/integrations/sources-cal.js,

@@ -2586,7 +2586,7 @@ Two-way calendar sync with Google Calendar outside claude.ai
 
 - Loads: lazy, loaded by `js/sync/auto-sync.js Lazy.group("calsync")`; Deferred-items wave (d-integrations): Google Calendar API v3 transport for the two-way sync engine outside claude.ai; first file of the calsync Lazy group. Pure GCalDirect runs in Node (test/d-integrations.test.js).
 - Defines (main: `GCalDirect`): `GCalDirect`
-- Tests: d-integrations.test.js, features.smoke.js
+- Tests: d-integrations.test.js, features.smoke.js, integrations-extra.test.js
 
 <a id="f-js-calendar-holiday-settings-js"></a>
 ### js/calendar/holiday-settings.js
