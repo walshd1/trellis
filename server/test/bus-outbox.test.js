@@ -108,7 +108,7 @@ test("BO-04 full outbox: 503 for jobs, events dropped and counted, room again on
   ob.open(); await assert.rejects(ob.append(Object.assign(entry(1), { v: Buffer.alloc(200) })), e => e.status === 503);
   // through the bus
   const hub = M.createHub(); hub.setDown(true);
-  const bus = createBus({ kind: "amqp", key: KEY, outboxMaxEntries: 10 }, { adapters: { amqp: { create: () => M.create({ hub }) } }, dataDir: tmp() });
+  const bus = createBus({ kind: "amqp", key: KEY, outboxMaxEntries: 10 }, { adapters: { amqp: { create: () => M.create({ hub }) } }, also: ["control"], dataDir: tmp() });
   await bus.start();
   for (let i = 0; i < 10; i++) await bus.publish("trellis.cluster.map-changed", { version: i });
   await assert.rejects(bus.job("trellis.job.email", { to: "a@b.c", subject: "s", text: "t" }), e => e.status === 503 && e.extra.code === "bus_outbox_full");

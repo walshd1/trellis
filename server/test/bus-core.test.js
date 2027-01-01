@@ -21,6 +21,8 @@
    BC-11  the real adapters' semantics: on RabbitMQ the last failed attempt refuses the message (the broker dead-letters
           it); a message that arrives while the bus stops is let go only after the adapter closed; an object health
           detail; the settings map onto both adapters' option names
+   BC-13  a topic is published by its own roles only (src/bus/topics.js `from`): a server cannot announce a map change, a
+          proxy or a control node cannot queue an e-mail, in memory mode too; the source publishes each topic from there
    BC-12  the bus core names no adapter kind: each adapter module gives its options (optionsFrom), the health fields it
           shows (healthKeys) and whether its broker dead-letters (brokerDeadLetters); config.js adapterKinds lists the
           adapters of each TRELLIS_BUS value */
@@ -47,7 +49,7 @@ const NS = "a".repeat(64);
 /** A broker-mode bus on hub (kind amqp unless given), with fast retries. */
 function brokerBus(hub, over = {}, opts = {}) {
   const mod = { create: () => M.create({ hub }) };
-  return createBus(Object.assign({ kind: "amqp", key: KEY, retryBaseMs: 2, retryMaxMs: 5, retryAttempts: 3 }, over), Object.assign({ adapters: { amqp: mod, kafka: mod }, dataDir: tmp() }, opts));
+  return createBus(Object.assign({ kind: "amqp", key: KEY, retryBaseMs: 2, retryMaxMs: 5, retryAttempts: 3 }, over), Object.assign({ adapters: { amqp: mod, kafka: mod }, dataDir: tmp(), also: ["control"] }, opts)); // a control node in the same process (map-changed is its topic)
 }
 /** A raw listener on the hub: every message of topic as bytes. */
 async function tap(hub, topic, mode = "queue") {
@@ -63,7 +65,7 @@ function signed(env, key = KEY) {
 
 describe("BC-01/02 memory mode (the default): today's in-process semantics", () => {
   test("BC-01 queue, broadcast and log delivery; publish resolves after delivery; job returns the handler's answer", async () => {
-    const bus = createBus({ kind: "memory" }); await bus.start();
+    const bus = createBus({ kind: "memory" }, { also: ["control"] }); await bus.start();
     const seen = [];
     await bus.subscribe("trellis.job.email", { group: "a", handler: async m => { seen.push("a1:" + m.payload.to); } });
     await bus.subscribe("trellis.job.email", { group: "a", handler: async m => { seen.push("a2:" + m.payload.to); } });
@@ -138,6 +140,21 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
     await bus.stop();
   });
 
+  test("BC-13 only a topic's own roles publish it", async () => {
+    const mail = ["trellis.job.email", EMAIL], map = ["trellis.cluster.map-changed", { version: 1 }];
+    for (const [role, also, can, cannot] of [["server", [], mail, map], ["control", [], map, mail], ["proxy", [], null, map], ["proxy", [], null, mail], ["proxy", ["control"], map, mail]]) {
+      const hub = M.createHub(); const bus = brokerBus(hub, {}, { role, also }); await bus.start();
+      await assert.rejects(bus.publish(...cannot), { code: "bus_wrong_sender" }); assert.equal(await bus.emit(...cannot), false);
+      await assert.rejects(bus.job(...cannot), { code: "bus_wrong_sender" });
+      if (can) { const got = await tap(hub, can[0], T.topic(can[0]).mode); await bus.publish(...can); assert.ok(await until(() => got.length === 1)); assert.ok(T.topic(can[0]).from.includes(JSON.parse(got[0].value).from)); }
+      await bus.stop();
+    }
+    const m = createBus({ kind: "memory" }); await m.start(); await assert.rejects(m.publish(...map), { code: "bus_wrong_sender" }); await m.stop();
+    // where each topic is published in the source: the control node's only in control.js, the others never under src/cluster/
+    const src = path.join(__dirname, "..", "src"), at = {};
+    for (const f of fs.readdirSync(src, { recursive: true }).filter(x => x.endsWith(".js"))) for (const x of fs.readFileSync(path.join(src, f), "utf8").matchAll(/\b(?:emit|publish|job)\("(trellis\.[a-z.-]+)"/g)) (at[x[1]] || (at[x[1]] = new Set())).add(f.split(path.sep).join("/"));
+    for (const t of T.TOPICS) { assert.ok(at[t.name], t.name + " is published somewhere"); for (const f of at[t.name]) assert.deepEqual(t.from, [f.startsWith("cluster/") ? "control" : "server"], f + " publishes " + t.name); }
+  });
   test("BC-04 forged, tampered, stale, oversized, misdirected and malformed messages never reach the handler", async () => {
     const hub = M.createHub();
     const bus = brokerBus(hub, { maxMessageBytes: 4096 }); await bus.start();
@@ -145,20 +162,23 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
     await bus.subscribe("trellis.cluster.map-changed", { group: "g", handler: () => { ran++; } });
     await bus.subscribe("trellis.event.audit", { group: "g", handler: m => { logRan.push(m.payload.seq); } });
     const now = Date.now();
-    const good = signed({ v: 1, id: "m1", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 1 } });
+    const good = signed({ v: 1, id: "m1", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 1 } });
     const flipped = Buffer.from(good.value); flipped[flipped.length - 3] ^= 1;
     const cases = [
       ["signature", { value: flipped, headers: good.headers }],
       ["signature", { value: good.value, headers: {} }],
-      ["signature", signed({ v: 1, id: "m2", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 2 } }, KEY2)],
-      ["stale", signed({ v: 1, id: "m3", topic: "trellis.cluster.map-changed", key: null, at: now - 25 * 3600e3, payload: { version: 3 } })],
-      ["future", signed({ v: 1, id: "m4", topic: "trellis.cluster.map-changed", key: null, at: now + 3600e3, payload: { version: 4 } })],
-      ["size", signed({ v: 1, id: "m5", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 5, op: "x".repeat(5000) } })],
-      ["topic", signed({ v: 1, id: "m6", topic: "trellis.cluster.revoke", key: null, at: now, payload: { scope: "secret" } })],
-      ["envelope", signed({ v: 2, id: "m7", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 7 } })],
-      ["envelope", signed({ v: 1, id: "m8", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 8 }, extra: 1 })],
-      ["schema", signed({ v: 1, id: "m9", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: -1 } })],
-      ["schema", signed({ v: 1, id: "m10", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 1, admin: true } })],
+      ["signature", signed({ v: 1, id: "m2", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 2 } }, KEY2)],
+      ["stale", signed({ v: 1, id: "m3", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now - 25 * 3600e3, payload: { version: 3 } })],
+      ["future", signed({ v: 1, id: "m4", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now + 3600e3, payload: { version: 4 } })],
+      ["size", signed({ v: 1, id: "m5", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 5, op: "x".repeat(5000) } })],
+      ["topic", signed({ v: 1, id: "m6", from: "server", topic: "trellis.cluster.revoke", key: null, at: now, payload: { scope: "secret" } })],
+      ["sender", signed({ v: 1, id: "m12", from: "server", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 12 } })],
+      ["sender", signed({ v: 1, id: "m13", from: "proxy", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 13 } })],
+      ["envelope", signed({ v: 1, id: "m14", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 14 } })], // names no sender
+      ["envelope", signed({ v: 2, id: "m7", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 7 } })],
+      ["envelope", signed({ v: 1, id: "m8", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 8 }, extra: 1 })],
+      ["schema", signed({ v: 1, id: "m9", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: -1 } })],
+      ["schema", signed({ v: 1, id: "m10", from: "control", topic: "trellis.cluster.map-changed", key: null, at: now, payload: { version: 1, admin: true } })],
       ["json", (() => { const value = Buffer.from('{"v":1,"id":"m11","__proto__":{"x":1}}'); return { value, headers: { [SIG_HEADER]: "v1=" + crypto.createHmac("sha256", deriveKeys(KEY).mac).update(value).digest("hex") } }; })()],
     ];
     for (const [, m] of cases) hub.inject("trellis.cluster.map-changed", m.value, { headers: m.headers });
@@ -178,7 +198,7 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
     hub.inject("trellis.job.email", resealed.value, { headers: resealed.headers });
     assert.ok(await until(() => bus.stats().bus_rejected_total.seal === 1)); assert.equal(emails, 0, "the swapped ciphertext never reached the handler");
     // a log topic: an old message is a replay, accepted
-    const old = signed({ v: 1, id: "a1", topic: "trellis.event.audit", key: "server", at: now - 30 * 864e5, payload: { seq: 9, event: "admin.signin", actor: "admin:x", result: "ok", at: "2026-01-01T00:00:00.000Z" } });
+    const old = signed({ v: 1, id: "a1", from: "server", topic: "trellis.event.audit", key: "server", at: now - 30 * 864e5, payload: { seq: 9, event: "admin.signin", actor: "admin:x", result: "ok", at: "2026-01-01T00:00:00.000Z" } });
     hub.inject("trellis.event.audit", old.value, { headers: old.headers, mode: "log" });
     assert.ok(await until(() => logRan.includes(9)));
     await bus.stop();
@@ -216,7 +236,7 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
     const st = bus.stats(); assert.equal(st.bus_retries_total["trellis.job.email"], 3); assert.equal(st.bus_dead_letters_total["trellis.job.email"], 1);
     // a message the broker already redelivered twice (attempt 3) gets only the attempts left
     let n = 0; await bus.subscribe("trellis.event.audit", { group: "a", handler: () => { n++; throw new Error("x"); } });
-    const env = signed({ v: 1, id: "r1", topic: "trellis.event.audit", key: null, at: Date.now(), payload: { seq: 1, event: "x", actor: "a", result: "ok", at: "2026-01-01T00:00:00Z" } });
+    const env = signed({ v: 1, id: "r1", from: "server", topic: "trellis.event.audit", key: null, at: Date.now(), payload: { seq: 1, event: "x", actor: "a", result: "ok", at: "2026-01-01T00:00:00Z" } });
     const a = M.create({ hub }); await a.start();
     hub.topic("trellis.event.audit").mode = "log";
     hub.put("trellis.event.audit", { id: "r1", key: null, value: env.value, headers: env.headers, attempt: 3 });
@@ -234,7 +254,7 @@ describe("BC-03..08 broker modes (the in-process adapter as the broker)", () => 
   test("BC-07 hybrid: queue and broadcast on amqp, log on kafka; a broadcast reaches every instance", async () => {
     const amqpHub = M.createHub(), kafkaHub = M.createHub();
     const mods = { amqp: { create: () => M.create({ hub: amqpHub }) }, kafka: { create: () => M.create({ hub: kafkaHub }) } };
-    const mk = () => createBus({ kind: "hybrid", key: KEY }, { adapters: mods, dataDir: tmp(), role: "server" });
+    const mk = () => createBus({ kind: "hybrid", key: KEY }, { adapters: mods, dataDir: tmp(), role: "server", also: ["control"] });
     const b1 = mk(), b2 = mk(); await b1.start(); await b2.start();
     const got = [];
     for (const [i, b] of [b1, b2].entries()) await b.subscribe("trellis.cluster.map-changed", { group: "node", handler: m => { got.push(i + ":" + m.payload.version); } });

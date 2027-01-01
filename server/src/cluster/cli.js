@@ -142,11 +142,11 @@ async function startMetrics(parts, env, logger) {
  * nodes'): null with TRELLIS_BUS unset or memory (nothing to share between processes). dataDir: where its outbox lives (the
  * control node publishes; a proxy only listens and has none).
  */
-async function startBus(env, logger, { dataDir = null, role }) {
+async function startBus(env, logger, { dataDir = null, role, also }) {
   const { busConfig } = require("../bus/config");
   const { bus: cfg } = busConfig(env);
   if (cfg.kind === "memory") return null;
-  const bus = require("../bus").createBus(cfg, { logger, dataDir, role });
+  const bus = require("../bus").createBus(cfg, { logger, dataDir, role, also });
   await bus.start();
   return bus;
 }
@@ -170,7 +170,7 @@ async function runProxy(env, logger) {
   if (cfg.withControl) {
     const { controlConfig, createControl, controlAdminApp } = require("./control");
     const ccfg = controlConfig(Object.assign({}, env, { TRELLIS_CONTROL_HOST: env.TRELLIS_CONTROL_HOST || "127.0.0.1" }));
-    bus = await startBus(env, logger, { dataDir: ccfg.dataDir, role: "proxy" }); // one bus for both parts of this process
+    bus = await startBus(env, logger, { dataDir: ccfg.dataDir, role: "proxy", also: ["control"] }); // one bus for both parts of this process
     control = createControl({ cfg: ccfg, logger, app: controlAdminApp(ccfg, env, logger), bus });
     await control.start();
   } else bus = await startBus(env, logger, { role: "proxy" });
