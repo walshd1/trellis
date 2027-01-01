@@ -4605,7 +4605,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "url",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
  "x11rb",
  "zbus 6.12.0",
 ]
