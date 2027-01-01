@@ -188,45 +188,71 @@ function createNodeMetrics(o) {
       lim.__metrics = true;
     }
   }
-  reg.addCollector(async () => {
+  /** The process, its disk and its backups. */
+  function hostGauges() {
     if (obsRef) inFlight.set({}, obsRef.inFlight());
     libraries.set({}, (config.tokenHashes || config.tokens || []).length);
     try { const s = fs.statfsSync(config.dataDir); diskTotal.set({}, s.blocks * s.bsize); diskFree.set({}, s.bavail * s.bsize); } catch (e) { /* no data dir yet */ }
     const b = BK.lastBackupAt(config.dataDir); backupAt.set({}, b ? Math.round(b / 1000) : 0);
     auditWriteFail.set({}, AUDIT.stats().writeFailures);
-    if (now() - auditCheckedAt >= auditEveryMs || !auditCheckedAt) {
-      auditCheckedAt = now();
-      try { const r = AUDIT.verify(config.dataDir); auditOk.set({}, r.ok ? 1 : 0); jobRuns.inc({ task: "audit_verify" }); jobLast.set({ task: "audit_verify" }, Math.round(now() / 1000)); }
-      catch (e) { jobRuns.inc({ task: "audit_verify" }); jobFails.inc({ task: "audit_verify" }); }
-      auditAt.set({}, Math.round(auditCheckedAt / 1000));
-    }
-    if (!app) return;
-    try { const w = app.eventStream && app.eventStream.stats ? app.eventStream.stats() : null; sse.set({ channel: "events" }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel: "events" }, w.max); } catch (e) { /* a part without stats keeps its last value */ }
-    try { const l = app.live && app.live.stats ? app.live.stats() : null; sse.set({ channel: "live" }, l ? l.streams : 0); if (l && l.max > 0) sseLimit.set({ channel: "live" }, l.max); } catch (e) { /* a part without stats keeps its last value */ }
+  }
+  /** Check the audit log's chain, every auditEveryMs at most (reading the whole log is slow); counted like a job. */
+  function auditChainGauges() {
+    if (auditCheckedAt && now() - auditCheckedAt < auditEveryMs) return;
+    auditCheckedAt = now();
+    try { const r = AUDIT.verify(config.dataDir); auditOk.set({}, r.ok ? 1 : 0); jobRuns.inc({ task: "audit_verify" }); jobLast.set({ task: "audit_verify" }, Math.round(now() / 1000)); }
+    catch (e) { jobRuns.inc({ task: "audit_verify" }); jobFails.inc({ task: "audit_verify" }); }
+    auditAt.set({}, Math.round(auditCheckedAt / 1000));
+  }
+  /** What a part of the app counts itself (its stats()), handed to use; a part that fails keeps its last values. */
+  function partStats(part, use) { try { use(part && part.stats ? part.stats() : null); } catch (e) { /* a part without stats keeps its last value */ } }
+  function streamGauges(channel, w) { sse.set({ channel }, w ? w.streams : 0); if (w && w.max > 0) sseLimit.set({ channel }, w.max); }
+  function hookGauges(h) {
+    if (!h) return;
+    for (const k of HOOK_OUTCOMES) hookOut.set({ outcome: k }, h[k] || 0);
+    if (h.queued !== null && h.queued !== undefined) hookQueue.set({}, h.queued);
+  }
+  /** The app's own parts. */
+  function appGauges() {
+    partStats(app.eventStream, w => streamGauges("events", w));
+    partStats(app.live, l => streamGauges("live", l));
     // totals kept by the modules themselves: they live as long as the app, and a promotion builds a new app, which
     // Prometheus' rate() / increase() treat as a counter reset
-    try { const st = app.service && app.service.stats ? app.service.stats() : null; if (st) skewWarn.set({}, st.clockSkewWarnings); } catch (e) { /* a part without stats keeps its last value */ }
-    try {
-      const h = app.pushHooks && app.pushHooks.stats ? app.pushHooks.stats() : null;
-      if (h) { for (const k of HOOK_OUTCOMES) hookOut.set({ outcome: k }, h[k] || 0); if (h.queued !== null && h.queued !== undefined) hookQueue.set({}, h.queued); }
-    } catch (e) { /* a part without stats keeps its last value */ }
-    try { const q = app.quota && app.quota.stats ? app.quota.stats() : null; if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } } catch (e) { /* a part without stats keeps its last value */ }
-    const ha = app.ha; if (!ha) return;
+    partStats(app.service, st => { if (st) skewWarn.set({}, st.clockSkewWarnings); });
+    partStats(app.pushHooks, hookGauges);
+    partStats(app.quota, q => { if (q) { quotaMax.set({}, q.maxUsedRatio); quotaNear.set({}, q.nearLimit); } });
+  }
+  /** The alerts that are on now; a code that is not one of ours counts as "other" (bounded labels). */
+  function alertGauges(r, v) {
+    const on = code => haAlert.set({ code: HA_ALERTS.includes(code) ? code : "other" }, 1);
+    haAlert.reset();
+    for (const al of v.alerts || []) on(al.code);
+    if (v.replica && v.replica.alert) on(v.replica.alert);
+    if (r === "fenced") haAlert.set({ code: "fenced" }, 1);
+  }
+  /** How far a standby is behind its primary (never in touch yet: since this process started). */
+  function replicaGauges({ lagSeconds, lagChanges: changes, lastOk: at }) {
+    lag.set({}, lagSeconds === null || lagSeconds === undefined ? Math.round(process.uptime()) : lagSeconds);
+    lagChanges.set({}, changes === null || changes === undefined ? 0 : changes);
+    const t = Date.parse(at); if (Number.isFinite(t)) lastOk.set({}, Math.round(t / 1000));
+  }
+  /** The server's role, whether it is ready, its alerts and the other side (src/ha.js). */
+  async function haGauges(ha) {
     const r = ha.role();
     for (const x of ROLES) role.set({ role: x }, x === r ? 1 : 0);
     epoch.set({}, ha.epoch()); fenced.set({}, r === "fenced" ? 1 : 0);
     try { const ra = await ha.readyAnswer(); ready.set({}, ra.ready && !(app.draining && app.draining()) ? 1 : 0); } catch (e) { ready.set({}, 0); }
     const v = ha.view();
-    haAlert.reset();
-    for (const al of v.alerts || []) haAlert.set({ code: HA_ALERTS.includes(al.code) ? al.code : "other" }, 1);
-    if (v.replica && v.replica.alert) haAlert.set({ code: HA_ALERTS.includes(v.replica.alert) ? v.replica.alert : "other" }, 1);
-    if (r === "fenced") haAlert.set({ code: "fenced" }, 1);
-    if (v.replica) {
-      lag.set({}, v.replica.lagSeconds === null || v.replica.lagSeconds === undefined ? Math.round(process.uptime()) : v.replica.lagSeconds);
-      lagChanges.set({}, v.replica.lagChanges === null || v.replica.lagChanges === undefined ? 0 : v.replica.lagChanges);
-      const t = Date.parse(v.replica.lastOk); if (Number.isFinite(t)) lastOk.set({}, Math.round(t / 1000));
-    }
+    alertGauges(r, v);
+    if (v.replica) replicaGauges(v.replica);
     if (v.peer) peerUp.set({}, v.peer.lastCheck ? (v.peer.error ? 0 : 1) : 0);
+  }
+  reg.addCollector(async () => {
+    hostGauges();
+    auditChainGauges();
+    if (!app) return;
+    appGauges();
+    if (app.ha) await haGauges(app.ha);
   });
 
   return { registry: reg, httpObserver, watchLogger, bindApp, startJob, stopJobs, jobState, stop() { stopJobs(); proc.stop(); } };
