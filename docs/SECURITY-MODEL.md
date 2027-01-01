@@ -568,10 +568,14 @@ each sealed batch, the HLC node id of the device that sent it and its batch coun
 syncs, as before, but per batch), the salt and KDF
 parameters, client IP addresses, and the "tracking yes/no" bit. Large-attachment blobs uploaded while encryption is on are
 sealed, but their size, when they are uploaded, and whether two attachments are the same file (deterministic sealing, so
-the server stores a file once) still show. Blobs uploaded before encryption was turned on stay on the server in the clear
-under their plaintext SHA-256 until they are removed on the server (they are not re-encrypted). Smaller
-attachments kept inside task records travel in the sealed snapshot; files the server receives directly (capture audio,
-e-mail in, the REST attachments API) are not covered by E2E.
+the server stores a file once) still show. Files the server took before encryption was turned on, or under an
+older key (large attachments, page versions, voice notes sent to `/v1/capture`), are sealed again after a sync
+(app/js/tasks/attachments-reseal.js): by the device that attached them at once, by any other after a day; the old copy is
+deleted three days later, so it stays readable on the server until then (reseal-plain.smoke.js RSP-01). Smaller
+attachments kept inside task records travel in the sealed snapshot. Files put on the server directly through the REST
+attachments API and that no record names as above are not covered by E2E. When a library becomes encrypted the server also
+drops the webhook events still waiting, which held task titles and notes (e2e-leftovers.test.js ELO-01). Backups made
+before then keep what they held.
 
 **What E2E does not protect against:** a provider that withholds data or serves the newest copy it has to some devices only
 (denial of service, not forgery): the counter catches an older or different copy from a writer the device has seen, and
@@ -1935,8 +1939,9 @@ informational issues. All are fixed with regression tests, except the residuals 
   red-team fixes; the server policy should then be kept in line with that meta tag.
 - `style-src 'unsafe-inline'` (the app styles elements inline) and `connect-src *` (user-configured endpoints) in the web
   app's CSP.
-- Task-source tokens, webhook signing secrets and the Slack URL are stored in plain text on the server (file mode 0600): the
-  server needs them to call those services. Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
+- Task-source tokens, webhook signing secrets and the Slack URL are stored sealed on the server (server/src/sealed-secrets.js,
+  file mode 0600), but the server can open them: it needs them to call those services. Its key lies in the data directory
+  unless `TRELLIS_SYNC_SEAL_KEY_FILE` names another place (section 5j). Server tokens in `TRELLIS_SYNC_TOKENS` are plain text in the environment (use
   `TRELLIS_SYNC_TOKEN_HASHES`).
 - Client secrets in the browser (sync server token and device credential, WebDAV password, remembered sync keys, the AI key,
   pull-request tokens) are sealed in the secrets vault under a non-extractable IndexedDB device key (in the apps the sync
@@ -2003,7 +2008,9 @@ informational issues. All are fixed with regression tests, except the residuals 
   kills the process group and a removed temporary directory.
 - A published page is public to anyone who has its link (the link is the only credential; it can be rotated or expire). The
   copy on the server is readable by the server operator even when the library is end-to-end encrypted. Form answers from an
-  encrypted library wait unencrypted on the server until the device fetches them.
+  encrypted library wait on the server sealed to a key that only the library's devices can open (server/src/form-seal.js).
+  The running server still sees each answer as it arrives, and a form published before this, or while the sync key was
+  locked, keeps its answers readable until a device that holds the key next looks for answers and publishes it again.
 - Embeds (`app/js/notes/docs-embeds.js`) load third-party players only after a click, in sandboxed frames without
   `allow-same-origin`; once loaded, the provider sees the viewer's address like any web page would.
 - The server's `/v1/link-preview`, `/v1/fetch-ics` and plug-in download fetch public URLs on the user's behalf (SSRF-safe, but

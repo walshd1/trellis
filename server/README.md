@@ -1627,7 +1627,7 @@ up while serving, change things, destroy the folder, restore, resync, compare).
 - The calendar feed uses floating local times, because Trellis stores no time zone.
 - The MCP endpoint does not offer SSE streams or server-initiated messages, and does not support OAuth.
 - CalDAV covers tasks (VTODO) only; scheduling (iTIP), free-busy and shared calendars are not offered. Clients that need `VEVENT` calendars should use the read-only calendar feed.
-- Task-source tokens are stored in the data directory in plain text (like the data itself); protect the volume.
+- Task-source tokens are stored sealed, but the key lies in the data directory unless `TRELLIS_SYNC_SEAL_KEY_FILE` names another place; protect the volume.
 
 ## Security
 

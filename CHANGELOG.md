@@ -24,11 +24,16 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   directory and backups.
 - **Server operators** can list the only hosts the server may contact (`TRELLIS_SYNC_OUTGOING_HOSTS`) and turn on an egress
   policy in the Helm chart (`networkPolicy.egress`).
+- **Turning on sync encryption now covers what was there before:** large files, page versions and voice notes that the server
+  held readable are sealed and the old copies deleted three days later; webhook events still waiting are dropped; and answers
+  to your public forms wait on the server sealed.
 - **Server operators: a stolen disk or backup opens less.** Backups can be sealed to a key the server does not have (`backup
   --seal`), the key of stored integration passwords can live outside the data directory (`TRELLIS_SYNC_SEAL_KEY_FILE`), and
   the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).
 
 ### Fixed
+- **After a passphrase change**, a large file or page version sealed under the old key could not be opened on a device without its
+  own copy of it.
 - **Published pages:** text made of unclosed marks (`[`, `[[`, `<u>`, a backtick and others) took seconds for 50,000 characters, for the
   server and the reader. The renderer now reads each part once; what it finds is the same.
 - **Note editor:** a long run of spaces inside a line froze saving for seconds; "turn into" failed on text a browser had left without

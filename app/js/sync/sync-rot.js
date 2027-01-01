@@ -140,13 +140,15 @@ const SyncRot = (() => {
   });
 
   /* ---------- files after a key change ---------- */
-  /** Whether a large file's server copy is still sealed under another key than this device writes with, or an old copy
+  /** Whether a file's server copy is in the clear or sealed under another key than this device writes with, or an old copy
    *  waits to be deleted (js/tasks/attachments-reseal.js does both). */
   function stale() {
     const s = SyncEnc.state(); if (!s.on || !s.unlocked) return false;
     const old = (M().get("blobReseal", null) || {}).old, now = Date.now();
     if (Array.isArray(old) && old.some(x => x && x.at + 3 * 864e5 <= now)) return true; // an old copy's time to go has come (GRACE in that file)
-    return [S.tasks, S.projects].some(c => Object.values(c || {}).some(o => o && !o.deletedAt && (o.attachments || []).some(a => a && a.blob && a.blobEnc && a.blobEnc.salt !== s.salt)));
+    const other = e => !e || e.salt !== s.salt; // under another key, or in the clear: from before encryption was turned on
+    return [S.tasks, S.projects].some(c => Object.values(c || {}).some(o => o && !o.deletedAt && (o.attachments || []).some(a => a && !a.dbx && (a.blob ? other(a.blobEnc) : /^\/v1\/attachments\/capture\//.test(a.url || "")))))
+      || Object.values(S.pages || {}).some(p => p && !p.deletedAt && Array.isArray(p.hist) && p.hist.some(v => v && v.blob && other(v.enc)));
   }
   Hooks.on("sync:after", c => { Promise.resolve(c && c.result).then(() => { if (stale()) return lzJS("tasks/attachments-reseal").then(() => ServerFeatures.reseal.pass()); }).catch(() => {}); });
 

@@ -13,7 +13,8 @@
  *   PUT    /v1/publish/<id>                {title?, doc?, expiresAt?, alias?} → the item (same link)
  *   DELETE /v1/publish/<id>                unpublish (the link answers 404 at once; queued form answers go too)
  *   POST   /v1/publish/<id>/rotate         a new link; the old one stops working (and the custom address goes too)
- *   GET    /v1/publish/<id>/submissions    queued form answers (encrypted libraries) → {items: [{id, at, fields: [{label, value}]}]}
+ *   GET    /v1/publish/<id>/submissions    queued form answers (encrypted libraries) → {items: [{id, at, fields: [{label, value}]}]};
+ *                                          of a form published with doc.seal: {id, at, sealed} (src/form-seal.js)
  *   DELETE /v1/publish/<id>/submissions?ids=a,b   drop answers the device has turned into tasks
  *   Public (no token; the link is the credential):
  *   GET|HEAD /p/<slug>                     the read-only page: strict CSP (no scripts at all, inline style by nonce, images
@@ -58,6 +59,7 @@ const { atomicWrite, sha256 } = require("./store");
 const HAF = require("./ha-feed"); // replication change feed (package n-ha)
 const { writeState } = require("./durable-file"); // temporary file 0600, fsynced, renamed over it (SRV-05)
 const { createLimiter } = require("./security");
+const FORM_SEAL = require("./form-seal"); // answers that wait on the server are kept sealed
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 let R; try { R = require("../vendor/doc-render.js"); } catch (e) { R = require("../../app/lib/doc-render.js"); }
 
@@ -143,12 +145,13 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
     }
     const fields = (Array.isArray(doc.fields) ? doc.fields : []).slice(0, 30).filter(f => f && R.FIELD_TYPES.includes(f.type)).map(f => ({ label: str(f.label, 200) || "Field", type: f.type, required: f.required === true, options: f.type === "select" ? (Array.isArray(f.options) ? f.options : []).slice(0, 50).map(o => str(o, 200)) : undefined, role: f.role === "title" || f.role === "notes" ? f.role : undefined }));
     if (!fields.length) throw new HttpError(400, "a form needs at least one field");
-    return { fields, desc: str(doc.desc, 4000), submit: str(doc.submit, 60), done: str(doc.done, 500) };
+    const seal = FORM_SEAL.cleanSeal(doc.seal); // an encrypted library: what its waiting answers are sealed to
+    return Object.assign({ fields, desc: str(doc.desc, 4000), submit: str(doc.submit, 60), done: str(doc.done, 500) }, seal ? { seal } : {});
   }
   const cleanExpiry = v => { if (v == null || v === "") return null; const t = typeof v === "number" ? v : Date.parse(v); if (!Number.isFinite(t)) throw new HttpError(400, "expiresAt must be a date"); if (t <= now()) throw new HttpError(400, "expiresAt must be in the future"); return t; };
   const newSlug = () => crypto.randomBytes(24).toString("base64url");
   const urlOf = (base, slugv) => `${base}/p/${slugv}`;
-  const view = (it, base) => ({ id: it.id, kind: it.kind, ref: it.ref, title: it.title, url: urlOf(base, it.slug), path: "/p/" + it.slug, alias: it.alias || null, aliasUrl: it.alias ? urlOf(base, it.alias) : null, createdAt: it.createdAt, updatedAt: it.updatedAt, expiresAt: it.expiresAt || null, views: it.views || 0 });
+  const view = (it, base) => ({ sealSalt: it.doc && it.doc.seal ? it.doc.seal.salt : undefined, id: it.id, kind: it.kind, ref: it.ref, title: it.title, url: urlOf(base, it.slug), path: "/p/" + it.slug, alias: it.alias || null, aliasUrl: it.alias ? urlOf(base, it.alias) : null, createdAt: it.createdAt, updatedAt: it.updatedAt, expiresAt: it.expiresAt || null, views: it.views || 0 });
   /** Every address of an item but its random slug: the alias and the redirects kept for old aliases. */
   const aliasesOf = it => [it.alias].concat(Array.isArray(it.oldAliases) ? it.oldAliases : []).filter(a => typeof a === "string" && a);
   /**
@@ -224,7 +227,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
       // was lost until the next one (test/publish.test.js PUB-RACE; app/test/docs-publish.smoke.js DXP-06)
       return store.withLock(lockKey("publish", ns), async () => {
         const cur = await getItem(ns, id);
-        if (doc !== undefined) cur.doc = doc;
+        if (doc !== undefined) { if (encrypted && !doc.seal && cur.doc.seal) doc.seal = cur.doc.seal; cur.doc = doc; } // (a locked device sends none)
         if (b.title !== undefined) cur.title = str(b.title, 300) || "Untitled";
         if (b.expiresAt !== undefined) cur.expiresAt = cleanExpiry(b.expiresAt);
         cur.updatedAt = now(); cur.enc = !!encrypted;
@@ -409,7 +412,7 @@ function createPublish({ store, service, config, clock = () => new Date(), quota
   async function keepAnswer(ent, it, sub) {
     const { snapshot } = await store.read(ent.ns);
     if (!(snapshot && snapshot.format === "trellis-sync-enc")) { await service.formIn(ent.ns, { form: it, sub }); return true; }
-    return store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return false; cur.push(sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return true; });
+    return store.withLock(lockKey("subs", it.id), async () => { const cur = await readJsonFile(subsFile(ent.ns, it.id), []); if (cur.length >= MAX_SUBS) return false; cur.push(it.doc.seal ? FORM_SEAL.sealAnswer(it.doc.seal, it.id, sub) : sub); await atomicWrite(subsFile(ent.ns, it.id), JSON.stringify(cur)); return true; });
   }
   /** POST to a form: a visitor's answer. */
   async function formPost({ req, res, it, ent, slugv, nonce, ip, answer }) {

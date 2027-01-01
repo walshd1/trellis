@@ -377,8 +377,12 @@ function createPushHooks({ store, service, config, clock = () => new Date(), log
   };
   /** After every snapshot write: diff against the stored index and queue events for the namespace's webhooks. */
   async function onWrite(ns, snapshot) {
-    if (!snapshot || snapshot.format === "trellis-sync-enc") return;
+    if (!snapshot) return;
     const c0 = await load(ns);
+    if (snapshot.format === "trellis-sync-enc") { // encrypted now: the events still waiting, which hold titles and notes, must not stay behind
+      if (c0.hooks.index || c0.hooks.queue.length) await update(ns, c => { c.hooks.index = null; c.hooks.queue = []; });
+      return;
+    }
     if (!c0.hooks.index && !c0.hooks.out.some(h => h.active !== false)) return; // no webhooks: nothing to track
     let any = false;
     await update(ns, c => {

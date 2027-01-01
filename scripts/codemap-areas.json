@@ -2116,6 +2116,10 @@
   "lib/urgency.js": {
    "area": "taskwarrior"
   },
+  "js/notes/form-seal.js": {
+   "area": "notes",
+   "note": "Lazy, loaded by js/notes/docs-publish.js: the key pair of a form published from an encrypted library, and the waiting answers opened and made into tasks (server/src/form-seal.js)."
+  },
   "js/notes/docs-publish-talk.js": {
    "area": "notes",
    "note": "Lazy, loaded by js/notes/docs-publish.js when the Share dialog shows a view: public layout, visitor votes and comments, moderation (FULL-PLANE 48)."

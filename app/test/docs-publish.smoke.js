@@ -59,6 +59,23 @@ H.run(async () => {
     ok(await ev(() => !!document.querySelector("#modalWrap .dxp-url")), "after ticking it publishes");
   }, { server: true, clock: false });
 
+  /* DXP-02b: the answers to a form of an encrypted library wait on the server sealed; this device opens them, and a new
+     passphrase gives the form a new seal. */
+  await T("DXP-02b", async ({ p, ev, ok }) => {
+    const on = pass => ev(async pass => { const r = SyncEnc.state().on ? SyncEnc.rotate(pass) : SyncEnc.enable(pass, { remember: true, derive: true }); await r; return syncNow("selfhosted-web").then(() => "ok", e => "err:" + (e && (e.code || e.message))); }, pass);
+    const r = await on("a passphrase for the form drill"); ok(r === "ok", "the library is encrypted: " + r);
+    const it = await ev(async () => DXP.publish("form:" + createProject({ name: "Help desk" }).id)); ok(it && it.sealSalt === await ev(() => SyncEnc.state().salt), "the form is published with a seal");
+    const say = async text => { const f = await p.context().newPage(); await f.goto(it.url); await f.fill('[name="f0"]', text); await f.click('button[type="submit"]'); await f.waitForLoadState(); const b = await f.textContent("body"); await f.close(); return /Thank you/.test(b); };
+    const waiting = () => ev(async id => JSON.stringify(await DXP.call("GET", `/v1/publish/${id}/submissions`)), it.id);
+    ok(await say("A very private question"), "a stranger answers"); const w = await waiting(); ok(/"sealed"/.test(w) && !/private question/.test(w), "the server keeps it sealed");
+    ok((await ev(() => DXP.pullAnswers())) === 1 && await ev(() => Object.values(S.tasks).some(t => t.title === "A very private question" && t.status === "inbox")), "this device opens it as an Inbox task"); ok(JSON.parse(await waiting()).items.length === 0, "and it leaves the server");
+    ok(await say("Before the change"), "another answer waits"); const r2 = await on("another passphrase for the form drill"); ok(r2 === "ok", "the passphrase changes: " + r2);
+    await ev(() => ServerFeatures._h.srvReset()); // the key change gave this device a new credential; the address and token are looked up again after 5 s
+    await ev(() => DXP.pullAnswers()); // (the sync may have fetched it already)
+    ok((await ev(() => Object.values(S.tasks).filter(t => t.title === "Before the change").length)) === 1, "an answer sealed before the change still opens, once: " + await waiting());
+    ok(await ev(async id => (await DXP.list()).find(x => x.id === id).sealSalt === SyncEnc.state().salt, it.id), "the form has a seal under the new key");
+  }, { server: true, clock: false, serverEnv: { TRELLIS_SYNC_PUBLISH_MIN_FILL_MS: "0" } });
+
   /* DXP-03: a project's intake form, filled in by a stranger in a real browser page; the answer arrives in the Inbox after a sync. */
   await T("DXP-03", async ({ p, ev, ok, wait, go }) => {
     const pid = await ev(() => { const pj = createProject({ name: "Website" }); return pj.id; });

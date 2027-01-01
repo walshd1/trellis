@@ -368,7 +368,7 @@ or off by surprise. `TRELLIS_SYNC_TRUST_PROXY` also takes a number of trusted pr
 ## Data directory and permissions
 
 Everything the server knows is in `TRELLIS_SYNC_DATA_DIR`: per library (`<sha256 of the token>/`) its `data.json`,
-`integrations.json` (e-mail settings and task-source tokens, in plain text), attachments and logs of changes; and at the top
+`integrations.json` (e-mail settings, and task-source tokens in sealed form), attachments and logs of changes; and at the top
 `_secrets.json` (hashes of capture tokens and secret addresses), `_setup.json`, `_audit.log` (token and secret creation and
 revocation, ids and labels only) and the Web Push keys.
 

@@ -11,7 +11,8 @@
  *         with any row from another namespace is refused (red-team R10-01; the server cannot check a client-built copy);
  *   form: {fields, desc}: a project's intake form (the Form view's fields, else Summary / Details / E-mail). Answers arrive as
  *         Inbox tasks (plain library: the server writes them; end-to-end encrypted library: the server queues them and this
- *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand).
+ *         device turns them into tasks, then deletes them from the server: pullAnswers, hourly and on demand; they wait there
+ *         sealed: js/notes/form-seal.js).
  * Encrypted libraries: publishing needs an explicit tick under a warning that the copy is stored readable on the server.
  * Published items: the server's list (GET /v1/publish); this device remembers which of its items are published
  * (localStorage "dxp-pubs-v1", {ref: {id, url, ws?, salt?}}) and re-uploads a published page, whiteboard, view or form about 8 s after
@@ -186,6 +187,8 @@ const DocsPublish = (() => {
     if (kind === "form") { const f = formDoc(a); return f ? { kind: "form", title: f.title, doc: f.doc } : null; }
     return null;
   }
+  /** The copy to upload: a form of an encrypted library gets a seal, so that its answers wait on the server sealed. */
+  const withSeal = async (d, doc, ws) => (d.kind === "form" && !ws && encOn() ? (await lzJS("notes/form-seal"), FormSeal.dress(doc)) : doc);
   /** Publish (or update) a reference on the sync server, checking the space rules first; remembers the address on this device. @param {string} ref @param {{auto?: boolean}} [o] @returns {Promise<object|null>} */
   async function publish(ref, o = {}) {
     await lzSrc("lib/doc-render.js"); // a page's copy checks its images with it (loaded once, shared with the "publish" group)
@@ -195,6 +198,7 @@ const DocsPublish = (() => {
     let cur = mine()[ref]; if (cur && (cur.ws || null) !== ws) cur = null; // remembered for the other side: never updated across it
     const r = recOf(ref); let doc = d.doc, salt = cur && cur.salt;
     if (doc.keys) { await lzJS("notes/docs-publish-talk"); salt = salt || W.talk.salt(); doc = Object.assign({}, doc, { keys: await W.talk.keys(doc.keys, salt) }); } // opaque keys
+    doc = await withSeal(d, doc, ws);
     const body = { title: d.title, doc, workspaceId: (r && r.rec && r.rec.workspaceId) || "default" }; if (o.expiresAt !== undefined) body.expiresAt = o.expiresAt;
     let it;
     if (cur) { try { it = await call("PUT", "/v1/publish/" + cur.id, body, ws); } catch (e) { if (e.status !== 404) throw e; } }
@@ -208,21 +212,8 @@ const DocsPublish = (() => {
   /** Encrypted libraries: queued form answers → Inbox tasks on this device, then removed from the server. */
   async function pullAnswers() {
     if (!(await DX.server())) return 0;
-    const items = await list(); let n = 0;
-    for (const it of items.filter(x => x.kind === "form" && x.pending)) {
-      const j = await call("GET", `/v1/publish/${it.id}/submissions`); const done = [];
-      for (const s of j.items || []) {
-        const f = s.fields || []; const tf = f.find(x => x.role === "title") || f[0];
-        const notes = [IT("pub.fromForm", "From the form “{name}”.", { name: it.title })].concat(f.filter(x => x !== tf).map(x => `**${x.label}:** ${x.value}`)).join("\n\n");
-        const fp = /^form:(.+)$/.exec(String(it.ref || "")); const proj = fp && S.projects[fp[1]] && !S.projects[fp[1]].deletedAt ? fp[1] : null; // the form's project: its intake queue
-        const mail = (f.find(x => /@/.test(String(x.value || "")) && /^[^\s@]+@[^\s@][^\s@.]*\.[^\s@]+$/.test(String(x.value).trim())) || {}).value;
-        Store.withOrigin("import", () => createTask({ title: String((tf && tf.value) || it.title).split("\n")[0].slice(0, 500), notes, status: "inbox", projectId: proj, formSource: Object.assign({ pub: it.id, title: it.title, ref: it.ref }, mail ? { email: String(mail).trim().slice(0, 254) } : {}) }));
-        done.push(s.id); n++;
-      }
-      if (done.length) await call("DELETE", `/v1/publish/${it.id}/submissions?ids=${done.map(encodeURIComponent).join(",")}`);
-    }
-    if (n) toast(IT("pub.answers", "{count, plural, one {# form answer arrived in the Inbox} other {# form answers arrived in the Inbox}}", { count: n }));
-    return n;
+    const forms = (await list()).filter(x => x.kind === "form"); if (!forms.some(x => x.pending || encOn())) return 0;
+    await lzJS("notes/form-seal"); return FormSeal.collect(forms);
   }
   SWEEP_HOOKS.push(() => { pullAnswers().catch(() => {}); });
 
