@@ -120,9 +120,10 @@ function pinnedLookup(addr) {
 /**
  * opts: allowHosts (array of host names / addresses), lookup (async host → [{address, family}]), timeoutMs (10 s),
  * maxBytes (response limit, 20 MB), redirect ("manual"), maxRedirects (5), httpsOnly (false), agent (User-Agent),
- * allowEnv (the setting named in "allow it with …" messages).
+ * allowEnv (the setting named in "allow it with …" messages), own (the operator's own address, which limitOutgoing leaves alone).
  */
 function createSafeFetch(opts = {}) {
+  const listed = opts.own ? () => {} : checkListed;
   const lookup = opts.lookup || defaultLookup;
   const allow = new Set((opts.allowHosts || []).map(h => String(h).trim().toLowerCase().replace(/^\[|\]$/g, "")).filter(Boolean));
   const allowHint = opts.allowEnv ? ` (allow it with ${opts.allowEnv})` : "";
@@ -143,7 +144,7 @@ function createSafeFetch(opts = {}) {
   /** The check when an address is saved (see the header): syntax, and a private address literal or local name refused,
    *  without looking anything up → URL. Throws UrlError or BlockedError. */
   function checkSaved(raw, o = {}) {
-    const u = checkSyntax(raw, o); const host = hostOf(u); checkListed(host);
+    const u = checkSyntax(raw, o); const host = hostOf(u); listed(host);
     if (isAllowed(u)) return u;
     if (net.isIP(host) ? ipBlocked(host) : host === "localhost" || host.endsWith(".localhost") || !host.includes(".")) throw new BlockedError(`the ${o.what || "address"} is on a private network${allowHint}`);
     return u;
@@ -173,7 +174,7 @@ function createSafeFetch(opts = {}) {
   /** Resolve the host and check every address → the address to connect to. Throws BlockedError or TypeError. */
   async function vet(raw, o = {}, deadline = Date.now() + (o.timeoutMs || opts.timeoutMs || 10000)) {
     const u = raw instanceof URL ? raw : checkSyntax(raw, o);
-    const host = hostOf(u); const allowed = allow.has(host); checkListed(host);
+    const host = hostOf(u); const allowed = allow.has(host); listed(host);
     const what = o.what || "address";
     const priv = () => new BlockedError(`the ${what} is on a private network${allowHint}`);
     let addrs;

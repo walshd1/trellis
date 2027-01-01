@@ -130,10 +130,23 @@ function createAudit(config, logger, { clock = () => new Date() } = {}) {
   };
 }
 
-/** Check the chain of every audit file in dataDir (see the header). */
-function verify(dataDir) {
+/** Where the chain of dataDir's audit log stands: {seq, h}, or null without one. */
+function headOf(dataDir) {
+  for (const f of [FILE, FILE + ".1"]) { const o = parse(lastLine(path.join(dataDir, f)) || ""); if (o && typeof o.h === "string") return { seq: Number(o.seq) || 0, h: o.h }; }
+  return null;
+}
+/** What the log says about a hash noted elsewhere ({seq, h}; src/audit-anchor.js) → the problem, or "" when it is in the chain.
+ *  seen: the hash found under that number, if any; first, last: the numbers the files hold. */
+function anchorProblem(noted, seen, first, last) {
+  if (seen) return seen === noted.h ? "" : `entry ${noted.seq} is not the one whose hash was noted: the log was rewritten`;
+  if (last === null || noted.seq > last) return `the log ends before entry ${noted.seq}, whose hash was noted: entries were removed`;
+  return noted.seq < first ? `entry ${noted.seq} is older than the files that are kept (from entry ${first}): use a newer hash` : `entry ${noted.seq} is missing`;
+}
+
+/** Check the chain of every audit file in dataDir (see the header). noted: a hash kept elsewhere, {seq, h}. */
+function verify(dataDir, { noted = null } = {}) {
   const files = auditFiles(dataDir); const errors = [];
-  let entries = 0, legacy = 0, last = null, anchored = null;
+  let entries = 0, legacy = 0, last = null, anchored = null, first = null, seen = null;
   for (const name of files) {
     let text = ""; try { text = fs.readFileSync(path.join(dataDir, name), "utf8"); } catch (e) { errors.push({ file: name, line: 0, problem: "unreadable" }); continue; }
     const lines = text.split("\n"); if (lines[lines.length - 1] === "") lines.pop();
@@ -150,6 +163,8 @@ function verify(dataDir) {
         if (Number(o.seq) !== last.seq + 1) errors.push(Object.assign({}, at, { problem: `sequence ${o.seq} after ${last.seq}` }));
       }
       last = { seq: Number(o.seq), h }; entries++;
+      if (first === null) first = last.seq;
+      if (noted && last.seq === noted.seq) seen = h;
     });
   }
   let head = null; try { head = safeJsonParse(fs.readFileSync(path.join(dataDir, HEAD), "utf8")); } catch (e) { head = null; }
@@ -157,6 +172,8 @@ function verify(dataDir) {
     if (!last) errors.push({ file: HEAD, line: 0, problem: "the head names entries but no audit file holds any (files removed)" });
     else if (head.h !== last.h || Number(head.seq) !== last.seq) errors.push({ file: HEAD, line: 0, problem: `the log ends at entry ${last.seq} but the head names entry ${head.seq} (lines removed at the end?)` });
   }
+  const wrong = noted ? anchorProblem(noted, seen, first, last && last.seq) : "";
+  if (wrong) errors.push({ file: "the noted hash", line: 0, problem: wrong });
   return { ok: errors.length === 0, entries, legacy, files, anchored, errors };
 }
 
@@ -188,12 +205,13 @@ function read(dataDir, filter = {}) {
 function main(argv, env = process.env, out = console.log, err = console.error) {
   const args = argv.slice(1); const i = args.indexOf("--data-dir");
   const dataDir = path.resolve(i >= 0 ? args[i + 1] || "" : env.TRELLIS_SYNC_DATA_DIR || "./data");
-  if (args[0] !== "verify") { err("usage: trellis-sync-server audit verify [--data-dir DIR]"); return 2; }
-  const r = verify(dataDir);
+  const j = args.indexOf("--head"), noted = j >= 0 ? /^(\d{1,15}):([0-9a-f]{64})$/i.exec(args[j + 1] || "") : null;
+  if (args[0] !== "verify" || (j >= 0 && !noted)) { err("usage: trellis-sync-server audit verify [--data-dir DIR] [--head <seq>:<hash noted elsewhere>]"); return 2; }
+  const r = verify(dataDir, { noted: noted && { seq: Number(noted[1]), h: noted[2].toLowerCase() } });
   out(`audit log in ${dataDir}: ${r.entries} chained entries in ${r.files.length} file(s)${r.legacy ? `, ${r.legacy} older unchained line(s) not checked` : ""}${r.anchored === "rotated" ? "; the oldest files were rotated away, the chain starts after them" : ""}`);
   for (const e of r.errors) err(`  ${e.file}${e.line ? ":" + e.line : ""}: ${e.problem}`);
   out(r.ok ? "OK: the chain is intact" : `FAILED: ${r.errors.length} problem(s)`);
   return r.ok ? 0 : 1;
 }
 
-module.exports = { createAudit, verify, read, auditFiles, main, stats, FILE, HEAD, GENESIS };
+module.exports = { createAudit, verify, headOf, read, auditFiles, main, stats, FILE, HEAD, GENESIS };

@@ -63,6 +63,7 @@ const nodeNet = require("node:net");
 const { atomicWrite, sha256, onWrite } = require("../store");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
 const HAF = require("../ha-feed");
+const { sealerFor } = require("../sealed-secrets");
 const net = require("./net");
 const { createMapClient } = require("./map-client");
 const { createNsPuller } = require("./move-pull");
@@ -543,7 +544,7 @@ function createClusterNode({ config, store, logger = null, clock = () => new Dat
   /** GET keys: the hash of every key file the nodes must share (null: no such file here). */
   async function keyHashes({ res }) {
     const out = {};
-    for (const f of KEY_FILES) { try { out[f] = sha256(await fsp.readFile(path.join(dir, f))); } catch (e) { out[f] = null; } }
+    for (const f of KEY_FILES) { try { out[f] = f === "_imap.key" && config.sealKeyFile ? sha256(sealerFor(dir).key()) : sha256(await fsp.readFile(path.join(dir, f))); } catch (e) { out[f] = null; } }
     return send(res, 200, { node: me, keys: out });
   }
   /** GET libraries?after=&limit=: the namespaces held here, in pages. */

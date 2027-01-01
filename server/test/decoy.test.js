@@ -65,8 +65,8 @@ test("DCY-03 the server's own decoy is in its data directory and in every backup
     let stop = await run({ TRELLIS_SYNC_DECOY: "0" }); assert.equal(fs.existsSync(file), false); await stop();
     stop = await run(); const t = fs.readFileSync(file, "utf8").trim(); assert.match(t, /^tapi_\S{20,}$/); if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     assert.ok(!fs.readdirSync(data).some(f => f !== "_admin-token.txt" && fs.statSync(path.join(data, f)).isFile() && fs.readFileSync(path.join(data, f), "utf8").includes(t)), "written nowhere else");
-    await stop(); const b = BK.backup(data, path.join(dir, "b")); stop = await run();
-    const stolen = fs.readFileSync(path.join((await b).dir, "data", "_admin-token.txt"), "utf8").trim(); assert.equal(stolen, t, "the same after a restart");
+    await stop(); const b = await BK.backup(data, path.join(dir, "b")); stop = await run();
+    const stolen = fs.readFileSync(path.join(b.dir, "data", "_admin-token.txt"), "utf8").trim(); assert.equal(stolen, t, "the same after a restart");
     assert.equal((await get("/v1/tasks", stolen)).status, 401); const act = (await (await get("/v1/devices/activity", TOKEN_A)).json()).activity.filter(e => e.kind === "secret-decoy"); assert.equal(act.length, 1); assert.equal(act[0].name, "_admin-token.txt");
     await stop();
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

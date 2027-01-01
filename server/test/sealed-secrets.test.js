@@ -9,6 +9,10 @@
           moved to another library does not open)
    SS-04  a value that does not open (the key replaced) fails closed with code sealed_unreadable, without the value
    SS-05  a server started on the plain directory seals it on start (server.js startJobs), and the API still works
+   SS-06  the thief's case (docs/ASSUMED-BREACH.md stage 6): with the key outside, a copy of the data directory opens nothing,
+          and neither does the key from an older backup; the server still reads every value, the IMAP password too
+   SS-07  the change-over: values open before, during and after it; a file that can't be read keeps the old key for the next
+          start; a key inside the data directory, a bad key file and a missing folder are refused; hex and base64 keys work
    Run: cd server && node --test test/sealed-secrets.test.js */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -137,4 +141,42 @@ test("SS-05 the server seals a plain data directory on start; the integrations A
     for (const re of SHAPES) assert.ok(!re.test(out), "the log names no credential");
     for (const [rel, text] of scan(dir)) for (const re of SHAPES) assert.ok(!re.test(text), `${rel} still matches ${re}`);
   } finally { p.kill(); }
+});
+
+/** Every sealed value of dir that opens with the 32 bytes of key. */
+function opensWith(dir, key) {
+  const crypto = require("node:crypto"), out = [];
+  for (const ns of [NS, NS2]) for (const f of fs.readdirSync(path.join(dir, ns))) JSON.parse(fs.readFileSync(path.join(dir, ns, f), "utf8"), (k, v) => {
+    if (SS.isSealed(v)) try { const d = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(v.iv, "base64")); d.setAAD(Buffer.from(ns)); d.setAuthTag(Buffer.from(v.tag, "base64")); out.push(d.update(Buffer.from(v.data, "base64"), undefined, "utf8") + d.final("utf8")); } catch (e) { /* another key */ }
+    return v;
+  });
+  return out.sort();
+}
+/** A plain directory sealed by a server that keeps the key inside, an IMAP password included. */
+async function sealedDir() {
+  const dir = plainDir(); await SS.migrate({ dataDir: dir }); const s = SS.createSealer(dir);
+  fs.writeFileSync(path.join(dir, NS, "imap.json"), JSON.stringify({ host: "imap.example", secret: s.seal(NS, "mail-password") }), { mode: 0o600 });
+  return { dir, oldKey: fs.readFileSync(path.join(dir, "_imap.key")) };
+}
+
+test("SS-06 a copy of the data directory opens nothing when the key is elsewhere", async () => {
+  const { dir, oldKey } = await sealedDir(), away = tmp(), file = path.join(away, "seal.key"); const all = opensWith(dir, oldKey); assert.ok(all.length > 8 && all.includes("mail-password") && all.includes(TOK.github), "before: the stolen folder opens everything");
+  SS.sealerFor(dir).keepKeyIn(file); await SS.reseal({ dataDir: dir });
+  assert.equal(fs.existsSync(path.join(dir, "_imap.key")), false); assert.equal(fs.statSync(file).size, 32); if (process.platform !== "win32") assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.deepEqual(opensWith(dir, oldKey), [], "the key of an older backup opens nothing any more"); assert.deepEqual(opensWith(dir, fs.readFileSync(file)), all, "the server still has every value");
+  const key = fs.readFileSync(file); for (const f of fs.readdirSync(dir).filter(f => fs.statSync(path.join(dir, f)).isFile())) assert.ok(!fs.readFileSync(path.join(dir, f)).includes(key), f);
+  assert.deepEqual(await SS.reseal({ dataDir: dir }), { files: 0, fields: 0 }, "once");
+  fs.rmSync(dir, { recursive: true }); fs.rmSync(away, { recursive: true });
+});
+
+test("SS-07 changing over, and what is refused", async () => {
+  const { dir, oldKey } = await sealedDir(), away = tmp(), file = path.join(away, "seal.key"), all = opensWith(dir, oldKey), before = JSON.parse(fs.readFileSync(path.join(dir, NS, "imap.json"), "utf8")).secret;
+  for (const f of [path.join(dir, "k"), path.join(dir, "..", path.basename(dir), "k"), dir]) assert.throws(() => SS.createSealer(dir).keepKeyIn(f), /outside the data directory/);
+  fs.writeFileSync(path.join(away, "bad"), "short"); assert.throws(() => SS.createSealer(dir).keepKeyIn(path.join(away, "bad")), /no sealing key/); assert.throws(() => SS.createSealer(dir).keepKeyIn(path.join(away, "no-folder", "k")), /ENOENT/);
+  const s = SS.sealerFor(dir); s.keepKeyIn(file); assert.equal(s.unseal(NS, before), "mail-password", "opens before it is sealed again"); assert.throws(() => s.unseal(NS2, before), "another library's still does not");
+  const broken = path.join(dir, NS2, "integrations.json"), good = fs.readFileSync(broken); fs.rmSync(broken); fs.mkdirSync(broken); await SS.reseal({ dataDir: dir });
+  assert.ok(fs.existsSync(path.join(dir, "_imap.key")), "one file could not be read: the old key stays"); fs.rmdirSync(broken); fs.writeFileSync(broken, good);
+  await SS.reseal({ dataDir: dir }); assert.equal(fs.existsSync(path.join(dir, "_imap.key")), false); assert.deepEqual(opensWith(dir, fs.readFileSync(file)), all);
+  const k = fs.readFileSync(file); for (const [n, t] of [["hex", k.toString("hex") + "\n"], ["b64", k.toString("base64")]]) { fs.writeFileSync(path.join(away, n), t); const x = SS.createSealer(dir); x.keepKeyIn(path.join(away, n)); assert.ok(x.key().equals(k), n); }
+  fs.rmSync(dir, { recursive: true }); fs.rmSync(away, { recursive: true });
 });

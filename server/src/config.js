@@ -294,6 +294,8 @@ function adminConfig(env) {
 function outgoingConfig(env) {
   return {
     // wave 10 (src/push-hooks.js): hosts webhooks / push endpoints may use even when private or plain http; VAPID keys (else generated)
+    sealKeyFile: String(env.TRELLIS_SYNC_SEAL_KEY_FILE || "").trim(), // the sealing key outside the data directory (src/sealed-secrets.js)
+    auditHeadUrl: auditHeadUrl(env.TRELLIS_SYNC_AUDIT_HEAD_URL), auditHeadToken: String(env.TRELLIS_SYNC_AUDIT_HEAD_TOKEN || ""), // src/audit-anchor.js
     outgoingHosts: list(env.TRELLIS_SYNC_OUTGOING_HOSTS), // the only hosts to contact for a library (empty: any public host; src/safe-fetch.js limitOutgoing)
     hookAllowHosts: list(env.TRELLIS_SYNC_HOOK_ALLOW_HOSTS),
     // task-source base URLs (Jira, GitLab, Gitea … on the LAN) that may be private; every other address must be public
@@ -394,6 +396,13 @@ function spacesConfig(env) {
   };
 }
 
+/** TRELLIS_SYNC_AUDIT_HEAD_URL: an http(s) address without credentials, or "". Throws for anything else. */
+function auditHeadUrl(v) {
+  const t = String(v || "").trim(); if (!t) return "";
+  let u; try { u = new URL(t); } catch (e) { u = null; }
+  if (!u || !/^https?:$/.test(u.protocol) || u.username || u.password) throw new Error("TRELLIS_SYNC_AUDIT_HEAD_URL is not a valid http(s) address (put a secret in TRELLIS_SYNC_AUDIT_HEAD_TOKEN)");
+  return u.href;
+}
 /**
  * Build the runtime config from an env object (process.env by default).
  * Throws with a readable message on a fatal misconfiguration.

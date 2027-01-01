@@ -1,6 +1,6 @@
 # Assumed breach: limiting what a break-in can take
 
-Status: **stages 1 to 5 are built**, stage 6 is design (January 2027). Section 1 describes
+Status: **stages 1 to 6 are built, except the last part of stage 6** (desktop secrets that stay in the shell), which is design (January 2027). Section 1 describes
 the state before them. [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
 keeps people out. This page starts from the opposite question: someone is already in. How much can they take, how far can
 they get, and how soon does the owner know?

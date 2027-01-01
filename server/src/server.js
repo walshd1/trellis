@@ -22,7 +22,9 @@ function runScale(cmd) {
 /** The sub-commands that start no sync node, by the first argument (`trellis-sync-server <name> …`). */
 const SUBCOMMANDS = {
   // backup | restore | verify: the data directory's backup tool (src/backup.js)
-  backup: () => process.exit(require("./backup").main(process.argv.slice(2))),
+  backup: () => exitWith(require("./backup").main(process.argv.slice(2))),
+  // backup-key new <file>: the key pair of sealed backups (src/backup-seal.js)
+  "backup-key": () => exitWith(require("./backup-seal").main(process.argv.slice(3))),
   // admin … | audit verify: the host's admin accounts and the audit chain check (src/admin-cli.js)
   admin: () => exitWith(require("./admin-cli").main(process.argv.slice(2))),
   // key show | rotate [--compromised]: the server's identity key (src/server-key.js; docs/SECURITY-MODEL.md 5h)
@@ -76,7 +78,7 @@ try { metricsCfg = METRICS.metricsConfig(); } catch (e) { die(e); }
 // the configured tokens (library, replica, metrics) are masked wherever they would appear in a log line (src/log.js
 // scrub); the dev token is public. Every record carries the request id (src/obs.js); the metrics watch records for job
 // and sign-in failures
-const logSecrets = (config.allowInsecureDev ? [] : config.tokens).concat(config.replicaToken ? [config.replicaToken] : [], config.witnessToken ? [config.witnessToken] : [], metricsCfg && metricsCfg.token ? [metricsCfg.token] : []);
+const logSecrets = (config.allowInsecureDev ? [] : config.tokens).concat(config.replicaToken ? [config.replicaToken] : [], config.witnessToken ? [config.witnessToken] : [], config.auditHeadToken ? [config.auditHeadToken] : [], metricsCfg && metricsCfg.token ? [metricsCfg.token] : []);
 const logger = OBS.wrapLogger(createLogger(config.logLevel, undefined, { secrets: logSecrets }));
 // process-wide failure policy (src/process-guard.js): an uncaught exception is logged and the process exits 1 so the
 // supervisor restarts a clean one (the exit handler below still releases the data-dir lock); an unhandled rejection is logged
@@ -105,7 +107,9 @@ let sealedOnce = false;
 function startJobs(a) {
   // stored integration credentials written in plain text by an older server are sealed once, before the jobs read them
   // (src/sealed-secrets.js; a primary that holds the write lease only)
-  if (!sealedOnce) { sealedOnce = true; require("./sealed-secrets").migrate({ dataDir: config.dataDir, store: a.store, logger }).catch(e => logger.warn("sealing stored credentials failed", { err: String((e && e.code) || (e && e.name) || "error") })); }
+  if (!sealedOnce) { sealedOnce = true; const SS = require("./sealed-secrets"); SS.reseal({ dataDir: config.dataDir, store: a.store, logger }).then(() => SS.migrate({ dataDir: config.dataDir, store: a.store, logger })).catch(e => logger.warn("sealing stored credentials failed", { err: String((e && e.code) || (e && e.name) || "error") })); }
+  const anchor = require("./audit-anchor").createAuditAnchor({ config, logger }); // the audit log's newest hash, kept elsewhere
+  if (anchor) { anchor.tick().catch(() => {}); nm.startJob("audit_head", anchor.tick, 36e5); }
   if (config.integrationsTickMs <= 0) return;
   // the same schedule as the modules' own start(), counted (trellis_job_runs_total, _failures_total, _last_success…)
   nm.startJob("integrations", () => a.integrations.tick(), config.integrationsTickMs);
@@ -142,7 +146,7 @@ async function boot() {
   await new Promise(r => a.server.listen(config.port, config.host, r));
   // DATA_DIR/_server.lock names this process while it serves, so `restore` refuses to write under a running server (src/backup.js)
   try { fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, port: config.port, startedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { logger.warn("could not write the server lock file", { err: String(e) }); }
-  if (config.decoy) try { a.decoys.plant(config.dataDir); } catch (e) { logger.warn("the decoy file could not be written", { err: e.code || e.message }); }
+  if (config.decoy) try { await a.decoys.plant(config.dataDir); } catch (e) { logger.warn("the decoy file could not be written", { err: e.code || e.message }); }
   logger.info("listening", { version: VERSION, host: config.host, port: config.port, dataDir: config.dataDir, role: a.ha.role(), epoch: a.ha.epoch(), namespaces: (config.tokenHashes || config.tokens).length, cors: config.corsOrigins, brokerPsk: !!config.brokerPsk, smtp: !!config.smtp, webApp: config.webDir || null });
 }
 /** After a promotion: a fresh app on the same port (nothing cached from the standby time), the lock kept. */

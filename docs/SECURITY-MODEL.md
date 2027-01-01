@@ -1586,13 +1586,21 @@ tried gets the answer of any wrong token, the owner's devices and the audit log 
 and secret address is refused from that address (IPv6: its /64) for a day. Devices and the library's own key are not, so a
 decoy can't be used to lock the owner out. A thief who reads and tries nothing is not seen.
 
+**A stolen disk or backup** opens less when the operator sets three things, all off by default. `TRELLIS_SYNC_SEAL_KEY_FILE`
+keeps the key of stored integration credentials outside the data directory; the values are sealed again with a new key, so
+the one in an older backup opens none of them. `backup --seal` seals a backup to a public key whose private half the server
+never has (`server/src/backup-seal.js`: X25519, HKDF-SHA256, AES-256-GCM for each file; names hidden, sizes not; secret, not
+signed). `TRELLIS_SYNC_AUDIT_HEAD_URL` sends the audit log's newest hash elsewhere, and `audit verify --head` then shows a log
+that was rewritten or cut. Whoever controls the running server can still use the keys it has while they are there.
+
 **Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
 stays copied; an approved picture host sees what is asked of it. With the switch off, a browser page may load images from any
 host. With it on, script in the page can still make the browser open an address (no policy stops that), use WebRTC, or edit
 the stored list for the next start; in the phone app, script in the page can call the native request itself.
 
 Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`, `host-lock.smoke.js` HL-01 to HL-05, `outgoing-hosts.test.js` OUT-01 to
-OUT-04, `k8s.test.js` OOPS-K14, `decoy.test.js` DCY-01 to DCY-05.
+OUT-04, `k8s.test.js` OOPS-K14, `decoy.test.js` DCY-01 to DCY-05,
+`sealed-secrets.test.js` SS-06 and SS-07, `backup-seal.test.js` BSL-01 to BSL-04, `audit-anchor.test.js` AAN-01 to AAN-03.
 
 ## 6. Plug-in sandbox
 

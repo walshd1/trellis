@@ -115,6 +115,9 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_READ_BUDGET_MB` | 100 | A secret that reads more than this in an hour, or ten times its busiest hour of the last 30 days if that is more, is paused until the owner resumes it (`0`: never). Devices and the library's own key are never paused. |
 | `TRELLIS_SYNC_TOKEN_DAYS` | 90 | How many days a new API token or MCP secret lasts when its maker does not say (`0`: for good). `expiresInDays: null` asks for one without an end. |
 | `TRELLIS_SYNC_DECOY` | on | The server keeps `_admin-token.txt` in its data directory. **It is a decoy and opens nothing**: no one should ever use it, so its use means that someone is reading the data directory or a backup. You are told, and that address can use no token for a day. `0`: no such file. See [Access secrets](#access-secrets). |
+| `TRELLIS_SYNC_SEAL_KEY_FILE` | `DATA_DIR/_imap.key` | The key that seals stored integration credentials, in a file outside the data directory (32 bytes, 64 hex digits or base64; made there when it is missing). Stored values are sealed again once and the old key is deleted. A standby and every cluster node need the same file. See docs/OPERATIONS.md "Sealed integration credentials". |
+| `TRELLIS_SYNC_BACKUP_KEY` | none | A public key from `trellis-sync-server backup-key new`: `backup` then writes sealed backups, which this server cannot open again. |
+| `TRELLIS_SYNC_AUDIT_HEAD_URL` / `TRELLIS_SYNC_AUDIT_HEAD_TOKEN` | none | Where the audit log's newest hash is sent at start and every hour the log grew: `POST {v: 1, seq, h, at}`, with the token as a bearer token. Check a log against a hash noted there with `trellis-sync-server audit verify --head <seq>:<h>`. |
 | `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
@@ -1558,6 +1561,20 @@ whole; to make the files agree with each other the tool hashes the sources again
 until a pass finds nothing new (it warns if the server kept writing for 6 passes: the copy still restores safely, see
 below, but for an exact one stop the server or run it again). Keep backups as private as the data directory: they hold
 the server keys and the token hashes; encrypted libraries and their attachments stay sealed.
+
+**Sealed backups.** A backup that is stolen gives away whatever it holds. Seal it to a public key and only the private key,
+which this server never has, opens it:
+
+```bash
+trellis-sync-server backup-key new ./trellis-backup.key     # on another machine; prints the public key (tbk_…)
+trellis-sync-server backup /backups --seal tbk_…            # or TRELLIS_SYNC_BACKUP_KEY=tbk_…
+trellis-sync-server verify /backups/trellis-backup-… --key ./trellis-backup.key
+trellis-sync-server restore /backups/trellis-backup-… --key ./trellis-backup.key --data-dir /data
+```
+
+File names are hidden; the number and sizes of files are not. `verify` and `restore` open it into a private temporary folder
+(`verify`: the system's; `restore`: beside the data directory) and remove that again. **Without the private key a sealed
+backup is lost**, so keep two copies of it. Anyone with the public key can make a sealed backup: it is secret, not signed.
 
 A plain copy of a stopped server's folder (`tar czf … -C /data .`) is a valid backup too; it just has no checksums.
 

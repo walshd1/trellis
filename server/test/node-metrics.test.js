@@ -127,7 +127,7 @@ test("OOPS-N05 backup age from _backup-status.json (written by `backup`), audit 
     assert.equal(val(p, "trellis_backup_last_success_timestamp_seconds"), 0, "no backup recorded yet");
     assert.equal(val(p, "trellis_audit_chain_ok"), 1);
     const dest = fs.mkdtempSync(path.join(os.tmpdir(), "oops-n-bk-"));
-    const r = BK.backup(s.dataDir, dest);
+    const r = await BK.backup(s.dataDir, dest);
     assert.ok(!fs.existsSync(path.join(r.dir, "data", BK.STATUS_FILE)), "the status file is not part of the backup");
     p = await s.scrape();
     assert.ok(Math.abs(val(p, "trellis_backup_last_success_timestamp_seconds") - Date.now() / 1000) < 10);

@@ -49,7 +49,7 @@ test("OUT-04 every profile obeys the list", async () => {
   SF.limitOutgoing(["good.example"]); let n = 0;
   const config = new Proxy({}, { get: (t, k) => (/Hosts$/.test(String(k)) ? ["thief.example"] : undefined) }); // even a host the profile itself allows
   for (const [name, make] of Object.entries(profiles)) {
-    if (!(make instanceof Function) || !/Fetch$/.test(name)) continue;
+    if (!(make instanceof Function) || !/Fetch$/.test(name) || name === "auditHeadFetch") continue; // the operator's own address
     const hosts = ["thief.example"], f = { googleOAuthFetch: () => make("thief.example"), stripeFetch: () => make("localhost"), workspaceProviderFetch: () => make(hosts), prsFetch: () => make(hosts), webdavFetch: () => make(config, hosts) }[name]?.() || make(config);
     n++; await assert.rejects(f.vet("https://thief.example/"), SF.isBlocked, name);
   }

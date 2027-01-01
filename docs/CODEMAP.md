@@ -4650,7 +4650,7 @@ Text never becomes code
 
 - Loads: start-up
 - Defines (main: `NoCode`): `NoCode`
-- Tests: html-tag.smoke.js, html-tag.test.js*, no-code.smoke.js, no-code.test.js
+- Tests: html-tag.smoke.js, html-tag.test.js*, lazy-groups.smoke.js, lazy.smoke.js, no-code.smoke.js, no-code.test.js
 
 <a id="f-lib-inbound-js"></a>
 ### lib/inbound.js

@@ -179,25 +179,25 @@ test("LU-05 no secret reaches the audit log", async () => {
   } finally { await h.close(); }
 });
 
-test("LU-06 backup and restore carry the audit files; verify checks the chain", () => {
+test("LU-06 backup and restore carry the audit files; verify checks the chain", async () => {
   const { dir } = seeded(8);
   const dest = tmp(), target = tmp();
   const silent = () => { const o = { lines: [], errs: [] }; o.log = s => o.lines.push(s); o.error = s => o.errs.push(s); return o; };
   try {
     fs.writeFileSync(path.join(dir, "_admin.json"), JSON.stringify({ v: 1, admins: {}, sessions: {} }), { mode: 0o600 });
-    const r = BK.backup(dir, dest, { name: "bk1" });
+    const r = await BK.backup(dir, dest, { name: "bk1" });
     const bk = r.dir;
     for (const f of ["_audit.log", "_audit.head", "_admin.json"]) assert.ok(fs.existsSync(path.join(bk, "data", f)), f + " is in the backup");
     const v = BK.verify(bk); assert.equal(v.audit.ok, true); assert.equal(v.audit.entries, 8);
-    let o = silent(); assert.equal(BK.main(["verify", bk], {}, o), 0); assert.match(o.lines[0], /audit log chain intact \(8 entries\)/);
+    let o = silent(); assert.equal(await BK.main(["verify", bk], {}, o), 0); assert.match(o.lines[0], /audit log chain intact \(8 entries\)/);
     fs.rmSync(target, { recursive: true, force: true });
     const rs = BK.restore(bk, target); assert.equal(rs.audit.ok, true);
     assert.equal(AL.verify(target).ok, true, "the restored data directory's chain verifies"); assert.equal(AL.verify(target).entries, 8);
     // a data directory whose log was edited: the backup copies it faithfully (checksums match) and verify reports the chain
     const l = lines(dir); l[4] = l[4].replace("id4", "idZ"); writeLines(dir, l);
-    const r2 = BK.backup(dir, dest, { name: "bk2" });
-    o = silent(); assert.equal(BK.main(["verify", r2.dir], {}, o), 1); assert.match(o.errs[0], /audit log chain is broken/);
-    o = silent(); assert.equal(BK.main(["restore", r2.dir, "--data-dir", path.join(target, "x")], {}, o), 0, "a broken chain does not block a restore"); assert.match(o.errs.join(" "), /hash chain is broken/);
+    const r2 = await BK.backup(dir, dest, { name: "bk2" });
+    o = silent(); assert.equal(await BK.main(["verify", r2.dir], {}, o), 1); assert.match(o.errs[0], /audit log chain is broken/);
+    o = silent(); assert.equal(await BK.main(["restore", r2.dir, "--data-dir", path.join(target, "x")], {}, o), 0, "a broken chain does not block a restore"); assert.match(o.errs.join(" "), /hash chain is broken/);
   } finally { for (const d of [dir, dest, target]) fs.rmSync(d, { recursive: true, force: true }); }
 });
 
