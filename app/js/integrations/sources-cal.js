@@ -56,11 +56,15 @@
     (events || []).forEach(e => { byId.set(e.id, e); const m = MARKER.exec(e.description || ""); if (m) byTask.set(m[1], e); });
     return { byId, byTask };
   }
+  /** Which calendar cfg names ("outlook|id", "google|id"; the two ways into Google Calendar are one calendar). */
+  const calKey = cfg => `${cfg.provider === "outlook" ? "outlook" : "google"}|${cfg.calendarId && cfg.calendarId !== "primary" ? cfg.calendarId : ""}`;
+  /** Whether mapping m was made with another calendar than this run's: then its event is not in the list, and not deleted. */
+  const elsewhere = (m, key) => !!(m && m.key && m.key !== key);
+  const inWindow = (m, lo, hi) => !!(m && m.id && m.start && m.start.slice(0, 10) >= lo && m.start.slice(0, 10) <= hi);
   /** An eligible task without an event in the listed window → its ops. m: the stored mapping (t.gxCal) or null. */
   function planWithoutEvent(t, m, body, lo, hi) {
-    const inWindow = m && m.start && m.start.slice(0, 10) >= lo && m.start.slice(0, 10) <= hi;
-    if (m && m.id && inWindow && taskSig(t) === m.sig) return [{ type: "unschedule", taskId: t.id, field: m.field || body.field }]; // deleted in the calendar
-    if (m && m.id && !inWindow) return []; // outside the listed window: nothing to compare
+    if (m && m.id && inWindow(m, lo, hi) && taskSig(t) === m.sig) return [{ type: "unschedule", taskId: t.id, field: m.field || body.field }]; // deleted in the calendar
+    if (m && m.id && !inWindow(m, lo, hi)) return []; // outside the listed window: nothing to compare
     return [{ type: "create", taskId: t.id, body }];
   }
   /** An eligible task and its event → its ops: the side that changed wins, the newer one when both did. */
@@ -74,27 +78,45 @@
     else ops.push({ type: "update-remote", taskId: t.id, eventId: ev.id, body });
     return ops;
   }
-  /** One task and its event (or null) → its ops. */
+  /** One task and its event (or null) → its ops. An event that was in the calendar first (m.own: false, imported by
+   *  cfg.importNew) is never deleted: completing or deleting its task leaves it there. */
   function planTask(t, ev, { projects, cfg, lo, hi }) {
-    const m = t.gxCal || null;
+    const m = elsewhere(t.gxCal, calKey(cfg)) ? null : t.gxCal || null;
     if (!eligible(t, cfg, projects)) {
+      if (ev && t.gxCal && t.gxCal.own === false) return [];
       if (ev) return [{ type: "delete-remote", eventId: ev.id, taskId: t.id }];
       return m ? [{ type: "unlink", taskId: t.id }] : [];
     }
     const body = taskToEvent(t);
     return ev ? planWithEvent(t, ev, m, body) : planWithoutEvent(t, m, body, lo, hi);
   }
-  /** An event no task uses → its ops: removed when its task was purged, imported when cfg.importNew and it is not ours. */
+  /** An event no task uses → its ops: imported when cfg.importNew and it is not ours. One that names a task this library does
+   *  not hold is removed only when cfg.purged(task id) says the task was deleted for good here: otherwise it belongs to another
+   *  workspace, another person or a library that is not loaded yet, whose next sync would take the missing event for a deletion. */
   function planUnusedEvent(e, taskIds, cfg) {
     const marker = MARKER.exec(e.description || "");
-    if (marker) return taskIds.has(marker[1]) ? [] : [{ type: "delete-remote", eventId: e.id, taskId: null, orphan: true }];
+    if (marker) return taskIds.has(marker[1]) || !(cfg.purged && cfg.purged(marker[1])) ? [] : [{ type: "delete-remote", eventId: e.id, taskId: null, orphan: true }];
     return cfg.importNew ? [{ type: "import", event: e }] : [];
+  }
+  /** Many events gone at once is more often a calendar that could not be read, or another account's, than a clear-out:
+   *  with 3 or more missing and more than half of those this run should have seen, their tasks keep their dates. */
+  const MISSING_MIN = 3;
+  /** Settle a mass disappearance in ops by cfg.missing: "clear" (they were deleted: remove the dates), "recreate" (add the
+   *  events again), else hold (also for a single one when the list is unsure, see gcalAdapter): the tasks stay as they are and {type: "missing", taskIds} says how many wait for an answer. */
+  function settleMissing(ops, tasks, cfg, lo, hi, unsure) {
+    const gone = ops.filter(o => o.type === "unschedule"), key = calKey(cfg);
+    const expected = (tasks || []).filter(t => inWindow(t.gxCal, lo, hi) && !elsewhere(t.gxCal, key)).length;
+    const many = gone.length >= MISSING_MIN && gone.length * 2 > expected;
+    if (cfg.missing === "clear" || !(many || (unsure && gone.length))) return ops;
+    const rest = ops.filter(o => o.type !== "unschedule"), ids = new Set(gone.map(o => o.taskId));
+    if (cfg.missing === "recreate") return rest.concat((tasks || []).filter(t => ids.has(t.id)).map(t => ({ type: "create", taskId: t.id, body: taskToEvent(t) })));
+    return rest.concat([{ type: "missing", taskIds: [...ids] }]);
   }
   /**
    * Plan one calendar sync run. tasks: array; events: normalized events in [lo, hi]; returns ops:
    *   {type:"create", taskId, body} {type:"update-remote", taskId, eventId, body} {type:"update-local", taskId, patch, event}
    *   {type:"delete-remote", eventId, taskId|null} {type:"unschedule", taskId, field} {type:"link", taskId, event}
-   *   {type:"import", event} (importNew: an event in the calendar without a Trellis marker)
+   *   {type:"missing", taskIds} (held: see settleMissing) {type:"import", event} (importNew: an event in the calendar without a Trellis marker)
    */
   function planCal({ tasks, projects, events, cfg = {}, lo, hi }) {
     const ops = [], used = new Set(), taskIds = new Set((tasks || []).map(t => t.id)), { byId, byTask } = indexEvents(events);
@@ -104,7 +126,7 @@
       ops.push(...planTask(t, ev, { projects, cfg, lo, hi }));
     }
     for (const e of events || []) if (!used.has(e.id)) ops.push(...planUnusedEvent(e, taskIds, cfg));
-    return ops;
+    return settleMissing(ops, tasks, cfg, lo, hi, events && events.unsure);
   }
   /** A calendar event as new task fields: all-day → due, else start and an estimate from its length; into cfg.importProjectId. */
   function importFields(ev, cfg) {
@@ -122,20 +144,25 @@
     const today = ymd(now); const lo = addDays(today, -(cfg.pastDays || 30)), hi = addDays(today, cfg.futureDays || 365);
     const events = await adapter.list(lo, hi);
     const ops = planCal({ tasks, projects, events, cfg, lo, hi });
-    const r = { created: 0, updatedRemote: 0, updatedLocal: 0, deletedRemote: 0, unscheduled: 0, imported: 0, conflicts: 0, errors: [] };
-    const mapFor = (t, ev, body) => ({ id: ev.id, field: body.field, sig: taskSig(t), esig: evSig(Object.assign({}, body, ev.title ? ev : {}, { description: (ev.description != null ? ev.description : body.description) })), upd: ev.updated || now.getTime(), at: now.getTime(), start: body.start, cal: cfg.calendarId || "" });
+    const r = { created: 0, updatedRemote: 0, updatedLocal: 0, deletedRemote: 0, unscheduled: 0, missing: 0, imported: 0, conflicts: 0, errors: [] };
+    /** The mapping of task t to event ev after this run: what each side said, which calendar, and own: false (the event was there
+     *  first) carried over while it is the same event. */
+    const linkOf = (t, ev, field, esig, upd) => Object.assign({ id: ev.id, field, sig: taskSig(t), esig, upd: upd || 0, at: now.getTime(), start: taskToEvent(t).start, cal: cfg.calendarId || "", key: calKey(cfg) },
+      ev.own === false || (t.gxCal && t.gxCal.own === false && t.gxCal.id === ev.id) ? { own: false } : {});
+    const mapFor = (t, ev, body) => linkOf(t, ev, body.field, evSig(Object.assign({}, body, ev.title ? ev : {}, { description: (ev.description != null ? ev.description : body.description) })), ev.updated || now.getTime());
     for (const op of ops) {
       try {
         if (op.type === "conflict") { r.conflicts++; continue; }
+        if (op.type === "missing") { r.missing = op.taskIds.length; continue; }
         if (op.type === "create") { const t = apply.get(op.taskId); const ev = await adapter.create(op.body); if (ev && ev.id) apply.setMap(op.taskId, mapFor(t, Object.assign({}, op.body, ev), op.body)); r.created++; }
         else if (op.type === "update-remote") { const t = apply.get(op.taskId); const ev = await adapter.update(op.eventId, op.body); apply.setMap(op.taskId, mapFor(t, Object.assign({ id: op.eventId }, op.body, ev || {}), op.body)); r.updatedRemote++; }
         else if (op.type === "update-local") {
           if (Object.keys(op.patch).length) apply.patch(op.taskId, op.patch);
-          const t = apply.get(op.taskId); const body = taskToEvent(t);
-          apply.setMap(op.taskId, { id: op.event.id, field: op.field, sig: taskSig(t), esig: evSig(op.event), upd: op.event.updated || now.getTime(), at: now.getTime(), start: body.start, cal: cfg.calendarId || "" });
+          const t = apply.get(op.taskId);
+          apply.setMap(op.taskId, linkOf(t, op.event, op.field, evSig(op.event), op.event.updated || now.getTime()));
           r.updatedLocal++;
         }
-        else if (op.type === "link") { const t = apply.get(op.taskId); const body = taskToEvent(t); apply.setMap(op.taskId, { id: op.event.id, field: body.field, sig: taskSig(t), esig: evSig(op.event), upd: op.event.updated || 0, at: now.getTime(), start: body.start, cal: cfg.calendarId || "" }); }
+        else if (op.type === "link") { const t = apply.get(op.taskId); apply.setMap(op.taskId, linkOf(t, op.event, taskToEvent(t).field, evSig(op.event), op.event.updated)); }
         else if (op.type === "delete-remote") { await adapter.remove(op.eventId); if (op.taskId) apply.setMap(op.taskId, null); r.deletedRemote++; }
         else if (op.type === "unlink") apply.setMap(op.taskId, null);
         else if (op.type === "unschedule") { const fld = op.field; apply.patch(op.taskId, fld === "start" || fld === "startDate" ? { start: null } : fld === "planned" || fld === "plannedTime" ? { planned: null } : { due: null }); apply.setMap(op.taskId, null); r.unscheduled++; }
@@ -144,7 +171,7 @@
           const body = taskToEvent(t);
           const ev = await adapter.update(op.event.id, { description: body.description });
           const full = Object.assign({}, op.event, ev || {}, { description: body.description });
-          apply.setMap(t.id, { id: op.event.id, field: body.field, sig: taskSig(t), esig: evSig(full), upd: full.updated || now.getTime(), at: now.getTime(), start: body.start, cal: cfg.calendarId || "" });
+          apply.setMap(t.id, linkOf(t, { id: op.event.id, own: false }, body.field, evSig(full), full.updated || now.getTime()));
           r.imported++;
         }
       } catch (e) { r.errors.push({ op: op.type, taskId: op.taskId || null, code: (e && e.code) || "error", message: String((e && e.message) || e).slice(0, 200) }); if (e && ["needs_reauth", "no_mcp", "server_not_connected", "not_in_manifest", "blocked_by_policy", "no_network", "consent_required", "approval_required"].includes(e.code)) throw e; }
@@ -154,10 +181,16 @@
 
   /* ---------- calendar adapters ---------- */
   const unwrap = r => (r && typeof r === "object" && "payload" in r ? r.payload : r);
-  /** The event list of a connector response (an array, or events / items / value inside it, or JSON text). */
+  /** A listing that stopped before its end must not be used: what it leaves out would look deleted. */
+  const incomplete = service => ({ code: "incomplete", message: `${service} holds more events than Trellis can read at once, so nothing was changed.` });
+  /** A connector's answer with JSON text read; other text stays text. */
+  const asObject = p => { const r = typeof p === "string" ? SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }) : null; return r && r.ok ? r.value : p; };
+  /** The event list of a connector's answer (an array, or events / items / value inside it); null when it holds none. */
   function arrOf(p) {
-    if (Array.isArray(p)) return p; if (!p || typeof p !== "object") { if (typeof p === "string") { const r = SJ.parse(p, { maxBytes: 1048576, maxDepth: 32 }); return r.ok ? arrOf(r.value) : []; } return []; }
-    return p.events || p.items || p.value || (p.data && (p.data.events || p.data.items)) || (p.result && (p.result.events || p.result.items)) || [];
+    if (Array.isArray(p)) return p;
+    if (!p || typeof p !== "object") return null;
+    const inner = [p, p.data, p.result].filter(Boolean).flatMap(x => [x.events, x.items, x.value]).find(Array.isArray);
+    return inner || null;
   }
   /** The event id in a connector's create response (eventId or id, also inside JSON text), or null. */
   function eventIdOf(r) {
@@ -180,13 +213,18 @@
     const times = b => (b.allDay ? { startTime: `${b.start.slice(0, 10)}T00:00:00`, endTime: `${(b.end || addDays(b.start, 1)).slice(0, 10)}T00:00:00`, allDay: true } : { startTime: `${b.start}:00`, endTime: `${b.end}:00`, allDay: false });
     return {
       async list(lo, hi) {
-        const out = []; let token = null, n = 0;
+        const out = []; let token = null, n = 0, unsure = false;
         do {
           const args = Object.assign({ startTime: `${lo}T00:00:00`, endTime: `${hi}T23:59:59`, pageSize: 250, orderBy: "startTime" }, cal); if (token) args.pageToken = token;
-          const p = await call("list_events", args);
-          out.push(...arrOf(p).map(normGoogle).filter(Boolean)); token = p && p.nextPageToken; n++;
-        } while (token && n < 10);
-        return out;
+          const p = asObject(await call("list_events", args));
+          const l = arrOf(p);
+          // an object without a list may be how the connector says "no events" (unsure); anything else is a failed read
+          if (!l && !(p && typeof p === "object")) throw { code: "tool_error", message: typeof p === "string" && p.trim() ? p.trim().slice(0, 160) : "the calendar's events couldn't be read." };
+          if (!l) unsure = true;
+          out.push(...(l || []).map(normGoogle).filter(Boolean)); token = p && p.nextPageToken; n++;
+        } while (token && n < 40);
+        if (token) throw incomplete("Google Calendar");
+        return unsure ? Object.assign(out, { unsure }) : out;
       },
       async create(b) {
         const r = await call("create_event", Object.assign({ summary: b.title, description: b.description, availability: b.allDay ? "AVAILABILITY_FREE" : "AVAILABILITY_BUSY", notificationLevel: "NONE" }, times(b), cal));
@@ -225,7 +263,7 @@
     };
     const H = tok => Object.assign({ Prefer: `outlook.timezone="${tz}", outlook.body-content-type="text"` }, bearer(tok));
     return {
-      async list(lo, hi) { return auth.with(async tok => (await pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), VAL, 20)).map(norm).filter(Boolean)); },
+      async list(lo, hi) { const l = await auth.with(tok => pages(f, `${root}/calendarView?startDateTime=${lo}T00:00:00&endDateTime=${hi}T23:59:59&$top=200&$select=id,subject,body,start,end,isAllDay,lastModifiedDateTime,isCancelled,webLink`, H(tok), VAL, 50)); if (l.more) throw incomplete("Outlook"); return l.map(norm).filter(Boolean); },
       async create(b) { return auth.with(async tok => { const r = await http(f, `${root}/events`, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id: r.json.id, updated: msOf(r.json.lastModifiedDateTime) }; }); },
       async update(id, b) { return auth.with(async tok => { const r = await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "PATCH", headers: Object.assign({ "Content-Type": "application/json" }, H(tok)), body: JSON.stringify(payload(b)) }); return { id, updated: msOf(r.json && r.json.lastModifiedDateTime) }; }); },
       async remove(id) { return auth.with(async tok => { await http(f, `${base.replace(/(?<!\/)\/+$/, "")}/me/events/${encodeURIComponent(id)}`, { method: "DELETE", headers: H(tok), okStatus: [404] }); }); },
@@ -233,7 +271,7 @@
   }
 
 
-  Object.assign(G.cal, { eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, normGoogle, eventIdOf });
+  Object.assign(G.cal, { eligible, taskToEvent, eventToPatch, evSig, taskSig, plan: planCal, run: runCal, importFields, gcalAdapter, graphAdapter, incomplete, normGoogle, eventIdOf });
   // Integrations stay off in the sandbox (js/core/sandbox.js guards Sources.cal.run when it is there at start-up; now it arrives later).
   if (typeof W5B !== "undefined" && W5B._h && typeof W5B._h.sbGuard === "function") G.cal.run = W5B._h.sbGuard(G.cal.run);
 })();

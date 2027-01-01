@@ -92,7 +92,7 @@ test("GX-U01 Google Calendar connector (fake from the tool schemas): opted-in pr
   // tasks without a project opt in with cfg.inbox; a purged task's event is removed; importNew turns new events into tasks
   g.add({ summary: "Dentist", startTime: "2026-11-21T09:00:00", endTime: "2026-11-21T09:45:00", description: "Bring card" });
   const orphan = g.add({ summary: "Ghost", startTime: "2026-11-22T09:00:00", endTime: "2026-11-22T10:00:00", description: "x\n\nTrellis task: trellis:task/gone123" });
-  r = await run({ inbox: true, importNew: true, importProjectId: "work" });
+  r = await run({ inbox: true, importNew: true, importProjectId: "work", purged: id => id === "gone123" });
   assert.strictEqual(r.created, 1, "t4 (no project)"); assert.ok(g.events.get(app.S.tasks.t4.gxCal.id).startTime === "2026-11-19T15:00:00");
   assert.strictEqual(r.imported, 1); assert.ok(!g.events.has(orphan), "orphan event removed");
   const imp = app.list().find(t => t.title === "Dentist");
@@ -105,6 +105,66 @@ test("GX-U01 Google Calendar connector (fake from the tool schemas): opted-in pr
   await assert.rejects(GX.cal.run({ adapter: GX.cal.gcalAdapter({ mcp: bad.mcp }), tasks: app.list(), projects, cfg: { on: true }, now: NOW, apply: app.apply }), e => e.code === "needs_reauth");
   // every call matched the published schemas (the harness throws otherwise)
   assert.ok(g.calls.length > 10);
+});
+
+/* Silent deletions (two-way sync check, January 2027): what a run must not take for a deletion, and must not delete. */
+const DATED = ["2026-11-18", "2026-11-19", "2026-11-20"].map((due, i) => ({ id: "d" + i, title: "Task " + i, projectId: "w", due }));
+const OPTED = { w: { id: "w", name: "W", gxCalSync: true } };
+/** A connector over fake g whose list_events answers what list(args) returns. */
+const listing = (g, list) => ({ callTool: async (srv, tool, args) => (tool === "list_events" ? { payload: list(args) } : g.mcp.callTool(srv, tool, args)) });
+const calRun = (mcp, app, cfg = {}) => GX.cal.run({ adapter: GX.cal.gcalAdapter({ mcp, calendarId: cfg.calendarId || "" }), tasks: app.list(), projects: OPTED, cfg, now: NOW, apply: app.apply });
+const dues = app => DATED.map(t => app.S.tasks[t.id].due).join();
+
+test("GX-U09 a listing that failed or stopped early changes nothing; another calendar is not a clear-out", async () => {
+  const g = createFakeGcal({ now: +NOW }), app = makeApp(DATED, OPTED), before = dues(app);
+  assert.strictEqual((await calRun(g.mcp, app)).created, 3);
+  for (const answer of ["Error: quota exceeded", "", null, 7]) await assert.rejects(calRun(listing(g, () => answer), app), e => e.code === "tool_error", String(answer));
+  await assert.rejects(calRun(listing(g, () => ({ events: [], nextPageToken: "more" })), app), e => e.code === "incomplete");
+  const endless = { ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify({ items: [], nextPageToken: "more", value: [], "@odata.nextLink": "https://graph.test/more" }) };
+  endless.json = async () => JSON.parse(await endless.text());
+  const auth = { with: fn => fn("tok") }, direct = require("../js/calendar/google-calendar.js");
+  for (const adapter of [direct.restAdapter({ fetch: async () => endless, auth }), GX.cal.graphAdapter({ fetch: async () => endless, auth, base: "https://graph.test" })]) await assert.rejects(adapter.list("2026-10-17", "2027-11-16"), e => e.code === "incomplete");
+  assert.strictEqual(dues(app), before, "every task keeps its date");
+  let r = await calRun(g.mcp, app, { calendarId: "team" });
+  assert.deepStrictEqual([r.unscheduled, r.created], [0, 3], "another calendar gets the events; no date is removed");
+  assert.strictEqual(dues(app), before);
+  r = await calRun(g.mcp, app, { calendarId: "team" });
+  assert.deepStrictEqual([r.unscheduled, r.created, r.updatedRemote, r.missing], [0, 0, 0, 0], "stable afterwards");
+});
+
+test("GX-U10 many events gone at once wait for an answer: add them again, or remove the dates; a single one is a deletion", async () => {
+  const fresh = async () => { const g = createFakeGcal({ now: +NOW }), app = makeApp(DATED, OPTED); await calRun(g.mcp, app); return { g, app }; };
+  { const { g, app } = await fresh(), before = dues(app); g.events.clear();
+    let r = await calRun(g.mcp, app); assert.deepStrictEqual([r.missing, r.unscheduled, r.created], [3, 0, 0]); assert.strictEqual(dues(app), before);
+    r = await calRun(g.mcp, app, { missing: "recreate" }); assert.deepStrictEqual([r.missing, r.unscheduled, r.created], [0, 0, 3]); assert.strictEqual(g.events.size, 3); assert.strictEqual(dues(app), before); }
+  { const { g, app } = await fresh(); g.events.clear();
+    const r = await calRun(g.mcp, app, { missing: "clear" }); assert.deepStrictEqual([r.missing, r.unscheduled], [0, 3]); assert.strictEqual(dues(app), ",,"); }
+  { const { g, app } = await fresh(); g.remove(app.S.tasks.d0.gxCal.id);
+    const r = await calRun(g.mcp, app); assert.deepStrictEqual([r.missing, r.unscheduled], [0, 1]); assert.strictEqual(app.S.tasks.d0.due, null); }
+  { const { g, app } = await fresh(); // an answer without a list may mean "no events": even one missing event waits then
+    const r = await calRun(listing(g, () => ({})), app); assert.deepStrictEqual([r.missing, r.unscheduled], [3, 0]); }
+});
+
+test("GX-U11 events of another library, and events that were there before their task, are never deleted", async () => {
+  const g = createFakeGcal({ now: +NOW }), mine = makeApp(DATED, OPTED), other = makeApp([], OPTED);
+  await calRun(g.mcp, mine);
+  assert.strictEqual((await calRun(g.mcp, other)).deletedRemote, 0, "a second library on the same calendar");
+  assert.strictEqual(g.events.size, 3);
+  const id = g.add({ summary: "Team meeting", startTime: "2026-11-18T09:00:00", endTime: "2026-11-18T10:00:00" }), cfg = { importNew: true, importProjectId: "w" };
+  await calRun(g.mcp, mine, cfg); const t = mine.list().find(x => x.title === "Team meeting");
+  mine.edit(t.id, { title: "Team meeting (long)" }); await calRun(g.mcp, mine, cfg);
+  assert.strictEqual(g.events.get(id).summary, "Team meeting (long)", "it still syncs both ways");
+  t.status = "done"; assert.strictEqual((await calRun(g.mcp, mine, cfg)).deletedRemote, 0); assert.ok(g.events.has(id), "completed: the meeting stays");
+  t.status = "next"; t.deletedAt = 5; assert.strictEqual((await calRun(g.mcp, mine, cfg)).deletedRemote, 0); assert.ok(g.events.has(id), "deleted: the meeting stays");
+  delete mine.S.tasks[t.id]; const r = await calRun(g.mcp, mine, cfg); assert.deepStrictEqual([r.deletedRemote, r.imported], [0, 0], "purged: it stays and is not imported again");
+});
+
+test("GX-U12 a To Do task trashed with its project to stay there is not deleted there", async () => {
+  const item = { key: "k1", title: "Milk", state: "open", updatedAt: 1, ref: {} };
+  const plan = t => GX.planSource([item], [Object.assign({ id: "a", title: "Milk", deletedAt: 9, ext: { system: "mstodo", id: "k1" } }, t)], { system: "mstodo", writeBack: true, push: true }).ops.map(o => o.type);
+  assert.deepStrictEqual(plan({}), ["delete-remote"]);
+  assert.deepStrictEqual(plan({ trashedWith: "p", ext: { system: "mstodo", id: "k1", keep: "p" } }), []);
+  assert.deepStrictEqual(plan({ ext: { system: "mstodo", id: "k1", keep: "p" } }), ["delete-remote"], "restored, then deleted on its own");
 });
 
 test("GX-U02 Outlook calendar over Microsoft Graph (local fake): create, read back, two-way update, delete", async () => {
