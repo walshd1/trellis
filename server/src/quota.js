@@ -23,7 +23,9 @@ const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
 const GB = 1024 * 1024 * 1024;
 
 function createQuota({ store, config, env = process.env }) {
-  const totals = new Map(); // ns -> {used, reserved}
+  // ns -> {used, reserved}. used goes below 0 for a moment when a replacement is counted before the upload whose file it
+  // replaced (that one's bytes are still reserved), so it is never cut off at 0 here: that would lose the difference for good
+  const totals = new Map();
   const budget = () => {
     for (const v of [config.storageQuotaBytes, env.TRELLIS_SYNC_STORAGE_QUOTA_BYTES, config.blobQuotaBytes, env.TRELLIS_SYNC_BLOB_QUOTA_BYTES]) {
       const n = Number(v); if (v !== undefined && v !== null && v !== "" && Number.isFinite(n) && n > 0) return n;
@@ -60,7 +62,7 @@ function createQuota({ store, config, env = process.env }) {
     if (!e) { e = { used: await diskUsage(path.resolve(store.attachmentsDir(ns))) + await talkUsage(ns), reserved: 0 }; totals.set(ns, e); }
     return e;
   }
-  const full = (e, extra, b) => new HttpError(507, "this library's storage space on the server is full", { quotaBytes: b, usedBytes: e.used, requestedBytes: extra });
+  const full = (e, extra, b) => new HttpError(507, "this library's storage space on the server is full", { quotaBytes: b, usedBytes: Math.max(0, e.used), requestedBytes: extra });
   /**
    * Reserve `bytes` for an upload → {bytes, commit(actualBytes, replacedBytes = 0), release()}. Throws 507 past the budget.
    * Commit and release are idempotent; commit with the size actually written and the size of a file it replaced.
@@ -78,7 +80,7 @@ function createQuota({ store, config, env = process.env }) {
       bytes,
       async commit(actual, replaced = 0) {
         if (done) return; done = true;
-        await lock(ns, async () => { const e = await entry(ns); e.reserved = Math.max(0, e.reserved - bytes); e.used = Math.max(0, e.used + Math.max(0, actual) - Math.max(0, replaced)); });
+        await lock(ns, async () => { const e = await entry(ns); e.reserved = Math.max(0, e.reserved - bytes); e.used += Math.max(0, actual) - Math.max(0, replaced); });
       },
       async release() {
         if (done) return; done = true;
@@ -87,10 +89,10 @@ function createQuota({ store, config, env = process.env }) {
     };
   }
   /** A file of `bytes` was removed (DELETE, orphan cleanup). */
-  async function freed(ns, bytes) { await lock(ns, async () => { const e = totals.get(ns); if (e) e.used = Math.max(0, e.used - Math.max(0, bytes || 0)); }); }
+  async function freed(ns, bytes) { await lock(ns, async () => { const e = totals.get(ns); if (e) e.used -= Math.max(0, bytes || 0); }); }
   /** Forget the running total (the next reservation measures the disk again). */
   const reset = ns => { if (ns) totals.delete(ns); else totals.clear(); };
-  async function usage(ns) { const b = await budgetOf(ns); return lock(ns, async () => { const e = await entry(ns); return { used: e.used, reserved: e.reserved, quota: b }; }); }
+  async function usage(ns) { const b = await budgetOf(ns); return lock(ns, async () => { const e = await entry(ns); return { used: Math.max(0, e.used), reserved: e.reserved, quota: b }; }); }
   /** For metrics (src/node-metrics.js): over the libraries measured since start, how many there are, the largest share of
    *  the budget one uses (0–1+) and how many use 90 % or more. No namespace leaves this function. */
   function stats() {
