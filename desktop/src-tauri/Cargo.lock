@@ -4588,6 +4588,8 @@ dependencies = [
  "if-addrs 0.16.0",
  "keyring",
  "mdns-sd",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
  "rand",
  "reqwest 0.12.28",
  "serde",
@@ -4602,6 +4604,8 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "url",
+ "windows-sys 0.61.2",
+ "x11rb",
  "zbus 6.12.0",
 ]
 
