@@ -83,6 +83,9 @@
     "allow-p2p-accept",
     "allow-p2p-send",
     "allow-p2p-recv",
-    "allow-p2p-close"
+    "allow-p2p-close",
+    "allow-activity-support",
+    "allow-activity-start",
+    "allow-activity-stop"
   ]
 }

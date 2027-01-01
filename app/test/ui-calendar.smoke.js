@@ -56,7 +56,8 @@ const seed = () => {
   const { T, T1 } = await page.evaluate(seed);
   await settle(page);
 
-  // Month
+  // Month (the page's script, js/calendar/calendar-page.js, loads on the first visit: two frames are not enough on a slow machine)
+  await require("./wait-lib.js").until(page, () => document.querySelectorAll(".tc-month .tc-cell").length === 42);
   ok("month grid renders", await page.locator(".tc-month .tc-cell").count() === 42);
   ok("month has chips", await page.locator(`.tc-cell[data-v="${T1}"] .tc-chip`).count() >= 3);
   ok("month shows recurrence ghosts", await page.locator(".tc-chip.ghost").count() > 3);

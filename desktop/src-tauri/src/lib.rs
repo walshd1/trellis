@@ -24,7 +24,9 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
+mod activity; // check-ins for work in other windows: which titles count, and the watcher
 mod devcal; // round 10 (201): Evolution Data Server (Linux) / Calendar (macOS)
+mod front_window; // the window in front, read from the system (for activity)
 mod local_open; // opening local files and bookmark commands, behind a native confirmation (TOOL-09)
 mod loopback; // the loopback servers: OAuth sign-in, the capture endpoint, the local REST API (TOOL-09)
 mod native13; // round 10: window options, tray text, file classification, local API checks, pushed-event text
@@ -86,6 +88,9 @@ struct DesktopConfig {
     /// Round 10 (249): the local REST API (off by default; token and port stay on this device).
     #[serde(default)]
     local_api: Option<LocalApiConfig>,
+    /// The kinds of work whose window titles the person let check-ins read (src/activity.rs); None: never asked.
+    #[serde(default)]
+    activity_kinds: Option<Vec<String>>,
 }
 
 #[derive(Default)]
@@ -744,11 +749,15 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
                 p2p_lan::reset_on_page_load();
+                activity::stop();
             }
         })
         .invoke_handler(tauri::generate_handler![
             set_reminders,
             quit_answer,
+            activity::activity_support,
+            activity::activity_start,
+            activity::activity_stop,
             notify,
             secret_set,
             secret_get,

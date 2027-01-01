@@ -111,6 +111,35 @@ Good to know:
 - **Project review** (sidebar → Extras) is a separate page: each project comes back on its own review interval, and
   **Mark reviewed** sets the next date. See [projects.md](projects.md).
 
+## Check-ins and rewards
+
+Both are off until you switch them on in Settings → Focus → **Check-ins and rewards**. Why they work as they do:
+[What helps people get things done](../MOTIVATION.md).
+
+**Check-ins** ask one short question now and then, in a card at the top right that you can answer with one press, leave
+there, or close. It never takes the keyboard away from what you are typing and never disappears by itself. It asks when:
+
+- all steps of a task are ticked, or a timer has run for a long time;
+- a calendar event has just ended, or you have been writing for a while without adding a task;
+- you come back after a break, or the day ends: tick what got done and plan the rest for tomorrow (deadlines do not move);
+- you keep opening the same task without changing it: decide when and where you will do it, in two short fields;
+- the list has not changed for a long time.
+
+Each question can be switched off, there or with **Stop asking this**. Choose up to 3, 6 or 12 a day and the quiet hours.
+
+**Work outside Trellis** (desktop app). Choose e-mails you answer, documents you work on, calls, or all three. After each
+one Trellis asks what it was: **an update to a task** (the best match is offered by name, or search for another; its
+notes get the date and "answered an e-mail"), **a new task** (you name it), **a two-minute task, done** (recorded as done), or
+**not a task**. What Trellis saw stays on your computer and is forgotten as soon as you answer. The questions
+wait until you come back to Trellis; **Tell me right away** adds a notification. The first time, your system asks whether
+Trellis may read window titles for the kinds you chose. On a Mac it also needs Privacy & Security → Screen Recording, where
+macOS keeps window titles. On Linux with Wayland most windows cannot be seen. In a browser, Gmail shows only which
+e-mail is open, so there Trellis asks about e-mails you spent time on, answered or not.
+
+**Rewards.** Finished tasks grow a garden (sidebar → **Garden**), and now and then something new turns up, or a hidden
+reward with a few words on what you did well. Add small treats of your own, such as a walk, and a surprise may
+bring one. A task counts once: unticking takes its points back, and a task ticked right after it was made does not count.
+
 ## Coach
 
 The Coach page (sidebar → Extras → **Coach**) is an anti-procrastination and prioritisation tool. A to-do list is only
