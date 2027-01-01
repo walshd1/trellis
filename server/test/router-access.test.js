@@ -8,10 +8,12 @@
    RAC-03  with publishing turned off, pages published before are not served (src/publish.js)
    RAC-04  the public API takes no capture-only token, and failed sign-ins lock an address out of it (src/int-api.js)
    RAC-05  an API token limited to some projects sees and changes only what is in them (src/handlers/records.js)
-   RAC-06  phrase sign-in is managed with the library's own sign-ins only, whatever was checked before (src/handlers/secrets.js) */
+   RAC-06  phrase sign-in is managed with the library's own sign-ins only, whatever was checked before (src/handlers/secrets.js),
+           and the import takes no token limited to some projects (src/handlers/records.js) */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { createRecords } = require("../src/handlers/records");
 const { createSecrets } = require("../src/handlers/secrets");
 const { createConnect } = require("../src/connect");
 const { startApp, startSpaces } = require("./helpers");
@@ -114,10 +116,12 @@ test("RAC-05 a token limited to one project, on every route of tasks and project
   } finally { await h.close(); }
 });
 
-test("RAC-06 phrase sign-in refuses a caller of another kind itself", async () => {
+test("RAC-06 phrase sign-in and the import refuse the wrong caller themselves", async () => {
   const stop = new Proxy({}, { get: (_, k) => { throw new Error(String(k) + " touched"); } });
   const { handlers } = createSecrets({ config: {}, store: stop, devices: stop, eventStream: stop, nsSet: stop, clock: () => new Date(), publicBase: () => "http://x" });
   for (const kind of ["api", "capture", "member"]) for (const M of ["GET", "HEAD", "PUT", "DELETE"]) {
     await assert.rejects(async () => handlers["GET PUT DELETE /v1/recovery"]({ headers: {} }, {}, { M, seg: ["recovery"], ns: "n", q: {}, auth: { kind } }), e => e.status === 403, `${kind}: ${M}`);
   }
+  const records = createRecords({ config: {}, service: stop });
+  await assert.rejects(async () => records.handlers["POST /v1/import"]({ headers: {} }, {}, { M: "POST", seg: ["import"], ns: "n", q: {}, auth: { kind: "api", projects: ["p1"] }, lim: new Set(["p1"]) }), e => e.status === 403);
 });
