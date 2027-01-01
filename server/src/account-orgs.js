@@ -36,6 +36,7 @@ const { safeJsonParse } = require("./security");
 const U = require("./account-util");
 const HAF = require("./ha-feed");
 const { lockKey } = require("./lock-keys"); // the lock names (SRV-18)
+const { createRouteTable } = require("./route-table");
 
 const ID_RE = /^[A-Za-z0-9_-]{22}$/;
 const NS_RE = /^[a-f0-9]{64}$/;
@@ -44,6 +45,33 @@ const ROLES = ["owner", "admin", "member"];
 const rid = (n = 16) => crypto.randomBytes(n).toString("base64url");
 const cleanName = v => (typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f-\u009f‎‏‪-‮⁦-⁩]/g, "").trim().slice(0, 100) : "");
 const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+
+/* Who may use a route of /account/api/orgs: a role in the organisation the path names (anyone else is told that it does
+   not exist), or, on the routes that name none, any signed-in account. */
+const ACCOUNT = "account";
+const MEMBERS = ROLES;
+const MANAGERS = ["owner", "admin"];
+const OWNER = ["owner"];
+
+/** The rows. Where the rule also depends on whom or what the request is about, the row lets members in and the handler
+ *  named in the comment checks the rest. h: the handlers of createOrgs. */
+const orgRoutes = h => [
+  { on: "GET orgs", roles: ACCOUNT, run: h.listMine },
+  { on: "POST orgs", roles: ACCOUNT, run: h.create },
+  { on: "POST orgs/accept", roles: ACCOUNT, run: h.accept },
+  { on: "GET orgs/:id", roles: MEMBERS, run: h.show },
+  { on: "PATCH orgs/:id", roles: MANAGERS, run: h.rename },
+  { on: "DELETE orgs/:id", roles: OWNER, run: h.deleteOrg },
+  { on: "GET orgs/:id/invites", roles: MANAGERS, run: h.listInvites },
+  { on: "POST orgs/:id/invites", roles: MEMBERS, run: h.invite }, // invite: MANAGERS, and only the owner invites admins
+  { on: "DELETE orgs/:id/invites/:iid", roles: MANAGERS, run: h.revokeInvite },
+  { on: "PATCH orgs/:id/members/:mid", params: { mid: ID_RE }, roles: MEMBERS, run: h.setRole }, // setRole: OWNER, once the member is found
+  { on: "DELETE orgs/:id/members/:mid", params: { mid: ID_RE }, roles: MEMBERS, run: h.removeMember }, // checkRemoval: oneself, or by rank
+  { on: "POST orgs/:id/transfer", roles: OWNER, run: h.transfer },
+  { on: "GET orgs/:id/spaces", roles: MEMBERS, run: h.listSpaces },
+  { on: "POST orgs/:id/spaces", roles: MANAGERS, run: h.linkSpace },
+  { on: "DELETE orgs/:id/spaces/:sid", roles: MEMBERS, run: h.unlinkSpace }, // unlinkSpace: whoever linked it, or MANAGERS
+];
 
 function createOrgs({ store, config, clock = () => new Date(), audit = () => {}, logger = null, spaces = null, key, editAccount, limitsFor, sendMail, brand, linkBase, emit = () => {}, lim, refused = async () => false, beforeDelete = async () => {}, remote = async () => undefined }) {
   const now = () => clock().getTime();
@@ -221,103 +249,135 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
     }
   }
 
+  /* ---------- /account/api/orgs…: one handler per route (orgRoutes below says which role may use each) ---------- */
+  /** GET orgs: the account's organisations, asking the other nodes of a cluster about theirs. */
+  async function listMine({ res, send, sess }) {
+    const aid = sess.account.id;
+    const out = await Promise.all(Object.keys(sess.account.orgs).map(async id => {
+      const { hit, r } = await hereOrRemote(id, "summary", { accountId: aid }).catch(() => ({}));
+      if (hit) return own(hit.org.members, aid) ? summary(hit, aid) : null;
+      return r && r.id === id ? { id, name: r.name, role: r.role, plan: r.plan, seats: r.seats } : null;
+    }));
+    return send(res, 200, { orgs: out.filter(Boolean) });
+  }
+  /** GET orgs/:id. */
+  const show = async ({ res, send, sess, hit }) => send(res, 200, await view(hit, sess));
+  /** PATCH orgs/:id: a new name. */
+  async function rename({ res, send, sess, body, hit }) {
+    const b = await body(4096);
+    const name = cleanName(b.name); if (!name) throw new HttpError(400, "send a `name`", { code: "bad_name" });
+    const o = await edit(hit.ns, x => { x.name = name; return x; });
+    audit("org.rename", { target: "org:" + o.id, by: "account:" + sess.account.id });
+    return send(res, 200, await view({ ns: hit.ns, org: o, me: o.members[sess.account.id] }, sess));
+  }
+  /** DELETE orgs/:id: delete the organisation, after the owner's passphrase or passkey. */
+  async function deleteOrg({ res, send, sess, body, hit }) {
+    const b = await body(4096); await stepUp(sess, b);
+    await destroy(hit.ns, hit.org, "account:" + sess.account.id);
+    return send(res, 200, { ok: true, deleted: hit.org.id });
+  }
+  /** GET orgs/:id/invites. */
+  const listInvites = async ({ res, send, sess, hit }) => send(res, 200, { invites: (await view(hit, sess)).invites });
+  /** DELETE orgs/:id/invites/:iid. */
+  async function revokeInvite({ res, send, body, hit, params }) {
+    await body(1024); const iid = String(params.iid).slice(0, 32);
+    const o2 = await edit(hit.ns, x => { if (!own(x.invites, iid)) throw new HttpError(404, "no such invite"); delete x.invites[iid]; return x; });
+    await store.revokeWhere(e => e && e.ns === hit.ns && e.kind === "org-invite" && e.inviteId === iid);
+    audit("org.invite-revoke", { target: "org:" + hit.org.id, invite: iid });
+    emit("org.seats", { id: o2.id, seats: seats(o2) }); // an open invitation is a seat (billing follows)
+    return send(res, 200, { ok: true });
+  }
+  /** The member of org that a path names, or 404. */
+  function memberOf(org, id) {
+    const t = own(org.members, id) ? org.members[id] : null;
+    if (!t) throw new HttpError(404, "no such member");
+    return t;
+  }
+  /** PATCH orgs/:id/members/:mid: another role. */
+  async function setRole({ res, send, sess, body, hit, params: { mid: target } }) {
+    const t = memberOf(hit.org, target); need(hit.me, ...OWNER);
+    const b = await body(1024);
+    if (!["admin", "member"].includes(b.role)) throw new HttpError(400, "`role` must be admin or member (transfer ownership with /transfer)", { code: "bad_role" });
+    if (target === sess.account.id) throw new HttpError(409, "the owner's role changes only by a transfer", { code: "owner_role" });
+    await edit(hit.ns, x => { x.members[target].role = b.role; });
+    await editAccount(t.ns, x => { if (x.id === target) x.orgs[hit.org.id] = b.role; }).catch(() => {});
+    audit("org.role", { target: "org:" + hit.org.id, member: "account:" + target, role: b.role });
+    return send(res, 200, { ok: true });
+  }
+  /** Who may take member t out: the owner never goes; everyone may leave; the owner removes anyone, an admin members only. */
+  function checkRemoval(me, t, self) {
+    if (t.role === "owner") throw new HttpError(409, self ? "the owner can't leave: transfer ownership or delete the organisation" : "the owner can't be removed", { code: "owner_stays" });
+    if (self) return;
+    need(me, ...MANAGERS);
+    if (me.role === "admin" && t.role !== "member") throw new HttpError(403, "admins remove members only", { code: "org_forbidden" });
+  }
+  /** DELETE orgs/:id/members/:mid: leave, or remove someone. */
+  async function removeMember({ res, send, sess, body, hit, params: { mid: target } }) {
+    const t = memberOf(hit.org, target);
+    await body(1024);
+    const self = target === sess.account.id;
+    checkRemoval(hit.me, t, self);
+    await dropMember(hit.org.id, { id: target });
+    await editAccount(t.ns, x => { if (x.id === target) delete x.orgs[hit.org.id]; }).catch(() => {});
+    audit(self ? "org.leave" : "org.remove", { target: "org:" + hit.org.id, member: "account:" + target, by: "account:" + sess.account.id });
+    return send(res, 200, { ok: true });
+  }
+  /** POST orgs/:id/transfer: another member becomes the owner; the owner becomes an admin. */
+  async function transfer({ res, send, sess, body, hit }) {
+    const b = await body(4096); await stepUp(sess, b);
+    const to = String(b.to || "");
+    if (!ID_RE.test(to) || !own(hit.org.members, to) || to === sess.account.id) throw new HttpError(400, "`to` must be another member's id", { code: "bad_member" });
+    const o = await edit(hit.ns, x => { x.members[to].role = "owner"; x.members[sess.account.id].role = "admin"; x.ownerId = to; return x; });
+    await editAccount(o.members[to].ns, x => { if (x.id === to) x.orgs[o.id] = "owner"; }).catch(() => {});
+    await editAccount(sess.ns, x => { x.orgs[o.id] = "admin"; });
+    audit("org.transfer", { target: "org:" + o.id, from: "account:" + sess.account.id, to: "account:" + to });
+    emit("org.transferred", { id: o.id, owner: to });
+    return send(res, 200, { ok: true, ownerId: to });
+  }
+  /** GET orgs/:id/spaces. */
+  const listSpaces = async ({ res, send, hit }) => send(res, 200, { spaces: await Promise.all(Object.keys(hit.org.spaces).map(spaceView)) });
+  /** POST orgs/:id/spaces: link a space that the caller's own library created. */
+  async function linkSpace({ res, send, sess, body, hit }) {
+    const b = await body(1024); const sid = String(b.spaceId || "");
+    const idx = spaceIndex();
+    if (!ID_RE.test(sid) || !own(idx, sid) || !idx[sid] || idx[sid].creator !== sess.ns) throw new HttpError(404, "no such space of your library", { code: "space_not_yours" });
+    const max = limits(hit.org).spacesMax;
+    await edit(hit.ns, x => { if (max && Object.keys(x.spaces).length >= max && !own(x.spaces, sid)) throw new HttpError(409, `at most ${max} spaces`, { code: "spaces_max" }); x.spaces[sid] = { linkedBy: sess.account.id, linkedAt: iso() }; });
+    audit("org.space-link", { target: "org:" + hit.org.id, space: sid });
+    return send(res, 201, { ok: true, space: await spaceView(sid) });
+  }
+  /** DELETE orgs/:id/spaces/:sid: whoever linked the space may unlink it; otherwise the owner or an admin. */
+  async function unlinkSpace({ res, send, sess, body, hit, params }) {
+    await body(1024); const sid = String(params.sid);
+    const link = own(hit.org.spaces, sid) ? hit.org.spaces[sid] : null;
+    if (!link) throw new HttpError(404, "no such space");
+    if (link.linkedBy !== sess.account.id) need(hit.me, ...MANAGERS);
+    await edit(hit.ns, x => { delete x.spaces[sid]; });
+    audit("org.space-unlink", { target: "org:" + hit.org.id, space: sid });
+    return send(res, 200, { ok: true });
+  }
+
+  const table = createRouteTable(orgRoutes({
+    listMine, create: async ({ res, send, sess, body }) => create(sess, await body(4096), send, res), accept: async ({ res, send, sess, body }) => accept(sess, await body(1024), res, send),
+    show, rename, deleteOrg, listInvites, invite: async ({ req, res, send, sess, body, hit }) => invite(sess, hit, await body(4096), req, res, send), revokeInvite,
+    setRole, removeMember, transfer, listSpaces, linkSpace, unlinkSpace,
+  }));
+  /** What a request under one organisation that no row takes is told (hit: the caller is a member of it). */
+  function refuseUnknown(part, hit) {
+    if (part[2] === "members" && part.length === 4 && ID_RE.test(part[3])) { memberOf(hit.org, part[3]); throw new HttpError(405, "method not allowed"); }
+    if (part[2] === "spaces") throw new HttpError(405, "method not allowed");
+    throw new HttpError(404, "not found");
+  }
+  /** /account/api/orgs… for a signed-in account (src/account-routes.js). */
   async function route(req, res, { part, M, sess, body, send }) {
-    if (part.length === 1 && M === "GET") {
-      const aid = sess.account.id;
-      const out = await Promise.all(Object.keys(sess.account.orgs).map(async id => {
-        const { hit, r } = await hereOrRemote(id, "summary", { accountId: aid }).catch(() => ({}));
-        if (hit) return own(hit.org.members, aid) ? summary(hit, aid) : null;
-        return r && r.id === id ? { id, name: r.name, role: r.role, plan: r.plan, seats: r.seats } : null;
-      }));
-      return send(res, 200, { orgs: out.filter(Boolean) });
-    }
-    if (part.length === 1 && M === "POST") return create(sess, await body(4096), send, res);
-    if (part.length === 2 && part[1] === "accept" && M === "POST") return accept(sess, await body(1024), res, send);
+    const found = table.find(M, part), io = { req, res, send, sess, body };
+    if (found && found.route.roles === ACCOUNT) return found.route.run(io);
     if (!ID_RE.test(String(part[1] || ""))) throw notFound();
     const hit = await mine(part[1], sess);
-    const sub = part.slice(2);
-    if (!sub.length && M === "GET") return send(res, 200, await view(hit, sess));
-    if (!sub.length && M === "PATCH") {
-      need(hit.me, "owner", "admin"); const b = await body(4096);
-      const name = cleanName(b.name); if (!name) throw new HttpError(400, "send a `name`", { code: "bad_name" });
-      const o = await edit(hit.ns, x => { x.name = name; return x; });
-      audit("org.rename", { target: "org:" + o.id, by: "account:" + sess.account.id });
-      return send(res, 200, await view({ ns: hit.ns, org: o, me: o.members[sess.account.id] }, sess));
-    }
-    if (!sub.length && M === "DELETE") {
-      need(hit.me, "owner"); const b = await body(4096); await stepUp(sess, b);
-      await destroy(hit.ns, hit.org, "account:" + sess.account.id);
-      return send(res, 200, { ok: true, deleted: hit.org.id });
-    }
-    if (sub[0] === "invites" && sub.length === 1 && M === "POST") return invite(sess, hit, await body(4096), req, res, send);
-    if (sub[0] === "invites" && sub.length === 1 && M === "GET") { need(hit.me, "owner", "admin"); return send(res, 200, { invites: (await view(hit, sess)).invites }); }
-    if (sub[0] === "invites" && sub.length === 2 && M === "DELETE") {
-      need(hit.me, "owner", "admin"); await body(1024); const iid = String(sub[1]).slice(0, 32);
-      const o2 = await edit(hit.ns, x => { if (!own(x.invites, iid)) throw new HttpError(404, "no such invite"); delete x.invites[iid]; return x; });
-      await store.revokeWhere(e => e && e.ns === hit.ns && e.kind === "org-invite" && e.inviteId === iid);
-      audit("org.invite-revoke", { target: "org:" + hit.org.id, invite: iid });
-      emit("org.seats", { id: o2.id, seats: seats(o2) }); // an open invitation is a seat (billing follows)
-      return send(res, 200, { ok: true });
-    }
-    if (sub[0] === "members" && sub.length === 2 && ID_RE.test(sub[1])) {
-      const target = sub[1]; const t = own(hit.org.members, target) ? hit.org.members[target] : null;
-      if (!t) throw new HttpError(404, "no such member");
-      if (M === "PATCH") {
-        need(hit.me, "owner"); const b = await body(1024);
-        if (!["admin", "member"].includes(b.role)) throw new HttpError(400, "`role` must be admin or member (transfer ownership with /transfer)", { code: "bad_role" });
-        if (target === sess.account.id) throw new HttpError(409, "the owner's role changes only by a transfer", { code: "owner_role" });
-        await edit(hit.ns, x => { x.members[target].role = b.role; });
-        await editAccount(t.ns, x => { if (x.id === target) x.orgs[hit.org.id] = b.role; }).catch(() => {});
-        audit("org.role", { target: "org:" + hit.org.id, member: "account:" + target, role: b.role });
-        return send(res, 200, { ok: true });
-      }
-      if (M === "DELETE") {
-        await body(1024);
-        const self = target === sess.account.id;
-        if (t.role === "owner") throw new HttpError(409, self ? "the owner can't leave: transfer ownership or delete the organisation" : "the owner can't be removed", { code: "owner_stays" });
-        if (!self) { need(hit.me, "owner", "admin"); if (hit.me.role === "admin" && t.role !== "member") throw new HttpError(403, "admins remove members only", { code: "org_forbidden" }); }
-        await dropMember(hit.org.id, { id: target });
-        await editAccount(t.ns, x => { if (x.id === target) delete x.orgs[hit.org.id]; }).catch(() => {});
-        audit(self ? "org.leave" : "org.remove", { target: "org:" + hit.org.id, member: "account:" + target, by: "account:" + sess.account.id });
-        return send(res, 200, { ok: true });
-      }
-      throw new HttpError(405, "method not allowed");
-    }
-    if (sub[0] === "transfer" && sub.length === 1 && M === "POST") {
-      need(hit.me, "owner"); const b = await body(4096); await stepUp(sess, b);
-      const to = String(b.to || "");
-      if (!ID_RE.test(to) || !own(hit.org.members, to) || to === sess.account.id) throw new HttpError(400, "`to` must be another member's id", { code: "bad_member" });
-      const o = await edit(hit.ns, x => { x.members[to].role = "owner"; x.members[sess.account.id].role = "admin"; x.ownerId = to; return x; });
-      await editAccount(o.members[to].ns, x => { if (x.id === to) x.orgs[o.id] = "owner"; }).catch(() => {});
-      await editAccount(sess.ns, x => { x.orgs[o.id] = "admin"; });
-      audit("org.transfer", { target: "org:" + o.id, from: "account:" + sess.account.id, to: "account:" + to });
-      emit("org.transferred", { id: o.id, owner: to });
-      return send(res, 200, { ok: true, ownerId: to });
-    }
-    if (sub[0] === "spaces") {
-      if (!spaces) throw new HttpError(404, "shared spaces are off on this server", { code: "spaces_off" });
-      if (sub.length === 1 && M === "GET") return send(res, 200, { spaces: await Promise.all(Object.keys(hit.org.spaces).map(spaceView)) });
-      if (sub.length === 1 && M === "POST") {
-        need(hit.me, "owner", "admin"); const b = await body(1024); const sid = String(b.spaceId || "");
-        const idx = spaceIndex();
-        if (!ID_RE.test(sid) || !own(idx, sid) || !idx[sid] || idx[sid].creator !== sess.ns) throw new HttpError(404, "no such space of your library", { code: "space_not_yours" });
-        const max = limits(hit.org).spacesMax;
-        await edit(hit.ns, x => { if (max && Object.keys(x.spaces).length >= max && !own(x.spaces, sid)) throw new HttpError(409, `at most ${max} spaces`, { code: "spaces_max" }); x.spaces[sid] = { linkedBy: sess.account.id, linkedAt: iso() }; });
-        audit("org.space-link", { target: "org:" + hit.org.id, space: sid });
-        return send(res, 201, { ok: true, space: await spaceView(sid) });
-      }
-      if (sub.length === 2 && M === "DELETE") {
-        await body(1024); const sid = String(sub[1]);
-        const link = own(hit.org.spaces, sid) ? hit.org.spaces[sid] : null;
-        if (!link) throw new HttpError(404, "no such space");
-        if (link.linkedBy !== sess.account.id) need(hit.me, "owner", "admin");
-        await edit(hit.ns, x => { delete x.spaces[sid]; });
-        audit("org.space-unlink", { target: "org:" + hit.org.id, space: sid });
-        return send(res, 200, { ok: true });
-      }
-      throw new HttpError(405, "method not allowed");
-    }
-    throw new HttpError(404, "not found");
+    if (part[2] === "spaces" && !spaces) throw new HttpError(404, "shared spaces are off on this server", { code: "spaces_off" });
+    if (!found) return refuseUnknown(part, hit);
+    need(hit.me, ...found.route.roles);
+    return found.route.run(Object.assign(io, { hit, params: found.params }));
   }
   let stepUp = async () => { throw new HttpError(500, "step-up not set"); };
 
@@ -374,4 +434,4 @@ function createOrgs({ store, config, clock = () => new Date(), audit = () => {},
   return { route, ownedBy, dropMember, setPlan, nsOf, seats: async org => { const o = typeof org === "string" ? ((await load(org)) || {}).org : org; return o ? seats(o) : null; }, load, sweep, exportFor, peerOp, setStepUp: fn => { stepUp = fn; }, ROLES };
 }
 
-module.exports = { createOrgs };
+module.exports = { createOrgs, orgRoutes };
