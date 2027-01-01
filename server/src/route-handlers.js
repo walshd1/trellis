@@ -12,8 +12,10 @@
  * start (assertServed) if any is left but the signalling relay, which v1 answers before the role gate. A family
  * gives handlers by gate id, or trees: one handler for every entry under a path (under(prefix)), which ends in its own 404.
  *
- * Loaded by: src/app.js. Tests: server/test/route-handlers.test.js, inbound-routes.test.js, refusal-order.test.js.
+ * Loaded by: src/app.js, and for byMethod src/handlers/records.js and secrets.js. Tests: server/test/route-handlers.test.js, inbound-routes.test.js, refusal-order.test.js.
  */
+
+const { HttpError } = require("./http-util");
 
 /** table: the gate's compiled entries (createGate(...).table) → {add(id, fn), under(prefix), get(entry), assertServed(except), ids(), unserved()}. */
 function createHandlerRegistry(table) {
@@ -44,4 +46,11 @@ function createHandlerRegistry(table) {
   return { add, under, get, assertServed, ids: () => [...map.keys()], unserved: () => [...authed.keys()].filter(id => !map.has(id)) };
 }
 
-module.exports = { createHandlerRegistry };
+/** The handler of a gate entry that takes several methods: each method's own in handlers ({GET: fn, …}); any other is
+ *  refused with this status (a GET entry also takes HEAD: list it here where a HEAD is answered). */
+const byMethod = (handlers, status, message) => (req, res, c) => {
+  if (!Object.hasOwn(handlers, c.M)) throw new HttpError(status, message);
+  return handlers[c.M](req, res, c);
+};
+
+module.exports = { createHandlerRegistry, byMethod };
