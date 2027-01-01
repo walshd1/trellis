@@ -10,6 +10,7 @@
      "flowsdata" js/review/flows-data.js     Settings → Data's export, restore and import plans: data-do export-*,
                                                copy-export, restore-*, imp-*, csv-*, back-settings
      "settingspage" js/settings/settings-page.js  The Settings page: BODY settings, data-do set, set-btn, pomo, gcal-sync
+     "checkins", "rewards"  js/review/cue-card.js with checkin-core.js, checkins.js / rewards-core.js, rewards.js
      "coach"     js/review/coach-core.js, js/review/coach.js  The Coach page: BODY coach (route coach), ACT coach-*
      "agendas"   js/review/agenda-core.js, js/review/agendas.js  Agendas and agenda templates: BODY agenda (routes agendas,
                                                agenda-templates, agenda-<id>), data-do agd-*, the Agendas sidebar entry
@@ -293,6 +294,16 @@ const Flows = (() => {
   Lazy.body("coach", "coach");
   ROUTES.push(r => (r === "coach" ? { kind: "coach", noQuickAdd: true, title: LX("coach.title", "Coach") } : null));
   NAV_EXTRA.push({ group: "more", route: "coach", get label() { return LX("coach.title", "Coach"); }, icon: "spark" });
+
+  /* Check-ins and rewards (js/review/checkins.js, js/review/rewards.js; both off by default): a short question now and then that keeps the
+     list true, and a garden that grows with finished tasks. Start-up keeps the Settings section's stub and the page's route. */
+  Lazy.group("cues", { files: ["js/review/cue-card.js"], kb: 3, area: "review" });
+  Lazy.group("checkins", { needs: ["cues"], files: ["js/review/checkin-core.js", "js/review/checkins.js", "js/review/checkin-desktop.js"], eagerWhen: s => s.checkinMode, kb: 27, area: "review" });
+  Lazy.settings("checkins", { id: "ckn", title: () => LX("ckn.title", "Check-ins and rewards") }); SEC_CAT.ckn = "focus";
+  Lazy.group("rewards", { needs: ["cues"], files: ["js/review/rewards-core.js", "js/review/rewards.js"], when: s => s.rewardMode === true, eagerWhen: s => s.rewardMode, kb: 17, area: "review" });
+  Lazy.body("rewards", "rewards");
+  Lazy.nav("rewards", { group: "more", route: "rewards", get label() { return LX("rwd.title", "Garden"); }, icon: "spark" });
+  ROUTES.push(r => (r === "rewards" ? { kind: "rewards", noQuickAdd: true, title: LX("rwd.title", "Garden") } : null));
 
   /* ---------- CONTEXTS & TAGS ---------- */
   const under = (c, root) => c === root || c.startsWith(root + "/");

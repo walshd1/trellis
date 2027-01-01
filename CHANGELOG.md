@@ -36,6 +36,14 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   may use each server route (`server/test/router-rows.test.js`, `router-access.test.js`).
 
 ### Added
+- **Check-ins** (Settings → Focus; off by default): now and then one short question that keeps the list up to date, answered
+  with one press. In the desktop app, also after work outside Trellis: an e-mail you answered, a document, a call. Was it an
+  update to a task (which one), a new task, or a two-minute task? Window titles are read only for the kinds you allow in a system
+  dialog, stay on your computer, and are forgotten as soon as you answer. Tests: CKC, CKS and CKW, `cargo test activity`.
+- **Rewards** (Settings → Focus; off by default): a garden that grows with finished tasks, hidden rewards and treats of your
+  own. Nothing is lost on a day off. Ticking and unticking gains nothing: a task counts once, Undo and reopening take back
+  what it gave, and tasks ticked right after they were made, or many in a few minutes, do not count. Tests: RWC and RWS. The
+  evidence behind both, and its limits: `docs/MOTIVATION.md`.
 - **Found by fuzzing.** Seven new fuzz targets cover formulas, citations and CSL styles, the search language, the command
   line's filters and dates, slip-box and agenda texts, JSON Canvas boards and several small readers. They and new seeds for
   the older targets found, now fixed: a formula with many brackets broke the page and formulas reading each other took
@@ -184,6 +192,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   console ignores an unprefixed session cookie over https; an object in place of a string answers 400, not 500.
 
 ### Fixed
+- **Accessibility:** in Windows high contrast every unfinished task showed a tick, as if it were done; on phones and
+  tablets the closed menu could still be reached with Tab, a switch or voice control, about 100 invisible stops. Tests:
+  A11YG-04, A11YG-05. Everything else found is in `docs/ACCESSIBILITY-AUDIT-2027-01.md`.
 - Server: watching a mail folder no longer logs an unhandled error when the mail server closes the connection as the wait for new mail
   starts. Test: W13I-15.
 - A click was lost when the page redrew between press and release (a sync, a part of the app that had just loaded). Redraws now wait for

@@ -699,6 +699,13 @@ Make, IFTTT, Slack)*.
 - [ ] **D-05** Set up WebDAV or server sync, quit, and reopen. *Expect:* no password prompt. The secret is visible in
   Keychain Access, Credential Manager or Seahorse under Trellis. *Report:* the OS and any keychain prompt or error.
 
+### D-06 Check-ins for work outside Trellis
+- [ ] **D-06** On Windows and on macOS: Settings → Focus → **Check-ins and rewards**, switch check-ins and **E-mails I
+  answer** on. *Expect:* a system dialog asks first; No switches it off again. On macOS allow Screen Recording and start
+  Trellis again. Answer an e-mail in Outlook, Apple Mail or Thunderbird, close its window, wait half a minute and go back to
+  Trellis. *Expect:* "You answered an e-mail" with its subject, once. Open a private browser window on Gmail. *Expect:*
+  nothing. (Automated tests cover the rules and a real X11 window; Windows and macOS are only compiled in CI.)
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -906,6 +913,7 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-03  |        |                 |                          |
 | D-04  |        |                 |                          |
 | D-05  |        |                 |                          |
+| D-06  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |

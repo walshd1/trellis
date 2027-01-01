@@ -62,6 +62,10 @@ const COMMANDS: &[&str] = &[
     "p2p_close",
     // SP-FD08: the page's answer to a quit request (the unfinished-day warning)
     "quit_answer",
+    // check-ins for work in other windows (src/activity.rs)
+    "activity_support",
+    "activity_start",
+    "activity_stop",
 ];
 
 fn main() {

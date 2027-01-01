@@ -162,9 +162,24 @@ const T = async (id, fn, o = {}) => {
     g = hold(); puts = gets = 0;
     await A.ev(() => { window.__w10p1 = syncNow("selfhosted-web"); });
     await untilServer();
-    const shared = await A.ev(() => { window.__w10p2 = syncNow("selfhosted-web"); return window.__w10p1 === window.__w10p2; });
+    // (the first call can itself have waited behind an automatic sync: the run is then the same one, its promise another)
+    const second = () => A.ev(() => {
+      const before = _syncMark, now = _syncLocalMark(), p2 = window.__w10p2 = syncNow("selfhosted-web"); let i = 0; while (i < now.length && before && before[i] === now[i]) i++;
+      return { shared: p2 === window.__w10p1 || (!_syncQueued && p2 === _syncInFlight), changed: before === now ? "" : String(before).slice(Math.max(0, i - 60), i + 60) + " → " + now.slice(Math.max(0, i - 60), i + 60) };
+    });
+    let sec = await second();
     g.open(); await A.ev(() => Promise.all([window.__w10p1, window.__w10p2]));
-    ok(shared, "nothing changed meanwhile: the second caller shares the running sync");
+    ok(sec.shared, "nothing changed meanwhile: the second caller shares the running sync " + sec.changed);
+    // the same when the running sync was queued behind another one
+    delay = 1000;
+    const late = await A.ev(async () => {
+      const first = syncNow("selfhosted-web"); createTask({ title: "Queues a sync", status: "inbox" }); const p1 = window.__w10p1 = syncNow("selfhosted-web"); await first;
+      while (_syncQueued || _syncMark !== _syncLocalMark()) await new Promise(r => setTimeout(r, 5)); // the follow-up runs and has taken its snapshot
+      return !!_syncInFlight && p1 !== _syncInFlight;
+    });
+    sec = await second(); await A.ev(() => Promise.all([window.__w10p1, window.__w10p2])); delay = 0;
+    ok(late, "a follow-up sync is running");
+    ok(sec.shared, "nor does it start one when the running sync was itself a follow-up " + sec.changed);
     // stress: random server delay and random moment of the edit, 30 runs, B must see every task
     let missing = []; const titles = [];
     for (let i = 0; i < 30; i++) {

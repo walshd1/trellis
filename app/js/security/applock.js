@@ -50,7 +50,7 @@ const AppLock = (() => {
     try { if (r) localStorage.setItem(C.KEY, JSON.stringify(r)); else localStorage.removeItem(C.KEY); } catch (e) { /* storage blocked */ }
     try { W10IUI.pushPrefsSync(); } catch (e) { /* no Web Push here */ } // private push previews and the service worker's lock flag follow the lock
   };
-  const CONTAINERS = ["#side", "#viewHead", "#viewBody", "#drawer", "#modalWrap", "#toasts", "#alerts", "#bulkbar", "#tabbar", "#topTitle"];
+  const CONTAINERS = ["#side", "#viewHead", "#viewBody", "#drawer", "#modalWrap", "#toasts", "#alerts", "#bulkbar", "#tabbar", "#topTitle", "#cues"];
   /* "Trellis", or "Trellis — <workspace>" (js/projects/workspace-isolation.js fixTitle adds the workspace from its own title observer): accepting
      it keeps the two observers from undoing each other forever. */
   const neutral = () => { if (!/^Trellis( —|$)/.test(D.title)) D.title = "Trellis"; };

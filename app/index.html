@@ -408,6 +408,7 @@ svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .row.sel{background:var(--accent-soft)}
 .check{width:20px;height:20px;border-radius:50%;border:2px solid var(--p4);flex:none;margin-top:1px;display:grid;place-items:center;color:transparent;transition:background .15s}
 .check svg{width:12px;height:12px;stroke-width:3}
+@media (forced-colors: active){.check svg{visibility:hidden} .is-done .check svg{visibility:visible}}
 .check.p1{border-color:var(--p1);background:color-mix(in srgb,var(--p1) 12%,transparent)}
 .check.p2{border-color:var(--p2);background:color-mix(in srgb,var(--p2) 12%,transparent)}
 .check.p3{border-color:var(--p3);background:color-mix(in srgb,var(--p3) 12%,transparent)}
@@ -606,8 +607,8 @@ textarea.json{width:100%;min-height:110px;font-family:var(--f-mono);font-size:12
 }
 @media (max-width: 860px){
   .app{grid-template-columns:minmax(0,1fr)}
-  .side{position:fixed;inset:0 auto 0 0;width:min(290px,86vw);z-index:35;transform:translateX(-105%);transition:transform .2s;box-shadow:var(--shadow);padding-top:calc(14px + env(safe-area-inset-top,0px))}
-  .side.open{transform:none}
+  .side{position:fixed;inset:0 auto 0 0;width:min(290px,86vw);z-index:35;transform:translateX(-105%);visibility:hidden;transition:transform .2s,visibility 0s .2s;box-shadow:var(--shadow);padding-top:calc(14px + env(safe-area-inset-top,0px))}
+  .side.open{transform:none;visibility:visible;transition:transform .2s}
   .menu-btn{display:flex}
   .sync .lbl{display:none}
   .vh h1{font-size:25px}

@@ -318,7 +318,7 @@ pub fn b64_encode(data: &[u8]) -> String {
 /// Strict decoding: length a multiple of 4, padding only at the end, nothing outside the alphabet; at most `max` bytes.
 pub fn b64_decode(s: &str, max: usize) -> Result<Vec<u8>, String> {
     let b = s.as_bytes();
-    if b.len() % 4 != 0 {
+    if !b.len().is_multiple_of(4) {
         return Err("bad base64".into());
     }
     if b.len() / 4 * 3 > max.saturating_add(2) {
