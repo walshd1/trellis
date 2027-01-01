@@ -160,12 +160,13 @@ const BAD_IDS = ['x"><img src=x onerror="window.__hit=1">', "a b", "x'y", "a<b",
       const d = document.createElement("div"); d.id = "oxPluginHost"; d.innerHTML = '<img alt="" data-k="1" onerror="window.__hit=2">'; document.body.appendChild(d);
       await new Promise(res => setTimeout(res, 100));
       const fake = !d.querySelector("img").hasAttribute("onerror");
-      const real = document.createElement("div"); W11X.pluginHost(real); real.innerHTML = '<span onclick="void 0"></span>'; document.body.appendChild(real);
+      const real = document.createElement("div"); W11X.pluginHost(real); real.appendChild(document.createElement("iframe")); document.body.appendChild(real);
+      const copy = document.createElement("div"); copy.id = "oxPluginHost"; copy.appendChild(document.createElement("iframe")); document.body.appendChild(copy);
       await new Promise(res => setTimeout(res, 100));
-      return { fake, real: real.querySelector("span").hasAttribute("onclick") };
+      return { fake, real: !!real.querySelector("iframe"), copy: !copy.querySelector("iframe") };
     });
     ok(r.fake, "an element that only copies the plug-in host's id is scrubbed like any other");
-    ok(r.real, "the registered plug-in host element is still exempt");
+    ok(r.real && r.copy, "the registered plug-in host element keeps its frame; a copy of its id does not");
     ok(await ev(() => window.__hit === 0), "no handler ran");
   });
 
