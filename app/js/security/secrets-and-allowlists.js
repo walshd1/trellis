@@ -303,7 +303,7 @@
             try {
               const k = await subtle().generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
               const tx = db.transaction("keys", "readwrite"); tx.objectStore("keys").put(k, "device");
-              tx.oncomplete = () => res(k); tx.onerror = () => rej(tx.error);
+              tx.oncomplete = () => res(k); tx.onerror = tx.onabort = () => rej(tx.error);
             } catch (e) { rej(e); }
           };
         } catch (e) { rej(e); }
@@ -374,7 +374,7 @@
     has: name => V.cache.has(String(name)),
     names: () => [...V.cache.keys()],
     /** Re-read storage (another tab changed it). */
-    async reload() { await Vault.ready; await chain; await decryptAll(false); try { W.dispatchEvent(new CustomEvent("trellis-vault-change")); } catch (e) {} },
+    async reload() { await Vault.ready; await chain; await decryptAll(false); try { W.dispatchEvent(new CustomEvent("trellis-vault-change")); } catch (e) { /* nobody listens */ } },
     flush: () => chain,
     home: null,
     adopt: (name, v) => { if (!V.pending.has(name)) V.cache.set(name, v); },

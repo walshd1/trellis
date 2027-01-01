@@ -1280,6 +1280,8 @@
     "spc.ntfNone",
     "live.here",
     "ars.*",
+    "w5b.obsOnce",
+    "w5b.obsOffFail",
     "atrest.title",
     "atrest.intro",
     "atrest.locked",

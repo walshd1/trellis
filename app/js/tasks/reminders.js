@@ -114,12 +114,12 @@ ACT["al-dismiss"] = el => { S.alerts.splice(+el.dataset.i, 1); renderAlerts(); }
 ACT["al-go"] = el => { S.alerts.splice(+el.dataset.i, 1); renderAlerts(); go(el.dataset.v); };
 
 let AC = null;
-document.addEventListener("pointerdown", () => { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === "suspended") AC.resume(); } catch (e) {} }, { capture: true });
+document.addEventListener("pointerdown", () => { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); else if (AC.state === "suspended") AC.resume(); } catch (e) { /* no sound here */ } }, { capture: true });
 /* Sounds by kind: Sound.play(kind, opts); js/tasks/break-and-done-sounds.js sets SOUNDS.chime (a rising pitch). */
 const SOUNDS = {
   chime() {
     if (!S.settings.sound || !AC) return;
-    try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) {}
+    try { const t0 = AC.currentTime; [[784, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, dt]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0 + dt); g.gain.exponentialRampToValueAtTime(0.22, t0 + dt + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.7); o.connect(g); g.connect(AC.destination); o.start(t0 + dt); o.stop(t0 + dt + 0.75); }); } catch (e) { /* no sound here */ }
   },
 };
 const Sound = { play: (kind, o) => (SOUNDS[kind] ? SOUNDS[kind](o) : undefined) };
@@ -127,7 +127,7 @@ function chime(o) { return Sound.play("chime", o); /* o.pitch raises every note 
 /** taskId: clicking the notification opens the task (switching workspace if needed, js/integrations/plugins.js wraps openDrawer).
  *  Hooks "notify:show" ({title, body, taskId}) may show it another way and return false (the installed app shows it through
  *  its service worker with Done / Snooze, js/platform/pwa-plus.js). */
-function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:text", { title, body }, taskId)); if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } if (!Hooks.ask("notify:show", { title, body, taskId })) return; try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) {} if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) {} }
+function sysNotify(title, body, taskId) { ({ title, body } = Pipes.run("notify:text", { title, body }, taskId)); if (isLocked()) { title = "Trellis"; body = L("lock.notif"); taskId = null; } if (!Hooks.ask("notify:show", { title, body, taskId })) return; try { if (window.Notification && Notification.permission === "granted") { const n = new Notification(title, { body }); if (taskId) n.onclick = () => { try { window.focus(); } catch (e) { /* the browser refused the window */ } if (S.tasks[taskId]) openDrawer(taskId); }; } } catch (e) { /* no system notifications */ } }
 
 /* ---------- Google Calendar mirroring ---------- */
 const GCAL = "Google Calendar"; let MCP; const calBusy = {}, calAgain = {};
@@ -150,14 +150,14 @@ function extractEventId(r) {
   const p = r && r.payload !== undefined ? r.payload : r;
   const pick = o => o && typeof o === "object" ? (o.eventId || o.id || (o.event && (o.event.id || o.event.eventId)) || null) : null;
   const id = pick(p); if (id && typeof id === "string") return id;
-  let s = typeof p === "string" ? p : ""; try { if (!s) s = JSON.stringify(r); } catch (e) {}
+  let s = typeof p === "string" ? p : ""; try { if (!s) s = JSON.stringify(r); } catch (e) { /* not plain data: no id in it */ }
   const mm = s.match(/"eventId"\s*:\s*"([^"]+)"/) || s.match(/"id"\s*:\s*"([A-Za-z0-9_]{6,})"/) || s.match(/event ?id[=: ]+([A-Za-z0-9_]{6,})/i);
   return mm ? mm[1] : null;
 }
 /** Delete every calendar event of a task's reminders (t.calEvents) and forget them. */
 function calDeleteAll(t) { const ev = t.calEvents || {}; Object.values(ev).forEach(v => { const id = typeof v === "string" ? v : v && v.id; if (id) calDelete(id); }); t.calEvents = {}; }
-/** Delete one Google Calendar event by id through the connector (only while Google Calendar sync is on; failures are ignored). */
-async function calDelete(eid) { if (!S.settings.gcal) return; const m = await getMcp(); if (!m) return; try { await m.callTool(GCAL, "delete_event", { eventId: eid, notificationLevel: "NONE" }); } catch (e) {} }
+/** Delete one Google Calendar event by id through the connector (only while Google Calendar sync is on); a failure is shown, because nothing tries again. */
+async function calDelete(eid) { if (!S.settings.gcal) return; const m = await getMcp(); if (!m) return; try { await m.callTool(GCAL, "delete_event", { eventId: eid, notificationLevel: "NONE" }); } catch (e) { toast(LX("rem.calLeft", "A reminder couldn't be removed from Google Calendar. If it is still there, delete it there.")); } }
 /** Reconcile a task's future reminder moments with Google Calendar events (one event per reminder). */
 async function calSync(task) {
   if (!S.settings.gcal || !task) return;
