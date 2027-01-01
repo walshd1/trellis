@@ -18,7 +18,7 @@
  * API: createDecoys({store, clock, accessWatch, libraries}) → {watch(), plant(dir), make(ns, label), list(ns), remove(ns, id),
  * release(ns), blocked(ip)}. Loaded by: src/compose.js; planted by src/server.js. Tests: server/test/decoy.test.js.
  */
-const fs = require("node:fs");
+const fsp = require("node:fs/promises");
 const path = require("node:path");
 const { requestContext, coarseIp, ipKey } = require("./security");
 const { sha256, randomSecret } = require("./store");
@@ -61,10 +61,10 @@ function createDecoys({ store, clock = () => new Date(), accessWatch, libraries 
     });
   }
   /** Leave the server's own decoy in its data directory, or read the one that is there. */
-  function plant(dir) {
+  async function plant(dir) {
     const file = path.join(dir, DECOY_FILE); let t = "";
-    try { t = fs.readFileSync(file, "utf8").trim(); } catch (e) { if (e.code !== "ENOENT") throw e; }
-    if (!t.startsWith(PREFIX)) { t = randomSecret(PREFIX); fs.writeFileSync(file, t + "\n", { mode: 0o600 }); }
+    try { t = (await fsp.readFile(file, "utf8")).trim(); } catch (e) { if (e.code !== "ENOENT") throw e; }
+    if (!t.startsWith(PREFIX)) { t = randomSecret(PREFIX); await fsp.writeFile(file, t + "\n", { mode: 0o600 }); }
     store.planted.set(sha256(t), { id: "file", ns: SERVER, kind: "decoy", label: DECOY_FILE });
   }
   /** A new decoy of ns → {secret, entry}; label: where the owner will put it. */

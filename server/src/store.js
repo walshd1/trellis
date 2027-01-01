@@ -304,7 +304,7 @@ class Store {
   async lookupSecret(plain) {
     if (typeof plain !== "string" || plain.length < 16 || plain.length > 256) return null;
     const all = await this.loadSecrets();
-    const h = sha256(plain), hit = all[h] || this.planted.get(h);
+    const hit = all[sha256(plain)] || this.planted.get(sha256(plain));
     let e = hit ? Object.assign({}, hit) : null;
     for (const f of this.secretHooks.filters) { if (!e) break; e = await f(e); }
     return e || null;
