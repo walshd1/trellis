@@ -255,6 +255,8 @@ function buildRoutes(config = {}, { apiRoutes = [] } = {}) {
   add("GET", V + "/access"); // what opens the library from outside, and how much it read (src/handlers/access.js)
   add("POST", V + "/access/cut-off", { body: J(S.obj({ devices: S.bool() }), 4096) });
   add("POST", V + "/access/outgoing", { body: EMPTY });
+  add("POST", V + "/access/decoys", { body: J(S.obj({ label: S.str({ max: 100 }) }, { req: ["label"] }), 4096) });
+  add("POST", V + "/access/decoys/release", { body: EMPTY });
   add("POST", V + "/access/:kind/:id", { params: { kind: /^[a-z]{2,20}$/, id: ID }, body: J(S.obj({ action: S.enumOf("pause", "resume", "revoke") }, { req: ["action"] }), 4096) });
   // devices and the setup key (src/devices.js)
   add("GET POST", V + "/setup-key", { body: EMPTY });

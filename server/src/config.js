@@ -149,6 +149,7 @@ function limitsConfig(env) {
     readNoticeBytes: int(env.TRELLIS_SYNC_READ_NOTICE_MB, 10) * 1024 * 1024,
     // what a secret may read in an hour before it is paused (at least; ten times its busiest hour if that is more), in MB, 0 =
     // off; and how long a new API token or MCP secret lasts when its maker does not say, in days, 0 = for good
+    decoy: !/^(0|false|off|no)$/i.test(String(env.TRELLIS_SYNC_DECOY || "")), // DATA_DIR/_admin-token.txt (src/decoy.js)
     readBudgetBytes: int(env.TRELLIS_SYNC_READ_BUDGET_MB, 100) * 1024 * 1024, tokenDays: int(env.TRELLIS_SYNC_TOKEN_DAYS, 90),
     // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
     // how long a pairing request lasts, devices per library

@@ -1580,13 +1580,19 @@ before every hop. Refused hosts are shown with an Add button; the list stays on 
 every outgoing request of a library, and for mail folders. The Helm chart's `networkPolicy.egress` lets pods reach DNS, each
 other and public addresses on named ports only. Both are off by default.
 
+**Decoys** (`server/src/decoy.js`). The server leaves `_admin-token.txt` in its data directory, and so in every backup; the
+owner can make others and leave them where only a thief would look. They look like API tokens and open nothing. One that is
+tried gets the answer of any wrong token, the owner's devices and the audit log are told (`secret-decoy`), and every token
+and secret address is refused from that address (IPv6: its /64) for a day. Devices and the library's own key are not, so a
+decoy can't be used to lock the owner out. A thief who reads and tries nothing is not seen.
+
 **Not stopped:** a thief on the owner's network looks normal; one who reads slowly stays under the budget; what was copied
 stays copied; an approved picture host sees what is asked of it. With the switch off, a browser page may load images from any
 host. With it on, script in the page can still make the browser open an address (no policy stops that), use WebRTC, or edit
 the stored list for the next start; in the phone app, script in the page can call the native request itself.
 
 Tests: `access-watch.test.js` AW-01 to AW-11, `access-ui.smoke.js`, `desktop-images.smoke.js`, `cargo test ssrf_guard`, `host-lock.smoke.js` HL-01 to HL-05, `outgoing-hosts.test.js` OUT-01 to
-OUT-04, `k8s.test.js` OOPS-K14.
+OUT-04, `k8s.test.js` OOPS-K14, `decoy.test.js` DCY-01 to DCY-05.
 
 ## 6. Plug-in sandbox
 

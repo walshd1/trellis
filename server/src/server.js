@@ -142,6 +142,7 @@ async function boot() {
   await new Promise(r => a.server.listen(config.port, config.host, r));
   // DATA_DIR/_server.lock names this process while it serves, so `restore` refuses to write under a running server (src/backup.js)
   try { fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 }); fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, port: config.port, startedAt: new Date().toISOString() }), { mode: 0o600 }); } catch (e) { logger.warn("could not write the server lock file", { err: String(e) }); }
+  if (config.decoy) try { a.decoys.plant(config.dataDir); } catch (e) { logger.warn("the decoy file could not be written", { err: e.code || e.message }); }
   logger.info("listening", { version: VERSION, host: config.host, port: config.port, dataDir: config.dataDir, role: a.ha.role(), epoch: a.ha.epoch(), namespaces: (config.tokenHashes || config.tokens).length, cors: config.corsOrigins, brokerPsk: !!config.brokerPsk, smtp: !!config.smtp, webApp: config.webDir || null });
 }
 /** After a promotion: a fresh app on the same port (nothing cached from the standby time), the lock kept. */

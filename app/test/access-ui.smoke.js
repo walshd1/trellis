@@ -5,6 +5,7 @@
  *          the server sends out
  *   ACS-03 a secret's name is text, whatever it holds
  *   ACS-04 making a token offers the whole library apart from Read, unticked
+ *   ACS-05 a decoy: made, shown once, marked in the list; when it is tried the open device is told and goes on working
  * Run: node app/test/access-ui.smoke.js */
 "use strict";
 const { browserType, until } = require("./browser-lib.js");
@@ -57,6 +58,15 @@ const fails = [];
 
     id = "ACS-04";
     await until(p, () => !!document.querySelector('input[name="scope"][value="library"]')); ok(await p.evaluate(() => !document.querySelector('input[name="scope"][value="library"]').checked && document.querySelector('input[name="scope"][value="read"]').checked), "Read alone is ticked");
+
+    id = "ACS-05";
+    await p.click('[data-act="acs-decoy"]'); await p.fill('[data-form="acs-decoy"] input[name="label"]', "Old <i>note</i>"); await p.click('[data-form="acs-decoy"] .btn.primary'); await p.waitForSelector("#acsDecoy");
+    const decoy = await p.inputValue("#acsDecoy"); ok(/^tapi_/.test(decoy), "shown once, and it looks like a token"); await p.keyboard.press("Escape"); await until(p, () => !document.querySelector("#acsDecoy"));
+    const dRow = await p.evaluate(() => { const e = [...document.querySelectorAll("[data-acs-id]")].find(x => /Old <i>note<\/i>/.test(x.textContent)); return e && { t: e.textContent, i: !!e.querySelector("i"), pause: !!e.querySelector('[data-do="pause"]') }; });
+    ok(dRow && /opens nothing/.test(dRow.t) && !dRow.i && !dRow.pause, "marked as a decoy in the list");
+    const tried = await status(decoy); await until(p, () => !!document.querySelector('#dvNotices [data-kind="secret-decoy"]')); ok(tried === 401 && /Someone tried your decoy .Old <i>note<\/i>/.test(await p.textContent('#dvNotices [data-kind="secret-decoy"]')), "tried: the open device is told at once");
+    await p.evaluate(() => syncNow("selfhosted-web")); ok(await p.evaluate(async () => (await DevicesUI.request("/v1/access")).status === 200), "this device goes on working from the same address");
+    await p.click('#dvNotices [data-kind="secret-decoy"] [data-act="acs-show"]'); await p.click('[data-act="acs-release"]'); ok(await until(p, () => /accepted from every address/.test(document.querySelector("#toasts").textContent)), "and tokens can be let back in");
     ok(errs.length === 0, "no page errors: " + errs.join("; "));
   } catch (e) { fails.push(id + ": " + e.message); console.log("  FAIL - " + id + ": " + e.message.slice(0, 600)); }
   await browser.close(); await h.close();

@@ -31,7 +31,7 @@
  * cutOff() revokes every secret of KINDS, and pauses what the server sends out for the library (paused(ns), kept as out in
  * the ledger file: src/ns-jobs.js skips the library's integrations, src/push-hooks.js its webhooks) until resumeOut().
  *
- * API: createAccessWatch({store, config, clock, audit, logger, tell}) → {watch(), noteLibrary(context, auth), done(context,
+ * API: createAccessWatch({store, config, clock, audit, logger, tell}) → {watch(), notice(a, kind, more, libraries), noteLibrary(context, auth), done(context,
  * bytes, status), list(ns), act(ns, kind, id, action), cutOff(ns, by), paused(ns), resumeOut(ns), stop(), stats()}; noteFullCopy() marks the request being handled. Loaded by: src/compose.js.
  * Tests: server/test/access-watch.test.js.
  */
@@ -67,7 +67,7 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   const libs = new Map(); // ns → {doc, timer}; loaded on first use
   const hours = new Map(); // ns + secret → {h, b}: this hour's bytes
   const told = new Map(); // ns → {h, n}: this hour's notices
-  const counts = { "secret-made": 0, "secret-net": 0, "secret-copy": 0, "secret-heavy": 0, "secret-paused": 0, "secret-cut": 0 };
+  const counts = { "secret-made": 0, "secret-net": 0, "secret-copy": 0, "secret-heavy": 0, "secret-paused": 0, "secret-cut": 0, "secret-decoy": 0 };
   const fileOf = ns => path.join(store.nsDir(ns), FILE);
   const warn = (what, err) => { if (logger) logger.warn(what, { err: String((err && err.code) || err) }); };
 
@@ -94,14 +94,17 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   }
   function saveSoon(ns) { const l = libs.get(ns); if (!l.timer) { l.timer = setTimeout(() => { save(ns); }, SAVE_MS); l.timer.unref(); } }
 
-  /** One notice: counted, audited, and told to the library's devices unless this hour's are used up. */
-  async function notice(a, kind, more = {}) {
+  /** One notice: counted, audited, and told to the library's devices unless this hour's are used up. libraries: who is told
+   *  instead of a.ns (the server's own decoy belongs to none). */
+  async function notice(a, kind, more = {}, libraries = [a.ns]) {
     counts[kind]++;
     audit("access." + kind, Object.assign({ ns: a.ns, target: keyOf(a), label: a.label || null }, more));
-    const h = Math.floor(now() / HOUR), t = told.get(a.ns); const n = t && t.h === h ? t.n : 0;
-    if (n >= TELL_MAX) return;
-    told.set(a.ns, { h, n: n + 1 });
-    await tell(a.ns, Object.assign({ kind, secret: a.kind, secretId: a.id, name: a.label || null }, more)).catch(err => warn("access notice not sent", err));
+    for (const ns of libraries) {
+      const h = Math.floor(now() / HOUR), t = told.get(ns); const n = t && t.h === h ? t.n : 0;
+      if (n >= (kind === "secret-decoy" ? 5 : 1) * TELL_MAX) continue; // ordinary notices can't use up a decoy's
+      told.set(ns, { h, n: n + 1 });
+      await tell(ns, Object.assign({ kind, secret: a.kind, secretId: a.id, name: a.label || null }, more)).catch(err => warn("access notice not sent", err));
+    }
   }
 
   /** What one answered request adds to the record → the notices it gives: [[kind, fields], …]. */
@@ -204,7 +207,7 @@ function createAccessWatch({ store, config, clock = () => new Date(), audit = ()
   async function resumeOut(ns) { delete (await load(ns)).out; await save(ns); }
   /** Write what is not written yet (the server is closing). */
   function stop() { return Promise.all([...libs].filter(([, l]) => l.timer).map(([ns]) => save(ns))); }
-  return { watch, noteLibrary, done, list, act, cutOff, paused, resumeOut, stop, stats: () => Object.assign({}, counts) };
+  return { watch, notice, noteLibrary, done, list, act, cutOff, paused, resumeOut, stop, stats: () => Object.assign({}, counts) };
 }
 
 module.exports = { createAccessWatch, noteFullCopy, READERS, WRITERS, KINDS };

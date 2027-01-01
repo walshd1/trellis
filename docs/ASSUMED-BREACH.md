@@ -1,6 +1,6 @@
 # Assumed breach: limiting what a break-in can take
 
-Status: **stages 1 to 4 are built**, stages 5 and 6 are design (January 2027). Section 1 describes
+Status: **stages 1 to 5 are built**, stage 6 is design (January 2027). Section 1 describes
 the state before them. [SECURITY-MODEL.md](SECURITY-MODEL.md) describes how Trellis
 keeps people out. This page starts from the opposite question: someone is already in. How much can they take, how far can
 they get, and how soon does the owner know?
@@ -79,6 +79,8 @@ Read from the code in January 2027. "Limits it" is what exists already.
   nothing and that no honest program uses. Any use of it means someone is reading stolen files: the owner and the operator
   are told at once, and the calling address is refused for a day.
 - Decoys are labelled as decoys in the owner's own list, so that nobody trips over one by mistake.
+- As built, the library's devices and its own key still work from a refused address, so that a decoy tried on the owner's own
+  network can't lock the owner out. The server's decoy is a file, because its secrets file holds only hashes.
 - **Honest limit:** it catches a thief who tries what they found, not one who only reads.
 
 ### Stage 6: a stolen disk or backup opens less

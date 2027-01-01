@@ -114,6 +114,7 @@ row below says "`1` turns it on" or "`off` turns it off", any word of the same g
 | `TRELLIS_SYNC_READ_NOTICE_MB` | 10 | A secret that reads more than this in an hour, and more than five times its busiest hour of the last 30 days, gives the library's devices a notice (`0` turns that notice off). See [Access secrets](#access-secrets). |
 | `TRELLIS_SYNC_READ_BUDGET_MB` | 100 | A secret that reads more than this in an hour, or ten times its busiest hour of the last 30 days if that is more, is paused until the owner resumes it (`0`: never). Devices and the library's own key are never paused. |
 | `TRELLIS_SYNC_TOKEN_DAYS` | 90 | How many days a new API token or MCP secret lasts when its maker does not say (`0`: for good). `expiresInDays: null` asks for one without an end. |
+| `TRELLIS_SYNC_DECOY` | on | The server keeps `_admin-token.txt` in its data directory. **It is a decoy and opens nothing**: no one should ever use it, so its use means that someone is reading the data directory or a backup. You are told, and that address can use no token for a day. `0`: no such file. See [Access secrets](#access-secrets). |
 | `TRELLIS_SYNC_TOKEN_RATE_MAX` | 1200 | Request limit per token (server token, API token or capture token) in the same window, from any address (`0` disables it). |
 | `TRELLIS_SYNC_TOKEN_HASHES` | none | Comma-separated sha256 hex digests of tokens, accepted like `TRELLIS_SYNC_TOKENS` without the server configuration holding the token itself. |
 | `TRELLIS_SYNC_STORAGE_QUOTA_BYTES` | 2 GB | Storage budget per namespace over all attachments, capture recordings and large-attachment blobs, reserved before each upload (`507` past it). `TRELLIS_SYNC_BLOB_QUOTA_BYTES`, the older blob-only setting, is used when only it is set. |
@@ -694,10 +695,15 @@ sign-in of the library (a device, the setup key or the configured token); tokens
   server sends out for the library (webhooks, before-write hooks, integrations). With `devices`, every other device is
   signed out as well; none is erased.
 - `POST /v1/access/outgoing` `{}`: lets it send out again.
+- `POST /v1/access/decoys` `{label}` → `{secret, id, label}`: a decoy (`src/decoy.js`), shown once. It looks like an API token
+  and opens nothing. Leave it where only a thief would find and try it; `label` says where. It is listed with `decoy: true` and
+  removed with `{action: "revoke"}`. Whoever tries one gets the answer of any wrong token; the devices are told
+  (`secret-decoy`), and tokens and secret addresses from that address (IPv6: its /64) are refused for a day. Devices and the
+  library's own key go on working from there. `POST /v1/access/decoys/release` `{}` ends the refusal early.
 
 The devices hear of a new secret, a new network, a whole copy, far more read than usual, a pause and a cut-off in the
 activity log (`GET /v1/devices/activity`, kinds `secret-made`, `secret-net`, `secret-copy`, `secret-heavy`, `secret-paused`,
-`secret-cut`), the event stream and Web Push. Taking the whole library with an API token (`GET /v1/data`, `POST /v1/delta`) needs
+`secret-cut`, `secret-decoy`), the event stream and Web Push. Taking the whole library with an API token (`GET /v1/data`, `POST /v1/delta`) needs
 the `library` scope with `read`; the command line with an encrypted library uses those routes, so give its token both.
 
 ## Hosted accounts

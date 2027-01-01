@@ -166,6 +166,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     const n = ev.name ? `"${ev.name}"` : ev.secret === "library" ? "the library's own key" : "an access secret", from = ev.net ? ` from ${ev.net}` : "";
     if (ev.kind === "secret-made") return `New access to your library was created: ${n}${ev.byName ? " by " + ev.byName : ""}.`;
     if (ev.kind === "secret-paused") return `Access ${n} was paused after reading ${ev.mb} MB in an hour. Was this you? Open Settings, Sync, Access to resume or revoke it.`;
+    if (ev.kind === "secret-decoy") return `Someone used a decoy${ev.name ? ` (${n})` : ""}${from}: they have read something they should not have.`;
     if (ev.kind === "secret-cut") return `All outside access to your library was cut off${ev.byName ? " by " + ev.byName : ""}.`;
     if (ev.kind === "secret-net") return `Access ${n} was used from a new network (${ev.net}).`;
     if (ev.kind === "secret-copy") return `A full copy of your library was taken with ${n}${from}.`;

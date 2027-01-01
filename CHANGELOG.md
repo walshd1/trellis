@@ -19,6 +19,9 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   data out.
 - **Only contact the places I use** (Settings → General, off by default): Trellis then sends nothing to, and loads no picture
   from, any host that is not set up in your settings or on your own list.
+- **Decoys:** make a token that opens nothing and leave it where only a thief would look (Settings → Sync → Devices). If anyone
+  tries it you are told at once and that address can use no token for a day. The server keeps one of its own in its data
+  directory and backups.
 - **Server operators** can list the only hosts the server may contact (`TRELLIS_SYNC_OUTGOING_HOSTS`) and turn on an egress
   policy in the Helm chart (`networkPolicy.egress`).
 
