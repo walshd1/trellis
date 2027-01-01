@@ -105,11 +105,11 @@
   /** The rich editor's DOM back to Markdown blocks: headings, lists, quotes, code, rules and paragraphs, inline runs joined, trailing spaces trimmed. */
   function blocksMd(root) {
     const out = []; let run = [];
-    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t.replace(/[ \t]+$/gm, "")); run = []; } };
+    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|(?<!\n)\n+$/g, ""); if (t.trim()) out.push(t.replace(/(?<![ \t])[ \t]+$/gm, "")); run = []; } };
     root.childNodes.forEach(n => {
       if (n.nodeType === 1 && BLOCK.test(n.tagName)) {
         flush(); const tag = n.tagName;
-        if (tag === "P" || tag === "DIV") { if ([...n.children].some(c => BLOCK.test(c.tagName))) out.push(...blocksMd(n)); else { const t = inlMd(n).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t); } }
+        if (tag === "P" || tag === "DIV") { if ([...n.children].some(c => BLOCK.test(c.tagName))) out.push(...blocksMd(n)); else { const t = inlMd(n).replace(/^\n+|(?<!\n)\n+$/g, ""); if (t.trim()) out.push(t); } }
         else if (/^H[1-6]$/.test(tag)) { const t = inlMd(n).replace(/\s*\n\s*/g, " ").trim(); if (t) out.push("#".repeat(+tag[1]) + " " + t); }
         else if (tag === "UL" || tag === "OL") { const t = listMd(n, 0); if (t.trim()) out.push(t); }
         else if (tag === "BLOCKQUOTE") { const inner = blocksMd(n).join("\n\n"); if (inner.trim()) out.push(inner.split("\n").map(l => "> " + l).join("\n")); }

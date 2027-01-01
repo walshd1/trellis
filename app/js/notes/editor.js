@@ -421,10 +421,19 @@
     while (frag.lastChild && (frag.lastChild.nodeName === "BR" || (frag.lastChild.nodeType === 3 && !frag.lastChild.nodeValue))) frag.removeChild(frag.lastChild);
     return frag;
   }
+  /** Put text that stands in the page without a paragraph (what a browser can leave after a large delete) into one, the
+   *  selection r where it was → the paragraph. */
+  function wrapText(r, text) {
+    const at = r.startContainer === text ? [r.startOffset, r.endContainer === text ? r.endOffset : text.length] : null;
+    const p = document.createElement("p"); p.dir = "auto"; text.replaceWith(p); p.append(text);
+    if (at) { r.setStart(text, at[0]); r.setEnd(text, at[1]); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+    return p;
+  }
   /** Turn the line (or block) at the caret into another kind. */
   function turnInto(st, kind) {
     const r = selRange(st.ed); let line = r ? lineEl(st.ed, r.startContainer) : null;
-    if (!line) { const b = curBlock(st); line = b; }
+    if (!line) line = curBlock(st);
+    if (line && line.nodeType === 3) line = wrapText(r, line);
     if (!line || line.closest("pre") || /^(TD|TH|FIGCAPTION)$/.test(line.tagName)) return;
     turnEl(st, line, kind);
   }

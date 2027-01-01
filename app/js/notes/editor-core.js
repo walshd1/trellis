@@ -644,7 +644,7 @@
   /** A paragraph, or a plain box: the blocks in it when it has some. */
   function paraMd(n) {
     if ([...n.children].some(c => BLOCK_TAGS.test(c.tagName))) return blocksMd(n);
-    const t = inlMd(n).replace(/^\n+|\n+$/g, "").replace(/[ \t]+$/gm, ""); return t.trim() ? lineMeta(n, t) : null;
+    const t = inlMd(n).replace(/^\n+|(?<!\n)\n+$/g, "").replace(/(?<![ \t])[ \t]+$/gm, ""); return t.trim() ? lineMeta(n, t) : null;
   }
   const headingMd = n => { const t = oneLine(n); return t ? "#".repeat(+n.tagName[1]) + " " + lineMeta(n, t) : null; };
   const listBlockMd = n => { const t = listMd(n, 0); return t.trim() ? t : null; };
@@ -675,7 +675,7 @@
   /** The editor's DOM → Markdown blocks (htmlToMd): each block element written back in its Markdown form, joined by blank lines. */
   function blocksMd(root) {
     const out = []; let run = []; // run: the text and inline elements between blocks
-    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|\n+$/g, ""); if (t.trim()) out.push(t.replace(/[ \t]+$/gm, "")); run = []; } };
+    const flush = () => { if (run.length) { const t = inlOf(run).replace(/^\n+|(?<!\n)\n+$/g, ""); if (t.trim()) out.push(t.replace(/(?<![ \t])[ \t]+$/gm, "")); run = []; } };
     root.childNodes.forEach(n => {
       const el = n.nodeType === 1;
       if (el && (BLOCK_TAGS.test(n.tagName) || hasMd(n))) { flush(); [].concat(blockMdOf(n)).forEach(md => { if (md !== null) out.push(md); }); }
@@ -684,7 +684,7 @@
     flush();
     return out;
   }
-  const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/[ \t]+$/gm, "").trim();
+  const htmlToMd = root => blocksMd(root).join("\n\n").replace(/\n{3,}/g, "\n\n").replace(/(?<![ \t])[ \t]+$/gm, "").trim();
 
   /* ======================================================================
      MARKDOWN PREVIEW (an MD_LAYERS layer of notesMarkdownHTML) AND THE OFFLINE FALLBACK RENDERER
