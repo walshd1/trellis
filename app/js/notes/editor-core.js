@@ -659,8 +659,9 @@
     const meta = TBL() ? TBL().metaLine(n) : ""; return (meta ? meta + "\n" : "") + [rowMd(head), line(k => SEP[al[k]] || "---")].concat(rows.map(rowMd)).join("\n");
   }
   /** The editor's own blocks by class, then the others by tag. */
-  const CLASS_MD = [["afe-callout", calloutMd], ["afe-code", codeMd], ["afe-math", n => "$$\n" + (n.dataset.tex || "") + "\n$$"], ["afe-cols", colsMd]];
+  /** @type {[string, (n: any) => any][]} */ const CLASS_MD = [["afe-callout", calloutMd], ["afe-code", codeMd], ["afe-math", n => "$$\n" + (n.dataset.tex || "") + "\n$$"], ["afe-cols", colsMd]];
   const TAG_MD = {
+    __proto__: null,
     DETAILS: toggleMd, P: paraMd, DIV: paraMd, SECTION: paraMd, ARTICLE: paraMd, H1: headingMd, H2: headingMd, H3: headingMd, H4: headingMd, H5: headingMd, H6: headingMd,
     UL: listBlockMd, OL: listBlockMd, BLOCKQUOTE: quoteMd, PRE: n => "```\n" + textOf(n).replace(/\n$/, "") + "\n```", HR: n => (n.classList.contains("afe-dots") ? "* * *" : "---"),
     TABLE: tableMd, FIGURE: n => ($1("img", n) ? inlMd(n).trim() : null),
