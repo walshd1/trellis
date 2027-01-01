@@ -14,7 +14,7 @@ const { HttpError } = require("./http-util");
 const { requestContext } = require("./security");
 const { SCOPES: PUBLIC_API_SCOPES } = require("./int-api");
 
-function createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, authFails }) {
+function createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, authFails, accessWatch = null }) {
   /** What an HTTP Basic header may carry as the credential (CalDAV clients): the password, then the user name; [] without one. */
   function basicCredentials(req) {
     const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(req.headers.authorization || "");
@@ -46,6 +46,7 @@ function createAuth({ store, nsSet, devices, tsec, clock, publicApi, spaces, aut
    *  create secrets (/v1, the public API /api/v1). */
   function noteCredential(auth) {
     const c = requestContext.getStore(); if (!c || !auth || auth.removed) return;
+    if (accessWatch) accessWatch.noteLibrary(c, auth); // who reads the library (src/access-watch.js)
     if (auth.via === "recovery") c.viaRecovery = auth.ns;
     if (auth.via === "device") { c.viaDevice = auth.ns + ":" + auth.deviceId; c.deviceId = auth.deviceId; } // push subscriptions too
     if (auth.kind === "full") c.lib = auth.ns; // a space creator's member token

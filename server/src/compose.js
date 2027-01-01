@@ -48,6 +48,7 @@ const { createOidc } = require("./oidc");
 const { createConnect } = require("./connect");
 const GQ = { ...require("./int-gov-oidc"), ...require("./int-gov-notify"), ...require("./int-api") };
 const { createUntiedTokens } = require("./untied-tokens");
+const { createAccessWatch } = require("./access-watch"); // who reads a library, and how much (docs/ASSUMED-BREACH.md)
 const { createHa } = require("./ha");
 const OBS = require("./obs");
 const { createEdge } = require("./edge");
@@ -204,6 +205,8 @@ function buildSignIn({ config, opts, ctx }) {
   untied.mark(); untied.guard();
   // bound late: the administration is built below (it needs devices)
   const devices = createDevices({ store, config, clock, audit, eventStream, pushHooks, logger, nsSet, authFails, adminEnrolled: () => !!ctx.admin && ctx.admin.enrolled(), untied }); // src/devices.js
+  const accessWatch = createAccessWatch({ store, config, clock, audit, logger, tell: (ns, ev) => devices.activity(ns, ev) });
+  accessWatch.watch();
   const requests = createLimiter(config.rateWindowMs, config.rateMax, nowMs);
   const perToken = createLimiter(config.rateWindowMs, config.tokenRateMax == null ? 1200 : config.tokenRateMax, nowMs);
   const convertRate = createLimiter(config.convertRateWindowMs || 60000, config.convertRateMax == null ? 10 : config.convertRateMax, nowMs); // per token, POST /v1/convert
@@ -212,7 +215,7 @@ function buildSignIn({ config, opts, ctx }) {
   const previewRate = createLimiter(60000, Number.isFinite(PREVIEW_MAX) ? PREVIEW_MAX : 60, nowMs);
   const tokenKey = auth => auth.kind === "full" ? "ns:" + auth.ns : `${auth.kind}:${auth.id || auth.ns}`;
   const tooMany = (res, msg) => send(res, 429, { error: msg || "too many requests" }, { "Retry-After": String(Math.ceil(config.rateWindowMs / 1000)) });
-  return { authFails, untied, devices, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany };
+  return { authFails, untied, devices, accessWatch, requests, perToken, convertRate, PREVIEW_MAX, previewRate, tokenKey, tooMany };
 }
 /** How this server names itself in the links it builds. */
 function buildAddresses({ config, ctx }) {

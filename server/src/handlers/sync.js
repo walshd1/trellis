@@ -12,6 +12,7 @@
  * (RH-07), sync.test.js, delta*.test.js, live*.test.js, spaces*.test.js and the HTTP suite.
  */
 const { readJson, send, HttpError } = require("../http-util");
+const { noteFullCopy } = require("../access-watch");
 
 /** deps: {config, service, spaces, live} → {handlers, trees}: handlers by gate id; trees: one handler for every entry under a path. */
 function createSync({ config, service, spaces, live }) {
@@ -22,6 +23,7 @@ function createSync({ config, service, spaces, live }) {
       const { snapshot, etag } = await service.getData(ns);
       const inm = req.headers["if-none-match"];
       if (inm && inm.split(",").map(s => s.trim().replace(/^W\//, "")).includes(etag)) return send(res, 304, null, { ETag: etag });
+      if (M === "GET") noteFullCopy(); // the reading ledger (src/access-watch.js)
       return send(res, 200, snapshot, { ETag: etag, "Cache-Control": "no-store" });
     }
     if (M === "PUT") {
@@ -39,6 +41,7 @@ function createSync({ config, service, spaces, live }) {
   async function delta(req, res, { M, ns, auth }) {
     if (M !== "POST") throw new HttpError(405, "method not allowed");
     const body = await readJson(req, config.deltaMaxBody || 8 * 1024 * 1024);
+    if (!body || !body.vector || !Object.keys(body.vector).length) noteFullCopy(); // "everything you have"
     const canWrite = auth.kind === "full" || (auth.kind === "api" && auth.scopes.includes("write")) || (auth.kind === "member" && spaces.canWrite(auth));
     if (auth.kind === "member") spaces.checkNode(auth, body && body.node); // a member speaks for its own nodes only
     if (auth.kind === "member") await spaces.checkSync(auth, "delta", body); // step S8: sealed v4 batches signed by the member's own kid in an e2e space

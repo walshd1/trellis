@@ -144,6 +144,9 @@ function limitsConfig(env) {
     rateWindowMs: int(env.TRELLIS_SYNC_RATE_WINDOW_MS, 60000),
     rateMax: int(env.TRELLIS_SYNC_RATE_MAX, 600), // per client IP, API routes only (the web app's static files are exempt)
     tokenRateMax: int(env.TRELLIS_SYNC_TOKEN_RATE_MAX, 1200), // per token (several devices share one), same window; 0 = off
+    // the reading ledger (src/access-watch.js): a secret that reads more than this in an hour, and far more than it usually
+    // does, gives a notice; in MB, 0 = off
+    readNoticeBytes: int(env.TRELLIS_SYNC_READ_NOTICE_MB, 10) * 1024 * 1024,
     // devices (src/devices.js, package j-devices): pairing requests per IP and wrong pairing codes per library in each rate window,
     // how long a pairing request lasts, devices per library
     pairRateMax: int(env.TRELLIS_SYNC_PAIR_RATE_MAX, 10), pairClaimFailMax: int(env.TRELLIS_SYNC_PAIR_CLAIM_FAIL_MAX, 10),

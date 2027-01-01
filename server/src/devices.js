@@ -160,7 +160,15 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
   const editFile = (ns, fn) => store.withLock(lockKey("devices", ns), async () => { const j = readFile(ns); fn(j); await atomicWrite(setFile(ns), JSON.stringify(j)); return j; });
   /** ns's device settings: {wipe} ("Erase removed devices", on unless turned off). */
   const settings = ns => ({ wipe: readFile(ns).wipe });
-  const ACT_MAX = 100; // activity entries kept per library
+  const ACT_MAX = 200; // activity entries kept per library
+  /** The sentence of a notice about a secret (src/access-watch.js). */
+  function secretSentence(ev) {
+    const n = ev.name ? `"${ev.name}"` : ev.secret === "library" ? "the library's own key" : "an access secret", from = ev.net ? ` from ${ev.net}` : "";
+    if (ev.kind === "secret-made") return `New access to your library was created: ${n}${ev.byName ? " by " + ev.byName : ""}.`;
+    if (ev.kind === "secret-net") return `Access ${n} was used from a new network (${ev.net}).`;
+    if (ev.kind === "secret-copy") return `A full copy of your library was taken with ${n}${from}.`;
+    return `Access ${n} read far more than usual (${ev.mb} MB in an hour)${from}.`;
+  }
   /** The sentence a notice shows (English; the app words it from the fields itself). */
   function sentence(ev) {
     const n = ev.name || "A device", b = ev.byName ? " by " + ev.byName : "";
@@ -171,6 +179,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     if (ev.kind === "rekeyed") return `${n} changed the encryption key; other devices were signed out.`;
     if (ev.kind === "signed-out") return `${n} signed out of your library.`;
     if (ev.kind === "pair-locked") return `Several wrong pairing codes were entered. Adding devices is paused for ${ev.minutes} minute${ev.minutes === 1 ? "" : "s"}.`;
+    if (/^secret-/.test(ev.kind)) return secretSentence(ev);
     return `${n}: ${ev.kind}`;
   }
   /** Record a device event in ns's activity log and tell the other devices: the live event stream ("devices"), and Web
@@ -186,7 +195,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     for (const e of es) {
       const gone = e.kind === "removed" || e.kind === "signed-out" ? e.device : null;
       if (eventStream && eventStream.notify) eventStream.notify(ns, "devices", e, gone ? "device:" + gone : null);
-      if (pushHooks && pushHooks.pushNotice && ["removed", "added", "readded"].includes(e.kind) && e.how !== "token")
+      if (pushHooks && pushHooks.pushNotice && (/^secret-/.test(e.kind) || ["removed", "added", "readded"].includes(e.kind)) && e.how !== "token")
         pushHooks.pushNotice(ns, { text: e.text }, { except: gone }).catch(err => logger && logger.warn("device notice push failed", { err: String(err) }));
     }
     return es;
@@ -664,7 +673,7 @@ function createDevices({ store, config, clock = () => new Date(), audit = () => 
     pairs.set(r.id, { id: r.id, secretHash: r.secretHash, code: r.code, createdAt: Number(r.createdAt) || now(), expiresAt: Number(r.expiresAt), state: "open", pubN: r.pubN, name: clean(r.name, 80) || "New device", platform: clean(r.platform, 40), prev: clean(r.prev, 80) || null, ik: String(r.ik || "").slice(0, 64), secretFails: 0, ns: null, approver: null, pubA: null, commit: null, nonceA: null, nonceN: null, box: null });
     return true;
   }
-  return { auth, route, publicRoute, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
+  return { auth, route, publicRoute, activity, throttledAnswer, retired, settings, coarseIp, rotateSetupKey, listAll, removeByAdmin, removeFor, removeAllFor, register, setMaxFor: fn => { maxFor = typeof fn === "function" ? fn : null; }, entries, commitOf, addedByWords, removeAddedByWords, exportSetup, importSetup, dropSetup, exportPair, importPair, limits: L, _pairs: pairs, _locks: locks, _limiters: { pairRate, readdRate, pollRate, stepRate, claimRate, claimFails, libHourly } };
 }
 
 module.exports = { createDevices, deviceRoutes, pairLimits, commitOf, coarseIp, ID_RE, CRED_RE, proofKeyOf };
