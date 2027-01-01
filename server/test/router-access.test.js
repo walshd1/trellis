@@ -6,10 +6,13 @@
    RAC-02  the routers of devices, connections and spaces refuse a caller of another kind themselves, whatever was checked
            before them (src/devices.js, src/connect.js, src/spaces.js)
    RAC-03  with publishing turned off, pages published before are not served (src/publish.js)
-   RAC-04  the public API takes no capture-only token, and failed sign-ins lock an address out of it (src/int-api.js) */
+   RAC-04  the public API takes no capture-only token, and failed sign-ins lock an address out of it (src/int-api.js)
+   RAC-05  an API token limited to some projects sees and changes only what is in them (src/handlers/records.js)
+   RAC-06  phrase sign-in is managed with the library's own sign-ins only, whatever was checked before (src/handlers/secrets.js) */
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { createSecrets } = require("../src/handlers/secrets");
 const { createConnect } = require("../src/connect");
 const { startApp, startSpaces } = require("./helpers");
 const { startSaas, newDevice, tokenIn } = require("./accounts-helpers");
@@ -79,4 +82,42 @@ test("RAC-04 the public API: a capture-only token is refused, and failed sign-in
     assert.equal(seen[0], 401); assert.equal(seen[5], 429, seen.join(" "));
     assert.equal((await h.api("GET", "/api/v1/tasks", {})).status, 429, "the address, not the token");
   } finally { await h.close(); }
+});
+
+test("RAC-05 a token limited to one project, on every route of tasks and projects", async () => {
+  const h = await startApp({});
+  try {
+    const project = async name => (await h.api("POST", "/v1/projects", { body: { name } })).json.id;
+    const mine = await project("Mine"), other = await project("Other");
+    const task = async (title, projectId) => (await h.api("POST", "/v1/tasks", { body: { title, props: projectId ? { projectId } : {} } })).json.id;
+    const inside = await task("inside", mine), outside = await task("outside", other), loose = await task("no project", null), trash = await task("in trash", other);
+    assert.equal((await h.api("DELETE", "/v1/tasks/" + trash)).status, 200);
+    const token = (await h.api("POST", "/v1/api-tokens", { body: { label: "one project", scopes: ["read", "write"], projects: [mine] } })).json.token;
+    const as = (M, p, body) => h.api(M, p, { token, body });
+    const before = (await h.api("GET", "/v1/data")).json;
+
+    assert.deepEqual((await as("GET", "/v1/tasks?all=1")).json.tasks.map(t => t.id), [inside]);
+    assert.deepEqual((await as("GET", "/v1/projects")).json.projects.map(p => p.id), [mine]);
+    const refusals = [["POST", "/v1/tasks", 403, { title: "x", props: { projectId: other } }], ["POST", "/v1/tasks", 403, { input: "x +Brand-new" }], ["PATCH", "/v1/tasks/" + inside, 403, { projectId: other }],
+      ["POST", "/v1/projects", 403, { name: "New" }], ["POST", "/v1/import", 403, { format: "taskwarrior", text: "[]" }],
+      ["GET", "/v1/projects/" + other, 404], ["PATCH", "/v1/projects/" + other, 404, { name: "Renamed" }], ["DELETE", "/v1/projects/" + other, 404], ["DELETE", `/v1/tasks/${trash}?purge=1`, 404], ["POST", `/v1/tasks/${trash}/restore`, 403]];
+    for (const id of [outside, loose]) refusals.push(["GET", "/v1/tasks/" + id, 404], ["PATCH", "/v1/tasks/" + id, 404, { title: "changed" }], ["DELETE", "/v1/tasks/" + id, 404], ["POST", `/v1/tasks/${id}/complete`, 404], ["POST", `/v1/tasks/${id}/archive`, 404],
+      ["POST", `/v1/tasks/${id}/comments`, 404, { text: "hi" }], ["DELETE", `/v1/tasks/${id}/comments/c1`, 404], ["POST", `/v1/tasks/${id}/reopen`, 403, {}]);
+    for (const [M, p, status, body] of refusals) { const r = await as(M, p, body); assert.equal(r.status, status, `${M} ${p}: ${r.text}`); }
+    const after = (await h.api("GET", "/v1/data")).json;
+    assert.deepEqual([after.tasks, after.projects], [before.tasks, before.projects], "nothing changed");
+
+    const made = await as("POST", "/v1/tasks", { title: "lands in its project" });
+    assert.equal(made.status, 201); assert.equal(made.json.projectId, mine);
+    assert.equal((await as("PATCH", "/v1/tasks/" + inside, { title: "mine to change" })).status, 200);
+    assert.equal((await as("PATCH", "/v1/projects/" + mine, { name: "Renamed" })).status, 200);
+  } finally { await h.close(); }
+});
+
+test("RAC-06 phrase sign-in refuses a caller of another kind itself", async () => {
+  const stop = new Proxy({}, { get: (_, k) => { throw new Error(String(k) + " touched"); } });
+  const { handlers } = createSecrets({ config: {}, store: stop, devices: stop, eventStream: stop, nsSet: stop, clock: () => new Date(), publicBase: () => "http://x" });
+  for (const kind of ["api", "capture", "member"]) for (const M of ["GET", "HEAD", "PUT", "DELETE"]) {
+    await assert.rejects(async () => handlers["GET PUT DELETE /v1/recovery"]({ headers: {} }, {}, { M, seg: ["recovery"], ns: "n", q: {}, auth: { kind } }), e => e.status === 403, `${kind}: ${M}`);
+  }
 });
