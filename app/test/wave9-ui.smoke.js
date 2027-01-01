@@ -94,7 +94,7 @@ const addView = (h, pid, kind, title) => h.ev(([pid, kind, title]) => { const p 
     const s = await dbSetup({ ev }); const vid = await addView({ ev }, s.pid, "kanban", "Board"); await go("project-" + s.pid);
     await p.selectOption('#viewBody select[data-act-change="afd-groupby"]', "cf:" + s.room); await settle(p);
     await p.click('#viewBody form[data-form="afd-kb-add"] input >> nth=0'); await p.keyboard.type("half"); await settle(p);
-    await p.selectOption('#viewBody select[data-act-change="afd-groupby"]', "priority"); await settle(p);
+    await p.selectOption('#viewBody select[data-act-change="afd-groupby"]', "priority"); await until(p, () => (document.querySelector("#viewBody [data-afd-board]") || {}).dataset?.afdBoard === "priority"); await settle(p);
     const r = await ev(vid => ({ g: (document.querySelector("#viewBody [data-afd-board]") || {}).dataset?.afdBoard, saved: S.projects[Object.keys(S.projects).find(k => S.projects[k].views && S.projects[k].views.some(v => v.id === vid))].views.find(v => v.id === vid).groupBy }), vid);
     ok(r.saved === "priority" && r.g === "priority", "board regrouped by priority while the add-card box kept focus " + JSON.stringify(r));
     ok(await ev(() => { const a = document.activeElement; return a && a.name === "t" && a.value === "half" && !!a.closest('form[data-form="afd-kb-add"]'); }), "the add-card box keeps its text and focus");
