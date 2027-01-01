@@ -120,6 +120,70 @@ function digestText(d, snapshot, publicUrl) {
   return parts.filter((x, i, a) => !(x === "" && a[i - 1] === "")).join("\n");
 }
 
+/* ---------------- changes of the settings (applyPatch) ---------------- */
+/* Each e-mail setting a change may name: (the stored settings, the value sent, the clock). In the order they are checked. */
+const EMAIL_SETTERS = {
+  to(email, v) {
+    if (v !== "" && (typeof v !== "string" || !EMAIL_RE.test(v.trim()) || v.length > 254)) throw new HttpError(400, "email.to must be an e-mail address");
+    const to = String(v).trim();
+    if (addrKey(to) !== addrKey(email.to)) { delete email.verifiedTo; delete email.verify; } // a new address is confirmed anew
+    email.to = to;
+  },
+  reminders(email, v) { email.reminders = !!v; },
+  digest(email, v) { email.digest = !!v; },
+  digestTime(email, v) { if (!TIME_RE.test(String(v))) throw new HttpError(400, "email.digestTime must be HH:MM"); email.digestTime = v; },
+  follow(email, v, clock) { if (v && !email.follow) email.lastFollow = clock().getTime(); email.follow = !!v; }, // news from now on, not the history
+  followMine(email, v) { email.followMine = !!v; },
+  followEvents(email, v) {
+    if (!Array.isArray(v) || v.some(x => !FOLLOW_EVENTS.includes(x))) throw new HttpError(400, `followEvents must list ${FOLLOW_EVENTS.join(", ")}`);
+    email.followEvents = [...new Set(v)];
+  },
+};
+function patchEmail(email, change, clock) {
+  for (const [k, set] of Object.entries(EMAIL_SETTERS)) if (k in change) set(email, change[k], clock);
+  if ((email.reminders || email.digest || email.follow) && !email.to) throw new HttpError(400, "set email.to before turning on e-mail");
+}
+/** Minutes between automatic pulls: 0 (off) or at least 5. */
+function autoMinutes(v) {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 1440) throw new HttpError(400, "sourcesAuto is minutes between 0 and 1440");
+  return n && n < 5 ? 5 : n;
+}
+/** A label map as stored: at most 50 {label, to} rows whose target reads (vendor/tracker-sources.js labelTarget). */
+const labelMapOf = list => list.filter(x => x && typeof x.label === "string" && typeof x.to === "string" && x.label.trim() && (!TPL || TPL.labelTarget(x.to))).slice(0, 50).map(x => ({ label: x.label.trim().slice(0, 100), to: x.to.trim().slice(0, 200) }));
+/** One changed source: what s sends, cut to length, over what prev (the stored source, or {}) has. */
+function patchedSource(s, prev) {
+  const auth = "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "";
+  // a workspace source uses the server's Microsoft 365 connection: its requests go to the provider's own API host only
+  const baseUrl = auth === "workspace" ? "" : s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
+  if (baseUrl && !/^https?:\/\/[^\s]+$/i.test(baseUrl)) throw new HttpError(400, "baseUrl must be an http(s) URL");
+  // a stored token (write-only) is kept only while the source keeps its destination: another host or type needs it again
+  const keep = !!prev.id && prev.type === s.type && originOf(prev.baseUrl) === originOf(baseUrl);
+  const filled = (k, max, none = "") => (s[k] ? String(s[k]).slice(0, max) : prev[k] || none); // an empty value keeps the stored one
+  const text = (k, max) => (typeof s[k] === "string" ? s[k].slice(0, max) : prev[k] || ""); // an empty one clears it
+  const trimmed = (k, max) => (typeof s[k] === "string" ? s[k].trim().slice(0, max) : prev[k] || "");
+  const flag = k => (k in s ? !!s[k] : !!prev[k]);
+  const secret = (k, clean) => (typeof s[k] === "string" && s[k] ? clean(s[k]) : keep ? prev[k] || "" : "");
+  return {
+    id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: filled("label", 80, null), baseUrl,
+    projectName: filled("projectName", 120), user: trimmed("user", 254), writeBack: flag("writeBack"),
+    planId: text("planId", 200), bucketId: text("bucketId", 200), includeUnassigned: flag("includeUnassigned"),
+    titleTpl: trimmed("titleTpl", 300), projectTpl: trimmed("projectTpl", 200), labelMap: Array.isArray(s.labelMap) ? labelMapOf(s.labelMap) : prev.labelMap || [],
+    token: secret("token", v => v.trim().slice(0, 4096)), refreshToken: secret("refreshToken", v => v.slice(0, 8192)),
+    auth, // wave Q: "workspace" = use the server's Microsoft 365 connection
+    clientId: filled("clientId", 200), tenant: filled("tenant", 200), expiresAt: prev.expiresAt || null,
+    lastSync: prev.lastSync || null, lastError: null,
+  };
+}
+/** The list of sources after a change: list replaces stored, each source keeping what the change leaves out. */
+function patchedSources(stored, list) {
+  if (list.length > 20) throw new HttpError(400, "at most 20 sources");
+  return list.map(s => {
+    if (!s || !SOURCE_TYPES.includes(s.type)) throw new HttpError(400, `source type must be one of ${SOURCE_TYPES.join(", ")}`);
+    return patchedSource(s, stored.find(x => x.id && x.id === s.id) || {});
+  });
+}
+
 function createIntegrations({ store, service, config, clock = () => new Date(), fetchImpl = null, logger = null, smtp = null, lookup = null, notify = null, bus = null }) { // notify: GOV.UK Notify as the mailer (src/int-gov-notify.js)
   // Task-source requests (the base URL is the user's: a self-hosted Jira, Gitea, GitLab …) go through the SSRF-safe
   // fetcher (src/safe-fetch.js): every request resolves and checks the host, pins the connection to the checked address
@@ -149,8 +213,6 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
   }
   const update = (ns, fn) => store.withLock(lockKey(SEALED.lock, ns), async () => { const c = await load(ns); const r = await fn(c); await atomicWrite(file(ns), sealedText(c, ns, SEALED.paths, sealer)); return r === undefined ? c : r; });
 
-  /** A label map as stored: at most 50 {label, to} rows whose target reads (vendor/tracker-sources.js labelTarget). */
-  const labelMapOf = list => list.filter(x => x && typeof x.label === "string" && typeof x.to === "string" && x.label.trim() && (!TPL || TPL.labelTarget(x.to))).slice(0, 50).map(x => ({ label: x.label.trim().slice(0, 100), to: x.to.trim().slice(0, 200) }));
   /** Mapped label properties on a new task: its project's property of that name (a choice by its option's name). */
   function setProps(s, t, props) {
     const p = s.projects && s.projects[t.projectId]; if (!p || !Array.isArray(p.fields)) return;
@@ -174,49 +236,12 @@ function createIntegrations({ store, service, config, clock = () => new Date(), 
       sourcesAuto: c.sourcesAuto || 0, lastSourceSync: c.lastSourceSync || null, lastSourceResult: c.lastSourceResult || null, sourceTypes: SOURCE_TYPES, sourcesAvailable: !!Sources,
     };
   }
+  /** Apply a change of the settings ({email, sources, sourcesAuto}, each optional) to c; HttpError 400 for a bad one. */
   function applyPatch(c, body) {
     if (!body || typeof body !== "object") throw new HttpError(400, "send a JSON object");
-    if (body.email) {
-      const e = body.email;
-      if ("to" in e) {
-        if (e.to !== "" && (typeof e.to !== "string" || !EMAIL_RE.test(e.to.trim()) || e.to.length > 254)) throw new HttpError(400, "email.to must be an e-mail address");
-        const to = String(e.to).trim();
-        if (addrKey(to) !== addrKey(c.email.to)) { delete c.email.verifiedTo; delete c.email.verify; } // a new address is confirmed anew
-        c.email.to = to;
-      }
-      if ("reminders" in e) c.email.reminders = !!e.reminders;
-      if ("digest" in e) c.email.digest = !!e.digest;
-      if ("digestTime" in e) { if (!TIME_RE.test(String(e.digestTime))) throw new HttpError(400, "email.digestTime must be HH:MM"); c.email.digestTime = e.digestTime; }
-      if ("follow" in e) { const on = !!e.follow; if (on && !c.email.follow) c.email.lastFollow = clock().getTime(); c.email.follow = on; } // news from now on, not the history
-      if ("followMine" in e) c.email.followMine = !!e.followMine;
-      if ("followEvents" in e) { if (!Array.isArray(e.followEvents) || e.followEvents.some(x => !FOLLOW_EVENTS.includes(x))) throw new HttpError(400, `followEvents must list ${FOLLOW_EVENTS.join(", ")}`); c.email.followEvents = [...new Set(e.followEvents)]; }
-      if ((c.email.reminders || c.email.digest || c.email.follow) && !c.email.to) throw new HttpError(400, "set email.to before turning on e-mail");
-    }
-    if ("sourcesAuto" in body) { const n = Number(body.sourcesAuto); if (!Number.isInteger(n) || n < 0 || n > 1440) throw new HttpError(400, "sourcesAuto is minutes between 0 and 1440"); c.sourcesAuto = n && n < 5 ? 5 : n; }
-    if (Array.isArray(body.sources)) {
-      if (body.sources.length > 20) throw new HttpError(400, "at most 20 sources");
-      const next = [];
-      for (const s of body.sources) {
-        if (!s || !SOURCE_TYPES.includes(s.type)) throw new HttpError(400, `source type must be one of ${SOURCE_TYPES.join(", ")}`);
-        const prev = c.sources.find(x => x.id && x.id === s.id) || {};
-        const auth = "auth" in s ? (s.auth === "workspace" ? "workspace" : "") : prev.auth || "";
-        // a workspace source uses the server's Microsoft 365 connection: its requests go to the provider's own API host only
-        const base = auth === "workspace" ? "" : s.baseUrl ? String(s.baseUrl).trim() : (prev.baseUrl || "");
-        if (base && !/^https?:\/\/[^\s]+$/i.test(base)) throw new HttpError(400, "baseUrl must be an http(s) URL");
-        // a stored token (write-only) is kept only while the source keeps its destination: another host or type needs it again
-        const keep = !!prev.id && prev.type === s.type && originOf(prev.baseUrl) === originOf(base);
-        next.push({ id: prev.id || (typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : crypto.randomUUID()), type: s.type, label: s.label ? String(s.label).slice(0, 80) : prev.label || null, baseUrl: base,
-          projectName: s.projectName ? String(s.projectName).slice(0, 120) : prev.projectName || "", user: typeof s.user === "string" ? s.user.trim().slice(0, 254) : prev.user || "", writeBack: "writeBack" in s ? !!s.writeBack : !!prev.writeBack,
-          planId: typeof s.planId === "string" ? s.planId.slice(0, 200) : prev.planId || "", bucketId: typeof s.bucketId === "string" ? s.bucketId.slice(0, 200) : prev.bucketId || "", includeUnassigned: "includeUnassigned" in s ? !!s.includeUnassigned : !!prev.includeUnassigned,
-          titleTpl: typeof s.titleTpl === "string" ? s.titleTpl.trim().slice(0, 300) : prev.titleTpl || "", projectTpl: typeof s.projectTpl === "string" ? s.projectTpl.trim().slice(0, 200) : prev.projectTpl || "",
-          labelMap: Array.isArray(s.labelMap) ? labelMapOf(s.labelMap) : prev.labelMap || [],
-          token: typeof s.token === "string" && s.token ? s.token.trim().slice(0, 4096) : keep ? prev.token || "" : "", refreshToken: typeof s.refreshToken === "string" && s.refreshToken ? s.refreshToken.slice(0, 8192) : keep ? prev.refreshToken || "" : "",
-          auth, // wave Q: "workspace" = use the server's Microsoft 365 connection
-          clientId: s.clientId ? String(s.clientId).slice(0, 200) : prev.clientId || "", tenant: s.tenant ? String(s.tenant).slice(0, 200) : prev.tenant || "", expiresAt: prev.expiresAt || null,
-          lastSync: prev.lastSync || null, lastError: null });
-      }
-      c.sources = next;
-    }
+    if (body.email) patchEmail(c.email, body.email, clock);
+    if ("sourcesAuto" in body) c.sourcesAuto = autoMinutes(body.sourcesAuto);
+    if (Array.isArray(body.sources)) c.sources = patchedSources(c.sources, body.sources);
     return c;
   }
 
