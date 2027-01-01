@@ -1119,7 +1119,7 @@ pub fn p2p_lan_start(app: tauri::AppHandle, inst: String, tag: String, ptag: Opt
     let was_on = sv.lan.is_on();
     let port = sv.lan.start(&inst, &tag, ptag.as_deref().unwrap_or(""))?;
     sv.lan.set_notify(Arc::new(move || {
-        let _ = app.emit("p2p-lan", ());
+        let _ = app.emit_to("main", "p2p-lan", ());
     }));
     let mut m = sv.mdns.locked();
     let r = match (was_on, m.as_mut()) {

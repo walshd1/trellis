@@ -237,10 +237,14 @@ pub(crate) fn capture_server_status(state: tauri::State<'_, AppState>) -> Captur
     }
 }
 
-/// Fallback path for the capture window: forward text to the main window.
+/// The capture window's only way to the main window (capabilities/capture.json): its text, as long as the web app takes.
 #[tauri::command]
-pub(crate) fn capture_forward(app: AppHandle, text: String) {
-    let _ = app.emit_to("main", "trellis://capture", serde_json::json!({ "text": text, "source": "window" }));
+pub(crate) fn capture_forward(app: AppHandle, text: String) -> Result<(), String> {
+    if text.chars().count() > 65536 {
+        return Err("That text is too long for a quick capture".into());
+    }
+    app.emit_to("main", "trellis://capture", serde_json::json!({ "text": text, "source": "window" }))
+        .map_err(|e| e.to_string())
 }
 
 #[tauri::command]
