@@ -40,6 +40,8 @@ mdns-sd = { version = "0.23.1", default-features = false }
 # LAN sync's own-subnet rule (owner decision, plan "P8 / S11 status" option b): reads this computer's IPv4 interfaces and
 # masks. MIT OR BSD-3-Clause. mdns-sd still uses 0.15; revisit the duplicate when mdns-sd updates.
 if-addrs = "0.16"
+# signed bookmarks (src/signed_marks.rs): Ed25519, SHA-256 and random numbers. Already in the tree through rustls.
+ring = "0.17"
 
 # round 10 (201): Evolution Data Server calendars over the session D-Bus (already in the tree through notify-rust)
 [target.'cfg(target_os = "linux")'.dependencies]

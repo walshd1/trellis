@@ -14,6 +14,10 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
 - **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
 - **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Bookmarks for files and commands are signed (desktop app):** one opens only on the computer where you added it and on
+  computers you linked to it by comparing a six-digit code; anything else that arrives through sync is refused. Bookmarks
+  added before this, in a browser or on a phone have to be added again on a computer. "Linked computers" is next to
+  "Add file or command" in a project's bookmarks.
 - **Nothing you type, import or sync can run as code:** in browsers with Trusted Types the browser itself now refuses to turn
   text into a script, whichever part of Trellis shows it; exported HTML pages carry the same ban.
 - **Every message channel knows its senders:** the app, its service worker, the desktop windows and the server's message bus each

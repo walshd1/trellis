@@ -233,10 +233,10 @@ const T = async (id, fn, o = {}) => {
   /* W6U-11 Desktop bookmarks: the bar shows a new file / command bookmark right away */
   await T("W6U-11", async ({ p, ev, ok, go }) => {
     const pid = await ev(() => createProject({ name: "Site" }).id); await go("project-" + pid);
-    await ev(() => { window.__TAURI__ = { core: { invoke: async () => true } }; W5BUI.test.tauri = true; });
+    await ev(() => { window.__TAURI__ = { core: { invoke: async () => ({ k: "ab", s: "cd" }) } }; W5BUI.test.tauri = true; });
     await p.click('[data-act="ox-bookmarks"]'); await settle(p);
     ok(/No bookmarks|bookmark/i.test(await ev(() => document.querySelector("#viewBody").innerText)), "bookmarks area open");
-    await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Plan.pdf"); await p.click("#viewBody .w5b-bmform button"); await settle(p);
+    await p.fill('#viewBody .w5b-bmform input[name="target"]', "/Users/me/Plan.pdf"); await p.click("#viewBody .w5b-bmform button:not([type=button])"); await until(p, () => !!document.querySelector("#viewBody .ox-bmbar .w5b-bm")); await settle(p);
     ok(await ev(() => !!document.querySelector('#viewBody .ox-bmbar .w5b-bm') && /Plan\.pdf/.test(document.querySelector("#viewBody .ox-bmbar").innerText)), "the new file bookmark is in the bar at once");
   });
 

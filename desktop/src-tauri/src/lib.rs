@@ -33,6 +33,8 @@ mod native13; // round 10: window options, tray text, file classification, local
 mod net_fetch; // the guarded native HTTP: http_request, fetch_ics and their address checks (TOOL-09)
 mod office; // local LibreOffice conversion (office_status, office_convert)
 mod p2p_lan; // step P7a: direct sync on the local network (mDNS discovery, a TCP listener; opaque bytes only)
+#[cfg(desktop)]
+mod signed_marks; // bookmarks open only if this computer or a linked one signed them
 mod sync_folder; // the chosen sync folder and its trellis-sync-*.json files (TOOL-09)
 use loopback::*; // local_api_apply and the servers' state, used at start-up
 use native13::{LocalApiConfig, OpenKind, WindowPrefs};
@@ -773,8 +775,14 @@ pub fn run() {
             net_fetch::fetch_ics,
             loopback::oauth_loopback,
             loopback::open_url,
-            local_open::bookmark_open_path,
-            local_open::bookmark_run,
+            signed_marks::bookmark_sign,
+            signed_marks::bookmark_open,
+            signed_marks::bookmark_links,
+            signed_marks::bookmark_link_remove,
+            signed_marks::bookmark_link_start,
+            signed_marks::bookmark_link_answer,
+            signed_marks::bookmark_link_reveal,
+            signed_marks::bookmark_link_confirm,
             loopback::capture_server_start,
             loopback::capture_server_stop,
             loopback::capture_server_status,

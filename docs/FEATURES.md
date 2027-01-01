@@ -414,7 +414,7 @@ Projects and areas, sections, boards, tables, Gantt, properties and objects. Cha
 | Change property type | Converts the values that fit when a property's type changes. | Properties dialog |
 | Project comments | Notes for the whole project. | Project page → Comments |
 | Project bookmarks | A bar of web and email links on the project. | Project page → Bookmarks |
-| File and command bookmarks | Bookmarks that open a file or run a command after confirmation (desktop app only). | Project page → Bookmarks → Add file or command |
+| File and command bookmarks | Bookmarks that open a file or run a command after confirmation (desktop app only), on the computer where you added them and on computers you linked to it. | Project page → Bookmarks → Add file or command |
 | Project templates | Saves a project with sections, tasks and dates, and creates copies with shifted dates. | Project More menu → Save as template; Templates page; New project → From template… |
 | Template gallery | Ready-made project templates. | Templates page; switch in Settings → Choose how Trellis works → Features → Template gallery |
 | Milestones | Dated markers in a project with their own progress, drawn as diamonds. | Project page → Project settings → Milestones; Milestone field in task details |

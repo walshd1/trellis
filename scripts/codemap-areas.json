@@ -1579,6 +1579,9 @@
    "area": "tasks",
    "note": "From js/wave5-big.js (step 3), at its slot in section order. The background photo sync (VK-P06) goes with section 7 here; js/settings/list-backgrounds.js (wave7-data.js's photos) loads later."
   },
+  "js/projects/bookmark-link.js": {
+   "area": "projects"
+  },
   "js/projects/bookmark-run.js": {
    "area": "projects"
   },

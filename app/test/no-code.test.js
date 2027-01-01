@@ -44,7 +44,12 @@ ok("NCU-04 programs", () => {
   assert.deepStrictEqual(who(server, /child_process/), ["server/src/cli.js", "server/src/convert.js"], "the operator's editor; the sandboxed document converter");
   assert.deepStrictEqual(who(server, /shell:(?!\s*false)/), []); assert.ok(!/\bexec(?:Sync)?\(\s*[`"']/.test(server["server/src/convert.js"] + server["server/src/cli.js"]));
   assert.deepStrictEqual(who(rust, /Command::new\(/), ["devcal.rs", "local_open.rs", "office.rs"].map(f => "desktop/src-tauri/src/" + f));
-  const run = rust["desktop/src-tauri/src/local_open.rs"]; assert.ok(run.indexOf("blocking_show()", run.indexOf("fn bookmark_run")) < run.indexOf("Command::new(&program)"), "a bookmark's command runs after the question that shows it");
+  const run = rust["desktop/src-tauri/src/local_open.rs"], marks = rust["desktop/src-tauri/src/signed_marks.rs"];
+  assert.ok(run.indexOf("blocking_show()", run.indexOf("fn run_command")) < run.indexOf("Command::new(program)"), "a bookmark's command runs after the question that shows it");
+  assert.deepStrictEqual(who(rust, /run_command\(/), ["desktop/src-tauri/src/local_open.rs", "desktop/src-tauri/src/signed_marks.rs"]);
+  const open = marks.slice(marks.indexOf("fn bookmark_open(")); assert.ok(open.indexOf("signer(") > 0 && open.indexOf("signer(") < open.indexOf("match kind"), "only once its signature is checked");
+  assert.ok(!/run_command|bookmark_run|bookmark_open_path/.test(rust["desktop/src-tauri/src/lib.rs"]), "and no command of the page runs one without");
+  const { splitCommand } = require(path.join(ROOT, "app/js/projects/bookmarks.js")); for (const [t, w] of JSON.parse(read("desktop/src-tauri/testdata/split-command.json"))) assert.deepStrictEqual(splitCommand(t), w, JSON.stringify(t) + ": the page and the shell split a command alike");
   assert.ok(/\.env\("TRELLIS_CAL_JSON"/.test(rust["desktop/src-tauri/src/devcal.rs"]), "calendar data reaches the macOS script as data, not as part of it");
   assert.ok(!/"(?:sh|bash|cmd|powershell)(?:\.exe)?"/.test(who(rust, /Command::new\(/).map(f => rust[f].split("#[cfg(test)]")[0]).join("\n")), "no shell");
 });

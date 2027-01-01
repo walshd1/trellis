@@ -345,10 +345,32 @@ outside a sandboxed frame. Pages written for the person to keep (HTML export, sl
 
 What runs on purpose, and who decides: a plug-in's code, in its own sandboxed frame, after the person added and allowed that
 exact code on this device (section 6); a speech runtime the person chose, checked by its SHA-256; a project bookmark's
-command, in the desktop app, after a question that shows the exact command each time. None of them starts from a note.
+command, in the desktop app, when this computer or a linked one signed it ("Signed bookmarks" below) and after a question
+that shows the exact command each time. None of them starts from a note.
 A browser without Trusted Types (before Safari 26 and Firefox 148) keeps the other layers: the CSP without inline scripts and
 `eval`, the sanitiser and the DOM safety net.
 Tests: `app/test/no-code.smoke.js`, `app/test/no-code.test.js`, `app/test/csp-hashes.test.js`, `app/test/fuzz-sanitizer.smoke.js`.
+
+#### Signed bookmarks
+
+A project bookmark can hold a file path or a command for the desktop app, and bookmarks sync, so their text may come from
+anyone who can write to the library (a stolen sync token, a member of a shared space, a hijacked page). The desktop shell
+therefore opens one only if this computer, or one the person linked to it, signed exactly that text
+(`desktop/src-tauri/src/signed_marks.rs`, `app/js/projects/bookmark-link.js`):
+
+| Point | How |
+| --- | --- |
+| Key | Ed25519, one per computer, made on first use, in the system's keychain under a service name no page command reads. It never leaves the shell; without a usable keychain nothing is signed or opened |
+| Signing | `bookmark_sign` shows the target in a native question, then signs the bookmark's id, kind and target, each with its length in front. A hijacked page can ask, but the person sees what it asks for |
+| Opening | `bookmark_open` checks the signature in the shell, then asks again with the exact target and the name of the computer it was added on. No signature, changed text, another bookmark's signature or an unknown computer: refused, with no way round |
+| Linking | Each computer trusts only keys its person confirmed. Commit, answer, reveal through the synced library, then the same six digits on both screens, each in a native question. Whoever swaps a key on the way must commit before seeing the other nonce, so the digits match once in a million tries, and each try is a question on the screen |
+| The list | `linked-computers.json`, signed by the computer's own key: a list something else wrote counts as empty. Removing a computer stops its bookmarks on this one only |
+
+What it does not do: a signature says where a bookmark was typed, not that it is safe; whoever controls a linked computer, or
+runs programs as the person there, can sign with its key. A task's file link or attachment (`attachment_open_path`) is not
+signed: it opens documents and folders only, never a program, after its own question. Bookmarks added in a browser or on a
+phone are not signed and do not open. Tests: `signed_marks.rs` (signatures, linking, a key swapped on the way, the list),
+`app/test/bookmark-link.smoke.js`, `app/test/wave5-big.smoke.js` W5B-S08, `app/test/no-code.test.js` NCU-04.
 
 #### Known senders
 
@@ -2026,7 +2048,7 @@ informational issues. All are fixed with regression tests, except the residuals 
   503 while App Lock is locked or the window isn't ready; the shell waits at most 5 s for the app's answer and passes only
   a fixed list of response headers. Requests run through the app's own functions (undo, recurrence, sync stamps as for a
   click). The token and port live in `desktop.json` (device only).
-- **Opening local files (N8).** `bookmark_open_path` and `attachment_open_path` resolve symlinks and look at the actual file:
+- **Opening local files (N8).** `bookmark_open` and `attachment_open_path` resolve symlinks and look at the actual file:
   documents, media and folders open with the default app after the native confirmation; programs, scripts, shortcut and
   link files, bundles, installers, HTML / SVG / XML and unknown types are shown in their folder instead (on Unix also any
   file with an executable bit); UNC, `smb:`, `nfs:` and device paths are refused. In the page, `W13D.safeHref` refuses

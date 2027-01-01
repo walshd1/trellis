@@ -2558,7 +2558,8 @@ How tasks are organised: projects, areas (nested), sections and headings, tags (
 - `js/projects/workspace-isolation.js` (start-up; `W5B`): Workspace isolation: a workspace's own sync target, credentials and settings (meta wsConf); window title (W5BUI: merged test hook; W5B: the pure helpers, which each w5b … ACT: `w5b-ws-sync`, `w5b-ws-settings`. Registers: `SETTINGS_SECTIONS ×2`, `Store.on`, `Store.intercept ×3`, `Store.snapshotHook`, `Hooks: snapshot:apply`, `Pipes: reminders:claim`. Settings written: `areas`. Stored: `meta wsConf`. Tests: extension-order.smoke.js*, globals.smoke.js*, redteam-client.smoke.js*, wave5-big.smoke.js, wave5-big.test.js*, wave6-data.smoke.js*.
 - `js/projects/workspace-isolation-section.js` (lazy, loaded by `js/projects/workspace-isolation.js Lazy.group("w5b-wssync")`): Settings → Data → Workspace sync: the section's HTML (section w5b-wssync), moved out of start-up in 2026-12. Its handlers and what it shows stay in js/projects/workspace-isolation.js, which hands the names it needs over in Lazy.ctx("w5b-wssync").
 - `js/projects/bookmarks.js` (start-up): Project bookmarks for files and commands, run by the desktop app after a per-device confirmation (W5B.splitCommand. Registers: `AFTER`. Tests: wave5-big.smoke.js.
-- `js/projects/bookmark-run.js` (lazy, loaded by `js/projects/bookmarks.js Lazy.group("w5b-bm")` on the first click): Running a file or command bookmark after the confirmation, and adding one. ACT: `w5b-bm-run`, `w5b-bm-confirm`, `form:w5b-bm-add`. Tests: wave5-big.smoke.js.
+- `js/projects/bookmark-run.js` (lazy, loaded by `js/projects/bookmarks.js Lazy.group("w5b-bm")` on the first click): Opening a file or command bookmark, and adding one (signed by the desktop shell). ACT: `w5b-bm-run`, `form:w5b-bm-add`. Tests: wave5-big.smoke.js, bookmark-link.smoke.js.
+- `js/projects/bookmark-link.js` (lazy, the same group): Linked computers: which computers' bookmarks open here, and linking another by comparing six digits. ACT: `bml-open`, `bml-start`, `bml-answer`, `bml-remove`. Data: settings.bookmarkLink. Tests: bookmark-link.smoke.js.
 - `js/projects/single-action-lists.js` (start-up): Single-action lists and the paste URL command (URL_ACTIONS. Registers: `NEXT_ACTION_SKIP`, `URL_ACTIONS`, `MODAL_AFTER`, `Layers: engine:projectHasNextAction, act:form:pj-project`. Tests: wave5-data.smoke.js.
 - `js/projects/picker-groups.js` (start-up): Project pickers: active first, Someday / Waiting grouped (w6u). Tests: wave6-ui.smoke.js.
 - `js/projects/sections.js` (start-up): Insert a heading from the keyboard (W6U.insertHeading. ACT: `form:w6u-hd`. Registers: `HELP_SECTIONS`. Tests: wave6-ui.smoke.js.
@@ -4399,7 +4400,7 @@ settings.syncedPlugins: [{id, name, code, hash, by, updatedAt}]    // SYNC_KEYS:
 ```
 
 **Per device (not synced)**: localStorage `w5b-plg-ok-v1` {pluginId: code hash} (shared plug-ins this device allowed),
-`w5b-bm-ok-v1` {bookmarkId: hash of kind + target} (confirmed file / command bookmarks), `w5b-obs-v1` {group, requiredTag,
+`w5b-obs-v1` {group, requiredTag,
 writeBack, vault}; IndexedDB `w5b-obs` (the vault folder handle); layout pref `w5bBgSync` (default on); device meta `w5bTrello`
 {key, token}.
 
@@ -5268,8 +5269,17 @@ controls overlay. Tests: test/pwa-plus.smoke.js (PWA-xx), scripts/build-web.test
 
 *From the old contract, "Wave 5 (wave5-big.js, prefix w5b)":*
 
-**Desktop shell** (desktop/src-tauri/src/lib.rs): `bookmark_open_path(path)` and `bookmark_run(program, args)` show a native
-confirmation every time, then open the path / spawn the program (no shell).
+**Desktop shell** (desktop/src-tauri/src/signed_marks.rs): a bookmark is `{id, title, kind: "file" | "command", target, sig:
+{k, s}}`; `sig` is the Ed25519 public key and signature (hex) of the computer it was added on, over its id, kind and target.
+`bookmark_sign(id, kind, target)` shows the target in a native question and returns `sig` (null: the person said no).
+`bookmark_open(id, kind, target, sig)` opens the path / spawns the program (no shell), after another native question, only
+when this computer or a linked one signed exactly that; otherwise it fails with `bookmark:unsigned`, `bookmark:changed` or
+`bookmark:unlinked`. `bookmark_links()` → `{me, list: [{k, name, at}]}`; `bookmark_link_remove(k)`. Linking:
+`bookmark_link_start(name)` → hello, `bookmark_link_answer(hello, name)` → answer, `bookmark_link_reveal(answer, name)` →
+reveal, then `bookmark_link_confirm(reveal | null, name)` on both (the six digits, a native question). The messages travel
+in `settings.bookmarkLink` `{"<attempt>:<1|2|3>": {m, at, updatedAt}}` (SYNC_KEYS). These replace the unsigned
+`bookmark_open_path(path)` and `bookmark_run(program, args)` and the page's own confirmations (localStorage `w5b-bm-ok-v1`, no
+longer read), which are gone.
 
 #### Native shells: server and desktop features (W13D)
 

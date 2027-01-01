@@ -711,6 +711,13 @@ Make, IFTTT, Slack)*.
   attachment, and quick capture. Everything draws, and the developer console (a debug build) shows no "requires 'Trusted…'"
   message (`app/js/security/no-code.js`; the browsers' engines are tested, the shells' own start-up scripts are not).
 
+### D-08 Signed bookmarks on two computers
+- [ ] **D-08** On Windows, macOS and Linux, with two computers that sync one library: add a file and a command bookmark on
+  the first. Both open there after a question; on the second they are refused. Link the two (project → bookmarks → Linked
+  computers on both): both show the same six digits at the same time, and then the bookmarks open on the second, named after
+  the first. Say "Cancel" once and nothing is linked. Remove the first on the second: refused again. Restart both apps: the
+  links are kept. On Linux without a secret service, adding says why it can't (`desktop/src-tauri/src/signed_marks.rs`).
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -920,6 +927,7 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-05  |        |                 |                          |
 | D-06  |        |                 |                          |
 | D-07  |        |                 |                          |
+| D-08  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |
