@@ -400,7 +400,7 @@ The tests that changed with the split were read too: CLI-T-05 (`cli-tui.test.js`
 handlers in both directions, and HND-02 and HND-03 (`handlers.test.js`) send an undeclared request and one request per entry.
 None checks less than before.
 
-UB-05 to UB-09 do not change what the app does, so none of them should hold up a release.
+UB-06 to UB-09 do not change what the app does, so none of them should hold up a release.
 
 ## Start-up minimum
 

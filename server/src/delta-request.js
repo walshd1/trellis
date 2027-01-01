@@ -92,10 +92,11 @@ function validate(body) {
 
 /* ---------- an encrypted batch ---------- */
 const B64 = /^[A-Za-z0-9+/_-]+={0,2}$/;
+/** step S8: in an end-to-end encrypted space the batches are signed v4 envelopes (shape and signer checked by src/space-e2e.js) */
+const checkSpaceBatch = env => (isObj(env) && env.v === 4 && typeof env.data === "string" && typeof env.node === "string" && Number.isInteger(env.seq) ? null : "an end-to-end encrypted space takes signed v4 batches only");
 /** A sealed batch's shape (the server cannot check more: the devices check the seal, node, seq and chain). */
 function checkBatch(env) {
-  // step S8: in an end-to-end encrypted space the batches are signed v4 envelopes (shape and signer checked by src/space-e2e.js)
-  const c = requestContext.getStore(); if (c && c.e2e) return isObj(env) && env.v === 4 && typeof env.data === "string" && typeof env.node === "string" && Number.isInteger(env.seq) ? null : "an end-to-end encrypted space takes signed v4 batches only";
+  const c = requestContext.getStore(); if (c && c.e2e) return checkSpaceBatch(env);
   if (!isObj(env) || env.format !== "trellis-sync-enc" || env.v !== 3) return "batch must be a sealed envelope {format: \"trellis-sync-enc\", v: 3, …}";
   for (const k of ["salt", "iv", "data"]) if (typeof env[k] !== "string" || !env[k] || !B64.test(env[k])) return `batch.${k} must be a base64 string`;
   if (!isObj(env.kdf) || typeof env.kdf.name !== "string") return "batch.kdf must describe the key derivation";

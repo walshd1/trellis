@@ -132,6 +132,52 @@ globalThis.ImportRead = (() => {
     };
   }
 
+  /** The offset in minutes of "Z", "+01", "+0100" or "+01:00"; null without one. */
+  function offsetMinutes(z) {
+    if (!z) return null;
+    if (/^z$/i.test(z)) return 0;
+    const m = /^([+-])(\d{2}):?(\d{2})?$/.exec(z);
+    return (m[1] === "-" ? -1 : 1) * (+m[2] * 60 + (m[3] ? +m[3] : 0));
+  }
+  /** ISO-8601 basic format (Taskwarrior export: 20261118T170000Z) as the extended one; any other text as it is. */
+  function extendedISO(s) {
+    const b = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
+    return b ? `${b[1]}-${b[2]}-${b[3]}T${b[4]}:${b[5]}${b[6] ? ":" + b[6] : ""}${b[7] || ""}` : s;
+  }
+  const ISO = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i;
+  /** A date in ISO / SQL style (an ISO match). */
+  function isoDate(m, tz) {
+    const t = m[4] !== undefined ? { h: +m[4], mi: +m[5], s: m[6] ? +m[6] : 0, ms: m[7] ? Math.floor(+("0." + m[7]) * 1000) : 0 } : null;
+    if (t && (t.h > 23 || t.mi > 59 || t.s > 59)) return null;
+    return result(+m[1], +m[2], +m[3], t, t ? offsetMinutes(m[8]) : null, tz);
+  }
+  const NUMERIC = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+(?!\s)|T|,\s*(?!\s))(.+))?$/;
+  /** A date of three numbers (a NUMERIC match): a year first wins over order. */
+  function numericDate(m, order) {
+    const a = +m[1], b = +m[2], c = +m[3];
+    let [y, mo, d] = m[1].length === 4 || order === "YMD" ? [a, b, c] : order === "DMY" ? [c, b, a] : [c, a, b];
+    if (y < 100) y += 2000;
+    const t = m[4] ? parseTime(m[4]) : null;
+    return m[4] && !t ? null : result(y, mo, d, t, null);
+  }
+  /** A month's number from its name or the start of it ("Nov", "sept"); 0 for another word. */
+  function monthOf(word) {
+    const w = word.toLowerCase(); const i = MONTH_NAMES.findIndex((full) => full.startsWith(w)) + 1;
+    return i < 1 && w === "sept" ? 9 : i;
+  }
+  /** "Nov 20", "Nov 20 2026", "November 20, 2026", "20 Nov", "20 Nov 2026" [+ time]; without a year the next such day from now. */
+  function namedDate(text, now) {
+    const s = text.replace(/,/g, " ").replace(/\s+/g, " ");
+    const mdy = /^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?(?: (.+))?$/i.exec(s);
+    const dmy = mdy ? null : /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,9})\.?(?: (\d{4}))?(?: (.+))?$/i.exec(s);
+    const m = mdy || dmy; if (!m) return null;
+    const mo = monthOf(mdy ? m[1] : m[2]), d = +(mdy ? m[2] : m[1]); if (mo < 1) return null;
+    const t = m[4] ? parseTime(m[4]) : null; if (m[4] && !t) return null;
+    // a year-less date already behind "now" means next year's occurrence
+    const behind = mo < now.getMonth() + 1 || (mo === now.getMonth() + 1 && d < now.getDate());
+    return result(m[3] ? +m[3] : now.getFullYear() + (behind ? 1 : 0), mo, d, t, null);
+  }
+
   /**
    * Parse a date / datetime cell.
    *  order: "YMD" | "DMY" | "MDY" (for numeric, non-ISO dates)
@@ -141,64 +187,11 @@ globalThis.ImportRead = (() => {
    */
   function parseDate(raw, order = "YMD", opts = {}) {
     if (raw == null) return null;
-    let s = String(raw).trim();
+    const s = extendedISO(String(raw).trim());
     if (!s || /^null$/i.test(s)) return null;
-    // ISO-8601 basic format (Taskwarrior export: 20261118T170000Z) is read as the extended one
-    const basic = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})?(Z|[+-]\d{2}:?\d{2})?$/i.exec(s);
-    if (basic) s = `${basic[1]}-${basic[2]}-${basic[3]}T${basic[4]}:${basic[5]}${basic[6] ? ":" + basic[6] : ""}${basic[7] || ""}`;
-    // ISO / SQL style
-    let m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)?)?\s*(Z|[+-]\d{2}(?::?\d{2})?)?$/i.exec(s);
-    if (m) {
-      const t = m[4] !== undefined ? { h: +m[4], mi: +m[5], s: m[6] ? +m[6] : 0, ms: m[7] ? Math.floor(+("0." + m[7]) * 1000) : 0 } : null;
-      if (t && (t.h > 23 || t.mi > 59 || t.s > 59)) return null;
-      let off = null;
-      if (m[8] && t) {
-        if (/^z$/i.test(m[8])) off = 0;
-        else {
-          const z = /^([+-])(\d{2}):?(\d{2})?$/.exec(m[8]);
-          off = (z[1] === "-" ? -1 : 1) * (+z[2] * 60 + (z[3] ? +z[3] : 0));
-        }
-      }
-      return result(+m[1], +m[2], +m[3], t, off, opts.tz);
-    }
-    // numeric with separators
-    if (opts.numeric !== false) {
-      m = /^(\d{1,4})[\/.\-](\d{1,2})[\/.\-](\d{1,4})\.?(?:(?:\s+(?!\s)|T|,\s*(?!\s))(.+))?$/.exec(s);
-      if (m) {
-        let y, mo, d;
-        const a = m[1], b = +m[2], c = m[3];
-        if (a.length === 4 || order === "YMD") { y = +a; mo = b; d = +c; }
-        else if (order === "DMY") { d = +a; mo = b; y = +c; }
-        else { mo = +a; d = b; y = +c; }
-        if (y < 100) y += 2000;
-        let t = null;
-        if (m[4]) { t = parseTime(m[4]); if (!t) return null; }
-        return result(y, mo, d, t, null);
-      }
-    }
-    // month names: "Nov 20", "Nov 20 2026", "November 20, 2026", "20 Nov", "20 Nov 2026" [+ time]
-    s = s.replace(/,/g, " ").replace(/\s+/g, " ");
-    m = /^([a-z]{3,9})\.? (\d{1,2})(?:st|nd|rd|th)?(?: (\d{4}))?(?: (.+))?$/i.exec(s);
-    let mo, d, y, rest, word;
-    if (m) { word = m[1]; d = +m[2]; y = m[3]; rest = m[4]; }
-    else {
-      m = /^(\d{1,2})(?:st|nd|rd|th)? ([a-z]{3,9})\.?(?: (\d{4}))?(?: (.+))?$/i.exec(s);
-      if (!m) return null;
-      word = m[2]; d = +m[1]; y = m[3]; rest = m[4];
-    }
-    word = word.toLowerCase();
-    mo = MONTH_NAMES.findIndex((full) => full.startsWith(word)) + 1;
-    if (mo < 1 && word === "sept") mo = 9;
-    if (mo < 1) return null;
-    let t = null;
-    if (rest) { t = parseTime(rest); if (!t) return null; }
-    if (!y) {
-      const now = opts.now || new Date();
-      y = now.getFullYear();
-      // a year-less date already behind "now" means next year's occurrence
-      if (mo < now.getMonth() + 1 || (mo === now.getMonth() + 1 && d < now.getDate())) y++;
-    }
-    return result(+y, mo, d, t, null);
+    const iso = ISO.exec(s); if (iso) return isoDate(iso, opts.tz);
+    const num = opts.numeric !== false && NUMERIC.exec(s); if (num) return numericDate(num, order);
+    return namedDate(s, opts.now || new Date());
   }
 
   /** Parse an ISO-8601 duration ("-PT15M", "P0DT9H0M0S") to minutes. */
