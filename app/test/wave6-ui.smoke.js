@@ -91,6 +91,18 @@ const T = async (id, fn, o = {}) => {
     ok(it.kit !== "Refresh the kitchen" && it.proj.includes(it.kit) && !!it.step, "titles and checklist items come from the language catalogue " + JSON.stringify(it));
   });
 
+  /* W6U-04b: an edit that can't be saved keeps the sandbox shut (it would be lost behind the samples); the other edits are saved */
+  await T("W6U-04b", async ({ p, ev, ok }) => {
+    const r = await ev(() => {
+      const a = createTask({ title: "Fails" }), b = createTask({ title: "Saves" }), put = Store.put, saved = [], told = [];
+      Hooks.on("save:failed", x => told.push(x.where)); a.notes = b.notes = "typed"; saveTaskSoon(a); saveTaskSoon(b);
+      Store.put = function (coll, t) { if (t.id === a.id) throw new Error("full"); saved.push(t.title); return put.apply(this, arguments); };
+      W5BUI.enterSandbox(); const shut = !W5BUI.sandbox; Store.put = put; W5BUI.enterSandbox(); const open = !!W5BUI.sandbox; ACT["w5b-sb-exit"]();
+      return { saved, told, shut, open };
+    });
+    ok(r.shut && r.told.includes("sandbox"), "it stays shut and the error is told: " + JSON.stringify(r)); ok(r.saved.includes("Saves"), "the other edit is saved"); ok(r.open, "it opens once every edit is saved");
+  });
+
   /* W6U-05 TickTick #116: holidays and lunar dates in the calendar */
   await T("W6U-05", async ({ p, ev, ok, go }) => {
     await ev(() => Lazy.load("calendar")); // holidays and lunar dates: the calendar page's Lazy group

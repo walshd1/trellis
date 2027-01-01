@@ -33,8 +33,9 @@
     if (W.sandbox) return;
     if (typeof _syncInFlight !== "undefined" && _syncInFlight) { toast(IT("sbWait", "A sync is running. Try again in a moment.")); return; }
     leaveOwn();
-    try { if (typeof debTimers !== "undefined") Object.keys(debTimers).forEach(id => { if (S.tasks[id]) saveTask(S.tasks[id]); }); } catch (e) {}
-    try { const c = TS() && TS().current; if (c && c.flush) c.flush(); } catch (e) {}
+    const bad = e => reportSaveError(e, "sandbox");
+    if (savePending(bad)) return; // the edits still open would be lost behind the samples: the error says so, and the page stays
+    try { const c = TS() && TS().current; if (c && c.flush) Promise.resolve(c.flush()).catch(bad); } catch (e) { bad(e); }
     W.sandbox = true; // Sandbox.active (js/core/core-persist.js): what the stores, sync and backups check
     W.realStore = Sandbox.useStore(NOOP_STORE);
     try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) {}
