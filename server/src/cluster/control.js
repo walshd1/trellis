@@ -67,6 +67,7 @@ const nodeNet = require("node:net");
 const { createMap, validateMap, NODE_RE, NS_RE, cleanUrl } = require("./map");
 const net = require("./net");
 const { createHealth } = require("./health");
+const { createClusterApi } = require("./control-api");
 const { createFileLock, createLeaseLock } = require("./lock");
 const { safeJsonParse, createLimiter, ipKey } = require("../security");
 const { writeDurable, readState, writeState } = require("../durable-file");
@@ -583,85 +584,8 @@ function createControl({ cfg, logger = null, app = null, bus = null }) {
   const isMine = () => st.leader;
   const notLeader = res => send(res, 503, { error: "this control node is not the leader", code: "not_leader" }, { "Retry-After": "2" });
 
-  async function clusterApi(req, res, url, actor) {
-    const p = url.pathname; const M = req.method; const q = url.searchParams;
-    if (p === "/cluster/mirror" && M === "GET") {
-      if (!isMine()) return notLeader(res);
-      let admin = null; try { admin = fs.readFileSync(path.join(cfg.dataDir, "_admin.json"), "utf8"); } catch (e) { admin = null; }
-      return send(res, 200, { map: map().toJSON(), moves, admin, limits: limitsSnapshot() });
-    }
-    if (!isMine()) return notLeader(res);
-    if (p === "/cluster/map" && M === "GET") {
-      if (!q.has("since")) return send(res, 200, { map: map().toJSON() });
-      const since = Number(q.get("since")); const wait = Math.min(25, Math.max(0, Number(q.get("wait")) || 0)) * 1000;
-      let ops = Number.isSafeInteger(since) ? map().since(since) : null;
-      if (ops && !ops.length && wait) {
-        let closed = false; req.on("close", () => { closed = true; });
-        await store.wait(since, wait);
-        if (closed) return res.destroy();
-        if (!st.leader) return notLeader(res);
-        ops = map().since(since);
-      }
-      return ops ? send(res, 200, { version: map().version, ops: ops.slice(0, 20000) }) : send(res, 200, { map: map().toJSON() });
-    }
-    if (p === "/cluster/place" && M === "POST") return send(res, 200, place(await readBody(req)));
-    if (p === "/cluster/counters" && M === "POST") return send(res, 200, counterOps(await readBody(req, 64 * 1024)));
-    if (p === "/cluster/abuse" && M === "POST") return send(res, 200, abuseOp(await readBody(req, 64 * 1024)));
-    if (p === "/cluster/status" && M === "GET") return send(res, 200, statusView());
-    if (p === "/cluster/history" && M === "GET") return send(res, 200, { version: map().version, history: map().history(Math.min(1000, Number(q.get("n")) || 100)).map(o => Object.assign({}, o, o.ns ? { ns: o.ns.slice(0, 12) } : {})) });
-    if (p === "/cluster/init" && M === "POST") return send(res, 200, await init(await readBody(req), actor));
-    if (p === "/cluster/nodes" && M === "POST") {
-      const b = await readBody(req); const id = String(b.id || "");
-      const o = commit({ op: "node.add", node: id, set: { url: b.url, standby: b.standby || null, weight: b.weight === undefined ? 1 : Number(b.weight), dedicated: b.dedicated === true, state: b.state || "active" } }, actor);
-      health.check().catch(() => {});
-      return send(res, 200, { ok: true, version: o.version, node: map().node(id) });
-    }
-    const nm = /^\/cluster\/nodes\/([a-z0-9][a-z0-9-]{0,31})$/.exec(p);
-    if (nm && M === "POST") {
-      const b = await readBody(req); const set = {};
-      for (const k of ["url", "standby", "weight", "state", "dedicated"]) if (b[k] !== undefined) set[k] = b[k];
-      const o = commit({ op: "node.set", node: nm[1], set }, actor); health.check().catch(() => {});
-      return send(res, 200, { ok: true, version: o ? o.version : map().version, node: map().node(nm[1]) });
-    }
-    if (nm && M === "DELETE") {
-      // libraries the node holds but hasn't reported yet are placed first, so the map's "still holds libraries" rule sees
-      // them; a node that can't be asked is removed only with ?force=1 (it is gone, its libraries come from backups)
-      if (map().node(nm[1])) {
-        try { const k = await placeHeld(nm[1]); if (k) audit("cluster.place", { node: nm[1], libraries: k, reason: "remove", actor }); }
-        catch (e) { if (!/[?&]force=1(&|$)/.test(req.url || "")) return send(res, 409, { error: "node " + nm[1] + " can't be asked which libraries it holds; drain it, or remove it with ?force=1 if it is gone for good", code: "node_unreachable" }); }
-      }
-      const o = commit({ op: "node.remove", node: nm[1] }, actor); return send(res, 200, { ok: true, version: o ? o.version : map().version });
-    }
-    if (p === "/cluster/weight" && M === "POST") {
-      const b = await readBody(req); const o = commit({ op: "ns.weight", ns: String(b.ns || ""), weight: b.weight === null ? null : Number(b.weight) }, actor);
-      return send(res, 200, { ok: true, version: o ? o.version : map().version });
-    }
-    if (p === "/cluster/moves" && M === "GET") return send(res, 200, { queue: moves.queue.map(moveView), done: moves.done.map(moveView) });
-    if (p === "/cluster/moves" && M === "POST") {
-      const b = await readBody(req); const prefix = String(b.prefix || "").toLowerCase(); const to = String(b.to || "");
-      if (!/^[a-f0-9]{1,64}$/.test(prefix)) throw Object.assign(new Error("prefix must be 1 to 64 hex digits of a namespace"), { status: 400 });
-      if (!map().node(to)) throw Object.assign(new Error("no node " + to), { status: 404 });
-      const matches = map().entries().filter(([ns]) => ns.startsWith(prefix));
-      if (!matches.length) throw Object.assign(new Error("no placed namespace starts with " + prefix), { status: 404, code: "no_match" });
-      const limit = Math.min(10000, Math.max(1, Number(b.max) || 1000));
-      if (matches.length > limit) throw Object.assign(new Error(`${matches.length} namespaces match; give a longer prefix or max`), { status: 409, code: "too_many" });
-      const queued = []; for (const [ns] of matches) { const mv = enqueue(ns, to, "move", actor); if (mv) queued.push(mv.id); }
-      return send(res, 200, { queued, matched: matches.length });
-    }
-    const mm = /^\/cluster\/moves\/(mv_[A-Za-z0-9_-]{12})\/cancel$/.exec(p);
-    if (mm && M === "POST") {
-      const mv = moves.queue.find(m => m.id === mm[1]);
-      if (!mv) return send(res, 404, { error: "no such queued move" });
-      if (mv.phase !== "queued") return send(res, 409, { error: "the move is running; it finishes or fails on its own", code: "running" });
-      finish(mv, "cancelled", "cancelled by " + actor); return send(res, 200, { ok: true });
-    }
-    if (p === "/cluster/drain" && M === "POST") { const b = await readBody(req); return send(res, 200, await drain(String(b.node || ""), actor)); }
-    if (p === "/cluster/rebalance" && M === "POST") {
-      const b = await readBody(req); const max = Math.min(1000, Math.max(1, Number(b.maxMoves) || 10));
-      return send(res, 200, rebalance(max, actor));
-    }
-    return send(res, 404, { error: "not found" });
-  }
+  /** The /cluster/… routes (src/cluster/control-api.js); their callers below have checked the node token or the administrator. */
+  const clusterApi = createClusterApi({ cfg, store, st, health, moves: () => moves, send, readBody, notLeader, audit, commit, place, counterOps, abuseOp, statusView, moveView, limitsSnapshot, init, placeHeld, enqueue, finish, drain, rebalance });
 
   /* ---------- admin across nodes ---------- */
   const ADMIN_NODE = /^\/admin\/api\/(libraries|devices|spaces|accounts)(\/|$)/;
