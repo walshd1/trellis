@@ -224,7 +224,7 @@ function must(family, v, spec, opts) {
    listed takes nothing. Every channel and its senders: docs/SECURITY-MODEL.md "Known senders". */
 /** @type {Record<string, string>} */
 const SENDERS = { "sw.message": "page", "sw.control": "page", "sw.pwa": "worker", "sw.openTask": "worker", "bc.changes": "tab", "bc.lock": "tab", "bc.atrest": "tab", "bc.trello": "tab",
-  "native.capture": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
+  "native.capture": "shell", "native.activity": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
 /** Whether the event e of a channel comes from its known sender. @param {string} family @param {any} e */
 function known(family, e) {
   const G = /** @type {any} */ (globalThis), who = Object.hasOwn(SENDERS, family) ? SENDERS[family] : "";

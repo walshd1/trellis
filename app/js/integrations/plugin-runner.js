@@ -39,8 +39,10 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
   const NO_NET_CSP = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'">`;
   // The page's CSP has no 'unsafe-inline' (app/index.html): the bridge and the plug-in's code sit in inert <script data-plg>
   // blocks and this one fixed loader (its sha256 is in that policy; test/csp-hashes.test.js) runs each, in order, as a blob:
-  // script with the loader's nonce.
-  const FRAME_LOADER = "(function(){var n=document.currentScript.nonce;[].forEach.call(document.querySelectorAll('script[data-plg]'),function(t){var s=document.createElement('script');s.src=URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'}));s.async=false;if(n)s.nonce=n;document.body.appendChild(s)})})()";
+  // script with the loader's nonce. It does nothing outside a sandbox: the policy lets this text run anywhere on the page, so
+  // planted markup could otherwise use it to run its own <script data-plg> (test/no-code.smoke.js). Inside, the frame
+  // may build its own page as it likes (the page's rule for text, js/security/no-code.js, is inherited and answered here).
+  const FRAME_LOADER = "(function(){if(self.origin!=='null')return;var i=function(x){return x};if(self.trustedTypes)trustedTypes.createPolicy('default',{createHTML:i,createScript:i,createScriptURL:i});var n=document.currentScript.nonce;[].forEach.call(document.querySelectorAll('script[data-plg]'),function(t){var s=document.createElement('script');s.src=URL.createObjectURL(new Blob([t.textContent],{type:'text/javascript'}));s.async=false;if(n)s.nonce=n;document.body.appendChild(s)})})()";
   // Without "network" the plug-in's code runs in a dedicated worker the frame starts, not in the frame itself: a worker has no
   // WebRTC (RTCPeerConnection would reach a STUN / TURN server the CSP doesn't govern), no DOM to make a fresh frame or
   // document from, and can't navigate the frame to one. The frame keeps only this relay (calls up, answers and events down);
@@ -71,7 +73,7 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     stopPlugin(pl.id);
     const f = document.createElement("iframe"); f.setAttribute("sandbox", "allow-scripts"); f.setAttribute("title", IT("plgFrame", "Plugin {name}", { name: pl.name })); f.dataset.plugin = pl.id; f.referrerPolicy = "no-referrer";
     const perms = pl.pkg && Array.isArray(pl.pkg.permissions) ? pl.pkg.permissions.map(String) : null;
-    f.srcdoc = srcdoc(pl.code, perms); host().appendChild(f);
+    NoCode.frame(f, srcdoc(pl.code, perms)); host().appendChild(f);
     running[pl.id] = { frame: f, commands: [], calls: 0, windowStart: Date.now(), adds: 0, name: pl.name, perms };
   }
   function stopPlugin(id) { const r = running[id]; if (r) { r.frame.remove(); delete running[id]; } }

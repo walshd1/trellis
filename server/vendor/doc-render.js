@@ -280,7 +280,7 @@ input,textarea,select{font:inherit;padding:8px 10px;border:1px solid var(--line)
 .board{overflow:auto;max-height:85vh;border:1px solid var(--line);border-radius:8px;margin:1em 0}.board img{display:block;max-width:none;border-radius:0}`;
 function page(o) {
   const n = o.nonce ? ` nonce="${esc(o.nonce)}"` : "";
-  return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;
+  return `<!doctype html><html lang="${esc(o.lang || "en")}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>${esc(o.title || "Untitled")}</title><style${n}>${CSS}</style></head><body><main><h1 class="title">${esc(o.title || "Untitled")}</h1>${o.updated ? `<p class="meta">${esc(o.updated)}</p>` : ""}${o.bodyHTML || ""}${o.footer === false ? "" : `<footer>${esc(o.footer || "Published with Trellis")}</footer>`}</main></body></html>`;
 }
 
 return { render, page, table, form, board, esc, safeHref, safeImg, safeSvg, slug, CSS, FIELD_TYPES, MAX_IMG };

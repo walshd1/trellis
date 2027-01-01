@@ -5,6 +5,7 @@
    Chromium's fake microphone, so other engines skip those checks (a "skip - <id>: needs Chromium" line).
    Run: node app/test/wave10-ai.smoke.js [id-regex] */
 "use strict";
+const { addScript } = require("./browser-lib.js");
 const { skip } = require("./skip-lib.js"); // a skip prints SKIP and fails under TRELLIS_NO_SKIP=1
 const { onlyIds, browserType, isChromium, launchOptions, grantClipboard, skipChromiumOnly, until, settle, saveShot } = require("./browser-lib.js");
 const path = require("path");
@@ -282,7 +283,7 @@ const lastPdfBytes = ev => ev(() => W9P.lastFile && Array.from(W9P.lastFile.byte
 
   /* W10A-08 (AppFlowy 21): link preview cards in the desktop app without a sync server (platform HTTP). */
   await T("W10A-08", async ({ p, ev, wait, ok, go }) => {
-    for (const f of ["platform-pure.js", "platform-ics.js", "platform-ai.js", "platform.js"]) await p.addScriptTag({ url: "file://" + path.resolve(__dirname, "../js/platform", f) });
+    for (const f of ["platform-pure.js", "platform-ics.js", "platform-ai.js", "platform.js"]) await addScript(p, "file://" + path.resolve(__dirname, "../js/platform", f));
     await settle(p);
     ok(await ev(() => typeof TrellisPlatform !== "undefined" && TrellisPlatform.env().app), "desktop build (platform layer present)");
     const id = await ev(() => AFP.create({ title: "Links", body: '[Example](https://news.example.com/story "card")\n\n[Local](http://192.168.1.10/admin "card")' }).id);

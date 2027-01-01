@@ -177,6 +177,7 @@
  * every piece of markup to match. The vm tests of the html tag are app/test/html-tag.test.js.
  * Run: node app/test/html-tag.smoke.js   (ONLY=HT-15 runs one). */
 "use strict";
+const { addScript } = require("./browser-lib.js");
 const path = require("path");
 const { suite } = require("./smoke-lib.js");
 const { poll } = require("./wait-lib.js");
@@ -2953,13 +2954,15 @@ const compare = async (p, ev, ok, which, files) => {
   if (pre) await ev(pre); // state a file captures when it loads, put back for its second copy
   const hooks = files[0].startsWith("edgeless-") ? await ev(EDG_HOOKS.before) : null;
   for (const f of files) {
-    if (!LOAD_AS[f]) { await p.addScriptTag({ url: fixture(f, p) }); continue; }
+    if (!LOAD_AS[f]) { await addScript(p, fixture(f, p)); continue; }
     const src = LOAD_AS[f](require("fs").readFileSync(path.join(__dirname, "fixtures", "html-tag", f + ".before.js"), "utf8"));
-    await ev(code => new Promise((res, rej) => { const s = document.createElement("script"); s.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); s.onload = res; s.onerror = rej; document.head.appendChild(s); }), src); // the page's CSP allows blob: scripts, not inline ones
+    await ev(code => new Promise((res, rej) => { const s = document.createElement("script"); const u = URL.createObjectURL(new Blob([code], { type: "text/javascript" })); s.src = window.trustedTypes ? trustedTypes.createPolicy("dompurify", { createScript: x => x, createScriptURL: x => x }).createScriptURL(u) : u; s.onload = res; s.onerror = rej; document.head.appendChild(s); }), src); // the page's CSP allows blob: scripts, not inline ones
   }
   if (hooks) await ev(EDG_HOOKS.after, hooks);
   if (files.includes("home-widgets")) await ev(([k, a]) => { PLH.kinds.splice(k - 1, 1); AFTER.splice(a - 1, 1); }, k0);
   const before = await stable(ev, snap, [pid, which]);
+  // the slides page has carried a script ban since (js/security/no-code.js, no-code.test.js NCU-05); the rest is compared as it is
+  if (now.deck) now.deck = now.deck.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, "");
   const keys = Object.keys(now);
   ok(keys.length > 8 && keys.join() === Object.keys(before).join(), `${keys.length} pieces of markup rendered both ways`);
   const diff = keys.filter(k => now[k] !== before[k]);

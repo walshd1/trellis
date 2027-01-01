@@ -143,7 +143,7 @@
     else {
       const rt = await c.match(KEY("runtime")); if (!rt) throw notReady();
       for (const k of m.files || []) { const r = await c.match(KEY(k)); if (r) files[k.slice(6)] = await r.arrayBuffer(); }
-      url = URL.createObjectURL(new Blob([await rt.arrayBuffer()], { type: "text/javascript" })); worker = new Worker(url);
+      url = NoCode.codeUrl(await rt.arrayBuffer()); worker = new Worker(url);
     }
     const mb = await model.arrayBuffer(); const waits = new Map();
     const e = { id, worker, waits, language: m.language || "multi" };

@@ -10,6 +10,7 @@
    No network: every http(s) request is aborted, and marked + DOMPurify come from node_modules.
    Run: NODE_PATH=node_modules node app/test/net-sec.smoke.js   (ONLY=NS-02 runs one, ONLY=NS-0* a group: test/smoke-lib.js) */
 "use strict";
+const { addScript } = require("./browser-lib.js");
 const { suite } = require("./smoke-lib.js"); // the shared runner: blocked network (p.blocked), page errors fail a case
 const path = require("path");
 const ROOT = path.resolve(__dirname, "..");
@@ -65,7 +66,7 @@ run(async () => {
   await T("NS-03", async ({ p, ev, ok }) => {
     const purify = lib("dompurify/dist/purify.min.js", "dompurify/dist/purify.js"), marked = lib("marked/marked.min.js", "marked/lib/marked.umd.js");
     ok(!!(purify && marked), "marked and DOMPurify found in node_modules");
-    await p.addScriptTag({ url: "file://" + purify }); await p.addScriptTag({ url: "file://" + marked }); // a file: URL, not inline: the page CSP has no 'unsafe-inline'
+    await addScript(p, "file://" + purify); await addScript(p, "file://" + marked); // a file: URL, not inline: the page CSP has no 'unsafe-inline'
     const { emailToTask } = require(path.join(ROOT, "..", "server", "src", "email-in.js"));
     const text = "Agenda attached ![logo](https://track.example/p.gif?u=me)\nand <img src=\"https://track.example/q.gif\"> thanks";
     const f = emailToTask({ subject: "Meeting", text, from: "Eve <eve@example.com>" });

@@ -32,7 +32,9 @@
         "img-src": "'self' data: blob: https:",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "base-uri": "'none'",
-        "form-action": "'self'"
+        "form-action": "'self'",
+        "require-trusted-types-for": "'script'",
+        "trusted-types": "default dompurify 'allow-duplicates'"
       },
       "freezePrototype": false
     }

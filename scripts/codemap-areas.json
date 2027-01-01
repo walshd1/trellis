@@ -1445,6 +1445,9 @@
    "area": "security",
    "note": "From js/wave11-sec.js (step 3). Redaction. Loads before sanitizer.js (wave11-sec.js had it third): the safety net started at the end of that file reads its state; it creates window.W11X, the merged test hook."
   },
+  "js/security/no-code.js": {
+   "area": "security"
+  },
   "js/security/sanitizer.js": {
    "area": "security",
    "note": "From js/wave11-sec.js (step 3). Sanitizer; TrellisSanitize stays. Adds the first Pipes \"md:out\" stage (SECURITY, before js/security/client-hardening.js's, by load order; step 5, batch 7) and starts the DOM safety net at its end, as wave11-sec.js did at its end."
@@ -1575,6 +1578,9 @@
   "js/tasks/rich-notes.js": {
    "area": "tasks",
    "note": "From js/wave5-big.js (step 3), at its slot in section order. The background photo sync (VK-P06) goes with section 7 here; js/settings/list-backgrounds.js (wave7-data.js's photos) loads later."
+  },
+  "js/projects/bookmark-run.js": {
+   "area": "projects"
   },
   "js/projects/bookmarks.js": {
    "area": "projects",

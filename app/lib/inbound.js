@@ -148,7 +148,7 @@ function must(family, v, spec, opts) {
   throw { code: "bad_input", message: "Trellis refused data it received (" + family + (r.path ? ": " + r.path : "") + ").", path: r.path, reason: r.code };
 }
 const SENDERS = { "sw.message": "page", "sw.control": "page", "sw.pwa": "worker", "sw.openTask": "worker", "bc.changes": "tab", "bc.lock": "tab", "bc.atrest": "tab", "bc.trello": "tab",
-  "native.capture": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
+  "native.capture": "shell", "native.activity": "shell", "native.deeplink": "shell", "native.oauth": "shell" };
 function known(family, e) {
   const G = (globalThis), who = Object.hasOwn(SENDERS, family) ? SENDERS[family] : "";
   if (who === "shell") return true;

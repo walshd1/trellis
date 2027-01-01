@@ -368,6 +368,15 @@ function sourceUrl(url, dir = appDir(), to = appUrl()) {
   if (dir && f.startsWith(APP_SRC + path.sep) && !f.startsWith(path.join(APP_SRC, "test") + path.sep) && fs.existsSync(path.join(dir, path.relative(APP_SRC, f)))) return mapAppUrl("file://" + f, to);
   return f.startsWith(repo + path.sep) ? to.replace(/\/$/, "") + "/__repo/" + path.relative(repo, f).split(path.sep).map(encodeURIComponent).join("/") : url;
 }
+/** Load a script of the suite's own (a fixture, test data, the packaged app's platform files) into page p. The page's rule
+ *  for text (js/security/no-code.js) refuses addresses outside the app, so this gives the address a pass of its own, which
+ *  only code that already runs in the page can do; the CSP below it still applies. */
+function addScript(p, url) {
+  return p.evaluate(u => new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = window.trustedTypes ? trustedTypes.createPolicy("dompurify", { createScriptURL: x => x }).createScriptURL(u) : u;
+    s.onload = () => res(); s.onerror = () => rej(new Error("addScript: " + u)); document.head.appendChild(s);
+  }), sourceUrl(url));
+}
 /** The path of url relative to the app the suites open (app/ over file://, or the served build), without query or hash;
  *  null for any other URL. */
 function appPath(url, base = appUrl()) {
@@ -459,4 +468,4 @@ async function saveShot(page, name, opts = {}) {
   return file;
 }
 
-module.exports = { onlyIds, saveShot, until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };
+module.exports = { addScript, onlyIds, saveShot, until, value, poll, settle, lazyIdle, vendorFile, name, browserType, isChromium, launchOptions, grantClipboard, clipboardStandIn, firePaste, skipChromiumOnly, select, ENGINES, CROSS_BROWSER, ALL_ROWS, onLoad, chromiumOnly, stripGuarded, crossEligible, BUNDLE_SKIP, BUILD_SKIP, buildSkip, appDir, appUrl, mapAppUrl, appPath, bundled, serveApp, servedFile, servedRoute, sourceUrl };

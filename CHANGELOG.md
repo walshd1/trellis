@@ -14,6 +14,8 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 - **Encrypted shared spaces:** a member made read-only while a change was waiting to be sent could no longer sync.
 - **Status page:** an edit that is refused no longer changes the title, and `constructor` is no impact.
 - **Workspace settings:** a calendar setting that is not an object is answered 400, not 500.
+- **Nothing you type, import or sync can run as code:** in browsers with Trusted Types the browser itself now refuses to turn
+  text into a script, whichever part of Trellis shows it; exported HTML pages carry the same ban.
 - **Every message channel knows its senders:** the app, its service worker, the desktop windows and the server's message bus each
   refuse a message from anyone who is not on the channel's list. Servers that share a message bus must all run this version: a
   message without a sender is refused.

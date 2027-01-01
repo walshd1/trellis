@@ -15,6 +15,7 @@
  * Budgets: test/perf-budget.json. A metric fails when it exceeds its budget by more than 20% (PERF_TOLERANCE, default 0.2).
  * PERF_QUICK=1 shrinks the soak to 20 s (for development). Exit code 1 when a budget is exceeded. */
 "use strict";
+const { addScript } = require("./browser-lib.js");
 const { chromium } = require("playwright");
 const path = require("path");
 const fs = require("fs");
@@ -93,7 +94,7 @@ function startupWeight() { return require("../../scripts/startup-metrics.js").we
     await ctx.addInitScript(() => { window.TRELLIS_PLATFORM = "pwa"; window.TRELLIS_PLATFORM_AUTOSYNC = false; });
     const p = await ctx.newPage(); watch(p, "data"); await block(p);
     await p.goto(h.base + "/index.html#trash"); await readyPage(p);
-    await p.addScriptTag({ url: h.base + "/test/perf-data.js" }); // served from app/ (the page CSP allows same-origin scripts only)
+    await addScript(p, h.base + "/test/perf-data.js"); // served from app/ (the page CSP allows same-origin scripts only)
     const t0 = Date.now();
     const stats = await p.evaluate(async () => {
       const d = PerfData.generate({ now: new Date() }); const st = TrellisStorage.current;

@@ -326,6 +326,30 @@ first-party services Trellis calls (accounts, attachments, docs publishing, sign
 SafeJSON's limits and per-field checks, not declared shapes. Integration answers get the generic shape, not one per
 provider. Pasted HTML relies on DOMPurify and the sanitiser above, not on a shape.
 
+#### Input never runs
+
+Notes, imports, synced records, links, answers from other services and everything else that comes from outside is text. It is
+shown, never run. Renderers escape it and the sanitiser cleans rich text (the rows above); under both lies one rule that does
+not depend on a renderer being right, because the browser applies it wherever text would become code
+(`require-trusted-types-for 'script'` in the page's, the server's and the desktop shell's policy; `app/js/security/no-code.js`):
+
+| Where | What is let through |
+| --- | --- |
+| HTML written into the page | the same markup without scripts, `on…` handlers, `srcdoc`, script links, `<base>` and `<meta http-equiv>`; markup that holds none of these is not changed |
+| Text as a script (`eval`, string timers, `on…` attributes, script text) | nothing |
+| Script and worker addresses | the app's own script files and the pinned library files; a `blob:` only when the app's own code made it with `NoCode.codeUrl` |
+| A whole document in a frame (HTML preview, AI mock-up, plug-in) | only through `NoCode.frame`, which refuses a frame that is not sandboxed or could reach this page |
+
+The page's policy allows the plug-in loader by its hash, so its text would run wherever it was planted; it now does nothing
+outside a sandboxed frame. Pages written for the person to keep (HTML export, slides) carry a policy without scripts.
+
+What runs on purpose, and who decides: a plug-in's code, in its own sandboxed frame, after the person added and allowed that
+exact code on this device (section 6); a speech runtime the person chose, checked by its SHA-256; a project bookmark's
+command, in the desktop app, after a question that shows the exact command each time. None of them starts from a note.
+A browser without Trusted Types (before Safari 26 and Firefox 148) keeps the other layers: the CSP without inline scripts and
+`eval`, the sanitiser and the DOM safety net.
+Tests: `app/test/no-code.smoke.js`, `app/test/no-code.test.js`, `app/test/csp-hashes.test.js`, `app/test/fuzz-sanitizer.smoke.js`.
+
 #### Known senders
 
 A message's shape says nothing about who sent it, so each channel also names its senders, in code, and refuses anyone else

@@ -308,7 +308,7 @@ const PLG = {
     const h = await ev(() => notesMarkdownHTML("**bold** <img src=x onerror=alert(1)> [x](javascript:alert(1))"));
     ok(/<strong>bold<\/strong>/.test(h) && !/<img/i.test(h) && !/href="javascript:/i.test(h), "notes still render safely without the CDN library (built-in renderer)");
     // CSP: a script from a host outside the allow-list is blocked before any request
-    const v = await ev(() => new Promise(res => { document.addEventListener("securitypolicyviolation", e => res(e.violatedDirective + " " + e.blockedURI), { once: true }); const s = document.createElement("script"); s.src = "https://evil.example/x.js"; document.head.appendChild(s); setTimeout(() => res(""), 1500); }));
+    const v = await ev(() => new Promise(res => { document.addEventListener("securitypolicyviolation", e => res(e.violatedDirective + " " + e.blockedURI), { once: true }); const s = document.createElement("script"); const u = "https://evil.example/x.js"; s.src = window.trustedTypes ? trustedTypes.createPolicy("dompurify", { createScript: x => x, createScriptURL: x => x }).createScriptURL(u) : u; /* past the page's rule for text (no-code.smoke.js), to see that the CSP refuses it too */ document.head.appendChild(s); setTimeout(() => res(""), 1500); }));
     ok(/^script-src/.test(v) && /evil\.example/.test(v), "CSP blocks a script from an unlisted host: " + v);
     // dynamic loads: KaTeX and Mermaid carry SRI
     await ev(() => { const id = AFP.create({ title: "Math", body: "$$\nE=mc^2\n$$" }).id; go("page-" + id); });
@@ -331,7 +331,7 @@ const PLG = {
   await T("RTC-03d", async ({ ev, ok, wait }) => {
     const boot = await ev(() => ({ v: window.__cspv.slice(), theme: document.documentElement.dataset.theme || "", w13d: typeof W13D === "object" && typeof W13D.safeHref === "function" }));
     ok(boot.v.length === 0 && boot.theme === "dark" && boot.w13d, "the app starts without a CSP violation and both inline scripts ran: " + JSON.stringify(boot));
-    const inj = await ev(() => new Promise(res => { const s = document.createElement("script"); s.textContent = "window.__inl=1"; document.head.appendChild(s); setTimeout(() => res({ ran: !!window.__inl, v: window.__cspv.map(e => e.split(" ")[0]) }), 300); }));
+    const inj = await ev(() => new Promise(res => { const s = document.createElement("script"); const c = "window.__inl=1"; s.textContent = window.trustedTypes ? trustedTypes.createPolicy("dompurify", { createScript: x => x, createScriptURL: x => x }).createScript(c) : c; document.head.appendChild(s); setTimeout(() => res({ ran: !!window.__inl, v: window.__cspv.map(e => e.split(" ")[0]) }), 300); }));
     ok(!inj.ran && inj.v.some(d => /^script-src/.test(d)), "an injected inline script is refused: " + JSON.stringify(inj));
     const got = await ev(async () => { const before = window.__cspv.length; localStorage.setItem("trellis-plugins-v1", JSON.stringify({ enabled: true, list: [{ id: "pc", name: "c", on: true, code: "trellis.toast('plugin-ran')" }] })); const got = []; const t0 = window.toast; window.toast = function (m) { got.push(String(m)); return t0.apply(this, arguments); }; OrgPlugins.sync(); await new Promise(r => setTimeout(r, 1500)); window.toast = t0; return { got, v: window.__cspv.slice(before) }; });
     ok(got.got.some(m => /plugin-ran/.test(m)) && got.v.length === 0, "a plug-in runs under the policy, with no violation: " + JSON.stringify(got));
@@ -543,7 +543,7 @@ const PLG = {
       // a script injected later (inline, or a security file loaded again) can't add one either
       const errs = []; const onErr = e => errs.push(e.message); window.addEventListener("error", onErr);
       let csp = 0; const onCsp = () => csp++; document.addEventListener("securitypolicyviolation", onCsp); // the CSP refuses the inline one first
-      const s1 = document.createElement("script"); s1.textContent = "Pipes.claimSecurity().add('md:out', h => h + '<b>late</b>')"; document.head.appendChild(s1);
+      const s1 = document.createElement("script"); const c = "Pipes.claimSecurity().add('md:out', h => h + '<b>late</b>')"; s1.textContent = window.trustedTypes ? trustedTypes.createPolicy("dompurify", { createScript: x => x, createScriptURL: x => x }).createScript(c) : c; document.head.appendChild(s1);
       await new Promise(res => { const s2 = document.createElement("script"); s2.src = "js/security/client-hardening.js"; s2.onload = s2.onerror = res; document.head.appendChild(s2); });
       window.removeEventListener("error", onErr); document.removeEventListener("securitypolicyviolation", onCsp); o.csp = csp; o.injected = errs.length; // (file:// shows them as "Script error.": the messages are checked below)
       o.mdAfter = notesMarkdownHTML("<b>x</b> [l](javascript:alert(1))");

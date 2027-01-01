@@ -706,6 +706,11 @@ Make, IFTTT, Slack)*.
   Trellis. *Expect:* "You answered an e-mail" with its subject, once. Open a private browser window on Gmail. *Expect:*
   nothing. (Automated tests cover the rules and a real X11 window; Windows and macOS are only compiled in CI.)
 
+### D-07 The page's rule for text in the desktop windows
+- [ ] **D-07** On Windows, macOS and Linux, in the packaged app: start it, open a task, a page with a diagram and a PDF
+  attachment, and quick capture. Everything draws, and the developer console (a debug build) shows no "requires 'Trusted…'"
+  message (`app/js/security/no-code.js`; the browsers' engines are tested, the shells' own start-up scripts are not).
+
 ### M-01 Android build
 - [ ] **M-01**
 - **Prereqs:** JDK 21 and the Android SDK (Android Studio).
@@ -914,6 +919,7 @@ Trellis version: ______   Server version (/health): ______   Commit: ______   Da
 | D-04  |        |                 |                          |
 | D-05  |        |                 |                          |
 | D-06  |        |                 |                          |
+| D-07  |        |                 |                          |
 | M-01  |        |                 |                          |
 | M-02  |        |                 |                          |
 | M-03  |        |                 |                          |

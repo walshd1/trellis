@@ -738,7 +738,7 @@ const ImportFormats = (() => {
     const loneP = projects.filter(p => !p.areaId || !areas.some(a => a.id === p.areaId)).map(projHTML).join(""); if (loneP) body += `<section><h2>Projects</h2>${loneP}</section>`;
     const single = all.filter(t => !t.projectId && t.status !== "inbox" && (!t.areaId || !areas.some(a => a.id === t.areaId))); if (single.length) body += `<section><h2>Other tasks</h2>${ul(single)}</section>`;
     const title = opts.title || "Trellis tasks"; const when = opts.now ? fmt(opts.now, true).replace("T", " ") : "";
-    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${H(title)}</title>
+    return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="script-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${H(title)}</title>
 <style>
 :root{color-scheme:light dark;--fg:#1d2420;--muted:#66706a;--line:#d9ded9;--bg:#fff;--accent:#2c6a55}
 @media (prefers-color-scheme:dark){:root{--fg:#e7ece8;--muted:#9aa49e;--line:#38403b;--bg:#161a18;--accent:#7fc4a8}}

@@ -128,6 +128,8 @@ function webAppCsp(nonce) {
     "base-uri 'none'", // nothing uses <base>
     "form-action 'self'",
     "frame-ancestors 'self'",
+    "require-trusted-types-for 'script'", // text never becomes code: app/js/security/no-code.js
+    "trusted-types default dompurify 'allow-duplicates'",
   ].join("; ");
 }
 const newNonce = () => crypto.randomBytes(18).toString("base64");

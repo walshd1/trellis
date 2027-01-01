@@ -77,7 +77,7 @@
     const doc = cleanHTML(out); real = { html: doc, pid: R.st && R.st.pid, at: besideSel() }; B.test.real = doc;
     openModal(String(html`<h2>${L("wbReal", "Make it real (AI)")}</h2><p class="sub">${L("realSub", "Preview: scripts and outside content are blocked.")}</p><iframe class="aib-real" sandbox="" referrerpolicy="no-referrer" title="${LX("ux.notesPreview", "Preview")}"></iframe>
       <div class="row-btns"><button type="button" class="btn" data-act="close-modal">${LX("afa.close", "Close")}</button><button type="button" class="btn" data-act="aib-real-dl">${LX("vx.download", "Download")}</button><button type="button" class="btn primary" data-act="aib-real-note">${L("asNote", "Add as a note")}</button></div>`));
-    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) fr.srcdoc = doc;
+    const fr = document.querySelector("#modalWrap .aib-real"); if (fr) NoCode.frame(fr, doc);
   }
   /* the DOM safety net (js/security/sanitizer.js) removes every iframe it is not told about: this one has no src, an empty
      sandbox (no scripts, no same origin) and exactly the cleaned document as srcdoc */

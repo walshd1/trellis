@@ -175,7 +175,7 @@ const RenderPerf = (() => {
     if (layoutWorker !== null) return layoutWorker;
     try {
       const src = `const layout = ${fn.toString()};\nonmessage = e => { const t0 = Date.now(); const r = layout(e.data.n, e.data.edges, e.data.o); postMessage({ id: e.data.id, x: r.x, y: r.y, ms: Date.now() - t0 }, [r.x.buffer, r.y.buffer]); };`;
-      const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+      const url = NoCode.codeUrl(src);
       layoutWorker = new Worker(url);
       layoutWorker.onmessage = e => { const w = layoutWait.get(e.data.id); if (w) { layoutWait.delete(e.data.id); w({ x: e.data.x, y: e.data.y, ms: e.data.ms, worker: true }); } };
       layoutWorker.onerror = () => { const ws = [...layoutWait.values()]; layoutWait.clear(); layoutWorker = false; ws.forEach(w => w(null)); };
