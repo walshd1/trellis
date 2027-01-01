@@ -95,6 +95,69 @@ const TrellisSyncChannels = (() => {
       if (!meta || typeof meta !== "object" || meta.node !== env.node || meta.seq !== env.seq) throw { code: "tampered", node: env.node, seq: env.seq, message: "A sync batch's sealed sender or position differs from the one it was delivered under: it was not used." };
       return { text: text.slice(a + 1), meta };
     }
+    /* ---------- the checks of open(), in its order (each throws its own code) ---------- */
+    /** A well-formed v4 envelope delivered on its own channel. @param {any} env untrusted @param {string} id */
+    function checkDelivered(env, id) {
+      if (!isEnvelope(env)) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
+      const bad = shape4(env); if (bad) throw bad === "too_large" ? tooLarge(env.data.length) : { code: "bad_file", message: "Not a signed Trellis sync batch." };
+      if (env.ch !== id) throw { code: "wrong_channel", ch: env.ch, message: "A sync batch for another channel was delivered here: it was not used." };
+    }
+    /** The roster member that signed env: in the roster, and the owner of the node it claims. Nothing is known of the
+        signature yet. @param {Env4} env @param {Roster4 | undefined} R @returns {{status: string, signPub: string}} */
+    function signerOf(env, R) {
+      const node = env.node, seq = env.seq;
+      if (!R || !isFn(R.member) || !isFn(R.nodeOwner)) throw { code: "no_roster", message: "No device list to check the sync batch against." };
+      const mem = R.member(env.kid);
+      if (!mem || (mem.status !== "active" && mem.status !== "removed") || typeof mem.signPub !== "string") throw { code: "unknown_signer", kid: env.kid, node, seq, message: "A sync batch was signed by a device that isn't in this group: it was not used." };
+      if (R.nodeOwner(node) !== env.kid) throw { code: "node_not_owned", kid: env.kid, node, seq, message: "A sync batch claims to come from another device than the one that signed it: it was not used." };
+      return { status: mem.status, signPub: mem.signPub };
+    }
+    /** A removed signer's batch is one it wrote before its removal: not past the cutoff, and on the chain the remover
+        pinned. @param {Env4} env @param {OpenCtx4} ctx @param {Roster4} R */
+    async function checkCutoff(env, ctx, R) {
+      const node = env.node, seq = env.seq;
+      const cut = isFn(R.cutoffFor) ? Number(R.cutoffFor(node)) || 0 : 0; const bad = { code: "cutoff", kid: env.kid, node, seq, cutoff: cut, message: "A sync batch from a removed device was written after it was removed: it was not used." };
+      if (seq > cut) throw bad;
+      // R13-06: a chain point {seq, iv, h?}: the batch at seq is exactly the one the remover applied (IV, and the
+      // SHA-256 of its signature); one before it only when the caller has walked its hash chain to that batch
+      const pt = isFn(R.cutoffPoint) ? R.cutoffPoint(node) : null;
+      if (pt && seq === pt.seq && (env.iv !== pt.iv || (pt.h && (await sigHash(env.sig)) !== pt.h))) throw bad;
+      if (pt && pt.h && seq < pt.seq && ctx.chainOk !== true) throw Object.assign(bad, { code: "cutoff_chain", message: "A sync batch from a removed device could not be checked against the end of its chain at the removal: it was not used." });
+    }
+    /** @template T @param {Record<string, T> | undefined} o @param {string} node @returns {T | undefined} */
+    const seen = (o, node) => (ownKey(o, node) ? o[node] : undefined);
+    /** ctx.chain {seq, iv}, when it can be used at all: a position another member's snapshot claims for this node (red team
+        R13-05): its next batch may follow the claim instead of what this device authenticated, but only if it chains to
+        the claimed IV (checkLinked). @param {OpenCtx4} ctx @param {number} have */
+    const claimed = (ctx, have) => (ctx.chain && Number.isSafeInteger(ctx.chain.seq) && ctx.chain.seq >= have && typeof ctx.chain.iv === "string" ? ctx.chain : null);
+    /** Where env stands against what was applied of its node (s: the channel's state): the next batch, or one the caller
+        lets past → {prev, prevIv: the last one applied, next: the seq that follows, claim}; null: exactly the last one
+        applied, again. Throws replay or gap. @param {Env4} env @param {ChanState} s @param {OpenCtx4} ctx */
+    function placeOf(env, s, ctx) {
+      const node = env.node, seq = env.seq;
+      const prev = Number(seen(s.bseen, node)) || 0, prevIv = seen(s.bseenIv, node) || "";
+      const have = Math.max(prev, Number(ctx.expect) || 0);
+      if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return null; throw { code: "replay", node, seq, message: "A sync batch this device has already seen (or another one in its place) arrived again: it may have been replayed, so it was not used." }; }
+      const next = have + 1, claim = claimed(ctx, have);
+      if (claim ? seq !== next && seq !== claim.seq + 1 : seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
+      return { prev, prevIv, next, claim };
+    }
+    /** The opened batch follows the one before it: its sealed prev names that one's IV, and ph its signature (a fork or a
+        substitute otherwise); one that starts from a claim follows the claimed one.
+        @param {Env4} env @param {ChanState} s @param {{prev: number, prevIv: string, next: number, claim: {seq: number, iv: string} | null}} at @param {Meta4} meta */
+    async function checkLinked(env, s, { prev, prevIv, next, claim }, meta) {
+      const node = env.node, seq = env.seq;
+      if (prev && prev === seq - 1 && prevIv && meta.prev !== prevIv) throw forked(node, seq);
+      if (prev && prev === seq - 1 && typeof meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== meta.ph) throw forked(node, seq);
+      if (claim && seq === claim.seq + 1 && seq !== next && meta.prev !== claim.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
+    }
+    /** A sealed vector as it may be used: well-formed nodes the roster knows only (R6-02). @param {any} v @param {Roster4} R */
+    function knownNodes(v, R) {
+      /** @type {Record<string, number>} */
+      const vec = {}; const v0 = v && typeof v === "object" && !Array.isArray(v) ? v : {};
+      for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
+      return vec;
+    }
     /** The handle of channel id over a Keyring's state K {cfg() → its cfg, chKeys: Map(channel id → Map(epoch → key)),
         changed()}: {id, setKey, hasKey, epochs, forget, state, anchor, seal, accepted, pending, open, commit, peek}.
         @param {{cfg: () => {ch: Record<string, ChanState>}, chKeys: KeyMap, changed: () => void}} K @param {string} id
@@ -106,8 +169,6 @@ const TrellisSyncChannels = (() => {
       const st = () => { if (!C().ch || typeof C().ch !== "object") C().ch = {}; if (!ownKey(C().ch, id)) C().ch[id] = { bseq: 0, bprev: "", bpend: null, bseen: {}, bseenIv: {} }; return C().ch[id]; };
       /** @returns {Map<number, CryptoKey>} */
       const keysOf = () => { if (!chKeys.has(id)) chKeys.set(id, new Map()); return chKeys.get(id); };
-      /** @template T @param {Record<string, T> | undefined} o @param {string} node @returns {T | undefined} */
-      const seen = (o, node) => (ownKey(o, node) ? o[node] : undefined);
       const h = {
         id,
         /** The group key for an epoch: a CryptoKey (AES-GCM) or 32 raw bytes (imported non-extractable). */
@@ -163,44 +224,18 @@ const TrellisSyncChannels = (() => {
             commit() once applied. The sealed vector is trimmed to well-formed roster nodes (R6-02).
             @param {any} env untrusted @param {OpenCtx4} [ctx] @returns {Promise<{text: string, meta: Meta4} | {dup: true}>} */
         async open(env, ctx = {}) {
-          if (!isEnvelope(env)) throw { code: "plaintext_rejected", message: PLAIN_REJECTED };
-          const bad = shape4(env); if (bad) throw bad === "too_large" ? tooLarge(env.data.length) : { code: "bad_file", message: "Not a signed Trellis sync batch." };
-          if (env.ch !== id) throw { code: "wrong_channel", ch: env.ch, message: "A sync batch for another channel was delivered here: it was not used." };
-          const R = ctx.roster; const node = env.node, seq = env.seq;
-          if (!R || !isFn(R.member) || !isFn(R.nodeOwner)) throw { code: "no_roster", message: "No device list to check the sync batch against." };
-          const mem = R.member(env.kid);
-          if (!mem || (mem.status !== "active" && mem.status !== "removed") || typeof mem.signPub !== "string") throw { code: "unknown_signer", kid: env.kid, node, seq, message: "A sync batch was signed by a device that isn't in this group: it was not used." };
-          if (R.nodeOwner(node) !== env.kid) throw { code: "node_not_owned", kid: env.kid, node, seq, message: "A sync batch claims to come from another device than the one that signed it: it was not used." };
-          if (mem.status === "removed") {
-            const cut = isFn(R.cutoffFor) ? Number(R.cutoffFor(node)) || 0 : 0; const bad = { code: "cutoff", kid: env.kid, node, seq, cutoff: cut, message: "A sync batch from a removed device was written after it was removed: it was not used." };
-            if (seq > cut) throw bad;
-            // R13-06: a chain point {seq, iv, h?}: the batch at seq is exactly the one the remover applied (IV, and the
-            // SHA-256 of its signature); one before it only when the caller has walked its hash chain to that batch
-            const pt = isFn(R.cutoffPoint) ? R.cutoffPoint(node) : null;
-            if (pt && seq === pt.seq && (env.iv !== pt.iv || (pt.h && (await sigHash(env.sig)) !== pt.h))) throw bad;
-            if (pt && pt.h && seq < pt.seq && ctx.chainOk !== true) throw Object.assign(bad, { code: "cutoff_chain", message: "A sync batch from a removed device could not be checked against the end of its chain at the removal: it was not used." });
-          }
+          checkDelivered(env, id);
+          const R = /** @type {Roster4} */ (ctx.roster), node = env.node, seq = env.seq, mem = signerOf(env, R);
+          if (mem.status === "removed") await checkCutoff(env, ctx, R);
           const ok = await (isFn(ctx.verify) ? ctx.verify : verifySig)(mem.signPub, await sigInput4(env), env.sig);
           if (!ok) throw { code: "bad_signature", kid: env.kid, node, seq, message: "A sync batch's signature doesn't match the device that sent it (it was changed or forged): it was not used." };
-          const s = st(); const prev = Number(seen(s.bseen, node)) || 0, prevIv = seen(s.bseenIv, node) || "";
-          const have = Math.max(prev, Number(ctx.expect) || 0);
-          if (seq <= have) { if (seq === prev && prevIv && prevIv === env.iv) return { dup: true }; throw { code: "replay", node, seq, message: "A sync batch this device has already seen (or another one in its place) arrived again: it may have been replayed, so it was not used." }; }
-          const next = have + 1;
-          // ctx.chain {seq, iv}: a position another member's snapshot claims for this node (red team R13-05): its next
-          // batch may follow the claim instead of what this device authenticated, but only if it chains to the claimed IV
-          const ch4 = ctx.chain && Number.isSafeInteger(ctx.chain.seq) && ctx.chain.seq >= have && typeof ctx.chain.iv === "string" ? ctx.chain : null;
-          if (ch4 ? seq !== next && seq !== ch4.seq + 1 : seq !== next && !(Number(ctx.upTo) > 0 && seq <= Number(ctx.upTo))) throw { code: "gap", node, seq, expected: next, message: "A batch of changes from another device is missing, so the later ones were not used yet." };
+          const s = st(), at = placeOf(env, s, ctx); if (!at) return { dup: true };
           if (Number(ctx.minEpoch) > 0 && env.epoch < Number(ctx.minEpoch)) throw { code: "old_epoch", epoch: env.epoch, node, seq, message: "A sync batch was sealed under a key this group no longer uses: it was not used." };
           const key = keysOf().get(env.epoch);
           if (!key) throw noChannelKey(id, env.epoch);
           const o = await decryptBatch4(env, key);
-          if (prev && prev === seq - 1 && prevIv && o.meta.prev !== prevIv) throw forked(node, seq);
-          if (prev && prev === seq - 1 && typeof o.meta.ph === "string" && ownKey(s.bseenSig, node) && (await sigHash(s.bseenSig[node])) !== o.meta.ph) throw forked(node, seq);
-          if (ch4 && seq === ch4.seq + 1 && seq !== next && o.meta.prev !== ch4.iv) throw { code: "claim_chain", node, seq, message: "A snapshot claimed a position for another device's changes that its next batch does not follow: the claim was dropped." };
-          /** @type {Record<string, number>} */
-          const vec = {}; const v0 = o.meta.vector && typeof o.meta.vector === "object" && !Array.isArray(o.meta.vector) ? o.meta.vector : {};
-          for (const n of Object.keys(v0)) if (NODE_RE.test(n) && Number.isSafeInteger(v0[n]) && v0[n] > 0 && R.nodeOwner(n)) vec[n] = v0[n];
-          o.meta.vector = vec;
+          await checkLinked(env, s, at, o.meta);
+          o.meta.vector = knownNodes(o.meta.vector, R);
           return o;
         },
         /** A batch is applied (o.noChain: its position taken without its IV and signature, a batch whose content was refused). @param {Env4} env @param {{noChain?: boolean}} [o] */
