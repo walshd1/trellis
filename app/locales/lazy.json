@@ -1501,6 +1501,10 @@
     "lock.pkRemoved",
     "lock.noPin",
     "mg.pmSt.*",
-    "coach.*"
+    "coach.*",
+    "ckn.*",
+    "ckw.*",
+    "cue.*",
+    "rwd.*"
   ]
 }

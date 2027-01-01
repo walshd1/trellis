@@ -2279,6 +2279,30 @@
    "area": "taskwarrior",
    "note": "Was js/taskwarrior/taskwarrior.js: the Taskwarrior import and export formats, loaded with the \"importers\" Lazy group and by ACT twa-export."
   },
+  "js/review/cue-card.js": {
+   "area": "review",
+   "note": "New: the small card that check-ins and rewards speak through (CueCard), the \"cues\" Lazy group."
+  },
+  "js/review/checkin-core.js": {
+   "area": "review",
+   "note": "New: the rules of check-ins (CheckinCore), the \"checkins\" Lazy group of js/review/flows.js."
+  },
+  "js/review/checkins.js": {
+   "area": "review",
+   "note": "New: check-ins inside Trellis and their Settings section, the \"checkins\" Lazy group."
+  },
+  "js/review/checkin-desktop.js": {
+   "area": "review",
+   "note": "New: check-ins for work outside Trellis, with desktop/src-tauri/src/activity.rs; the \"checkins\" Lazy group."
+  },
+  "js/review/rewards-core.js": {
+   "area": "review",
+   "note": "New: the rules of rewards (RewardsCore), the \"rewards\" Lazy group of js/review/flows.js."
+  },
+  "js/review/rewards.js": {
+   "area": "review",
+   "note": "New: the Garden page and the reward cards, the \"rewards\" Lazy group."
+  },
   "js/review/coach-core.js": {
    "area": "review",
    "note": "New: the coach's pure rules (CoachCore), the first file of the \"coach\" Lazy group of js/review/flows.js."

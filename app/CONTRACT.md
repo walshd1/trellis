@@ -1093,6 +1093,9 @@ code only when it is needed, and only what the user's settings ask for.
   the agendas' data is plain settings, so it syncs and backs up while the group is not loaded. The group registers the task
   menu item, the drawer's More-menu item and section, the People page's Agenda buttons and `DocsPublish.kinds.agenda`
   (js/notes/docs-publish.js: `kinds[name] = id → {kind: "page", title, doc}` publishes `name:<id>` as a page).
+- "checkins" and "rewards" (js/review/flows.js; `eagerWhen` `checkinMode` / `rewardMode`): section 6.7 "Check-ins and
+  rewards". Start-up keeps the Settings section's stub (`Lazy.settings`), the route `rewards` and its sidebar entry, shown
+  only while `rewardMode` is on. Both need the group "cues" (js/review/cue-card.js).
 - "coach" (js/review/flows.js; `eagerWhen: s => s.coachMode`): js/review/coach-core.js and js/review/coach.js, the Coach
   page (section 6.7 "Coach"). Start-up keeps the route `coach` (kind `coach`, a `Lazy.body` stub) and the Coach sidebar
   entry. With Coaching mode off nothing else of it loads until the page is opened; with it on, the group loads when the
@@ -3093,6 +3096,12 @@ The guided GTD flows: Clarify, Weekly / Daily Review (with the optional Contexts
 - `js/review/flows-data.js` (lazy, loaded by `js/review/flows.js Lazy.group("flowsdata")`): Settings → Data's export, restore and import plans, prefix fl. Settings written: `areas`. Stored: `meta tombstones`. Strings: `plx.*`, `w11x.*`. Tests: features.smoke.js.
 - `js/review/agenda-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `AgendaCore`): Agendas, the pure part: templates, capture rules, Finish meeting's roll-over, the published Markdown, transcript parsing and the checks on drafted minutes. Strings: `agd.*`. Tests: agenda-core.test.js, agendas.smoke.js.
 - `js/review/agendas.js` (lazy, loaded by `js/review/flows.js Lazy.group("agendas")`; `Agendas`): Agendas: the agenda builder with templates and optional AI minutes, prefix agd, data-do agd-*. Registers: `BODY.agenda`, `AFTER`, `DRAWER_SECTIONS`, `DRAWER_AFTER`, `TASK_MENU`, `DocsPublish.kinds.agenda`. Settings written: `agendaTemplates`, `agendas`, `people`. Strings: `agd.*`. Tests: agendas.smoke.js, agenda-core.test.js.
+- `js/review/cue-card.js` (lazy, loaded by `js/review/flows.js Lazy.group("cues")`; `CueCard`): One small card at a time at the top right, right after the skip link in the page. `show({id, title, body, say, pic, tone, onClose})`, `close(id)`. ACT cue-close. Strings: `cue.*`. Emptied by the app lock (js/security/applock.js `CONTAINERS`).
+- `js/review/checkin-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("checkins")`; `CheckinCore`): The rules of check-ins: which question is worth asking now, how often, and the tasks most like a text. Tests: checkin-core.test.js.
+- `js/review/checkins.js` (lazy, loaded by `js/review/flows.js Lazy.group("checkins")`; `Checkins`): Check-ins inside Trellis and the Settings section, prefix ckn, ACT ckn-*, form:ckn-done, form:ckn-plan. Settings written: `checkinMode`, `checkins`, `rewardMode`, `coach.log`. Strings: `ckn.*`. Tests: checkins.smoke.js.
+- `js/review/checkin-desktop.js` (lazy, loaded by `js/review/flows.js Lazy.group("checkins")`; `CheckinDesktop`): Check-ins for work outside Trellis (desktop app), ACT ckw-*. Settings written: `checkins.desk`. Strings: `ckw.*`. Tests: checkin-desktop.smoke.js.
+- `js/review/rewards-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("rewards")`; `RewardsCore`): The rules of rewards: what counts, points, plants, hidden rewards, and taking back. Tests: rewards-core.test.js.
+- `js/review/rewards.js` (lazy, loaded by `js/review/flows.js Lazy.group("rewards")`): The Garden page and the reward cards, prefix rwd, ACT rwd-*, form:rwd-treat. Registers: `BODY.rewards`. Settings written: `rewards`, `rewardMode`. Strings: `rwd.*`. Tests: rewards.smoke.js.
 - `js/review/coach-core.js` (lazy, loaded by `js/review/flows.js Lazy.group("coach")`; `CoachCore`): The coach's pure rules: the one task to do now and why, stuck tasks, if-then plans, day plans and their capacity check, importance and urgency, the vital few, which tasks suit an AI assistant, estimates against tracked time, observations, the method quiz. Tests: coach-core.test.js, coach.smoke.js.
 - `js/review/coach.js` (lazy, loaded by `js/review/flows.js Lazy.group("coach")`): The Coach page, prefix coach, ACT coach-* and form:coach-*. Registers: `BODY.coach`, `Layers "body:focus"`. Settings written: `coach`, `coachMode`, `counters`, `tagColors`. Strings: `coach.*`. Tests: coach.smoke.js.
 - `js/review/contexts-step.js` (lazy, loaded by `js/core/ui-base.js`; `ContextsStep`): Weekly review: the optional Contexts step (ContextsStep, merged into W13E; strings w13e.*). Lazy: js/core/ui-base.js w13eh("ctxStep"). S.settings.reviewContexts adds … ACT: `w13e`. Strings: `afp.*`, `filters.*`, `ix.*`, `nav.*`, `review.*`, `w13e.*`. Tests: codemap.test.js, w13-wave-e.smoke.js.
@@ -3108,6 +3117,20 @@ are `Lazy.act` / `Lazy.body` stubs, and a `data-do` button of a group that isn't
 calls into a group's code right after start-up first runs `Lazy.load("<group>")`.
 
 **See also:** [Settings added by the bench-gap work](#settings-added-by-the-bench-gap-work) (section 3: review interval, `autoCompleteParent`).
+
+#### Check-ins and rewards
+
+Two switches, both off by default, per device and not in `SYNC_KEYS`: `settings.checkinMode` and `settings.rewardMode`
+(tests CKC-xx, CKS-xx, CKW-xx, RWC-xx, RWS-xx; the evidence: docs/MOTIVATION.md).
+
+- `settings.checkins = {pace: "calm"|"normal"|"often", off: {kind: 1}, hide: {kind or "kind:id": ms}, no: {kind: n}, last: ms,
+  day: {day, n}, from, to, desk: {mail, docs, calls, now}}`. `CheckinCore.next(s)` → the one question to ask, or null. Kinds:
+  steps, timer, meeting, back, revisit, writing, evening, stale. Device preference `ckSeen`: the time of the last activity.
+- Desktop: commands `activity_support` → `"ok"|"permission"|"wayland"|"none"`, `activity_start {kinds}` (asks the person the
+  first time; rejects with `"denied"`), `activity_stop` (also forgets the consent). Event `trellis://activity` `{kind: "mail"|
+  "docs"|"calls", title, reply, mins}` to the main window. `desktop.json` `activityKinds`: what was allowed.
+- `settings.rewards`: see the header of js/review/rewards-core.js. A completion counts through `task:complete` /
+  `task:completed`; `task:saved` with the task open again takes back what it gave.
 
 #### Coach
 
