@@ -102,7 +102,7 @@
   ACT["w6u-set"] = el => { S.settings[el.dataset.k] = !!el.checked; saveSettings(); scheduleRender(); };
 
   addStyle(`
-  .w6u-calx{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:10.5px;line-height:1.2}
+  .w6u-calx{display:flex;flex-direction:column;gap:1px;min-width:0;font-size:12px;line-height:1.2}
   .tc-dh .w6u-calx{align-items:center}
   .w6u-hol{color:oklch(from var(--p1) clamp(var(--ink-min),l,var(--ink-max)) c h);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
   .w6u-lunar{color:var(--muted)}

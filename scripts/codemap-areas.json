@@ -657,6 +657,12 @@
    "area": "core",
    "note": "Package k-a11y: the Lazy group a11y (dialog names, focus trap and return, keyboard row focus, tab arrows, sync live region)."
   },
+  "js/core/a11y-rows.js": {
+   "area": "core"
+  },
+  "js/settings/accessibility.js": {
+   "area": "settings"
+  },
   "js/io/diagnostics.js": {
    "area": "io",
    "note": "Package k-a11y: the opt-in diagnostic report (loaded on first use from Settings, About)."

@@ -284,6 +284,6 @@ try { module.exports = TWA; } catch (e) { /* the browser: TWA is a global */ }
 
   addStyle(`.twa-by{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:2px 12px 8px 44px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--line)}.twa-by .i{width:13px;height:13px}
 .twa-bychip{font-size:12px}.twa-anns{display:flex;flex-direction:column;gap:1px;margin-top:2px}.twa-ann{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.twa-ann-d{font-variant-numeric:tabular-nums;opacity:.8}
-.twa-sid{display:inline-block;min-width:1.6em;margin-right:6px;padding:0 4px;border-radius:4px;background:var(--surface-2);color:var(--muted);font-size:11px;text-align:center;vertical-align:1px}
+.twa-sid{display:inline-block;min-width:1.6em;margin-right:6px;padding:0 4px;border-radius:4px;background:var(--surface-2);color:var(--muted);font-size:12px;text-align:center;vertical-align:1px}
 .twa-drawer{display:flex;flex-wrap:wrap;gap:12px;margin:8px 0}.twa-field{display:flex;flex-direction:column;gap:4px;min-width:160px}.twa-small{font-size:12px}`);
 })();

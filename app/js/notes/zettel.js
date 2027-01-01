@@ -703,7 +703,7 @@ const Zettel = (() => {
   .zk-sort .icon-btn.on{color:var(--accent)}
   .zk-omni{display:flex;align-items:center;gap:8px;width:100%;text-align:start;padding:8px 10px;margin-bottom:6px;border:1px dashed var(--accent);border-radius:8px;color:var(--accent);min-width:0}
   .zk-omni span{flex:1;min-width:0;overflow-wrap:anywhere}
-  .zk-omni kbd{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+  .zk-omni kbd{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 4px}
   .zk-omni:hover,.zk-omni:focus-visible{background:var(--accent-soft)}
   .zk-more{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:8px 0}
   .zk-gq{width:auto;min-width:0;flex:0 1 180px}

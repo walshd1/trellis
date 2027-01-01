@@ -127,7 +127,7 @@
   /** Celebrate the end of the day: confetti on a canvas for a few seconds (a toast instead with reduced motion); counts VX.celebrations. */
   function confetti() {
     W.celebrations++;
-    if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) { toast(VT("dayDone", "Day finished. Well done.")); return; }
+    if (lpGet("ax", {}).motion === false || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { toast(VT("dayDone", "Day finished. Well done.")); return; }
     const cv = document.createElement("canvas"); cv.className = "vx-confetti"; cv.setAttribute("aria-hidden", "true"); document.body.appendChild(cv);
     const dpr = window.devicePixelRatio || 1; cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; const g = cv.getContext("2d"); if (!g) { cv.remove(); return; } g.scale(dpr, dpr);
     const cs = getComputedStyle(document.documentElement); const cols = ["--accent", "--ok", "--warn", "--p2", "--p3"].map(v => cs.getPropertyValue(v).trim() || "#888");
@@ -142,7 +142,7 @@
   addStyle(`
   .vx-chart{margin:10px 0 0}.vx-chart figcaption{font-size:13px;margin-bottom:4px}
   .vx-svg{width:100%;height:auto;max-height:200px;display:block;overflow:visible}
-  .vx-grid{stroke:var(--line);stroke-width:1}.vx-ax{fill:var(--muted);font-size:11px;font-family:var(--f-body)}
+  .vx-grid{stroke:var(--line);stroke-width:1}.vx-ax{fill:var(--muted);font-size:12px;font-family:var(--f-body)}
   .vx-line{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
   .vx-dot{fill:var(--accent);stroke:var(--surface);stroke-width:2}.vx-hit{fill:transparent;cursor:default}.vx-pt:hover .vx-dot{r:6}
   .vx-tbl{margin-top:8px;font-size:13px}.vx-tbl summary{cursor:pointer;color:var(--muted)}

@@ -56,7 +56,7 @@
   W.tagCloud = tagCloud;
   addStyle(`.dxo-cloud{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin-bottom:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
   .dxo-cl{border:0;background:none;padding:0;cursor:pointer;font:inherit;color:var(--tc,var(--muted));line-height:1.25}.dxo-cl:hover,.dxo-cl:focus-visible{text-decoration:underline}
-  .dxo-cl1{font-size:.8em}.dxo-cl2{font-size:1em}.dxo-cl3{font-size:1.25em}.dxo-cl4{font-size:1.6em}.dxo-cl5{font-size:2em;font-weight:600}.dxo-cln{font-size:11px;color:var(--muted);margin-inline-start:3px;font-weight:400}`);
+  .dxo-cl1{font-size:.8em}.dxo-cl2{font-size:1em}.dxo-cl3{font-size:1.25em}.dxo-cl4{font-size:1.6em}.dxo-cl5{font-size:2em;font-weight:600}.dxo-cln{font-size:12px;color:var(--muted);margin-inline-start:3px;font-weight:400}`);
   /** The All docs page: search and filter bar, view and sort, the bulk bar of the selection, saved views, and the docs grouped as asked. */
   function docsHTML() {
     const u = U(); const rows = allDocs(u); const ids = new Set(rows.map(p => p.id)); [...sel()].forEach(id => { if (!ids.has(id)) sel().delete(id); });

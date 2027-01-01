@@ -852,7 +852,8 @@ new MutationObserver(() => {
 
 /* ---------- styles ---------- */
 addStyle(`
-.sp-play{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:0 7px 0 4px;font-size:12px;color:var(--muted);background:var(--surface);cursor:pointer;line-height:18px}
+.sp-play{position:relative;display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:999px;padding:0 7px 0 4px;font-size:12px;color:var(--muted);background:var(--surface);cursor:pointer;line-height:18px}
+.sp-play::before{content:"";position:absolute;inset:-6px -2px} /* 24 px and more to hit */
 .sp-play .i{width:12px;height:12px}
 .sp-play.on{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}
 .sp-strip{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:8px 10px;margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:13px}
@@ -868,13 +869,13 @@ addStyle(`
 .sp-table{border-collapse:collapse;width:100%;font-size:13px}
 .sp-table th,.sp-table td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
 .sp-table td:first-child{white-space:normal;min-width:120px}
-.sp-table th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
+.sp-table th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:600}
 .sp-days{flex:none;flex-wrap:wrap}
 .sp-ex-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .sp-ex-grid .lbl,.sp-fl{display:flex;flex-direction:column;gap:3px}
 .sp-counter{display:flex;flex-direction:column;gap:8px;min-width:0}
 .sp-days{flex-wrap:wrap;gap:4px}
-.sp-cbadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;color:#fff;font-size:11px;font-weight:700}
+.sp-cbadge{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 4px;border-radius:8px;color:#fff;font-size:12px;font-weight:700}
 .sp-c-v .mono{font-size:26px;font-weight:700}.sp-c-v .muted{font-size:12px}
 .sp-streak .i{width:14px;height:14px;color:var(--p2)}
 .sp-bcard .muted{font-size:12px}

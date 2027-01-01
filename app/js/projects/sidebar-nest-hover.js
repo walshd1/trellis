@@ -42,7 +42,7 @@
 
   addStyle(`
   #side .pnav.w7u-sd-wait{position:relative}
-  #side .pnav.w7u-sd-wait::after{content:attr(data-w7u-hold);position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);font-size:10.5px;color:var(--muted);background:var(--surface);padding:0 4px;border-radius:4px;pointer-events:none}
+  #side .pnav.w7u-sd-wait::after{content:attr(data-w7u-hold);position:absolute;inset-inline-end:6px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--muted);background:var(--surface);padding:0 4px;border-radius:4px;pointer-events:none}
   .w7u-link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
   `);
 })();

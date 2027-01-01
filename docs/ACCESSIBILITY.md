@@ -49,6 +49,21 @@ axe runs on:
 | A11YG-04 | With forced colours (Windows high contrast), only a finished task shows a tick in its round button. |
 | A11YG-05 | At phone and tablet width the closed menu is out of the Tab order; it opens with focus inside, and Esc takes it out again. |
 
+**The Accessibility page and list navigation** (`node app/test/accessibility.smoke.js`, `node app/test/accessibility.test.js`)
+
+| Id | What it covers |
+| --- | --- |
+| AX-S01 | A task list is one Tab stop. Arrows move between tasks and their buttons, Tab leaves, "Skip to tasks" goes to the first task, and a setting brings a stop at every button back. |
+| AX-S02, AX-S03 | Every button of a row is named with its task ("Complete Water the plants"). Finishing a task keeps the focus in the list. |
+| AX-S04 | With single-key shortcuts off, letters, digits and signs do nothing outside a field; Ctrl shortcuts and arrows still work. |
+| AX-S05 | Notices stay for the chosen time, or until closed with their button. |
+| AX-S06 | The browser's own text size counts. Zoomed to 300 % on a 1280 px screen the phone layout is used and nothing is cut off. |
+| AX-S07 | High contrast: text at least 7:1, edges 3:1, light and dark, on by itself when the system asks. Fields have a 3:1 edge without it. |
+| AX-S08 | Large controls are 44 px. Without them a list's buttons are at least 24 px to hit. |
+| AX-S09 | No movement, very wide text spacing (the values of WCAG 1.4.12), fonts shipped with the app, the simple layout, and the page that holds the choices. |
+| AX-S10 | On a phone no focused control of a list is under the tab bar. |
+| AX-U01 … U05 | Fonts are shipped and never asked from Google; no text under 12 px; no text over 50 words; every choice has its rules. |
+
 **List markup** (`node app/test/list-markup.smoke.js`)
 
 | Id | What it covers |
@@ -116,9 +131,9 @@ The behaviour lives in js/core/a11y.js, in the Lazy group "a11y". It loads when 
 ## Known gaps
 
 - **For a moment after start-up, before the browser is first idle,** rows moved into the Pinned group or the project backlog keep the place numbers they had in their first list, until js/core/a11y.js loads and numbers them again. The list roles themselves are in the markup from the first render.
-- **Tab on a focused task row indents it in outline mode.** It also does this in the views that share the outline keys. Press Esc first to leave the list, then Tab moves on. This follows the outliner convention, but a screen-reader user may not expect it.
+- **Tab on a task row indents it in outline mode** when the row was selected with j / k or the mouse. Reached with the arrow keys from the list's Tab stop, Tab leaves the list. Esc leaves it in either case.
 - **For a moment after start-up, before the browser is first idle,** dialogs work without the focus trap and focus return.
-- **Non-text contrast (1.4.11)** of icons, borders and focus rings isn't checked automatically; axe has no rule for it.
+- **Non-text contrast (1.4.11)** is checked for fields and in high contrast (AX-S07), not for every icon, every look and the focus rings; axe has no rule for it.
 - **Calendar month cells** with many events show "+n more" chips. Only the selected day's chips are in the Tab order. Move to a day with the arrow keys, then Tab to its chips, or use the day's list below the grid.
 - **Drag and drop** (board cards, calendar events) has keyboard alternatives for tasks (the drawer's column, status and date pickers). Whiteboard shapes move and resize with the keyboard, but connectors, which have no resize handles, can't be resized that way, and rotating needs a pointer.
 - **Tab on the whiteboard** cycles through its elements rather than leaving the board. Press Esc (twice if something is selected) to leave it, then Tab moves on.

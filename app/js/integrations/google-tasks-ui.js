@@ -93,7 +93,7 @@
   /** Settings → Google Tasks sync: switch, direction, automatic sync, the Google account, the lists and their targets, Sync now. */
   function gtHTML() {
     const c = cfg(); const r = c.lastResult; const busy = !!W.busy.gt;
-    return String(html`<p class="muted gx-note">${IT("sub", "Keep Google Tasks lists in step with Trellis: titles, notes, done, due dates, subtasks and order. Edits, completions and deletes carry over both ways (deleted tasks go to Trash); when both sides changed, the newest change wins and the other version stays in the task's activity. Everything Google Tasks has no field for stays in Trellis.")}</p>
+    return String(html`<p class="muted gx-note">${IT("sub", "Keep Google Tasks lists in step with Trellis: titles, notes, done, due dates, subtasks and order, both ways. Deleted tasks go to Trash. When both sides changed, the newest wins and the other version stays in the task's activity.")}</p>
       ${raw(sw("gt-on", !!c.on, IT("on", "Sync with Google Tasks"), ""))}
       <div class="fl-grid"><label>${IT("dir", "Direction")}<select class="ctl" data-act-change="gt-dir"><option value="two" ${c.direction !== "import" ? "selected" : ""}>${IT("dirTwo", "Two-way")}</option><option value="import" ${c.direction === "import" ? "selected" : ""}>${IT("dirImport", "Import only (never change Google Tasks)")}</option></select></label></div>
       ${raw(sw("gt-auto", !!c.auto, GI("calAuto", "Sync automatically"), IT("autoSub", "Every 15 minutes and shortly after you change a synced task, while Trellis is open, after the first sync you start.")))}

@@ -300,7 +300,7 @@
   .vx-empty{font-size:12px;margin:4px 2px}
   .vx-card{display:flex;gap:8px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer}
   .vx-card:focus-visible,.kb-card:focus-visible,[data-sp-card]:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-  .vx-card .row-title{font-size:13px}.vx-card .row-meta{font-size:11px}.vx-tm{color:var(--accent);font-size:12px}
+  .vx-card .row-title{font-size:13px}.vx-card .row-meta{font-size:12px}.vx-tm{color:var(--accent);font-size:12px}
   .vx-cap{font-size:12px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;color:var(--muted);margin:0}
   .vx-cap.over .vx-free{color:oklch(from var(--p1) clamp(var(--ink-min, 0), l, var(--ink-max, 1)) c h);font-weight:600} /* inkColor: AA on every theme (KA11Y) */
   .vx-bar{position:relative}.vx-bar i.vx-bar,.vx-cap .vx-bar{display:block;width:100%;height:4px;border-radius:4px;background:var(--line);overflow:hidden}

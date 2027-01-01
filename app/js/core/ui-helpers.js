@@ -112,4 +112,4 @@ function lpGet(k, def) { const v = LP[k]; return v === undefined ? def : v; }
 function lpSet(k, v) { if (v === undefined || v === null) delete LP[k]; else LP[k] = v; try { localStorage.setItem(LP_KEY, JSON.stringify(LP)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } }
 /** Mouse or trackpad: rows can be dragged onto sidebar projects and contexts (touch keeps long-press and swipe). */
 const finePointer = () => typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
-const isPhone = () => typeof matchMedia === "function" && matchMedia("(max-width: 700px)").matches;
+const isPhone = () => typeof matchMedia === "function" && matchMedia(`(max-width:${7 * ((window.AFA && AFA.zoom) || 100)}px)`).matches; // zoomed 200 %: from 1400

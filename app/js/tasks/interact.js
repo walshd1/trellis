@@ -664,7 +664,7 @@
   addStyle(`
   .qa-suggest{position:fixed;z-index:80;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;max-height:280px;overflow-y:auto}
   .qa-suggest[hidden]{display:none}
-  .qs-h{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 8px 2px}
+  .qs-h{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:4px 8px 2px}
   .qs-i{display:flex;align-items:baseline;gap:8px;justify-content:space-between;text-align:left;padding:6px 8px;border-radius:6px;background:none;border:0;color:var(--fg);font:inherit;cursor:pointer;min-width:0}
   .qs-i.on,.qs-i:hover{background:var(--accent-soft)}
   .qs-n{font-family:var(--f-mono);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -701,7 +701,7 @@
   body.task-dragging #side [data-nav-group="projects"] .nav-items[hidden]{display:block}
   .row-acts{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;padding:0;margin:-1px}
   .row-acts:focus-visible{position:static;width:auto;height:auto;clip:auto;margin:0;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);font-size:12px}
-  @media (pointer:coarse){.row-acts{position:static;width:auto;height:auto;clip:auto;margin:0 2px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:11.5px;align-self:center;flex:none}}
+  @media (pointer:coarse){.row-acts{position:static;width:auto;height:auto;clip:auto;margin:0 2px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:none;color:var(--muted);font-size:12px;align-self:center;flex:none}}
   @media (max-width:700px){#viewBody .row[data-id]{touch-action:pan-y}}
   @media (pointer:coarse){.row[data-id],.kcard[data-id],.kb-card[data-id]{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}}
   `);

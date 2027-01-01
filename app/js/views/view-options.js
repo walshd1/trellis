@@ -556,7 +556,7 @@
   .mg-ev-t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   [data-tl] .tl-bar{cursor:grab;touch-action:none} [data-tl] .tl-bar.dragging{cursor:grabbing;opacity:.85}
   .tl-status{display:inline-flex;align-items:center;gap:6px} .tl-hint{font-size:12px}
-  .sp-sess{font-size:10px;margin-left:2px;opacity:.8}
+  .sp-sess{font-size:12px;margin-left:2px;opacity:.8}
   .mg-cb{margin-bottom:14px;display:flex;flex-direction:column;gap:8px}
   .mg-cb-h{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline} .mg-cb-h .muted{font-size:12px}
   .mg-cb-tools{margin:0}

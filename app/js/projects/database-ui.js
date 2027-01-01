@@ -596,7 +596,7 @@
   /* ================================================================ styles: the views' rules, after database.js's in the same element */
   css.textContent += `
   .afd-colrow{display:flex;justify-content:space-between;align-items:center;gap:6px}
-  .afd-hint{font-size:11.5px;margin:4px 0 0}
+  .afd-hint{font-size:12px;margin:4px 0 0}
   .afd-ficon{margin-right:4px}
   .afd-grid td{position:relative;outline:none}
   .afd-grid th.tc-title,.afd-grid td.tc-title{font-family:inherit;font-size:inherit;margin:0;white-space:normal}.afd-grid td.tc-title{font-weight:inherit}.afd-grid th.tc-title{font-weight:600}
@@ -658,8 +658,8 @@
   .afd-chartwrap{overflow-x:auto}
   .afd-chart svg{display:block;max-width:none}
   .afd-gridl{stroke:var(--line);stroke-width:1}
-  .afd-axis,.afd-csub{fill:var(--muted);font-size:11px}
-  .afd-val{fill:var(--fg);font-size:11px}
+  .afd-axis,.afd-csub{fill:var(--muted);font-size:12px}
+  .afd-val{fill:var(--fg);font-size:12px}
   .afd-ctot{fill:var(--fg);font-size:18px;font-weight:700}
   .afd-mark{cursor:default}.afd-mark:hover,.afd-mark:focus{opacity:.8;outline:none}
   .afd-pie{display:flex;flex-wrap:wrap;gap:16px;align-items:center}

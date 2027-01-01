@@ -87,6 +87,6 @@
   #drawer:not([hidden])~.magic-plus,#modalWrap:not([hidden])~.magic-plus{display:none}
   @media (max-width:700px){.magic-plus{right:16px;bottom:calc(76px + env(safe-area-inset-bottom,0px))}}
   .w5u-mp-line{position:fixed;z-index:61;height:2px;background:var(--accent);pointer-events:none;border-radius:2px}
-  .w5u-mp-line.heading{height:3px;background:var(--accent);font-size:11px;color:var(--accent);line-height:1}
+  .w5u-mp-line.heading{height:3px;background:var(--accent);font-size:12px;color:var(--accent);line-height:1}
   `);
 })();

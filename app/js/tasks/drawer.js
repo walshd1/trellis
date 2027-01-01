@@ -135,5 +135,5 @@ addStyle(`
 .dsec.open>.dsec-h .i{transform:rotate(90deg)}
 .dsec-b{padding:2px 10px 12px;display:flex;flex-direction:column;gap:14px}
 .dsec-b>.fields{margin:0}
-.qdates .chip{font-size:11.5px;padding:1px 8px}
+.qdates .chip{font-size:12px;padding:1px 8px}
   `);

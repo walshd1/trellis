@@ -404,7 +404,7 @@ const FLOW_L = { parallel: "Parallel", "seq-all": "Sequential", "seq-section": "
 addStyle(`
   .tb-hide{display:none!important}
   .tagbar{flex-wrap:wrap;gap:6px;margin:0 0 10px}
-  .tagbar .tb-key{margin-left:6px;font-size:10px;padding:0 4px}
+  .tagbar .tb-key{margin-left:6px;font-size:12px;padding:0 4px}
   .tagbar .tb-jump{margin-left:auto}
   .tj-list{display:flex;flex-direction:column;gap:2px;margin-top:10px;max-height:50vh;overflow:auto}
   .tj-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;background:none;border-radius:8px;text-align:left;font:inherit;color:var(--fg);cursor:pointer}

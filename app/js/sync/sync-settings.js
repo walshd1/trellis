@@ -305,7 +305,7 @@ addStyle(`
 .px-msg{margin:0;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--surface-2);overflow-wrap:anywhere}
 .px-msg.err{color:var(--warn);background:color-mix(in srgb,var(--warn) 10%,var(--surface))}
 .px-msg.ok{color:var(--ok)}
-.e2e-mark{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:0 4px;border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;border-radius:4px}
+.e2e-mark{display:inline-flex;align-items:center;gap:3px;margin-left:4px;padding:0 4px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px;cursor:pointer;border-radius:4px}
 .e2e-mark span{text-decoration:underline dotted}.e2e-mark:hover,.e2e-mark:focus-visible{color:var(--fg)}
 @media (max-width:860px){.e2e-mark span{display:none}}
 .px-hist{font-size:12.5px} .px-hist ul{margin:6px 0 0;padding-left:18px} .px-hist li{margin:2px 0}

@@ -212,7 +212,7 @@
   };
   cat("w10i-plg", "integrations");
 
-  addStyle(`.w10i-cat{gap:6px}.w10i-code{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap}.w10i-review{display:flex;flex-direction:column;gap:6px;border-color:var(--accent)}
+  addStyle(`.w10i-cat{gap:6px}.w10i-code{max-height:240px;overflow:auto;font-size:12px;white-space:pre-wrap}.w10i-review{display:flex;flex-direction:column;gap:6px;border-color:var(--accent)}
     .w10i-hidden{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}.w10i-file{position:relative;cursor:pointer}`); // the shared w10i styles: js/platform/web-push-settings.js
 })();
 if (globalThis.window && window.OrgPlugins) OrgPlugins.ready(); // the group's last file: plug-ins start now, with the whole API

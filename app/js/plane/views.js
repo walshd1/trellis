@@ -431,7 +431,7 @@ const PLV = (() => {
   .plv-state,.plv-person,.plv-est,.plv-cyc,.plv-mod,.plv-subs,.plv-start{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
   .plv-est .i,.plv-cyc .i,.plv-mod .i,.plv-subs .i,.plv-start .i{width:13px;height:13px}
   .plv-av{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--av);color:#fff;font-size:9.5px;font-weight:600;flex:0 0 auto}
-  .plv-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:11.5px;line-height:18px;color:var(--muted)}
+  .plv-chip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;padding:0 5px;font-size:12px;line-height:18px;color:var(--muted)}
   .plv-person+.plv-person{margin-left:2px}
   .pv[data-plv-nodue] .row .m-due{display:none}
   .afd-subg{margin-left:18px}

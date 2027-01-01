@@ -16,6 +16,8 @@
     "rem.calLeft",
     "ux.imgDelFail",
     "w5b.obsOnce",
-    "w5b.obsOffFail"
+    "w5b.obsOffFail",
+    "ax.*",
+    "settings.cat.access"
   ]
 }

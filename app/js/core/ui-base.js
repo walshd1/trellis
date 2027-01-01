@@ -66,6 +66,9 @@ const Hooks = (() => {
   const run = (k, p, ask) => { for (const o of hookM.get(k) || []) { let r; try { r = o.fn(p); } catch (x) { console.error(x); } if (ask && r === false) return false; } return true; };
   return Object.freeze({ on: (k, fn, pr) => hookAdd(hookM, k, fn, +pr || 0, ++seq), emit: (k, p) => { run(k, p, false); }, ask: (k, p) => run(k, p, true) });
 })();
+/* Hooks "key:down" (the event): before every other key listener of the page, so js/core/a11y-rows.js and
+   js/settings/accessibility.js can take a key (stopImmediatePropagation) without knowing who else listens. */
+addEventListener("keydown", e => Hooks.emit("key:down", e), true);
 /* Pipes.SECURITY stages (CONTRACT.md section 5): only through Pipes.claimSecurity(), once per security file, as its running
    script in this file's folder; sealed after load; fail closed while an expected stage is missing. */
 const Pipes = (() => {

@@ -123,6 +123,6 @@
 @media (prefers-reduced-motion: reduce){.w9a-rb-dot{animation:none}}
 .w9a-rb-tx{width:100%;resize:vertical}
 .w9a-rb-items{max-height:280px;overflow:auto;margin:6px 0}
-.w9a-rb-btn{position:relative}.w9a-rb-plus{position:absolute;right:2px;bottom:0;font-size:10px;font-weight:700;line-height:1}
+.w9a-rb-btn{position:relative}.w9a-rb-plus{position:absolute;right:2px;bottom:0;font-size:12px;font-weight:700;line-height:1}
 `);
 })();

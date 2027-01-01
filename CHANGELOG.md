@@ -7,6 +7,12 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
 ## [Unreleased]
 
 ### Added
+- **Settings → Accessibility:** turn off single-key shortcuts, show words beside a task's icons, large controls (44 px), text up
+  to 200 % on top of the browser's own text size, Atkinson Hyperlegible or OpenDyslexic, wider text spacing, high contrast (on
+  by itself when the system asks for it), notices that stay until closed, no movement, and a simple layout.
+- **Task lists are one Tab stop.** Arrow keys move between tasks and their buttons, "Skip to tasks" goes straight to the first
+  one, and every button is named with its task for voice control and screen readers.
+- **Fonts come with the app.** Nothing is asked from Google any more, and they work offline.
 - **Your data on this device is encrypted by default.** The first start asks for a passphrase, locks Trellis with it and encrypts
   tasks, notes, files, page versions, automatic backups, AI chats, the notifications inbox and calendar feeds kept for offline
   use. You can add a passkey so that a fingerprint or face opens it. Going without is possible after a confirmation, and Settings

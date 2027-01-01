@@ -342,7 +342,7 @@
   .w12n-tac{position:fixed;z-index:85;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;max-height:260px;overflow-y:auto}
   .w12n-tac-i{display:flex;justify-content:space-between;gap:8px;width:100%;text-align:start;padding:5px 8px;border-radius:6px;color:var(--accent)}
   .w12n-tac-i.on,.w12n-tac-i:hover{background:var(--accent-soft)}
-  .w12n-tac-f{font-size:11px;color:var(--muted);padding:4px 8px 2px;border-top:1px solid var(--line);margin-top:2px}
+  .w12n-tac-f{font-size:12px;color:var(--muted);padding:4px 8px 2px;border-top:1px solid var(--line);margin-top:2px}
   .w12n-outline nav{display:flex;flex-direction:column}
   .w12n-oh{display:block;width:100%;text-align:start;padding:3px 6px;padding-inline-start:calc(6px + var(--l) * 12px);border-radius:6px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .w12n-oh:hover{background:var(--surface-2)}

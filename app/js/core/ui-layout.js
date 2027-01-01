@@ -158,4 +158,4 @@ AFTER.push(() => {
 
 /* Accessibility glue (package k-a11y; docs/ACCESSIBILITY.md): js/core/a11y.js, the Lazy group "a11y" (core behaviour, no
    switch), loaded when the browser is first idle after start-up. */
-Lazy.group("a11y", { files: ["js/core/a11y.js"], eager: "idle", area: "core" });
+Lazy.group("a11y", { files: ["js/core/a11y.js", "js/core/a11y-rows.js"], eager: "idle", area: "core" });

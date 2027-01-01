@@ -251,7 +251,7 @@ const Search = (() => {
   .w11s-hit{cursor:pointer;align-items:flex-start}.w11s-rel{order:9}.w11s-hic{display:inline-flex;margin:2px 8px 0 0;color:var(--muted)}
   .w11s-err{font-size:12px;color:var(--warn);margin:4px 0}.w11s-small{font-size:12px}
   .w11s-tools{display:inline-flex;gap:6px;flex-wrap:wrap}.search-sub .w11s-tools{margin-inline-start:6px}
-  .w11s-psnip{font-size:11px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .w11s-psnip{font-size:12px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .w11s-zchips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.w11s-zchip .i{width:12px;height:12px}
   .w11s-sbar{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px}.w11s-qlbl{flex:1 1 240px;min-width:0}.w11s-qlbl input{width:100%}
   `);

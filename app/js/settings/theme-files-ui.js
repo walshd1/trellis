@@ -13,7 +13,7 @@
   const T = AFA.test;
   const { TOKENS, COLOR_RE, FONTS, fontClean } = AFA.look; // js/settings/theme-files.js
   const { applyLook } = AFA;
-  const SCALES = [85, 90, 100, 110, 120, 135];
+  const SCALES = [85, 90, 100, 110, 120, 135, 150, 175, 200];
   const lp = (k, d) => lpGet(k, d);
   /** Whether font n is installed (its width differs from the generic fallbacks on a canvas). */
   const fontHere = n => { try { const c = document.createElement("canvas").getContext("2d"); const w = f => ((c.font = "40px " + f), c.measureText("mmmwwwlli10").width); return ["monospace", "serif"].some(g => w(`"${n}", ${g}`) !== w(g)); } catch (e) { return false; } };
@@ -44,7 +44,7 @@
   /** Settings → Appearance → Font: font, custom font name with suggestions, and text size. */
   function lookHTML() {
     const ff = lp("afaFont", "theme"), sc = +lp("afaScale", 100) || 100, th = lp("afaTheme", null);
-    const FL = { theme: IT("fTheme"), system: IT("fSystem"), serif: IT("fSerif"), rounded: IT("fRounded"), mono: IT("fMono"), readable: IT("fReadable") };
+    const FL = { theme: IT("fTheme"), system: IT("fSystem"), serif: IT("fSerif"), rounded: IT("fRounded"), mono: IT("fMono"), readable: IT("fReadable"), dyslexic: "OpenDyslexic" };
     return `<div class="fl-grid"><label>${esc(IT("font"))}<select class="ctl" data-act-change="afa-font">${Object.keys(FONTS).concat("custom").map(k => `<option value="${k}" ${ff === k ? "selected" : ""}>${esc(FL[k] || L("w13a.font"))}</option>`).join("")}</select></label>
       <label>${esc(IT("size"))}<select class="ctl" data-act-change="afa-scale">${SCALES.map(s => `<option value="${s}" ${sc === s ? "selected" : ""}>${s}%</option>`).join("")}</select></label></div>
       ${ff === "custom" ? `<label>${esc(L("w13a.fontName"))}<input class="ctl w13a-fontq" data-act-change="afa-font-name" value="${esc(lp("afaFontName", ""))}" maxlength="100" autocomplete="off"></label><div class="w13a-fonts" role="listbox"></div><p class="muted afa-small">${esc(L("w13a.fontSub"))}</p>` : ""}
@@ -63,7 +63,7 @@
   ACT["afa-cc-reset"] = () => { lpSet("afaTheme", null); applyLook(); renderBody(); };
   ACT["afa-font"] = el => { lpSet("afaFont", el.value === "theme" ? null : el.value); if (el.value === "theme") lpSet("afaFontName", null); applyLook(); if (el.value === "custom") { refreshSet(); InlineRename.font(); } }; // custom: the installed-font list (js/tasks/inline-rename.js)
   ACT["afa-font-name"] = el => { lpSet("afaFontName", fontClean(el.value) || null); applyLook(); };
-  ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); };
+  ACT["afa-scale"] = el => { lpSet("afaScale", +el.value === 100 ? null : +el.value); applyLook(); Lazy.use("ax", () => AX.apply()); }; // the layout follows the size
   ACT["afa-theme-export"] = () => { const o = themeJSON(); saveFile((o.name.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "theme") + ".trellis-theme.json", JSON.stringify(o, null, 2), "application/json"); };
   ACT["afa-theme-import"] = el => {
     const f = el.files && el.files[0]; el.value = ""; if (!f) return;

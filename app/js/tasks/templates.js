@@ -234,7 +234,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); if (Lazy.on("gallery")) try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $("#modalWrap .row-btns"); if (kind !== "task" && rb && !$("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(GT())}</button>`); } catch (e) { /* an extra on the page: it works without */ } return r; });
 
   addStyle(`.tpl-list{display:flex;flex-direction:column;gap:10px}.tpl-card{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
-  .tpl-main{min-width:0;flex:1 1 220px}.tpl-main b{overflow-wrap:anywhere}.tpl-sum{font-size:13px;margin-top:4px}.tpl-tok{font-size:11px;margin-top:2px;overflow-wrap:anywhere}
+  .tpl-main{min-width:0;flex:1 1 220px}.tpl-main b{overflow-wrap:anywhere}.tpl-sum{font-size:13px;margin-top:4px}.tpl-tok{font-size:12px;margin-top:2px;overflow-wrap:anywhere}
   .tpl-acts{display:flex;gap:6px;flex-wrap:wrap}.tpl-drawer{padding:8px 16px 0}.tpl-capbtn{margin:4px 0}.tpl-npbtn{margin:-4px 0 8px}
   .tpl-kind{border:0;padding:0;margin:0;display:flex;gap:12px;flex-wrap:wrap}.tpl-anchor{display:flex;flex-direction:column;gap:8px}
   .tpl-pick .choice{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}`);

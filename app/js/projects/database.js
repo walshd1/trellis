@@ -701,7 +701,7 @@ const PROP_TYPES = {};
   .afd-kbcol,.kb-col.afd-colored{border-top:3px solid var(--gc,var(--line))}
   .afd-cprops{display:flex;flex-wrap:wrap;gap:4px 8px}
   .afd-cprop{display:inline-flex;align-items:center;gap:4px;font-size:12px}
-  .afd-cplab{color:var(--muted);font-size:11px}
+  .afd-cplab{color:var(--muted);font-size:12px}
   .afd-bcolors{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:4px 6px}
   .afd-bsw{width:18px;height:18px;border-radius:5px;border:1px solid var(--line);cursor:pointer}.afd-bsw.on{outline:2px solid var(--fg);outline-offset:1px}
   .afd-glist .group-h{display:flex;align-items:center;gap:4px}

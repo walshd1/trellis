@@ -565,12 +565,12 @@
   .afp-embed.gone .afp-embed-h{border:0}
   .afp-cal-h{display:flex;align-items:center;gap:8px;margin-bottom:6px}
   .afp-cal-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
-  .afp-cal-w{font-size:11px;color:var(--muted);text-align:center}
+  .afp-cal-w{font-size:12px;color:var(--muted);text-align:center}
   .afp-cal-d{min-height:64px;border:1px solid var(--line);border-radius:4px;padding:2px;display:flex;flex-direction:column;gap:1px;min-width:0}
   .afp-cal-d.out{border-color:transparent}
   .afp-cal-d.now{border-color:var(--accent)}
-  .afp-cal-n{font-size:11px;color:var(--muted)}
-  .afp-cal-t{font-size:11px;text-align:left;background:var(--accent-soft);border-radius:3px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+  .afp-cal-n{font-size:12px;color:var(--muted)}
+  .afp-cal-t{font-size:12px;text-align:left;background:var(--accent-soft);border-radius:3px;padding:0 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
   .afp-cal-t.done{text-decoration:line-through;opacity:.6}
   .afp-taskline{display:flex;align-items:center;gap:8px}
   .afp-check{width:26px;height:26px;border:2px solid var(--line);border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:transparent;flex:none}

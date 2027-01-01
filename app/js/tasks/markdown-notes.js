@@ -113,7 +113,7 @@ ACT["px-density"] = el => { setSetting("density", el.value); render(); pxRefresh
 
 addStyle(`
 body.dens-compact .row{padding-top:5px;padding-bottom:5px;gap:8px}
-body.dens-compact .row-meta{margin-top:1px;gap:2px 10px;font-size:11px}
+body.dens-compact .row-meta{margin-top:1px;gap:2px 10px;font-size:12px}
 body.dens-compact .row-meta > span:nth-child(n+5){display:none}
 body.dens-compact .check{width:18px;height:18px}
 body.dens-spacious .row{padding-top:15px;padding-bottom:15px}
@@ -132,5 +132,5 @@ body.dens-spacious .row-meta{margin-top:6px;gap:6px 14px}
 .md-notes table{border-collapse:collapse;display:block;overflow-x:auto}
 .md-notes td,.md-notes th{border:1px solid var(--line);padding:3px 6px}
 .md-link{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
-.md-link.gone{color:var(--muted);text-decoration:line-through} .md-restore{padding:0 6px;font-size:11.5px;vertical-align:baseline}
+.md-link.gone{color:var(--muted);text-decoration:line-through} .md-restore{padding:0 6px;font-size:12px;vertical-align:baseline}
 `);

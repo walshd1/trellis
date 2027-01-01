@@ -106,7 +106,7 @@
   addStyle(`
   #side .pnav.w6u-sd-before{box-shadow:inset 0 2px 0 var(--accent)} #side .pnav.w6u-sd-after{box-shadow:inset 0 -2px 0 var(--accent)}
   #side .pnav.w6u-sd-in{outline:2px dashed var(--accent);outline-offset:-2px;border-radius:8px;position:relative}
-  #side .pnav.w6u-sd-in::after{content:attr(data-w6u-hint);position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:10.5px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:4px;pointer-events:none}
+  #side .pnav.w6u-sd-in::after{content:attr(data-w6u-hint);position:absolute;right:6px;top:50%;transform:translateY(-50%);font-size:12px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:4px;pointer-events:none}
   @media (max-width:520px){#qaForm .qa-cap{order:10}#qaForm .qa-cap .qa-dest{max-width:180px}#qaForm .qa-cap .qa-sec{max-width:140px}#qaForm #qa{min-width:0;flex:1 1 160px}}
   `);
 })();
