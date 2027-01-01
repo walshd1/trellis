@@ -61,7 +61,7 @@ const TrellisTrust = (() => {
     return new Promise((res, rej) => { try { const r = G.indexedDB.open("trellis-transport", 1); r.onupgradeneeded = () => r.result.createObjectStore("keys"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } });
   }
   /** Run fn(store) in one transaction of mode → the request's result once it completed. */
-  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("keys", mode); const q = fn(tx.objectStore("keys")); tx.oncomplete = () => { res(q && q.result); db.close(); }; tx.onerror = () => { rej(tx.error); db.close(); }; }));
+  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("keys", mode); const q = fn(tx.objectStore("keys")); tx.oncomplete = () => { res(q && q.result); db.close(); }; tx.onerror = tx.onabort = () => { rej(tx.error); db.close(); }; }));
   /** This device's proof key for base → {priv, spki, keyId} (made on first use; memory only without IndexedDB). One key per
    *  server identity (the pin's group, see setPin; the address while unpinned), so failover and cluster addresses share it. */
   async function proofKey(base) {

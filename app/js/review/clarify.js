@@ -177,7 +177,7 @@
   /** Draw the Clarify dialog (keeping the scroll unless the title gets the focus, with the caret at its end). */
   function renderCl(focusTitle) {
     mShow("clarify", String(clHTML()), { keepScroll: !focusTitle });
-    if (focusTitle) { const ti = $("#flClTitle"); if (ti) { ti.focus(); const n = ti.value.length; try { ti.setSelectionRange(n, n); } catch (e) {} } }
+    if (focusTitle) { const ti = $("#flClTitle"); if (ti) { ti.focus(); const n = ti.value.length; try { ti.setSelectionRange(n, n); } catch (e) { /* this field has no text selection */ } } }
   }
   /** Keep an unknown "+Project"-style token in the title (clarify never creates projects). */
   function keepToken(raw, title, name) {

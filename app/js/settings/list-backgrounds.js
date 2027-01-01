@@ -88,7 +88,7 @@
     if (!el) { el = document.createElement("p"); el.id = "w7dCredit"; el.className = "w7d-credit"; sc.appendChild(el); }
     const h = creditHTML(cr); if (el.dataset.h !== h) { el.innerHTML = h; el.dataset.h = h; }
   }
-  AFTER.push(() => { try { drawCredit(); } catch (e) {} });
+  AFTER.push(() => { try { drawCredit(); } catch (e) { /* an extra on the page: it works without */ } });
 
   addStyle(`
   .w7d-uns{margin:10px 0}.w7d-uns-f{gap:6px}.w7d-uns-f .ctl{flex:1;min-width:0}.w7d-uns-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin:8px 0}

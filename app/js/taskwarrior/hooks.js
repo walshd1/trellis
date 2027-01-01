@@ -71,8 +71,8 @@ const TWH = (() => {
   Hooks.on("plugins:loaded", P => {
     PLG = P;
     PLUGIN_BOOT.push(`(function(){var T=window.trellis;if(!T)return;var H={};function reg(ev,f){(H[ev]=H[ev]||[]).push(f);parent.postMessage({oxCall:"hooks.register",id:0,args:[ev]},"*");}
-T.on("hook:call",function(d){var out=null;(H[d.ev]||[]).forEach(function(f){if(out&&(out===false||out.reject))return;try{var r=d.ev==="beforeAdd"?f(out&&typeof out==="object"?out:d.task):f(d.old,out&&typeof out==="object"?out:d.task);if(r===false||(r&&typeof r==="object"))out=r;}catch(e){}});parent.postMessage({oxCall:"hooks.answer",id:0,args:[d.req,out]},"*");});
-T.on("hook:event",function(d){(H[d.ev]||[]).forEach(function(f){try{f()}catch(e){}});});
+T.on("hook:call",function(d){var out=null;(H[d.ev]||[]).forEach(function(f){if(out&&(out===false||out.reject))return;try{var r=d.ev==="beforeAdd"?f(out&&typeof out==="object"?out:d.task):f(d.old,out&&typeof out==="object"?out:d.task);if(r===false||(r&&typeof r==="object"))out=r;}catch(e){console.error(e)}});parent.postMessage({oxCall:"hooks.answer",id:0,args:[d.req,out]},"*");});
+T.on("hook:event",function(d){(H[d.ev]||[]).forEach(function(f){try{f()}catch(e){console.error(e)}});});
 T.hooks={beforeAdd:function(f){reg("beforeAdd",f)},beforeModify:function(f){reg("beforeModify",f)},onLaunch:function(f){reg("launch",f)},onExit:function(f){reg("exit",f)}};})();`);
     const pluginOf = r => Object.keys(PLG.running).find(k => PLG.running[k] === r);
     Object.assign(PLG.API, {

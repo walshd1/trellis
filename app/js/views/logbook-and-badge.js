@@ -51,7 +51,7 @@
   function updateBadge(force) {
     if (!S.ready) return; let n; try { n = badgeCount(); } catch (e) { return; }
     if (!force && n === badgeLast) return; badgeLast = n; W.badge.push(n);
-    try { if (n > 0 && typeof navigator.setAppBadge === "function") Promise.resolve(navigator.setAppBadge(n)).catch(() => {}); else if (typeof navigator.clearAppBadge === "function") Promise.resolve(navigator.clearAppBadge()).catch(() => {}); else if (typeof navigator.setAppBadge === "function") Promise.resolve(navigator.setAppBadge(0)).catch(() => {}); } catch (e) {}
+    try { if (n > 0 && typeof navigator.setAppBadge === "function") Promise.resolve(navigator.setAppBadge(n)).catch(() => {}); else if (typeof navigator.clearAppBadge === "function") Promise.resolve(navigator.clearAppBadge()).catch(() => {}); else if (typeof navigator.setAppBadge === "function") Promise.resolve(navigator.setAppBadge(0)).catch(() => {}); } catch (e) { /* no app badge */ }
   }
   W.updateBadge = updateBadge;
   let badgeT = null; AFTER.push(() => { clearTimeout(badgeT); badgeT = setTimeout(() => updateBadge(false), 400); });

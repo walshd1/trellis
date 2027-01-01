@@ -37,7 +37,7 @@
         for (let c = s; c <= e && c !== 0xffff; c++) { let g; if (!ro) g = (c + d) & 0xffff; else { g = dv.getUint16(ros + 2 * i + ro + 2 * (c - s)); if (g) g = (g + d) & 0xffff; } if (g) map.set(c, g); } }
     }
     let name = "DejaVuSans";
-    if (tb.name) { try { const no = tb.name.off; const cnt = dv.getUint16(no + 2), so = no + dv.getUint16(no + 4); for (let i = 0; i < cnt; i++) { const r = no + 6 + 12 * i; if (dv.getUint16(r + 6) !== 6) continue; const pid = dv.getUint16(r), len = dv.getUint16(r + 8), off = dv.getUint16(r + 10); let s = ""; if (pid === 1) for (let j = 0; j < len; j++) s += String.fromCharCode(u8[so + off + j]); else for (let j = 0; j < len; j += 2) s += String.fromCharCode(dv.getUint16(so + off + j)); s = s.replace(/[^A-Za-z0-9-]/g, ""); if (s) { name = s; break; } } } catch (e) {} }
+    if (tb.name) { try { const no = tb.name.off; const cnt = dv.getUint16(no + 2), so = no + dv.getUint16(no + 4); for (let i = 0; i < cnt; i++) { const r = no + 6 + 12 * i; if (dv.getUint16(r + 6) !== 6) continue; const pid = dv.getUint16(r), len = dv.getUint16(r + 8), off = dv.getUint16(r + 10); let s = ""; if (pid === 1) for (let j = 0; j < len; j++) s += String.fromCharCode(u8[so + off + j]); else for (let j = 0; j < len; j += 2) s += String.fromCharCode(dv.getUint16(so + off + j)); s = s.replace(/[^A-Za-z0-9-]/g, ""); if (s) { name = s; break; } } } catch (e) { /* no readable name table: the default name */ } }
     return { dv, u8, tb, upm, bbox, asc, desc, ng, adv, loca, map, name };
   }
   /** A TrueType file with only the glyphs used (glyph ids unchanged, other glyphs emptied; composites keep their parts). */

@@ -25,12 +25,12 @@
     const vb = $("#viewBody"); if (!vb || typeof renderBody !== "function") return;
     const ae = document.activeElement; const inBody = ae && vb.contains(ae) && isText(ae) && !ae.isContentEditable;
     const key = inBody ? fieldKey(ae) : null; const val = inBody ? ae.value : null;
-    let ss = null, se = null; try { if (inBody) { ss = ae.selectionStart; se = ae.selectionEnd; } } catch (e) {}
+    let ss = null, se = null; try { if (inBody) { ss = ae.selectionStart; se = ae.selectionEnd; } } catch (e) { /* this field has no text selection */ }
     renderBody();
     if (!key) return;
     const el = [].concat(key).map(k => $(k)).find(Boolean); if (!el) return;
     if (el.value !== val) el.value = val;
-    try { el.focus({ preventScroll: true }); if (ss != null) el.setSelectionRange(ss, se); } catch (e) {}
+    try { el.focus({ preventScroll: true }); if (ss != null) el.setSelectionRange(ss, se); } catch (e) { /* scrolling or focus is a convenience */ }
   }
   W.forceBody = forceBody;
   // Feed view (AppFlowy row 84): the post box keeps focus, so the global render skipped the body.
@@ -46,6 +46,6 @@
   });
   // Navigating in code while the caret is in a page editor (AppFlowy bug 8): blur first, so the body is not held back as "typing".
   Hooks.on("route:change", ({ to }) => {
-    try { const ae = document.activeElement; const vb = document.getElementById("viewBody"); if (to !== S.route && ae && ae !== document.body && vb && vb.contains(ae) && ae.blur) ae.blur(); } catch (e) {}
+    try { const ae = document.activeElement; const vb = document.getElementById("viewBody"); if (to !== S.route && ae && ae !== document.body && vb && vb.contains(ae) && ae.blur) ae.blur(); } catch (e) { /* scrolling or focus is a convenience */ }
   }); // last of the route:change listeners (js/tasks/select-mode.js -10, js/tasks/multi-select.js -20 run first)
 })();

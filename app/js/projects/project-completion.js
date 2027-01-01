@@ -27,7 +27,7 @@
         const html = `<label class="pj-check fd-auto"><input type="checkbox" name="fdAuto" ${on ? "checked" : ""}> ${esc(FD("projAuto", "Complete when completing the last action"))}</label>`;
         const fav = f.querySelector(".pj-check"); if (fav) fav.insertAdjacentHTML("beforebegin", html); else { const rb = f.querySelector(".row-btns"); if (rb) rb.insertAdjacentHTML("beforebegin", html); }
       }
-    } catch (e) {}
+    } catch (e) { /* an extra on the page: it works without */ }
   });
   { // Layers "act:form:pj-project" (js/projects/project-pages.js), outside js/tasks/planning.js's
     Layers.add("act:form:pj-project", (args, inner) => {

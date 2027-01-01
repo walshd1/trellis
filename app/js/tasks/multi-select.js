@@ -11,7 +11,7 @@
      SELECT MODE: CHANGING LISTS CLEARS THE SELECTION (Mindwtr A15 note)
      ====================================================================== */
   let lastRoute = S.route;
-  const dropSel = () => { if (S.sel && S.sel.size) { S.sel.clear(); try { renderBulkBar(); } catch (e) {} } };
+  const dropSel = () => { if (S.sel && S.sel.size) { S.sel.clear(); try { renderBulkBar(); } catch (e) { /* not drawn yet: the next redraw has it */ } } };
   Hooks.on("route:change", ({ to }) => { if (to !== S.route) { dropSel(); S.ui.w9uSel = false; } }, -20);
   Hooks.on("route:changed", () => { lastRoute = S.route; });
   AFTER.push(() => { if (S.route !== lastRoute) { lastRoute = S.route; dropSel(); } }); // hash changes, back button

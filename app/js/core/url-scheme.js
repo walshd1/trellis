@@ -365,11 +365,11 @@
     return false;
   };
   if (typeof TrellisPlatform === "undefined" && !window.TRELLIS_PLATFORM) {
-    let q = null; try { q = new URLSearchParams(location.search).get("link"); } catch (e) {}
+    let q = null; try { q = new URLSearchParams(location.search).get("link"); } catch (e) { /* no address to read */ }
     if (q) {
       /** Open the link from the page address once the app is ready (polling every 100 ms), first removing the query
        * from the address. */
-      const run = () => { if (!(typeof S !== "undefined" && S.ready)) return setTimeout(run, 100); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} window.trellisOpenLink(q); };
+      const run = () => { if (!(typeof S !== "undefined" && S.ready)) return setTimeout(run, 100); try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* the address bar stays as it is */ } window.trellisOpenLink(q); };
       setTimeout(run, 0);
     }
   }

@@ -45,11 +45,11 @@
   const OBS_KEY = "w5b-obs-v1";
   /** The vault options {group, requiredTag, writeBack, vault} from localStorage, with defaults. */
   const obsCfg = () => { try { return Object.assign({ group: "note", requiredTag: "", writeBack: true }, SafeJSON.or(localStorage.getItem(OBS_KEY), null) || {}); } catch (e) { return { group: "note", requiredTag: "", writeBack: true }; } };
-  const obsSave = c => { try { localStorage.setItem(OBS_KEY, JSON.stringify(c)); } catch (e) {} };
+  const obsSave = c => { try { localStorage.setItem(OBS_KEY, JSON.stringify(c)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } };
   const fsOK = () => typeof window.showDirectoryPicker === "function";
   const O = W.obs = { handle: null, perm: "none", sigs: null, paths: null, timer: null, busy: false, last: 0, scans: 0, writes: 0, files: 0, observer: null };
   /** Run fn on the "kv" store of IndexedDB "w5b-obs" (the folder handle) in a transaction of mode. → Promise of the request's result */
-  const kv = (mode, fn) => new Promise((res, rej) => { try { const rq = indexedDB.open("w5b-obs", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv"); rq.onsuccess = () => { const tx = rq.result.transaction("kv", mode); const r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r && r.result); tx.onerror = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
+  const kv = (mode, fn) => new Promise((res, rej) => { try { const rq = indexedDB.open("w5b-obs", 1); rq.onupgradeneeded = () => rq.result.createObjectStore("kv"); rq.onsuccess = () => { const tx = rq.result.transaction("kv", mode); const r = fn(tx.objectStore("kv")); tx.oncomplete = () => res(r && r.result); tx.onerror = tx.onabort = () => rej(tx.error); }; rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
   /** The permission state for the vault handle (read, or read-write with write-back on); ask: request it when not granted. → "granted" or other */
   async function permOf(h, ask) { try { const o = { mode: obsCfg().writeBack ? "readwrite" : "read" }; let p = h.queryPermission ? await h.queryPermission(o) : "granted"; if (p !== "granted" && ask && h.requestPermission) p = await h.requestPermission(o); return p; } catch (e) { return "denied"; } }
   /** Collect the vault's Markdown files under dir (hidden folders and node_modules skipped, depth-limited) into out with their paths. */
@@ -86,9 +86,9 @@
   }
   /** Start watching the connected vault: a FileSystemObserver where there is one, else a poll timer. */
   function obsStart() {
-    clearInterval(O.timer); O.timer = null; try { if (O.observer) O.observer.disconnect(); } catch (e) {} O.observer = null;
+    clearInterval(O.timer); O.timer = null; try { if (O.observer) O.observer.disconnect(); } catch (e) { /* stopped already */ } O.observer = null;
     if (!O.handle || O.perm !== "granted") return;
-    if (typeof window.FileSystemObserver === "function") { try { O.observer = new window.FileSystemObserver(() => { clearTimeout(O.deb); O.deb = setTimeout(() => obsScan(false), 800); }); const pr = O.observer.observe(O.handle, { recursive: true }); if (pr && pr.catch) pr.catch(() => { try { O.observer.disconnect(); } catch (x) {} O.observer = null; }); } catch (e) { O.observer = null; } }
+    if (typeof window.FileSystemObserver === "function") { try { O.observer = new window.FileSystemObserver(() => { clearTimeout(O.deb); O.deb = setTimeout(() => obsScan(false), 800); }); const pr = O.observer.observe(O.handle, { recursive: true }); if (pr && pr.catch) pr.catch(() => { try { O.observer.disconnect(); } catch (x) { /* polling goes on without the observer */ } O.observer = null; }); } catch (e) { O.observer = null; } }
     O.timer = setInterval(() => { if (!document.hidden) obsScan(false); }, O.observer ? 60000 : 5000);
   }
   /** Connect a vault folder handle: remember it, ask for permission (ask), scan it and start watching. */
@@ -102,12 +102,12 @@
   ACT["w5b-obs-pick"] = async () => {
     if (!fsOK()) return;
     let h; try { h = await window.showDirectoryPicker({ id: "trellis-obsidian", mode: obsCfg().writeBack ? "readwrite" : "read" }); } catch (e) { return; }
-    try { await kv("readwrite", s => s.put(h, "handle")); } catch (e) {}
-    await obsConnect(h, true); toast(IT("obsOn", "Watching {name}. Changes in the vault show up here.", { name: h.name }));
+    let kept = true; try { await kv("readwrite", s => s.put(h, "handle")); } catch (e) { kept = false; }
+    await obsConnect(h, true); toast(kept ? IT("obsOn", "Watching {name}. Changes in the vault show up here.", { name: h.name }) : IT("obsOnce", "Watching {name} until Trellis closes: this device couldn't remember the folder.", { name: h.name }));
   };
   ACT["w5b-obs-again"] = async () => { if (O.handle) await obsConnect(O.handle, true); };
   ACT["w5b-obs-scan"] = async () => { const r = await obsScan(true); if (r) toast(IT("obsScanned", "Vault scanned: {created} new, {updated} updated, {removed} removed", r)); };
-  ACT["w5b-obs-off"] = async () => { clearInterval(O.timer); O.handle = null; O.sigs = null; O.perm = "none"; try { await kv("readwrite", s => s.delete("handle")); } catch (e) {} refresh(); };
+  ACT["w5b-obs-off"] = async () => { clearInterval(O.timer); O.handle = null; O.sigs = null; O.perm = "none"; try { await kv("readwrite", s => s.delete("handle")); } catch (e) { toast(IT("obsOffFail", "Trellis couldn't forget the folder. It may be watched again after a restart: try once more then.")); } refresh(); };
   ACT["w5b-obs-opt"] = el => { const c = obsCfg(); c[el.dataset.k] = el.type === "checkbox" ? !!el.checked : el.value.trim(); obsSave(c); if (el.dataset.k !== "writeBack" && O.handle) obsScan(true); };
   if (fsOK()) kv("readonly", s => s.get("handle")).then(async h => { if (h && !O.handle) { O.handle = h; O.perm = await permOf(h, false); if (O.perm === "granted") { await obsScan(false); obsStart(); } } }).catch(() => {});
   /** The file handle at a vault path (folders walked from the vault root). */

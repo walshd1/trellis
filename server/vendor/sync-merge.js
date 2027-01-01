@@ -146,6 +146,7 @@ function pickRecord(x, y, coll) {
   const out = { ...base };
   const blockMerged = coll === "pages" && base !== x && base !== y;
   const gx = CF.groups(cx), gy = CF.groups(cy);
+  const X = { rec: x, clocks: cx, groups: gx }, Y = { rec: y, clocks: cy, groups: gy };
  const clk = {};
   new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@" || CF.isFamilyKey(k)) return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
   const fam = clk;
@@ -160,7 +161,7 @@ function pickRecord(x, y, coll) {
     const vx = val(x, k), vy = val(y, k); let src = null;
     if (a !== b) src = a > b ? x : y;
     else if (vx !== vy) src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
-    if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side, coll), x, cx, cy, gx, gy, coll));
+    if (kind) Object.assign(fam, familyOf(coll, k, src ? (src === x ? X : Y) : familySide(coll, k, X, Y, side)));
     if (!src) return;
     if (!hop(src, k)) delete out[k]; else out[k] = src[k];
   });
@@ -186,15 +187,15 @@ function sameSig(o, oc, r, rc) {
   for (const k of ca) if (rc[k] !== oc[k]) return false;
   return true;
 }
-function familyOf(k, src, x, cx, cy, gx, gy, coll) {
-  const g = (src === x ? gx : gy).get(k); const c = src === x ? cx : cy; const o = ({});
-  if (g) g.keys.forEach(( e) => { if (typeof c[e] === "string") o[e] = c[e]; });
-  return g ? CF.reconcileFamily(coll, k, src[k], o) : o;
+function familyOf(coll, k, { rec, clocks, groups }) {
+  const g = groups.get(k); const o = ({});
+  if (g) g.keys.forEach(( e) => { if (typeof clocks[e] === "string") o[e] = clocks[e]; });
+  return g ? CF.reconcileFamily(coll, k, rec[k], o) : o;
 }
-function familySide(k, x, y, cx, cy, gx, gy, side, coll) {
-  const dx = CF.described(gx.get(k), x[k]), dy = CF.described(gy.get(k), y[k]);
-  if (dx !== dy) return dx ? x : y;
-  return side(J0(familyOf(k, x, x, cx, cy, gx, gy, coll)), J0(familyOf(k, y, x, cx, cy, gx, gy, coll))) === "x" ? x : y;
+function familySide(coll, k, X, Y, side) {
+  const dx = CF.described(X.groups.get(k), X.rec[k]), dy = CF.described(Y.groups.get(k), Y.rec[k]);
+  if (dx !== dy) return dx ? X : Y;
+  return side(J0(familyOf(coll, k, X)), J0(familyOf(coll, k, Y))) === "x" ? X : Y;
 }
 function clampSetting(v, now) {
   const item = x => (x && typeof x === "object" && !Array.isArray(x) && num(x.updatedAt) > now + SKEW_MS ? Object.assign({}, x, { updatedAt: now }) : x);

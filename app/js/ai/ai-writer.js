@@ -60,7 +60,7 @@
     let k = await get();
     if (!k) {
       k = await subtle().generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-      await new Promise((res, rej) => { const tx = db.transaction("keys", "readwrite"); tx.objectStore("keys").put(k, "device"); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
+      await new Promise((res, rej) => { const tx = db.transaction("keys", "readwrite"); tx.objectStore("keys").put(k, "device"); tx.oncomplete = res; tx.onerror = tx.onabort = () => rej(tx.error); });
     }
     return k;
   }
@@ -161,7 +161,7 @@
     if (webOn()) { if (!CAP.raw) CAP.sample = webAdapter; }
     else if (CAP.raw === webAdapter) CAP.sample = null;
     if (boot && CAP.sample === was) return;
-    try { invalidateHeader(); } catch (e) {}
+    try { invalidateHeader(); } catch (e) { /* not drawn yet: the next redraw has it */ }
     if (typeof scheduleRender === "function" && typeof S !== "undefined" && S.ready) scheduleRender();
   }
 
@@ -822,7 +822,7 @@
   const OV = { q: "", text: "", busy: false, error: "" };
   /** The tasks a search matches (the search dialect), else the best context matches, for the AI overview. */
   function searchResults(q) {
-    try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); const l = liveAll().filter(f.test); if (l.length) return l; } catch (e) {}
+    try { const f = typeof compileSearchQuery === "function" ? compileSearchQuery(q) : compileFilter(q); const l = liveAll().filter(f.test); if (l.length) return l; } catch (e) { /* not a query: searched as words below */ }
     return retrieve(q, null, 15);
   }
   /** Ask the model for an overview of what the current search found, shown above the results. */
@@ -987,7 +987,7 @@
 
   /* -- boot -- */
   applyWeb(true);
-  if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { invalidateHeader(); } catch (e) {} if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {});
+  if (isHost()) Promise.resolve(W.claude.use("sample")).then(() => { try { invalidateHeader(); } catch (e) { /* not drawn yet: the next redraw has it */ } if (S.openId && typeof renderDrawer === "function") renderDrawer(); }, () => {});
   const late = () => { registerProps(); applyWeb(true); };
   late(); setTimeout(late, 0); W.addEventListener("load", late);
 

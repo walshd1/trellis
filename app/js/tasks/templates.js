@@ -106,7 +106,7 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
   ACT["tpl-save-task"] = (el, e, c) => { const t = liveTask(c.id || S.openId); if (!t) return; saveModal(TP.fromTask(t, childrenOf), TL("saveTaskSub", "The task with its checklist, subtasks, tags, contexts, estimate, notes and repeat.")); };
   ACT["tpl-save-project"] = el => {
     const pid = (el && el.dataset && el.dataset.id) || routePid(); const p = S.projects[pid]; if (!p) return;
-    if (typeof closePop === "function") try { closePop(); } catch (e) {}
+    if (typeof closePop === "function") try { closePop(); } catch (e) { /* not drawn yet: the next redraw has it */ }
     const ts = all().filter(t => t.projectId === pid && !t.cancelled);
     saveModal(TP.fromProject(p, ts, childrenOf), TL("saveProjectSub", "The project with its sections, tasks, subtasks and dates."));
   };
@@ -230,8 +230,8 @@ if (typeof window !== "undefined" && typeof ACT !== "undefined") (() => {
     label: () => LX("lzf.gallery", "Template gallery"), help: () => LX("lzf.galleryH", "Ready-made projects. Use one as it is, or save a copy to your templates and change it.") });
   Lazy.act("gallery", "w7u-gallery", "w7u-gal-use", "w7u-gal-copy");
   Layers.add("body:templates", (args, inner) => inner(args) + (!Lazy.on("gallery") ? "" : Lazy.loaded("gallery") ? (window.galleryHTML || W7U.galleryHTML)() : (Lazy.use("gallery", renderBody), "")));
-  Layers.add("act:new-project", (a, inner) => { const r = inner(a); if (Lazy.on("gallery")) try { const b = $("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(GT())}</button>`); } catch (e) {} return r; });
-  Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); if (Lazy.on("gallery")) try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $("#modalWrap .row-btns"); if (kind !== "task" && rb && !$("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(GT())}</button>`); } catch (e) {} return r; });
+  Layers.add("act:new-project", (a, inner) => { const r = inner(a); if (Lazy.on("gallery")) try { const b = $("#modalWrap .tpl-npbtn"); if (b && !b.querySelector(".w7u-galbtn")) b.insertAdjacentHTML("beforeend", ` <button type="button" class="btn sm w7u-galbtn" data-act="w7u-gallery">${ic("copy")}${esc(GT())}</button>`); } catch (e) { /* an extra on the page: it works without */ } return r; });
+  Layers.add("act:tpl-pick", (a, inner) => { const el = a[0]; const r = inner(a); if (Lazy.on("gallery")) try { const kind = el && el.dataset ? el.dataset.v || "" : ""; const rb = $("#modalWrap .row-btns"); if (kind !== "task" && rb && !$("#modalWrap .w7u-galbtn")) rb.insertAdjacentHTML("afterbegin", `<button type="button" class="btn w7u-galbtn" data-act="w7u-gallery">${esc(GT())}</button>`); } catch (e) { /* an extra on the page: it works without */ } return r; });
 
   addStyle(`.tpl-list{display:flex;flex-direction:column;gap:10px}.tpl-card{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
   .tpl-main{min-width:0;flex:1 1 220px}.tpl-main b{overflow-wrap:anywhere}.tpl-sum{font-size:13px;margin-top:4px}.tpl-tok{font-size:11px;margin-top:2px;overflow-wrap:anywhere}

@@ -39,6 +39,11 @@ PWA, desktop, mobile, sync server and `trellis` CLI); `node scripts/version.js -
   the audit log's newest hash can be sent elsewhere, so that a rewritten log shows (`TRELLIS_SYNC_AUDIT_HEAD_URL`).
 
 ### Fixed
+- **Failures that used to pass without a word are shown.** A background photo that can't be deleted, an Obsidian folder that
+  this device can't remember or forget, and a reminder that Google Calendar refuses to delete each say so. A full disk no longer
+  leaves the app waiting when it stores a photo, a folder, a key or a pinned server.
+- The sync server counts an attachment by the file it wrote. An upload that was replaced or deleted at the same moment could leave
+  the library's used space too high, or a part of it reserved until the next restart.
 - Text the sync server sends without naming its type is now labelled plain text, so a browser never reads it as a web page.
   Test HEC-05.
 - A published page drops a comment that ends in `--!>`, as browsers do. A long text in a dialog no longer slows down adding the

@@ -176,7 +176,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
       if (Number.isFinite(declared) && declared > config.maxAttachment) { req.resume(); throw new HttpError(413, "attachment too large", { limitBytes: config.maxAttachment }); }
       // storage budget (SRV-01): reserve the declared size (or the per-file limit when none is declared) before streaming
       let held; try { held = await quota.reserve(ns, Number.isFinite(declared) && declared >= 0 ? declared : config.maxAttachment); } catch (e) { req.resume(); throw e; }
-      let oldSize = 0; // the size of the file this upload replaces: read under the namespace lock just before the rename below
+      let oldSize = 0, size = 0; // of the file this upload replaces, and its own: read under the namespace lock just before the rename below
       try {
         await fsp.mkdir(path.dirname(full), { recursive: true });
         const tmp = `${full}.${crypto.randomBytes(4).toString("hex")}.tmp`;
@@ -193,7 +193,7 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
         // run under the namespace lock, so a conversion's wipe (which holds it) comes wholly before or after them
         // the replaced size is read here, under the lock, so concurrent replacements of one file each subtract only the file
         // they really replaced (a size read before the body streamed was subtracted once per upload: the budget drifted down)
-        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); oldSize = 0; try { const o = await fsp.stat(full); if (o.isFile()) oldSize = o.size; } catch (e) { /* new file */ } await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
+        const put = async () => { await requestGuard(ns); if (store.writeGuard) store.writeGuard(ns); oldSize = 0; try { const o = await fsp.stat(full); if (o.isFile()) oldSize = o.size; } catch (e) { /* new file */ } size = (await fsp.stat(tmp)).size; await fsp.rename(tmp, full); HAF.noteWrite(full); markWrote(); }; // the lease, at commit time
         // a cluster node: the rename passes the move guard and is ordered with a freeze of this namespace (src/store.js _guarded)
         if (store.clusterGuard) { try { await store._guarded(ns, "write", () => store.withLock(lockKey("ns", ns), put)); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
         else { try { await store.withLock(lockKey("ns", ns), put); } catch (e) { await fsp.unlink(tmp).catch(() => {}); throw e; } }
@@ -202,9 +202,8 @@ function createAttachments({ config, store, service, quota, corsHeaders, eventSt
         await requestGuard(ns); // the folder went with a conversion's wipe mid-upload: answer that (409), not a path error
         throw pathClash(e);
       }
-      const st = await fsp.stat(full);
-      await held.commit(st.size, oldSize);
-      return send(res, 201, { ok: true, path: rel, size: st.size });
+      await held.commit(size, oldSize);
+      return send(res, 201, { ok: true, path: rel, size });
     }
     if (M === "DELETE") {
       let gone = 0;

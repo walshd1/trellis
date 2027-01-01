@@ -16,7 +16,7 @@
   /* ---------------- External calendars: categories, colours, Show in Areas (Mindwtr 199 / 200) ---------------- */
   const HID_KEY = "trellis-gx-hidden-cal-v1";
   const hidden = () => { try { return SafeJSON.or(localStorage.getItem(HID_KEY), {}) || {}; } catch (e) { return {}; } };
-  const setHidden = h => { try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (e) {} };
+  const setHidden = h => { try { localStorage.setItem(HID_KEY, JSON.stringify(h)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } };
   const feedCfg = () => S.settings.gxFeeds || {};
   /** The feed an event comes from: its feedId, "gcal" for Google Calendar events, else "src:<source>". */
   const feedIdOf = e => e.feedId || (/Google Calendar/.test(e.source || "") || (PX.gcal && (PX.gcal.events || []).includes(e)) ? "gcal" : null) || (e.source ? "src:" + e.source : null);
@@ -128,7 +128,7 @@
     if (ACT["ev-task"]) Layers.add("act:ev-task", (args, inner) => {
       const [el, e, c] = args; const before = new Set(Object.keys(S.tasks)); inner([el, e, c]);
       const ev = (typeof MG !== "undefined" && MG.evs) ? MG.evs[+el.dataset.v] : null;
-      const evs = ev ? [ev] : []; try { if (!ev) evs.push(...calEventsOn(calDay(), listCalEvents(calDay(), calDay()))); } catch (x) {}
+      const evs = ev ? [ev] : []; try { if (!ev) evs.push(...calEventsOn(calDay(), listCalEvents(calDay(), calDay()))); } catch (x) { /* no calendar events to pick from */ }
       const id = Object.keys(S.tasks).find(k => !before.has(k)); const t = id && S.tasks[id];
       const src = evs.find(x => x && t && String(x.title || "").slice(0, 300) === t.title);
       const cal = src && (src.calName || src.source);

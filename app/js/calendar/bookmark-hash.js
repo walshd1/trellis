@@ -31,7 +31,7 @@
       if (location.hash.slice(1) !== BOOT_HASH) { touched = true; return; } // the address changed (a link or a typed URL)
       if (S.ui.calMode !== bootCal[1] || S.ui.calDay !== bootCal[2] || (r && r !== BOOT_HASH)) {
         S.ui.calMode = bootCal[1]; S.ui.calDay = bootCal[2]; S.route = BOOT_HASH;
-        try { if (location.hash.slice(1) !== BOOT_HASH) history.replaceState(null, "", "#" + BOOT_HASH); } catch (e) {}
+        try { if (location.hash.slice(1) !== BOOT_HASH) history.replaceState(null, "", "#" + BOOT_HASH); } catch (e) { /* the address bar stays as it is */ }
         if (typeof invalidateHeader === "function") invalidateHeader();
         if (typeof render === "function" && S.ready) render();
       }

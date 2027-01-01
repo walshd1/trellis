@@ -38,7 +38,7 @@
     try { const c = TS() && TS().current; if (c && c.flush) Promise.resolve(c.flush()).catch(bad); } catch (e) { bad(e); }
     W.sandbox = true; // Sandbox.active (js/core/core-persist.js): what the stores, sync and backups check
     W.realStore = Sandbox.useStore(NOOP_STORE);
-    try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) {}
+    try { if (W.realStore && W.realStore.subscribe) W.realStore.subscribe(() => {}); } catch (e) { /* the store takes no subscriber */ }
     if (typeof closeDrawer === "function" && S.openId) closeDrawer();
     S.sel.clear(); S.ui.areaFilter = {};
     fillSandbox();

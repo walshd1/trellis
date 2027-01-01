@@ -29,7 +29,7 @@
       const loc = new Intl.Locale(lang.includes("-") ? lang : (navigator.language && navigator.language.startsWith(lang) ? navigator.language : lang));
       const wi = typeof loc.getWeekInfo === "function" ? loc.getWeekInfo() : loc.weekInfo;
       if (wi && wi.minimalDays) minDays = wi.minimalDays;
-    } catch (e) {}
+    } catch (e) { /* no week data in this browser: worked out below */ }
     if (!minDays) minDays = first === 1 ? 4 : 1;
     return { first, minDays };
   }

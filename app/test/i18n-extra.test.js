@@ -310,5 +310,15 @@ T("IX-U11 localized time phrases in quick add, every language", () => {
   assert.strictEqual(at("פגישה מחר ב-3 אחר הצהריים", "he"), "2026-11-17T15:00");
 });
 
+/* IX-U40: a string the start-up code uses is in the embedded English catalogue (js/i18n/i18n-en.js) as in locales/en.json, in
+   the same order; the others are listed in locales/lazy.json. parity.smoke.js checks the same in the browser tier only. */
+T("IX-U40 locales/en.json is the embedded English catalogue plus the strings of locales/lazy.json", () => {
+  const lazy = JSON.parse(fs.readFileSync(path.join(ROOT, "locales/lazy.json"), "utf8")).keys;
+  const isLazy = k => lazy.some(x => (x.endsWith("*") ? k.startsWith(x.slice(0, -1)) : k === x));
+  const core = Object.entries(EN).filter(([k]) => k in I18n.EN || !isLazy(k));
+  assert.deepStrictEqual(core.map(([k]) => k).filter(k => !(k in I18n.EN)), [], "in en.json only: add them to js/i18n/i18n-en.js, or to lazy.json when only lazy code uses them");
+  assert.ok(JSON.stringify(Object.fromEntries(core)) === JSON.stringify(I18n.EN), "same keys, texts and order");
+});
+
 console.log(fails.length ? `\n${fails.length} failed, ${n} passed` : `i18n-extra.test.js: ${n} checks passed`);
 process.exit(fails.length ? 1 : 0);

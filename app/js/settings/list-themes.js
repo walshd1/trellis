@@ -97,7 +97,7 @@
   const idb = () => new Promise((res, rej) => { try { const rq = indexedDB.open(IDB, 1); rq.onupgradeneeded = () => rq.result.createObjectStore("img", { keyPath: "id" }); rq.onsuccess = () => res(rq.result); rq.onerror = () => rej(rq.error); } catch (e) { rej(e); } });
   /** Run fn(store) in one transaction on the photo store with the given mode; resolves with the request's result when
    * the transaction completes. */
-  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("img", mode); const rq = fn(tx.objectStore("img")); tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); }));
+  const idbDo = (mode, fn) => idb().then(db => new Promise((res, rej) => { const tx = db.transaction("img", mode); const rq = fn(tx.objectStore("img")); tx.oncomplete = () => res(rq && rq.result); tx.onerror = tx.onabort = () => rej(tx.error); }));
   /** Put a photo record into the in-memory cache: an object URL for its blob (revoking the old one) or its data URL,
    * and its name / size / date in W.imgMeta. */
   function addImg(r) {
@@ -134,7 +134,7 @@
   async function delPhoto(id) {
     const u = W.imgs.get(id); if (u && u.startsWith("blob:")) URL.revokeObjectURL(u);
     W.imgs.delete(id); W.imgMeta = W.imgMeta.filter(m => m.id !== id);
-    try { await idbDo("readwrite", st => st.delete(id)); } catch (e) {}
+    try { await idbDo("readwrite", st => st.delete(id)); } catch (e) { toast(UT("imgDelFail", "Couldn't delete the image from this device. It may be back after a reload.")); }
     applyTheme();
   }
   W.addPhoto = addPhoto; W.delPhoto = delPhoto;

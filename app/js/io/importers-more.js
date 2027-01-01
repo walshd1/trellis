@@ -499,7 +499,7 @@ const ImportFormats = (() => {
       if (LST(t.contexts).length) tags.push(`@tags(${t.contexts.map(tpVal).join(", ")})`);
       LST(t.tags).forEach(x => { const s = tpTag(x); if (s) tags.push("@" + s); });
       if (t.status === "waiting") tags.push(t.assignee ? `@waiting(${tpVal(t.assignee)})` : "@waiting"); if (t.status === "someday") tags.push("@someday");
-      if (t.recurrence && R) { try { tags.push(`@repeat-method(${t.recurrence.strategy === "defer" ? "start-after-completion" : t.recurrence.strategy === "fluid" ? "due-after-completion" : "fixed"})`, `@repeat-rule(${R.toRRule(t.recurrence)})`); } catch (e) {} }
+      if (t.recurrence && R) { try { tags.push(`@repeat-method(${t.recurrence.strategy === "defer" ? "start-after-completion" : t.recurrence.strategy === "fluid" ? "due-after-completion" : "fixed"})`, `@repeat-rule(${R.toRRule(t.recurrence)})`); } catch (e) { /* no RRULE form: exported without its repeat */ } }
       if (t.status === "done" || t.status === "archived") tags.push(t.cancelled ? `@dropped(${t.completedAt ? ymd(new Date(t.completedAt)) : ""})` : `@done(${t.completedAt ? ymd(new Date(t.completedAt)) : ""})`);
       const ind = "\t".repeat(d);
       let s = `${ind}- ${String(t.title || "Untitled").replace(/\s+/g, " ").trim()}${tags.length ? " " + tags.join(" ") : ""}\n`;

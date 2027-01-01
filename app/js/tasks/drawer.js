@@ -108,11 +108,11 @@ function copyText(text, msg) {
   };
   window.__lastCopied = text;
   const done = ok => toast(ok ? msg || DT("drawer.copied") : DT("drawer.copyFailed"));
-  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback())); return; } } catch (e) {}
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(() => done(true), () => done(fallback())); return; } } catch (e) { /* no clipboard access: the fallback below */ }
   done(fallback());
 }
 /** In-app link that opens this task (see js/tasks/interact.js for the #task-<id> route). */
-function taskLink(id) { let base = ""; try { base = String(location.href).split("#")[0]; } catch (e) {} return `${base}#task-${id}`; }
+function taskLink(id) { let base = ""; try { base = String(location.href).split("#")[0]; } catch (e) { /* no address here (tests) */ } return `${base}#task-${id}`; }
 /** Title, project, dates, notes and checklist as Markdown; empty parts are left out. */
 function taskDetailsText(t) {
   const p = S.projects[t.projectId]; const lines = [`# ${t.title || "Untitled"}`];

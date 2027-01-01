@@ -15,7 +15,7 @@
   const sndCfg = () => Object.assign({ kind: "off", vol: 40, auto: true }, S.settings.vxSound || {});
   const SND = { ctx: null, gain: null, src: null, timer: null, kind: null, manual: false };
   /** Stop the focus sound and close its audio context. */
-  function sndStop() { try { if (SND.timer) clearInterval(SND.timer); if (SND.src) SND.src.stop(); if (SND.ctx) SND.ctx.close(); } catch (e) {} Object.assign(SND, { ctx: null, gain: null, src: null, timer: null, kind: null }); W.sound = null; }
+  function sndStop() { try { if (SND.timer) clearInterval(SND.timer); if (SND.src) SND.src.stop(); if (SND.ctx) SND.ctx.close(); } catch (e) { /* stopped already */ } Object.assign(SND, { ctx: null, gain: null, src: null, timer: null, kind: null }); W.sound = null; }
   /** Start a focus sound of kind (ticking clock, white / brown noise or soft rain, generated with Web Audio) at volume vol. → false when the browser can't play it or kind is off. */
   function sndStart(kind, vol) {
     sndStop(); const AC = window.AudioContext || window.webkitAudioContext; if (!AC || kind === "off") return false;
@@ -71,7 +71,7 @@
     if (dominaLast && now - dominaLast < Math.max(1, +d.every || 5) * 60000) return false;
     dominaLast = now; const text = String(d.text || "${title}").replace(/\$\{title\}/g, S.tasks[tr.taskId].title);
     W.spoken.push(text);
-    try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) {}
+    try { if (window.speechSynthesis && window.SpeechSynthesisUtterance) speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } catch (e) { /* no sound here */ }
     return true;
   }
   W.dominaTick = dominaTick;

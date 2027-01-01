@@ -13,7 +13,7 @@
   /** The address the chosen sync provider talks to, when it is plain http to a host other than this computer (the address
    * and the loopback test are js/sync/sync.js SyncE2E's, which also decides end-to-end encryption by default). */
   function insecureDest() {
-    let prov = ""; try { prov = (META().get("sync", {}) || {}).provider || ""; } catch (e) {}
+    let prov = ""; try { prov = (META().get("sync", {}) || {}).provider || ""; } catch (e) { /* not set up: the next source below */ }
     let u; try { u = new URL(String(SyncE2E.address(prov)).trim()); } catch (e) { return null; }
     if (u.protocol !== "http:" || SyncE2E.loopback(u.hostname)) return null;
     return u.origin;

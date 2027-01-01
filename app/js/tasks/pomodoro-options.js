@@ -27,11 +27,11 @@
     for (let i = 0; i < len; i++) { const w = Math.random() * 2 - 1; if (kind === "brown") { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else if (kind === "rain") { b0 = 0.997 * b0 + 0.029 * w; b1 = 0.985 * b1 + 0.032 * w; b2 = 0.95 * b2 + 0.048 * w; d[i] = (b0 + b1 + b2 + w * 0.05) * 0.6; } else d[i] = w * 0.5; }
     return buf;
   }
-  function noiseStop() { try { if (NOISE.src) NOISE.src.stop(); } catch (e) {} NOISE.src = null; NOISE.kind = null; }
+  function noiseStop() { try { if (NOISE.src) NOISE.src.stop(); } catch (e) { /* stopped already */ } NOISE.src = null; NOISE.kind = null; }
   /** Play the ambient sound kind on a loop (stopping any other), resuming a suspended audio context; nothing without Web Audio. */
   function noiseStart(kind) {
     noiseStop(); if (!kind) return;
-    try { const AC2 = window.AudioContext || window.webkitAudioContext; if (!AC2) return; NOISE.ctx = NOISE.ctx || new AC2(); if (NOISE.ctx.state === "suspended") NOISE.ctx.resume(); const s = NOISE.ctx.createBufferSource(); s.buffer = noiseBuffer(NOISE.ctx, kind); s.loop = true; const g = NOISE.ctx.createGain(); g.gain.value = 0.15; s.connect(g); g.connect(NOISE.ctx.destination); s.start(); NOISE.src = s; NOISE.kind = kind; } catch (e) {}
+    try { const AC2 = window.AudioContext || window.webkitAudioContext; if (!AC2) return; NOISE.ctx = NOISE.ctx || new AC2(); if (NOISE.ctx.state === "suspended") NOISE.ctx.resume(); const s = NOISE.ctx.createBufferSource(); s.buffer = noiseBuffer(NOISE.ctx, kind); s.loop = true; const g = NOISE.ctx.createGain(); g.gain.value = 0.15; s.connect(g); g.connect(NOISE.ctx.destination); s.start(); NOISE.src = s; NOISE.kind = kind; } catch (e) { /* no sound here */ }
   }
   W.noise = () => NOISE.kind;
   setInterval(() => { // follow the timer: noise only while a focus phase runs

@@ -58,7 +58,7 @@ const ROW_CHIPS = [
 /** A task row's meta chips: ROW_CHIPS, then the ROW_META extras and o.extra. */
 function rowMeta(t, o = {}) {
   const T = today(), meta = ROW_CHIPS.flatMap(chip => chip(t, o, T) || []);
-  ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) {} });
+  ROW_META.forEach(fn => { try { const x = fn(t); if (x) meta.push(x); } catch (e) { /* one part of the row fails: the others are shown */ } });
   if (o.extra) meta.push(o.extra);
   return meta;
 }

@@ -112,9 +112,9 @@
     const el = findLive(e); if (!el) return false;
     $$("#viewBody .w10u-hl").forEach(x => { x.classList.remove("w10u-hl"); x.removeAttribute("data-hl"); });
     el.classList.add("w10u-hl"); el.setAttribute("data-hl", "");
-    try { el.scrollIntoView({ block: "center" }); } catch (x) {}
+    try { el.scrollIntoView({ block: "center" }); } catch (x) { /* scrolling or focus is a convenience */ }
     const ctl = el.matches("input,select,textarea,button") ? el : el.querySelector("select, input:not([type=hidden]), textarea, button");
-    if (ctl && ctl.focus) try { ctl.focus({ preventScroll: true }); } catch (x) {}
+    if (ctl && ctl.focus) try { ctl.focus({ preventScroll: true }); } catch (x) { /* scrolling or focus is a convenience */ }
     setTimeout(() => { el.classList.remove("w10u-hl"); el.removeAttribute("data-hl"); }, 4000);
     return true;
   }
@@ -148,7 +148,7 @@
   // its text, caret and focus.
   let ssFocus = false, ssCaret = null;
   document.addEventListener("focusin", e => { ssFocus = !!(e.target && e.target.id === "w10u-ss-q"); });
-  document.addEventListener("selectionchange", () => { const q = document.activeElement; if (q && q.id === "w10u-ss-q") try { ssCaret = q.selectionStart; } catch (x) {} });
+  document.addEventListener("selectionchange", () => { const q = document.activeElement; if (q && q.id === "w10u-ss-q") try { ssCaret = q.selectionStart; } catch (x) { /* this field has no text selection */ } });
   document.addEventListener("input", e => { if (e.target && e.target.id === "w10u-ss-q") { SSSEL = 0; ssRender(); } });
   document.addEventListener("keydown", e => {
     if (!e.target || e.target.id !== "w10u-ss-q" || e.isComposing) return;
@@ -162,7 +162,7 @@
     const ph = IT("ssPh", "Search settings");
     page.insertAdjacentHTML("beforebegin", `<div class="w10u-ss" role="search"><span class="w10u-ss-ic" aria-hidden="true">${typeof ic === "function" ? ic("search") : ""}</span><input id="w10u-ss-q" class="ctl" type="search" placeholder="${esc(ph)}" aria-label="${esc(ph)}" autocomplete="off" role="combobox" aria-controls="w10u-ss-list" aria-expanded="false" aria-autocomplete="list"><div id="w10u-ss-list" class="w10u-ss-list" role="listbox" aria-label="${esc(ph)}" hidden></div></div>`);
     const q = $("#w10u-ss-q"); if (S.ui.w10uSq) { q.value = S.ui.w10uSq; ssRender(); }
-    if (ssFocus && (!document.activeElement || document.activeElement === document.body)) { try { q.focus({ preventScroll: true }); const at = ssCaret == null ? q.value.length : Math.min(ssCaret, q.value.length); q.setSelectionRange(at, at); } catch (x) {} }
+    if (ssFocus && (!document.activeElement || document.activeElement === document.body)) { try { q.focus({ preventScroll: true }); const at = ssCaret == null ? q.value.length : Math.min(ssCaret, q.value.length); q.setSelectionRange(at, at); } catch (x) { /* scrolling or focus is a convenience */ } }
     setTimeout(() => buildIndex(), 0); // ready before the first keystroke
   });
   // Ctrl/Cmd+K: matching settings are listed in the palette's Navigate group ("Setting · Appearance › …").

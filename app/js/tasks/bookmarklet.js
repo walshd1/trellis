@@ -24,7 +24,7 @@
   (function waitForBookmark() {
     const v = bookmarkParams(); if (!v) return;
     let n = 0; const tick = () => {
-      if (typeof S !== "undefined" && S.ready) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) {} openBookmarkDialog(v); return; }
+      if (typeof S !== "undefined" && S.ready) { try { history.replaceState(null, "", location.pathname + location.hash); } catch (e) { /* the address bar stays as it is */ } openBookmarkDialog(v); return; }
       if (++n < 200) setTimeout(tick, 50);
     };
     setTimeout(tick, 0);

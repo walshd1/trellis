@@ -16,14 +16,14 @@
   const tauriInvoke = () => { const t = window.__TAURI__; const inv = t && ((t.core && t.core.invoke) || t.invoke || (t.tauri && t.tauri.invoke)); return typeof inv === "function" ? inv.bind(t.core || t.tauri || t) : null; };
   /** The user's Trellis Sync server {base, token}: the web page's direct provider, else the apps' self-hosted provider. */
   async function syncServer() {
-    try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, ""); if (base && c.token && /^https?:\/\//i.test(base)) return { base, token: c.token }; } catch (e) {}
+    try { const c = META().get("w5dServer", {}) || {}; const base = String(c.url || "").trim().replace(/(?<!\/)\/+$/, ""); if (base && c.token && /^https?:\/\//i.test(base)) return { base, token: c.token }; } catch (e) { /* not set up: the next source below */ }
     try {
       if (typeof TrellisPlatform !== "undefined" && TrellisPlatform.config) {
         const base = String(((TrellisPlatform.config().sync || {}).selfhosted || {}).url || "").trim().replace(/(?<!\/)\/+$/, "");
         const token = base && TrellisPlatform.secrets ? await TrellisPlatform.secrets.get("selfhosted-token") : null;
         if (base && token) return { base, token };
       }
-    } catch (e) {}
+    } catch (e) { /* not set up: the next source below */ }
     return null;
   }
   W.syncServer = syncServer;

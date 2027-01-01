@@ -62,7 +62,7 @@ const TrellisStorage = (() => {
   /** Write the device meta to localStorage (a failure is reported) and hand a copy to the IndexedDB mirror when one is set. */
   function saveMeta() {
     if (hasLS()) { try { localStorage.setItem(META_KEY, JSON.stringify(metaObj)); } catch (e) { rse(e, "meta"); } }
-    if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) {} }
+    if (metaMirror) { try { metaMirror(clone(metaObj)); } catch (e) { /* only a second copy: localStorage has the meta */ } }
   }
   /* Workspace isolation (js/projects/workspace-isolation.js, CONTRACT.md "Workspace isolation"): while a workspace with its own sync target
      is open on this device (meta.workspace + meta.wsConf[id].sync === "own"), these sync keys read and write "ws:<id>:<key>",
@@ -287,7 +287,7 @@ const TrellisStorage = (() => {
             Object.values(o.pages || {}).forEach(g => { pages[g.id] = g; enqueue(["pages", "put", g]); });
             if (o.settings) enqueue(["kv", "put", o.settings, "settings"]);
             return { tasks, projects, pages, settings: o.settings || null };
-          } } catch (e) {}
+          } } catch (e) { rse(e, "adopt"); }
         }
         return { tasks, projects, pages, settings: settings || null };
       },
@@ -372,7 +372,7 @@ const TrellisStorage = (() => {
           const emit = /** @param {any} part */ part => {
             if (resolved) { if (listener) listener(part); return; }
             Object.assign(latest, part);
-            if (got.t && got.p && got.g && got.s) { resolved = true; try { replay(latest); } catch (e) {} resolve(latest); }
+            if (got.t && got.p && got.g && got.s) { resolved = true; try { replay(latest); } catch (e) { rse(e, "journal"); } resolve(latest); }
           };
           const onErr = /** @param {any} e */ e => { if (!resolved) reject(e || new Error("load failed")); else if (opts.onError) opts.onError(e); };
           tasksCol.onSnapshot(/** @param {any} snap */ snap => {

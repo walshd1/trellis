@@ -16,7 +16,7 @@
     if (!dlogOn()) return;
     const a = dlogRead(); a.push({ at: Date.now(), level, msg: String(msg == null ? "" : msg).slice(0, 500) });
     while (a.length > DLOG_MAX) a.shift();
-    try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) {}
+    try { localStorage.setItem(DLOG_KEY, JSON.stringify(a)); } catch (e) { /* the log itself cannot report a failure */ }
   }
   // Every entry goes through Pipes "dlog:msg" (js/security/redaction.js redacts it; a throw there leaves the call and writes
   // nothing): window.dlog, this file's own entries (window errors, unhandled rejections, console errors and warnings, views
@@ -33,7 +33,7 @@
   window.addEventListener("unhandledrejection", e => { const m = "Unhandled promise rejection: " + ((e.reason && (e.reason.message || e.reason.code)) || e.reason); errKeep(m); try { dlog("error", m); } catch (x) { /* not recorded */ } });
   ["error", "warn"].forEach(k => {
     const orig = console[k];
-    console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) {} return orig.apply(console, a); };
+    console[k] = function (...a) { try { dlog(k, a.map(x => x && x.message ? x.message : typeof x === "string" ? x : (() => { try { return JSON.stringify(x); } catch (e) { return String(x); } })()).join(" ")); } catch (e) { /* the log itself cannot report a failure */ } return orig.apply(console, a); };
   });
   window.addEventListener("hashchange", () => dlog("info", "Opened view " + String(TrellisInbound.route(location.hash.slice(1)) || "(refused)").slice(0, 120).replace(/^task-.*/, "task"))); // inbound boundary (lib/inbound.js): only a route is logged
 

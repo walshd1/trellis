@@ -187,7 +187,7 @@ const LF = (() => {
     save(); applyClasses();
     if (typeof S.ui === "object") S.ui.lfOffer = id !== "trellis" && (offerQa(id) || offerKeys(id) || (opts.ask && offerDetail(id)) || offerBeh(id).length) ? id : null;
     if (typeof renderSide === "function") renderSide();
-    if (S.openId && typeof renderDrawer === "function") { try { renderDrawer(); } catch (e) {} }
+    if (S.openId && typeof renderDrawer === "function") { try { renderDrawer(); } catch (e) { /* not drawn yet: the next redraw has it */ } }
     if (typeof scheduleRender === "function") scheduleRender();
     return true;
   }

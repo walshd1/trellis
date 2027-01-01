@@ -30,7 +30,7 @@
   /** Copy text to the clipboard and toast msg, or toast that copying failed. */
   const copyText = (txt, msg) => Promise.resolve(navigator.clipboard && navigator.clipboard.writeText(txt)).then(() => toast(msg), () => toast(VT("copyFail", "Couldn't copy. Select the text and copy it yourself.")));
   const lsGet = lsGetJSON; // core.js
-  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked: it holds until the page closes */ } };
   /* ======================================================================
      Shared: cards, day columns, planning a task on a day
      ====================================================================== */
@@ -90,7 +90,7 @@
   }
   /** The minutes taken by time blocks on day d (the calendar's blocks, else timed task starts with their estimates), as intervals. */
   function taskIntervals(d) {
-    try { return calItems(d, d).filter(i => i.kind === "block" && !i.ghost).map(i => [i.min, i.min + i.dur]); } catch (e) {}
+    try { return calItems(d, d).filter(i => i.kind === "block" && !i.ghost).map(i => [i.min, i.min + i.dur]); } catch (e) { /* no planned blocks to show */ }
     return all().filter(t => isOpen(t) && t.start && hasTime(t.start) && dateOf(t.start) === d).map(t => { const m = minOf(t.start); return [m, m + Math.max(15, t.estimate || 30)]; });
   }
   /** {total, free, events, tasks} minutes inside the work window of day d (today: from now on). */

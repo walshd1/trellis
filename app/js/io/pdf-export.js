@@ -32,7 +32,7 @@
   // "Export as PDF" goes into the page's More dialog, before "Print or save as PDF"
   if (ACT["afp-more"]) Layers.add("act:afp-more", (args, inner) => {
       const r = inner(args);
-      try { const pr = $1('#modalWrap [data-act="afp-print"]'); if (pr && !$1('#modalWrap [data-act="w9p-pdf"]')) { const b = document.createElement("button"); b.type = "button"; b.className = "choice afp-mi"; b.dataset.act = "w9p-pdf"; b.dataset.v = pr.dataset.v; b.innerHTML = `${ic("copy")}<b>${esc(IT("pdf", "Export as PDF"))}</b>`; pr.before(b); } } catch (x) {}
+      try { const pr = $1('#modalWrap [data-act="afp-print"]'); if (pr && !$1('#modalWrap [data-act="w9p-pdf"]')) { const b = document.createElement("button"); b.type = "button"; b.className = "choice afp-mi"; b.dataset.act = "w9p-pdf"; b.dataset.v = pr.dataset.v; b.innerHTML = `${ic("copy")}<b>${esc(IT("pdf", "Export as PDF"))}</b>`; pr.before(b); } } catch (x) { /* an extra on the page: it works without */ }
       return r;
   });
 })();

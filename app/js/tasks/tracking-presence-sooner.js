@@ -42,7 +42,7 @@
     if (Date.now() - lastPoll >= every) lightSync(others ? "other" : "self");
   }
   W.pollTick = pollTick;
-  setInterval(() => { try { pollTick(); } catch (e) {} }, 5000);
+  setInterval(() => { try { pollTick(); } catch (e) { /* the next tick tries again */ } }, 5000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && (othersTracking().length || S.settings.tracking) && Date.now() - lastPoll > 5000) lightSync("visible"); });
-  Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after && window.W7D && W7D.presenceCheck) { try { W7D.presenceCheck(); } catch (e) {} } });
+  Hooks.on("tracking:after", c => { const after = S.settings.tracking ? S.settings.tracking.since : 0; if (c.before !== after && window.W7D && W7D.presenceCheck) { try { W7D.presenceCheck(); } catch (e) { /* the next tick tries again */ } } });
 })();

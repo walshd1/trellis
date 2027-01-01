@@ -401,7 +401,7 @@
   let sortables = [];
   /** Bind drag-and-drop for the rendered views (Sortable lists and kanban columns with their limits, Gantt bars), dropping the previous bindings. */
   function bindViews() {
-    sortables.forEach(s => { try { s.destroy(); } catch (e) {} }); sortables = [];
+    sortables.forEach(s => { try { s.destroy(); } catch (e) { /* stopped already */ } }); sortables = [];
     $$("[data-pv]").forEach(root => {
       if (root.classList.contains("ro")) return;
       const kind = root.dataset.ok, oid = root.dataset.oid, vid = root.dataset.vid;
@@ -763,7 +763,7 @@
   /* ---------- live input helpers (modal validation, identifier upper-casing) ---------- */
   document.addEventListener("input", e => {
     const el = /** @type {any} */ (e.target); if (!el || !el.matches) return;
-    if (el.matches("[data-pj-upper]")) { const pos = el.selectionStart; el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10); try { el.setSelectionRange(pos, pos); } catch (err) {} const form = el.closest("form"); const out = form && form.querySelector('[data-err="identifier"]'); if (out) out.textContent = identifierError(el.value, form.dataset.id); }
+    if (el.matches("[data-pj-upper]")) { const pos = el.selectionStart; el.value = el.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10); try { el.setSelectionRange(pos, pos); } catch (err) { /* this field has no text selection */ } const form = el.closest("form"); const out = form && form.querySelector('[data-err="identifier"]'); if (out) out.textContent = identifierError(el.value, form.dataset.id); }
     if (el.matches("[data-pj-validate]")) { const out = el.parentNode.querySelector(".pj-err"); if (out) out.textContent = fValidate(el.value)[0] || ""; }
     if (el.matches("[data-pj-fq], [data-pj-fq-nulls]")) { const form = el.closest("form"); const out = form && form.querySelector("[data-pj-fq-out]"); if (out) out.innerHTML = fqStatus(form.query.value, form.includeNulls.checked); }
   });

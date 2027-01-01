@@ -30,8 +30,8 @@ const saveErr = e => reportSaveError(e, "store");
 if (typeof TrellisStorage != "undefined") TrellisStorage.reportWrite = reportSaveError; // storage.js meta / journal writes
 /* Fallback when storage.js isn't loaded (test harnesses): the original single-blob localStorage store. */
 function fallbackLocalStore() {
-  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) {} }, 250); };
-  return { kind: "local", init: () => { let o = null; try { o = SafeJSON.or(localStorage.getItem(LS_KEY), null); } catch (e) {} return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
+  let timer = null; const save = () => { clearTimeout(timer); timer = setTimeout(() => { try { localStorage.setItem(LS_KEY, JSON.stringify(Store.state())); } catch (e) { console.error(e); } }, 250); };
+  return { kind: "local", init: () => { let o = null; try { o = SafeJSON.or(localStorage.getItem(LS_KEY), null); } catch (e) { /* storage blocked: the default */ } return Promise.resolve({ tasks: (o && o.tasks) || {}, projects: (o && o.projects) || {}, pages: (o && o.pages) || {}, settings: (o && o.settings) || null }); }, putTask: save, deleteTask: save, putProject: save, deleteProject: save, putPage: save, deletePage: save, putSettings: save };
 }
 /* Storage is a store.js listener (refactor step 1.3; CONTRACT.md "Store contract"). Every write goes through Store.put /
    Store.delete, with the origin the caller set (Store.withOrigin; default "local"): interceptors first, then this adapter
@@ -103,8 +103,8 @@ async function initBackend() {
   const platform = (typeof window !== "undefined" && window.TRELLIS_PLATFORM) || null; // native/PWA builds set "desktop"|"android"|"ios"|"pwa"
   let db = null, user = null, uid = null;
   if (!platform) {
-    try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) {}
-    try { uid = user ? await user.id() : null; } catch (e) {}
+    try { if (window.claude && window.claude.use) [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]); } catch (e) { /* not on claude.ai, or not available: this browser keeps the data */ }
+    try { uid = user ? await user.id() : null; } catch (e) { /* not on claude.ai, or not available: this browser keeps the data */ }
   }
   if (window.claude && window.claude.use) Promise.all(["sample", "assets", "downloads"].map(n => Promise.resolve(window.claude.use(n)).catch(() => null))).then(([s, a, d]) => { CAP.sample = s; CAP.assets = a; CAP.downloads = d; invalidateHeader(); scheduleRender(); if (S.openId) renderDrawer(); });
   store = TS ? TS.choose({ platform, db, uid, getState: Store.state, current: Store.state, keepLocal: id => !!debTimers[id], onWriteError: saveErr, onError: () => { if (!S.ready) { S.loadError = true; render(); } } }) : fallbackLocalStore();

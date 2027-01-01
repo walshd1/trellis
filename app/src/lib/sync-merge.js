@@ -257,6 +257,7 @@ function pickRecord(x, y, coll) {
   const blockMerged = coll === "pages" && base !== x && base !== y;
   // CRDT step 2: nested arrays merge per item (CF.mergeField); fam = the result's family entries ("steps.<id>", …)
   const gx = CF.groups(cx), gy = CF.groups(cy);
+  const X = { rec: x, clocks: cx, groups: gx }, Y = { rec: y, clocks: cy, groups: gy };
   // the result's clocks: the per-field maximum of the plain field clocks, then (below) the family entries
   /** @type {Record<string, any>} */ const clk = {};
   new Set([...Object.keys(cx), ...Object.keys(cy)]).forEach(k => { if (k === "@" || CF.isFamilyKey(k)) return; const a = validClock(cx[k]) ? cx[k] : "", b = validClock(cy[k]) ? cy[k] : ""; const m = a >= b ? a : b; if (m) clk[k] = m; });
@@ -273,7 +274,7 @@ function pickRecord(x, y, coll) {
     if (a !== b) src = a > b ? x : y;
     else if (vx !== vy) src = ox !== oy ? (ox > oy ? x : y) : vx >= vy ? x : y;
     // a family field merged as one value: its entries follow the value (equal values: the copy they describe)
-    if (kind) Object.assign(fam, familyOf(k, src || familySide(k, x, y, cx, cy, gx, gy, side, coll), x, cx, cy, gx, gy, coll));
+    if (kind) Object.assign(fam, familyOf(coll, k, src ? (src === x ? X : Y) : familySide(coll, k, X, Y, side)));
     if (!src) return; // the same value (base has it)
     if (!hop(src, k)) delete out[k]; else out[k] = src[k];
   });
@@ -312,18 +313,20 @@ function sameSig(o, oc, r, rc) {
   for (const k of ca) if (rc[k] !== oc[k]) return false;
   return true;
 }
-/** Field k's family entries in the clocks of copy src (x or y), without a tombstone for an item src's value holds (R5-01,
-    CF.reconcileFamily), so the whole-value fallback never hands on a contradiction. @param {string} k @param {any} src @param {any} x @param {any} cx @param {any} cy @param {any} gx @param {any} gy @param {string} coll */
-function familyOf(k, src, x, cx, cy, gx, gy, coll) {
-  const g = (src === x ? gx : gy).get(k); const c = src === x ? cx : cy; const o = /** @type {Record<string, string>} */ ({});
-  if (g) g.keys.forEach((/** @type {string} */ e) => { if (typeof c[e] === "string") o[e] = c[e]; });
-  return g ? CF.reconcileFamily(coll, k, src[k], o) : o;
+/** One of the two copies being merged: the record, its clocks and the family entries in them (CF.groups).
+    @typedef {{rec: any, clocks: any, groups: any}} Copy */
+/** Field k's family entries in the clocks of a copy, without a tombstone for an item its value holds (R5-01,
+    CF.reconcileFamily), so the whole-value fallback never hands on a contradiction. @param {string} coll @param {string} k @param {Copy} copy */
+function familyOf(coll, k, { rec, clocks, groups }) {
+  const g = groups.get(k); const o = /** @type {Record<string, string>} */ ({});
+  if (g) g.keys.forEach((/** @type {string} */ e) => { if (typeof clocks[e] === "string") o[e] = clocks[e]; });
+  return g ? CF.reconcileFamily(coll, k, rec[k], o) : o;
 }
-/** Equal values and field clocks: the copy whose family entries describe the value, else the tie rule on the entries. @param {string} k @param {any} x @param {any} y @param {any} cx @param {any} cy @param {any} gx @param {any} gy @param {(a: string, b: string) => "x" | "y"} side @param {string} coll */
-function familySide(k, x, y, cx, cy, gx, gy, side, coll) {
-  const dx = CF.described(gx.get(k), x[k]), dy = CF.described(gy.get(k), y[k]);
-  if (dx !== dy) return dx ? x : y;
-  return side(J0(familyOf(k, x, x, cx, cy, gx, gy, coll)), J0(familyOf(k, y, x, cx, cy, gx, gy, coll))) === "x" ? x : y;
+/** Equal values and field clocks: the copy whose family entries describe the value, else the tie rule on the entries. @param {string} coll @param {string} k @param {Copy} X @param {Copy} Y @param {(a: string, b: string) => string} side */
+function familySide(coll, k, X, Y, side) {
+  const dx = CF.described(X.groups.get(k), X.rec[k]), dy = CF.described(Y.groups.get(k), Y.rec[k]);
+  if (dx !== dy) return dx ? X : Y;
+  return side(J0(familyOf(coll, k, X)), J0(familyOf(coll, k, Y))) === "x" ? X : Y;
 }
 /** @param {any} v @param {number} now */
 function clampSetting(v, now) {

@@ -22,7 +22,7 @@
   const save = s => { try { localStorage.setItem(PKEY, JSON.stringify(s)); return true; } catch (e) { return false; } };
   const psave = s => { if (!save(s)) toast(IT("plgSaveFail", "Couldn't save plugins on this device.")); };
   const running = {}; // id → {frame, commands: [{id,label}], calls, windowStart, adds}
-  const BOOT = `(function(){var n=0,p={},h={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply){var q=p[d.oxReply];if(!q)return;delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}else if(d.oxEvent){(h[d.oxEvent]||[]).forEach(function(f){try{f(d.data)}catch(x){}});}});function c(m,a){return new Promise(function(r,j){var id=++n;p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
+  const BOOT = `(function(){var n=0,p={},h={};addEventListener("message",function(e){if(e.source!==parent)return;var d=e.data||{};if(d.oxReply){var q=p[d.oxReply];if(!q)return;delete p[d.oxReply];d.error?q.j(new Error(d.error)):q.r(d.result);}else if(d.oxEvent){(h[d.oxEvent]||[]).forEach(function(f){try{f(d.data)}catch(x){console.error(x)}});}});function c(m,a){return new Promise(function(r,j){var id=++n;p[id]={r:r,j:j};parent.postMessage({oxCall:m,id:id,args:a},"*");});}
 window.trellis={tasks:{list:function(q){return c("tasks.list",[q||""])},add:function(f){return c("tasks.add",[f])},update:function(id,f){return c("tasks.update",[id,f])},complete:function(id){return c("tasks.complete",[id])}},projects:{list:function(){return c("projects.list",[])}},toast:function(m){return c("toast",[String(m)])},command:function(id,label,fn){h["command:"+id]=[fn];return c("command",[String(id),String(label)])},on:function(ev,fn){(h[ev]=h[ev]||[]).push(fn)}};})();`;
   const EXAMPLE = `// Example: a command that counts open tasks, and a log of completions.
 trellis.command("count", "Count open tasks", async () => {
@@ -133,11 +133,11 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     const chk = TrellisInbound.check(e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 });
     if (!chk.ok) { // refused before the API sees it; still answer a well-formed call id, so the plug-in's await ends with the reason
       TrellisInbound.accept("plugin.call", e.data, CALL, { maxDepth: 16, maxNodes: 20000, maxChars: 1048576 }); // counts the rejection
-      const rid = e.data.id; if ((Number.isSafeInteger(rid) && rid >= 0) || (typeof rid === "string" && /^[\w.:-]{1,64}$/.test(rid))) { try { e.source.postMessage({ oxReply: rid, error: REFUSED[chk.code] || REFUSED.other }, "*"); } catch (x) {} }
+      const rid = e.data.id; if ((Number.isSafeInteger(rid) && rid >= 0) || (typeof rid === "string" && /^[\w.:-]{1,64}$/.test(rid))) { try { e.source.postMessage({ oxReply: rid, error: REFUSED[chk.code] || REFUSED.other }, "*"); } catch (x) { /* the plug-in was stopped */ } }
       return;
     }
     const d = chk.value;
-    const r = running[id]; const reply = o => { try { e.source.postMessage(Object.assign({ oxReply: d.id }, o), "*"); } catch (x) {} };
+    const r = running[id]; const reply = o => { try { e.source.postMessage(Object.assign({ oxReply: d.id }, o), "*"); } catch (x) { /* the plug-in was stopped */ } };
     if (!mayRun()) return reply({ error: "plugins are turned off" });
     const now = Date.now(); if (now - r.windowStart > 1000) { r.windowStart = now; r.calls = 0; } if (++r.calls > 60) return reply({ error: "too many calls" });
     const fn = own(API, d.oxCall) ? API[d.oxCall] : null; if (!fn) return reply({ error: "unknown call " + String(d.oxCall).slice(0, 40) });
@@ -147,13 +147,13 @@ trellis.on("taskCompleted", t => { document.body.textContent = "Last completed: 
     try { const args = Array.isArray(d.args) ? d.args.slice(0, 3) : []; Promise.resolve(fn(args, r)).then(v => reply({ result: JSON.parse(JSON.stringify(v ?? null)) }), fail); } catch (err) { fail(err); } // calls may answer later (dialogs)
   });
   /** Tell every running plug-in that a task was completed (COMPLETE_HOOKS, from js/integrations/plugins.js). */
-  const completed = t => { Object.values(running).forEach(r => { try { r.frame.contentWindow.postMessage({ oxEvent: "taskCompleted", data: OrgX.pluginTask(t, S.projects) }, "*"); } catch (e) {} }); };
+  const completed = t => { Object.values(running).forEach(r => { try { r.frame.contentWindow.postMessage({ oxEvent: "taskCompleted", data: OrgX.pluginTask(t, S.projects) }, "*"); } catch (e) { /* the plug-in was stopped */ } }); };
   ACT["ox-plg-enable"] = el => { const s = pstate(); s.enabled = !!el.checked; psave(s); syncPlugins(); renderBody(); };
   ACT["form:ox-plg-add"] = f => { const name = f.name.value.trim().slice(0, 60) || IT("plgUntitled", "Untitled plugin"); const code = f.code.value; if (!code.trim()) return; const s = pstate(); s.list.push({ id: "pl" + newId(), name, code: code.slice(0, 200000), on: true }); psave(s); syncPlugins(); blurBody(); toast(IT("plgAdded", "Added {name}", { name })); };
   ACT["ox-plg-example"] = () => { const ta = $('form[data-form="ox-plg-add"] textarea[name="code"]'); const nm = $('form[data-form="ox-plg-add"] input[name="name"]'); if (ta) ta.value = EXAMPLE; if (nm && !nm.value) nm.value = IT("plgExampleName", "Open task counter"); };
   ACT["ox-plg-toggle"] = (el, e, c) => { const s = pstate(); const p = s.list.find(x => x.id === c.v); if (!p) return; p.on = !!el.checked; psave(s); syncPlugins(); renderBody(); };
   ACT["ox-plg-del"] = (el, e, c) => { const u = ui(); if (u.confirm !== "plg:" + c.v) { u.confirm = "plg:" + c.v; renderBody(); return; } u.confirm = null; const s = pstate(); s.list = s.list.filter(x => x.id !== c.v); psave(s); syncPlugins(); renderBody(); };
-  ACT["ox-plg-run"] = el => { const r = running[el.dataset.id]; if (!r) return; try { r.frame.contentWindow.postMessage({ oxEvent: "command:" + el.dataset.v, data: null }, "*"); } catch (e) {} };
+  ACT["ox-plg-run"] = el => { const r = running[el.dataset.id]; if (!r) return; try { r.frame.contentWindow.postMessage({ oxEvent: "command:" + el.dataset.v, data: null }, "*"); } catch (e) { /* the plug-in was stopped */ } };
   ACT["ox-plg-panel"] = el => { const r = running[el.dataset.id]; if (!r) return; const h = host(); const showing = !h.hidden && h.dataset.show === el.dataset.id; [...h.children].forEach(f => { f.hidden = f.dataset.plugin !== el.dataset.id; }); h.dataset.show = el.dataset.id; h.hidden = showing; renderBody(); };
   const sections = {}; // Settings section id → html(), drawn by the stubs in js/integrations/plugins.js
   sections["ox-plugins"] = () => {

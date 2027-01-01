@@ -47,7 +47,7 @@
     dst: (t, k) => { let el = t.closest("#side [data-proj-drag]"); if (el && el.dataset.projDrag === k) el = null; if (el !== hov) { hov = el; since = Date.now(); clearTimeout(timer); } return el; },
     ok: (k, el, e) => sideZone(el, e) !== "in" || (el.classList.add("w6u-sd-in"), false), // "in": not taken here, outlined and nested by project-pages.js
     mark: (el, e) => {
-      const z = sideZone(el, e); try { e.dataTransfer.dropEffect = "move"; } catch (err) {}
+      const z = sideZone(el, e); try { e.dataTransfer.dropEffect = "move"; } catch (err) { /* the drag data is read-only here */ }
       if (z[0] === "w") { el.classList.add("w7u-sd-wait"); clearTimeout(timer); timer = setTimeout(() => { if (hov === el && el.classList.contains("w7u-sd-wait")) { el.classList.remove("w6u-sd-before", "w6u-sd-after", "w7u-sd-wait"); el.classList.add("w6u-sd-in"); } }, NEST_MS + 20); }
       return /before$/.test(z) ? "w6u-sd-before" : "w6u-sd-after";
     },
@@ -69,8 +69,8 @@
   const AH = '#side .area-name[data-area-drop]:not([data-area-drop=""])'; // an area header that can be dragged
   /** Make every area header in the sidebar draggable (once), with a hint. */
   const markAreas = () => $all(AH).forEach(el => { if (!el.draggable) { el.draggable = true; el.title = LX("r10v.areaDrag", "Drag to reorder areas"); } });
-  SIDE_AFTER.push(() => { try { markAreas(); } catch (e) {} });
-  AFTER.push(() => { try { markAreas(); } catch (e) {} });
+  SIDE_AFTER.push(() => { try { markAreas(); } catch (e) { /* an extra on the page: it works without */ } });
+  AFTER.push(() => { try { markAreas(); } catch (e) { /* an extra on the page: it works without */ } });
   const half = (el, e) => { const r = el.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
   dragDrop({
     src: AH, dst: AH,
@@ -97,11 +97,11 @@
     q.dataset.w6uPh = full; q.dataset.w6uShort = short; q.placeholder = short; q.title = full;
   }
   W.fitPlaceholder = fitPlaceholder;
-  AFTER.push(() => { try { fitPlaceholder(); } catch (e) {} });
-  window.addEventListener("resize", () => { try { fitPlaceholder(); } catch (e) {} });
+  AFTER.push(() => { try { fitPlaceholder(); } catch (e) { /* an extra on the page: it works without */ } });
+  window.addEventListener("resize", () => { try { fitPlaceholder(); } catch (e) { /* an extra on the page: it works without */ } });
   // Hint text for the "nest" drop zone
   AFTER.push(() => { $all("#side [data-proj-drag]:not([data-w6u-hint])").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); });
-  SIDE_AFTER.push(() => { try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) {} });
+  SIDE_AFTER.push(() => { try { $all("#side [data-proj-drag]").forEach(el => el.setAttribute("data-w6u-hint", IT("sideNest", "Make sub-project"))); } catch (e) { /* an extra on the page: it works without */ } });
 
   addStyle(`
   #side .pnav.w6u-sd-before{box-shadow:inset 0 2px 0 var(--accent)} #side .pnav.w6u-sd-after{box-shadow:inset 0 -2px 0 var(--accent)}

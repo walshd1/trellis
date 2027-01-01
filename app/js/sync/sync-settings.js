@@ -58,7 +58,7 @@ function pxSyncHTML() {
   let h = `<p class="muted" style="margin:0;font-size:12px">Keep Trellis in step across this page and the Trellis apps. Each device keeps its own file in a “Trellis Sync” folder; the newest change to each task wins and deletions carry over.</p>
     <div class="fl-grid"><label>Sync with<select class="ctl" data-act-change="px-sync-provider" aria-label="Sync with">${opts}</select></label>
     <label>This device's name<input class="ctl" data-act-change="px-sync-devname" value="${esc(devName)}" maxlength="40"></label></div>`;
-  if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) {} }
+  if (cur && cur.settingsHTML) { try { h += cur.settingsHTML(); } catch (e) { /* one part fails: the others are shown */ } }
   // a new device (wave G, FULL-ANYTYPE 103): the 12 words and the server address set up the web sync server and open the library
   const web = provs.find(p => p.id === "selfhosted-web" && (!p.available || p.available()));
   if (web && (!cfg.provider || (cfg.provider === "selfhosted-web" && !(pxMeta().get("w5dServer", {}) || {}).token))) h += `<div class="fl-inline"><button type="button" class="btn sm" data-act="rp-open" data-v="signin">${ic("lock")}${esc(LX("rp.signin", "Sign in with a recovery phrase"))}</button><button type="button" class="btn sm" data-act="dv-pair-start">${esc(LX("dev.pairStart", "Add this device with another device…"))}</button></div>`;
@@ -273,7 +273,7 @@ let pxEditTimer = null;
 /** After a local edit in the web page (not the apps): when automatic sync may run, sync 3 seconds after the last edit
  * if the page is visible. */
 function pxEdited() { if (!pxAutoOk() || (typeof window !== "undefined" && window.TRELLIS_PLATFORM)) return; clearTimeout(pxEditTimer); pxEditTimer = setTimeout(() => { if (pxAutoOk() && !document.hidden) pxRunSync(false); }, 30000); }
-Hooks.on("task:saved", () => { try { pxEdited(); } catch (e) {} });
+Hooks.on("task:saved", () => { try { pxEdited(); } catch (e) { console.error(e); } });
 /* Diagnostics (Mindwtr Settings → About → logs): a plain-text summary to paste into a bug report. No task content. */
 function pxDiagnostics() {
   const b = window.TRELLIS_BUILD || {}; const cfg = pxSyncCfg(); const enc = typeof SyncEnc !== "undefined" ? SyncEnc.state() : {};

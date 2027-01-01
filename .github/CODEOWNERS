@@ -31,6 +31,7 @@
 /app/js/sync/edit-merge.js                @walshd1
 /server/src/merge.js                      @walshd1
 /server/src/delta.js                      @walshd1
+/server/src/delta-request.js              @walshd1
 
 # Authentication and authorisation
 /server/src/security.js                   @walshd1

@@ -85,7 +85,7 @@
   /** The record button for the drawer ("btn") or the capture box ("icon-btn"). */
   const recBtnHTML = v => `<button type="button" class="${v === "capture" ? "icon-btn" : "btn sm"} fd-rec" data-act="fd-record" data-v="${v}" aria-pressed="false" title="${esc(v === "capture" ? FD("recCapture", "Record a voice note") : FD("recStart", "Record audio"))}" aria-label="${esc(v === "capture" ? FD("recCapture", "Record a voice note") : FD("recStart", "Record audio"))}">${micIcon()}${v === "capture" ? "" : `<span class="fd-rec-l">${esc(FD("recStart", "Record audio"))}</span>`}</button>`;
   DRAWER_AFTER.push(() => {
-    try { const l = $1("#d-file-l"); const lab = l && l.closest("label"); if (lab && !lab.parentNode.querySelector(".fd-rec") && recSupported()) { lab.insertAdjacentHTML("afterend", recBtnHTML("task")); recButtons(); } } catch (e) {}
+    try { const l = $1("#d-file-l"); const lab = l && l.closest("label"); if (lab && !lab.parentNode.querySelector(".fd-rec") && recSupported()) { lab.insertAdjacentHTML("afterend", recBtnHTML("task")); recButtons(); } } catch (e) { /* an extra on the page: it works without */ }
   });
   AFTER.push(() => {
     const f = $1("#qaForm"); if (!f || f.querySelector(".fd-rec") || !recSupported() || !canAttach()) return;
@@ -105,7 +105,7 @@
   const unmark = () => $all(".fd-filedrop").forEach(x => x.classList.remove("fd-filedrop"));
   window.addEventListener("dragover", e => {
     if (!hasFiles(e)) return; const d = dropTarget(e); if (!d || !canAttach()) return;
-    e.preventDefault(); e.stopImmediatePropagation(); try { e.dataTransfer.dropEffect = "copy"; } catch (x) {}
+    e.preventDefault(); e.stopImmediatePropagation(); try { e.dataTransfer.dropEffect = "copy"; } catch (x) { /* the drag data is read-only here */ }
     if (!d.el.classList.contains("fd-filedrop")) { unmark(); d.el.classList.add("fd-filedrop"); }
   }, true);
   window.addEventListener("dragleave", e => { if (e.target && e.target.classList && e.target.classList.contains("fd-filedrop") && !e.target.contains(e.relatedTarget)) e.target.classList.remove("fd-filedrop"); }, true);

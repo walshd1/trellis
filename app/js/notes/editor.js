@@ -27,54 +27,9 @@
      THE EDITOR
      ====================================================================== */
   const HIST = new Map();   // history key → {undo, redo}; survives the drawer re-rendering the editor
-  const isEd = n => n && n.nodeType === 1 && n.hasAttribute && n.hasAttribute("data-afe");
-  const edOf = n => { while (n && !isEd(n)) n = n.parentNode; return n || null; };
-  /** Whether a node holds blocks: the editor itself, a callout or toggle body, a column or a quote. */
-  const CONTAINER = n => isEd(n) || (n.classList && (n.classList.contains("afe-co-body") || n.classList.contains("afe-tg-body") || n.classList.contains("afe-col"))) || n.tagName === "BLOCKQUOTE";
-  /** The selection range when it is inside the editor, else null. */
-  function selRange(ed) { const s = getSelection(); if (!s || !s.rangeCount) return null; const r = s.getRangeAt(0); return ed.contains(r.startContainer) ? r : null; }
-  /** Focus the editor again and put back the selection saved (st.savedRange) before a panel or menu took the focus. */
-  function restoreSel(st) { st.ed.focus(); if (st.savedRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(st.savedRange); } }
-  /** The top-level block (child of a block container) that holds a node, or null. */
-  function blockOf(ed, node) { let n = node; while (n && n !== ed && !(n.parentNode && CONTAINER(n.parentNode))) n = n.parentNode; return n && n !== ed ? n : null; }
-  function curBlock(st) { const r = selRange(st.ed); return r ? blockOf(st.ed, r.startContainer) : null; }
-  /** The innermost text-bearing line element (p, heading, li, summary, cell, pre, quote, caption) that holds a node; a summary maps to its toggle. */
-  function lineEl(ed, node) { // innermost text-bearing block: p, h, li, summary, td, pre
-    let n = node; while (n && n !== ed && !(n.nodeType === 1 && /^(P|H[1-6]|LI|SUMMARY|TD|TH|PRE|BLOCKQUOTE|FIGCAPTION)$/.test(n.tagName))) n = n.parentNode;
-    if (n && n.nodeType === 1 && n.tagName === "SUMMARY") return n;
-    return n && n !== ed ? n : null;
-  }
-  const skip = c => c && c.nodeType === 1 && (c.tagName === "INPUT" || c.contentEditable === "false" || c.classList.contains("afe-tw"));
-  /** Put the caret at the start or end of a node (inside its deepest text). */
-  function placeCaret(node, atEnd) {
-    if (!node) return; const r = document.createRange();
-    if (node.nodeType === 3) r.setStart(node, atEnd ? node.length : 0);
-    else {
-      const t = atEnd ? deepLast(node) : deepFirst(node);
-      if (t.nodeType === 3) r.setStart(t, atEnd ? t.length : 0);
-      else if (t.nodeName === "BR") r.setStartBefore(t);
-      else { let idx = 0; const k = t.childNodes; if (atEnd) { idx = k.length; if (idx && k[idx - 1].nodeName === "BR") idx--; } else while (idx < k.length && skip(k[idx])) idx++; r.setStart(t, idx); }
-    }
-    r.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-  }
-  /** The first caret position inside a node: its deepest first text node, skipping UI parts. */
-  function deepFirst(n) {
-    for (;;) { let f = n.firstChild; while (f && skip(f)) f = f.nextSibling; if (!f) return n; if (f.nodeType === 3) return f; if (f.nodeName === "BR" || /^(INPUT|IMG|HR)$/.test(f.tagName)) return n; n = f; }
-  }
-  /** The last caret position inside a node: its deepest last text node (a trailing <br> skipped). */
-  function deepLast(n) {
-    for (;;) { let l = n.lastChild; if (l && l.nodeName === "BR") l = l.previousSibling; if (!l || skip(l) || /^(IMG|HR)$/.test(l.nodeName)) return n; if (l.nodeType === 3) return l; n = l; }
-  }
-  /* caret ↔ path (child indexes) so history and re-renders can put the cursor back */
-  function pathOf(ed, node) { const p = []; while (node && node !== ed) { const par = node.parentNode; if (!par) return null; p.unshift([...par.childNodes].indexOf(node)); node = par; } return node === ed ? p : null; }
-  function nodeAt(ed, p) { let n = ed; for (const i of p || []) { if (!n.childNodes[i]) break; n = n.childNodes[i]; } return n; }
-  /** The selection as node paths from the editor root, to restore after a re-render. */
-  function selSnap(ed) { const r = selRange(ed); if (!r) return null; const a = pathOf(ed, r.startContainer), b = pathOf(ed, r.endContainer); return a && b ? { a, ao: r.startOffset, b, bo: r.endOffset } : null; }
-  /** Restore a selection saved by selSnap (the caret at the end when it cannot be). */
-  function selRestore(ed, sn) {
-    if (!sn) { placeCaret(ed, true); return; }
-    try { const len = n => (n.nodeType === 3 ? n.length : n.childNodes.length); const s = nodeAt(ed, sn.a), e = nodeAt(ed, sn.b); const r = document.createRange(); r.setStart(s, Math.min(sn.ao, len(s))); r.setEnd(e, Math.min(sn.bo, len(e))); const g = getSelection(); g.removeAllRanges(); g.addRange(r); } catch (e) { placeCaret(ed, true); }
-  }
+  const {
+    edOf, selRange, restoreSel, blockOf, curBlock, lineEl, placeCaret, selSnap, selRestore,
+  } = K.caret; // js/notes/editor-caret.js
 
   /** Mount the block editor on an element (AFE.mount): state, history, listeners, toolbar and live hooks; returns the editor state with its API (get / set / commit / destroy). */
   function create(ed, opts) {
@@ -635,7 +590,7 @@
    *  "nice 🚀", appflowy-editor AFE-17). */
   function eatTrigger(st) {
     const m = st.menu; if (!m || !m.start) return; const r = selRange(st.ed); if (!r) return;
-    try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) {}
+    try { const del = document.createRange(); del.setStart(m.start.node, m.start.off); del.setEnd(r.startContainer, r.startOffset); del.deleteContents(); const line = lineEl(st.ed, m.start.node); if (line && !line.textContent && !line.querySelector("br,img,.afe-atom,input")) { line.appendChild(document.createElement("br")); placeCaret(line); } } catch (e) { /* the caret moved on: the text stays as typed */ }
     change(st);
   }
   function pickMenu(st, k) { const m = st.menu; if (!m) return; const it = m.items[k]; if (!it) return; eatTrigger(st); closeMenu(st); m.onPick(it); }
@@ -1191,12 +1146,12 @@
         CSS.highlights.set("afe-find", new Highlight(...ranges)); if (ranges[f.i]) CSS.highlights.set("afe-find-cur", new Highlight(ranges[f.i])); else CSS.highlights.delete("afe-find-cur");
         const cur = ranges[f.i]; if (cur && !keep) { const rect = cur.getBoundingClientRect(); const el = cur.startContainer.parentElement; if (el && (rect.top < 0 || rect.bottom > innerHeight)) el.scrollIntoView({ block: "center" }); }
       }
-    } catch (e) {}
+    } catch (e) { /* no highlights in this browser: the count is shown */ }
   }
   /** Find bar commands: next, previous, replace, replace all, close. */
   function findCmd(st, v) {
     const f = st.find; if (!f) return;
-    if (v === "close") { f.el.remove(); st.find = null; try { CSS.highlights.delete("afe-find"); CSS.highlights.delete("afe-find-cur"); } catch (e) {} st.ed.focus(); return; }
+    if (v === "close") { f.el.remove(); st.find = null; try { CSS.highlights.delete("afe-find"); CSS.highlights.delete("afe-find-cur"); } catch (e) { /* the browser does not have this */ } st.ed.focus(); return; }
     if (!f.hits.length) return;
     if (v === "next" || v === "prev") { f.i = (f.i + (v === "next" ? 1 : -1) + f.hits.length) % f.hits.length; findRun(st, true); return; }
     const rep = $1(".afe-find-r", f.el).value;

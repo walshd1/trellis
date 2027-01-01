@@ -200,7 +200,8 @@ test("AW-11 cut everything off", async () => {
     for (const token of [t.token, cap.token, other]) assert.equal((await h.api("GET", "/v1/tasks", { token })).status, 401);
     assert.equal((await h.api("GET", cal, { token: null })).status, 404); assert.equal((await h.api("POST", "/mcp", { token: key.token, body: {} })).status, 401);
     assert.equal((await h.api("GET", "/v1/data", { token: mine })).status, 200); assert.equal((await h.api("POST", "/v1/tasks", { token: mine, body: { title: "three" } })).status, 201);
-    await h.app.pushHooks.tick(); assert.equal(calls.length, before, "nothing sent out");
+    await h.app.pushHooks.idle(); // the event of "three" is queued after the answer: without this wait both checks could run before it was
+    await h.app.pushHooks.tick(); assert.equal(calls.length, before, "nothing sent out"); assert.equal((await h.app.pushHooks.load(ns)).hooks.queue.length, 1, "held back, not lost");
     const a = (await h.api("GET", "/v1/access", { token: mine })).json; assert.deepEqual([a.secrets.length, a.outgoingPaused], [0, true]);
     assert.equal((await notices(h, 1, "secret-cut"))[0].byName, "Laptop");
     assert.equal((await h.api("POST", "/v1/access/outgoing", { token: mine, body: {} })).status, 200); await h.app.pushHooks.tick(); assert.ok(calls.length > before, "sent again");

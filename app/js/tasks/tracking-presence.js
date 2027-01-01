@@ -92,7 +92,7 @@
   ACT["w7d-pres-here"] = el => { const o = others().find(e => e.id === el.dataset.v); if (!o || !S.tasks[o.taskId]) return; spStart(o.taskId, { silent: true }); toast(IT("presTook", "Tracking “{title}” here now. {device} stops on its next sync.", { title: String(S.tasks[o.taskId].title || "").slice(0, 40), device: o.device || IT("otherDevice", "another device") })); presenceCheck(); syncKick(); };
   ACT["w7d-pres-stop"] = el => { const id = el.dataset.v; setPres("stop:" + id, { at: Date.now(), by: deviceName(), updatedAt: Date.now() }); toast(IT("presStopSent", "Stop sent. The other device stops tracking on its next sync.")); drawPresence(); syncKick(); };
   AFTER.push(() => { try { presenceCheck(); } catch (e) { console.error(e); } });
-  setInterval(() => { try { presenceCheck(); } catch (e) {} }, 3000);
+  setInterval(() => { try { presenceCheck(); } catch (e) { /* the next tick tries again */ } }, 3000);
 
   addStyle(`
   .w7d-pres{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;padding:6px 10px;border:1px solid var(--accent);border-radius:8px;background:var(--surface);font-size:13px}

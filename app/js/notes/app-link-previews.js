@@ -14,7 +14,7 @@
   // dup-ok: vm-loaded by test/link-preview-net.test.js (no core.js lsGetJSON there)
   const lsGet = (k, d) => { try { const v = SafeJSON.or(localStorage.getItem(k), null); return v == null ? d : v; } catch (e) { return d; } };
   // dup-ok: vm-loaded by test/link-preview-net.test.js (no core.js lsSetJSON there)
-  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage full or blocked */ } };
   const isHost = () => !!(W.claude && typeof W.claude.use === "function");
 
   /* ======================================================================
@@ -112,7 +112,7 @@
     return n;
   }
   let lpTimer = null;
-  try { new MutationObserver(() => { if (lpTimer || !appEnv()) return; lpTimer = setTimeout(() => { lpTimer = null; enhanceCards(); }, 150); }).observe(document.body, { childList: true, subtree: true }); } catch (e) {}
+  try { new MutationObserver(() => { if (lpTimer || !appEnv()) return; lpTimer = setTimeout(() => { lpTimer = null; enhanceCards(); }, 150); }).observe(document.body, { childList: true, subtree: true }); } catch (e) { /* no page to watch */ }
   Object.assign(W10A, { pdfUrlOk, hostOk, ogFrom, appPreview, enhanceCards });
 
   addStyle(`

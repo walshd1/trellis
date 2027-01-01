@@ -165,6 +165,40 @@ describe("SRV-AUTH-07: storage accounting of concurrent replacements", () => {
   });
 });
 
+/** Pass fn the real fsp.stat with its first call for a file named name, after the first rename onto it, 150 ms late. */
+async function lateStat(name, fn) {
+  const fsp = require("node:fs/promises"); const { stat, rename } = fsp; let renamed, armed = false; const placed = new Promise(r => { renamed = r; });
+  fsp.rename = async (a, b) => { await rename.call(fsp, a, b); if (path.basename(String(b)) === name && renamed) { armed = true; renamed(); renamed = null; } };
+  fsp.stat = async (p, ...o) => { if (armed && path.basename(String(p)) === name) { armed = false; await new Promise(r => setTimeout(r, 150)); } return stat.call(fsp, p, ...o); };
+  try { return await fn(placed); } finally { fsp.stat = stat; fsp.rename = rename; }
+}
+describe("SRV-AUTH-07b: an upload counts the file it wrote, whatever happens to it next", () => {
+  for (const [what, next, disk] of [["replaced", put => put(Buffer.alloc(9, 2)), 9], ["deleted", (put, del) => del(), 0]]) {
+    test(`SRV-AUTH-07b: a file ${what} right after it is in place`, async () => {
+      const h = await startApp({ TRELLIS_SYNC_STORAGE_QUOTA_BYTES: String(1024 * 1024) });
+      try {
+        const put = buf => h.api("PUT", "/v1/attachments/a.bin", { raw: buf, headers: { "Content-Type": "application/octet-stream" } });
+        const rs = await lateStat("a.bin", async placed => { const first = put(Buffer.alloc(300, 1)); await placed; return Promise.all([first, next(put, () => h.api("DELETE", "/v1/attachments/a.bin"))]); });
+        assert.deepEqual(rs.map(r => r.status), what === "replaced" ? [201, 201] : [201, 200]);
+        const u = await h.app.quota.usage(sha256(TOKEN_A));
+        assert.deepEqual([u.used, u.reserved], [disk, 0]);
+      } finally { await h.close(); }
+    });
+  }
+  test("SRV-AUTH-07c: two replacements that are counted in the other order add up the same", async () => {
+    const { createQuota } = require("../src/quota");
+    const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "quota-"));
+    try {
+      const q = createQuota({ store: { nsDir: () => dir, attachmentsDir: () => path.join(dir, "attachments"), withLock: (k, fn) => fn() }, config: { storageQuotaBytes: 1000 }, env: {} });
+      const a = await q.reserve("n", 300), b = await q.reserve("n", 9);
+      await b.commit(9, 300); // b replaced a's file, and is counted first
+      assert.equal((await q.usage("n")).used, 0, "never shown below nothing");
+      await a.commit(300, 0);
+      assert.equal((await q.usage("n")).used, 9);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
 describe("SRV-ACCOUNTS-01 / -02: failure limits hold under concurrency", () => {
   test("SRV-ACCOUNTS-01: takeAttempt lets at most max - failures attempts in flight go ahead", async () => {
     const lim = createLimiter(60000, 5);
