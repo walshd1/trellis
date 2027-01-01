@@ -109,7 +109,7 @@ const noHScroll = ev => ev(() => ({ sw: document.documentElement.scrollWidth, cw
   /* ZK-04 (item 4): backlinks with context, unlinked mentions + one-click link, orphans, Folgezettel tree, hover preview. */
   await T("ZK-04", async ({ p, ev, ok, go }) => {
     const r = await ev(() => { const a = ZK.createNote({ title: "Spaced repetition", type: "permanent", body: "Reviewing at growing intervals." }); const b = ZK.createNote({ title: "Learning", type: "permanent", body: `Testing beats rereading. See [[${a.zk.id} Spaced repetition]] for timing.` }); const c = ZK.createNote({ title: "Memory", type: "permanent", body: "Spaced repetition helps memory, as many studies show." }); const o = ZK.createNote({ title: "Lonely", type: "permanent", body: "No links." }); return { a: a.id, b: b.id, c: c.id, o: o.id }; });
-    await go("page-" + r.a);
+    await go("page-" + r.a); await until(p, () => !!document.querySelector(".zk-panel .zk-bl")); // the panel's code loads with the first page
     const bl = await ev(() => [...document.querySelectorAll(".zk-panel .zk-bl")].map(x => x.innerText));
     ok(bl.length >= 1 && /Learning/.test(bl[0]) && /See Spaced repetition for timing/.test(bl[0]), "backlinks panel lists the linking note with the context of the link: " + JSON.stringify(bl[0]));
     ok(await ev(() => !document.querySelector(".afp-back")), "the page's own “Linked from” list is replaced by the backlinks panel");
