@@ -58,7 +58,7 @@ H.run(async () => {
     await ev(([pid, tid]) => {
       const pj = S.projects[pid]; pj.prLink = { provider: "github", repo: "o/r", base: "", map: {} }; saveProject(pj); localStorage.setItem("trellis-plx-pr-token:" + pid, "tok");
       const num = S.tasks[tid].num; window.__pages = [];
-      PLI.fetchImpl = async u => { const page = +new URL(u).searchParams.get("page"); window.__pages.push(page); const n = page === 1 ? 100 : page === 2 ? 20 : 0; return { ok: true, status: 200, json: async () => Array.from({ length: n }, (x, i) => ({ id: page * 1000 + i, number: i, title: page === 2 && i === 0 ? `Fix APP-${num}` : "Other", body: "", head: { ref: "x" }, state: "open", merged_at: null, html_url: "https://github.com/o/r/pull/" + i })) }; };
+      PLI.fetchImpl = async u => { const page = +new URL(u).searchParams.get("page"); window.__pages.push(page); const n = page === 1 ? 100 : page === 2 ? 20 : 0; return { ok: true, status: 200, text: async () => JSON.stringify(Array.from({ length: n }, (x, i) => ({ id: page * 1000 + i, number: i, title: page === 2 && i === 0 ? `Fix APP-${num}` : "Other", body: "", head: { ref: "x" }, state: "open", merged_at: null, html_url: "https://github.com/o/r/pull/" + i })) )}; };
     }, [s.pid, s.tid]);
     await ev(() => PLI.autoRun()); await settle(p);
     const r = await ev(([pid, tid]) => ({ pages: window.__pages, prs: (S.tasks[tid].prs || []).length, last: PLI.getLast(pid) }), [s.pid, s.tid]);

@@ -6,7 +6,7 @@
  *   SJ-02 issue-providers.js worklog through the server: the same requests, results and refusals as before
  *   SJ-03 the token goes to the server's own origin only: a path that would leave it is refused before any request, as an
  *         unreachable server ("x", "@evil.test", ".evil.test", undefined; "//x" stays on the server)
- *   SJ-04 an answer read through lib/inbound.js (issue-providers.js): over 16 MiB or deeper than 64 levels reads as null
+ *   SJ-04 an answer read through lib/inbound.js (every caller): over 16 MiB or deeper than 64 levels reads as null
  * SJ-01 and SJ-02 are characterisation tests: reference() holds the two copies exactly as written before the change
  * (commit 9a676cc2); both sides get the same fake fetch and answers. The files load in a vm whose unknown globals are
  * inert stubs. Run: node app/test/server-json.test.js */
@@ -166,7 +166,7 @@ const BODIES = [undefined, { subscription: { endpoint: "https://push.test/1" }, 
     assert.deepEqual(await g.W6D.serverJSON(o("{\"a\":[1]}"), "GET", "/v1/x"), { a: [1] });
     assert.equal(await g.W6D.serverJSON(o("[".repeat(70) + "]".repeat(70)), "GET", "/v1/x"), null);
     assert.equal(await g.W6D.serverJSON(o(JSON.stringify("x".repeat(16777216))), "GET", "/v1/x"), null);
-    assert.deepEqual(await g.W6D.serverJSON(Object.assign(o("[".repeat(70) + "]".repeat(70)), { json: true }), "GET", "/v1/x"), JSON.parse("[".repeat(70) + "]".repeat(70)), "json: true reads as before (web-push-settings.js)");
+    assert.equal(await g.W6D.serverJSON(Object.assign(o("[".repeat(70) + "]".repeat(70)), { json: true }), "GET", "/v1/x"), null, "there is no option to skip the check");
   });
 
   console.log(`server-json.test.js: ${n} checks passed`);

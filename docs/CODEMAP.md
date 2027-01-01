@@ -4561,7 +4561,7 @@ Trellis inbound boundary (docs/SECURITY-MODEL.md "Client inbound boundary"
 
 - Loads: start-up
 - Defines: `TrellisInbound`
-- Tests: inbound-coverage.test.js, inbound.test.js, server-json.test.js, sync-split.test.js, taskwarrior-r4.smoke.js, wave10-int.test.js
+- Tests: inbound-coverage.test.js, inbound.test.js, server-json.test.js, sync-split.test.js, taskwarrior-r4.smoke.js, tracker-importers.test.js, wave10-int.test.js
 
 <a id="f-js-security-secrets-and-allowlists-js"></a>
 ### js/security/secrets-and-allowlists.js

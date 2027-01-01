@@ -22,7 +22,7 @@ const FAKE_SERVER = () => {
   GXUI.fetch = async url => { st.direct.push(String(url)); throw new TypeError("Failed to fetch"); };
   W10IUI.fetch = async (url, o) => {
     const u = new URL(url); const body = o.body ? JSON.parse(o.body) : null; st.calls.push({ m: o.method, p: u.pathname, body });
-    const R = (status, j) => ({ ok: status < 300, status, json: async () => j });
+    const R = (status, j) => ({ ok: status < 300, status, text: async () => JSON.stringify(j )});
     if (u.pathname === "/v1/integrations" && o.method === "GET") return R(200, { sources: st.server, sourcesAvailable: true });
     if (u.pathname === "/v1/integrations" && o.method === "PATCH") { st.server = body.sources.map(s => ({ id: s.id, type: s.type, hasToken: true })); return R(200, { sources: st.server }); }
     if (u.pathname === "/v1/integrations/sources/sync") return R(200, { results: body.ids.map(id => Object.assign({ id, type: "jira" }, st.result)) });

@@ -284,7 +284,7 @@ H.run(async () => {
       const sub = { endpoint: "https://push.example/dev1", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p", auth: "a" } }; } };
       W10IUI.env = { supported: () => true, permission: () => "granted", requestPermission: () => Promise.resolve("granted"), registration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) };
       W10IUI.test.server = { base: "https://srv.example", token: "tok" };
-      W10IUI.fetch = (url, init) => { window.__push.push({ url, body: init.body ? JSON.parse(init.body) : null }); return Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ id: "s1", subscriptions: [] }) }); };
+      W10IUI.fetch = (url, init) => { window.__push.push({ url, body: init.body ? JSON.parse(init.body) : null }); return Promise.resolve({ ok: true, status: 201, text: async () => JSON.stringify(Promise.resolve({ id: "s1", subscriptions: [] }) )}); };
       TrellisStorage.meta.set("w10iPush", { endpoint: sub.endpoint, id: "s1", at: Date.now(), prefs: W10IUI.pushPrefs() });
     });
     await go("settings/general"); await wait(600);
@@ -307,7 +307,7 @@ H.run(async () => {
       const sub = { endpoint: "https://push.example/dev2", toJSON() { return { endpoint: this.endpoint, keys: { p256dh: "p", auth: "a" } }; } };
       W10IUI.env = { supported: () => true, permission: () => "granted", requestPermission: () => Promise.resolve("granted"), registration: () => Promise.resolve({ pushManager: { getSubscription: () => Promise.resolve(sub) } }) };
       W10IUI.test.server = { base: "https://current.example", token: "tok-current" }; // the open workspace now uses another server
-      W10IUI.fetch = async (url, init) => { window.__push.push({ url, auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null }); if (window.__gate) await window.__gate; return { ok: true, status: 201, json: async () => ({ id: "s1", subscriptions: [] }) }; };
+      W10IUI.fetch = async (url, init) => { window.__push.push({ url, auth: init.headers.Authorization, body: init.body ? JSON.parse(init.body) : null }); if (window.__gate) await window.__gate; return { ok: true, status: 201, text: async () => JSON.stringify(({ id: "s1", subscriptions: [] }) )}; };
       // registered on server A (default workspace) and server B (workspace w2)
       const raw = JSON.parse(localStorage.getItem("trellis-device-v1") || "{}"); raw.w5dServer = { url: "https://a.example" }; raw["ws:w2:w5dServer"] = { url: "https://b.example" }; localStorage.setItem("trellis-device-v1", JSON.stringify(raw)); TrellisStorage.meta._replace(raw);
       await TrellisVault.set("meta:w5dServer#token", "tok-a"); await TrellisVault.set("meta:ws:w2:w5dServer#token", "tok-b");

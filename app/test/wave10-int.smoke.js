@@ -37,7 +37,7 @@ const FAKE = () => {
   W10IUI.test.server = { base: "https://sync.test", token: "tok-123" };
   W10IUI.fetch = async (url, o) => {
     const u = new URL(url); const body = o.body ? JSON.parse(o.body) : null; st.calls.push({ m: o.method, p: u.pathname, body, auth: o.headers.Authorization });
-    const R = (status, j) => ({ ok: status < 300, status, json: async () => j });
+    const R = (status, j) => ({ ok: status < 300, status, text: async () => JSON.stringify(j )});
     const P = u.pathname, M = o.method;
     if (P === "/v1/push" && M === "GET") return R(200, { publicKey: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", subscriptions: st.subs });
     if (P === "/v1/push/subscriptions" && M === "POST") { st.subs = [{ id: "sub1", label: body.label, endpointHost: "push.example", createdAt: "2026-11-17" }]; return R(201, { id: "sub1", subscriptions: st.subs }); }

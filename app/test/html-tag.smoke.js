@@ -1061,8 +1061,8 @@ const SNAP_QNC = async ([[pa, pb]]) => {
     Object.assign(Q, { chat: null, suites: null, flow: null, data: { accounts: [cd] } }); out["loaded bare"] = H();
     W.test.server = { base: "https://sync.test", token: "tok" };
     let fail = false;
-    W.fetch = async url => { const u = new URL(url); if (fail || !/\/files$/.test(u.pathname)) return { ok: false, status: 500, json: async () => ({ error: "Broken " + X }) };
-      return { ok: true, status: 200, json: async () => ({ items: [{ dir: true, path: "/D " + X, name: "Dir " + X }, { dir: false, path: "/f " + X, name: "File " + X }] }) }; };
+    W.fetch = async url => { const u = new URL(url); if (fail || !/\/files$/.test(u.pathname)) return { ok: false, status: 500, text: async () => JSON.stringify(({ error: "Broken " + X }) )};
+      return { ok: true, status: 200, text: async () => JSON.stringify(({ items: [{ dir: true, path: "/D " + X, name: "Dir " + X }, { dir: false, path: "/f " + X, name: "File " + X }] }) )}; };
     Q.pick = { taskId: "t1", acct: "a1", path: "/", items: null, pub: true };
     ACT["qnc-pick-dir"]({ dataset: { v: "/Docs " + X + "/Sub" } }); out["picker loading"] = wrap();
     await until(() => /qnc-pick-file/.test(wrap())); out.picker = wrap();

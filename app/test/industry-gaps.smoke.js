@@ -940,10 +940,10 @@ H.run(async () => {
       const pj = createProject({ name: "Commit links" }); pj.identifier = "CMT"; pj.prLink = { provider: "github", repo: "acme/web" }; saveProject(pj);
       const a = createTask({ title: "Named by a commit", status: "next", projectId: pj.id }), b = createTask({ title: "Not named", status: "next", projectId: pj.id });
       const sha = c => c.repeat(40), urls = [];
-      PLI.fetchImpl = async url => { urls.push(url.replace(/\?.*/, "")); return { ok: true, json: async () => (/\/commits$/.test(url.replace(/\?.*/, "")) ? [
+      PLI.fetchImpl = async url => { urls.push(url.replace(/\?.*/, "")); return { ok: true, text: async () => JSON.stringify((/\/commits$/.test(url.replace(/\?.*/, "")) ? [
         { sha: sha("a"), commit: { message: "Fix sign-in (CMT-" + S.tasks[a.id].num + ")\n\nDetails", author: { date: "2026-12-01T10:00:00Z" } }, html_url: "https://github.com/acme/web/commit/" + sha("a") },
         { sha: sha("b"), commit: { message: "cmt-" + S.tasks[a.id].num + ": follow-up <b>x</b>", author: { date: "2026-12-02T10:00:00Z" } }, html_url: "javascript:alert(1)" },
-        { sha: sha("c"), commit: { message: "Unrelated OTHER-1" }, html_url: "" }] : []) }; };
+        { sha: sha("c"), commit: { message: "Unrelated OTHER-1" }, html_url: "" }] : []) )}; };
       const r1 = await PLI.runLinks(pj.id), r2 = await PLI.runLinks(pj.id); openDrawer(a.id);
       return { a: a.id, b: b.id, r1, r2, urls: urls.slice(0, 2) }; });
     await p.waitForSelector("#drawer .plcm-dr .plcm-c", { timeout: 10000 });
